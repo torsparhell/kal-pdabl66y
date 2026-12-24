@@ -146,6 +146,11 @@ Deno.serve(async (req) => {
   const { dato, stille, varsel, merke, ring, ringtittel } = await req.json();
   if (ringtittel) return new Response(await lagRingtittel(String(ringtittel)));
 
+  // Plakaten (Tor 24.12.2026): fridag eller ferie = ingen varsler med tekst og ikke noe tall på ikonet.
+  // «Ring meg» og stille push går som før.
+  const { data: plakat } = await db.rpc("gjoreliste_plakat_oppe");
+  const fri = plakat === true;
+
   // Varsel fra live-løpet (epost-live, 17.12.2026): et nytt gjøremål som må gjøres i dag eller i morgen.
   // Også planlagt_push (kreditt_vakt m.fl.), som har lagret varselet selv og sender varsel_id.
   if (varsel?.tekst) {
@@ -153,6 +158,7 @@ Deno.serve(async (req) => {
     let varselId = typeof varsel.varsel_id === "number" ? varsel.varsel_id : null;
     if (varselId === null) varselId = await lagreVarsel(String(varsel.tittel ?? "Gjøreliste"), String(varsel.tekst), taskId,
       String(varsel.kilde ?? "live"), varsel.detaljer ?? null);
+    if (fri) return new Response("plakaten er oppe");
     const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
     if (!enheter?.length) return new Response("ingen enheter");
     const token = await jwt();
@@ -239,6 +245,8 @@ Deno.serve(async (req) => {
   if (!hilsen || hilsen.sendt_at) return new Response("ingenting å sende");
   const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
   if (!enheter?.length) return new Response("ingen enheter");
+
+  if (fri) return new Response("plakaten er oppe");
 
   const varselId = await lagreVarsel(String(hilsen.tittel ?? "Gjøreliste"), String(hilsen.tekst), null, "morgenhilsen", { dato });
   const token = await jwt();

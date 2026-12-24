@@ -63,6 +63,15 @@ struct KlokkeListe: View {
                         Label("Åpne Gjøreliste på iPhonen for å koble til klokka.", systemImage: "iphone")
                             .font(.footnote)
                     }
+                } else if let p = m.snap.plakaten(.now) {
+                    VStack(spacing: 4) {
+                        Image(systemName: p.symbol).font(.largeTitle)
+                        Text(p.tittel).font(.title3.weight(.heavy)).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .listRowBackground(plakatGronn.clipShape(.rect(cornerRadius: 14)))
+                    ForEach(m.snap.spesielle(.now)) { i in Text(i.t).font(.headline) }
                 } else {
                     let s = m.snap.visible(at: .now)
                     Section { DagsmalRad(s: s) }

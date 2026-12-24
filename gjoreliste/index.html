@@ -458,6 +458,14 @@ li.card>.flerevalg{grid-column:1/-1;margin:0 10px 10px auto}
 .flerevalg .fvh{font-size:.78rem;color:var(--muted);padding:8px 14px 4px;background:var(--bg)}
 .flerevalg .fvi{display:block;width:100%;text-align:left;font:inherit;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);cursor:pointer}
 .laert{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 0}
+#app.plakatpaa>header,#app.plakatpaa>nav{display:none}
+.plakat{background:#0f6e57;color:#fff;border-radius:22px;min-height:80vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center}
+.plakat .ps{font-size:3.5rem}.plakat h1{font-size:2.4rem;margin:0}.plakat p{margin:0}
+.plakat button{font:inherit;color:#fff;cursor:pointer}
+.plakat .po{width:min(100%,460px);text-align:left;background:rgba(255,255,255,.18);border:0;border-radius:14px;padding:14px;font-weight:600}
+.plakat .pn{background:none;border:1px solid #fff;border-radius:99px;padding:8px 18px;margin-top:10px}
+.tabs .plknapp{margin-left:auto;font:700 .95rem var(--body);border:1px solid var(--accent);color:var(--accent);background:none;border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer}
+.tabs .plknapp[hidden]{display:none}
 </style>
 <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
 <!-- Den felles handlelista (Tor 21.12.2026, skisse 3A) – samme fil som Hjem-nettsiden bruker -->
@@ -486,6 +494,7 @@ li.card>.flerevalg{grid-column:1/-1;margin:0 10px 10px auto}
     <button role="tab" data-v="notat">Notater</button>
     <button role="tab" data-v="gjort">Gjort</button>
     <button role="tab" data-v="bak">Bakgrunn</button>
+    <button type="button" class="plknapp" id="plknapp" hidden></button>
     <button type="button" class="nbknapp" id="nbknapp">Nettbrettmodus</button>
   </nav>
 
@@ -793,6 +802,25 @@ let TEGN=null;
 function openList(){if(TEGN)return(TEGN.apne=TEGN.apne||apneListe()).slice();return apneListe()}
 function apneListe(){return allTasks().filter(isOpen).concat(purrTasks()).sort(sorter)}
 
+/* ---------- plakaten: fridag eller ferie (Tor 24.12.2026), samme regler som iPhone-appen ---------- */
+/* Bursdagsdatoen ligger i databasen (innstillingene), aldri her – repoet er offentlig */
+const PLAKATDAGER=[["julaften","Julaften","12-24","God jul!","🎄"],["juledag","1. juledag","12-25","God jul!","🎄"],["nyttarsaften","Nyttårsaften","12-31","Godt nyttår!","✨"],["nyttarsdag","1. nyttårsdag","01-01","Godt nytt år!","✨"],["mai1","1. mai","05-01","God 1. mai!","🚩"],["mai17","17. mai","05-17","God 17. mai!","🇳🇴"],["bursdag","Bursdagen din","","Gratulerer med dagen!","🎂"]];
+const plakatValg=()=>Object.assign({feriemodus:false,av:[],bursdag:"",nede:""},SET().plakat||{});
+function plakatDagen(){const v=plakatValg(),md=TODAY.slice(5),d=PLAKATDAGER.find(p=>!v.av.includes(p[0])&&(p[0]==="bursdag"?v.bursdag:p[2])===md);
+  return d?{tittel:d[3],symbol:d[4]}:v.feriemodus?{tittel:"God ferie!",symbol:"🏖️"}:null}
+function plakaten(){return plakatValg().nede===TODAY?null:plakatDagen()}
+function settPlakat(valg){const o=SET();o.plakat=Object.assign(plakatValg(),valg);saveSet(o)}
+function vPlakat(root,p){
+  const d=document.createElement("div");d.className="plakat";d.innerHTML='<div class="ps" aria-hidden="true">'+p.symbol+'</div><h1>'+esc(p.tittel)+'</h1><p>Gjøremålene har fri</p>';
+  openList().filter(ringer).forEach(t=>{const b=document.createElement("button");b.className="po";b.textContent="○  "+t.t;b.setAttribute("aria-label","Merk «"+t.t+"» som gjort");b.onclick=()=>complete(t,null);d.appendChild(b)});
+  const n=document.createElement("button");n.className="pn";n.textContent="Ta ned plakaten";n.onclick=()=>settPlakat({nede:TODAY});d.appendChild(n);root.appendChild(d)}
+function plakatInnstillinger(f,row){
+  const v=plakatValg(),boks=(p,paa)=>{const c=document.createElement("input");c.type="checkbox";c.checked=p;c.onchange=()=>paa(c.checked);return c};
+  f.insertAdjacentHTML("beforeend",'<div class="lbl">Plakat</div>');
+  row("Feriemodus",boks(v.feriemodus,x=>settPlakat(x?{feriemodus:true,nede:""}:{feriemodus:false})));
+  PLAKATDAGER.forEach(([k,n])=>row(n,boks(!v.av.includes(k),x=>{const av=plakatValg().av.filter(y=>y!==k);settPlakat(x?{av,nede:""}:{av:av.concat(k)})})));
+  const dato=document.createElement("input");dato.type="date";dato.value=v.bursdag?TODAY.slice(0,4)+"-"+v.bursdag:"";dato.onchange=()=>settPlakat({bursdag:dato.value.slice(5)});row("Bursdagsdato",dato)}
+
 /* ---------- viktighet og score (samme regler som iPhone-appen) ---------- */
 const KILDER=[["egen","Egne (app, nettside, Påminnelser)"],["epost","E-post"],["signal","Signal"],["whatsapp","WhatsApp"],["claude","Chat med Claude"],["dokument","Dokumenter"],["tody","Husarbeid (Tody)"],["annet","Annet"]];
 const DELER=[["frist","Frist"],["hast","Claudes vurdering av hast"],["venting","Hvor lenge den har ventet"]];
@@ -909,6 +937,7 @@ function settingsInnhold(d){
   const ib=document.createElement("input");ib.type="checkbox";ib.checked=!!o.innbokser;ib.onchange=()=>{o.innbokser=ib.checked;saveSet(o)};row("Vis innbokser under gjøremålene",ib);
   row("Toppen",sel([["tavle","Poengtavla"],["strekning","Dagens strekning"]],o.topp||"tavle",v=>{o.topp=v;saveSet(o)}));
   row("Vis om gangen",sel([3,4,5,6,7,8,10,12,15].map(n=>[n,n]),o.antall,v=>{o.antall=+v;saveSet(o)}));
+  plakatInnstillinger(f,row);
   /* «Standard prioritet» er tatt ut – poengene styrer det nå. Historikk rett under Lista (Tor 19.12.2026) */
   historikkBox(f);
   f.insertAdjacentHTML("beforeend",'<div class="lbl">Hvor mye teller</div>');
@@ -1037,7 +1066,7 @@ const EKS=[
   ["sortering","Sorteringsrunde","🗂","Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen.",false],
   ["merke","Merke på ikonet","🔢","Et lite tall på app-ikonet (her: i nettleserfanen) med hvor mange oppgaver som er igjen til dagsmålet. Det synker for hver oppgave og forsvinner når målet er nådd. Aldri hele bunken. Krever at dagsmålet er på.",false]];
 /* Merket (Tor 5.12.2026): app-ikonet på iPhone/Mac, tittelen på fanen her */
-function merkeTall(){if(!aktiv("merke")||!aktiv("dagsmal"))return 0;const s=malStatus();return Math.max(0,s.mal-s.verdi)}
+function merkeTall(){if(plakaten())return 0;if(!aktiv("merke")||!aktiv("dagsmal"))return 0;const s=malStatus();return Math.max(0,s.mal-s.verdi)}
 function oppdaterMerke(){const n=merkeTall();document.title=n>0?"("+n+") Gjøreliste":"Gjøreliste"}
 const eksOf=k=>EKS.find(e=>e[0]===k);
 function modus(k){return (SET().spill||{})[k]||"auto"}
@@ -2142,11 +2171,15 @@ function renderNa(){
   header();try{oppdaterMerke()}catch(e){}
   document.querySelectorAll('#tabs button[role="tab"]').forEach(b=>b.setAttribute("aria-selected",b.dataset.v===view));
   const root=document.getElementById("view");root.innerHTML="";root.className="";root.style.display="flex";root.style.flexDirection="column";root.style.gap="10px";
+  const pl=plakaten(),tatt=!pl&&plakatValg().nede===TODAY?plakatDagen():null,pk=document.getElementById("plknapp");
+  document.getElementById("app").classList.toggle("plakatpaa",!!pl);pk.hidden=!tatt;if(tatt)pk.textContent=tatt.symbol+" Sett opp plakaten";
+  if(pl){document.body.classList.remove("nb");vPlakat(root,pl);return}
   if(NETTBRETT){vNettbrett(root);return}
   ({notat:vNotat,naa:vNaa,proj:vProj,vent:vVent,dato:vDato,gjort:vGjort,bak:vBak})[view](root);
 }
 document.getElementById("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.id==="nbknapp"){settNettbrett(true);return}
+  if(b.id==="plknapp"){settPlakat({nede:""});return}
   if(!b.dataset.v)return;view=b.dataset.v;openId=null;showMore=0;render();scrollTo(0,0)});
 
 /* ---------- kopier-knapper i Bakgrunn ---------- */

@@ -1,6 +1,7 @@
 import Foundation
 import AppIntents
 import WidgetKit
+import SwiftUI
 
 /// Felles for appen og widgetene. Appen skriver et øyeblikksbilde av lista til App Group-en,
 /// widgetene leser det. Avkrysninger i en widget legges i en kø som appen sender til Supabase.
@@ -181,6 +182,14 @@ struct WidgetSnapshot: Codable {
     var mal: Int? = nil
     /// «Ajour 21. des», eller nil når ajour-datoen er slått av.
     var ajour: String? = nil
+    /// Valgene for plakaten, så widgeter og klokke regner ut riktig dag selv, også uten at appen har vært åpnet.
+    var plakat: PlakatValg? = nil
+    /// «Ring meg»-oppgavene: de synes også på plakaten.
+    var spesial: [WidgetItem]? = nil
+
+    /// Plakaten som skal stå på tidspunktet `d`, eller nil.
+    func plakaten(_ d: Date) -> Plakat? { loggedIn ? (plakat ?? PlakatValg()).oppe(ShortDate.iso(d)) : nil }
+    func spesielle(_ d: Date) -> [WidgetItem] { (spesial ?? []).filter { $0.visible(at: d) } }
 
     /// Det widgeten skal vise på et gitt tidspunkt: oppgaver med klokkeslett dukker opp når tiden er inne.
     func visible(at d: Date) -> WidgetSnapshot {
@@ -219,6 +228,10 @@ struct CompleteTaskIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         Shared.addPending(taskId)
         var snap = Shared.loadSnapshot()
+        if snap.spesial?.contains(where: { $0.id == taskId }) == true {
+            snap.spesial?.removeAll { $0.id == taskId }
+            if !snap.items.contains(where: { $0.id == taskId }) { Shared.saveSnapshot(snap) }
+        }
         if let i = snap.items.firstIndex(where: { $0.id == taskId }) {
             let item = snap.items.remove(at: i)
             snap.points += item.pts
@@ -240,3 +253,148 @@ struct OpenGjorelisteIntent: AppIntent {
 
     func perform() async throws -> some IntentResult { .result() }
 }
+
+// MARK: - Plakaten (Tor 24.12.2026, skisse A)
+
+/// En fridag eller ferie: gjøremålene skjules bak en plakat. Bare «Ring meg»-oppgavene synes gjennom den.
+struct Plakat: Equatable {
+    var tittel: String
+    var symbol: String
+}
+
+struct PlakatDag {
+    let nokkel: String
+    let navn: String
+    let dato: String   // "MM-dd", tom for bursdagen (den ligger i databasen, aldri i koden)
+    let plakat: Plakat
+
+    static let alle: [PlakatDag] = [
+        .init(nokkel: "julaften", navn: "Julaften", dato: "12-24", plakat: .init(tittel: "God jul!", symbol: "tree.fill")),
+        .init(nokkel: "juledag", navn: "1. juledag", dato: "12-25", plakat: .init(tittel: "God jul!", symbol: "tree.fill")),
+        .init(nokkel: "nyttarsaften", navn: "Nyttårsaften", dato: "12-31", plakat: .init(tittel: "Godt nyttår!", symbol: "sparkles")),
+        .init(nokkel: "nyttarsdag", navn: "1. nyttårsdag", dato: "01-01", plakat: .init(tittel: "Godt nytt år!", symbol: "sparkles")),
+        .init(nokkel: "mai1", navn: "1. mai", dato: "05-01", plakat: .init(tittel: "God 1. mai!", symbol: "flag.fill")),
+        .init(nokkel: "mai17", navn: "17. mai", dato: "05-17", plakat: .init(tittel: "God 17. mai!", symbol: "flag.2.crossed.fill")),
+        .init(nokkel: "bursdag", navn: "Bursdagen din", dato: "", plakat: .init(tittel: "Gratulerer med dagen!", symbol: "birthday.cake.fill")),
+    ]
+}
+
+/// Ligger i listeinnstillingene (config «gjoreliste-innstillinger»), så iPhone, Mac og nettsiden er like.
+struct PlakatValg: Codable, Equatable {
+    var feriemodus = false
+    /// Dager han har slått av
+    var av: [String] = []
+    /// "MM-dd"
+    var bursdag = ""
+    /// Datoen han sist tok ned plakaten ("yyyy-MM-dd")
+    var nede = ""
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        feriemodus = try c.decodeIfPresent(Bool.self, forKey: .feriemodus) ?? false
+        av = try c.decodeIfPresent([String].self, forKey: .av) ?? []
+        bursdag = try c.decodeIfPresent(String.self, forKey: .bursdag) ?? ""
+        nede = try c.decodeIfPresent(String.self, forKey: .nede) ?? ""
+    }
+
+    /// Plakaten som hører til datoen, også om den er tatt ned. Fridagen går foran ferien.
+    func dagen(_ iso: String) -> Plakat? {
+        let md = String(iso.dropFirst(5))
+        if let d = PlakatDag.alle.first(where: { !av.contains($0.nokkel) && ($0.nokkel == "bursdag" ? bursdag : $0.dato) == md }) {
+            return d.plakat
+        }
+        return feriemodus ? Plakat(tittel: "God ferie!", symbol: "beach.umbrella.fill") : nil
+    }
+    func oppe(_ iso: String) -> Plakat? { nede == iso ? nil : dagen(iso) }
+}
+
+let plakatGronn = Color(red: 0.06, green: 0.43, blue: 0.34)
+
+/// Plakaten i appen (iPhone og Mac): hele flaten, med «Ring meg»-oppgavene og «Ta ned plakaten».
+struct PlakatView: View {
+    let plakat: Plakat
+    let oppgaver: [(id: String, tittel: String)]
+    let gjort: (String) -> Void
+    let taNed: () -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            ScrollView {
+                VStack(spacing: 8) {
+                    Image(systemName: plakat.symbol).font(.system(size: 44)).accessibilityHidden(true)
+                    Text(plakat.tittel).font(.system(.largeTitle, design: .rounded).weight(.heavy)).multilineTextAlignment(.center)
+                    Text("Gjøremålene har fri").font(.subheadline)
+                    ForEach(oppgaver, id: \.id) { o in
+                        Button { gjort(o.id) } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "circle").font(.title3)
+                                Text(o.tittel).font(.headline).multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(12)
+                            .background(.white.opacity(0.18), in: .rect(cornerRadius: 14))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Merk «\(o.tittel)» som gjort")
+                    }
+                    .padding(.top, 6)
+                    Button(action: taNed) {
+                        Text("Ta ned plakaten").padding(.horizontal, 16).padding(.vertical, 8)
+                            .overlay(Capsule().stroke(.white, lineWidth: 1))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 10)
+                }
+                .padding(16)
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity, minHeight: g.size.height)
+            }
+        }
+        .foregroundStyle(.white)
+        .background(plakatGronn.gradient, in: .rect(cornerRadius: 22))
+        .padding(8)
+    }
+}
+
+#if !os(watchOS)
+/// Innstillingene for plakaten, like på iPhone og Mac.
+struct PlakatInnstillinger: View {
+    @Binding var valg: PlakatValg
+
+    private func dag(_ k: String) -> Binding<Bool> {
+        Binding(get: { !valg.av.contains(k) }, set: { på in
+            var v = valg
+            v.av.removeAll { $0 == k }
+            if !på { v.av.append(k) } else { v.nede = "" }
+            valg = v
+        })
+    }
+    private var bursdag: Binding<Date> {
+        Binding(get: {
+            let md = valg.bursdag.split(separator: "-").compactMap { Int($0) }
+            var c = Calendar.current.dateComponents([.year], from: Date())
+            c.month = md.count == 2 ? md[0] : 1
+            c.day = md.count == 2 ? md[1] : 1
+            return Calendar.current.date(from: c) ?? Date()
+        }, set: { valg.bursdag = String(ShortDate.iso($0).dropFirst(5)) })
+    }
+
+    var body: some View {
+        Section("Plakat") {
+            Toggle(isOn: Binding(get: { valg.feriemodus }, set: { på in
+                var v = valg
+                v.feriemodus = på
+                if på { v.nede = "" }
+                valg = v
+            })) { Label("Feriemodus", systemImage: "beach.umbrella") }
+            DisclosureGroup {
+                ForEach(PlakatDag.alle, id: \.nokkel) { d in Toggle(d.navn, isOn: dag(d.nokkel)) }
+                DatePicker("Bursdagsdato", selection: bursdag, displayedComponents: .date)
+            } label: { Label("Fridager med plakat", systemImage: "calendar") }
+        }
+    }
+}
+#endif

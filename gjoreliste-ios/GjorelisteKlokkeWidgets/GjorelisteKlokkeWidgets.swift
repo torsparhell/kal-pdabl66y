@@ -44,10 +44,14 @@ struct NesteView: View {
 
     var body: some View {
         let s = entry.snap
-        let first = s.items.first
+        let p = s.plakaten(entry.date)
+        let first = p == nil ? s.items.first : s.spesielle(entry.date).first
+        if let p, first == nil {
+            Label(p.tittel, systemImage: p.symbol).font(.headline)
+        } else {
         switch family {
         case .accessoryInline:
-            Label(first.map { s.urgentLeft > 1 ? "\(s.urgentLeft) i dag · \($0.t)" : $0.t } ?? "Alt er gjort",
+            Label(first.map { p == nil && s.urgentLeft > 1 ? "\(s.urgentLeft) i dag · \($0.t)" : $0.t } ?? "Alt er gjort",
                   systemImage: "checklist")
         case .accessoryCorner:
             Image(systemName: "checklist")
@@ -57,7 +61,7 @@ struct NesteView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Image(systemName: "checklist").font(.caption2)
-                    Text(s.urgentLeft > 0 ? "\(s.urgentLeft) i dag" : "Gjøreliste")
+                    Text(p?.tittel ?? (s.urgentLeft > 0 ? "\(s.urgentLeft) i dag" : "Gjøreliste"))
                         .font(.caption2.weight(.bold))
                     Spacer(minLength: 0)
                     if let k = first?.kl { Text(k).font(.caption2.monospacedDigit()) }
@@ -71,6 +75,7 @@ struct NesteView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
         }
     }
 }
@@ -97,6 +102,13 @@ struct KlokkeDagsmalView: View {
         let verdi = s.mal != nil ? (s.lukket ?? 0) : s.points
         let mal = s.mal ?? s.goal
         let frac = min(1, Double(verdi) / Double(max(1, mal)))
+        if let p = s.plakaten(entry.date) {
+            VStack(spacing: 2) {
+                Image(systemName: p.symbol).font(.title3)
+                if family != .accessoryCircular { Text(p.tittel).font(.headline) }
+            }
+            .accessibilityLabel(p.tittel)
+        } else {
         switch family {
         case .accessoryCircular:
             Gauge(value: frac) {
@@ -115,6 +127,7 @@ struct KlokkeDagsmalView: View {
                 if let a = s.ajour { Text("🎯 " + a).font(.caption2) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
         }
     }
 }

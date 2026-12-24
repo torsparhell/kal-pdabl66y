@@ -392,7 +392,7 @@ extension Store {
 
     /// Hvor mange oppgaver som er igjen til dagsmålet. 0 = ikke noe merke (målet nådd, eller merket/dagsmålet er av).
     var merkeTall: Int {
-        guard aktiv(.merke), aktiv(.dagsmal) else { return 0 }
+        guard plakat == nil, aktiv(.merke), aktiv(.dagsmal) else { return 0 }
         let s = malStatus()
         return max(0, s.mal - s.verdi)
     }

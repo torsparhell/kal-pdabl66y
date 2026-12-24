@@ -80,6 +80,34 @@ struct MacMainView: View {
     @State private var visHjemmeLikevel = false
 
     var body: some View {
+        Group {
+            if let p = store.plakat {
+                PlakatView(plakat: p, oppgaver: store.plakatOppgaver.map { ($0.id, $0.t) },
+                           gjort: { id in if let t = store.tasks.first(where: { $0.id == id }) { Task { await store.complete(t) } } },
+                           taNed: { withAnimation(.snappy) { store.settPlakat(nede: true) } })
+                    .toolbar {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button { ui.showNew = true } label: { Label("Ny oppgave", systemImage: "plus") }
+                        }
+                    }
+            } else {
+                delt
+            }
+        }
+        .modifier(LeggBortDatoArk())
+        .sheet(isPresented: $ui.showNew) { MacNewTaskSheet().environmentObject(store) }
+        .sheet(isPresented: $ui.showSort) { SorteringView().environmentObject(store) }
+        .overlay(alignment: .bottom) {
+            BunnBobler { MacUndoBanner(item: $0) }
+        }
+        .task { await ticker() }
+        .onAppear { apneLenke() }
+        .onChange(of: store.openTaskId) { _, _ in apneLenke() }
+        .onChange(of: store.tasks.count) { _, _ in apneLenke() }
+        .onChange(of: ui.fokuserSok) { _, _ in sokFokus = true }
+    }
+
+    private var delt: some View {
         NavigationSplitView {
             sidebar
                 .navigationSplitViewColumnWidth(min: 230, ideal: 270, max: 340)
@@ -115,17 +143,6 @@ struct MacMainView: View {
             }
         }
         .onChange(of: ui.selectedId) { _, ny in if ny != nil { visSpill = false } }
-        .modifier(LeggBortDatoArk())
-        .sheet(isPresented: $ui.showNew) { MacNewTaskSheet().environmentObject(store) }
-        .sheet(isPresented: $ui.showSort) { SorteringView().environmentObject(store) }
-        .overlay(alignment: .bottom) {
-            BunnBobler { MacUndoBanner(item: $0) }
-        }
-        .task { await ticker() }
-        .onAppear { apneLenke() }
-        .onChange(of: store.openTaskId) { _, _ in apneLenke() }
-        .onChange(of: store.tasks.count) { _, _ in apneLenke() }
-        .onChange(of: ui.fokuserSok) { _, _ in sokFokus = true }
     }
 
     /// gjoreliste://task/<id> (f.eks. fra Brev): vis lista oppgaven ligger i og marker den.
@@ -279,6 +296,10 @@ struct MacMainView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
+            if let p = store.plakatTattNed {
+                Button { store.settPlakat(nede: false) } label: { Label("Sett opp plakaten", systemImage: p.symbol) }
+                    .help("Sett opp plakaten")
+            }
             ForEach(Chains.groups, id: \.id) { g in MacChainMenu(group: g) }
             if store.aktiv(.sortering) && !store.sorteringsListe().isEmpty {
                 Button { ui.showSort = true } label: {
@@ -1478,6 +1499,7 @@ struct MacListSettings: View {
             } footer: {
                 Text("Innstillingene er de samme på iPhone, Mac og nettsiden.").font(.callout).foregroundStyle(.secondary)
             }
+            PlakatInnstillinger(valg: bind(\.plakat))
             // Ukevisningen fra kalenderen (Tor 21.12.2026): hvor den vises og hvilke kalendere den tar med
             Section("Ukevisning") { UkeInnstillinger() }
             Section {

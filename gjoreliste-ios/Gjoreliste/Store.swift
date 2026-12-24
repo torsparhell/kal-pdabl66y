@@ -1022,6 +1022,18 @@ final class Store: ObservableObject {
     /// Spill-loggen for 30 dager hentes høyst hvert 5. minutt (yt-gjoreliste-1)
     private var spillHentet = Date.distantPast
 
+    // MARK: Plakaten (Tor 24.12.2026)
+    var plakat: Plakat? { loggedIn ? settings.plakat.oppe(today) : nil }
+    /// Dagens plakat når den er tatt ned, så den kan settes opp igjen.
+    var plakatTattNed: Plakat? { loggedIn && settings.plakat.nede == today ? settings.plakat.dagen(today) : nil }
+    /// «Ring meg»-oppgavene synes gjennom plakaten.
+    var plakatOppgaver: [TaskRow] { openList(ignoringTime: true).filter { $0.ring == true } }
+    func settPlakat(nede: Bool) {
+        var s = settings
+        s.plakat.nede = nede ? today : ""
+        saveSettings(s)
+    }
+
     /// Skriver toppen av lista til widgetene.
     func publishWidget() {
         lagreAjour()
@@ -1039,7 +1051,12 @@ final class Store: ObservableObject {
                                   urgentLeft: urgentCount(all), items: Array(items),
                                   day: today, loggedIn: true,
                                   lukket: dm ? lukket(on: today) : nil, mal: dm ? dagsmal : nil,
-                                  ajour: aktiv(.ajour) ? ajourTekst() : nil)
+                                  ajour: aktiv(.ajour) ? ajourTekst() : nil,
+                                  plakat: settings.plakat,
+                                  spesial: plakatOppgaver.prefix(6).map { t in
+                                      WidgetItem(id: t.id, t: t.t, dueDate: dueOf(t), star: false,
+                                                 minutes: t.m ?? 0, context: t.c ?? "", pts: pts(t), kl: t.kl)
+                                  })
         oppdaterMerke()
         // Likt det som alt ligger der (en henting uten endringer): ikke be widgetene tegne seg på nytt og ikke last opp
         // til klokka. iOS gir appen et begrenset antall widget-oppdateringer i døgnet (ytelsesgjennomgang 22.12.2026).
@@ -1988,6 +2005,7 @@ extension Store {
                                  done: false, dropped: false, log: [], needs_triage: false,
                                  created_at: Day.nowISO(), kl: kl))
             await iKo(.settInn("tasks", tid, fields))
+            if settings.plakat.oppe(day) != nil { continue }   // plakaten: ingen varsler
             let content = UNMutableNotificationContent()
             content.title = step.task
             content.body = "Neste steg i kjeden."
