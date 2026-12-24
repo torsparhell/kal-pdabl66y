@@ -380,3 +380,4 @@ Anropsskjermen heter «Husk: …» (Siri kutter starten). Samtalen går i headse
 Stemmen begynner med ofreordet «Hei,», fordi starten kuttes mens headsettet bytter lyd (gjelder også Handle).
 
 - **Navnet på anropsskjermen ved anropspush (24.12.2026, 1.6.30):** serveren sender det med i pushet (`navn`), for lista på telefonen kan være gammel.
+- **Tre svar i samtalen (24.12.2026):** «gjort» krysser av, «jeg tar det» lar den stå og ringer igjen neste gang (uten halvtimes pause) med «Fikk du gjort dette», «ikke nå» legger den bort noen dager.

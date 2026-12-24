@@ -12,6 +12,15 @@ final class Ring: NSObject {
     private var register: PKPushRegistry?
     private static let hjemme = "hjemme"
     private static let forstavelse = "oppg-"
+    private static let tarDetNokkel = "ringTarDet"
+
+    /// Oppgavene han har svart «jeg tar det» på: de ringer igjen neste gang, og da spørres det om de ble gjort.
+    private static var tarDet: Set<String> { Set(UserDefaults.standard.stringArray(forKey: tarDetNokkel) ?? []) }
+    private static func husk(_ id: String, tarDet paa: Bool) {
+        var s = tarDet
+        if paa { s.insert(id) } else { s.remove(id) }
+        UserDefaults.standard.set(Array(s), forKey: tarDetNokkel)
+    }
 
     func koble() {
         Ringer.felles.koble()
@@ -112,8 +121,11 @@ final class Ring: NSObject {
     /// Tor har dratt hjemmefra, eller kommet til et hentested.
     private func hendt(_ id: String, ankom: Bool) async {
         let nokkel = "ringSist." + id
-        // Én samtale per gang (ikke på nytt for samme sted innen en halvtime)
-        guard Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: nokkel) > 30 * 60 else { return }
+        // Én samtale per gang (ikke på nytt for samme sted innen en halvtime). Har han sagt «jeg tar det», ringer det
+        // neste gang uansett (Tor 24.12.2026) – to minutter mellom, så en urolig posisjon ikke ringer med en gang.
+        let siden = Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: nokkel)
+        let lovet = venter.contains { Self.tarDet.contains($0.id) }
+        guard siden > (lovet ? 2 * 60 : 30 * 60) else { return }
         let ringte: Bool
         if id == Self.hjemme, !ankom {
             // Det som har et eget hentested, ringer der i stedet
@@ -173,6 +185,7 @@ final class Ring: NSObject {
             switch await r.vent() {
             case .gjort: await r.si(Ringtekster.tekst("prove_gjort"))
             case .ikkeNaa: await r.si(Ringtekster.tekst("prove_ikke_naa"))
+            case .tarDet: await r.si(Ringtekster.tekst("prove_tar_det"))
             case nil: await r.si(Ringtekster.tekst("prove_uten_svar"))
             }
             return
@@ -182,17 +195,23 @@ final class Ring: NSObject {
         var innledning = Ringtekster.tekst("innledning")
         for t in oppgaver {
             guard !Task.isCancelled else { return }
-            await r.si(innledning + opplest(t) + sporsmal)
+            let start = tarDet.contains(t.id) ? Ringtekster.tekst("innledning_igjen") : innledning
+            await r.si(start + opplest(t) + sporsmal)
             innledning = ""
             guard r.kanLytte else { continue }
             let svar = await r.vent()
             guard !Task.isCancelled else { return }
             switch svar {
             case .gjort:
+                husk(t.id, tarDet: false)
                 await Store.shared.complete(t)
                 await Store.shared.ventPaKo()
                 await r.si(Ringtekster.tekst("gjort"))
+            case .tarDet:
+                husk(t.id, tarDet: true)
+                await r.si(Ringtekster.tekst("tar_det"))
             case .ikkeNaa:
+                husk(t.id, tarDet: false)
                 await Store.shared.ikkeNaa(t)
                 await Store.shared.ventPaKo()
                 await r.si(Ringtekster.tekst("ikke_naa"))

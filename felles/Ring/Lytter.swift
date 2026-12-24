@@ -27,11 +27,13 @@ final class Lytter {
         }
     }
 
-    /// «Ikke nå» og «gjort». «Ikke gjort» og «ikke ferdig» krysser aldri av.
+    /// «Ikke nå», «jeg tar det» og «gjort». «Ikke gjort» og «ikke ferdig» krysser aldri av.
     nonisolated static func tolk(_ hort: String) -> RingSvar? {
         let ord = hort.lowercased().split { !$0.isLetter }.map(String.init)
         if ord.joined(separator: " ").contains("ikke nå") { return .ikkeNaa }
         if ord.contains("ikke") { return nil }
+        let setning = " " + ord.joined(separator: " ") + " "
+        if [" tar det ", " tar den ", " skal gjøre ", " gjør det "].contains(where: setning.contains) { return .tarDet }
         return ord.contains("gjort") || ord.contains("ferdig") ? .gjort : nil
     }
 

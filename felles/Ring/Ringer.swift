@@ -11,7 +11,7 @@ import UIKit
 // Synkronisert mappe (som felles/Handle), kompilert inn i Gjøreliste og Handle. Appen bestemmer NÅR og HVA;
 // her ligger samtalen (CallKit), stemmen, svaret og stedsvakta. Alt skjer på telefonen.
 
-enum RingSvar { case gjort, ikkeNaa }
+enum RingSvar { case gjort, tarDet, ikkeNaa }
 
 /// Én samtale om gangen: viser anropet, og kjører appens manus når Tor svarer.
 @MainActor
@@ -137,7 +137,7 @@ final class Ringer: NSObject {
         }
     }
 
-    /// Venter på «gjort» eller «ikke nå». nil = hørte ikke noe av det.
+    /// Venter på «gjort», «jeg tar det» eller «ikke nå». nil = hørte ikke noe av det.
     func vent() async -> RingSvar? {
         guard !Task.isCancelled, samtale != nil, kanLytte else { return nil }
         return await lytter.vent()
