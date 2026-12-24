@@ -15,8 +15,8 @@ struct PrognoseManed: Decodable, Identifiable, Hashable {
 }
 private struct Prognose: Decodable { var maneder: [PrognoseManed] }
 /// En linje under en åpen rad: en inntekt, eller en måneds forbruk i kategorien (uten navn)
-private struct HistorikkRad: Decodable, Identifiable { var id: String; var navn: String?; var dato: String; var belop: Double }
-private struct Historikk: Decodable { var rader: [HistorikkRad]; var turer: Bool? }
+private struct UnderRad: Decodable, Identifiable { var id: String; var navn: String?; var dato: String; var belop: Double }
+private struct UnderRader: Decodable { var rader: [UnderRad]; var turer: Bool? }
 
 private func lagretPrognose(_ til: Date) -> [PrognoseManed]? {
     API.shared.lagret(Prognose.self, "prognose", ["til": Fmt.iso(til)])?.maneder
@@ -38,7 +38,7 @@ struct PrognoseListe<Bunn: View>: View {
     @FocusState private var fokus: Bool
     /// Raden som viser historikken sin under seg («inntekt» eller kategoriens id)
     @State private var apen: String?
-    @State private var historikk: [String: [HistorikkRad]] = [:]
+    @State private var historikk: [String: [UnderRad]] = [:]
     /// Rader som viser turer i stedet for måneder («Ferie»)
     @State private var turrader: Set<String> = []
     #if os(macOS)
@@ -193,12 +193,12 @@ struct PrognoseListe<Bunn: View>: View {
 
     private func hentHistorikk(_ nokkel: String) async {
         let body: [String: Any] = nokkel == "inntekt" ? [:] : ["kategori_id": nokkel]
-        if historikk[nokkel] == nil, let h = API.shared.lagret(Historikk.self, "prognose_historikk", body) {
+        if historikk[nokkel] == nil, let h = API.shared.lagret(UnderRader.self, "prognose_historikk", body) {
             historikk[nokkel] = h.rader
             if h.turer == true { turrader.insert(nokkel) }
         }
         do {
-            let h = try await API.shared.hent(Historikk.self, "prognose_historikk", body)
+            let h = try await API.shared.hent(UnderRader.self, "prognose_historikk", body)
             if h.turer == true { turrader.insert(nokkel) }
             withAnimation { historikk[nokkel] = h.rader }
         } catch { store.vis(error) }
