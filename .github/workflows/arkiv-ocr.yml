@@ -70,10 +70,8 @@ jobs:
         env:
           MAKS_FILER: ${{ inputs.maks_filer }}
         run: |
-          if pmset -g batt | grep -q "Battery Power"; then
-            echo "Macen går på batteri – leser ikke nå."; echo "stopp=batteri" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          caffeinate -s /usr/bin/python3 arkiv-ocr/kjor.py
+          # Leser også på batteri så lenge det er over 20 % (Tor 25.12.2026). kjor.py sjekker før hver fil.
+          caffeinate -is /usr/bin/python3 arkiv-ocr/kjor.py
       - name: Slett midlertidige filer
         if: always()
         run: rm -rf "$ARKIV_TMP"

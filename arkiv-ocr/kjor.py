@@ -4,7 +4,7 @@
 Repoet og loggen er offentlige: her skrives BARE antall og tider, aldri filnavn, ID-er, mapper, tekst eller feilmeldinger fra filene.
 Beviset på hvem vi er (GitHubs OIDC-token) sendes til curl på standard inn, så det ikke står i prosesslista.
 """
-import collections, json, os, pathlib, subprocess, sys, time
+import collections, json, os, pathlib, re, subprocess, sys, time
 
 ADRESSE = "https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/arkiv-indekser"
 MAPPE = pathlib.Path(os.environ["ARKIV_TMP"])
@@ -14,7 +14,16 @@ MAKS_FILER = int(os.environ.get("MAKS_FILER") or 100000)
 FIL_MIN = 40                                            # en stor skannet perm kan ta tid
 PRIORITET = ["/usr/sbin/taskpolicy", "-b", "/usr/bin/nice", "-n", "15"]
 
+MIN_BATTERI = 20                                        # leser også på batteri, så lenge det er over 20 % (Tor 25.12.2026)
+
 _token = (0.0, "")
+
+
+def lite_batteri(tekst=None):
+    if tekst is None:
+        tekst = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True).stdout
+    prosent = re.search(r"(\d+)%", tekst)
+    return "Battery Power" in tekst and (not prosent or int(prosent[1]) <= MIN_BATTERI)
 
 
 def token():
@@ -69,6 +78,9 @@ def main():
     start, tall, sider, tid_les, tid_nett, mb = time.time(), collections.Counter(), 0, 0.0, 0.0, 0.0
     stopp, igjen, forste, paa_rad = "tid", 0, True, 0
     while time.time() - start < MAKS_MIN * 60 and sum(tall.values()) < MAKS_FILER:
+        if lite_batteri():
+            stopp = "batteri"
+            break
         kode, _ = kall({"handling": "mac_neste", "start": forste})
         forste = False
         if not kode:
