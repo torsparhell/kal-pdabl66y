@@ -240,6 +240,8 @@ def main(argv):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import for_push
     bestilt, skisse, argv = for_push.fra_argv(argv)
+    for flagg in ("--punkter", "--monster"):   # hører til feil-sjekk.py; tas ut så de ikke leses som mappenavn
+        _, argv = for_push.ta_flagg(argv, flagg)
     senk = "--senk" in argv
     apper = APPER if "--alle" in argv else [a for a in argv if not a.startswith("--")]
     if not apper:

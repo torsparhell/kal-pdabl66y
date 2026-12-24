@@ -355,7 +355,44 @@ def tak_brudd(filer):
         return []
 
 
-def sjekk(bestilt, skisse, bare_kode=False):
+PUNKT_STATUS = ("bygget", "halvveis", "mangler")
+# Ord i bestillingen som tyder på at feilen har vært der før
+GJENTATT = re.compile(r"\b(igjen|fortsatt|fremdeles|andre gang|flere ganger|mange ganger|\w+ ganger før)\b", re.I)
+
+
+def sjekk_punkter(bestilt, punkter, monster, filer):
+    """Punkt for punkt, og fast mønster for feil som går igjen (Tor 24.12.2026). Gir lista over stopp."""
+    stopp = []
+    deler = [d.strip() for d in (punkter or "").split(";") if d.strip()]
+    gale = [d for d in deler if not re.match(r"(%s)\s*:\s*\S" % "|".join(PUNKT_STATUS), d, re.I)]
+    if not deler or gale:
+        stopp.append("PUNKT FOR PUNKT MANGLER. Les bestillingen til Tor på nytt, del den i punkter og sammenlign hvert punkt med\n"
+                     "   koden du faktisk har endret. Kjør så på nytt med ett ledd per punkt, skilt med semikolon:\n"
+                     "   --punkter \"bygget: <punkt>; halvveis: <punkt og hva som gjenstår>; mangler: <punkt og hvorfor>\""
+                     + ("\n   Disse starter ikke med bygget:, halvveis: eller mangler: – " + " | ".join(gale[:3]) if gale else ""))
+    else:
+        print(f"✓ Punkter: {len(deler)}")
+        for d in deler:
+            print("    " + d[:140])
+        if any(not d.lower().startswith("bygget") for d in deler):
+            print("! Noe er halvveis eller mangler: si det til Tor i svaret, punkt for punkt. Bygg det ferdig først hvis du kan.")
+    if GJENTATT.search(bestilt or ""):
+        m = (monster or "").strip()
+        if not m:
+            stopp.append("FEILEN SER UT TIL Å HA VÆRT DER FØR. Legg et mønster i .github/scripts/feil-sjekk.py (eller design-sjekk.py)\n"
+                         "   som stopper den i nye linjer, og kjør med --monster \"<hva mønsteret fanger>\".\n"
+                         "   Lar den seg ikke fange i koden:  --monster \"ikke mønster: <hvorfor>\"\n"
+                         "   Er det ikke en gjentatt feil:     --monster \"ikke gjentatt: <hvorfor>\"")
+        elif m.lower().startswith("ikke"):
+            print(f"✓ Mønster: «{m[:140]}»")
+        elif not filer & {".github/scripts/feil-sjekk.py", ".github/scripts/design-sjekk.py"}:
+            stopp.append("MØNSTERET ER IKKE LAGT INN. Verken feil-sjekk.py eller design-sjekk.py er endret i denne pushen.")
+        else:
+            print(f"✓ Mønster: «{m[:140]}»")
+    return stopp
+
+
+def sjekk(bestilt, skisse, bare_kode=False, punkter=None, monster=None, krev_punkter=False):
     """Skriver ut påminnelsene og gir 1 hvis pushen skal stoppes. Kalles av feil-sjekk.py og design-sjekk.py.
     bare_kode: etterkontrollen i planlagt-claude.py – bare kode-stoppene, ikke bestilling og skisse (de ble sjekket før push)."""
     if not lokalt():
@@ -405,6 +442,10 @@ def sjekk(bestilt, skisse, bare_kode=False):
                      "   Et skjermbilde med kryss eller en strek er heller ikke en bestilling.)")
     else:
         print(f"✓ Bestilt: «{bestilt.strip()[:120]}»")
+
+    # 1b. Punkt for punkt, og mønster for gjentatte feil (bare i chatter, fra feil-sjekk.py).
+    if krev_punkter and not (planlagt or bare_kode):
+        stopp += sjekk_punkter(bestilt, punkter, monster, filer)
 
     # 2. Skisse før kode.
     visninger, flyt, bokser, ellipser = nye_skjermer(lagt_til, nye)

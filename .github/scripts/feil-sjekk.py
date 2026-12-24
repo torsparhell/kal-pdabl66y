@@ -32,7 +32,8 @@ Bruk:
 FØR PUSH (12.12.2026): med --nye kjøres også sperren i for_push.py. Den stopper (exit 1) når bestillingen
 mangler eller er et spørsmål, og når endringen har en ny skjerm uten valgt skisse – og sier hvor lenge bygget
 tar, og at du aldri skal vente på det:
-  python3 .github/scripts/feil-sjekk.py --nye brev-ios --bestilt "<Tors ord>" [--skisse "<Tors valg>"]
+  python3 .github/scripts/feil-sjekk.py --nye brev-ios --bestilt "<Tors ord>" [--skisse "<Tors valg>"] \\
+      --punkter "bygget: <punkt>; halvveis: <punkt>; mangler: <punkt>" [--monster "<mønster for gjentatt feil>"]
 """
 import subprocess
 import json, pathlib, re, sys
@@ -532,6 +533,8 @@ def main():
     import for_push
     bestilt, skisse, argv = for_push.fra_argv(argv)
     tors_ja, argv = for_push.ta_flagg(argv, "--tors-ja")
+    punkter, argv = for_push.ta_flagg(argv, "--punkter")
+    monster, argv = for_push.ta_flagg(argv, "--monster")
     sys.argv = sys.argv[:1] + argv
     if "--unntak" in argv:
         alle = unntak_i_koden()
@@ -599,7 +602,8 @@ def main():
             print(f"- `{rel}:{ln}` {s[:110]}")
         print()
     if "--nye" in argv and not siden:
-        for_push_status = for_push.sjekk(bestilt, skisse, bare_kode="--bare-kode" in argv)
+        for_push_status = for_push.sjekk(bestilt, skisse, bare_kode="--bare-kode" in argv,
+                                         punkter=punkter, monster=monster, krev_punkter=True)
         if for_push.lokalt():
             if nye_linjer_stopp():
                 for_push_status = 1
