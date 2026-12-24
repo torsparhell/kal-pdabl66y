@@ -44,8 +44,9 @@ final class Ring: NSObject {
     }
 
     /// Anropspush fra serveren: meld anropet straks, og hent lista når han svarer.
-    private func ringFraPush(ferdig: @escaping @Sendable () -> Void) {
-        let navn = venter.first.map(Self.anropsnavn) ?? "Gjøreliste"
+    /// `fraServer` er navnet serveren sendte med: lista på telefonen kan være gammel når pushet vekker appen.
+    private func ringFraPush(fraServer: String?, ferdig: @escaping @Sendable () -> Void) {
+        let navn = fraServer ?? venter.first.map(Self.anropsnavn) ?? "Gjøreliste"
         Task { await hentTekster() }
         Ringer.felles.ringStraks(fra: "Gjøreliste", navn: navn, manus: { r in
             await GjorelisteAppDelegate.hentIBakgrunnen()
@@ -211,7 +212,7 @@ extension Ring: @preconcurrency PKPushRegistryDelegate {
     func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload,
                       for type: PKPushType, completion: @escaping () -> Void) {
         let svar = Ferdigsvar(completion)
-        ringFraPush { svar.gi() }
+        ringFraPush(fraServer: payload.dictionaryPayload["navn"] as? String) { svar.gi() }
     }
 }
 

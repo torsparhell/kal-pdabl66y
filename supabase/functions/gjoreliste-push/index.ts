@@ -98,6 +98,21 @@ async function lagRingtittel(id: string): Promise<string> {
   return error ? error.message : tittel;
 }
 
+// Navnet på anropsskjermen sendes med i pushet (Tor 24.12.2026: «navnet var fortsatt bare …»): lista på telefonen
+// kan være gammel når pushet vekker appen. Ordlyden ligger i config «ring_tekster».
+async function anropsnavn(): Promise<string | null> {
+  const idag = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
+  const { data: oppgaver, error } = await db.from("tasks").select("t,ringtittel,snooze,dropped,deleg,s")
+    .eq("ring", true).eq("done", false).order("updated_at", { ascending: false });
+  if (error) { console.error("anropsnavn", error.message); return null; }
+  const o = oppgaver?.find((r) => !r.dropped && !r.deleg && (r.snooze ?? "") <= idag && (r.s ?? "") <= idag);
+  if (!o) return null;
+  const { data: rad } = await db.from("config").select("tekst").eq("id", "ring_tekster").maybeSingle();
+  let mal = "{tittel}";
+  try { mal = JSON.parse(rad?.tekst ?? "{}").navn ?? mal; } catch { console.error("ring_tekster er ikke gyldig JSON"); }
+  return mal.replace("{tittel}", o.ringtittel ?? o.t);
+}
+
 const b64url = (b: Uint8Array | string) =>
   btoa(typeof b === "string" ? b : String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -179,6 +194,7 @@ Deno.serve(async (req) => {
   if (ring === true) {
     const { data: enheter } = await db.from("gjoreliste_push_enheter").select("voip_token").not("voip_token", "is", null);
     if (!enheter?.length) return new Response("ingen ringeenheter", { status: 409 });
+    const navn = await anropsnavn();
     const token = await jwt();
     const resultat: string[] = [];
     for (const e of enheter) {
@@ -186,7 +202,7 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: { authorization: `bearer ${token}`, "apns-topic": `${TOPIC}.voip`, "apns-push-type": "voip",
           "apns-priority": "10", "apns-expiration": "0" },
-        body: JSON.stringify({ aps: {}, type: "ring" }),
+        body: JSON.stringify({ aps: {}, type: "ring", ...(navn ? { navn } : {}) }),
       });
       resultat.push(r.ok ? "ok" : `${r.status} ${await r.text()}`);
     }
