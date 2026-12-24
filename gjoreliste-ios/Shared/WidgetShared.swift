@@ -322,7 +322,7 @@ struct PlakatView: View {
         GeometryReader { g in
             ScrollView {
                 VStack(spacing: 8) {
-                    Image(systemName: plakat.symbol).font(.system(size: 44)).accessibilityHidden(true)
+                    Image(systemName: plakat.symbol).font(.largeTitle).imageScale(.large).accessibilityHidden(true)
                     Text(plakat.tittel).font(.system(.largeTitle, design: .rounded).weight(.heavy)).multilineTextAlignment(.center)
                     Text("Gjøremålene har fri").font(.subheadline)
                     ForEach(oppgaver, id: \.id) { o in
