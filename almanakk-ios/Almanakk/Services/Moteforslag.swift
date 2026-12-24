@@ -490,7 +490,8 @@ final class MoteforslagStore: ObservableObject {
 
     // MARK: Nettverk
 
-    private func request(_ sti: String, method: String = "GET", body: Any? = nil, prefer: String? = nil) async throws -> Data {
+    private func request(_ sti: String, method: String = "GET", body: Any? = nil, prefer: String? = nil,
+                         nyttForsøk: Bool = true) async throws -> Data {
         guard let tilgang = await AlmanakkSynk.shared.tilgang() else { throw Feil.ikkeInnlogget }
         var r = URLRequest(url: URL(string: AlmanakkSynk.supabaseURL + "/rest/v1/" + sti)!)
         r.httpMethod = method
@@ -504,8 +505,20 @@ final class MoteforslagStore: ObservableObject {
         if let prefer { r.setValue(prefer, forHTTPHeaderField: "Prefer") }
         let (data, svar) = try await URLSession.shared.data(for: r)
         let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+        // Utløpt nøkkel fordi fornyingen feilet et øyeblikk (nettet ikke oppe da Mac-en våknet, app_feil 23.12.2026):
+        // kallet ble ikke utført, så det er trygt å fornye og prøve én gang til før Tor får beskjed – som i Brev
+        if kode == 401, nyttForsøk, Self.erUtloptNokkel(data) {
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+            return try await request(sti, method: method, body: body, prefer: prefer, nyttForsøk: false)
+        }
         guard (200..<300).contains(kode) else { throw Feil.server(kode, String(data: data, encoding: .utf8) ?? "") }
         return data
+    }
+
+    /// Supabase svarer 401 «JWT expired» (PGRST303) når appen sendte en nøkkel som alt var utløpt
+    static func erUtloptNokkel(_ data: Data) -> Bool {
+        let tekst = String(decoding: data.prefix(500), as: UTF8.self)
+        return tekst.contains("PGRST303") || tekst.contains("JWT expired")
     }
 
     static let iso: ISO8601DateFormatter = {
