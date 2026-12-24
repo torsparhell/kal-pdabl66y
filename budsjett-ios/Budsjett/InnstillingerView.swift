@@ -214,14 +214,20 @@ struct KategoriAdmin: View {
         }
     }
 
-    private func lagre(_ k: KategoriInfo, skjult: Bool? = nil, navn: String? = nil) async {
+    private func lagre(_ k: KategoriInfo, skjult: Bool? = nil, navn: String? = nil, angrer: Bool = false) async {
         // Tomt navn lagres ikke (gk-budsjett-13)
         let navn = navn?.trimmingCharacters(in: .whitespaces)
         if let navn, navn.isEmpty { return }
         let b: [String: Any] = ["id": k.id, "navn": navn ?? k.navn, "gruppe_id": jsonVerdi(k.gruppe_id), "skjult": skjult ?? k.skjult,
                                 "sortering": k.sortering ?? 0, "notat": jsonVerdi(k.notat), "mal_type": jsonVerdi(k.mal_type),
                                 "mal_belop": jsonVerdi(k.mal_belop), "mal_dato": jsonVerdi(k.mal_dato)]
-        do { try await API.shared.kall("kategori_lagre", b); await store.last() } catch { store.vis(error) }
+        do {
+            try await API.shared.kall("kategori_lagre", b)
+            await store.last()
+            if let skjult, skjult != k.skjult, !angrer {
+                store.tilbyAngre("\(k.navn) er \(skjult ? "skjult" : "vist igjen")", angre: { await lagre(k, skjult: k.skjult, angrer: true) })
+            }
+        } catch { store.vis(error) }
     }
 
     private func ny(_ g: GruppeInfo) async {

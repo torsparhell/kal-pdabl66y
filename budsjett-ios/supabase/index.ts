@@ -594,7 +594,10 @@ async function prognose(til: string) {
   const [s] = await sql`select verdi from budsjett.innstillinger where id = 'prognose'`;
   const regler: Record<string, unknown> = (s?.verdi as any)?.regler ?? {};
   const endret = new Map((await sql`select maned::text m, kategori_id, belop::float8 belop from budsjett.prognose
-    where maned > ${na} and maned <= ${til}`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number]));
+    where maned <= ${til}`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number]));
+  // Et beløp Tor har satt, gjelder også alle månedene etter, til han setter et nytt (Tor 24.12.2026)
+  const sist = new Map<string, number>((await sql`select distinct on (kategori_id) kategori_id::text id, belop::float8 belop
+    from budsjett.prognose where maned <= ${na} order by kategori_id, maned desc`).map((r: any) => [r.id, r.belop as number]));
   const fordelt = new Map((await sql`select maned::text m, kategori_id, belop::float8 belop from budsjett.fordeling
     where maned > ${na} and maned <= ${til} and belop <> 0`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number]));
   const kategorier = g.rader.filter((k: any) => !k.spesial);
@@ -616,8 +619,9 @@ async function prognose(til: string) {
       const regel = regler[k.navn];
       const sparing = k.mal_type === "innen_dato" || k.mal_type === "saldo";
       let belop = 0, kilde = "snitt";
+      if (endret.has(n)) sist.set(k.id, endret.get(n)!);
       if (fordelt.has(n)) { belop = fordelt.get(n)!; kilde = "fordelt"; }
-      else if (endret.has(n)) { belop = endret.get(n)!; kilde = "endret"; }
+      else if (sist.has(k.id)) { belop = sist.get(k.id)!; kilde = endret.has(n) ? "endret" : "videre"; }
       else if (typeof regel === "number") { belop = regel; kilde = "regel"; }
       else if (regel !== "snitt" && k.mal_type === "manedlig") { belop = Number(k.mal_belop); kilde = "mal"; }
       else if (regel !== "snitt" && sparing) {
@@ -639,9 +643,12 @@ async function prognose(til: string) {
       return { id: k.id, navn: k.navn, gruppe: k.gruppe, belop, kilde,
         mal_belop: sparing ? Number(k.mal_belop) : null, spart: sparing ? Math.round(har + belop) : null };
     });
-    const inntekt = Math.round(endret.get(`${m}|${INNTEKT_ID}`) ?? inn.faste_sum);
+    const egen = endret.get(`${m}|${INNTEKT_ID}`);
+    if (egen !== undefined) sist.set(INNTEKT_ID, egen);
+    const inntekt = Math.round(sist.get(INNTEKT_ID) ?? inn.faste_sum);
     samlet += inntekt - alt;
-    maneder.push({ maned: m, inn: inntekt, inn_endret: endret.has(`${m}|${INNTEKT_ID}`), ut: Math.round(ut),
+    maneder.push({ maned: m, inn: inntekt, inn_endret: egen !== undefined,
+      inn_videre: egen === undefined && sist.has(INNTEKT_ID), ut: Math.round(ut),
       til_overs: Math.round(inntekt - ut), samlet: Math.round(samlet), poster });
   }
   return { maneder };
@@ -657,6 +664,42 @@ async function prognoseSett(m: string, kategoriId: string | null, belop: unknown
       on conflict (maned, kategori_id) do update set belop = excluded.belop, endret = now()`;
   }
   return { ok: true };
+}
+
+// Grunnlaget under en rad i «Framover» (Tor 24.12.2026): uten kategori de 20 siste inntektene, med kategori
+// forbruket måned for måned i de samme månedene som «snitt 12 md» regnes av (budsjett.snitt12)
+async function prognoseHistorikk(kategoriId: string | null) {
+  if (!kategoriId) {
+    const rader = await sql`
+      select row_number() over (order by p.dato desc, t.id)::text id, p.dato::text dato, p.belop::float8 belop,
+             coalesce(t.motpart, t.tekst, 'Uten navn') navn
+      from budsjett.posteringer p join budsjett.transaksjoner t on t.id = p.transaksjon_id
+      join budsjett.kategorier c on c.id = p.kategori_id
+      where c.spesial = 'inntekt' and not p.intern_overforing
+      order by p.dato desc, t.id limit 20`;
+    return { rader };
+  }
+  // «Ferie» er sparingen framover: under den vises hva turene i samme gruppe har kostet, også skjulte (Tor 24.12.2026)
+  const [ferie] = await sql`select k.gruppe_id from budsjett.kategorier k join budsjett.kategorigrupper g on g.id = k.gruppe_id
+    where k.id = ${kategoriId}::uuid and k.navn = 'Ferie' and g.navn = 'Ferie'`;
+  if (ferie) {
+    const turer = await sql`
+      select c.id::text id, c.navn, ''::text dato, coalesce(-sum(p.belop), 0)::float8 belop
+      from budsjett.kategorier c join budsjett.posteringer p on p.kategori_id = c.id and not p.intern_overforing
+      where c.gruppe_id = ${ferie.gruppe_id} and c.id <> ${kategoriId}::uuid and c.spesial is null
+      group by c.id, c.navn, c.sortering order by c.sortering`;
+    return { rader: turer, turer: true };
+  }
+  const na = osloMnd();
+  const rader = await sql`
+    with g as (select greatest(1, least(12, (extract(year from age(${na}::date, date_trunc('month', min(dato)))) * 12
+                 + extract(month from age(${na}::date, date_trunc('month', min(dato)))))::int)) mnd from budsjett.transaksjoner),
+    m as (select (${na}::date - make_interval(months => i))::date maned from g, generate_series(1, g.mnd) i)
+    select m.maned::text id, m.maned::text dato, coalesce(-sum(p.belop), 0)::float8 belop, null::text navn
+    from m left join budsjett.posteringer p on p.dato >= m.maned and p.dato < m.maned + interval '1 month'
+      and p.kategori_id = ${kategoriId}::uuid and not p.intern_overforing
+    group by m.maned order by m.maned desc`;
+  return { rader };
 }
 
 // ---------- handlinger fra appen ----------
@@ -714,6 +757,7 @@ async function handling(navn: string, b: any, req: Request) {
           and (${b.kategori_id ?? null}::uuid is null or t.kategori_id = ${b.kategori_id ?? null}::uuid
                or exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id and d.kategori_id = ${b.kategori_id ?? null}::uuid))
           and (${b.maned ?? null}::date is null or date_trunc('month', t.dato) = ${b.maned ?? null}::date)
+          and (${b.for_dato ?? null}::date is null or t.dato < ${b.for_dato ?? null}::date)
           and (not ${!!b.ukategorisert} or (t.kategori_id is null and t.overforing_konto_id is null and t.kilde <> 'startsaldo'
                and not exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id) and k.pa_budsjett))
           and (not ${!!b.ikke_godkjent} or not t.godkjent)
@@ -1007,6 +1051,7 @@ async function handling(navn: string, b: any, req: Request) {
     case "flytt_forslag": return await flyttForslag(forsteIMnd(b.maned), b.kategori_id);
     case "inntekter": return await inntekter(forsteIMnd(b.maned));
     case "prognose": return await prognose(forsteIMnd(b.til));
+    case "prognose_historikk": return await prognoseHistorikk(gyldigId(b.kategori_id));
     case "prognose_sett": return await prognoseSett(forsteIMnd(b.maned), b.kategori_id ?? null, b.belop);
     case "synk": {
       const denne = osloMnd();

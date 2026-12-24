@@ -90,14 +90,26 @@ struct KategoriPosteringer<Topp: View>: View {
     @State private var vist = ""
     @State private var lastet = false
     @State private var forslag: [String: String] = [:]
+    /// Kjøp fra tidligere måneder, nyeste først (Tor 24.12.2026)
+    @State private var eldre: [Transaksjon] = []
+    @State private var eldreGrense = 100
+    @State private var finnesEldre = false
     @State private var valgte: Set<String> = []
     #if os(iOS)
     @State private var apen: Transaksjon?
     @State private var valg: KategoriValg = .ingen
     #endif
 
-    private var synlige: [Transaksjon] {
-        transaksjoner.filter { t in !store.slettet.contains(t.id) && (sok.isEmpty || t.tittel.localizedCaseInsensitiveContains(sok)) }
+    private var synlige: [Transaksjon] { utvalg(transaksjoner) }
+    private func utvalg(_ liste: [Transaksjon]) -> [Transaksjon] {
+        liste.filter { t in !store.slettet.contains(t.id) && (sok.isEmpty || t.tittel.localizedCaseInsensitiveContains(sok)) }
+    }
+    /// De tidligere kjøpene delt opp per måned
+    private var eldreManeder: [(maned: String, kjop: [Transaksjon])] {
+        utvalg(eldre).reduce(into: []) { r, t in
+            let m = String(t.dato.prefix(7)) + "-01"
+            if r.last?.maned == m { r[r.count - 1].kjop.append(t) } else { r.append((m, [t])) }
+        }
     }
 
     var body: some View {
@@ -116,6 +128,14 @@ struct KategoriPosteringer<Topp: View>: View {
             Section {
                 if synlige.isEmpty && lastet { Text("Ingen transaksjoner").foregroundStyle(.secondary) }
                 ForEach(synlige) { t in rad(t) }
+            }
+            ForEach(eldreManeder, id: \.maned) { m in
+                Section(Fmt.dag(m.maned).map { Fmt.manedNavn($0) } ?? m.maned) {
+                    ForEach(m.kjop) { t in rad(t) }
+                }
+            }
+            if finnesEldre {
+                Button("Vis eldre") { eldreGrense += 200; Task { await lastEldre() } }
             }
         }
         .listStyle(.plain)
@@ -204,6 +224,7 @@ struct KategoriPosteringer<Topp: View>: View {
     private func flytt(_ ids: [String], til: String) {
         let fra = kategori.id, s = store, navn = s.kategoriNavn(til) ?? "annen kategori"
         transaksjoner.removeAll { ids.contains($0.id) }
+        eldre.removeAll { ids.contains($0.id) }
         valgte = []; velger = false
         Task {
             await s.settKategori(ids, til)
@@ -223,13 +244,24 @@ struct KategoriPosteringer<Topp: View>: View {
             let lagret = API.shared.lagredeTransaksjoner(filter)
             transaksjoner = lagret ?? []
             lastet = lagret != nil
+            eldre = []; finnesEldre = false; eldreGrense = 100
         }
         // Feilet hentingen, beholdes forrige liste (feilen vises)
         if let l = await store.transaksjoner(filter) { transaksjoner = l; lastet = true }
+        await lastEldre()
         // Forslagene kommer etterpå og er bare pynt på lista: uten svar vises mappeikonet
         if let f = try? await API.shared.hent(FlyttSvar.self, "flytt_forslag", ["maned": store.manedIso, "kategori_id": kategori.id]) {
             forslag = f.forslag
         }
+    }
+
+    private func lastEldre() async {
+        let nokkel = vist, grense = eldreGrense, for_ = store.manedIso
+        let filter: [String: Any] = ["kategori_id": kategori.id, "for_dato": for_, "limit": grense]
+        if eldre.isEmpty, let l = API.shared.lagret(TransaksjonListe.self, "transaksjoner", filter)?.transaksjoner { eldre = l }
+        guard let l = await store.transaksjoner(filter), nokkel == vist, grense == eldreGrense else { return }
+        eldre = l.filter { $0.dato < for_ }
+        finnesEldre = l.count >= grense && grense < 900
     }
 }
 

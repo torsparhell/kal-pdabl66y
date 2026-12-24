@@ -1433,3 +1433,6 @@ Før: ingen samtaler. Nå (skisse A): telefonsymbol på raden og bryter på åpe
 Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). Gjøreliste ringer ved hentestedet for pakker.
 
 - 24.12.2026 Budsjett (iPhone og Mac): gruppene i Til gjennomgang beholder rekkefølgen mens appen er åpen, også når antallet endres.
+
+- 24.12.2026 Budsjett (iPhone og Mac), bestilt av Tor i samtale: i en framtidig måned ruller trykk på Inntekt eller en kategori ned historikken under raden (20 siste inntekter / forbruk per måned i snittperioden). Trykk på beløpet endrer som før og viser samme liste. Angres ved å reverte commiten.
+- 24.12.2026 Budsjett (iPhone og Mac), bestilt av Tor i samtale: endret beløp i Framover videreføres til senere måneder; Ferie-linje med turkostnader; «Legg til eller skjul poster» med angre; kategoriarket viser hele historikken. Bare iPhone: fast kolonneoverskrift og faste kolonnebredder (loddrett strek gjennom «FORDELT» rettet). Angres ved å reverte commiten.

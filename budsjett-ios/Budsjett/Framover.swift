@@ -8,12 +8,15 @@ struct PrognosePost: Decodable, Identifiable, Hashable {
     var mal_belop: Double?; var spart: Double?
 }
 struct PrognoseManed: Decodable, Identifiable, Hashable {
-    var maned: String; var inn: Double; var inn_endret: Bool; var ut: Double; var til_overs: Double; var samlet: Double
+    var maned: String; var inn: Double; var inn_endret: Bool; var inn_videre: Bool?; var ut: Double; var til_overs: Double; var samlet: Double
     var poster: [PrognosePost]
     var id: String { maned }
     var navn: String { Fmt.dag(maned).map { Fmt.manedNavn($0) } ?? maned }
 }
 private struct Prognose: Decodable { var maneder: [PrognoseManed] }
+/// En linje under en åpen rad: en inntekt, eller en måneds forbruk i kategorien (uten navn)
+private struct HistorikkRad: Decodable, Identifiable { var id: String; var navn: String?; var dato: String; var belop: Double }
+private struct Historikk: Decodable { var rader: [HistorikkRad]; var turer: Bool? }
 
 private func lagretPrognose(_ til: Date) -> [PrognoseManed]? {
     API.shared.lagret(Prognose.self, "prognose", ["til": Fmt.iso(til)])?.maneder
@@ -33,6 +36,17 @@ struct PrognoseListe<Bunn: View>: View {
     @State private var redigerer: String?
     @State private var tekst = ""
     @FocusState private var fokus: Bool
+    /// Raden som viser historikken sin under seg («inntekt» eller kategoriens id)
+    @State private var apen: String?
+    @State private var historikk: [String: [HistorikkRad]] = [:]
+    /// Rader som viser turer i stedet for måneder («Ferie»)
+    @State private var turrader: Set<String> = []
+    #if os(macOS)
+    @State private var visPoster = false
+    #endif
+
+    /// Endres en post (ny, skjult, nytt navn), hentes anslaget på nytt
+    private var poststempel: String { store.kategorier.map { "\($0.id)\($0.skjult)\($0.navn)" }.joined() }
 
     var body: some View {
         List {
@@ -45,23 +59,43 @@ struct PrognoseListe<Bunn: View>: View {
                         Text("Til rådighet innen da: **\(Fmt.belop(d.samlet))**").monospacedDigit()
                         Text("Tar ingenting av pengene du har nå").font(.caption).foregroundStyle(.secondary)
                     }
-                    rad("inntekt", "Inntekt", d.inn, endret: d.inn_endret, under: nil, kategori: nil)
+                    rad("inntekt", "Inntekt", d.inn, endret: d.inn_endret, under: d.inn_videre == true ? "videreført" : nil, kategori: nil)
+                    if apen == "inntekt" { historikkRader("inntekt") }
                     LabeledContent("Utgifter", value: Fmt.kolonne(d.ut)).monospacedDigit()
                 }
                 ForEach(grupper(d), id: \.self) { g in
                     Section(g) {
                         ForEach(d.poster.filter { $0.gruppe == g }) { p in
                             rad(p.id, p.navn, p.belop, endret: p.kilde == "endret", under: under(p), kategori: p.id)
+                            if apen == p.id { historikkRader(p.id) }
                         }
                     }
                 }
             } else {
                 Section { ProgressView().frame(maxWidth: .infinity) }
             }
+            Section {
+                #if os(iOS)
+                NavigationLink { KategoriAdmin().angreBoble() } label: { Label("Legg til eller skjul poster", systemImage: "square.and.pencil") }
+                #else
+                Button("Legg til eller skjul poster", systemImage: "square.and.pencil") { visPoster = true }
+                #endif
+            }
             bunn()
         }
+        #if os(macOS)
+        .sheet(isPresented: $visPoster) {
+            VStack(spacing: 0) {
+                KategorierFane()
+                HStack { Spacer(); Button("Lukk") { visPoster = false } }.padding(12)
+            }
+            .frame(minWidth: 460, minHeight: 560)
+            .angreBoble()
+            .feilBannerIArk()
+        }
+        #endif
         .refreshable { await last() }
-        .task(id: "\(Fmt.iso(maned))\(store.transaksjonerEndret)") { await last() }
+        .task(id: "\(Fmt.iso(maned))\(store.transaksjonerEndret)\(poststempel)") { await last() }
         .onChange(of: fokus) { gammel, ny in if gammel && !ny { lagre() } }
         .lagreVedBortgang { lagre() }
     }
@@ -76,6 +110,7 @@ struct PrognoseListe<Bunn: View>: View {
         case "snitt": return p.belop > 0 ? "snitt 12 md" : nil
         case "mal": return "mål"
         case "endret": return "endret av deg"
+        case "videre": return "videreført"
         case "fordelt": return "fordelt"
         default: return nil
         }
@@ -83,11 +118,20 @@ struct PrognoseListe<Bunn: View>: View {
 
     private func rad(_ nokkel: String, _ navn: String, _ belop: Double, endret: Bool, under: String?, kategori: String?) -> some View {
         HStack {
-            VStack(alignment: .leading) {
-                Text(navn)
-                if let under { Text(under).font(.caption).foregroundStyle(.secondary) }
+            Button { visHistorikk(apen == nokkel ? nil : nokkel) } label: {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading) {
+                        Text(navn)
+                        if let under { Text(under).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(apen == nokkel ? 180 : 0))
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
-            Spacer()
+            .buttonStyle(.borderless).foregroundStyle(.primary)
+            .accessibilityHint(apen == nokkel ? "Skjul historikken" : "Vis historikken")
             if endret {
                 Button { sett(kategori, nil) } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(.borderless).accessibilityLabel("Tilbake til forslaget")
@@ -104,11 +148,60 @@ struct PrognoseListe<Bunn: View>: View {
                 Button(Fmt.kolonne(belop)) {
                     lagre()
                     redigerer = nokkel; tekst = String(Int(belop)); fokus = true
+                    visHistorikk(nokkel)
                 }
                 .buttonStyle(.borderless).monospacedDigit().foregroundStyle(.secondary)
                 .disabled(under == "fordelt")
             }
         }
+    }
+
+    @ViewBuilder
+    private func historikkRader(_ nokkel: String) -> some View {
+        if let rader = historikk[nokkel] {
+            if rader.isEmpty { Text(turrader.contains(nokkel) ? "Ingen turer ført ennå" : "Ingen inntekter ført ennå").font(.subheadline).foregroundStyle(.secondary) }
+            ForEach(rader) { r in
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading) {
+                        if let n = r.navn {
+                            Text(n)
+                            if !r.dato.isEmpty { Text(datoMedAr(r.dato)).font(.caption).foregroundStyle(.secondary) }
+                        } else {
+                            Text(Fmt.dag(r.dato).map { Fmt.manedNavn($0) } ?? r.dato)
+                        }
+                    }
+                    Spacer()
+                    Text(Fmt.kolonne(r.belop)).monospacedDigit().fixedSize()
+                }
+                .font(.subheadline)
+                .padding(.leading, 16)
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity)
+        }
+    }
+
+    private func datoMedAr(_ s: String) -> String {
+        guard let d = Fmt.dag(s) else { return s }
+        return d.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "nb_NO")))
+    }
+
+    private func visHistorikk(_ nokkel: String?) {
+        withAnimation { apen = nokkel }
+        if let nokkel { Task { await hentHistorikk(nokkel) } }
+    }
+
+    private func hentHistorikk(_ nokkel: String) async {
+        let body: [String: Any] = nokkel == "inntekt" ? [:] : ["kategori_id": nokkel]
+        if historikk[nokkel] == nil, let h = API.shared.lagret(Historikk.self, "prognose_historikk", body) {
+            historikk[nokkel] = h.rader
+            if h.turer == true { turrader.insert(nokkel) }
+        }
+        do {
+            let h = try await API.shared.hent(Historikk.self, "prognose_historikk", body)
+            if h.turer == true { turrader.insert(nokkel) }
+            withAnimation { historikk[nokkel] = h.rader }
+        } catch { store.vis(error) }
     }
 
     private func lagre() {
@@ -133,6 +226,7 @@ struct PrognoseListe<Bunn: View>: View {
         if data == nil { data = lagretPrognose(maned)?.last { $0.maned == Fmt.iso(maned) } }
         do { data = try await hentPrognose(maned).last { $0.maned == Fmt.iso(maned) } }
         catch { store.vis(error) }
+        if let apen { await hentHistorikk(apen) }
     }
 }
 
