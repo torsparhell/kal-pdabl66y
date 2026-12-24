@@ -8,6 +8,8 @@ struct InnboksView: View {
     @State var valgt: Transaksjon?
     @State var lastet = false
     @State var godkjent = 0
+    /// Gruppene står der de sto første gang, så lista ikke hopper når antallet endres (Tor 24.12.2026)
+    @State var rekkefolge: [String] = []
 
     struct ForslagsGruppe: Identifiable, Hashable {
         let kategori: String
@@ -30,7 +32,10 @@ struct InnboksView: View {
             let deler = nokkel.split(separator: "|", maxSplits: 1).map(String.init)
             return ForslagsGruppe(kategori: deler.first ?? "", detalj: deler.count > 1 ? deler[1] : "", transaksjoner: liste.sorted { $0.dato > $1.dato })
         }
-        .sorted { $0.transaksjoner.count > $1.transaksjoner.count }
+        .sorted { a, b in
+            let pa = rekkefolge.firstIndex(of: a.id) ?? Int.max, pb = rekkefolge.firstIndex(of: b.id) ?? Int.max
+            return pa != pb ? pa < pb : a.transaksjoner.count > b.transaksjoner.count
+        }
     }
 
     var body: some View {
@@ -144,6 +149,7 @@ struct InnboksView: View {
         guard let uten = await store.transaksjoner(["ukategorisert": true, "limit": 500]) else { return }
         let ider = Set(alle.map(\.id))
         transaksjoner = alle + uten.filter { !ider.contains($0.id) }
+        rekkefolge += grupper(synlige).map(\.id).filter { !rekkefolge.contains($0) }
         lastet = true
     }
 }

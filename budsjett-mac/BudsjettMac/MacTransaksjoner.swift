@@ -313,6 +313,8 @@ struct MacGjennomgang: View {
     @State private var redigerer: Transaksjon?
     @State private var nyKategoriFor: Transaksjon?
     @State private var nyttNavn = ""
+    /// Gruppene står der de sto første gang, så lista ikke hopper når antallet endres (Tor 24.12.2026)
+    @State private var rekkefolge: [String] = []
 
     struct Gruppering: Identifiable {
         var id: String
@@ -331,6 +333,8 @@ struct MacGjennomgang: View {
                        detalj: v.first?.detalj, transaksjoner: v.sorted { $0.dato > $1.dato })
         }
         .sorted { a, b in
+            let pa = rekkefolge.firstIndex(of: a.id) ?? Int.max, pb = rekkefolge.firstIndex(of: b.id) ?? Int.max
+            if pa != pb { return pa < pb }
             if (a.kategoriId == nil) != (b.kategoriId == nil) { return a.kategoriId == nil }
             return a.transaksjoner.count > b.transaksjoner.count
         }
@@ -452,6 +456,7 @@ struct MacGjennomgang: View {
         guard let uten = await store.transaksjoner(["ukategorisert": true, "limit": 500]) else { return }
         let ider = Set(alle.map(\.id))
         liste = alle + uten.filter { !ider.contains($0.id) }
+        rekkefolge += grupper.map(\.id).filter { !rekkefolge.contains($0) }
         valgte = valgte.filter { ider.contains($0) }
     }
 

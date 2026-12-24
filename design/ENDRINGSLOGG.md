@@ -1430,3 +1430,5 @@ Før: ingen samtaler. Nå (skisse A): telefonsymbol på raden og bryter på åpe
 
 ## 23.12.2026 – Handle og Gjøreliste: ringing ved sted
 Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). Gjøreliste ringer ved hentestedet for pakker.
+
+- 24.12.2026 Budsjett (iPhone og Mac): gruppene i Til gjennomgang beholder rekkefølgen mens appen er åpen, også når antallet endres.
