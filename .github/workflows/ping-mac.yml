@@ -1,0 +1,15 @@
+name: Ping Mac (midlertidig test)
+on:
+  push:
+    branches: ["ping/**"]
+jobs:
+  ping:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 3
+    steps:
+      - run: |
+          meld() { echo "::notice title=$1::$(printf '%s' "$2" | awk '{printf "%s%%0A", $0}')"; }
+          meld "Tid" "$(date '+%H:%M:%S')"
+          meld "Strom" "$(pmset -g batt | head -1)"
+          meld "Innstillinger" "$(pmset -g | grep -E '^ *(womp|sleep|powernap|tcpkeepalive) ')"
+          meld "Vaakne-logg" "$(pmset -g log | grep -E '	(Wake|DarkWake|Sleep)  ' | tail -8 | cut -c1-160)"
