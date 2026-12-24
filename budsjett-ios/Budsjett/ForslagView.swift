@@ -97,6 +97,8 @@ struct InnboksView: View {
                 .presentationDragIndicator(.visible)
         }
         .sensoryFeedback(.success, trigger: godkjent)
+        // Neste gang siden åpnes, sorteres gruppene på nytt
+        .onDisappear { rekkefolge = [] }
     }
 
     @ViewBuilder private func rad(_ t: Transaksjon) -> some View {
