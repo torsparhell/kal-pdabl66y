@@ -10,7 +10,8 @@ create table if not exists public.regnskap_uten_betaling (
 
 -- Regler i regnskap_uten_betaling_merk():
 --  * innboksbilag (ikke svarstøy) med ett kjent beløp ≥ 10 kr, ikke festet og ikke i regnskap_kobling
---  * datoen (fra teksten, ellers mottatt) er eldre enn 7 dager
+--  * beløpet: det Tor har bekreftet, ellers det Haiku leste (regnskap_ai_belop), ellers tall i teksten
+--  * datoen (rettet av Tor, ellers fra teksten, ellers mottatt) er eldre enn 7 dager
 --  * ingen banklinje med samme beløp fra 10 dager før til 60 dager etter
 --  * ingen ført postering med samme beløp fra 30 dager før til 90 dager etter
 --  * intet registrert kjøp (fiken.kjop) med samme beløp i samme tidsrom – ubetalte regninger og API-kjøp har ikke beløp på posteringen (12.12.2026, legges inn av koble.sql)
@@ -31,16 +32,18 @@ CREATE OR REPLACE FUNCTION public.regnskap_uten_betaling_merk()
  RETURNS integer
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public', 'fiken', 'innsamling'
+ SET search_path TO 'public', 'fiken', 'innsamling', 'pg_temp'
 AS $function$
 declare n int;
 begin
   delete from regnskap_uten_betaling where true;
   with innb as (
     select 'innboks'::text kilde, i.document_id id, i.opprettet::date mottatt,
-           coalesce(f.tekst,'') || ' ' || coalesce(i.navn,'') || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
+           -- Navn, beløp og dato leses som i regnskap_koble_beregn (feiljakt 2026-12-23-regnskap-utenbetaling-belop): et navn som bare er
+           -- et tidsstempel er ikke bilagsdatoen, og det Haiku leste vinner over tall plukket fra teksten («800 kr pr person» i et referat)
+           coalesce(f.tekst,'') || ' ' || (case when i.navn ~ '^\d{1,2}\.\d{1,2}\.\d{4}-\d{1,2}:\d{2}$' then '' else coalesce(i.navn,'') end) || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
            case when f.belop is not null then array[abs(f.belop)]
-                else regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'')) end belop,
+                else coalesce(regnskap_ai_belop(s.ai), regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,''))) end belop,
            f.fest_kjop_id, f.fest_bilag_id
       from fiken.innboks_ubrukt i
       left join regnskap_innboks_forklaring f on f.document_id = i.document_id
@@ -48,7 +51,7 @@ begin
      where i.document_id is not null and not coalesce(fiken.er_svarstoy(i.filnavn, i.opprettet), false)
   ),
   b as (
-    select x.*, x.belop[1] bel, coalesce(regnskap_dato_i(x.tekst, x.mottatt), x.mottatt) d
+    select x.*, x.belop[1] bel, coalesce((select r.dato from regnskap_bilag_rettet r where r.nokkel = x.kilde || ':' || x.id), regnskap_dato_i(x.tekst, x.mottatt), x.mottatt) d
       from innb x
      where coalesce(array_length(x.belop, 1), 0) = 1 and x.belop[1] >= 10
        and x.fest_kjop_id is null and x.fest_bilag_id is null

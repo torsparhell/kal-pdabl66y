@@ -16,6 +16,9 @@ import postgres from "npm:postgres@3.4.5";
 import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 4 });
+/** Egen forbindelse for hver lås (feiljakt 2026-12-23-regnskap-laas-pool): låsen holdes mens Fiken svarer (opptil 60 s per kall). Tok den
+ *  plass i `sql`, kunne fire låste kall samtidig bruke opp alle plassene og vente på hverandre. */
+const laasForbindelse = () => postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const FIKEN = "https://api.fiken.no/api/v2/companies/lokomotivpersonalets-forening-oslo";
@@ -359,13 +362,13 @@ function sendefeilNorsk(e: unknown): string {
  *  «alt sendt», og kunden kunne få fakturaen to ganger. Låsen ligger i databasen og slippes når forbindelsen lukkes. */
 async function sendLast(b: any) {
   const nokkel = "regnskap-faktura-send:" + Number(b.faktura_id);
-  const f = await sql.reserve();
+  const f = laasForbindelse();
   try {
     const [l] = await f`select pg_try_advisory_lock(hashtext(${nokkel})) as ok`;
     if (!l?.ok) throw new Feil("Fakturaen sendes alt fra en annen enhet. Vent litt og åpne den på nytt.", 409);
     try { return await send(b); }
     finally { try { await f`select pg_advisory_unlock(hashtext(${nokkel}))`; } catch { /* slippes når forbindelsen lukkes */ } }
-  } finally { f.release(); }
+  } finally { await f.end({ timeout: 5 }).catch(() => {}); }
 }
 
 /** Sender fakturaen med vedleggene. EHF går til kundens organisasjonsnummer (EHF har ingen melding). */

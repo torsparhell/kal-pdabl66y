@@ -209,3 +209,48 @@ Deno.test("Beløp og dato lest av et bilag (regnskap-live)", async () => {
   lik(fakta(null, "Skann 2026-13-45.pdf"), { belop: null, dato: null });
 });
 // balanse-ok: parentesene som mangler makker, står i tekst og mønstre med vilje
+
+/** Etterlignet postgres med begrenset antall plasser: hvert kall på postgres() er et eget basseng, som i pakken */
+function bassengdatabase() {
+  const laast = new Map<string, unknown>(); let apne = 0;
+  const lag = (_u: string, { max = 10 }: { max?: number } = {}) => {
+    apne++;
+    let ledig = max; const ko: (() => void)[] = [];
+    const ta = () => ledig > 0 ? (ledig--, Promise.resolve()) : new Promise<void>((r) => ko.push(r));
+    const slipp = () => { const n = ko.shift(); if (n) n(); else ledig++; };
+    const meg = {};
+    const kjor = (s: any, ...v: any[]) => {
+      const q = String(s);
+      if (q.includes("pg_try_advisory_lock")) { const ok = !laast.has(v[0]) || laast.get(v[0]) === meg; if (ok) laast.set(v[0], meg); return [{ ok }]; }
+      if (q.includes("pg_advisory_unlock")) laast.delete(v[0]);
+      return [];
+    };
+    const med = async (s: any, ...v: any[]) => { await ta(); try { await new Promise((r) => setTimeout(r, 1)); return kjor(s, ...v); } finally { slipp(); } };
+    return Object.assign(med, {
+      reserve: async () => { await ta(); return Object.assign(async (s: any, ...v: any[]) => kjor(s, ...v), { release: slipp }); },
+      end: () => { apne--; for (const [k, e] of laast) if (e === meg) laast.delete(k); return Promise.resolve(); },
+      json: (x: any) => x, begin: (f: any) => f(med),
+    });
+  };
+  return { lag, laast, apne: () => apne };
+}
+
+Deno.test("Låser tar ikke plassene i databasen: fire samtidige registreringer blir ferdige, og samme nøkkel stoppes", async () => {
+  for (const [fil, laas] of [["index.ts", "medLas"], ["faktura/index.ts", "sendLast"], ["soknad/index.ts", "registrerLast"]]) {
+    const db = bassengdatabase();
+    const m = await hent(R + fil, [laas, "sql"], { "npm:postgres": db.lag });
+    const jobb = (i: number) => laas === "medLas" ? m.medLas("k" + i, "opptatt", async () => { await m.sql`select 1`; return i; })
+      : m[laas]({ faktura_id: 100 + i, metode: "email", message_id: `<m${i}@test>` });
+    const start = db.apne();
+    let ur = 0;
+    const svar = await Promise.race([Promise.allSettled([0, 1, 2, 3, 4, 5].map(jobb)), new Promise((r) => ur = setTimeout(() => r("henger"), 2000))]);
+    clearTimeout(ur);
+    assert.notEqual(svar, "henger", fil);
+    lik([db.laast.size, db.apne()], [0, start], `${fil}: låsene og forbindelsene er sluppet`);
+    if (laas === "medLas") {
+      lik((svar as any[]).map((s) => s.value), [0, 1, 2, 3, 4, 5]);
+      const to = await Promise.allSettled([m.medLas("lik", "opptatt", () => new Promise((r) => setTimeout(() => r(1), 20))), m.medLas("lik", "opptatt", async () => 2)]);
+      lik(to.map((t) => t.status), ["fulfilled", "rejected"]);
+    }
+  }
+});
