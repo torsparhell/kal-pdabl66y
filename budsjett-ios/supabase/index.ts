@@ -477,8 +477,9 @@ async function fordelSmart(m: string) {
   const rader = f.rader.map((k: any) => {
     const mal = f.kategorier.find((x: any) => x.id === k.id)!.mal_behov;
     const gulv = harGulv(f.oppsett, k.navn) ? Math.max(mal, k.spesial ? 0 : -(k.overfort + k.aktivitet)) : k.fordelt;
-    const maa = Math.max(k.fordelt, gulv);
-    return { k, maa, onske: Math.max(maa, f.belop[k.id] ?? maa) };
+    // Negativt fordelt = penger tatt ut igjen (f.eks. nedbetalt lån). De skal ikke legges tilbake.
+    const maa = k.fordelt < 0 ? k.fordelt : Math.max(k.fordelt, gulv);
+    return { k, maa, onske: k.fordelt < 0 ? maa : Math.max(maa, f.belop[k.id] ?? maa) };
   });
   let rest = f.pott - rader.reduce((s: number, r: any) => s + r.maa, 0);
   const endringer: [string, number][] = [];
@@ -891,6 +892,7 @@ async function handling(navn: string, b: any, req: Request) {
         if (ny === null || ny === Number(k.fordelt)) continue;
         // Hurtigvalgene for hele måneden tar aldri bort penger (Tor 25.12.2026). «Nullstill» og valg for én kategori gjør det.
         if (b.modus !== "null" && !valgt && ny < Number(k.fordelt)) continue;
+        if (b.modus !== "null" && !valgt && Number(k.fordelt) < 0) continue;   // nedbetalt lån legges ikke tilbake
         sum += ny - Number(k.fordelt);
         await sql`insert into budsjett.fordeling (kategori_id, maned, belop) values (${k.id}, ${m}, ${ny})
           on conflict (kategori_id, maned) do update set belop = excluded.belop`;
