@@ -25,18 +25,18 @@ final class KalenderMelding: ObservableObject {
 
 @MainActor
 final class CalendarStore: ObservableObject {
-    @Published private(set) var calendars: [GCalendar] = [] {
+    @Published var calendars: [GCalendar] = [] {
         didSet { dobbeltGyldig = false }   // dobbeltKalendere regnes ut på nytt bare når lista endres
     }
     /// Hendelser per dag (starten av dagen), alle kalendere – filtreres på kalendersett når de vises
-    @Published private(set) var byDay: [Date: [CalEvent]] = [:] {
+    @Published var byDay: [Date: [CalEvent]] = [:] {
         didSet { dagVersjon &+= 1 }
     }
     /// Øker når `byDay` faktisk er byttet. `indeksVersjon` øker alt når et bakgrunnsbygg STARTER: en liste som ble regnet
     /// ut imens, ble lagret som ny og viste gamle vakter og folk etterpå (kontroll 22.12.2026)
     private(set) var dagVersjon = 0
     /// Kontoer der Brev må få tilgang til kalenderen (ny Google-innlogging)
-    @Published private(set) var needsAccess: Set<UUID> = []
+    @Published var needsAccess: Set<UUID> = []
     /// Forslag fra Gjøreliste som vises midlertidig. Bare i minnet – lagres og synkes aldri (Gjoremalsforslag.swift).
     @Published var forslag: Gjoremalsforslag?
     /// Feil, søkemangler og angre-bobler ligger i en egen observerbar: bare banneret og boblen tegnes på nytt, ikke alle
@@ -534,6 +534,9 @@ final class CalendarStore: ObservableObject {
 
     /// Sender køen i rekkefølge. Stopper ved nettfeil; andre feil hoppes over (vises som feilmelding).
     func sendKo() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         guard !sender, !ko.isEmpty else { return }
         sender = true
         defer { sender = false }
@@ -992,10 +995,16 @@ final class CalendarStore: ObservableObject {
     // MARK: Hente
 
     func loadCalendarsIfNeeded() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         if !calendarsLoaded { await loadCalendars() }
     }
 
     func loadCalendars() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         var result: [GCalendar] = []
         var allOK = true
         for account in googleAccounts {
@@ -1028,6 +1037,9 @@ final class CalendarStore: ObservableObject {
     /// Måneder som ligger på telefonen vises med en gang, og Google oppdaterer dem i bakgrunnen (7.12.2026).
     /// `vist: true` bare fra kalenderskjermene: da huskes måneden som den Tor ser på.
     func ensureLoaded(around month: Date, vist: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         if vist { vistMaaned = CalendarMath.startOfMonth(month) }
         // Hurtigbufferen fra disk skal være inne før Google spørres, så svaret aldri blandes med eldre filer
         if let lesing = startLesing { await lesing.value }
@@ -1106,6 +1118,9 @@ final class CalendarStore: ObservableObject {
 
     /// Hent alt på nytt (dra ned for å oppdatere)
     func reload(around month: Date) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         // Det som vises, blir stående til det nye er hentet (og hvis det er uten nett)
         let startet = Date()
         loadedMonths = []
@@ -1134,6 +1149,9 @@ final class CalendarStore: ObservableObject {
 
     /// Hent på nytt etter endringer i en serie (forekomstene kan ha endret seg)
     func reloadEvents() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         hentRunde += 1          // hentinger som er underveis, er nå utdaterte
         loadedMonths = []
         loadingMonths = []
@@ -1572,6 +1590,9 @@ final class CalendarStore: ObservableObject {
     /// Planlegger kalendervarsler for kalenderne i settet som vises. Kalt direkte (innstillingene, Skjul)
     /// planlegges alltid; `bareVedEndring` hopper over når ingenting varslene bygger på er endret.
     func scheduleAlerts(bareVedEndring: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         let visible = activeSet.map { Set($0.calendarKeys) }
         let dobbelt = dobbeltKalendere
         let kopi = synligKopi

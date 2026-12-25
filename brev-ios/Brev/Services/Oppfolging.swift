@@ -23,7 +23,7 @@ struct Oppfolging: Codable, Identifiable, Hashable, Sendable {
 @MainActor
 final class OppfolgingStore: ObservableObject {
     static let shared = OppfolgingStore()
-    @Published private(set) var all: [Oppfolging] = []
+    @Published var all: [Oppfolging] = []
     private static let key = "brev.oppfolging"
     private static let lastetOppKey = "brev.oppfolging.lastetOpp"
     private static let ferdigKøKey = "brev.oppfolging.ferdigKo"
@@ -166,6 +166,9 @@ final class OppfolgingStore: ObservableObject {
     private var synker = false
     private var sistSynk: Date?
     func synk(tving: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         guard !synker else { return }
         if !tving, let sistSynk, Date().timeIntervalSince(sistSynk) < 60 { return }
         sistSynk = Date()
@@ -222,6 +225,9 @@ final class OppfolgingStore: ObservableObject {
     }
 
     private static func schedule(_ o: Oppfolging) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         let content = UNMutableNotificationContent()
         content.title = "Ingen svar fra \(o.to)"
         content.body = "«\(o.subject.isEmpty ? "(uten emne)" : o.subject)» – vil du følge opp?"

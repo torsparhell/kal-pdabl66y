@@ -18,6 +18,9 @@ struct BrevApp: App {
     @AppStorage(Theme.fontStyleKey) private var fontStyle = Theme.FontStyle.spark.rawValue
 
     init() {
+        #if DEBUG
+        if Skjermtest.på { Skjermtest.rydd() }
+        #endif
         BrevFelles.start()
         // Regnskaps føringsside («Betal i Fiken», felles/Regnskap) bruker Brevs innlogging i gjørelista
         API.innlogging = GjorelisteInnlogging.lagret
@@ -42,6 +45,9 @@ struct BrevApp: App {
         // Gjør Brev til mottaker av varseltrykk, og gir varselhandlingene (arkiver/svar) tilgang til kontoene
         NotificationManager.shared.configure(accounts: store, mail: mailStore)
         Indeksbygger.registrerNatt { [weak store] in store?.active ?? [] }
+        #if DEBUG
+        if Skjermtest.på { Skjermtest.fyll(store, prefs, mailStore, kalender, gjoremal); return }
+        #endif
         Self.ryddFikenSkall()
     }
 
@@ -121,7 +127,7 @@ struct BrevApp: App {
                 // En kladd som nettopp ble minimert eller dratt ned, skal være skrevet før iOS fryser appen (yt-brev-10)
                 LocalDrafts.ventTilSkrevet()
             }
-            if phase == .active {
+            if phase == .active, !Skjermtest.slåttPå {
                 // Delt til Brev uten at Brev ble åpnet automatisk: e-posten kommer opp nå (Tor 8.12.2026)
                 if let pakke = DelPakke.hentVentende() { lagEpost(pakke) }
                 accounts.syncFromCloudIBakgrunnen()
@@ -170,25 +176,26 @@ struct RootView: View {
     var body: some View {
         Group {
             #if DEBUG
-            if Lesertest.på { LesertestVisning() } else { vanlig }
+            if Skjermtest.på { SkjermtestRot() } else if Lesertest.på { LesertestVisning() } else { vanlig }
             #else
             vanlig
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, !accounts.accounts.isEmpty {
+            if phase == .active, !accounts.accounts.isEmpty, !Skjermtest.slåttPå {
                 Task { await refreshAll() }
             }
             // Widgeten viste uleste slik de var da appen ble åpnet – oppdater den også når appen forlates
             if phase == .background, !accounts.accounts.isEmpty { publiserWidget() }
         }
         .task {
+            if Skjermtest.slåttPå { return }
             await NotificationManager.shared.refreshStatus()
             if settings.eventAlerts { await calendar.ensureLoaded(around: Date()) }
         }
     }
 
-    @ViewBuilder private var vanlig: some View {
+    @ViewBuilder var vanlig: some View {
         if accounts.accounts.isEmpty {
             WelcomeView()
         } else {

@@ -5,7 +5,7 @@ import Security
 /// Nøkkelen er den offentlige (publishable) nøkkelen – dataene er beskyttet av innlogging og radtilgang (RLS).
 /// Hver app lagrer fortsatt innloggingen i sin egen nøkkelring, så ingen blir logget ut av omleggingen.
 public enum Supabase {
-    public static let url = URL(string: "https://oqdjxiokzjepznvhbvkn.supabase.co")!
+    public static let url = URL(string: "https://ugyldig.invalid")!
     public static let nokkel = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
     /// Logg inn med e-post og passord (Gjøreliste-kontoen)

@@ -13,7 +13,7 @@ final class ContactDirectory: ObservableObject {
     static let shared = ContactDirectory()
 
     /// Fra telefonen og Google (lagres på disk så forslagene er klare med en gang)
-    @Published private(set) var stored: [Contact] = [] { didSet { storedOppslagLager = nil } }
+    @Published var stored: [Contact] = [] { didSet { storedOppslagLager = nil } }
     /// Adresse (små bokstaver) → navnet på den første kontakten med adressen. Før lette `navn(for:)` og
     /// `harSkrevetMed` gjennom alle kontaktene med lowercased() per kontakt – for hver adresseboble, hver gang
     /// Til-feltet ble tegnet (yt-brev-20)
@@ -24,7 +24,7 @@ final class ContactDirectory: ObservableObject {
         storedOppslagLager = ny
         return ny
     }
-    @Published private(set) var googleNeedsSignIn: [UUID] = []
+    @Published var googleNeedsSignIn: [UUID] = []
     private var loadedAt: Date?
 
     nonisolated private static var fileURL: URL {
@@ -157,7 +157,7 @@ final class ContactDirectory: ObservableObject {
     /// Alle du har fått e-post fra, sendt til eller sett på kopi, med poeng (sendt til teller mest).
     /// Tor 2.12.2026: mottakere i en tråd fra kasserer-kontoen ble ikke foreslått neste gang,
     /// fordi forslagene bare kom fra e-posten som tilfeldigvis var lastet.
-    @Published private(set) var kjente: [String: Kjent] = [:] { didSet { kjenteListeLager = nil } }
+    @Published var kjente: [String: Kjent] = [:] { didSet { kjenteListeLager = nil } }
     /// `kjenteListe` sortert én gang per endring, ikke ved hvert kall (yt-brev-20)
     private var kjenteListeLager: [(name: String, address: String)]?
     struct Kjent: Codable, Sendable { var name: String; var address: String; var points: Int }
@@ -276,6 +276,9 @@ final class ContactDirectory: ObservableObject {
     // MARK: Telefonens kontakter
 
     nonisolated private static func phoneContacts() async -> [Contact] {
+        #if DEBUG
+        if Skjermtest.på { return [] }
+        #endif
         // Også på Mac (Tor 2.12.2026: Mac-appen foreslo ikke folk fra Kontakter)
         let store = CNContactStore()
         let status = CNContactStore.authorizationStatus(for: .contacts)

@@ -7,20 +7,20 @@ import FoundationModels
 /// Kobler Brev til Gjøreliste: hvilke e-poster som har gjøremål, forslag som venter, og å lage nye.
 @MainActor
 final class TaskStore: ObservableObject {
-    @Published private(set) var projects: [GjorelisteAPI.Project] = []
-    @Published private(set) var contexts: [String] = []
+    @Published var projects: [GjorelisteAPI.Project] = []
+    @Published var contexts: [String] = []
     /// Gjøremål per e-post (nøkkel: Message-ID)
-    @Published private(set) var linked: [String: GjorelisteAPI.LinkedTask] = [:]
+    @Published var linked: [String: GjorelisteAPI.LinkedTask] = [:]
     /// Forslag som venter, per e-post (nøkkel: Message-ID)
-    @Published private(set) var suggestions: [String: GjorelisteAPI.Suggestion] = [:]
+    @Published var suggestions: [String: GjorelisteAPI.Suggestion] = [:]
     /// Gjøremål per Gmail-tråd (fra den daglige kjøringen, som lagrer Gmail-lenken)
-    @Published private(set) var linkedByThread: [String: GjorelisteAPI.LinkedTask] = [:]
+    @Published var linkedByThread: [String: GjorelisteAPI.LinkedTask] = [:]
     /// Gmail-tråd per e-post (nøkkel: MailItem.id)
     private var threadOf: [String: String] = [:]
     /// «Sendt · gjøremålet er huket av · Angre»
     @Published var doneBubble: (id: String, title: String)?
     /// Teksten i boblen: «Sendt · …» etter svar, «Gjort · +20 p» fra gjøremålslinja
-    @Published private(set) var doneTekst = "Sendt · gjøremålet er huket av"
+    @Published var doneTekst = "Sendt · gjøremålet er huket av"
     @Published var error: String?
 
     let settings: SettingsStore
@@ -119,6 +119,9 @@ final class TaskStore: ObservableObject {
     // MARK: Hente
 
     func loadSetupIfNeeded() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         guard projects.isEmpty else { return }
         do {
             let setup = try await GjorelisteAPI.setup()
@@ -135,6 +138,9 @@ final class TaskStore: ObservableObject {
 
     /// Henter koblinger og forslag for e-postene i innboksen
     func refresh(for items: [MailItem], threads: [String: String] = [:]) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         // Én henting om gangen: kommer det en ny mens en går (oppstart, dra-ned og bakgrunn samtidig), huskes den
         // siste og kjøres én gang etterpå – før gikk de samme kallene dobbelt
         if henter { ventendeHenting = (items, threads); return }
@@ -245,6 +251,9 @@ final class TaskStore: ObservableObject {
 
     /// Går gjennom nyere e-post og lager forslag med Apple-modellen på telefonen. Koster ingen tokens.
     func autoSuggest(items: [MailItem], accounts: AccountStore, body: (MailItem) -> String?) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         // Uten språkmodellen på enheten: ingenting merkes som sjekket, så e-posten får forslag senere (feiljakt b09-06)
         guard settings.suggestTasks, !scanning, TaskDrafter.modellKlar else { return }
         scanning = true
