@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 // FELLES KALENDER (felles/Kalender) – forslag om å oppdatere en hendelse med nye detaljer fra en e-post (Tor 7.12.2026).
 //
@@ -370,10 +371,9 @@ struct EndringsforslagKort: View {
                 Spacer(minLength: 0)
                 // Kvittere ut uten å åpne (Tor 23.12: «jeg må kunne "kvittere" ut disse»)
                 if iHendelseskortet, resultat == nil, !kvittert {
-                    Button { kvitter() } label: { Label("Sett", systemImage: "checkmark") }
+                    Button { kvitter() } label: { KnappEtikett(tekst: "Sett", symbol: "checkmark", hoyde: 16) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .fixedSize()
                         .disabled(jobber)
                 }
             }
