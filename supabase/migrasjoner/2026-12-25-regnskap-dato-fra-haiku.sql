@@ -47,8 +47,6 @@ $q$);
   d := replace(d, $q$x.kilde || ':' || x.id), regnskap_dato_i(x.tekst, x.mottatt), x.mottatt) d$q$, $q$x.kilde || ':' || x.id), x.aidato, regnskap_dato_i(x.tekst, x.mottatt), x.mottatt) d$q$);
   execute d;
   d := pg_get_functiondef('public.regnskap_bilag_info()'::regprocedure);
-  if position($q$coalesce(f.tekst,'') || ' ' || coalesce(i.navn,'') || ' '$q$ in d) = 0 then raise exception 'fant ikke teksten i regnskap_bilag_info()'; end if;
-  d := replace(d, $q$coalesce(f.tekst,'') || ' ' || coalesce(i.navn,'') || ' '$q$, $q$coalesce(f.tekst,'') || ' ' || (case when i.navn ~ '^\d{1,2}\.\d{1,2}\.\d{4}-\d{1,2}:\d{2}$' then '' else coalesce(i.navn,'') end) || ' '$q$);
   if position($q$(f.fest_kjop_id is not null or f.fest_bilag_id is not null) fest
 $q$ in d) = 0 then raise exception 'fant ikke teksten i regnskap_bilag_info()'; end if;
   d := replace(d, $q$(f.fest_kjop_id is not null or f.fest_bilag_id is not null) fest

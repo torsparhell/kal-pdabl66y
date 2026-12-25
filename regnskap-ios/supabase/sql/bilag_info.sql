@@ -33,7 +33,7 @@ drop policy if exists owner_all on public.regnskap_bilag_merke;
 create policy owner_all on public.regnskap_bilag_merke for all using (is_owner()) with check (is_owner());
 
 create or replace function public.regnskap_bilag_info()
-returns jsonb language sql stable security definer set search_path to 'public', 'fiken', 'innsamling' as $$
+returns jsonb language sql stable security definer set search_path to 'public', 'fiken', 'innsamling', 'pg_temp' as $$
   with
   innb as (
     select 'innboks:' || i.document_id nokkel, 'innboks'::text kilde, i.document_id id, i.opprettet kom_inn,
