@@ -77,6 +77,8 @@ enum Skjermtest {
         l.okter = []; l.utstyr = []; l.profil = Profil(); l.deling = []; l.delte = []; l.navn = [:]
         UserDefaults.standard.set("test@example.com", forKey: "epost")
         for k in ["ferdig.okt", "ferdig.sagt", "ferdig.folelse"] { UserDefaults.standard.removeObject(forKey: k) }
+        // Etterkontroll: rulleposisjonen slettes mellom bildene, bortsett fra «-husk» som skal vise at den huskes
+        if !n.hasSuffix("-husk") { for f in ["idag", "fremgang", "senter", "venner"] { UserDefaults.standard.removeObject(forKey: "rullet." + f) } }
         if !tom || n.hasPrefix("okt") {
             l.profil.senter = "Testsenteret Sentrum Vest"
             l.profil.pt = "Dag 1: knebøy 4 x 6, benkpress 4 x 8, sittende roing 3 x 10.\nDag 2: markløft 3 x 5, skulderpress 3 x 8, nedtrekk 3 x 10.\nHvil to minutter mellom tunge sett."
@@ -144,6 +146,10 @@ enum Skjermtest {
             }
             l.aktiv = o
         }
+        if n.hasPrefix("idag-entall") {
+            l.okter.insert(ferdigOkt(0.5, "Kort runde", { s in [ov("Benkpress", ["bryst"], 85, 5, sett: 3, ferdige: 3, start: s, rekord: true)] }), at: 0)
+        }
+        if n.hasPrefix("okt-hvile-av") { Coach.delt.tilstand = .av; Coach.delt.sisteSvar = nil }
         if n.hasPrefix("idag-feil") {
             l.feil = .init(tjeneste: "Coachen (loft-coach)", kode: 503, tekst: "Tjenesten er opptatt akkurat nå.", prov: {})
         }

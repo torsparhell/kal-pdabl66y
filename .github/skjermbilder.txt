@@ -1,5 +1,7 @@
 idag
+idag-entall-s2
 idag-bunn
+idag-husk
 idag-tom
 idag-pagar
 idag-feil
@@ -8,6 +10,7 @@ dagsform
 dagsform-bunn
 fremgang
 fremgang-bunn
+fremgang-husk
 fremgang-tom
 oktdetalj
 oktdetalj-bunn
@@ -16,6 +19,7 @@ ovelse-bunn
 senteret
 senteret-s2
 senteret-bunn
+senteret-husk
 senteret-tom
 utstyr
 utstyr-bunn
@@ -34,6 +38,7 @@ okt-s2
 okt-bunn
 okt-kort
 okt-hvile
+okt-hvile-av
 okt-supersett
 okt-supersett-s2
 okt-rekord
