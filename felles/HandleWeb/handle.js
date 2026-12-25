@@ -66,10 +66,12 @@ window.Handle = (function () {
   const nyId = () => (crypto.randomUUID ? crypto.randomUUID() : "h" + Date.now() + Math.random().toString(16).slice(2));
   const liten = (s) => String(s || "").trim().toLowerCase();
 
+  /* Liten forbokstav midt i oppramsingen, men forkortelser beholdes («OLW-chips», «TV-pute», «C-vitamin»). Som i appene. */
+  function midtISetning(n) { const r = n.split(/\s/)[0].slice(1); return r[0] === "-" || /\p{Lu}/u.test(r) ? n : n.charAt(0).toLowerCase() + n.slice(1); }
   /* «Melk, egg, kaffe og kattemat» – hele navn, aldri kuttet. Mer enn seks: de fem første «og 7 til». */
   function varetekst(navn) {
     if (!navn.length) return "";
-    let d = [navn[0]].concat(navn.slice(1).map((n) => n.charAt(0).toLowerCase() + n.slice(1)));
+    let d = [navn[0]].concat(navn.slice(1).map(midtISetning));
     if (d.length > 6) d = d.slice(0, 5).concat([(d.length - 5) + " til"]);
     return d.length === 1 ? d[0] : d.slice(0, -1).join(", ") + " og " + d[d.length - 1];
   }
@@ -83,14 +85,43 @@ window.Handle = (function () {
   }
 
   /* ---------- endringer: lagres i nettleseren med en gang og sendes når det er nett ---------- */
-  function iKo(op) {
+  function iKo(op) { glemAvvist(op); leggIKo(op); lagre(); C.endret(); sendKo(); }
+  function leggIKo(op) {
     endringsNr++; op.tid = Date.now();
     // En oppdatering slås sammen med en ventende oppdatering av samme rad; laget og slettet uten nett sendes aldri.
     const i = S.ko.map((x) => x.id).lastIndexOf(op.id);
     if (op.art === "oppdater" && i >= 0 && S.ko[i].art === "oppdater" && !(i === 0 && sender)) Object.assign(S.ko[i].felter, op.felter);
     else if (op.art === "slett" && S.ko.some((x) => x.id === op.id && x.art === "settInn" && !x.forsokt) && !(sender && S.ko[0] && S.ko[0].id === op.id)) S.ko = S.ko.filter((x) => x.id !== op.id);
     else S.ko.push(op);
-    lagre(); C.endret(); sendKo();
+  }
+  /* Endringer serveren avviste, ligger i banneret til «Prøv igjen» (som HandleLager.provIgjen i appene). Har du gjort noe nytt
+     med varen etterpå (angret, krysset av på nytt eller slettet), gjelder ikke den avviste endringen lenger. */
+  const navnPaa = {};
+  const foreldet = (gammel, ny) => gammel.id === ny.id && (ny.art === "slett" || (ny.art === "oppdater" && gammel.art === "oppdater"));
+  function varenavn(op) { const v = S.varer.concat(S.handlet).find((x) => x.id === op.id); return (op.felter && op.felter.tekst) || (v && v.tekst) || navnPaa[op.id]; }
+  function avvistFeil(kode, avvist) {
+    const navn = [...new Set(avvist.map(varenavn).filter(Boolean))];
+    return { tjeneste: "Lagring på serveren", kode, avvist, tekst: navn.length ? "Serveren avviste endringen av " + navn.map((n) => "«" + n + "»").join(", ") + "." : "En endring i handlelista ble avvist." };
+  }
+  function glemAvvist(ny) {
+    if (!feil || !feil.avvist || !feil.avvist.some((x) => foreldet(x, ny))) return;
+    const igjen = feil.avvist.filter((x) => !foreldet(x, ny));
+    feil = igjen.length ? avvistFeil(feil.kode, igjen) : null;
+  }
+  function provIgjen() {
+    fullforAngre(); // en sletting i angre-boblen gjelder: den tar varen ut av det som prøves igjen
+    const avvist = (feil && feil.avvist) || []; feil = null;
+    avvist.forEach((op) => {
+      const n = liten(varenavn(op)), f = op.felter && Object.assign({}, op.felter);
+      // Har du lagt varen inn på nytt i mellomtiden, skal den ikke stå to ganger
+      if (op.art === "settInn" && S.varer.some((v) => v.id !== op.id && liten(v.tekst) === n)) return;
+      leggIKo({ art: op.art, id: op.id, felter: f });
+      // Krysset av etter at innleggingen ble avvist: varen skal ikke komme tilbake på lista
+      const h = op.art === "settInn" && S.handlet.find((v) => v.id === op.id);
+      if (h && h.done_at) leggIKo({ art: "oppdater", id: op.id, felter: { done: true, done_at: h.done_at, updated_at: h.done_at } });
+    });
+    if (avvist.length) { lagre(); C.endret(); }
+    tegn(); last(true);
   }
   function leggTil(tekst) {
     const t = String(tekst || "").trim();
@@ -105,6 +136,7 @@ window.Handle = (function () {
     const i = S.varer.findIndex((v) => v.id === id); if (i < 0) return;
     fullforAngre();
     const v = S.varer.splice(i, 1)[0], naa = iso();
+    navnPaa[id] = v.tekst;
     v.done = true; v.done_at = naa; S.handlet.unshift(v);
     // Poengene for tom liste gis av databasen (triggeren hjem_liste_handle_poeng) – likt i alle appene og på begge nettsidene.
     visAngre({ art: "handlet", vare: v });
@@ -117,6 +149,7 @@ window.Handle = (function () {
     fullforAngre();
     endringsNr++;
     const v = S.varer.splice(i, 1)[0];
+    navnPaa[id] = v.tekst;
     visAngre({ art: "slettet", vare: v });
     lagre(); C.endret(); tegn();
   }
@@ -169,7 +202,9 @@ window.Handle = (function () {
           // Nett, 401, 408, 429 og 5xx: endringen blir liggende og prøves igjen. Andre 4xx: serveren har avvist den.
           if (nettfeil(svar.error) || kode === 0 || kode === 401 || kode === 408 || kode === 429 || kode >= 500) { frakoblet = navigator.onLine ? "Får ikke kontakt med serveren" : "Uten nett"; tegn(); return; }
           S.ko = S.ko.filter((x) => x !== e); lagre();
-          feil = { tjeneste: "Lagring på serveren", kode: "HTTP " + kode, tekst: "En endring i handlelista ble avvist." }; console.warn("Handle", svar.error); tegn();
+          // Angret eller slettet mens den ble sendt: det nyeste ligger i køen og sendes etterpå
+          if (!S.ko.some((x) => foreldet(e, x))) feil = avvistFeil("HTTP " + kode, ((feil && feil.avvist) || []).concat([e]));
+          console.warn("Handle", svar.error); tegn();
           continue;
         }
         S.ko = S.ko.filter((x) => x !== e); lagre();
@@ -227,7 +262,7 @@ window.Handle = (function () {
 .hdl-v .c{width:44px;height:44px;flex:none;border:0;background:none;cursor:pointer;display:grid;place-items:center}.hdl-v .c i{width:22px;height:22px;border-radius:50%;border:1.5px solid currentColor;opacity:.45;display:block}
 .hdl-v .n{flex:1;min-width:0;overflow-wrap:anywhere}.hdl-v .av{font-size:.85rem;opacity:.65;flex:none}.hdl-v .x{min-width:44px;min-height:44px;border:0;background:none;color:inherit;opacity:.45;font-size:1.1rem;cursor:pointer;flex:none}
 .hdl-h{font-size:.8rem;font-weight:600;opacity:.65;margin:16px 4px 6px;text-transform:none}
-.hdl-chips{display:flex;flex-wrap:wrap;gap:8px}.hdl-chip{border:1px solid var(--line,rgba(128,128,128,.35));background:var(--surface,var(--kort,#fff));color:inherit;border-radius:999px;min-height:36px;padding:4px 14px;font:inherit;cursor:pointer;white-space:nowrap}
+.hdl-chips{display:flex;flex-wrap:wrap;gap:8px}.hdl-chip{border:1px solid var(--line,rgba(128,128,128,.35));background:var(--surface,var(--kort,#fff));color:inherit;border-radius:18px;min-height:36px;max-width:100%;padding:4px 14px;font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}.hdl-hv .hdl-chip{flex:none;white-space:nowrap}
 .hdl-ny{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--accent,#2f8f5b);color:#fff;font:600 1rem inherit;cursor:pointer}
 .hdl-tom{text-align:center;padding:28px 12px;opacity:.7}.hdl-tom b{display:block;font-size:1.05rem;margin-bottom:4px;opacity:1}
 .hdl-status{background:var(--surface,var(--kort,#fff));border:1px solid var(--line,rgba(128,128,128,.25));border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:.9rem}.hdl-status b{display:block}.hdl-status button{margin:6px 8px 0 0;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line,rgba(128,128,128,.35));background:none;color:inherit;font:inherit;cursor:pointer}
@@ -292,7 +327,7 @@ window.Handle = (function () {
     a.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => {
       const id = (b.closest("[data-id]") || { dataset: {} }).dataset.id, x = b.dataset.a;
       if (x === "kryss") kryssAv(id); else if (x === "slett") slett(id); else if (x === "angre") angreSiste(); else if (x === "lukk") lukk();
-      else if (x === "igjen") { feil = null; tegn(); last(); } else if (x === "skjul") { feil = null; tegn(); }
+      else if (x === "igjen") provIgjen(); else if (x === "skjul") { feil = null; tegn(); }
       else { side = x; sok = ""; lagtTil = []; fantes = null; if (x === "handlet") last(true); tegn(); }
     });
     a.querySelectorAll("[data-pl]").forEach((b) => b.onclick = () => leggTil(b.dataset.pl));

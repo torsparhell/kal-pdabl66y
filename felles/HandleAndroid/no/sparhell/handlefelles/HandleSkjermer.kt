@@ -236,9 +236,8 @@ fun HandleStatus() {
                         Text("${f.tjeneste} feilet (${f.kode})", fontWeight = FontWeight.SemiBold)
                     }
                     Text(f.tekst, modifier = Modifier.padding(top = 2.dp))
-                    val scope = rememberCoroutineScope()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        OutlinedButton(onClick = { l.feil = null; scope.launch { l.last() } }) { Text("Prøv igjen") }
+                        OutlinedButton(onClick = { l.provIgjen() }) { Text("Prøv igjen") }
                         TextButton(onClick = { l.feil = null }) { Text("Skjul") }
                     }
                 }

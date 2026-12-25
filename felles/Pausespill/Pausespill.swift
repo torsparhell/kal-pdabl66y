@@ -233,19 +233,30 @@ struct PausespillFeiring: View {
 }
 
 /// Stor skrift: spillet kan rulles i stedet for å presses sammen, så ingenting kuttes eller forsvinner.
+/// Mac: spillet får nøyaktig plassen i ruta. Uten GeometryReader spurte vinduet spillet om minste størrelse, og en tekst som
+/// brytes, svarte med høyden den har når den er ett tegn bred: hele spillet ble høyere enn vinduet og skjøvet opp under
+/// tittellinja når det kom en beskjed (feilregisteret 25.12.2026).
 struct PausespillRulling: ViewModifier {
     @Environment(\.dynamicTypeSize) private var skrift
     func body(content: Content) -> some View {
         if skrift >= .xxLarge {
             ScrollView { content }.scrollBounceBehavior(.basedOnSize)
         } else {
+            #if os(macOS)
+            GeometryReader { geo in
+                content.frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            }
+            .frame(minWidth: 362)   // sju bokstavbrikker ved siden av hverandre
+            #else
             content
+            #endif
         }
     }
 }
 
 /// Angre-boblen i seks sekunder etter noe som kastet et spill eller en runde. Den samme i alle spillene.
-/// Legges utenpå `PausespillRulling`. Med stor skrift står den øverst, så den ikke dekker knappene.
+/// Har `PausespillRulling` innebygd. Med stor skrift har boblen fast plass under spillet, og siden ruller bare så langt at den
+/// synes. Da dekker den verken knappene eller toppraden (nivå, poeng, flagg), og ingenting i spillet flytter seg.
 private struct PausespillAngre<T: Equatable>: ViewModifier {
     let tekst: String
     @Binding var forrige: T?
@@ -253,21 +264,44 @@ private struct PausespillAngre<T: Equatable>: ViewModifier {
     @Environment(\.dynamicTypeSize) private var skrift
 
     func body(content: Content) -> some View {
-        let oppe = skrift >= .xxLarge
-        content.overlay(alignment: oppe ? .top : .bottom) {
-            if let gammelt = forrige {
-                Button {
-                    withAnimation { angre(gammelt); forrige = nil }
-                } label: {
-                    HStack(spacing: 6) { Image(systemName: "arrow.uturn.backward"); Text(tekst) }.fixedSize()
+        if skrift >= .xxLarge {
+            ScrollViewReader { rull in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        content
+                        ZStack {
+                            Button { } label: { etikett }.buttonStyle(.borderedProminent).hidden()   // holder av plassen
+                            boble
+                        }
+                        .padding(.bottom, 8)
+                        .id("angre")
+                    }
                 }
-                .buttonStyle(.borderedProminent).tint(.gray)
-                .clipShape(Capsule())
-                .transition(.move(edge: oppe ? .top : .bottom).combined(with: .opacity))
-                .task(id: gammelt) {
-                    try? await Task.sleep(for: .seconds(6))
-                    if !Task.isCancelled { withAnimation { forrige = nil } }
-                }
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: forrige) { _, ny in if ny != nil { withAnimation { rull.scrollTo("angre") } } }
+            }
+        } else {
+            content.modifier(PausespillRulling()).overlay(alignment: .bottom) { boble }
+        }
+    }
+
+    private var etikett: some View {
+        HStack(spacing: 6) { Image(systemName: "arrow.uturn.backward"); Text(tekst) }.fixedSize()
+    }
+
+    @ViewBuilder private var boble: some View {
+        if let gammelt = forrige {
+            Button {
+                withAnimation { angre(gammelt); forrige = nil }
+            } label: {
+                etikett
+            }
+            .buttonStyle(.borderedProminent).tint(.gray)
+            .clipShape(Capsule())
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: gammelt) {
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled { withAnimation { forrige = nil } }
             }
         }
     }

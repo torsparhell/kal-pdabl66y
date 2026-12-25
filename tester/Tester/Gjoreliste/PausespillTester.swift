@@ -14,7 +14,7 @@ final class PausespillTester: XCTestCase {
     /// Navn, engelsk og stygge ord er aldri svaret, men kan gjettes
     func testNavnOgStyggeOrdErIkkeSvar() {
         let svar = Set(Ordlister.svar)
-        for ord in ["satan", "happy", "lucas", "linda", "volvo", "eirik", "kevin", "obama", "putin", "costa", "penis", "green"] {
+        for ord in ["satan", "happy", "lucas", "linda", "volvo", "eirik", "kevin", "obama", "putin", "costa", "penis", "green", "alice"] {
             XCTAssertFalse(svar.contains(ord), ord)
             XCTAssertTrue(Ordlister.gjett.contains(ord), ord)
         }

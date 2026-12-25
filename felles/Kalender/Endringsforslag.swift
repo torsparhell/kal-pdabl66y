@@ -186,6 +186,7 @@ extension CalendarStore {
     /// vedlegg står som før. Gir tilbake navnet på kalenderen.
     func oppdater(_ e: CalEvent, med endringer: [Hendelsesendring]) async throws -> String {
         guard let target = calendar(e.calendarKey) else { throw CalendarAPIError.server("fant ikke kalenderen") }
+        guard kanEndres(e) else { throw CalendarAPIError.server("«\(target.name)» kan ikke endres herfra") }
         var felt: [String: Any] = [:]
         for d in endringer where d.valgt {
             switch d.felt {
@@ -549,9 +550,11 @@ struct EndringsforslagIHendelsen: View {
     /// Luft over kortet (iPhone-kortet har ikke mellomrom mellom delene)
     var topp: CGFloat = 0
     @ObservedObject private var liste = EndringsforslagListe.shared
+    @EnvironmentObject private var calendar: CalendarStore
 
     var body: some View {
-        if let forslag = liste.perHendelse[event.eventID], !forslag.isEmpty {
+        // Ikke i andres jobbkalendere eller kalendere Tor bare kan lese: der kan forslaget ikke brukes
+        if calendar.kanEndres(event), let forslag = liste.perHendelse[event.eventID], !forslag.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(forslag) { f in
                     EndringsforslagKort(forslag: f, hendelse: event, iHendelseskortet: true) {

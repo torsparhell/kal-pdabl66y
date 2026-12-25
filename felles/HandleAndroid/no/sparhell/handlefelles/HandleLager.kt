@@ -54,7 +54,11 @@ data class HandleKjent(val tekst: String, val ganger: Int)
 data class HandleAngre(val handlet: Boolean, val vare: HandleVare)
 
 /** Feilen i banneret øverst: hvilken tjeneste, feilkoden og hva som skjedde. */
-data class HandleFeil(val tjeneste: String, val kode: String, val tekst: String)
+data class HandleFeil(
+    val tjeneste: String, val kode: String, val tekst: String,
+    /** Endringer serveren avviste. «Prøv igjen» legger dem i køen på nytt. */
+    val avvist: List<JSONObject> = emptyList(),
+)
 
 enum class LagtTil { NY, FANTES, TOM }
 
@@ -161,9 +165,16 @@ object HandleLager {
     /** «Melk, egg, kaffe og kattemat» – hele navn, aldri kuttet. Mer enn seks: de fem første «og 7 til». */
     fun varetekst(navn: List<String>): String {
         if (navn.isEmpty()) return ""
-        var d = listOf(navn[0]) + navn.drop(1).map { it.take(1).lowercase() + it.drop(1) }
+        var d = listOf(navn[0]) + navn.drop(1).map { midtISetning(it) }
         if (d.size > 6) d = d.take(5) + "${d.size - 5} til"
         return if (d.size == 1) d[0] else d.dropLast(1).joinToString(", ") + " og " + d.last()
+    }
+
+    /** Liten forbokstav midt i oppramsingen, men forkortelser beholdes («OLW-chips», «TV-pute», «C-vitamin»). */
+    private fun midtISetning(navn: String): String {
+        val resten = navn.takeWhile { !it.isWhitespace() }.drop(1)
+        if (resten.startsWith("-") || resten.any { it.isUpperCase() }) return navn
+        return navn.take(1).lowercase() + navn.drop(1)
     }
 
     val ventendeTekst: String get() = if (ventende == 1) "1 endring sendes når nettet er tilbake." else "$ventende endringer sendes når nettet er tilbake."
@@ -171,6 +182,14 @@ object HandleLager {
     // ---------- endringer: lagres på enheten med en gang og sendes når det er nett ----------
 
     private fun iKo(art: String, id: String, felter: JSONObject? = null) {
+        glemAvvist(art, id)
+        leggIKo(art, id, felter)
+        lagre()
+        etterEndring?.invoke()
+        scope.launch { sendVentende() }
+    }
+
+    private fun leggIKo(art: String, id: String, felter: JSONObject?) {
         endringsNr++
         val sist = ko.indexOfLast { it.optString("id") == id }
         if (art == "oppdater" && sist >= 0 && ko[sist].optString("art") == "oppdater" && !(sist == 0 && sender)) {
@@ -184,9 +203,54 @@ object HandleLager {
         } else {
             ko.add(JSONObject().put("art", art).put("id", id).put("felter", felter ?: JSONObject()))
         }
-        lagre()
-        etterEndring?.invoke()
-        scope.launch { sendVentende() }
+    }
+
+    // Endringer serveren avviste, ligger i banneret til «Prøv igjen» (som HandleLager.provIgjen på iPhone). Er det gjort noe
+    // nytt med varen etterpå (angret, krysset av på nytt eller slettet), gjelder ikke den avviste endringen lenger.
+
+    /** Navnet på varer som er krysset av eller slettet, så banneret kan si hvilken vare det gjaldt */
+    private val navnPaaRad = mutableMapOf<String, String>()
+
+    private fun foreldet(gammel: JSONObject, art: String, id: String): Boolean =
+        gammel.optString("id") == id && (art == "slett" || (art == "oppdater" && gammel.optString("art") == "oppdater"))
+
+    private fun varenavn(op: JSONObject): String? {
+        val id = op.optString("id")
+        return op.optJSONObject("felter")?.optString("tekst")?.takeIf { it.isNotEmpty() }
+            ?: (varer + handlet).firstOrNull { it.id == id }?.tekst ?: navnPaaRad[id]
+    }
+
+    private fun avvistFeil(kode: String, avvist: List<JSONObject>): HandleFeil {
+        val navn = avvist.mapNotNull { varenavn(it) }.distinct()
+        return HandleFeil("Lagring på serveren", kode,
+            if (navn.isEmpty()) "En endring i handlelista ble avvist."
+            else "Serveren avviste endringen av " + navn.joinToString(", ") { "«$it»" } + ".", avvist)
+    }
+
+    private fun glemAvvist(art: String, id: String) {
+        val f = feil ?: return
+        if (f.avvist.none { foreldet(it, art, id) }) return
+        val igjen = f.avvist.filterNot { foreldet(it, art, id) }
+        feil = if (igjen.isEmpty()) null else avvistFeil(f.kode, igjen)
+    }
+
+    /** «Prøv igjen» i banneret: det serveren avviste, legges i køen igjen og sendes, og lista hentes på nytt. */
+    fun provIgjen() {
+        fullforAngre()   // en sletting i angre-boblen gjelder: den tar varen ut av det som prøves igjen
+        val avvist = feil?.avvist ?: emptyList()
+        feil = null
+        for (op in avvist) {
+            val id = op.optString("id")
+            val art = op.optString("art")
+            // Er varen lagt inn på nytt i mellomtiden, skal den ikke stå to ganger
+            if (art == "settInn" && varer.any { it.id != id && it.tekst.equals(varenavn(op), ignoreCase = true) }) continue
+            leggIKo(art, id, op.optJSONObject("felter"))
+            // Krysset av etter at innleggingen ble avvist: varen skal ikke komme tilbake på lista
+            val naar = if (art == "settInn") handlet.firstOrNull { it.id == id }?.doneAt else null
+            if (naar != null) leggIKo("oppdater", id, JSONObject().put("done", true).put("done_at", naar).put("updated_at", naar))
+        }
+        if (avvist.isNotEmpty()) { lagre(); etterEndring?.invoke() }
+        scope.launch { last(alt = true) }
     }
 
     /** Legger en vare på lista. Står den der fra før, legges den ikke inn to ganger. */
@@ -205,6 +269,7 @@ object HandleLager {
     fun kryssAv(v: HandleVare) {
         if (varer.none { it.id == v.id }) return
         fullforAngre()
+        navnPaaRad[v.id] = v.tekst
         val naa = Instant.now().toString()
         val ferdig = v.copy(done = true, doneAt = naa)
         varer = varer.filter { it.id != v.id }
@@ -217,6 +282,7 @@ object HandleLager {
     fun slett(v: HandleVare) {
         if (varer.none { it.id == v.id }) return
         fullforAngre()
+        navnPaaRad[v.id] = v.tekst
         endringsNr++
         varer = varer.filter { it.id != v.id }
         visAngre(HandleAngre(false, v))
@@ -300,7 +366,10 @@ object HandleLager {
                     // Nede et øyeblikk (408, 429, 5xx): behold endringen og prøv igjen. Andre koder: serveren har avvist den.
                     if (midlertidig(x.kode)) { frakoblet = "Får ikke kontakt med serveren"; return }
                     ko.remove(e); lagre()
-                    feil = HandleFeil("Lagring på serveren", "HTTP ${x.kode}", "En endring i handlelista ble avvist.")
+                    // Angret eller slettet mens den ble sendt: det nyeste ligger i køen og sendes etterpå
+                    if (ko.none { foreldet(e, it.optString("art"), it.optString("id")) }) {
+                        feil = avvistFeil("HTTP ${x.kode}", (feil?.avvist ?: emptyList()) + e)
+                    }
                 }
             }
         } finally {

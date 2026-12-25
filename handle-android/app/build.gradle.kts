@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.0.3"
+        versionName = "1.0.4"
     }
 
     // Selve lista (data og skjermer) er delt med Hjem for Android: felles/HandleAndroid

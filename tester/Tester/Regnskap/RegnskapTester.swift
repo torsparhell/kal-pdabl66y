@@ -95,10 +95,13 @@ final class TolkerTester: XCTestCase {
         XCTAssertEqual(v("<cbc:PayableAmount currencyID='SEK'>1000.00</cbc:PayableAmount>"), "SEK")
         XCTAssertNil(v("<cbc:DocumentCurrencyCode>NOK</cbc:DocumentCurrencyCode><cbc:PayableAmount currencyID=\"NOK\">1.00</cbc:PayableAmount>"))
         XCTAssertEqual(["Att betala 1 250,00 SEK", "Totalt 900,00 kr\nDKK 900,00", "Total CHF 20.00", "Å betale 100,00 kr", "Total 5,00 NOK (SEK 5)"].map(v), ["SEK", "DKK", "CHF", nil, nil])
+        XCTAssertEqual(["Att betala: 1 250,00 kr\nValuta SEK", "Totalt 900,00 kr\nValutakode:\nDKK", "Att betala 100,00 kr", "Forfaldsdato 1.2.2027\nI alt 900,00 kr",
+                        "Å betale 100,00 kr\nValuta: NOK", "Beløp 100,00 kr. Vi tar ikke imot valuta."].map(v), ["SEK", "DKK", "SEK", "DKK", nil, nil])
     }
     func testEngelskSkrivemaate() {
         let par: [(String, Double)] = [("Amount due NOK 1,250.00", 1250), ("Amount due 12,500.00", 12500), ("Total 1,250,000.00", 1_250_000), ("Å betale 1.250,00", 1250),
-                                       ("Å betale 1 250,00", 1250), ("Å betale 125.50", 125.5), ("Sum 1,250.00 her", 1250)]
+                                       ("Å betale 1 250,00", 1250), ("Å betale 125.50", 125.5), ("Sum 1,250.00 her", 1250),
+                                       ("Total 1 250.00", 1250), ("1 250.00", 1250), ("Total 12 500.00 kr", 12500)]
         for (t, b) in par { XCTAssertEqual(Tolker.finnBelop(t, typisk: nil), b, t) }
         XCTAssertEqual(["1,250.00", "12,500.00", "1,250,000", "1.250,00", "0,29", "-1,250.00"].map { tolkBelop($0) }, [1250, 12500, 1_250_000, 1250, 0.29, -1250])
     }

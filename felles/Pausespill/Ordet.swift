@@ -44,6 +44,8 @@ struct OrdetView: View {
     @State private var vist = 0
     @FocusState private var fokus: Bool
     @ScaledMetric private var knappHoyde: CGFloat = 22
+    /// Mac: rutene og tastene krymper når vinduet er lavt, så hele tastaturet får plass (1 = full størrelse)
+    @State private var skala: CGFloat = 1
 
     /// Svarlista stokket én gang med fast frø. Dagens ord går gjennom den i rekkefølge, så ingen ord kommer to ganger
     /// før alle har vært brukt. Stokkingen er skrevet ut her, så den blir lik på alle enheter og Swift-versjoner.
@@ -67,11 +69,16 @@ struct OrdetView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            // Beskjeden står der «Dagens ord» står, så brettet og tastaturet aldri flytter seg
-            Text(beskjed ?? (t.dagens ? "Dagens ord" : "Fritt ord"))
-                .font(.spillTekst.weight(.semibold)).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            // Beskjeden står der «Dagens ord» står. De usynlige linjene holder av plassen til den lengste beskjeden, også når
+            // stor skrift gir to linjer, så brettet og tastaturet aldri flytter seg
+            ZStack {
+                Text(Self.ikkeIListaBeskjed("MMMMM")).hidden()
+                Text(Self.forKortBeskjed).hidden()
+                Text(beskjed ?? (t.dagens ? "Dagens ord" : "Fritt ord")).foregroundStyle(.secondary)
+            }
+            .font(.spillTekst.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             brett
             if t.ferdig {
                 VStack(spacing: 10) {
@@ -93,6 +100,10 @@ struct OrdetView: View {
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
         .modifier(PausespillRulling())
+        #if os(macOS)
+        // 136 punkter er det som ikke krymper (luft, overskrift og mellomrom); 450 er brettet og tastaturet i full størrelse
+        .onGeometryChange(for: CGFloat.self) { min(1, max(0.65, ($0.size.height - 136) / 450)) } action: { skala = $0 }
+        #endif
         .focusable()
         .focused($fokus)
         .focusEffectDisabled()
@@ -129,8 +140,8 @@ struct OrdetView: View {
     private func rute(_ b: String, _ f: OrdetFarge, snudd: Bool, forsinkelse: Double) -> some View {
         let bak: Color = f == .riktig ? farge : f == .annetSted ? Color(red: 0.86, green: 0.68, blue: 0.18) : f == .ikke ? Color.gray.opacity(0.55) : .clear
         return Text(b.uppercased())
-            .font(.system(size: 26, weight: .bold, design: .rounded))
-            .frame(width: 52, height: 52)
+            .font(.system(size: 26 * skala, weight: .bold, design: .rounded))
+            .frame(width: 52 * skala, height: 52 * skala)
             .foregroundStyle(f == .ukjent ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.white))
             .background(snudd ? bak : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay {
@@ -165,7 +176,7 @@ struct OrdetView: View {
                                 else { Text(k.uppercased()) }
                             }
                             .font(.system(size: 17, weight: .semibold, design: .rounded))
-                            .frame(maxWidth: k.count > 1 || k == "⏎" || k == "⌫" ? 52 : 36, minHeight: 46)
+                            .frame(maxWidth: k.count > 1 || k == "⏎" || k == "⌫" ? 52 : 36, minHeight: 46 * skala)
                             .frame(maxWidth: .infinity)
                             .foregroundStyle(f == .ukjent ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.white))
                             .background(tastFarge(f), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -218,13 +229,16 @@ struct OrdetView: View {
     }
 
     private func gjett() {
-        guard skriver.count == 5 else { avvis("For kort – ordet har fem bokstaver"); return }
-        guard Ordlister.gjett.contains(skriver) else { avvis("Finner ikke «\(skriver.uppercased())» i ordlista"); return }
+        guard skriver.count == 5 else { avvis(Self.forKortBeskjed); return }
+        guard Ordlister.gjett.contains(skriver) else { avvis(Self.ikkeIListaBeskjed(skriver.uppercased())); return }
         t.gjetninger.append(skriver)
         skriver = ""
         if t.ferdig { t.vunnetPaRad = t.vunnet ? t.vunnetPaRad + 1 : 0 }
         vist = t.gjetninger.count
     }
+
+    private static let forKortBeskjed = "For kort – ordet har fem bokstaver"
+    private static func ikkeIListaBeskjed(_ ord: String) -> String { "Finner ikke «\(ord)» i ordlista" }
 
     private func avvis(_ tekst: String) {
         withAnimation(.default) { rist += 1 }

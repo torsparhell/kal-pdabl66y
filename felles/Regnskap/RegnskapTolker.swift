@@ -192,6 +192,14 @@ enum Tolker {
         if har(#"(?i)\bNOK\b"#) { return nil }
         // Svenske og danske fakturaer skriver også «kr» og «kroner»: der avgjør koden ved siden av et beløp (feiljakt 25.12.2026)
         for kode in ["SEK", "DKK"] where har(#"\b"# + kode + #"[ \u00a0]?\d|\d[ \u00a0]?"# + kode + #"\b"#) { return kode }
+        // «Att betala: 1 250,00 kr» med «Valuta SEK» et annet sted: koden etter ordet valuta, ellers språket på fakturaen
+        if let kode = forste(#"(?i)\b(?:valuta(?:kode|kod)?|currency)\b[^\S\n]*:?[^\S\n]*\n?[^\S\n]*(SEK|DKK|EUR|USD|GBP|CHF)\b"#, i: tekst) {
+            return kode.uppercased()
+        }
+        if har(#"(?i)\bkr\b|kronor|kroner"#) {
+            if har(#"(?i)\batt betala\b|\bförfallo(?:dag|datum)"#) { return "SEK" }
+            if har(#"(?i)\bforfaldsdato\b|\bbeløb\b"#) { return "DKK" }
+        }
         guard !har(#"(?i)\bkr\b|kroner"#) else { return nil }
         for (kode, tegn) in [("EUR", "€"), ("USD", "$"), ("GBP", "£"), ("SEK", ""), ("DKK", ""), ("CHF", "")] {
             if har(#"\b"# + kode + #"\b"#) || (!tegn.isEmpty && tekst.contains(tegn)) { return kode }
@@ -225,7 +233,8 @@ enum Tolker {
         let belop = "(" + engelsk + #"|-?\d{1,3}(?:[.\u00a0]\d{3})+(?:,\d{2})(?!\d)|-?\d+(?:[.,]\d{2})(?!\d))"#
         let nokkel = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|totalbeløp|total|totalt|delsum|sum inkl\.? mva|amount due|beløp)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
         // Etter et nøkkelord er vanlig mellomrom som tusenskille trygt («Å betale 1 250,00»)
-        let medNokkel = "(" + engelsk + #"|-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})(?!\d)|-?\d+(?:[.,]\d{2})(?!\d))"#
+        // … også med punktum foran ørene («Total 1 250.00», før lest som 250)
+        let medNokkel = "(" + engelsk + #"|-?\d{1,3}(?:[ \u00a0]\d{3})+\.\d{2}(?!\d)|-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})(?!\d)|-?\d+(?:[.,]\d{2})(?!\d))"#
         let kandidater = finnAlle(nokkel + medNokkel, i: tekst).compactMap { tall($0) }.filter { $0 > 0 }
         // De sikre ordene først – ellers vant «Herav mva-beløp 250,00» over «Totalt 1250,00» når det sto sist
         let sterk = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|amount due)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
@@ -233,7 +242,7 @@ enum Tolker {
         if let k = kandidater.last { return k }
         var alle = finnAlle(belop, i: tekst).compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
         // Vanlig mellomrom som tusenskille bare når tallet står alene på linja («1 250,00»), aldri etter en annen kolonne
-        alle += finnAlle(#"(?m)^[^\S\n]*(-?\d{1,3}(?: \d{3})+,\d{2})(?:[^\S\n]*(?:kr|NOK|€|EUR))?[^\S\n]*$"#, i: tekst)
+        alle += finnAlle(#"(?m)^[^\S\n]*(-?\d{1,3}(?:[ \u00a0]\d{3})+[.,]\d{2})(?:[^\S\n]*(?:kr|NOK|€|EUR))?[^\S\n]*$"#, i: tekst)
             .compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
         if let t = typisk, let lo = t.min_belop, let hi = t.max_belop,
            let naer = alle.filter({ $0 >= lo * 0.8 && $0 <= hi * 1.2 }).max() { return naer }

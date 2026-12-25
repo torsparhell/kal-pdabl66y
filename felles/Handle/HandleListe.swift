@@ -49,6 +49,10 @@ struct HandleListeView: View {
                 Section {
                     ForEach(lager.varer) { v in
                         HandleRad(vare: v)
+                            #if os(iOS)
+                            // Tettere rader (Tor 25.12.2026, 4A): lista la sin egen luft utenpå de 44 punktene, så raden ble 74 høy
+                            .listRowInsets(.vertical, 4)
+                            #endif
                     }
                 }
             }
@@ -171,23 +175,32 @@ struct HandleStatusrader: View {
     @Environment(\.openURL) private var aapne
 
     /// Posisjonsbanneret fra «Ring meg»: lovnaden kan bare endres i iOS, så knappen går rett til appens side der.
-    @ViewBuilder private func forsteKnapp(_ f: HandleFeil) -> some View {
+    @ViewBuilder private func forsteKnapp(_ f: HandleFeil, bryt: Bool = false) -> some View {
         #if os(iOS)
         if f.kode == "posisjon" {
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) { aapne(url) }
                 withAnimation(.snappy) { lager.feil = nil }
-            } label: { KnappEtikett(tekst: "Åpne Innstillinger", symbol: "gear") }
+            } label: { etikett("Åpne Innstillinger", "gear", bryt: bryt) }
         } else {
-            provIgjenKnapp
+            provIgjenKnapp(bryt: bryt)
         }
         #else
-        provIgjenKnapp
+        provIgjenKnapp(bryt: bryt)
         #endif
     }
 
-    private var provIgjenKnapp: some View {
-        Button { lager.provIgjen() } label: { KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise") }
+    private func provIgjenKnapp(bryt: Bool) -> some View {
+        Button { lager.provIgjen() } label: { etikett("Prøv igjen", "arrow.clockwise", bryt: bryt) }
+    }
+
+    @ViewBuilder private func skjulKnapp(bryt: Bool = false) -> some View {
+        Button { withAnimation(.snappy) { lager.feil = nil } } label: { etikett("Skjul", "xmark", bryt: bryt) }
+    }
+
+    /// `bryt`: med den største skriften er knappen bredere enn kortet på én linje, så teksten brytes.
+    @ViewBuilder private func etikett(_ tekst: String, _ symbol: String, bryt: Bool) -> some View {
+        if bryt { HandleBrikkeEtikett(tekst: tekst, symbol: symbol) } else { KnappEtikett(tekst: tekst, symbol: symbol) }
     }
 
     var body: some View {
@@ -201,12 +214,12 @@ struct HandleStatusrader: View {
                 } icon: {
                     Image(systemName: "exclamationmark.icloud").foregroundStyle(.orange)
                 }
-                HStack(spacing: 10) {
-                    forsteKnapp(f)
-                        .buttonStyle(.bordered)
-                    Button { withAnimation(.snappy) { lager.feil = nil } } label: { KnappEtikett(tekst: "Skjul", symbol: "xmark") }
-                        .buttonStyle(.bordered)
+                // Får knappene ikke plass ved siden av hverandre (stor skrift), står de under hverandre
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { forsteKnapp(f); skjulKnapp() }
+                    VStack(alignment: .leading, spacing: 8) { forsteKnapp(f, bryt: true); skjulKnapp(bryt: true) }
                 }
+                .buttonStyle(.bordered)
             }
         }
         if let grunn = lager.frakoblet {
@@ -427,6 +440,7 @@ struct HandleInnstillinger: View {
                         Text("Elisabeth").tag("Elisabeth")
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()   // overskriften over sier det samme; på Mac sto teksten to ganger
                 } header: {
                     Text("Hvem bruker denne enheten")
                 } footer: {
@@ -487,10 +501,11 @@ struct HandlePleier: View {
 /// Som KnappEtikett, men et langt varenavn bryter over flere linjer i stedet for å gå utenfor kortet.
 private struct HandleBrikkeEtikett: View {
     let tekst: String
+    var symbol = "plus"
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "plus")
+            Image(systemName: symbol)
             Text(tekst)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

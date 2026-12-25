@@ -24,7 +24,7 @@ struct MacTimeGrid: View {
         VStack(spacing: 0) {
             // Dagene
             HStack(spacing: 0) {
-                Color.clear.frame(width: marg)
+                Color.clear.frame(width: marg, height: 1)   // uten høyde tok den like mye plass som timene under
                 ForEach(days, id: \.self) { dag in
                     dagHode(dag).frame(maxWidth: .infinity)
                 }
@@ -88,24 +88,39 @@ struct MacTimeGrid: View {
     }
 
     private func dagHode(_ dag: Date) -> some View {
-        let iDag = CalendarMath.cal.isDateInToday(dag)
-        return HStack(spacing: 6) {
-            Text(dag.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "nb_NO"))))
-                .foregroundStyle(.secondary)
-            Text("\(CalendarMath.day(dag))")
-                .fontWeight(iDag ? .bold : .regular)
-                .foregroundStyle(iDag ? Color.white : Color.primary)
-                .padding(.horizontal, 6)
-                .background { if iDag { Capsule().fill(Color.red) } }
-            if let w = weather.weather(on: dag) {
-                VaerIkon(navn: w.icon)
-                Text("\(Int(w.high.rounded()))°").font(.caption).foregroundStyle(.secondary)
+        // Smale kolonner (uke med panelet åpent): tettere, og til slutt været under dagen, så datoen aldri deles («2» og «7»)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { dagNavn(dag, luft: 6); dagVaer(dag) }
+            HStack(spacing: 3) { dagNavn(dag, luft: 3); dagVaer(dag) }
+            VStack(spacing: 2) {
+                HStack(spacing: 3) { dagNavn(dag, luft: 3) }
+                HStack(spacing: 3) { dagVaer(dag) }
             }
         }
         .font(.callout)
         .contentShape(Rectangle())
         // Klikk uten ventetid (Tor 21.12.2026)
         .klikk(enkelt: { ui.dato = dag }, dobbelt: { ui.dato = dag; ui.visning = .dag })
+    }
+
+    @ViewBuilder private func dagNavn(_ dag: Date, luft: CGFloat) -> some View {
+        let iDag = CalendarMath.cal.isDateInToday(dag)
+        Text(dag.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "nb_NO"))))
+            .foregroundStyle(.secondary)
+            .fixedSize()
+        Text("\(CalendarMath.day(dag))")
+            .fontWeight(iDag ? .bold : .regular)
+            .foregroundStyle(iDag ? Color.white : Color.primary)
+            .fixedSize()
+            .padding(.horizontal, luft)
+            .background { if iDag { Capsule().fill(Color.red) } }
+    }
+
+    @ViewBuilder private func dagVaer(_ dag: Date) -> some View {
+        if let w = weather.weather(on: dag) {
+            VaerIkon(navn: w.icon)
+            Text("\(Int(w.high.rounded()))°").font(.caption).foregroundStyle(.secondary).fixedSize()
+        }
     }
 
     private var timelinjer: some View {

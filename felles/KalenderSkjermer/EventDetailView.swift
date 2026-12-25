@@ -164,7 +164,7 @@ struct EventDetailView: View {
                     }
                     tidRad(event)
                     // Invitert: hvem som inviterte og Ja / Kanskje / Nei rett under tittel og tid (Tor 12.12.2026)
-                    if event.megSomGjest != nil {
+                    if calendar.kanSvare(event) {
                         SvarPaaMotet(event: event)
                             .padding(.vertical, 6)
                     }

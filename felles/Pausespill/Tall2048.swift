@@ -140,7 +140,6 @@ struct TallSpillView: View {
         .padding()
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
-        .modifier(PausespillRulling())
         .pausespillAngre("Angre nytt spill", $forrigeSpill) { gammelt in t = gammelt }
         .focusable()
         .focused($fokus)
@@ -176,7 +175,8 @@ struct TallSpillView: View {
     }
 
     private func nytt() {
-        let gammelt = t.paagaar ? t : nil
+        // Trykk nummer to på «Nytt» (et urørt spill) skal ikke ta bort angringen av det første
+        let gammelt = t.paagaar ? t : forrigeSpill
         withAnimation(.spring(duration: 0.3)) {
             t = TallRegler.nytt(beste: t.beste)
             forrigeSpill = gammelt

@@ -79,12 +79,17 @@ extension CalEvent {
 }
 
 extension CalendarStore {
+    /// Skal Ja, Kanskje og Nei vises? «Deg selv» hos Google er den som eier kalenderen, så i en kollegas jobbkalender er det
+    /// kollegaens svar knappene ville endret (feilregisteret 25.12.2026).
+    func kanSvare(_ event: CalEvent) -> Bool { event.megSomGjest != nil && kanEndres(event) }
+
     /// Setter svaret ditt på møtet i Google Kalender. Kortet viser svaret med en gang;
     /// går det ikke, settes det gamle tilbake og feilen kastes. Ingen e-post til de andre gjestene.
     func svarPaaMote(_ event: CalEvent, _ svar: MoteSvar) async throws {
         guard let cal = calendar(event.calendarKey) else {
             throw CalendarAPIError.server("fant ikke kalenderen til møtet")
         }
+        guard kanEndres(event) else { throw CalendarAPIError.server("svaret i denne kalenderen er ikke ditt") }
         var nye = event.attendees
         for i in nye.indices where nye[i].isSelf { nye[i].status = svar.rawValue }
         var vist = event
@@ -118,7 +123,7 @@ struct SvarPaaMotet: View {
     @State private var feil: String?
 
     var body: some View {
-        if event.megSomGjest != nil {
+        if calendar.kanSvare(event) {
             VStack(alignment: .leading, spacing: 6) {
                 // Hvem som inviterte, rett over knappene (Tor 12.12.2026)
                 if let arrangor = event.attendees.first(where: { $0.organizer && !$0.isSelf }) {

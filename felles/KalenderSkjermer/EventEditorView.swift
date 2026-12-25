@@ -471,6 +471,13 @@ struct EventEditorView: View {
                     Spacer(minLength: 0)
                     andreKnapp(medNavn: false)
                 }
+                // Trangere før de brytes: haken bak den valgte gjorde linja så vidt for bred på den ytre skjermen, og
+                // valget havnet på tre linjer bak tastaturet (feilregisteret 25.12.2026)
+                HStack(spacing: 6) {
+                    hurtigValgene
+                    Spacer(minLength: 0)
+                    andreKnapp(medNavn: false)
+                }
                 // Med stor skrift under hverandre, ellers ble «Privat» og «Kasserer» kuttet (25.12.2026)
                 VStack(alignment: .leading, spacing: 4) {
                     hurtigValgene

@@ -104,7 +104,6 @@ struct MineView: View {
         .padding()
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
-        .modifier(PausespillRulling())
         .pausespillAngre("Angre nytt brett", $forrige) { gammelt in t = gammelt }
         .pausespillLagres("miner", $t)
         .sensoryFeedback(.success, trigger: t.vunnet)

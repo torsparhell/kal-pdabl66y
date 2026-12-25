@@ -118,7 +118,6 @@ struct SudokuView: View {
         .padding()
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
-        .modifier(PausespillRulling())
         .pausespillAngre("Angre nytt brett", $forrige) { gammelt in t = gammelt; valgt = nil }
         .focusable()
         .focused($fokus)
@@ -278,7 +277,8 @@ struct SudokuView: View {
     }
 
     private func nytt(_ niva: Int) {
-        let gammelt = t.paabegynt ? t : nil
+        // Trykk nummer to på «Nytt» (et urørt brett) skal ikke ta bort angringen av det første
+        let gammelt = t.paabegynt ? t : forrige
         lager = true
         Task.detached(priority: .userInitiated) {
             let ny = SudokuLager.lag(niva: niva)

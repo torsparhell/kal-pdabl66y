@@ -186,13 +186,23 @@ struct MacEventDetail: View {
 
                 // Forrige/neste hendelse samme dag står under kortet, aldri over (Tor 12.12.2026)
                 // «+ Ny hendelse» samme dag, som på iPhone (Tor 15.12.2026)
-                HStack {
-                    if let p = nabo.previous { hopp(p, fram: false) }
-                    Spacer()
-                    Button { ui.nyHendelse(e.start) } label: { Label("Ny hendelse", systemImage: "plus") }
-                        .help("Ny hendelse denne dagen")
-                    Spacer()
-                    if let n = nabo.next { hopp(n, fram: true) }
+                // Får de tre ikke plass på én linje i panelet, står «Ny hendelse» for seg selv over
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        if let p = nabo.previous { hopp(p, fram: false) }
+                        Spacer()
+                        nyKnapp(e)
+                        Spacer()
+                        if let n = nabo.next { hopp(n, fram: true) }
+                    }
+                    VStack(spacing: 8) {
+                        nyKnapp(e)
+                        HStack {
+                            if let p = nabo.previous { hopp(p, fram: false) }
+                            Spacer()
+                            if let n = nabo.next { hopp(n, fram: true) }
+                        }
+                    }
                 }
             }
             .padding(16)
@@ -203,6 +213,11 @@ struct MacEventDetail: View {
         guard OpprinneligEpostListe.notatErEpost(e.notes) else { return false }
         if case .funnet = epostListe.tilstand[e.id] { return true }
         return false
+    }
+
+    private func nyKnapp(_ e: CalEvent) -> some View {
+        Button { ui.nyHendelse(e.start) } label: { KnappEtikett(tekst: "Ny hendelse", symbol: "plus", hoyde: 16) }
+            .help("Ny hendelse denne dagen")
     }
 
     private func hopp(_ mål: CalEvent, fram: Bool) -> some View {

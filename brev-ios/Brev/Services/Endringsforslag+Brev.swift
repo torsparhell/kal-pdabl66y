@@ -6,7 +6,7 @@ import Foundation
 extension CalendarStore {
     /// nil = hendelsen står ikke i kalenderen, eller e-posten har ikke noe nytt om den
     func endringsforslag(_ s: EventSuggestion, item: MailItem, tekst: String) -> (forslag: Endringsforslag, hendelse: CalEvent)? {
-        guard let e = samme(som: s), let kal = calendar(e.calendarKey) else { return nil }
+        guard let e = samme(som: s), kanEndres(e), let kal = calendar(e.calendarKey) else { return nil }
         let endringer = Endringer.finn(i: e, forslagTittel: s.title, start: s.start, slutt: s.end, heleDagen: s.allDay,
                                        sted: s.location, tekst: tekst, emne: item.subject, fra: item.senderName)
         guard !endringer.isEmpty else { return nil }

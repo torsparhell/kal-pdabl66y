@@ -281,6 +281,7 @@ final class HandleLager: ObservableObject {
 
     private func iKo(_ op: VentendeOp) {
         endringsNr += 1
+        glemAvvist(op)
         Lagringsko.leggTil(op, i: &ko, sender: sender)
         lagre()
         HandleOppsett.etterEndring?()
@@ -414,14 +415,40 @@ final class HandleLager: ObservableObject {
         try? FileManager.default.removeItem(at: Self.fil)
     }
 
+    /// Har han gjort noe nytt med varen etterpå (angret, krysset av på nytt eller slettet), gjelder ikke den avviste endringen lenger.
+    private static func foreldet(_ gammel: VentendeOp, av ny: VentendeOp) -> Bool {
+        gammel.radId == ny.radId && (ny.art == .slett || (ny.art == .oppdater && gammel.art == .oppdater))
+    }
+
+    /// «Prøv igjen» skal ikke gjøre om det han har gjort siden: avviste endringer som er foreldet, tas ut av banneret.
+    private func glemAvvist(_ ny: VentendeOp) {
+        guard var f = feil, f.avvist.contains(where: { Self.foreldet($0, av: ny) }) else { return }
+        f.avvist.removeAll { Self.foreldet($0, av: ny) }
+        f.varenavn = navneliste(f.avvist)
+        f.tekst = Self.avvistTekst(f.varenavn)
+        withAnimation(.snappy) { feil = f.avvist.isEmpty ? nil : f }
+    }
+
+    private func navneliste(_ ops: [VentendeOp]) -> [String] {
+        ops.compactMap { varenavn($0) }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    private static func avvistTekst(_ navn: [String]) -> String {
+        navn.isEmpty ? "En endring i handlelista ble avvist."
+            : "Serveren avviste endringen av " + navn.map { "«\($0)»" }.joined(separator: ", ") + "."
+    }
+
     /// Banneret etter en avvist endring: sier hvilken vare, og tar vare på endringen til «Prøv igjen».
     private func visAvvist(_ op: VentendeOp, _ error: Error) {
+        // Angret eller slettet mens den ble sendt: det nyeste ligger i køen og sendes etterpå
+        if ko.contains(where: { Self.foreldet(op, av: $0) }) {
+            Feillogg.logg("handle-sending", "Lagring på serveren feilet (\(Self.kode(error))), men endringen var alt erstattet", feil: error)
+            return
+        }
         let forrige = feil.flatMap { $0.avvist.isEmpty ? nil : $0 }
         var navn = forrige?.varenavn ?? []
         if let n = varenavn(op), !navn.contains(n) { navn.append(n) }
-        let tekst = navn.isEmpty ? "En endring i handlelista ble avvist."
-            : "Serveren avviste endringen av " + navn.map { "«\($0)»" }.joined(separator: ", ") + "."
-        visFeil("Lagring på serveren", tekst, error, sted: "handle-sending",
+        visFeil("Lagring på serveren", Self.avvistTekst(navn), error, sted: "handle-sending",
                 avvist: (forrige?.avvist ?? []) + [op], varenavn: navn)
     }
 
@@ -432,6 +459,7 @@ final class HandleLager: ObservableObject {
 
     /// «Prøv igjen» i banneret: det serveren avviste, legges i køen igjen og sendes, og lista hentes på nytt.
     func provIgjen() {
+        fullforAngre()   // en sletting i angre-boblen gjelder: den tar varen ut av det som prøves igjen
         let avvist = feil?.avvist ?? []
         withAnimation(.snappy) { feil = nil }
         for var op in avvist {
@@ -441,6 +469,10 @@ final class HandleLager: ObservableObject {
             op.forsokt = nil
             endringsNr += 1
             Lagringsko.leggTil(op, i: &ko, sender: sender)
+            // Krysset av etter at innleggingen ble avvist: varen skal ikke komme tilbake på lista
+            if op.art == .settInn, let v = handlet.first(where: { $0.id == op.radId }), let naar = v.done_at {
+                Lagringsko.leggTil(.oppdater(Self.tabell, v.id, ["done": true, "done_at": naar, "updated_at": naar]), i: &ko, sender: sender)
+            }
         }
         if !avvist.isEmpty { lagre(); HandleOppsett.etterEndring?() }
         Task { await last(alt: true) }

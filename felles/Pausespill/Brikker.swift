@@ -143,7 +143,6 @@ struct BrikkeView: View {
         .padding()
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
-        .modifier(PausespillRulling())
         .pausespillAngre("Angre bytte", $forrige) { gammelt in t = gammelt; siste = nil; beskjed = nil }
         // Tastatur på Mac som i de andre spillene (gjennomgang 21.12.2026): bokstav legger brikken, ⌫ tar den siste tilbake, ↩ legger ordet
         .focusable()
