@@ -47,7 +47,7 @@ def main():
         stopp("det er endringer som ikke er committet.")
     hent_main()
     for a in apper:
-        if (a.endswith("-ios") or a in ("brev-mac", "brev-windows")) and kjor("design-sjekk.py", a):
+        if (a.endswith("-ios") or a in ("brev-mac", "brev-windows")) and kjor("design-sjekk.py", a, *argv):
             stopp(f"designsjekken for {a} er rød.")
     if kjor("feil-sjekk.py", "--nye", *apper, *argv):
         stopp("feilsjekken stoppet. Les hva den skrev over.")
