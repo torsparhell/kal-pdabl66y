@@ -49,6 +49,7 @@ jobs:
             xcrun simctl ui "$U" appearance "$utseende"; xcrun simctl ui "$U" content_size "$storrelse"
             while read -r s; do
               [ -z "$s" ] && continue
+              [ "$navn" != lys ] && ! grep -qx "$s" .github/skjermbilder-viktig.txt && continue
               rm -f "$DATA/app.jpg"
               xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || echo "startet ikke: $s $navn" >> ut/feil.txt
               sleep 7

@@ -253,7 +253,7 @@ struct SkjermbildeRot: View {
         withTransaction(t) { if Self.arkene.contains(navn) { ark = true } else { apen = true } }
     }
 
-    private static let arkene: Set<String> = ["paminnelse", "editor", "editor-a", "nyeditor", "sendfaktura", "leggtilalle", "innstillinger", "kvitteringark", "lagutkast", "bilagdato", "belop"]
+    private static let arkene: Set<String> = ["paminnelse", "editor", "editor-a", "nyeditor", "sendfaktura", "editor-dyr", "leggtilalle", "innstillinger", "kvitteringark", "lagutkast", "bilagdato", "belop"]
 
     private func linje(_ id: Int) -> Banklinje { m.linje(id) ?? m.samlet[0] }
     private func kurset(_ start: String) -> Kurs? { kurs.kurs.first { isoTekst($0.start) == start } }
@@ -295,7 +295,7 @@ struct SkjermbildeRot: View {
             case "ubetalt": FakturaOppfolgingView(u: store.data.utestaende[0])
             case "ubetalt-langt": FakturaOppfolgingView(u: store.data.utestaende[1])
             case "ikkeforfalt": IkkeForfaltView(fakturaer: store.data.utestaende.filter { !$0.forfalt })
-            case "utlegg": UtleggView(m: utlegg)
+            case "utlegg", "utlegg-tom": UtleggView(m: utlegg)
             case "utlegg-person": UtleggPersonView(navn: "Ola Testmann", krav: utlegg.krav.filter { $0.person == "Ola Testmann" }, m: utlegg)
             case "utlegg-ett": UtleggDetaljView(u: utlegg.krav.last!, m: utlegg)
             case "soknad": SoknadView(soknad: store.soknader[0])
@@ -313,11 +313,20 @@ struct SkjermbildeRot: View {
         }
     }
 
+    /// Store beløp og lang varelinje (etterkontroll 25.12, utkast-pris-kuttes)
+    private static var dyrtUtkast: Any {
+        var u = Skjermbilde.data["utkasthent"] as? [String: Any] ?? [:]
+        u["linjer"] = [["tekst": "Leie av konferanserom med bevertning og teknisk utstyr for hele helgen", "antall": 1, "enhetspris": 124900.5, "mva": "OUTSIDE", "konto": "3900", "nr": 0],
+                       ["tekst": "Genser", "antall": 120, "enhetspris": 4900, "mva": "OUTSIDE", "konto": "3900", "nr": 1]]
+        return u
+    }
+
     @ViewBuilder private var arket: some View {
         switch navn {
         case "paminnelse": PaminnelseView(u: store.data.utestaende[0])
         case "nyeditor": FakturaEditor(mal: FakturaMal(kundeId: nil))
         case "editor", "editor-a": FakturaEditor(mal: FakturaMal(utkast: J(Skjermbilde.data["utkasthent"])))
+        case "editor-dyr": FakturaEditor(mal: FakturaMal(utkast: J(Self.dyrtUtkast)))
         case "sendfaktura": SendFakturaView(kilde: SendFakturaKilde(hva: .faktura(id: 9106)))
         case "leggtilalle": LeggTilAlleView(kandidater: m.samlet.filter { !$0.ignorert })
         case "innstillinger": InnstillingerView()
