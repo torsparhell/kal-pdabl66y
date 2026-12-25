@@ -18,7 +18,7 @@ public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked
     private let sendeLas = NSLock()
     private var sender = false
     private static let url = URL(string: "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/krasjrapporter")!
-    private static let nokkel = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
+    private static let nokkel = ""
 
     private static var mappe: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

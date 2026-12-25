@@ -11,6 +11,9 @@ struct HandleMacApp: App {
     @StateObject private var vindu = HandleMacTilstand.felles
 
     init() {
+        #if DEBUG
+        if Skjermbilde.navn != nil { Skjermbilde.forbered(); return }
+        #endif
         HandleKonto.koble()
         // Avsluttes appen mens angre-boblen står, legges slettingen i køen på disk først.
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
@@ -23,6 +26,9 @@ struct HandleMacApp: App {
         Window("Handle", id: "handle") {
             HandleMacVindu()
                 .environmentObject(vindu)
+                #if DEBUG
+                .task { await Skjermbilde.kjor() }
+                #endif
         }
         .defaultSize(width: 420, height: 660)
         .windowResizability(.contentMinSize)

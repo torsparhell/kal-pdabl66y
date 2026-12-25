@@ -335,7 +335,15 @@ struct HandleNyVare: View {
         .frame(minWidth: 380, minHeight: 420)
         #endif
         .sensoryFeedback(.success, trigger: lagtTil.count)
-        .onAppear { fokus = true }
+        .onAppear {
+            fokus = true
+            #if DEBUG
+            let d = UserDefaults.standard   // bare skjermbildegrenen
+            if let t = d.string(forKey: "test.tekst") { tekst = t }
+            if let l = d.stringArray(forKey: "test.lagtTil") { lagtTil = l }
+            fantes = d.string(forKey: "test.fantes")
+            #endif
+        }
         // Det som står i feltet når arket lukkes, legges også til – ingenting han har skrevet går tapt.
         .onDisappear { if !tom { lager.leggTil(tekst) } }
     }
