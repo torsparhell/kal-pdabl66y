@@ -71,7 +71,7 @@ struct GjorelisteInnloggingView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } footer: {
-                    Text("Samme e-post og passord som i Gjøreliste. Gjøres én gang på hver enhet.")
+                    Text("Uten innlogging kan du ikke lage gjøremål fra e-post, og regler og filtre synkes ikke. Samme e-post og passord som i Gjøreliste. Gjøres én gang på hver enhet.")
                 }
             }
         }
