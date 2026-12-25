@@ -30,6 +30,7 @@ final class MailStore: ObservableObject {
         didSet {
             // Hver ny melding starter uten eget «Prøv igjen»; `meldFeil` setter det etterpå
             feilProv = .standard
+            feilProvEier = nil
             guard let actionError, actionError != oldValue else { return }
             let (tjeneste, kode) = Self.feilKilde(for: actionError)
             feilTjeneste = tjeneste
@@ -48,10 +49,21 @@ final class MailStore: ObservableObject {
     }
     @Published private(set) var feilProv: FeilProv = .standard
 
+    /// Skrivevinduet «Prøv igjen» hører til, når handlingen bare virker så lenge det er åpent
+    private var feilProvEier: UUID?
+
     /// Feil med sitt eget «Prøv igjen» (nil = ingen knapp)
-    func meldFeil(_ melding: String, provIgjen: (@MainActor () async -> Void)? = nil) {
+    func meldFeil(_ melding: String, eier: UUID? = nil, provIgjen: (@MainActor () async -> Void)? = nil) {
         actionError = melding
         feilProv = provIgjen.map { .egen($0) } ?? .ingen
+        feilProvEier = eier
+    }
+
+    /// Skrivevinduet er lukket: meldingen blir stående, men knappen hadde ikke gjort noe
+    func glemProv(eier: UUID) {
+        guard feilProvEier == eier else { return }
+        feilProvEier = nil
+        feilProv = .ingen
     }
 
     var kanProveIgjen: Bool {

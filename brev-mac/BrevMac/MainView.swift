@@ -255,11 +255,16 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: .brevNedlastingFeilet)) { n in
             if let melding = n.object as? String { mail.actionError = melding }
         }
-        // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (designgjennomgang 20.12.2026)
-        .overlay(alignment: .bottom) { AngreBoble(angre: $mail.kladdAngre) }
-        .overlay(alignment: .bottom) { AngreBoble(angre: $mail.fikenAngre) }
-        // «Angre sending» og «Arkivert · Angre»: her, så de vises også når Utboks eller «Venter på svar» står framme
-        .overlay(alignment: .bottom) { MacUndoSendBar() }
+        // Alle boblene nederst i én stabel, så ingen legger seg oppå en annen:
+        // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (designgjennomgang 20.12.2026),
+        // og «Angre sending» / «Arkivert · Angre», som også skal vises når Utboks eller «Venter på svar» står framme
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                AngreBoble(angre: $mail.kladdAngre)
+                AngreBoble(angre: $mail.fikenAngre)
+                MacUndoSendBar()
+            }
+        }
         .overlay {
             if accounts.accounts.isEmpty {
                 ContentUnavailableView {

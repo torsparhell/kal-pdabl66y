@@ -512,6 +512,7 @@ struct ComposeView: View {
         .onDisappear {
             mail.skriverNa = false
             borte = true
+            mail.glemProv(eier: context.id)
             // Dratt ned fra toppen: minimeres, som med Minimer-knappen (Tor 4.12.2026)
             if !lukketMedKnapp && hasContent {
                 // Åpnet fra Kladd eller «Fra Claude» og ikke endret: det ligger der fra før, ingen ny knapp (Tor 22.12.2026)
@@ -861,7 +862,7 @@ struct ComposeView: View {
         }
         // Et bilde som ikke lot seg lese (f.eks. iCloud-bilde uten nett) ble før bare borte uten melding
         if !feilet.isEmpty {
-            mail.meldFeil("Fikk ikke lagt ved \(feilet.count) av \(items.count) bilder.") { await addPhotos(feilet) }
+            mail.meldFeil("Fikk ikke lagt ved \(feilet.count) av \(items.count) bilder.", eier: context.id) { await addPhotos(feilet) }
         }
         photoItems = []
     }
@@ -927,7 +928,7 @@ struct ComposeView: View {
             if nye.count < urls.count {
                 let lagtVed = Set(nye.map(\.filename))
                 let igjen = urls.filter { !lagtVed.contains($0.lastPathComponent) }
-                mail.meldFeil("Fikk ikke lagt ved \(urls.count - nye.count) av \(urls.count) filer.") { addFiles(igjen) }
+                mail.meldFeil("Fikk ikke lagt ved \(urls.count - nye.count) av \(urls.count) filer.", eier: context.id) { addFiles(igjen) }
             }
         }
     }
