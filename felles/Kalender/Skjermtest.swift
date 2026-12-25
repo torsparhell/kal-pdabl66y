@@ -1,4 +1,7 @@
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 /// Skjermbilderunde 25.12.2026 – finnes bare i grenen skjermbilder/almanakk. Startes med «-skjermbilde <navn>».
 /// Bare oppdiktede data, ingen nett, ingen innlogging.
@@ -25,3 +28,24 @@ final class SkjermtestIngenNett: URLProtocol {
 enum SkjermtestTekst {
     static var sok: String { Skjermtest.navn == "sok-treff" ? "møte" : Skjermtest.navn == "sok-ingen" ? "xyzzy" : "" }
 }
+
+#if os(iOS)
+extension Skjermtest {
+    /// Ruller alle lister på skjermen til bunnen (defaultScrollAnchor virker ikke i Form og List)
+    @MainActor static func rullTilBunn() {
+        func gaa(_ v: UIView) {
+            if let r = v as? UIScrollView, r.contentSize.height > r.bounds.height {
+                r.setContentOffset(CGPoint(x: r.contentOffset.x, y: r.contentSize.height - r.bounds.height + r.adjustedContentInset.bottom), animated: false)
+            }
+            v.subviews.forEach(gaa)
+        }
+        for s in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for w in s.windows {
+                var c = w.rootViewController
+                while let n = c?.presentedViewController { c = n }
+                if let v = c?.view { v.endEditing(true); gaa(v) }
+            }
+        }
+    }
+}
+#endif

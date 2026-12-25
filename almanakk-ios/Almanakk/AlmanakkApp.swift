@@ -189,6 +189,7 @@ struct RootView: View {
             case .innstillinger: visInnstillinger = true
             case .ark(let v): testArk = SkjermtestArk(innhold: v)
             }
+            if Skjermtest.bunn { for _ in 0..<3 { try? await Task.sleep(for: .milliseconds(700)); Skjermtest.rullTilBunn() } }
         }
         // Lagring skjer i bakgrunnen (2.12.2026): avviser Google en endring, sies det her – som banner øverst
         // med tjeneste, feilkode og «Prøv igjen», ikke popup (designgjennomgang 20.12.2026)

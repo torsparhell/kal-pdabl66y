@@ -50,8 +50,9 @@ jobs:
           xcrun simctl ui "$U" appearance light; xcrun simctl ui "$U" content_size large
           xcrun simctl io "$U" screenConfig --display=primary-1 power on >> ut/info.txt 2>&1 || true
           xcrun simctl io "$U" screenConfig --display=primary power off >> ut/info.txt 2>&1 || true
-          sleep 3
-          for s in maned kort-invitasjon innstillinger; do
+          # Avslått ytre skjerm starter SpringBoard på nytt på den indre: vent til den er oppe
+          sleep 45
+          for s in maned dag-tidslinje maned-tom kort-invitasjon kort-tpo ny innstillinger kalendere finn-detalj liste; do
             xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO >> ut/info.txt 2>&1 || true
             sleep 5
             xcrun simctl io "$U" screenshot --display=primary-1 --type=jpeg "ut/proveindre-$s.jpg" >> ut/info.txt 2>&1 || true
