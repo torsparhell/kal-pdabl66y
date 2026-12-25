@@ -210,13 +210,14 @@ $env:PYTHONPATH = $her
 $falsk = Start-Process python -ArgumentList "-m tester.falskbeeper 23373" -WorkingDirectory $her -PassThru -WindowStyle Hidden
 $env:PYTHONPATH = ""; Start-Sleep 3
 $bl = "$env:USERPROFILE\beeper-lytter"; New-Item -ItemType Directory -Force $bl | Out-Null
-ConvertTo-SecureString "lesenokkel" -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII "$bl\token.dpapi"      # som visning/installer.ps1
+Set-Content -Encoding ASCII "$bl\token.txt" "lesenokkel"      # som på Visning: lytteren er fra før 21.12.2026, og installasjonen lager token.dpapi selv
 $d = Get-Content -Raw -Encoding UTF8 "$rot\oppsett.json" | ConvertFrom-Json
 Krev ($d.meldinger.kilder[0].adresse -eq "http://localhost:23373" -and $d.meldinger.kilder[0].nokkel -eq "lytter") "oppsettet fra før har fått med Beeper"
 $d.meldinger.forsiktigPauseSek = 0; $d.meldinger.pauseSek = 0; $d.PSObject.Properties.Remove("vakt")
 [IO.File]::WriteAllText("$rot\oppsett.json", ($d | ConvertTo-Json -Depth 6))
 $ut = Installer "1" 6>&1 | Out-String
 Krev ($ut -match "Meldingene i Beeper hentes" -and -not $ut.Contains("lesenokkel")) "samme installasjonslinje tar med meldingene"
+Krev ((Test-Path "$bl\token.dpapi") -and (Get-Content "$bl\token.txt") -eq "lesenokkel" -and -not (Get-Content -Raw "$bl\token.dpapi").Contains("lesenokkel")) "nøkkelen fra den gamle lytteren er brukt, og lytteren har fortsatt sin"
 $t = Get-ScheduledTask "E-postkopi (meldinger)"
 Krev ($t.Triggers[0].Repetition.Interval -eq "PT15M" -and -not $t.Triggers[0].Repetition.Duration -and $t.Principal.RunLevel -eq "Limited" -and $t.Actions[0].Execute -like "*pythonw.exe" -and "$($t.Settings.MultipleInstances)" -eq "IgnoreNew") "hvert kvarter, som brukeren, uten vindu, én om gangen"
 foreach ($i in 1..120) { if (Select-String -Path "$rot\logg\logg.txt" -Pattern "Meldinger: ok" -Quiet) { break }; Start-Sleep 1 }

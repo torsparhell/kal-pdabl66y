@@ -16,6 +16,13 @@ $sokJobb = "E-postkopi (søk)"
 $meldJobb = "E-postkopi (meldinger)"
 # Nøkkelen Beeper-lytteren alt har på PC-en. Den brukes der den ligger, og finnes den ikke, blir meldingene ikke med
 $beeperNokkel = Join-Path $env:USERPROFILE "beeper-lytter\token.dpapi"
+# Lyttere fra før 21.12.2026 har nøkkelen i token.txt. Lag den krypterte utgaven også; token.txt blir liggende, for den gamle lytteren leser den.
+$gammelNokkel = Join-Path $env:USERPROFILE "beeper-lytter\token.txt"
+if (-not (Test-Path -LiteralPath $beeperNokkel) -and (Test-Path -LiteralPath $gammelNokkel)) {
+  $g = "$(Get-Content -LiteralPath $gammelNokkel -Raw)".Trim()
+  if ($g) { ConvertTo-SecureString $g -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII -LiteralPath $beeperNokkel }
+  $g = $null
+}
 $harBeeper = Test-Path -LiteralPath $beeperNokkel
 
 # Annen mappe: sett $env:EPOSTKOPI_MAPPE først. Aldri på C: (Tor 22.12.2026)
