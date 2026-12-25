@@ -1,0 +1,12 @@
+startet ikke: indre forside lys
+startet ikke: indre ordet-midt lys
+startet ikke: indre ordet-vunnet lys
+startet ikke: indre sudoku-midt lys
+startet ikke: indre brikker-sju lys
+startet ikke: indre brikker-ferdig lys
+startet ikke: indre 2048-midt lys
+startet ikke: indre miner-midt lys
+startet ikke: indre forside mork
+startet ikke: indre ordet-midt mork
+startet ikke: indre ordet-vunnet mork
+startet ikke: indre sudoku-midt mork
