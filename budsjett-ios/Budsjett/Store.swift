@@ -76,11 +76,22 @@ final class Store: ObservableObject {
     var alleKategorierIBudsjett: [BudsjettKategori] { (oversikt?.grupper ?? []).flatMap { $0.kategorier ?? [] } }
     func kategoriNavn(_ id: String?) -> String? { kategorier.first { $0.id == id }?.navn }
 
+    /// Siden ble lukket eller hentingen startet på nytt: ikke en feil
+    nonisolated static func avbrutt(_ e: Error) -> Bool { e is CancellationError || (e as? URLError)?.code == .cancelled }
+
     func vis(_ e: Error) {
         if case APIError.notLoggedIn = e { innlogget = false; return }
         if (e as? URLError)?.code == .cancelled { return }
         settFeil(norskFeil(e), kode: Self.feilkode(e), detaljer: String(describing: e))
     }
+
+    /// Som `vis`, og «Prøv igjen» i banneret kjører sidens egen henting på nytt
+    func vis(_ e: Error, provIgjen p: @escaping () async -> Void) {
+        provIgjen = p
+        vis(e)
+    }
+    /// Siden fikk tallene sine likevel: feilen er ikke lenger sann
+    func hentetLikevel() { feil = nil; provIgjen = nil }
 
     /// Endringer som venter på nett (regnet ut lokalt så lenge)
     @Published var ko: [BudsjettOp] = BudsjettKo.les()
@@ -411,10 +422,14 @@ final class Store: ObservableObject {
         if await skriv("flytt", b), ko.isEmpty { await last() }
     }
 
-    func autoFordel(_ modus: String, kategorier: [String]? = nil) async {
+    /// false når serveren sa nei (banneret viser feilen)
+    @discardableResult
+    func autoFordel(_ modus: String, kategorier: [String]? = nil) async -> Bool {
         var b: [String: Any] = ["maned": manedIso, "modus": modus]
         if let kategorier { b["kategori_ids"] = kategorier }
-        if await skriv("auto_fordel", b), ko.isEmpty { await last() }
+        guard await skriv("auto_fordel", b) else { return false }
+        if ko.isEmpty { await last() }
+        return true
     }
 
     /// Tryllestaven (23.12.2026): serveren fyller ut hele måneden etter forslaget fra Claude. Legges ikke i køen uten
@@ -635,7 +650,7 @@ final class Store: ObservableObject {
         let maned = manedIso
         let navn = Fmt.manedNavn(self.maned)
         let for_ = alleKategorierIBudsjett.filter { abs($0.fordelt) > 0.004 }.map { ($0.id, $0.fordelt) }
-        await autoFordel("null")
+        guard await autoFordel("null") else { return }
         tilbyAngre("Fordelingen for \(navn) er nullstilt", angre: { [weak self] in
             guard let self else { return }
             let belop = Dictionary(for_, uniquingKeysWith: { a, _ in a })
@@ -730,7 +745,7 @@ final class Store: ObservableObject {
         let kat = ov.grupper.flatMap { $0.kategorier ?? [] }
         let over = kat.filter { $0.tilgjengelig < -0.5 && $0.spesial == nil }.sorted { $0.tilgjengelig < $1.tilgjengelig }.map(\.navn)
         var d = BudsjettWidgetData(klar: ov.klar_til_fordeling, overforbruk: over,
-                                   aaSePaa: (ov.ukategorisert ?? 0) + (ov.ikke_godkjent ?? 0), oppdatert: .now, harData: true)
+                                   aaSePaa: ov.tilGjennomgang, oppdatert: .now, harData: true)
         let gammel = BudsjettWidgetData.les()
         d.oppdatert = gammel.oppdatert
         guard d != gammel else { return }

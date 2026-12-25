@@ -90,12 +90,22 @@ struct PlanView: View {
 
 struct SnittView: View {
     let snitt: [Plan.Snitt]
+    /// Navnet og søylen under det, i høyden
+    @ScaledMetric(relativeTo: .caption) private var radhoyde: CGFloat = 36
     var body: some View {
         List {
             Chart(snitt.prefix(8)) { s in
-                BarMark(x: .value("Beløp", s.snitt_mnd), y: .value("Kategori", s.navn))
+                // Navnet står over sin egen søyle; på aksen lå strekene over navnene og søylene over dem igjen
+                BarMark(x: .value("Beløp", s.snitt_mnd), y: .value("Kategori", s.navn), height: .fixed(10))
+                    .offset(y: radhoyde * 0.25)
+                    .annotation(position: .top, alignment: .leading, spacing: 2,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                        Text(s.navn).font(.caption).foregroundStyle(.secondary)
+                    }
             }
-            .frame(height: CGFloat(min(8, snitt.count)) * 32 + 20)
+            .chartYAxis(.hidden)
+            .chartXAxis { AxisMarks { AxisValueLabel() } }
+            .frame(height: CGFloat(min(8, snitt.count)) * radhoyde + 20)
             Section {
                 ForEach(snitt) { s in
                     LabeledContent(s.navn, value: Fmt.belop(s.snitt_mnd)).monospacedDigit()
@@ -172,7 +182,7 @@ struct LangtidsmalEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Navn, f.eks. Buffer på 50 000", text: $navn)
+                    TextField("Navn, f.eks. Buffer på 50 000", text: $navn, axis: .vertical).utenLinjeskift($navn)
                     TextField("Målbeløp", text: $belopTekst).keyboardType(.decimalPad)
                     Toggle("Har en frist", isOn: $harDato.animation())
                     if harDato { DatePicker("Innen", selection: $dato, displayedComponents: .date) }
@@ -286,13 +296,12 @@ struct OverTidView: View {
             .pickerStyle(.segmented)
 
             if data == nil && lastFeil {
-                VStack(spacing: 8) {
-                    Text("Fikk ikke hentet tallene.").foregroundStyle(.secondary)
-                    Button("Prøv igjen") { Task { await last() } }
-                }
+                IkkeHentet { Task { await last() } }
                 .frame(maxWidth: .infinity, minHeight: 200)
             } else if data == nil {
                 HStack { Spacer(); ProgressView(); Spacer() }.frame(height: 200)
+            } else if punkter.isEmpty {
+                IngenTall()
             } else {
                 Chart {
                     if visning == .netto {

@@ -29,7 +29,7 @@ struct BudsjettView: View {
         return alle.filter { $0.navn != "Kredittkortbetalinger" } + alle.filter { $0.navn == "Kredittkortbetalinger" }
     }
     private var framtid: Bool { store.maned > Date().forsteIManed }
-    private var tilGjennomgang: Int { (store.oversikt?.ikke_godkjent ?? 0) + (store.oversikt?.ukategorisert ?? 0) }
+    private var tilGjennomgang: Int { store.oversikt?.tilGjennomgang ?? 0 }
     private var utlopt: Bool { !(store.oversikt?.bankerSomMaFornyes ?? []).isEmpty }
 
     /// Én kategori-rad med sveip og meny (egen funksjon, så kompilatoren klarer typesjekken)
@@ -141,7 +141,7 @@ struct BudsjettView: View {
                             Section {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(t == .distantPast ? "**Uten nett**" : "**Uten nett** · tall fra \(t.formatted(.relative(presentation: .named).locale(Locale(identifier: "nb_NO"))))")
+                                        Text(t == .distantPast ? "**Uten nett**" : "**Uten nett** · tall hentet \(t.formatted(.relative(presentation: .named).locale(Locale(identifier: "nb_NO"))))")
                                         if !store.ko.isEmpty {
                                             Text(store.ko.count == 1 ? "1 endring venter" : "\(store.ko.count) endringer venter")
                                         }
@@ -156,7 +156,7 @@ struct BudsjettView: View {
                         Section {
                             NavigationLink { InntekterView(maned: store.maned) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    KlarTilFordeling(belop: store.oversikt?.klar_til_fordeling ?? 0)
+                                    KlarTilFordeling(belop: store.oversikt?.klar_til_fordeling)
                                     InntektStatus()
                                 }
                             }
@@ -347,19 +347,24 @@ struct RegnearkRad: View {
 }
 
 struct KlarTilFordeling: View {
-    let belop: Double
+    /// nil før de første tallene er hentet: da vises ikke noe beløp
+    let belop: Double?
     // En rolig linje under tittelen, ikke et helfarget felt (Tor 30.11.2026)
     var body: some View {
+        let belop = self.belop ?? 0
         let farge: Color = belop < -0.5 ? .orange : (belop > 0.5 ? .green : .secondary)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(farge).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             Text(belop < -0.5 ? "Fordelt for mye" : "Klar til fordeling")
                 .font(.subheadline.weight(.medium))
-            Text(Fmt.belop(belop))
-                .font(.headline)
-                .monospacedDigit()
-                .foregroundStyle(farge)
-                .contentTransition(.numericText(value: belop))
+            if self.belop != nil {
+                Text(Fmt.belop(belop))
+                    .font(.headline)
+                    .monospacedDigit()
+                    .fixedSize()
+                    .foregroundStyle(farge)
+                    .contentTransition(.numericText(value: belop))
+            }
             Spacer()
         }
         .accessibilityElement(children: .combine)

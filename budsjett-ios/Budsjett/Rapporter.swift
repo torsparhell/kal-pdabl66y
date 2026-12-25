@@ -27,6 +27,7 @@ struct InntektMotUtgiftView: View {
             Fmt.dag(m).map { Mnd(maned: $0, inn: inn[m] ?? 0, ut: ut[m] ?? 0) }
         }
     }
+    private var tomt: Bool { data.map { $0.inntekt.isEmpty && $0.utgifter.isEmpty } ?? false }
     private var snittOver: Double {
         let hele = maneder.dropLast()   // inneværende måned er ikke ferdig
         guard !hele.isEmpty else { return 0 }
@@ -38,6 +39,8 @@ struct InntektMotUtgiftView: View {
             Section {
                 if data == nil {
                     lasteRad
+                } else if tomt {
+                    IngenTall()
                 } else {
                     Chart {
                         ForEach(maneder) { m in
@@ -60,13 +63,15 @@ struct InntektMotUtgiftView: View {
             } footer: {
                 Text("Inntekt er lønn og annen inntekt på budsjettkontoene. Utgift er alt som er ført på kategorier, uten overføringer.")
             }
-            Section("Måned for måned") {
-                ForEach(maneder.reversed()) { m in
-                    HStack {
-                        Text(Fmt.manedNavn(m.maned))
-                        Spacer()
-                        Text(Fmt.belop(m.inn - m.ut)).monospacedDigit()
-                            .foregroundStyle(m.inn - m.ut < 0 ? Color.orange : Color.secondary)
+            if !tomt {
+                Section("Måned for måned") {
+                    ForEach(maneder.reversed()) { m in
+                        HStack {
+                            Text(Fmt.manedNavn(m.maned))
+                            Spacer()
+                            Text(Fmt.belop(m.inn - m.ut)).monospacedDigit()
+                                .foregroundStyle(m.inn - m.ut < 0 ? Color.orange : Color.secondary)
+                        }
                     }
                 }
             }
@@ -79,10 +84,7 @@ struct InntektMotUtgiftView: View {
     private var lasteRad: some View {
         Group {
             if feil {
-                VStack(spacing: 8) {
-                    Text("Fikk ikke hentet tallene.").foregroundStyle(.secondary)
-                    Button("Prøv igjen") { Task { await last() } }
-                }
+                IkkeHentet { Task { await last() } }
             } else { ProgressView() }
         }
         .frame(maxWidth: .infinity, minHeight: 200)
@@ -114,10 +116,7 @@ struct PengealderView: View {
                 if data == nil {
                     Group {
                         if feil {
-                            VStack(spacing: 8) {
-                                Text("Fikk ikke hentet tallene.").foregroundStyle(.secondary)
-                                Button("Prøv igjen") { Task { await last() } }
-                            }
+                            IkkeHentet { Task { await last() } }
                         } else { ProgressView() }
                     }
                     .frame(maxWidth: .infinity, minHeight: 200)

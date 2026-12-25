@@ -72,6 +72,17 @@ enum BudsjettKo {
         case "sett_kategori":
             let ids = Set(b["ids"] as? [String] ?? [])
             let ny = b["kategori_id"] as? String
+            var ferdige = 0   // rader som går ut av «Til gjennomgang» (alle måneder; serveren godkjenner dem samtidig)
+            for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) {
+                var for_ = t, etter = t
+                if (t.deler ?? []).isEmpty {
+                    if let g = op.gamle?[t.id] { for_.kategori_id = g.isEmpty ? nil : g }
+                    etter.kategori_id = ny
+                    etter.overforing_konto_id = nil
+                }
+                if !for_.godkjent || for_.trengerKategori, !etter.trengerKategori { ferdige += 1 }
+            }
+            if let n = ov.til_gjennomgang { ov.til_gjennomgang = max(0, n - ferdige) }
             for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) && t.dato.prefix(7) == ov.maned.prefix(7)
                 && (t.deler ?? []).isEmpty {   // en delt transaksjon beholder delingen på serveren (ko-budsjett-13)
                 // Kategorien før endringen (lagret i køen); eldre køer uten den bruker det som står i lageret.
@@ -84,8 +95,13 @@ enum BudsjettKo {
                 if let ny { endreKategori(ny) { $0.aktivitet += t.belop; $0.tilgjengelig += t.belop } }
             }
         case "godkjenn":
-            let n = (b["ids"] as? [String] ?? []).count
-            ov.ikke_godkjent = max(0, (ov.ikke_godkjent ?? 0) - n)
+            let ids = Set(b["ids"] as? [String] ?? [])
+            ov.ikke_godkjent = max(0, (ov.ikke_godkjent ?? 0) - ids.count)
+            if let n = ov.til_gjennomgang {
+                // En godkjent uten kategori blir stående til gjennomgang
+                let staar = Mellomlager.alleTransaksjoner().filter { ids.contains($0.id) && $0.trengerKategori }.count
+                ov.til_gjennomgang = max(0, n - ids.count + staar)
+            }
         default:
             break
         }

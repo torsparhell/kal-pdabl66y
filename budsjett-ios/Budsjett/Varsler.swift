@@ -70,6 +70,40 @@ struct ArkFeilBanner: ViewModifier {
     func body(content: Content) -> some View { content.modifier(FeilBannerOverlay(store: store)) }
 }
 
+/// Siden fikk ikke hentet tallene sine og har ingenting lagret å vise: en setning og «Prøv igjen», ikke et evig hjul.
+struct IkkeHentet: View {
+    let provIgjen: () -> Void
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Fikk ikke hentet tallene.").foregroundStyle(.secondary)
+            Button("Prøv igjen") { provIgjen() }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// En graf uten noe å tegne
+struct IngenTall: View {
+    var body: some View {
+        ContentUnavailableView("Ingen tall å vise", systemImage: "chart.xyaxis.line",
+                               description: Text("Grafen fylles når det finnes transaksjoner for det du har valgt."))
+    }
+}
+
+/// Feltet bryter over flere linjer når teksten er lang (`axis: .vertical`), men er fortsatt én linje tekst:
+/// linjeskift lukker tastaturet, som i et vanlig felt.
+private struct UtenLinjeskift: ViewModifier {
+    @Binding var tekst: String
+    @FocusState private var fokus: Bool
+    func body(content: Content) -> some View {
+        content.focused($fokus).onChange(of: tekst) { _, ny in
+            guard fokus, ny.contains(where: \.isNewline) else { return }
+            tekst = ny.split(whereSeparator: \.isNewline).joined(separator: " ")
+            fokus = false
+        }
+    }
+}
+
 /// «Transaksjon slettet  Angre» nederst, som i Mail.
 struct AngreBoble: ViewModifier {
     @EnvironmentObject var store: Store
@@ -111,6 +145,7 @@ extension View {
     /// Feilbanneret. Legges på rotvisningen OG inni hvert ark, så feil i et ark synes (gk-budsjett-04).
     func feilBanner(_ store: Store) -> some View { modifier(FeilBannerOverlay(store: store)) }
     func angreBoble() -> some View { modifier(AngreBoble()) }
+    func utenLinjeskift(_ tekst: Binding<String>) -> some View { modifier(UtenLinjeskift(tekst: tekst)) }
     func feilBannerIArk() -> some View { modifier(ArkFeilBanner()) }
 }
 

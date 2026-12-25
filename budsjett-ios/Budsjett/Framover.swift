@@ -32,6 +32,7 @@ struct PrognoseListe<Bunn: View>: View {
     let maned: Date
     @ViewBuilder var bunn: () -> Bunn
     @State private var data: PrognoseManed?
+    @State private var feil = false
     /// Raden som redigeres («inntekt» eller kategoriens id)
     @State private var redigerer: String?
     @State private var tekst = ""
@@ -72,7 +73,9 @@ struct PrognoseListe<Bunn: View>: View {
                     }
                 }
             } else {
-                Section { ProgressView().frame(maxWidth: .infinity) }
+                Section {
+                    if feil { IkkeHentet { Task { await last() } } } else { ProgressView().frame(maxWidth: .infinity) }
+                }
             }
             Section {
                 #if os(iOS)
@@ -121,7 +124,7 @@ struct PrognoseListe<Bunn: View>: View {
             Button { visHistorikk(apen == nokkel ? nil : nokkel) } label: {
                 HStack(spacing: 6) {
                     VStack(alignment: .leading) {
-                        Text(navn)
+                        Text(navn).multilineTextAlignment(.leading)
                         if let under { Text(under).font(.caption).foregroundStyle(.secondary) }
                     }
                     Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.tertiary)
@@ -224,8 +227,14 @@ struct PrognoseListe<Bunn: View>: View {
 
     private func last() async {
         if data == nil { data = lagretPrognose(maned)?.last { $0.maned == Fmt.iso(maned) } }
-        do { data = try await hentPrognose(maned).last { $0.maned == Fmt.iso(maned) } }
-        catch { store.vis(error) }
+        do {
+            data = try await hentPrognose(maned).last { $0.maned == Fmt.iso(maned) }
+            if feil { feil = false; store.hentetLikevel() }
+        } catch {
+            if Store.avbrutt(error) { return }
+            feil = true
+            store.vis(error, provIgjen: { await last() })
+        }
         if let apen { await hentHistorikk(apen) }
     }
 }
@@ -247,6 +256,7 @@ struct PrognoseView: View {
 struct FramoverView: View {
     @EnvironmentObject var store: Store
     @State private var maneder: [PrognoseManed] = []
+    @State private var feil = false
 
     var body: some View {
         List {
@@ -269,7 +279,11 @@ struct FramoverView: View {
                 HStack { Text("Måned"); Spacer(); Text("Til rådighet") }
             }
         }
-        .overlay { if maneder.isEmpty { ProgressView() } }
+        .overlay {
+            if maneder.isEmpty {
+                if feil { IkkeHentet { Task { await last() } } } else { ProgressView() }
+            }
+        }
         .navigationTitle("Framover")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -281,7 +295,13 @@ struct FramoverView: View {
     private func last() async {
         let til = Date().forsteIManed.leggTilManeder(12)
         if maneder.isEmpty { maneder = lagretPrognose(til) ?? [] }
-        do { maneder = try await hentPrognose(til) }
-        catch { store.vis(error) }
+        do {
+            maneder = try await hentPrognose(til)
+            if feil { feil = false; store.hentetLikevel() }
+        } catch {
+            if Store.avbrutt(error) { return }
+            feil = true
+            store.vis(error, provIgjen: { await last() })
+        }
     }
 }
