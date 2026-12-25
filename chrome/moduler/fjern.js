@@ -65,7 +65,27 @@
   }
 
   let vert = null, skygge = null, merke = null, valgt = null, laast = false, stige = [];
+  let skjold = [], tidsur = 0;
   const brukbar = (el) => el && el !== document.documentElement && el !== document.body && !(vert && el === vert) && !el.dataset?.tvBoble;
+  // Det musa er over, sett forbi velgerens egne lag.
+  const under = (x, y) => document.elementsFromPoint(x, y).find((el) => el !== vert && !el.dataset?.tvSkjold);
+
+  // Klikk inni en ramme (reklame, innebygd video) går til rammen, ikke hit, og kan åpne en ny fane.
+  // Mens velgeren er åpen ligger det derfor et usynlig skjold over hver ramme.
+  function skjerm() {
+    const rammer = [...document.querySelectorAll('iframe, embed, object')]
+      .map((r) => r.getBoundingClientRect()).filter((r) => r.width && r.height);
+    while (skjold.length > rammer.length) skjold.pop().remove();
+    rammer.forEach((r, i) => {
+      if (!skjold[i]) {
+        skjold[i] = document.createElement('div');
+        skjold[i].dataset.tvSkjold = '1';
+        document.documentElement.appendChild(skjold[i]);
+      }
+      skjold[i].style.cssText = 'all:initial;position:fixed;z-index:2147483645;left:' + r.left + 'px;top:' + r.top +
+        'px;width:' + r.width + 'px;height:' + r.height + 'px';
+    });
+  }
   // Trykk i velgeren selv og i Angre-boblen skal slippe gjennom.
   const egen = (e) => e.composedPath().some((n) => (vert && n === vert) || n.dataset?.tvBoble);
 
@@ -81,17 +101,14 @@
 
   // Før klikket: markeringen følger musa, så du ser hva du er over. Klikket låser valget (som i Ro).
   function pek(e) {
+    skjerm(); // siden kan ha flyttet seg siden sist
     if (laast || egen(e)) return;
-    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const el = under(e.clientX, e.clientY);
     if (brukbar(el) && el !== valgt) marker(el);
   }
 
   function klikk(e) {
-    if (egen(e)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.stopImmediatePropagation();
-    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const el = under(e.clientX, e.clientY);
     if (!brukbar(el)) return;
     laast = true; stige = [];
     marker(el);
@@ -125,6 +142,7 @@
     const el = valgt;
     el.style.setProperty('display', 'none', 'important');
     lagre(v);
+    skjerm(); // rammene kan ha flyttet seg da dette ble borte
     // Linja blir stående til han trykker «Ferdig» eller Esc – som regel er det mer å fjerne (Tor 23.12.2026)
     laast = false; stige = [];
     marker(null);
@@ -135,8 +153,18 @@
     boble(v, el);
   }
 
-  // Siden skal ikke reagere på trykk mens velgeren er åpen (lenker, menyer som åpner seg på mousedown).
-  function stopp(e) { if (!egen(e)) { e.preventDefault(); e.stopPropagation(); } }
+  // Siden skal ikke reagere på trykk mens velgeren er åpen (lenker, nye faner, menyer som åpner seg på mousedown).
+  // Lytterne settes når skriptet lastes, før moduler/faner.js og sidens egne: den som lytter først, får klikket
+  // først. Satt i start() kom de for sent, og «Spør før nye faner» tok klikket på lenker (Tor 25.12.2026).
+  function stopp(e) {
+    if (!vert || egen(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === 'click') klikk(e);
+  }
+  for (const type of ['click', 'auxclick', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup']) {
+    addEventListener(type, stopp, true);
+  }
 
   function tast(e) {
     if (e.key === 'Escape') { e.preventDefault(); slutt(); }
@@ -145,15 +173,14 @@
     else if (e.key === 'Enter') { e.preventDefault(); fjern(); }
   }
 
-  const flytt = () => { if (valgt) marker(valgt); };
+  const flytt = () => { skjerm(); if (valgt) marker(valgt); };
 
   function slutt() {
     removeEventListener('mousemove', pek, true);
-    removeEventListener('click', klikk, true);
-    removeEventListener('mousedown', stopp, true);
-    removeEventListener('pointerdown', stopp, true);
     removeEventListener('keydown', tast, true);
     removeEventListener('scroll', flytt, true);
+    clearInterval(tidsur);
+    skjold.forEach((d) => d.remove()); skjold = [];
     vert?.remove();
     vert = null; valgt = null; laast = false; stige = [];
   }
@@ -183,11 +210,10 @@
     skygge.getElementById('fjern').addEventListener('click', fjern);
     document.documentElement.appendChild(vert);
     addEventListener('mousemove', pek, true);
-    addEventListener('click', klikk, true);
-    addEventListener('mousedown', stopp, true);
-    addEventListener('pointerdown', stopp, true);
     addEventListener('keydown', tast, true);
     addEventListener('scroll', flytt, true);
+    skjerm();
+    tidsur = setInterval(skjerm, 500); // reklamerammer kommer ofte sent
   }
 
   chrome.runtime.onMessage.addListener((m) => { if (m && m.tv === 'fjern') start(); });
