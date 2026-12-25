@@ -180,7 +180,7 @@ enum JobbTekst {
     static let nb = Locale(identifier: "nb_NO")
 
     static func kl(_ d: Date) -> String {
-        d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(nb))
+        d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(nb))
     }
 
     /// «i dag», «i morgen» eller ukedagen
