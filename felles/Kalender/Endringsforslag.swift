@@ -340,6 +340,9 @@ struct EndringsforslagKort: View {
     @State private var resultat: String?
     @State private var feil: String?
     @State private var lagretOK = 0
+    /// Tor trykket «Sett»: svaret er sendt, og «Angre» står en liten stund før kortet forsvinner
+    @State private var kvittert = false
+    @State private var kvitteringSendt: Task<Void, Never>?
 
     private static let oransje = Color.orange
 
@@ -365,9 +368,26 @@ struct EndringsforslagKort: View {
                     }
                 }
                 Spacer(minLength: 0)
+                // Kvittere ut uten å åpne (Tor 23.12: «jeg må kunne "kvittere" ut disse»)
+                if iHendelseskortet, resultat == nil, !kvittert {
+                    Button { kvitter() } label: { Label("Sett", systemImage: "checkmark") }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .fixedSize()
+                        .disabled(jobber)
+                }
             }
 
-            if let resultat {
+            if kvittert {
+                HStack(spacing: 8) {
+                    Label("Kvittert ut", systemImage: "checkmark.circle.fill")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Angre") { angreKvittering() }
+                        .buttonStyle(.borderless)
+                }
+            } else if let resultat {
                 Label(resultat, systemImage: "checkmark.circle.fill")
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(.green)
@@ -451,6 +471,30 @@ struct EndringsforslagKort: View {
         .frame(minHeight: 32)
         .accessibilityLabel("\(e.navn): \(e.ny)")
         .accessibilityValue(e.valgt ? "tas med" : "tas ikke med")
+    }
+
+    private func kvitter() {
+        withAnimation(.snappy) { kvittert = true }
+        let sendt = Task {
+            if !(await EndringsforslagLager.svar(forslag, status: "avvist")) { svarFeilet() }
+        }
+        kvitteringSendt = sendt
+        Task {
+            await sendt.value
+            try? await Task.sleep(for: .seconds(5))
+            if kvittert { ferdig() }
+        }
+    }
+
+    private func angreKvittering() {
+        withAnimation(.snappy) { kvittert = false }
+        Task {
+            await kvitteringSendt?.value   // ellers kan «avvist» komme fram etter «ny»
+            if !(await EndringsforslagLager.svar(forslag, status: "ny")) {
+                calendar.meldFeil("Angringen ble ikke lagret, så forslaget blir borte neste gang.",
+                                  tjeneste: "Supabase", sted: "endringsforslag-angre")
+            }
+        }
     }
 
     /// Svaret kom ikke fram til Supabase: forslaget kan dukke opp igjen, og det skal Tor få vite
