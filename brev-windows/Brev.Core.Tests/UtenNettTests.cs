@@ -40,6 +40,26 @@ public class UtenNettTests
     }
 
     [Fact]
+    public void Feil_passord_foerst_og_riktig_etterpaa_beholdes_ved_kontosynk()
+    {
+        var lager = new InMemorySecretStore();
+        var forsok = new Passordforsok();
+        var id = Guid.NewGuid();
+        SecretKeys.TaImotPassord(lager, id, "gammelt");
+
+        foreach (var skrevet in new[] { "feil", "riktig", "riktig" })
+        {
+            forsok.Prov(id, lager.Get(SecretKeys.Password(id)), skrevet);
+            lager.Set(SecretKeys.Password(id), skrevet);
+        }
+        SecretKeys.HuskGammelt(lager, id, forsok.Virket(id));
+
+        Assert.False(SecretKeys.TaImotPassord(lager, id, "gammelt"));
+        Assert.Equal("riktig", lager.Get(SecretKeys.Password(id)));
+        Assert.Null(forsok.Virket(id));
+    }
+
+    [Fact]
     public void Send_senere_gir_ascii_med_korte_linjer_og_uten_blindkopi()
     {
         var tekst = string.Concat(Enumerable.Repeat("Blåbærsyltetøy og ærfugl. ", 200));

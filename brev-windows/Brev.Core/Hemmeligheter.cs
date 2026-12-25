@@ -67,3 +67,24 @@ public static class SecretKeys
             lager.Set(GammeltServerpassord(accountId), forrige);
     }
 }
+
+/// <summary>
+/// Husker passordet som gjaldt før du begynte å prøve nye. Skriver du feil først og riktig etterpå, er det forrige
+/// forsøket ikke det gamle passordet fra serveren – og da skrev kontosynken over det riktige (25.12.2026).
+/// </summary>
+public sealed class Passordforsok
+{
+    private readonly ConcurrentDictionary<Guid, string> _foer = new();
+
+    /// <summary>Et nytt passord prøves. <paramref name="forrige"/> er det som lå på PC-en rett før.</summary>
+    public void Prov(Guid accountId, string? forrige, string nytt)
+    {
+        if (!string.IsNullOrEmpty(forrige) && forrige != nytt) _foer.TryAdd(accountId, forrige);
+    }
+
+    /// <summary>Passordet virket: gir det som gjaldt før det første forsøket, eller null når ingenting er byttet.</summary>
+    public string? Virket(Guid accountId) => _foer.TryRemove(accountId, out var foer) ? foer : null;
+
+    /// <summary>Kontosynken satte passordet: forsøkene før det gjelder ikke lenger.</summary>
+    public void Glem(Guid accountId) => _foer.TryRemove(accountId, out _);
+}

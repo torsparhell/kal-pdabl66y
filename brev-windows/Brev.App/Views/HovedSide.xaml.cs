@@ -2023,7 +2023,11 @@ namespace Brev.Win.Views
                 MoveKind.Delete => Epost.Tjeneste.DeleteAsync(konto, rad.Epost),
                 _ => Epost.Tjeneste.MoveAsync(konto, rad.Epost, mappe ?? ""),
             };
-            var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen && !festetIArkiv) { EtterAngre = etterAngre };
+            var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen && !festetIArkiv)
+            {
+                EtterAngre = etterAngre,
+                SokVersjon = _sokTreff.Any(m => m.Id == rad.Id) ? _sokVersjon : null,
+            };
             // Kopiene i de andre innboksene følger bare med når raden selv ligger i innboksen. Fra Sendt, Arkiv
             // eller en mappe skal ikke en annen kontos innboks røres.
             if (type is (MoveKind.Archive or MoveKind.Delete) && angring.FraInnboks)
@@ -2156,6 +2160,7 @@ namespace Brev.Win.Views
             MessageSummary epost = angring.Rad.Epost;
             _skjult.Remove(epost.Id);
             LeggTilKilde(epost, angring.FraInnboks);
+            LeggTilbakeISoket(epost, angring);
             VisListe();
             VelgId(epost.Id);
 
@@ -2172,6 +2177,7 @@ namespace Brev.Win.Views
                     bool varValgt = ReferenceEquals(Liste.SelectedItem, _liste.Finn(epost.Id));
                     FjernFraKilde(epost.Id, angring.FraInnboks);
                     LeggTilKilde(ny, angring.FraInnboks);
+                    LeggTilbakeISoket(ny, angring);
                     VisListe();
                     if (varValgt)
                     {
@@ -2381,6 +2387,15 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>Angre på et søketreff: raden tilbake i trefflista, så lenge det samme søket står der.</summary>
+        private void LeggTilbakeISoket(MessageSummary epost, Angring angring)
+        {
+            if (angring.SokVersjon == _sokVersjon && !_sokTreff.Any(m => m.Id == epost.Id))
+            {
+                _sokTreff = _sokTreff.Append(epost).OrderByDescending(m => m.Date).ToList();
+            }
+        }
+
         // ---- Angre-bobla ----
 
         private void VisBoble(string tekst, bool angre, bool lenge = false) =>
@@ -2431,6 +2446,8 @@ namespace Brev.Win.Views
             public Task<MoveResult> Oppgave { get; }
             public bool FraInnboks { get; }
             public bool Brukt { get; set; }
+            /// <summary>Søket raden var et treff i (null når den ikke var det). Angre legger den tilbake i trefflista.</summary>
+            public int? SokVersjon { get; init; }
             /// <summary>E-posten var utsatt til dette tidspunktet da den ble flyttet (settes tilbake ved Angre).</summary>
             public DateTimeOffset? UtsattTil { get; set; }
             /// <summary>Gjøres i tillegg når Angre trykkes (f.eks. «Ikke spam»: adressen tas av lista igjen).</summary>

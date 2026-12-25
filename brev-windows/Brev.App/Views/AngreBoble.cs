@@ -23,8 +23,11 @@ namespace Brev.Win.Views
         /// <summary>Når bobla sist ble vist (Ctrl+Z angrer den nyeste).</summary>
         public DateTime Vist { get; private set; }
 
+        /// <summary>Knappen i bobla er «Angre» (ikke «Forkast», «Logg inn» o.l., som Ctrl+Z aldri skal trykke på).</summary>
+        private bool _erAngre;
+
         /// <summary>Det finnes noe å angre i bobla.</summary>
-        public bool KanAngre => _angre != null;
+        public bool KanAngre => _angre != null && _erAngre;
 
         /// <summary>Bobla er borte (tiden er ute, skjult eller angret).</summary>
         public event EventHandler? Borte;
@@ -121,6 +124,7 @@ namespace Brev.Win.Views
             _folgOppKnapp.Visibility = folgOpp != null ? Visibility.Visible : Visibility.Collapsed;
             // En ny boble uten Angre tar bort den gamle angringen (ellers kunne Ctrl+Z angre noe gammelt)
             _angre = angre;
+            _erAngre = knapp is null or "Angre";
             _angreTekst.Text = knapp ?? "Angre";
             _angreKnapp.Visibility = angre != null ? Visibility.Visible : Visibility.Collapsed;
             Visibility = Visibility.Visible;

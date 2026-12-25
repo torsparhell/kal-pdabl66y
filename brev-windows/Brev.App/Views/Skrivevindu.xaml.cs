@@ -1373,6 +1373,7 @@ namespace Brev.Win.Views
                 if (!_ferdig && KladdLager.Finn(_kladd.Id) != null)
                 {
                     _kladd.EndretSidenServer = true;
+                    _kladd.Urort = false; // ellers tas kladden og fila bort neste gang den åpnes og lukkes
                     KladdLager.Lagre(_kladd);
                     _ = Serverkladd.LagreAsync(_kladd);
                 }

@@ -95,7 +95,8 @@ namespace Brev.Win.Services
         public static async Task SlettEtterAngreAsync(Kladd kladd, int sekunder)
         {
             MessageSummary? kopi = kladd.ServerKladd;
-            Account? konto = Epost.Finn(kladd.KontoId);
+            // Kontoen kopien ligger hos, ikke den i Fra: er Fra byttet, er nummeret en annen kladd der
+            Account? konto = kopi == null ? null : Epost.Finn(kopi.AccountId);
             if (kopi == null || konto == null)
             {
                 return;

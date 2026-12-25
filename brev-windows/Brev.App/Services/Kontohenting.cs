@@ -94,6 +94,7 @@ namespace Brev.Win.Services
                 {
                     if (SecretKeys.TaImotPassord(Epost.Hemmeligheter, p.Key, p.Value))
                     {
+                        Epost.PassordForsok.Glem(p.Key);
                         await Epost.Tjeneste.DisconnectAsync(p.Key);
                     }
                 }

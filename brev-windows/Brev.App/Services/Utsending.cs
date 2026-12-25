@@ -552,11 +552,12 @@ namespace Brev.Win.Services
                 }
             }
 
-            if (kladd.ServerKladd != null)
+            // Hos kontoen kladden ligger, ikke den i Fra: er Fra byttet, er nummeret en annen kladd der (25.12.2026)
+            if (kladd.ServerKladd is MessageSummary kopi && Epost.Finn(kopi.AccountId) is Account kopiKonto)
             {
                 try
                 {
-                    await Epost.Tjeneste.DeleteAsync(konto, kladd.ServerKladd);
+                    await Epost.Tjeneste.DeleteAsync(kopiKonto, kopi);
                 }
                 catch (Exception feil)
                 {
