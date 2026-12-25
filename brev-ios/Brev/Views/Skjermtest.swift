@@ -72,23 +72,23 @@ enum Skjermtest {
 
     static func poster(_ m: MailStore) -> [MailItem] {
         let lang = "Kristoffer Alexander Fredriksen-Eksempelstad <kristoffer.alexander.fredriksen@et-veldig-langt-domenenavn.eksempel.invalid>"
-        return [
-            e(m, 1, "Kari Eksempel <kari@eksempel.invalid>", "Program for vårseminaret", p("Hei Ola!\n\n\(lorem)\n\n\(lorem)\(lorem)\n\nHilsen Kari"), timer: 0.1, lest: false, vedlegg: [pdf("Program vårseminar.pdf")]),
-            e(m, 2, "Eksempel Strøm <faktura@eksempel.invalid>", "Faktura for november", p("Fakturaen din er klar.\n\nBeløp: 1 234,56 kroner. Forfall er om fjorten dager."), timer: 0.3, lest: false, konto: b, til: ["lag@eksempel.invalid"], vedlegg: [pdf("Faktura 1042.pdf")]),
-            e(m, 3, lang, "Sv: Innkalling til ekstraordinært møte i arbeidsgruppen for nye retningslinjer og høringssvar innen fristen i januar", p("Hei!\n\n" + lorem + lorem), timer: 0.6, lest: false, festet: true, konto: b, kopi: ["Per Prøve <per@eksempel.invalid>", "Nina Prøve <nina@eksempel.invalid>"], vedlegg: [pdf("Høring.pdf"), pdf("Vedlegg med et svært langt filnavn som beskriver hele innholdet i dokumentet versjon 4 endelig.pdf")], felt: ["importance": "high"]),
-            e(m, 11, "Per Prøve <per@eksempel.invalid>", "Nøkler til møterommet", p("Har du dem fortsatt? Vi trenger dem på mandag."), timer: 26),
-            e(m, 12, "Ola Oppdiktet <ola@eksempel.invalid>", "Sv: Nøkler til møterommet", p("Ja, jeg legger dem i skranken."), timer: 25, mappe: "Sent", til: ["Per Prøve <per@eksempel.invalid>"], svarPå: [11]),
-            e(m, 13, "Per Prøve <per@eksempel.invalid>", "Sv: Nøkler til møterommet", p("Takk! Her er avtalen, og et bilde av skapet.\n\n" + lorem), timer: 1.1, svarPå: [11, 12], vedlegg: [pdf("Avtale.pdf"), pdf("Skap.jpg")]),
-            e(m, 4, "Kari Eksempel <kari@eksempel.invalid>", "Invitasjon: Planleggingsmøte for vårseminaret", p("Kari inviterer deg til et møte."), timer: 1.5, lest: false, vedlegg: [ics(iMorgen)]),
-            e(m, 5, "Ukens nyheter <nyheter@eksempel.invalid>", "Ti ting du kan gjøre i helgen", "<html><body bgcolor='#eeeeee'><center><table width='640' bgcolor='#ffffff'><tr><td><img src='\(bilde)' width='640' height='200'></td></tr><tr><td style='padding:20px;font:16px/24px Arial'><h2>Ukens nyheter</h2>\(lorem)\(lorem)</td></tr><tr><td><table width='640'><tr><td width='320' style='font:14px/20px Arial;padding:10px'>\(lorem)</td><td width='320' style='font:14px/20px Arial;padding:10px'>\(lorem)</td></tr></table></td></tr></table></center></body></html>", timer: 20),
-            e(m, 6, "Nina Prøve <nina@eksempel.invalid>", "Møte om turen", p("Skal vi møtes tirsdag kl. 12 i kantina?\n\n" + lorem), timer: 22, vedlegg: []),
-            e(m, 7, "Hytteutvalget <hytte@eksempel.invalid>", "Regning for ved til hytta", p("Regningen for ved ligger vedlagt. Den skal deles med hyttekomiteen."), timer: 27, konto: b, til: ["lag@eksempel.invalid"], vedlegg: [pdf("Ved.pdf")]),
-            e(m, 8, "\"Banken post@banken.invalid\" <x1@svindel.invalid>", "Kontoen din er sperret", p("Trykk på lenka for å åpne kontoen igjen."), timer: 28, felt: ["disposition-notification-to": "x1@svindel.invalid"]),
-            e(m, 9, "Fiken <ikke-svar@fiken.no>", "Mottatt EHF-faktura fra Eksempel Energi AS", p("Du har mottatt en EHF-faktura.\n\nFakturanummer 734161430818"), timer: 50, konto: b, til: ["lag@eksempel.invalid"]),
-            e(m, 10, "Biblioteket <bibliotek@eksempel.invalid>", "Automatisk svar: Boka du venter på", p("Vi er tilbake mandag."), timer: 75, felt: ["auto-submitted": "auto-replied"]),
-            e(m, 14, "Maja Tenkt <maja@eksempel.invalid>", "Lunsj?", "Hei\n\nSkal vi ta en matbit på onsdag?\nSe https://eksempel.invalid/meny\n\nMaja\n\nDen 20. des. skrev Ola Oppdiktet:\n> Vi må treffes snart.\n> Når passer det?", timer: 200, tekst: true),
-            e(m, 15, "Kommunen <post@eksempel.invalid>", "Svar på søknaden din", p("Søknaden er behandlet."), timer: 900, uten: true),
-        ]
+        var l: [MailItem] = []
+        l.append(e(m, 1, "Kari Eksempel <kari@eksempel.invalid>", "Program for vårseminaret", p("Hei Ola!\n\n\(lorem)\n\n\(lorem)\(lorem)\n\nHilsen Kari"), timer: 0.1, lest: false, vedlegg: [pdf("Program vårseminar.pdf")]))
+        l.append(e(m, 2, "Eksempel Strøm <faktura@eksempel.invalid>", "Faktura for november", p("Fakturaen din er klar.\n\nBeløp: 1 234,56 kroner. Forfall er om fjorten dager."), timer: 0.3, lest: false, konto: b, til: ["lag@eksempel.invalid"], vedlegg: [pdf("Faktura 1042.pdf")]))
+        l.append(e(m, 3, lang, "Sv: Innkalling til ekstraordinært møte i arbeidsgruppen for nye retningslinjer og høringssvar innen fristen i januar", p("Hei!\n\n" + lorem + lorem), timer: 0.6, lest: false, festet: true, konto: b, kopi: ["Per Prøve <per@eksempel.invalid>", "Nina Prøve <nina@eksempel.invalid>"], vedlegg: [pdf("Høring.pdf"), pdf("Vedlegg med et svært langt filnavn som beskriver hele innholdet i dokumentet versjon 4 endelig.pdf")], felt: ["importance": "high"]))
+        l.append(e(m, 11, "Per Prøve <per@eksempel.invalid>", "Nøkler til møterommet", p("Har du dem fortsatt? Vi trenger dem på mandag."), timer: 26))
+        l.append(e(m, 12, "Ola Oppdiktet <ola@eksempel.invalid>", "Sv: Nøkler til møterommet", p("Ja, jeg legger dem i skranken."), timer: 25, mappe: "Sent", til: ["Per Prøve <per@eksempel.invalid>"], svarPå: [11]))
+        l.append(e(m, 13, "Per Prøve <per@eksempel.invalid>", "Sv: Nøkler til møterommet", p("Takk! Her er avtalen, og et bilde av skapet.\n\n" + lorem), timer: 1.1, svarPå: [11, 12], vedlegg: [pdf("Avtale.pdf"), pdf("Skap.jpg")]))
+        l.append(e(m, 4, "Kari Eksempel <kari@eksempel.invalid>", "Invitasjon: Planleggingsmøte for vårseminaret", p("Kari inviterer deg til et møte."), timer: 1.5, lest: false, vedlegg: [ics(iMorgen)]))
+        l.append(e(m, 5, "Ukens nyheter <nyheter@eksempel.invalid>", "Ti ting du kan gjøre i helgen", "<html><body bgcolor='#eeeeee'><center><table width='640' bgcolor='#ffffff'><tr><td><img src='\(bilde)' width='640' height='200'></td></tr><tr><td style='padding:20px;font:16px/24px Arial'><h2>Ukens nyheter</h2>\(lorem)\(lorem)</td></tr><tr><td><table width='640'><tr><td width='320' style='font:14px/20px Arial;padding:10px'>\(lorem)</td><td width='320' style='font:14px/20px Arial;padding:10px'>\(lorem)</td></tr></table></td></tr></table></center></body></html>", timer: 20))
+        l.append(e(m, 6, "Nina Prøve <nina@eksempel.invalid>", "Møte om turen", p("Skal vi møtes tirsdag kl. 12 i kantina?\n\n" + lorem), timer: 22, vedlegg: []))
+        l.append(e(m, 7, "Hytteutvalget <hytte@eksempel.invalid>", "Regning for ved til hytta", p("Regningen for ved ligger vedlagt. Den skal deles med hyttekomiteen."), timer: 27, konto: b, til: ["lag@eksempel.invalid"], vedlegg: [pdf("Ved.pdf")]))
+        l.append(e(m, 8, "\"Banken post@banken.invalid\" <x1@svindel.invalid>", "Kontoen din er sperret", p("Trykk på lenka for å åpne kontoen igjen."), timer: 28, felt: ["disposition-notification-to": "x1@svindel.invalid"]))
+        l.append(e(m, 9, "Fiken <ikke-svar@fiken.no>", "Mottatt EHF-faktura fra Eksempel Energi AS", p("Du har mottatt en EHF-faktura.\n\nFakturanummer 734161430818"), timer: 50, konto: b, til: ["lag@eksempel.invalid"]))
+        l.append(e(m, 10, "Biblioteket <bibliotek@eksempel.invalid>", "Automatisk svar: Boka du venter på", p("Vi er tilbake mandag."), timer: 75, felt: ["auto-submitted": "auto-replied"]))
+        l.append(e(m, 14, "Maja Tenkt <maja@eksempel.invalid>", "Lunsj?", "Hei\n\nSkal vi ta en matbit på onsdag?\nSe https://eksempel.invalid/meny\n\nMaja\n\nDen 20. des. skrev Ola Oppdiktet:\n> Vi må treffes snart.\n> Når passer det?", timer: 200, tekst: true))
+        l.append(e(m, 15, "Kommunen <post@eksempel.invalid>", "Svar på søknaden din", p("Søknaden er behandlet."), timer: 900, uten: true))
+        return l
     }
 
     static func fyll(_ accounts: AccountStore, _ settings: SettingsStore, _ m: MailStore, _ kal: CalendarStore, _ tasks: TaskStore) {
