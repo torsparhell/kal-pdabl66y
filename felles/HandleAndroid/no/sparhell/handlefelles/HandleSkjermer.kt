@@ -118,8 +118,11 @@ private fun HandleHovedliste(lukk: (() -> Unit)?, aapne: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var henter by remember { mutableStateOf(false) }
     // Husker hvor på lista man var, også til neste gang appen åpnes
-    val tilstand = rememberLazyListState(initialFirstVisibleItemIndex = l.rullTil)
-    LaunchedEffect(tilstand) { snapshotFlow { tilstand.firstVisibleItemIndex }.collect { l.rullTil = it } }
+    val tilstand = rememberLazyListState(initialFirstVisibleItemIndex = l.rullTil, initialFirstVisibleItemScrollOffset = l.rullInn)
+    LaunchedEffect(tilstand) {
+        snapshotFlow { tilstand.firstVisibleItemIndex to tilstand.firstVisibleItemScrollOffset }
+            .collect { (rad, inn) -> l.rullTil = rad; l.rullInn = inn }
+    }
     Scaffold(
         topBar = {
             TopAppBar(

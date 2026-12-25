@@ -213,9 +213,6 @@ private struct HandleMacListe: View {
     var fokus: FocusState<HandleFokus?>.Binding
     @ObservedObject private var lager = HandleLager.felles
     @EnvironmentObject private var vindu: HandleMacTilstand
-    /// Den øverste varen som synes, så lista åpner samme sted neste gang
-    @AppStorage("handle.mac.rullTil") private var lagretTopp = ""
-    @State private var harRullet = false
 
     var body: some View {
         ScrollViewReader { rull in
@@ -244,16 +241,7 @@ private struct HandleMacListe: View {
             .onMoveCommand { retning in
                 if retning == .up { vindu.flytt(-1) } else if retning == .down { vindu.flytt(1) }
             }
-            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { synlige in
-                guard harRullet else { return }
-                let sett = Set(synlige)
-                let topp = lager.varer.first { sett.contains($0.id) }?.id ?? ""
-                lagretTopp = topp == lager.varer.first?.id ? "" : topp
-            }
-            .onAppear {
-                if !harRullet, !lagretTopp.isEmpty { rull.scrollTo(lagretTopp, anchor: .top) }
-                harRullet = true
-            }
+            .huskerHandleSted()   // åpner nøyaktig der han slapp (Tor 25.12.2026)
             .onChange(of: vindu.rullTil) { _, id in
                 guard let id else { return }
                 withAnimation(.snappy) { rull.scrollTo(id) }
@@ -279,7 +267,6 @@ private struct HandleMacListe: View {
                     .id(vare.id)
             }
         }
-        .scrollTargetLayout()
         .handleKort()
     }
 

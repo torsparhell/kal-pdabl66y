@@ -103,6 +103,10 @@ object HandleLager {
     var rullTil: Int
         get() = prefs?.getInt("rull", 0) ?: 0
         set(v) { prefs?.edit()?.putInt("rull", v)?.apply() }
+    /** Hvor langt inn i den øverste raden, så lista åpner nøyaktig der man slapp */
+    var rullInn: Int
+        get() = prefs?.getInt("rullInn", 0) ?: 0
+        set(v) { prefs?.edit()?.putInt("rullInn", v)?.apply() }
 
     /** Leser det som er lagret på enheten. Kalles én gang ved oppstart. */
     @Synchronized

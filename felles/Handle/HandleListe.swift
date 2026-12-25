@@ -16,66 +16,51 @@ struct HandleListeView: View {
     @State private var visHandlet = false
     @State private var visInnstillinger = false
     @State private var visLoggInn = false
-    /// Radene som synes nå – til å huske hvor på lista han var (Tor 13.12.2026: aldri bytt hvor på siden han ser).
-    @State private var synlige: Set<String> = []
-    @State private var harRullet = false
-    @AppStorage("handle.rullTil") private var rullTil = ""
 
     var body: some View {
-        ScrollViewReader { rull in
-            List {
-                if lager.utlogget, HandleOppsett.loggInnArk != nil {
-                    // Lista blir stående når innloggingen går ut, også midt i butikken (Tor 2.12.2026)
-                    Section {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Du er logget ut").font(.handleLes.weight(.semibold))
-                                Text("Det du endrer, sendes når du logger inn.").font(.handleLes)
-                            }
-                        } icon: {
-                            Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(.orange)
+        List {
+            if lager.utlogget, HandleOppsett.loggInnArk != nil {
+                // Lista blir stående når innloggingen går ut, også midt i butikken (Tor 2.12.2026)
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Du er logget ut").font(.handleLes.weight(.semibold))
+                            Text("Det du endrer, sendes når du logger inn.").font(.handleLes)
                         }
-                        Button { visLoggInn = true } label: { KnappEtikett(tekst: "Logg inn", symbol: "person") }
-                            .buttonStyle(.borderedProminent)
-                            .handleKnappFarge()
+                    } icon: {
+                        Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(.orange)
+                    }
+                    Button { visLoggInn = true } label: { KnappEtikett(tekst: "Logg inn", symbol: "person") }
+                        .buttonStyle(.borderedProminent)
+                        .handleKnappFarge()
+                }
+            }
+            HandleStatusrader()
+            if lager.varer.isEmpty {
+                Section {
+                    if lager.lastet {
+                        ContentUnavailableView("Ingenting å handle", systemImage: "cart",
+                                               description: Text("Legg til varer med pluss, eller trykk på en vare du pleier å kjøpe."))
+                    } else {
+                        HStack(spacing: 10) { ProgressView(); Text("Henter lista").foregroundStyle(.secondary) }
                     }
                 }
-                HandleStatusrader()
-                if lager.varer.isEmpty {
-                    Section {
-                        if lager.lastet {
-                            ContentUnavailableView("Ingenting å handle", systemImage: "cart",
-                                                   description: Text("Legg til varer med pluss, eller trykk på en vare du pleier å kjøpe."))
-                        } else {
-                            HStack(spacing: 10) { ProgressView(); Text("Henter lista").foregroundStyle(.secondary) }
-                        }
-                    }
-                } else {
-                    Section {
-                        ForEach(lager.varer) { v in
-                            HandleRad(vare: v)
-                                .id(v.id)
-                                .onAppear { synlige.insert(v.id) }
-                                .onDisappear { synlige.remove(v.id) }
-                        }
-                    }
-                }
-                if !lager.pleier.isEmpty {
-                    Section("Pleier å kjøpe") {
-                        HandlePleier()
-                            .buttonStyle(.bordered)
-                            .padding(.vertical, 2)
+            } else {
+                Section {
+                    ForEach(lager.varer) { v in
+                        HandleRad(vare: v)
                     }
                 }
             }
-            .onAppear {
-                guard !harRullet else { return }
-                harRullet = true
-                if !rullTil.isEmpty, lager.varer.first?.id != rullTil, lager.varer.contains(where: { $0.id == rullTil }) {
-                    rull.scrollTo(rullTil, anchor: .top)
+            if !lager.pleier.isEmpty {
+                Section("Pleier å kjøpe") {
+                    HandlePleier()
+                        .buttonStyle(.bordered)
+                        .padding(.vertical, 2)
                 }
             }
         }
+        .huskerHandleSted()   // åpner nøyaktig der han slapp (Tor 25.12.2026)
         .navigationTitle("Handle")
         .refreshable { await lager.last(alt: true) }
         .sensoryFeedback(.success, trigger: lager.handlet.first?.id)
@@ -119,9 +104,7 @@ struct HandleListeView: View {
         }
         .onChange(of: fase) { _, ny in
             guard ny != .active else { return }
-            // Slettingen i angre-boblen legges i køen nå, og plassen på lista huskes til neste gang.
-            lager.fullforAngre()
-            rullTil = lager.varer.first(where: { synlige.contains($0.id) })?.id ?? ""
+            lager.fullforAngre()   // slettingen i angre-boblen legges i køen nå
         }
     }
 }
