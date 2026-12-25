@@ -80,6 +80,12 @@ enum Skjermtestdata {
     }()
     static let serie = e(T, "Svømmetrening", kl(5, 18), kl(5, 19, 30), sted: "Svømmehallen", id: "serie", serie: "s1")
     static let andres = e(N, "Forhandlingsmøte", kl(1, 13), kl(1, 14), sted: "Storby", id: "andres")
+    static let andresInvitert: CalEvent = {
+        var x = e(N, "Samarbeidsmøte", kl(2, 13), kl(2, 14), sted: "Storby", id: "andresinv")
+        x.attendees = [Attendee(email: "kari@example.com", name: "Kari Eksempel", status: "accepted", organizer: true),
+                       Attendee(email: "eksempel@oslo.lokmann.no", name: "Nestleder", status: "needsAction", isSelf: true)]
+        return x
+    }()
     static let natt = e(J, "Natt (reserve)", kl(6, 22), kl(7, 6, 30), notat: "Tur 20 22:00–06:30 · AAA → BBB", id: "natt")
     static let flerdag = e(G, "Dugnad på hytta med hele nabolaget", kl(9, 16), kl(11, 14), sted: "Eksempelvika", id: "fler")
 
