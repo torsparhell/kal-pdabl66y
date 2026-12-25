@@ -9,7 +9,7 @@ struct KategoriDetalj: View {
     @FocusState var fokus: Bool
     @State private var sok = ""
     @State private var velger = false
-    @State private var visFelt = false
+    @State private var visFelt = Skjerm.er("kategori-skriv")
     @State private var visMal = false
     @State private var visUndergrupper = false
     @State private var visFlytt = false

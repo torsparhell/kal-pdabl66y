@@ -224,6 +224,7 @@ struct BudsjettView: View {
                         .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
                 }
             }
+            .task { if Skjerm.er("budsjett-kategori") { try? await Task.sleep(for: .seconds(1.2)); valgt = store.alleKategorierIBudsjett.first { $0.id == "k5" } } }
             .sheet(isPresented: $visOmMetoden) { OmMetoden() }
             .sheet(isPresented: $visInnboks, onDismiss: { Task { await store.last() } }) {
                 NavigationStack {

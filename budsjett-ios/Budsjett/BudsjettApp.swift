@@ -6,12 +6,12 @@ struct BudsjettApp: App {
     @StateObject var store = Store()
     @Environment(\.scenePhase) var fase
 
-    init() { Krasjrapport.start(app: "budsjett"); Feillogg.tilgang = { try? await API.shared.token() } }
+    init() { Skjerm.forbered() }
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.innlogget {
+                if Skjerm.paa { Skjermtest() } else if store.innlogget {
                     Hovedvisning()
                 } else {
                     LoginView()
@@ -33,12 +33,13 @@ struct BudsjettApp: App {
 }
 
 struct Hovedvisning: View {
+    @State private var fane = Skjerm.fane
     @EnvironmentObject var store: Store
     var body: some View {
-        TabView {
-            Tab("Budsjett", systemImage: "square.grid.2x2") { BudsjettView().angreBoble() }
-            Tab("Kontoer", systemImage: "building.columns") { KontoerView().angreBoble() }
-            Tab("Plan", systemImage: "chart.line.uptrend.xyaxis") { PlanView().angreBoble() }
+        TabView(selection: $fane) {
+            Tab("Budsjett", systemImage: "square.grid.2x2", value: "b") { BudsjettView().angreBoble() }
+            Tab("Kontoer", systemImage: "building.columns", value: "k") { KontoerView().angreBoble() }
+            Tab("Plan", systemImage: "chart.line.uptrend.xyaxis", value: "p") { PlanView().angreBoble() }
         }
         .task { await store.folgMed() }
         .task {

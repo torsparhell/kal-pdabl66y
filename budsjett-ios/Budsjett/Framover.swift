@@ -40,7 +40,7 @@ struct PrognoseListe<Bunn: View>: View {
     @State private var tekst = ""
     @FocusState private var fokus: Bool
     /// Raden som viser historikken sin under seg («inntekt» eller kategoriens id)
-    @State private var apen: String?
+    @State private var apen: String? = Skjerm.er("framtid-apen") ? "k5" : nil
     @State private var historikk: [String: [UnderRad]] = [:]
     /// Rader som viser turer i stedet for måneder («Ferie»)
     @State private var turrader: Set<String> = []

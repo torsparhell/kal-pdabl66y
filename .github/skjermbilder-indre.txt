@@ -1,0 +1,11 @@
+budsjett
+budsjett-kategori
+framtid
+kontoer
+konto
+plan
+plan_2
+innboks
+innstillinger
+transaksjon-delt
+framover

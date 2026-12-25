@@ -87,6 +87,7 @@ enum Mellomlager {
 
     /// Varsler 14 og 3 dager før samtykket for en bank går ut, og samme dag (kl. 10).
     static func planleggSamtykkevarsler(_ koblinger: [Kobling]) async {
+        if Skjerm.paa { return }
         let senter = UNUserNotificationCenter.current()
         let gamle = await senter.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("samtykke-") }
         senter.removePendingNotificationRequests(withIdentifiers: gamle)
