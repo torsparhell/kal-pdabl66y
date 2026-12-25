@@ -45,7 +45,7 @@ final class FalskServer: URLProtocol {
                 kode = 201
                 if let nid = felter["id"] as? String, Self.rader[nid] == nil {
                     var r = felter
-                    r["done"] = false; r["created_at"] = HandleLager.iso(); r["done_at"] = NSNull()
+                    r["done"] = false; r["created_at"] = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.string(from: Date()) }(); r["done_at"] = NSNull()
                     Self.rader[nid] = r
                 }
             } else if m == "PATCH" { kode = 204; if let id, var r = Self.rader[id] { felter.forEach { r[$0.key] = $0.value }; Self.rader[id] = r } }
