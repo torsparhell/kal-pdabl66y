@@ -334,6 +334,7 @@ enum AritmaInnlogging {
     }
 
     static func hent() -> Data? {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return nil }
         var q = sok
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -343,6 +344,7 @@ enum AritmaInnlogging {
     }
 
     @discardableResult static func lagre(_ d: Data) -> Bool {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return true }
         guard let data = try? JSONEncoder().encode(d) else { return false }
         SecItemDelete(sok as CFDictionary)
         var q = sok
@@ -353,7 +355,7 @@ enum AritmaInnlogging {
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 
-    static func slett() { SecItemDelete(sok as CFDictionary) }
+    static func slett() { if !ProcessInfo.processInfo.arguments.contains("-skjermbilde") { SecItemDelete(sok as CFDictionary) } }
 
     /// Aritmas egne domener. Innloggingen fylles bare inn her, og bare over https.
     static let domener = ["aritma.no", "aritma.com", "aritma.io", "aritma.net"]

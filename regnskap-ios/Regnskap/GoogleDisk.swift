@@ -242,6 +242,7 @@ enum Nokkelring {
     private static let tjeneste = "no.sparhell.regnskap.google"
 
     static func lagre(_ verdi: String, for konto: String) {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return }
         let sok: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                   kSecAttrService as String: tjeneste, kSecAttrAccount as String: konto]
         SecItemDelete(sok as CFDictionary)

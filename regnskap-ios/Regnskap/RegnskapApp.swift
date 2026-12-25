@@ -16,7 +16,7 @@ struct RegnskapApp: App {
     @StateObject var disk = GoogleDisk.delt
 
     init() {
-        #if DEBUG && os(iOS)
+        #if DEBUG
         Skjermbilde.start()
         #endif
         Krasjrapport.start(app: "regnskap")

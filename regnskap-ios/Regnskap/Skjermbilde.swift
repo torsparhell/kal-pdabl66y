@@ -1,7 +1,11 @@
-#if DEBUG && os(iOS)
+#if DEBUG
 import Felles
 import SwiftUI
+#if os(iOS)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Testinngang for skjermbilderunden: appens ekte skjermer med oppdiktede data. All nettrafikk stoppes i appen (SkjermbildeNett).
 /// Startes med `-skjermbilde <navn>` eller `<navn>+1` (rullet ned ett skjermbilde). Bare i grenen skjermbilder/regnskap.
@@ -22,16 +26,24 @@ enum Skjermbilde {
     static func start() {
         guard argument != nil else { return }
         URLProtocol.registerClass(SkjermbildeNett.self)
+        #if os(macOS)
+        // Uten sandkasse: ALDRI slett noe her. Bare test-ID-en får skrive egne innstillinger.
+        guard let id = Bundle.main.bundleIdentifier, id.hasSuffix(".skjermprove") else { exit(9) }
+        UserDefaults.standard.removePersistentDomain(forName: id)
+        UserDefaults.standard.set(navn.hasSuffix("-mag") ? MacDesign.magasin.rawValue : MacDesign.klassisk.rawValue, forKey: "regnskap-mac-design")
+        #else
         if let b = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: b) }
         for m in [FileManager.SearchPathDirectory.cachesDirectory, .applicationSupportDirectory] {
             let mappe = FileManager.default.urls(for: m, in: .userDomainMask)[0]
             for f in (try? FileManager.default.contentsOfDirectory(at: mappe, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: f) }
         }
+        #endif
         UserDefaults.standard.set("kasse@example.com", forKey: "googleEpost")
         UserDefaults.standard.set(true, forKey: "googleEpostTilgang")
         UserDefaults.standard.set(true, forKey: "regnskap-alle-kontoer")
         UserDefaults.standard.set("ola@example.com", forKey: "testEpost")
         if navn == "editor-a" { UserDefaults.standard.set("A", forKey: "fakturautkast.utseende") }
+        #if os(iOS)
         // Reserve når simctl ikke får tatt bilde av Duo-skjermen: appen tegner vinduet selv
         Task {
             try? await Task.sleep(for: .seconds(6))
@@ -41,8 +53,57 @@ enum Skjermbilde {
             try? bilde.jpegData(compressionQuality: 0.85)?.write(to: mappe.appendingPathComponent("app.jpg"))
         }
         if rull > 0 { Task { try? await Task.sleep(for: .seconds(4.5)); rullNed() } }
+        #else
+        // Vinduene flyttes straks ut av skjermen, og appen tar aldri fokus
+        Task {
+            for _ in 0..<60 {
+                NSApp?.setActivationPolicy(.accessory)
+                for w in NSApp?.windows ?? [] where w.sheetParent == nil && w.frame.origin.x > -10000 { w.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(7))
+            if rull > 0 { rullNedMac(); try? await Task.sleep(for: .seconds(1)) }
+            tegn()
+        }
+        #endif
     }
 
+    #if os(macOS)
+    static func rullNedMac() {
+        var logg = ""
+        func gaa(_ v: NSView) {
+            if let s = v as? NSScrollView, let d = s.documentView {
+                logg += "rulleflate synlig \(s.contentView.bounds.size) innhold \(d.frame.size)\n"
+                if d.frame.height > s.contentView.bounds.height + 20 {
+                    let y = d.isFlipped ? d.frame.height - s.contentView.bounds.height : 0
+                    s.contentView.scroll(to: NSPoint(x: s.contentView.bounds.origin.x, y: y)); s.reflectScrolledClipView(s.contentView)
+                }
+            }
+            v.subviews.forEach(gaa)
+        }
+        for w in NSApp.windows { if let c = w.contentView { gaa(c) } }
+        if let ut = ProcessInfo.processInfo.environment["SKJERM_UT"] { try? logg.write(toFile: ut + "-rull.txt", atomically: true, encoding: .utf8) }
+    }
+
+    static func tegn() {
+        NSApp.setActivationPolicy(.accessory)
+        for v in NSApp.windows where v.sheetParent == nil { v.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            let ut = ProcessInfo.processInfo.environment["SKJERM_UT"] ?? NSTemporaryDirectory() + "skjerm"
+            var nr = 0
+            for v in NSApp.windows where v.isVisible {
+                guard let flate = v.contentView?.superview ?? v.contentView,
+                      let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) else { continue }
+                flate.cacheDisplay(in: flate.bounds, to: bilde)
+                try? bilde.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-\(nr).png"))
+                nr += 1
+            }
+            exit(0)
+        }
+    }
+    #else
     static func rullNed() {
         let vindu = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
         var topp = vindu?.rootViewController
@@ -67,6 +128,7 @@ enum Skjermbilde {
             }
         }
     }
+    #endif
 }
 
 final class SkjermbildeNett: URLProtocol, @unchecked Sendable {
@@ -180,11 +242,24 @@ final class SkjermbildeNett: URLProtocol, @unchecked Sendable {
     /// En oppdiktet kvittering med beløpet for bilaget
     private func pdf(_ id: Int) -> Data {
         let belop = (Skjermbilde.data["belop"] as? [String: String])?[String(id)] ?? "3 250,00"
+        #if os(iOS)
         return UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 420, height: 595)).pdfData { c in
             c.beginPage()
             let t = "TESTBUTIKKEN\nOppdiktet kvittering \(id)\n\nDato: 14.10.2026\nVare A        1 stk\nVare B        2 stk\n\nTotalt NOK    \(belop)\n\nTakk for besøket"
             (t as NSString).draw(in: CGRect(x: 40, y: 50, width: 340, height: 500), withAttributes: [.font: UIFont.systemFont(ofSize: 20), .foregroundColor: UIColor.black])
         }
+        #else
+        let d = NSMutableData()
+        var boks = CGRect(x: 0, y: 0, width: 420, height: 595)
+        guard let forbruker = CGDataConsumer(data: d), let c = CGContext(consumer: forbruker, mediaBox: &boks, nil) else { return Data() }
+        c.beginPDFPage(nil)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+        ("TESTBUTIKKEN\nOppdiktet kvittering \(id)\n\nTotalt NOK    \(belop)" as NSString).draw(in: CGRect(x: 40, y: 50, width: 340, height: 500), withAttributes: [.font: NSFont.systemFont(ofSize: 20), .foregroundColor: NSColor.black])
+        NSGraphicsContext.restoreGraphicsState()
+        c.endPDFPage(); c.closePDF()
+        return d as Data
+        #endif
     }
 }
 
@@ -204,7 +279,7 @@ struct SkjermbildeRot: View {
 
     private static let faner: [String: Store.Fane] = ["superforing": .superforing, "regnskap": .fiken, "innboks": .innboks, "salg": .salg, "oppfolging": .oversikt,
                                                       "feil": .superforing, "angre": .innboks, "melding": .salg]
-    private var fane: Store.Fane? { Self.faner[navn.replacingOccurrences(of: "-tom", with: "")] }
+    private var fane: Store.Fane? { Self.faner[navn.replacingOccurrences(of: "-tom", with: "").replacingOccurrences(of: "-mag", with: "")] }
 
     var body: some View {
         if let fane {

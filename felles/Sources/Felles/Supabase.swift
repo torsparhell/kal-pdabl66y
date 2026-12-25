@@ -141,6 +141,7 @@ public struct LagretInnlogging: Sendable {
     }
 
     public func lagre(_ o: SupabaseOkt?) {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return }
         guard let o, let d = try? JSONEncoder().encode(o) else { SecItemDelete(base as CFDictionary); return }
         // Oppdater på stedet i stedet for slett-og-legg-inn: feilet innleggingen før, var innloggingen borte (gjennomgang 21.12.2026)
         var status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: d] as CFDictionary)
