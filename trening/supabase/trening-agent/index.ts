@@ -13,16 +13,23 @@
 // at det finnes en ny oppdatering og en knapp for å hente den – aldri hva som er nytt før det er installert.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
-import { feilTekst, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, onskerBehandlet } from "../_felles/agent.ts";
+import { feilTekst, forsteLevering, gyldigeIder, hentBilde, hentOnsker, leggInnSvar, mangledeDeler, nyAppFraBygg, onskerBehandlet } from "../_felles/agent.ts";
+import { byggPlass } from "../_felles/bygg.ts";
 import { endreHusk, huskForBygg, lesHusk } from "../_felles/husk.ts";
+import { ikonLevert, valgtIkon } from "../_felles/ikonvalg.ts";
 import { aktivtRepo, EIER, fraRepo, REPOER } from "../_felles/repo.ts";
 import { oppdateringTekst } from "../_felles/versjon.ts";
-import { NAVN, type App } from "../_felles/apper.ts";
+import { BARE_FASTE, harNyeApper, lastApper, NAVN, treningApper, type App } from "../_felles/apper.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const WORKFLOW = "/.github/workflows/trening-claude.yml";
 // Symptomer kom til 21.12.2026: byggejobben kan svare og bygge ønsker der også (gk 21.12.2026, funn 2-01).
-const APPER = ["loft", "hard75", "symptomer", "mat"];
+// Appene hun har bestilt selv (e1, e2 …) kommer fra databasen når de er opprettet i Google Play (lastApper, 23.12.2026).
+let APPER = treningApper(BARE_FASTE), EIERE: Record<string, string> = {}, NYE = false;
+async function hentApper() {
+  const u = await lastApper(admin, null);
+  APPER = treningApper(u); NYE = harNyeApper(u); EIERE = Object.fromEntries(u.nye.map((n) => [n.nokkel, n.eier]));
+}
 // Helsedata i Symptomer kan byggejobben aldri lese eller rette (data_hent/data_lagre).
 const DATA_APPER = ["loft", "hard75"];
 
@@ -112,7 +119,11 @@ Deno.serve(async (req) => {
         await admin.from("vaner_oppsett").delete().eq("nokkel", "trening:agent_nokkel");
         return svar(409, { feil: "Byggingen ble flyttet til et annet repo" });
       }
-      return svar(200, { nokkel, antall: (await ventende()).length });
+      await hentApper();
+      const antall = (await ventende()).length;
+      // Nødbremsen (23.12.2026): jobben ser «ingenting venter» og avslutter grønt. Ønskene står, og vakta starter dem neste morgen.
+      const plass = !antall || await byggPlass(admin, claims.run_id, "trening");
+      return svar(200, { nokkel, antall: plass ? antall : 0, venter: plass ? 0 : antall, apper: APPER, nye_apper: NYE });
     }
 
     // Bryteren (omkobling.yml i elisabeth-apper, 22.12.2026): bytter repo i én databasekjøring, og nekter mens en byggejobb er i gang.
@@ -135,6 +146,9 @@ Deno.serve(async (req) => {
       return svar(401, { feil: "Ugyldig eller utløpt nøkkel" });
     }
 
+    await hentApper();
+    const eier = EIERE[String(inn.app ?? "")];
+    if (eier && inn.user_id && eier !== inn.user_id) return svar(400, { feil: "Appen tilhører en annen konto" });
     switch (inn.handling) {
       case "ventende": {
         const meldinger = await ventende();
@@ -157,20 +171,23 @@ Deno.serve(async (req) => {
       case "svar": {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
         const app = String(inn.app ?? "");
-        if (!APPER.includes(app)) return svar(400, { feil: "app mangler (loft, hard75, symptomer eller mat)" });
+        if (!APPER.includes(app)) return svar(400, { feil: `app mangler (${APPER.join(", ")})` });
         let tekst = String(inn.tekst ?? "").trim();
-        let knapp: string | null = null;
+        let knapp: string | null = null, forsteSendt: { sendt: boolean } | null = null;
         // Ny versjon bygget (Tor 03.12.2026): bare «ny oppdatering – hent den», aldri hva som er nytt.
         // Det får hun i patchnotes-boblen når versjonen er installert.
         const ny = String(inn.ny_versjon ?? "").trim();
         if (/^\d+(\.\d+)*$/.test(ny)) {
           const { error: eV } = await admin.from("vaner_oppsett").upsert({ nokkel: `${app}:siste_versjon`, verdi: ny, oppdatert: new Date().toISOString() });
           if (eV) throw eV;
+          const forste = await forsteLevering(admin, inn.user_id, app, String(lagret.kjoring ?? gitt));
+          if (/^e\d/.test(app)) await ikonLevert(admin, app, String(lagret.kjoring ?? gitt));
+          if (forste !== null) forsteSendt = { sendt: forste };
           ({ tekst, knapp } = oppdateringTekst(NAVN[app as App]));
         }
         if (!tekst || tekst.length > 4000) return svar(400, { feil: "Tekst mangler eller er for lang" });
         // Kjøres leveringen på nytt, får hun ikke samme beskjed to ganger (22.12.2026).
-        const sendt = await leggInnSvar(admin, "trening_meldinger", { user_id: inn.user_id, app }, tekst, knapp, String(lagret.kjoring ?? gitt));
+        const sendt = forsteSendt ? forsteSendt.sendt : await leggInnSvar(admin, "trening_meldinger", { user_id: inn.user_id, app }, tekst, knapp, String(lagret.kjoring ?? gitt));
         const ids = gyldigeIder(inn.ids);
         if (ids.length) {
           // Sjekk feilen: ellers blir meldingen stående som «ny» og kan få svar to ganger (gk 21.12.2026, funn 2-06).
@@ -198,10 +215,37 @@ Deno.serve(async (req) => {
       case "husk": {
         // Byggejobben ser lista i «ventende» og kan føre et valg live-svaret ikke rakk. Svaret er bare om det gikk.
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
-        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler (loft, hard75, symptomer eller mat)" });
+        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: `app mangler (${APPER.join(", ")})` });
         const p = lesHusk(inn.husk);
         if (!p) return svar(400, { feil: "husk mangler (legg_til, glem, glem_alt eller bygget)" });
         return (await endreHusk(admin, inn.user_id, inn.app as App, p)) ? svar(200, { ok: true }) : svar(500, { feil: "Huskelista ble ikke endret" });
+      }
+      case "ny_app": {
+        if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
+        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler (appen meldingen er skrevet i)" });
+        const n = await nyAppFraBygg(admin, inn.app as App, inn.user_id, inn);
+        return svar(n.status, n.svar);
+      }
+      case "ikon": {
+        // Ikonet hun valgte da hun bestilte appen (23.12.2026). null = ikke noe å kontrollere (tegningen sviktet, eller ikonet er alt levert).
+        if (!APPER.includes(String(inn.app ?? ""))) return svar(400, { feil: "app mangler" });
+        return svar(200, { ikon: /^e\d/.test(String(inn.app)) ? await valgtIkon(admin, String(inn.app), String(lagret.kjoring ?? gitt)) : null });
+      }
+      case "steg": {
+        // Hvor langt første utgave av en app hun har bestilt, er kommet. Vises i den tomme appen (elisabeth_app_status). Er den levert, endres ingenting.
+        const app = String(inn.app ?? ""), steg = String(inn.steg ?? "");
+        if (!/^e\d/.test(app) || !APPER.includes(app) || !["lages", "kontroll", "sendes"].includes(steg)) return svar(400, { feil: "app (e1 …) eller steg mangler" });
+        const { error } = await admin.from("elisabeth_apper").update({ steg }).eq("nokkel", app).is("levert", null);
+        if (error) throw error;
+        return svar(200, { ok: true });
+      }
+      case "navn_i_play": {
+        // Byggejobben har byttet navnet i Google Play (trening/ny-app/play_navn.py).
+        const app = String(inn.app ?? ""), navn = String(inn.navn ?? "").trim();
+        if (!/^e\d/.test(app) || !APPER.includes(app) || !navn || navn.length > 30) return svar(400, { feil: "app (e1 …) eller navn mangler" });
+        const { error } = await admin.rpc("elisabeth_app_navn_byttet", { p_app: app, p_navn: navn });
+        if (error) throw error;
+        return svar(200, { ok: true });
       }
       case "ctx": {
         const linje = String(inn.linje ?? "").trim();

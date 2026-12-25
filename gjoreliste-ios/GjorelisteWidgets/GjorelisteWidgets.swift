@@ -263,6 +263,40 @@ struct EmptyState: View {
     }
 }
 
+// MARK: - Plakaten (Tor 24.12.2026): bare hilsenen og «Ring meg»-oppgavene
+
+struct PlakatWidget: View {
+    @Environment(\.widgetFamily) var family
+    let plakat: Plakat
+    let oppgaver: [WidgetItem]
+    var body: some View {
+        let liten = family == .systemSmall
+        let vis = Array(oppgaver.prefix(liten ? 1 : family == .systemMedium ? 2 : 5))
+        VStack(spacing: 4) {
+            if vis.isEmpty || !liten {
+                Image(systemName: plakat.symbol).font(vis.isEmpty ? .largeTitle : .title2)
+            }
+            Text(plakat.tittel)
+                .font(.system(vis.isEmpty ? .title2 : .headline, design: .rounded).weight(.heavy))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(vis) { item in
+                HStack(alignment: .top, spacing: 6) {
+                    Button(intent: CompleteTaskIntent(taskId: item.id)) { Image(systemName: "circle") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Merk «\(item.t)» som gjort")
+                    Link(destination: taskURL(item.id)) {
+                        Text(item.t).font(.caption).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .widgetURL(appURL)
+    }
+}
+
 // MARK: - Hjemskjermen
 
 struct HomeView: View {
@@ -270,10 +304,14 @@ struct HomeView: View {
     let entry: Entry
 
     var body: some View {
-        switch family {
-        case .systemSmall: small
-        case .systemMedium: medium
-        default: large
+        if let p = snap.plakaten(entry.date) {
+            PlakatWidget(plakat: p, oppgaver: snap.spesielle(entry.date))
+        } else {
+            switch family {
+            case .systemSmall: small
+            case .systemMedium: medium
+            default: large
+            }
         }
     }
 
@@ -414,7 +452,7 @@ struct HomeWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "GjorelisteHome", provider: Provider()) { entry in
             HomeView(entry: entry)
-                .containerBackground(.background, for: .widget)
+                .containerBackground(entry.snap.plakaten(entry.date) != nil ? AnyShapeStyle(plakatGronn.gradient) : AnyShapeStyle(.background), for: .widget)
         }
         .configurationDisplayName("Gjøreliste")
         .description("Det du bør gjøre først. Trykk på sirkelen for å krysse av.")
@@ -455,11 +493,16 @@ struct NextView: View {
 
     var body: some View {
         let snap = entry.snap
-        let first = snap.items.first
+        let spes = snap.spesielle(entry.date).first
+        let p = snap.plakaten(entry.date)
+        let first = p == nil ? snap.items.first : spes
+        if let p, first == nil {
+            Label(p.tittel, systemImage: p.symbol).font(.headline).widgetURL(appURL)
+        } else {
         switch family {
         case .accessoryInline:
             if let first {
-                Label(snap.urgentLeft > 1 ? "\(snap.urgentLeft) i dag · \(first.t)" : first.t, image: "Glyph")
+                Label(p == nil && snap.urgentLeft > 1 ? "\(snap.urgentLeft) i dag · \(first.t)" : first.t, image: "Glyph")
                     .widgetURL(taskURL(first.id))
             } else {
                 Label("Alt er gjort", image: "Glyph").widgetURL(appURL)
@@ -468,10 +511,10 @@ struct NextView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Image("Glyph").resizable().scaledToFit().frame(width: 12, height: 12)
-                    Text(snap.urgentLeft > 0 ? "\(snap.urgentLeft) i dag" : "Neste")
+                    Text(p?.tittel ?? (snap.urgentLeft > 0 ? "\(snap.urgentLeft) i dag" : "Neste"))
                         .font(.caption2.weight(.bold))
                     Spacer(minLength: 0)
-                    if snap.points > 0 {
+                    if snap.points > 0 && p == nil {
                         Text("\(snap.points) p").font(.caption2.monospacedDigit())
                     }
                 }
@@ -488,6 +531,7 @@ struct NextView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(first.map { taskURL($0.id) } ?? appURL)
+        }
         }
     }
 }
@@ -514,6 +558,16 @@ struct DagsmalView: View {
         let verdi = s.mal != nil ? (s.lukket ?? 0) : s.points
         let mal = s.mal ?? s.goal
         let frac = min(1, Double(verdi) / Double(max(1, mal)))
+        if let p = s.plakaten(entry.date) {
+            VStack(spacing: 4) {
+                Image(systemName: p.symbol).font(.title2)
+                if family != .accessoryCircular {
+                    Text(p.tittel).font(.headline).multilineTextAlignment(.center)
+                }
+            }
+            .accessibilityLabel(p.tittel)
+            .widgetURL(appURL)
+        } else {
         switch family {
         case .accessoryCircular:
             Gauge(value: frac) {
@@ -554,6 +608,7 @@ struct DagsmalView: View {
                     .frame(maxWidth: .infinity)
             }
             .widgetURL(appURL)
+        }
         }
     }
 }

@@ -4,5 +4,17 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>voip</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Handle ringer deg når du kommer til butikken og det står noe på lista.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Velg «Alltid», så kan Handle ringe deg ved butikken også når appen er lukket. Posisjonen blir på telefonen.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Telefonsamtalen fra Handle bruker mikrofonen.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Appen kan forstå svar i telefonsamtalen.</string>
 </dict>
 </plist>

@@ -75,6 +75,11 @@ Almanakk og Brev setter sitt eget oppsett ved oppstart i `Services/FellesOppsett
 Den filen har `@_exported import Felles`, så resten av appen ser typene uten egen `import`.
 De andre appene har bare `import Felles` i `<App>App.swift`, der `Krasjrapport.start(app:)` kalles.
 
+## Ring (`felles/Ring/`, fra 23.12.2026)
+«Ring meg»: `Ringer` (CallKit-anrop, norsk stemme på telefonen, svaret), `Lytter` («gjort»/«ikke nå») og `Stedsvakt`
+(ringer rundt steder, kartsøk). Synkronisert mappe, kompilert inn i **Gjøreliste iOS** og **Handle iOS**. Appen bestemmer
+når det skal ringes og hva som sies. Trenger `voip` i `UIBackgroundModes` og tekstene for posisjon, mikrofon og tale i Info.plist.
+
 ## Pausespill (`felles/Pausespill/`, fra 21.12.2026) – eies av appen Spill
 **Spill (`spill-ios/`, `spill-mac/`) eier denne mappa** (Tor 22.12.2026: «Lag en egen spill app som er dedikert kun til spillene som er den
 som «eier» felleskoden som de andre henter spill fra»). Nye spill og endringer hører til Spill – les `spill-ios/DESIGN.md` først. Andre apper
@@ -118,3 +123,5 @@ databasefunksjonen `handle_varer`. Nettsidene (`gjoreliste/`, `hjem/`) bruker `f
   kompileringsfeil i pakken.
 - Ingen hemmeligheter (repoet er offentlig). Den offentlige publishable-nøkkelen er greit.
 - **Møterom** (`Moterom.swift`, Tor 11.12.2026, skisse B): knappen «Book Møterom» i skjemaet når Kasserer er valgt (iPhone og Mac, Almanakk og Brev). Rommet legges inn som gjest, så kasserer-adressen blir avsender. Ledig/opptatt hentes med `GoogleCalendarAPI.opptatt` (Googles freeBusy) via kasserer-kontoen.
+
+**Ordlyden i «Ring meg»** ligger i config-raden `ring_tekster` (Tor 24.12.2026). Endre der, ikke i koden; nye nøkler legges også i `Ring/Ringtekster.swift` som reserve.

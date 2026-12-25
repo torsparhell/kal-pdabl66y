@@ -228,7 +228,7 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         let minutter = v.forMin ?? 30
         if let kom = tid(s, ["actualArrivalTime", "actualDepartureTime"]) {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [v.varselId])
-            varsle(tittel: "\(v.tog) er på \(v.navn)", tekst: ["Kom \(JobbTekst.kl(kom))", avvik(s)].filter { !$0.isEmpty }.joined(separator: " · "))
+            varsle(tittel: "\(v.tog) er på \(v.navn)", tekst: ["Kom \(JobbTekst.kl(kom))", avvik(s)].filter { !$0.isEmpty }.joined(separator: " · "), lyd: Self.floyte)
             stopp(v.id, fjernVarsel: false); return nil
         }
         let ventet = tid(s, ["estimatedArrivalTime", "scheduledArrivalTime", "estimatedDepartureTime", "scheduledDepartureTime"])
@@ -255,7 +255,7 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         let c = UNMutableNotificationContent()
         c.title = "\(v.tog) er ventet på \(v.navn) \(JobbTekst.kl(ventet))"
         c.body = "Om ca. \(max(Int(ventet.timeIntervalSince(naar) / 60), 0)) min. Trykk for å se toget i Jobb."
-        c.sound = .default
+        c.sound = Self.floyte
         c.interruptionLevel = .timeSensitive
         let om = naar.timeIntervalSinceNow
         let trigger: UNNotificationTrigger? = om > 1 ? UNTimeIntervalNotificationTrigger(timeInterval: om, repeats: false) : nil
@@ -282,7 +282,7 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         let varslet = alle.first { $0.valg.id == v.id }?.varslet ?? false
         if let gikk, !varslet {
             oppdater(v.id) { $0.varslet = true }
-            varsle(tittel: "\(v.tog) har gått fra \(v.navn)", tekst: ["Gikk \(JobbTekst.kl(gikk))", avvik(s)].filter { !$0.isEmpty }.joined(separator: " · "))
+            varsle(tittel: "\(v.tog) har gått fra \(v.navn)", tekst: ["Gikk \(JobbTekst.kl(gikk))", avvik(s)].filter { !$0.isEmpty }.joined(separator: " · "), lyd: Self.floyte)
         }
         // Ferdig når toget er ved neste stasjon (eller har passert den)
         if gikk != nil, pos >= ni { stopp(v.id); return nil }
@@ -340,11 +340,14 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         return f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
     }
 
-    private func varsle(tittel: String, tekst: String) {
+    /// Togfløyte (to tut) på varslene om selve toget (Tor 23.12.2026). Feilmeldinger har vanlig lyd.
+    private static let floyte = UNNotificationSound(named: UNNotificationSoundName("togfloyte.wav"))
+
+    private func varsle(tittel: String, tekst: String, lyd: UNNotificationSound = .default) {
         let c = UNMutableNotificationContent()
         c.title = tittel
         c.body = tekst
-        c.sound = .default
+        c.sound = lyd
         c.interruptionLevel = .timeSensitive
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "togvarsel-\(Date().timeIntervalSince1970)", content: c, trigger: nil))
     }

@@ -23,6 +23,96 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
   auth: { persistSession: false },
 });
 
+// KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
+// spør databasen (ki_kvote) før hvert Claude-kall. Over grensa per time/døgn (tabellen ki_grense) blir kallet ikke
+// sendt, og funksjonen får svar 429 som en vanlig feil. Svarer ikke databasen, går kallet som før.
+// Logger hvert Claude-kall i ki_kall: modell, tokens, status og feil (Tor 20.12.2026: kredittvakta skal se hva ALT koster,
+// og om API-et avviser kall fordi kreditten er tom eller nøkkelen trekker fra feil sted). Logging stopper aldri selve kallet.
+function kiLogg(funksjon: string, init: RequestInit, svar: Response) {
+  try {
+    let modell: string | undefined;
+    try { modell = JSON.parse(typeof init.body === "string" ? init.body : "{}").model; } catch { /* ikke JSON */ }
+    const kopi = (svar.headers.get("content-type") ?? "").includes("json") ? svar.clone() : null;
+    const jobb = (async () => {
+      let usage: unknown = null, feil: string | null = null, feiltype: string | null = null;
+      if (kopi) {
+        const j = await kopi.json().catch(() => null);
+        usage = j?.usage ?? null; modell = j?.model ?? modell;
+        if (!svar.ok) { feil = j?.error?.message ?? null; feiltype = j?.error?.type ?? null; }
+      }
+      const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+      await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kall_logg`, {
+        method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p: { funksjon, modell, status: svar.status, usage, feil, feiltype } }), signal: AbortSignal.timeout(5000),
+      });
+    })().catch(() => {});
+    (globalThis as any).EdgeRuntime?.waitUntil?.(jobb); // deno-lint-ignore no-explicit-any
+  } catch { /* logging skal aldri stoppe noe */ }
+}
+
+async function kiFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
+      method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_funksjon: funksjon }),
+      signal: AbortSignal.timeout(5000), // svarer ikke databasen på 5 s, går KI-kallet videre (catch under)
+    });
+    if (r.ok && (await r.json()) === false) {
+      return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
+        { status: 429, headers: { "Content-Type": "application/json" } });
+    }
+  } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
+  const svar = await fetch(url, init);
+  kiLogg(funksjon, init, svar);
+  return svar;
+}
+
+// Kort navn til anropsskjermen (Tor 23.12.2026: «det ABSOLUTT viktigste først … Skoop før du drar»).
+async function lagRingtittel(id: string): Promise<string> {
+  const { data: o } = await db.from("tasks").select("t,w,src").eq("id", id).maybeSingle();
+  const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!o || !nokkel) return "ingenting";
+  const r = await kiFetch("gjoreliste-ringtittel", "https://api.anthropic.com/v1/messages", {
+    signal: AbortSignal.timeout(30000),
+    method: "POST",
+    headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-haiku-5-5", max_tokens: 1000,
+      system: "Du lager navnet som står på iPhone-skjermen når et gjøremål ringer. Høyst fire ord og 24 tegn, norsk. " +
+        "Det viktigste først: selve tingen som skal gjøres, ikke hvem som ba om det. Står det at han skal spørre, sjekke eller " +
+        "avklare noe, bruk likevel verbet for selve saken («Spør hva som skal skoopes» blir «Skoop før du drar»). " +
+        "Skal det gjøres hjemme eller tas med, avslutt med «før du drar». " +
+        "Navnet må aldri begynne med Spør, Sjekk, Avklar, Finn ut eller Husk. " +
+        "Eksempler: «Spør Elisabeth hva som skal skoopes» → «Skoop før du drar». «Hent pakken på Kiwi Sørumsand» → " +
+        "«Hent pakken på Kiwi». «Husk å ta med matboksen» → «Ta med matboksen». Svar bare med navnet.",
+      messages: [{ role: "user", content: `Gjøremål: ${o.t}\nDetaljer: ${String(o.w ?? "").slice(0, 600)}\nKilde: ${JSON.stringify(o.src ?? "").slice(0, 400)}` }],
+    }),
+  });
+  if (!r.ok) return `Claude svarte ${r.status}`;
+  const j = await r.json();
+  const tittel = String(j.content?.find((c: { type: string }) => c.type === "text")?.text ?? "")
+    .trim().replace(/^[«"]+|[»".]+$/g, "");
+  if (!tittel || tittel.length > 40) return `ubrukelig svar (${j.stop_reason}): ${tittel.slice(0, 120)}`;
+  const { error } = await db.from("tasks").update({ ringtittel: tittel }).eq("id", id);
+  return error ? error.message : tittel;
+}
+
+// Navnet på anropsskjermen sendes med i pushet (Tor 24.12.2026: «navnet var fortsatt bare …»): lista på telefonen
+// kan være gammel når pushet vekker appen. Ordlyden ligger i config «ring_tekster».
+async function anropsnavn(): Promise<string | null> {
+  const idag = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
+  const { data: oppgaver, error } = await db.from("tasks").select("t,ringtittel,snooze,dropped,deleg,s")
+    .eq("ring", true).eq("done", false).order("updated_at", { ascending: false });
+  if (error) { console.error("anropsnavn", error.message); return null; }
+  const o = oppgaver?.find((r) => !r.dropped && !r.deleg && (r.snooze ?? "") <= idag && (r.s ?? "") <= idag);
+  if (!o) return null;
+  const { data: rad } = await db.from("config").select("tekst").eq("id", "ring_tekster").maybeSingle();
+  let mal = "{tittel}";
+  try { mal = JSON.parse(rad?.tekst ?? "{}").navn ?? mal; } catch { console.error("ring_tekster er ikke gyldig JSON"); }
+  return mal.replace("{tittel}", o.ringtittel ?? o.t);
+}
+
 const b64url = (b: Uint8Array | string) =>
   btoa(typeof b === "string" ? b : String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -53,7 +143,13 @@ Deno.serve(async (req) => {
   const nøkkel = (req.headers.get("x-gjoreliste-push") ?? "").trim();
   const { data: ok } = await db.rpc("gjoreliste_push_sjekk", { p_nokkel: nøkkel });
   if (ok !== true) return new Response("nei", { status: 401 });
-  const { dato, stille, varsel, merke } = await req.json();
+  const { dato, stille, varsel, merke, ring, ringtittel } = await req.json();
+  if (ringtittel) return new Response(await lagRingtittel(String(ringtittel)));
+
+  // Plakaten (Tor 24.12.2026): fridag eller ferie = ingen varsler med tekst og ikke noe tall på ikonet.
+  // «Ring meg» og stille push går som før.
+  const { data: plakat } = await db.rpc("gjoreliste_plakat_oppe");
+  const fri = plakat === true;
 
   // Varsel fra live-løpet (epost-live, 17.12.2026): et nytt gjøremål som må gjøres i dag eller i morgen.
   // Også planlagt_push (kreditt_vakt m.fl.), som har lagret varselet selv og sender varsel_id.
@@ -62,6 +158,7 @@ Deno.serve(async (req) => {
     let varselId = typeof varsel.varsel_id === "number" ? varsel.varsel_id : null;
     if (varselId === null) varselId = await lagreVarsel(String(varsel.tittel ?? "Gjøreliste"), String(varsel.tekst), taskId,
       String(varsel.kilde ?? "live"), varsel.detaljer ?? null);
+    if (fri) return new Response("plakaten er oppe");
     const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
     if (!enheter?.length) return new Response("ingen enheter");
     const token = await jwt();
@@ -99,6 +196,25 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
   }
 
+  // Anrop (Tor 23.12.2026): anropspush (PushKit), som vekker appen også når den er lukket, og ringer med CallKit.
+  if (ring === true) {
+    const { data: enheter } = await db.from("gjoreliste_push_enheter").select("voip_token").not("voip_token", "is", null);
+    if (!enheter?.length) return new Response("ingen ringeenheter", { status: 409 });
+    const navn = await anropsnavn();
+    const token = await jwt();
+    const resultat: string[] = [];
+    for (const e of enheter) {
+      const r = await tilApple(e.voip_token, {
+        method: "POST",
+        headers: { authorization: `bearer ${token}`, "apns-topic": `${TOPIC}.voip`, "apns-push-type": "voip",
+          "apns-priority": "10", "apns-expiration": "0" },
+        body: JSON.stringify({ aps: {}, type: "ring", ...(navn ? { navn } : {}) }),
+      });
+      resultat.push(r.ok ? "ok" : `${r.status} ${await r.text()}`);
+    }
+    return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
+  }
+
   // Stille push (17.12.2026): ingen tekst, bare et vekk-signal så appen henter lista og skriver hjemskjerm-widgeten.
   // Kalles av cron-jobben gjoreliste-stille-push når oppgaver er endret.
   if (stille === true) {
@@ -129,6 +245,8 @@ Deno.serve(async (req) => {
   if (!hilsen || hilsen.sendt_at) return new Response("ingenting å sende");
   const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
   if (!enheter?.length) return new Response("ingen enheter");
+
+  if (fri) return new Response("plakaten er oppe");
 
   const varselId = await lagreVarsel(String(hilsen.tittel ?? "Gjøreliste"), String(hilsen.tekst), null, "morgenhilsen", { dato });
   const token = await jwt();

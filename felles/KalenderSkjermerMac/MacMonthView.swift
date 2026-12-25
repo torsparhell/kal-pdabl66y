@@ -238,7 +238,8 @@ struct MacUkeRad: View {
                                      reservert: brukt,
                                      skjulteBånd: dekker.filter { $0.linje >= linjer }.count,
                                      linjer: linjer)
-                                .frame(width: bredde, height: høyde)
+                                .frame(width: bredde, height: høyde, alignment: .topLeading)
+                                .clipped()
                         }
                     }
                     ForEach(spenn.filter { $0.linje < linjer }) { s in
@@ -299,7 +300,7 @@ struct MacUkeRad: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(valgt ? Theme.accent.opacity(0.08) : iMåned ? Color.clear : Color.primary.opacity(0.025))
         .overlay(alignment: .leading) { Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.6)).frame(width: 0.5) }
         .contentShape(Rectangle())
@@ -375,6 +376,7 @@ struct MacHendelseLinje: View {
             Text(MacRegler.tid.string(from: event.start))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(valgt ? Color.white.opacity(0.85) : Color.secondary)
+                .fixedSize()   // klokkeslettet skal aldri bli «09…» (Tor 23.12.2026)
             Text(JobbNotat.kortTittel(event.title, kalendernavn: calendar.calendar(event.calendarKey)?.name))
                 .font(.caption)
                 .foregroundStyle(valgt ? Color.white : Color.primary)
@@ -382,7 +384,7 @@ struct MacHendelseLinje: View {
                 .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 5)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
         .background { if valgt { RoundedRectangle(cornerRadius: 4).fill(farge) } }
         .padding(.horizontal, 2)

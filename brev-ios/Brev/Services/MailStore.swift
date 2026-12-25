@@ -14,6 +14,10 @@ import Felles
 @MainActor
 final class MailStore: ObservableObject {
     @Published private(set) var items: [MailItem] = []
+    #if DEBUG
+    /// Bare til Lesertest i simulatoren
+    func settTestposter(_ poster: [MailItem]) { items = poster }
+    #endif
     @Published private(set) var isLoading = false
     /// Feil per konto, vises som et banner øverst i innboksen
     @Published private(set) var accountErrors: [UUID: String] = [:]
@@ -1662,6 +1666,30 @@ final class MailStore: ObservableObject {
         let nye = funnet.filter { !finnes.contains($0.id) && !$0.erKladd }
         guard !nye.isEmpty else { return }
         samtaleTillegg += nye.map { var i = $0; i.preview = PreviewDisk.get(i); return i }
+    }
+
+    /// Tidligere e-poster i samtalen som ligger i søkeindeksen på telefonen, uten å spørre serveren. Da er samtalen hel med en
+    /// gang den åpnes, i stedet for at de eldre dyttes inn etterpå (Tor 23.12.2026)
+    func eldreFraIndeksen(_ item: MailItem) async {
+        for _ in 0..<3 {   // de som blir funnet, kan vise til enda eldre
+            let tråd = thread(for: item)
+            let kjente = Set(tråd.compactMap { $0.info.messageId?.description })
+            var mangler = Set<String>()
+            for t in tråd {
+                for mid in (t.info.references ?? []).map(\.description) + [t.info.inReplyTo?.description].compactMap({ $0 })
+                where !mid.isEmpty && !kjente.contains(mid) { mangler.insert(mid) }
+            }
+            guard !mangler.isEmpty else { return }
+            let funnet = await indeks.posterISamtale(messageIDer: Array(mangler), konto: item.accountID)
+            let finnes = Set(samtaleTillegg.map(\.id)), iKø = queuedItemIDs
+            var sett = Set<String>()
+            let nye = funnet.filter { f in
+                guard !finnes.contains(f.id), !iKø.contains(f.id), !f.erKladd else { return false }
+                return sett.insert(f.info.messageId?.description ?? f.id).inserted
+            }
+            guard !nye.isEmpty else { return }
+            samtaleTillegg += nye.map { var i = $0; i.preview = PreviewDisk.get(i); return i }
+        }
     }
 
     /// Henter Sendt i bakgrunnen (uten lastevisning), så egne svar kommer med i samtalen

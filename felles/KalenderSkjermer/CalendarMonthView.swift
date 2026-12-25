@@ -878,7 +878,7 @@ struct EventLine: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 3)
                 .padding(.vertical, 1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
                 .background(color.opacity(scheme == .dark ? 0.32 : 0.22), ignoresSafeAreaEdges: [])
         } else if JobbNotat.erJobb(calendar?.name) && JobbNotat.harForslag(event.notes) {
@@ -891,7 +891,7 @@ struct EventLine: View {
             }
             .foregroundStyle(.orange)
             .padding(.leading, 2)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
         } else {
             HStack(spacing: 3) {
@@ -902,7 +902,7 @@ struct EventLine: View {
                     .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.leading, 3)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
         }
     }

@@ -1,4 +1,4 @@
-# E-postkopi på Windows (Tor 22.12.2026): lokal, bare lesende kopi av de private e-postene.
+# E-postkopi på Windows (Tor 22.12.2026): lokal, bare lesende kopi av e-postene, også foreningens, og meldingene i Beeper (23.12.2026).
 # Kjør i PowerShell:  irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
 # Dette er bare det tynne laget for Windows: mappa med tilganger, Python, den daglige jobben og innloggingen.
 # Søket til Brev, over Tailscale:  $env:EPOSTKOPI_VALG="sok"; irm <samme adresse> | iex
@@ -9,17 +9,28 @@ $ProgressPreference = "SilentlyContinue"
 
 $pyUrl = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
 $pySha = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
-$pakkeUrl = "https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.2.0.zip"
-$pakkeSha = "b29d4dae20155ea3b3e6adeb034ec2cb2bf539d9f87138507de8b671d960b3dd"
+$pakkeUrl = "https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.4.0.zip"
+$pakkeSha = "d02ee1429345cb8d31d265902675c4bfef607b392fc5704f9a75cc9801d4e16a"
 $jobb = "E-postkopi"
 $sokJobb = "E-postkopi (søk)"
+$meldJobb = "E-postkopi (meldinger)"
+# Nøkkelen Beeper-lytteren alt har på PC-en. Den brukes der den ligger, og finnes den ikke, blir meldingene ikke med
+$beeperNokkel = Join-Path $env:USERPROFILE "beeper-lytter\token.dpapi"
+# Lyttere fra før 21.12.2026 har nøkkelen i token.txt. Lag den krypterte utgaven også; token.txt blir liggende, for den gamle lytteren leser den.
+$gammelNokkel = Join-Path $env:USERPROFILE "beeper-lytter\token.txt"
+if (-not (Test-Path -LiteralPath $beeperNokkel) -and (Test-Path -LiteralPath $gammelNokkel)) {
+  $g = "$(Get-Content -LiteralPath $gammelNokkel -Raw)".Trim()
+  if ($g) { ConvertTo-SecureString $g -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII -LiteralPath $beeperNokkel }
+  $g = $null
+}
+$harBeeper = Test-Path -LiteralPath $beeperNokkel
 
 # Annen mappe: sett $env:EPOSTKOPI_MAPPE først. Aldri på C: (Tor 22.12.2026)
 $rot = if ($env:EPOSTKOPI_MAPPE) { $env:EPOSTKOPI_MAPPE } else { "F:\E-postkopi" }
 $prove = $env:EPOSTKOPI_PROVE   # bare for testene på GitHub: mappe med ferdig pakke og oppsett.json
 if ($prove) { $pakkeUrl = "$prove\epostkopi.zip"; $pakkeSha = (Get-FileHash $pakkeUrl).Hash }
 
-Write-Host "`n== Lokal kopi av e-posten ==" -ForegroundColor Cyan
+Write-Host "`n== Lokal kopi av e-posten og meldingene ==" -ForegroundColor Cyan
 if ($rot.Substring(0, 2) -eq $env:SystemDrive) { throw "Kopien skal ikke ligge på $($env:SystemDrive). Ingenting er endret." }
 $vol = Get-Volume -DriveLetter $rot[0] -ErrorAction SilentlyContinue
 if (-not $vol) { throw "Finner ikke disken $($rot.Substring(0, 2)). Ingenting er endret." }
@@ -31,7 +42,7 @@ if (-not $installert -and (Test-Path -LiteralPath $rot) -and (Get-ChildItem -Lit
 }
 $valg = if ($env:EPOSTKOPI_VALG) { $env:EPOSTKOPI_VALG } elseif (-not $installert) { "1" } else {
   Write-Host "E-postkopien er installert fra før. Hva vil du gjøre?"
-  Write-Host "  1  Oppdatere programmet (kopien og innloggingen beholdes)"
+  Write-Host "  1  Oppdatere programmet (kopien og innloggingene beholdes; bare nye kontoer må logges inn). Tar også med meldingene fra Beeper"
   Write-Host "  2  Logge inn på nytt (for eksempel etter nytt passord)"
   Write-Host "  3  Avinstallere"
   Read-Host "Skriv 1, 2 eller 3"
@@ -50,7 +61,7 @@ function Som-Administrator([string]$kode) {
 }
 
 function Stopp-Programmet {
-  foreach ($j in $jobb, $sokJobb) { Stop-ScheduledTask -TaskName $j -ErrorAction SilentlyContinue }
+  foreach ($j in $jobb, $sokJobb, $meldJobb) { Stop-ScheduledTask -TaskName $j -ErrorAction SilentlyContinue }
   Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$program\", "OrdinalIgnoreCase") } | Stop-Process -Force
   Start-Sleep -Seconds 1
 }
@@ -74,10 +85,10 @@ if ($valg -eq "3") {
   # Slutter å dele søket i Tailscale (bare vår egen deling)
   if ((Get-ScheduledTask -TaskName $sokJobb -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $py)) { & $py -m epostkopi --oppsett $oppsett koble-fra | Out-Null }
   Stopp-Programmet
-  Som-Administrator "Unregister-ScheduledTask -TaskName '$jobb' -Confirm:`$false -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName '$sokJobb' -Confirm:`$false -ErrorAction SilentlyContinue"
+  Som-Administrator "Unregister-ScheduledTask -TaskName '$jobb' -Confirm:`$false -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName '$sokJobb' -Confirm:`$false -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName '$meldJobb' -Confirm:`$false -ErrorAction SilentlyContinue"
   foreach ($m in "program", "nokler", "logg", "oppsett.json") { if (Test-Path -LiteralPath "$rot\$m") { Remove-Item -LiteralPath "$rot\$m" -Recurse -Force } }
   Write-Host "Programmet, innloggingene og den daglige jobben er fjernet." -ForegroundColor Green
-  Write-Host "Kopien av e-posten ligger fortsatt i $rot\data. Vil du slette den også, slett mappa $rot i File Explorer."
+  Write-Host "Kopien av e-posten og meldingene ligger fortsatt i $rot\data. Vil du slette den også, slett mappa $rot i File Explorer."
   Write-Host "Si fra til Claude, så slås vakta av."
   return
 }
@@ -88,6 +99,7 @@ if ($valg -in "1", "sok") {
   if ($ledig -lt 40 -and -not $prove) { throw "Bare $ledig GB ledig på $($rot.Substring(0, 2)). Det bør være minst 40 GB. Ingenting er endret." }
   Stopp-Programmet
   $sok = if ($valg -eq "sok") { "1" } else { "" }
+  $meld = if ($harBeeper) { "1" } else { "" }
   # Mappa: bare denne brukeren og systemet. Arver ingenting fra disken, så det gjelder også gjennom delingene
   Som-Administrator @"
 `$rot = '$rot'; `$sid = '$sid'
@@ -106,6 +118,11 @@ Set-Acl -LiteralPath `$rot -AclObject `$acl
 `$gjor = New-ScheduledTaskAction -Execute '$program\python\pythonw.exe' -Argument '-m epostkopi --oppsett "$oppsett" hent' -WorkingDirectory `$rot
 `$regler = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Days 3) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName '$jobb' -Force -Principal `$hvem -Action `$gjor -Settings `$regler -Trigger (New-ScheduledTaskTrigger -Daily -At '05:20'), `$logon -Description 'Henter ny e-post til den lokale kopien. Bare lesing. Se epostkopi/README.md' | Out-Null
+if ('$meld') {
+  # Hvert kvarter. Går den forrige runden ennå, startes ingen ny
+  `$gjor = New-ScheduledTaskAction -Execute '$program\python\pythonw.exe' -Argument '-m epostkopi --oppsett "$oppsett" meldinger' -WorkingDirectory `$rot
+  Register-ScheduledTask -TaskName '$meldJobb' -Force -Principal `$hvem -Action `$gjor -Settings `$regler -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 15)) -Description 'Henter nye meldinger fra Beeper til den lokale kopien. Bare lesing. Se epostkopi/README.md' | Out-Null
+}
 if ('$sok') {
   `$logon.Delay = 'PT1M'
   `$gjor = New-ScheduledTaskAction -Execute '$program\python\pythonw.exe' -Argument '-m epostkopi --oppsett "$oppsett" tjeneste' -WorkingDirectory `$rot
@@ -133,7 +150,7 @@ if ($LASTEXITCODE -ne 0) { throw "Programmet starter ikke. Si fra til Claude." }
 # ---- Innloggingen. Passord skrives rett inn i programmet, som krypterer dem med Windows ----
 foreach ($k in $kontoer) {
   if ($valg -ne "2") { & $py -m epostkopi --oppsett $oppsett er-logget-inn $k; if ($LASTEXITCODE -eq 0) { continue } }
-  if ($prove) { & $py "$prove\logg-inn.py" $rot; if ($LASTEXITCODE -ne 0) { throw "Prøveinnloggingen feilet" }; continue }
+  if ($prove) { & $py "$prove\logg-inn.py" $rot $k; if ($LASTEXITCODE -ne 0) { throw "Prøveinnloggingen feilet" }; continue }
   while ($true) {
     & $py -m epostkopi --oppsett $oppsett logg-inn $k
     if ($LASTEXITCODE -eq 0) { break }
@@ -157,6 +174,23 @@ if ($valg -eq "sok" -or ($valg -eq "1" -and (Get-ScheduledTask -TaskName $sokJob
 }
 try { Start-ScheduledTask -TaskName $jobb }
 catch { Start-Process "$program\python\pythonw.exe" -ArgumentList "-m epostkopi --oppsett `"$oppsett`" hent" -WorkingDirectory $rot }
+if ($harBeeper) {
+  try { Start-ScheduledTask -TaskName $meldJobb } catch { Write-Host "Meldingene begynner innen et kvarter." }
+} elseif ($valg -ne "sok") { Write-Host "Meldingene er ikke med: fant ikke nøkkelen til Beeper-lytteren på denne PC-en. Si fra til Claude." -ForegroundColor Yellow }
+# Den gamle Beeper-lytteren (beeper-lytter/): ny utgave som hopper over samtaler der meldingene forsvinner (Tor 23.12.2026)
+$lytter = Join-Path $env:USERPROFILE "beeper-lytter\beeper.mjs"
+if (-not $prove -and $valg -in "1", "sok" -and (Test-Path -LiteralPath $lytter)) {
+  try {
+    Invoke-WebRequest "https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/beeper-lytter/beeper.mjs" -OutFile "$lytter.ny" -UseBasicParsing
+    if (-not (Select-String -LiteralPath "$lytter.ny" -SimpleMatch "messageExpirySeconds" -Quiet)) { throw "feil fil" }
+    Move-Item -LiteralPath "$lytter.ny" $lytter -Force
+    Stop-ScheduledTask -TaskName "Beeper-lytter" -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like "*beeper-lytter\beeper.mjs*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+    Start-ScheduledTask -TaskName "Beeper-lytter"
+    Write-Host "Beeper-lytteren er oppdatert."
+  } catch { Write-Host "Beeper-lytteren ble ikke oppdatert ($($_.Exception.Message)). Alt annet er i orden. Si fra til Claude." -ForegroundColor Yellow }
+}
 if ($valg -eq "sok") {
   # Adressen i Tailscale og QR-koden til Brev. Nøkkelen står bare i koden, aldri som tekst
   Write-Host "`nSøket er slått på. Kobler det til Brev ..." -ForegroundColor Cyan
@@ -167,4 +201,5 @@ if ($valg -eq "sok") {
 }
 Write-Host "`nFerdig. E-posten hentes nå i bakgrunnen, uten vindu. Første gang tar det noen timer." -ForegroundColor Green
 Write-Host "Etterpå går den av seg selv hver morgen kl. 05:20, og et kvarter etter at du logger på Windows."
+if ($harBeeper) { Write-Host "Meldingene i Beeper hentes også, rolig. De eldste kan ta noen dager. Beeper må være åpen." }
 Write-Host "Kopien ligger i $rot\data. Du kan lukke vinduet."

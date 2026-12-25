@@ -12,8 +12,15 @@
     "offentligNokkel": "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
   },
   "googleKlient": "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.googleusercontent.com",
+  "meldinger": {
+    "kilder": [{ "navn": "visning", "adresse": "http://localhost:23373", "nokkel": "lytter" }],
+    "pauseSek": 0.5,
+    "forsiktigPauseSek": 4,
+    "forsiktigSiderPerDogn": 3000
+  },
   "kontoer": [
     { "navn": "gmail", "type": "gmail", "bruker": "torsparhell@gmail.com" },
-    { "navn": "sparhell", "type": "imap", "bruker": "tor@sparhell.no", "tjener": "mail.sparhell.no", "port": 993 }
+    { "navn": "sparhell", "type": "imap", "bruker": "tor@sparhell.no", "tjener": "mail.sparhell.no", "port": 993 },
+    { "navn": "kasserer", "type": "gmail", "bruker": "kasserer@oslo.lokmann.no" }
   ]
 }

@@ -29,6 +29,20 @@ def registrer(oppsett, nokler):
     nokler.lagre("vakt", n)
 
 
+MELDINGSFELT = ("kode", "samtaler", "meldinger", "venter", "bunn", "stoppet", "forsvinner", "nye", "fjernet")
+
+
+def meld_meldinger(oppsett, nokler, status):
+    """Meldingskopien: samme nøkkel, egen rad. Bare en kode og antall."""
+    n = nokler.les("vakt")
+    if not n:
+        return False
+    try:
+        return _rpc(oppsett.vakt, "meldingskopi_meld", {"p_nokkel": n, "p_status": {k: status[k] for k in MELDINGSFELT if k in status}}) is True
+    except (OSError, ValueError):
+        return False
+
+
 def meld(oppsett, nokler, resultater):
     n = nokler.les("vakt")
     if not n or not oppsett.vakt:

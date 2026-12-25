@@ -239,12 +239,12 @@ struct JKDayCell: View {
                     Text(e.title).font(.subheadline.bold()).foregroundStyle(e.color)
                         .monospacedDigit().fixedSize()
                         .padding(.leading, 4)
-                        .frame(maxWidth: .infinity, minHeight: JK.line, alignment: .leading)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: JK.line, alignment: .leading)
                 } else if e.kind == .fri {
                     Text(e.title).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
                         .fixedSize()
                         .padding(.leading, 4)
-                        .frame(maxWidth: .infinity, minHeight: JK.line, alignment: .leading)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: JK.line, alignment: .leading)
                 } else {
                 HStack(spacing: 3) {
                     Circle().fill(e.color).frame(width: 7, height: 7)
@@ -252,7 +252,7 @@ struct JKDayCell: View {
                         .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 }
                 .padding(.leading, 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .frame(height: JK.line)
                 .clipped()
                 }

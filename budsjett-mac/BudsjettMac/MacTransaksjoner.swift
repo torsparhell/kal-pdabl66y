@@ -313,6 +313,8 @@ struct MacGjennomgang: View {
     @State private var redigerer: Transaksjon?
     @State private var nyKategoriFor: Transaksjon?
     @State private var nyttNavn = ""
+    /// Gruppene står der de sto første gang, så lista ikke hopper når antallet endres (Tor 24.12.2026)
+    @State private var rekkefolge: [String] = []
 
     struct Gruppering: Identifiable {
         var id: String
@@ -331,6 +333,8 @@ struct MacGjennomgang: View {
                        detalj: v.first?.detalj, transaksjoner: v.sorted { $0.dato > $1.dato })
         }
         .sorted { a, b in
+            let pa = rekkefolge.firstIndex(of: a.id) ?? Int.max, pb = rekkefolge.firstIndex(of: b.id) ?? Int.max
+            if pa != pb { return pa < pb }
             if (a.kategoriId == nil) != (b.kategoriId == nil) { return a.kategoriId == nil }
             return a.transaksjoner.count > b.transaksjoner.count
         }
@@ -385,6 +389,7 @@ struct MacGjennomgang: View {
         }
         .task { await last() }
         .onChange(of: store.oversikt?.ikke_godkjent) { _, _ in Task { await last() } }
+        .onChange(of: store.transaksjonerEndret) { Task { await last() } }
         .sheet(item: $redigerer, onDismiss: { Task { await last() } }) { t in MacTransaksjonEditor(eksisterende: t, kontoId: nil).feilBannerIArk() }
         .alert("Ny kategori", isPresented: Binding(get: { nyKategoriFor != nil }, set: { if !$0 { nyKategoriFor = nil } })) {
             TextField("Navn", text: $nyttNavn)
@@ -451,6 +456,7 @@ struct MacGjennomgang: View {
         guard let uten = await store.transaksjoner(["ukategorisert": true, "limit": 500]) else { return }
         let ider = Set(alle.map(\.id))
         liste = alle + uten.filter { !ider.contains($0.id) }
+        rekkefolge += grupper.map(\.id).filter { !rekkefolge.contains($0) }
         valgte = valgte.filter { ider.contains($0) }
     }
 

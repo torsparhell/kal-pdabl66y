@@ -7,6 +7,7 @@
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
 Dekker til og med: «Runde 21.12.2026» (høyre rute, Venter, Gi til, Pausespill) (les også Runde 2 og 3 og «Ønskene fra 19.12.2026» – mye er endret der)
+- **Plakaten (24.12.2026, skisse A):** fridag eller feriemodus dekker hele appen, widgetene og klokka med en grønn plakat; bare «Ring meg»-oppgaver synes på den. Se seksjonen «Plakaten» nederst.
 - **Hva appen er for:** leken og gamified – det store tallet skal gå opp. Hyggelig å åpne, aldri stressende. Fjern ikke poengtallet og gjør det ikke mindre uten Tors OK. (Hva appen er for, Ikke gjør)
 - **Aldri rødt og aldri dårlig samvittighet:** ikke rødt på datoer eller frister (dagens dato grønn og fet, frister grå), aldri «forsinket i X dager», aldri hele bunken eller antall åpne. Rødt bare på «Stryk» og ekte feilmeldinger. «Viktig» er grønn. Annet oransje er ikke endret – Tor avgjør. (Tor 12.12.2026, Designvalg fra feiljakten)
 - **Like utgaver:** iPhone, Mac og nettsiden `gjoreliste/` skal være like i funksjon og design. Bestilte unntak: Nettbrettmodus finnes bare på nettsiden; «Del til Gjøreliste» bare på iPhone og Mac; husarbeid-kjedeknappene finnes ikke på nettsiden; «Forslag fra Claude» med Godkjenn/Avvis er et prøveprosjekt på nettsiden; appene har ikke Datoer, Notater, Bakgrunn og Prosjekter-fanen. (Nettbrettmodus, Forslag fra Claude, Del til Gjøreliste, Venter, Gjort og «Gi til»)
@@ -24,7 +25,8 @@ Dekker til og med: «Runde 21.12.2026» (høyre rute, Venter, Gi til, Pausespill
 - **Åpen oppgave (21.12.2026):** se «GJELDER NÅ – Åpen oppgave (flyttet ordrett)» nederst.
 - **«Ikke nå» (endret 21.12.2026, Tor: «stressende at jeg ikke vet hvor lenge»):** grå knapp som åpner en liten meny med vage valg: ✦ gjennomgangens forslag (`tasks.ikke_naa_forslag`), Noen dager (`ikkeNaaDato()`), En ukes tid, årstidsvalget (Etter jul / Etter nyttår / Etter påske / Etter ferien), Noen uker, På ubestemt tid, Velg dato. Boblen sier valget, ikke datoen; aldri «i morgen» eller ukedag. Sveip gir «Noen dager». «Legg bort» er tatt ut av ⋯. Ingen dag-båser og ingen «I morgen»-lister. Lista «Lagt bort» med grå «Kommer tilbake om N dager», grunnen først når den finnes, og «Hent tilbake». «Legg bort til en dato» for det som har en ekte dato. («Ikke nå», Grunnen i «Lagt bort»)
 - **Flere valg (⋯):** Legg bort «Noen uker» eller «På ubestemt tid»; Stryk fordi «Var allerede gjort», «Ikke viktig», «Stemmer ikke» eller «Ikke lag flere sånne». «Det Claude har lært» ligger i Innstillinger og vises bare når den har innhold. Innstillinger: Lista, så Historikk (tre siste + Vis alle); «Standard prioritet» er fjernet. (Runde 19.12.2026) Sveip til venstre spør «Stryk fordi». (20.12)
-- **Indre skjerm og Mac:** tre kolonner som Påminnelser (bestilt unntak fra regelen om partall kolonner). Sidepanelet: I dag, Gjøremål, Husarbeid, Lagt bort, Gjort, Venter, prosjekter. Én side «Gjort» (`checkmark.circle`) med dagens øverst og historikken per dag – «Gjort i dag» finnes ikke som egen side. Nyeste øverst også innenfor dagen (21.12.2026). 60 dager + «Vis eldre». Dra en oppgave til en liste; slipp på «Husarbeid» og «Senere i dag» godtas ikke. Mac: ⌘6 Gjort, ⌘7 Venter, ⌘T Ikke nå, ⌥⌘↑/↓ Hev/Demp. (Bygget 1.12.2026, Mac, «Gjort i dag» og «Gjort» slått sammen)
+- **Indre skjerm og Mac:** tre kolonner; se «GJELDER NÅ – Indre skjerm og Mac (flyttet ordrett)» nederst.
+- **«Ring meg» (23.12.2026):** telefonsymbol på raden; se seksjonen «Ring meg» nederst.
 - **Venter og «Gi til»:** én rad per person, den som skal purres øverst: hvem i fet · første setning, resten som punkter bak «Vis mer» (aldri grå tekstvegg), knappene «Har svart», «Purr senere» og «Ikke purr». «Gi til» (21.12.2026): Claude skriver et e-postutkast til personen i det stille (tasks.hjelp med gi_til, samme kø som «Lag utkastet»), oppgaven blir «Send utkastet til X: …», og når e-posten er sendt krysser databasen den av og legger saken under Venter (trigger `gjoreliste_gi_til_sendt`). Navnene kommer fra config `gjoreliste-personer`, aldri fra koden. (Venter, Gjort og «Gi til»)
 - **Innbokser (tellere):** av som standard; slått på står de under gjøremålene, aldri øverst. Aldri hele bunken, og poeng bare én gang. (Tellere)
 - **Spill og eksperimenter:** hvert spill er et eksperiment med Auto/På/Av og 👍/👎. Gull ×3, sorteringsrunde (Stryk / Ikke nå / Behold, flagget `tasks.sorteres`, merket viser høyst 20), widgeten «Dagsmålet» og merket på ikonet (antall igjen til dagsmålet, aldri hele bunken). Kombo er fjernet 18.12.2026; om kombo-nedtellingen i Dynamic Island også er borte, står ikke – sjekk koden. (Spill og eksperimenter, Nye poeng)
@@ -356,3 +358,35 @@ Tor: «Da må jeg trenes opp til å gjøre mer og øke min arbeidskapasitet og p
 ## «Almanakk» på datoforslaget (Tor 22.12.2026 kl. 12:00: «så jeg kan se forslaget der»)
 - Knappen «Almanakk» (kalendersymbol, kantlinje, ikke fylt) står til venstre for «Godta», eller under datoen når linja er for smal. Den åpner Almanakk på dagen som er valgt i uka, med forslaget blant avtalene. «Godta» står fortsatt bare i Gjøreliste.
 - Nettsiden viser knappen bare på iPhone, iPad og Mac.
+
+## «Ring meg» (Tor 23.12.2026, skisse A)
+
+- Oppgaver som skal huskes når Tor drar hjemmefra får et lite telefonsymbol etter tittelen. Lista ellers som før.
+- Bryteren «Ring meg når jeg drar hjemmefra» står på den åpne oppgaven. Claude/databasen slår den på, Tor kan slå den av.
+- iPhonen ringer som et vanlig anrop (CallKit) når han går ut av ringen rundt hjemmet og oppgaven ikke er krysset av. Én samtale per avreise. Norsk stemme på telefonen.
+- Svar i samtalen (Tor 23.12.2026): «gjort» krysser av, «ikke nå» legger bort, stillhet lar den stå. Én oppgave om gangen. Ingen ny skjerm.
+- Ingen alarm (Tor: «jeg vil ikke ha alarm»). Mac og nett har symbolet og bryteren; bare iPhonen ringer.
+- Har oppgaven et hentested eller en butikk (pakker), ringer den når han kommer dit i stedet (Tor 23.12.2026).
+
+## GJELDER NÅ – Indre skjerm og Mac (flyttet ordrett)
+
+- **Indre skjerm og Mac:** tre kolonner som Påminnelser (bestilt unntak fra regelen om partall kolonner). Sidepanelet: I dag, Gjøremål, Husarbeid, Lagt bort, Gjort, Venter, prosjekter. Én side «Gjort» (`checkmark.circle`) med dagens øverst og historikken per dag – «Gjort i dag» finnes ikke som egen side. Nyeste øverst også innenfor dagen (21.12.2026). 60 dager + «Vis eldre». Dra en oppgave til en liste; slipp på «Husarbeid» og «Senere i dag» godtas ikke. Mac: ⌘6 Gjort, ⌘7 Venter, ⌘T Ikke nå, ⌥⌘↑/↓ Hev/Demp. (Bygget 1.12.2026, Mac, «Gjort i dag» og «Gjort» slått sammen)
+
+## Ring meg: åpningen (Tor 23.12.2026)
+Samtalen starter med «Dette er en påminnelse om følgende gjøremål:» og går rett over i gjøremålet, uten egen pause.
+Navnet på anropsskjermen har det viktigste først, høyst fire ord («Skoop før du drar»); Haiku lager det (`tasks.ringtittel`).
+
+## Ring meg: navn og lyd (Tor 24.12.2026)
+Anropsskjermen heter «Husk: …» (Siri kutter starten). Samtalen går i headsettet når det er koblet til (`felles/Ring`, gjelder også Handle).
+Stemmen begynner med ofreordet «Hei,», fordi starten kuttes mens headsettet bytter lyd (gjelder også Handle).
+
+- **Navnet på anropsskjermen ved anropspush (24.12.2026, 1.6.30):** serveren sender det med i pushet (`navn`), for lista på telefonen kan være gammel.
+- **Fritt svar i samtalen (24.12.2026):** han svarer med egne ord etter «Er det gjort?», Haiku tolker (`gjoreliste-ring`): gjort, tar det (ringer igjen neste gang han drar), når han kommer hjem, en senere dag, ikke viktig/feil (slutter å ringe). Uten nett: «gjort», «jeg tar det», «ikke nå».
+
+## Plakaten: fridager og ferie (Tor 24.12.2026, skisse A)
+- Julaften, 1. juledag, nyttårsaften, 1. nyttårsdag, 1. mai, 17. mai, bursdagen og feriemodus. Hele flaten er plakaten («A»), også poengtoppen er borte.
+- «Ta ned plakaten» gjelder resten av dagen på alle enheter. Da får søylen til høyre en knapp med dagens symbol som setter den opp igjen.
+- Oppgaver med «Ring meg» er «spesialgjøremål»: de står på plakaten, i widgetene og på klokka, kan krysses av der (ikke på klokka), og ringer som vanlig.
+- Ellers stille: ingen varsler med tekst, ingen morgenhilsen, ikke noe tall på ikonet.
+- Innstillinger: «Feriemodus» og «Fridager med plakat» (av/på per dag og bursdagsdato). Bursdagsdatoen ligger bare i databasen (repoet er offentlig).
+- Dagene står tre steder som må være like: `PlakatDag` (Shared/WidgetShared.swift), `PLAKATDAGER` (nettsiden), `gjoreliste_plakat_oppe()`.

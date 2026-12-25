@@ -362,10 +362,19 @@ struct HandleHandletRad: View {
 struct HandleInnstillinger: View {
     @ObservedObject private var lager = HandleLager.felles
     @Environment(\.dismiss) private var lukk
+    @AppStorage(HandleOppsett.ringNokkel) private var ring = true
 
     var body: some View {
         NavigationStack {
             Form {
+                if HandleOppsett.ringValg {
+                    Section {
+                        Toggle("Ring meg ved butikken", isOn: $ring)
+                            .onChange(of: ring) { _, _ in Task { await HandleOppsett.ringEndret?() } }
+                    } footer: {
+                        Text("Telefonen ringer og leser opp lista når du kommer til butikken.")
+                    }
+                }
                 Section {
                     Picker("Hvem bruker denne enheten", selection: Binding(get: { lager.hvem }, set: { lager.hvem = $0 })) {
                         Text("Tor").tag("Tor")

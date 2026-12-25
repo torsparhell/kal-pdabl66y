@@ -91,6 +91,7 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var id: String
     var t: String
     var w: String?
+    var ringtittel: String?   // kort navn på anropsskjermen når den ringer (Tor 23.12.2026)
     var p: String?
     var c: String?
     var m: Int?
@@ -137,6 +138,7 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var forslag: [Forslag]?  // Claudes forslag til neste steg (tasks.forslag, Tor 3.12 / kortet «Klar til å trykke» 18.12.2026)
     var avtale: Avtale?      // avtale eller kollisjon: ukevisningen fra kalenderen og valgene (Tor 19.12.2026, Spill.swift)
     var ikke_naa_forslag: IkkeNaaForslag? // gjennomgangens forslag øverst i «Ikke nå»-menyen (Tor 21.12.2026)
+    var ring: Bool?          // «Ring meg når jeg drar hjemmefra» (Tor 23.12.2026, Ring.swift)
     var lang_til: String?    // dagen den kommer tilbake (9999-12-31 = ubestemt) – ny i ajour den dagen  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
 }
 /// «Etter FU-møtet» → 2027-01-08: et logisk tidspunkt gjennomgangen av gjøremålene har foreslått (Tor 21.12.2026)
@@ -1020,6 +1022,18 @@ final class Store: ObservableObject {
     /// Spill-loggen for 30 dager hentes høyst hvert 5. minutt (yt-gjoreliste-1)
     private var spillHentet = Date.distantPast
 
+    // MARK: Plakaten (Tor 24.12.2026)
+    var plakat: Plakat? { loggedIn ? settings.plakat.oppe(today) : nil }
+    /// Dagens plakat når den er tatt ned, så den kan settes opp igjen.
+    var plakatTattNed: Plakat? { loggedIn && settings.plakat.nede == today ? settings.plakat.dagen(today) : nil }
+    /// «Ring meg»-oppgavene synes gjennom plakaten.
+    var plakatOppgaver: [TaskRow] { openList(ignoringTime: true).filter { $0.ring == true } }
+    func settPlakat(nede: Bool) {
+        var s = settings
+        s.plakat.nede = nede ? today : ""
+        saveSettings(s)
+    }
+
     /// Skriver toppen av lista til widgetene.
     func publishWidget() {
         lagreAjour()
@@ -1037,7 +1051,12 @@ final class Store: ObservableObject {
                                   urgentLeft: urgentCount(all), items: Array(items),
                                   day: today, loggedIn: true,
                                   lukket: dm ? lukket(on: today) : nil, mal: dm ? dagsmal : nil,
-                                  ajour: aktiv(.ajour) ? ajourTekst() : nil)
+                                  ajour: aktiv(.ajour) ? ajourTekst() : nil,
+                                  plakat: settings.plakat,
+                                  spesial: plakatOppgaver.prefix(6).map { t in
+                                      WidgetItem(id: t.id, t: t.t, dueDate: dueOf(t), star: false,
+                                                 minutes: t.m ?? 0, context: t.c ?? "", pts: pts(t), kl: t.kl)
+                                  })
         oppdaterMerke()
         // Likt det som alt ligger der (en henting uten endringer): ikke be widgetene tegne seg på nytt og ikke last opp
         // til klokka. iOS gir appen et begrenset antall widget-oppdateringer i døgnet (ytelsesgjennomgang 22.12.2026).
@@ -1276,6 +1295,13 @@ final class Store: ObservableObject {
     /// Bare feltet som er endret, byttes: skjermene sender inn oppgavens egen tekst for det Tor ikke har rørt.
     /// `angre: false` når teksten lagres idet arket lukkes av en annen handling (Gjort, Stryk) – ellers byttet
     /// «Teksten er endret» ut angre-boblen for selve handlingen.
+    /// «Ring meg når jeg drar hjemmefra» (Tor 23.12.2026). Samtalen kommer på iPhonen.
+    func settRing(_ taskId: String, _ paa: Bool) async {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskId }), (tasks[idx].ring ?? false) != paa else { return }
+        tasks[idx].ring = paa
+        await iKo(.oppdater("tasks", taskId, ["ring": paa]))
+    }
+
     func endreTekst(_ t: TaskRow, tittel: String, notat: String, angre: Bool = true) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1418,6 +1444,12 @@ final class Store: ObservableObject {
         // Boblen sier valget (sveip, dra og varselknappen gir «Noen dager»), som menyen gjør (fe-gjoreliste-07)
         await apply(n, undoText: "Lagt bort: noen dager.", prev: cur)
         if let w = await utsattPoeng(cur, til: n.snooze ?? today), undoItem != nil { undoItem?.bonusWin = w }
+    }
+    /// Lagt bort til en bestemt dag (svar i «Ring meg»-samtalen: «i morgen», «på lørdag»).
+    func utsett(_ t: TaskRow, til: String) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        var n = cur; n.snooze = til; n.sorteres = false
+        await apply(n, undoText: "Lagt bort.", prev: cur)
     }
     /// Lagt bort i noen uker eller på ubestemt tid (Tor 15.12.2026, skisse B): Tors måte å sortere på. Teller som unna i
     /// ajour-datoen den dagen og som ny den dagen den kommer tilbake. Holdes utenfor åpne oppgaver mens den er borte.
@@ -1973,6 +2005,7 @@ extension Store {
                                  done: false, dropped: false, log: [], needs_triage: false,
                                  created_at: Day.nowISO(), kl: kl))
             await iKo(.settInn("tasks", tid, fields))
+            if settings.plakat.oppe(day) != nil { continue }   // plakaten: ingen varsler
             let content = UNMutableNotificationContent()
             content.title = step.task
             content.body = "Neste steg i kjeden."

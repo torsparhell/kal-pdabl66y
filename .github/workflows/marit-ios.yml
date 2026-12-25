@@ -1,5 +1,5 @@
 # Bygger iPhone-appen Marit (testhandleliste) og sender den til TestFlight.
-# Kjører når noe i marit-ios/ endres på main, eller manuelt (Actions → «Marit iOS → TestFlight» → Run workflow).
+# Bare manuelt fra 23.12.2026: den samme appen i App Store Connect skal bygges fra venneapper (proveios). Kjør den ikke herfra lenger.
 #
 # Trenger disse hemmelighetene (Settings → Secrets and variables → Actions):
 #   ASC_KEY_ID      Key ID for App Store Connect API-nøkkelen
@@ -10,12 +10,6 @@
 name: Marit iOS → TestFlight
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "marit-ios/**"
-      - ".github/workflows/marit-ios.yml"
-      - "!**/*.md"
   workflow_dispatch:
 
 concurrency:

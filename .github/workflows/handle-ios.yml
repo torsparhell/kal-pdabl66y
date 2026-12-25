@@ -22,6 +22,7 @@ on:
       - "felles/Sources/Felles/Feillogg.swift"
       - "felles/Sources/Felles/KnappEtikett.swift"
       - "felles/Handle/**"
+      - "felles/Ring/**"
       - ".github/workflows/handle-ios.yml"
       - "!**/*.md"
   workflow_dispatch:

@@ -2,7 +2,7 @@
 // Live-svaret og byggekjeden ser den i tillegg til de 30 siste meldingene. Taket, renskingen og slettingen ligger i databasen
 // (elisabeth_husk_endre). Lista oppdateres i det samme Claude-kallet som svarer henne, så den koster ingen ekstra kall.
 // Innholdet skal aldri i logg, notat (ctx), app_feil eller feilmeldinger – bare tall.
-import { APPER, NAVN, type App } from "./apper.ts";
+import { NAVN, type App } from "./apper.ts";
 import { feilTekst } from "./live.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -34,7 +34,7 @@ Slik bruker du feltet «husk»:
 `;
 }
 
-export const HUSK_FELT = {
+export const huskFelt = (alle: App[]) => ({
   type: "object",
   description: "Endringer i huskelista. Utelates når ingenting skal endres (det vanlige).",
   properties: {
@@ -45,7 +45,7 @@ export const HUSK_FELT = {
         properties: {
           tekst: { type: "string", description: "Valget i én kort linje, høyst 120 tegn." },
           erstatter: { type: "array", items: { type: "integer" }, description: "Numrene på linjene denne erstatter." },
-          apper: { type: "array", items: { type: "string", enum: [...APPER] }, description: "Appene valget gjelder. Utelatt = appen hun står i." },
+          apper: { type: "array", items: { type: "string", enum: alle }, description: "Appene valget gjelder. Utelatt = appen hun står i." },
         },
         required: ["tekst"],
       },
@@ -53,18 +53,18 @@ export const HUSK_FELT = {
     glem: { type: "array", items: { type: "integer" }, description: "Numrene på linjene hun ber deg glemme." },
     glem_alt: { type: "boolean", description: "true bare når hun ber deg glemme alt." },
   },
-};
+});
 
 const tall = (v: unknown) => (Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 25);
 
 /** Bare kjente felt slipper videre til databasen. null = ingenting å gjøre. */
 // deno-lint-ignore no-explicit-any
-export function lesHusk(v: any): Record<string, unknown> | null {
+export function lesHusk(v: any, alle: App[] = []): Record<string, unknown> | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   // deno-lint-ignore no-explicit-any
   const legg_til = (Array.isArray(v.legg_til) ? v.legg_til : []).filter((x: any) => typeof x?.tekst === "string").slice(0, 5)
     // deno-lint-ignore no-explicit-any
-    .map((x: any) => ({ tekst: x.tekst, erstatter: tall(x.erstatter), apper: (Array.isArray(x.apper) ? x.apper : []).filter((a: unknown) => (APPER as readonly unknown[]).includes(a)) }));
+    .map((x: any) => ({ tekst: x.tekst, erstatter: tall(x.erstatter), apper: (Array.isArray(x.apper) ? x.apper : []).filter((a: unknown) => alle.includes(String(a))) }));
   const ut = { legg_til, glem: tall(v.glem), glem_alt: v.glem_alt === true, bygget: tall(v.bygget) };
   return ut.legg_til.length || ut.glem.length || ut.glem_alt || ut.bygget.length ? ut : null;
 }
@@ -79,8 +79,8 @@ export async function endreHusk(admin: Db, uid: string, app: App, p: Record<stri
 
 export const GLEM_FEILET = "Men jeg fikk ikke slettet det fra huskelista mi akkurat nå. Be meg om det en gang til litt senere.";
 /** Kalles rett før svaret lagres. Ba hun om å glemme noe og det ikke gikk, skal hun ikke få høre at det er borte. */
-export async function brukHusk(admin: Db, uid: string, app: App, rad: unknown, tekst: string): Promise<string> {
-  const p = lesHusk(rad);
+export async function brukHusk(admin: Db, uid: string, app: App, rad: unknown, tekst: string, alle: App[]): Promise<string> {
+  const p = lesHusk(rad, alle);
   if (!p || await endreHusk(admin, uid, app, { ...p, bygget: [] })) return tekst;
   return (p.glem as number[]).length || p.glem_alt ? `${tekst}\n\n${GLEM_FEILET}` : tekst;
 }

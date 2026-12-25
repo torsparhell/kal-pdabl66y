@@ -19,7 +19,7 @@ Lover patchnotes noe som ikke er laget også i runde 2, byttes teksten ut med en
 import json, os, re, subprocess, sys
 
 kmappe, ut, start, head_for, runde, appmappe = sys.argv[1:7]
-PAKKE = {"loft-android": "loft", "hard75-android": "hard75", "symptomer-android": "symptomer", "mat-android": "mat"}[appmappe]
+PAKKE = re.fullmatch(r"([a-z0-9]+)-android", appmappe)[1]  # pakka heter alltid no.sparhell.<nøkkel>
 TEST = f"{appmappe}/app/src/test/java/no/sparhell/{PAKKE}/Funksjonstester.kt"
 
 
@@ -62,6 +62,14 @@ nye_testlinjer = "\n".join(l for l in testdiff.splitlines() if l.startswith("+")
 mangler = 0
 bare_test = 0
 mangler_ids = []
+# Ikonet til en app hun har bestilt (23.12.2026): appen skal ha nettopp den tegningen hun valgte. Workflowen legger svaret fra databasen i ikon.json.
+valgt, ikon_feil, ikon_ok = os.path.join(kmappe, "ikon.json"), "", False
+if os.path.exists(valgt):
+    r = subprocess.run([sys.executable, "trening/ny-app/ikon.py", PAKKE, "--sjekk", valgt], capture_output=True, text=True)
+    ikon_ok = r.returncode == 0 and "Appen har ikonet" in r.stdout
+    if r.returncode:
+        ikon_feil = "; ".join(r.stdout.split("\n")[:3]).strip("; ") or "kunne ikke sjekkes"
+IKONFILER = re.compile(re.escape(appmappe) + r"/app/src/main/res/(drawable/(ikon_forgrunn|ikon_monokrom|ic_varsel)|values/ikon|mipmap-anydpi-v26/ikon)\.xml")
 for kr in krav:
     if kr.get("status") == "ikke_app":
         continue
@@ -69,6 +77,9 @@ for kr in krav:
         filer = kr.get("filer") or []
         test = (kr.get("test") or "").strip().strip("`")
         feil = []
+        # Bare ikonet: sjekken over er beviset, og filene lages av jobben selv. Da trengs ingen funksjonstest.
+        if ikon_ok and filer and all(IKONFILER.fullmatch(f) and f in endret for f in filer):
+            continue
         if not filer or not all(f in endret for f in filer):
             feil.append("filene er ikke endret i denne endringen")
         if not test or test not in testfil:
@@ -108,6 +119,23 @@ if git("rev-parse", os.environ.get("START_SHA") or start).strip() != git("rev-pa
         mangler += 1
         mangler_ids.append(mid if re.fullmatch(r"[0-9a-f-]{36}", mid) else "alle")
         krav.append({"nr": len(krav) + 1, "melding_id": mid, "status": "mangler", "mangler": "kontrollen har ikke vurdert denne meldingen: les den, og bygg det som eventuelt mangler"})
+
+if ikon_feil:
+    mangler += 1
+    mangler_ids.append("alle")
+    krav.append({"nr": len(krav) + 1, "status": "mangler", "mangler": "appen har ikke ikonet hun valgte. Kjør trening/agent/trening.sh ikon og trening/ny-app/ikon.py slik "
+                 f"trening/ny-app/regler.md sier [kontroll.py: ikonet: {ikon_feil}]"})
+
+# Første utgave av en app hun har bestilt (23.12.2026): skjermen «Appen din lages nå» skal være byttet ut med innholdet, ellers får hun beskjed om at
+# appen er klar og ser den samme skjermen. Et rent ikonbytte før innholdet er laget, stoppes også: bestillingen står da fortsatt i kø.
+TOM = re.compile(r"\bStartskjerm\s*\(|\btomApp\s*=\s*true")
+if re.fullmatch(r"e\d+", PAKKE):
+    igjen = [os.path.relpath(os.path.join(m, f)) for m, _, ff in os.walk(f"{appmappe}/app/src/main/java") for f in ff if f.endswith(".kt") and TOM.search(open(os.path.join(m, f), encoding="utf-8").read())]
+    if igjen:
+        mangler += 1
+        mangler_ids.append("alle")
+        krav.append({"nr": len(krav) + 1, "status": "mangler", "mangler": "den tomme appen er ikke byttet ut: ta bort Startskjerm() og AppInfo.tomApp = true, og vis innholdet hun ba om "
+                     f"(trening/ny-app/regler.md) [kontroll.py: tom app igjen i {', '.join(igjen)}]"})
 
 # Ord eller tall fra henne skal aldri inn i det offentlige repoet (22.12.2026). Runde 1: byggeren skriver om. Runde 2: stopp.
 PRIVAT = ".github/scripts/privat-sjekk.py"

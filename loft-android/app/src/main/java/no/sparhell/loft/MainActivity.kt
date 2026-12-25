@@ -58,16 +58,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Krasj.start(applicationContext)
+        no.sparhell.felles.Nodstart.apner()
         // Fellesmodulen (feilbanner og feillogg) skal vite hvilken app den er.
         no.sparhell.felles.AppInfo.navn = "Løft"; no.sparhell.felles.AppInfo.nokkel = "loft"
         enableEdgeToEdge()
         Konto.init(applicationContext)
-        Lager.last(applicationContext)
+        if (!no.sparhell.felles.Nodstart.aktiv(applicationContext)) Lager.last(applicationContext)
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
         setContent {
             LoftTema {
                 Box {
-                    LoftApp()
+                    no.sparhell.felles.MedNodstart({ Oppdatering.apnePlay(it) }, { ClaudeChatSkjerm(null, "Nødstart", it) }) { LoftApp() }
                     no.sparhell.felles.FeilBannerVisning(Modifier.align(Alignment.TopCenter))
                 }
             }

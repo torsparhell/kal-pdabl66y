@@ -43,7 +43,8 @@ ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
 APPER = ["gjoreliste-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios", "ro-ios",
          "regnskap-ios", "mote-ios", "handle-ios", "spill-ios", "mat-ios",
-         "brev-mac", "almanakk-mac", "budsjett-mac", "gjoreliste-mac", "hjem-mac", "handle-mac", "spill-mac", "mote-mac", "regnskap-mac", "brev-windows",
+         "brev-mac", "almanakk-mac", "budsjett-mac", "gjoreliste-mac", "hjem-mac", "handle-mac", "spill-mac", "ro-mac", "mote-mac", "regnskap-mac", "brev-windows",
+         *sorted(p.name for p in ROT.glob("ny[0-9]*-*")),   # Tors tomme reserver (reserve.py)
          "felles"]
 FELLES = "felles"   # delt Swift-kode: reglene for iPhone, egen grunnlinje
 
@@ -239,6 +240,8 @@ def main(argv):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import for_push
     bestilt, skisse, argv = for_push.fra_argv(argv)
+    for flagg in ("--punkter", "--monster"):   # hører til feil-sjekk.py; tas ut så de ikke leses som mappenavn
+        _, argv = for_push.ta_flagg(argv, flagg)
     senk = "--senk" in argv
     apper = APPER if "--alle" in argv else [a for a in argv if not a.startswith("--")]
     if not apper:

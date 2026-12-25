@@ -12,6 +12,7 @@ import BackgroundTasks
 final class PushVarsler {
     static let shared = PushVarsler()
     private var token: String? = UserDefaults.standard.string(forKey: "gjorelistePushToken")
+    private var ringetoken: String? = UserDefaults.standard.string(forKey: "gjorelisteRingetoken")
 
     /// Kalles ved oppstart, når appen blir aktiv og etter innlogging
     func oppdater() async {
@@ -29,6 +30,13 @@ final class PushVarsler {
         if nytt { Task { await registrer(t) } }
     }
 
+    /// Tokenet for anropspush («Ring meg»). Lagres på samme rad som varsel-tokenet.
+    func nyttRingetoken(_ t: String) {
+        ringetoken = t
+        UserDefaults.standard.set(t, forKey: "gjorelisteRingetoken")
+        if let token { Task { await registrer(token) } }
+    }
+
     /// Utlogging: tokenet fjernes fra databasen (mens innloggingen ennå finnes), så push ikke når en utlogget telefon.
     func fjernEnhet() async {
         guard let token, API.shared.isLoggedIn else { return }
@@ -38,7 +46,9 @@ final class PushVarsler {
     private func registrer(_ t: String) async {
         guard API.shared.isLoggedIn else { return }
         do {
-            try await API.shared.upsert("gjoreliste_push_enheter", ["token": t, "oppdatert": ISO8601DateFormatter().string(from: Date())])
+            var rad = ["token": t, "oppdatert": ISO8601DateFormatter().string(from: Date())]
+            if let ringetoken { rad["voip_token"] = ringetoken }
+            try await API.shared.upsert("gjoreliste_push_enheter", rad)
         } catch {
             NSLog("Gjøreliste push-token: %@", String(describing: error))
         }
@@ -81,6 +91,7 @@ final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
             }
         }
         Self.planleggBakgrunn()
+        Ring.shared.koble()
         return true
     }
 

@@ -80,6 +80,8 @@ struct ReaderView: View {
     /// Samtalen regnet ut én gang av samtalevisningen (nyeste først), så hver del ikke går gjennom
     /// all e-post på nytt ved hver tegning (hakking i lange samtaler, gj-b14-02)
     var samtaleListe: [MailItem]? = nil
+    /// Innholdet er ferdig og synlig: samtalen kan vises i ett (Tor 23.12.2026)
+    var onKlar: (() -> Void)? = nil
     /// Samtalen mellomlagret når ReaderView står alene (eget vindu): regnes ut når e-postene endres
     @State private var samtaleLagret: [MailItem]?
     /// Signaturen samtalen sist ble regnet ut for (yt-brev-09)
@@ -225,12 +227,14 @@ struct ReaderView: View {
                 let loaded = try await mail.message(for: item)
                 await Self.forvarmVisning(item.id, loaded)
                 message = loaded
+                if Self.visning(item.id, loaded) == nil { onKlar?() }   // ingen nettvisning å vente på
                 mail.lagreBilderVedApning(item, loaded)
                 await mail.scanIfNeeded(item, loaded)
             } catch {
                 // Kortet ble lukket eller åpnet mens det ble hentet: den nye oppgaven tar over, ikke vis feil
                 guard !Task.isCancelled, !KalenderFeil.avbrutt(error) else { return }
                 loadError = MailStore.describe(error)
+                onKlar?()
             }
         }
         // Står den alene (eget vindu): samtalen regnes ut når e-postene endres, ikke ved hver tegning
@@ -676,7 +680,7 @@ struct ReaderView: View {
             MacHTMLView(html: visOriginal ? Self.originalVisning(item.id, message) : medEmne(item, html),
                         bunn: (visOriginal ? MacHTMLView.originalLinje : "") + svarKnapperHTML, fullHøyde: iSamtale,
                         skjulHistorikk: skjulHist && !visOriginal, rydd: !visOriginal,
-                        ferdigID: visOriginal ? nil : item.id,
+                        ferdigID: visOriginal ? nil : item.id, onVist: onKlar,
                         onHover: { LenkeSvev.delt.lenke = $0 }) { url in
                 if url.scheme == "brev-handling" {
                     switch url.absoluteString.replacingOccurrences(of: "brev-handling:", with: "") {
@@ -964,6 +968,8 @@ struct MacHTMLView: NSViewRepresentable {
     var rydd = true
     /// E-postens id når den kan være satt opp på forhånd (Ferdigstiller, Tor 23.12.2026)
     var ferdigID: String? = nil
+    /// E-posten er ferdig satt opp og synlig
+    var onVist: (() -> Void)? = nil
     @State private var høyde: CGFloat?
     private var høydeNøkkel: String? { ferdigID.map { HTMLHeightCache.nøkkel($0, skjul: skjulHistorikk) } }
     /// Klikk på lenke: true = håndtert her (f.eks. avmelding), false = åpnes i nettleseren
@@ -1024,6 +1030,7 @@ struct MacHTMLView: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.onLink = onLink
+        context.coordinator.onVist = onVist
         context.coordinator.onHover = onHover
         let nøkkel = høydeNøkkel
         context.coordinator.høyde = { h in
@@ -1156,6 +1163,7 @@ struct MacHTMLView: NSViewRepresentable {
 
         // MARK: Vises først når den er ferdig ryddet og målt, som på iPhone (Tor 23.12.2026)
         private var vist = false
+        var onVist: (() -> Void)?
         private var vaktStartet = false
         private var sjekker = false
 
@@ -1173,6 +1181,7 @@ struct MacHTMLView: NSViewRepresentable {
             guard !vist else { return }
             vist = true
             web.alphaValue = 1
+            onVist?()
             if web.window != nil { Ferdigstiller.bredde = web.bounds.width }
         }
 
@@ -1286,6 +1295,8 @@ struct MacSamtaleView: View {
     @State private var holderMål = false
     @State private var hold = Samtalehold()
     @State private var nyeSvar: [String] = []
+    /// Samtalen vises i ett når teksten er ferdig, så kortene ikke bygges mens du ser på – som på iPhone (Tor 23.12.2026)
+    @State private var klar = false
     /// Magasin (Tor 13.12.2026): emnet stort i serif, med datoen over
     @Environment(\.brevMagasin) private var magasin
 
@@ -1305,6 +1316,12 @@ struct MacSamtaleView: View {
         uten.disablesAnimations = true
         hold.holdt()
         withTransaction(uten) { rull.scrollTo(mål, anchor: .top) }
+    }
+
+    /// Må teksten hentes fra serveren, vises samtalen likevel etter et sekund
+    private func visUansett() async {
+        try? await Task.sleep(for: .seconds(1))
+        klar = true
     }
 
     /// Hvilke kort som står åpne (egen funksjon, så kompilatoren klarer uttrykket – bygget 17.12 feilet)
@@ -1353,7 +1370,8 @@ struct MacSamtaleView: View {
                                        }
                                    },
                                    skjulHistorikk: deler.count > 1,
-                                   samtaleListe: nyesteFørst)
+                                   samtaleListe: nyesteFørst,
+                                   onKlar: { if bareSvar || del.id == (iSendt || fraSøk ? item.id : nyeste) { klar = true } })
                             .id(del.id)
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("samtale")).minY } action: { _ in
                                 if del.id == mål { holdMål(rull, deler) }
@@ -1389,6 +1407,8 @@ struct MacSamtaleView: View {
                 .coordinateSpace(.named("samtale"))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in holdMål(rull, deler) }
             }
+            .opacity(klar ? 1 : 0)
+            .task { await visUansett() }
             .background(.background)
             .onScrollPhaseChange { _, fase in if hold.torRuller(fase) { holderMål = false } }
             // Arkiverte e-poster tidligere i samtalen hentes og legges øverst, som i Spark (Tor 9.12.2026)
@@ -1429,7 +1449,7 @@ struct MacSamtaleView: View {
                     }
                 }
             }
-            .animation(.snappy, value: visEldre)
+            .animation(klar ? .snappy : nil, value: visEldre)
             .task(id: mail.endringer) {
                 // Litt etter siste endring (en ny endring avbryter ventingen)
                 try? await Task.sleep(for: .milliseconds(150))
@@ -1452,7 +1472,7 @@ struct MacSamtaleView: View {
                 // etter ett sekund, når lista merket dem som lest
                 if !iSendt { åpne.formUnion(deler.filter { !$0.isSeen }.map(\.id)) }
                 if fraSøk { åpne.insert(item.id) }
-                guard let nyeste, MailStore.svarOppsummering(deler) == nil else { return }
+                guard let nyeste, MailStore.svarOppsummering(deler) == nil else { klar = true; return }
                 mål = iSendt || fraSøk ? item.id : nyeste
                 holderMål = true
                 visEldre = true

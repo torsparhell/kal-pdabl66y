@@ -1,7 +1,11 @@
-# E-postkopi – lokal kopi av de private e-postene, med søk
+# E-postkopi – lokal kopi av e-postene og meldingene, med søk
 
 Tor 22.12.2026: kontorserveren lagrer ikke de private e-postene, så de skal finnes hjemme også. Gjelder
-torsparhell-Gmail og tor-adressen på sparhell.no. Ikke foreningens konto.
+torsparhell-Gmail og tor-adressen på sparhell.no.
+Tor 23.12.2026: **foreningens konto er også med** (`kasserer`, fra 1.3.0), fordi det er der han søker oftest. Det erstatter den
+første avgrensningen «ikke foreningens konto». Tre kontoer: `gmail`, `sparhell` og `kasserer`.
+
+Fra 1.4.0 er også **meldingene i Beeper** med (Tor 23.12.2026), se «Meldingene fra Beeper» under.
 
 - **Bare lesing.** Gmail: Google gir programmet bare lesetilgang (`gmail.readonly`), så Google selv nekter endringer.
   sparhell.no: mappene åpnes med EXAMINE og leses med BODY.PEEK, og en lås i `imap.py` stopper alt annet enn lesing.
@@ -12,7 +16,24 @@ torsparhell-Gmail og tor-adressen på sparhell.no. Ikke foreningens konto.
 - **Kontrolleres hver gang:** antallet mot serveren, at alle filene finnes, og innholdet i de 3000 som er lengst siden sist.
   Skadde filer hentes på nytt.
 
-## På PC-en Visning – det Tor gjør én gang
+## Foreningens konto inn i en kopi som finnes fra før (1.3.0) – det Tor gjør én gang
+1. Trykk Start, skriv **PowerShell** og åpne **Windows PowerShell** (vanlig, ikke «Run as administrator»).
+2. Lim inn linja, og trykk Enter:
+   ```
+   irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
+   ```
+3. «E-postkopien er installert fra før. Hva vil du gjøre?»: skriv **1** og trykk Enter.
+4. Windows spør «Do you want to allow this app to make changes to your device?»: trykk **Yes**.
+5. Nettleseren åpner Google. Velg **kasserer**-kontoen (ikke torsparhell). Resten er som punkt 4 under: **Advanced** → **Go to …
+   (unsafe)** → **Continue** → **Open**. De to andre kontoene spørres det ikke etter.
+6. Når det står **Ferdig** i grønt, kan vinduet lukkes. Hentingen går i bakgrunnen.
+
+QR-koden skal ikke skannes på nytt; er søket slått på, starter det igjen av seg selv. Går noe galt i punkt 5, spør vinduet om å prøve igjen
+(**p**) eller hoppe over (**h**). Hoppes den over, går de andre kontoene som før, og den samme linja med 1 spør på nytt.
+Sier Google at tilgangen er sperret av administratoren (`admin_policy_enforced`), er det kontrollen av apper i foreningens Google
+Workspace; Brev bruker den samme klienten der fra før, så det er ikke ventet.
+
+## På PC-en Visning – første installasjon
 1. Trykk Start, skriv **PowerShell** og åpne **Windows PowerShell** (vanlig, ikke «Run as administrator»).
 2. Lim inn linja, og trykk Enter:
    ```
@@ -25,14 +46,18 @@ torsparhell-Gmail og tor-adressen på sparhell.no. Ikke foreningens konto.
    Nettleseren spør så om den får åpne et program (Python eller E-postkopi): trykk **Open** («Åpne»). Nettleserfanen kan bli
    stående; det er innloggingen i PowerShell som teller.
 5. Tilbake i PowerShell: skriv passordet til sparhell.no-adressen, det samme som i Brev. Det vises ikke mens du skriver. Lim
-   inn med høyreklikk. Trykk Enter.
+   inn med høyreklikk. Trykk Enter. Så åpner nettleseren Google én gang til: velg da **kasserer**-kontoen.
 6. Når det står **Ferdig** i grønt, kan vinduet lukkes. Første henting går i bakgrunnen og tar noen timer.
 
 Etterpå går den av seg selv kl. 05:20, og et kvarter etter pålogging. Var PC-en av, tas det igjen. Det kommer aldri noe
 vindu, og spill går foran (lav prioritet, høyst 40 Mbit/s – `maksMbit` i `oppsett.json`).
 Den går bare når Tor er logget på Windows (låst skjerm er greit), fordi innloggingene er kryptert til brukeren hans.
 
-**Logge inn på nytt eller avinstallere:** kjør den samme linja og velg 2 eller 3. Kopien slettes aldri av skriptet.
+**Logge inn på nytt eller avinstallere:** kjør den samme linja og velg 2 (spør etter alle kontoene) eller 3. Kopien slettes aldri av
+skriptet.
+
+**Ta bort en konto:** fjern den fra `kontoer` i `oppsett.json`. En oppdatering legger den ikke til igjen (`malkontoer` husker hva som
+er lagt til). Det som alt er hentet, blir liggende og kan søkes i til mappa `data/<konto>` er slettet og Claude har ryddet oversikten.
 
 ### Egen Google-klient (bare hvis Google sier nei i punkt 4, eller på Linux)
 Innloggingen bruker klienten Apple-appene har. Den har ingen hemmelighet, og ingenting måtte legges ut. Google lover ikke at
@@ -44,10 +69,99 @@ den virker fra en PC, og den virker ikke på Linux. Da trengs en egen, én gang:
    `& F:\E-postkopi\program\python\python.exe -m epostkopi --oppsett F:\E-postkopi\oppsett.json google-klient "$HOME\Downloads\<filnavn>.json"`
    (Linux: `sudo epostkopi google-klient <fil>`.) Slett fila etterpå, kjør installasjonslinja og velg 2.
 
+## Meldingene fra Beeper (1.4.0)
+Tor 23.12.2026: «lage dette for alle meldinger du finner i beeper også? Så jeg kan hurtigsøke alle meldinger ever?» Kopien og
+søketjenesten er ferdig. **Søket har ikke fått en plass i noen app ennå**; Tor velger det etter en skisse.
+
+### Det Tor gjør
+1. Pass på at **Beeper er åpen** på PC-en Visning.
+2. Trykk Start, skriv **PowerShell** og åpne **Windows PowerShell** (vanlig, ikke «Run as administrator»).
+3. Lim inn linja, og trykk Enter:
+   ```
+   irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/epostkopi/windows/installer.ps1 | iex
+   ```
+4. «E-postkopien er installert fra før. Hva vil du gjøre?»: skriv **1** og trykk Enter.
+5. Windows spør «Do you want to allow this app to make changes to your device?»: trykk **Yes**.
+6. Når det står **Ferdig** i grønt, og linja «Meldingene i Beeper hentes også», kan vinduet lukkes.
+
+Ingen ny nøkkel: programmet leser den Beeper-lytteren alt har (`%USERPROFILE%\beeper-lytter\token.dpapi`, kryptert av Windows) der den
+ligger, og kopierer den ikke. Finnes den ikke, sier skriptet det, og resten går som før. Så hentes det nye hvert kvarter, når Tor er
+logget på og Beeper er åpen. Hvor langt den er kommet:
+`& F:\E-postkopi\program\python\python.exe -m epostkopi --oppsett F:\E-postkopi\oppsett.json meldinger-status`
+
+### Hvor langt tilbake
+Kopien får det Beeper har, og blar hver samtale bakover til Beeper sier at det ikke er mer. Hvor langt det er, bestemmer nettverket
+([Beepers side om historikk](https://help.beeper.com/chat-networks/history-import), lest 23.12.2026):
+
+| Nettverk | Det Beeper får |
+|---|---|
+| Signal | Alt som ble overført da Signal ble koblet til. Ble «Transfer message history» ikke valgt da: ingenting fra før |
+| WhatsApp | Ofte rundt ett år, noen ganger tre. Aldri alt i en lang historikk. Kan hente eldre når mobilen er på |
+| Facebook Messenger | Rundt 10 meldinger per samtale fra start, mer når man blar. Ende-til-ende-krypterte samtaler kan ikke hentes inn |
+| iMessage | Alt, men bare fra en Mac (under) |
+
+Beepers API-dokumentasjon sier at [lesing er lokal](https://developers.beeper.com/desktop-api), mens hjelpesiden sier at blaing i appen kan
+hente eldre meldinger. Om blaing gjennom API-et også gjør det, står ikke noe sted. Tallene fra Visning vil vise det.
+
+For hver samtale huskes det om Beeper sa at det ikke var mer (`bunn`), eller sa at det fantes mer uten å gi det (`stoppet`). `bunn` betyr altså
+«alt Beeper har», ikke «alt som er skrevet»; se på den eldste datoen. Samtalene leses helt gjennom på nytt etter 3, 10 og så hver 30. dag.
+
+**Koble aldri et nettverk fra og til igjen for å få mer.** Det gir ikke mer, og kan slette det Beeper har.
+
+**Mer enn dette** finnes bare i nettverkenes egne eksporter: Metas «Export your information» (JSON) for Messenger, og «Export chat» for én og én
+samtale i WhatsApp (tekstfil). Slike filer kan leses inn i den samme kopien, men **det er ikke bygget**.
+
+### Det som med vilje ikke er med
+- **Samtaler der meldingene er satt til å forsvinne.** Slås det på senere, beholdes det som var der fra før, og alt etter siste gang det sikkert
+  var av, fjernes. Krever Beeper 4.2.808 eller nyere; en eldre utgave sier ikke fra, og da hentes ingenting.
+- **Meldinger avsenderen har slettet for alle.** Teksten fjernes fra databasen, søket og filene. De siste tre dagene sees over hvert døgn i
+  samtaler med ny aktivitet, eldre ved neste gjennomlesing (opptil 30 dager).
+- Mangler over halvparten (og flere enn 10) av meldingene i et stykke av en samtale, er det Beeper som har mistet historikk: da beholdes de.
+- Reaksjoner, og selve bildene, videoene og filene. Filnavn, avskrift av talemeldinger og titler på lenker er med.
+
+**Lar seg ikke oppdage:** «vis én gang»-meldinger (bare «Bilde» og eventuelt filnavnet kommer med), at en samtale *har vært* satt til å forsvinne
+før kopien så den første gang, og sletting mens PC-en eller Beeper er av, før neste gjennomlesing. Beeper har bare innstillingen for hele samtalen,
+ikke for hver melding.
+
+### Bare lesing
+`beeper.py` kan bare sende GET, og bare til samtale- og meldingslistene. Å merke som lest er et eget kall (POST) i API-et. For
+sikkerhets skyld sammenlignes antall uleste før og etter i de første samtalene: blir to av dem lest av kopien, stopper den for godt og sier fra
+(kode `lest`; `meldinger-fortsett` starter den igjen). Beeper advarer bare mot å *sende* mye. Likevel går det rolig: et halvt sekund mellom sidene for
+Signal, iMessage og Beeper, rundt fire sekunder for de andre, og høyst 3000 sider i døgnet der (`meldinger` i `oppsett.json`).
+
+### Filene
+`data/meldinger/meldinger.sqlite` (alt, med søkeindeks), de samme meldingene som tekst i `data/meldinger/<kilde>/<samtale>/<år>.jsonl`, og `oversikt.csv` til Excel med
+navnet på hver samtale, eldste dato og hvor langt den går. **Ikke kryptert**, som e-posten (under «Hvem kan lese kopien»): meldinger fra andre
+gjør BitLocker enda mer verdt. Innholdet går aldri til databasen, GitHub eller en språkmodell. (Beeper-lytteren er noe annet: den legger nye
+meldinger i databasen, for gjøremålene.)
+
+### Søket
+Samme tjeneste, adresse og nøkkel som e-posten, egne adresser. `/sok` og `/helse` er som før, så Brev merker ingenting.
+```
+GET  /meldinger/helse      samtaler, meldinger, bunn, stoppet, venter, forsvinner, sist, kilder {navn: sist}, nettverk [{nettverk, samtaler, meldinger, eldste}]
+POST /meldinger/sok        {"q": …} og valgfritt maks (50, høyst 200), for (= neste), nettverk ("Signal,WhatsApp"), samtale (id), ikke, etter, foer (sekunder), har (1 = vedlegg/lenke)
+  → treff [{id, meldingId, dato, fra, fraMeg, redigert, utdrag, iVedlegg, vedlegg [{type, navn, tekst?, adresse?}], samtale {id, navn, nettverk, gruppe, kilde, chatId, tilstand}}],
+    samtaler [samtaler som heter det, med antall, eldste, nyeste; høyst 10, bare første side], neste, ms, ufullstendig
+POST /meldinger/samtale    {"samtale": id} og én av: rundt (id på et treff), for, etterMelding. maks. → samtale, meldinger (eldste først, hel tekst), eldre, nyere (sant/usant)
+```
+Alle ordene må finnes i meldingen, avsenderen eller navnet på samtalen, og minst ett i selve meldingen. `fra:kari`, `fra:meg`, `i:turgruppa`, `vedlegg:` og «"nøyaktig"»
+virker. Målt 2–17 ms med 300 000 oppdiktede meldinger i skyen (0,14 s når det siles på et nettverk uten treff). **Åpne i Beeper:** dokumentasjonen har ingen lenke dit, bare et kall som åpner Beeper på PC-en;
+`chatId` og `meldingId` er med til den dagen det finnes. Derfor `/meldinger/samtale`, så samtalen kan leses rundt treffet i appen.
+
+### iMessage fra MacBooken (steg to, kan slås på uten ny kode, ikke prøvd)
+Beeper på Mac-en deles i Tailscale, bare med Tors egne enheter, og PC-en leser den når Mac-en er på. Ikke bruk «Remote Access» i Beeper: den åpner for hele nettet.
+1. Mac: Beeper → **Settings** → **Developers**: slå på Desktop API, og lag en nøkkel **uten** «Allow sensitive actions». iMessage må være koblet til i Beeper der.
+2. Mac, i Terminal: `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg --https=8443 http://127.0.0.1:23373`. Den skriver adressen.
+3. PC: `& F:\E-postkopi\program\python\python.exe -m epostkopi --oppsett F:\E-postkopi\oppsett.json legg-til-mac https://<adressen>:8443`, og lim inn nøkkelen der.
+
+Bare iMessage hentes derfra. Er Mac-en av, er det ikke en feil. Avviser Beeper adressen (ikke kjent), må Mac-en i stedet kjøre programmet selv.
+
 ## Vakta
+Meldingene har egen rad (`feiljakt_status` id `meldingskopi`, funnet heter det samme): bare en kode og antall. Uten en vellykket runde på 3 dager sier den fra.
+
 Programmet melder konto, antall og en kode til databasen etter hver kjøring (`epostkopi_meld`), aldri noe fra e-postene. Har
 en konto ikke fått en hel kopi på 3 dager, kommer det i feilregisteret (`feiljakt_funn`, nøkkel `epostkopi-<konto>`), aldri på
-telefonen. Sist: `select verdi from feiljakt_status where id = 'epostkopi'`. Lokalt: `logg/logg.txt`.
+telefonen. En konto som er lagt til, men ikke logget inn, får tre dager på seg fra den første kjøringen. Sist: `select verdi from feiljakt_status where id = 'epostkopi'`. Lokalt: `logg/logg.txt`.
 Avinstallert for godt: `select cron.unschedule('epostkopi-vakt')`.
 
 ## Hvem kan lese kopien
@@ -55,7 +169,12 @@ Mappa har bare Tor og Windows selv på tilgangslista og arver ingenting fra disk
 (Arbeidsdisk, D, Envemme, Tor): brukeren hakopi og andre får nei. En annen administrator på PC-en kan likevel ta seg inn, og
 det kan den som tar med seg disken.
 
-**Bør innholdet krypteres?** Ja, men hele disken med BitLocker, ikke filene hver for seg. Da er en stjålet disk verdiløs, og
+**Hva er kryptert?** Innloggingene (`nokler`) er kryptert av Windows for brukeren til Tor. Selve e-postene, vedleggene, `kopi.sqlite`,
+`indeks.sqlite` og `oversikt.csv` er **ikke** kryptert, og fra 1.3.0 gjelder det også foreningens e-post, med opplysninger om
+medlemmer og økonomi. Den ligger altså i klartekst på disken F:, vernet bare av tilgangslista over. Den som får tak i disken, kan lese alt. På
+veien er alt kryptert: Google → PC-en, og PC-en → Brev gjennom Tailscale. Ingenting av innholdet ligger i databasen, i loggen eller her i repoet.
+
+**Bør innholdet krypteres?** Ja, og mer nå som foreningens e-post er med, men hele disken med BitLocker, ikke filene hver for seg. Da er en stjålet disk verdiløs, og
 Tor merker ingenting i bruk: disken låses opp av seg selv når Windows starter. Det koster at gjenopprettingsnøkkelen må ligge i
 Proton Pass (uten den er alt på disken tapt hvis Windows må installeres på nytt), krever Windows Pro, og at C: også krypteres.
 Egen kryptering av kopien ville gitt et passord ved hver omstart, og filene kunne ikke åpnes uten programmet. Ikke slått på.
@@ -70,7 +189,7 @@ stier, adresser, porter og kontoer står i `oppsett.json`.
 3. Be Claude kjøre `select public.epostkopi_apne()`, så vakta tar imot den nye maskinen: `sudo epostkopi koble-vakt`.
 4. Avinstaller på den gamle.
 
-På Linux ligger innloggingene i filer bare tjenesten kan lese, men de er ikke kryptert på disken.
+På Linux ligger både innloggingene og e-postene i filer bare tjenesten kan lese, men ingen av dem er kryptert på disken.
 
 **Minnebruk (målt på Linux x64, 22.12.2026):** henting av 11 500 e-poster 60 MB, indeksering 90–110 MB, søketjenesten rundt
 30 MB. Et stort PDF-vedlegg kan ta mer i en egen prosess, som stoppes på 1,2 GB eller 30 sekunder. En Pi 4 med 4 GB holder.
@@ -89,13 +208,14 @@ er egne bokstaver. `tester/tegn.json` prøver begge.
 GET /helse                          {"ok":true,"utgave":2,"antall":… i indeksen,"skal":… i kopien,"sist":…}
 POST /sok {"q":…,"maks":50}         {"treff":[…],"neste":"…","ms":12,"ufullstendig":false}    neste side: "for":<neste>
 GET /sok?q=…&maks=50                det samme. Brev bruker GET til /helse har sagt utgave 2
-felt: vedlegg (0 = ikke inne i vedleggene; filnavn søkes alltid), ikke (det som ikke skal finnes), etter og foer (sekunder), har (1 = har vedlegg)
+felt: vedlegg (0 = ikke inne i vedleggene; filnavn søkes alltid), ikke (det som ikke skal finnes), etter og foer (sekunder), har (1 = har vedlegg),
+      kontoer (e-postadresser med komma mellom: bare disse; fra 1.3.0. Kjenner ikke kopien alle, søkes det i alt)
 Authorization: Bearer <nøkkel>      vises med kommandoen  tjeneste-nokkel
 treff: messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekunder, UTC), fra, emne, utdrag, iVedlegg (filnavnet når ordet bare
        står inne i det, ellers null), vedlegg [navn],
        steder [{konto, mapper, iPostkassen}]
 ```
-- Samme e-post i begge kontoene er ett treff. Brev slår sammen med egne treff på `messageId`.
+- Samme e-post i flere kontoer er ett treff, med ett sted per konto. Brev slår sammen med egne treff på `messageId`.
 - `iPostkassen: false` betyr slettet eller flyttet i postkassen; Brev avgjør om de skal vises.
 - Flere `fra:` (eller `til:`) betyr en av dem. Går tiden (3 s) ut, kommer det som er funnet, med `ufullstendig: true`.
 - **Treffene i Brev venter aldri på tjenesten:** søk lokalt og på serveren som før, spør denne samtidig, og gi opp etter 5 sekunder.
@@ -161,8 +281,13 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 `krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
-- **1.2.0 (23.12.2026):** pakken er lagt ut, og begge installasjonsskriptene peker på den. Tatt i bruk først når Tor har kjørt linja på Visning; til da går 1.1.0 der. Brev virker med begge.
-  Indeksen bygges på nytt av seg selv etter neste henting (`UTGAVE` 2). Til den er i gang, svarer søket 503.
+- **1.4.0 (23.12.2026):** meldingene (`beeper.py` henter, `meldinger.py` lagrer og søker). `lag-oppsett` legger `meldinger` til i en `oppsett.json` som finnes
+  fra før; `"meldinger": {}` slår det av. Les aldri meldingene til Tor for å feilsøke: bruk `meldinger-status`, loggen og vakta. Prøvene bruker `tester/falskbeeper.py`.
+- **1.3.0 (23.12.2026):** foreningens konto. Nye kontoer i `mal.json` legges til i en `oppsett.json` som finnes fra før
+  (`felles.ta_med_nye_kontoer`, kjøres av `lag-oppsett`), og skriptene ber bare om innlogging for dem. `"nyeKontoer": false` slår det av;
+  prøveoppsettene **skal** ha det, ellers får de ekte kontoer. Tatt i bruk først når Tor har kjørt linja på Visning.
+- Kommer Visning fra 1.1.0, bygges indeksen på nytt (`UTGAVE` 2 kom i 1.2.0). Til den er i gang, svarer søket 503. Det skjer etter
+  at de gamle kontoene er sjekket og før den nye hentes, så søket ikke står stille mens foreningens e-post hentes.
 - Tester: `cd epostkopi && PYTHONPATH=. python -m unittest discover -s tester -t .` Hele prøven på Windows og Linux arm64:
   `gh workflow run epostkopi.yml`.
 - Ny versjon: øk `VERSJON` i `epostkopi/__init__.py`, kjør `gh workflow run epostkopi.yml -f legg_ut=true`, og skriv ny adresse og

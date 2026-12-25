@@ -185,6 +185,7 @@ struct Hovedvindu: View {
             case .konto(let id): MacTransaksjoner(kontoId: id).id(id)
             }
         }
+        .task { await store.folgMed() }
         .task {
             await store.last()
             await PlanlagteLager.shared.kjorForfalte(store)   // forslag 20.12.2026

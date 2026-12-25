@@ -8,7 +8,7 @@ struct NettstederSkjerm: View {
     private var sider: [String] { lager.innst.sider.keys.sorted() }
 
     var body: some View {
-        List {
+        RoListe {
             if sider.isEmpty {
                 ContentUnavailableView {
                     Label("Ingenting ennå", systemImage: "globe")
@@ -71,12 +71,14 @@ struct NettstedSkjerm: View {
                     Text("Mørk").tag("mork")
                     Text("Lys").tag("lys")
                 }
+#if os(iOS)
                 Picker("Indre skjerm her", selection: Binding(
                     get: { j.wrappedValue.indre ?? "folg" },
                     set: { j.wrappedValue.indre = $0 == "folg" ? nil : $0 })) {
                     Text("Følg appen").tag("folg")
                     ForEach(IndreVisning.valg, id: \.0) { Text($0.1).tag($0.0) }
                 }
+#endif
                 Toggle("Pause verktøyene her", isOn: j.pauset)
             }
             Section {
@@ -112,6 +114,8 @@ struct NettstedSkjerm: View {
             }
         }
         .navigationTitle(side)
+#if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+#endif
     }
 }

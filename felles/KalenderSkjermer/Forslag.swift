@@ -64,7 +64,7 @@ struct ProposalLine: View {
             .lineLimit(1)   // kutt-ok: klippes ved kanten, uten prikker
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 3)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .clipped()
             .background(Self.color, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
             .overlay {

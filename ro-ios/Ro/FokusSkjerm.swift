@@ -7,7 +7,7 @@ struct FokusSkjerm: View {
     @State private var ny = false
 
     var body: some View {
-        List {
+        RoListe {
             Section {
                 if lager.innst.blokkert.isEmpty {
                     ContentUnavailableView {
@@ -40,7 +40,7 @@ struct FokusSkjerm: View {
         .navigationDestination(for: String.self) { side in BlokkeringSkjerm(side: side) }
         .refreshable { lager.hentPaaNytt() }
         .toolbar {
-            ToolbarItem(placement: .bottomBar) {
+            ToolbarItem(placement: leggTilPlass) {
                 Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") }
                     .buttonStyle(.borderedProminent)
             }
@@ -49,8 +49,17 @@ struct FokusSkjerm: View {
             NavigationStack { BlokkeringSkjerm(side: nil) }
                 .environmentObject(lager)
                 .presentationDetents([.medium, .large])
+#if os(macOS)
+                .frame(minWidth: 420, minHeight: 420)
+#endif
         }
     }
+
+#if os(macOS)
+    private var leggTilPlass: ToolbarItemPlacement { .primaryAction }
+#else
+    private var leggTilPlass: ToolbarItemPlacement { .bottomBar }
+#endif
 
     private func slett(_ b: Blokkering) {
         lager.endre("\(b.side) er fjernet") { $0.blokkert.removeAll { $0.side == b.side } }
@@ -78,7 +87,10 @@ struct BlokkeringSkjerm: View {
             if side == nil {
                 Section {
                     TextField("tiktok.com", text: $adresse)
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+#if os(iOS)
+                        .keyboardType(.URL).textInputAutocapitalization(.never)
+#endif
+                        .autocorrectionDisabled()
                         .focused($iFelt)
                         .onSubmit(leggTil)
                 }
@@ -133,7 +145,9 @@ struct BlokkeringSkjerm: View {
             }
         }
         .navigationTitle(side ?? "Nytt nettsted")
+#if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+#endif
         .toolbar {
             if side == nil {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }

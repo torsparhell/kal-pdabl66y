@@ -19,6 +19,7 @@ on:
       - "felles/Sources/Felles/Feiring.swift"
       - "felles/Pausespill/**"
       - "felles/Handle/**"
+      - "felles/Ring/**"
       - "felles/Sources/Felles/Feillogg.swift"
       - "felles/Sources/Felles/KnappEtikett.swift"
       - "felles/Sources/Felles/Krasjrapport.swift"

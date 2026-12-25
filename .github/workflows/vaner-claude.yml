@@ -47,6 +47,8 @@ jobs:
           echo "::add-mask::$K"
           echo "VANER_AGENT_NOKKEL=$K" >> "$GITHUB_ENV"
           echo "antall=$N" >> "$GITHUB_OUTPUT"
+          # Reglene for helt nye apper leses bare når hun kan bestille dem, eller har gjort det (trening/ny-app/regler.md).
+          if [ "$(jq -r '.nye_apper // false' <<<"$R")" = true ]; then echo "NYE_APPER=ja" >> "$GITHUB_ENV"; fi
           echo "Ventende meldinger: $N"
           # Kjøringen gjelder ønskene som venter NÅ (22.12.2026). Skrev hun noe nytt mens det ble bygget, fant kontrollen det nye
           # ønsket som «mangler», og da ble også det som var ferdig, stående i kø og bygget om igjen. Det nye får sin egen kjøring.
@@ -89,6 +91,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ut"
           echo "UT=$RUNNER_TEMP/ut" >> "$GITHUB_ENV"
 
+      # Stoppet det forrige forsøket etter at koden var laget, fortsetter vi på den. Var appbygget rødt, får byggeren hele testfeilen (trening/agent/forrige.sh).
+      - name: Ta opp igjen det forrige forsøket
+        if: steps.start.outputs.antall != '0'
+        continue-on-error: true
+        run: trening/agent/forrige.sh vaner-claude.yml vaner-endring vaner
+
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298 (det v1 pekte på 22.12.2026)
         if: steps.start.outputs.antall != '0'
         with:
@@ -96,6 +104,9 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les vaner-android/agent/oppgave.md og gjør det som står der, fra punkt 1 til 10.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for byggeren.' || '' }}
+            ${{ env.FORTSETT && 'Et tidligere forsøk på de samme ønskene stoppet av tekniske grunner. Koden derfra ligger alt i repoet her som de siste commitene. Se på den, gjør ferdig det som mangler, og kjør testene. Ikke begynn på nytt.' || '' }}
+            ${{ env.FEILFIL && format('Det siste bygget av appen på main feilet. Hele feilmeldingen fra testene ligger i {0}. Les den først.', env.FEILFIL) || '' }}
             Har et tidligere forsøk allerede lagt kode for ønsket på main uten at den kom ut til henne, bygg videre på den og rett det som feiler (se git log og testene) – ikke start på nytt.
             Mappa for patch og svar er: ${{ runner.temp }}/ut
           claude_args: |
@@ -125,6 +136,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les vaner-android/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for kontrolløren.' || '' }}
             Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
             Startpunktet er: ${{ env.KONTROLL_START }}
           claude_args: |
@@ -147,6 +159,7 @@ jobs:
             hvert krav med status «mangler» skal bygges nå (eller patchnotes rettes, krav nr 0), etter
             vaner-android/agent/oppgave.md punkt 2–6 (kvalitetssjekk, funksjonstest per krav, versionName og patchnotes
             bare for det som faktisk er laget, commit lokalt). Ikke svar Elisabeth. Skriv ikke at noe er laget som ikke er laget.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for byggeren.' || '' }}
             Mappa for patch og svar er: ${{ runner.temp }}/ut
           claude_args: |
             --max-turns 150
@@ -170,6 +183,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les vaner-android/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
+            ${{ env.NYE_APPER && 'Les også trening/ny-app/regler.md, delen for kontrolløren.' || '' }}
             Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
             Startpunktet er: ${{ env.KONTROLL_START }}
           claude_args: |
@@ -191,12 +205,22 @@ jobs:
         if: always() && steps.start.outputs.antall != '0'
         run: |
           git -c core.quotepath=false log --format='%H %s' "$START_SHA..HEAD" || true
+          # Stoppet byggeren midt i, committes det den hadde laget, så neste forsøk kan fortsette på det. Leveres aldri uten kontroll (kontroll-stopp under).
+          if [ ! -f "${KM:-/finnes-ikke}/ferdig-1" ] && [ ! -f "$UT/kontroll-stopp" ]; then
+            git add -A -- "vaner-android" ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**' || true
+            git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Påbegynt arbeid (forsøket stoppet før det var ferdig)" || true
+          fi
           git format-patch --stdout "$START_SHA..HEAD" > "$UT/endring.patch" || true
+          # Artefakten er åpen for alle med en GitHub-konto: er det hennes ord i koden, legges den aldri der (23.12.2026).
+          P=0; python3 .github/scripts/privat-sjekk.py "$START_SHA" >/dev/null 2>&1 || P=$?
+          if [ "$P" = 1 ]; then rm -f "$UT/endring.patch"; echo "endringen gjengir ord eller tall fra henne (privat-sjekk.py)" > "$UT/kontroll-stopp"; fi
+          cp "$RUNNER_TEMP/ventende-ider.json" "$UT/gjelder.json" || true   # bare id-er: hvilke ønsker koden gjelder
           # Kontrollen må ha kommet i mål (22.12.2026): stoppet byggeren eller kontrolløren (kvote, krasj, tidsgrense), ble stegene
           # etterpå hoppet over uten at kontroll-stopp ble skrevet, og en ukontrollert endring gikk ut som ferdig.
           if [ ! -f "$UT/kontroll-stopp" ] && ! { [ -f "${KM:-/finnes-ikke}/ferdig-2" ] || { [ -f "${KM:-/finnes-ikke}/ferdig-1" ] && [ "${{ steps.k1.outputs.mangler }}" != "1" ]; }; }; then
             echo "kontrollen kom ikke i mål (byggeren eller kontrolløren stoppet: kvote, krasj eller tidsgrense)" > "$UT/kontroll-stopp"
           fi
+          echo vaner > "$UT/app"
           # Ingen ny endring, men usluppet kode på main som kontrollen godtok: bygg den likevel (15.12.2026).
           # Bare når koden hun ba om er blant det usluppede («bygget»). Feilrettinger som venter på main, ga ellers en ny utgivelse
           # og «ny oppdatering» bare fordi hun stilte et spørsmål (22.12.2026).
@@ -249,6 +273,20 @@ jobs:
         run: |
           [ ! -f "${UT:-/finnes-ikke}/kontroll-stopp" ] || { echo "::error::$(cat "$UT/kontroll-stopp")"; exit 1; }
           [ ! -f "$RUNNER_TEMP/svar-feilet" ] || { echo "::error::Svaret ble ikke lagret. Ønsket står i kø, og vakta starter på nytt."; exit 1; }
+
+      # Kvote, innlogging eller nett er ikke byggerens feil. Vakta ser på navnet til steget som feilet, og teller da ikke forsøket (23.12.2026).
+      - name: Hva stoppet jobben?
+        id: hva
+        if: failure()
+        run: if [ -f trening/agent/utenfra.sh ]; then bash trening/agent/utenfra.sh; else echo "hva=nett" >> "$GITHUB_OUTPUT"; fi
+      - name: "Utenfra: innloggingen til Claude"
+        if: failure() && steps.hva.outputs.hva == 'innlogging'
+        run: |
+          echo "::error::Claude slipper ikke jobben inn. CLAUDE_CODE_OAUTH_TOKEN i GitHub Secrets må fornyes."; exit 1
+      - name: "Utenfra: kvote eller nett"
+        if: failure() && (steps.hva.outputs.hva == 'kvote' || steps.hva.outputs.hva == 'nett')
+        run: |
+          echo "::warning::Stoppet av kvoten til Claude, GitHub eller nettet. Teller ikke som et forsøk."; exit 1
 
   publiser:
     needs: claude
@@ -443,3 +481,7 @@ jobs:
         run: |
           echo "::error::Teknisk stopp i kontrollen – ikke en mangel i det Elisabeth ba om. Se steget «Sjekk at patchen …»."
           exit 1
+
+      - name: "Utenfra: kvote eller nett"
+        if: failure() && hashFiles('ut/byggfeil-type') != ''
+        run: '[ "$(cat ut/byggfeil-type)" != nett ] || { echo "::warning::En nettjeneste var nede. Teller ikke som et forsøk."; exit 1; }'

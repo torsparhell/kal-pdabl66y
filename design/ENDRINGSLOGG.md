@@ -14,6 +14,13 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-24 | Gjøreliste (alle utgaver) | Plakaten: fridager og feriemodus skjuler gjøremålene bak en grønn plakat (app, widgeter, klokke, Mac, nettside). «Ring meg»-oppgaver synes på den | Tor 24.12.2026, skisse A. Angres: `git revert` av commiten | se git | Bygges |
+| 2026-12-23 | Ny1 iPhone/Mac (tom reserve) | Ny, tom app som ligger klar til Tors neste app: én rolig startskjerm, midlertidig gråblått ikon. Skisse ikke vist | Tor 23.12.2026: «Kan vi ha en tom iphone app for meg også da kanskje». Angres: `git revert` av commiten | 0.1.0 | Venter på App Store Connect |
+| 23.12.2026 | Ro | Mac-app for Safari (ro-mac/) og bryteren «Hopp over sponsorinnslag» (iPhone og Mac) | Tor: «ja» til skissen | 0.1.14 | Angre: git revert av commiten «Ro 0.1.14» |
+| 23.12.2026 | Ro | Fire valg under «Hopp over sponsorinnslag»: intro, avslutning, egenreklame, «lik og abonner» (av som standard) | Tor: «ja» | 0.1.15 | Angre: git revert av commiten «Ro 0.1.15» |
+| 2026-12-23 | Brev iPhone | E-poster vises i avsenderens skriftstørrelse (iOS forstørrer ikke lenger selv), og teksten står stille når siden åpnes | Tor 23.12.2026 kl. 15:21: «Tekst raser og fyker over alt før den lander». Angres: `git revert` av commiten | iOS 0.259 | Klar for opplasting |
+| 2026-12-23 | Almanakk iPhone/Mac, Brev iPhone/Mac, Jobb | Rettet: lange navn skjøv dagrutene i måneden bredere (ujevne kolonner, tekst inn i nabodagen), og klokkeslettet på Mac ble «09…». Ingen designendring | Tor 23.12.2026: «Almanakk på MacOS er jo totalt busted». Angres: `git revert` av commiten | Almanakk iOS 0.13.83 / Mac 0.11.76, Brev iOS 0.258 / Mac 0.215 | Klar for opplasting |
+| 2026-12-23 | Brev iPhone/Mac | Hele e-postsiden vises i ett, ferdig fra første bilde. Eldre e-poster funnet etterpå venter bak «↑ N eldre» | Tor 23.12.2026 kl. 13:21: «jeg kan se boblene forme og teksten flyte på plass». Angres: `git revert` av commiten | iOS 0.257 / Mac 0.214 | Klar for opplasting |
 | 2026-12-23 | Brev iPhone/Mac | E-posten er ferdig ryddet og målt før den åpnes, så teksten ikke flytter seg. Bilder trykket inne i e-posten kan sveipes ned (iPhone) | Tor 23.12.2026 kl. 10:31: «jeg kan se at den blir bygget live … det går ikke». Angres: `git revert` av commiten | iOS 0.254–0.255 / Mac 0.211–0.212 | Klar for opplasting |
 | 2026-12-23 | Brev iPhone/Mac | E-posten er ferdig ryddet og målt før den åpnes, så teksten ikke flytter seg. Bilder trykket inne i e-posten kan sveipes ned (iPhone) | Tor 23.12.2026 kl. 10:31: «jeg kan se at den blir bygget live … det går ikke». Angres: `git revert` av commiten | iOS 0.254 / Mac 0.211 | Klar for opplasting |
 | 2026-12-23 | Almanakk iPhone/Mac og kalenderen i Brev iPhone/Mac | Vakter som begynner før 04:00 er nattebånd fra dagen før. Resten av søndagsvakta vises ikke på mandag, med valg for å vise den (avkortet eller hele teksten; skravert, lysere eller vanlig). Dobbeltturer slutter tidlig den siste dagen, med valg. Almanakk iPhone: «I dag» er en flytende knapp når dagen ikke synes, med valg om å ha den i søylen | Tor 23.12.2026 kl. 10:59–11:11. Angres: valgene i Innstillinger, eller `git revert` av commiten | Almanakk iOS 0.13.82 / Mac 0.11.75, Brev iOS 0.256 / Mac 0.213 | Klar for opplasting |
@@ -1418,3 +1425,14 @@ Før: framtidige måneder så ut som inneværende. Nå: forventede tall, med bry
 Før: lista over hele bredden, åpnet e-post fylte vinduet (⌘[ tilbake). Nå: lista til venstre og e-posten til høyre, med avsender og emne i den blå toppen. Kilde: brev-mac/BrevMac/MacMagasin.swift.
 
 - 23.12.2026 – Budsjett: «Fordel» på en kategori regnes på enheten (opp til faktisk forbruk, i denne måneden og framover også målet); lister og sider viser det lagrede først. Ingen utseendeendring.
+
+## 23.12.2026 – Gjøreliste: «Ring meg»
+Før: ingen samtaler. Nå (skisse A): telefonsymbol på raden og bryter på åpen oppgave; iPhonen ringer når Tor drar hjemmefra med en merket oppgave som ikke er krysset av. iPhone, Mac og nett.
+
+## 23.12.2026 – Handle og Gjøreliste: ringing ved sted
+Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). Gjøreliste ringer ved hentestedet for pakker.
+
+- 24.12.2026 Budsjett (iPhone og Mac): gruppene i Til gjennomgang beholder rekkefølgen mens appen er åpen, også når antallet endres.
+
+- 24.12.2026 Budsjett (iPhone og Mac), bestilt av Tor i samtale: i en framtidig måned ruller trykk på Inntekt eller en kategori ned historikken under raden (20 siste inntekter / forbruk per måned i snittperioden). Trykk på beløpet endrer som før og viser samme liste. Angres ved å reverte commiten.
+- 24.12.2026 Budsjett (iPhone og Mac), bestilt av Tor i samtale: endret beløp i Framover videreføres til senere måneder; Ferie-linje med turkostnader; «Legg til eller skjul poster» med angre; kategoriarket viser hele historikken. Bare iPhone: fast kolonneoverskrift og faste kolonnebredder (loddrett strek gjennom «FORDELT» rettet). Angres ved å reverte commiten.

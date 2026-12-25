@@ -1,0 +1,76 @@
+# Bildekopi (bildekopi/): tester på Windows og Linux med oppdiktede bilder, og legger ut pakken installasjonsskriptet henter.
+# Bygger ingen app og bruker aldri Tors egne maskiner. En ny versjon (VERSJON i __init__.py) legges ut når testene er grønne på
+# main. Kontrollsummen må alt stå i windows/installer.ps1 (python bildekopi/bygg_pakke.py ut.zip gir den). Ingen hemmeligheter.
+name: Bildekopi
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["bildekopi/**", ".github/workflows/bildekopi.yml"]
+    branches: [main, claude/bildekopi]
+
+permissions:
+  contents: read
+
+jobs:
+  tester:
+    strategy:
+      fail-fast: false
+      matrix:
+        maskin: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.maskin }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: bildekopi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m unittest discover -s tester -t .
+        env:
+          PYTHONPATH: ${{ github.workspace }}/bildekopi
+          PYTHONUTF8: "1"
+      - name: Kontrollsummen i installasjonsskriptet stemmer
+        shell: bash
+        run: grep -q "\"$(python bygg_pakke.py ut.zip | tr -d '\r')\"" windows/installer.ps1
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Installer, kopier, slett, endre, ødelegg, avbryt, fyll disken og avinstaller
+        run: "& ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 bildekopi/tester/windows.ps1)))"
+
+  legg-ut:
+    if: github.ref == 'refs/heads/main'
+    needs: [tester, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bygg og legg ut
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^VERSJON = "\(.*\)"/\1/p' bildekopi/bildekopi/__init__.py)
+          python3 bildekopi/bygg_pakke.py "bildekopi-$V.zip"
+          gh release view bildekopi >/dev/null 2>&1 || gh release create bildekopi --latest=false --title "Bildekopi" \
+            --notes "Pakken installasjonsskriptet i bildekopi/ henter. Ikke last den ned for hånd; les bildekopi/README.md."
+          # En versjon som er lagt ut, byttes aldri. Ny kode = ny versjon.
+          if gh release view bildekopi --json assets --jq '.assets[].name' | grep -qx "bildekopi-$V.zip"; then
+            gh release download bildekopi -p "bildekopi-$V.zip" -O ute.zip
+            cmp ute.zip "bildekopi-$V.zip" || { echo "::error::Koden er endret, men VERSJON er den samme"; exit 1; }
+          else
+            gh release upload bildekopi "bildekopi-$V.zip"
+          fi

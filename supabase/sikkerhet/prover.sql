@@ -94,8 +94,8 @@ begin
     r := pg_temp.anon(format('select left(string_agg(x::text, ''''), 40) from public.%I(%s) x', q.nm, args));
     n := n + 1;
     -- Feilkoder som viser at tilgangssjekken slo til, eller tomt svar. Alt annet må ses på.
-    -- «false» er et nei fra de to funksjonene til e-postkopien (feil nøkkel), men godtas ikke fra andre.
-    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') and not (r = 'OK false' and q.nm in ('epostkopi_registrer', 'epostkopi_meld')) then galt := galt || q.f || '; '; end if;
+    -- «false» er et nei fra funksjonene til e-postkopien og bildekopien (feil nøkkel), men godtas ikke fra andre.
+    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') and not (r = 'OK false' and q.nm in ('epostkopi_registrer', 'epostkopi_meld', 'bildekopi_registrer', 'bildekopi_meld', 'meldingskopi_meld')) then galt := galt || q.f || '; '; end if;
   end loop;
   insert into svar (prove, ok, merknad) values ('Åpne funksjoner (' || n || ') sier nei eller svarer tomt uten riktig nøkkel', galt = '', nullif(galt, ''));
 end $$;
@@ -288,7 +288,7 @@ select 'Kjøringene: ingen nye skrivbare kolonner med adresser siden sist', coun
 insert into svar (prove, ok, merknad)
 select 'Kjøringene ser ikke push-nøkler, e-postkontoer eller Elisabeths tabeller', count(*) = 0, string_agg(t, ', ')
   from unnest(array['public.brev_push_kontoer', 'public.brev_push_enheter', 'public.gjoreliste_push_enheter', 'public.hjem_push_enheter', 'public.vaner_data', 'public.vaner_meldinger',
-    'public.vaner_kontoer', 'public.trening_data', 'public.trening_meldinger', 'public.elisabeth_onsker', 'public.elisabeth_husk']) t where has_table_privilege('kjoring', t, 'select');
+    'public.vaner_kontoer', 'public.trening_data', 'public.trening_meldinger', 'public.elisabeth_onsker', 'public.elisabeth_husk', 'public.elisabeth_apper']) t where has_table_privilege('kjoring', t, 'select');
 
 -- Sluttkontroll 22.12.2026 (slutt-tilgang-2 og -3). Nye tabeller i public ble lesbare for kjøringene av seg selv til kl. 12
 -- (standardrettigheter), så Elisabeths tabeller kjennes igjen på navnet og ikke på en fast liste.
@@ -452,6 +452,29 @@ begin
   insert into svar (prove, ok, merknad) select 'Huskelista: verken endringslogg, øyeblikksbilder eller sanntid', foer = 0 and not exists (select 1 from public.endringslogg where tabell = 'elisabeth_husk')
     and not exists (select 1 from backup.oyeblikk where tabell = 'elisabeth_husk') and not exists (select 1 from pg_publication_tables where tablename = 'elisabeth_husk')
     and not exists (select 1 from pg_trigger where tgrelid = 'public.elisabeth_husk'::regclass and tgfoid = 'public.logg_endring'::regproc), null;
+end $$;
+
+-- ===== Nye apper og ikonvalget til Elisabeth (23.12.2026). Alt er oppdiktet. =====
+insert into svar (prove, ok, merknad)
+select 'Nye apper: navnet hun velger, skilles ut av endringsloggen (kjøringene og Tor ser det ikke)',
+  pg_get_triggerdef(t.oid) ~ 'elisabeth_apper' and p.qual ~ 'elisabeth_apper' and pg_get_viewdef('public.tors_endringer'::regclass) ~ 'elisabeth_apper'
+    and not exists (select 1 from public.endringslogg where tabell = 'elisabeth_apper' and endret is not null), 'kjør 2026-12-23-elisabeth-apper-logg.sql'
+  from pg_trigger t, pg_policies p where t.tgrelid = 'public.endringslogg'::regclass and t.tgname = 'skill_ut_elisabeth' and p.tablename = 'endringslogg' and p.policyname = 'owner_all';
+do $$
+declare u uuid := '00000000-0000-4000-8000-00000000a003'; k text; e text; f text; egen text;
+begin
+  if to_regclass('public.elisabeth_ikoner') is null then insert into svar (prove, ok, merknad) values ('Ikonvalget: ikke lagt ut ennå', true, null); return; end if;
+  insert into auth.users (id, email) values (u, 'ikon-a@oppdiktet.invalid');
+  insert into public.elisabeth_ikoner (user_id, fra_app, melding, nr, for_app, navn, bakgrunn, lag, mono, svg)
+    values (u, 'loft', gen_random_uuid(), 1, 'oppdiktet formål', 'Oppdiktet figur', '#101020', '[]', 'M1,1L2,2L3,1Z', 'x');
+  perform backup.koble_vern(); perform backup.ta_oyeblikk('prøve', 'elisabeth_ikoner');
+  insert into svar (prove, ok, merknad) select 'Ikonvalget: verken endringslogg, øyeblikksbilder eller sanntid', not exists (select 1 from public.endringslogg where tabell = 'elisabeth_ikoner')
+    and not exists (select 1 from backup.oyeblikk where tabell = 'elisabeth_ikoner') and not exists (select 1 from pg_publication_tables where tablename = 'elisabeth_ikoner')
+    and not exists (select 1 from pg_trigger where tgrelid = 'public.elisabeth_ikoner'::regclass and tgfoid = 'public.logg_endring'::regproc), null;
+  k := pg_temp.kjoring('select count(*) from public.elisabeth_ikoner'); f := pg_temp.fremmed('select count(*) from public.elisabeth_ikoner');
+  e := pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated', 'sub', substring(pg_get_functiondef('public.is_owner()'::regprocedure) from '[0-9a-f]{8}-[0-9a-f-]{27}')), 'select count(*) from public.elisabeth_ikoner where user_id <> auth.uid()');
+  egen := pg_temp.som('authenticated', jsonb_build_object('role', 'authenticated', 'sub', u), 'select count(*) from public.elisabeth_ikoner');
+  insert into svar (prove, ok, merknad) values ('Ikonvalget: bare hun selv ser forslagene', k = 'NEI 42501' and f = 'OK 0' and e = 'OK 0' and egen = 'OK 1', concat_ws(', ', k, f, e, egen));
 end $$;
 
 -- Bare antall og navn på prøvene. Merknaden nevner tabell- og funksjonsnavn, aldri innhold.

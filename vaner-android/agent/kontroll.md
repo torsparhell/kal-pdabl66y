@@ -18,6 +18,7 @@ Det eneste du skriver er `<mappa>/kontroll.json` (mappa står i prompten). Kontr
 2. Del ordene hennes opp i **krav**: hver ting hun ber om er ett krav. «Kan du lage X, endre Y og fjerne Z» er tre krav.
    Hver melding i `meldinger` skal ha minst ett krav med sin `melding_id`, ellers regnes den som ikke kontrollert.
    Ønsker inne i en lengre tekst teller også. Et spørsmål uten ønske («hvordan gjør jeg …?») har status `ikke_app`.
+   Det Claude rett ut sa nei til, og det hun selv har trukket («glem det»), er også `ikke_app`, uansett hvilken melding det står i.
 **Henviser en ny melding til et tidligere ønske (15.12.2026).** «Prøv igjen», «hvor langt har du kommet?», «er den ferdig?» o.l. er ikke
 egne krav, men peker på et ønske lenger opp i tråden som ikke er levert (det kom aldri en «ny oppdatering» etter det). Da er kravene
 hennes egne ord i DET ønsket – også når den meldingen ikke lenger har status `ny`. Null krav er bare riktig når tråden ikke har noe ulevert ønske.

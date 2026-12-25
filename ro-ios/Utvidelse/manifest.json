@@ -3,7 +3,7 @@
   "default_locale": "nb",
   "name": "__MSG_navn__",
   "description": "__MSG_beskrivelse__",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "icons": {
     "48": "ikoner/ikon48.png",
     "96": "ikoner/ikon96.png",
@@ -41,6 +41,16 @@
   "content_scripts": [
     {
       "matches": [
+        "*://*.youtube.com/*"
+      ],
+      "js": [
+        "felles.js",
+        "moduler/sponsor.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "<all_urls>"
       ],
       "run_at": "document_start",
@@ -62,7 +72,8 @@
       "run_at": "document_start",
       "all_frames": true,
       "js": [
-        "vendor/autoconsent/innhold.js"
+        "vendor/autoconsent/innhold.js",
+        "moduler/tpo.js"
       ]
     }
   ],

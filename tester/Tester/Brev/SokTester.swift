@@ -432,6 +432,19 @@ final class VisningSokTester: XCTestCase {
         XCTAssertEqual(k.json as? [String: String], ["q": "strøm fra:a@t.no fra:b@t.no", "ikke": "buss", "har": "1", "maks": "10", "vedlegg": "1", "for": "9"])
     }
 
+    /// Står Tor i én konto, spør Brev kopien bare om den (Tor 23.12.2026). En eldre tjeneste får det ikke i adressen
+    func testSporBareOmKontoeneDetSokesI() async throws {
+        for (utgave, venter) in [(1, nil), (2, "forening@t.no,meg@t.no")] as [(Int, String?)] {
+            FalsktNett.sett { k in k.sti == "/helse" ? (200, "{\"ok\":true,\"utgave\":\(utgave),\"antall\":5,\"skal\":5}") : (200, "{\"treff\":[]}") }
+            let k = kilde(på)
+            await k.varm()
+            _ = try await k.søk(MailSearchQuery("strøm"), kontoer: ["forening@t.no", "meg@t.no"], høyst: 10, iVedlegg: false, etter: nil)
+            let kall = try XCTUnwrap(FalsktNett.kall.last)
+            XCTAssertFalse(kall.url.absoluteString.contains("t.no"))
+            XCTAssertEqual((kall.json as? [String: String])?["kontoer"], venter)
+        }
+    }
+
     /// Nøkkelen og søkeordene skal bare kunne gå til en maskin i Tailscale-nettet, kryptert
     func testBareAdresserITailscale() {
         for a in ["https://visning.prove1234.ts.net", "https://pi-4.yak-bebop.ts.net:8443"] { XCTAssertNotNil(VisningSok.godkjent(a), a) }

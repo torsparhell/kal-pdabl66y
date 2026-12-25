@@ -1,7 +1,7 @@
 // «Fjern noe på siden» (Tor 18.12.2026: «lag det for tors verktøy og, og gjør det lett å bruke»).
 // Samme verktøy og utseende som velgeren i Ro (ro-ios/Utvidelse/moduler/plukk.js), som Tor vil ha det (18.12.2026):
-// klikk på noe for å velge det, «Større» tar med det rundt (som du kanskje ikke ser), «Fjern» fjerner. Før klikket
-// viser en stiplet ramme hva musa er over. Taster: ↑ større, ↓ tilbake, Enter fjern, Esc avbryt. Angre i boblen nederst.
+// klikk på noe for å velge det, «Større» tar med det rundt (som du kanskje ikke ser), «Fjern» fjerner, og linja blir stående til neste ting. Før klikket
+// viser en stiplet ramme hva musa er over. Taster: ↑ større, ↓ tilbake, Enter fjern, Esc lukker. Angre i boblen nederst.
 // Det som er fjernet lagres per nettsted i tv.fjern.sider ({ 'vg.no': [css-velgere] }) og skjules ved hver lasting.
 // Vises igjen fra menyen på T-knappen («Vis igjen») eller under Innstillinger > Mas.
 (() => {
@@ -65,7 +65,9 @@
   }
 
   let vert = null, skygge = null, merke = null, valgt = null, laast = false, stige = [];
-  const brukbar = (el) => el && el !== document.documentElement && el !== document.body && !(vert && el === vert);
+  const brukbar = (el) => el && el !== document.documentElement && el !== document.body && !(vert && el === vert) && !el.dataset?.tvBoble;
+  // Trykk i velgeren selv og i Angre-boblen skal slippe gjennom.
+  const egen = (e) => e.composedPath().some((n) => (vert && n === vert) || n.dataset?.tvBoble);
 
   function marker(el) {
     valgt = el;
@@ -79,13 +81,13 @@
 
   // Før klikket: markeringen følger musa, så du ser hva du er over. Klikket låser valget (som i Ro).
   function pek(e) {
-    if (laast || e.composedPath().includes(vert)) return;
+    if (laast || egen(e)) return;
     const el = document.elementFromPoint(e.clientX, e.clientY);
     if (brukbar(el) && el !== valgt) marker(el);
   }
 
   function klikk(e) {
-    if (e.composedPath().includes(vert)) return;
+    if (egen(e)) return;
     e.preventDefault();
     e.stopPropagation();
     e.stopImmediatePropagation();
@@ -123,12 +125,18 @@
     const el = valgt;
     el.style.setProperty('display', 'none', 'important');
     lagre(v);
-    slutt();
+    // Linja blir stående til han trykker «Ferdig» eller Esc – som regel er det mer å fjerne (Tor 23.12.2026)
+    laast = false; stige = [];
+    marker(null);
+    skygge.getElementById('fjern').disabled = true;
+    skygge.getElementById('storre').disabled = true;
+    skygge.getElementById('tekst').textContent = 'Klikk på neste ting, eller trykk «Ferdig»';
+    skygge.getElementById('avbryt').textContent = 'Ferdig';
     boble(v, el);
   }
 
   // Siden skal ikke reagere på trykk mens velgeren er åpen (lenker, menyer som åpner seg på mousedown).
-  function stopp(e) { if (!e.composedPath().includes(vert)) { e.preventDefault(); e.stopPropagation(); } }
+  function stopp(e) { if (!egen(e)) { e.preventDefault(); e.stopPropagation(); } }
 
   function tast(e) {
     if (e.key === 'Escape') { e.preventDefault(); slutt(); }

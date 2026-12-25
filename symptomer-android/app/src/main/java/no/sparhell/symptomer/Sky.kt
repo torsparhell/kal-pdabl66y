@@ -38,10 +38,11 @@ object Sky {
         settUlagret(ctx, true)
         SkySynk.planlegg(ctx)
         ventende?.cancel()
-        ventende = scope.launch { delay(1500); push(ctx) }
+        // Bare ventetiden avbrytes, aldri en lagring som alt er på vei: den kunne ha kommet fram uten at telefonen fikk vite det (23.12.2026).
+        ventende = scope.launch { delay(1500); scope.launch { push(ctx) } }
     }
 
-    private class Rad(val ok: Boolean, val data: Data?, val oppdatert: String?, val kode: Int)
+    private class Rad(val ok: Boolean, val data: Data?, val oppdatert: String?, val kode: Int, val raa: JSONObject? = null)
 
     private suspend fun hentFraKonto(t: String): Rad {
         val s = http("GET", "/rest/v1/trening_data?select=data,oppdatert&app=eq.symptomer", token = t)
@@ -49,7 +50,7 @@ object Sky {
         val rad = runCatching { JSONArray(s.tekst).getJSONObject(0) }.getOrNull() ?: return Rad(true, null, null, s.kode)
         // Kan ikke det i kontoen leses, regnes det som feil: ellers ble det skrevet over med det telefonen har.
         val data = runCatching { Json.fraJson(rad.getJSONObject("data")) }.getOrNull() ?: return Rad(false, null, null, 0)
-        return Rad(true, data, rad.optString("oppdatert"), s.kode)
+        return Rad(true, data, rad.optString("oppdatert"), s.kode, rad.getJSONObject("data"))
     }
 
     /**
@@ -71,7 +72,8 @@ object Sky {
                 // Bare ny rad: finnes raden alt (en annen telefon rakk først), gir det 409 og et nytt forsøk.
                 http("POST", "/rest/v1/trening_data", body, t, mapOf("Prefer" to "return=representation"))
             } else {
-                val body = JSONObject().put("data", Json.tilJson(d)).put("oppdatert", naa).toString()
+                val data = Json.tilJson(d).let { if (fjern.raa != null && fjern.data != null) no.sparhell.felles.Ukjent.behold(fjern.raa, Json.tilJson(fjern.data), it) else it }
+                val body = JSONObject().put("data", data).put("oppdatert", naa).toString()
                 http("PATCH", "/rest/v1/trening_data?app=eq.symptomer&user_id=eq.$id&oppdatert=eq." +
                     java.net.URLEncoder.encode(fjern.oppdatert, "UTF-8"), body, t, mapOf("Prefer" to "return=representation"))
             }

@@ -6,7 +6,7 @@ struct VerktoySkjerm: View {
     @EnvironmentObject var lager: Lager
 
     var body: some View {
-        List {
+        RoListe {
             Section("Les roligere") {
                 bryter("Mørk modus", "moon", $lager.innst.morkPaa, merknad: "Følger systemet")
                 bryter("Avvis kapselspørsmål", "hand.raised", $lager.innst.kapsler)
@@ -15,9 +15,17 @@ struct VerktoySkjerm: View {
                 bryter("Plagsom reklame og animasjoner", "rectangle.slash", $lager.innst.reklame)
             }
             Section("Fokus") {
+                bryter("Hopp over sponsorinnslag", "forward.end", $lager.innst.sponsor, merknad: "YouTube i Safari")
+                if lager.innst.sponsor {
+                    bryter("Hopp over intro", "backward.end", $lager.innst.sponsorIntro)
+                    bryter("Hopp over avslutning", "flag.checkered", $lager.innst.sponsorSlutt)
+                    bryter("Hopp over egenreklame", "megaphone", $lager.innst.sponsorEgen)
+                    bryter("Hopp over «lik og abonner»", "hand.thumbsup", $lager.innst.sponsorMas)
+                }
                 bryter("Skjul Shorts og Reels", "play.rectangle.on.rectangle", $lager.innst.kortvideo)
                 bryter("Stopp endeløs rulling", "arrow.down.to.line", $lager.innst.rulling)
             }
+#if os(iOS)
             Section("Indre skjerm") {
                 NavigationLink {
                     IndreSkjerm()
@@ -29,6 +37,7 @@ struct VerktoySkjerm: View {
                     }
                 }
             }
+#endif
         }
         .navigationTitle("Verktøy")
         .refreshable { lager.hentPaaNytt() }

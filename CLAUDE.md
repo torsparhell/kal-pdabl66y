@@ -89,7 +89,7 @@ Trenger en app en innlogging for å virke fullt ut (for eksempel gjøreliste-kon
 Får du nei første gang (push til repoet, tilgang til repo, et verktøy eller en kobling), prøv alltid igjen før du sier fra til Tor. Tilgangen er ofte på plass ved andre forsøk.
 
 ## Bygg og TestFlight
-Alle regler om bygg, TestFlight, Xcode-versjon, maskinvalg, MacBooken som byggemaskin og signering står i **`BYGG.md`** (les den når et bygg feiler eller du lager en ny workflow).
+Alle regler om bygg, TestFlight, Xcode-versjon, maskinvalg, MacBooken som byggemaskin og signering står i **`BYGG.md`** (les den når et bygg feiler eller du lager ny app/workflow).
 
 **Før hver push av appkode – to kommandoer, ikke hukommelse (12.12.2026):**
 ```

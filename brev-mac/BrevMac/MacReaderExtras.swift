@@ -1045,7 +1045,7 @@ struct MacUkeKalender: View {
                     .font(.caption.weight(.semibold))
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 4).padding(.vertical, 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .clipped()
                     .background(Self.oransje.opacity(0.25), in: RoundedRectangle(cornerRadius: 3))
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Self.oransje, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
@@ -1062,7 +1062,7 @@ struct MacUkeKalender: View {
                         .fontWeight(e.id == alt?.id ? .semibold : .regular)
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .frame(maxWidth: .infinity, minHeight: 14, maxHeight: 14, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 14, maxHeight: 14, alignment: .leading)
                 .clipped()
             }
             if liste.count > vis {

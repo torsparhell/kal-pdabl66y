@@ -587,6 +587,8 @@ class Funksjonstester {
         var rettForSkriving: (() -> Unit)? = null
         /** Noe skjer på telefonen mens kontoen leses (én gang). */
         var mensViLeser: (() -> Unit)? = null
+        /** Lagringen kommer fram, men svaret blir borte (én gang). */
+        var mistSvar = false
         fun svar(metode: String, sti: String, body: String?): Pair<Int, String> {
             if (!sti.startsWith("/rest/v1/$tabell")) return 200 to "[]"
             fun rad() = org.json.JSONArray().put(org.json.JSONObject().put("data", org.json.JSONObject(data.toString())).put("oppdatert", oppdatert)).toString()
@@ -598,6 +600,7 @@ class Funksjonstester {
                 if (data == null || krav != oppdatert) return 200 to "[]"
             } else if (data != null && !sti.contains("on_conflict")) return 409 to "{}"
             data = b.getJSONObject("data"); oppdatert = b.getString("oppdatert")
+            if (mistSvar) { mistSvar = false; return 0 to "" }
             return 200 to rad()
         }
     }
@@ -622,6 +625,22 @@ class Funksjonstester {
         while (t.isAlive && System.currentTimeMillis() < slutt) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
         feil?.let { throw it }
         assertFalse("Nettdelen ble aldri ferdig", t.isAlive)
+    }
+
+    /** Lagringen kom fram, men svaret ble borte: det hun så fjernet eller angret, kom tilbake, også med bare én telefon (23.12.2026). */
+    @Test
+    fun synk_svaret_ble_borte_og_det_hun_angret_kommer_ikke_tilbake() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        val foer = data()
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        k.mistSvar = true
+        kjor { Sky.push(ctx) }
+        assertEquals("Lagringen kom ikke fram", setOf("a", "herfra"), navnene(Lager.fraJson(k.data!!)))
+        Lager.endre(ctx) { foer }
+        kjor { Sky.push(ctx) }
+        assertEquals("Det hun angret, kom tilbake", setOf("a"), navnene(data()))
+        assertEquals("Det hun angret, ligger i kontoen", setOf("a"), navnene(Lager.fraJson(k.data!!)))
     }
 
     @Test
@@ -906,5 +925,97 @@ class Funksjonstester {
         Konto.loggUt(ctx)
         assertTrue(ctx.filesDir.listFiles().orEmpty().none { it.name.startsWith("hard75-test") })
         assertFalse(ctx.getSharedPreferences("vaner-vann", Context.MODE_PRIVATE).contains("venter-test"))
+    }
+
+    // ── Kveldsrettingene 23.12.2026: utlogging bare her, utkastet, svaret, nødstart og uleselig innhold ──
+
+    private fun medNokkel() = ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet").putString("refresh", "oppdiktet").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+
+    /** Uten «scope=local» ble hun logget ut av alle appene på begge telefonene. */
+    @Test
+    fun logg_ut_gjelder_bare_denne_appen() {
+        medNokkel(); val stier = java.util.concurrent.CopyOnWriteArrayList<String>()
+        no.sparhell.felles.nettForTest = { _, s, _ -> stier += s; 200 to "[]" }
+        Konto.loggUt(ctx)
+        rule.waitUntil(10_000) { stier.any { it.startsWith("/auth/v1/logout") } }
+        assertEquals(listOf("/auth/v1/logout?scope=local"), stier.filter { it.startsWith("/auth/v1/logout") })
+        assertFalse("Hun valgte det selv", Konto.tvungetUt.value)
+    }
+
+    @Test
+    fun ble_hun_logget_ut_sier_innloggingen_det() {
+        medNokkel(); no.sparhell.felles.nettForTest = { _, _, _ -> 200 to "[]" }
+        Konto.loggUt(ctx, tvunget = true); Konto.init(ctx)
+        rule.setContent { ElisabethTema { Hard75App() } }; rule.waitForIdle()
+        assertTrue(finnes("Du ble logget ut. Logg inn igjen, så er alt der som før."))
+    }
+
+    /** Teksten ligger der når hun kommer tilbake, også etter at appen er sveipet bort (alt leses fra telefonen). */
+    @Test
+    fun det_hun_skriver_til_claude_forsvinner_ikke() {
+        medNokkel(); no.sparhell.felles.nettForTest = { _, _, _ -> 200 to "[]" }
+        val vis = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { ElisabethTema { if (vis.value) no.sparhell.felles.ClaudeChatSkjerm(null, "Test") {} } }; rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Halvskrevet ønske"); rule.waitForIdle()
+        vis.value = false; rule.waitForIdle(); no.sparhell.felles.ChatUtkast.last(ctx, null); assertEquals("", no.sparhell.felles.ChatUtkast.tekst)
+        vis.value = true; rule.waitForIdle()
+        assertTrue("Utkastet er borte", finnes("Halvskrevet ønske"))
+        Konto.loggUt(ctx); no.sparhell.felles.ChatUtkast.last(ctx, "test"); assertEquals("Logget hun ut selv, skal det ikke ligge igjen", "", no.sparhell.felles.ChatUtkast.tekst)
+    }
+
+    /** Går hun ut av chatten idet meldingen sendes, skal Claude likevel bli bedt om å svare, og feltet tømmes. */
+    @Test
+    fun claude_svarer_selv_om_hun_gaar_ut_av_chatten() {
+        medNokkel(); val stier = java.util.concurrent.CopyOnWriteArrayList<String>(); val slipp = java.util.concurrent.CountDownLatch(1)
+        no.sparhell.felles.nettForTest = { m, s, _ -> stier += "$m $s"; if (m == "POST" && s.contains("_meldinger")) slipp.await(10, java.util.concurrent.TimeUnit.SECONDS); 200 to "[]" }
+        val vis = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { ElisabethTema { if (vis.value) no.sparhell.felles.ClaudeChatSkjerm(null, "Test") {} } }; rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Hei"); rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Send")).performClick()
+        rule.waitUntil(10_000) { stier.any { it.startsWith("POST") && it.contains("_meldinger") } }
+        vis.value = false; rule.waitForIdle(); slipp.countDown()
+        rule.waitUntil(10_000) { rule.waitForIdle(); stier.any { it.contains("/functions/v1/trening-claude") } }
+        assertEquals("", no.sparhell.felles.ChatUtkast.tekst)
+    }
+
+    @Test
+    fun krasjer_appen_to_ganger_ved_oppstart_kommer_hun_likevel_til_chatten() {
+        val N = no.sparhell.felles.Nodstart
+        N.apner(); N.krasjet(ctx); assertFalse("Ett krasj er ikke nok", N.aktiv(ctx))
+        N.krasjet(ctx); assertTrue(N.aktiv(ctx))
+        rule.setContent { ElisabethTema { no.sparhell.felles.MedNodstart { error("appen skal ikke åpnes") } } }; rule.waitForIdle()
+        assertTrue(finnes("Åpne Google Play"))
+        trykk("Skriv til Claude"); assertTrue(rule.onAllNodesWithText("Claude", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).assertExists()
+        N.provIgjen(ctx); assertFalse("Hun får prøve igjen", N.aktiv(ctx)); N.krasjet(ctx); assertTrue("og kommer tilbake hit om det krasjer", N.aktiv(ctx))
+        ctx.getSharedPreferences("nodstart", Context.MODE_PRIVATE).edit().putString("versjon", "en annen").commit()
+        assertFalse("Gjelder bare versjonen som krasjet", N.aktiv(ctx))
+    }
+
+    /** Kan ikke det i kontoen leses, skal appen verken krasje eller skrive over det. */
+    @Test
+    fun uleselig_innhold_i_kontoen_roeres_ikke() {
+        medNokkel(); val skrev = java.util.concurrent.CopyOnWriteArrayList<String>()
+        no.sparhell.felles.nettForTest = { m, s, _ -> if (m != "GET" && s.contains("_data")) skrev += s; 200 to "[{\"data\":{\"dager\":{\"2027-01-01\":5}},\"oppdatert\":\"2027-01-01T00:00:00Z\"}]" }
+        kjor { Sky.hent(ctx) }; kjor { Sky.push(ctx) }
+        assertEquals(emptyList<String>(), skrev.toList())
+    }
+
+    /** En nyere versjon på den andre telefonen har lagret noe denne ikke kjenner. Det skal ligge der også etter at denne har lagret. */
+    @Test
+    fun felt_fra_en_nyere_versjon_blir_liggende_i_kontoen() {
+        medNokkel(); val server = org.json.JSONObject("""{"nyFunksjon":{"a":7},"dager":{"2027-01-20":{"kosthold":true,"nyttFelt":"behold"}}}"""); var sendt: org.json.JSONObject? = null
+        no.sparhell.felles.nettForTest = { m, s, b ->
+            if (m == "PATCH" && s.contains("_data?")) { sendt = org.json.JSONObject(b!!).getJSONObject("data"); 200 to "[{\"oppdatert\":\"x\"}]" }
+            else if (m == "GET" && s.contains("_data?")) 200 to org.json.JSONArray().put(org.json.JSONObject().put("data", server).put("oppdatert", "2027-01-01T00:00:00Z")).toString()
+            else 200 to "[]"
+        }
+        kjor { Sky.hent(ctx) }
+        Lager.settDag(ctx, idag) { it.copy(sider = 12) }
+        kjor { Sky.push(ctx) }
+        val ut = sendt ?: error("ingenting ble lagret")
+        assertEquals("nytt felt øverst", 7, ut.getJSONObject("nyFunksjon").getInt("a"))
+        val dag = ut.getJSONObject("dager").getJSONObject("2027-01-20")
+        assertEquals("behold", dag.getString("nyttFelt")); assertEquals(12, dag.getInt("sider")); assertTrue(dag.getBoolean("kosthold"))
     }
 }

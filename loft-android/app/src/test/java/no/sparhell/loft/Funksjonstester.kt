@@ -3,6 +3,7 @@ package no.sparhell.loft
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -511,6 +512,8 @@ class Funksjonstester {
         var rettForSkriving: (() -> Unit)? = null
         /** Noe skjer på telefonen mens kontoen leses (én gang). */
         var mensViLeser: (() -> Unit)? = null
+        /** Lagringen kommer fram, men svaret blir borte (én gang). */
+        var mistSvar = false
         fun svar(metode: String, sti: String, body: String?): Pair<Int, String> {
             if (!sti.startsWith("/rest/v1/$tabell")) return 200 to "[]"
             fun rad() = org.json.JSONArray().put(org.json.JSONObject().put("data", org.json.JSONObject(data.toString())).put("oppdatert", oppdatert)).toString()
@@ -522,6 +525,7 @@ class Funksjonstester {
                 if (data == null || krav != oppdatert) return 200 to "[]"
             } else if (data != null && !sti.contains("on_conflict")) return 409 to "{}"
             data = b.getJSONObject("data"); oppdatert = b.getString("oppdatert")
+            if (mistSvar) { mistSvar = false; return 0 to "" }
             return 200 to rad()
         }
     }
@@ -546,6 +550,33 @@ class Funksjonstester {
         while (t.isAlive && System.currentTimeMillis() < slutt) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
         feil?.let { throw it }
         assertFalse("Nettdelen ble aldri ferdig", t.isAlive)
+    }
+
+    @Test
+    fun for_lang_melding_sendes_ikke_og_krasjrapport_beholdes_naar_serveren_sier_nei() {
+        var feilet = false; var sendt = false
+        no.sparhell.felles.ChatUtkast.send(ctx, null, "x".repeat(10_001), { sendt = true; true }, {}, {}, { feilet = true })
+        rule.waitForIdle()
+        assertTrue("Hun fikk ikke beskjed", feilet)
+        assertFalse("En melding som blir avvist, ble sendt", sendt)
+        assertFalse(no.sparhell.felles.ChatUtkast.forLang("x".repeat(10_000)))
+        assertEquals(listOf(true, true, false, false, false), listOf(201, 400, 401, 429, 500).map { Krasj.ferdig(it) })
+    }
+
+    /** Lagringen kom fram, men svaret ble borte: det hun så fjernet eller angret, kom tilbake, også med bare én telefon (23.12.2026). */
+    @Test
+    fun synk_svaret_ble_borte_og_det_hun_angret_kommer_ikke_tilbake() {
+        val k = FalskKonto("trening_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        val foer = data()
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        k.mistSvar = true
+        kjor { Sky.push(ctx) }
+        assertEquals("Lagringen kom ikke fram", setOf("a", "herfra"), navnene(Lager.fraJson(k.data!!)))
+        Lager.endre(ctx) { foer }
+        kjor { Sky.push(ctx) }
+        assertEquals("Det hun angret, kom tilbake", setOf("a"), navnene(data()))
+        assertEquals("Det hun angret, ligger i kontoen", setOf("a"), navnene(Lager.fraJson(k.data!!)))
     }
 
     @Test
@@ -751,5 +782,164 @@ class Funksjonstester {
         Konto.loggUt(ctx)
         assertTrue(ctx.filesDir.listFiles().orEmpty().none { it.name.startsWith("loft-test") })
         assertTrue(kladder().all.isEmpty())
+    }
+
+    // ── App-ikonet hun velger i chatten (23.12.2026) ──
+    private val ikonene get() = java.io.File("../../trening/tester/ikoner-lest.json").readText()
+    private fun ikonchat(ikonsvar: () -> Pair<Int, String>, spurt: MutableList<String>, sendt: MutableList<String>, knapp: String? = "ikoner") {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        val svar = org.json.JSONArray().put(org.json.JSONObject().put("id", "00000000-0000-4000-8000-000000000001").put("rolle", "claude").put("lest", true).put("status", "behandlet").put("opprettet", "2026-12-23T12:00:00Z").put("knapp", knapp ?: org.json.JSONObject.NULL)
+            .put("tekst", "Så gøy! Hva skal appen hete?\n\nTrykk på ikonet du liker best, eller skriv tallet: 1 Glad papirfly, 2 Papirsvane, 3 Målskive med fly. Du kan også be om tre nye, få ett av dem justert, eller la meg velge.")).toString()
+        nettForTest = { m, s, b ->
+            if (s.startsWith("/rest/v1/elisabeth_ikoner")) { spurt += s; ikonsvar() }
+            else if (m == "GET" && s.startsWith("/rest/v1/trening_meldinger")) 200 to svar
+            else if (m == "POST" && s.startsWith("/rest/v1/trening_meldinger")) { sendt += org.json.JSONObject(b!!).getString("tekst"); 201 to "" }
+            else if (m == "GET") 200 to "[]" else 200 to "{}"
+        }
+        rule.setContent { LoftTema { ClaudeChatSkjerm(null, "Test") {} } }
+        rule.waitForIdle()
+    }
+    private fun ikon(nr: Int) = rule.onNode(androidx.compose.ui.test.hasContentDescription("Ikon $nr: ", substring = true))
+    private fun ikonFinnes(t: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(t, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun ikon_velges_med_et_trykk_og_sendes_sammen_med_navnet() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>()); val sendt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        ikonchat({ 200 to ikonene }, spurt, sendt)
+        rule.waitUntil(10_000) { runCatching { ikon(1).assertExists(); ikon(3).assertExists() }.isSuccess }
+        assertTrue(spurt.first().contains("melding=eq.00000000-0000-4000-8000-000000000001"))
+        fun trykk(nr: Int) { ikon(nr).performClick(); rule.waitForIdle() }
+        trykk(1); assertTrue("Valget vises ikke", ikonFinnes("Ikon 1 er valgt"))
+        trykk(1); assertTrue("Valget kan ikke tas bort", !ikonFinnes("er valgt"))
+        trykk(3); trykk(2); assertTrue(ikonFinnes("Ikon 2 er valgt") && !ikonFinnes("Ikon 3 er valgt"))
+        assertTrue("Sendt før hun trykket send", sendt.isEmpty())
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Testapp A"); rule.waitForIdle()
+        rule.waitUntil(10_000) { runCatching { rule.onNode(androidx.compose.ui.test.hasContentDescription("Send")).assertIsEnabled() }.isSuccess }
+        rule.onNodeWithContentDescription("Send").performClick()
+        rule.waitUntil(10_000) { sendt.size == 1 }
+        assertEquals("Ikon 2. Testapp A", sendt.single())
+        rule.waitUntil(10_000) { !ikonFinnes("er valgt") }
+    }
+
+    @Test
+    fun ikoner_som_ikke_kan_hentes_vises_aldri_halve_og_kan_hentes_igjen() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var svar = 200 to org.json.JSONArray(ikonene).apply { remove(2) }.toString()
+        ikonchat({ svar }, spurt, mutableListOf())
+        rule.waitUntil(10_000) { ikonFinnes("Hent ikonene") }
+        ikon(1).assertDoesNotExist()
+        svar = 200 to ikonene; rule.onNode(androidx.compose.ui.test.hasText("Hent ikonene")).performClick()
+        rule.waitUntil(10_000) { runCatching { ikon(2).assertExists() }.isSuccess }
+    }
+
+    @Test
+    fun brukte_ikoner_kan_ikke_velges_og_vanlige_svar_spor_ikke_etter_ikoner() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val brukt = org.json.JSONArray(ikonene).apply { for (i in 0..2) getJSONObject(i).put(if (i == 1) "app" else "lukket", if (i == 1) "e1" else "2026-12-23T12:00:00Z") }.toString()
+        ikonchat({ 200 to brukt }, spurt, mutableListOf())
+        rule.waitUntil(10_000) { runCatching { ikon(2).assertExists() }.isSuccess }
+        ikon(1).performClick(); ikon(2).performClick(); rule.waitForIdle(); assertTrue(!ikonFinnes("er valgt"))
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Ikon 2: Papirsvane, valgt")).assertExists()
+    }
+
+    @Test
+    fun svar_uten_ikoner_ser_ut_som_for() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        ikonchat({ 200 to ikonene }, spurt, mutableListOf(), knapp = "oppdater")
+        rule.waitUntil(10_000) { ikonFinnes("Hva skal appen hete") }
+        assertTrue("Spurte etter ikoner", spurt.isEmpty()); ikon(1).assertDoesNotExist()
+    }
+
+    // ── Kveldsrettingene 23.12.2026: utlogging bare her, utkastet, svaret, nødstart og uleselig innhold ──
+
+    private fun medNokkel() = ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet").putString("refresh", "oppdiktet").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+
+    /** Uten «scope=local» ble hun logget ut av alle appene på begge telefonene. */
+    @Test
+    fun logg_ut_gjelder_bare_denne_appen() {
+        medNokkel(); val stier = java.util.concurrent.CopyOnWriteArrayList<String>()
+        nettForTest = { _, s, _ -> stier += s; 200 to "[]" }
+        Konto.loggUt(ctx)
+        rule.waitUntil(10_000) { stier.any { it.startsWith("/auth/v1/logout") } }
+        assertEquals(listOf("/auth/v1/logout?scope=local"), stier.filter { it.startsWith("/auth/v1/logout") })
+        assertFalse("Hun valgte det selv", Konto.tvungetUt.value)
+    }
+
+    @Test
+    fun ble_hun_logget_ut_sier_innloggingen_det() {
+        medNokkel(); nettForTest = { _, _, _ -> 200 to "[]" }
+        Konto.loggUt(ctx, tvunget = true); Konto.init(ctx)
+        rule.setContent { LoftTema { LoftApp() } }; rule.waitForIdle()
+        assertTrue(finnes("Du ble logget ut. Logg inn igjen, så er alt der som før."))
+    }
+
+    /** Teksten ligger der når hun kommer tilbake, også etter at appen er sveipet bort (alt leses fra telefonen). */
+    @Test
+    fun det_hun_skriver_til_claude_forsvinner_ikke() {
+        medNokkel(); nettForTest = { _, _, _ -> 200 to "[]" }
+        val vis = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { LoftTema { if (vis.value) ClaudeChatSkjerm(null, "Test") {} } }; rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Halvskrevet ønske"); rule.waitForIdle()
+        vis.value = false; rule.waitForIdle(); no.sparhell.felles.ChatUtkast.last(ctx, null); assertEquals("", no.sparhell.felles.ChatUtkast.tekst)
+        vis.value = true; rule.waitForIdle()
+        assertTrue("Utkastet er borte", finnes("Halvskrevet ønske"))
+        Konto.loggUt(ctx); no.sparhell.felles.ChatUtkast.last(ctx, "test"); assertEquals("Logget hun ut selv, skal det ikke ligge igjen", "", no.sparhell.felles.ChatUtkast.tekst)
+    }
+
+    /** Går hun ut av chatten idet meldingen sendes, skal Claude likevel bli bedt om å svare, og feltet tømmes. */
+    @Test
+    fun claude_svarer_selv_om_hun_gaar_ut_av_chatten() {
+        medNokkel(); val stier = java.util.concurrent.CopyOnWriteArrayList<String>(); val slipp = java.util.concurrent.CountDownLatch(1)
+        nettForTest = { m, s, _ -> stier += "$m $s"; if (m == "POST" && s.contains("_meldinger")) slipp.await(10, java.util.concurrent.TimeUnit.SECONDS); 200 to "[]" }
+        val vis = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { LoftTema { if (vis.value) ClaudeChatSkjerm(null, "Test") {} } }; rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Hei"); rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Send")).performClick()
+        rule.waitUntil(10_000) { stier.any { it.startsWith("POST") && it.contains("_meldinger") } }
+        vis.value = false; rule.waitForIdle(); slipp.countDown()
+        rule.waitUntil(10_000) { rule.waitForIdle(); stier.any { it.contains("/functions/v1/trening-claude") } }
+        assertEquals("", no.sparhell.felles.ChatUtkast.tekst)
+    }
+
+    @Test
+    fun krasjer_appen_to_ganger_ved_oppstart_kommer_hun_likevel_til_chatten() {
+        val N = no.sparhell.felles.Nodstart
+        N.apner(); N.krasjet(ctx); assertFalse("Ett krasj er ikke nok", N.aktiv(ctx))
+        N.krasjet(ctx); assertTrue(N.aktiv(ctx))
+        rule.setContent { LoftTema { no.sparhell.felles.MedNodstart(chat = { ClaudeChatSkjerm(null, "Test", it) }) { error("appen skal ikke åpnes") } } }; rule.waitForIdle()
+        assertTrue(finnes("Åpne Google Play"))
+        trykk("Skriv til Claude"); assertTrue(rule.onAllNodesWithText("Claude", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).assertExists()
+        N.provIgjen(ctx); assertFalse("Hun får prøve igjen", N.aktiv(ctx)); N.krasjet(ctx); assertTrue("og kommer tilbake hit om det krasjer", N.aktiv(ctx))
+        ctx.getSharedPreferences("nodstart", Context.MODE_PRIVATE).edit().putString("versjon", "en annen").commit()
+        assertFalse("Gjelder bare versjonen som krasjet", N.aktiv(ctx))
+    }
+
+    /** Kan ikke det i kontoen leses, skal appen verken krasje eller skrive over det. */
+    @Test
+    fun uleselig_innhold_i_kontoen_roeres_ikke() {
+        medNokkel(); val skrev = java.util.concurrent.CopyOnWriteArrayList<String>()
+        nettForTest = { m, s, _ -> if (m != "GET" && s.contains("_data")) skrev += s; 200 to "[{\"data\":{\"okter\":[5]},\"oppdatert\":\"2027-01-01T00:00:00Z\"}]" }
+        kjor { Sky.hent(ctx) }; kjor { Sky.push(ctx) }
+        assertEquals(emptyList<String>(), skrev.toList())
+    }
+
+    /** En nyere versjon på den andre telefonen har lagret noe denne ikke kjenner. Det skal ligge der også etter at denne har lagret. */
+    @Test
+    fun felt_fra_en_nyere_versjon_blir_liggende_i_kontoen() {
+        medNokkel(); val server = org.json.JSONObject("""{"nyFunksjon":{"a":7},"okter":[{"id":"o1","start":"2027-01-01T10:00:00Z","slutt":"2027-01-01T11:00:00Z","navn":"Testøkt","nyttFelt":"behold","ovelser":[]},{"id":"o2","start":"2027-01-02T10:00:00Z","slutt":"2027-01-02T11:00:00Z","navn":"Urørt","ovelser":[{"ovelse":"x","sett":[{"kg":10,"reps":5,"nyttFelt":"behold"}]}]}]}"""); var sendt: org.json.JSONObject? = null
+        nettForTest = { m, s, b ->
+            if (m == "PATCH" && s.contains("_data?")) { sendt = org.json.JSONObject(b!!).getJSONObject("data"); 200 to "[{\"oppdatert\":\"x\"}]" }
+            else if (m == "GET" && s.contains("_data?")) 200 to org.json.JSONArray().put(org.json.JSONObject().put("data", server).put("oppdatert", "2027-01-01T00:00:00Z")).toString()
+            else 200 to "[]"
+        }
+        kjor { Sky.hent(ctx) }
+        Lager.endreOkt(ctx, "o1") { it.copy(navn = "Endret") }
+        kjor { Sky.push(ctx) }
+        val ut = sendt ?: error("ingenting ble lagret")
+        assertEquals("nytt felt øverst", 7, ut.getJSONObject("nyFunksjon").getInt("a"))
+        val o = ut.getJSONArray("okter").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("id") } }
+        assertEquals("behold", o["o1"]!!.getString("nyttFelt")); assertEquals("Endret", o["o1"]!!.getString("navn"))
+        assertEquals("behold", o["o2"]!!.getJSONArray("ovelser").getJSONObject(0).getJSONArray("sett").getJSONObject(0).getString("nyttFelt"))
     }
 }

@@ -2,6 +2,7 @@
 // Safari-utvidelsen (Utvidelse/). Tre faner i søylen: Verktøy, Fokus, Nettsteder (skissen 15.12.2026).
 import SwiftUI
 
+#if os(iOS)
 @main
 struct RoApp: App {
     @StateObject private var lager = Lager()
@@ -39,6 +40,8 @@ struct RoApp: App {
         }
     }
 }
+
+#endif
 
 /// Liten boble nederst med «Angre» etter sletting, som i Mail (IOS-DESIGNREGLER.md punkt 9).
 struct AngreBoble: View {

@@ -1,0 +1,212 @@
+# Bygger Android-appen no.sparhell.e1 som AAB-fil til Google Play. Laget av trening/ny-app/lag.py etter e1-android.yml.
+# Bruker fellesmodulen elisabeth-felles/ – endringer der bygger også denne appen.
+# Kjører når noe i e1-android/ endres på main, på grener e1-test/** (bare tester og bygg), eller manuelt.
+#
+# KVALITETSSPERRE: Funksjonstestene (app/src/test/.../Funksjonstester.kt) kjøres FØR bygget. Feiler én, kommer ingen versjon ut.
+# Signeres med opplastingsnøkkelen i ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD (samme som Vaner og Hjem, alias «hjem»).
+#
+# Fast nedlastingslenke: https://github.com/torsparhell/kal-pdabl66y/releases/download/e1-android/E1.aab
+# Google Play: sendes til intern testing bare når kjøringen startes med valget «Send til intern testing i Google Play».
+
+name: E1 Android → AAB
+run-name: "E1 Android → AAB${{ inputs.send && ' → Google Play' || '' }}"
+
+on:
+  push:
+    branches: [main, "e1-test/**"]
+    paths:
+      - "e1-android/**"
+      - "elisabeth-felles/**"
+      - ".github/workflows/e1-android.yml"
+      - "!e1-android/app/src/test/**"
+      - "!**/*.md"
+  workflow_dispatch:
+    inputs:
+      send: { description: "Send til intern testing i Google Play", type: boolean, default: false }
+
+# Én gruppe per gren, så en prøvepush ikke avbryter et main-bygg.
+concurrency:
+  group: e1-android-${{ github.ref }}${{ inputs.send && '-send' || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # To adskilte maskiner (Tor 23.12.2026): testkoden skrives av byggejobben og skal aldri være på samme maskin som nøklene.
+  # Reglene passes på av trening/tester/nokkel_test.py.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: "8.14.3"
+          cache-read-only: true
+
+      # Robolectric laster ned Android-filer fra Maven Central første gang. Mellomlagres, ellers kan Maven svare 429
+      # (for mange forespørsler) og stoppe testene uten at noe er galt i koden (skjedde 06.12.2026).
+      - name: Mellomlagre Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('e1-android/app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
+      - name: Funksjonstester (sperre – feiler en, kommer ingen ny versjon ut)
+        working-directory: e1-android
+        run: |
+          set -o pipefail
+          kjor() { gradle --no-daemon :app:testDebugUnitTest --tests "no.sparhell.e1.Funksjonstester" 2>&1 | tee "$RUNNER_TEMP/build.log"; }
+          if ! kjor; then
+            # Bare nettfeil mot Maven (429/nedlasting) prøves på nytt – en test som feiler, stopper alltid.
+            if grep -qE "Failed to fetch maven artifact|response code: (429|5[0-9][0-9])" "$RUNNER_TEMP/build.log"; then
+              echo "::warning::Nettfeil mot Maven – prøver testene én gang til om 60 sekunder."
+              sleep 60; kjor
+            else
+              exit 1
+            fi
+          fi
+
+      - name: Testrapport (bare ved feil)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: E1-testrapport
+          path: e1-android/app/build/reports/tests/
+
+      - name: Skjermbilder med oppdiktede data (bare prøvegrener)
+        if: always() && github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: E1-skjermbilder
+          path: e1-android/app/build/skjermbilder/
+          if-no-files-found: ignore
+
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
+
+  # Ny, ren maskin. Kjører ingen tester og henter verken mellomlager eller filer fra testjobben.
+  aab:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: "8.14.3"
+          cache-disabled: true
+
+      - name: Legg signeringsnøkkelen på plass
+        env:
+          B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$B64" ] || [ -z "$PW" ]; then
+            echo "::error::Mangler ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          printf '%s' "$B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/e1.jks"
+          echo "E1_KEYSTORE=$RUNNER_TEMP/e1.jks" >> "$GITHUB_ENV"
+          echo "E1_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+
+      - name: Bygg
+        working-directory: e1-android
+        run: |
+          set -o pipefail
+          echo "FRA_MINUTT=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"  # versjonskoden er minutter siden 1970, så denne utgaven har minst dette
+          gradle --no-daemon bundleRelease 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/E1.aab"
+
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: E1-aab
+          path: ${{ runner.temp }}/E1.aab
+
+      - name: Legg ut som release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Lenken skal aldri være død: last opp over den gamle i stedet for å slette releasen (gjennomgang 21.12.2026)
+          if gh release view e1-android >/dev/null 2>&1; then
+            gh release upload e1-android "$RUNNER_TEMP/E1.aab" --clobber
+            gh release edit e1-android \
+              --title "E1 for Android (bygg ${{ github.run_number }})" \
+              --notes "E1.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
+              --latest=false
+          else
+            gh release create e1-android "$RUNNER_TEMP/E1.aab" \
+              --title "E1 for Android (bygg ${{ github.run_number }})" \
+              --notes "E1.aab lastes opp i Google Play Console → Testing → Intern testing. Versjonskode ${{ github.run_number }}." \
+              --latest=false
+          fi
+          echo "### E1.aab bygg ${{ github.run_number }} er klar" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/${{ github.repository }}/releases/download/e1-android/E1.aab" >> "$GITHUB_STEP_SUMMARY"
+
+      # Sender bygget rett til Intern testing i Google Play når det er valgt ved start. Krever at appen er laget i Play Console.
+      - name: Sjekk Play-nøkkelen
+        if: github.ref == 'refs/heads/main'
+        env:
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          SKRUDD_PAA: ${{ inputs.send && 'ja' || 'nei' }}
+        run: |
+          # Bare repoet som bygger Elisabeths apper nå, sender til Google Play (22.12.2026, bryteren «bygg:repo»). Får vi ikke svar,
+          # stopper bygget – ellers kunne to repoer sluppet hver sin versjon.
+          AKTIVT=""
+          for i in 1 2 3 4 5; do
+            AKTIVT=$(curl -sSf -m 20 -X POST "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/rpc/elisabeth_bygg_repo" -H "content-type: application/json" \
+              -H "apikey: sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH" -d '{}' | jq -r .) && [ -n "$AKTIVT" ] && break; sleep 10
+          done
+          [ -n "$AKTIVT" ] || { echo "::error::Fikk ikke vite hvilket repo som bygger. Ingenting er sendt til Google Play."; exit 1; }
+          if [ "$AKTIVT" != "${GITHUB_REPOSITORY#*/}" ]; then echo "::notice::$AKTIVT bygger Elisabeths apper nå – ingenting sendes til Google Play herfra."; exit 0; fi
+          if [ -n "$PLAY" ] && [ "$SKRUDD_PAA" = "ja" ]; then echo "TIL_PLAY=ja" >> "$GITHUB_ENV"
+          elif [ "$SKRUDD_PAA" = "ja" ]; then echo "::error::Nøkkelen til Google Play mangler. Ingenting er sendt."; exit 1
+          else echo "::notice::Ikke valgt å sende til Google Play – bare lagt ut som release."; fi
+
+      - name: Last opp til Google Play (intern testing)
+        if: env.TIL_PLAY == 'ja'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: no.sparhell.e1
+          releaseFiles: ${{ runner.temp }}/E1.aab
+          track: internal
+          status: completed
+
+      # Google svarer selv på hva som ligger der, så «grønt» betyr at utgaven er ute (trening/ny-app/play_spor.py).
+      - name: Se at utgaven ligger i intern testing
+        if: env.TIL_PLAY == 'ja'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 trening/ny-app/play_spor.py e1 "$FRA_MINUTT"
+
+      - name: Slett nøkkelen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/e1.jks"

@@ -64,6 +64,23 @@ struct BudsjettView: View {
             }
     }
 
+    /// Gruppelinja og kategoriene under den, som vanlige rader
+    @ViewBuilder
+    private func gruppeRader(_ g: Gruppe) -> some View {
+        let lukket = sammenslatte.contains(g.navn)
+        GruppeRad(gruppe: g, lukket: lukket) { withAnimation(.snappy) { veksle(g.navn) } }
+            .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 6, trailing: 12))
+            .listRowSeparator(.hidden)
+        if !lukket {
+            ForEach(g.kategorier ?? []) { k in kategoriRad(k) }
+            if g.navn == "Kredittkortbetalinger" {
+                Text("Kortkjøp med dekning flyttes hit, klart til kortregningen.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
+            }
+        }
+    }
+
     @ToolbarContentBuilder
     private var verktoy: some ToolbarContent {
         // Innboksen med systemets merke (badge)
@@ -148,24 +165,15 @@ struct BudsjettView: View {
                             NavigationLink { FramoverView() } label: { Label("Framover", systemImage: "calendar.badge.clock").font(.subheadline) }
                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
                                 .listRowSeparator(.hidden)
-                            // Kolonnetitlene er første rad i lista, ikke en egen linje som tar plass (Tor 30.11.2026)
-                            Kolonnetitler()
-                                .listRowInsets(EdgeInsets())
-                                .listRowSeparator(.hidden)
                         }
-                        ForEach(grupper) { g in
-                            let lukket = sammenslatte.contains(g.navn)
-                            Section {
-                                if !lukket {
-                                    ForEach(g.kategorier ?? []) { k in kategoriRad(k) }
-                                }
-                            } header: {
-                                GruppeRad(gruppe: g, lukket: lukket) { withAnimation(.snappy) { veksle(g.navn) } }
-                            } footer: {
-                                if g.navn == "Kredittkortbetalinger" && !lukket {
-                                    Text("Kortkjøp med dekning flyttes hit, klart til kortregningen.")
-                                }
-                            }
+                        // Alle gruppene ligger i én del med kolonnetitlene som overskrift, så de står fast øverst
+                        // når lista rulles (Tor 24.12.2026)
+                        Section {
+                            ForEach(grupper) { g in gruppeRader(g) }
+                        } header: {
+                            Kolonnetitler()
+                                .background(Color(uiColor: .systemBackground))
+                                .listRowInsets(EdgeInsets())
                         }
                         if grupper.isEmpty && !store.laster {
                             ContentUnavailableView("Ingen kategorier", systemImage: "square.grid.2x2",
@@ -240,20 +248,26 @@ struct Kolonnetitler: View {
             Text("KATEGORI").frame(maxWidth: .infinity, alignment: .leading)
             Text("FORDELT").frame(width: Kolonne.bredde, alignment: .trailing)
             Text("BRUKT").frame(width: Kolonne.bredde, alignment: .trailing)
-            Text("TILGJENGELIG").frame(width: Kolonne.tilgjengelig, alignment: .trailing)
+            Text("TILGJENGELIG").padding(.trailing, Kolonne.merke).frame(width: Kolonne.tilgjengelig, alignment: .trailing)
         }
         .font(.caption2.weight(.semibold))
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 16)
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
         .padding(.vertical, 6)
-        .overlay(alignment: .bottom) { Divider() }
+        // Ikke Divider: oppå en vannrett rad tegnes den loddrett, midt i «FORDELT»
+        .overlay(alignment: .bottom) { Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5) }
+        .textCase(nil)
         .accessibilityHidden(true)
     }
 }
 
+/// Faste kolonnebredder med plass til sju siffer og minus, likt i overskrift, gruppe og rad (Tor 24.12.2026)
 enum Kolonne {
-    static let bredde: CGFloat = 62
-    static let tilgjengelig: CGFloat = 92
+    static let bredde: CGFloat = 84
+    static let tilgjengelig: CGFloat = 100
+    /// Lufta på hver side av tallet i det fargede merket
+    static let merke: CGFloat = 7
 }
 
 /// Grupperaden: fet, med summer i hver kolonne. Trykk for å slå sammen eller åpne.
@@ -273,14 +287,13 @@ struct GruppeRad: View {
                     Text(gruppe.navn == "Kredittkortbetalinger" ? "Kredittkort" : gruppe.navn)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(Fmt.kolonne(kat.reduce(0) { $0 + $1.fordelt })).frame(width: Kolonne.bredde, alignment: .trailing)
-                Text(Fmt.kolonne(kat.reduce(0) { $0 + $1.aktivitet })).frame(width: Kolonne.bredde, alignment: .trailing)
-                Text(Fmt.kolonne(kat.reduce(0) { $0 + $1.tilgjengelig })).frame(width: Kolonne.tilgjengelig, alignment: .trailing)
+                Text(Fmt.kolonne(kat.reduce(0) { $0 + $1.fordelt })).fixedSize().frame(width: Kolonne.bredde, alignment: .trailing)
+                Text(Fmt.kolonne(kat.reduce(0) { $0 + $1.aktivitet })).fixedSize().frame(width: Kolonne.bredde, alignment: .trailing)
+                Text(Fmt.kolonne(kat.reduce(0) { $0 + $1.tilgjengelig })).fixedSize().padding(.trailing, Kolonne.merke).frame(width: Kolonne.tilgjengelig, alignment: .trailing)
             }
             .font(.footnote.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(.primary)
-            .textCase(nil)
+            .foregroundStyle(.secondary)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -304,17 +317,20 @@ struct RegnearkRad: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(Fmt.kolonne(kategori.fordelt))
+                .fixedSize()
                 .frame(width: Kolonne.bredde, alignment: .trailing)
                 .foregroundStyle(abs(kategori.fordelt) < 0.5 ? Color.secondary.opacity(0.6) : Color.primary)
             Text(Fmt.kolonne(kategori.aktivitet))
+                .fixedSize()
                 .frame(width: Kolonne.bredde, alignment: .trailing)
                 .foregroundStyle(abs(kategori.aktivitet) < 0.5 ? Color.secondary.opacity(0.6) : Color.secondary)
             HStack {
                 Spacer(minLength: 0)
                 Text(Fmt.kolonne(kategori.tilgjengelig))
                     .fontWeight(.semibold)
+                    .fixedSize()
                     .foregroundStyle(kategori.status == .null ? Color.secondary : (kategori.status == .underfinansiert ? Color.primary : Color.white))
-                    .padding(.horizontal, 7)
+                    .padding(.horizontal, Kolonne.merke)
                     .padding(.vertical, 2)
                     .background(kategori.status == .null ? Color.secondary.opacity(0.12) : kategori.status.farge.opacity(kategori.status == .underfinansiert ? 0.55 : 0.9),
                                 in: Capsule())

@@ -16,6 +16,8 @@ struct ListSettings: Codable, Equatable {
     /// Innbokser-tellerne (Tellere.swift). Av som standard, og står under gjøremålene når de er på (Tor 7.12.2026:
     /// «jeg vil åpne den og se listen over gjøremål»).
     var innbokser: Bool = false
+    /// Plakaten på fridager og i ferien (Tor 24.12.2026)
+    var plakat = PlakatValg()
 
     init() {}
     // Tåler at nøkler mangler (eldre innstillinger fra appen eller nettsiden)
@@ -29,6 +31,7 @@ struct ListSettings: Codable, Equatable {
         forste_stor = try c.decodeIfPresent(Bool.self, forKey: .forste_stor) ?? false
         spill = try c.decodeIfPresent([String: String].self, forKey: .spill) ?? [:]
         innbokser = try c.decodeIfPresent(Bool.self, forKey: .innbokser) ?? false
+        plakat = try c.decodeIfPresent(PlakatValg.self, forKey: .plakat) ?? PlakatValg()
     }
 
     static let kilder: [(key: String, name: String)] = [

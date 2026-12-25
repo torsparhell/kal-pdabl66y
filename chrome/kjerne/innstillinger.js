@@ -15,6 +15,7 @@ const TV = (() => {
     'tv.mas.klikk': true,             // klikk bort kapselspørsmål
     'tv.mas.popups': true,            // skjul nyhetsbrev-bokser og annet mas
     'tv.mas.innlogging': true,        // stopp «Logg inn med Google»-boblen og innloggingsbokser
+    'tv.mas.alder': true,             // svar ja på «er du over 18?»
     'tv.mas.unntak': {},              // { 'side.no': true } – la siden være i fred
     'tv.fiken.oslo': true,            // store bokstaver hele tiden når Fiken er åpen på en annen bedrift enn Oslo
     'tv.faner.spor': true,            // spør før nettsider og lenker åpner nye faner

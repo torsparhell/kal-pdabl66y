@@ -9,6 +9,9 @@ Safari-utvidelse for roligere lesing, med appen som innstillingsside. Les `DESIG
 | `Delt/` | Innstillingene og nøkkelringen, brukt av begge |
 | `Utvidelse/` | Selve Safari-utvidelsen (manifest, bakgrunn, moduler, meny, blokkert side, vendor/) |
 
+Mac-utgaven ligger i `ro-mac/` (workflow `ro-mac.yml`) og deler skjermene, `Delt/` og `Utvidelse/`.
+**Før første Mac-opplasting:** plattformen macOS må legges til på Ro i App Store Connect.
+
 Bundle-ID: `no.sparhell.ro` og `no.sparhell.ro.utvidelse`. Workflow: `.github/workflows/ro-ios.yml`.
 
 **Tor må gjøre én gang:** lage appen i App Store Connect med bundle-ID `no.sparhell.ro` (navnet må være unikt i

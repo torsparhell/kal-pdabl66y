@@ -13,7 +13,7 @@ import UserNotifications
 enum Mellomlager {
     /// Handlinger som bare leser (svarene kan lagres og brukes uten nett)
     static let lese: Set<String> = ["oversikt", "kategorier", "transaksjoner", "plan", "historikk", "regler",
-                                    "undergrupper", "koblinger", "motparter", "skjulte_kontoer", "planlagte", "pengealder_historikk", "inntekter", "prognose"]
+                                    "undergrupper", "koblinger", "motparter", "skjulte_kontoer", "planlagte", "pengealder_historikk", "inntekter", "prognose", "prognose_historikk"]
 
     private static let mappe: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -71,6 +71,7 @@ enum Mellomlager {
         if let k = f["konto_id"] as? String { liste = liste.filter { $0.konto_id == k } }
         if let k = f["kategori_id"] as? String { liste = liste.filter { $0.kategori_id == k || ($0.deler ?? []).contains { $0.kategori_id == k } } }
         if let m = f["maned"] as? String { liste = liste.filter { $0.dato.hasPrefix(String(m.prefix(7))) } }
+        if let d = f["for_dato"] as? String { liste = liste.filter { $0.dato < d } }
         if f["ikke_godkjent"] as? Bool == true { liste = liste.filter { !$0.godkjent } }
         if f["ukategorisert"] as? Bool == true { liste = liste.filter(\.trengerKategori) }
         if let s = (f["sok"] as? String)?.lowercased(), !s.isEmpty {

@@ -152,7 +152,8 @@ struct MainView: View {
 
     var body: some View {
         Group {
-            if bredde == .regular { wide } else { narrow }
+            if let p = store.plakat { plakatSkjerm(p) }
+            else if bredde == .regular { wide } else { narrow }
         }
         .tint(accent)
         .onAppear { if liste == .idag, let l = SideList(lagret: listeLagret) { liste = l } }
@@ -207,6 +208,28 @@ struct MainView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(60))
             rull.scrollTo(id, anchor: .top)
+        }
+    }
+
+    // MARK: Plakaten: fridag eller ferie (Tor 24.12.2026, skisse A)
+    private func plakatSkjerm(_ p: Plakat) -> some View {
+        NavigationStack {
+            PlakatView(plakat: p, oppgaver: store.plakatOppgaver.map { ($0.id, $0.t) },
+                       gjort: { id in if let t = store.tasks.first(where: { $0.id == id }) { Task { await store.complete(t) } } },
+                       taNed: { withAnimation(.snappy) { store.settPlakat(nede: true) } })
+                .refreshable { await store.load() }
+                .task { await ticker() }
+                .sheet(item: $selected) { t in DetailView(taskId: t.id).environmentObject(store) }
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showSettings = true } label: { Label("Innstillinger og historikk", systemImage: "gearshape") }
+                    }
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Spacer()
+                        Button { showNew = true } label: { Label("Ny oppgave", systemImage: "plus") }
+                            .buttonStyle(.glassProminent)
+                    }
+                }
         }
     }
 
@@ -584,6 +607,14 @@ struct MainView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Button { showSettings = true } label: {
                 Label("Innstillinger og historikk", systemImage: "gearshape")
+            }
+        }
+        // Plakaten tatt ned: knapp i søylen for å sette den opp igjen (Tor 24.12.2026)
+        if let p = store.plakatTattNed {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { withAnimation(.snappy) { store.settPlakat(nede: false) } } label: {
+                    Label("Sett opp plakaten", systemImage: p.symbol)
+                }
             }
         }
         // Vanlige ikonknapper havner i knapperaden på siden. Tallet for i dag tegnes inn i ikonet.
@@ -1189,6 +1220,7 @@ struct TaskRowView: View {
                         Image(systemName: "sparkles").font(.caption).foregroundStyle(accent)
                             .accessibilityLabel("Klar til å trykke")
                     }
+                    ringMerke
                     Spacer(minLength: 0)
                 }
                 // Indre skjerm: kilde og frist på samme linje
@@ -1281,6 +1313,14 @@ struct TaskRowView: View {
         .modifier(StrykFordi(task: task, vis: $strykGrunn))
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             sveipHoyre
+        }
+    }
+
+    /// Ringer deg når du drar hjemmefra (Tor 23.12.2026, skisse A)
+    @ViewBuilder private var ringMerke: some View {
+        if task.ring == true, task.done != true, task.dropped != true {
+            Image(systemName: "phone.arrow.up.right").font(.caption).foregroundStyle(accent)
+                .accessibilityLabel("Ringer deg når du drar hjemmefra")
         }
     }
 
@@ -1514,6 +1554,9 @@ struct DetailView: View {
             HjelpSeksjoner(task: t)
             if apen {
                 Section {
+                    Toggle(isOn: Binding(get: { t.ring == true }, set: { paa in
+                        Task { await store.settRing(t.id, paa); await Ring.shared.oppdater() }
+                    })) { Label("Ring meg når jeg drar hjemmefra", systemImage: "phone.arrow.up.right") }
                     PrioritetVelger(task: t)
                     PoengRad(task: t)
                     GjentasRad(task: t)
@@ -1716,6 +1759,7 @@ struct ListSettingsSections: View {
             // Ingen forklaringstekst og ingen «Standard prioritet» – poengene styrer det nå (Tor 19.12.2026)
             Text("Lista")
         }
+        PlakatInnstillinger(valg: bind(\.plakat))
         if historikk { HistorikkSeksjon() }
         Section {
             ForEach(ListSettings.deler, id: \.key) { d in

@@ -256,7 +256,7 @@ struct MacTimeGrid: View {
             .lineLimit(1)   // kutt-ok: klippes ved kanten, uten prikker
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .clipped()
             .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.32 : 0.22), in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())

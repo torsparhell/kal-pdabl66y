@@ -1,4 +1,6 @@
 // Felles for dørene byggejobbene har inn i databasen (vaner-agent og trening-agent), 22.12.2026.
+import { bestillNyApp, kanBestille, type Utvalg, lastApper, lesNyeApper, NAVN, ordOmNyApp, type App } from "./apper.ts";
+import { lukkForslag, sporrFraBygg } from "./ikonvalg.ts";
 import { feilTekst } from "./live.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -77,6 +79,80 @@ export async function onskerBehandlet(admin: Db, uid: string, ids: string[], app
   if (!ids.length) return;
   const { error } = await admin.from("elisabeth_onsker").update({ status: "behandlet" }).in("id", ids).eq("user_id", uid).in("app", apper);
   if (error) throw error;
+}
+
+/**
+ * Byggejobben fant en bestilling av en helt ny app i en melding (live-svaret feilet, eller lagringen gikk ikke). Hadde live-svaret alt bestilt
+ * den, svares det med den samme appen. Teksten hentes her, så byggejobben ikke kan legge inn noe annet enn det hun skrev.
+ */
+export async function nyAppFraBygg(admin: Db, fraApp: App, uid: string, inn: Record<string, unknown>): Promise<{ status: number; svar: Record<string, unknown> }> {
+  const [mid] = gyldigeIder([inn.id]), [ny] = lesNyeApper([inn]);
+  if (!mid || !ny) return { status: 400, svar: { feil: "id (meldingen) og navn mangler" } };
+  const { data: m, error } = await admin.from(tabellFor(fraApp)).select("id, tekst, oppgave, versjon").eq("id", mid).eq("user_id", uid).eq("rolle", "bruker").maybeSingle();
+  if (error) throw error;
+  if (!m) return { status: 404, svar: { feil: "Fant ikke meldingen. Ønsker fra en annen app er alt bestilt." } };
+  if (m.oppgave) {
+    const { data: gml, error: e } = await admin.from("elisabeth_onsker").select("app, meldinger").eq("user_id", uid).eq("fra_app", fraApp);
+    if (e) throw e;
+    const treff = (gml ?? []).find((o: { app: string; meldinger: string[] | null }) => /^e\d/.test(o.app) && o.meldinger?.includes(mid));
+    if (treff) return { status: 200, svar: { ok: true, app: treff.app, fantes: true } };
+  }
+  const u = await lastApper(admin, uid);
+  if (!kanBestille(u, fraApp, m.versjon)) return { status: 200, svar: { ok: false, av: true, feil: "Helt nye apper kan ikke bestilles fra denne chatten" } };
+  // Hun skal vite at koden er åpen, og ha valgt ikon, før noe bestilles. Mangler noe, får byggejobben teksten hun skal ha, og chatten tar resten.
+  let q = admin.from(tabellFor(fraApp)).select("rolle, tekst").eq("user_id", uid);
+  if (fraApp !== "vaner") q = q.eq("app", fraApp);
+  const { data: samtale, error: eS } = await q.order("opprettet", { ascending: false }).limit(30);
+  if (eS) throw eS;
+  const sporr = await sporrFraBygg(admin, uid, fraApp, u, ny, m.tekst, samtale ?? []);
+  if (sporr) return { status: 200, svar: { ok: false, sporr } };
+  const app = await bestillNyApp(admin, uid, fraApp, ny, ordOmNyApp([...(samtale ?? [])].reverse()), { meldinger: [mid], lovet: "" });
+  if (app) await lukkForslag(admin, uid, fraApp);
+  const lenke = app ? await sendLenker(admin, uid, fraApp, u, [app], [mid]) : false;
+  return app ? { status: 200, svar: { ok: true, app, ...(lenke ? { lenke_sendt: true } : {}) } } : { status: 500, svar: { feil: "Bestillingen ble ikke lagret" } };
+}
+
+/**
+ * En tom app lå klar (23.12.2026): hun får lenken i en egen melding rett etter svaret, og byggejobben startes med en gang. `u` er lista slik den var
+ * da svaret ble skrevet: lå det ingen klar da, sa svaret selv at lenken kommer senere, og ingenting sendes. Tok noen den siste imens, sies det her.
+ * Gikk det ikke å sende, får hun lenken når appen er ferdig (forsteLevering). Meldingene ordene kom fra, gir fast id: aldri samme lenke to ganger.
+ */
+export async function sendLenker(admin: Db, uid: string, fraApp: App, u: Utvalg, bestilte: string[], meldinger: string[], startet = new Set<string>(["trening-claude.yml"]),
+  start: (workflow: string) => Promise<void> = async () => {}): Promise<boolean> {
+  if (!u.reserve || !bestilte.length) return false;
+  let sendt = false;
+  try {
+    const naa = await lastApper(admin, uid);
+    for (const app of new Set(bestilte)) {
+      const ny = naa.nye.find((n) => n.nokkel === app);
+      if (!ny) continue;
+      const tekst = ny.klar && ny.lenke
+        ? `Her er «${ny.navn}»: ${ny.lenke}\n\nÅpne lenken på telefonen, bli med som tester og installer appen derfra. Den kan se litt annerledes ut i Google Play første gang. Logg inn med den samme kontoen som i de andre appene.\n\nAppen lages nå. Når du åpner den, ser du hvor langt den er kommet, og du får varsel når den er klar.`
+        : `Du får en lenke til «${ny.navn}» her når den kan installeres. Første gang tar det litt lenger enn en oppdatering, for appen må opprettes i Google Play først.`;
+      await leggInnSvar(admin, tabellFor(fraApp), fraApp === "vaner" ? { user_id: uid } : { user_id: uid, app: fraApp }, tekst, null, `lenke:${app}:${meldinger.join(",")}`);
+      sendt = true;
+      if (ny.klar && !startet.has("trening-claude.yml")) { startet.add("trening-claude.yml"); await start("trening-claude.yml"); }
+    }
+  } catch (e) { console.error("lenke", feilTekst(e)); }
+  return sendt;
+}
+
+/**
+ * Første gang en bestilt app er ute, får hun lenken i chatten der hun ba om den – hun har jo ikke appen ennå. Gir null når det er en vanlig
+ * oppdatering, ellers om beskjeden ble sendt nå. Har hun alt åpnet den tomme appen (elisabeth_app_status), kommer beskjeden i den nye appen i stedet,
+ * med knappen til Google Play. Da gir telefonen varselet som åpner Google Play (SvarSjekk). Kjøringen huskes, så en ny levering av den samme kjøringen ikke gir en beskjed til.
+ */
+export async function forsteLevering(admin: Db, uid: string, app: App, kjoring: string): Promise<boolean | null> {
+  const ny = (await lastApper(admin, uid)).nye.find((n) => n.nokkel === app);
+  if (!ny || (ny.levert && ny.levert !== kjoring)) return null;
+  const fra = ny.fra_app ?? "vaner";
+  const sendt = ny.apnet ? await leggInnSvar(admin, "trening_meldinger", { user_id: uid, app },
+    `${NAVN[app]} er klar! Hent den i Google Play, så kan du ta den i bruk. Vil du ha noe annerledes, er det bare å si det her.`, "oppdater", kjoring)
+    : await leggInnSvar(admin, tabellFor(fra), fra === "vaner" ? { user_id: uid } : { user_id: uid, app: fra },
+    `Den nye appen din, ${NAVN[app]}, er klar. Åpne lenken på telefonen, bli med som tester og installer den derfra: ${ny.lenke}\n\nDu logger inn med den samme kontoen som i de andre appene.`, null, kjoring);
+  const { error } = await admin.from("elisabeth_apper").update({ levert: kjoring }).eq("nokkel", app);
+  if (error) throw error;
+  return sendt;
 }
 
 /** Deler av dataene hennes som ville forsvunnet: alt på toppnivå skal være med tilbake. */

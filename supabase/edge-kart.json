@@ -262,6 +262,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "gjoreliste-ring",
+   "mappe": "supabase/functions/gjoreliste-ring",
+   "verify_jwt": false
+  },
+  {
    "slug": "gjoreliste-si",
    "mappe": "supabase/functions/gjoreliste-si",
    "verify_jwt": false
@@ -327,6 +332,11 @@
   {
    "slug": "venner-start",
    "mappe": "supabase/functions/venner-start",
+   "verify_jwt": false
+  },
+  {
+   "slug": "venner-kopi",
+   "mappe": "supabase/functions/venner-kopi",
    "verify_jwt": false
   }
  ]

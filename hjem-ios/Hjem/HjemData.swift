@@ -411,9 +411,14 @@ final class MacData: ObservableObject {
         } catch is URLError {
             // Uten nett: avkryssingen står igjen på enheten og sendes ved neste henting
         } catch {
-            ventendeFullfor.removeAll { $0 == id }
+            // Serveren nede et øyeblikk (408, 429, 5xx) eller innloggingen utløpt: behold avkryssingen på enheten og
+            // prøv igjen, i stedet for å la gjøremålet komme tilbake som åpent (feiljakt 23.12.2026)
+            var behold = false
+            if case APIError.notLoggedIn = error { behold = true }
+            if case APIError.http(let kode, _) = error, kode == 401 || kode == 408 || kode == 429 || kode >= 500 { behold = true }
+            if !behold { ventendeFullfor.removeAll { $0 == id } }
             feil("Gjørelista", error, sted: "gjoremal.fullfor") { await MacData.shared.sendFullforing(id: id, tittel: tittel, nokkel: merke) }
-            await lastOppgaver()
+            if !behold { await lastOppgaver() }
         }
     }
 

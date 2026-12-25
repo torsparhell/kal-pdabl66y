@@ -11,7 +11,7 @@ from pathlib import Path
 WINDOWS = sys.platform == "win32"
 
 # Det eneste som sendes til vakta. Aldri fri tekst, emner eller mappenavn.
-KODER = ("ok", "logg-inn", "nett", "server", "plass", "disk", "delvis", "feil")
+KODER = ("ok", "logg-inn", "nett", "server", "plass", "disk", "delvis", "feil", "beeper-av", "gammel-beeper", "lest")    # de tre siste: bare meldinger
 
 
 class Feil(Exception):
@@ -42,6 +42,7 @@ class Oppsett:
         self.tjeneste = self.data.get("tjeneste") or {}
         self.vakt = self.data.get("vakt") or {}
         self.kontoer = self.data.get("kontoer") or []
+        self.meldinger = self.data.get("meldinger") or {}
         for k in self.kontoer:
             if not re.fullmatch(r"[a-z0-9-]{1,30}", k.get("navn", "")) or k.get("type") not in ("gmail", "imap"):
                 raise Feil("feil", "En konto i oppsett.json mangler gyldig navn (små bokstaver) eller type (gmail/imap)")
@@ -50,11 +51,47 @@ class Oppsett:
         p = Path(self.data.get(felt) or standard)
         return p if p.is_absolute() else self.fil.parent / p
 
+    def lagre(self):
+        """Hele fila eller ingenting."""
+        ny = self.fil.with_suffix(".ny")
+        ny.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), "utf-8")
+        os.replace(ny, self.fil)
+
     def konto(self, navn):
         for k in self.kontoer:
             if k["navn"] == navn:
                 return k
         raise Feil("feil", f"Fant ingen konto som heter {navn} i oppsett.json")
+
+
+MAL_FOER_1_3 = ("gmail", "sparhell")      # kontoene i malen før oppsettfila husket hvilke den hadde fått tilbud om
+
+
+def ta_med_nye_kontoer(data, mal):
+    """Legger kontoer som er kommet til i malen, inn i et oppsett som finnes fra før. Alt annet i oppsettet står urørt.
+    «malkontoer» husker dem som alt er lagt til, så en konto Tor har tatt bort, ikke kommer tilbake.
+    "nyeKontoer": false slår det av (prøveoppsettene). Svarer med om oppsettet er endret."""
+    if data.get("nyeKontoer") is False:
+        return False
+    kjente = data.get("malkontoer", list(MAL_FOER_1_3))
+    kontoer = data.setdefault("kontoer", [])
+    navn, adresser = {k.get("navn") for k in kontoer}, {str(k.get("bruker", "")).lower() for k in kontoer}
+    nye = [k for k in mal["kontoer"] if k["navn"] not in kjente and k["navn"] not in navn and k["bruker"].lower() not in adresser]
+    kontoer += nye
+    alle = list(dict.fromkeys([*kjente, *(k["navn"] for k in mal["kontoer"])]))
+    endret = bool(nye) or alle != data.get("malkontoer")
+    data["malkontoer"] = alle
+    if "meldinger" not in data and "meldinger" in mal:      # fra 1.4.0
+        data["meldinger"], endret = mal["meldinger"], True
+    return endret
+
+
+def sted(e):
+    """Hvor i koden en uventet feil kom. Aldri feilteksten, den kan inneholde noe privat."""
+    t = e.__traceback__
+    while t.tb_next:
+        t = t.tb_next
+    return f"{t.tb_frame.f_code.co_name}:{t.tb_lineno}"
 
 
 class Logg:

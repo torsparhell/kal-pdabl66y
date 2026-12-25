@@ -15,6 +15,7 @@
   document.getElementById('blokkerTekst').textContent = `Blokker ${side}`;
   document.getElementById('pauseTekst').textContent = `Pause verktøyene på ${side}`;
   document.getElementById('liste').hidden = false;
+  if (!navigator.maxTouchPoints) document.getElementById('indreRad').style.display = 'none'; // Mac har ingen indre skjerm
   // Det appen har endret, hentes før menyen viser valgene (ro-1). Svarer ikke appen, vises det vi har.
   await Promise.race([RO.send({ ro: 'synk', tving: true }).catch(() => {}), new Promise((r) => setTimeout(r, 800))]);
 

@@ -93,14 +93,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         settOppAppInfo()
         Krasj.start(applicationContext)
+        no.sparhell.felles.Nodstart.apner()
         enableEdgeToEdge()
         Konto.init(applicationContext)
-        Lager.last(applicationContext)
+        if (!no.sparhell.felles.Nodstart.aktiv(applicationContext)) Lager.last(applicationContext)
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
         setContent {
             ElisabethTema {
                 Box {
-                    SkjulForSkjermbilde { SymptomerApp() }
+                    no.sparhell.felles.MedNodstart { SkjulForSkjermbilde { SymptomerApp() } }
                     no.sparhell.felles.FeilBannerVisning(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
                 }
             }

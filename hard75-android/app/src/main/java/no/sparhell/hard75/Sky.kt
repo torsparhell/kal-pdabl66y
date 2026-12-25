@@ -53,7 +53,8 @@ object Sky {
         SkySynk.planlegg(ctx)
         status.value = "Lagrer …"
         ventende?.cancel()
-        ventende = scope.launch { delay(1500); push(ctx) }
+        // Bare ventetiden avbrytes, aldri en lagring som alt er på vei: den kunne ha kommet fram uten at telefonen fikk vite det (23.12.2026).
+        ventende = scope.launch { delay(1500); scope.launch { push(ctx) } }
     }
 
     /** Siste versjon som både telefonen og kontoen var enige om (grunnlaget for sammenslåing mellom to telefoner). */
@@ -61,7 +62,24 @@ object Sky {
     private fun lesGrunn(ctx: Context, id: String): Data? =
         grunnFil(ctx, id).takeIf { it.exists() }?.let { f -> runCatching { Lager.fraJson(JSONObject(f.readText())) }.getOrNull() }
     private fun skrivGrunn(ctx: Context, id: String, d: Data) = runCatching { grunnFil(ctx, id).writeText(Lager.tilJson(d).toString()) }
-    fun slettGrunn(ctx: Context, id: String) { grunnFil(ctx, id).delete() }
+    fun slettGrunn(ctx: Context, id: String) { grunnFil(ctx, id).delete(); sendtFil(ctx, id).delete() }
+
+    /**
+     * Det som sist ble sendt, lagret før sendingen (23.12.2026). Kom lagringen fram, men svaret ble borte, ser kontoen ut som om en annen telefon
+     * har lagret. Da kom slettede ting tilbake, og en angret avkryssing ble gjort om. Er det vår egen lagring som ligger der, er den grunnlaget.
+     */
+    private fun sendtFil(ctx: Context, id: String) = File(ctx.filesDir, "hard75-$id.sendt.json")
+    private fun skrivSendt(ctx: Context, id: String, tid: String, d: Data) = runCatching {
+        sendtFil(ctx, id).writeText(JSONObject().put("tid", tid).put("data", Lager.tilJson(d)).toString())
+    }
+    private fun grunnFor(ctx: Context, id: String, serverTid: String?): Data? =
+        runCatching {
+            val o = JSONObject(sendtFil(ctx, id).readText()); val tid = lesTid(o.getString("tid"))
+            if (tid != null && tid == lesTid(serverTid)) Lager.fraJson(o.getJSONObject("data")) else null
+        }.getOrNull()?.also {
+            // Lagringen kom fram likevel: gjør det som manglet da svaret ble borte.
+            skrivGrunn(ctx, id, it); prefs(ctx).edit().putString("sist-$id", serverTid).apply()
+        } ?: lesGrunn(ctx, id)
 
     /**
      * Lagrer i kontoen. Har en annen telefon lagret noe siden sist, slås endringene sammen først
@@ -87,27 +105,30 @@ object Sky {
             val rad = runCatching { JSONArray(s0.tekst).getJSONObject(0) }.getOrNull()
             val serverTid = rad?.optString("oppdatert")
             val ts = lesTid(serverTid); val ss = lesTid(prefs(ctx).getString("sist-$id", null))
+            // Kan ikke det i kontoen leses (laget av en nyere versjon?), røres det ikke. Før krasjet appen her (23.12.2026).
+            val lest = if (rad == null) null else runCatching { Lager.fraJson(rad.getJSONObject("data")) }.getOrNull() ?: run { no.sparhell.felles.Feillogg.logg(ctx, "Sky", "Det som ligger i kontoen, kunne ikke leses"); status.value = "Ikke lagret i kontoen ennå – venter på nett"; return false }
             // «Ulik», ikke «nyere»: går klokka på den andre telefonen sakte, ble endringene derfra oversett og skrevet over.
             if (rad != null && (ts == null || ts != ss)) {
-                val fjern = Lager.fraJson(rad.getJSONObject("data"))
+                val fjern = lest ?: Data()
                 // Uten felles grunnlag: slå sammen alt fra begge, ingenting regnes som slettet.
-                val grunn = lesGrunn(ctx, id) ?: Data()
+                val grunn = grunnFor(ctx, id, serverTid) ?: Data()
                 // Flett mot det som ligger på telefonen akkurat nå, så et kryss satt mens kontoen ble lest, ikke går tapt.
                 d = Lager.flettInn(ctx) { naa -> Flett.flett(grunn, naa, fjern) }
             }
             // Alltid nyere enn det som ligger i kontoen, også når denne telefonens klokke går sakte.
             val naa = maxOf(Instant.now(), ts?.plusMillis(1) ?: Instant.EPOCH).truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
                 .let { if (ts != null && !it.isAfter(ts)) it.plusMillis(1) else it }.toString()
+            skrivSendt(ctx, id, naa, d)
             val s = if (rad == null) http("POST", "/rest/v1/trening_data?select=oppdatert", JSONObject().put("user_id", id).put("app", "hard75").put("data", Lager.tilJson(d)).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
             else http("PATCH", "/rest/v1/trening_data?user_id=eq.$id&app=eq.hard75&oppdatert=eq." + java.net.URLEncoder.encode(serverTid ?: "", "UTF-8") + "&select=oppdatert",
-                JSONObject().put("data", Lager.tilJson(d)).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
+                JSONObject().put("data", no.sparhell.felles.Ukjent.behold(rad.getJSONObject("data"), Lager.tilJson(lest ?: Data()), Lager.tilJson(d))).put("oppdatert", naa).toString(), t, mapOf("Prefer" to "return=representation"))
             if (!s.ok && s.kode != 409) { ikkeLagret(ctx, s.kode); return false }
             if (s.ok && runCatching { JSONArray(s.tekst).length() > 0 }.getOrDefault(false)) {
                 if (Konto.id(ctx) != id) return true
                 // Er noe endret mens vi lagret, er det fortsatt ulagret (neste lagring er allerede planlagt).
                 if (Lager.data.value === d) settUlagret(ctx, false)
                 prefs(ctx).edit().putString("sist-$id", naa).apply()
-                skrivGrunn(ctx, id, d)
+                skrivGrunn(ctx, id, d); sendtFil(ctx, id).delete()
                 status.value = lagretKl()
                 return true
             }
@@ -145,12 +166,12 @@ object Sky {
         val sist = prefs(ctx).getString("sist-$id", null)
         val ts = lesTid(serverTid); val ss = lesTid(sist)
         if (ss == null || ts == null || ts != ss) {
-            val fra = Lager.fraJson(rad.getJSONObject("data"))
+            val fra = runCatching { Lager.fraJson(rad.getJSONObject("data")) }.getOrNull() ?: run { no.sparhell.felles.Feillogg.logg(ctx, "Sky", "Det som ligger i kontoen, kunne ikke leses"); status.value = "Ikke koblet til – viser dagene som ligger på telefonen"; return }
             // Har hun krysset av noe mens kontoen ble lest, slås det sammen i stedet for å bli overskrevet.
             var endretImens = false
             Lager.flettInn(ctx) { naa ->
                 if (naa === foer && !ulagret(ctx)) fra
-                else { endretImens = true; Flett.flett(lesGrunn(ctx, id) ?: Data(), naa, fra) }
+                else { endretImens = true; Flett.flett(grunnFor(ctx, id, serverTid) ?: Data(), naa, fra) }
             }
             skrivGrunn(ctx, id, fra)
             prefs(ctx).edit().putString("sist-$id", ts?.toString() ?: serverTid).apply()

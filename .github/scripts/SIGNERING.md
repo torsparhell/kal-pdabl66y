@@ -1,0 +1,5 @@
+# Lokal signering på MacBooken
+
+Flyttet ordrett fra `BYGG.md` («MacBooken som byggemaskin») 23.12.2026.
+
+- **Apper som må signeres lokalt** (Gjøreliste iOS, app-grupper): på Macen lager bygget en midlertidig nøkkelring som standard, Xcode lager et ferskt utviklersertifikat der, og `.github/scripts/mac-signering.py` trekker det tilbake etter bygget (og gamle «for this machine»-sertifikater uten nøkkel, men bare når de har byggemerke – se over). Standard-nøkkelringen settes tilbake etterpå. `.github/scripts/mac-nokkelring.sh` rydder bort gjenglemte bygg-nøkkelringer før og etter bygget, og en vakt i bakgrunnen setter pålogging tilbake etter en time hvis bygget ble drept før oppryddingen (3.12.2026: en gjenglemt «bygg» fikk Macen til å be Tor om et passord ingen kjenner). Under bygget står pålogging i søkelisten etter bygg-nøkkelringen, så Macens egne tjenester finner sine ting der i stedet for å spørre etter bygg-passordet (4.12.2026). Derfor sletter `mac-nokkelring.sh rydd-login` døde (tilbakekalte/utløpte) utviklersertifikater fra pålogging før hvert bygg. De andre appene arkiveres usignert og trenger ingen sertifikater på Macen.
