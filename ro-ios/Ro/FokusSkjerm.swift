@@ -161,11 +161,7 @@ struct BlokkeringSkjerm: View {
                 }
             }
         }
-<<<<<<< ours
         .roSkjema()
-=======
-        .defaultScrollAnchor(Skjermbilde.anker)
->>>>>>> theirs
         .medFeilbanner()
         .navigationTitle(side.map(LangtNavn.tittel) ?? "Nytt nettsted")
 #if os(iOS)

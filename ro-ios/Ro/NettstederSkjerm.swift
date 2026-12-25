@@ -120,11 +120,7 @@ struct NettstedSkjerm: View {
                 }
             }
         }
-<<<<<<< ours
         .roSkjema()
-=======
-        .defaultScrollAnchor(Skjermbilde.anker)
->>>>>>> theirs
         .medFeilbanner()
         .navigationTitle(LangtNavn.tittel(side))
 #if os(iOS)
