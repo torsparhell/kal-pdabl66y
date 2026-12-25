@@ -195,6 +195,19 @@ class Kopiering(Grunn):
         self.assertEqual((s["kode"], s["kopi"], s["uleselig"]), ("ok", 3, 2))
         self.assertIn("Ser skadet ut", (self.rot / "STATUS.txt").read_text("utf-8-sig"))
 
+    def test_en_rar_fil_stopper_ikke_de_andre(self):
+        lagre(self.kilde / "gammel.JPG", jpg(), 1_600_000_000)
+        lagre(self.kilde / "rar.webp", b"RIFF", 1_700_000_000)          # nyest, tas først
+        s = self.kjor()
+        self.assertEqual((s["kode"], s["kopi"], s["uleselig"]), ("ok", 2, 1))
+        lagre(self.kilde / "eldst.JPG", jpg(fyll=b"q"), 1_500_000_000)
+        lagre(self.kilde / "ny.JPG", jpg(fyll=b"w"), 1_710_000_000)
+        ekte = bilde.tatt
+        with mock.patch.object(bilde, "tatt", lambda f, e: 1 / 0 if e > 1_705_000_000 else ekte(f, e)):
+            s = self.kjor()
+        self.assertEqual((s["kode"], s["kopi"], s["mangler"]), ("delvis", 3, 1))
+        self.assertEqual(self.kjor()["kode"], "ok")
+
     def test_kilden_gir_feil(self):
         for i in range(20):
             lagre(self.kilde / f"{i}.JPG", jpg(fyll=b"%d" % i))
@@ -481,7 +494,7 @@ class Bilder(unittest.TestCase):
             f = Path(t) / "x"
             for navn, d, fasit in (("a.jpg", jpg(), True), ("a.jpg", jpg()[:-3], False), ("a.heic", heic(), True), ("a.heic", heic()[:-3], False),
                                    ("a.mov", mov(), True), ("a.mov", mov()[:-3], False), ("a.jpg", heic(), True), ("a.jpg", b"", False),
-                                   ("a.jpg", b"\0" * 999, False), ("a.png", b"\x89PNG\r\n\x1a\n", False), ("a.cr3", b"noe annet", None),
+                                   ("a.jpg", b"\0" * 999, False), ("a.webp", b"RIFF", False), ("a.tif", b"II*\0", False), ("a.heic", b"\0\0\0\x08ftyp", False), ("a.png", b"\x89PNG\r\n\x1a\n", False), ("a.cr3", b"noe annet", None),
                                    ("a.jpg", jpg() + b"film etterpaa \xff\xda", True)):
                 f.write_bytes(d)
                 self.assertIs(bilde.lesbar(f, navn), fasit, (navn, len(d)))

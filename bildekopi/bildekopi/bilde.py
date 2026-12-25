@@ -52,6 +52,13 @@ def _jpeg(d):
 
 def lesbar(fil, navn):
     """True: signatur og struktur stemmer. False: skadet eller avkortet. None: en type vi ikke kan kontrollere."""
+    try:
+        return _lesbar(fil, navn)
+    except (struct.error, IndexError, ValueError):      # så kort eller rar at strukturen ikke lar seg lese
+        return False
+
+
+def _lesbar(fil, navn):
     st = os.path.getsize(fil)
     if st == 0:
         return False
