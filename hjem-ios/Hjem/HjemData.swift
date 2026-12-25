@@ -231,8 +231,8 @@ final class MacData: ObservableObject {
     }
 
     /// Alle åpne oppgaver i gjørelista (for å feste dem på huben)
-        if Skjermtest.paa { if Skjermtest.navn.contains("feil") { throw APIError.http(503, "") }; return Skjermtest.oppgaver }
     func alleApneOppgaver() async throws -> [Oppgave] {
+        if Skjermtest.paa { if Skjermtest.navn.contains("feil") { throw APIError.http(503, "") }; return Skjermtest.oppgaver }
         try await API.shared.hent([Oppgave].self, "tasks", query: [
             URLQueryItem(name: "select", value: "id,t,p,d,dropped"),
             URLQueryItem(name: "done", value: "eq.false"),
