@@ -16,7 +16,7 @@ struct BudsjettRad: Identifiable, Hashable {
 /// fordelt-kolonnen kan skrives rett i (også «+500»), og en inspektør til høyre for valgt kategori.
 struct MacBudsjett: View {
     @EnvironmentObject var store: Store
-    @State private var valgt: String?
+    @State private var valgt: String? = Skjerm.er("budsjett-kategori") ? "k5" : (Skjerm.er("budsjett-delt") ? "k8" : nil)
     @State private var visInspektor = true
     @AppStorage("macSammenslatte") private var sammenslattRa = "Kredittkortbetalinger"
 

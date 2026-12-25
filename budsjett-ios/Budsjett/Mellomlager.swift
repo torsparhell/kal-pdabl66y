@@ -16,7 +16,7 @@ enum Mellomlager {
                                     "undergrupper", "koblinger", "motparter", "skjulte_kontoer", "planlagte", "pengealder_historikk", "inntekter", "prognose", "prognose_historikk"]
 
     private static let mappe: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = Skjerm.paa ? FileManager.default.temporaryDirectory.appendingPathComponent("skjermprove") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         var dir = base.appendingPathComponent("budsjett-mellomlager", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var v = URLResourceValues(); v.isExcludedFromBackup = true

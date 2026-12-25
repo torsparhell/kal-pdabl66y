@@ -4,15 +4,16 @@ import AuthenticationServices
 /// Innstillinger (⌘,): banker, kontoer, kategorier, regler og innlogging.
 struct MacInnstillinger: View {
     @EnvironmentObject var store: Store
+    @State private var fane = Skjerm.innstFane
     var body: some View {
         if store.innlogget {
-            TabView {
-                Tab("Banker", systemImage: "building.columns") { BankerFane() }
-                Tab("Kontoer", systemImage: "wallet.bifold") { KontoerFane() }
-                Tab("Kategorier", systemImage: "square.grid.2x2") { KategorierFane().angreBoble() }
-                Tab("Regler", systemImage: "wand.and.rays") { ReglerFane() }
-                Tab("Planlagte", systemImage: "calendar.badge.clock") { PlanlagteFane() }
-                Tab("Innlogging", systemImage: "person.crop.circle") { InnloggingFane() }
+            TabView(selection: $fane) {
+                Tab("Banker", systemImage: "building.columns", value: "banker") { BankerFane() }
+                Tab("Kontoer", systemImage: "wallet.bifold", value: "kontoer") { KontoerFane() }
+                Tab("Kategorier", systemImage: "square.grid.2x2", value: "kategorier") { KategorierFane().angreBoble() }
+                Tab("Regler", systemImage: "wand.and.rays", value: "regler") { ReglerFane() }
+                Tab("Planlagte", systemImage: "calendar.badge.clock", value: "planlagte") { PlanlagteFane() }
+                Tab("Innlogging", systemImage: "person.crop.circle", value: "innlogging") { InnloggingFane() }
             }
         } else {
             ContentUnavailableView("Ikke logget inn", systemImage: "person.crop.circle.badge.questionmark",

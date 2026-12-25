@@ -52,6 +52,7 @@ final class Store: ObservableObject {
     /// 4. sekund, 900 kall i timen, også mens Tor jobbet i en annen app (feiljakt 2026-12-25-kode-budsjett-stempel-kvote).
     /// Står ikke forbindelsen, spørres det hvert 30. sekund; står den, hvert 10. minutt for sikkerhets skyld.
     func folgMed() async {
+        if Skjerm.paa { return }
         let live = BudsjettLive()
         defer { live.steng() }
         var forrige: String?
@@ -770,6 +771,7 @@ final class Store: ObservableObject {
 
     /// Klar til fordeling, overforbruk og transaksjoner å se på – til widgeten (bare for inneværende måned).
     private func publiserWidget(_ ov: Oversikt) {
+        if Skjerm.paa { return }
         let kat = ov.grupper.flatMap { $0.kategorier ?? [] }
         let over = kat.filter { $0.tilgjengelig < -0.5 && $0.spesial == nil }.sorted { $0.tilgjengelig < $1.tilgjengelig }.map(\.navn)
         var d = BudsjettWidgetData(klar: ov.klar_til_fordeling, overforbruk: over,

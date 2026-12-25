@@ -25,7 +25,7 @@ struct BudsjettOp: Codable, Identifiable {
 
 enum BudsjettKo {
     private static var url: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = Skjerm.paa ? FileManager.default.temporaryDirectory.appendingPathComponent("skjermprove") : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("budsjett-ko.json")
     }
