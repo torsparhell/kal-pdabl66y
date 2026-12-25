@@ -43,6 +43,7 @@ jobs:
               xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || echo "startet ikke: $s $navn" >> ut/feil.txt
               sleep 4
               xcrun simctl io "$U" screenshot --display=primary --type=jpeg "ut/$s-$navn.jpg" || echo "intet bilde: $s $navn" >> ut/feil.txt
+              case "$s" in *-husk) sleep 8; xcrun simctl io "$U" screenshot --display=primary --type=jpeg "ut/$s-sent-$navn.jpg" ;; esac
               case "$s" in indre-*) D=$(xcrun simctl get_app_container "$U" "$BUNDLE" data)/Documents/app.jpg; sleep 5; mv "$D" "ut/$s-$navn.jpg" || echo "ingen tegning: $s $navn" >> ut/feil.txt;; esac
               xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder.txt
@@ -50,6 +51,8 @@ jobs:
       - name: Legg ut
         if: always()
         run: |
+          # Etterkontroll: behold bildene fra forrige runde og skriv de nye oppå
+          rm -rf forrige; git clone -q --depth 1 -b "skjermbilder-ut/$APPNAVN" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" forrige && rm -rf forrige/.git && cp -n forrige/* ut/ || true
           cd ut; echo "$GITHUB_SHA" > sha.txt; git init -q; git checkout -qb x; git add .; git -c user.name=skjermbilder -c user.email=noreply@github.com commit -qm skjermbilder
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "x:refs/heads/skjermbilder-ut/$APPNAVN"
       - name: Rydd byggemappa
