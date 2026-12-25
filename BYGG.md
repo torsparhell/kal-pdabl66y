@@ -1,6 +1,6 @@
 # Bygg, TestFlight og byggemaskinen
 
-Flyttet hit fra CLAUDE.md 3.12.2026 (Tor), så chatter som ikke bygger slipper å lese det. **Les denne fila før du pusher noe som bygger, eller når et bygg feiler.**
+Flyttet hit fra CLAUDE.md 3.12.2026 (Tor), så chatter som ikke bygger slipper å lese det. **Les denne fila når et bygg feiler eller du lager ny app/workflow.** Det som gjelder før hver push, står i `CLAUDE.md` (`send.py`).
 
 ## Bygg og TestFlight
 - Hver app har en workflow som bygger og sender til TestFlight når noe i appens mappe endres på `main`. Den kan også kjøres manuelt (Actions → Run workflow).
@@ -11,11 +11,7 @@ Flyttet hit fra CLAUDE.md 3.12.2026 (Tor), så chatter som ikke bygger slipper �
 - Legg `ITSAppUsesNonExemptEncryption = NO` i Info.plist (appene bruker bare HTTPS).
 - **Ny app til Tor: bruk reserven først** (Tor 23.12.2026). En tom app for iPhone og Mac ligger klar (`reserve.py status`). Bytt navn (`App.xcconfig`), `Delt/Start.swift`, ikon, farge og `DESIGN.md` etter `ny<N>-ios/README.md`, og navnet i App Store Connect. Mappe, workflow og bundle-ID beholdes. Rett etterpå: `python3 .github/scripts/reserve.py lag` lager neste. Finnes ingen ledig:
 - **Ny app:** kopier en eksisterende Apple-workflow (med `velg-maskin`, `mac-vakt`, «Velg Xcode» og mellomlagringen) og bytt navn, `paths`, `concurrency.group`, `WORKFLOW` (i begge jobbene), `PROJECT`, `SCHEME` og mappenavnet i cache-nøkkelen. Første bygg registrerer bundle-ID-en, men opplastingen feiler med «Error Downloading App Information» til Tor har laget appen i App Store Connect med nøyaktig samme bundle-ID. Bekreft bundle-ID-en med Tor før han lager den.
-- **Bare byggenes egne utviklersertifikater ryddes** (Tor 29.11.2026, endret 12.12.2026: «sertifikat: ja»). Alle Apple-bygg kjører `.github/scripts/rydd-sertifikater.py` før arkivet bygges. Det trekker bare tilbake utviklersertifikater (aldri Distribution) som har **byggemerke**, og lar sertifikater fra den siste timen stå. Sertifikater uten merke – som Tors egne fra Xcode – trekkes aldri tilbake; de står i loggen som «Lar stå (uten byggemerke …)». Den gamle terskelen «3 eller flere» er borte, siden merket avgjør.
-  - **Merket** (`.github/scripts/sertifikatmerke.py`): bare Gjøreliste iOS signerer lokalt og lager utviklersertifikater (de andre arkiveres usignert). Etter arkivet merker bygget sertifikatene som ligger i **byggets egen nøkkelring** (Macen: den midlertidige bygg-nøkkelringen; GitHub: den ferske maskinen) – der kan bare bygget ha lagt dem. Merket er serienummeret, lagret som en oppføring i GitHub Actions-mellomlageret med nøkkelen `byggesertifikat-<serie>` (lest og slettet med `github.token`, derfor `actions: write` på byggejobbene). På Macen skrives det i tillegg til `~/.kal-byggesertifikater` mens arkivet bygges, så merket finnes selv om Macen sovner midt i bygget; `mac-signering.py rydd-lokale` trekker dem tilbake ved neste Gjøreliste-bygg på Macen.
-  - Bygget trekker selv tilbake sitt eget sertifikat når det er ferdig, både på Macen og på GitHub (opplastingen er skysignert, så det trengs ikke etterpå). `rydd-sertifikater.py` tar bare de som ble igjen.
-  - Uten merke i mellomlageret (oppføringer forsvinner etter 7 dager uten bruk, eller ble aldri lagret fordi bygget ble drept på GitHub midt i arkivet) blir et byggesertifikat stående til det utløper. Sier Xcode på Macen at et sertifikat «for this machine» mangler nøkkel og det ikke har merke, står det en advarsel i loggen: da må Tor trekke det tilbake selv på developer.apple.com (Certificates), eller si at det er greit.
-  - Nye workflows skal ha samme rydde-steg (med `GH_TOKEN: ${{ github.token }}`), og en ny app som signerer lokalt skal ha merke-stegene fra `gjoreliste-ios.yml`.
+- **Utviklersertifikater ryddes bare når bygget selv har laget dem** (aldri Distribution, aldri Tors egne). Hele regelen: `.github/scripts/SIGNERING.md` – les den når du lager en ny workflow eller noe med sertifikater feiler.
 - **Tilgang for `GITHUB_TOKEN`** (gjennomgang 12.12.2026): alle workflows har `permissions:`. Apple-workflowene: `contents: read` øverst, `contents: read` + `actions: write` på byggejobben (byggemerkene) og på `mac-vakt` (starter bygget på nytt). Voidlink bygger fremmed kode og har bare `actions: read`. Release-workflowene (Android) har `contents: write`. Ny workflow: begynn med `contents: read` og legg bare til det jobben faktisk trenger.
 - **Følge med på bygg uten token** (repoet er offentlig): `https://api.github.com/repos/torsparhell/kal-pdabl66y/actions/runs?per_page=10`, og `…/actions/jobs/<job-id>/logs` for logger.
 
@@ -48,12 +44,13 @@ Apple stopper **hele kontoen** i et døgn ved ca. 150 opplastinger siste 24 time
 - **Chrome-utvidelsen:** har Google forrige versjon til gjennomgang, prøver `chrome.yml` igjen hver 4. time. Grønt bygg er ikke det samme som lastet opp: `bygg-status.py chrome` sier hva som skjedde.
 - **Edge-funksjoner:** `edge-utlegg.yml` kjører `tester/edge` først (røde tester = ingenting lagt ut) og sammenligner med forrige vellykkede utlegging. «Kontroll» (Run workflow uten navn) blir rød når noe er ulikt.
 
-## Prøvebygg før push (Tor 18.12.2026: «sett opp prøvebuilds for alt mac og iphone»)
+## Prøvebygg før push (Tor 18.12.2026: «sett opp prøvebuilds for alt mac og iphone»; Android fra 25.12.2026)
+`send.py` kjører prøvebygget for deg. Android kompileres (debug, uten nøkler) på GitHub.
 Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 min per runde). Nå kompileres endringen først:
 1. Commit endringen som vanlig, og kjør **`python3 .github/scripts/prove.py`** i stedet for å pushe til `main`.
 2. Skriptet pusher til grenen `prove/<commit>`. Workflowen `provebygg.yml` kompilerer bare appene endringen berører (samme `paths:` som appenes egne workflows, se `prove-plan.py`), **uten signering, pakking eller TestFlight**, på MacBooken eller GitHub (samme `velg-maskin.py`), og sletter grenen etterpå.
 3. **Her er det lov å vente** – prøvebygget tar 1–3 minutter og er hele poenget. Skriptet venter selv (høyst 25 min; `--svar` leser svaret for samme commit uten nytt prøvebygg; avbrutt av kø er ikke rødt) og skriver ✓ eller ✗ med kompilatorfeilene (fil:linje).
-4. **✗:** rett, commit, kjør `prove.py` igjen. Aldri push til main med rødt prøvebygg. **✓ eller «ingen Apple-apper berørt»:** `git pull --rebase origin main`, øk versjonen, push til main og sett ÉN `send_later` som før (signering og opplasting kan fortsatt feile).
+4. **✗:** rett, commit, kjør `prove.py` igjen. Aldri push til main med rødt prøvebygg. **✓ eller «ingen app berørt»:** `git pull --rebase origin main`, øk versjonen, push til main og sett ÉN `send_later` som før (signering og opplasting kan fortsatt feile).
 5. **Ikke ferdig innen tiden** (Macen opptatt) eller grenen kunne ikke pushes: push til main som før.
 6. I møter: skriv `[ikke-mac]` i commit-meldingen før `prove.py`, så kompilerer prøvebygget på GitHub.
 7. **Tester (Tor 22.12.2026):** prøvebygget kjører også testene av regnereglene i det du har endret (`tester/`; Edge på Linux). Rødt: rett koden, aldri testen, med mindre Tor har endret regelen. Retter du en regnefeil, legg til en test som er rød uten rettingen.

@@ -4,7 +4,7 @@
 # Hvilke apper som bygges, står i hver apps egen workflow (paths:) – se .github/scripts/prove-plan.py.
 # Grenen slettes når prøvebygget er ferdig.
 
-name: Prøvebygg (iPhone og Mac)
+name: Prøvebygg (iPhone, Mac og Android)
 
 on:
   push:
@@ -36,6 +36,7 @@ jobs:
       apper: ${{ inputs.apper || steps.v.outputs.apper || '[]' }}
       antall: ${{ steps.p.outputs.antall || '1' }}
       edge: ${{ inputs.edge || steps.p.outputs.edge }}
+      android: ${{ steps.p.outputs.android || '[]' }}
       flytt: ${{ steps.v.outputs.flytt }}
       anslag_mac: ${{ steps.v.outputs.anslag_mac }}
       anslag_github: ${{ steps.v.outputs.anslag_github }}
@@ -206,6 +207,36 @@ jobs:
           fi
           echo "✓ $APP kompilerer" >> "$GITHUB_STEP_SUMMARY"
 
+  # Android (25.12.2026): bare kompilering (debug), uten nøkler, på GitHub. Jobbnavnet begynner med «kompiler», så prove.py
+  # viser svaret sammen med Apple-appene.
+  android:
+    needs: plan
+    if: needs.plan.outputs.android != '[]' && needs.plan.outputs.android != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.plan.outputs.android) }}
+    name: kompiler ${{ matrix.app.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: ${{ matrix.app.gradle }}
+      - name: Kompiler ${{ matrix.app.app }} (debug, uten signering)
+        working-directory: ${{ matrix.app.app }}
+        run: |
+          set -o pipefail
+          gradle --no-daemon :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
+
   edge-tester:
     needs: plan
     if: needs.plan.outputs.edge == 'true'
@@ -220,7 +251,7 @@ jobs:
           DENO="$RUNNER_TEMP/deno/node_modules/.bin/deno" tester/edge/kjor.sh
 
   rydd:
-    needs: [plan, kompiler, edge-tester]
+    needs: [plan, kompiler, android, edge-tester]
     if: always()
     runs-on: ubuntu-latest
     permissions:

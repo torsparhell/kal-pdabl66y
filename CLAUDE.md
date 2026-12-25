@@ -28,7 +28,7 @@ Flere Claude-chatter jobber i dette repoet samtidig, gjerne én per app. Jobb ba
 
 Hjem har også en Android-app i `hjem-android/` (workflow `hjem-android.yml`, APK som GitHub-release `hjem-android`).
 Regnskap har også en Mac-app i `regnskap-mac/` (workflow `regnskap-mac.yml`, samme bundle-ID, fra 12.12.2026). Den deler **alle skjermene** med iPhone-appen (`regnskap-ios/Regnskap/` og `felles/Regnskap/`) – bruk broene i `regnskap-ios/Regnskap/Plattform.swift` (`.soyleTopp`, `.soyleBunn`, `tittelInline()`, `tastatur()`, `PlattformBilde`), ikke `.topBarTrailing`, `.bottomBar`, `keyboardType` eller `UIImage` direkte, ellers stopper Mac-bygget. Se `regnskap-mac/README.md`.
-Brev har også en Windows-app i `brev-windows/` (fra 12.12.2026; workflow `brev-windows.yml`, C#/.NET 8 og WinUI 3, ikke Swift). Den deler ingen kode med Apple-utgavene: `Brev.Core` er e-postmotoren (MailKit), `Brev.App` er vinduet. Installasjon og oppdatering går via GitHub-releasen `brev-windows` (Velopack). Les `brev-windows/DESIGN.md` og `brev-windows/README.md` først. **Windows bygges i batcher (Tor 13.12.2026):** endringer i Brev iPhone/Mac bygges ikke i Windows samtidig – før dem i tabellen `brev_windows_venter` i stedet (unntak fra regelen om like utgaver, se `config chat-apper`).
+Brev har også en Windows-app i `brev-windows/` (C#, ingen felles kode med Apple): les `brev-windows/README.md` og `DESIGN.md` først. **Windows bygges i batcher (Tor 13.12.2026):** før endringer i Brev iPhone/Mac i tabellen `brev_windows_venter`, ikke bygg dem i Windows samtidig.
 Hjem har også en Mac-app i `hjem-mac/` (workflow `hjem-mac.yml`, samme bundle-ID). Den deler `API`, `Models`, `Store` og `Vaer` i `hjem-ios/Hjem/` med iPhone-appen – hold dem plattformnøytrale (`#if os(iOS)` rundt UIKit og WidgetKit).
 Gjøreliste har også en Mac-app i `gjoreliste-mac/` (workflow `gjoreliste-mac.yml`, samme bundle-ID). Den deler `API`, `Ko`, `Score`, `Store` og `Shared/` med iPhone-appen – hold dem plattformnøytrale (`Haptikk` i stedet for UIKit-kall).
 Jobb har også en Android-app i `jobb-android/` (workflow `jobb-android.yml`, APK som GitHub-release `jobb-android`). Den bruker skriptene i `jobb-ios/Jobb/Scripts` direkte.
@@ -93,10 +93,14 @@ Alle regler om bygg, TestFlight, Xcode-versjon, maskinvalg, MacBooken som byggem
 python3 .github/scripts/design-sjekk.py <app>-ios
 python3 .github/scripts/feil-sjekk.py --nye <app> --bestilt "<det Tor skrev, ordrett>" [--skisse "<det Tor valgte>"]
 ```
+**Push med ett skript (Tor 25.12.2026):** commit, så `python3 .github/scripts/send.py <app> … --bestilt "<Tors ord>" --punkter "…"`: de to over + prøvebygg, pusher bare når alt er grønt.
+**Synes endringen i en iPhone-app:** se den først (`skjermbilde.py <app>-ios`; Code: simulatoren på Macen).
+**Er Tor i møte** (kalenderen, `mote_moter`): `[ikke-mac]` i commit-meldingen.
+
 Den siste **stopper** (exit 1) når bestillingen mangler eller er et spørsmål (et spørsmål fra Tor er aldri en bestilling – svar og spør), og når endringen har en ny skjerm eller ny flyt uten at Tor har valgt en tegnet skisse (aldri ASCII). Den skriver også ut hvilke apper som bygger, målt byggetid og når påminnelsen skal settes. Følg det den skriver.
 Den stopper også når parentesene i en fil du har endret ikke går opp (koden kompileres ikke her), og varsler om det åpenbare som mangler (se «Det åpenbare» i `design/TORS-SMAK.md`). «Kan jeg få …?» og «Kan du …?» er bestillinger.
 **Si bare det du har sett (12.12.2026):** ikke «pushet», «virker» eller «er fakturert» uten å ha sjekket `git log origin/main`, koden eller raden i denne chatten. Ellers: «ikke sjekket».
-**iPhone- og Mac-apper: prøvebygg før push (Tor 18.12.2026):** commit, kjør `python3 .github/scripts/prove.py` og vent på svaret (1–3 min, lov å vente her). Rødt: rett og kjør igjen. Grønt: push til main. Se `BYGG.md` «Prøvebygg før push».
+**Prøvebygg før push (Tor 18.12.2026):** `send.py` kjører `prove.py` for deg; vent på svaret (1–3 min, lov å vente her). Rødt: rett og kjør igjen. Grønt: push til main. Se `BYGG.md` «Prøvebygg før push».
 **Apples dagstak (22.12.2026):** «Venter på Apple/samling» er ikke en feil; køen sender selv. Se `BYGG.md` «Opplastinger til Apple».
 **Etter push: avslutt svaret.** Aldri `sleep`, løkke eller gjentatte statussjekker – heller ikke når bygget blir avbrutt av en annen chats push. Sett ÉN `send_later` som kjører `python3 .github/scripts/bygg-status.py <app>`; den sier om bygget er ferdig, hva som feilet, og linja `Byggemaskin: …` som du viser Tor. **Si aldri hvor det bygges uten den linja.**
 **Én sjekk per chat (Tor 15.12.2026):** din ene `send_later` følger det nyeste bygget, også når en annen chat har pushet oppå deg – ingen ekstra «stille sjekker», ingen påminnelser i andre chatter. Grønt og ikke din push: si ingenting. Feilet i dine filer: rett, push og si fra. Se `BYGG.md` «Én sjekk per chat».

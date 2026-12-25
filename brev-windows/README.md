@@ -211,3 +211,6 @@ Feil skrives også til tekstfiler her:
 - Runneren `torspc` ligger i `C:\Users\Tor\actions-runner`. Windows-tjenesten feilet med «Error 1», så den er slått av (Disabled).
 - Den startes i stedet av den planlagte oppgaven **«GitHub Runner»** i Oppgaveplanlegging (`run.cmd` som SYSTEM ved oppstart). Start på nytt: `schtasks /end /tn "GitHub Runner"` og `schtasks /run /tn "GitHub Runner"` (PowerShell som administrator).
 - Bygget bruker PowerShell 7 (`pwsh`). Den må være installert for hele PC-en (MSI), ellers finner ikke SYSTEM den: `winget install --id Microsoft.PowerShell --scope machine --installer-type wix`.
+
+## Fra CLAUDE.md (flyttet ordrett 25.12.2026)
+Brev har også en Windows-app i `brev-windows/` (fra 12.12.2026; workflow `brev-windows.yml`, C#/.NET 8 og WinUI 3, ikke Swift). Den deler ingen kode med Apple-utgavene: `Brev.Core` er e-postmotoren (MailKit), `Brev.App` er vinduet. Installasjon og oppdatering går via GitHub-releasen `brev-windows` (Velopack). Les `brev-windows/DESIGN.md` og `brev-windows/README.md` først. **Windows bygges i batcher (Tor 13.12.2026):** endringer i Brev iPhone/Mac bygges ikke i Windows samtidig – før dem i tabellen `brev_windows_venter` i stedet (unntak fra regelen om like utgaver, se `config chat-apper`).

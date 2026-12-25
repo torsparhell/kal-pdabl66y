@@ -8,17 +8,27 @@ Brukes i send_later-påminnelsen etter en push (se BYGG.md punkt 4 og «Én sjek
 For hver app: om bygget er ferdig, hvor det bygges («Byggemaskin: …», hentet fra GitHub – aldri gjettet),
 feilene hvis det feilet, og hva du gjør nå. Skriptet venter aldri og går aldri i løkke. Er bygget ikke
 ferdig, sier det hvor mange minutter den ene nye påminnelsen skal settes til.
-Repoet er offentlig, så det trengs ingen nøkkel.
+Repoet er offentlig, så det virker uten nøkkel; har maskinen en (GH_TOKEN eller «gh auth token»), brukes den.
 """
-import json, os, sys, urllib.request
+import json, os, sys, urllib.error, urllib.request
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import byggevakt
 REPO = "torsparhell/kal-pdabl66y"
 
 
 def api(sti):
-    with urllib.request.urlopen(f"https://api.github.com/repos/{REPO}{sti}", timeout=15) as r:
+    # Innlogget når maskinen har en nøkkel (25.12.2026). Avviser GitHub nøkkelen, hentes det uten (repoet er offentlig).
+    url = f"https://api.github.com/repos/{REPO}{sti}"
+    if byggevakt.token():
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": "Bearer " + byggevakt.token()}), timeout=15) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code not in (401, 403):
+                raise
+    with urllib.request.urlopen(url, timeout=15) as r:
         return json.load(r)
 
 
@@ -179,6 +189,8 @@ def en(app):
                 print(f"    {a.get('path')}:{a.get('start_line')}  {a.get('message', '')[:220]}")
         except Exception as e:
             print(f"    (fikk ikke hentet feilutdraget: {e})")
+    print(f"RESERVER FØR DU RETTER (Tor 25.12.2026): select bygg_ta({r['id']}, '<appen>-chatten');  ok = false: en annen har den, ikke rett.\n"
+          f"  Gir du opp eller er det andres feil: select bygg_slipp({r['id']}, '<samme navn>');  Grønt bygg lukker den selv.")
     print("→ Feil i filer DU har endret: rett, push, ÉN ny send_later. Feil bare i andres filer: si ingenting – den chatten har sin egen sjekk.")
     print("  Tredje mislykkede forsøk på samme feil: stopp og si fra til Tor.")
 

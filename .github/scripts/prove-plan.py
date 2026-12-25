@@ -27,6 +27,19 @@ def les(fil):
     return (prosjekt.group(1) if prosjekt else None), (skjema.group(1) if skjema else None), push.get("paths") or []
 
 
+def android(filer):
+    """Android-appene endringen berører, med mappe og Gradle-versjon fra appens egen workflow (25.12.2026)."""
+    ut = []
+    for fil in sorted(glob.glob(".github/workflows/*-android.yml")):
+        app = os.path.basename(fil)[:-4]
+        tekst = open(fil, encoding="utf-8").read()
+        gradle = re.search(r'gradle-version:\s*"?([0-9.]+)', tekst)
+        paths = [p for p in (workflow_stier.les(fil)[1] or {}).get("paths") or [] if not p.lstrip("!").startswith(".github/")]
+        if gradle and os.path.isdir(app) and paths and workflow_stier.treffer(filer, paths):
+            ut.append({"app": app, "gradle": gradle.group(1)})
+    return ut
+
+
 def main():
     filer = [l.strip() for l in sys.stdin if l.strip()]
     apper = []
@@ -55,10 +68,11 @@ def main():
             f.write("apper=" + json.dumps(apper) + "\n")
             f.write("antall=" + str(len(apper)) + "\n")
             f.write("edge=" + ("true" if edge else "false") + "\n")
+            f.write("android=" + json.dumps(android(filer)) + "\n")
     sammendrag = os.environ.get("GITHUB_STEP_SUMMARY")
     if sammendrag:
         with open(sammendrag, "a") as f:
-            f.write("Prøvebygg: " + (", ".join(a["app"] for a in apper) or "ingen Apple-apper endret") + (", edge-tester" if edge else "") + "\n")
+            f.write("Prøvebygg: " + (", ".join(a["app"] for a in apper + android(filer)) or "ingen apper endret") + (", edge-tester" if edge else "") + "\n")
 
 
 if __name__ == "__main__":

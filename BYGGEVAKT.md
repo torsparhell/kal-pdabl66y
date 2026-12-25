@@ -1,6 +1,6 @@
 # Byggevakt for Claude Code (Tor 25.12.2026)
 
-Gjelder **bare Claude Code** (Mac, Windows og skyen). **Chat bruker `send_later` og `bygg-status.py` som før** (CLAUDE.md, BYGG.md) og skal ikke bruke noe av dette.
+Gjelder **Claude Code** (Mac, Windows og skyen). **Chat bruker `send_later` og `bygg-status.py` som før** (CLAUDE.md, BYGG.md). Ett unntak (Tor 25.12.2026): Chat reserverer også med `bygg_ta` før den retter et rødt bygg, og slipper med `bygg_slipp` (punkt 4), så to chatter ikke retter samme feil.
 Tor skal aldri måtte spørre om et bygg er ferdig. Code følger byggene til de er ute, og retter det som feiler.
 
 ## Slik gjør du i Code

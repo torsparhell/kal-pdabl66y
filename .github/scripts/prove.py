@@ -17,6 +17,8 @@ Grønt: push til main som vanlig (git push origin HEAD:main). Repoet er offentli
 """
 import json, os, re, subprocess, sys, time, urllib.error, urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import byggevakt
 REPO = "torsparhell/kal-pdabl66y"
 MAKS = 25 * 60
 IKKE_SVAR = ("cancelled", "timed_out", "skipped", "stale", "startup_failure", None)   # ikke grønt, men heller ikke en kompileringsfeil
@@ -28,6 +30,9 @@ _husket = {}
 def api(sti):
     """Uendrede svar hentes med ETag, så ventingen ikke bruker opp Tors API-grense (22.12.2026)."""
     req = urllib.request.Request(f"https://api.github.com/repos/{REPO}{sti}")
+    # Innlogget når maskinen har en nøkkel (GH_TOKEN eller «gh auth token»), så mange oppslag ikke går tomme (25.12.2026)
+    if byggevakt.token():
+        req.add_unredirected_header("Authorization", "Bearer " + byggevakt.token())
     if sti in _husket:
         req.add_header("If-None-Match", _husket[sti][0])
     try:
