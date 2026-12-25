@@ -1,8 +1,4 @@
 oppgave
 oppgave-avtale
-oppgave-forslag
-oppgave-hjelp
 oppgave-gjort
-plakat
 plakat-lenke
-idag
