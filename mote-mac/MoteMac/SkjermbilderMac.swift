@@ -79,7 +79,8 @@ enum SkjermProve {
         NSApp.setActivationPolicy(.accessory)
         for v in NSApp.windows { v.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
         DispatchQueue.main.asyncAfter(deadline: .now() + sekunder) {
-            let ut = ProcessInfo.processInfo.environment["SKJERM_UT"] ?? NSTemporaryDirectory() + "skjerm"
+            // Sandkassen: skriv i appens egen tmp, arbeidsflyten henter bildene derfra
+            let ut = NSTemporaryDirectory() + ((ProcessInfo.processInfo.environment["SKJERM_UT"] ?? "skjerm") as NSString).lastPathComponent
             var nr = 0
             for v in NSApp.windows where v.isVisible {
                 guard let flate = v.contentView?.superview ?? v.contentView,

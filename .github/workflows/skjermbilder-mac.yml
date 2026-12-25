@@ -38,6 +38,7 @@ jobs:
               P=$!; for i in $(seq 1 30); do kill -0 $P 2>/dev/null || break; sleep 1; done
               kill $P 2>/dev/null && echo "hang: $s $navn" >> ut/feil.txt || true
               K=0; wait $P || K=$?
+              cp "$HOME/Library/Containers/$BUNDLE/Data/tmp/$s-$navn"-*.png ut/ 2>/dev/null || true
               ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || { echo "intet bilde: $s $navn (avslutningskode $K)" >> ut/feil.txt; grep -v -i "serial\|uuid" "$RUNNER_TEMP/sb.log" | tail -8 | sed "s#$HOME#~#g; s#$USER#bruker#g" >> ut/feil.txt; }
             done < .github/skjermbilder-mac.txt
           done
