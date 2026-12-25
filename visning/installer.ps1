@@ -68,17 +68,22 @@ $t = Read-Host "Lim inn Beeper-tokenet (lese-token), eller trykk Enter for å ho
 if ($t.Trim()) { ConvertTo-SecureString $t.Trim() -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ASCII $tokenFil }
 
 # 5. Planlagte oppgaver i Windows: ved pålogging, skjult, start på nytt hvis de stopper
-function Lag-Oppgave($navn, $cmd) {
+# Den gamle utgaven stoppes først: Windows starter ikke en oppgave som alt kjører, så den ville gått til PC-en
+# ble startet på nytt (25.12.2026).
+function Lag-Oppgave($navn, $cmd, $skript) {
+  Stop-ScheduledTask -TaskName $navn -ErrorAction SilentlyContinue
+  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like "*$skript*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Start-Sleep -Seconds 2
   $a = New-ScheduledTaskAction -Execute "conhost.exe" -Argument "--headless cmd /c `"$cmd`""
   $tr = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
   $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
   Register-ScheduledTask -TaskName $navn -Action $a -Trigger $tr -Settings $s -Force | Out-Null
   Start-ScheduledTask -TaskName $navn
 }
-Lag-Oppgave "Brev-lytter reserve" (Join-Path $brev "start.cmd")
+Lag-Oppgave "Brev-lytter reserve" (Join-Path $brev "start.cmd") "brev-lytter\lytter.mjs"
 $tv = Get-Content $tokenFil -Raw -ErrorAction SilentlyContinue
 if ($tv -and $tv.Trim()) {
-  Lag-Oppgave "Beeper-lytter" (Join-Path $beep "start.cmd")
+  Lag-Oppgave "Beeper-lytter" (Join-Path $beep "start.cmd") "beeper-lytter\beeper.mjs"
   $beepStatus = "i gang"
 } else { $beepStatus = "venter på token (kjør skriptet på nytt når du har det)" }
 

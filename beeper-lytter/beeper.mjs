@@ -40,8 +40,12 @@ function skrivTilstand(t) { fs.writeFileSync(TILSTAND, JSON.stringify(t)); }
 
 async function runde() {
   const t = lesTilstand();
-  const siden = new Date(t.siden).getTime();
   const start = Date.now();
+  // Beeper henter ofte meldinger sent (PC-en har sovet eller vært av). Derfor leses alltid minst et døgn bakover
+  // (25.12.2026: nattens meldinger kom inn etter at merket var flyttet forbi dem, og ble aldri sett).
+  const merke = new Date(t.siden).getTime();
+  const siden = Math.min(merke, start - 24 * 60 * 60_000);
+  const sendt = t.sendt ?? {};  // id → tid for det som alt er lagt i databasen, så bare nytt sendes
   const meldinger = [];
   const ufullstendig = [];   // chatter vi ikke rakk helt gjennom (gjennomgang 21.12.2026: før forsvant de stille)
   let forsvinner = 0;
@@ -57,14 +61,15 @@ async function runde() {
       // Samtaler der meldingene er satt til å forsvinne, hoppes over: de lagres ikke og blir ikke gjøremål (Tor 23.12.2026)
       if (Number(chat.messageExpirySeconds) > 0) { forsvinner++; continue; }
       // Meldinger i chatten (nyeste først) til vi passerer «siden», høyst 300 per chat
-      let mc = null, n = 0, helt = false;
+      let mc = null, n = 0, helt = false, eldste = Infinity;
       for (let ms = 0; ms < 40; ms++) {
         const m = await beeper(`/v1/chats/${encodeURIComponent(chat.id)}/messages` + (mc ? `?cursor=${encodeURIComponent(mc)}&direction=before` : ""));
         let stopp = false;
         for (const x of m.items ?? []) {
           const tid = new Date(x.timestamp ?? 0).getTime();
+          if (tid < eldste) eldste = tid;
           if (tid <= siden) { stopp = true; helt = true; continue; }
-          if (!x.text) continue;
+          if (!x.text || sendt[String(x.id)]) continue;
           meldinger.push({ id: String(x.id), chat_id: String(chat.id), chat_navn: chat.title ?? null, nettverk: chat.network ?? chat.accountID ?? null,
             gruppe: (chat.type ?? "") === "group", fra: x.senderName ?? x.senderID ?? null, fra_meg: !!x.isSender,
             tid: new Date(tid).toISOString(), tekst: String(x.text).slice(0, 4000) });
@@ -74,14 +79,17 @@ async function runde() {
         if (stopp || !m.hasMore) break;
         mc = m.oldestCursor ?? m.cursor ?? null; if (!mc) { helt = true; break; }
       }
-      if (!helt) ufullstendig.push(chat.title ?? String(chat.id));
+      // Stoppet vi etter å ha passert forrige runde, er det bare gammelt som mangler: ikke noe å melde.
+      if (!helt && eldste > merke) ufullstendig.push(chat.title ?? String(chat.id));
     }
     if (ferdig || !c.hasMore) break;
     cursor = c.oldestCursor ?? c.cursor ?? null; if (!cursor) break;
   }
   if (sider >= 30) ufullstendig.push("flere enn 30 sider med chatter");
   for (let i = 0; i < meldinger.length; i += 200) await rpc("beeper_inn", { p_meldinger: meldinger.slice(i, i + 200) });
-  skrivTilstand({ siden: new Date(start - 60_000).toISOString() });   // ett minutts overlapp; databasen hopper over dubletter
+  for (const m of meldinger) sendt[m.id] = Date.parse(m.tid);
+  for (const [id, tid] of Object.entries(sendt)) if (tid <= start - 25 * 60 * 60_000) delete sendt[id];
+  skrivTilstand({ siden: new Date(start - 60_000).toISOString(), sendt });   // databasen hopper over dubletter (id)
   // Vellykket runde nullstiller feilfeltet, og det som ikke ble hentet helt, sier fra i stedet for å forsvinne stille
   const merknad = ufullstendig.length ? `ufullstendig: ${ufullstendig.slice(0, 5).join(", ")} (for mange nye meldinger på én gang)` : null;
   await rpc("beeper_puls", { p_feil: merknad }).catch(() => {});
