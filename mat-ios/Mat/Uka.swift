@@ -18,14 +18,19 @@ struct Uka: View {
                 VStack(alignment: .leading, spacing: 14) {
                     let d = dager
                     let ferdigeDager = Array(d.dropLast())
+                    FeilBanner()
                     if let s = Regler.snitt(lager.maltider, .kcal, dager: ferdigeDager) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(Regler.tall(s, .kcal)).font(.system(.largeTitle, design: .rounded).weight(.heavy))
                             Text("kcal per dag, snitt").foregroundStyle(Farge.dempet)
                         }
                     }
-                    soyler(d)
-                    HStack(spacing: 7) { Circle().fill(Farge.gul).frame(width: 9, height: 9); Text("Dager du trente i Løft") }.font(.caption).foregroundStyle(Farge.dempet)
+                    if d.allSatisfy({ Regler.paaDag(lager.maltider, $0).isEmpty }) {
+                        ContentUnavailableView("Ingen mat logget", systemImage: "chart.bar", description: Text("Grafen kommer når du har logget noe."))
+                    } else {
+                        soyler(d)
+                        HStack(spacing: 7) { Circle().fill(Farge.gul).frame(width: 9, height: 9); Text("Dager du trente i Løft") }.font(.caption).foregroundStyle(Farge.dempet)
+                    }
                     funn(ferdigeDager)
                     dagliste
                 }
@@ -70,7 +75,7 @@ struct Uka: View {
             }
         }
         let n = d.reduce(0) { $0 + Regler.paaDag(lager.maltider, $1).count }
-        Text(n == 0 ? "Tallene kommer når du har logget en hel dag." : "Bygger på \(n) måltider du har logget.").font(.caption).foregroundStyle(Farge.dempet)
+        if dager.contains(where: { !Regler.paaDag(lager.maltider, $0).isEmpty }) { Text(n == 0 ? "Tallene kommer når du har logget en hel dag." : "Bygger på \(n) måltider du har logget.").font(.caption).foregroundStyle(Farge.dempet) }
     }
 
     private func rad(_ symbol: String, _ tekst: String, _ under: String?) -> some View {
@@ -118,6 +123,7 @@ struct DagSide: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                FeilBanner()
                 Dagstall(dag: dag)
                 LoggValg(ark: $ark, kamera: $kamera, dag: dag)
                 Maltidsliste(dag: dag, ark: $ark)

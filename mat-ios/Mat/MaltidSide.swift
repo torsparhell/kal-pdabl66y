@@ -13,6 +13,7 @@ struct MaltidSide: View {
             ScrollView {
                 if let m = lager.maltid(id) {
                     VStack(alignment: .leading, spacing: 14) {
+                        FeilBanner()
                         Bilde(id: id)
                         if m.venter == nil {
                             TextField("Tittel", text: Binding(get: { m.tittel }, set: { var n = m; n.tittel = $0; lager.lagre(n) }), axis: .vertical).font(.title3.weight(.semibold))
@@ -48,17 +49,18 @@ private struct Bilde: View {
     var id: UUID
     @State private var bilde: UIImage?
     var body: some View {
-        Group {
-            if let bilde {
-                Image(uiImage: bilde).resizable().scaledToFill()
-                    .frame(maxWidth: .infinity).frame(height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .accessibilityLabel("Bildet av måltidet")
-            }
-        }
-        .task {
-            let fil = Lager.bildefil(id)
-            bilde = await Task.detached { UIImage(contentsOfFile: fil.path)?.preparingForDisplay() }.value
+        if let bilde {
+            Image(uiImage: bilde).resizable().scaledToFill()
+                .frame(maxWidth: .infinity).frame(height: 170)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityLabel("Bildet av måltidet")
+        } else if FileManager.default.fileExists(atPath: Lager.bildefil(id).path) {
+            // Plassen holdes mens bildet leses. .task må henge på noe som finnes, ellers kjøres den aldri.
+            Color.clear.frame(height: 170)
+                .task {
+                    let fil = Lager.bildefil(id)
+                    bilde = await Task.detached { UIImage(contentsOfFile: fil.path)?.preparingForDisplay() }.value
+                }
         }
     }
 }
@@ -122,14 +124,14 @@ struct MaltidInnhold: View {
             Button { valgt = v } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(v.navn).multilineTextAlignment(.leading)
-                    Text("\(v.mengde == "\(Int(v.gram)) g" ? v.mengde : "\(v.mengde) · \(Int(v.gram)) g") · \(Regler.tall(v.verdi(.kcal), .kcal)) kcal" + (v.kilde == "anslag" ? " · anslag" : ""))
+                    Text("\(v.mengde == "\(Int(v.gram)) g" ? v.mengde : "\(Regler.ryddMengde(v.mengde)) · \(Int(v.gram)) g") · \(Regler.tall(v.verdi(.kcal), .kcal)) kcal" + (v.kilde == "anslag" ? " · anslag" : ""))
                         .font(.caption).foregroundStyle(Farge.dempet).multilineTextAlignment(.leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Viser næringen og hvor tallene er fra")
-            Stegknapper(navn: v.navn, ned: { bytt(v.id, Regler.endret(v, gram: v.gram - Regler.steg(v))) }, opp: { bytt(v.id, Regler.endret(v, gram: v.gram + Regler.steg(v))) })
+            Stegknapper(navn: v.navn, ned: { bytt(v.id, Regler.endret(v, gram: Regler.ned(v))) }, opp: { bytt(v.id, Regler.endret(v, gram: Regler.opp(v))) })
         }
         .padding(.vertical, 8)
         .sensoryFeedback(.selection, trigger: v.gram)
@@ -184,11 +186,11 @@ struct VareArk: View {
                         TextField("Gram", text: $gram).keyboardType(.numberPad).focused($skriver).font(.title2.weight(.semibold)).monospacedDigit()
                             .onChange(of: gram) { _, ny in if skriver, let g = Double(ny), g > 0 { sett(g) } }
                         Text("g").foregroundStyle(Farge.dempet)
-                        Stegknapper(navn: vare.navn, ned: { velg(vare.gram - Regler.steg(vare)) }, opp: { velg(vare.gram + Regler.steg(vare)) })
+                        Stegknapper(navn: vare.navn, ned: { velg(Regler.ned(vare)) }, opp: { velg(Regler.opp(vare)) })
                     }
                     if !vare.porsjoner.isEmpty {
                         Flyt {
-                            ForEach(vare.porsjoner, id: \.self) { p in Brikke(tekst: "1 \(p.navn), \(Int(p.gram)) g", valgt: vare.gram == p.gram) { velg(p.gram) } }
+                            ForEach(vare.porsjoner, id: \.self) { p in Brikke(tekst: "\(Regler.porsjonstekst(1, p.navn, gange: false)), \(Int(p.gram)) g", valgt: vare.gram == p.gram) { velg(p.gram) } }
                         }
                         .padding(.vertical, 4)
                     }
@@ -241,8 +243,8 @@ struct LeggTilArk: View {
                             Button { leggTil([v]) } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(v.navn).foregroundStyle(.primary)
-                                        Text("\(v.mengde) · \(Regler.tall(v.verdi(.kcal), .kcal)) kcal").font(.caption).foregroundStyle(Farge.dempet)
+                                        Text(v.navn).foregroundStyle(Color.primary)
+                                        Text("\(Regler.ryddMengde(v.mengde)) · \(Regler.tall(v.verdi(.kcal), .kcal)) kcal").font(.caption).foregroundStyle(Farge.dempet)
                                     }
                                     Spacer()
                                     Image(systemName: "plus.circle.fill").foregroundStyle(Farge.gul)

@@ -49,7 +49,9 @@ struct MaalSide: View {
                             Text("\(Regler.tall(m.verdi, m.naering)) \(m.naering.enhet)").font(.headline).monospacedDigit().contentTransition(.numericText())
                             Stegknapper(navn: m.naering.navn, ned: { endre(m, -1) }, opp: { endre(m, 1) })
                         }
-                        Button { fjern(m) } label: { Text("Fjern målet").font(.caption) }.buttonStyle(.borderless).tint(Farge.dempet)
+                        Button { fjern(m) } label: { Text("Fjern målet").font(.caption).frame(minHeight: 44).contentShape(Rectangle()) }
+                            .buttonStyle(.borderless).tint(Farge.dempet)
+                            .padding(.top, -6).padding(.bottom, -10)
                     }
                     .swipeActions { Button { fjern(m) } label: { Label("Fjern", systemImage: "minus.circle") }.tint(Farge.rolig) }
                     .sensoryFeedback(.selection, trigger: m.verdi)

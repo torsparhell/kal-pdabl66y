@@ -24,6 +24,8 @@ final class Lager: ObservableObject {
         let kode: Int
         let tekst: String
         let prov: (@MainActor () -> Void)?
+        /// Jobben som feilet – lykkes den senere, tas banneret bort
+        let jobb: String
         static func == (a: Feilbanner, b: Feilbanner) -> Bool { a.id == b.id }
     }
     struct Angre: Identifiable, Equatable {
@@ -87,13 +89,16 @@ final class Lager: ObservableObject {
 
     // MARK: Feil og angre
 
-    func visFeil(_ e: Error, sted: String, prov: (@MainActor () -> Void)? = nil) {
+    func visFeil(_ e: Error, sted: String, jobb: String? = nil, prov: (@MainActor () -> Void)? = nil) {
         if e is CancellationError { return }
         let f = e as? API.Feil
-        let b = Feilbanner(tjeneste: f?.tjeneste ?? "Mat", kode: f?.kode ?? (e as NSError).code, tekst: f?.tekst ?? "Svaret kunne ikke leses", prov: prov)
+        let b = Feilbanner(tjeneste: f?.tjeneste ?? "Mat", kode: f?.kode ?? (e as NSError).code, tekst: f?.tekst ?? "Svaret kunne ikke leses", prov: prov, jobb: jobb ?? sted)
         feil = b
         Feillogg.logg(sted, "\(b.tjeneste) \(b.kode): \(b.tekst)", feil: e)
     }
+
+    /// Jobben gikk bra: banneret om at den stoppet, skal ikke stå igjen.
+    private func loest(_ jobb: String) { if feil?.jobb == jobb { feil = nil } }
 
     func visAngre(_ tekst: String, _ handling: @escaping @MainActor () -> Void) {
         let a = Angre(tekst: tekst, handling: handling)
@@ -150,15 +155,18 @@ final class Lager: ObservableObject {
                 let bilde = try? Data(contentsOf: Self.bildefil(id))
                 let t = try await API.tolk(tekst: tekst, bilde: bilde)
                 guard let self, !Task.isCancelled, var m = self.maltid(id), m.venter == tekst else { return }
-                m.tittel = t.tittel; m.varer = t.varer; m.sporsmal = t.sporsmal; m.svar = nil; m.venter = nil; m.stopp = nil
+                m.tittel = t.tittel; m.varer = Regler.behold(forrige: m.tolket ?? [], naa: m.varer, ny: t.varer); m.tolket = t.varer
+                m.sporsmal = t.sporsmal; m.svar = nil; m.forSvar = nil; m.venter = nil; m.stopp = nil
                 self.lagre(m)
+                self.loest("tolk-\(id)")
                 self.ferdige += 1
             } catch {
                 guard let self, !Task.isCancelled, !(error is CancellationError), var m = self.maltid(id) else { return }
                 let f = error as? API.Feil
                 m.stopp = f?.kode == 422 ? f?.tekst : (f?.tjeneste == "Nettet" ? "Venter på nett" : f?.tekst ?? "Svaret kunne ikke leses")
                 self.lagre(m)
-                if f?.kode != 422, f?.tjeneste != "Nettet" { self.visFeil(error, sted: "tolk", prov: { self.tolk(id) }) }
+                if f?.kode == 422 { self.loest("tolk-\(id)") }   // tjenesten svarte
+                if f?.kode != 422, f?.tjeneste != "Nettet" { self.visFeil(error, sted: "tolk", jobb: "tolk-\(id)", prov: { self.tolk(id) }) }
             }
             guard let self, !Task.isCancelled else { return }
             self.tolker.remove(id)
@@ -179,7 +187,7 @@ final class Lager: ObservableObject {
         n.varer = m.varer.map { var v = $0; v.id = UUID(); return v }
         if let b = try? Data(contentsOf: Self.bildefil(m.id)) { try? b.write(to: Self.bildefil(n.id), options: .atomic) }
         lagre(n)
-        visAngre("Lagret \(n.tittel)") { [weak self] in self?.slett(n.id, stille: true) }
+        visAngre("Lagret \(n.visTittel)") { [weak self] in self?.slett(n.id, stille: true) }
         return n.id
     }
 
@@ -193,9 +201,10 @@ final class Lager: ObservableObject {
 
     func svar(_ id: UUID, _ valg: Sporsmal.Valg) {
         guard var m = maltid(id), let s = m.sporsmal else { return }
-        if let gammelt = m.svar, let g = s.valg.first(where: { $0.tekst == gammelt }) { m.varer.removeAll { v in g.varer.contains { $0.navn == v.navn } } }
-        if m.svar == valg.tekst { m.svar = nil } else {
+        if let gammelt = m.svar, let g = s.valg.first(where: { $0.tekst == gammelt }) { m.varer = Regler.utenSvar(m.varer, lagtTil: g.varer, for_: m.forSvar) }
+        if m.svar == valg.tekst { m.svar = nil; m.forSvar = nil } else {
             m.svar = valg.tekst
+            m.forSvar = m.varer.reduce(into: [:]) { $0[$1.navn, default: 0] += 1 }
             m.varer += valg.varer.map { var v = $0; v.id = UUID(); return v }
         }
         lagre(m)
@@ -205,6 +214,7 @@ final class Lager: ObservableObject {
         guard let m = maltid(id) else { return }
         jobber[id]?.cancel(); jobber[id] = nil; tolker.remove(id)
         maltider.removeAll { $0.id == id }
+        loest("tolk-\(id)")
         ko.endret.remove(id); ko.slettet.insert(id)
         lagreLokalt()
         utsatt.avbryt("helse-\(id)")
@@ -247,6 +257,7 @@ final class Lager: ObservableObject {
             synker = false
             if synkIgjen { synkIgjen = false; utsatt.snart("synk") { [weak self] in Task { await self?.synk() } } }
         }
+        var henter = false
         do {
             for id in ko.endret {
                 guard let m = maltid(id) else { ko.endret.remove(id); continue }
@@ -266,12 +277,13 @@ final class Lager: ObservableObject {
                 if profil == p { ko.profil = false }
             }
             lagreLokalt()
-            if hent { try await hentAlt() }
+            loest("synk")
+            if hent { henter = true; try await hentAlt(); loest("hent") }
         } catch {
             lagreLokalt()
             // Uten nett: alt ligger på telefonen og sendes senere, så det trengs ikke et banner
             if (error as? API.Feil)?.tjeneste == "Innlogging" { innlogget = false; return }
-            if (error as? API.Feil)?.tjeneste != "Nettet" { visFeil(error, sted: "synk", prov: { [weak self] in Task { await self?.hent() } }) }
+            if (error as? API.Feil)?.tjeneste != "Nettet" { visFeil(error, sted: "synk", jobb: henter ? "hent" : "synk", prov: { [weak self] in Task { await self?.hent() } }) }
         }
         if hent { tolkVentende() }
     }

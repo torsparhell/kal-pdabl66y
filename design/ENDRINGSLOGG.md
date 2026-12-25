@@ -1439,3 +1439,5 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - 24.12.2026 Budsjett (iPhone og Mac), bestilt av Tor i samtale: endret beløp i Framover videreføres til senere måneder; Ferie-linje med turkostnader; «Legg til eller skjul poster» med angre; kategoriarket viser hele historikken. Bare iPhone: fast kolonneoverskrift og faste kolonnebredder (loddrett strek gjennom «FORDELT» rettet). Angres ved å reverte commiten.
 
 - 25.12.2026 Gjøreliste (iPhone og Mac), bestilt av Tor: ny hurtigknapp «Fontene» (Bytt vann, Rengjør, Nytt filter) i søylen/verktøylinja etter søppel. Nettsiden har ingen husarbeidsknapper.
+
+- 25.12.2026 Mat iPhone, 18 funn fra skjermbilderunden (Tor: rett i løpet av natten): feilbanneret ligger i siden og skyver innholdet ned (ikke oppå tittelen) og forsvinner når jobben lykkes; − på én porsjon tar et lite steg; bildet av maten vises; med stor skrift tre næringsfelt per rad og like høye valg; Uka uten logg viser én setning i stedet for tom graf; skann-oppslag som feiler har «Prøv igjen» i stedet for å lese koden om igjen; større trykkflater med samme utseende. Angres ved å reverte commiten.
