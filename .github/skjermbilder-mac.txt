@@ -5,8 +5,4 @@ sak-lang
 sak-lang-s2
 klassisk
 klassisk-opptak
-moteliste
-spor
 politikk
-endre-mote
-program

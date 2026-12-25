@@ -77,15 +77,37 @@ enum SBTabeller {
 enum SkjermProve {
     static func tegn(etter sekunder: Double = 3) {
         NSApp.setActivationPolicy(.accessory)
-        for v in NSApp.windows { v.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
+        // Usynlig, men på skjermen, så innholdet faktisk tegnes
+        for v in NSApp.windows { v.alphaValue = 0; v.ignoresMouseEvents = true; v.orderFrontRegardless() }
         DispatchQueue.main.asyncAfter(deadline: .now() + sekunder) {
             // Tving fram en ny opptegning av vinduer utenfor skjermen før vi tegner av dem
             for v in NSApp.windows where v.isVisible && v.sheetParent == nil {
                 var r = v.frame; r.size.width += 1; v.setFrame(r, display: true); r.size.width -= 1; v.setFrame(r, display: true)
                 v.display()
             }
+            for v in NSApp.windows where v.isVisible { if let c = v.contentView { dytt(c) } }
+            CATransaction.flush()
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { skriv() }
         }
+    }
+
+    static func dytt(_ v: NSView) {
+        v.needsLayout = true; v.needsDisplay = true; v.layoutSubtreeIfNeeded(); v.layer?.setNeedsDisplay()
+        v.subviews.forEach(dytt)
+    }
+
+    static var dok = 0
+    /// Innholdet i hver rulleflate for seg, for det vindusbildet ikke får med
+    static func rulleflater(_ v: NSView, _ ut: String) {
+        if let s = v as? NSScrollView, let d = s.documentView, d.bounds.width > 100, dok < 6 {
+            let r = NSRect(x: 0, y: 0, width: d.bounds.width, height: min(d.bounds.height, 3000))
+            if let b = d.bitmapImageRepForCachingDisplay(in: r) {
+                d.cacheDisplay(in: r, to: b)
+                try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-dok\(dok).png"))
+                dok += 1
+            }
+        }
+        v.subviews.forEach { rulleflater($0, ut) }
     }
 
     static func skriv() {
@@ -108,6 +130,7 @@ enum SkjermProve {
                     try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-lag\(nr).png"))
                 }
             }
+            rulleflater(flate, ut)
             nr += 1
         }
         exit(0)
@@ -120,6 +143,7 @@ struct SkjermbildeMacApp: App {
     var body: some Scene {
         WindowGroup("Møter") {
             SBMote.visning()
+                .transaction { $0.animation = nil; $0.disablesAnimations = true }
                 .frame(width: SBStart.scene.hasSuffix("-smal") ? 820 : 1280, height: 820)
                 .task { await SBMote.etterpa() }
         }
