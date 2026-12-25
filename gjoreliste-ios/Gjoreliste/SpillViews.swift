@@ -1462,6 +1462,7 @@ struct UkeKort: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
     let avtale: Avtale
+    @Environment(\.dynamicTypeSize) private var skrift
     @State private var uke: [UkeHendelse] = []
     @State private var lastet = false
     /// Dagen Tor har trykket på: alt som står den dagen vises med hele teksten under uka (feiljakt 22.12.2026)
@@ -1480,6 +1481,7 @@ struct UkeKort: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(String(Day.langDato(fd).prefix(1)).uppercased() + String(Day.langDato(fd).dropFirst()))
                 .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
             Text(avtale.forslag_tekst ?? "Claudes forslag").font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1577,6 +1579,7 @@ struct UkeKort: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(String(Day.langDato(d).prefix(1)).uppercased() + String(Day.langDato(d).dropFirst()))
                             .font(.caption.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
                         if dagens.isEmpty { Text("Ingenting i kalenderen").font(.caption).foregroundStyle(.secondary) }
                         ForEach(dagens, id: \.self) { h in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -1594,7 +1597,13 @@ struct UkeKort: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { forslagTekst(fd).fixedSize(); Spacer(minLength: 6); almanakkKnapp; svarKnapp(fd) }
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) { forslagTekst(fd); Spacer(minLength: 6); svarKnapp(fd) }
+                        // Stor skrift: datoen får hele bredden («Tirsdag 5. januar» ble kuttet ved siden av knappen)
+                        if skrift.isAccessibilitySize {
+                            forslagTekst(fd)
+                            svarKnapp(fd)
+                        } else {
+                            HStack(spacing: 8) { forslagTekst(fd); Spacer(minLength: 6); svarKnapp(fd) }
+                        }
                         almanakkKnapp
                     }
                 }

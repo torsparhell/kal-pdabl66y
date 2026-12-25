@@ -75,14 +75,15 @@ li.card.sirist{animation:sirist .45s 2}@keyframes sirist{0%,100%{transform:rotat
 .bigrow .av{font-size:1.15rem;font-weight:600;color:var(--muted);padding-bottom:8px}
 .goal{width:100%;height:10px;background:var(--accent-soft);border-radius:5px;overflow:hidden;margin-top:10px}
 .goal i{display:block;height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .7s ease}
-.chips{display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden;margin-top:12px}
+.chips{display:flex;gap:6px;flex-wrap:nowrap;align-items:center;overflow:hidden;margin-top:11px;padding:1px}
 /* Brikkene får alltid plass – aldri sideveis rulling; er det trangt, kortes tekstene (Tor 19.12.2026) */
 .tody{color:var(--muted);font-size:.85em}.hjemh{display:flex;align-items:center}.stokk{margin-left:auto;background:none;border:0;font-size:1rem;cursor:pointer;color:var(--muted);display:flex}.chips.kort .lg,.chips.kort .siden{display:none}.chips i.lg{font-style:normal}.apil{margin-left:3px;color:var(--muted)}.apil.ned{color:var(--accent)}
 .siden{font-weight:600;font-size:.92rem;color:var(--accent);margin-top:4px}
 .sk{list-style:none;margin:0 0 10px;padding:0}.sk li{display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:12px;padding:10px 12px;margin:4px 0;cursor:pointer;overflow:hidden;transition:max-height .35s ease,opacity .35s ease,margin .35s ease,padding .35s ease;max-height:120px}
 .sk li.lukk{max-height:0;opacity:0;margin:0;padding-top:0;padding-bottom:0}.sk .skc{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.8rem;flex:none}
 .sk .skt{flex:1}.sk .skk{font-size:.8rem;opacity:.65}.sk .skp{font-size:.8rem;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent);border-radius:10px;padding:2px 8px}.reached .siden{color:inherit}
-.chips span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--surface);font-size:.82rem;font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.chips .siden{margin-top:0}
+.chips span{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--surface);font-size:.82rem;font-weight:600;box-shadow:0 0 0 1px var(--line)}
 .track{position:relative;height:56px;margin:4px 8px 0}
 .track .r1,.track .r2{position:absolute;left:0;top:30px;height:4px;border-radius:2px}
 .track .r1{right:0;background:repeating-linear-gradient(90deg,var(--line) 0 8px,transparent 8px 12px)}
@@ -109,8 +110,6 @@ nav.tabs button{flex:none;font:600 .9rem var(--body);color:var(--muted);backgrou
 nav.tabs button[aria-selected="true"]{background:var(--surface);color:var(--fg);border-color:var(--line)}
 nav.tabs .n{font:500 .72rem var(--mono);margin-left:5px;padding:1px 6px;border-radius:999px;background:var(--warn-soft);color:var(--warn)}
 .filters{display:flex;flex-direction:column;gap:6px}
-.chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;align-items:center;scrollbar-width:none}
-.chips span{font-size:.82rem;color:var(--muted);flex:none;width:52px}
 .chip{flex:none}
 .chip{font:500 .82rem var(--body);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:4px 11px;cursor:pointer}
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--surface);border-color:var(--accent)}
@@ -814,7 +813,9 @@ function settPlakat(valg){const o=SET();o.plakat=Object.assign(plakatValg(),valg
 function vPlakat(root,p){
   const d=document.createElement("div");d.className="plakat";d.innerHTML='<div class="ps" aria-hidden="true">'+p.symbol+'</div><h1>'+esc(p.tittel)+'</h1><p>Gjøremålene har fri</p>';
   openList().filter(ringer).forEach(t=>{const b=document.createElement("button");b.className="po";b.textContent="○  "+t.t;b.setAttribute("aria-label","Merk «"+t.t+"» som gjort");b.onclick=()=>complete(t,null);d.appendChild(b)});
-  const n=document.createElement("button");n.className="pn";n.textContent="Ta ned plakaten";n.onclick=()=>settPlakat({nede:TODAY});d.appendChild(n);root.appendChild(d)}
+  const n=document.createElement("button");n.className="pn";n.textContent="Ta ned plakaten";n.onclick=()=>settPlakat({nede:TODAY});d.appendChild(n);root.appendChild(d);
+  /* Ny oppgave og Innstillinger er her også mens plakaten er oppe, som på iPhone (feriemodus slås av i Innstillinger) */
+  const {a,ax,nb}=nyOppgaveFelt();root.append(nb,a,ax);settingsBox(root)}
 function plakatInnstillinger(f,row){
   const v=plakatValg(),boks=(p,paa)=>{const c=document.createElement("input");c.type="checkbox";c.checked=p;c.onchange=()=>paa(c.checked);return c};
   f.insertAdjacentHTML("beforeend",'<div class="lbl">Plakat</div>');
@@ -1567,7 +1568,8 @@ function vNaaBred(root,a,ax,nb){
 }
 /* Bare når bredden er endret: i Safari kommer «resize» også når adresselinja trekker seg sammen under rulling (yt-gjoreliste-12) */
 let resizeT=null,resizeB=innerWidth;addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if(innerWidth===resizeB)return;resizeB=innerWidth;const a=document.activeElement;if(view==="naa"&&!(a&&a.matches("input,textarea")))render()},150)});
-function vNaa(root){
+/* Knappen «Ny oppgave» og feltet den åpner. Brukes i lista og under plakaten (som på iPhone og Mac). */
+function nyOppgaveFelt(){
   // legg til. Enter/«Legg til» lukker tastaturet. Mens du skriver: «Gjort med en gang» og «Neste».
   const a=document.createElement("form");a.className="add top";a.hidden=!ADDOPEN;a.innerHTML='<textarea id="newt" rows="1" placeholder="Noe du må huske?" aria-label="Ny oppgave" maxlength="200" enterkeyhint="done"></textarea><button class="btn primary">Legg til</button>';
   const ax=document.createElement("div");ax.className="addx";ax.hidden=true;
@@ -1594,14 +1596,18 @@ function vNaa(root){
   a.onsubmit=e=>{e.preventDefault();addNew("close")};
   ax.querySelectorAll("button").forEach(b=>{b.onpointerdown=e=>e.preventDefault();b.onmousedown=e=>e.preventDefault();b.onclick=()=>addNew(b.dataset.m)});
   inp.onfocus=()=>{ax.hidden=false};inp.onblur=()=>{setTimeout(()=>{if(document.activeElement!==inp)ax.hidden=true},200)};
-  (DATA.meetings||[]).filter(m=>diff(m.d,TODAY)>=0&&diff(m.d,TODAY)<=(m.brief?7:1)&&!meetOver(m)&&DATA.tasks.some(t=>t.mt===m.id&&!st(t.id).done&&!st(t.id).drop)).forEach(m=>meetBlock(root,m));
   // Feltet vises bare når du trykker «Ny oppgave» (forslag A, Tor 1.12.2026)
   const nb=document.createElement("button");nb.className="btn primary nyknapp";nb.innerHTML='<span aria-hidden="true">+</span> Ny oppgave';nb.hidden=ADDOPEN;
   nb.onclick=()=>{ADDOPEN=true;a.hidden=false;nb.hidden=true;inp.focus()};
+  inp.addEventListener("keydown",ev=>{if(ev.key==="Escape"){ADDOPEN=false;a.hidden=true;ax.hidden=true;nb.hidden=false}});
+  return {a,ax,nb};
+}
+function vNaa(root){
+  const {a,ax,nb}=nyOppgaveFelt();
+  (DATA.meetings||[]).filter(m=>diff(m.d,TODAY)>=0&&diff(m.d,TODAY)<=(m.brief?7:1)&&!meetOver(m)&&DATA.tasks.some(t=>t.mt===m.id&&!st(t.id).done&&!st(t.id).drop)).forEach(m=>meetBlock(root,m));
   const nSort=aktiv("sortering")?sorteringsListe().length:0;
   const sbtn=nSort?document.createElement("button"):null;
   if(sbtn){sbtn.className="btn nyknapp sortknapp";sbtn.innerHTML='Sorter nye <span class="n">'+Math.min(RUNDE,nSort)+'</span>';sbtn.title="Sorter nye oppgaver fra Claude";sbtn.onclick=sorteringsRunde}
-  inp.addEventListener("keydown",ev=>{if(ev.key==="Escape"){ADDOPEN=false;a.hidden=true;ax.hidden=true;nb.hidden=false}});
   if(sokFelt(root))return;
   if(BRED()){vNaaBred(root,a,ax,nb);if(sbtn)nb.after(sbtn);return}
   root.appendChild(nb);if(sbtn)root.appendChild(sbtn);root.appendChild(a);root.appendChild(ax);

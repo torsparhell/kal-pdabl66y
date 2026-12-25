@@ -776,7 +776,7 @@ struct HeroView: View {
     /// Tallet som vises mens det teller opp etter «siden sist» (nil = det ekte tallet)
     @State private var visTall: Int?
     @State private var visBeste = false
-
+    @Environment(\.dynamicTypeSize) private var skrift
 
     var body: some View {
         let st = store.todayStats()
@@ -823,8 +823,7 @@ struct HeroView: View {
     private func tavle(_ st: (n: Int, p: Int), goal: Int, ms: (verdi: Int, mal: Int, tekst: String, nadd: Bool)) -> some View {
         // Ingen hilsen øverst (Tor 19.12.2026). Ukas beste vises når du trykker på tallet (skisse A).
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 8) {
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
+            tallRad(spacing: 12) {
                 Button { if store.weekBest() > 0 { visBeste = true } } label: { bigNumber(st.p) }
                     .buttonStyle(.plain)
                     .popover(isPresented: $visBeste) {
@@ -834,16 +833,13 @@ struct HeroView: View {
                             .presentationCompactAdaptation(.popover)
                     }
                     .accessibilityHint("Viser ukas beste")
+            } tekst: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("poeng i dag").font(.headline)
                     // «5 av 23 oppgaver» – forklarer stripa og erstatter brikken «5 gjort» (Tor 19.12.2026)
                     Text(store.aktiv(.dagsmal) ? "\(ms.verdi) av \(ms.mal) oppgaver" : ms.tekst)
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-            }
-            .overlay(alignment: .topTrailing) { gainBadge }
-                Spacer(minLength: 8)
-                HjemmeRing()
             }
             sidenSistLinje()
             bar(value: stripe(Double(ms.verdi) / Double(max(1, ms.mal)), p: st.p))
@@ -860,14 +856,24 @@ struct HeroView: View {
         let next = ((st.p / 25) + 1) * 25
         return VStack(alignment: .leading, spacing: 8) {
             Text("\(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
-            HStack(alignment: .center, spacing: 8) {
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
+            tallRad(spacing: 10) {
                 bigNumber(st.p)
-                Text(dagsmal ? "poeng · \(ms.verdi) av \(ms.mal) unna" : "av \(goal)").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
-            }
-            .overlay(alignment: .topTrailing) { gainBadge }
-                Spacer(minLength: 8)
-                HjemmeRing()
+            } tekst: {
+                Group {
+                    if dagsmal {
+                        // Får ikke hele teksten plass ved tallet, deles den ved prikken – før ble den «poeng · 8 a…»
+                        ViewThatFits(in: .horizontal) {
+                            Text("poeng · \(ms.verdi) av \(ms.mal) unna").fixedSize()
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("poeng")
+                                Text("\(ms.verdi) av \(ms.mal) unna").fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    } else {
+                        Text("av \(goal)")
+                    }
+                }
+                .font(.title3.weight(.semibold)).foregroundStyle(.secondary)
             }
             sidenSistLinje()
             TrackView(fraction: stripe(frac, p: st.p))
@@ -877,6 +883,24 @@ struct HeroView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+    }
+
+    /// Tallet, teksten ved siden av og Hjemme-ringen (begge variantene). Med de største skriftene står teksten under
+    /// tallet: ved siden av ble hvert ord brutt midt i.
+    private func tallRad(spacing: CGFloat, @ViewBuilder _ tall: () -> some View, @ViewBuilder tekst: () -> some View) -> some View {
+        let t = tall().layoutPriority(1), x = tekst()
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .lastTextBaseline, spacing: spacing) {
+                    t
+                    if !skrift.isAccessibilitySize { x }
+                }
+                .overlay(alignment: .topTrailing) { gainBadge }
+                Spacer(minLength: 8)
+                HjemmeRing()
+            }
+            if skrift.isAccessibilitySize { x.fixedSize(horizontal: false, vertical: true) }
+        }
     }
 
     // MARK: Målet nådd (begge variantene)
@@ -890,8 +914,12 @@ struct HeroView: View {
             bigNumber(st.p, color: .white)
             sidenSistLinje(farge: .white)
             Text(extra.joined(separator: " · ")).font(.subheadline.weight(.medium)).opacity(0.9)
+                .fixedSize(horizontal: false, vertical: true)
+            // Rådet skal kunne leses helt ut: brytes, aldri kuttet
             Text(store.ajourLinje())
-                .font(.footnote).opacity(0.85).padding(.top, 6)
+                .font(.footnote).opacity(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
         }
             // Ringen har egen plass, så ajour-teksten brytes før den (feiljakt gjoreliste-dagsmal-tekst-under-hjemme-ring)
             Spacer(minLength: 0)
@@ -969,6 +997,10 @@ struct HeroView: View {
             HStack(spacing: 6) { chipItems(st, kort: 0, ajour: ajour, andre: andre) }
             HStack(spacing: 6) { chipItems(st, kort: 1, ajour: ajour, andre: andre) }
             HStack(spacing: 5) { chipItems(st, kort: 2, ajour: ajour, andre: andre) }
+            // Stor skrift: får ikke de korteste tekstene plass, får brikkene tak på skriftstørrelsen. Før ble raden
+            // bredere enn skjermen, og hele toppen ble kuttet i begge ender
+            HStack(spacing: 5) { chipItems(st, kort: 1, ajour: ajour, andre: andre) }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            HStack(spacing: 5) { chipItems(st, kort: 2, ajour: ajour, andre: andre) }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1569,9 +1601,13 @@ struct DetailView: View {
     }
 
     private func ferdigMerke(_ t: TaskRow) -> some View {
-        Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
-            .foregroundStyle(.secondary)
-            .fixedSize()
+        // Ikke Label: inne i ViewThatFits i en listerad viste den bare symbolet, og ordet «Gjort» manglet
+        HStack(spacing: 6) {
+            Image(systemName: t.done == true ? "checkmark.circle.fill" : "xmark.circle").accessibilityHidden(true)
+            Text(t.done == true ? "Gjort" : "Strøket")
+        }
+        .foregroundStyle(.secondary)
+        .fixedSize()
     }
 
     // «Sett tilbake» (Tor 12.12.2026, skisse 5): åpen igjen, med angre-boblen

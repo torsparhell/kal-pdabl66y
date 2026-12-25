@@ -1474,3 +1474,7 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Budsjett iOS 0.4.26 / Mac 1.0.32
 - Linja «Felles skylder Buffer» på forsiden, med tilbakebetaling av alt eller en del på kategorisiden.
+
+## 25.12.2026 – Gjøreliste iPhone 1.6.37 / Mac 1.2.29 og nettsiden: feilregisteret
+- iPhone: «8 av 12 unna» i Dagens strekning og rådet i «Dagsmålet er nådd!» brytes i stedet for å kuttes. Stor skrift: teksten står under tallet, og brikkene får tak på skriftstørrelsen, så toppen ikke er bredere enn skjermen; datoen i ukevisningen får hele bredden. «Gjort» står igjen i en gjort oppgave.
+- Mac: lange titler vises helt i oppgaveruta, og en lenke til en oppgave åpner et ark over plakaten. Nettsiden: brikkene har full bredde, og «Ny oppgave» og Innstillinger står under plakaten. Angres ved å reverte commiten.
