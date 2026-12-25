@@ -82,6 +82,9 @@ struct MacMainView: View {
     @State private var visSpill = false
     /// «Dagens hjemmeting» vist selv om kalenderen sier møte/kontor
     @State private var visHjemmeLikevel = false
+    /// Oppgaven fra en lenke mens plakaten er oppe: vises i et ark over plakaten, som på iPhone
+    @State private var plakatOppgave: PlakatOppgave?
+    private struct PlakatOppgave: Identifiable { let id: String }
 
     var body: some View {
         Group {
@@ -89,6 +92,7 @@ struct MacMainView: View {
                 PlakatView(plakat: p, oppgaver: store.plakatOppgaver.map { ($0.id, $0.t) },
                            gjort: { id in if let t = store.tasks.first(where: { $0.id == id }) { Task { await store.complete(t) } } },
                            taNed: { withAnimation(.snappy) { store.settPlakat(nede: true) } })
+                    .sheet(item: $plakatOppgave) { o in plakatArk(o.id) }
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) {
                             Button { ui.showNew = true } label: { Label("Ny oppgave", systemImage: "plus") }
@@ -109,6 +113,27 @@ struct MacMainView: View {
         .onChange(of: store.openTaskId) { _, _ in apneLenke() }
         .onChange(of: store.tasks.count) { _, _ in apneLenke() }
         .onChange(of: ui.fokuserSok) { _, _ in sokFokus = true }
+    }
+
+    /// Samme oppgaverute som til høyre i vinduet, i et ark. Lukkes når oppgaven krysses av eller strykes, så angre-boblen synes.
+    private func plakatArk(_ id: String) -> some View {
+        let t = store.tasks.first { $0.id == id }
+        return NavigationStack {
+            MacDetailView(taskId: id)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Lukk") { plakatOppgave = nil }
+                    }
+                }
+        }
+        .environmentObject(store)
+        .environmentObject(ui)
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 640)
+        // Arket satte markøren i tittelen med hele teksten merket, så et tastetrykk ville skrevet over den
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
+            (n.object as? NSWindow)?.makeFirstResponder(nil)
+        }
+        .onChange(of: t?.done == true || t?.dropped == true) { _, ferdig in if ferdig { plakatOppgave = nil } }
     }
 
     private var delt: some View {
@@ -165,6 +190,7 @@ struct MacMainView: View {
         ui.search = ""
         ui.liste = liste
         ui.selectedId = id
+        if store.plakat != nil { plakatOppgave = PlakatOppgave(id: id) }
         NSApp.activate()
     }
 
@@ -902,7 +928,10 @@ struct MacHero: View {
             bigNumber(st.p, color: .white)
             sidenSistLinje(farge: .white)
             Text(extra.joined(separator: " · ")).font(.subheadline.weight(.medium)).opacity(0.9)
-            Text(store.ajourLinje()).font(.footnote).opacity(0.85).padding(.top, 4)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(store.ajourLinje()).font(.footnote).opacity(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
         }
             // Ringen har egen plass, så ajour-teksten brytes før den (feiljakt gjoreliste-dagsmal-tekst-under-hjemme-ring)
             Spacer(minLength: 0)
@@ -1166,18 +1195,33 @@ struct MacDetailView: View {
             Section {
                 // Tittel og notat kan endres rett i feltene; blyanten viser det (Tor 7.12.2026). Uten etikett, så teksten
                 // står til venstre og ikke høyrestilt som en verdi (Tor 21.12.2026: «dårlig lesbarhet»)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    TextField("", text: $tittel, prompt: Text("Oppgave"), axis: .vertical)
-                        .labelsHidden()
-                        .font(.title2.weight(.semibold))
-                        .textFieldStyle(.plain)
-                        .multilineTextAlignment(.leading)
-                        .focused($skriver)
-                        .onSubmit { lagreTekst(t) }
-                    if !skriver {
-                        Image(systemName: "pencil").foregroundStyle(.tertiary).accessibilityHidden(true)
+                // Feltet tegnet bare første linje av lange titler. Teksten vises derfor av en vanlig Text, som også gir høyden,
+                // og feltet ligger oppå og vises mens Tor skriver
+                Text(tittel.isEmpty ? "Oppgave" : tittel)
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 4)
+                    .opacity(skriver ? 0 : 1)
+                    .accessibilityHidden(true)
+                    .overlay(alignment: .topLeading) {
+                        TextField("", text: $tittel, prompt: Text("Oppgave"), axis: .vertical)
+                            .labelsHidden()
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(skriver ? Color.primary : Color.clear)
+                            .textFieldStyle(.plain)
+                            .multilineTextAlignment(.leading)
+                            .focused($skriver)
+                            .onSubmit { lagreTekst(t) }
                     }
-                }
+                    .padding(.trailing, 24)
+                    .overlay(alignment: .topTrailing) {
+                        if !skriver {
+                            Image(systemName: "pencil").foregroundStyle(.tertiary).padding(.top, 4)
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
                 .help("Klikk for å endre")
                 .listRowSeparator(.hidden)
                 KildeLinje(task: t)

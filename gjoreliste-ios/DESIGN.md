@@ -389,6 +389,7 @@ Stemmen begynner med ofreordet «Hei,», fordi starten kuttes mens headsettet by
 - Oppgaver med «Ring meg» er «spesialgjøremål»: de står på plakaten, i widgetene og på klokka, kan krysses av der (ikke på klokka), og ringer som vanlig.
 - Ellers stille: ingen varsler med tekst, ingen morgenhilsen, ikke noe tall på ikonet.
 - Innstillinger: «Feriemodus» og «Fridager med plakat» (av/på per dag og bursdagsdato). Bursdagsdatoen ligger bare i databasen (repoet er offentlig).
+- «Ny oppgave» finnes på plakaten i alle tre utgavene, Innstillinger på iPhone og nettsiden (Mac: ⌘,). En oppgave åpnet med lenke mens plakaten er oppe, vises i et ark over den (iPhone og Mac).
 - Dagene står tre steder som må være like: `PlakatDag` (Shared/WidgetShared.swift), `PLAKATDAGER` (nettsiden), `gjoreliste_plakat_oppe()`.
 
 ## Fontene-knappen (Tor 25.12.2026)
