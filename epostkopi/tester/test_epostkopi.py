@@ -200,6 +200,20 @@ class Kopi(Grunn):
             s.lukk()
         self.assertEqual(len(list((self.rot / "data").glob("kopi-odelagt-*"))) >= 2, True)
 
+    def test_oversikt_som_er_borte(self):
+        """Skal ikke gi en tom ny oversikt, og så en tom reserve."""
+        self.kjor("hent")
+        del self.gmail.poster["g6"]
+        (self.rot / "data/kopi.sqlite").unlink()
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual(self.db("select count(*) from melding"), [(27,)])
+
+    def test_rar_html_henger_ikke(self):
+        for s in ("<a " * 300_000, "<title " * 200_000, "<style " * 200_000):
+            start = time.monotonic()
+            tekst.fra_html(s)
+            self.assertLess(time.monotonic() - start, 10)
+
     def test_stopper_aldri_stille(self):
         sendt = []
         self.skriv_oppsett(vakt={"adresse": "http://x", "offentligNokkel": "p"})

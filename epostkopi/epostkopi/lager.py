@@ -72,6 +72,9 @@ class Lager:
         self.mappe.mkdir(parents=True, exist_ok=True)
         self.minste = minste_ledig_gb * 1e9
         self.fil, self.reddet = self.mappe / "kopi.sqlite", False
+        if redd and not self.fil.exists() and (self.mappe / "kopi-forrige.sqlite").exists():      # borte: ellers ble det en tom, og så en tom reserve
+            self._redd()
+            return
         try:
             self._apne()
         except sqlite3.DatabaseError as e:

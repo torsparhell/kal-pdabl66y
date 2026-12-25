@@ -63,8 +63,9 @@ def fra_html(s):
 
 
 def _uten_merker(s):
-    s = re.sub(r"<(style|script)\b[^>]*>.*?(</\1\s*>|$)|<title\b[^>]*>[^<]*</title\s*>|<!--.*?(-->|$)", " ", s[:3_000_000], flags=re.S | re.I)
-    return html.unescape(re.sub(r"<[^>]*>", " ", s))
+    # [^<>], ikke [^>]: ellers letes det til slutten av teksten for hvert eneste «<», og en rar e-post kan ta et kvarter
+    s = re.sub(r"<(style|script)\b[^<>]*>.*?(</\1\s*>|$)|<title\b[^<>]*>[^<]*</title\s*>|<!--.*?(-->|$)", " ", s[:3_000_000], flags=re.S | re.I)
+    return html.unescape(re.sub(r"<[^<>]*>", " ", s))
 
 
 def _ord(s):

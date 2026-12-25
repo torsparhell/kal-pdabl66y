@@ -338,6 +338,18 @@ class Forsvinner(Grunn):
         self.kjor()
         self.assertEqual(self.tekster("ferien"), ["Midt i ferien"])
 
+    def test_pauser_vokser_ikke(self):
+        """MacBooken er av hver natt: det skal ikke leses lenger tilbake for hver dag."""
+        lager = meldinger.Meldinger(self.rot / "data")
+        self.addCleanup(lager.lukk)
+        k = beeper.Kilde(mock.Mock(meldinger={}), {"navn": "mac"}, lager, None, print)
+        d = meldinger.DOGN
+        for dag in range(1, 40):
+            fra = k._hull(dag * d, dag * d - d * 2 // 3)
+            self.assertEqual(k._hull(dag * d, dag * d - d * 2 // 3), fra, "nytt forsøk etter feil teller ikke dobbelt")
+        self.assertEqual(fra, 36 * d - d * 2 // 3)
+        self.assertEqual(k._hull(50 * d, 50 * d - 1000), 50 * d)
+
     def test_historikk_som_forsvinner_hos_beeper_blir_liggende(self):
         self.kjor()
         self.b.poster[A] = [self.b.poster[A][0], *self.b.poster[A][-3:]]

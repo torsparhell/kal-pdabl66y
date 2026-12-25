@@ -241,13 +241,12 @@ class Kilde:
     def _hull(self, start, siden):
         """Har kopien stått stille i over et halvt døgn, kan Beeper få inn det som mangler etter tur, det nyeste først. I tre dager etterpå ses
         samtalene derfor over helt tilbake til den stoppet. Svarer med tidspunktet, eller nå."""
-        fra, slutt = (int(x) for x in (self.lager.info("hull/" + self.navn) or "0/0").split("/"))
-        if start > slutt:
-            fra = 0
+        # Hver pause for seg: MacBooken er av hver natt, og med én felles start ville det blitt mer å lese for hver dag
+        alle = [h for h in json.loads(self.lager.info("pauser/" + self.navn) or "[]") if h[1] >= start and h[0] != siden]
         if siden and start - siden > DOGN // 2:
-            fra, slutt = min(fra or siden, siden), start + 3 * DOGN
-            self.lager.sett_info("hull/" + self.navn, f"{fra}/{slutt}")
-        return fra or start
+            alle.append([siden, start + 3 * DOGN])
+        self.lager.sett_info("pauser/" + self.navn, json.dumps(alle))
+        return min((h[0] for h in alle), default=start)
 
     def _frisk(self, s):
         """Spør om samtalen rett før den leses: finnes den, og skal meldingene i den forsvinne? Svarer med antall uleste, eller None."""

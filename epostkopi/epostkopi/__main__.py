@@ -59,7 +59,7 @@ def _hent(o, logg, nokler, resultater):
     lager = Lager(o.datamappe, o.minste_ledig_gb, redd=True)
     try:
         if lager.reddet:
-            logg("Oversikten over kopien var ødelagt. Den er laget på nytt av reserven og e-postfilene")
+            logg("Oversikten over kopien var ødelagt eller borte. Den er laget på nytt av reserven og e-postfilene")
         skadde = lager.kontroller_filer()
         if skadde:
             logg(f"{len(skadde)} filer i kopien var borte eller skadet. Prøver å hente dem på nytt")

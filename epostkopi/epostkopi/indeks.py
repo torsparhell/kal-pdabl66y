@@ -113,6 +113,8 @@ def _fyll(fil, datamappe, kopi, kopi_id, ider, logg, maks):
             except Exception:
                 tekst, filer = "", []
             stumme += sum(not t and n.rpartition(".")[2].lower() in ("pdf", *KONTOR) for n, t in filer)
+            if not db.in_transaction:       # ellers lagres hver e-post for seg i stedet for 200 om gangen
+                db.execute("begin")
             db.execute("savepoint en")
             try:
                 _legg_inn(db, post, tekst, filer)
