@@ -286,6 +286,7 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 ## For Claude
 - **1.5.1 (25.12.2026):** pausene i en Beeper huskes hver for seg (`pauser/`), så en MacBook som er av hver natt ikke gir mer å lese for hver dag. Mangler
   `kopi.sqlite` helt, lages den av reserven som når den er ødelagt. Rar HTML kan ikke lenger henge byggingen av søket, og den lagrer 200 e-poster om gangen igjen.
+- **1.5.1 (25.12.2026):** pausene i Beeper vokser ikke, en oversikt som er borte lages av reserven, og rar HTML kan ikke henge søket.
 - **1.5.0 (25.12.2026):** oversikten har en reserve (`kopi-forrige.sqlite`) og lages på nytt av den og filene når den er ødelagt; alt som stopper `hent`, logges og
   meldes. Søket (`UTGAVE` 3, bygges på nytt ved første kjøring) tar med HTML-delen når den sier mer enn den rene teksten, og krypterte PDF-er uten passord
   (`kun-windows/` i pakken). Meldingene: samme ID med et annet tidspunkt er en annen melding (`gammel:` foran den gamle ID-en), bare det Beeper sier er slettet fjernes,

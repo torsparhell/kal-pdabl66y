@@ -5,8 +5,8 @@
 #   sudo bash installer.sh fjern    avinstaller (kopien blir liggende)
 # Dette er bare det tynne laget for Linux. Programmet er det samme som på Windows. Les epostkopi/README.md.
 set -euo pipefail
-PAKKE_URL="${EPOSTKOPI_PAKKE:-https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.5.0.zip}"
-PAKKE_SHA="${EPOSTKOPI_SHA:-14d5279906f1a94359e7d2b125a65410d2b51d8871d9ee41279ad14e3787bdf6}"
+PAKKE_URL="${EPOSTKOPI_PAKKE:-https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.5.1.zip}"
+PAKKE_SHA="${EPOSTKOPI_SHA:-b97c1ea1a71ba92d38685f1358945c7ea2552f6e6745a6a0229fa3c2b2852d8d}"
 ROT="${EPOSTKOPI_MAPPE:-/var/lib/epostkopi}"      # oppsett.json, data, nokler, logg – samme mapper som på Windows
 APP=/opt/epostkopi
 BRUKER=epostkopi
