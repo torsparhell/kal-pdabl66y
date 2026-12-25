@@ -20,6 +20,7 @@ final class Helse: ObservableObject {
     ]
 
     private func tilgang() async -> Bool {
+        if Skjermbilde.paa { if !Skjermbilde.er("uka-tom") { vekt = (81.4, 82.9) }; return false }
         guard paa, HKHealthStore.isHealthDataAvailable() else { return false }
         do {
             try await lager.requestAuthorization(toShare: Set(Self.typer.map(\.1)), read: [HKQuantityType(.bodyMass)])

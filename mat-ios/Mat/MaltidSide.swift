@@ -6,7 +6,7 @@ struct MaltidSide: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.dismiss) private var lukk
     var id: UUID
-    @State private var leggTil = false
+    @State private var leggTil = Skjermbilde.begynner("leggtil")
 
     var body: some View {
         NavigationStack {
@@ -29,6 +29,7 @@ struct MaltidSide: View {
                     .padding(.horizontal, 16).padding(.bottom, 24)
                 }
             }
+            .testbunn()
             .background(Farge.bakgrunn)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Måltid").navigationBarTitleDisplayMode(.inline)
@@ -70,7 +71,7 @@ struct MaltidInnhold: View {
     @EnvironmentObject var lager: Lager
     var id: UUID
     var tom: () -> Void = {}
-    @State private var valgt: Vare?
+    @State private var valgt: Vare? = Skjermbilde.er("vare") ? Lager.delt.maltid(Skjermbilde.vanlig)?.varer[2] : nil
 
     var body: some View {
         if let m = lager.maltid(id) {
@@ -220,7 +221,7 @@ struct LeggTilArk: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.dismiss) private var lukk
     var id: UUID
-    @State private var tekst = ""
+    @State private var tekst = Skjermbilde.er("leggtil-treff") ? "ost og brød med litt pålegg" : ""
     @State private var treff: [Vare] = []
     @State private var opptatt = false
     @State private var melding: String?

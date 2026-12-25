@@ -5,8 +5,10 @@ struct Innstillinger: View {
     @EnvironmentObject var helse: Helse
     @Environment(\.dismiss) private var lukk
 
+    @State private var sti: [Int] = Skjermbilde.begynner("maal") ? [1] : []
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $sti) {
             Form {
                 Section { NavigationLink { MaalSide() } label: { Label("Mål per dag", systemImage: "target") } }
                 Section {
@@ -24,6 +26,7 @@ struct Innstillinger: View {
                     Text("Versjon \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
                 }
             }
+            .navigationDestination(for: Int.self) { _ in MaalSide() }
             .navigationTitle("Innstillinger").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button { lukk() } label: { Label("Lukk", systemImage: "xmark") } } }
         }
@@ -63,6 +66,7 @@ struct MaalSide: View {
                 }
             }
         }
+        .testbunn()
         .navigationTitle("Mål per dag").navigationBarTitleDisplayMode(.inline)
     }
 

@@ -9,6 +9,7 @@ struct MatApp: App {
 
     init() {
         // «mat» er Elisabeths Android-app i krasjrapportene og feilloggen, denne er «mat-tor»
+        if Skjermbilde.paa { Skjermbilde.lagBilde(); return }
         Krasjrapport.start(app: "mat-tor")
         Feillogg.app = "mat-tor"
         Feillogg.tilgang = { await API.innlogging.tilgang() }
@@ -39,6 +40,7 @@ struct Hovedvisning: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .meldinger()
+        .onAppear { if Skjermbilde.paa { fane = Skjermbilde.fane } }
         .task { await lager.hent() }
     }
 }

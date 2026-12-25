@@ -21,6 +21,7 @@ enum API {
     }
 
     private static func kall(_ sti: String, tjeneste: String, metode: String, body: Any?, prefer: String? = nil, tidsfrist: TimeInterval) async throws -> Data {
+        if Skjermbilde.paa { try await Task.sleep(for: .seconds(3600)) }
         guard let tilgang = await innlogging.tilgang() else { throw Feil(tjeneste: "Innlogging", kode: 401, tekst: "Logg inn på nytt") }
         var req = URLRequest(url: URL(string: Supabase.url.absoluteString + sti)!, timeoutInterval: tidsfrist)
         req.httpMethod = metode
@@ -61,7 +62,7 @@ enum API {
         if let bilde { b["bilde"] = bilde.base64EncodedString() }
         return try await mat(b, som: Tolket.self)
     }
-    static func sok(_ tekst: String) async throws -> [Vare] { try await mat(["handling": "sok", "tekst": tekst], som: Vareliste.self, tidsfrist: 15).varer }
+    static func sok(_ tekst: String) async throws -> [Vare] { if Skjermbilde.paa { return Skjermbilde.er("leggtil-treff") ? [Skjermbilde.brunost, Skjermbilde.lang, Skjermbilde.brod, Skjermbilde.potet] : [] }; return try await mat(["handling": "sok", "tekst": tekst], som: Vareliste.self, tidsfrist: 15).varer }
     static func ean(_ kode: String) async throws -> Oppslag { try await mat(["handling": "ean", "ean": kode], som: Oppslag.self, tidsfrist: 30) }
     static func etikett(_ bilde: Data, ean: String, navn: String?) async throws -> Oppslag {
         try await mat(["handling": "etikett", "bilde": bilde.base64EncodedString(), "ean": ean, "navn": navn ?? ""], som: Oppslag.self)
