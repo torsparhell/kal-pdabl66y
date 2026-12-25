@@ -28,6 +28,8 @@ jobs:
           set -o pipefail
           xcodebuild build -project brev-ios/Brev.xcodeproj -scheme Brev -configuration Debug -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$HOME/Library/Caches/lesertest-dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 || { grep -m20 "error:" bygg.log | while read -r l; do echo "::error::$l"; done; exit 1; }
+      - name: Krasjvarsler av
+        run: bash .github/scripts/krasjvarsler.sh av
       - name: Film
         run: |
           xcrun simctl list devices available > enheter.txt
@@ -43,6 +45,9 @@ jobs:
           grep LESERTEST konsoll.txt > lesertest.txt || tail -50 konsoll.txt > lesertest.txt
           xcrun simctl shutdown "$U" || true
           mkdir ut; cp film.mp4 lesertest.txt enheter.txt ut/
+      - name: Krasjvarsler tilbake
+        if: always()
+        run: bash .github/scripts/krasjvarsler.sh tilbake
       - name: Legg ut filmen
         if: always()
         run: |

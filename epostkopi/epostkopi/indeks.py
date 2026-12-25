@@ -24,6 +24,7 @@ create table if not exists post (
 create virtual table if not exists sok using fts5 (emne, fra, til, tekst, navn, vedlegg, content='', prefix='3', tokenize="unicode61 remove_diacritics 0");
 """
 MAKS_SPORRING = 500
+SJEKK_HVER = 24 * 3600      # hvor ofte hele søkedelen leses gjennom for skader
 BEHOLD = str.maketrans("æøåäö", "\ue000\ue001\ue002\ue003\ue004")
 TILBAKE = str.maketrans("\ue000\ue001\ue002\ue003\ue004", "æøåäö")
 AKSENTER = re.compile("[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]")
@@ -48,13 +49,29 @@ def bygg(datamappe, logg=lambda _: None, maks=None):
     """Legger ny e-post inn i indeksen. Trygt å avbryte. Er selve indeksen ødelagt, slettes den og bygges på nytt av kopien."""
     fil = Path(datamappe) / "indeks.sqlite"
     try:
-        return _bygg(fil, logg, maks)
+        antall = _bygg(fil, logg, maks)
+        _kontroller(fil)
+        return antall
     except sqlite3.DatabaseError as e:
         if not _odelagt(e):
             raise
         logg("Søk: indeksen var ødelagt. Bygger den på nytt av kopien")
         _slett(fil)
         return _bygg(fil, logg, maks)
+
+
+def _kontroller(fil):
+    """Skader i søkedelen som bare søket merker, ikke innleggingen. Feiler med DatabaseError, så indeksen bygges på nytt."""
+    db = _apne(fil)
+    try:
+        sist = db.execute("select verdi from info where id='sjekket'").fetchone()
+        if sist and 0 <= time.time() - float(sist[0]) < SJEKK_HVER:
+            return
+        db.execute("insert into sok (sok) values ('integrity-check')")
+        db.execute("insert or replace into info values ('sjekket', ?)", (str(time.time()),))
+        db.commit()
+    finally:
+        db.close()
 
 
 def _odelagt(e):

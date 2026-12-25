@@ -284,6 +284,7 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 `krav.txt` og `krav-krypto.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
+- **1.5.2 (25.12.2026):** søkedelen av indeksen kontrolleres for skader én gang i døgnet, og bygges på nytt når noe er galt. Før merket bare søket det.
 - **1.5.1 (25.12.2026):** pausene i en Beeper huskes hver for seg (`pauser/`), så en MacBook som er av hver natt ikke gir mer å lese for hver dag. Mangler
   `kopi.sqlite` helt, lages den av reserven som når den er ødelagt. Rar HTML kan ikke lenger henge byggingen av søket, og den lagrer 200 e-poster om gangen igjen.
 - **1.5.1 (25.12.2026):** pausene i Beeper vokser ikke, en oversikt som er borte lages av reserven, og rar HTML kan ikke henge søket.

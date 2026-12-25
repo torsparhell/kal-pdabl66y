@@ -654,6 +654,22 @@ class Soket(Grunn):
         self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
         self.assertIn("Bygger den på nytt", (self.rot / "logg/logg.txt").read_text("utf-8"))
 
+    def test_skade_bare_soket_merker_bygges_paa_nytt(self):
+        self.s.lukk()
+        db = sqlite3.connect(self.rot / "data/indeks.sqlite")
+        self.assertEqual(db.execute("select count(*) from info where id='sjekket'").fetchone(), (1,))
+        db.execute("update sok_data set block = zeroblob(length(block)) where id > 10")
+        db.commit()
+        db.close()
+        self.kjor("indeks")         # kontrollert nettopp: ikke en gang til samme døgn
+        self.assertNotIn("Bygger den på nytt", (self.rot / "logg/logg.txt").read_text("utf-8"))
+        with mock.patch("epostkopi.indeks.SJEKK_HVER", 0):
+            self.kjor("indeks")
+        self.assertIn("Bygger den på nytt", (self.rot / "logg/logg.txt").read_text("utf-8"))
+        self.s = indeks.Sok(self.rot / "data")
+        self.addCleanup(self.s.lukk)
+        self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
+
     def test_vakta_faar_vite_at_indeksen_feiler(self):
         with mock.patch("epostkopi.indeks._bygg", side_effect=RuntimeError):
             self.assertEqual([(r["kode"], r["sokfeil"]) for r in self.med_vakt()], [("ok", 1), ("ok", 1)])
