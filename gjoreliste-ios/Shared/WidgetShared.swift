@@ -6,7 +6,7 @@ import SwiftUI
 /// Felles for appen og widgetene. Appen skriver et øyeblikksbilde av lista til App Group-en,
 /// widgetene leser det. Avkrysninger i en widget legges i en kø som appen sender til Supabase.
 enum Shared {
-    static let appGroup = "group.no.sparhell.gjoreliste"
+    static let appGroup = "group.skjermprove.oppdiktet"
     static var defaults: UserDefaults { UserDefaults(suiteName: appGroup) ?? .standard }
     private static let snapshotKey = "widgetSnapshot"
     private static let pendingKey = "pendingDone"
