@@ -1,0 +1,9 @@
+behold etter svar: Brød 80, Kaffe 200, Smør 10
+porsjon 1 g: minus gir 1 g, pluss igjen 6 g
+porsjon 3 g: minus gir 2 g, pluss igjen 3 g
+porsjon 5 g: minus gir 4 g, pluss igjen 5 g
+porsjon 6 g: minus gir 4 g, pluss igjen 6 g
+porsjon 8 g: minus gir 6 g, pluss igjen 8 g
+porsjon 12 g: minus gir 7 g, pluss igjen 12 g
+porsjon 16 g: minus gir 11 g, pluss igjen 16 g
+porsjon 150 g: minus gir 140 g, pluss igjen 150 g
