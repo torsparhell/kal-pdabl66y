@@ -70,7 +70,9 @@
     if (document.querySelector('.ad-showing')) return; // YouTubes egen reklame spiller
     const t = video.currentTime;
     for (const del of deler) {
-      if (latVaere.has(del.fra) || t < del.fra || t >= del.til - 0.3) continue;
+      // Innslaget kan være oppgitt litt lenger enn videoen. Da regnes videoens slutt, ellers hoppes det i ring (25.12).
+      const til = Math.min(del.til, video.duration || del.til);
+      if (latVaere.has(del.fra) || t < del.fra || t >= til - 0.3) continue;
       if (t < 5 && del.slag !== 'intro') continue; // bare introen hoppes over de første sekundene
       video.currentTime = Math.min(del.til, (video.duration || del.til) - 0.1);
       visBoble(video, del);

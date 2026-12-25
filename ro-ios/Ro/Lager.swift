@@ -10,7 +10,9 @@ final class Lager: ObservableObject {
     @Published private(set) var utvidelsenErPaa: Bool
     @Published var angre: Angre?
     /// Feil fra nøkkelringen, vist i banneret øverst med «Prøv igjen» (Tors regel 13.12.2026).
-    @Published var feil: String?
+    @Published var feil: String? { didSet { feilProvIgjen = nil } }
+    /// Det «Prøv igjen» skal gjøre når feilen ikke gjelder nøkkelringen. Settes etter `feil`.
+    var feilProvIgjen: (() -> Void)?
 
     private var henter = false
     /// Sant når innstillingene ikke kunne leses: da lagres ingenting, så blokkeringslista ikke skrives over med
@@ -59,6 +61,11 @@ final class Lager: ObservableObject {
 
     /// «Prøv igjen» i feilbanneret: les på nytt, og lagre det som står i appen hvis lesingen virker.
     func provIgjen() {
+        if let handling = feilProvIgjen {
+            feil = nil
+            handling()
+            return
+        }
         hentPaaNytt()
         if !lesingFeilet { lagre() }
     }
