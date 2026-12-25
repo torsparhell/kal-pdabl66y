@@ -136,7 +136,7 @@ enum VedtakPDF {
             tekst.append(NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: farge]))
         }
         legg("Utdrag fra protokoll\n", .boldSystemFont(ofSize: 16))
-        legg("Lokomotivpersonalets Forening Oslo\n\n", .systemFont(ofSize: 10), .darkGray)
+        legg("Testforeningen\n\n", .systemFont(ofSize: 10), .darkGray)
         legg("Møte: \(t.mote ?? "")\n", .systemFont(ofSize: 11))
         if let d = t.mote_dato { legg("Dato: \(datoTekst(d))\n", .systemFont(ofSize: 11)) }
         legg("Sak \(t.nr ?? ""): \(t.tittel ?? "")\n\n", .boldSystemFont(ofSize: 12))

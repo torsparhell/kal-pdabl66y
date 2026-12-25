@@ -153,7 +153,7 @@ struct UtenBetalingView: View {
             }
         })
     }
-    private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
+    private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("testførerforbund") } }
 
     /// Kurset bilaget hører til (kurssidens egne funn), så kjøpet føres på kurset som der
     private func kursFor(_ b: Bilag) -> Kurs? { kursAv[b.document_id] }

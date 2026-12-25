@@ -190,7 +190,7 @@ extension KvitteringForesporsel {
         let tekst = """
         Hei,
 
-        Jeg er kasserer i Lokomotivpersonalets Forening Oslo. Vi mangler \(n == 1 ? "kvitteringen for ett kjøp" : "kvitteringene for \(n) kjøp") hos dere, \(sted), og trenger \(n == 1 ? "den" : "dem") til regnskapet.
+        Jeg er kasserer i Testforeningen. Vi mangler \(n == 1 ? "kvitteringen for ett kjøp" : "kvitteringene for \(n) kjøp") hos dere, \(sted), og trenger \(n == 1 ? "den" : "dem") til regnskapet.
 
         \(betaling)
 
@@ -203,8 +203,8 @@ extension KvitteringForesporsel {
         Takk for hjelpen.
 
         Vennlig hilsen
-        Tor Sparhell
-        Kasserer, Lokomotivpersonalets Forening Oslo
+        Ola Testmann
+        Kasserer, Testforeningen
         """
         return KvitteringForesporsel(til: til, emne: emne, tekst: tekst)
     }

@@ -16,6 +16,9 @@ struct RegnskapApp: App {
     @StateObject var disk = GoogleDisk.delt
 
     init() {
+        #if DEBUG && os(iOS)
+        Skjermbilde.start()
+        #endif
         Krasjrapport.start(app: "regnskap")
         // Feilloggen sender med Tors innlogging, så databasen merker radene som hans (app_feil.fra_eier, 21.12.2026)
         Feillogg.tilgang = { await API.innlogging.tilgang() }
@@ -39,7 +42,9 @@ struct RegnskapApp: App {
     private var vindu: some Scene {
         WindowGroup {
             Group {
-                if store.innlogget {
+                if Skjermbilde.argument != nil, !Skjermbilde.logginn {
+                    SkjermbildeRot()
+                } else if store.innlogget {
                     Hovedvisning()
                 } else {
                     LoggInnView()

@@ -2557,8 +2557,8 @@ struct KursView: View {
                 .sorted { $0.sum > $1.sum }
         }
     }
-    /// Kurs faktureres til Lokomotivførerforbundet; andre foreninger bare for sin del (hotell)
-    private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
+    /// Kurs faktureres til Testførerforbundet; andre foreninger bare for sin del (hotell)
+    private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("testførerforbund") } }
 
     /// Tallene kurssiden regnes ut fra – én gang per tegning, delt mellom bitene under
     private struct KursTall {

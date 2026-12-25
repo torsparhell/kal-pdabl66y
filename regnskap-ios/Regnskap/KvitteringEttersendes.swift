@@ -439,8 +439,8 @@ struct KvitteringEpostView: View {
         Vedlagt er kvitteringen for «\(hva)»\(sak.belop.map { " (\(kr($0)))" } ?? "") på \(sak.fakturaTekst), som ble sendt\(dato) uten kvittering.
 
         Hilsen
-        Tor Sparhell
-        Kasserer, Lokomotivpersonalets Forening Oslo
+        Ola Testmann
+        Kasserer, Testforeningen
         """
     }
 
@@ -484,7 +484,7 @@ struct KvitteringEpostView: View {
                 vedlegg.append(Attachment(filename: f.navn, mimeType: mime, data: data))
             }
             let email = Email(
-                sender: EmailAddress(name: "Lokomotivpersonalets Forening Oslo", address: disk.epost ?? ""),
+                sender: EmailAddress(name: "Testforeningen", address: disk.epost ?? ""),
                 recipients: [EmailAddress(name: nil, address: mottaker)],
                 subject: emne.trimmingCharacters(in: .whitespacesAndNewlines),
                 textBody: tekst,

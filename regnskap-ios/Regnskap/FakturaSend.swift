@@ -866,7 +866,7 @@ struct SendFakturaView: View {
         do {
             let sendSom = await FikenSendSom.epost(web)
             try await web.post("faktura/\(nr)?cmd=sendForhandsvisningAvForretningsdokument", [
-                "tilNavn": "Tor Sparhell", "tilEpost": testTil, "medVedlegg": true, "slaSammenVedlegg": false,
+                "tilNavn": "Ola Testmann", "tilEpost": testTil, "medVedlegg": true, "slaSammenVedlegg": false,
                 "sendSom": sendSom, "beskjed": "", "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
             ])
             UserDefaults.standard.set(testTil, forKey: "testEpost")
@@ -934,7 +934,7 @@ final class Fakturautkastene: ObservableObject {
 
     /// Kort kundenavn i lista (Tor 11.12.2026: «Lokomotivpersonalets For…» på alle radene var uleselig)
     static func kortNavn(_ navn: String) -> String {
-        if navn.localizedCaseInsensitiveContains("Lokomotivførerforbund") { return "Forbundet" }
+        if navn.localizedCaseInsensitiveContains("Testførerforbund") { return "Forbundet" }
         for p in ["Lokomotivpersonalets Forening ", "Lokpers Forening "] {
             if navn.range(of: p, options: [.caseInsensitive, .anchored]) != nil {
                 let rest = String(navn.dropFirst(p.count))

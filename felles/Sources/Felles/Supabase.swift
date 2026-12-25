@@ -6,7 +6,7 @@ import Security
 /// Hver app lagrer fortsatt innloggingen i sin egen nøkkelring, så ingen blir logget ut av omleggingen.
 public enum Supabase {
     public static let url = URL(string: "https://oqdjxiokzjepznvhbvkn.supabase.co")!
-    public static let nokkel = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
+    public static let nokkel = ""
 
     /// Logg inn med e-post og passord (Gjøreliste-kontoen)
     public static func loggInn(epost: String, passord: String) async throws -> SupabaseOkt {
@@ -128,6 +128,10 @@ public struct LagretInnlogging: Sendable {
     }
 
     public func les() -> SupabaseOkt? {
+        let arg = ProcessInfo.processInfo.arguments
+        if arg.contains("-skjermbilde") {
+            return arg.contains("logginn") ? nil : SupabaseOkt(access_token: "test", refresh_token: "test", expires_at: Date().timeIntervalSince1970 + 86_400, email: "ola@example.com")
+        }
         var q = base
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
