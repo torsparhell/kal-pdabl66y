@@ -22,7 +22,7 @@ enum Skjermbilde {
         case "skriv-tom", "skriv-venter", "skriv-ferdig": .skriv(nil)
         case "somfor", "somfor-tom": .somFor(nil)
         case "skann", "skann-funnet", "skann-ukjent", "skann-leser": .skann(nil)
-        case "maltid", "maltid-bunn", "vare", "leggtil", "leggtil-treff": .maltid(vanlig)
+        case "maltid", "maltid-bunn", "maltid-minus", "vare", "leggtil", "leggtil-treff": .maltid(vanlig)
         case "maltid-bilde": .maltid(bilde)
         case "maltid-stopp": .maltid(stopp)
         case "maltid-tolker": .maltid(tolker)
@@ -91,6 +91,8 @@ enum Skjermbilde {
         if n.hasPrefix("skann-funnet") { ut.append(m("Gresk yoghurt naturell 10 %, Eksempelmeieriet", [v("Gresk yoghurt naturell 10 %, Eksempelmeieriet", 200, "200 g", 122, 5, 0, 4, 10, 4, "openfoodfacts", [Porsjon(navn: "porsjon", gram: 200), Porsjon(navn: "hele pakka", gram: 1000)])], dag: 0, 0, 30, skann)) }
         if n == "skriv-ferdig" { ut.append(m("To brødskiver med brunost og en kaffe", [brod, brunost, kaffe], dag: 0, 0, 30, skriv)) }
         if n == "skriv-venter" { var t = m("", [], dag: 0, 0, 30, skrivVenter); t.venter = "to brødskiver med brunost og en kaffe"; ut.append(t) }
+        // Ett trykk på − på hver vare, med appens egen regel
+        if n == "maltid-minus", let i = ut.firstIndex(where: { $0.id == vanlig }) { ut[i].varer = ut[i].varer.map { Regler.endret($0, gram: $0.gram - Regler.steg($0)) } }
         return ut
     }
 
@@ -102,7 +104,7 @@ enum Skjermbilde {
     static var tolkes: Set<UUID> { [tolker, skrivVenter] }
     static var okter: [Date] { er("uka-tom") ? [] : [1, 3, 5].map { Calendar.current.date(byAdding: .day, value: -$0, to: Date())! } }
 
-    static func lagBilde() {
+    @MainActor static func lagBilde() {
         let b = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 700)).image { c in
             UIColor.brown.setFill(); c.fill(CGRect(x: 0, y: 0, width: 900, height: 700))
             UIColor.white.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 170, y: 70, width: 560, height: 560))

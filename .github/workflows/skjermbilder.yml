@@ -10,7 +10,7 @@ permissions:
 jobs:
   bilder:
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Oppsett
@@ -32,6 +32,15 @@ jobs:
           U=$(xcrun simctl create "skjerm-$APPNAVN" "$T")
           trap 'xcrun simctl shutdown "$U" || true; xcrun simctl delete "$U" || true' EXIT
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          # Duo har to skjermer: finn valget som gir den ytre (466 pt x 3 = 1398 px). Ellers simctl sitt eget valg.
+          xcrun simctl io "$U" enumerate > ut/skjermer.txt 2>&1 || true
+          VALG=""
+          for k in "" "--display=internal" "--display=external" "--display=1" "--display=2" "--display=0" "--display=3"; do
+            if xcrun simctl io "$U" screenshot $k --type=jpeg prove.jpg > /dev/null 2>&1; then
+              b=$(sips -g pixelWidth prove.jpg | awk '/pixelWidth/{print $2}'); echo "valg «$k»: $b px" >> ut/skjermer.txt
+              if [ "$b" = 1398 ]; then VALG="$k"; break; fi
+            fi
+          done
           APP=$(find "$HOME/Library/Caches/skjermbilder-$APPNAVN/Build/Products" -maxdepth 2 -name "*.app" | head -1)
           xcrun simctl install "$U" "$APP"
           for v in lys:light:large mork:dark:large stor:light:accessibility-large; do
@@ -40,8 +49,8 @@ jobs:
             while read -r s; do
               [ -z "$s" ] && continue
               xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || echo "startet ikke: $s $navn" >> ut/feil.txt
-              sleep 4
-              xcrun simctl io "$U" screenshot --type=jpeg "ut/$s-$navn.jpg" || echo "intet bilde: $s $navn" >> ut/feil.txt
+              sleep 5
+              xcrun simctl io "$U" screenshot $VALG --type=jpeg "ut/$s-$navn.jpg" || echo "intet bilde: $s $navn" >> ut/feil.txt
               xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder.txt
           done

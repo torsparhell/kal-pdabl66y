@@ -18,6 +18,7 @@ skann-ukjent
 skann-leser
 maltid
 maltid-bunn
+maltid-minus
 maltid-bilde
 maltid-stopp
 maltid-tolker
