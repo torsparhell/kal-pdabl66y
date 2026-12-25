@@ -34,10 +34,11 @@ jobs:
             while read -r s; do
               [ -z "$s" ] && continue
               if [ "$mork" = YES ]; then STIL=(-AppleInterfaceStyle Dark); else STIL=(); fi
-              rm -rf "$RUNNER_TEMP/hjem"; mkdir -p "$RUNNER_TEMP/hjem/Library/Preferences"; CFFIXED_USER_HOME="$RUNNER_TEMP/hjem" HOME="$RUNNER_TEMP/hjem" SKJERM_UT="$PWD/ut/$s-$navn" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > /dev/null 2>&1 &
+              rm -rf "$RUNNER_TEMP/hjem"; mkdir -p "$RUNNER_TEMP/hjem/Library/Preferences"; CFFIXED_USER_HOME="$RUNNER_TEMP/hjem" HOME="$RUNNER_TEMP/hjem" SKJERM_UT="$PWD/ut/$s-$navn" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > "$RUNNER_TEMP/kjor.log" 2>&1 &
               P=$!; for i in $(seq 1 30); do kill -0 $P 2>/dev/null || break; sleep 1; done
               kill $P 2>/dev/null && echo "hang: $s $navn" >> ut/feil.txt || true
-              ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || echo "intet bilde: $s $navn" >> ut/feil.txt
+              KODE=0; wait $P || KODE=$?
+              ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || { echo "intet bilde: $s $navn (kode $KODE)" >> ut/feil.txt; tail -8 "$RUNNER_TEMP/kjor.log" | sed -e "s|$HOME|~|g" -e "s|$RUNNER_TEMP|TEMP|g" -e "s|/Users/[^/ ]*|~|g" | cut -c1-300 >> ut/feil.txt; }
             done < .github/skjermbilder-mac.txt
           done
       - name: Legg ut
