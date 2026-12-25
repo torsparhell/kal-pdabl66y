@@ -32,6 +32,7 @@ final class Klokke: NSObject, WCSessionDelegate {
     /// Sender det klokka skal vise. Kalles når økta, settet eller hvilen endrer seg.
     private var sistSendt: [String: Any]?
     func send() {
+        if Skjermtest.paa { return }
         guard WCSession.default.activationState == .activated, WCSession.default.isPaired else { return }
         var d: [String: Any] = ["aktiv": lager?.aktiv != nil && lager?.aktiv?.slutt == nil]
         if let o = lager?.aktiv, let ov = o.aktivOvelse {

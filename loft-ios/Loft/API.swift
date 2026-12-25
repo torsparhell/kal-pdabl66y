@@ -47,6 +47,7 @@ enum API {
     /// kort mens skjermene tegnes (yt-loft-3; gk-loft-1-28 husket bare dekodingen).
     static func glemId() { idHuskes = nil }
     static func minId() -> UUID? {
+        if Skjermtest.paa { return Skjermtest.meg }
         if let h = idHuskes, h.id != nil { return h.id }
         guard let t = innlogging.les()?.access_token else { return nil }
         let id = lesId(t)

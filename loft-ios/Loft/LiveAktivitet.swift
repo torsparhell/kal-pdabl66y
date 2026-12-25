@@ -27,6 +27,7 @@ enum LiveAktivitet {
     }
 
     static func oppdater(_ lager: Lager) {
+        if Skjermtest.paa { return }
         guard let o = lager.aktiv, o.slutt == nil, let ov = o.aktivOvelse else { avslutt(); return }
         let neste = ov.nesteSett ?? Sett(kg: ov.mal.kg, reps: ov.mal.reps)
         let s = OktAktivitet.ContentState(

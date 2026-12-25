@@ -7,6 +7,7 @@ struct LoftApp: App {
     @Environment(\.scenePhase) var fase
 
     init() {
+        if Skjermtest.paa { Skjermtest.fyll(Lager.delt); return }
         Krasjrapport.start(app: "loft")
         // Felles feillogg (gk 21.12.2026): samme app-navn som før i app_feil, og med Tors innlogging.
         Feillogg.app = "loft-tor"
@@ -20,13 +21,14 @@ struct LoftApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if lager.innlogget { Hovedvisning() } else { Innlogging() }
+                if Skjermtest.paa { SkjermtestVisning() } else if lager.innlogget { Hovedvisning() } else { Innlogging() }
             }
             .environmentObject(lager)
             .environmentObject(Coach.delt)
             .tint(Farge.handling)
             .preferredColorScheme(.dark)
             .onChange(of: fase) { _, ny in
+                if Skjermtest.paa { return }
                 if ny == .active { Task { await lager.hent(tving: false); await Feillogg.sendLagrede() } }
                 if ny == .active, lager.innlogget { Task { await Helse.delt.oppfrisk() } }   // ny dag: ikke gårsdagens søvn
                 if ny == .background { lager.lagreLokaltNaa() }
@@ -51,6 +53,7 @@ struct Hovedvisning: View {
         .fullScreenCover(isPresented: $lager.visOkt) {
             OktSkjerm().environmentObject(lager).environmentObject(Coach.delt).meldinger()
         }
+        .onAppear { if Skjermtest.paa { fane = Skjermtest.fane } }
         .task {
             await lager.hent()
         }

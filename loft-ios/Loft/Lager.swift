@@ -27,6 +27,7 @@ final class Lager: ObservableObject {
     /// Når hvilen er over: lyd og vibrasjon i appen, og et varsel når telefonen er låst eller appen i bakgrunnen –
     /// også når coachen ikke lytter (gk 21.12.2026). Coachen sier i tillegg hva neste sett er når den lytter.
     private func planleggHvilevarsel() {
+        if Skjermtest.paa { return }
         let senter = UNUserNotificationCenter.current()
         senter.removePendingNotificationRequests(withIdentifiers: ["hvile"])
         hvileJobb?.cancel()
@@ -191,6 +192,7 @@ final class Lager: ObservableObject {
     private static let skriveko = DispatchQueue(label: "no.sparhell.loft.lagring", qos: .utility)
 
     func lagreLokaltNaa() {
+        if Skjermtest.paa { return }
         skriveJobb?.cancel()
         let filer: [(Data?, String)] = [
             (try? API.koder.encode(okter), "okter.json"), (try? API.koder.encode(utstyr), "utstyr.json"),
@@ -283,6 +285,7 @@ final class Lager: ObservableObject {
     /// Henter fra skyen. Først sendes det som venter, og det som fortsatt venter, overskrives ikke av skyen.
     /// Når appen bare kommer tilbake (ikke dra-for-å-oppdatere), hentes øktene høyst hvert femte minutt (gk 21.12.2026).
     func hent(tving: Bool = true) async {
+        if Skjermtest.paa { return }
         guard innlogget else { return }
         guard !henterNaa else { return }   // oppstarten og «appen kom fram» spør samtidig
         henterNaa = true
@@ -344,6 +347,7 @@ final class Lager: ObservableObject {
 
     /// Sender alt som venter: profil, utstyr, økter og slettinger. Det som feiler, venter til neste gang.
     func sendVentende() async {
+        if Skjermtest.paa { return }
         guard innlogget else { return }
         if venter.profil { await sendProfil() }
         for id in venter.utstyr { if let u = utstyr.first(where: { $0.id == id }) { await sendUtstyr(u) } else { venter.utstyr.remove(id) } }
@@ -357,6 +361,7 @@ final class Lager: ObservableObject {
     }
 
     func lastOpp(_ o: Okt) async {
+        if Skjermtest.paa { return }
         do {
             var rad: [String: Any] = [
                 "id": o.id.uuidString, "start": ISO8601DateFormatter().string(from: o.start), "navn": o.navn,
@@ -389,6 +394,7 @@ final class Lager: ObservableObject {
     }
 
     private func sendProfil() async {
+        if Skjermtest.paa { return }
         let p = profil
         do {
             try await API.rest("loft_tor_profil?on_conflict=id", metode: "POST",
@@ -1242,6 +1248,7 @@ final class Lager: ObservableObject {
     }
 
     func hentVenner() async {
+        if Skjermtest.paa { return }
         do {
             let d = try await API.rest("trening_delte_okter?select=id,eier,app,tid,sammendrag&order=tid.desc&limit=60")
             delte = try API.dekoder.decode([DeltOkt].self, from: d)
@@ -1256,6 +1263,7 @@ final class Lager: ObservableObject {
     // MARK: Venneliste (Innstillinger → Venner)
 
     func hentDeling() async {
+        if Skjermtest.paa { return }
         do {
             let d = try await API.rest("trening_deling?select=id,deler,ser,status")
             deling = try API.dekoder.decode([Deling].self, from: d)

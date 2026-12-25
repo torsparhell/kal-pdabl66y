@@ -74,6 +74,7 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     func startLytting() async {
+        if Skjermtest.paa { return }
         guard tilstand == .av else { return }
         guard oktPagar else { return }
         let tale = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }

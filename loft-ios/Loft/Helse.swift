@@ -70,6 +70,7 @@ final class Helse: ObservableObject {
     }
 
     func hent() async {
+        if Skjermtest.paa { return }
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let les: Set<HKObjectType> = [
             HKQuantityType(.bodyMass), HKQuantityType(.restingHeartRate), HKQuantityType(.heartRateVariabilitySDNN),

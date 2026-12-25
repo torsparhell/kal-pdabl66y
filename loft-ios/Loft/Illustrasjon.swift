@@ -90,10 +90,22 @@ final class Illustrasjoner: ObservableObject {
     func url(for navn: String) -> URL? {
         let s = Self.slug(navn)
         guard let fil = kart[s] else { return nil }   // bare eksakte koblinger: et feil bilde er verre enn intet
+        if Skjermtest.paa { return Bundle.main.url(forResource: fil, withExtension: "jpg") }
         return URL(string: Self.base + fil + ".jpg")
     }
 
     func hent() async {
+        if Skjermtest.paa {
+            struct K: Decodable { var bilder: [String: String] }
+            struct V: Decodable { var videoer: [String: String] }
+            guard !hentet else { return }
+            hentet = true
+            if let u = Bundle.main.url(forResource: "kart", withExtension: "json"), let d = try? Data(contentsOf: u),
+               let k = try? JSONDecoder().decode(K.self, from: d) { kart = k.bilder }
+            if let u = Bundle.main.url(forResource: "videoer", withExtension: "json"), let d = try? Data(contentsOf: u),
+               let v = try? JSONDecoder().decode(V.self, from: d) { videoer = v.videoer }
+            return
+        }
         guard !hentet else { return }
         hentet = true
         struct K: Decodable { var bilder: [String: String] }
