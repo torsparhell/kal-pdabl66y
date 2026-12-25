@@ -59,6 +59,8 @@ extension EnvironmentValues {
 /// Radene på forsiden og teksten under. Samme rader i alle appene.
 private struct PausespillRader: View {
     let farge: Color
+    /// Symbolruta følger skriftstørrelsen, så symbolet ikke kuttes i kantene
+    @ScaledMetric(relativeTo: .title2) private var rute: CGFloat = 44
     var body: some View {
         Section {
             ForEach(PausespillType.allCases) { s in
@@ -67,11 +69,11 @@ private struct PausespillRader: View {
                         Image(systemName: s.symbol)
                             .font(.title2)
                             .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
+                            .frame(width: rute, height: rute)
                             .background(farge.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.navn).font(.headline)
-                            Text(s.undertekst).font(.subheadline).foregroundStyle(.secondary)
+                            Text(s.undertekst).font(.spillTekst).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -84,6 +86,9 @@ private struct PausespillRader: View {
                 // Navngivelsen lisensen krever (CC BY-SA 4.0, gjennomgang 21.12.2026)
                 Text("Ordlistene er laget fra wordfreq av Robyn Speer m.fl., CC BY-SA 4.0.")
             }
+            #if os(macOS)
+            .font(.spillFot)
+            #endif
         }
     }
 }
@@ -180,17 +185,86 @@ struct SpillForside: View {
 
 // MARK: - Felles hjelpere
 
+/// Tekst i spillene. På Mac er .caption og .footnote bare 10 pt, så der brukes større stiler
+/// (IOS-DESIGNREGLER 6: minst 13 pt for det som skal leses, 12 pt for tilleggsinfo).
+extension Font {
+    #if os(macOS)
+    static let spillInfo = Font.callout
+    static let spillFot = Font.callout
+    static let spillTekst = Font.body
+    #else
+    static let spillInfo = Font.caption
+    static let spillFot = Font.footnote
+    static let spillTekst = Font.subheadline
+    #endif
+}
+
+/// Grønnfargen når den brukes som tekst: lysere i mørk modus, ellers er den vanskelig å lese på svart.
+func pausespillTekstfarge(_ farge: Color, _ modus: ColorScheme) -> Color {
+    modus == .dark ? Color(red: 0.18, green: 0.59, blue: 0.45) : farge
+}
+
 /// En liten grønn linje når et spill er vunnet – ingen popup som står i veien.
 struct PausespillFeiring: View {
     @Environment(\.pausespillFarge) private var farge
+    @Environment(\.colorScheme) private var modus
     let tekst: String
     var body: some View {
         Label(tekst, systemImage: "sparkles")
             .font(.headline)
-            .foregroundStyle(farge)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(pausespillTekstfarge(farge, modus))
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(farge.opacity(0.12), in: Capsule())
             .transition(.scale(scale: 0.6).combined(with: .opacity))
+    }
+}
+
+/// Stor skrift: spillet kan rulles i stedet for å presses sammen, så ingenting kuttes eller forsvinner.
+struct PausespillRulling: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var skrift
+    func body(content: Content) -> some View {
+        if skrift >= .xxLarge {
+            ScrollView { content }.scrollBounceBehavior(.basedOnSize)
+        } else {
+            content
+        }
+    }
+}
+
+/// Angre-boblen i seks sekunder etter noe som kastet et spill eller en runde. Den samme i alle spillene.
+/// Legges utenpå `PausespillRulling`. Med stor skrift står den øverst, så den ikke dekker knappene.
+private struct PausespillAngre<T: Equatable>: ViewModifier {
+    let tekst: String
+    @Binding var forrige: T?
+    let angre: (T) -> Void
+    @Environment(\.dynamicTypeSize) private var skrift
+
+    func body(content: Content) -> some View {
+        let oppe = skrift >= .xxLarge
+        content.overlay(alignment: oppe ? .top : .bottom) {
+            if let gammelt = forrige {
+                Button {
+                    withAnimation { angre(gammelt); forrige = nil }
+                } label: {
+                    HStack(spacing: 6) { Image(systemName: "arrow.uturn.backward"); Text(tekst) }.fixedSize()
+                }
+                .buttonStyle(.borderedProminent).tint(.gray)
+                .clipShape(Capsule())
+                .transition(.move(edge: oppe ? .top : .bottom).combined(with: .opacity))
+                .task(id: gammelt) {
+                    try? await Task.sleep(for: .seconds(6))
+                    if !Task.isCancelled { withAnimation { forrige = nil } }
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func pausespillAngre<T: Equatable>(_ tekst: String, _ forrige: Binding<T?>, angre: @escaping (T) -> Void) -> some View {
+        modifier(PausespillAngre(tekst: tekst, forrige: forrige, angre: angre))
     }
 }
 

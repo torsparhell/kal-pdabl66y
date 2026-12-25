@@ -87,37 +87,61 @@ enum TallRegler {
         if t.brikker.contains(where: { $0.v >= 2048 }) { t.naddMaal = true }
         return true
     }
+    /// Angrer siste trekk. «2048!»-beskjeden forsvinner med trekket som ga den.
+    static func angre(_ t: inout TallTilstand) {
+        guard let f = t.forrige else { return }
+        t.brikker = f
+        t.poeng = t.forrigePoeng
+        t.forrige = nil
+        t.naddMaal = f.contains { $0.v >= 2048 }
+    }
 }
 
 struct TallSpillView: View {
     @Environment(\.pausespillFarge) private var farge
     @State private var t: TallTilstand = PausespillLager.les("2048", TallTilstand.self) ?? TallRegler.nytt(beste: 0)
     @State private var trekk = 0
+    @State private var forrigeSpill: TallTilstand?   // spillet før «Nytt» – kan angres
+    @ScaledMetric private var knappHoyde: CGFloat = 22
+    @ScaledMetric private var statusHoyde: CGFloat = 40
+    #if os(macOS)
+    private static let hjelp = "Bruk piltastene, eller dra over brettet"
+    #else
+    private static let hjelp = "Sveip for å skyve brikkene"
+    #endif
     @FocusState private var fokus: Bool
 
     var body: some View {
         VStack(spacing: 16) {
-            HStack {
-                boks("Poeng", t.poeng)
-                boks("Beste", t.beste)
-                Spacer()
-                Button { angre() } label: { KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 22) }
-                    .buttonStyle(.bordered).tint(.gray)
-                    .disabled(t.forrige == nil)
-                Button { withAnimation(.spring(duration: 0.3)) { t = TallRegler.nytt(beste: t.beste) } } label: {
-                    KnappEtikett(tekst: "Nytt", symbol: "arrow.clockwise", hoyde: 22)
+            // Poeng og knapper på én linje; får de ikke plass (stor skrift), står knappene under
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { bokser; Spacer(minLength: 0); knapper }
+                VStack(spacing: 8) {
+                    HStack(spacing: 6) { bokser; Spacer(minLength: 0) }
+                    HStack(spacing: 6) { Spacer(minLength: 0); knapper }
                 }
-                .buttonStyle(.bordered).tint(.gray)
             }
             brett
-            if t.naddMaal { PausespillFeiring(tekst: "2048! Du kan fortsette så lenge du vil") }
-            if t.ferdig { Text("Ingen flere trekk. Trykk Angre eller Nytt.").font(.subheadline).foregroundStyle(.secondary) }
-            Text("Sveip, eller bruk piltastene").font(.footnote).foregroundStyle(.tertiary)
+            // Fast plass, så brettet ikke krymper når det kommer en beskjed
+            Group {
+                if t.ferdig {
+                    Text("Ingen flere trekk. Trykk Angre eller Nytt.").font(.spillTekst).foregroundStyle(.secondary)
+                } else if t.naddMaal {
+                    PausespillFeiring(tekst: "2048! Du kan fortsette så lenge du vil")
+                } else {
+                    Text(Self.hjelp).font(.spillFot).foregroundStyle(.tertiary)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: statusHoyde)
             Spacer(minLength: 0)
         }
         .padding()
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
+        .modifier(PausespillRulling())
+        .pausespillAngre("Angre nytt spill", $forrigeSpill) { gammelt in t = gammelt }
         .focusable()
         .focused($fokus)
         .focusEffectDisabled()
@@ -136,12 +160,36 @@ struct TallSpillView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: trekk)
     }
 
+    @ViewBuilder
+    private var bokser: some View {
+        boks("Poeng", t.poeng)
+        boks("Beste", t.beste)
+    }
+
+    @ViewBuilder
+    private var knapper: some View {
+        Button { angre() } label: { KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: knappHoyde) }
+            .buttonStyle(.bordered).tint(.primary)
+            .disabled(t.forrige == nil)
+        Button { nytt() } label: { KnappEtikett(tekst: "Nytt", symbol: "arrow.clockwise", hoyde: knappHoyde) }
+            .buttonStyle(.bordered).tint(.primary)
+    }
+
+    private func nytt() {
+        let gammelt = t.paagaar ? t : nil
+        withAnimation(.spring(duration: 0.3)) {
+            t = TallRegler.nytt(beste: t.beste)
+            forrigeSpill = gammelt
+        }
+    }
+
     private func boks(_ navn: String, _ v: Int) -> some View {
         VStack(spacing: 0) {
-            Text(navn).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            Text(navn).font(.spillInfo.weight(.semibold)).foregroundStyle(.secondary)
             Text("\(v)").font(.headline.monospacedDigit()).contentTransition(.numericText())
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
+        .fixedSize()   // et tall brytes aldri over to linjer
+        .padding(.horizontal, 8).padding(.vertical, 6)
         .background(Color.gray.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
@@ -158,7 +206,7 @@ struct TallSpillView: View {
                         .offset(x: gap + CGFloat(i % 4) * (s + gap), y: gap + CGFloat(i / 4) * (s + gap))
                 }
                 ForEach(t.brikker) { b in
-                    Text("\(b.v)")
+                    Text(verbatim: "\(b.v)")
                         .font(.system(size: s * (b.v >= 1000 ? 0.3 : b.v >= 100 ? 0.36 : 0.44), weight: .bold, design: .rounded))
                         .foregroundStyle(b.v <= 4 ? Color.primary : Color.white)
                         .frame(width: s, height: s)
@@ -171,7 +219,7 @@ struct TallSpillView: View {
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 20).onEnded { g in
+            .highPriorityGesture(DragGesture(minimumDistance: 20).onEnded { g in
                 let dx = g.translation.width, dy = g.translation.height
                 if abs(dx) > abs(dy) { gjor(dx > 0 ? .hoyre : .venstre) } else { gjor(dy > 0 ? .ned : .opp) }
             })
@@ -194,11 +242,7 @@ struct TallSpillView: View {
     }
 
     private func angre() {
-        guard let f = t.forrige else { return }
-        withAnimation(.spring(duration: 0.2)) {
-            t.brikker = f
-            t.poeng = t.forrigePoeng
-            t.forrige = nil
-        }
+        guard t.forrige != nil else { return }
+        withAnimation(.spring(duration: 0.2)) { TallRegler.angre(&t) }
     }
 }

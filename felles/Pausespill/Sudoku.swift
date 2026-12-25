@@ -83,6 +83,13 @@ struct SudokuView: View {
     @State private var notatModus = false
     @State private var lager = false
     @FocusState private var fokus: Bool
+    @Environment(\.colorScheme) private var modus
+    @ScaledMetric private var knappHoyde: CGFloat = 22
+    #if os(macOS)
+    private static let minsteNotat: CGFloat = 12
+    #else
+    private static let minsteNotat: CGFloat = 0
+    #endif
 
     var body: some View {
         VStack(spacing: 16) {
@@ -101,7 +108,7 @@ struct SudokuView: View {
                 .opacity(lager ? 0.3 : 1)
             if t.ferdig {
                 PausespillFeiring(tekst: "Løst på \(tidTekst)")
-                Button { nytt(t.niva) } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: 22) }
+                Button { nytt(t.niva) } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: knappHoyde) }
                     .buttonStyle(.borderedProminent)
             } else {
                 tallknapper
@@ -111,6 +118,8 @@ struct SudokuView: View {
         .padding()
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
+        .modifier(PausespillRulling())
+        .pausespillAngre("Angre nytt brett", $forrige) { gammelt in t = gammelt; valgt = nil }
         .focusable()
         .focused($fokus)
         .focusEffectDisabled()
@@ -119,23 +128,6 @@ struct SudokuView: View {
         .pausespillLagres("sudoku", $t)
         .sensoryFeedback(.success, trigger: t.ferdig)
         .task { if t.losning.isEmpty { nytt(0) } }
-        .overlay(alignment: .bottom) {
-            // Angre-boble når et påbegynt brett ble byttet ut (gjennomgang 21.12.2026)
-            if let gammelt = forrige {
-                Button {
-                    withAnimation { t = gammelt; forrige = nil; valgt = nil }
-                } label: {
-                    HStack(spacing: 6) { Image(systemName: "arrow.uturn.backward"); Text("Angre nytt brett") }.fixedSize()
-                }
-                .buttonStyle(.borderedProminent).tint(.gray)
-                .clipShape(Capsule())
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .task(id: gammelt.start) {
-                    try? await Task.sleep(for: .seconds(6))
-                    withAnimation { forrige = nil }
-                }
-            }
-        }
     }
 
     private var tidTekst: String { String(format: "%d:%02d", t.tid / 60, t.tid % 60) }
@@ -181,7 +173,7 @@ struct SudokuView: View {
                 if v != 0 {
                     Text("\(v)")
                         .font(.system(size: s * 0.55, weight: fast ? .semibold : .regular, design: .rounded))
-                        .foregroundStyle(kollisjon ? AnyShapeStyle(Color.orange) : fast ? AnyShapeStyle(Color.primary) : AnyShapeStyle(farge))
+                        .foregroundStyle(kollisjon ? AnyShapeStyle(Color.orange) : fast ? AnyShapeStyle(Color.primary) : AnyShapeStyle(pausespillTekstfarge(farge, modus)))
                         .transition(.scale.combined(with: .opacity))
                 } else if !t.notater[i].isEmpty {
                     Grid(horizontalSpacing: 0, verticalSpacing: 0) {
@@ -190,7 +182,7 @@ struct SudokuView: View {
                                 ForEach(1...3, id: \.self) { k in
                                     let n = r * 3 + k
                                     Text(t.notater[i].contains(n) ? "\(n)" : " ")
-                                        .font(.system(size: s * 0.22)).foregroundStyle(.secondary)
+                                        .font(.system(size: max(Self.minsteNotat, s * 0.22))).foregroundStyle(.secondary)
                                         .frame(width: s / 3.3, height: s / 3.3)
                                 }
                             }
@@ -224,21 +216,39 @@ struct SudokuView: View {
                     .buttonStyle(.plain)
                 }
             }
-            HStack(spacing: 10) {
-                Button { notatModus.toggle() } label: {
-                    KnappEtikett(tekst: "Notater", symbol: notatModus ? "pencil.circle.fill" : "pencil.circle", hoyde: 22)
-                }
-                .buttonStyle(.bordered)
-                .tint(notatModus ? farge : .gray)
-                Button { sett(0) } label: { KnappEtikett(tekst: "Visk ut", symbol: "eraser", hoyde: 22) }
-                    .buttonStyle(.bordered).tint(.gray)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { notatKnapp; viskKnapp; nyttKnapp }
+                VStack(spacing: 8) { HStack(spacing: 6) { notatKnapp; viskKnapp }; nyttKnapp }
+                VStack(spacing: 8) { notatKnapp; viskKnapp; nyttKnapp }
             }
         }
+    }
+
+    private var notatKnapp: some View {
+        Button { notatModus.toggle() } label: {
+            KnappEtikett(tekst: "Notater", symbol: notatModus ? "pencil.circle.fill" : "pencil.circle", hoyde: knappHoyde)
+        }
+        .buttonStyle(.bordered)
+        .tint(notatModus ? pausespillTekstfarge(farge, modus) : Color.primary)
+    }
+
+    private var viskKnapp: some View {
+        Button { sett(0) } label: { KnappEtikett(tekst: "Visk ut", symbol: "eraser", hoyde: knappHoyde) }
+            .buttonStyle(.bordered).tint(.primary)
+    }
+
+    /// Nytt brett på samme nivå, også før det gamle er løst (det kan angres)
+    private var nyttKnapp: some View {
+        Button { nytt(t.niva) } label: { KnappEtikett(tekst: "Nytt", symbol: "arrow.clockwise", hoyde: knappHoyde) }
+            .buttonStyle(.bordered).tint(.primary)
+            .disabled(lager)
     }
 
     private func sett(_ n: Int) {
         guard let i = valgt, t.start[i] == 0, !t.ferdig else { return }
         if notatModus && n != 0 {
+            // I en utfylt rute bytter notatet ut tallet, ellers ble det lagret usynlig bak det
+            if t.tall[i] != 0 { withAnimation { t.tall[i] = 0; t.notater[i] = [n] }; return }
             if t.notater[i].contains(n) { t.notater[i].removeAll { $0 == n } } else { t.notater[i].append(n) }
             return
         }
@@ -290,7 +300,7 @@ private struct SudokuKlokke: View {
 
     var body: some View {
         let s = sek ?? start
-        Text(String(format: "%d:%02d", s / 60, s % 60)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+        Text(String(format: "%d:%02d", s / 60, s % 60)).font(.spillTekst.monospacedDigit()).foregroundStyle(.secondary)
             .onChange(of: start) { _, ny in sek = ny }
             // Nytt brett før første lagring av tiden (15 s): starttallet er 0 begge gangene, så klokka gikk videre
             .onChange(of: brett) { _, _ in sek = start }

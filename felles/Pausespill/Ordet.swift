@@ -43,12 +43,17 @@ struct OrdetView: View {
     @State private var beskjed: String?
     @State private var vist = 0
     @FocusState private var fokus: Bool
+    @ScaledMetric private var knappHoyde: CGFloat = 22
 
-    private static func dagensOrd() -> String {
-        let l = Ordlister.svar
-        var g = PausespillTilfeldig(UInt64(PausespillDag.nummer) &* 7919)
-        return l[Int(g.next() % UInt64(l.count))]
-    }
+    /// Svarlista stokket én gang med fast frø. Dagens ord går gjennom den i rekkefølge, så ingen ord kommer to ganger
+    /// før alle har vært brukt. Stokkingen er skrevet ut her, så den blir lik på alle enheter og Swift-versjoner.
+    private static let rekkefolge: [String] = {
+        var l = Ordlister.svar
+        var g = PausespillTilfeldig(7919)
+        for i in stride(from: l.count - 1, to: 0, by: -1) { l.swapAt(i, Int(g.next() % UInt64(i + 1))) }
+        return l
+    }()
+    static func dagensOrd(_ dag: Int = PausespillDag.nummer) -> String { rekkefolge[dag % rekkefolge.count] }
     static func start() -> OrdetTilstand {
         if let s = PausespillLager.les("ordet", OrdetTilstand.self) { return iDag(s) }
         return OrdetTilstand(ord: dagensOrd(), dag: PausespillDag.iso, dagens: true)
@@ -62,12 +67,12 @@ struct OrdetView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(t.dagens ? "Dagens ord" : "Fritt ord")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            // Beskjeden står der «Dagens ord» står, så brettet og tastaturet aldri flytter seg
+            Text(beskjed ?? (t.dagens ? "Dagens ord" : "Fritt ord"))
+                .font(.spillTekst.weight(.semibold)).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             brett
-            if let b = beskjed {
-                Text(b).font(.subheadline).foregroundStyle(.secondary).transition(.opacity)
-            }
             if t.ferdig {
                 VStack(spacing: 10) {
                     if t.vunnet {
@@ -75,17 +80,19 @@ struct OrdetView: View {
                     } else {
                         Text("Ordet var \(Text(t.ord.uppercased()).bold())").font(.headline)
                     }
-                    if t.vunnetPaRad > 1 { Text("\(t.vunnetPaRad) på rad").font(.subheadline).foregroundStyle(.secondary) }
-                    Button { nyttOrd() } label: { KnappEtikett(tekst: "Nytt ord", symbol: "arrow.clockwise", hoyde: 22) }
+                    if t.vunnetPaRad > 1 { Text("\(t.vunnetPaRad) på rad").font(.spillTekst).foregroundStyle(.secondary) }
+                    Button { nyttOrd() } label: { KnappEtikett(tekst: "Nytt ord", symbol: "arrow.clockwise", hoyde: knappHoyde) }
                         .buttonStyle(.borderedProminent)
                 }
             }
             Spacer(minLength: 4)
-            tastatur
+            // Når spillet er ferdig, trengs plassen til resultatet (tastaturet er uansett slått av)
+            if !t.ferdig { tastatur }
         }
         .padding()
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
+        .modifier(PausespillRulling())
         .focusable()
         .focused($fokus)
         .focusEffectDisabled()
@@ -170,8 +177,6 @@ struct OrdetView: View {
                 }
             }
         }
-        .disabled(t.ferdig)
-        .opacity(t.ferdig ? 0.5 : 1)
     }
 
     private func tastFarge(_ f: OrdetFarge) -> Color {
