@@ -32,8 +32,13 @@
       vis(await RO.hent());
       return false;
     }
-    status.hidden = true;
-    return true;
+    // Virker i Safari, men appen har den ikke ennå: sendes ved neste synk (etter-ro-05)
+    status.hidden = !(svar && svar.venter);
+    if (svar && svar.venter) {
+      status.textContent = 'Ikke lagret i appen ennå: ' + svar.venter;
+      RO.loggFeil(status.textContent);
+    }
+    return svar || true;
   }
 
   const segment = [...document.querySelectorAll('.segment button')];
@@ -65,8 +70,9 @@
   });
   // Blokkert-siden viser «Angre» i boblen nederst de første sekundene (ro-6), så Tor ikke låses ute ved et feiltrykk.
   document.getElementById('blokker').addEventListener('click', async () => {
-    if (!(await send({ ro: 'blokker', side }))) return;
-    await api.storage.local.set({ roNyBlokk: { side, tid: Date.now() } });
+    const svar = await send({ ro: 'blokker', side });
+    if (!svar) return;
+    await api.storage.local.set({ roNyBlokk: { side, tid: Date.now(), venter: svar.venter } });
     api.tabs.reload(fane.id);
     window.close();
   });

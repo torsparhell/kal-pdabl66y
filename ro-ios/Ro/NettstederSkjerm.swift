@@ -120,6 +120,7 @@ struct NettstedSkjerm: View {
                 }
             }
         }
+        .roSkjema()
         .medFeilbanner()
         .navigationTitle(LangtNavn.tittel(side))
 #if os(iOS)

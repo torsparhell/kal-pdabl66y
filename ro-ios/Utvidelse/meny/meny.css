@@ -15,7 +15,7 @@ small { color: GrayText; font: -apple-system-footnote; }
 .liste li.brytes { flex-wrap: wrap; }
 .brytes .tekst { flex: 1 1 5.5em; min-width: 4.5em; }
 .brytes .segment, .brytes .velg { margin-left: auto; max-width: 100%; }
-.brytes .segment { flex-wrap: wrap; margin-bottom: 8px; }
+.brytes .segment { flex-wrap: wrap; margin-top: 8px; margin-bottom: 8px; }
 .segment { display: flex; background: rgba(120,120,128,.16); border-radius: 8px; padding: 2px; flex: none; }
 .segment button { all: unset; font: -apple-system-footnote; padding: 6px 9px; border-radius: 7px; }
 .segment button[aria-checked="true"] { background: var(--grupper); box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 600; }

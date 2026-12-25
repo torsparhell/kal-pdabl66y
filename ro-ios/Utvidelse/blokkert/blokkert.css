@@ -8,8 +8,6 @@ body {
   padding: calc(12px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
     calc(12px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
 }
-/* Mens «Blokkert – Angre» vises: plass under knappene (følger skriftstørrelsen), så de kan rulles fri av boblen */
-body.med-boble { padding-bottom: calc(7em + env(safe-area-inset-bottom)); }
 /* margin:auto midtstiller uten at toppen havner over skjermen når innholdet er høyere enn den */
 main { margin: auto; max-width: 360px; width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .blad { width: 44px; height: 44px; margin: 0 auto 6px; color: var(--gronn); }

@@ -109,14 +109,17 @@
       // Angre i boblen der Tor står (ro-6). Lagres det ikke, kommer tingen tilbake og banneret sier fra (ro-1).
       RO.boble('Fjernet', 'Angre', () => {
         el.style.removeProperty('display');
-        RO.send({ ro: 'angreFjern', side, velger: v }).catch(() => {});
+        RO.send({ ro: 'angreFjern', side, velger: v }).catch((e) => ({ feil: String(e && e.message || e) })).then((s) => {
+          if (s && s.feil) { el.style.setProperty('display', 'none', 'important'); RO.feilbanner('Ro', 'ikke angret (' + s.feil + ')'); }
+          else if (s && s.venter) RO.feilbanner('Ro', 'ikke lagret i appen ennå (' + s.venter + ')');
+        });
       });
       let svar = null;
       try { svar = await RO.send({ ro: 'fjern', side, velger: v, navn: navn(el) }); } catch (e) { svar = { feil: String(e && e.message || e) }; }
       if (svar && svar.feil) {
         el.style.removeProperty('display');
         RO.feilbanner('Ro', 'ikke lagret (' + svar.feil + ')');
-      }
+      } else if (svar && svar.venter) RO.feilbanner('Ro', 'ikke lagret i appen ennå (' + svar.venter + ')');
     });
     document.documentElement.appendChild(vert);
     addEventListener('click', trykk, true);

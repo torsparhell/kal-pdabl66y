@@ -46,15 +46,19 @@ struct RoApp: App {
 struct AngreBoble: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
+    @Environment(\.dynamicTypeSize) private var skrift
     var body: some View {
         if let a = lager.angre {
-            HStack(spacing: 16) {
+            // Stor skrift: knappen under teksten, som i feilbanneret
+            let oppsett = skrift.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))
+            oppsett {
                 Text(a.tekst).fixedSize(horizontal: false, vertical: true)
                 Button("Angre") { lager.angreSiste() }.fontWeight(.semibold)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-            .glassEffect(.regular, in: .capsule)
+            .glassEffect(.regular, in: .rect(cornerRadius: 24)) // ikke kapsel: den ble en oval når teksten gikk over flere linjer
             .padding(.horizontal, 16)
             .transition(reduserBevegelse ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .sensoryFeedback(.success, trigger: a.id)

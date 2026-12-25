@@ -45,7 +45,12 @@ globalThis.RO = globalThis.RO || (() => {
   // Det Tor skriver inn («https://www.TikTok.com/foo») → «tiktok.com».
   const renSide = (tekst) => String(tekst || '').trim().toLowerCase()
     .replace(/^[a-z]+:\/\//, '').split(/[/?#]/)[0].replace(/^www\./, '');
-  const passer = (vert, side) => { const v = vert.replace(/^www\./, ''); return v === side || v.endsWith('.' + side); };
+  // «blåbær.no» → «xn--blbr-roah.no»: slik gir Safari adressen, mens appen lagrer det Tor skrev (etter-ro-06).
+  const ascii = (side) => {
+    if (!/[^\x00-\x7f]/.test(side)) return side;
+    try { return new URL('http://' + side).hostname; } catch (e) { return side; }
+  };
+  const passer = (vert, side) => { const v = ascii(vert).replace(/^www\./, ''), s = ascii(side); return v === s || v.endsWith('.' + s); };
 
   const juster = (innst, side) => innst.sider[side] || {};
   const pauset = (innst, side) => !!juster(innst, side).pauset;
@@ -94,10 +99,10 @@ globalThis.RO = globalThis.RO || (() => {
 
   // Felles boble nederst (med én knapp, vanligvis Angre) og feilbanner øverst for det Ro viser i nettsider.
   // Appens farge (grønnblå), glir inn og ut, én om gangen. Feilbanneret står til det lukkes (Tors regel 13.12.2026).
-  const STIL = `:host{all:initial}.b{position:fixed;left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));z-index:2147483647;display:flex;align-items:center;gap:12px;
+  const STIL = `:host{all:initial}.b{position:fixed;left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));z-index:2147483647;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;
     font:-apple-system-body;font-family:-apple-system,system-ui,sans-serif;border-radius:16px;padding:10px 10px 10px 16px;
     box-shadow:0 8px 30px rgba(0,0,0,.3);opacity:0;transition:opacity .2s ease,transform .25s ease}
-    .b.inn{opacity:1;transform:none!important}.t{flex:1}.t b{font-weight:600}
+    .b.inn{opacity:1;transform:none!important}.t{flex:1 1 6em;min-width:0;overflow-wrap:break-word}.k{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 12px;margin-left:auto;max-width:100%}.t b{font-weight:600}
     .nede{bottom:calc(16px + env(safe-area-inset-bottom));transform:translateY(12px);background:#1c1c1e;color:#fff}
     .oppe{top:calc(10px + env(safe-area-inset-top));transform:translateY(-12px);background:#fff;color:#000;border-left:4px solid #ff9500}
     button{font:-apple-system-headline;min-height:44px;padding:0 12px;border:none;border-radius:12px;background:transparent;color:#4FC4AA}
@@ -134,8 +139,15 @@ globalThis.RO = globalThis.RO || (() => {
     n.b.appendChild(t);
     // Én knapp (tekst + vedKnapp) eller flere: [['Last mer', fn], ['Til toppen', fn]]. tid = Infinity: står til trykk.
     const knapper = Array.isArray(knappTekst) ? knappTekst : knappTekst ? [[knappTekst, vedKnapp]] : [];
-    for (const [kt, fn] of knapper) n.b.appendChild(knapp(kt, () => { n.fjern(); fn && fn(); }));
+    // Knappene står samlet: får de ikke plass ved siden av teksten (stor skrift), går de under den
+    if (knapper.length) {
+      const k = document.createElement('span');
+      k.className = 'k';
+      for (const [kt, fn] of knapper) k.appendChild(knapp(kt, () => { n.fjern(); fn && fn(); }));
+      n.b.appendChild(k);
+    }
     if (Number.isFinite(tid)) setTimeout(n.fjern, tid);
+    n.fjern.boks = n.b; // så den blokkerte siden kan gi boblen plass
     return n.fjern;
   };
   // Det Ro viser av feil, lagres også i app_feil (via appen), så Claude finner det igjen. Aldri nettsted eller adresse.
@@ -151,10 +163,13 @@ globalThis.RO = globalThis.RO || (() => {
     f.textContent = tjeneste;
     t.append(f, document.createTextNode(': ' + kode));
     n.b.appendChild(t);
-    if (provIgjen) n.b.appendChild(knapp('Prøv igjen', () => { n.fjern(); provIgjen(); }));
-    n.b.appendChild(knapp('✕', n.fjern, 'x'));
+    const k = document.createElement('span');
+    k.className = 'k';
+    if (provIgjen) k.appendChild(knapp('Prøv igjen', () => { n.fjern(); provIgjen(); }));
+    k.appendChild(knapp('✕', n.fjern, 'x'));
+    n.b.appendChild(k);
     return n.fjern;
   };
 
-  return { api, send, STANDARD, fyll, hent, lytt, nettsted, renSide, passer, harPusterom, vertNokkel, stopper, juster, pauset, aktiv, beskriv, boble, loggFeil, feilbanner };
+  return { api, send, STANDARD, fyll, hent, lytt, nettsted, renSide, ascii, passer, harPusterom, vertNokkel, stopper, juster, pauset, aktiv, beskriv, boble, loggFeil, feilbanner };
 })();

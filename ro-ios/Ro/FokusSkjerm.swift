@@ -74,6 +74,7 @@ struct BlokkeringSkjerm: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.dismiss) private var lukk
     @Environment(\.dynamicTypeSize) private var skrift
+    @Environment(\.colorScheme) private var fargevalg
     let side: String?
     @State private var adresse = ""
     @State private var utkast = Blokkering(side: "")
@@ -90,7 +91,7 @@ struct BlokkeringSkjerm: View {
         Form {
             if side == nil {
                 Section {
-                    TextField("tiktok.com", text: $adresse)
+                    TextField("Adresse", text: $adresse, prompt: Text("tiktok.com"))
 #if os(iOS)
                         .keyboardType(.URL).textInputAutocapitalization(.never)
 #endif
@@ -150,6 +151,7 @@ struct BlokkeringSkjerm: View {
                 }
             }
         }
+        .roSkjema()
         .medFeilbanner()
         .navigationTitle(side.map(LangtNavn.tittel) ?? "Nytt nettsted")
 #if os(iOS)
@@ -188,7 +190,7 @@ struct BlokkeringSkjerm: View {
     /// Siste valgte dag kan ikke slås av – da ville nettstedet aldri blitt blokkert.
     private func dagKnapp(_ d: Int) -> some View {
         let paa = regel.wrappedValue.dager.contains(d)
-        return Button(["M", "T", "O", "T", "F", "L", "S"][d - 1]) {
+        return Button {
             var r = regel.wrappedValue
             if paa {
                 guard r.dager.count > 1 else { return }
@@ -197,9 +199,25 @@ struct BlokkeringSkjerm: View {
                 r.dager.append(d)
             }
             regel.wrappedValue = r
+        } label: {
+            let bokstav = Text(["M", "T", "O", "T", "F", "L", "S"][d - 1])
+#if os(macOS)
+            // Mac viser ikke .tint på .bordered, så valgte dager tegnes fylt (etter-ro-12)
+            bokstav.fontWeight(paa ? .semibold : .regular)
+                .foregroundStyle(!paa ? Color.primary : fargevalg == .dark ? Color.black : Color.white)
+                .frame(width: 32, height: 26)
+                .background(paa ? Color.accentColor : Color.secondary.opacity(0.15), in: .rect(cornerRadius: 7))
+                .contentShape(.rect)
+#else
+            bokstav
+#endif
         }
+#if os(macOS)
+        .buttonStyle(.plain)
+#else
         .buttonStyle(.bordered)
         .tint(paa ? Color.accentColor : Color.secondary)
+#endif
         .accessibilityLabel(["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"][d - 1])
         .accessibilityAddTraits(paa ? .isSelected : [])
     }

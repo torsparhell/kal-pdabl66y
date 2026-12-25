@@ -52,7 +52,9 @@
 ## Teknikk (det som ikke synes)
 - **Innstillingene deles via nøkkelringen**, gruppa `58JTXHRBED.no.sparhell.ro` (`Delt/RoInnstillinger.swift`).
   Ikke app-gruppe: den krever lokal signering i bygget (som Gjøreliste), nøkkelringgruppa er med i alle profiler.
-- Utvidelsen spør appen gjennom `SafariWebExtensionHandler` (`hent` / `lagre`); nyeste `endret` vinner.
+- Utvidelsen spør appen gjennom `SafariWebExtensionHandler` (`hent` / `lagre`). Endringer flettes: begge
+  sender med hva de sist visste (`grunnlag`/`roGrunnlag`), så en endring i Safari og en i appen begge blir med
+  (`RoInnstillinger.flett`, 25.12.2026). Samme ting endret begge steder: den som lagrer sist, vinner.
   Utvidelsen har en kopi i `storage.local` (nøkkel `ro`) så sidene ikke må vente på appen.
 - Nøklene i `RoInnstillinger` og `Utvidelse/felles.js` (`STANDARD`) må være like.
 - `Utvidelse/` kopieres til roten av `RoUtvidelse.appex` av byggesteget «Kopier utvidelsen» (Safari vil ha

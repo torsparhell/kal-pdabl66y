@@ -95,18 +95,30 @@
     return ut;
   }
   // Bokser han åpner selv («Meld deg på», «Logg inn»), og bokser han skriver i, skjules ikke (25.12.2026).
-  let sistApnet = 0;
+  // Åpnes boksen av noe som sier innlogging eller påmelding, kan den være treg å hente: da venter vi lenger på den.
+  let apnetTil = 0;
+  const KNAPP = 'button, a, summary, label, input[type=button], input[type=submit], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [onclick], [tabindex], [aria-expanded], [aria-haspopup], [aria-controls]';
+  // Mange sider lager menyikonet som en vanlig div eller svg: det som har hånd som peker, eller er lite, er en knapp.
+  // Et trykk i teksten på siden er det ikke.
+  const erKnapp = (n) => {
+    if (n.matches(KNAPP) || getComputedStyle(n).cursor === 'pointer') return true;
+    const r = n.getBoundingClientRect();
+    return r.width > 0 && r.width <= 80 && r.height <= 80;
+  };
   addEventListener('click', (e) => {
     if (!e.isTrusted) return;
-    const k = e.composedPath().find((n) => n && n.matches?.('button, a, summary, label, input[type=button], input[type=submit], [role="button"]'));
+    const sti = e.composedPath().filter((n) => n && n.matches && n !== document.body && n !== document.documentElement);
+    // Lenken eller knappen rundt går foran: et ikon i en artikkellenke er fortsatt en lenke
+    const k = sti.find((n) => n.matches('a, button')) || sti.find(erKnapp);
     if (!k) return;
     // En vanlig lenke til en annen side teller bare når den selv sier innlogging eller påmelding (ellers ville
     // boksen som møter deg etter et trykk på en artikkel, få stå).
     const href = k.tagName === 'A' ? (k.getAttribute('href') || '') : '';
     const tekst = (k.innerText || k.value || '') + ' ' + (k.getAttribute('aria-label') || '');
-    if (href && !/^(#|javascript:)/i.test(href) && !LOGGINN.test(tekst) && !NYHETSBREV.test(tekst)) return;
-    sistApnet = Date.now();
-    for (const ms of [300, 1200]) setTimeout(() => { helt = true; finnInnlogging(); }, ms);
+    const bedtOm = tekst.length < 200 && (LOGGINN.test(tekst) || NYHETSBREV.test(tekst));
+    if (href && !/^(#|javascript:)/i.test(href) && !bedtOm && !k.matches('[aria-expanded], [aria-haspopup], [aria-controls]')) return;
+    apnetTil = Math.max(apnetTil, Date.now() + (bedtOm ? 20000 : 3000));
+    for (const ms of bedtOm ? [300, 1200, 2800, 6000, 10000, 15000, 19500] : [300, 1200, 2800]) setTimeout(() => { helt = true; finnInnlogging(); }, ms);
   }, true);
   const SKRIVEFELT = 'textarea, input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio])';
   const iBruk = (el) => (el.contains(document.activeElement) && document.activeElement.matches(SKRIVEFELT + ', select'))
@@ -136,7 +148,7 @@
       const erLogg = sjekkLogg && LOGGINN.test(tekst);
       const erBrev = sjekkBrev && NYHETSBREV.test(tekst);
       if (!erLogg && !erBrev) continue;
-      if (Date.now() - sistApnet < 3000 || iBruk(el)) { el.setAttribute('data-ro-apnet', ''); continue; }
+      if (Date.now() < apnetTil || iBruk(el)) { el.setAttribute('data-ro-apnet', ''); continue; }
       el.setAttribute('data-ro-skjult', '');
       fant = true;
     }
