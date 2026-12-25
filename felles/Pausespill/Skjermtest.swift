@@ -112,6 +112,7 @@ extension Skjermtest {
     @MainActor static func tegnMac() {
         guard !navn.isEmpty else { return }
         NSApp.setActivationPolicy(.accessory)
+        if UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" || ProcessInfo.processInfo.arguments.contains("-AppleInterfaceStyle") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         for v in NSApp.windows { v.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             if liten { for v in NSApp.windows { v.setContentSize(NSSize(width: 680, height: 640)) } }
@@ -120,6 +121,10 @@ extension Skjermtest {
             let ut = ProcessInfo.processInfo.environment["SKJERM_UT"] ?? NSTemporaryDirectory() + "skjerm"
             var nr = 0
             for v in NSApp.windows where v.isVisible {
+                let mappe = URL(fileURLWithPath: ut).deletingLastPathComponent()
+                let linje = "\(URL(fileURLWithPath: ut).lastPathComponent): vindu \(Int(v.frame.width))x\(Int(v.frame.height)), minste \(Int(v.contentMinSize.width))x\(Int(v.contentMinSize.height))\n"
+                if let h = try? FileHandle(forWritingTo: mappe.appendingPathComponent("maal.txt")) { h.seekToEndOfFile(); h.write(Data(linje.utf8)); try? h.close() }
+                else { try? linje.write(to: mappe.appendingPathComponent("maal.txt"), atomically: true, encoding: .utf8) }
                 guard let flate = v.contentView?.superview ?? v.contentView,
                       let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) else { continue }
                 flate.cacheDisplay(in: flate.bounds, to: bilde)

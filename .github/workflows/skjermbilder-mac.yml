@@ -13,15 +13,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Tester av spillene (ren main, uten testoppsettet)
-        run: |
-          mkdir -p ut
-          X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1); export DEVELOPER_DIR="$X/Contents/Developer"
-          git worktree add -f "$RUNNER_TEMP/ren-spill" HEAD~1
-          (cd "$RUNNER_TEMP/ren-spill" && TESTER_BYGG="$HOME/Library/Caches/skjerm-mac-spill-tester" tester/kjor.sh Gjoreliste) > ut/tester-full.log 2>&1 || true
-          grep -E "Pausespill|tester, |error:|failed" ut/tester-full.log | sed "s#$HOME#~#g" | head -60 > ut/tester.txt || true
-          rm -f ut/tester-full.log
-          git worktree remove --force "$RUNNER_TEMP/ren-spill"; rm -rf "$HOME/Library/Caches/skjerm-mac-spill-tester"
       - name: Oppsett
         run: |
           cat .github/skjermbilder-mac.env >> "$GITHUB_ENV"
@@ -32,7 +23,7 @@ jobs:
           mkdir -p ut
           xcodebuild build -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug -destination "platform=macOS,arch=arm64" \
             -derivedDataPath "$HOME/Library/Caches/skjerm-mac-$APPNAVN" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" ENABLE_APP_SANDBOX=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
             || { grep -m40 "error:" bygg.log | sed "s#$HOME#~#g" > ut/byggfeil.txt; exit 1; }
       - name: Bilder
         run: |
@@ -45,10 +36,10 @@ jobs:
             while read -r s; do
               [ -z "$s" ] && continue
               if [ "$mork" = YES ]; then STIL=(-AppleInterfaceStyle Dark); else STIL=(); fi
-              SKJERM_UT="$PWD/ut/$s-$navn" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > /dev/null 2>&1 &
+              SKJERM_UT="$PWD/ut/$s-$navn" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > "$RUNNER_TEMP/app.log" 2>&1 &
               P=$!; for i in $(seq 1 30); do kill -0 $P 2>/dev/null || break; sleep 1; done
               kill $P 2>/dev/null && echo "hang: $s $navn" >> ut/feil.txt || true
-              ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || echo "intet bilde: $s $navn" >> ut/feil.txt
+              ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || { echo "intet bilde: $s $navn" >> ut/feil.txt; grep -E "Fatal|error" "$RUNNER_TEMP/app.log" | sed "s#$HOME#~#g" | head -3 >> ut/feil.txt; }
             done < .github/skjermbilder-mac.txt
           done
       - name: Legg ut
