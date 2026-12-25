@@ -30,7 +30,7 @@ private final class RullevaktView: UIView {
         nokkel = "rullet." + fane
         super.init(frame: .zero)
         isUserInteractionEnabled = false
-        if Self.brukt.insert(fane).inserted { skalTil = UserDefaults.standard.object(forKey: nokkel) as? Double }
+        if Self.brukt.insert(fane).inserted { skalTil = (UserDefaults.standard.object(forKey: nokkel) as? Double).map { CGFloat($0) } }
         NotificationCenter.default.addObserver(self, selector: #selector(lagreNa), name: UIApplication.willResignActiveNotification, object: nil)
     }
     required init?(coder: NSCoder) { nil }

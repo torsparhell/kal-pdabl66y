@@ -17,7 +17,7 @@ struct Senteret: View {
         NavigationStack {
             List {
                 Section {
-                    TextField("Navnet på senteret", text: $lager.profil.senter)
+                    TextField("Navnet på senteret", text: $lager.profil.senter.enLinje, axis: .vertical)
                         .font(.headline)
                         .focused($skriver)
                         .submitLabel(.done)
@@ -157,7 +157,7 @@ struct UtstyrSide: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Navn, f.eks. «Hack squat»", text: $utstyr.navn).font(.headline)
+                    TextField("Navn, f.eks. «Hack squat»", text: $utstyr.navn.enLinje, axis: .vertical).font(.headline)
                     Picker("Type", selection: Binding(get: { utstyr.type ?? "maskin" }, set: { utstyr.type = $0 })) {
                         ForEach(Self.typer, id: \.self) { Text($0.capitalized) }
                     }
@@ -168,7 +168,7 @@ struct UtstyrSide: View {
                         HStack {
                             Ovelsesbilde(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", hoyde: 36)
                             TextField("Øvelse", text: Binding(get: { utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "" },
-                                                              set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }))
+                                                              set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }).enLinje, axis: .vertical)
                             VideoKnapp(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", liten: true)
                             Button { fjern(IndexSet(integer: i)) } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.plain).foregroundStyle(Farge.dempet)

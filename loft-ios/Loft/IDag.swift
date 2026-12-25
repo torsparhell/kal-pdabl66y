@@ -233,7 +233,7 @@ struct DagsformArk: View {
                     rad("Kroppen") { Valg(alternativer: ["Fin", "Stiv", "Støl", "Vondt"], valgt: $form.kropp) }
                     rad("Senteret nå") { Valg(alternativer: ["Tomt", "Litt folk", "Fullt"], valgt: $form.senter) }
                     rad("Noe annet?") {
-                        TextField("«Sov dårlig, vil ikke ha bein», eller trykk mikrofonen på tastaturet", text: $form.sagt, axis: .vertical)
+                        TextField("Skriv eller dikter", text: $form.sagt, axis: .vertical)
                             .lineLimit(2...5)
                             .padding(10)
                             .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

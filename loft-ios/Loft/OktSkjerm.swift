@@ -28,7 +28,7 @@ struct OktSkjerm: View {
                 }
             }
             .background(Farge.bakgrunn)
-            .navigationTitle(lager.aktiv?.aktivOvelse?.navn ?? lager.aktiv?.navn ?? "Økt")
+            .navigationTitle(lager.aktiv?.aktivOvelse?.navn ?? "Økt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -111,14 +111,19 @@ struct OktSkjerm: View {
                     .transition(.scale.combined(with: .opacity))
                 }
                 // Store tall: kg × reps for neste sett. Trykk på + og − for å endre.
-                HStack(alignment: .lastTextBaseline) {
-                    tall(Format.kg(neste.kg), "kg", farge: .primary,
-                         minus: { lager.justerNeste(kg: neste.kg - 2.5) }, pluss: { lager.justerNeste(kg: neste.kg + 2.5) })
-                    Spacer()
-                    Text("×").font(.title).foregroundStyle(Farge.dempet)
-                    Spacer()
-                    tall("\(neste.reps)", "reps", farge: Farge.handling,
-                         minus: { lager.justerNeste(reps: neste.reps - 1) }, pluss: { lager.justerNeste(reps: neste.reps + 1) })
+                let vekt = tall(Format.kg(neste.kg), "kg", farge: .primary,
+                                minus: { lager.justerNeste(kg: neste.kg - 2.5) }, pluss: { lager.justerNeste(kg: neste.kg + 2.5) })
+                let antall = tall("\(neste.reps)", "reps", farge: Farge.handling,
+                                  minus: { lager.justerNeste(reps: neste.reps - 1) }, pluss: { lager.justerNeste(reps: neste.reps + 1) })
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .lastTextBaseline) {
+                        vekt
+                        Spacer()
+                        Text("×").font(.title).foregroundStyle(Farge.dempet)
+                        Spacer()
+                        antall
+                    }
+                    VStack(alignment: .leading, spacing: 8) { vekt; antall }
                 }
                 if let rr = rekordReps, rr <= neste.reps + 4 {
                     Pille(tekst: rr <= neste.reps ? "Dette settet blir ny rekord" : "\(rr) reps = ny rekord",
@@ -149,7 +154,7 @@ struct OktSkjerm: View {
                 if !coach.hort.isEmpty {
                     Text("«\(coach.hort)»").font(.caption).foregroundStyle(Farge.dempet).italic()
                 }
-                HStack(spacing: 8) {
+                let valgene = Group {
                     knapp("Usikker", "lifebuoy") { visUsikker = true }
                     knapp("Opptatt", "arrow.left.arrow.right") {
                         lager.rapporterTravelhet(2)
@@ -157,10 +162,14 @@ struct OktSkjerm: View {
                     }
                     knapp("Bytt", "arrow.triangle.2.circlepath") { velger = .bytt }
                 }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { valgene }
+                    VStack(spacing: 8) { valgene }
+                }
                 if let tips = ov.tips, !tips.isEmpty {
                     Label(tips, systemImage: "lightbulb").font(.caption).foregroundStyle(Farge.dempet)
                 }
-                TextField("Notat for \(ov.navn), f.eks. setehøyde eller grep", text: Binding(
+                TextField("Notat: grep, høyde", text: Binding(
                     // Øvelsens eget notat. Forrige notat vises bare til han har rørt feltet: et tømt felt er tom tekst,
                     // ikke «ingen notat», så det gamle ikke hopper tilbake mens han visker (fe-loft-1)
                     get: { lager.aktiv?.aktivOvelse?.notat ?? lager.sisteNotat(ov.navn) ?? "" },
@@ -210,15 +219,16 @@ struct OktSkjerm: View {
         let runde = (medlemmer.map { o.ovelser[$0].ferdigeSett.count }.min() ?? 0) + 1
         let runder = medlemmer.map { o.ovelser[$0].sett.count }.max() ?? 1
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+            RadEllerStabel {
                 ForEach(Array(medlemmer.enumerated()), id: \.element) { n, i in
                     Button { lager.velgOvelse(i) } label: {
                         Text("\(g)\(n + 1) \(o.ovelser[i].navn)")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 7)
+                            .padding(.horizontal, 8)
                             .foregroundStyle(i == o.aktiv ? Farge.paaHandling : .primary)
-                            .background(i == o.aktiv ? Farge.handling : Farge.kort2, in: Capsule())
+                            .background(i == o.aktiv ? Farge.handling : Farge.kort2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -275,7 +285,7 @@ struct OktSkjerm: View {
                 let igjen = max(0, Int(slutt.timeIntervalSince(ctx.date).rounded()))
                 let total = lager.hvileStart.map { slutt.timeIntervalSince($0) } ?? Double(igjen)
                 Kort {
-                    HStack(spacing: 12) {
+                    RadEllerStabel(mellomrom: 12) {
                         ZStack {
                             Circle().stroke(Farge.strek, lineWidth: 7)
                             Circle().trim(from: 0, to: CGFloat(Double(igjen) / max(total, 1)))
@@ -289,10 +299,15 @@ struct OktSkjerm: View {
                             Text(coach.tilstand == .av ? "Telefonen gir lyd og vibrasjon når hvilen er over."
                                                     : "Coachen sier fra når du er klar. Ikke før, ikke etter.").font(.caption).foregroundStyle(Farge.dempet)
                                 .fixedSize(horizontal: false, vertical: true)
-                            HStack {
-                                Button("−15 s") { lager.hvileSlutt = slutt.addingTimeInterval(-15) }
-                                Button("+15 s") { lager.hvileSlutt = slutt.addingTimeInterval(15) }
-                                Button { lager.hvileSlutt = nil } label: { KnappEtikett(tekst: "Hopp over hvile", symbol: "forward.end", hoyde: 22) }
+                            // Alle tre på én rad når de får plass, ellers «Hopp over hvile» på egen linje. Aldri brutt tekst.
+                            let justering = HStack {
+                                Button { lager.hvileSlutt = slutt.addingTimeInterval(-15) } label: { Text("−15 s").fixedSize() }
+                                Button { lager.hvileSlutt = slutt.addingTimeInterval(15) } label: { Text("+15 s").fixedSize() }
+                            }
+                            let hopp = Button { lager.hvileSlutt = nil } label: { KnappEtikett(tekst: "Hopp over hvile", symbol: "forward.end", hoyde: 22) }
+                            ViewThatFits(in: .horizontal) {
+                                HStack { justering; hopp }
+                                VStack(alignment: .leading) { justering; hopp }
                             }
                             .font(.caption).buttonStyle(.bordered)
                         }
@@ -348,12 +363,15 @@ struct OktSkjerm: View {
             }
             .buttonStyle(.bordered).controlSize(.mini)
         }
+        .fixedSize()
     }
 
     private func knapp(_ tekst: String, _ symbol: String, _ handling: @escaping () -> Void) -> some View {
         Button(action: handling) {
             Label(tekst, systemImage: symbol)
                 .font(.subheadline)
+                .fixedSize()
+                .padding(.horizontal, 6)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -438,7 +456,7 @@ struct HeleOkta: View {
                     }
                 }
             }
-            .navigationTitle(lager.aktiv?.navn ?? "Økta")
+            .navigationTitle("Hele økta")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button { lukk() } label: { Label("Lukk", systemImage: "xmark") } } }
         }

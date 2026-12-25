@@ -44,7 +44,7 @@ struct FerdigSkjerm: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Hvordan føltes det?").font(.caption).foregroundStyle(Farge.dempet)
                             Valg(alternativer: ["Tungt", "Bra", "Lett"], valgt: $folelse)
-                            TextField("Si mer med mikrofonen på tastaturet, coachen husker det til neste gang", text: $sagt, axis: .vertical)
+                            TextField("Si mer til coachen", text: $sagt, axis: .vertical)
                                 .lineLimit(1...4)
                                 .padding(10)
                                 .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -171,12 +171,18 @@ struct Resultatkort: View {
                 .font(.system(.largeTitle, design: .rounded).weight(.heavy))
                 .minimumScaleFactor(0.6)
             Text("= \(Format.dyr(okt.volum)), løftet på \(okt.minutter) min").font(.subheadline)
-            HStack {
-                Text("**\(okt.rekorder)** \(okt.rekorder == 1 ? "rekord" : "rekorder")")
-                Spacer()
-                Text("**\(okt.antallSett)** sett")
-                Spacer()
-                if let h = okt.snittHvile { Text("**\(Format.tid(h))** hvile") }
+            let rekorder = Text("**\(okt.rekorder)** \(okt.rekorder == 1 ? "rekord" : "rekorder")").fixedSize()
+            let sett = Text("**\(okt.antallSett)** sett").fixedSize()
+            let hvile = okt.snittHvile.map { Text("**\(Format.tid($0))** hvile").fixedSize() }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    rekorder
+                    Spacer()
+                    sett
+                    Spacer()
+                    hvile
+                }
+                VStack(alignment: .leading, spacing: 2) { rekorder; sett; hvile }
             }
             .font(.footnote)
             .padding(.top, 4)

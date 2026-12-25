@@ -53,20 +53,32 @@ struct Valg: View {
     var alternativer: [String]
     @Binding var valgt: String
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(alternativer, id: \.self) { a in
-                Button { valgt = a } label: {
-                    Text(a)
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .foregroundStyle(valgt == a ? Farge.paaHandling : .primary)
-                        .background(valgt == a ? Farge.handling : Farge.kort2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
+        // Med stor skrift deles raden i to, eller stables, i stedet for å bryte ord midt i
+        ViewThatFits(in: .horizontal) {
+            rad(alternativer)
+            VStack(spacing: 6) {
+                rad(Array(alternativer.prefix((alternativer.count + 1) / 2)))
+                rad(Array(alternativer.dropFirst((alternativer.count + 1) / 2)))
             }
+            VStack(spacing: 6) { ForEach(alternativer, id: \.self) { knapp($0) } }
         }
         .sensoryFeedback(.selection, trigger: valgt)
+    }
+    private func rad(_ a: [String]) -> some View {
+        HStack(spacing: 6) { ForEach(a, id: \.self) { knapp($0) } }
+    }
+    private func knapp(_ a: String) -> some View {
+        Button { valgt = a } label: {
+            Text(a)
+                .font(.subheadline)
+                .fixedSize()
+                .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .foregroundStyle(valgt == a ? Farge.paaHandling : .primary)
+                .background(valgt == a ? Farge.handling : Farge.kort2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -96,6 +108,7 @@ struct Hovedknapp: View {
 /// Feilbanner øverst og angre-boble nederst (designreglene 7b).
 struct Meldinger: ViewModifier {
     @EnvironmentObject var lager: Lager
+    @Environment(\.dynamicTypeSize) private var skrift
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .top) {
@@ -105,9 +118,12 @@ struct Meldinger: ViewModifier {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(f.tjeneste) svarte ikke (\(f.kode))").font(.subheadline.weight(.semibold))
                             Text(f.tekst).font(.caption).foregroundStyle(Farge.dempet)
+                            if skrift.isAccessibilitySize, let prov = f.prov {
+                                Button("Prøv igjen") { lager.feil = nil; prov() }.font(.subheadline).tint(Farge.handling)
+                            }
                         }
                         Spacer(minLength: 0)
-                        if let prov = f.prov {
+                        if !skrift.isAccessibilitySize, let prov = f.prov {
                             Button("Prøv igjen") { lager.feil = nil; prov() }.font(.subheadline).tint(Farge.handling)
                         }
                         Button { lager.feil = nil } label: { Image(systemName: "xmark") }
@@ -139,4 +155,27 @@ struct Meldinger: ViewModifier {
 
 extension View {
     func meldinger() -> some View { modifier(Meldinger()) }
+}
+
+/// Side om side til vanlig, under hverandre med de største skriftstørrelsene.
+struct RadEllerStabel<Innhold: View>: View {
+    @Environment(\.dynamicTypeSize) var skrift
+    var mellomrom: CGFloat = 6
+    @ViewBuilder var innhold: Innhold
+    var body: some View {
+        let oppsett = skrift.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: mellomrom))
+                                                 : AnyLayout(HStackLayout(spacing: mellomrom))
+        oppsett { innhold }
+    }
+}
+
+extension Binding where Value == String {
+    /// For felt som brytes over flere linjer så lange navn vises helt: retur lukker tastaturet i stedet for å lage linjeskift.
+    var enLinje: Binding<String> {
+        Binding(get: { wrappedValue }, set: { ny in
+            guard ny.contains("\n") else { wrappedValue = ny; return }
+            wrappedValue = ny.replacingOccurrences(of: "\n", with: "")
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        })
+    }
 }

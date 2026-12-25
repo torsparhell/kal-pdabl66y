@@ -459,7 +459,8 @@ final class Lager: ObservableObject {
         let beste = valg.max { snitt($0.1) < snitt($1.1) }!
         if valg.allSatisfy({ snitt($0.1) > 85 }) { return ("Hele kroppen", "Alt er uthvilt") }
         let trettest = valg.min { snitt($0.1) < snitt($1.1) }!
-        return (beste.0, "\(beste.1.map { $0.capitalized }.joined(separator: ", ")) er uthvilt. \(trettest.0) trenger litt mer hvile")
+        let uthvilt = beste.1.joined(separator: ", ")
+        return (beste.0, "\(uthvilt.prefix(1).uppercased() + uthvilt.dropFirst()) er uthvilt. \(trettest.0) trenger litt mer hvile")
     }
 
     // MARK: Styrke og rekorder
