@@ -51,6 +51,7 @@ struct IndreSkjerm: View {
         }
         .medFeilbanner()
         .sensoryFeedback(.selection, trigger: lager.innst.indre)
+        .defaultScrollAnchor(Skjermbilde.anker)
         .navigationTitle("Indre skjerm")
         .navigationBarTitleDisplayMode(.inline)
     }
