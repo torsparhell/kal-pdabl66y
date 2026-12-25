@@ -21,3 +21,4 @@ nybeskjed
 innstillinger-feilbanner
 menylinje-mye
 menylinje-vaerfeil
+logikk

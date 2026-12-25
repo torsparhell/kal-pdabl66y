@@ -288,6 +288,34 @@ struct SkjermtestApp: App {
     }
 }
 
+
+/// Kjører de rettede funksjonene med kjente tall og viser svarene (etterkontroll 25.12)
+@MainActor
+enum LogikkProve {
+    static var linjer: [String] {
+        var l: [String] = []
+        for t in ["25.000", "25 000", "25000,50", "1.500.000", "25.000,50", "25,000", "25.5", ""] { l.append("tilBelop(\"\(t)\") = \(MalArk.tilBelop(t))") }
+        let cal = Calendar.current
+        let naa = Date(), time = cal.dateInterval(of: .hour, for: naa)!.start
+        for n in [0, 1] {
+            let v = Vaer(hentet: naa, lat: 60, lon: 10, timer: (0..<4).map { Vaer.Time(tid: time.addingTimeInterval(Double($0) * 3600), temp: 1, vind: 1, symbol: "rain", nedbor: $0 == n ? 1 : 0) })
+            l.append("varsel, regn bare i time +\(n) = \(VaerHjelp.varsel(v) ?? "ingen")")
+        }
+        let ig = cal.startOfDay(for: naa)
+        let dag = { (d: Int) in cal.date(byAdding: .day, value: d, to: ig)! }
+        let tur = Hendelse(id: "t", tittel: "Tur", start: dag(0).addingTimeInterval(14 * 3600), slutt: dag(2).addingTimeInterval(10 * 3600), heldag: false, farge: .blue, kalender: "x")
+        let kveld = Hendelse(id: "k", tittel: "Kveld", start: dag(0).addingTimeInterval(22 * 3600), slutt: dag(1), heldag: false, farge: .blue, kalender: "x")
+        let heldag = Hendelse(id: "h", tittel: "Ferie", start: dag(0), slutt: dag(2).addingTimeInterval(-1), heldag: true, farge: .blue, kalender: "x")
+        for (n, h) in [("tur d0 14 - d2 10", tur), ("kveld d0 22-24", kveld), ("heldag d0-d1", heldag)] {
+            l.append(n + ": gjelder d0..d3 = " + (0..<4).map { h.gjelder(dag($0)) ? "J" : "N" }.joined() + ", hele = " + (0..<4).map { h.heleDagen(dag($0)) ? "J" : "N" }.joined())
+        }
+        l.append("strek #000000 mørk = \(strekFarge("#000000", mork: true) == .white ? "hvit" : "uendret"), #ff2d55 = \(strekFarge("#ff2d55", mork: true) == .white ? "hvit" : "uendret")")
+        l.append("naar 03:02 i dag = " + Dato.naar(Dato.iso(ig.addingTimeInterval(3 * 3600 + 2 * 60))))
+        for d in [-30, 3, 60, 400] { l.append("frist om \(d) d = " + Dato.fristTekst(Dato.dag(dag(d)))) }
+        return l
+    }
+}
+
 struct SkjermtestRot: View {
     private var n: String { Skjermtest.navn }
     var body: some View {
@@ -306,6 +334,7 @@ struct SkjermtestRot: View {
         else if n == "nybeskjed" { NyBeskjedArk() }
         else if n.hasPrefix("innstillinger") { InnstillingerVindu() }
         else if n.hasPrefix("menylinje") { Menylinje().frame(width: 340) }
+        else if n == "logikk" { VStack(alignment: .leading, spacing: 4) { ForEach(LogikkProve.linjer, id: \.self) { Text($0).font(.system(size: 13, design: .monospaced)) } }.padding(20).frame(width: 760, height: 560, alignment: .topLeading) }
         else { Text("ukjent: \(n)") }
     }
 }
