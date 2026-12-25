@@ -63,12 +63,13 @@ class Ikon(unittest.TestCase):
         navn = re.findall(r'^    ([A-Z_]+)\("', tema[tema.index("enum class Tema"):], re.M)
         self.assertEqual(sorted(navn), sorted(re.findall(r'"([A-Z_]+)"', re.search(r"export const TEMAER = \[(.*?)\]", (ROT / "trening/supabase/_felles/ikonregler.ts").read_text())[1])))
         self.assertLessEqual(len(navn), 10, "høyst ti temaer")
-        for app in ("vaner", "loft"):  # det hun kan ha valgt i de andre appene, finnes i den nye
-            t = (ROT / f"{app}-android/app/src/main/java/no/sparhell/{app}/Tema.kt").read_text()
-            self.assertLessEqual(set(re.findall(r'^    ([A-Z_]+)\("', t[t.index("enum class Tema"):], re.M)), set(navn), app)
-        felles, vaner = ROT / "elisabeth-felles/src/main/java/no/sparhell/felles/Ikonvalg.kt", ROT / "vaner-android/app/src/main/java/no/sparhell/vaner/Ikonvalg.kt"
-        if vaner.exists():  # kommer fra grenen vaner-feilretting
-            self.assertEqual(felles.read_text().split("\n", 1)[1], vaner.read_text().split("\n", 1)[1])
+        # Fra 25.12.2026 bruker alle appene temaene og ikonvalget fra fellesmodulen: ingen egne kopier.
+        for app in ("vaner", "loft", "hard75", "symptomer", "mat"):
+            mappe = ROT / f"{app}-android/app/src/main/java/no/sparhell/{app}"
+            for f in mappe.glob("*.kt"):
+                self.assertNotIn("enum class Tema(", f.read_text(), f)
+            for navn_ in ("ClaudeChat", "Ikonvalg", "Innlogging", "Oppdatering", "HvaErNytt", "SvarSjekk", "Krasj", "ChatUtkast", "Nodstart"):
+                self.assertFalse((mappe / f"{navn_}.kt").exists(), f"{app}: egen kopi av {navn_}.kt")
 
 
 if __name__ == "__main__":
