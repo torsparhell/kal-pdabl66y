@@ -68,10 +68,10 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
     static let delt = FikenEHF()
     static let foretak = "lokomotivpersonalets-forening-oslo"
 
-    @Published private(set) var regler: [EHFRegel] = []
-    @Published private(set) var sendt: [Int64: EHFSendt] = [:]
-    @Published private(set) var hytter: [HytteMottaker] = []
-    @Published private(set) var oppsettLastet = false
+    @Published var regler: [EHFRegel] = []
+    @Published var sendt: [Int64: EHFSendt] = [:]
+    @Published var hytter: [HytteMottaker] = []
+    @Published var oppsettLastet = false
 
     enum Feil: LocalizedError {
         case ikkeInnlogget, fiken(String)

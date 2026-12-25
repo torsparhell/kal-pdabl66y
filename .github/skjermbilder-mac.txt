@@ -1,0 +1,16 @@
+hoved
+magasin
+leser-lang
+bobler
+bobler-sending
+venter
+utboks
+fullt
+feilbanner
+leservindu-feil
+invitasjon
+skriv-feil
+gjoremal
+generelt
+konto
+innlogging

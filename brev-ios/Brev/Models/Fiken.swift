@@ -25,7 +25,7 @@ final class FikenVurdering: ObservableObject {
     }
 
     private static let lagerNøkkel = "brev.fiken.vurdering"
-    @Published private(set) var svar: [String: Svar] = {
+    @Published var svar: [String: Svar] = {
         guard let data = UserDefaults.standard.data(forKey: lagerNøkkel),
               let lagret = try? JSONDecoder().decode([String: Svar].self, from: data) else { return [:] }
         return lagret
@@ -112,7 +112,7 @@ enum Fiken {
     static func key(_ item: MailItem) -> String { item.info.messageId?.description ?? item.id }
 
     /// Bare kasserer-kontoen leses for fakturaer. På de andre kontoene kan Tor selv velge «Send til Fiken» i menyen.
-    static func erKassererkonto(_ epost: String?) -> Bool { epost?.lowercased() == "kasserer@oslo.lokmann.no" }
+    static func erKassererkonto(_ epost: String?) -> Bool { epost?.lowercased() == "lag@eksempel.invalid" }
 
     @MainActor
     static func erKasserer(_ item: MailItem) -> Bool {

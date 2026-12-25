@@ -20,6 +20,7 @@ enum Keychain {
     }
 
     static func setData(_ data: Data, for account: String) {
+        if Skjermtest.på { return }
         glemSkjemaLager()
         // Det som ligger der fra før, tas vare på: feiler begge forsøkene under, legges det tilbake, så
         // passordet eller Google-innloggingen ikke forsvinner (feiljakt b06-07, 12.12.2026)
@@ -43,6 +44,7 @@ enum Keychain {
 
     /// Bare oppslaget i den vanlige nøkkelringen (uten flytting fra den gamle Mac-nøkkelringen)
     private static func lagret(_ account: String) -> Data? {
+        if Skjermtest.på { return nil }
         var query = base(account)
         query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
         query[kSecReturnData as String] = true
@@ -53,6 +55,7 @@ enum Keychain {
     }
 
     static func data(for account: String) -> Data? {
+        if Skjermtest.på { return nil }
         var query = base(account)
         query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
         query[kSecReturnData as String] = true
@@ -78,6 +81,7 @@ enum Keychain {
     }
 
     static func delete(_ account: String) {
+        if Skjermtest.på { return }
         glemSkjemaLager()
         var query = base(account)
         query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
@@ -120,6 +124,7 @@ enum Keychain {
     /// False når nøkkelringen ikke kunne leses (for eksempel låst) – da prøves det igjen ved neste oppstart.
     @discardableResult
     static func migrateToSync(_ id: UUID) -> Bool {
+        if Skjermtest.på { return true }
         var query = base(id.uuidString)
         query[kSecAttrSynchronizable as String] = false
         query[kSecReturnData as String] = true

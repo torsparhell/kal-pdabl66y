@@ -18,7 +18,7 @@ struct MacSettingsView: View {
 
 // MARK: Generelt
 
-private struct GeneralPane: View {
+struct GeneralPane: View {
     @AppStorage(Nettleser.nokkel) private var lenkerIBrev = true
     @AppStorage(NesteGjoremalStore.visKey) private var visNesteGjoremal = true
     @EnvironmentObject var settings: SettingsStore
@@ -271,7 +271,7 @@ private struct AccountsPane: View {
     }
 }
 
-private struct MacAccountEditor: View {
+struct MacAccountEditor: View {
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var settings: SettingsStore

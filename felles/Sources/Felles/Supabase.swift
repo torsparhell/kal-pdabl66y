@@ -5,7 +5,7 @@ import Security
 /// Nøkkelen er den offentlige (publishable) nøkkelen – dataene er beskyttet av innlogging og radtilgang (RLS).
 /// Hver app lagrer fortsatt innloggingen i sin egen nøkkelring, så ingen blir logget ut av omleggingen.
 public enum Supabase {
-    public static let url = URL(string: "https://oqdjxiokzjepznvhbvkn.supabase.co")!
+    public static let url = URL(string: "https://ugyldig.invalid")!
     public static let nokkel = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
     /// Logg inn med e-post og passord (Gjøreliste-kontoen)
@@ -132,11 +132,13 @@ public struct LagretInnlogging: Sendable {
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var ut: AnyObject?
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return nil }
         guard SecItemCopyMatching(q as CFDictionary, &ut) == errSecSuccess, let d = ut as? Data else { return nil }
         return try? JSONDecoder().decode(SupabaseOkt.self, from: d)
     }
 
     public func lagre(_ o: SupabaseOkt?) {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return }
         guard let o, let d = try? JSONEncoder().encode(o) else { SecItemDelete(base as CFDictionary); return }
         // Oppdater på stedet i stedet for slett-og-legg-inn: feilet innleggingen før, var innloggingen borte (gjennomgang 21.12.2026)
         var status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: d] as CFDictionary)

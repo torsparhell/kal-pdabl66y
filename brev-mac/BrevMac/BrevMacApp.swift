@@ -3,7 +3,6 @@ import AppKit
 import SwiftMail
 import UserNotifications
 
-@main
 struct BrevMacApp: App {
     /// Ekte push: tar imot push-tokenet fra macOS (MacPush.swift, Tor 8.12.2026)
     @NSApplicationDelegateAdaptor(BrevMacAppDelegate.self) private var appDelegate

@@ -283,6 +283,7 @@ struct MainView: View {
     private var bodyLag4: some View {
         bodyLag3
         .task {
+            if Skjermtest.på { return }
             // Bare skrivevinduene som faktisk var åpne da Brev ble avsluttet, åpnes igjen (Tor 7.12.2026).
             // Andre lokale kladder (svar du gikk fra): med egen tekst legges de i Kladd på serveren, ellers fjernes de.
             if !Self.gjenopprettet {

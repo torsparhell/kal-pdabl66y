@@ -17,11 +17,11 @@ import AppKit
 final class PoengStore: ObservableObject {
     static let shared = PoengStore()
 
-    @Published private(set) var status: GjorelisteAPI.PoengStatus?
+    @Published var status: GjorelisteAPI.PoengStatus?
     /// «+30» som spretter opp ved poengene en liten stund
-    @Published private(set) var gevinst: (id: UUID, poeng: Int)?
+    @Published var gevinst: (id: UUID, poeng: Int)?
     /// Tom innboks i dag: vises i den tomme lista
-    @Published private(set) var tomFeiring: (poeng: Int, rekke: Int)?
+    @Published var tomFeiring: (poeng: Int, rekke: Int)?
 
     /// Gjøremålene (settes av appen), så Brev vet hvilke e-poster som er gjøremål
     weak var tasks: TaskStore?
@@ -29,6 +29,9 @@ final class PoengStore: ObservableObject {
     private var sisteHenting: Date?
 
     func oppdater(tving: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         if !tving, let s = sisteHenting, Date().timeIntervalSince(s) < 20 { return }
         sisteHenting = Date()
         if let s = try? await GjorelisteAPI.poengStatus() { status = s }
@@ -43,7 +46,7 @@ final class PoengStore: ObservableObject {
 
     /// «Arkiver, behold gjøremålet» (ønskeliste 18.12.2026): disse e-postene arkiveres uten at gjøremålet
     /// hukes av – de gir 2 poeng som vanlig arkivering. Tas bort når arkiveringen er lagret eller angret.
-    private(set) var beholdGjoremal: Set<String> = []
+    var beholdGjoremal: Set<String> = []
 
     func behold(_ items: [MailItem], feil: @escaping @MainActor (String) -> Void = { _ in }) {
         beholdGjoremal.formUnion(items.map(\.id))
