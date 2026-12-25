@@ -1,0 +1,20 @@
+editor lys slutt=0
+start editor
+2026-12-25 11:55:48.590 Regnskap[84910:5880817] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/cj/fk8gjctj3m7f5l7zn4gp8lym0000gn/T/no.sparhell.regnskap.skjermprove.savedState
+tegn: 2 vinduer, synlige 2
+editor-dyr lys slutt=0
+start editor-dyr
+2026-12-25 11:55:59.044 Regnskap[85383:5882539] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/cj/fk8gjctj3m7f5l7zn4gp8lym0000gn/T/no.sparhell.regnskap.skjermprove.savedState
+tegn: 2 vinduer, synlige 2
+linje-vipps lys slutt=0
+start linje-vipps
+2026-12-25 11:56:09.142 Regnskap[85830:5884004] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/cj/fk8gjctj3m7f5l7zn4gp8lym0000gn/T/no.sparhell.regnskap.skjermprove.savedState
+tegn: 1 vinduer, synlige 1
+linje-bilag lys slutt=0
+start linje-bilag
+2026-12-25 11:56:19.276 Regnskap[86227:5885334] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/cj/fk8gjctj3m7f5l7zn4gp8lym0000gn/T/no.sparhell.regnskap.skjermprove.savedState
+tegn: 1 vinduer, synlige 1
+soknad lys slutt=0
+start soknad
+2026-12-25 11:56:29.446 Regnskap[86496:5886331] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/cj/fk8gjctj3m7f5l7zn4gp8lym0000gn/T/no.sparhell.regnskap.skjermprove.savedState
+tegn: 1 vinduer, synlige 1
