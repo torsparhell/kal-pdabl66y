@@ -1,5 +1,7 @@
 dag-pagar
 dag-pagar-topp
+dag-pagar-lang
+dag-hjemtur
 dag-dagen-etter
 dag-for
 dag-lang
