@@ -26,8 +26,8 @@ enum Skjermtestdata {
         if n.hasPrefix("dag-tidslinje") { d.set(true, forKey: "dagTidslinje") }
     }
 
-    static func dag(_ i: Int) -> Date { CalendarMath.add(.day, i, to: CalendarMath.cal.startOfDay(for: Date())) }
-    static func kl(_ i: Int, _ t: Int, _ m: Int = 0) -> Date { CalendarMath.cal.date(bySettingHour: t, minute: m, second: 0, of: dag(i))! }
+    nonisolated static func dag(_ i: Int) -> Date { CalendarMath.add(.day, i, to: CalendarMath.cal.startOfDay(for: Date())) }
+    nonisolated static func kl(_ i: Int, _ t: Int, _ m: Int = 0) -> Date { CalendarMath.cal.date(bySettingHour: t, minute: m, second: 0, of: dag(i))! }
     /// Mandag denne uka som dagnummer
     static var man: Int { CalendarMath.cal.dateComponents([.day], from: dag(0), to: CalendarMath.monday(of: Date())).day! }
 
