@@ -267,7 +267,8 @@ final class BudsjettKoTester: XCTestCase {
     }
 
     /// Tallet på innboksen: ett per transaksjon, også når en ny mangler kategori (2026-12-25-kode-budsjett-innboks-teller-dobbelt)
-    func testTilGjennomgangTellerEnGang() {
+    func testTilGjennomgangTellerEnGang() throws {
+        try krevLesbareFiler()
         Mellomlager.lagreAlle([trans("uten", -10, nil), trans("forslag", -20, "a", dato: "2026-11-05"), trans("ferdig", -30, "a")].map {
             var t = $0; if t.id == "ferdig" { t.godkjent = true }; return t
         })
@@ -281,7 +282,8 @@ final class BudsjettKoTester: XCTestCase {
     }
 
     /// Uten nett sender Macen «sett kategori» og så «godkjenn»: tallet går ned én gang (2026-12-25-g-budsjett-teller-to-ganger)
-    func testKategoriOgGodkjennUtenNettTellerEnGang() {
+    func testKategoriOgGodkjennUtenNettTellerEnGang() throws {
+        try krevLesbareFiler()
         Mellomlager.lagreAlle([trans("uten", -10, nil), trans("forslag", -20, "a")])
         var o = oversikt(kategori("a"), kategori("b"))
         o.til_gjennomgang = 2
