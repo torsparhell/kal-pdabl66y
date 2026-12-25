@@ -25,6 +25,9 @@ jobs:
           xcodebuild build -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$HOME/Library/Caches/skjermbilder-$APPNAVN" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
             || { grep -m40 "error:" bygg.log | sed "s#$HOME#~#g" > ut/byggfeil.txt; exit 1; }
+      - name: Krasjvarsler av
+        run: |
+          git fetch -q --depth=1 origin main && git show FETCH_HEAD:.github/scripts/krasjvarsler.sh > "$RUNNER_TEMP/krasjvarsler.sh" && bash "$RUNNER_TEMP/krasjvarsler.sh" av || true
       - name: Bilder
         run: |
           # Egen simulator per app, så samtidige jobber ikke tråkker på hverandre.
@@ -72,6 +75,9 @@ jobs:
               xcrun simctl io "$U" screenshot --display=primary-1 --type=jpeg "ut/indre-$s-$navn.jpg" 2>> ut/simfeil.txt || echo "intet bilde: indre $s $navn" >> ut/feil.txt
             done
           done
+      - name: Krasjvarsler tilbake
+        if: always()
+        run: bash "$RUNNER_TEMP/krasjvarsler.sh" tilbake || true
       - name: Legg ut
         if: always()
         run: |
