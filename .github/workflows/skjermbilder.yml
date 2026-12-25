@@ -43,7 +43,7 @@ jobs:
               [ -z "$s" ] && continue
               case "$navn" in lys) ;; *) case "$s" in dag-pagar|dag-for|tpo|tpo-midt|tpo-dag|tpo-kalender|innst-topp|innst-bunn|steder|spor-lok|lokhjelp-svar|atc|widgeter-under|nettfeil|nedlastfeil|gtps-velg|dag-boble|dag-pagar-lang|dag-park-bunn|widgeter-lang|live|sp-feil|tog-bunn|tog-lang|tog-ukjent|sirk) ;; *) continue;; esac;; esac
               xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || echo "startet ikke: $s $navn" >> ut/feil.txt
-              sleep 30
+              sleep 12
               xcrun simctl io "$U" screenshot --display=primary --type=jpeg "ut/$s-$navn.jpg" || echo "intet bilde: $s $navn" >> ut/feil.txt
               xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder.txt
