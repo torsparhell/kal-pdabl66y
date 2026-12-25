@@ -281,6 +281,9 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 `krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
+- **1.4.1 (25.12.2026):** én samtale med feil stopper ikke de andre: den hoppes over og prøves igjen etter 1 time, 6 timer og så hvert døgn (`feil` på samtalen,
+  `utsatt` til vakta). Tre på rad regnes som Beeper selv. Halve emojier byttes ut (`felles.rens`). I søkeindeksen legges en e-post som ikke går inn, inn uten
+  innhold, en ødelagt indeks bygges på nytt, og vakta får `sokfeil`.
 - **1.4.0 (23.12.2026):** meldingene (`beeper.py` henter, `meldinger.py` lagrer og søker). `lag-oppsett` legger `meldinger` til i en `oppsett.json` som finnes
   fra før; `"meldinger": {}` slår det av. Les aldri meldingene til Tor for å feilsøke: bruk `meldinger-status`, loggen og vakta. Prøvene bruker `tester/falskbeeper.py`.
 - **1.3.0 (23.12.2026):** foreningens konto. Nye kontoer i `mal.json` legges til i en `oppsett.json` som finnes fra før

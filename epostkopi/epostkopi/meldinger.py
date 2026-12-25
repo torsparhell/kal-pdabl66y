@@ -77,6 +77,8 @@ class Meldinger:
         self.db.execute("pragma journal_mode=wal")
         self.db.execute("pragma secure_delete=on")      # slettet tekst overskrives i fila, ikke bare glemmes
         self.db.executescript(SKJEMA)
+        if "feil" not in [r["name"] for r in self.db.execute("pragma table_info(samtale)")]:     # fra 1.4.1
+            self.db.execute("alter table samtale add column feil integer not null default 0")
         if self.info("utgave") != UTGAVE:
             self._bygg_indeks()
         self.db.commit()
@@ -116,6 +118,13 @@ class Meldinger:
     def sett(self, s, **felt):
         s.update(felt)
         self.db.execute(f"update samtale set {', '.join(k + '=?' for k in felt)} where id=?", (*felt.values(), s["id"]))
+        self.db.commit()
+
+    def utsett(self, id_):
+        """En samtale som ikke lot seg lese: prøves igjen etter 1 time, 6 timer og så en gang i døgnet. Resten går imens."""
+        feil, = self.db.execute("select feil from samtale where id=?", (id_,)).fetchone()
+        self.db.execute("update samtale set feil=?, neste_full=? where id=?",
+                        (feil + 1, int(time.time() * 1000) + {0: DOGN // 24, 1: DOGN // 4}.get(feil, DOGN), id_))
         self.db.commit()
 
     def neste(self, kilde, bare=None):
@@ -307,7 +316,9 @@ def tall(db):
     s = db.execute("select count(*), coalesce(sum(tilstand in ('venter','pagar')),0), coalesce(sum(tilstand='bunn'),0), coalesce(sum(tilstand='stoppet'),0), "
                    "coalesce(sum(tilstand='forsvinner'),0) from samtale").fetchone()
     n, = db.execute("select count(*) from melding where slettet is null").fetchone()
-    return dict(zip(("samtaler", "venter", "bunn", "stoppet", "forsvinner"), s)) | {"meldinger": n}
+    har_feil = "feil" in [r[1] for r in db.execute("pragma table_info(samtale)")]      # søket kan åpne en kopi fra før 1.4.1
+    utsatt, = db.execute("select count(*) from samtale where feil>0").fetchone() if har_feil else (0,)
+    return dict(zip(("samtaler", "venter", "bunn", "stoppet", "forsvinner"), s)) | {"meldinger": n, "utsatt": utsatt}
 
 
 # ---- søket ----

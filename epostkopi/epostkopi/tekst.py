@@ -14,6 +14,8 @@ import zipfile
 from email import message_from_bytes, policy
 from html.parser import HTMLParser
 
+from .felles import rens
+
 MAKS_TEKST = 400_000
 MAKS_VEDLEGG = 40_000_000
 TIDSGRENSE = 30
@@ -77,7 +79,7 @@ def les(raa, vedleggsleser=None):
         elif not vedlegg and type_ == "text/html":
             rik.append(str(_innhold(d)))
         elif vedlegg:
-            fil = " ".join((fil or "vedlegg").split())[:200]
+            fil = rens(" ".join((fil or "vedlegg").split())[:200])
             ved = ""
             endelse = fil.rpartition(".")[2].lower()
             if type_ == "application/pdf":
@@ -99,7 +101,7 @@ def les(raa, vedleggsleser=None):
 
 
 def _luft(s):
-    return " ".join(s.replace("\0", " ").split())[:MAKS_TEKST]
+    return rens(" ".join(s.replace("\0", " ").split())[:MAKS_TEKST])
 
 
 def fra_vedlegg(endelse, data):

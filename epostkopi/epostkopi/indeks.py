@@ -10,6 +10,7 @@ import unicodedata
 import zlib
 from pathlib import Path
 
+from .felles import Feil, sted
 from .tekst import Vedleggsleser, les
 
 # 2 (23.12.2026): æ, ø og å beholdes som i Brev, og filnavn har egen kolonne, så søket kan la være å lete inne i vedleggene
@@ -43,40 +44,88 @@ def ord_i(s):
 
 
 def bygg(datamappe, logg=lambda _: None, maks=None):
-    """Legger ny e-post inn i indeksen. Trygt å avbryte."""
-    datamappe = Path(datamappe)
-    kopi = sqlite3.connect(datamappe / "kopi.sqlite", timeout=60)
-    kopi_id = kopi.execute("select verdi from info where id='kopi-id'").fetchone()[0] + "/" + UTGAVE
-    fil = datamappe / "indeks.sqlite"
-    db = _apne(fil)
-    if (db.execute("select verdi from info where id='kopi-id'").fetchone() or (kopi_id,))[0] != kopi_id:
-        db.close()          # annen kopi eller ny utgave: start på nytt
-        for e in ("", "-wal", "-shm"):
-            Path(str(fil) + e).unlink(missing_ok=True)
-        db = _apne(fil)
-    db.execute("insert or replace into info values ('kopi-id', ?)", (kopi_id,))
-    har = {m for m, in db.execute("select melding from post")}
-    vil = [r for r in kopi.execute("select id, konto, sti, message_id, dato, fra, til, emne from melding order by dato desc") if r[0] not in har][:maks]
-    leser, start, antall = Vedleggsleser(), time.monotonic(), 0
+    """Legger ny e-post inn i indeksen. Trygt å avbryte. Er selve indeksen ødelagt, slettes den og bygges på nytt av kopien."""
+    fil = Path(datamappe) / "indeks.sqlite"
     try:
-        for mid, konto, sti, message_id, dato, fra, til, emne in vil:
+        return _bygg(fil, logg, maks)
+    except sqlite3.DatabaseError as e:
+        if not _odelagt(e):
+            raise
+        logg("Søk: indeksen var ødelagt. Bygger den på nytt av kopien")
+        _slett(fil)
+        return _bygg(fil, logg, maks)
+
+
+def _odelagt(e):
+    return getattr(e, "sqlite_errorcode", None) is not None and e.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def _slett(fil):
+    """Søketjenesten kan ha fila åpen et øyeblikk, og da nekter Windows."""
+    for e in ("-wal", "-shm", ""):
+        for forsok in range(20):
             try:
-                raa = (datamappe / sti).read_bytes()
+                Path(str(fil) + e).unlink(missing_ok=True)
+                break
+            except PermissionError:
+                if forsok == 19:
+                    raise
+                time.sleep(0.5)
+
+
+def _fra_kopien(datamappe):
+    """(kopi-id, id-ene, forbindelsen). En feil her er i oversikten over kopien, ikke i indeksen: da skal indeksen ikke slettes."""
+    kopi = sqlite3.connect(datamappe / "kopi.sqlite", timeout=60)
+    try:
+        return kopi.execute("select verdi from info where id='kopi-id'").fetchone()[0], \
+            [i for i, in kopi.execute("select id from melding order by dato desc, id")], kopi
+    except sqlite3.Error as e:
+        kopi.close()
+        raise Feil("disk", f"Oversikten over kopien lot seg ikke lese ({type(e).__name__})")
+
+
+def _bygg(fil, logg, maks):
+    datamappe = fil.parent
+    kopi_id, ider, kopi = _fra_kopien(datamappe)
+    kopi_id += "/" + UTGAVE
+    try:
+        return _fyll(fil, datamappe, kopi, kopi_id, ider, logg, maks)
+    finally:
+        kopi.close()
+
+
+def _fyll(fil, datamappe, kopi, kopi_id, ider, logg, maks):
+    db, leser = _apne(fil), Vedleggsleser()
+    try:
+        if (db.execute("select verdi from info where id='kopi-id'").fetchone() or (kopi_id,))[0] != kopi_id:
+            db.close()          # annen kopi eller ny utgave: start på nytt
+            _slett(fil)
+            db = _apne(fil)
+        start, antall, uten = time.monotonic(), 0, 0
+        db.execute("insert or replace into info values ('kopi-id', ?)", (kopi_id,))
+        har = {m for m, in db.execute("select melding from post")}
+        vil = [i for i in ider if i not in har][:maks]
+        for mid in vil:
+            try:
+                post = kopi.execute("select id, konto, sti, message_id, dato, fra, til, emne from melding where id=?", (mid,)).fetchone()
+            except sqlite3.Error as e:
+                raise Feil("disk", f"Oversikten over kopien lot seg ikke lese ({type(e).__name__})")
+            try:
+                raa = (datamappe / post[2]).read_bytes()
             except OSError:
                 continue    # skadet eller borte: tas når fila er på plass igjen
             try:
                 tekst, filer = les(raa, leser)
             except Exception:
                 tekst, filer = "", []
-            rad = dato << 20 | mid & 0xFFFFF
-            while db.execute("select 1 from post where rad=?", (rad,)).fetchone():
-                rad += 1
-            navn = [n for n, _ in filer]
-            db.execute("insert into post values (?,?,?,?,?,?,?,?,?)", (rad, mid, konto, message_id, dato, fra, emne,
-                       json.dumps(navn, ensure_ascii=False) if navn else None, zlib.compress(json.dumps([tekst, filer], ensure_ascii=False).encode(), 6)))
-            db.execute("insert into sok (rowid, emne, fra, til, tekst, navn, vedlegg) values (?,?,?,?,?,?,?)",
-                       (rad, normaliser(emne), normaliser(fra), normaliser(til), normaliser(tekst), normaliser(" ".join(navn)),
-                        normaliser(" ".join(t for _, t in filer))))
+            db.execute("savepoint en")
+            try:
+                _legg_inn(db, post, tekst, filer)
+            except Exception as e:      # én e-post skal aldri stoppe dem som kommer etter
+                if type(e) in (sqlite3.OperationalError, sqlite3.DatabaseError):      # disken eller selve indeksen, ikke denne e-posten
+                    raise
+                uten += _uten_innhold(db, post, logg, e)
+            db.execute("release en")
             antall += 1
             if antall % 200 == 0:
                 db.commit()
@@ -90,18 +139,42 @@ def bygg(datamappe, logg=lambda _: None, maks=None):
     finally:
         leser.lukk()
         db.close()
-        kopi.close()
     if antall:
-        logg(f"Søk: {antall} nye i indeksen på {time.monotonic() - start:.0f} s")
+        logg(f"Søk: {antall} nye i indeksen på {time.monotonic() - start:.0f} s" + (f", {uten} av dem bare med avsender og emne" if uten else ""))
     return antall
+
+
+def _legg_inn(db, post, tekst, filer):
+    mid, konto, _, message_id, dato, fra, til, emne = post
+    rad = dato << 20 | mid & 0xFFFFF
+    while db.execute("select 1 from post where rad=?", (rad,)).fetchone():
+        rad += 1
+    navn = [n for n, _ in filer]
+    db.execute("insert into post values (?,?,?,?,?,?,?,?,?)", (rad, mid, konto, message_id, dato, fra, emne,
+               json.dumps(navn, ensure_ascii=False) if navn else None, zlib.compress(json.dumps([tekst, filer], ensure_ascii=False).encode(), 6)))
+    db.execute("insert into sok (rowid, emne, fra, til, tekst, navn, vedlegg) values (?,?,?,?,?,?,?)",
+               (rad, normaliser(emne), normaliser(fra), normaliser(til), normaliser(tekst), normaliser(" ".join(navn)),
+                normaliser(" ".join(t for _, t in filer))))
+
+
+def _uten_innhold(db, post, logg, e):
+    """Innholdet lot seg ikke legge inn: e-posten er likevel med på avsender, mottaker og emne."""
+    logg(f"Søk: innholdet i en e-post lot seg ikke legge inn ({type(e).__name__}, {sted(e)})")
+    db.execute("rollback to en")
+    _legg_inn(db, post, "", [])
+    return 1
 
 
 def _apne(fil):
     db = sqlite3.connect(fil, timeout=60)
-    db.execute("pragma journal_mode=wal")
-    db.execute("pragma synchronous=normal")
-    db.executescript(SKJEMA)
-    return db
+    try:
+        db.execute("pragma journal_mode=wal")
+        db.execute("pragma synchronous=normal")
+        db.executescript(SKJEMA)
+        return db
+    except Exception:
+        db.close()          # ellers kan en ødelagt fil ikke slettes på Windows
+        raise
 
 
 def ledd(q, felter="fra|til|emne|vedlegg"):
