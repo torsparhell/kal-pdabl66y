@@ -11,15 +11,23 @@ struct AlmanakkMacApp: App {
     @StateObject private var ui = MacUI.shared
 
     init() {
-        AlmanakkFelles.start()
+        if Skjermtest.på { Skjermtestdata.start() } else { AlmanakkFelles.start() }
         let store = AccountStore()
         let prefs = SettingsStore()
         _accounts = StateObject(wrappedValue: store)
         _settings = StateObject(wrappedValue: prefs)
-        _calendar = StateObject(wrappedValue: CalendarStore(accounts: store, settings: prefs))
-        _weather = StateObject(wrappedValue: WeatherStore(settings: prefs))
-        _ = NotificationManager.shared
-        AlmanakkSynk.shared.start(settings: prefs, accounts: store)
+        let kal = CalendarStore(accounts: store, settings: prefs)
+        let vaer = WeatherStore(settings: prefs)
+        if Skjermtest.på {
+            if Skjermtest.navn.hasPrefix("innstillinger") { prefs.eventAlerts = true }
+            Skjermtestdata.fyll(store, prefs, kal, vaer)
+        }
+        _calendar = StateObject(wrappedValue: kal)
+        _weather = StateObject(wrappedValue: vaer)
+        if !Skjermtest.på {
+            _ = NotificationManager.shared
+            AlmanakkSynk.shared.start(settings: prefs, accounts: store)
+        }
     }
 
     /// Kalenderfil åpnet før innlogging
@@ -54,9 +62,18 @@ struct AlmanakkMacApp: App {
 
     var body: some Scene {
         Window("Almanakk", id: "main") {
-            MainView()
+            Group {
+                if Skjermtest.navn == "menyer" { SkjermtestMenyer() }
+                else if Skjermtest.navn.hasPrefix("innstillinger") { MacSettingsView() }
+                else { MainView() }
+            }
                 .modifier(Miljø(accounts: accounts, settings: settings, calendar: calendar, weather: weather))
-                .frame(minWidth: 860, minHeight: 560)
+                .frame(minWidth: Skjermtest.på ? 1280 : 860, minHeight: Skjermtest.på ? 800 : 560)
+                .task {
+                    guard Skjermtest.på else { return }
+                    Skjermtestdata.vis(ui, calendar)
+                    SkjermProve.tegn(etter: 5)
+                }
                 // En kalenderfil (.ics) fra Finder, Mail eller sluppet på Dock-ikonet: det vanlige skjemaet, ferdig
                 // utfylt. Ingenting lagres før «Legg til»; «Avbryt» forkaster (Tor 12.12.2026, skisse 11).
                 .onOpenURL { url in
@@ -219,6 +236,28 @@ struct AlmanakkCommands: Commands {
             }
             .keyboardShortcut("r")
             Divider()
+        }
+    }
+}
+
+import AppKit
+
+@MainActor
+enum SkjermProve {
+    static func tegn(etter sekunder: Double = 3) {
+        NSApp.setActivationPolicy(.accessory)
+        for v in NSApp.windows { v.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + sekunder) {
+            let ut = ProcessInfo.processInfo.environment["SKJERM_UT"] ?? NSTemporaryDirectory() + "skjerm"
+            var nr = 0
+            for v in NSApp.windows where v.isVisible {
+                guard let flate = v.contentView?.superview ?? v.contentView,
+                      let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) else { continue }
+                flate.cacheDisplay(in: flate.bounds, to: bilde)
+                try? bilde.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-\(nr).png"))
+                nr += 1
+            }
+            exit(0)
         }
     }
 }

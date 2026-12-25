@@ -139,6 +139,8 @@ struct CalendarMonthView: View {
             goToToday()
             valgtDag = CalendarMath.cal.startOfDay(for: Date())
         }
+        .onReceive(NotificationCenter.default.publisher(for: Skjermtest.dagVarsel)) { n in if let d = n.object as? Date { trykkPaaDag(d) } }
+        .onReceive(NotificationCenter.default.publisher(for: Skjermtest.rullVarsel)) { n in if let d = n.object as? Date { topWeek = CalendarMath.monday(of: d) } }
         // Valg-haptikk når du trykker på en dag (Tor 30.11.2026)
         .sensoryFeedback(.selection, trigger: selectedDay?.date)
         .sensoryFeedback(.selection, trigger: valgtDag)

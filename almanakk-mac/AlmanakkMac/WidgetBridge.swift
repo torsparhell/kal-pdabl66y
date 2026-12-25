@@ -14,6 +14,7 @@ final class WidgetBridge {
 
     /// Venter til det har vært stille et sekund, så en henting med mange endringer gir én skriving
     func scheduleWrite() {
+        if Skjermtest.på { return }
         venter?.cancel()
         venter = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))

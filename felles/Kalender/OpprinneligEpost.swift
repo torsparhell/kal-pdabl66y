@@ -63,7 +63,9 @@ final class OpprinneligEpostListe: ObservableObject {
         return (n.contains("fra:") || n.contains("from:")) && (n.contains("sendt:") || n.contains("sent:") || n.contains("emne:") || n.contains("subject:"))
     }
 
+    func settTest(_ t: [String: Tilstand]) { tilstand = t }
     func hent(for e: CalEvent, calendar: CalendarStore, paNytt: Bool = false) async {
+        if Skjermtest.på { return }
         guard Self.kandidat(e) else { return }
         if !paNytt, let t = tilstand[e.id] {
             switch t {

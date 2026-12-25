@@ -409,17 +409,17 @@ struct NyttMoteforslagArk: View {
 
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.dismiss) private var dismiss
-    @State private var ny = NyttMoteforslag()
-    @State private var steg: [Int] = []
+    @State private var ny = Skjermtestdata.nyttForslag
+    @State private var steg: [Int] = Skjermtestdata.forslagSteg
     /// Starttidene Tor har lagt til (varigheten legges på når undersøkelsen lages)
-    @State private var starter: [Date] = []
+    @State private var starter: [Date] = Skjermtestdata.forslagStarter
     @State private var nyTid: Date = {
         let iMorgen = CalendarMath.add(.day, 1, to: Date())
         return CalendarMath.cal.date(bySettingHour: 9, minute: 0, second: 0, of: iMorgen) ?? iMorgen
     }()
     @State private var nyGjest = ""
     /// Svarfrist som på Mac (feiljakt 2026-12-13-almanakk-svarfrist-ios)
-    @State private var harFrist = false
+    @State private var harFrist = Skjermtest.navn.hasPrefix("finn-hvem")
     @State private var frist = CalendarMath.add(.day, 3, to: Date())
     @State private var lagrer = false
     @State private var feil: String?

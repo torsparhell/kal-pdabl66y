@@ -199,7 +199,9 @@ final class MoteforslagStore: ObservableObject {
         if henting == t { henting = nil }
     }
 
+    func settTest(_ f: [Moteforslag]) { forslag = f }
     private func hentNaa() async {
+        if Skjermtest.på { return }
         guard AlmanakkSynk.shared.innloggetSom != nil else { forslag = []; return }
         laster = true
         defer { laster = false }

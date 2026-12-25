@@ -173,6 +173,13 @@ struct MacEventEditor: View {
         .hendelseskladd(draft, apnet: apnet, kalender: calendarKey, vakt: kladd)
         .onAppear { if !isEditing { tittelFokus = true } }
         .task {
+            guard Skjermtest.navn == "ny-halv" else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            newAttendee = "ola.nordmann@nlf"
+            try? await Task.sleep(for: .milliseconds(300))
+            startSave()
+        }
+        .task {
             await calendar.loadCalendarsIfNeeded()
             if calendarKey.isEmpty { calendarKey = calendar.defaultCalendar?.id ?? "" }
             calendarKey = calendar.moteromTilKasserer(&draft, key: calendarKey)
