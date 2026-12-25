@@ -20,7 +20,7 @@ android {
         // Minutter siden 1970 (22.12.2026): stiger alltid, også når byggingen flyttes til et annet repo eller en annen maskin.
         // Før var det nummeret på kjøringen, og det starter på 1 i et nytt repo – da avviser Google Play oppdateringen.
         versionCode = if (System.getenv("GITHUB_ACTIONS") != null) (System.currentTimeMillis() / 60000).toInt() else 1
-        versionName = "0.9.18"
+        versionName = "0.9.19"
     }
 
     signingConfigs {
@@ -57,6 +57,8 @@ android {
 }
 
 dependencies {
+    // Felles kode for Elisabeths apper.
+    implementation(project(":felles"))
     val bom = platform("androidx.compose:compose-bom:2025.06.01")
     implementation(bom)
     implementation("androidx.compose.ui:ui")

@@ -1,5 +1,6 @@
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.content.Context
 import org.json.JSONObject
 

@@ -2,6 +2,7 @@
 
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build

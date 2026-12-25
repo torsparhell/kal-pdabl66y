@@ -1,5 +1,6 @@
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.content.Context
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -66,7 +67,7 @@ class Skjermbilder {
         Konto.init(ctx)
         Lager.nullstill()
         Lager.erstatt(ctx, eksempeldata())
-        Sky.meldinger.value = eksempelmeldinger()
+        Chat.meldinger.value = eksempelmeldinger()
         Oppdatering.nyVersjon.value = null
         Oppdatering.nytt.value = emptyList()
         // Vanlige bilder: ingen «ny versjon installert»-boble.

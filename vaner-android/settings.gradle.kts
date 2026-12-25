@@ -20,3 +20,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Vaner"
 include(":app")
+// Felles kode for Elisabeths apper: innlogging, Claude-chatten, varsler, tema, oppdatering og krasjrapporter (25.12.2026).
+include(":felles")
+project(":felles").projectDir = file("../elisabeth-felles")

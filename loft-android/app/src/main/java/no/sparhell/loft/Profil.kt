@@ -1,5 +1,6 @@
 package no.sparhell.loft
 
+import no.sparhell.felles.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,6 +72,8 @@ fun ProfilFane() {
                     }
                 }
                 val pynt by Fargetema.pynt.collectAsStateWithLifecycle()
+                val likt by FellesTema.paa.collectAsStateWithLifecycle()
+                Bryter("Samme tema i alle appene", "Bytter du her, følger de andre etter", likt) { FellesTema.sett(ctx, it) }
                 Bryter("Pynt (skaller, flaggermus)", "Små tegninger i søt goth og Creepy-cute", pynt) { Fargetema.settPynt(ctx, it) }
             }
             Gruppe("App-ikon") {
@@ -103,7 +106,7 @@ fun ProfilFane() {
             Gruppe("Konto") {
                 Rad(okt?.epost ?: "Ikke logget inn", status.ifBlank { "Samme konto som i Vaner" }, onClick = null) {
                     // Logg ut (skisse 1, valg A): valgboks bare når noe ikke er sendt til kontoen.
-                    val loggUt = no.sparhell.felles.rememberLoggUtValg(
+                    val loggUt = rememberLoggUtValg(
                         antall = { c -> Konto.id(c)?.let { if (Sky.harUlagret(c, it)) -1 else 0 } ?: 0 },
                         send = { c -> Sky.push(c) },
                         loggUt = { c -> Konto.loggUt(c) },

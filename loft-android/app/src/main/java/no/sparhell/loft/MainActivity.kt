@@ -2,6 +2,7 @@
 
 package no.sparhell.loft
 
+import no.sparhell.felles.*
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -54,22 +55,57 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
+/**
+ * Setter opp fellesmodulen (elisabeth-felles) for Løft. Kalles før alt annet, også når appen startes av et varsel eller synken.
+ * Innlogging, Claude-chatten, varsler, temavalg, oppdatering og krasjrapporter ligger der fra 25.12.2026.
+ */
+fun settOppAppInfo() {
+    AppInfo.navn = "Løft"
+    AppInfo.nokkel = "loft"
+    AppInfo.varselIkon = R.drawable.ic_varsel
+    AppInfo.hovedAktivitet = MainActivity::class.java
+    AppInfo.chatTom = "Skriv hva du savner, hva som er tungvint, eller hva du vil ha annerledes. Skjermbildet viser hvor du var. Claude lager en ny versjon og svarer deg her."
+    AppInfo.innloggingTekst = "Bruk den samme e-posten og det samme passordet som i Vaner. Øktene dine låses til kontoen din og lagres i skyen, så du mister dem ikke om du bytter telefon."
+    AppInfo.standardTema = Tema.SOT_GOTH
+    AppInfo.beholdTema = true
+    AppInfo.vedNyBruker = { Lager.nullstill() }
+    AppInfo.vedUtlogging = { ctx, id, behold ->
+        // Øktene ligger trygt i kontoen. Ble økta ugyldig uten at hun ba om det og noe ikke er lagret, blir det liggende til hun logger inn igjen.
+        if (!behold) {
+            Sky.glem(ctx, id)
+            if (id != null) { listOf("", ".bad", ".tmp").forEach { java.io.File(ctx.filesDir, "loft-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
+            ctx.getSharedPreferences("okt-kladd", Context.MODE_PRIVATE).edit().clear().apply() // halvferdige skjemaer hører til kontoen
+        }
+        Lager.nullstill()
+    }
+    AppInfo.harUlagret = { ctx, id -> Sky.harUlagret(ctx, id) }
+    AppInfo.sendNaa = { ctx -> Sky.push(ctx) }
+}
+
+/** Setter opp fellesmodulen også når appen startes uten MainActivity (varsler og synk i bakgrunnen). */
+class LoftApplication : android.app.Application() {
+    override fun onCreate() {
+        super.onCreate()
+        settOppAppInfo()
+        Konto.init(this)
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        settOppAppInfo()
         Krasj.start(applicationContext)
-        no.sparhell.felles.Nodstart.apner()
-        // Fellesmodulen (feilbanner og feillogg) skal vite hvilken app den er.
-        no.sparhell.felles.AppInfo.navn = "Løft"; no.sparhell.felles.AppInfo.nokkel = "loft"
+        Nodstart.apner()
         enableEdgeToEdge()
         Konto.init(applicationContext)
-        if (!no.sparhell.felles.Nodstart.aktiv(applicationContext)) Lager.last(applicationContext)
+        if (!Nodstart.aktiv(applicationContext)) Lager.last(applicationContext)
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
         setContent {
             LoftTema {
                 Box {
-                    no.sparhell.felles.MedNodstart({ Oppdatering.apnePlay(it) }, { ClaudeChatSkjerm(null, "Nødstart", it) }) { LoftApp() }
-                    no.sparhell.felles.FeilBannerVisning(Modifier.align(Alignment.TopCenter))
+                    MedNodstart { LoftApp() }
+                    FeilBannerVisning(Modifier.align(Alignment.TopCenter))
                 }
             }
         }
@@ -86,9 +122,6 @@ object Idag {
     val dato = MutableStateFlow(java.time.LocalDate.now())
     fun oppdater() { dato.value = java.time.LocalDate.now() }
 }
-
-/** Satt når hun trykker på varselet «Claude har svart». */
-val apneClaude = MutableStateFlow(false)
 
 enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageVector) {
     HJEM("Hjem", Icons.Filled.Home, Icons.Outlined.Home),
@@ -165,7 +198,8 @@ fun LoftApp() {
         Oppdatering.sjekkPlay(ctx)
         Lager.last(ctx)
         Sky.hent(ctx)
-        Sky.hentMeldinger(ctx)
+        Chat.hentMeldinger(ctx)
+        SvarSjekk.flytt(ctx, "svar-sjekk-loft")
         SvarSjekk.planlegg(ctx)
     }
     val idag by Idag.dato.collectAsStateWithLifecycle()
@@ -174,7 +208,7 @@ fun LoftApp() {
         delay((midnatt - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
         Idag.oppdater()
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Idag.oppdater(); scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) } }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Idag.oppdater(); scope.launch { Sky.hent(ctx); Chat.hentMeldinger(ctx) } }
 
     // Fanen huskes, også når appen åpnes igjen.
     val prefs = remember { ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE) }

@@ -47,7 +47,10 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         // Ny versjon klar i Play (Tor 06.12.2026): ett varsel per versjon.
         // Den tomme appen kan også få en ny utgave uten innhold. Der er det bare meldingen i chatten som sier at appen er klar.
         val klar = if (AppInfo.tomApp) null else Oppdatering.klarIPlay(ctx)
-        if (Oppdatering.skalVarsleNyVersjon(ctx, klar)) visVersjonsvarsel(ctx)
+        // Sendes utgaven i stillhet, regnes den som varslet, så det heller ikke kommer noe varsel om den senere.
+        if (klar != null && Oppdatering.varsletVersjon(ctx) < klar) Chat.versjonsvarselPaa(ctx)?.let { paa ->
+            if (Oppdatering.skalVarsleNyVersjon(ctx, klar) && paa) visVersjonsvarsel(ctx)
+        }
         val uleste = Chat.uleste(ctx) ?: return Result.success()
         val prefs = ctx.getSharedPreferences("svar", Context.MODE_PRIVATE)
         val varslet = prefs.getStringSet("varslet", emptySet()) ?: emptySet()
@@ -72,6 +75,17 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 "svar-sjekk", ExistingPeriodicWorkPolicy.KEEP,
                 PeriodicWorkRequestBuilder<SvarSjekk>(15, TimeUnit.MINUTES).build(),
             )
+        }
+
+        /**
+         * Varselsjekken lå før i appen selv. Den planlagte jobben peker på den gamle klassen, så den fjernes én gang, rett før [planlegg]
+         * legger inn denne (WorkManager tar dem i rekkefølge). Det som alt er varslet, huskes som før.
+         */
+        fun flytt(ctx: Context, gammeltNavn: String) {
+            val p = ctx.getSharedPreferences("felles", Context.MODE_PRIVATE)
+            if (p.getBoolean("svar-sjekk-flyttet", false)) return
+            WorkManager.getInstance(ctx).cancelUniqueWork(gammeltNavn)
+            p.edit().putBoolean("svar-sjekk-flyttet", true).apply()
         }
 
         fun stopp(ctx: Context) = WorkManager.getInstance(ctx).cancelUniqueWork("svar-sjekk")

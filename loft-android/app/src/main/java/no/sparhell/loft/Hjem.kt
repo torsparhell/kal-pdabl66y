@@ -1,5 +1,6 @@
 package no.sparhell.loft
 
+import no.sparhell.felles.*
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*

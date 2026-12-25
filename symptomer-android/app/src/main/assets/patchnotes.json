@@ -1,19 +1,45 @@
 [
-  {"versjon": "0.1.3", "dato": "22.12.2026", "punkter": [
-    "Du kan rette tiden på en logging i etterkant: åpne den og trykk på Start eller Slutt under «Tid».",
-    "Glemte du å trykke «Over»? Legg inn sluttiden selv. Varighet, mønstre og PDF-en til legen bruker de nye tidene."
-  ]},  {"versjon": "0.1.2", "dato": "21.12.2026", "punkter": [
-    "På hodepine kan du nå velge hvilken side av hodet det sitter, og om du har vondt i øyet, vondt rundt øyet eller ser sparklies.",
-    "Det vises i dagens logg og i kalenderen, telles i mønstre og tas med i PDF-en til legen."
-  ]},
-  {"versjon": "0.1.1", "dato": "21.12.2026", "punkter": [
-    "Du kan logge en plage eller en bra dag for en tidligere dag fra Kalender.",
-    "«Slett alle dataene mine» ligger under Innstillinger › Konto.",
-    "PDF-en til legen tar med hele notatene, og appen husker hvor du var når du bytter fane."
-  ]},
-  {"versjon": "0.1.0", "dato": "21.12.2026", "punkter": [
-    "Logg hodepine, mage og andre plager med to trykk.",
-    "Faste plager, som en arm som nesten alltid er vond, logger du når de er verre enn vanlig.",
-    "Kalender, mønstre, syklus og PDF til legen."
-  ]}
+  {
+    "versjon": "0.1.4",
+    "dato": "25.12.2026",
+    "punkter": [
+      "Ønsker du deg en helt ny app? Nå kan du be om den her i chatten med Claude. Du velger navn og ikon, og får lenken til appen i chatten.",
+      "Slå på «Samme tema i alle appene» under Innstillinger, så følger appene hverandre. Temaene fra Vaner er også her nå.",
+      "Det du skriver til Claude, blir liggende om du går ut av chatten."
+    ]
+  },
+  {
+    "versjon": "0.1.3",
+    "dato": "22.12.2026",
+    "punkter": [
+      "Du kan rette tiden på en logging i etterkant: åpne den og trykk på Start eller Slutt under «Tid».",
+      "Glemte du å trykke «Over»? Legg inn sluttiden selv. Varighet, mønstre og PDF-en til legen bruker de nye tidene."
+    ]
+  },
+  {
+    "versjon": "0.1.2",
+    "dato": "21.12.2026",
+    "punkter": [
+      "På hodepine kan du nå velge hvilken side av hodet det sitter, og om du har vondt i øyet, vondt rundt øyet eller ser sparklies.",
+      "Det vises i dagens logg og i kalenderen, telles i mønstre og tas med i PDF-en til legen."
+    ]
+  },
+  {
+    "versjon": "0.1.1",
+    "dato": "21.12.2026",
+    "punkter": [
+      "Du kan logge en plage eller en bra dag for en tidligere dag fra Kalender.",
+      "«Slett alle dataene mine» ligger under Innstillinger › Konto.",
+      "PDF-en til legen tar med hele notatene, og appen husker hvor du var når du bytter fane."
+    ]
+  },
+  {
+    "versjon": "0.1.0",
+    "dato": "21.12.2026",
+    "punkter": [
+      "Logg hodepine, mage og andre plager med to trykk.",
+      "Faste plager, som en arm som nesten alltid er vond, logger du når de er verre enn vanlig.",
+      "Kalender, mønstre, syklus og PDF til legen."
+    ]
+  }
 ]

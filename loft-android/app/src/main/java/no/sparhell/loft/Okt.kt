@@ -2,6 +2,7 @@
 
 package no.sparhell.loft
 
+import no.sparhell.felles.*
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

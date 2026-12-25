@@ -1,5 +1,6 @@
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -1152,10 +1153,11 @@ class Funksjonstester {
     /** Varselet sier ikke alltid «Claude har svart» (Tor 15.12.2026). */
     @Test
     fun varseltype_egenTekst_nyVersjon_ellerSvar() {
-        assertEquals(Varseltype.Egen("Hei!"), varseltype(UlestMelding("1", knapp = "oppdater", varsel = "Hei!")))
-        assertEquals(Varseltype.NyVersjon, varseltype(UlestMelding("2", knapp = "oppdater")))
-        assertEquals(Varseltype.Svar, varseltype(UlestMelding("3")))
-        assertEquals(Varseltype.Svar, varseltype(UlestMelding("4", varsel = " ")))
+        assertEquals(Varsel.Tekst("Vaner", "Hei!"), velgVarsel(listOf(Ulest("1", "oppdater", "Hei!")), false))
+        assertEquals(Varsel.NyVersjon, velgVarsel(listOf(Ulest("2", "oppdater", null)), false))
+        val svar = Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i Vaner.")
+        assertEquals(svar, velgVarsel(listOf(Ulest("3", null, null)), false))
+        assertEquals(svar, velgVarsel(listOf(Ulest("4", null, " ")), false))
     }
 
     // ---- Feilrettinger 12.12.2026 ----
@@ -2306,5 +2308,61 @@ class Funksjonstester {
         // Er vanen endret på den andre telefonen imens, gjelder den, ikke kladden.
         apne(4); skriv("Kladd"); apne(4); assertTrue(finnes("Kladd", substring = true)); vis.value = 0; rule.waitForIdle()
         forrige.value = v.copy(navn = "Nytt navn"); apne(4); assertTrue(finnes("Nytt navn")); assertFalse(finnes("Kladd", substring = true))
+    }
+
+    // ── Over på fellesmodulen (25.12.2026) ──
+
+    /** Oppdateringen skal ikke logge henne ut, og temaet hun hadde, skal stå. */
+    @Test
+    fun oppdatering_til_fellesmodulen_beholder_innlogging_og_tema() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().putString("tema", "KAWAII").commit()
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putString("refresh", "r1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        Konto.init(ctx)
+        assertEquals("test", Konto.innlogget.value?.id)
+        kjor { assertEquals("a1", Konto.token(ctx)) }
+        assertEquals(Tema.KAWAII, Fargetema.last(ctx))
+    }
+
+    /** «Samme tema i alle appene»: valget fra en annen app følges her, også et tema denne appen ikke hadde fra før. */
+    @Test
+    fun samme_tema_fra_en_annen_app_folges() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        Fargetema.last(ctx); FellesTema.glem(ctx)
+        nettForTest = { m, s, _ -> if (m == "GET" && s.contains("app=eq.felles")) 200 to """[{"data":{"paa":true,"tema":"SOT_GOTH","pynt":true,"tid":5}}]""" else 200 to "[]" }
+        kjor { FellesTema.synk(ctx) }
+        assertEquals(Tema.SOT_GOTH, Fargetema.valgt.value); assertTrue(FellesTema.paa.value)
+        rule.setContent { VanerTema { VanerApp() } }; rule.waitForIdle()
+        assertTrue("Appen skal virke med temaet", finnes("Innstillinger"))
+        FellesTema.glem(ctx); Fargetema.sett(ctx, Tema.GROENN)
+    }
+
+    /** Et bilde fra Claude vises i svaret, og kan hentes på nytt når nettet sviktet. */
+    @Test
+    fun bilde_fra_claude_vises_i_chatten() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        val ut = java.io.ByteArrayOutputStream()
+        android.graphics.Bitmap.createBitmap(40, 60, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, ut)
+        val b64 = android.util.Base64.encodeToString(ut.toByteArray(), android.util.Base64.NO_WRAP)
+        val id = "00000000-0000-4000-8000-0000000000b1"; var nede = true
+        nettForTest = { m, s, _ ->
+            if (m == "GET" && s.contains("select=bilde&id=eq.$id")) { if (nede) 500 to "{}" else 200 to """[{"bilde":"$b64"}]""" }
+            else if (m == "GET" && s.contains("_meldinger?select=id,rolle")) 200 to """[{"id":"$id","rolle":"claude","tekst":"Slik kan det se ut","lest":true,"status":"behandlet","har_bilde":true,"opprettet":"2026-12-25T01:00:00Z"}]"""
+            else 200 to "[]"
+        }
+        rule.setContent { VanerTema { ClaudeChatSkjerm(null, "Test") {} } }
+        rule.waitUntil(10_000) { finnes("Hent bildet") }
+        nede = false; trykk("Hent bildet")
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Bilde fra Claude")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Tor kan sende en utgave i stillhet. Uten svar fra serveren ventes det til neste sjekk. */
+    @Test
+    fun stille_utgave_varsles_ikke() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        var svar = 200 to "false"; nettForTest = { _, s, _ -> if (s.endsWith("/rpc/elisabeth_versjonsvarsel")) svar else 200 to "[]" }
+        kjor { assertEquals(false, Chat.versjonsvarselPaa(ctx)) }
+        svar = 200 to "true"; kjor { assertEquals(true, Chat.versjonsvarselPaa(ctx)) }
+        svar = 404 to "{}"; kjor { assertEquals("Mangler funksjonen, varsles det som før", true, Chat.versjonsvarselPaa(ctx)) }
+        svar = -1 to ""; kjor { assertEquals(null, Chat.versjonsvarselPaa(ctx)) }
     }
 }

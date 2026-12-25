@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import kotlinx.coroutines.launch
 import no.sparhell.felles.Fargetema
+import no.sparhell.felles.FellesTema
 import no.sparhell.felles.Konto
 import no.sparhell.felles.Oppdatering
 import no.sparhell.felles.Tema
@@ -162,6 +163,8 @@ fun InnstillingerSkjerm(d: Data, onTilbake: () -> Unit) {
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     )
                 }
+                val likt by FellesTema.paa.collectAsState()
+                Bryter("Samme tema i alle appene", "Bytter du her, følger de andre etter.", likt) { FellesTema.sett(ctx, it) }
                 Bryter("Pynt", "Flaggermus, hjerter og skaller.", pynt) { Fargetema.settPynt(ctx, it) }
             }
 
