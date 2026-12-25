@@ -94,12 +94,14 @@ Krev ($LASTEXITCODE -eq 0) "PDF-er som er kryptert uten passord, kan leses med d
 
 Write-Host "== Kjøre om igjen, mens jobbene starter midt i"
 $for = (Get-Item "$rot\nokler\gmail.dpapi").LastWriteTime
-$forstyrrer = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile", "-Command", "while (`$true) { Start-Process '$rot\program\python\pythonw.exe' -ArgumentList '-c `"import time; time.sleep(90)`"' -ErrorAction SilentlyContinue; Start-Sleep 4 }"
+"import time; time.sleep(90)" | Set-Content -Encoding ASCII "$prove\sover.py"
+"while (`$true) { try { Start-Process '$rot\program\python\pythonw.exe' -ArgumentList '$prove\sover.py' } catch { }; Start-Sleep 4 }" | Set-Content -Encoding ASCII "$prove\forstyrr.ps1"
+$forstyrrer = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $prove\forstyrr.ps1"
 Start-Sleep 3
 Krev ([bool](Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$rot*" })) "en jobb går mens det oppdateres (kontroll av prøven)"
 try { Installer "1" } finally { Stop-Process $forstyrrer -Force }
 Krev (-not (Get-ChildItem "$rot\program" | Where-Object Name -NotIn "python", "app", "python.gammel", "app.gammel")) "ingenting ligger igjen halvveis"
-Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$rot*" } | ForEach-Object { $c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine; if ($c -like "*time.sleep*") { Stop-Process $_ -Force } }
+Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$rot*" } | ForEach-Object { $c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine; if ($c -like "*sover.py*") { Stop-Process $_ -Force } }
 if (-not (Vent-Paa-Kopi 2)) { Write-Host "::warning::Jobben startet ikke av seg selv etter oppdatering" }
 Krev ((Get-Item "$rot\nokler\gmail.dpapi").LastWriteTime -eq $for) "innloggingen er beholdt"
 Krev (@(Get-ChildItem "$rot\data" -Recurse -Filter *.eml).Count -eq 27) "ingen dobbel e-post"
