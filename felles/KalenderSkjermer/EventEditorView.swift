@@ -12,6 +12,7 @@ enum EditorField: Hashable {
 /// Skjema for ny eller endret kalenderhendelse.
 struct EventEditorView: View {
     @EnvironmentObject var calendar: CalendarStore
+    @Environment(\.dynamicTypeSize) private var skriftStorrelse
     @Environment(\.dismiss) private var dismiss
     @Environment(\.kalenderTillegg) private var tillegg
 
@@ -172,7 +173,7 @@ struct EventEditorView: View {
                     focused = field
                 }
             }
-            .navigationTitle(bareTid ? "Endre tid" : (isEditing ? "Rediger hendelse" : "Ny hendelse"))
+            .navigationTitle(skjemaTittel)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { redigerSoyle }
             .confirmationDialog("Endre", isPresented: $askScope, titleVisibility: .hidden) {   // knappene sier hele handlingen, som i SlettValg
@@ -232,6 +233,14 @@ struct EventEditorView: View {
         .interactiveDismissDisabled(harSkrevetNy || (isEditing && Avtrykk(draft) != opprinnelig))
         .presentationDetents(bareTid ? [.height(540), .large] : [.large])
         .presentationDragIndicator(bareTid ? .visible : .automatic)
+    }
+
+    /// Med stor skrift kort tittel, ellers kuttes den med prikker mellom knappene (25.12.2026)
+    private var skjemaTittel: String {
+        if bareTid { return "Endre tid" }
+        let kort = skriftStorrelse.isAccessibilitySize
+        if isEditing { return kort ? "Rediger" : "Rediger hendelse" }
+        return kort ? "Ny" : "Ny hendelse"
     }
 
     /// Avbryt og Lagre i søylen (delt ut av body 15.12.2026)

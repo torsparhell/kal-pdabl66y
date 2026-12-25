@@ -585,7 +585,7 @@ struct NyttMoteforslagArk: View {
                 Button { Task { await lag() } } label: {
                     HStack(spacing: 8) {
                         if lagrer { ProgressView() }
-                        KnappEtikett(tekst: lagrer ? "Lager" : "Lag spørreundersøkelsen", symbol: "checkmark", hoyde: 30)
+                        lagEtikett
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -599,6 +599,19 @@ struct NyttMoteforslagArk: View {
         .feilbanner($feil, tjeneste: "Finn et tidspunkt", sted: "moteforslag-ny", provIgjen: { await lag() })
         .navigationTitle("Hvem")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Med stor skrift er hele teksten bredere enn knappen: da brukes den korteste som får plass, aldri prikker (25.12.2026)
+    @ViewBuilder private var lagEtikett: some View {
+        if lagrer {
+            KnappEtikett(tekst: "Lager", symbol: "checkmark", hoyde: 30)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                KnappEtikett(tekst: "Lag spørreundersøkelsen", symbol: "checkmark", hoyde: 30)
+                KnappEtikett(tekst: "Lag undersøkelsen", symbol: "checkmark", hoyde: 30)
+                KnappEtikett(tekst: "Lag", symbol: "checkmark", hoyde: 30)
+            }
+        }
     }
 
     /// Svarfristen er i framtiden og før den første foreslåtte tiden (som på Mac)
