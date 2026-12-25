@@ -1555,7 +1555,7 @@ struct DetailView: View {
             if apen {
                 Section {
                     Toggle(isOn: Binding(get: { t.ring == true }, set: { paa in
-                        Task { await store.settRing(t.id, paa); await Ring.shared.oppdater() }
+                        Task { await store.settRing(t.id, paa); await Ring.shared.oppdater(straks: paa) }
                     })) { Label("Ring meg når jeg drar hjemmefra", systemImage: "phone.arrow.up.right") }
                     PrioritetVelger(task: t)
                     PoengRad(task: t)

@@ -120,8 +120,7 @@ actor MailService {
         } catch GoogleAuthError.needsSignIn {
             throw GoogleAuthError.needsSignIn
         } catch {
-            try? await imap?.disconnect()
-            imap = nil
+            await kobleFraEtterFrist()
             // Et nyere søk har tatt over og koblet fra (avbrytSøk): ikke kjør det gamle en gang til
             if avbrytbar, Task.isCancelled { throw CancellationError() }
             if fristGikk.gikk { throw MailError.tidsavbrudd }
@@ -143,9 +142,12 @@ actor MailService {
         return min(900, 120 + byte / 50_000)
     }
 
+    /// Glemmer forbindelsen før den kobles fra: frakoblingen tar tid, og hadde en ny kommando koblet til imens, ble den nye
+    /// forbindelsen glemt og hang igjen på serveren (feiljakt 23.12.2026)
     private func kobleFraEtterFrist() async {
-        try? await imap?.disconnect()
+        let gammel = imap
         imap = nil
+        try? await gammel?.disconnect()
     }
 
     /// Tilkobling og innlogging gir opp etter 30 s, så låsen ikke holdes av en forbindelse som henger

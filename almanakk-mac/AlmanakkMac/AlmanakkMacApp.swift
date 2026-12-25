@@ -168,7 +168,7 @@ struct AlmanakkCommands: Commands {
         }
         CommandMenu("Hendelse") {
             Button("Rediger") {
-                if let id = ui.valgtHendelse, let e = calendar.event(id) { ui.skjema = EventDraft.editing(e) }
+                if let id = ui.valgtHendelse, let e = calendar.event(id) { ui.rediger(e, calendar: calendar) }
             }
             .keyboardShortcut("e")
             .disabled(ui.valgtHendelse == nil || arkApent)

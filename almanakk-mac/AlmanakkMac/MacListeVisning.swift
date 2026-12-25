@@ -134,7 +134,7 @@ private struct MacListeDag: View {
                             .background(ui.valgtHendelse == e.id ? Theme.accent.opacity(0.16) : Color.clear,
                                         in: RoundedRectangle(cornerRadius: 7))
                             .klikk(enkelt: { ui.velg(e); ui.dato = rad.dag },
-                                   dobbelt: { ui.skjema = EventDraft.editing(e) })
+                                   dobbelt: { ui.rediger(e, calendar: calendar) })
                             .contextMenu { MacHendelseMeny(event: e) }
                             .accessibilityElement(children: .combine)
                             .accessibilityAddTraits(.isButton)

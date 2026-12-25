@@ -1284,7 +1284,7 @@ struct GjoreFeilBanner: ViewModifier {
                                     let prov = store.errorProv
                                     store.error = nil; store.errorKode = nil
                                     Task { if let prov { await prov() } else { await store.sendKo(); await store.load() } }
-                                } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                                } label: { Label(store.errorKnapp?.tekst ?? "Prøv igjen", systemImage: store.errorKnapp?.symbol ?? "arrow.clockwise") }
                                     .font(.subheadline.weight(.semibold))
                                     .buttonStyle(.borderless)
                             }

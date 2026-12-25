@@ -205,6 +205,9 @@ struct BetalIFikenArk: View {
     @Environment(\.dismiss) private var lukk
     @State private var lastet = false
     @State private var kjop: (id: Int?, regning: String?)?
+    /// Det som ikke gikk etter registreringen, i banneret over Fikens side (feiljakt 25.12.2026)
+    @State private var gjenstaar: BrevEtterarbeid?
+    @State private var gjenstaarFeil: String?
     private let lokalId = UUID().uuidString
 
     var body: some View {
@@ -223,8 +226,10 @@ struct BetalIFikenArk: View {
                 } else {
                     BokforView(kilde: .fil(id: lokalId, navn: fil.navn, kontekst: BetalIFiken.kontekst(item)),
                                brev: BrevRegning(messageId: BetalIFiken.mid(item), emne: item.subject,
-                                                 ferdig: { id, regning in
+                                                 ferdig: { id, regning, rest in
                                                      withAnimation(.snappy) { kjop = (id, regning) }
+                                                     gjenstaar = rest
+                                                     gjenstaarFeil = rest?.melding
                                                      registrert(id, regning)
                                                  },
                                                  fortsett: fortsettHandling))
@@ -233,6 +238,7 @@ struct BetalIFikenArk: View {
                         #endif
                 }
             }
+            .feilBanner($gjenstaarFeil, sted: "brev-betal") { Task { await provResten() } }
             .toolbar {
                 if kjop == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
@@ -252,6 +258,18 @@ struct BetalIFikenArk: View {
         #if os(macOS)
         .frame(minWidth: 560, idealWidth: 620, minHeight: 680, idealHeight: 760)
         #endif
+    }
+
+    /// «Prøv igjen» i banneret: bare det som feilet
+    private func provResten() async {
+        guard let prov = gjenstaar?.provIgjen else { return }
+        let (regning, rest) = await prov()
+        if let regning {
+            kjop?.regning = regning
+            registrert(kjop?.id, regning)
+        }
+        gjenstaar = rest
+        gjenstaarFeil = rest?.melding
     }
 
     /// Regnskap finnes både på iPhone og Mac (fl-brev-05)

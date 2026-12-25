@@ -2591,7 +2591,7 @@ enum BildeFil {
                                             : innhold.removingPercentEncoding?.data(using: .utf8)
         } else if let url = URL(string: src), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
             guard let (d, svar) = try? await URLSession.shared.data(from: url) else {
-                Feillogg.logg("Bildevisning", "Fikk ikke hentet bildet", detaljer: ["adresse": src])
+                Feillogg.logg("Bildevisning", "Fikk ikke hentet bildet", detaljer: ["vert": url.host ?? "?"])   // bare verten: hele adressen kan bære mottakerens e-post (feiljakt 23.12.2026)
                 return nil
             }
             data = d

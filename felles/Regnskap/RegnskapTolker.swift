@@ -22,6 +22,8 @@ struct Forslag: Equatable {
     var avvik: String?
     /// Fakturaen er i utenlandsk valuta («EUR»); nil = kroner (Tor 11.12.2026: Google-fakturaen i euro)
     var valuta: String?
+    /// Bilaget er en kreditnota: penger tilbake, ikke en regning å betale (feiljakt 25.12.2026)
+    var kreditnota = false
 
     var leverandornavn: String? { kontakt?.navn ?? leverandor?.leverandor }
     var kontaktId: Int? { kontakt?.id ?? leverandor?.kontakt_id }
@@ -76,6 +78,7 @@ enum Tolker {
     static func forslag(tekst: String, data: RegnskapData) -> Forslag {
         var f = Forslag()
         let ehf = tekst.contains("<cbc:") || tekst.contains("Invoice xmlns")
+        f.kreditnota = erKreditnota(tekst)
         // Fiken kaller bilder fra Fiken-appen «fiken-bilag-<dato>.jpg» – det er ikke leverandøren (Tor 9.12.2026: Asylet ble «Fiken AS»)
         let liten = tekst.lowercased().replacingOccurrences(of: #"fiken-bilag-[\w.-]*"#, with: " ", options: .regularExpression)
 
@@ -111,6 +114,8 @@ enum Tolker {
 
         // 2. Beløp, datoer, KID og fakturanummer
         if ehf {
+            // Uten dette ble 1 000 euro ført som 1 000 kr (feiljakt 25.12.2026)
+            f.valuta = ehfValuta(tekst)
             f.belop = tall(forste(#"<cbc:PayableAmount[^>]*>([0-9.]+)<"#, i: tekst), ehf: true)
             f.forfall = dato(forste(#"<cbc:DueDate>([0-9-]+)<"#, i: tekst))
             f.dato = dato(forste(#"<cbc:IssueDate>([0-9-]+)<"#, i: tekst))
@@ -127,7 +132,9 @@ enum Tolker {
             if let k = forste(#"(?i)\bkid(?:[- ]?(?:nr|nummer))?[^0-9]{0,15}(\d[\d ]{0,28}\d)"#, i: tekst) {
                 f.kid = gyldigKid(k)
             }
-            f.fakturanr = forste(#"(?i)faktura\s?(?:nr|nummer)\.?\s*:?\s*([A-Za-z0-9-]{2,20})"#, i: tekst)
+            // Minst ett siffer, og ikke en dato: overskrifter på samme linje ga «Kundenummer», og «oppgi fakturanummeret ved» ga «et»
+            // (feiljakt 25.12.2026)
+            f.fakturanr = forste(#"(?i)faktura\s?(?:nr|nummer)(?!\p{L})\.?\s*:?\s*(?!\d{1,2}[./]\d{1,2}[./]\d{2,4})((?=[A-Za-z-]*\d)[A-Za-z0-9-]{2,20})"#, i: tekst)
         }
 
         // 3. Er beløpet vanlig for denne leverandøren?
@@ -181,12 +188,31 @@ enum Tolker {
 
     /// Utenlandsk valuta på fakturaen: står det EUR/€ (osv.) og verken NOK eller kr, er den i den valutaen
     static func valuta(_ tekst: String) -> String? {
-        let norsk = tekst.range(of: #"(?i)\bNOK\b|\bkr\b|kroner"#, options: .regularExpression) != nil
-        guard !norsk else { return nil }
-        for (kode, tegn) in [("EUR", "€"), ("USD", "$"), ("GBP", "£")] {
-            if tekst.range(of: #"\b"# + kode + #"\b"#, options: .regularExpression) != nil || tekst.contains(tegn) { return kode }
+        func har(_ monster: String) -> Bool { tekst.range(of: monster, options: .regularExpression) != nil }
+        if har(#"(?i)\bNOK\b"#) { return nil }
+        // Svenske og danske fakturaer skriver også «kr» og «kroner»: der avgjør koden ved siden av et beløp (feiljakt 25.12.2026)
+        for kode in ["SEK", "DKK"] where har(#"\b"# + kode + #"[ \u00a0]?\d|\d[ \u00a0]?"# + kode + #"\b"#) { return kode }
+        guard !har(#"(?i)\bkr\b|kroner"#) else { return nil }
+        for (kode, tegn) in [("EUR", "€"), ("USD", "$"), ("GBP", "£"), ("SEK", ""), ("DKK", ""), ("CHF", "")] {
+            if har(#"\b"# + kode + #"\b"#) || (!tegn.isEmpty && tekst.contains(tegn)) { return kode }
         }
         return nil
+    }
+
+    /// Valutaen i en EHF (DocumentCurrencyCode, ellers currencyID på beløpet å betale). nil = kroner
+    static func ehfValuta(_ tekst: String) -> String? {
+        let kode = (forste(#"<cbc:DocumentCurrencyCode[^>]*>\s*([A-Za-z]{3})\s*<"#, i: tekst)
+                    ?? forste(#"<cbc:PayableAmount[^>]*currencyID=["']([A-Za-z]{3})["']"#, i: tekst))?.uppercased()
+        return kode == "NOK" ? nil : kode
+    }
+
+    /// Kreditnota i EHF (CreditNote, eller type 381) eller PDF. I løpende tekst («krever kreditnota») teller det ikke: ordet må
+    /// stå først på en linje, som overskrift eller emne, eller foran nummeret eller datoen.
+    static func erKreditnota(_ tekst: String) -> Bool {
+        for m in [#"<(?:\w+:)?CreditNote[\s>]"#, #"<cbc:InvoiceTypeCode[^>]*>\s*381\s*<"#,
+                  #"(?im)^[^\S\n]*(?:(?:emne|vs|sv|fw|fwd|re):[^\S\n]*)*(?:kredit(?:nota|faktura)|credit (?:note|memo))(?!\p{L})"#,
+                  #"(?i)(?<!\p{L})kreditnota[- ]?(?:nr|nummer|dato)(?!\p{L})"#] where forste(m, i: tekst) != nil { return true }
+        return false
     }
 
     /// Beløpet å betale: etter ord som «Å betale» og «Totalt», ellers et beløp som står flere ganger (totalen gjentas
@@ -194,10 +220,12 @@ enum Tolker {
     /// Mellomrom som tusenskille godtas bare som hardt mellomrom eller i tall uten noe foran på linja – ellers ble
     /// «Antall 36» + «Beløp 122,40» lest som 36 122,40 (Tor 11.12.2026, Google-fakturaen på 124,10 €).
     static func finnBelop(_ tekst: String, typisk: Leverandormonster?) -> Double? {
-        let belop = #"(-?\d{1,3}(?:[.\u00a0]\d{3})+(?:,\d{2})|-?\d+(?:[.,]\d{2})(?!\d))"#
+        // «1,250.00» (engelsk skrivemåte) prøves først, og det skal aldri stå et siffer etter ørene: før ble det 1,25 kr (feiljakt 25.12.2026)
+        let engelsk = #"-?\d{1,3}(?:,\d{3})+\.\d{2}(?!\d)"#
+        let belop = "(" + engelsk + #"|-?\d{1,3}(?:[.\u00a0]\d{3})+(?:,\d{2})(?!\d)|-?\d+(?:[.,]\d{2})(?!\d))"#
         let nokkel = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|totalbeløp|total|totalt|delsum|sum inkl\.? mva|amount due|beløp)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
         // Etter et nøkkelord er vanlig mellomrom som tusenskille trygt («Å betale 1 250,00»)
-        let medNokkel = #"(-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})|-?\d+(?:[.,]\d{2})(?!\d))"#
+        let medNokkel = "(" + engelsk + #"|-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})(?!\d)|-?\d+(?:[.,]\d{2})(?!\d))"#
         let kandidater = finnAlle(nokkel + medNokkel, i: tekst).compactMap { tall($0) }.filter { $0 > 0 }
         // De sikre ordene først – ellers vant «Herav mva-beløp 250,00» over «Totalt 1250,00» når det sto sist
         let sterk = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|amount due)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
@@ -223,6 +251,10 @@ enum Tolker {
         // lest som tomt (feiljakt 2026-12-22-ko-regnskap-32)
         s = s.replacingOccurrences(of: "\u{2212}", with: "-").replacingOccurrences(of: "\u{202f}", with: "")
         if ehf { return Double(s) }
+        // Engelsk skrivemåte: «1,250.00» og «1,250,000»
+        if s.range(of: #"^-?\d{1,3}(?:(?:,\d{3})+\.\d{2}|(?:,\d{3}){2,})$"#, options: .regularExpression) != nil {
+            return Double(s.replacingOccurrences(of: ",", with: ""))
+        }
         if s.contains(",") { s = s.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") }
         else if s.filter({ $0 == "." }).count > 1 { s = s.replacingOccurrences(of: ".", with: "") }
         return Double(s)
@@ -296,6 +328,28 @@ enum Tolker {
         return ut
     }
 
+    /// Hvor lange IBAN-ene er i landene det er sannsynlig å få en faktura fra (Norge er med i `kontonumre`)
+    private static let ibanLengde = ["AT": 20, "BE": 16, "BG": 22, "CH": 21, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "EE": 20, "ES": 24, "FI": 18,
+                                     "FR": 27, "GB": 22, "GR": 27, "HR": 21, "HU": 28, "IE": 22, "IS": 26, "IT": 27, "LI": 21, "LT": 20, "LU": 20,
+                                     "LV": 21, "MC": 27, "MT": 31, "NL": 18, "PL": 28, "PT": 25, "RO": 24, "SE": 24, "SI": 19, "SK": 24, "TR": 26]
+
+    /// Første gyldige utenlandske IBAN i teksten, uten mellomrom (kontrollsifrene er sjekket, så vanlig tekst ikke gir treff)
+    static func utenlandskIBAN(_ tekst: String) -> String? {
+        for t in finnAlle(#"(?<![A-Za-z0-9])([A-Z]{2}\d{2}[A-Z0-9 \u00a0]{11,45})"#, i: tekst) {
+            let tegn = t.filter { $0.isLetter || $0.isNumber }
+            guard let n = ibanLengde[String(tegn.prefix(2))], tegn.count >= n else { continue }
+            let iban = String(tegn.prefix(n))
+            // MOD97: landkoden og kontrollsifrene flyttes bakerst, bokstaver blir tall (A = 10)
+            var rest = 0
+            for c in iban.dropFirst(4) + iban.prefix(4) {
+                guard let v = c.wholeNumberValue ?? c.asciiValue.map({ Int($0) - 55 }) else { rest = 0; break }
+                rest = (v > 9 ? rest * 100 + v : rest * 10 + v) % 97
+            }
+            if rest == 1 { return iban }
+        }
+        return nil
+    }
+
     /// Kontrollsifferet i et norsk kontonummer (MOD11, vekter 5432765432)
     static func gyldigKonto(_ k: String) -> Bool {
         let s = k.compactMap(\.wholeNumberValue)
@@ -312,12 +366,16 @@ enum Tolker {
 
     /// Det Tor må sjekke før han betaler, eller nil: kontonummeret på fakturaen er et annet enn det leverandøren har i Fiken,
     /// eller kontrollsifferet stemmer ikke. `egne` er foreningens egne kontoer (de kan stå på fakturaen uten at det betyr noe).
-    static func kontonummerAdvarsel(_ funnet: [(nr: String, merket: Bool)], iFiken: String?, egne: Set<String> = []) -> String? {
+    /// `iban`: utenlandsk konto på fakturaen. Har leverandøren norsk konto i Fiken, er det like mistenkelig (feiljakt 25.12.2026).
+    static func kontonummerAdvarsel(_ funnet: [(nr: String, merket: Bool)], iFiken: String?, egne: Set<String> = [], iban: String? = nil) -> String? {
         let mulige = funnet.filter { !egne.contains($0.nr) }
         let gyldige = mulige.filter { gyldigKonto($0.nr) }
         let fiken = iFiken?.filter(\.isNumber) ?? ""
         if fiken.count == 11, !mulige.contains(where: { $0.nr == fiken }), let f = gyldige.first(where: \.merket) ?? gyldige.first {
             return "Fakturaen har kontonummer \(kontoVis(f.nr)), men leverandøren har \(kontoVis(fiken)) i Fiken. Sjekk med leverandøren før du betaler."
+        }
+        if fiken.count == 11, !mulige.contains(where: { $0.nr == fiken }), let iban {
+            return "Fakturaen har utenlandsk konto (\(iban)), men leverandøren har \(kontoVis(fiken)) i Fiken. Sjekk med leverandøren før du betaler."
         }
         if gyldige.isEmpty, let feil = mulige.first(where: \.merket) {
             return "Kontonummeret på fakturaen (\(kontoVis(feil.nr))) er ikke gyldig. Sjekk det mot fakturaen før du betaler."

@@ -13,6 +13,25 @@ import UIKit
 
 enum RingSvar { case gjort, tarDet, ikkeNaa }
 
+/// Ekstra tid fra iOS mens appen er vekket i bakgrunnen. Er tiden ute, meldes den ferdig – ellers avslutter iOS appen
+/// (feiljakt 25.12.2026).
+@MainActor
+final class Bakgrunnstid {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in
+            MainActor.assumeIsolated { self?.slutt() }
+        }
+    }
+
+    func slutt() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 /// Én samtale om gangen: viser anropet, og kjører appens manus når Tor svarer.
 @MainActor
 final class Ringer: NSObject {

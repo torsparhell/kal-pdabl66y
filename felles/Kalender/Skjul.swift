@@ -13,6 +13,18 @@ struct SlettetHendelse: Identifiable, Equatable {
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 }
 
+/// Det som ble flyttet sist, for angre-boblen (feiljakt 25.12.2026)
+struct FlyttetHendelse: Identifiable, Equatable {
+    let id = UUID()
+    let hendelse: String
+    let kalender: String
+    let tittel: String
+    /// Tiden i skjemaet før og etter (heldags: siste dag, ikke dagen etter)
+    let fra: Date, fraSlutt: Date
+    let til: Date
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+}
+
 /// Det som ble skjult sist, for angre-boblen
 struct SkjultHendelse: Identifiable, Equatable {
     let id = UUID()
@@ -48,6 +60,39 @@ extension CalendarStore {
         if settings.eventAlerts { Task { await scheduleAlerts() } }
     }
 
+    /// Flytter hendelsen til en ny tid med en gang, med angre-boble. Tidene er som i skjemaet (heldags: siste dag).
+    func flytt(_ event: CalEvent, start: Date, slutt: Date, send: Bool = false) {
+        guard kanEndres(event), let kal = calendar(event.calendarKey) else { return }
+        var d = EventDraft.editing(event)
+        let (fra, fraSlutt) = (d.start, d.end)
+        d.start = start
+        d.end = slutt
+        // Samme vei som skjemaet: vises med en gang, og en feil havner i calendar.error i stedet for å forsvinne stille
+        let id = lagreIBakgrunnen(d, in: kal, scope: .this, send: send)
+        // Har deltakerne fått beskjed, må de få en ny: det gjør Tor i skjemaet
+        melding.sistFlyttet = send ? nil : FlyttetHendelse(hendelse: id, kalender: event.calendarKey, tittel: event.title,
+                                                           fra: fra, fraSlutt: fraSlutt, til: start)
+    }
+
+    /// Samme klokkeslett dagen etter den hendelsen står på
+    func flyttTilDagenEtter(_ event: CalEvent) {
+        let d = EventDraft.editing(event)
+        flytt(event, start: CalendarMath.add(.day, 1, to: d.start), slutt: CalendarMath.add(.day, 1, to: d.end))
+    }
+
+    /// Angrer siste flytting. En ny hendelse kan ha fått id fra Google imens; da finnes den på kalender, tittel og tid.
+    func angreFlytt() {
+        guard let f = melding.sistFlyttet else { return }
+        melding.sistFlyttet = nil
+        guard let e = event(f.hendelse)
+                ?? allEvents.values.first(where: { $0.calendarKey == f.kalender && $0.title == f.tittel && $0.start == f.til }),
+              let kal = calendar(e.calendarKey) else { return }
+        var d = EventDraft.editing(e)
+        d.start = f.fra
+        d.end = f.fraSlutt
+        _ = lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
+    }
+
     /// Viser alle skjulte hendelser igjen
     func visAlleSkjulte() {
         settings.hiddenEvents = []
@@ -70,22 +115,7 @@ struct SkjulAngreBoble: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let s = melding.sistSkjult {
-                HStack(spacing: 14) {
-                    Text("«\(s.tittel)» er skjult")
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)   // hele navnet, brytes heller enn å kuttes
-                    Button("Angre") {
-                        withAnimation(.spring) { calendar.angreSkjul() }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderless)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .background(.regularMaterial, in: Capsule())
-                .padding(.bottom, 24)
-                .padding(.horizontal, 16)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                AngreKapsel(tekst: "«\(s.tittel)» er skjult") { calendar.angreSkjul() }
                 .task(id: s.id) {
                     try? await Task.sleep(for: .seconds(6))
                     if melding.sistSkjult?.id == s.id {
@@ -98,25 +128,44 @@ struct SkjulAngreBoble: ViewModifier {
         // Sletting: samme boble, gjøres med en gang og kan angres (designgjennomgang 20.12.2026)
         .overlay(alignment: .bottom) {
             if let s = melding.sistSlettet, melding.sistSkjult == nil {
-                HStack(spacing: 14) {
-                    Text("Hendelsen er slettet")
-                        .font(.subheadline)
-                    Button("Angre") {
-                        withAnimation(.spring) { calendar.angreSlett() }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderless)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .background(.regularMaterial, in: Capsule())
-                .padding(.bottom, 24)
-                .padding(.horizontal, 16)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                AngreKapsel(tekst: "Hendelsen er slettet") { calendar.angreSlett() }
                 .id(s.id)
             }
         }
         .animation(.spring, value: melding.sistSlettet)
+        .overlay(alignment: .bottom) {
+            if let f = melding.sistFlyttet, melding.sistSkjult == nil, melding.sistSlettet == nil {
+                AngreKapsel(tekst: "Flyttet til " + KalFmt.nb("EEEE d. MMMM").string(from: f.til)) { calendar.angreFlytt() }
+                    .task(id: f.id) {
+                        try? await Task.sleep(for: .seconds(6))
+                        if melding.sistFlyttet?.id == f.id { melding.sistFlyttet = nil }
+                    }
+            }
+        }
+        .animation(.spring, value: melding.sistFlyttet)
+    }
+}
+
+/// Selve boblen, lik for skjult, slettet og flyttet
+private struct AngreKapsel: View {
+    let tekst: String
+    let angre: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(tekst)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)   // hele navnet, brytes heller enn å kuttes
+            Button("Angre") { withAnimation(.spring) { angre() } }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderless)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(.regularMaterial, in: Capsule())
+        .padding(.bottom, 24)
+        .padding(.horizontal, 16)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 

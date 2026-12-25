@@ -57,11 +57,11 @@ struct EventSearchView: View {
 
     /// Hendelser som ikke er over ennå
     private var upcoming: [(Date, [CalEvent])] {
-        grouped(results.filter { $0.end > Date() || $0.start >= startOfToday })
+        grouped(calendar.ferske(results).filter { $0.end > Date() || $0.start >= startOfToday })
     }
 
     private var earlier: [(Date, [CalEvent])] {
-        grouped(results.filter { !($0.end > Date() || $0.start >= startOfToday) })
+        grouped(calendar.ferske(results).filter { !($0.end > Date() || $0.start >= startOfToday) })
     }
 
     private func grouped(_ list: [CalEvent]) -> [(Date, [CalEvent])] {
@@ -123,7 +123,7 @@ struct EventSearchView: View {
             ContentUnavailableView("Søk i kalenderne",
                                    systemImage: "magnifyingglass",
                                    description: Text("Finner hendelser fem år tilbake og to år fram i kalenderne som vises."))
-        } else if results.isEmpty {
+        } else if calendar.ferske(results).isEmpty {
             if searching {
                 ProgressView("Søker")
             } else if let error {

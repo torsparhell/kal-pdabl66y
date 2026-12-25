@@ -316,6 +316,43 @@ final class KalenderkoTester: XCTestCase {
         XCTAssertNotNil(s.event(e.id))
     }
 
+    /// Feiljakt 25.12.2026: «Flytt til dagen etter» regner fra hendelsens dag, kan angres og rører ikke andres eller skrivebeskyttede kalendere
+    func testFlyttTilDagenEtterOgAngre() async {
+        FalsktNett.utenNett()
+        let s = await lager()
+        let id = s.lagreIBakgrunnen(EventDraft(title: "Test", start: tid("2026-12-31 10:00"), end: tid("2026-12-31 11:00")), in: kal, scope: .this, send: false)
+        let e = try! XCTUnwrap(s.event(id))
+        s.flyttTilDagenEtter(e)
+        XCTAssertEqual(s.event(id)?.start, tid("2027-01-01 10:00"))
+        XCTAssertEqual(s.ferske([e]).map(\.start), [tid("2027-01-01 10:00")], "søket viser den nye tiden")
+        s.angreFlytt()
+        XCTAssertEqual(s.event(id)?.start, e.start); XCTAssertEqual(s.event(id)?.end, e.end)
+        XCTAssertNil(s.melding.sistFlyttet)
+        s.slettIBakgrunnen(try! XCTUnwrap(s.event(id)), scope: .this, send: false)   // køen ligger på disk: rydd til neste test
+        XCTAssertTrue(s.ferske([e]).isEmpty, "slettet: borte fra søket")
+        XCTAssertTrue(s.ko.isEmpty)
+    }
+    func testAndresOgSkrivebeskyttedeRoresIkke() async {
+        FalsktNett.utenNett()
+        let laast = GCalendar(accountID: konto, calendarID: "laast", name: "L", colorHex: "#000000", writable: false, primary: false, eier: false)
+        let kollega = GCalendar(accountID: konto, calendarID: "kollega@oslo.lokmann.no", name: "K", colorHex: "#000000", writable: true, primary: false, eier: false)
+        await Maanedslager().skriv(hendelser: [], maaneder: [], kalendere: [kal, laast, kollega])
+        let s = CalendarStore(accounts: AccountStore(), settings: SettingsStore())
+        let foer = s.ko.count
+        for k in [laast, kollega] {
+            let e = CalEvent(id: k.id + "|1", calendarKey: k.id, eventID: "1", title: "Vakt", start: tid("2026-12-31 10:00"), end: tid("2026-12-31 11:00"), allDay: false)
+            s.allEvents[e.id] = e
+            XCTAssertFalse(s.kanEndres(e))
+            s.flyttTilDagenEtter(e)
+            s.slettIBakgrunnen(e, scope: .this, send: false)
+            XCTAssertEqual(s.event(e.id)?.start, e.start)
+        }
+        XCTAssertEqual(s.ko.count, foer)
+    }
+    func testHelAdresse() {
+        XCTAssertEqual(["ola@test.no", " <ola@test.no>, ", "ola", "ola@test", "ola@test.", "a@b.no c@d.no"].map(Attendee.helAdresse), ["ola@test.no", "ola@test.no", nil, nil, nil, nil])
+    }
+
     /// Google svarer på innloggingen; testen bestemmer resten
     private func google(_ svar: @escaping (NettKall) throws -> (Int, String)) {
         GoogleAuth.oppsett = GoogleOppsett(scopes: "", utgattTekst: "", refreshToken: { _ in "oppdiktet" })

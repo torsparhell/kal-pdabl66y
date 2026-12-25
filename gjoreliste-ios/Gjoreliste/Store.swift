@@ -351,17 +351,19 @@ final class Store: ObservableObject {
     @Published var meetings: [Meeting] = []
     @Published var projects: [String: String] = [:]
     @Published var loggedIn = API.shared.isLoggedIn
-    @Published var error: String? { didSet { errorProv = nil; errorUtenProv = false; errorBlir = false } }
+    @Published var error: String? { didSet { errorProv = nil; errorUtenProv = false; errorBlir = false; errorKnapp = nil } }
     /// Det «Prøv igjen» i feilbanneret skal gjøre for akkurat denne feilen. nil = send køen og hent lista (fe-gjoreliste-15).
     var errorProv: (@MainActor () async -> Void)?
     /// Feil der det ikke finnes noe å prøve igjen (endringen ble avvist, oppgaven er borte): banneret viser ingen «Prøv igjen».
     var errorUtenProv = false
+    /// Knappen i banneret når den gjør noe annet enn «Prøv igjen» (tekst og symbol)
+    var errorKnapp: (tekst: String, symbol: String)?
     /// Feil som ikke kom fra hentingen av lista: en vellykket henting skal ikke ta dem bort, bare Tor eller «Prøv igjen».
     var errorBlir = false
     /// Viser en feil i banneret øverst. Sett alltid feil slik når den ikke gjelder hentingen av lista.
-    func visFeil(_ tekst: String, kode: String, prov: (@MainActor () async -> Void)? = nil) {
+    func visFeil(_ tekst: String, kode: String, knapp: (tekst: String, symbol: String)? = nil, prov: (@MainActor () async -> Void)? = nil) {
         error = tekst; errorKode = kode
-        errorProv = prov; errorUtenProv = prov == nil; errorBlir = true
+        errorProv = prov; errorUtenProv = prov == nil; errorBlir = true; errorKnapp = knapp
     }
     /// Tjenesten og koden til `error`, vist i feilbanneret øverst (gk-gjoreliste-1-04, 2-09)
     @Published var errorKode: String?

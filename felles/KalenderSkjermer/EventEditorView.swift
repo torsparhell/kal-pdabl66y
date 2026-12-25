@@ -20,6 +20,8 @@ struct EventEditorView: View {
     @State private var originalRecurrence: RecurrenceRule?
     @State private var recurrenceLoaded: Bool
     @State private var newAttendee = ""
+    /// Adressen i feltet er ikke hel (feiljakt 25.12.2026)
+    @State private var adresseFeil: String?
     @State private var askScope = false
     @State private var askSend = false
     @State private var chosenScope: EditScope = .all
@@ -587,6 +589,13 @@ struct EventEditorView: View {
                 .accessibilityLabel("Legg til deltakeren")
                 .disabled(!newAttendee.contains("@"))
             }
+            .onChange(of: newAttendee) { _, _ in adresseFeil = nil }
+            if let adresseFeil {
+                Label(adresseFeil, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             ForEach(suggestions, id: \.self) { contact in
                 Button {
@@ -605,17 +614,27 @@ struct EventEditorView: View {
         }
     }
 
-    private func addAttendee(_ text: String, name: String?) {
-        let email = text.trimmingCharacters(in: CharacterSet(charactersIn: " <>,;"))
-        guard email.contains("@"),
-              !draft.attendees.contains(where: { $0.email.lowercased() == email.lowercased() }) else { return }
-        draft.attendees.append(Attendee(email: email, name: name == email ? nil : name))
+    @discardableResult
+    private func addAttendee(_ text: String, name: String?) -> Bool {
+        guard let email = Attendee.helAdresse(text) else {
+            adresseFeil = Attendee.ugyldigTekst(text)
+            return false
+        }
+        if !draft.attendees.contains(where: { $0.email.lowercased() == email.lowercased() }) {
+            draft.attendees.append(Attendee(email: email, name: name == email ? nil : name))
+        }
         newAttendee = ""
+        return true
     }
 
     // MARK: Lagre
 
     private func startSave() {
+        // En adresse som står igjen i feltet, legges til før lagringen. Før forsvant den, og ingen ble invitert (feiljakt 25.12.2026)
+        if !newAttendee.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !addAttendee(newAttendee, name: nil) {
+            focused = .attendees
+            return
+        }
         if isSeries {
             askScope = true
         } else {

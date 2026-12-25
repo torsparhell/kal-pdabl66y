@@ -11,6 +11,8 @@ struct MacEventEditor: View {
     @State private var originalRecurrence: RecurrenceRule?
     @State private var recurrenceLoaded: Bool
     @State private var newAttendee = ""
+    /// Adressen i feltet er ikke hel (feiljakt 25.12.2026)
+    @State private var adresseFeil: String?
     @State private var askScope = false
     @State private var askSend = false
     @State private var chosenScope: EditScope = .all
@@ -259,6 +261,13 @@ struct MacEventEditor: View {
                     .accessibilityLabel("Legg til deltakeren")
                     .disabled(!newAttendee.contains("@"))
             }
+            .onChange(of: newAttendee) { _, _ in adresseFeil = nil }
+            if let adresseFeil {
+                Label(adresseFeil, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(forslag, id: \.self) { p in
                 Button { leggTil(p.address, navn: p.name) } label: {
                     VStack(alignment: .leading, spacing: 1) {
@@ -276,16 +285,24 @@ struct MacEventEditor: View {
         }
     }
 
-    private func leggTil(_ tekst: String, navn: String?) {
-        let epost = tekst.trimmingCharacters(in: CharacterSet(charactersIn: " <>,;"))
-        guard epost.contains("@"), !draft.attendees.contains(where: { $0.email.lowercased() == epost.lowercased() }) else { return }
-        draft.attendees.append(Attendee(email: epost, name: (navn?.isEmpty == false && navn != epost) ? navn : nil))
+    @discardableResult
+    private func leggTil(_ tekst: String, navn: String?) -> Bool {
+        guard let epost = Attendee.helAdresse(tekst) else {
+            adresseFeil = Attendee.ugyldigTekst(tekst)
+            return false
+        }
+        if !draft.attendees.contains(where: { $0.email.lowercased() == epost.lowercased() }) {
+            draft.attendees.append(Attendee(email: epost, name: (navn?.isEmpty == false && navn != epost) ? navn : nil))
+        }
         newAttendee = ""
+        return true
     }
 
     // MARK: Lagre
 
     private func startSave() {
+        // En adresse som står igjen i feltet, legges til før lagringen, som på iPhone (feiljakt 25.12.2026)
+        if !newAttendee.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !leggTil(newAttendee, navn: nil) { return }
         if isSeries { askScope = true } else { afterScope(.all) }
     }
 

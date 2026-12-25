@@ -20,6 +20,7 @@ final class KalenderMelding: ObservableObject {
     @Published var sokManglet: [String] = []
     @Published var sistSkjult: SkjultHendelse?
     @Published var sistSlettet: SlettetHendelse?
+    @Published var sistFlyttet: FlyttetHendelse?
 }
 
 @MainActor
@@ -470,6 +471,12 @@ final class CalendarStore: ObservableObject {
         // Dobbelttrykk på Slett: den andre slettingen ble liggende i køen, så Angre fjernet bare den ene og
         // hendelsen ble slettet likevel (gjennomgang 21.12.2026). Én sletting per hendelse.
         if ko.contains(where: { $0.slett && $0.event?.id == event.id }) { return }
+        // Også fra hurtigtasten på Mac: en kollegas vakt eller en kalender han bare kan lese, slettes aldri herfra (feiljakt 25.12.2026)
+        guard kanEndres(event) else {
+            meldFeil("«\(event.title)» ligger i en kalender du ikke kan endre herfra.")
+            return
+        }
+        melding.sistFlyttet = nil
         let op = KoOp(slett: true, scope: KoOp.navn(scope), send: send, event: event)
         ko.append(op); lagreKo()
         var fjernet = [event.id]
@@ -951,7 +958,8 @@ final class CalendarStore: ObservableObject {
             added = true
         }
         if added { rebuild() }
-        return hits
+        // Appens utgave av treffet: nettopp slettede er borte, og en endring som ikke er sendt ennå, vises (feiljakt 25.12.2026)
+        return hits.compactMap { allEvents[$0.id] }
     }
 
     nonisolated private static func words(_ text: String) -> [String] {
@@ -966,6 +974,9 @@ final class CalendarStore: ObservableObject {
     }
 
     func event(_ id: String) -> CalEvent? { allEvents[id] }
+
+    /// Søketreffene slik de er nå: endret tittel og tid følger med, og slettede og skjulte er borte
+    func ferske(_ treff: [CalEvent]) -> [CalEvent] { treff.compactMap { allEvents[$0.id] }.filter(isVisible) }
 
     /// Forrige og neste hendelse som starter samme dag, blant det som vises (kalendersett og bursdagsvalg gjelder).
     /// Kortet viser bare naboer fra samme dag, så bare den dagen sorteres – før ble alle hentede hendelser

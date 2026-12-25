@@ -727,15 +727,6 @@ struct DayCell: View {
     @EnvironmentObject var calendar: CalendarStore
     @EnvironmentObject var weather: WeatherStore
 
-    /// Samme klokkeslett dagen etter (design-review 1.12.2026)
-    private func flyttTilIMorgen(_ event: CalEvent, _ cal: GCalendar) {
-        var d = EventDraft.editing(event)
-        d.start = CalendarMath.add(.day, 1, to: d.start)
-        d.end = CalendarMath.add(.day, 1, to: d.end)
-        // Samme vei som skjemaet: vises med en gang, og en feil havner i calendar.error i stedet for å forsvinne stille
-        _ = calendar.lagreIBakgrunnen(d, in: cal, scope: .this, send: false)
-    }
-
     var body: some View {
         let free = max(0, totalLines - reservedLanes)
         let fits = timedEvents.count + hiddenSpans <= free
@@ -764,11 +755,13 @@ struct DayCell: View {
                     .contextMenu {
                       if !event.isProposal {
                         Button { (onOpen ?? onEventTap)(event) } label: { Label("Åpne", systemImage: "info.circle") }
-                        ShareLink(item: Kalenderdeling(event: event), preview: SharePreview(event.title, image: Image(systemName: "calendar"))) { Label("Del", systemImage: "square.and.arrow.up") }
+                        // Andres jobbkalendere: bare Åpne, som i dagslista (Hendelsemeny, skisse A1 15.12.2026)
+                        if !calendar.erAndresJobbkalender(event.calendarKey) {
+                            ShareLink(item: Kalenderdeling(event: event), preview: SharePreview(event.title, image: Image(systemName: "calendar"))) { Label("Del", systemImage: "square.and.arrow.up") }
+                        }
                         // Bare egne, enkle hendelser (ikke serier, ikke møter med andre)
-                        if !event.recurring && !event.attendees.contains(where: { !$0.isSelf }),
-                           let cal = calendar.calendar(event.calendarKey) {
-                            Button { flyttTilIMorgen(event, cal) } label: { Label("Flytt til i morgen", systemImage: "arrow.turn.up.right") }
+                        if !event.recurring && !event.attendees.contains(where: { !$0.isSelf }), calendar.kanEndres(event) {
+                            Button { calendar.flyttTilDagenEtter(event) } label: { Label("Flytt til dagen etter", systemImage: "arrow.turn.up.right") }
                         }
                       }
                     }

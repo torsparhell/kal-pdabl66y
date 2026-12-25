@@ -236,6 +236,16 @@ struct Attendee: Codable, Hashable, Identifiable, Sendable {
         default: return "Ikke svart"
         }
     }
+
+    /// Adressen slik den skal lagres, eller nil når den ikke er hel («ola», «ola@nlf»)
+    static func helAdresse(_ skrevet: String) -> String? {
+        let a = skrevet.trimmingCharacters(in: CharacterSet(charactersIn: " <>,;\n\t"))
+        return a.range(of: #"^[^\s@<>,;]+@[^\s@<>,;.]+(\.[^\s@<>,;.]+)*\.[^\s@<>,;.]{2,}$"#, options: .regularExpression) == nil ? nil : a
+    }
+    /// Vises under feltet når adressen ikke er hel
+    static func ugyldigTekst(_ skrevet: String) -> String {
+        "«\(skrevet.trimmingCharacters(in: .whitespaces))» er ikke en hel e-postadresse. Rett den eller tøm feltet."
+    }
 }
 
 /// En pakke med kalendere som vises sammen (f.eks. «Bare privat»).

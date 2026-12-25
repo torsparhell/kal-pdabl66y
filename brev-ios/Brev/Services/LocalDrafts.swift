@@ -150,6 +150,11 @@ enum LocalDrafts {
 
     static func all() -> [LocalDraft] { ko.sync { lesAlle() } }
 
+    /// Som `all()`, men den som spør (hovedtråden) venter ikke på disken
+    static func hentAlle() async -> [LocalDraft] {
+        await withCheckedContinuation { c in ko.async { c.resume(returning: lesAlle()) } }
+    }
+
     private static func lesAlle() -> [LocalDraft] {
         let url = fileURL
         guard let data = try? Data(contentsOf: url) else { return [] }

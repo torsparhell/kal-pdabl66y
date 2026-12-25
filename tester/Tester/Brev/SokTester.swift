@@ -312,6 +312,19 @@ final class EpostindeksTester: XCTestCase {
         await legg(epost(1, mid: "<a@t.no>"))
         let r = await søk("hei"); XCTAssertEqual(r, [1])
     }
+    /// Kan fila ikke åpnes et øyeblikk, blir den liggende (feiljakt 25.12.2026)
+    func testUtilgjengeligFilSlettesIkke() async throws {
+        await legg(epost(1, mid: "<a@t.no>"))
+        let fil = mappe.appendingPathComponent("epost.sqlite")
+        indeks = nil
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: fil.path)
+        indeks = Epostindeks(mappe: mappe)
+        var r = await søk("hei"); XCTAssertEqual(r, [], "ikke tilgjengelig nå")
+        XCTAssertTrue(fm.fileExists(atPath: fil.path))
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fil.path)
+        r = await søk("hei"); XCTAssertEqual(r, [1], "samme indeks prøver igjen")
+    }
     func testDenGamleIndeksenFlyttesOver() async throws {
         struct P: Encodable { var item: MailItem; var role: String }
         struct F: Encodable { var built = Date(); var entries: [P] }

@@ -43,6 +43,11 @@ extension CalendarStore {
         let id = c.calendarID.lowercased()
         return id.hasSuffix("@oslo.lokmann.no") && !id.contains("kasserer") && !erMoterom(key)
     }
+
+    /// Kan hendelsen redigeres, flyttes og slettes herfra? Ikke i andres jobbkalendere eller kalendere Tor bare kan lese.
+    func kanEndres(_ event: CalEvent) -> Bool {
+        !erAndresJobbkalender(event.calendarKey) && calendar(event.calendarKey)?.writable != false
+    }
 }
 
 enum MoteromHusk {

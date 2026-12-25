@@ -85,8 +85,55 @@ struct ComposeView: View {
         lagerVedlegg == 0 && !manglerOriginalen && account != nil && !Self.addresses(context.to + "," + context.cc + "," + context.bcc).isEmpty
     }
 
+    @State private var henterOriginalen = false
+    @State private var originalenFeilet = false
     /// Videresending der teksten og vedleggene ikke er hentet: kan aldri sendes (kontroll 22.12.2026, slutt-sending-8)
     private var manglerOriginalen: Bool { context.forwardSource != nil && !context.forwardAttachmentsLoaded }
+
+    /// Henter e-posten som videresendes: teksten under hodet og vedleggene
+    private func hentOriginalen(stille: Bool = false) async {
+        guard let source = context.forwardSource, manglerOriginalen, !henterOriginalen else { return }
+        henterOriginalen = true
+        defer { henterOriginalen = false }
+        let hentet = stille ? try? await mail.message(for: source)
+            : await mail.hentForSkriving(source, feiltekst: "Fikk ikke hentet e-posten du videresender, så den kan ikke sendes ennå")
+        guard let message = hentet, manglerOriginalen else {
+            originalenFeilet = !Task.isCancelled
+            return
+        }
+        context.forwardAttachmentsLoaded = true
+        originalenFeilet = false
+        if context.videresendtHTML == nil { context.settVideresendt(message) }
+        // Teksten manglet også da du trykket Videresend: sett den inn under hodet
+        if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),
+           let r = context.body.range(of: gammel, options: .backwards), r.upperBound == context.body.endIndex {
+            let ny = gammel + ComposeContext.bodyText(message)
+            context.body.replaceSubrange(r, with: ny)
+            context.videresendtTekst = ny
+        }
+        let files = ComposeContext.forwardAttachments(message)
+        let have = Set(context.attachments.map(\.filename))
+        context.attachments += files.filter { !have.contains($0.filename) }
+    }
+
+    /// Under toppen når e-posten du videresender ikke er hentet
+    private var originalenLinje: some View {
+        HStack(spacing: 12) {
+            Label("E-posten du videresender er ikke hentet, så den kan ikke sendes ennå", systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if henterOriginalen {
+                ProgressView()
+            } else {
+                Button { Task { await hentOriginalen() } } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
 
     /// Noe er skrevet (utover signaturen)
     private var hasContent: Bool {
@@ -204,6 +251,7 @@ struct ComposeView: View {
                     taskRow(id: g.id, tittel: g.tittel)
                 }
             }
+            if manglerOriginalen, originalenFeilet { originalenLinje }
             if !context.attachments.isEmpty { attachmentStrip }
             paminnelseLinje
             // Svar og videresending: markøren øverst, over sitatet (Tor 1.12.2026)
@@ -223,24 +271,6 @@ struct ComposeView: View {
                 context.completeTaskID = task.id
             }
             askedTask = true
-            // Videresend: hent vedleggene hvis e-posten ikke var lastet ennå
-            if let source = context.forwardSource, !context.forwardAttachmentsLoaded {
-                // Send er av til dette er på plass. Feiler det, sier banneret hvorfor
-                if let message = await mail.hentForSkriving(source, feiltekst: "Fikk ikke hentet e-posten du videresender, så den kan ikke sendes ennå") {
-                    context.forwardAttachmentsLoaded = true
-                    if context.videresendtHTML == nil { context.settVideresendt(message) }
-                    // Teksten manglet også da du trykket Videresend: sett den inn under hodet
-                    if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),
-                       let r = context.body.range(of: gammel, options: .backwards), r.upperBound == context.body.endIndex {
-                        let ny = gammel + ComposeContext.bodyText(message)
-                        context.body.replaceSubrange(r, with: ny)
-                        context.videresendtTekst = ny
-                    }
-                    let files = ComposeContext.forwardAttachments(message)
-                    let have = Set(context.attachments.map(\.filename))
-                    context.attachments += files.filter { !have.contains($0.filename) }
-                }
-            }
             // Utenfor hovedtråden, og én gang til bare når det kom nye folk eller kontakter (yt-brev-14)
             history = await mail.peopleHistoryIBakgrunnen()
             let kontakterFør = directory.stored.count
@@ -248,6 +278,16 @@ struct ComposeView: View {
             // Alle du har sendt e-post til (Sendt-mappen på serveren), høyst én gang i døgnet (Tor 15.12.2026)
             let hentet = await mail.hentSendtMottakere()
             if hentet || directory.stored.count != kontakterFør { history = await mail.peopleHistoryIBakgrunnen() }
+        }
+        // Videresend: hent e-posten hvis den ikke var lastet ennå. Send er av til den er på plass. Feiler det, står «Prøv igjen» under
+        // emnet, og Brev prøver selv hvert 15. sekund – før var Send grå til vinduet ble åpnet på nytt (feiljakt 23.12.2026)
+        .task {
+            var forste = true
+            while manglerOriginalen, !Task.isCancelled {
+                await hentOriginalen(stille: !forste)
+                forste = false
+                if manglerOriginalen { try? await Task.sleep(for: .seconds(15)) }
+            }
         }
         .navigationTitle(context.subject.isEmpty ? "Ny e-post" : context.subject)
         .navigationBarTitleDisplayMode(.inline)

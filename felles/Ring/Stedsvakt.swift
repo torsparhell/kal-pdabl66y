@@ -29,17 +29,54 @@ final class Stedsvakt: NSObject {
         posisjon = p
     }
 
-    /// Ber om «Alltid». false = posisjonen er slått av for appen.
-    func beOmLov() -> Bool {
+    /// `venter`: iOS spør akkurat nå. `bareIBruk`: telefonen kan ikke ringe når appen er lukket.
+    enum Lov: String { case alltid, venter, bareIBruk, av }
+    private static let spurtNokkel = "ring.spurtAlltid"
+
+    /// Hva Tor har svart, uten å spørre om noe.
+    var lov: Lov {
         koble()
-        guard let p = posisjon else { return false }
-        switch p.authorizationStatus {
-        case .notDetermined: p.requestWhenInUseAuthorization()
-        case .authorizedWhenInUse: p.requestAlwaysAuthorization()
-        case .authorizedAlways: break
-        default: return false
+        switch posisjon?.authorizationStatus {
+        case .authorizedAlways: return .alltid
+        case .authorizedWhenInUse: return UserDefaults.standard.bool(forKey: Self.spurtNokkel) ? .bareIBruk : .venter
+        case .notDetermined: return .venter
+        default: return .av
         }
-        return true
+    }
+
+    /// Ber om «Alltid». iOS viser det spørsmålet bare én gang; etter et nei skjer det ingenting mer. Før svarte dette «i orden»
+    /// også da, så bryteren så ut som den virket (feiljakt 25.12.2026).
+    func beOmLov() -> Lov {
+        let naa = lov
+        guard naa == .venter, let p = posisjon else { return naa }
+        if p.authorizationStatus == .notDetermined {
+            p.requestWhenInUseAuthorization()
+        } else {
+            UserDefaults.standard.set(true, forKey: Self.spurtNokkel)
+            p.requestAlwaysAuthorization()
+        }
+        return .venter
+    }
+
+    /// Det som skal stå i banneret, eller nil når det er i orden. Høyst én gang i døgnet, ellers maste det hver gang appen åpnes.
+    /// `straks`: Tor har nettopp slått på bryteren og skal ha svaret med en gang.
+    static func varsel(_ lov: Lov, app: String, straks: Bool) -> String? {
+        let d = UserDefaults.standard, nokkel = "ring.varslet"
+        guard lov == .bareIBruk || lov == .av else {
+            if lov == .alltid { d.removeObject(forKey: nokkel) }
+            return nil
+        }
+        guard straks || Date().timeIntervalSince1970 - d.double(forKey: nokkel) > 24 * 3600 else { return nil }
+        d.set(Date().timeIntervalSince1970, forKey: nokkel)
+        return lov == .av
+            ? "Telefonen kan ikke ringe deg: \(app) får ikke bruke posisjonen. Åpne Innstillinger på iPhonen, velg \(app), Posisjon og «Alltid»."
+            : "Telefonen kan bare ringe deg mens \(app) er åpen. Åpne Innstillinger på iPhonen, velg \(app), Posisjon og «Alltid»."
+    }
+
+    /// Passer iOS på dette stedet nå?
+    func passerPaa(_ id: String) -> Bool {
+        koble()
+        return posisjon?.monitoredRegions.contains { $0.identifier == id } == true
     }
 
     /// Passer på akkurat disse stedene (høyst 15; iOS tillater 20).
@@ -68,7 +105,19 @@ final class Stedsvakt: NSObject {
         let q = MKLocalSearch.Request()
         q.naturalLanguageQuery = sok
         if let naer { q.region = MKCoordinateRegion(center: naer, latitudinalMeters: 30_000, longitudinalMeters: 30_000) }
-        guard let svar = try? await MKLocalSearch(request: q).start(), let m = svar.mapItems.first else { return nil }
+        let treff: MKMapItem?
+        do { treff = try await MKLocalSearch(request: q).start().mapItems.first }
+        catch let e as MKError where e.code == .placemarkNotFound { treff = nil }
+        catch { return nil }   // uten nett: prøves igjen neste gang
+        guard let m = treff else {
+            // Sies fra én gang per sted, så feilloggen ikke fylles (feiljakt 25.12.2026)
+            if !UserDefaults.standard.bool(forKey: nokkel + ".mangler") {
+                UserDefaults.standard.set(true, forKey: nokkel + ".mangler")
+                Feillogg.logg("ring", "Fant ikke «\(sok)» på kartet, så telefonen ringer ikke når du kommer dit.")
+            }
+            return nil
+        }
+        UserDefaults.standard.removeObject(forKey: nokkel + ".mangler")
         let k = m.location.coordinate
         UserDefaults.standard.set([k.latitude, k.longitude], forKey: nokkel)
         return k

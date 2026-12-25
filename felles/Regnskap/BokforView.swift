@@ -48,9 +48,18 @@ struct BrevRegning {
     let messageId: String?
     let emne: String
     /// Ferdig registrert: kjøpet i Fiken og raden i regnskap_regninger. Brev åpner da Fikens side for å betale.
-    var ferdig: (_ kjopId: Int?, _ regningId: String?) -> Void
+    /// `gjenstaar`: det som ikke gikk etter at kjøpet var registrert (nil = alt i orden). Brev viser det i banneret over Fikens side.
+    var ferdig: (_ kjopId: Int?, _ regningId: String?, _ gjenstaar: BrevEtterarbeid?) -> Void
     /// «Fortsett i Regnskap»: tar med det som er fylt ut. Svarer med en feiltekst hvis det ikke gikk. nil = ikke tilbudt.
     var fortsett: ((Forhandsutfylling) async -> String?)? = nil
+}
+
+/// Noe som ikke gikk etter at regningen var registrert fra Brev: PDF-en, «Å betale» eller viderefaktureringen (feiljakt 25.12.2026:
+/// meldingene ble aldri vist i Brev, så et kjøp kunne bli stående uten bilag)
+struct BrevEtterarbeid {
+    let melding: String
+    /// «Prøv igjen» gjør bare det som feilet på nytt. nil = Tor må gjøre det selv.
+    var provIgjen: (@MainActor () async -> (regningId: String?, gjenstaar: BrevEtterarbeid?))? = nil
 }
 
 /// Det som er fylt ut på føringssiden – sendes fra Brev til Regnskap («Fortsett i Regnskap»), regnskap://bokfor?d=…
@@ -140,6 +149,10 @@ struct BokforView: View {
     @State private var kandidater: [Kandidat] = []
     /// Fakturaen er i utenlandsk valuta («EUR»): beløpet er i den, og banklinja finnes på valutabeløpet i bankteksten
     @State private var valuta: String?
+    /// Kreditnota: Bokfør er sperret til Tor har valgt å føre den som en regning (feiljakt 25.12.2026)
+    @State private var kreditnotaSperre = false
+    /// Utenlandsk konto på fakturaen, til sjekken mot leverandøren i Fiken
+    @State private var fakturaIBAN: String?
     /// Beløpet slik det vises: i kroner, eller i fakturaens valuta («124,10 EUR»)
     private var belopVis: String {
         guard let v = valuta, let b = tolkBelop(belop) else { return kr(tolkBelop(belop)) }
@@ -189,7 +202,7 @@ struct BokforView: View {
     }
     private var klar: Bool {
         // Faktura i utenlandsk valuta føres ikke herfra: beløpet ville blitt ført som kroner (gjennomgang 12.12.2026)
-        guard !betaltModus, !uvisst, valuta == nil else { return false }
+        guard !betaltModus, !uvisst, valuta == nil, !kreditnotaSperre else { return false }
         return klarSkjema
     }
     private var klarSkjema: Bool {
@@ -275,6 +288,11 @@ struct BokforView: View {
             if let a = forslag?.avvik {
                 Label(a, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             }
+            if forslag?.kreditnota == true {
+                Label("Kreditnota: penger tilbake, ikke en regning å betale", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
 
     }
@@ -358,7 +376,7 @@ struct BokforView: View {
             TextField("KID", text: $kid).tastatur(.tall)
             // Byttet kontonummer er den vanligste fakturasvindelen (fe-regnskap-12)
             if let a = Tolker.kontonummerAdvarsel(fakturaKontoer, iFiken: leverandor?.kontonr,
-                                                  egne: Set(store.data.bank.compactMap { $0.kontonr?.filter(\.isNumber) })) {
+                                                  egne: Set(store.data.bank.compactMap { $0.kontonr?.filter(\.isNumber) }), iban: fakturaIBAN) {
                 Label(a, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -426,6 +444,12 @@ struct BokforView: View {
             Section {
                 Text("Fakturaen ser ut til å være i \(v). Beløpet må stå i kroner før den kan føres.").foregroundStyle(.orange)
                 Button("Beløpet over er i kroner") { valuta = nil }
+            }
+        }
+        if kreditnotaSperre, !betaltModus {
+            Section {
+                Text("Bilaget er en kreditnota. Føres den her, blir den en regning du skal betale.").foregroundStyle(.orange)
+                Button("Før den som en regning likevel") { kreditnotaSperre = false }
             }
         }
 
@@ -781,6 +805,8 @@ struct BokforView: View {
         let hele = alt
         let (f, kontoer) = await Task.detached(priority: .userInitiated) { (Tolker.forslag(tekst: hele, data: data), Tolker.kontonumre(hele)) }.value
         fakturaKontoer = kontoer
+        fakturaIBAN = Tolker.utenlandskIBAN(hele)
+        kreditnotaSperre = f.kreditnota
         forslag = f
         valuta = f.valuta
         if let id = f.kontaktId { leverandor = store.data.kontakter.first { $0.id == id } }
@@ -953,6 +979,10 @@ struct BokforView: View {
         do {
             let svar = try await API.handling("bokfor_kjop", body)
             Autolagring.slett(autolagringId)
+            if let brev {
+                await ferdigFraBrev(brev, kjop: svar.kjop_id.flatMap { Int($0) }, merknad: svar.merknad)
+                return
+            }
             var melding = svar.merknad ?? "Bokført i Fiken."
             // Noe Tor må gjøre noe med (banner), ikke en kvittering (boble). Før ble det avgjort ved å lete etter
             // «feilet» i teksten, så en merknad fra serveren med det ordet ble vist som feil (gjennomgang 21.12.2026)
@@ -970,10 +1000,6 @@ struct BokforView: View {
                     melding += " Fant ikke kjøpet igjen – viderefakturer det fra kurssiden."
                     maaGjores = true
                 }
-            }
-            if let brev {
-                await ferdigFraBrev(brev, kjop: svar.kjop_id.flatMap { Int($0) })
-                return
             }
             // Ikke betalt ennå: åpne Fikens side for kjøpet, så den kan legges til utbetaling (Tor 7.12.2026: «samme i Regnskap som i Brev»).
             // Melding og omlasting venter til arket lukkes – ellers lukker varselet arket og føringssiden med det.
@@ -1016,56 +1042,106 @@ struct BokforView: View {
 extension BokforView {
     /// Kjøpet er registrert fra Brev: legg ved PDF-en fra e-posten, husk regningen (status i Brev, gjøremål før forfall),
     /// og fjern kopien som «Send til Fiken» la i Fiken-innboksen.
-    fileprivate func ferdigFraBrev(_ brev: BrevRegning, kjop: Int?) async {
-        var regningId: String?
-        var vedlagt = false
-        var fil: FilHenter.Fil?
-        var innhold = Data()
-        if kjop != nil, let id = kilde.lokalId {
-            do { fil = try await FilHenter.hent(bilag: nil, vedlegg: nil, navn: kilde.navn, lokal: id) }
-            catch { store.feil = "Regningen er registrert, men PDF-en fra e-posten ble ikke funnet (\(norskFeil(error))). Legg den ved i Fiken." }
+    fileprivate func ferdigFraBrev(_ brev: BrevRegning, kjop: Int?, merknad: String?) async {
+        guard let kjop else {
+            brev.ferdig(nil, nil, BrevEtterarbeid(melding: "Regningen er registrert, men Fiken ga ikke nummeret på kjøpet. Legg ved PDF-en i Fiken"
+                + (vfPa ? ", viderefakturer den i Regnskap" : "") + ", og sjekk at den står under «Å betale» i Regnskap."))
+            return
         }
-        if let kjop, let fil {
-            do {
-                innhold = await fil.lesData()
-                _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": innhold.base64EncodedString(),
-                                                            "navn": kilde.navn.fikenTrygg, "type": fil.type])
-                vedlagt = true
+        // Alt jobben trenger, tas med nå: «Prøv igjen» trykkes etter at denne siden er byttet ut med Fikens, og da kan ikke feltene leses
+        let jobb = BrevJobb(kjop: kjop, messageId: brev.messageId ?? "", emne: brev.emne, leverandor: leverandor?.navn ?? "",
+                            belop: tolkBelop(belop), forfall: isoTekst(forfall), filnavn: kilde.navn, lokalId: kilde.lokalId,
+                            store: store, web: web, vedlegg: true, regning: true, kunde: vfPa ? vfKunde : nil)
+        let svar = await jobb.kjor(merknad: merknad)
+        brev.ferdig(kjop, svar.regningId, svar.gjenstaar)
+    }
+}
+
+/// Det som skal gjøres etter at et kjøp er registrert fra Brev. Bare det som er satt (`vedlegg`, `regning`, `kunde`), gjøres.
+@MainActor
+private struct BrevJobb {
+    let kjop: Int
+    let messageId: String
+    let emne: String
+    let leverandor: String
+    let belop: Double?
+    let forfall: String
+    let filnavn: String
+    let lokalId: String?
+    let store: Store
+    let web: FikenWeb
+    var vedlegg: Bool
+    var regning: Bool
+    var kunde: Kontakt?
+
+    /// Svarer med det som ikke gikk – med «Prøv igjen» for det som trygt kan gjøres på nytt.
+    func kjor(merknad: String? = nil) async -> (regningId: String?, gjenstaar: BrevEtterarbeid?) {
+        var rest = self
+        rest.vedlegg = false; rest.regning = false; rest.kunde = nil
+        var feilet: [String] = merknad.map { [$0] } ?? []
+        var regningId: String?
+        if let k = kunde {
+            do { try await web.viderefakturer(handel: kjop, kunde: k.id, belop: belop) }
+            catch where FikenWeb.uklart(error) {
+                // Kan være gjort likevel: et nytt forsøk kunne gitt den to ganger på fakturaen
+                feilet.append("Uvisst om kostnaden ble viderefakturert til \(k.navn) (\(norskFeil(error))). Sjekk i Fiken.")
             } catch {
-                store.feil = "Regningen er registrert, men PDF-en ble ikke lagt ved kjøpet (\(norskFeil(error))). Legg den ved i Fiken."
+                feilet.append("Kostnaden ble ikke viderefakturert til \(k.navn) (\(norskFeil(error))).")
+                rest.kunde = k
             }
         }
-        if let kjop {
+        if vedlegg, let lokalId {
+            do {
+                let fil = try await FilHenter.hent(bilag: nil, vedlegg: nil, navn: filnavn, lokal: lokalId)
+                let innhold = await fil.lesData()
+                _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": innhold.base64EncodedString(),
+                                                            "navn": filnavn.fikenTrygg, "type": fil.type])
+                fjernKopiFraInnboksen(innhold)
+            } catch where FikenWeb.uklart(error) {
+                feilet.append("Uvisst om PDF-en ble lagt ved kjøpet (\(norskFeil(error))). Sjekk i Fiken.")
+            } catch {
+                feilet.append("PDF-en ble ikke lagt ved kjøpet (\(norskFeil(error))).")
+                rest.vedlegg = true
+            }
+        }
+        if regning {
             do {
                 let d = try await API.rpc("regnskap_regning_ny", [
-                    "p_kjop_id": kjop, "p_message_id": brev.messageId ?? "", "p_emne": brev.emne,
-                    "p_leverandor": leverandor?.navn ?? "", "p_belop": tolkBelop(belop) ?? 0,
-                    "p_forfall": isoTekst(forfall), "p_filnavn": kilde.navn])
+                    "p_kjop_id": kjop, "p_message_id": messageId, "p_emne": emne, "p_leverandor": leverandor,
+                    "p_belop": belop ?? 0, "p_forfall": forfall, "p_filnavn": filnavn])
                 regningId = (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) as? String
             } catch {
-                // Ikke stille (gjennomgang 21.12.2026): uten den mangler regningen under «Å betale» og status i Brev
-                store.feil = "Regningen er registrert i Fiken, men kom ikke under «Å betale» i Regnskap (\(norskFeil(error)))."
+                // Uten den mangler regningen under «Å betale» og status i Brev. Et nytt kall gir samme rad.
+                feilet.append("Regningen kom ikke under «Å betale» i Regnskap (\(norskFeil(error))).")
+                rest.regning = true
             }
         }
-        let navn = kilde.navn.fikenTrygg.lowercased()
+        guard !feilet.isEmpty else { return (regningId, nil) }
+        var gjenstaar = BrevEtterarbeid(melding: "Regningen er registrert i Fiken. " + feilet.joined(separator: " "))
+        if rest.vedlegg || rest.regning || rest.kunde != nil {
+            let igjen = rest
+            gjenstaar.provIgjen = { await igjen.kjor() }
+        }
+        return (regningId, gjenstaar)
+    }
+
+    /// Kopien i Fiken-innboksen fjernes bare når PDF-en sikkert ligger på kjøpet, innbokslista er fersk og
+    /// nøyaktig ett dokument har filnavnet. Før ble ALLE med samme navn slettet (to ulike «Faktura.pdf»),
+    /// også når vedlegget ikke kom med. Verste utfall nå: en kopi blir liggende.
+    /// Filnavnet alene holder ikke: en annen leverandørs «Faktura.pdf» som ikke er ført, kunne bli slettet. Derfor hentes
+    /// dokumentet, og det slettes bare når innholdet er helt likt (feiljakt 2026-12-22-slutt-fiken-8)
+    private func fjernKopiFraInnboksen(_ sendt: Data) {
+        guard !sendt.isEmpty else { return }
+        let navn = filnavn.fikenTrygg.lowercased()
         let s = store
-        // Kopien i Fiken-innboksen fjernes bare når PDF-en sikkert ligger på kjøpet, innbokslista er fersk og
-        // nøyaktig ett dokument har filnavnet. Før ble ALLE med samme navn slettet (to ulike «Faktura.pdf»),
-        // også når vedlegget ikke kom med. Verste utfall nå: en kopi blir liggende.
-        // Filnavnet alene holder ikke: en annen leverandørs «Faktura.pdf» som ikke er ført, kunne bli slettet. Derfor hentes
-        // dokumentet, og det slettes bare når innholdet er helt likt (feiljakt 2026-12-22-slutt-fiken-8)
-        if vedlagt, !innhold.isEmpty {
-            let sendt = innhold
-            Task { @MainActor in
-                guard (try? await API.funksjon("oppdater")) != nil else { return }
-                await s.last()
-                let kopier = s.data.innboks.filter { [$0.filnavn, $0.navn].compactMap { $0?.fikenTrygg.lowercased() }.contains(navn) }
-                guard kopier.count == 1, let b = kopier.first,
-                      let (data, _) = try? await API.fil(bilag: b.document_id), Bilagskopi.erLik(data, sendt) else { return }
-                _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
-            }
+        Task { @MainActor in
+            guard (try? await API.funksjon("oppdater")) != nil else { return }
+            await s.last()
+            let kopier = s.data.innboks.filter { [$0.filnavn, $0.navn].compactMap { $0?.fikenTrygg.lowercased() }.contains(navn) }
+            guard kopier.count == 1, let b = kopier.first,
+                  let (data, _) = try? await API.fil(bilag: b.document_id), Bilagskopi.erLik(data, sendt) else { return }
+            _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
         }
-        brev.ferdig(kjop, regningId)
     }
 }
 

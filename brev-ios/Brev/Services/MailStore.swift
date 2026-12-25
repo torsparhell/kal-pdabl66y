@@ -2854,8 +2854,18 @@ final class MailStore: ObservableObject {
                 // (Brev prøver igjen etter to sekunder når appen legges ned). Se én gang til før den sendes (kontroll 22.12.2026)
                 if !already, let sist = sistFeilet[entry.id], Date().timeIntervalSince(sist) < 30, let mid = entry.messageID {
                     try await Task.sleep(for: .seconds(5))
-                    if account.serverSavesSent { already = (try? await svc.sentContains(messageID: mid)) ?? false }
-                    else { already = await finnesIInnboks(mid) ?? false }
+                    // Feiler sjekken, sendes den ikke blindt de tre første gangene, som over (feiljakt 23.12.2026)
+                    if account.serverSavesSent {
+                        do { already = try await svc.sentContains(messageID: mid) }
+                        catch where entry.attempts < 3 { throw error }
+                        catch { already = false }
+                    } else {
+                        switch await finnesIInnboks(mid) {
+                        case .some(let funnet): already = funnet
+                        case .none where entry.attempts < 3: throw URLError(.notConnectedToInternet)
+                        case .none: already = false
+                        }
+                    }
                 }
                 if !already {
                     if let i = outbox.firstIndex(where: { $0.id == entry.id }), outbox[i].startet != true || outbox[i].usikker != true {
@@ -3266,15 +3276,16 @@ final class MailStore: ObservableObject {
         Task {
             try? await Task.sleep(for: .seconds(60))
             retryScheduled = false
-            if harKøTilServer { await flushOutbox() }
+            if await harKøTilServer() { await flushOutbox() }
         }
     }
 
     /// Noe venter på å komme til serveren: utboks, arkiver/slett/flytt, eller kladder lagret uten nett.
     /// Kladdene telte ikke før, så de ble liggende til noe annet tømte køen (gj-25).
-    var harKøTilServer: Bool {
-        !outbox.isEmpty || !pendingActions.isEmpty || !liveSlettes.isEmpty || !KontingentKø.alle().isEmpty
-            || LocalDrafts.all().contains { $0.saveToServer == true } || !merkeKø.alle.isEmpty
+    /// Kladdefila leses utenfor hovedtråden (feiljakt 23.12.2026).
+    func harKøTilServer() async -> Bool {
+        if !outbox.isEmpty || !pendingActions.isEmpty || !liveSlettes.isEmpty || !KontingentKø.alle().isEmpty || !merkeKø.alle.isEmpty { return true }
+        return await LocalDrafts.hentAlle().contains { $0.saveToServer == true }
     }
 
     func startNetworkWatch() {
@@ -3283,7 +3294,7 @@ final class MailStore: ObservableObject {
         monitor.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }
             Task { @MainActor in
-                guard let self, self.harKøTilServer else { return }
+                guard let self, await self.harKøTilServer() else { return }
                 await self.flushOutbox()
             }
         }
@@ -3439,9 +3450,9 @@ final class MailStore: ObservableObject {
         guard !lagrerKladder else { return }
         lagrerKladder = true
         defer { lagrerKladder = false }
-        for fraStart in LocalDrafts.all() where fraStart.saveToServer == true {
+        for fraStart in await LocalDrafts.hentAlle() where fraStart.saveToServer == true {
             // Åpnet og skrevet videre på mens de andre ble lagret: vinduet lagrer den selv
-            guard let d = LocalDrafts.all().first(where: { $0.id == fraStart.id }), d.saveToServer == true else { continue }
+            guard let d = await LocalDrafts.hentAlle().first(where: { $0.id == fraStart.id }), d.saveToServer == true else { continue }
             guard let accountID = d.accountID ?? accounts.active.first?.id, let account = accounts.account(accountID) else { continue }
             // Tatt over på den andre enheten og ikke endret her: ikke legg den tilbake i Kladd (fe-brev-04)
             if d.liveRev != nil, await kladdTattOver(d.context) {
@@ -3451,7 +3462,7 @@ final class MailStore: ObservableObject {
             do {
                 try await service(for: account).saveDraft(d.email(from: account))
                 // Skrevet videre på imens: det nye på enheten skal ikke slettes (kontroll 22.12.2026)
-                guard LocalDrafts.all().first(where: { $0.id == d.id })?.updated == d.updated else { continue }
+                guard await LocalDrafts.hentAlle().first(where: { $0.id == d.id })?.updated == d.updated else { continue }
                 LocalDrafts.remove(d.id)
                 await slettLiveKladd(d.id.uuidString)
                 // Den gamle kladden på serveren, også når den bare er kjent som en referanse (Rediger i Utboks)
