@@ -332,6 +332,24 @@ struct UtenLinjeskift: ViewModifier {
     }
 }
 
+// MARK: - Symbol og tekst
+
+/// Bilde og tekst side om side. Brukes der `Label` i en listerad mistet teksten og bare ikonet sto igjen
+/// (knappene i saken og brikkene i Magasin, etterkontroll 25.12.2026). `enLinje` gir full bredde så ViewThatFits
+/// måler riktig; ellers brytes teksten – den kuttes aldri.
+struct SymbolTekst: View {
+    let tekst: String
+    let symbol: String
+    var enLinje = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(tekst).multilineTextAlignment(.leading)
+                .fixedSize(horizontal: enLinje, vertical: true)
+        }
+    }
+}
+
 // MARK: - Lang tittel
 
 /// Navigasjonslinja har én linje. En tittel som ikke får plass der, står hel øverst i innholdet (som i saken),
@@ -397,6 +415,13 @@ struct DokumentRad: View {
         #endif
     }
 
+    @ViewBuilder private var metaDeler: some View {
+        Text(dok.rolleNavn)
+        Text(Dato.kort(Dato.les(dok.mottatt)))
+        if dok.status == "behandles" || dok.status == "ny" { Text("· Leses av KI") }
+        if dok.status == "feilet" { Text("· Kunne ikke leses").foregroundStyle(.orange) }
+    }
+
     private var rad: some View {
         DokumentApner(dok: dok) { henter in
             HStack(spacing: 12) {
@@ -405,11 +430,10 @@ struct DokumentRad: View {
                 // .caption ble 10 pt på Mac, og knappen midtstilte sammendraget).
                 VStack(alignment: .leading, spacing: 3) {
                     Text(dok.filnavn).font(.body.weight(.medium))
-                    HStack(spacing: 6) {
-                        Text(dok.rolleNavn)
-                        Text(Dato.kort(Dato.les(dok.mottatt)))
-                        if dok.status == "behandles" || dok.status == "ny" { Text("· Leses av KI") }
-                        if dok.status == "feilet" { Text("· Kunne ikke leses").foregroundStyle(.orange) }
+                    // Får ikke alt plass på én linje (stor skrift), står delene under hverandre – ikke i smale spalter
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { metaDeler }.fixedSize()
+                        VStack(alignment: .leading, spacing: 2) { metaDeler }
                     }
                     .font(DokumentRad.metaSkrift).foregroundStyle(.secondary)
                     if let s = dok.sammendrag {
@@ -597,7 +621,7 @@ struct ImportArk: View {
                     .labelsHidden()
                 }
             }
-            .navigationTitle("Legg til sakspapir")
+            .navigationTitle("Sakspapir")
             .innebygdTittel()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }

@@ -682,7 +682,7 @@ struct AapenSak: View {
                     if let f = sak.forslag, !f.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("FORSLAG TIL VEDTAK").font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
-                            Text(f).font(Magasin.serif(17)).textSelection(.enabled)
+                            Text(f).font(Magasin.serif(17)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         }
                         .padding(.leading, 14)
                         .overlay(alignment: .leading) { Rectangle().fill(Magasin.indigo).frame(width: 3) }

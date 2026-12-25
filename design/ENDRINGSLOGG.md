@@ -1498,3 +1498,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Mat iOS 0.1.1
 - Stor skrift: næringstallene på I dag står i tre kolonner fra XXXL, ukedagene i Uka får to bokstaver, og knappen for ukjent vare heter «Ta bilde». Eksempelteksten i Legg til er «F.eks. smør» (f11018ef).
+
+## 25.12.2026 – Møter iOS 0.8.65 / Mac 0.4.62 + artefakten
+- Åtte funn fra etterkontrollen: teksten tilbake på «Legg til», «Skann papir» og brikkene i Magasin, grå søppelbøtte, Ferdig-tasten i opptaksnavnet, kortere hjelpetekster og brytning med stor skrift, hele forslaget til vedtak på Mac. Angres: `git revert` av commiten.
