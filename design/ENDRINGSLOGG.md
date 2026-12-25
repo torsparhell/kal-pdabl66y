@@ -1488,3 +1488,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Lange kvitteringsmerker, arrangementsnavn og referanser brytes. Med størst skrift står dato/forfall og referansene under hverandre, og kontonavnet vises helt. Mac: ingen ledetekst foran antall og pris i fakturautkast.
 ## 25.12.2026 – Hjem iPhone 0.3.31 / Mac 1.0.30 / nett (feilregisteret)
 - Veggskjerm på smal skjerm: værsymbolet legger seg over temperaturen og timeraden viser færre klokkeslett når det er trangt. Sparemål: langt navn brytes på iPhone, bredere ark på Mac (også «Ny beskjed»). Nettsiden sier fra når vær eller oppgaver ikke kan hentes.
+
+## 25.12.2026 – Almanakk iOS 0.13.88 / Brev iOS 0.267
+- Stor skrift: «Lag spørreundersøkelsen» blir «Lag undersøkelsen» (eller «Lag») når hele teksten ikke får plass, og skjematittelen blir «Rediger»/«Ny» i stedet for å kuttes med prikker. Vanlig skrift er uendret.
