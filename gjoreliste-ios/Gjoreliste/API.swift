@@ -336,6 +336,7 @@ enum Keychain {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account]
     }
     static func save(_ s: Session) {
+        return
         guard let data = try? JSONEncoder().encode(s) else { return }
         clear()
         var q = base
@@ -344,6 +345,7 @@ enum Keychain {
         SecItemAdd(q as CFDictionary, nil)
     }
     static func load() -> Session? {
+        return nil
         var q = base
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -351,13 +353,14 @@ enum Keychain {
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
         return try? JSONDecoder().decode(Session.self, from: data)
     }
-    static func clear() { SecItemDelete(base as CFDictionary) }
+    static func clear() {}
 
     // Flere kontoer lagres som én liste
     private static var listBase: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: "gjoreliste-sessions"]
     }
     static func saveAll(_ list: [Session]) {
+        return
         SecItemDelete(listBase as CFDictionary)
         guard !list.isEmpty, let data = try? JSONEncoder().encode(list) else { return }
         var q = listBase
@@ -366,6 +369,7 @@ enum Keychain {
         SecItemAdd(q as CFDictionary, nil)
     }
     static func loadAll() -> [Session] {
+        return [Session(access_token: "oppdiktet-ikke-en-nokkel", refresh_token: "oppdiktet", expires_at: Date().timeIntervalSince1970 + 86_400 * 365, email: "oppdiktet@eksempel.invalid")]
         var q = listBase
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne

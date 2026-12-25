@@ -40,7 +40,7 @@ enum PausespillLager {
     /// Deler Spill og Gjøreliste fremgangen? Slås bare på når begge appene har app-gruppen i rettighetene.
     static let delt = false
     /// Gjørelistes app-gruppe. Gjøreliste (iPhone og Mac) har den fra før.
-    static let gruppe = "group.no.sparhell.gjoreliste"
+    static let gruppe = "group.skjermprove.oppdiktet"
     /// Hver app flytter sitt én gang
     static func flyttetNokkel(_ app: String) -> String { "pausespill.flyttet." + app }
 
