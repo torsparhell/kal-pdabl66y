@@ -12,7 +12,7 @@ enum SkjermtestJS {
       const oppg = (type, d, d2, a, b, fra, til, ekstra) => Object.assign({ type, display: d, display2: d2, startTime: iso(a), endTime: iso(b), startStation: fra.k, startStationName: fra.n, endStation: til.k, endStationName: til.n, externalType: '' }, ekstra || {});
       const folk = (tog, fra, til, fn, ln, rolle, nr) => ({ employeeNumber: nr, trainId: tog, firstName: fn, lastName: ln, startStation: fra, endStation: til, roleOnBoard: rolle, dutyId: '91' + nr });
       const duty = (id, ts, fra) => ({ dutyId: id, startTime: ts[0].startTime, endTime: ts[ts.length - 1].endTime, startStationName: fra.n, taskAggregates: ts });
-      const plan = (d, duties, x) => Object.assign({ date: d + 'T00:00:00', employeeId: '1', requiresAcknowledgement: false, note: '', dutyAggregates: duties }, x || {});
+      const plan = (d, duties, x) => Object.assign({ date: d + 'T00:00:00.000Z', employeeId: '1', requiresAcknowledgement: false, note: '', dutyAggregates: duties }, x || {});
       const vakt = (o, id) => duty(id, [
         oppg('ATTENDANCE.TASK', 'Oppmøte', '', o, o + 10, A, A),
         oppg('P1.PREPARATION.TASK', 'Uttak', '[199-801 + 199-802]', o + 10, o + 40, A, A),
