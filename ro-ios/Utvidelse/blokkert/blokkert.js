@@ -26,13 +26,21 @@
       if (/^https?:/.test(adresse)) location.replace(adresse);
     });
     // Boblen skal ikke dekke knappene: siden får plass til den nederst, og ved stor skrift rulles knappene fri
-    requestAnimationFrame(() => {
-      const plass = boble.boks.offsetHeight + 28;
-      document.body.style.paddingBottom = `calc(${plass}px + env(safe-area-inset-bottom))`;
-      const rullet = document.documentElement.scrollHeight > innerHeight;
+    // (regnes ut på nytt når størrelsen på siden eller boblen endrer seg, til han ruller selv eller boblen er borte)
+    let rullet = false;
+    const plass = () => {
+      document.body.style.paddingBottom = `calc(${boble.boks.offsetHeight + 28}px + env(safe-area-inset-bottom))`;
+      rullet = document.documentElement.scrollHeight > innerHeight;
       if (rullet) scrollTo(0, document.documentElement.scrollHeight);
-      setTimeout(() => { if (!rullet) document.body.style.paddingBottom = ''; }, 7000); // rullet: ikke hopp under fingeren
-    });
+    };
+    const vakt = new ResizeObserver(plass);
+    vakt.observe(boble.boks);
+    vakt.observe(document.querySelector('main'));
+    addEventListener('resize', plass);
+    const slutt = () => { vakt.disconnect(); removeEventListener('resize', plass); };
+    addEventListener('touchstart', slutt, { once: true, passive: true });
+    addEventListener('wheel', slutt, { once: true, passive: true });
+    setTimeout(() => { slutt(); if (!rullet) document.body.style.paddingBottom = ''; }, 7000); // rullet: ikke hopp under fingeren
   }
 
   const tilbake = document.getElementById('tilbake');
@@ -48,7 +56,7 @@
   let igjen = 10;
   const tikk = setInterval(() => {
     igjen -= 1;
-    if (igjen > 0) { knapp.textContent = `Åpne likevel om ${igjen} s`; return; }
+    if (igjen > 0) { knapp.textContent = `Åpne likevel om ${igjen}\u00a0s`; return; }
     clearInterval(tikk);
     knapp.disabled = false;
     knapp.textContent = 'Åpne i 10 minutter';
