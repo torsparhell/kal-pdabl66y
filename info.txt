@@ -1,0 +1,31 @@
+modell: com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
+Screen 3 power state set to on
+Screen 1 power state set to off
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=64):
+Simulator device failed to launch no.sparhell.almanakk.
+The system shell (SpringBoard:93632) probably crashed.
+Underlying error (domain=NSPOSIXErrorDomain, code=64):
+	The request to terminate "no.sparhell.almanakk" failed. The system shell (SpringBoard:93632) probably crashed.
+	The system shell (SpringBoard:93632) probably crashed.
+Wrote screenshot to: /Users/torsparhell/actions-runner-3/_work/kal-pdabl66y/kal-pdabl66y/ut/proveindre-maned.jpg
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=64):
+Simulator device failed to launch no.sparhell.almanakk.
+The system shell (SpringBoard:93632) probably crashed.
+Underlying error (domain=NSPOSIXErrorDomain, code=64):
+	The request to terminate "no.sparhell.almanakk" failed. The system shell (SpringBoard:93632) probably crashed.
+	The system shell (SpringBoard:93632) probably crashed.
+Wrote screenshot to: /Users/torsparhell/actions-runner-3/_work/kal-pdabl66y/kal-pdabl66y/ut/proveindre-dag-tidslinje.jpg
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=64):
+Simulator device failed to launch no.sparhell.almanakk.
+The system shell (SpringBoard:93632) probably crashed.
+Underlying error (domain=NSPOSIXErrorDomain, code=64):
+	The request to terminate "no.sparhell.almanakk" failed. The system shell (SpringBoard:93632) probably crashed.
+	The system shell (SpringBoard:93632) probably crashed.
+Wrote screenshot to: /Users/torsparhell/actions-runner-3/_work/kal-pdabl66y/kal-pdabl66y/ut/proveindre-kort-invitasjon.jpg
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=64):
+Simulator device failed to launch no.sparhell.almanakk.
+The system shell (SpringBoard:93632) probably crashed.
+Underlying error (domain=NSPOSIXErrorDomain, code=64):
+	The request to terminate "no.sparhell.almanakk" failed. The system shell (SpringBoard:93632) probably crashed.
+	The system shell (SpringBoard:93632) probably crashed.
+Wrote screenshot to: /Users/torsparhell/actions-runner-3/_work/kal-pdabl66y/kal-pdabl66y/ut/proveindre-liste.jpg

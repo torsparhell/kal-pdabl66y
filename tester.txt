@@ -1,0 +1,9 @@
+Tester: Kalender
+Build complete! (22,65 sek)
+Bygget på 26 s
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+54 tester, 0 feil
+Kjørt på 4 s
