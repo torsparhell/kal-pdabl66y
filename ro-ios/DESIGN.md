@@ -16,7 +16,9 @@
      utvidelsen er på når Safari har spurt den (iOS har ingen måte å spørre direkte).
   2. **Verktøy** – brytere: Les roligere (Mørk modus «Følger systemet», kapselspørsmål, nyhetsbrev og mas,
      innloggingsbokser, plagsom reklame og animasjoner) og Fokus (Shorts og Reels, endeløs rulling – av som standard).
-  3. **Fokus** – blokkerte nettsteder med regel i grå linje; «+ Nytt nettsted» nederst i søylen (prominent);
+  3. **Fokus** – blokkerte nettsteder med regel i grå linje; «+ Nytt nettsted» (Tor 25.12.2026, skisse 1B): på iPhone
+     en stor, fylt knapp i appens farge nederst på selve siden, ikke i søylen (bevisst unntak fra designregelen om
+     egne linjer, bare her; `safeAreaBar`, så siste rad kan rulles fri). På Mac står den i verktøylinja som før.
      Ny og eksisterende bruker samme side (`BlokkeringSkjerm`): Alltid / Tider (dager + fra–til), og bryteren
      **Pusterom** (vent 10 s, så åpent i 10 min). Tor 20.12.2026 (vedtatt fra forslag): det globale
      «Kan åpne likevel» og modusen Pusterom er slått sammen til denne ene bryteren per nettsted. Slett inne på siden og som sveip;
@@ -72,6 +74,7 @@
 - **Virker bare i Safari** – ikke i YouTube-, Instagram- eller TikTok-appene, og ikke i nettlesere inne i andre apper.
 
 ## Historikk
+- 25.12.2026: 0.1.18 – «Nytt nettsted» er flyttet fra søylen til en stor knapp nederst på Fokus-siden (iPhone). «+» ble stående øverst i søylen på Duo, og Tor valgte skisse 1B.
 - 23.12.2026: 0.1.14 – Mac-app og hopp over sponsorinnslag (Tor: «kan Ro også funke i Safari på mac og ha sponsorblock», «ja» til skissen).
 - 17.12.2026: 0.1.3 – Indre skjerm: PC-visning, zoom ut og mindre overskrifter når telefonen er brettet ut (Tor: «Ja» til skissen).
 - 15.12.2026: 0.1.1 – app-reklamen øverst i Safari fjernes (Tor: «Kan den også fjerne reklame for appene til nettsidene på toppen?»).

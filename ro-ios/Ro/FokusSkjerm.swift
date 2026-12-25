@@ -1,9 +1,10 @@
-// Skisse 3: blokkerte nettsteder. Pluss nederst i søylen legger til; samme side (BlokkeringSkjerm) brukes for
-// nye og eksisterende (aldri samme side to ganger).
+// Skisse 3: blokkerte nettsteder. «Nytt nettsted» legger til (iPhone: stor knapp nederst på siden, Mac: verktøylinja);
+// samme side (BlokkeringSkjerm) brukes for nye og eksisterende (aldri samme side to ganger).
 import SwiftUI
 
 struct FokusSkjerm: View {
     @EnvironmentObject var lager: Lager
+    @Environment(\.colorScheme) private var fargevalg
     @State private var ny = false
 
     var body: some View {
@@ -13,7 +14,11 @@ struct FokusSkjerm: View {
                     ContentUnavailableView {
                         Label("Ingen blokkerte nettsteder", systemImage: "nosign")
                     } description: {
+#if os(macOS)
                         Text("Trykk + for å legge til et nettsted du vil holde deg unna.")
+#else
+                        Text("Trykk Nytt nettsted for å legge til et nettsted du vil holde deg unna.")
+#endif
                     }
                     .listRowBackground(Color.clear)
                 }
@@ -39,15 +44,34 @@ struct FokusSkjerm: View {
         .navigationTitle("Fokus")
         .navigationDestination(for: String.self) { side in BlokkeringSkjerm(side: side) }
         .refreshable { lager.hentPaaNytt() }
+#if os(macOS)
         .toolbar {
-            ToolbarItemGroup(placement: leggTilPlass) {
-#if os(iOS)
-                Spacer()    // nederst i søylen, der tommelen hviler
-#endif
-                Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") } // sjekk-ok: verktøylinja i søylen viser symbolet
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") } // sjekk-ok: Mac-verktøylinja viser symbolet
                     .buttonStyle(.borderedProminent)
             }
         }
+#else
+        // Skisse 1B (Tor 25.12.2026): stor knapp nederst på selve siden, der tommelen er. I søylen ble «+» stående
+        // øverst på Duo. Et bevisst unntak fra «ingen egne linjer» (DESIGN.md). safeAreaBar gir lista plass, så
+        // siste rad kan rulles fri av knappen.
+        .safeAreaBar(edge: .bottom) {
+            Button { ny = true } label: {
+                HStack(spacing: 8) {   // ikke Label: kan bli en høy pille uten tekst
+                    Image(systemName: "plus")
+                    Text("Nytt nettsted").fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.headline)
+                // Hvit tekst på den lyse grønne i mørk modus kan ikke leses
+                .foregroundStyle(fargevalg == .dark ? Color.black : Color.white)
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+#endif
         .sheet(isPresented: $ny) {
             NavigationStack { BlokkeringSkjerm(side: nil) }
                 .environmentObject(lager)
@@ -57,12 +81,6 @@ struct FokusSkjerm: View {
 #endif
         }
     }
-
-#if os(macOS)
-    private var leggTilPlass: ToolbarItemPlacement { .primaryAction }
-#else
-    private var leggTilPlass: ToolbarItemPlacement { .bottomBar }
-#endif
 
     private func slett(_ b: Blokkering) {
         lager.endre("\(b.side) er fjernet") { $0.blokkert.removeAll { $0.side == b.side } }
