@@ -1,0 +1,82 @@
+# Skjermbilderunde (Tor 25.12.2026). Bare grener skjermbilder/<app>. BARE oppdiktede data – repoet er offentlig.
+# Bildene legges i grenen skjermbilder-ut/<app>. Oppsettet leses fra .github/skjermbilder.env (PROSJEKT, SKJEMA, BUNDLE)
+# og .github/skjermbilder.txt (ett skjermnavn per linje; appen startes med -skjermbilde <navn>).
+name: Skjermbilder (simulator)
+on:
+  push:
+    branches: ["skjermbilder/**"]
+permissions:
+  contents: write
+jobs:
+  bilder:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Oppsett
+        run: |
+          cat .github/skjermbilder.env >> "$GITHUB_ENV"
+          X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+          echo "APPNAVN=${GITHUB_REF_NAME#skjermbilder/}" >> "$GITHUB_ENV"
+      - name: Bygg
+        run: |
+          # Secrets.swift o.l. som appen mangler i repoet, legges inn i grenen av den som lager oppsettet (tomme nøkler).
+          mkdir -p ut
+          xcodebuild build -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$HOME/Library/Caches/skjermbilder-$APPNAVN" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
+            || { grep -m40 "error:" bygg.log | sed "s#$HOME#~#g" > ut/byggfeil.txt; exit 1; }
+      - name: Bilder
+        run: |
+          # Egen simulator per app, så samtidige jobber ikke tråkker på hverandre.
+          T=$(xcrun simctl list devicetypes | grep -m1 "iPhone Duo" | grep -oE 'com\.apple[^)]+' || xcrun simctl list devicetypes | grep "iPhone" | tail -1 | grep -oE 'com\.apple[^)]+')
+          U=$(xcrun simctl create "skjerm-$APPNAVN" "$T")
+          trap 'xcrun simctl shutdown "$U" || true; xcrun simctl delete "$U" || true' EXIT
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          { xcrun simctl list devicetypes | grep -i duo; xcrun simctl io "$U" enumerate; xcrun simctl help ui; xcrun simctl help | tail -60; } > ut/info.txt 2>&1 || true
+          APP=$(find "$HOME/Library/Caches/skjermbilder-$APPNAVN/Build/Products" -maxdepth 2 -name "*.app" | head -1)
+          xcrun simctl install "$U" "$APP"
+          # Duo har to skjermer: finn valget som gir den ytre (1398 px bred). Alt som ble prøvd, står i info.txt.
+          xcrun simctl launch "$U" "$BUNDLE" -skjermbilde ordet-midt > /dev/null; sleep 8
+          xcrun simctl io "$U" screenshot --help >> ut/info.txt 2>&1 || true
+          VALG=ingen
+          for k in "" --display=internal --display=external --display=primary --display=primary-1 --display=LCD --display=LCD-1 --display=0 --display=1 --display=2 --display=3; do
+            rm -f p.png; echo "== valg «$k»" >> ut/info.txt
+            if xcrun simctl io "$U" screenshot $k --type=png p.png >> ut/info.txt 2>&1 && [ -s p.png ]; then
+              b=$(sips -g pixelWidth p.png | awk '/pixelWidth/{print $2}'); echo "$b px" >> ut/info.txt
+              cp p.png "ut/prove$k.png"; [ "$b" = 1398 ] && [ "$VALG" = ingen ] && VALG="$k"
+            fi
+          done
+          echo "VALGT: $VALG" >> ut/info.txt
+          DATA=$(xcrun simctl get_app_container "$U" "$BUNDLE" data)/Documents
+          for v in lys:light:large mork:dark:large stor:light:accessibility-large; do
+            IFS=: read -r navn utseende storrelse <<< "$v"
+            xcrun simctl ui "$U" appearance "$utseende"; xcrun simctl ui "$U" content_size "$storrelse"
+            while read -r s; do
+              [ -z "$s" ] && continue
+              rm -f "$DATA/app.jpg"
+              xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" > /dev/null || echo "startet ikke: $s $navn" >> ut/feil.txt
+              sleep 6
+              { [ "$VALG" != ingen ] && xcrun simctl io "$U" screenshot $VALG --type=jpeg "ut/$s-$navn.jpg" 2>> ut/simfeil.txt; } || { for i in 1 2 3 4 5 6; do [ -s "$DATA/app.jpg" ] && break; sleep 1; done; cp "$DATA/app.jpg" "ut/$s-$navn-app.jpg"; } || echo "intet bilde: $s $navn" >> ut/feil.txt
+              xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
+            done < .github/skjermbilder.txt
+          done
+          # Indre skjerm (bilder med «indre-» foran)
+          { xcrun simctl io "$U" screenConfig --display=primary-1 power on; xcrun simctl io "$U" screenConfig --display=primary power off; } >> ut/info.txt 2>&1 || true
+          sleep 5
+          for v in lys:light:large mork:dark:large stor:light:accessibility-large; do
+            IFS=: read -r navn utseende storrelse <<< "$v"
+            xcrun simctl ui "$U" appearance "$utseende"; xcrun simctl ui "$U" content_size "$storrelse"
+            for s in forside ordet-midt ordet-vunnet sudoku-midt brikker-sju brikker-ferdig 2048-midt miner-midt; do
+              xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" > /dev/null || echo "startet ikke: indre $s $navn" >> ut/feil.txt
+              sleep 5
+              xcrun simctl io "$U" screenshot --display=primary-1 --type=jpeg "ut/indre-$s-$navn.jpg" 2>> ut/simfeil.txt || echo "intet bilde: indre $s $navn" >> ut/feil.txt
+            done
+          done
+      - name: Legg ut
+        if: always()
+        run: |
+          cd ut; echo "$GITHUB_SHA" > sha.txt; git init -q; git checkout -qb x; git add .; git -c user.name=skjermbilder -c user.email=noreply@github.com commit -qm skjermbilder
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "x:refs/heads/skjermbilder-ut/$APPNAVN"
+      - name: Rydd byggemappa
+        if: always()
+        run: rm -rf "$HOME/Library/Caches/skjermbilder-$APPNAVN"

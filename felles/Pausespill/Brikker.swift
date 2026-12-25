@@ -150,7 +150,12 @@ struct BrikkeView: View {
         .focused($fokus)
         .focusEffectDisabled()
         .onKeyPress(phases: .down) { tast($0) }
-        .onAppear { fokus = true }
+        .onAppear {
+            fokus = true
+            if Skjermtest.navn == "brikker-siste" { siste = ("våken", 12) }
+            if Skjermtest.navn == "brikker-beskjed" { siste = ("hest", 6); beskjed = "Finner ikke «RMTSE» i ordlista" }
+        }
+        .task { if Skjermtest.navn == "brikker-bytt" { await Skjermtest.vent(2); bytt() } }
         .pausespillLagres("brikker", $t)
         .sensoryFeedback(.error, trigger: rist)
         .sensoryFeedback(.success, trigger: t.poeng)

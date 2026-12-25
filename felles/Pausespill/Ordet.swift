@@ -97,7 +97,8 @@ struct OrdetView: View {
         .focused($fokus)
         .focusEffectDisabled()
         .onKeyPress(phases: .down) { k in tast(k) }
-        .onAppear { fokus = true; vist = t.gjetninger.count }
+        .onAppear { fokus = true; vist = t.gjetninger.count; if Skjermtest.navn == "ordet-beskjed" { beskjed = "Finner ikke «STEXX» i ordlista" } }
+        .task { if Skjermtest.navn == "ordet-nydag-aktiv" { await Skjermtest.vent(1.5); t.dag = "2026-12-24"; await Skjermtest.vent(1); NotificationCenter.default.post(name: Skjermtest.aktiv, object: nil) } }
         .pausespillLagres("ordet", $t, klargjor: Self.iDag) { vist = $0.gjetninger.count }
         .sensoryFeedback(.error, trigger: rist)
         .sensoryFeedback(.success, trigger: t.vunnet)

@@ -124,7 +124,15 @@ struct SudokuView: View {
         .focused($fokus)
         .focusEffectDisabled()
         .onKeyPress(phases: .down) { tast($0) }
-        .onAppear { fokus = true }
+        .onAppear {
+            fokus = true
+            if Skjermtest.navn == "sudoku-midt" { valgt = 40 }
+            if Skjermtest.navn == "sudoku-notatmodus" { valgt = 40; notatModus = true }
+        }
+        .task {
+            if Skjermtest.navn == "sudoku-angre" { await Skjermtest.vent(2); nytt(1) }
+            if Skjermtest.navn == "sudoku-notatfylt" { await Skjermtest.vent(1); valgt = (0..<81).first { t.start[$0] == 0 && t.tall[$0] != 0 }; notatModus = true; await Skjermtest.vent(0.5); sett(3) }
+        }
         .pausespillLagres("sudoku", $t)
         .sensoryFeedback(.success, trigger: t.ferdig)
         .task { if t.losning.isEmpty { nytt(0) } }

@@ -6,11 +6,12 @@ import SwiftUI
 @main
 struct SpillApp: App {
     init() {
+        if !Skjermtest.navn.isEmpty { Skjermtest.start(); return }
         Krasjrapport.start(app: "spill")
         PausespillLager.start()
     }
 
     var body: some Scene {
-        WindowGroup { SpillForside() }
+        WindowGroup { SpillForside().task { await Skjermtest.tegn() } }
     }
 }
