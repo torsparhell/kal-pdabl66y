@@ -121,6 +121,7 @@ struct NettstedSkjerm: View {
             }
         }
         .roSkjema()
+        .defaultScrollAnchor(Skjermbilde.anker)
         .medFeilbanner()
         .navigationTitle(LangtNavn.tittel(side))
 #if os(iOS)
