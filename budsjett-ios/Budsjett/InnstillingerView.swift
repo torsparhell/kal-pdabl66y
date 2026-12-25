@@ -121,7 +121,10 @@ struct SkjulteKontoerView: View {
                             if let b = k.bank { Text(b).font(.caption).foregroundStyle(.secondary) }
                         }
                         Spacer()
-                        Button { Task { await store.visKontoIgjen(k) } } label: { Label("Vis igjen", systemImage: "eye").fixedSize() }
+                        Button { Task { await store.visKontoIgjen(k) } } label: {
+                            // Ikke Label: med fast størrelse ble den bare et symbol
+                            HStack(spacing: 6) { Image(systemName: "eye"); Text("Vis igjen") }.fixedSize()
+                        }
                             .buttonStyle(.borderless)
                     }
                 }

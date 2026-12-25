@@ -45,7 +45,7 @@ struct PlanlagteView: View {
     }
 
     private func rad(_ p: Planlagt) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        NavnOgBelop {
             VStack(alignment: .leading, spacing: 2) {
                 Text((p.motpart ?? "").isEmpty ? "Uten navn" : p.motpart!).font(.body.weight(.medium))
                 Text(store.kategoriNavn(p.kategori_id) ?? "Uten kategori")
@@ -53,9 +53,9 @@ struct PlanlagteView: View {
                 Text("\(Fmt.kortDato(p.neste)) · \(p.gjentakelse.navn)")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Spacer()
+        } belop: {
             Text(Fmt.belop(p.belop, presis: true))
-                .monospacedDigit().fixedSize()
+                .monospacedDigit()
                 .foregroundStyle(p.belop < 0 ? Color.primary : Color.green)
         }
         .contentShape(Rectangle())

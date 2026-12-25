@@ -118,21 +118,23 @@ struct KontoerView: View {
 }
 
 struct KontoRad: View {
+    @Environment(\.dynamicTypeSize) private var skrift
     let konto: Konto
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: konto.ikon)
                 .foregroundStyle(.tint)
                 .frame(width: 28)
+            let belop = Text(Fmt.belop(konto.saldo)).monospacedDigit().fixedSize()
+                .foregroundStyle(konto.saldo < 0 ? Color.orange : Color.primary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(konto.navn)
                 Text(konto.bank ?? konto.typeNavn)
                     .font(.caption).foregroundStyle(.secondary)
+                if skrift.isAccessibilitySize { belop }   // ved siden av ble navnet delt bokstav for bokstav
             }
             Spacer()
-            Text(Fmt.belop(konto.saldo))
-                .monospacedDigit().fixedSize()
-                .foregroundStyle(konto.saldo < 0 ? Color.orange : Color.primary)
+            if !skrift.isAccessibilitySize { belop }
         }
     }
 }
@@ -325,10 +327,11 @@ struct KontoView: View {
 }
 
 struct TransaksjonRad: View {
+    @Environment(\.dynamicTypeSize) private var skrift
     let t: Transaksjon
     let visKonto: Bool
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        NavnOgBelop {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if !t.godkjent {
@@ -349,14 +352,13 @@ struct TransaksjonRad: View {
                     Text(k).font(.caption).foregroundStyle(.tertiary)
                 }
             }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
+        } belop: {
+            VStack(alignment: skrift.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
                 Text(Fmt.belop(t.belop, presis: true))
                     .monospacedDigit()
                     .foregroundStyle(t.belop > 0 ? Color.green : Color.primary)
                 Text(Fmt.kortDato(t.dato)).font(.caption).foregroundStyle(.secondary)
             }
-            .fixedSize()
         }
         .contentShape(Rectangle())
     }

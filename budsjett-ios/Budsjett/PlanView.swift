@@ -90,22 +90,25 @@ struct PlanView: View {
 
 struct SnittView: View {
     let snitt: [Plan.Snitt]
-    /// Navnet og søylen under det, i høyden
-    @ScaledMetric(relativeTo: .caption) private var radhoyde: CGFloat = 36
+    private var storst: Double { max(1, snitt.map(\.snitt_mnd).max() ?? 1) }
     var body: some View {
         List {
-            Chart(snitt.prefix(8)) { s in
-                // Navnet står over sin egen søyle; på aksen lå strekene over navnene og søylene over dem igjen
-                BarMark(x: .value("Beløp", s.snitt_mnd), y: .value("Kategori", s.navn), height: .fixed(10))
-                    .offset(y: radhoyde * 0.25)
-                    .annotation(position: .top, alignment: .leading, spacing: 2,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+            // Navnet står over sin egen søyle og får flere linjer om det trengs. I grafen lå strekene over navnene
+            // og søylene over dem igjen. Beløpene står i lista under.
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(snitt.prefix(8)) { s in
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(s.navn).font(.caption).foregroundStyle(.secondary)
+                        GeometryReader { g in
+                            RoundedRectangle(cornerRadius: 2).fill(.tint)
+                                .frame(width: max(2, g.size.width * s.snitt_mnd / storst))
+                        }
+                        .frame(height: 10)
                     }
+                }
             }
-            .chartYAxis(.hidden)
-            .chartXAxis { AxisMarks { AxisValueLabel() } }
-            .frame(height: CGFloat(min(8, snitt.count)) * radhoyde + 20)
+            .padding(.vertical, 4)
+            .accessibilityHidden(true)
             Section {
                 ForEach(snitt) { s in
                     LabeledContent(s.navn, value: Fmt.belop(s.snitt_mnd)).monospacedDigit()

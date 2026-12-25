@@ -82,6 +82,22 @@ struct IkkeHentet: View {
     }
 }
 
+/// Navn til venstre og beløp til høyre. Med de største skriftene står beløpet under navnet i stedet: side om side
+/// ble enten beløpet eller navnet delt bokstav for bokstav.
+struct NavnOgBelop<Navn: View, Belop: View>: View {
+    @Environment(\.dynamicTypeSize) private var skrift
+    @ViewBuilder var navn: () -> Navn
+    @ViewBuilder var belop: () -> Belop
+    var body: some View {
+        if skrift.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) { navn(); belop().fixedSize() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) { navn(); Spacer(minLength: 0); belop().fixedSize() }
+        }
+    }
+}
+
 /// En graf uten noe å tegne
 struct IngenTall: View {
     var body: some View {
