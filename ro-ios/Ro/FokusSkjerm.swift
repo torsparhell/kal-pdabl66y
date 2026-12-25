@@ -4,7 +4,7 @@ import SwiftUI
 
 struct FokusSkjerm: View {
     @EnvironmentObject var lager: Lager
-    @State private var ny = false
+    @State private var ny = Skjermbilde.navn.hasPrefix("blokk-ny")
 
     var body: some View {
         RoListe {
@@ -76,8 +76,8 @@ struct BlokkeringSkjerm: View {
     @Environment(\.dynamicTypeSize) private var skrift
     @Environment(\.colorScheme) private var fargevalg
     let side: String?
-    @State private var adresse = ""
-    @State private var utkast = Blokkering(side: "")
+    @State private var adresse = Skjermbilde.adresse
+    @State private var utkast = Skjermbilde.utkast
     @FocusState private var iFelt: Bool
 
     private var indeks: Int? { lager.innst.blokkert.firstIndex { $0.side == side } }
