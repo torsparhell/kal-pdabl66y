@@ -21,6 +21,7 @@ final class WidgetBridge {
     }
 
     private func write() {
+        if Skjermtest.på { return }
         guard let store = calendar else { return }
         let start = CalendarMath.cal.startOfDay(for: Date())
         // Detaljene fra Jobb leses fra nøkkelringen ÉN gang per skriving og sendes videre (ytelse 22.12.2026:

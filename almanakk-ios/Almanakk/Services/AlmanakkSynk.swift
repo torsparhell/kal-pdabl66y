@@ -94,7 +94,9 @@ final class AlmanakkSynk: ObservableObject {
     // MARK: Synk
 
     /// Henter fra serveren når den er nyere, ellers lastes endringer herfra opp.
+    func settTest(_ epost: String?) { innloggetSom = epost; sistSynket = epost == nil ? nil : Date().addingTimeInterval(-7200) }
     func synk() async {
+        if Skjermtest.på { return }
         guard innloggetSom != nil, let settings, accounts != nil, !jobber else { return }
         jobber = true
         defer { jobber = false }

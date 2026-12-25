@@ -530,7 +530,9 @@ final class EndringsforslagListe: ObservableObject {
     static let shared = EndringsforslagListe()
     @Published private(set) var perHendelse: [String: [Endringsforslag]] = [:]
 
+    func settTest(_ f: [Endringsforslag]) { perHendelse = Dictionary(grouping: f, by: \.eventID) }
     func hent(for eventID: String) async {
+        if Skjermtest.på { return }
         let liste = await EndringsforslagLager.apne(for: eventID)
         guard perHendelse[eventID] ?? [] != liste else { return }
         withAnimation(.snappy) { perHendelse[eventID] = liste }   // glir inn, popper ikke (gk-felles-1-18)

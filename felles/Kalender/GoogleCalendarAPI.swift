@@ -354,6 +354,7 @@ enum GoogleCalendarAPI {
 
     /// Opptatt-tidene til en kalender (møterommet) i perioden, lest via kontoen som ser rommet.
     static func opptatt(_ kalenderID: String, via accountID: UUID, fra: Date, til: Date) async throws -> [DateInterval] {
+        if Skjermtest.på { return kalenderID.hasPrefix("rom2") ? [DateInterval(start: fra, end: fra.addingTimeInterval(1800)), DateInterval(start: fra.addingTimeInterval(2700), end: til)] : [] }
         let body: [String: Any] = [
             "timeMin": iso.string(from: fra),
             "timeMax": iso.string(from: til),

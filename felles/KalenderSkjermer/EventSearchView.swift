@@ -9,7 +9,7 @@ struct EventSearchView: View {
 
     /// «Åpne» fra langt trykk
     @State private var apenFraMeny: CalEvent?
-    @State private var text = ""
+    @State private var text = SkjermtestTekst.sok
     @State private var searchActive = true
     @State private var results: [CalEvent] = []
     @State private var searching = false

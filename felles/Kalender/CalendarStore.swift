@@ -534,6 +534,7 @@ final class CalendarStore: ObservableObject {
 
     /// Sender køen i rekkefølge. Stopper ved nettfeil; andre feil hoppes over (vises som feilmelding).
     func sendKo() async {
+        if Skjermtest.på { return }
         guard !sender, !ko.isEmpty else { return }
         sender = true
         defer { sender = false }
@@ -675,6 +676,7 @@ final class CalendarStore: ObservableObject {
     }
 
     private func startNettvakt() {
+        if Skjermtest.på { return }
         guard nett == nil else { return }
         let m = NWPathMonitor()
         m.pathUpdateHandler = { [weak self] p in
@@ -726,6 +728,7 @@ final class CalendarStore: ObservableObject {
 
     private var lagreOppgave: Task<Void, Never>?
     private func lagreCache() {
+        if Skjermtest.på { return }
         lagreOppgave?.cancel()
         // Én fil per måned; bare månedene som er endret skrives, utenfor hovedtråden (7.12.2026)
         let hendelser = Array(allEvents.values)
@@ -919,6 +922,7 @@ final class CalendarStore: ObservableObject {
     /// Søker hos Google i alle kalenderne som vises: fem år tilbake og to år fram.
     /// Treffene legges i hurtiglageret, så hendelseskortet kan åpne dem.
     func search(_ text: String) async throws -> [CalEvent] {
+        if Skjermtest.på { return [] }
         let words = Self.words(text)
         guard !words.isEmpty else { return [] }
         await loadCalendarsIfNeeded()
@@ -996,6 +1000,7 @@ final class CalendarStore: ObservableObject {
     }
 
     func loadCalendars() async {
+        if Skjermtest.på { return }
         var result: [GCalendar] = []
         var allOK = true
         for account in googleAccounts {
@@ -1028,6 +1033,7 @@ final class CalendarStore: ObservableObject {
     /// Måneder som ligger på telefonen vises med en gang, og Google oppdaterer dem i bakgrunnen (7.12.2026).
     /// `vist: true` bare fra kalenderskjermene: da huskes måneden som den Tor ser på.
     func ensureLoaded(around month: Date, vist: Bool = false) async {
+        if Skjermtest.på { return }
         if vist { vistMaaned = CalendarMath.startOfMonth(month) }
         // Hurtigbufferen fra disk skal være inne før Google spørres, så svaret aldri blandes med eldre filer
         if let lesing = startLesing { await lesing.value }
@@ -1106,6 +1112,7 @@ final class CalendarStore: ObservableObject {
 
     /// Hent alt på nytt (dra ned for å oppdatere)
     func reload(around month: Date) async {
+        if Skjermtest.på { return }
         // Det som vises, blir stående til det nye er hentet (og hvis det er uten nett)
         let startet = Date()
         loadedMonths = []
@@ -1152,6 +1159,7 @@ final class CalendarStore: ObservableObject {
 
     /// Gjentakelsesregelen for serien en hendelse tilhører
     func recurrence(for event: CalEvent) async -> RecurrenceRule? {
+        if Skjermtest.på { return event.recurring ? RecurrenceRule(rrule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE,FR") : nil }
         guard let rid = event.recurringEventID, let cal = calendar(event.calendarKey) else { return nil }
         let key = cal.id + "|" + rid
         if let lines = masterCache[key] { return Self.rule(from: lines) }
@@ -1600,5 +1608,17 @@ final class CalendarStore: ObservableObject {
         await NotificationManager.shared.scheduleEventAlerts(Array(events),
                                                              minutesBefore: settings.eventAlertMinutes,
                                                              enabled: settings.eventAlerts)
+    }
+}
+
+extension CalendarStore {
+    func settTestdata(_ kalendere: [GCalendar], _ hendelser: [CalEvent], mangler: Set<UUID> = []) {
+        calendars = kalendere
+        needsAccess = mangler
+        allEvents = Dictionary(hendelser.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        rebuild()
+    }
+    func settTestfeil(_ tekst: String, tjeneste: String, kode: String?) {
+        melding.feilTjeneste = tjeneste; melding.feilkode = kode; melding.error = tekst
     }
 }

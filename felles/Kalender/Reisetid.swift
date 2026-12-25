@@ -65,6 +65,7 @@ struct ReisetidRad: View {
 
     /// Bil fra der telefonen er nå. Finner ikke Kart stedet, returneres nil og raden blir stående med «Regner ut».
     static func reisetid(til sted: String, ankomst: Date) async -> Int? {
+        if Skjermtest.på { return 85 }
         let sok = MKLocalSearch.Request()
         sok.naturalLanguageQuery = sted
         guard let mal = try? await MKLocalSearch(request: sok).start().mapItems.first else { return nil }

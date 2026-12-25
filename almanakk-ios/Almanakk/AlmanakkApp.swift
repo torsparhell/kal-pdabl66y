@@ -8,13 +8,16 @@ struct AlmanakkApp: App {
     @StateObject private var weather: WeatherStore
 
     init() {
-        AlmanakkFelles.start()
+        if Skjermtest.på { Skjermtestdata.start() } else { AlmanakkFelles.start() }
         let store = AccountStore()
         let prefs = SettingsStore()
         _accounts = StateObject(wrappedValue: store)
         _settings = StateObject(wrappedValue: prefs)
-        _calendar = StateObject(wrappedValue: CalendarStore(accounts: store, settings: prefs))
-        _weather = StateObject(wrappedValue: WeatherStore(settings: prefs))
+        let kal = CalendarStore(accounts: store, settings: prefs)
+        let vaer = WeatherStore(settings: prefs)
+        if Skjermtest.på { Skjermtestdata.fyll(store, prefs, kal, vaer) }
+        _calendar = StateObject(wrappedValue: kal)
+        _weather = StateObject(wrappedValue: vaer)
         _ = NotificationManager.shared
         AlmanakkSynk.shared.start(settings: prefs, accounts: store)
         // Apple Watch får kalenderen fra iPhonen (6.12.2026)
@@ -52,6 +55,7 @@ struct RootView: View {
     @State private var newEvent: EventDraft?
     @State private var showSets = false
     @State private var showSearch = false
+    @State private var testArk: SkjermtestArk?
     /// Trykk på et møte i widgeten åpner det direkte (Tor 7.12.2026)
     @State private var aapneHendelse: AapneHendelse?
     /// Dagen i panelet på den indre skjermen; «+» lager hendelsen der
@@ -169,8 +173,22 @@ struct RootView: View {
                 }
             }
         }
+        .defaultScrollAnchor(Skjermtest.bunn ? .bottom : nil)
+        .sheet(item: $testArk) { a in a.innhold.environmentObject(calendar).defaultScrollAnchor(Skjermtest.bunn ? .bottom : nil) }
         .task {
-            await NotificationManager.shared.refreshStatus()
+            guard Skjermtest.på else { await NotificationManager.shared.refreshStatus(); return }
+            try? await Task.sleep(for: .milliseconds(400))
+            switch Skjermtestdata.handling(calendar) {
+            case .ingen: break
+            case .kort(let e): aapneHendelse = AapneHendelse(id: e.id, dato: e.start)
+            case .dag(let d): NotificationCenter.default.post(name: Skjermtest.dagVarsel, object: d)
+            case .rull(let d): NotificationCenter.default.post(name: Skjermtest.rullVarsel, object: d)
+            case .ny(let d): newEvent = d
+            case .sok: showSearch = true
+            case .sett: showSets = true
+            case .innstillinger: visInnstillinger = true
+            case .ark(let v): testArk = SkjermtestArk(innhold: v)
+            }
         }
         // Lagring skjer i bakgrunnen (2.12.2026): avviser Google en endring, sies det her – som banner øverst
         // med tjeneste, feilkode og «Prøv igjen», ikke popup (designgjennomgang 20.12.2026)

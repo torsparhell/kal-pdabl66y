@@ -30,7 +30,9 @@ final class WeatherStore: NSObject, ObservableObject, CLLocationManagerDelegate 
     }
 
     /// Henter på nytt hvis det er mer enn en time siden, eller stedet er endret
+    func settTest(_ d: [Date: DayWeather]) { days = d; placeName = settings.weatherPlace?.name }
     func refreshIfNeeded(force: Bool = false) async {
+        if Skjermtest.på { return }
         guard settings.showWeather else { return }
         guard let coordinate = await coordinate() else { return }
         let same = lastCoordinate.map { abs($0.0 - coordinate.0) < 0.01 && abs($0.1 - coordinate.1) < 0.01 } ?? false
