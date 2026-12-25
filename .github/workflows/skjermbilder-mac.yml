@@ -21,7 +21,7 @@ jobs:
           mkdir -p ut
           xcodebuild build -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug -destination "platform=macOS,arch=arm64" \
             -derivedDataPath "$HOME/Library/Caches/skjerm-mac-$APPNAVN" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" ENABLE_APP_SANDBOX=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
             || { grep -m40 "error:" bygg.log | sed "s#$HOME#~#g" > ut/byggfeil.txt; exit 1; }
       - name: Bilder
         run: |
