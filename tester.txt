@@ -1,0 +1,36 @@
+✓ to skiver grovbrød
+✓ næring som mangler, teller som 0
+✓ − tar en hel skive fra to
+✓ + legger til en hel skive
+✓ mengde i porsjoner
+✓ mengde i gram
+✓ aldri under 1 g
+✓ steg uten porsjon
+✓ − på én porsjon gir litt mindre, aldri 1 g
+✓ + går tilbake til hel porsjon
+✓ + på en hel porsjon gir to
+✓ porsjon for pålegg
+✓ porsjon for pålegg, to
+✓ mengde fra serveren
+✓ vanlig mengde røres ikke
+✓ rettet for hånd beholdes når teksten tolkes på nytt
+✓ bytte svar tar bare det svaret la til
+✓ svarets vare alt fjernet: den gamle står
+✓ uten tittel: navnene på varene
+✓ måltid uten tittel er med i Som før
+✓ det han pleier om morgenen
+✓ siste utgave av måltidet brukes
+✓ alt spist i dag foreslås ikke
+✓ søk i varene, hvert måltid én gang
+✓ summen for en dag
+✓ snittet hopper over dager uten logg
+✓ streken stopper på full
+✓ skyen vinner, unntatt det som venter; slettet på en annen enhet forsvinner; gammelt står
+✓ sendt mens hentingen gikk, blir stående
+✓ slettet her kommer ikke tilbake
+✓ uendret i skyen: telefonens utgave beholdes
+✓ tekst som ikke er tolket, går ikke tapt
+✓ tidspunkt fra databasen, alle former
+✓ ugyldig tidspunkt
+✓ svaret fra serveren leses, også uten porsjoner
+✓ vare lagres og leses likt
