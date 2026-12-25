@@ -77,9 +77,29 @@ $inne = $true; try { [IO.File]::ReadAllBytes($fil.Replace("F:\", "\\localhost\Ar
 Krev (-not $inne) "hakopi får ikke lest en e-post selv med hele stien"
 net use \\localhost\Arbeidsdisk /delete | Out-Null
 
-Write-Host "== Kjøre om igjen"
+[IO.File]::WriteAllText("$prove\krypto.py", @"
+import io, sys
+from epostkopi import tekst
+p = tekst._pypdf()
+from pypdf._crypt_providers import crypt_provider
+w, b = p.PdfWriter(), io.BytesIO()
+w.add_blank_page(100, 100)
+w.encrypt('', 'eier', algorithm='AES-256')
+w.write(b)
+ut = tekst.Vedleggsleser()('pdf', b.getvalue())
+sys.exit(crypt_provider[0] != 'pycryptodome' or len(p.PdfReader(io.BytesIO(b.getvalue())).pages) != 1)
+"@)
+& "$rot\program\python\python.exe" "$prove\krypto.py"
+Krev ($LASTEXITCODE -eq 0) "PDF-er som er kryptert uten passord, kan leses med det som følger med pakken"
+
+Write-Host "== Kjøre om igjen, mens jobbene starter midt i"
 $for = (Get-Item "$rot\nokler\gmail.dpapi").LastWriteTime
-Installer "1"
+$forstyrrer = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile", "-Command", "while (`$true) { Start-Process '$rot\program\python\pythonw.exe' -ArgumentList '-c `"import time; time.sleep(90)`"' -ErrorAction SilentlyContinue; Start-Sleep 4 }"
+Start-Sleep 3
+Krev ([bool](Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$rot*" })) "en jobb går mens det oppdateres (kontroll av prøven)"
+try { Installer "1" } finally { Stop-Process $forstyrrer -Force }
+Krev (-not (Get-ChildItem "$rot\program" | Where-Object Name -NotIn "python", "app", "python.gammel", "app.gammel")) "ingenting ligger igjen halvveis"
+Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$rot*" } | ForEach-Object { $c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine; if ($c -like "*time.sleep*") { Stop-Process $_ -Force } }
 if (-not (Vent-Paa-Kopi 2)) { Write-Host "::warning::Jobben startet ikke av seg selv etter oppdatering" }
 Krev ((Get-Item "$rot\nokler\gmail.dpapi").LastWriteTime -eq $for) "innloggingen er beholdt"
 Krev (@(Get-ChildItem "$rot\data" -Recurse -Filter *.eml).Count -eq 27) "ingen dobbel e-post"

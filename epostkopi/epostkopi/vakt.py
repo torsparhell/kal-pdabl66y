@@ -29,7 +29,7 @@ def registrer(oppsett, nokler):
     nokler.lagre("vakt", n)
 
 
-MELDINGSFELT = ("kode", "samtaler", "meldinger", "venter", "bunn", "stoppet", "forsvinner", "nye", "fjernet", "utsatt")
+MELDINGSFELT = ("kode", "samtaler", "meldinger", "venter", "bunn", "stoppet", "forsvinner", "nye", "fjernet", "utsatt", "macfeil")
 
 
 def meld_meldinger(oppsett, nokler, status):

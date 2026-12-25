@@ -172,6 +172,17 @@ class EnOmGangen:
         self.f.close()
 
 
+def taalmodig(gjor, *a, **k):
+    """Fila kan være åpen et øyeblikk (søketjenesten, virusprogrammet), og da nekter Windows å flytte eller slette den."""
+    for forsok in range(20):
+        try:
+            return gjor(*a, **k)
+        except PermissionError:
+            if forsok == 19:
+                raise
+            time.sleep(0.5)
+
+
 def lav_prioritet():
     """Andre programmer (spill) går alltid foran."""
     try:

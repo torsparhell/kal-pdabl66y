@@ -10,11 +10,12 @@ import unicodedata
 import zlib
 from pathlib import Path
 
-from .felles import Feil, sted
-from .tekst import Vedleggsleser, les
+from .felles import Feil, sted, taalmodig
+from .tekst import KONTOR, Vedleggsleser, les
 
 # 2 (23.12.2026): æ, ø og å beholdes som i Brev, og filnavn har egen kolonne, så søket kan la være å lete inne i vedleggene
-UTGAVE = "2"
+# 3 (25.12.2026): HTML-delen er med når den sier mer enn den rene teksten, og PDF-er som er kryptert uten passord, leses
+UTGAVE = "3"
 SKJEMA = """
 create table if not exists info (id text primary key, verdi text) without rowid;
 create table if not exists post (
@@ -63,14 +64,7 @@ def _odelagt(e):
 def _slett(fil):
     """Søketjenesten kan ha fila åpen et øyeblikk, og da nekter Windows."""
     for e in ("-wal", "-shm", ""):
-        for forsok in range(20):
-            try:
-                Path(str(fil) + e).unlink(missing_ok=True)
-                break
-            except PermissionError:
-                if forsok == 19:
-                    raise
-                time.sleep(0.5)
+        taalmodig(Path(str(fil) + e).unlink, missing_ok=True)
 
 
 def _fra_kopien(datamappe):
@@ -101,7 +95,7 @@ def _fyll(fil, datamappe, kopi, kopi_id, ider, logg, maks):
             db.close()          # annen kopi eller ny utgave: start på nytt
             _slett(fil)
             db = _apne(fil)
-        start, antall, uten = time.monotonic(), 0, 0
+        start, antall, uten, stumme = time.monotonic(), 0, 0, 0
         db.execute("insert or replace into info values ('kopi-id', ?)", (kopi_id,))
         har = {m for m, in db.execute("select melding from post")}
         vil = [i for i in ider if i not in har][:maks]
@@ -118,6 +112,7 @@ def _fyll(fil, datamappe, kopi, kopi_id, ider, logg, maks):
                 tekst, filer = les(raa, leser)
             except Exception:
                 tekst, filer = "", []
+            stumme += sum(not t and n.rpartition(".")[2].lower() in ("pdf", *KONTOR) for n, t in filer)
             db.execute("savepoint en")
             try:
                 _legg_inn(db, post, tekst, filer)
@@ -140,7 +135,8 @@ def _fyll(fil, datamappe, kopi, kopi_id, ider, logg, maks):
         leser.lukk()
         db.close()
     if antall:
-        logg(f"Søk: {antall} nye i indeksen på {time.monotonic() - start:.0f} s" + (f", {uten} av dem bare med avsender og emne" if uten else ""))
+        logg(f"Søk: {antall} nye i indeksen på {time.monotonic() - start:.0f} s" + (f", {uten} av dem bare med avsender og emne" if uten else "")
+             + (f", {stumme} vedlegg uten tekst som lar seg lese (skannet, med passord eller ødelagt)" if stumme else ""))
     return antall
 
 
