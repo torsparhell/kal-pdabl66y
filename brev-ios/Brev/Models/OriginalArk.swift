@@ -13,6 +13,17 @@ struct OriginalArk<Visning: View>: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var valg = 0
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var bredde
+    #endif
+
+    private static var navn: [String] { ["Slik den kom", "Ren tekst", "Kilde"] }
+
+    private var visningsvalg: some View {
+        Picker("Visning", selection: $valg) {
+            ForEach(Self.navn.indices, id: \.self) { Text(Self.navn[$0]).tag($0) }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -37,13 +48,24 @@ struct OriginalArk<Visning: View>: View {
             .toolbar {
                 // Valget i verktøylinja, ikke som egen linje (designreglene)
                 ToolbarItem(placement: .principal) {
-                    Picker("Visning", selection: $valg) {
-                        Text("Slik den kom").tag(0)
-                        Text("Ren tekst").tag(1)
-                        Text("Kilde").tag(2)
+                    #if os(iOS)
+                    // Smal skjerm: en meny med de samme tre valgene – velgeren gikk ut av skjermen (25.12.2026)
+                    if bredde == .compact {
+                        Menu {
+                            visningsvalg
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(Self.navn[valg]).font(.headline)
+                                Image(systemName: "chevron.down").font(.footnote.weight(.semibold))
+                            }
+                        }
+                        .accessibilityLabel("Visning: \(Self.navn[valg])")
+                    } else {
+                        visningsvalg.pickerStyle(.segmented).fixedSize()
                     }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
+                    #else
+                    visningsvalg.pickerStyle(.segmented).fixedSize()
+                    #endif
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Ferdig") { dismiss() }

@@ -108,6 +108,10 @@ struct InboxView: View {
                                 // Egen side per e-post. Uten denne gjenbrukte iOS siden som sto åpen når et varsel ble
                                 // trykket: emnet ble byttet, men samtalen og innholdet var fra den forrige (Tor 23.12.2026)
                                 .id(item.id)
+                                // Uten delt visning dekker e-posten innboksen: boblene og feilbanneret må ligge her
+                                // også (25.12.2026). Delt visning har dem over lista, ved siden av.
+                                .overlay(alignment: .bottom) { bobler }
+                                .brevFeilbanner(mail, skjult: compose != nil)
                         }
                 }
             }
@@ -134,17 +138,20 @@ struct InboxView: View {
 
     /// Innboksen er delt i lag, så kompilatoren klarer å typesjekke hver del (Tor 15.12.2026:
     /// én kjede på 320 linjer stoppet bygget). Rekkefølgen på modifikatorene er den samme som før.
+    /// Angre-boblene nederst
+    private var bobler: some View {
+        VStack(spacing: 8) {
+            // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (Tor 20.12.2026)
+            AngreBoble(angre: $mail.kladdAngre)
+            UndoRemovalBar()
+            TaskDoneBar()
+            UndoSendBar()
+        }
+    }
+
     private var innhold: some View {
         innholdMedArk
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 8) {
-                    // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (Tor 20.12.2026)
-                    AngreBoble(angre: $mail.kladdAngre)
-                    UndoRemovalBar()
-                    TaskDoneBar()
-                    UndoSendBar()
-                }
-            }
+            .overlay(alignment: .bottom) { bobler }
             // Fiken-adressen mangler: skriv den inn én gang, så sendes fakturaen (Tor 2.12.2026)
             .fikenAdresseSpørsmål(vis: Binding(get: { mail.fikenAddressPrompt != nil },
                                                set: { if !$0 { mail.fikenAddressPrompt = nil } }),
@@ -155,7 +162,7 @@ struct InboxView: View {
                 if let item, settings.fikenOn { Task { await mail.sendToFiken(item) } }
             }
             // Feilbanner øverst i stedet for popupen «Det gikk ikke» (designgjennomgang 20.12.2026)
-            .brevFeilbanner(mail)
+            .brevFeilbanner(mail, skjult: compose != nil)
             // Kalenderfeil (Google avviste en endring) vises som banner her også, ellers forsvant endringen stille
             // i Brevs kalender (gjennomgang 21.12.2026)
             .kalenderFeilbanner(calendar)
@@ -250,6 +257,8 @@ struct InboxView: View {
             }
             .sheet(item: $compose) { context in
                 ComposeView(context: context)
+                    // Feil mens du skriver (vedlegg, kladd) vises her, ikke bare på innboksen bak (25.12.2026)
+                    .brevFeilbanner(mail)
             }
             // Skrivevinduet lukket: sendt eller slettet utkast fra Claude forsvinner fra knappen
             .onChange(of: compose == nil) { _, lukket in
@@ -289,8 +298,7 @@ struct InboxView: View {
             }
             .sheet(isPresented: $visGjorelisteInnlogging) {
                 NavigationStack {
-                    GjorelisteInnloggingView()
-                        .navigationTitle("Logg inn i gjørelista")
+                    GjorelisteInnloggingView(tittel: "Logg inn i gjørelista")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) { Button("Senere") { visGjorelisteInnlogging = false } }
@@ -716,6 +724,8 @@ struct InboxView: View {
         if !isSearchActive {
             ForEach(oppfolging.due) { o in
                 OppfolgingRad(o: o) { compose = o.composeContext }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Theme.background)
             }
         }
     }
@@ -736,12 +746,14 @@ struct InboxView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text((entry.delivered == true ? "Sendt: "
                               : entry.scheduled == true && (entry.sendAfter ?? .distantPast) > Date()
-                              ? "Planlagt \(DateText.list(entry.sendAfter!)): " : "Venter på å bli sendt: ") + (entry.subject.isEmpty ? "(uten emne)" : entry.subject))
+                              ? "" : "Venter på å bli sendt: ") + (entry.subject.isEmpty ? "(uten emne)" : entry.subject))
                             .font(.subheadline.weight(.medium))
                         Text(entry.delivered == true ? "Kopien lagres i Sendt når nettet er tilbake"
                              : entry.lastError.map { "Ikke sendt: \($0)" }
-                             ?? (entry.attempts == 0 ? "Sendes så snart det er nett"
-                                 : "Sendes av seg selv når nettet er tilbake · trykk for å se Utboks"))
+                             // Samme tekst som i Utboks (25.12.2026: sto «så snart det er nett»)
+                             ?? (Self.planlagtTekst(entry)
+                                 ?? (entry.attempts == 0 ? "Sendes så snart det er nett"
+                                 : "Sendes av seg selv når nettet er tilbake · trykk for å se Utboks")))
                             .font(.caption)
                             .foregroundStyle(entry.lastError != nil && entry.delivered != true ? Color.orange : Color.secondary)
                     }
@@ -765,7 +777,7 @@ struct InboxView: View {
     private func datoOverskrift(_ title: String) -> some View {
         Text(title)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.secondary)
             .textCase(nil)
             .frame(maxWidth: .infinity, alignment: .leading)
             // Egen bakgrunn bak overskriften som står fast øverst, så radene ikke synes gjennom
@@ -784,7 +796,11 @@ struct InboxView: View {
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Button("Prøv igjen") { Task { await mail.refresh() } }
+                Button(mail.googleUtlopt(banner.id) ? "Logg inn" : "Prøv igjen") {
+                    Task {
+                        if mail.googleUtlopt(banner.id) { await mail.loggInnGoogle(banner.id) } else { await mail.refresh() }
+                    }
+                }
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderless)
             }
@@ -795,6 +811,12 @@ struct InboxView: View {
     }
 
     private static let sokefeltID = "sokefelt"
+
+    /// «Planlagt: fredag 1. januar 08:00» så lenge tidspunktet ikke er nådd, ellers nil
+    static func planlagtTekst(_ e: OutboxEntry) -> String? {
+        guard e.scheduled == true, let tid = e.sendAfter, tid > Date() else { return nil }
+        return "Planlagt: \(tid.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))"
+    }
 
     /// Utboks-linja øverst i lista: bare e-post som har feilet, venter på nett eller er planlagt.
     /// (Under en vanlig sending er e-posten også «levert» en liten stund mens kopien lagres i Sendt – den vises ikke.)
@@ -1423,21 +1445,29 @@ struct InboxView: View {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
-                    Text(title).font(.title3.weight(.bold))
-                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    // Lange navn (filter, mappe, konto) over to linjer: på én linje flyttet systemet tittelen og
+                    // søkefeltet inn i «…» (25.12.2026)
+                    if title.count > 16 {
+                        Text(title).font(.footnote.weight(.bold))
+                            .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
+                            .frame(width: 170, alignment: .leading)
+                    } else {
+                        Text(title).font(.title3.weight(.bold))
+                    }
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
                 }
                 if let id = mail.accountFilter, let acc = accounts.account(id) {
-                    Text(acc.label).font(.caption).foregroundStyle(.secondary)
+                    Text(acc.label).font(.caption).foregroundStyle(Color.secondary)
                 }
                 // Mens du søker: hvor det søkes, også langt nede i treffene (Tor 23.12.2026)
                 if soker {
                     Text(searchScope == .all ? "Søker i alle mapper" : isFolderScopeForSearch ? "Søker her" : "Søker her og i arkivet")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.secondary)
                 } else if let s = poeng.status {
                     // Poengene i dag og dagsmålet, under tittelen (ingen egen linje)
                     HStack(spacing: 4) {
                         Text("\(s.poeng) p i dag").foregroundStyle(.green).fontWeight(.semibold)
-                        Text("· \(s.lukket)/\(s.dagsmal)").foregroundStyle(.secondary)
+                        Text("· \(s.lukket)/\(s.dagsmal)").foregroundStyle(Color.secondary)
                         if let g = poeng.gevinst {
                             Text("+\(g.poeng)").foregroundStyle(.green).fontWeight(.heavy)
                                 .transition(.scale(scale: 0.4).combined(with: .opacity))
@@ -2048,9 +2078,13 @@ struct MessageRow: View {
             }
             VedleggMerke(navn: vedlegg)
             if let snoozedUntil {
-                Label(SnoozeOption.describe(snoozedUntil), systemImage: "clock")
-                    .font(.caption)
-                    .foregroundStyle(.purple)
+                HStack(spacing: 3) {
+                    Image(systemName: "clock")
+                    Text(SnoozeOption.describe(snoozedUntil))
+                }
+                .font(.caption)
+                .foregroundStyle(.purple)
+                .accessibilityElement(children: .combine)
             } else {
                 Text(DateText.list(item.date))
                     .font(.caption)
@@ -2192,6 +2226,7 @@ struct UndoRemovalBar: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
                 .glassEffect(.regular.interactive(), in: .capsule)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)   // boblen skal ikke dekke skjermen
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -2306,6 +2341,7 @@ struct TaskDoneBar: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
                 .glassEffect(.regular.interactive(), in: .capsule)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -2348,6 +2384,7 @@ struct UndoSendBar: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
                 .glassEffect(.regular.interactive(), in: .capsule)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
             }
@@ -2475,9 +2512,13 @@ struct OppfolgingRad: View {
     var følgOpp: () -> Void
     @ObservedObject private var oppfolging = OppfolgingStore.shared
     @EnvironmentObject private var mail: MailStore
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
 
     var body: some View {
-        HStack(spacing: 10) {
+        // De største tekststørrelsene: «Følg opp» under teksten, så den ikke klemmes til en klump
+        let oppsett = tekststorrelse.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        oppsett {
             Image(systemName: o.isDue ? "bell.badge" : "bell")
                 .font(.title3)
                 .foregroundStyle(o.isDue ? .orange : Theme.accent)
@@ -2493,7 +2534,7 @@ struct OppfolgingRad: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 6)
+            if !tekststorrelse.isAccessibilitySize { Spacer(minLength: 6) }
             Button("Følg opp") {
                 følgOpp()
                 oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))

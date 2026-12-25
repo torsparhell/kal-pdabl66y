@@ -5,6 +5,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct ComposeView: View {
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var tasks: TaskStore
@@ -227,7 +228,7 @@ struct ComposeView: View {
                                 Text(account?.email ?? "")
                                 Image(systemName: "chevron.up.chevron.down").font(.caption2)
                             }
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                             .frame(minHeight: 30)
                         }
                         Spacer()
@@ -235,11 +236,16 @@ struct ComposeView: View {
                 }
                 // Emnet står stort, uten etikett, som i Spark (Tor 1.12.2026)
                 VStack(spacing: 0) {
-                    TextField("Emne", text: $context.subject)
+                    TextField("Emne", text: $context.subject, axis: .vertical)
                         .font(.title3.weight(.semibold))
                         .focused($focus, equals: .subject)
                         .submitLabel(.next)
-                        .onSubmit { focus = nil; bodyFocused = true }
+                        // Loddrett felt brytes, og «Neste» blir et linjeskift: det tas bort og markøren går til teksten
+                        .onChange(of: context.subject) { _, emne in
+                            guard emne.contains(where: \.isNewline) else { return }
+                            context.subject = emne.split(whereSeparator: \.isNewline).joined(separator: " ")
+                            focus = nil; bodyFocused = true
+                        }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                     Divider().padding(.leading, 16)
@@ -432,7 +438,7 @@ struct ComposeView: View {
             guard !Task.isCancelled, hasContent else { return }
             // I bakgrunnen, så store vedlegg ikke får skrivevinduet til å hakke (gj-b07-07)
             LocalDrafts.lagreIBakgrunnen(context) { ok in
-                if !ok { mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?" }
+                if !ok { mail.meldFeil("Kladden ble ikke lagret på telefonen. Er lagringsplassen full?") }
             }
         }
         // Kladden synkes til serveren mens du skriver, så Mac-en ser den med en gang (Tor 21.12.2026: «Kladd på
@@ -755,6 +761,10 @@ struct ComposeView: View {
                 ViewThatFits(in: .horizontal) {
                     Text(første.map { "Til: \($0)" } ?? "Til: –").fixedSize()
                     Text(første.map { "Til: \(Self.kortAdresse($0))" } ?? "Til: –").fixedSize()
+                    if let navn = Self.mottakerNavn(første) {
+                        Text("Til: \(navn)").fixedSize()
+                        Text("Til: \(navn.split(separator: " ").first.map(String.init) ?? navn)").fixedSize()
+                    }
                     Text("Til").fixedSize()
                 }
                 .foregroundStyle(.secondary)
@@ -778,6 +788,15 @@ struct ComposeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Vis mottakere og emne")
+    }
+
+    /// Navnet Brev kjenner for adressen; nil når det bare er adressen
+    private static func mottakerNavn(_ adresse: String?) -> String? {
+        guard let adresse else { return nil }
+        let ren = adresse.split(separator: "<").last.map(String.init)?
+            .trimmingCharacters(in: CharacterSet(charactersIn: "> ")) ?? adresse
+        let navn = NameBook.display(EmailAddress(name: nil, address: ren))
+        return navn.contains("@") || navn.isEmpty || navn == ren ? nil : navn
     }
 
     // MARK: Vedlegg
@@ -830,16 +849,18 @@ struct ComposeView: View {
     private func addPhotos(_ items: [PhotosPickerItem]) async {
         lagerVedlegg += 1
         defer { lagerVedlegg -= 1 }
-        var feilet = 0
+        var feilet: [PhotosPickerItem] = []
         for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { feilet += 1; continue }
+            guard let data = try? await item.loadTransferable(type: Data.self) else { feilet.append(item); continue }
             let type = item.supportedContentTypes.first ?? .jpeg
             let ext = type.preferredFilenameExtension ?? "jpg"
             let name = "Bilde \(context.attachments.count + 1).\(ext)"
             context.attachments.append(Attachment(filename: name, mimeType: type.preferredMIMEType ?? "image/jpeg", data: data))
         }
         // Et bilde som ikke lot seg lese (f.eks. iCloud-bilde uten nett) ble før bare borte uten melding
-        if feilet > 0 { mail.actionError = "Fikk ikke lagt ved \(feilet) av \(items.count) bilder. Prøv igjen." }
+        if !feilet.isEmpty {
+            mail.meldFeil("Fikk ikke lagt ved \(feilet.count) av \(items.count) bilder.") { await addPhotos(feilet) }
+        }
         photoItems = []
     }
 
@@ -902,7 +923,9 @@ struct ComposeView: View {
             context.attachments.append(contentsOf: nye)
             // En fil som ikke lot seg lese ble før bare borte uten melding
             if nye.count < urls.count {
-                mail.actionError = "Fikk ikke lagt ved \(urls.count - nye.count) av \(urls.count) filer. Prøv igjen."
+                let lagtVed = Set(nye.map(\.filename))
+                let igjen = urls.filter { !lagtVed.contains($0.lastPathComponent) }
+                mail.meldFeil("Fikk ikke lagt ved \(urls.count - nye.count) av \(urls.count) filer.") { addFiles(igjen) }
             }
         }
     }
@@ -1126,7 +1149,9 @@ struct ComposeView: View {
                      startBilder: context.innlimteBilder)
             .padding(.horizontal, 4)
             // Sitatet med grønn strek under teksten, ikke «>»-linjer (Tor 2.12.2026)
-            if let hode = context.sitatHode, let sitat = context.sitat {
+            // Med de største skriftene tok sitatet all plass over tastaturet: borte mens du skriver
+            if let hode = context.sitatHode, let sitat = context.sitat,
+               !(tekststorrelse.isAccessibilitySize && bodyFocused) {
                 Divider()
                 SitatBlokk(hode: hode, tekst: sitat, linjer: 1) {
                     context.sitatHode = nil; context.sitat = nil; context.sitatHTML = nil

@@ -112,6 +112,7 @@ struct BrevMacApp: App {
         WindowGroup("E-post", id: "reader", for: String.self) { $id in
             if let id, let item = mail.item(id) {
                 ReaderView(item: item, iEgetVindu: true)
+                    .brevFeilbanner(mail, kunNårAktivt: true)
                     .focusedSceneValue(\.brevAnnetVindu, true)
                     .environmentObject(accounts)
                     .environmentObject(settings)
@@ -138,6 +139,7 @@ struct BrevMacApp: App {
         WindowGroup("Ny e-post", id: "compose", for: UUID.self) { $id in
             if let id, let context = state.composeContexts[id] {
                 MacComposeView(windowID: id, initial: context)
+                    .brevFeilbanner(mail, kunNårAktivt: true)
                     .focusedSceneValue(\.brevAnnetVindu, true)
                     .environmentObject(tasks)
                     .environmentObject(accounts)

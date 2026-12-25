@@ -10,6 +10,8 @@ struct Feilbanner: View {
     let melding: String
     /// Teksten på knappen; standard «Prøv igjen»
     var knapp = "Prøv igjen"
+    /// Ingen knapp når det ikke finnes noe å prøve igjen
+    var visKnapp = true
     let handling: () -> Void
     let lukk: () -> Void
 
@@ -27,10 +29,12 @@ struct Feilbanner: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                Button(knapp, action: handling)
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderless)
-                    .padding(.top, 2)
+                if visKnapp {
+                    Button(knapp, action: handling)
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderless)
+                        .padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
             Button(action: lukk) {
@@ -53,14 +57,35 @@ struct Feilbanner: View {
 
 extension View {
     /// Feilbanneret for MailStore.actionError øverst i vinduet, i stedet for popupen «Det gikk ikke».
-    func brevFeilbanner(_ mail: MailStore) -> some View {
-        overlay(alignment: .top) {
-            if let feil = mail.actionError {
-                Feilbanner(tjeneste: mail.feilTjeneste, kode: mail.feilKode, melding: feil,
-                           handling: { Task { await mail.provIgjenEtterFeil() } },
-                           lukk: { withAnimation { mail.actionError = nil } })
+    /// - kunNårAktivt: skrivevinduet og lesevinduet på Mac viser banneret bare mens de er vinduet du bruker;
+    ///   hovedvinduet viser det alltid
+    /// - skjult: skrivevinduet ligger over og viser det selv, så det bare er ett om gangen
+    func brevFeilbanner(_ mail: MailStore, kunNårAktivt: Bool = false, skjult: Bool = false) -> some View {
+        modifier(BrevFeilbannerVisning(mail: mail, kunNårAktivt: kunNårAktivt, skjult: skjult))
+    }
+}
+
+private struct BrevFeilbannerVisning: ViewModifier {
+    @ObservedObject var mail: MailStore
+    let kunNårAktivt: Bool
+    let skjult: Bool
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var vindu
+    private var synlig: Bool { !kunNårAktivt || vindu == .key }
+    #else
+    private var synlig: Bool { true }
+    #endif
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if synlig, !skjult, let feil = mail.actionError {
+                    Feilbanner(tjeneste: mail.feilTjeneste, kode: mail.feilKode, melding: feil,
+                               visKnapp: mail.kanProveIgjen,
+                               handling: { Task { await mail.provIgjenEtterFeil() } },
+                               lukk: { withAnimation { mail.actionError = nil } })
+                }
             }
-        }
-        .animation(.easeOut(duration: 0.25), value: mail.actionError)
+            .animation(.easeOut(duration: 0.25), value: mail.actionError)
     }
 }

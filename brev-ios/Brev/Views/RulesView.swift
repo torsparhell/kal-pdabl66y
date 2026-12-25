@@ -139,7 +139,10 @@ struct FiltersListView: View {
                 .onDelete { offsets in slett(Set(offsets.map { settings.filters[$0].id })) }
                 .onMove { settings.filters.move(fromOffsets: $0, toOffset: $1) }
             } footer: {
-                Text("Filtre er egne postkasser som henter fra alle innboksene. Du finner dem i menyen øverst til venstre i innboksen.")
+                // Ikke når lista er tom: da la teksten seg oppå ikonet og forklaringen midt på siden
+                if !settings.filters.isEmpty {
+                    Text("Filtre er egne postkasser som henter fra alle innboksene. Du finner dem i menyen øverst til venstre i innboksen.")
+                }
             }
         }
         .overlay {
@@ -297,13 +300,13 @@ struct FilterEditView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Navn (f.eks. Foreningen)", text: $filter.name)
+                TextField("Navn (f.eks. Foreningen)", text: $filter.name, axis: .vertical)
                 Picker("Ikon", selection: $filter.icon) {
                     ForEach(SmartFilter.icons, id: \.self) { Image(systemName: $0).tag($0) }
                 }
                 AccountPicker(accountID: $filter.accountID)
                 Toggle("Bare uleste", isOn: $filter.onlyUnread)
-                Toggle("Bare flaggede", isOn: $filter.onlyFlagged)
+                Toggle("Bare festede", isOn: $filter.onlyFlagged)
             }
 
             ConditionsSection(match: $filter.match, conditions: $filter.conditions)
@@ -314,7 +317,7 @@ struct FilterEditView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle(isNew ? "Nytt filter" : (filter.name.isEmpty ? "Filter" : filter.name))
+        .navigationTitle(isNew ? "Nytt filter" : "Filter")
         // Som i regelskjermen: telles ved endring, ikke ved hver tegning (yt-brev-16)
         .task(id: RegelTreffNøkkel(hva: filter, endringer: mail.endringer)) {
             if talt { try? await Task.sleep(for: .milliseconds(300)) }
@@ -362,8 +365,12 @@ struct AccountPicker: View {
 struct ConditionsSection: View {
     @Binding var match: RuleMatch
     @Binding var conditions: [RuleCondition]
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
 
     var body: some View {
+        // De største tekststørrelsene: valgene under hverandre, ellers ble de til «E…e» og «i…er»
+        let valg = tekststorrelse.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
         Section {
             if conditions.count > 1 {
                 Picker("Må stemme", selection: $match) {
@@ -372,7 +379,7 @@ struct ConditionsSection: View {
             }
             ForEach($conditions) { $condition in
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
+                    valg {
                         Picker("Felt", selection: $condition.field) {
                             ForEach(RuleField.allCases) { Text($0.title).tag($0) }
                         }
@@ -383,7 +390,7 @@ struct ConditionsSection: View {
                         .labelsHidden()
                         // Synlig knapp, ikke bare sveip (gk-brev-2-06)
                         if conditions.count > 1 {
-                            Spacer(minLength: 0)
+                            if !tekststorrelse.isAccessibilitySize { Spacer(minLength: 0) }
                             Button(role: .destructive) {
                                 let id = condition.id
                                 withAnimation { conditions.removeAll { $0.id == id } }

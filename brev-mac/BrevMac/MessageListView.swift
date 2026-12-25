@@ -124,14 +124,19 @@ struct MessageListView: View {
 
     @ViewBuilder private var bodyDel1: some View {
         // Kontofeil med «Prøv igjen» (gk-brev-4-04)
-        ForEach(errorLines, id: \.self) { line in
+        ForEach(errorLines, id: \.id) { linje in
             HStack {
-                Label(line, systemImage: "exclamationmark.triangle.fill")
+                Label(linje.text, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button("Prøv igjen") { Task { await mail.refresh() } }
+                // Google-innloggingen utløpt: «Logg inn» for riktig konto (25.12.2026, som på iPhone)
+                Button(mail.googleUtlopt(linje.id) ? "Logg inn" : "Prøv igjen") {
+                    Task {
+                        if mail.googleUtlopt(linje.id) { await mail.loggInnGoogle(linje.id) } else { await mail.refresh() }
+                    }
+                }
                     .buttonStyle(.borderless)
             }
         }
@@ -277,7 +282,6 @@ struct MessageListView: View {
                 }
             }
         }
-        .overlay(alignment: .bottom) { MacUndoSendBar() }
         .onChange(of: samtaleRekkefølge, initial: true) { _, ider in nyRekkefølge(ider) }
         // Gjøremålene til e-postene, så poengene vises på radene (Tor 3.12.2026)
         // Ikke ett fullt oppslag per arkivert e-post (yt-brev-24): er e-poster bare blitt borte siden forrige
@@ -454,10 +458,10 @@ struct MessageListView: View {
         if search != ny { search = ny }
     }
 
-    private var errorLines: [String] {
+    private var errorLines: [(id: UUID, text: String)] {
         mail.accountErrors.compactMap { id, text in
-            accounts.account(id).map { "\($0.label): \(text)" }
-        }.sorted()
+            accounts.account(id).map { (id: id, text: "\($0.label): \(text)") }
+        }.sorted { $0.text < $1.text }
     }
 
     private var title: String {

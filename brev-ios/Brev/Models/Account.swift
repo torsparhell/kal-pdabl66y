@@ -61,3 +61,31 @@ struct Account: Codable, Identifiable, Hashable, Sendable {
                 imapHost: "", smtpHost: "", colorIndex: 2)
     }
 }
+
+/// Fargevalget for en konto, delt mellom iPhone og Mac: en rad fargede prikker med hake på den valgte.
+/// (En segmentert velger tegner alle symbolene i samme farge, så Tor så ikke hva han valgte, 25.12.2026.)
+struct KontoFargeValg: View {
+    @Binding var valgt: Int
+    /// Til VoiceOver, i samme rekkefølge som Theme.accountColors
+    private static let navn = ["blå", "rød", "grønn", "lilla", "oransje", "turkis"]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Theme.accountColors.indices, id: \.self) { i in
+                Button { valgt = i } label: {
+                    ZStack {
+                        Circle().fill(Theme.accountColors[i]).frame(width: 28, height: 28)
+                        if i == valgt % Theme.accountColors.count {
+                            Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(.white)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Farge \(Self.navn.indices.contains(i) ? Self.navn[i] : String(i + 1))")
+                .accessibilityAddTraits(i == valgt % Theme.accountColors.count ? .isSelected : [])
+            }
+        }
+    }
+}

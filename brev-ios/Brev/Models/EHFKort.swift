@@ -401,12 +401,20 @@ enum HytteSendt {
 struct EHFOversiktKnapp: View {
     /// iPhone: Safari-arket i Brev, Mac: nettleservinduet i Brev
     let apne: (URL) -> Void
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
 
     static let lenke = URL(string: "https://fiken.no/foretak/lokomotivpersonalets-forening-oslo/ehf/")!   // = FikenEHF.foretak
 
     var body: some View {
         Button { apne(Self.lenke) } label: {
-            KnappEtikett(tekst: "Gå til EHF-oversikten", symbol: "doc.text.magnifyingglass", hoyde: 30)
+            if tekststorrelse.isAccessibilitySize {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.text.magnifyingglass")
+                    Text("Gå til EHF-oversikten").fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                KnappEtikett(tekst: "Gå til EHF-oversikten", symbol: "doc.text.magnifyingglass", hoyde: 30)
+            }
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)

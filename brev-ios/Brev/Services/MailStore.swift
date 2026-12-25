@@ -28,6 +28,8 @@ final class MailStore: ObservableObject {
     /// Vises i feilbanneret øverst (Feilbanner), ikke som popup (designgjennomgang 20.12.2026, regel 13.12).
     @Published var actionError: String? {
         didSet {
+            // Hver ny melding starter uten eget «Prøv igjen»; `meldFeil` setter det etterpå
+            feilProv = .standard
             guard let actionError, actionError != oldValue else { return }
             let (tjeneste, kode) = Self.feilKilde(for: actionError)
             feilTjeneste = tjeneste
@@ -35,6 +37,32 @@ final class MailStore: ObservableObject {
             Feillogg.logg("melding", actionError, detaljer: ["tjeneste": tjeneste, "kode": kode])
         }
     }
+    /// Hva «Prøv igjen» i feilbanneret skal gjøre for akkurat denne feilen (25.12.2026: før hentet knappen bare
+    /// innboksen på nytt, også når det var et vedlegg som feilet)
+    enum FeilProv {
+        /// Sending: utboksen. Alt annet: hent fra serverne
+        case standard
+        /// Ingenting å prøve igjen: ingen knapp
+        case ingen
+        case egen(@MainActor () async -> Void)
+    }
+    @Published private(set) var feilProv: FeilProv = .standard
+
+    /// Feil med sitt eget «Prøv igjen» (nil = ingen knapp)
+    func meldFeil(_ melding: String, provIgjen: (@MainActor () async -> Void)? = nil) {
+        actionError = melding
+        feilProv = provIgjen.map { .egen($0) } ?? .ingen
+    }
+
+    var kanProveIgjen: Bool {
+        switch feilProv {
+        case .egen: return true
+        case .ingen: return false
+        // Å hente innboksen på nytt hjelper ikke mot et vedlegg
+        case .standard: return feilTjeneste != "Vedlegg"
+        }
+    }
+
     /// Tjenesten og feilkoden til siste feil, til feilbanneret
     @Published private(set) var feilTjeneste = "Brev"
     @Published private(set) var feilKode = "BREV"
@@ -2035,6 +2063,30 @@ final class MailStore: ObservableObject {
         accounts.account(accountID).map { service(for: $0) }
     }
 
+    /// Google-innloggingen til kontoen har gått ut: linja i innboksen får «Logg inn» (25.12.2026)
+    func googleUtlopt(_ accountID: UUID) -> Bool {
+        accounts.account(accountID)?.usesGoogleLogin == true
+            && accountErrors[accountID] == GoogleAuth.oppsett.utgattTekst
+    }
+
+    /// «Logg inn» i linja: logger inn riktig konto og henter e-posten igjen
+    func loggInnGoogle(_ accountID: UUID) async {
+        guard let account = accounts.account(accountID) else { return }
+        do {
+            let result = try await GoogleAuth.signIn(hint: account.email)
+            Keychain.setPassword(result.refreshToken, for: account.id)
+            await GoogleAuth.shared.remember(result, for: account.id)
+            reset(account.id)
+            await refresh()
+        } catch GoogleAuthError.cancelled {
+            // lukket vinduet
+        } catch {
+            meldFeil("Fikk ikke logget inn \(account.label): " + Self.describe(error)) { [weak self] in
+                await self?.loggInnGoogle(accountID)
+            }
+        }
+    }
+
     /// Kalles når en konto er endret eller slettet
     func reset(_ accountID: UUID) {
         if let old = services.removeValue(forKey: accountID) { Task { await old.disconnect() } }
@@ -3926,9 +3978,11 @@ final class MailStore: ObservableObject {
     /// Henter e-posten før skrivevinduet åpnes (kladd, svar, videresend). Feiler hentingen (uten nett og
     /// ikke lagret på enheten), vises en norsk feilmelding og nil kommer tilbake – skrivevinduet skal da
     /// ikke åpnes med tom tekst, for lagres det, er den opprinnelige kladden borte (gj-b10-02).
-    func hentForSkriving(_ item: MailItem, feiltekst: String) async -> Message? {
+    func hentForSkriving(_ item: MailItem, feiltekst: String,
+                         provIgjen: (@MainActor () async -> Void)? = nil) async -> Message? {
         do { return try await message(for: item) } catch where KalenderFeil.avbrutt(error) { return nil } catch {
             actionError = feiltekst + ": " + Self.describe(error)
+            if let provIgjen { feilProv = .egen(provIgjen) }
             return nil
         }
     }
@@ -5760,10 +5814,17 @@ final class MailStore: ObservableObject {
     }
     nonisolated(unsafe) private static var sisteFeil: (tjeneste: String, kode: String, tid: Date)?
 
-    /// «Prøv igjen» i feilbanneret: sending prøver utboksen på nytt, alt annet henter fra serverne igjen.
+    /// «Prøv igjen» i feilbanneret: feil med egen handling gjør den, sending prøver utboksen på nytt,
+    /// alt annet henter fra serverne igjen.
     func provIgjenEtterFeil() async {
         let tjeneste = feilTjeneste
+        let prov = feilProv
         actionError = nil
+        switch prov {
+        case .egen(let handling): await handling(); return
+        case .ingen: return
+        case .standard: break
+        }
         if !utboksAvbrytes.isEmpty { await fullførAvbrytinger() }
         if tjeneste == "Sending", !outbox.isEmpty { await flushOutbox() } else { await refresh() }
     }

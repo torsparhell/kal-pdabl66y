@@ -202,3 +202,29 @@ final class UtsettTester: XCTestCase {
         XCTAssertFalse(valg("2027-03-27 21:00").contains { $0.hasPrefix("Denne helgen") })
     }
 }
+
+/// «Prøv igjen» i feilbanneret gjør det som faktisk feilet (25.12.2026)
+@MainActor
+final class FeilbannerProvTester: XCTestCase {
+    private func lager() -> MailStore { MailStore(accounts: AccountStore(), settings: SettingsStore()) }
+
+    func testVedleggsfeilUtenHandlingHarIngenKnapp() {
+        let m = lager()
+        m.actionError = "Vedlegget «a.pdf» lot seg ikke åpne."
+        XCTAssertFalse(m.kanProveIgjen)
+        m.actionError = "Fikk ikke kontakt med serveren."
+        XCTAssertTrue(m.kanProveIgjen)
+    }
+
+    func testEgenHandlingKjoresOgGlemmesVedNesteFeil() async {
+        final class Teller { var antall = 0 }
+        let teller = Teller(), m = lager()
+        m.meldFeil("Fikk ikke lagt ved 1 av 2 filer.") { teller.antall += 1 }
+        XCTAssertTrue(m.kanProveIgjen)
+        await m.provIgjenEtterFeil()
+        XCTAssertEqual(teller.antall, 1)
+        XCTAssertNil(m.actionError)
+        m.meldFeil("Kladden ble ikke lagret på telefonen.")
+        XCTAssertFalse(m.kanProveIgjen)
+    }
+}

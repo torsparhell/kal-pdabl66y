@@ -1370,7 +1370,7 @@ private struct MessageCard: View {
     private func open(_ part: MessagePart) {
         // Trykket skal alltid gi svar (gjennomgangen 12.12.2026): før skjedde ingenting når vedlegget ikke lot seg lese
         guard let data = part.decodedData() else {
-            mail.actionError = "Vedlegget «\(part.suggestedFilename)» lot seg ikke åpne. Innholdet kom ikke med fra serveren."
+            mail.meldFeil("Vedlegget «\(part.suggestedFilename)» lot seg ikke åpne. Innholdet kom ikke med fra serveren.")
             return
         }
         BodyDisk.keep(item.id)   // åpnet vedlegg: behold e-posten med vedlegg på telefonen i ett år
@@ -1382,7 +1382,7 @@ private struct MessageCard: View {
             try data.write(to: url, options: .atomic)
             previewURL = url
         } catch {
-            mail.actionError = "Vedlegget «\(navn)» lot seg ikke åpne: " + error.localizedDescription
+            mail.meldFeil("Vedlegget «\(navn)» lot seg ikke åpne: " + error.localizedDescription) { open(part) }
         }
     }
 
@@ -1699,6 +1699,8 @@ private struct InvitationCard: View {
                             sender: sending.flatMap { MoteSvar(rawValue: $0.rawValue.lowercased()) }) { valg in
                     if let r = Invitation.Response(rawValue: valg.rawValue.uppercased()) { respond(r) }
                 }
+                // Knappene brytes ikke: med de største skriftene ble kortet bredere enn skjermen
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 if let response {
                     // Én liten linje i stedet for den store fargede boksen (Tor 16.12.2026)
                     VStack(alignment: .leading, spacing: 2) {
@@ -2266,6 +2268,8 @@ struct InvitationDateTile: View {
                     .padding(.bottom, 3)
             }
         }
+        // Flisa har fast bredde: større skrift delte månedsnavnet i tre linjer
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(width: 72)
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -2297,7 +2301,9 @@ func skrivMedInnhold(_ item: MailItem, _ message: Message?, mail: MailStore, com
         return
     }
     Task { @MainActor in
-        guard let hentet = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
+        guard let hentet = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten", provIgjen: {
+            skrivMedInnhold(item, nil, mail: mail, compose: compose, lag)
+        }) else { return }
         compose.wrappedValue = lag(hentet)
     }
 }

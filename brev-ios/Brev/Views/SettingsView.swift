@@ -425,12 +425,7 @@ struct AccountEditView: View {
                     .onChange(of: account.email) { old, new in
                         if account.username.isEmpty || account.username == old { account.username = new }
                     }
-                Picker("Farge", selection: $account.colorIndex) {
-                    ForEach(Theme.accountColors.indices, id: \.self) { i in
-                        Image(systemName: "circle.fill").foregroundStyle(Theme.accountColors[i]).tag(i)
-                    }
-                }
-                .pickerStyle(.segmented)
+                KontoFargeValg(valgt: $account.colorIndex)
             }
 
             if !isNew {

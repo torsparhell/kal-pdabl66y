@@ -885,8 +885,8 @@ struct MacComposeView: View {
             context.attachments.append(contentsOf: nye)
             // En fil som ikke kunne leses (mappe, ingen tilgang): beskjed i banneret, ikke stille (gk-brev-4-01)
             if !feilet.isEmpty {
-                mail.actionError = (feilet.count == 1 ? "Fikk ikke lagt ved \(feilet[0])" : "Fikk ikke lagt ved \(feilet.joined(separator: ", "))")
-                    + ". Er det en mappe, eller mangler Brev tilgang til den?"
+                mail.meldFeil((feilet.count == 1 ? "Fikk ikke lagt ved \(feilet[0])" : "Fikk ikke lagt ved \(feilet.joined(separator: ", "))")
+                    + ". Er det en mappe, eller mangler Brev tilgang til den?")
             }
         }
     }

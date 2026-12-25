@@ -258,6 +258,8 @@ struct MainView: View {
         // «Kladd lagret · Forkast» / «Kladd forkastet · Angre» etter skrivevinduet (designgjennomgang 20.12.2026)
         .overlay(alignment: .bottom) { AngreBoble(angre: $mail.kladdAngre) }
         .overlay(alignment: .bottom) { AngreBoble(angre: $mail.fikenAngre) }
+        // «Angre sending» og «Arkivert · Angre»: her, så de vises også når Utboks eller «Venter på svar» står framme
+        .overlay(alignment: .bottom) { MacUndoSendBar() }
         .overlay {
             if accounts.accounts.isEmpty {
                 ContentUnavailableView {

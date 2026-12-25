@@ -335,6 +335,7 @@ struct AngreBoble: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)   // boblen skal ikke dekke skjermen
             .padding(.bottom, 12)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: a.id) {
