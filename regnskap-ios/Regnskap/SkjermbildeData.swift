@@ -2117,14 +2117,14 @@ enum SkjermbildeData {
 "nr": "9002",
 "dato": "2026-11-20",
 "metode": "ehf",
-"status": "levert",
+"status": "confirmed",
 "betalt": false
 },
 {
 "nr": "9003",
 "dato": "2026-06-01",
 "metode": "ehf",
-"status": "levert",
+"status": "confirmed",
 "betalt": true
 }
 ],
