@@ -17,6 +17,7 @@ struct MacPlan: View {
     @State private var redigerMal: Plan.Mal?
     @State private var nyttMal = false
     @State private var nedbetaling: Plan.Gjeld?
+    @State private var tilGode: BudsjettKategori?
 
     typealias Visning = OverTidVisning
     typealias Punkt = OverTidPunkt
@@ -42,6 +43,7 @@ struct MacPlan: View {
                 HStack(alignment: .top, spacing: 20) {
                     snittBoks.frame(maxWidth: .infinity, alignment: .topLeading)
                     VStack(alignment: .leading, spacing: 20) {
+                        tilGodeBoks
                         gjeldBoks
                         malBoks
                     }
@@ -63,6 +65,15 @@ struct MacPlan: View {
         .task { await last() }
         .onChange(of: store.transaksjonerEndret) { Task { await last() } }
         .onChange(of: inndata, initial: true) { _, ny in u = OverTid(ny) }
+        .sheet(item: $tilGode) { k in
+            // Samme kategoriside som i Budsjett
+            VStack(alignment: .trailing) {
+                MacKategoriInspektor(kategori: k)
+                Button("Lukk") { tilGode = nil }.keyboardShortcut(.cancelAction).padding()
+            }
+            .frame(minWidth: 440, minHeight: 560)
+            .feilBannerIArk()
+        }
         .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in MacLangtidsmal(mal: m).feilBannerIArk() }
         .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { MacLangtidsmal(mal: nil).feilBannerIArk() }
         // Samme nedbetalingsplan som på iPhone (Nedbetaling.swift, likhetsregelen 22.12.2026)
@@ -201,6 +212,31 @@ struct MacPlan: View {
             Text(navn).fontWeight(fet ? .semibold : .regular)
             Spacer()
             Text(Fmt.belop(v)).monospacedDigit().fontWeight(fet ? .semibold : .regular).foregroundStyle(farge ?? .primary)
+        }
+    }
+
+    @ViewBuilder private var tilGodeBoks: some View {
+        if let t = store.oversikt?.til_gode {
+            GroupBox {
+                Button { tilGode = store.alleKategorierIBudsjett.first { $0.id == t.kategori_id } } label: {
+                    HStack {
+                        Image(systemName: "person").foregroundStyle(.tint).frame(width: 22)
+                        VStack(alignment: .leading) {
+                            Text(t.navn)
+                            if t.betalt >= 0.5 {
+                                Text("Betalt \(Fmt.belop(t.betalt)) i \(store.maned.formatted(.dateTime.month(.wide).locale(Locale(identifier: "nb_NO"))))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Text(Fmt.belop(t.belop)).monospacedDigit()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(6)
+            } label: { Text("Til gode for felles").font(.headline) }
         }
     }
 

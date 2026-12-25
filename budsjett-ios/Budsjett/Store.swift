@@ -413,7 +413,11 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Dra-ned slipper med en gang: bankene hentes i bakgrunnen, og tallene oppdateres når svarene kommer (Tor 25.12.2026)
+    func synkIBakgrunnen() { Task { await synk() } }
+
     func synk() async {
+        guard !synker else { return }
         synker = true
         defer { synker = false }
         do {

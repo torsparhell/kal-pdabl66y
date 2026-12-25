@@ -165,6 +165,21 @@ struct BudsjettView: View {
                             NavigationLink { FramoverView() } label: { Label("Framover", systemImage: "calendar.badge.clock").font(.subheadline) }
                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
                                 .listRowSeparator(.hidden)
+                            if let t = store.oversikt?.til_gode,
+                               let k = store.alleKategorierIBudsjett.first(where: { $0.id == t.kategori_id }) {
+                                Button { valgt = k } label: {
+                                    HStack {
+                                        Label(t.navn, systemImage: "person")
+                                        Spacer()
+                                        Text(Fmt.belop(t.belop)).monospacedDigit().fontWeight(.medium)
+                                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                    }
+                                    .font(.subheadline).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
+                                .listRowSeparator(.hidden)
+                            }
                         }
                         // Alle gruppene ligger i én del med kolonnetitlene som overskrift, så de står fast øverst
                         // når lista rulles (Tor 24.12.2026)
@@ -208,7 +223,7 @@ struct BudsjettView: View {
                 Button { store.gaTilDenneManed() } label: { Label("Denne måneden", systemImage: "calendar") }
             }
             .sensoryFeedback(.selection, trigger: store.maned)
-            .refreshable { await store.synk() }
+            .refreshable { store.synkIBakgrunnen() }
             .onChange(of: store.maned) { visVanlig = false }
             // Ytre skjerm: kategorien i et ark. Indre skjerm (bred): i et panel til høyre, som i Apples apper (Tor 30.11.2026)
             .sheet(item: Binding(get: { bredde == .regular ? nil : valgt }, set: { valgt = $0 })) { k in

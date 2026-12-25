@@ -92,7 +92,7 @@ struct KontoerView: View {
                         .accessibilityLabel("Legg til konto")
                 }
             }
-            .refreshable { await store.synk(); await store.hentSkjulteKontoer() }
+            .refreshable { Task { await store.synk(); await store.hentSkjulteKontoer() } }
             .sheet(isPresented: $visKobleBank) { KobleBankView().feilBannerIArk() }
             .sheet(isPresented: $visNyKonto) { NyKontoView().feilBannerIArk() }
             .sheet(isPresented: $visInnstillinger) { NavigationStack { InnstillingerView() }.feilBannerIArk() }
@@ -206,7 +206,7 @@ struct KontoView: View {
             if !sok.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
             await last()
         }
-        .refreshable { await store.synk(); await last() }
+        .refreshable { Task { await store.synk(); await last() } }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { ny = true } label: { Image(systemName: "plus") }.accessibilityLabel("Ny transaksjon")

@@ -80,6 +80,9 @@ struct MacBudsjett: View {
             }
             HStack {
                 Button("Framover", systemImage: "calendar.badge.clock") { visFramover = true }
+                if let t = store.oversikt?.til_gode {
+                    Button("\(t.navn) \(Fmt.belop(t.belop))", systemImage: "person") { valgt = t.kategori_id; visInspektor = true }
+                }
                 Spacer()
                 if framtid { Toggle("Vanlig budsjett", isOn: $visVanlig).toggleStyle(.switch) }
             }

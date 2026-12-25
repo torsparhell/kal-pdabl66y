@@ -14,6 +14,9 @@ struct Oversikt: Decodable {
     var kontoer: [Konto]
     var pengealder: Int?
     var koblinger: [Kobling]?
+    /// Penger noen i husholdningen skylder felles (vises på forsiden og i Plan)
+    var til_gode: TilGode?
+    struct TilGode: Codable, Hashable { var navn: String; var kategori_id: String; var belop: Double; var betalt: Double }
 
     /// Banker der tilgangen er gått ut eller går ut innen sju dager (varselet på iPhone og Mac)
     var bankerSomMaFornyes: [Kobling] { (koblinger ?? []).filter(\.maFornyes) }

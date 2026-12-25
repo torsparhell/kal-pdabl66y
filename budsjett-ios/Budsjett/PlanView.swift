@@ -6,6 +6,7 @@ struct PlanView: View {
     @State var plan: Plan?
     @State var redigerMal: Plan.Mal?
     @State var nyttMal = false
+    @State private var tilGode: BudsjettKategori?
 
     private var inntekt: Double { -(plan?.snitt.filter { $0.spesial == "inntekt" }.reduce(0) { $0 + $1.snitt_mnd } ?? 0) }
     private var utgifter: [Plan.Snitt] { (plan?.snitt ?? []).filter { $0.spesial == nil && $0.snitt_mnd > 0.5 } }
@@ -37,6 +38,28 @@ struct PlanView: View {
                         }
                     } header: { Text("Snitt per måned") } footer: {
                         Text(plan.snitt.isEmpty ? "Snittet regnes ut når du har minst én hel måned med transaksjoner." : "Basert på de tre siste hele månedene.")
+                    }
+
+                    if let t = store.oversikt?.til_gode {
+                        Section("Til gode for felles") {
+                            Button { tilGode = store.alleKategorierIBudsjett.first { $0.id == t.kategori_id } } label: {
+                                HStack {
+                                    Image(systemName: "person").foregroundStyle(.tint).frame(width: 28)
+                                    VStack(alignment: .leading) {
+                                        Text(t.navn)
+                                        if t.betalt >= 0.5 {
+                                            Text("Betalt \(Fmt.belop(t.betalt)) i \(store.maned.formatted(.dateTime.month(.wide).locale(Locale(identifier: "nb_NO"))))")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    Text(Fmt.belop(t.belop)).monospacedDigit()
+                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
 
                     Section {
@@ -78,6 +101,9 @@ struct PlanView: View {
             // Mål som lagres i bakgrunnen etter at arket er lukket (gk-budsjett-07)
             .onChange(of: store.transaksjonerEndret) { Task { await last() } }
             .refreshable { await last() }
+            .sheet(item: $tilGode) { k in
+                KategoriDetalj(kategoriId: k.id).feilBannerIArk().presentationDragIndicator(.visible)
+            }
             .sheet(item: $redigerMal, onDismiss: { Task { await last() } }) { m in LangtidsmalEditor(mal: m).feilBannerIArk() }
             .sheet(isPresented: $nyttMal, onDismiss: { Task { await last() } }) { LangtidsmalEditor(mal: nil).feilBannerIArk() }
         }

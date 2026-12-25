@@ -193,7 +193,7 @@ async function kobleTilPlanlagt(kontoId: string, nyeIder: string[]) {
   }
 }
 
-async function synkKobling(k: any, psu?: Record<string, string>) {
+async function synkKobling(k: any, psu?: Record<string, string>, kategoriser = true) {
   const kontoer = await sql`select * from budsjett.kontoer where kobling_id = ${k.id} and eb_konto_uid is not null and not lukket and not manuell`;
   let nyeTotalt = 0;
   // Feilet hentingen, skal appen vise det – ikke «Sist hentet for 2 min siden» (feiljakt gk-budsjett-10).
@@ -290,14 +290,19 @@ async function synkKobling(k: any, psu?: Record<string, string>) {
   // Feilen fra siste henting lagres på koblingen (og fjernes når alt gikk bra); «sist hentet» flyttes bare når noe faktisk ble hentet.
   if (!utlopt) await sql`update budsjett.bankkoblinger set feil = ${sisteFeil} where id = ${k.id}`;
   if (okKontoer > 0 || !kontoer.length) await sql`update budsjett.bankkoblinger set sist_synk = now() where id = ${k.id}`;
-  await autoKategoriser();
+  if (kategoriser) await autoKategoriser();
   return nyeTotalt;
 }
 
 async function synkAlle(psu?: Record<string, string>) {
   const koblinger = await sql`select * from budsjett.bankkoblinger where status = 'aktiv'`;
-  let nye = 0;
-  for (const k of koblinger) nye += await synkKobling(k, psu);
+  // Bankene hentes samtidig (Tor 25.12.2026). Kategoriseringen kjøres én gang etterpå: to samtidige kunne delt
+  // det samme trekket to ganger.
+  const svar = await Promise.allSettled(koblinger.map((k: any) => synkKobling(k, psu, false)));
+  await autoKategoriser();
+  const feil = svar.find((s) => s.status === "rejected") as PromiseRejectedResult | undefined;
+  if (feil) throw feil.reason;
+  const nye = svar.reduce((s, r) => s + (r.status === "fulfilled" ? r.value : 0), 0);
   await sql`update budsjett.bankkoblinger set status = 'utlopt' where status = 'aktiv' and gyldig_til < now()`;
   return { nye, koblinger: koblinger.length };
 }
@@ -582,8 +587,10 @@ async function inntekter(m: string) {
   const kommet = new Set(na.map((r: any) => r.motpart));
   const median = (x: number[]) => x.sort((a, b) => a - b)[Math.floor(x.length / 2)];
   const erNa = denne >= osloMnd().slice(0, 7);
+  // Noen banker gir bare et kontonummer som avsender («Til : 1234…»). Det er ikke et navn (Tor 25.12.2026).
+  const lesbart = (navn: string) => /^(til|fra)?\s*:?\s*[\d .]{8,}$/i.test(navn.trim()) ? "fast innbetaling" : navn;
   const ventes = erNa ? [...faste].filter(([navn]) => !kommet.has(navn)).map(([navn, l]) => ({
-    navn, dag: median(l.map((r) => r.dag)), belop: median(l.map((r) => r.belop)) })).sort((a, b) => a.dag - b.dag) : [];
+    navn: lesbart(navn), dag: median(l.map((r) => r.dag)), belop: median(l.map((r) => r.belop)) })).sort((a, b) => a.dag - b.dag) : [];
   const faste_sum = [...faste.values()].reduce((s, l) => s + median(l.map((r) => r.belop)), 0);
   return { mottatt, ikke_med: ikkeMed, ventes, faste_sum };
 }
@@ -761,7 +768,15 @@ async function handling(navn: string, b: any, req: Request) {
       const m = forsteIMnd(b.maned);
       const [r] = await sql`select budsjett.oversikt(${m}::date) o, budsjett.pengealder() a`;
       const koblinger = await sql`select id, aspsp, status, gyldig_til, sist_synk, feil from budsjett.bankkoblinger where status <> 'slettet' order by opprettet`;
-      return { ...r.o, pengealder: r.a, koblinger };
+      // «Tor skylder» (25.12.2026): det som samlet er gått ut over det som er kommet inn på lånekategorien. Hvilken
+      // kategori og teksten står i budsjett.innstillinger 'tilgode', så ingen navn ligger i koden.
+      const [tg] = await sql`
+        select i.verdi->>'navn' navn, i.verdi->>'kategori' kategori_id,
+               greatest(0, -coalesce(sum(p.belop), 0))::float8 belop,
+               coalesce(sum(p.belop) filter (where p.belop > 0 and p.maned = ${m}::date), 0)::float8 betalt
+        from budsjett.innstillinger i left join budsjett.posteringer p on p.kategori_id = (i.verdi->>'kategori')::uuid
+        where i.id = 'tilgode' group by 1, 2`;
+      return { ...r.o, pengealder: r.a, koblinger, til_gode: tg && tg.belop >= 0.5 ? tg : null };
     }
     case "transaksjoner": {
       const lim = Math.min(Number(b.limit ?? 200), 1000);

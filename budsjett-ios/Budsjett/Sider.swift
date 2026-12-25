@@ -369,7 +369,7 @@ struct InntekterView: View {
             }
         }
         .task(id: store.transaksjonerEndret) { await last() }
-        .refreshable { await store.synk(); await last() }
+        .refreshable { Task { await store.synk(); await last() } }
     }
 
     /// Hva appen tror står i banken: bankens siste tall, og appens eget når de ikke stemmer

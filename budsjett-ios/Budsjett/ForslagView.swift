@@ -111,7 +111,7 @@ struct InnboksView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Til gjennomgang")
         .task { await last() }
-        .refreshable { await store.synk(); await last() }
+        .refreshable { Task { await store.synk(); await last() } }
         // Lista hentes ikke på nytt for hvert kort (feiljakt 2026-12-22-yt-budsjett-3): et valg oppdaterer radene her,
         // og andre lagringer (overføring, ny kategori, hele transaksjonen) sier fra med transaksjonerEndret
         .onChange(of: store.transaksjonerEndret) { Task { await last() } }
