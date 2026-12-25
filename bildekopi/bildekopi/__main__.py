@@ -9,6 +9,7 @@
 import argparse
 import importlib.resources
 import shutil
+import sqlite3
 import sys
 import time
 from datetime import datetime
@@ -123,6 +124,16 @@ class Kjoring:
                 logg(f"En fil lot seg ikke lese fra iCloud ({type(e).__name__} {getattr(e, 'winerror', None) or e.errno})")
                 if paa_rad >= 15:
                     raise Feil("icloud", "15 filer på rad lot seg ikke hente")
+            except (Feil, sqlite3.Error):                      # gjelder alt: disken, plassen eller lista
+                raise
+            except Exception as e:                             # én rar fil skal aldri stoppe de andre
+                self.lager.db.rollback()
+                self._slipp(rel)
+                self.feilet += 1
+                paa_rad += 1
+                logg(f"En fil lot seg ikke kopiere ({type(e).__name__})")
+                if paa_rad >= 15:
+                    raise
             if not godkjent and self.behandlet >= o.sperre["uleselig"] and self.uleselige * 2 > self.behandlet:
                 raise Feil("sperre", f"{self.uleselige} av {self.behandlet} filer fra iCloud kan ikke leses som bilder")
             if time.monotonic() - self.sist_status > 60:
