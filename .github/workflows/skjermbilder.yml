@@ -36,6 +36,10 @@ jobs:
           xcrun simctl install "$U" "$APP"
           DATA=$(xcrun simctl get_app_container "$U" "$BUNDLE" data)/Documents; mkdir -p "$DATA"
           echo "$T" > ut/info.txt
+          # Start appen en gang på ytre skjerm først (nye simulatorer krasjet ellers ved første start)
+          sleep 90
+          for i in 1 2 3; do xcrun simctl launch "$U" "$BUNDLE" -skjermbilde forside >> ut/info.txt 2>&1 && break; sleep 30; done
+          sleep 8
           # Indre skjerm: simctl kan ikke brette ut, men kan slaa skjermene av og paa (som i Regnskap-runden)
           { xcrun simctl io "$U" screenConfig --display=primary-1 power on; xcrun simctl io "$U" screenConfig --display=primary power off; } >> ut/info.txt 2>&1 || true
           sleep 5; VALG=--display=primary-1
