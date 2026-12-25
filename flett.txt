@@ -1,0 +1,10 @@
+ok    appen sist: bryteren fra appen
+ok    appen sist: slettet i appen, lagt til i Safari
+ok    appen sist: begges endringer på samme nettsted
+ok    appen sist: nytt nettsted
+ok    Safari sist: bryteren fra appen
+ok    Safari sist: slettet i appen, lagt til i Safari
+ok    Safari sist: begges endringer på samme nettsted
+ok    Safari sist: nytt nettsted
+ok    ingen endring gir det som lå der
+ok    samme ting endret: mine vinner
