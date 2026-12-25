@@ -243,6 +243,20 @@ enum LocalDrafts {
         }
     }
 
+    /// Fjerner kladden bare hvis den ikke er skrevet videre på. Sjekken og fjerningen er ett steg i køen: hver for seg kunne en
+    /// autolagring komme imellom og bli slettet (kontroll 25.12.2026). Svarer false når den er endret eller borte.
+    static func fjern(_ id: UUID, hvisUendretSiden: Date) async -> Bool {
+        await withCheckedContinuation { c in
+            ko.async {
+                let list = lesAlle()
+                guard list.first(where: { $0.id == id })?.updated == hvisUendretSiden else { c.resume(returning: false); return }
+                KladdFil.rydd(kladd: id, behold: [])
+                _ = write(list.filter { $0.id != id })
+                c.resume(returning: true)
+            }
+        }
+    }
+
     static func markForServer(_ id: UUID) {
         ko.sync {
             var list = lesAlle()

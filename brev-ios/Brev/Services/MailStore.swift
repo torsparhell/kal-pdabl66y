@@ -3462,8 +3462,7 @@ final class MailStore: ObservableObject {
             do {
                 try await service(for: account).saveDraft(d.email(from: account))
                 // Skrevet videre på imens: det nye på enheten skal ikke slettes (kontroll 22.12.2026)
-                guard await LocalDrafts.hentAlle().first(where: { $0.id == d.id })?.updated == d.updated else { continue }
-                LocalDrafts.remove(d.id)
+                guard await LocalDrafts.fjern(d.id, hvisUendretSiden: d.updated) else { continue }
                 await slettLiveKladd(d.id.uuidString)
                 // Den gamle kladden på serveren, også når den bare er kjent som en referanse (Rediger i Utboks)
                 let gammel = d.draftRef ?? d.draft.map { DraftRef(accountID: $0.accountID, uid: $0.uid, folder: $0.folder) }
