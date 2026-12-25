@@ -161,7 +161,7 @@ enum Skjermtest {
         guard let s = beste else { return }
         for _ in 0..<(n.hasSuffix("-bunn") ? 3 : 1) {
             let maks = max(-s.adjustedContentInset.top, s.contentSize.height - s.bounds.height + s.adjustedContentInset.bottom)
-            let y = n.hasSuffix("-bunn") ? maks : min(maks, s.contentOffset.y + s.bounds.height * 0.75)
+            let y = n.hasSuffix("-bunn") ? maks : min(maks, -s.adjustedContentInset.top + s.bounds.height * 0.75)
             s.setContentOffset(CGPoint(x: 0, y: y), animated: false)
             s.layoutIfNeeded()
         }
