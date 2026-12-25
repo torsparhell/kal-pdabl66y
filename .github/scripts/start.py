@@ -180,6 +180,10 @@ def alle():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    # Sperren mot å pushe appkode uten sjekkene (.githooks/pre-push, Tor 25.12.2026). Bare i chatter og på Tors maskiner.
+    import os, subprocess
+    if not os.environ.get("GITHUB_ACTIONS"):
+        subprocess.run(["git", "-C", str(ROT), "config", "core.hooksPath", ".githooks"], capture_output=True)
     if a[:1] == ["--tak"]:
         over = tak_sjekk()
         for l in over:
