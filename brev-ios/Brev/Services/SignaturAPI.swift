@@ -6,15 +6,8 @@ enum SignaturAPI {
     private struct Rad: Decodable { let epost: String; let signatur: String }
 
     static func hent() async -> [String: String] {
-        guard let tilgang = await GjorelisteInnlogging.tilgang(),
-              let url = URL(string: Secrets.supabaseURL + "/rest/v1/brev_signaturer?select=epost,signatur") else { return [:] }
-        var r = URLRequest(url: url)
-        r.timeoutInterval = 20
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        guard let (data, response) = try? await URLSession.shared.data(for: r),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let rader = try? JSONDecoder().decode([Rad].self, from: data) else { return [:] }
+        guard let svar = try? await SupabaseKall.send("/rest/v1/brev_signaturer?select=epost,signatur"), svar.ok,
+              let rader = try? JSONDecoder().decode([Rad].self, from: svar.data) else { return [:] }
         return Dictionary(rader.map { ($0.epost.lowercased(), $0.signatur) }, uniquingKeysWith: { a, _ in a })
     }
 }

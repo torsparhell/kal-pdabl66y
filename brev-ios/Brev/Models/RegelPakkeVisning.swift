@@ -315,6 +315,8 @@ struct Angring: Identifiable {
     var tilbake: (@MainActor () -> Void)? = nil
     /// Knappen i boblen; «Forkast» i «Kladd lagret»-boblen (Tor 20.12.2026)
     var knapp: String = "Angre"
+    /// Tidspunktet boblen går bort. Følger angringen, ikke visningen, så den overlever at Tor åpner en e-post (etter-brev-05)
+    let frist = Date().addingTimeInterval(6)
 }
 
 struct AngreBoble: View {
@@ -322,7 +324,7 @@ struct AngreBoble: View {
     @Binding var angre: Angring?
 
     var body: some View {
-        if let a = angre {
+        if let a = angre, a.frist > Date() {
             HStack(spacing: 14) {
                 Text(a.tekst).fixedSize(horizontal: false, vertical: true)   // aldri ellipse (gk-brev-3-06)
                 Button(a.knapp) {
@@ -339,7 +341,8 @@ struct AngreBoble: View {
             .padding(.bottom, 12)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: a.id) {
-                try? await Task.sleep(for: .seconds(6))
+                // Avbrutt fordi visningen forsvant (en e-post ble åpnet): boblen står videre der den vises nå
+                do { try await Task.sleep(for: .seconds(max(0, a.frist.timeIntervalSinceNow))) } catch { return }
                 if angre?.id == a.id { withAnimation { angre = nil } }
             }
         }

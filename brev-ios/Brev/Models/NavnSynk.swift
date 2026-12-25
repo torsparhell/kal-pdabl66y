@@ -45,17 +45,8 @@ enum NavnSynk {
     private struct Rad: Codable { let adresse: String; let navn: String }
 
     private static func request(_ path: String, method: String, body: Data? = nil, prefer: String? = nil) async -> (Data, Int)? {
-        guard let tilgang = await GjorelisteInnlogging.tilgang(),
-              let url = URL(string: Secrets.supabaseURL + path) else { return nil }
-        var r = URLRequest(url: url, timeoutInterval: 20)
-        r.httpMethod = method
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let prefer { r.setValue(prefer, forHTTPHeaderField: "Prefer") }
-        r.httpBody = body
-        guard let (data, response) = try? await URLSession.shared.data(for: r) else { return nil }
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        guard let svar = try? await SupabaseKall.send(path, metode: method, kropp: body, prefer: prefer) else { return nil }
+        return (svar.data, svar.status)
     }
 
     /// Lagrer (eller fjerner) navnet på serveren, så den andre enheten får det.

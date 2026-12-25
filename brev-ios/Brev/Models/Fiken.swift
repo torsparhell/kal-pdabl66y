@@ -80,23 +80,16 @@ final class FikenVurdering: ObservableObject {
     }
 
     private static func spør(_ kropp: [String: Any]) async -> Svar? {
-        guard let tilgang = await GjorelisteInnlogging.tilgang(),
-              let url = URL(string: Secrets.supabaseURL + "/functions/v1/brev-fiken-sjekk") else { return nil }
-        var req = URLRequest(url: url, timeoutInterval: 30)
-        req.httpMethod = "POST"
-        req.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: kropp)
         do {
-            let (data, res) = try await URLSession.shared.data(for: req)
-            let kode = (res as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(kode) else {
-                Feillogg.logg("fiken-sjekk", "Haiku-sjekken for Fiken svarte \(kode)",
-                              detaljer: ["tjeneste": "Claude (Fiken-sjekk)", "kode": "\(kode)", "svar": String(decoding: data.prefix(300), as: UTF8.self)])
+            let svar = try await SupabaseKall.send("/functions/v1/brev-fiken-sjekk", metode: "POST", json: kropp, frist: 30)
+            guard svar.ok else {
+                Feillogg.logg("fiken-sjekk", "Haiku-sjekken for Fiken svarte \(svar.status)",
+                              detaljer: ["tjeneste": "Claude (Fiken-sjekk)", "kode": "\(svar.status)", "svar": String(svar.tekst.prefix(300))])
                 return nil
             }
-            return try JSONDecoder().decode(Svar.self, from: data)
+            return try JSONDecoder().decode(Svar.self, from: svar.data)
+        } catch PushAPI.Feil.ikkeInnlogget {
+            return nil
         } catch {
             Feillogg.logg("fiken-sjekk", "Haiku-sjekken for Fiken feilet", feil: error)
             return nil

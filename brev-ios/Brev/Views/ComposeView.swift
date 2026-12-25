@@ -163,6 +163,8 @@ struct ComposeView: View {
         VStack(spacing: 0) {
             bodyDel1Del1
         }
+        // Blir det trangt, går det som ikke får plass ned bak tastaturet – ikke opp bak tittelen (etter-brev-04)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder private var bodyDel1Del1: some View {
@@ -226,6 +228,8 @@ struct ComposeView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(account?.email ?? "")
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)   // brytes, aldri «…» (etter-brev-04)
                                 Image(systemName: "chevron.up.chevron.down").font(.caption2)
                             }
                             .foregroundStyle(Color.secondary)
@@ -238,6 +242,10 @@ struct ComposeView: View {
                 VStack(spacing: 0) {
                     TextField("Emne", text: $context.subject, axis: .vertical)
                         .font(.title3.weight(.semibold))
+                        // Uten fast høyde klemte skrivefeltet emnet sammen til en tom stripe på den ytre skjermen (etter-brev-01)
+                        .lineLimit(1...3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .focused($focus, equals: .subject)
                         .submitLabel(.next)
                         // Loddrett felt brytes, og «Neste» blir et linjeskift: det tas bort og markøren går til teksten
@@ -762,9 +770,9 @@ struct ComposeView: View {
                 ViewThatFits(in: .horizontal) {
                     Text(første.map { "Til: \($0)" } ?? "Til: –").fixedSize()
                     Text(første.map { "Til: \(Self.kortAdresse($0))" } ?? "Til: –").fixedSize()
-                    if let navn = Self.mottakerNavn(første) {
+                    if let navn = mottakerNavn(første) {
                         Text("Til: \(navn)").fixedSize()
-                        Text("Til: \(navn.split(separator: " ").first.map(String.init) ?? navn)").fixedSize()
+                        Text("Til: \(Self.fornavn(navn))").fixedSize()
                     }
                     Text("Til").fixedSize()
                 }
@@ -793,12 +801,18 @@ struct ComposeView: View {
         .accessibilityLabel("Vis mottakere og emne")
     }
 
-    /// Navnet Brev kjenner for adressen; nil når det bare er adressen
-    private static func mottakerNavn(_ adresse: String?) -> String? {
+    /// «Nordmann, Kari» og «Kari Nordmann» → «Kari»
+    private static func fornavn(_ navn: String) -> String {
+        let del = navn.split(separator: ",").count == 2 ? navn.split(separator: ",")[1] : navn[...]
+        return del.split(separator: " ").first.map(String.init) ?? navn
+    }
+
+    /// Navnet Brev kjenner for adressen, ellers navnet i e-posten det svares på; nil når det bare er adressen
+    private func mottakerNavn(_ adresse: String?) -> String? {
         guard let adresse else { return nil }
         let ren = adresse.split(separator: "<").last.map(String.init)?
             .trimmingCharacters(in: CharacterSet(charactersIn: "> ")) ?? adresse
-        let navn = NameBook.display(EmailAddress(name: nil, address: ren))
+        let navn = NameBook.display(EmailAddress(name: context.navn[ren.lowercased()], address: ren))
         return navn.contains("@") || navn.isEmpty || navn == ren ? nil : navn
     }
 
@@ -951,10 +965,11 @@ struct ComposeView: View {
         VStack(spacing: 0) {
             // Lave linjer med litt mindre skrift, som i Spark (Tor 1.12.2026)
             HStack(spacing: 8) {
-                Text(label + ":").foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
+                Text(label + ":").foregroundStyle(.secondary).fixedSize().frame(minWidth: 44, alignment: .leading)
                 content()
             }
             .font(.subheadline)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)   // som den sammenfoldede linja (etter-brev-04)
             .padding(.horizontal, 16)
             .padding(.vertical, 7)
             Divider().padding(.leading, 16)

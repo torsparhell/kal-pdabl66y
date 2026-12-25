@@ -1,43 +1,5 @@
 import WidgetKit
 import SwiftUI
-import Security
-
-// MARK: - Felles med widgeten (samme definisjon ligger i BrevWidgets/BrevWidgets.swift og Brev/BrevApp.swift – hold dem like)
-
-struct BrevWidgetPost: Codable, Equatable {
-    var fra: String
-    var emne: String
-    var dato: Date
-}
-
-struct BrevWidgetData: Codable, Equatable {
-    var uleste: Int = 0
-    var fraPersoner: [BrevWidgetPost] = []
-    /// Lagres i en egen delt nøkkelring-gruppe (bare denne enheten), ikke i en app-gruppe:
-    /// appen signeres i skyen ved opplasting, og det tåler ikke app-grupper (1.12.2026).
-    static let gruppe = "58JTXHRBED.no.sparhell.brev.widget"
-    private static var sok: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "no.sparhell.brev.widget",
-         kSecAttrAccount as String: "widget", kSecAttrAccessGroup as String: gruppe]
-    }
-    static func lesData() -> Data? {
-        var q = sok; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var r: AnyObject?
-        return SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess ? r as? Data : nil
-    }
-    static func skriv(_ d: Data) {
-        let st = SecItemUpdate(sok as CFDictionary, [kSecValueData as String: d] as CFDictionary)
-        if st == errSecItemNotFound {
-            var q = sok; q[kSecValueData as String] = d; q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(q as CFDictionary, nil)
-        }
-    }
-    static func les() -> BrevWidgetData {
-        guard let d = lesData(),
-              let v = try? JSONDecoder().decode(BrevWidgetData.self, from: d) else { return BrevWidgetData() }
-        return v
-    }
-}
 
 // MARK: - Widget: uleste fra personer (design-review 30.11.2026)
 

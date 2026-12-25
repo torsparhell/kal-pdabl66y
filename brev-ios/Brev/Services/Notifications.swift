@@ -134,12 +134,15 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 uleste.insert(mid ?? m.id)
             }
             // Med ekte push varsler serveren (brev-push), så Brev ikke varsler to ganger
-            guard prefs.enabled, lastSeen > 0, !PushAPI.aktiv else {
+            // VIP varsles også fra en konto med varsler av, dempede samtaler aldri (som brev-push)
+            let varsles = fresh.filter { !quiet.contains($0.id) && !VipDemp.shared.erDempet($0)
+                && (prefs.enabled || VipDemp.shared.erVip($0)) }
+            guard !varsles.isEmpty, lastSeen > 0, !PushAPI.aktiv else {
                 if let maxUID { Self.setLastSeenUID(maxUID, for: account.id) }
                 await service.disconnect()
                 continue
             }
-            for mail in fresh.filter({ !quiet.contains($0.id) && !VipDemp.shared.erDempet($0) }).suffix(5) {
+            for mail in varsles.suffix(5) {
                 // Hent teksten før varselet vises (som Spark): da står forhåndsvisningen der fra start
                 var message: Message?
                 if prefs.showPreview { message = try? await service.fetchMessage(mail) }

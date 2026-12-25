@@ -249,35 +249,18 @@ enum RegelPakkeImport {
     private struct Kort: Decodable { let n: String; let g: String; let c: [[String]]; let a: [String]; let b: Bool? }
     private struct Id: Decodable { let id: String }
 
-    private static func forespørsel(_ sti: String, tilgang: String) -> URLRequest? {
-        guard let url = URL(string: Secrets.supabaseURL + "/rest/v1/" + sti) else { return nil }
-        var r = URLRequest(url: url)
-        r.timeoutInterval = 20
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        return r
-    }
-
     /// Gir true når noe ble lagt til
     @MainActor
     @discardableResult
     static func hent(_ settings: SettingsStore) async -> Bool {
-        guard let tilgang = await GjorelisteInnlogging.tilgang(),
-              let r = forespørsel("brev_regelpakker?importert=eq.false&select=id,navn,regler", tilgang: tilgang),
-              let (data, svar) = try? await URLSession.shared.data(for: r),
-              (svar as? HTTPURLResponse)?.statusCode == 200,
-              let rader = try? JSONDecoder().decode([Rad].self, from: data), !rader.isEmpty else { return false }
+        guard let svar = try? await SupabaseKall.send("/rest/v1/brev_regelpakker?importert=eq.false&select=id,navn,regler"), svar.ok,
+              let rader = try? JSONDecoder().decode([Rad].self, from: svar.data), !rader.isEmpty else { return false }
         var lagtTil = false
         for rad in rader {
             // Krev pakken først (bare én enhet får raden tilbake)
-            guard var krav = forespørsel("brev_regelpakker?id=eq.\(rad.id)&importert=eq.false", tilgang: tilgang) else { continue }
-            krav.httpMethod = "PATCH"
-            krav.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            krav.setValue("return=representation", forHTTPHeaderField: "Prefer")
-            krav.httpBody = Data(#"{"importert":true}"#.utf8)
-            guard let (svarData, svar) = try? await URLSession.shared.data(for: krav),
-                  (svar as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true,
-                  let fått = try? JSONDecoder().decode([Id].self, from: svarData), !fått.isEmpty else { continue }
+            guard let krav = try? await SupabaseKall.send("/rest/v1/brev_regelpakker?id=eq.\(rad.id)&importert=eq.false",
+                                                          metode: "PATCH", json: ["importert": true], prefer: "return=representation"), krav.ok,
+                  let fått = try? JSONDecoder().decode([Id].self, from: krav.data), !fått.isEmpty else { continue }
             let nå = Date()
             let nye = rad.regler.map { k -> MailRule in
                 var regel = MailRule()

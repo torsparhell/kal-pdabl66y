@@ -11,6 +11,8 @@ struct ComposeContext: Identifiable {
     var cc = ""
     /// Blindkopi (Tor 1.12.2026)
     var bcc = ""
+    /// Visningsnavnene fra e-posten det svares på (adresse med små bokstaver → navn), til den sammenfoldede «Til»-linja
+    var navn: [String: String] = [:]
     var subject = ""
     var body = ""
     var inReplyTo: MessageID?
@@ -195,6 +197,7 @@ struct ComposeContext: Identifiable {
         c.cc = MailItem.all(item.info.ccAddresses).map(\.address).joined(separator: ", ")
         // Blindkopien lagres i kladden (Bcc-linja) og skal være med når kladden åpnes igjen (gk-brev-30)
         c.bcc = MailItem.all(item.info.bccAddresses).map(\.address).joined(separator: ", ")
+        c.husk(MailItem.all(item.info.toAddresses))
         c.subject = item.info.subject ?? ""
         c.body = utenGoogleOmdirigering(bodyText(message))
         c.kladdTekst = c.body
@@ -280,6 +283,10 @@ struct ComposeContext: Identifiable {
         body = tekst
     }
 
+    private mutating func husk(_ adresser: [EmailAddress]) {
+        for a in adresser { if let n = NameBook.headerName(a) { navn[a.address.lowercased()] = n } }
+    }
+
     static func new(accountID: UUID?) -> ComposeContext {
         ComposeContext(accountID: accountID)
     }
@@ -313,6 +320,10 @@ struct ComposeContext: Identifiable {
         if all {
             // Uten deg selv og uten dem svaret alt går til (Tor 2.12.2026)
             c.cc = item.andreMottakere.map(\.address).joined(separator: ", ")
+        }
+        c.husk(item.svarTil + (all ? item.andreMottakere : []))
+        if let avsender = item.senderName.isEmpty || item.senderName.contains("@") ? nil : item.senderName {
+            c.navn[item.senderAddress.lowercased()] = c.navn[item.senderAddress.lowercased()] ?? avsender
         }
         c.subject = Emne.svar(item.subject)
         c.body = ""

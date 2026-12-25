@@ -29,17 +29,7 @@ enum IkkeSpam {
     }
 
     private static func request(_ path: String, method: String, body: Data? = nil, prefer: String? = nil) async -> Int? {
-        guard let tilgang = await GjorelisteInnlogging.tilgang(),
-              let url = URL(string: Secrets.supabaseURL + path) else { return nil }
-        var r = URLRequest(url: url, timeoutInterval: 20)
-        r.httpMethod = method
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let prefer { r.setValue(prefer, forHTTPHeaderField: "Prefer") }
-        r.httpBody = body
-        guard let (_, response) = try? await URLSession.shared.data(for: r) else { return nil }
-        return (response as? HTTPURLResponse)?.statusCode
+        try? await SupabaseKall.send(path, metode: method, kropp: body, prefer: prefer).status
     }
 
     /// Lagrer avsenderen som «ikke spam». Prøver én gang til hvis første forsøk feiler.

@@ -47,8 +47,6 @@ enum HendelseAI {
     /// nil = ikke noe møte, eller Claude var ikke tilgjengelig (`tilgjengelig` = false)
     @MainActor
     static func finn(subject: String, body: String, vedlegg: String, sender: String, received: Date) async -> (EventSuggestion?, tilgjengelig: Bool) {
-        guard let tilgang = await GjorelisteInnlogging.tilgang(),
-              let url = URL(string: Secrets.supabaseURL + "/functions/v1/brev-hendelse") else { return (nil, false) }
         let df = DateFormatter()
         df.locale = Locale(identifier: "nb_NO")
         df.dateFormat = "EEEE d. MMMM yyyy 'kl.' HH:mm (yyyy-MM-dd)"
@@ -60,15 +58,8 @@ enum HendelseAI {
             "vedlegg": vedlegg,
             "kalender": kalender?() ?? [],
         ]
-        var req = URLRequest(url: url, timeoutInterval: 30)
-        req.httpMethod = "POST"
-        req.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: kropp)
-        guard let res = try? await URLSession.shared.data(for: req),
-              (200..<300).contains((res.1 as? HTTPURLResponse)?.statusCode ?? 0),
-              let s = try? JSONDecoder().decode(Svar.self, from: res.0) else { return (nil, false) }
+        guard let svar = try? await SupabaseKall.send("/functions/v1/brev-hendelse", metode: "POST", json: kropp, frist: 30),
+              svar.ok, let s = try? JSONDecoder().decode(Svar.self, from: svar.data) else { return (nil, false) }
         guard s.found else { return (nil, true) }
 
         let dag = DateFormatter()

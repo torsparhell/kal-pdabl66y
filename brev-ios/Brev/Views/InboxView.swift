@@ -1448,11 +1448,12 @@ struct InboxView: View {
                     // Lange navn (filter, mappe, konto) over to linjer: på én linje flyttet systemet tittelen og
                     // søkefeltet inn i «…» (25.12.2026)
                     if title.count > 16 {
-                        Text(title).font(.footnote.weight(.bold))
-                            .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
+                        // Navnet brytes i full lengde i stedet for å kuttes; svært lange navn får mindre skrift (etter-brev-03)
+                        Text(title).font((title.count > 32 ? Font.caption2 : .footnote).weight(.bold))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(width: 170, alignment: .leading)
-                            // Over to linjer må navnet få plass helt, også med største skrift (25.12.2026)
-                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                            .dynamicTypeSize(...(title.count > 32 ? DynamicTypeSize.large : .xLarge))
                     } else {
                         Text(title).font(.title3.weight(.bold))
                     }

@@ -210,34 +210,17 @@ enum GjorelisteAPI {
 
     // MARK: Hjelper
 
-    private static func rpc(_ name: String, _ params: [String: Any], nyttForsøk: Bool = true) async throws -> Data {
-        guard let url = URL(string: Secrets.supabaseURL + "/rest/v1/rpc/" + name) else { throw APIError.server("ugyldig adresse") }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        // Gjøremålslinja, poeng og avhuking skal ikke henge i et minutt på dårlig nett (standard er 60 s)
-        request.timeoutInterval = 20
-        request.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body = params
+    private static func rpc(_ name: String, _ params: [String: Any]) async throws -> Data {
         // Bare med innlogging i gjørelista (is_owner). Den felles nøkkelen som ble bakt inn i appbyggene fra det
         // offentlige repoet, er fjernet (gjennomgangen 7.12.2026): den lot hvem som helst lese gjøremål og e-postemner.
-        guard let tilgang = await GjorelisteInnlogging.tilgang() else { throw PushAPI.Feil.ikkeInnlogget }
-        request.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
+        var body = params
         body["p_token"] = NSNull()
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        // Nøkkelen gikk ut fordi fornyingen feilet et øyeblikk (nett ikke oppe ved oppvåkning, app_feil 22.12.2026):
-        // kallet ble ikke utført, så det er trygt å fornye og prøve én gang til før Tor får beskjed
-        if status == 401, nyttForsøk, PushAPI.erUtloptNokkel(data) {
-            try await Task.sleep(nanoseconds: 2_000_000_000)
-            return try await rpc(name, params, nyttForsøk: false)
-        }
-        guard (200..<300).contains(status) else {
+        let svar = try await SupabaseKall.send("/rest/v1/rpc/" + name, metode: "POST", json: body)
+        guard svar.ok else {
             // Serverens rå tekst lagres i app_feil; Tor får en norsk melding med feilkoden (gk-brev-1-05)
-            Feillogg.logg("gjoreliste-api", "HTTP \(status)", detaljer: ["svar": String((String(data: data, encoding: .utf8) ?? "").prefix(400))])
-            throw APIError.server(Self.norsk(status))
+            Feillogg.logg("gjoreliste-api", "HTTP \(svar.status)", detaljer: ["svar": String(svar.tekst.prefix(400))])
+            throw APIError.server(Self.norsk(svar.status))
         }
-        return data
+        return svar.data
     }
 }

@@ -11,21 +11,10 @@ enum PlanlagtAPI {
     }
 
     private static func request(_ path: String, body: Any?, prefer: String? = nil) async throws -> Data {
-        guard let tilgang = await GjorelisteInnlogging.tilgang() else { throw PushAPI.Feil.ikkeInnlogget }
-        guard let url = URL(string: Secrets.supabaseURL + path) else { throw PushAPI.Feil.server("ugyldig adresse") }
-        var r = URLRequest(url: url, timeoutInterval: 60)
-        r.httpMethod = body == nil ? "GET" : "POST"
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let prefer { r.setValue(prefer, forHTTPHeaderField: "Prefer") }
-        if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
-        let (data, response) = try await URLSession.shared.data(for: r)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            throw PushAPI.Feil.fraHTTP(status, data, sted: "planlagt " + path)
-        }
-        return data
+        // 60 s: opplastingen har hele e-posten med vedlegg
+        let svar = try await SupabaseKall.send(path, metode: body == nil ? "GET" : "POST", json: body, prefer: prefer, frist: 60)
+        guard svar.ok else { throw PushAPI.Feil.fraHTTP(svar.status, svar.data, sted: "planlagt " + path) }
+        return svar.data
     }
 
     static func lastOpp(konto: UUID, sendAt: Date, smtpHost: String, smtpPort: Int, fra: String, mottakere: [String],

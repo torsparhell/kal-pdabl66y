@@ -10,15 +10,8 @@ enum RegelSynk {
     private static let synketNøkkel = "brev.reglerSynket"
 
     private static func hent() async -> (regler: [MailRule], filtre: [SmartFilter], oppdatert: Date)? {
-        guard let tilgang = await GjorelisteInnlogging.tilgang(),
-              let url = URL(string: Secrets.supabaseURL + "/rest/v1/brev_push_oppsett?select=regler,filtre,oppdatert&limit=1") else { return nil }
-        var r = URLRequest(url: url)
-        r.timeoutInterval = 20
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        guard let (data, response) = try? await URLSession.shared.data(for: r),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let rad = (try? JSONDecoder().decode([Rad].self, from: data))?.first else { return nil }
+        guard let svar = try? await SupabaseKall.send("/rest/v1/brev_push_oppsett?select=regler,filtre,oppdatert&limit=1"), svar.ok,
+              let rad = (try? JSONDecoder().decode([Rad].self, from: svar.data))?.first else { return nil }
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let tekst = (rad.oppdatert ?? "").replacingOccurrences(of: " ", with: "T")
@@ -152,66 +145,45 @@ enum RegelVideresendt {
     enum Svar { case min, alleredeSendt, ukjent, ikkeInnlogget }
 
     static func krev(messageID: String, til: String) async -> Svar {
-        guard let tilgang = await GjorelisteInnlogging.tilgang() else { return .ikkeInnlogget }
-        guard let url = URL(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt") else { return .ukjent }
-        var r = URLRequest(url: url)
-        r.httpMethod = "POST"
-        r.timeoutInterval = 20
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // Finnes raden fra før, legges ingenting inn og svaret er en tom liste
-        r.setValue("resolution=ignore-duplicates,return=representation", forHTTPHeaderField: "Prefer")
-        r.httpBody = try? JSONSerialization.data(withJSONObject: [["message_id": messageID, "til": til.lowercased(),
-                                                                    "enhet": enhet, "sendt": false]])
-        guard let (data, response) = try? await URLSession.shared.data(for: r) else { return .ukjent }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            Feillogg.logg("videresend-regel", "HTTP \(status)", detaljer: ["svar": String((String(data: data, encoding: .utf8) ?? "").prefix(300))])
+        let svar: SupabaseKall.Svar
+        do {
+            svar = try await SupabaseKall.send("/rest/v1/brev_videresendt", metode: "POST",
+                                               json: [["message_id": messageID, "til": til.lowercased(), "enhet": enhet, "sendt": false]],
+                                               prefer: "resolution=ignore-duplicates,return=representation")
+        } catch PushAPI.Feil.ikkeInnlogget { return .ikkeInnlogget } catch { return .ukjent }
+        guard svar.ok else {
+            Feillogg.logg("videresend-regel", "HTTP \(svar.status)", detaljer: ["svar": String(svar.tekst.prefix(300))])
             return .ukjent
         }
-        guard let rader = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return .ukjent }
+        guard let rader = try? JSONSerialization.jsonObject(with: svar.data) as? [Any] else { return .ukjent }
         if !rader.isEmpty { return .min }
         // Raden fantes. Var det vår egen, som fikk tidsavbrudd før e-posten kom i utboksen? Da sender vi den nå
         // (feiljakt 2026-12-13-brev-videresend-tapt: før ble den regnet som «alt sendt» og gikk aldri ut).
-        var c = URLComponents(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt")
-        c?.queryItems = [URLQueryItem(name: "message_id", value: "eq." + messageID),
-                         URLQueryItem(name: "til", value: "eq." + til.lowercased()),
-                         URLQueryItem(name: "select", value: "enhet,sendt")]
-        let spørring = (c?.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
-        guard let u = URL(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt?" + spørring) else { return .ukjent }
-        var g = URLRequest(url: u)
-        g.timeoutInterval = 20
-        g.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        g.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        guard let (gd, gr) = try? await URLSession.shared.data(for: g),
-              (200..<300).contains((gr as? HTTPURLResponse)?.statusCode ?? 0),
-              let rad = (try? JSONSerialization.jsonObject(with: gd) as? [[String: Any]])?.first else { return .ukjent }
+        guard let gammel = try? await SupabaseKall.send(Self.sti(messageID, til, velg: "enhet,sendt")), gammel.ok,
+              let rad = (try? JSONSerialization.jsonObject(with: gammel.data) as? [[String: Any]])?.first else { return .ukjent }
         return (rad["enhet"] as? String) == enhet && (rad["sendt"] as? Bool) == false ? .min : .alleredeSendt
     }
 
     /// E-posten ligger i utboksen her: andre forsøk skal ikke legge den inn igjen
     static func ferdig(messageID: String, til: String) async {
-        guard let tilgang = await GjorelisteInnlogging.tilgang() else { return }
-        var c = URLComponents(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt")
-        c?.queryItems = [URLQueryItem(name: "message_id", value: "eq." + messageID),
-                         URLQueryItem(name: "til", value: "eq." + til.lowercased())]
-        let spørring = (c?.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
-        guard let u = URL(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt?" + spørring) else { return }
-        var r = URLRequest(url: u)
-        r.httpMethod = "PATCH"
-        r.timeoutInterval = 20
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = try? JSONSerialization.data(withJSONObject: ["sendt": true])
         // Tre forsøk: når ikke «ferdig» fram, kan en annen enhet tro at den ikke er sendt (gk-brev-1-16)
         for forsøk in 0..<3 {
-            if let (_, svar) = try? await URLSession.shared.data(for: r),
-               (200..<300).contains((svar as? HTTPURLResponse)?.statusCode ?? 0) { return }
+            do {
+                if try await SupabaseKall.send(Self.sti(messageID, til), metode: "PATCH", json: ["sendt": true]).ok { return }
+            } catch PushAPI.Feil.ikkeInnlogget { return } catch {}
             try? await Task.sleep(for: .seconds(forsøk == 0 ? 2 : 6))
         }
         Feillogg.logg("videresend-regel", "Fikk ikke merket videresendingen som ferdig", detaljer: ["message_id": messageID])
+    }
+
+    /// Raden for denne e-posten og mottakeren. «+» i Message-ID-en må kodes, ellers leses den som mellomrom
+    private static func sti(_ messageID: String, _ til: String, velg: String? = nil) -> String {
+        var c = URLComponents()
+        c.queryItems = [URLQueryItem(name: "message_id", value: "eq." + messageID),
+                        URLQueryItem(name: "til", value: "eq." + til.lowercased())]
+            + (velg.map { [URLQueryItem(name: "select", value: $0)] } ?? [])
+        return "/rest/v1/brev_videresendt?" + (c.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
     }
 
     /// Fast id for denne enheten (iPhone eller Mac)

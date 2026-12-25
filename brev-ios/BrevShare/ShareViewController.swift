@@ -1,5 +1,6 @@
 import UIKit
 import UniformTypeIdentifiers
+import Security
 
 /// «Del til Brev» (Tor 2.12.2026): bilder, filer, lenker og tekst fra andre apper blir en ny e-post i Brev.
 /// Utvidelsen legger det som deles i den delte nøkkelringen (samme gruppe som widgeten) og åpner Brev,
@@ -63,9 +64,16 @@ final class ShareViewController: UIViewController {
                 }
             }
         }
+        // Ingenting å legge i en e-post: si fra i stedet for å åpne et tomt utkast (gk-brev-4-24)
+        guard !pakke.erTom else {
+            ferdig(utelatt.isEmpty ? "Fant ikke noe som kan legges i en e-post."
+                   : utelatt.count == 1 ? "\(utelatt[0]) er for stor for e-post." : "Filene er for store for e-post.")
+            return
+        }
         let id = UUID().uuidString
-        guard DelPakke.lagre(pakke, id: id) else {
-            ferdig("Fikk ikke lagt det klar for Brev.")
+        let status = DelPakke.lagre(pakke, id: id)
+        guard status == errSecSuccess else {
+            ferdig("Fikk ikke lagt det klar for Brev (feilkode \(status)). Prøv igjen.")
             return
         }
         if !utelatt.isEmpty {

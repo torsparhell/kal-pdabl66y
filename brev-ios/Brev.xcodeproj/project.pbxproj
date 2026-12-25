@@ -52,6 +52,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				73D20A878B25041253AB744C,
+				FE0000000000000000000015,
 			);
 			name = BrevShare;
 			packageProductDependencies = (
@@ -83,7 +84,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.265;
+				MARKETING_VERSION = 0.266;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -112,7 +113,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.265;
+				MARKETING_VERSION = 0.266;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -191,6 +192,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				BD6215BA6DDF6AFD04FE35BD,
+				FE0000000000000000000015,
 			);
 			name = BrevWidgets;
 			packageProductDependencies = (
@@ -221,7 +223,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.265;
+				MARKETING_VERSION = 0.266;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -249,7 +251,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.265;
+				MARKETING_VERSION = 0.266;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -333,7 +335,7 @@
 				63AD9D34F3503826E5F649AE,
 				FE0000000000000000000010,
 				FE0000000000000000000011,
-				FE0000000000000000000013, FE0000000000000000000014,
+				FE0000000000000000000013, FE0000000000000000000014, FE0000000000000000000015,
 			);
 			name = Brev;
 			packageProductDependencies = (
@@ -442,7 +444,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.265;
+				MARKETING_VERSION = 0.266;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -508,7 +510,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.265;
+				MARKETING_VERSION = 0.266;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -548,7 +550,7 @@
 				86024CAD1E83101D97359D73,
 				FE0000000000000000000010,
 				FE0000000000000000000011,
-				FE0000000000000000000013, FE0000000000000000000014,
+				FE0000000000000000000013, FE0000000000000000000014, FE0000000000000000000015,
 			);
 			sourceTree = "<group>";
 		};
@@ -573,6 +575,9 @@
 		};
 		FE0000000000000000000014 = {
 			isa = PBXFileSystemSynchronizedRootGroup; name = FellesEpost; path = ../felles/Epost; sourceTree = "<group>";
+		};
+		FE0000000000000000000015 = {
+			isa = PBXFileSystemSynchronizedRootGroup; path = BrevDelt; sourceTree = "<group>";
 		};
 	};
 	rootObject = 4DC844ABCCFC0D132D087C1C;

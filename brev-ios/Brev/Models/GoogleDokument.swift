@@ -143,15 +143,10 @@ enum GoogleDokument {
     /// (mote_moter.kilde eller mote_dokumenter.kilde har dokument-ID-en), åpnes det møtet rett, uten ny
     /// opplasting og uten KI-kostnad (Tor 7.12.2026). Ellers lastes PDF-en opp som i «Del → Møter».
     static func moterLenke(_ hentet: Hentet, kilde: URL) async throws -> URL {
-        if let docId = id(kilde), let tilgang = await GjorelisteInnlogging.tilgang() {
+        if let docId = id(kilde) {
             func finn<T: Decodable>(_ sti: String) async -> [T] {
-                var r = URLRequest(url: URL(string: Secrets.supabaseURL + sti)!)
-                r.timeoutInterval = 20
-                r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-                r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-                guard let (data, svar) = try? await URLSession.shared.data(for: r),
-                      (svar as? HTTPURLResponse)?.statusCode == 200 else { return [] }
-                return (try? JSONDecoder().decode([T].self, from: data)) ?? []
+                guard let svar = try? await SupabaseKall.send(sti), svar.ok else { return [] }
+                return (try? JSONDecoder().decode([T].self, from: svar.data)) ?? []
             }
             let mønster = "kilde=ilike.*\(docId)*"
             if let m: MoteRad = (await finn("/rest/v1/mote_moter?select=id&\(mønster)&order=start.desc&limit=1")).first {

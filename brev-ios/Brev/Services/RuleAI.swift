@@ -34,10 +34,6 @@ enum RuleAI {
     @MainActor
     static func suggest(for item: MailItem, text: String, similar: [MailItem], folders: [String],
                         rules: [(rule: MailRule, examples: [String])]) async throws -> Forslag {
-        guard let tilgang = await GjorelisteInnlogging.tilgang() else { throw Feil.ikkeInnlogget }
-        guard let url = URL(string: Secrets.supabaseURL + "/functions/v1/brev-regelforslag") else {
-            throw Feil.server("ugyldig adresse")
-        }
         let dato = DateFormatter()
         dato.dateFormat = "dd.MM.yy"
         let body: [String: Any] = [
@@ -65,19 +61,15 @@ enum RuleAI {
                 ]
             },
         ]
-        var request = URLRequest(url: url, timeoutInterval: 25)
-        request.httpMethod = "POST"
-        request.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            let melding = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["feil"] as? String
-            throw Feil.server(melding ?? "Claude svarte ikke (\(status))")
+        let svar: SupabaseKall.Svar
+        do {
+            svar = try await SupabaseKall.send("/functions/v1/brev-regelforslag", metode: "POST", json: body, frist: 25)
+        } catch PushAPI.Feil.ikkeInnlogget { throw Feil.ikkeInnlogget }
+        guard svar.ok else {
+            let melding = (try? JSONSerialization.jsonObject(with: svar.data) as? [String: Any])?["feil"] as? String
+            throw Feil.server(melding ?? "Claude svarte ikke (\(svar.status))")
         }
-        return try JSONDecoder().decode(Forslag.self, from: data)
+        return try JSONDecoder().decode(Forslag.self, from: svar.data)
     }
 }
 

@@ -392,32 +392,23 @@ enum MoterVedlegg {
         }
     }
 
-    private static func forespørsel(_ sti: String, tilgang: String, metode: String = "POST") -> URLRequest {
-        var r = URLRequest(url: URL(string: Secrets.supabaseURL + sti)!)
-        r.httpMethod = metode
-        r.timeoutInterval = 120
-        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return r
-    }
-
-    private static func sjekk(_ svar: (Data, URLResponse)) throws -> Data {
-        let kode = (svar.1 as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(kode) else {
-            let tekst = String(data: svar.0, encoding: .utf8) ?? ""
-            Feillogg.logg("moter-vedlegg", "HTTP \(kode)", detaljer: ["svar": String(tekst.prefix(400))])
-            throw Feil.server(kode, tekst)
+    /// 120 s: store vedlegg tar tid å laste opp
+    private static func kall(_ sti: String, metode: String = "POST", json: Any? = nil, prefer: String? = nil,
+                             frist: TimeInterval = 120) async throws -> Data {
+        let svar: SupabaseKall.Svar
+        do {
+            svar = try await SupabaseKall.send(sti, metode: metode, json: json, prefer: prefer, frist: frist)
+        } catch PushAPI.Feil.ikkeInnlogget { throw Feil.ikkeInnlogget }
+        guard svar.ok else {
+            Feillogg.logg("moter-vedlegg", "HTTP \(svar.status)", detaljer: ["svar": String(svar.tekst.prefix(400))])
+            throw Feil.server(svar.status, svar.tekst)
         }
-        return svar.0
+        return svar.data
     }
 
     static func status(navn: [String], messageIDs: [String]) async -> Status {
-        guard !navn.isEmpty || !messageIDs.isEmpty, let tilgang = await GjorelisteInnlogging.tilgang() else { return Status() }
-        var r = forespørsel("/rest/v1/rpc/brev_vedlegg_i_moter", tilgang: tilgang)
-        r.timeoutInterval = 20
-        r.httpBody = try? JSONSerialization.data(withJSONObject: ["navn": navn, "mids": messageIDs])
-        guard let data = try? sjekk(try await URLSession.shared.data(for: r)),
+        guard !navn.isEmpty || !messageIDs.isEmpty,
+              let data = try? await kall("/rest/v1/rpc/brev_vedlegg_i_moter", json: ["navn": navn, "mids": messageIDs], frist: 20),
               let rader = try? JSONDecoder().decode([Rad].self, from: data) else { return Status() }
         var ut = Status()
         for rad in rader {
@@ -432,24 +423,18 @@ enum MoterVedlegg {
     /// Legger vedlegget i møtet (samme vei som Møter-appen: /mote/last-opp). Teksten hentes ut på serveren, og
     /// Claude-kjøringene leser det i køen (ingen API-kostnad). Gir dokument-ID-en tilbake.
     static func leggInn(data: Data, filnavn: String, mime: String, møteID: String, item: MailItem) async throws -> String {
-        guard let tilgang = await GjorelisteInnlogging.tilgang() else { throw Feil.ikkeInnlogget }
-        var r = forespørsel("/functions/v1/mote/last-opp", tilgang: tilgang)
         let mid = item.info.messageId?.description ?? ""
-        r.httpBody = try JSONSerialization.data(withJSONObject: [
+        let svar = try await kall("/functions/v1/mote/last-opp", json: [
             "filnavn": filnavn, "mime": mime, "base64": data.base64EncodedString(), "mote_id": møteID,
             "rolle": "vedlegg", "kilde": "e-post i Brev, Message-ID " + mid, "avsender": item.senderName,
             "mottatt": ISO8601DateFormatter().string(from: item.date),
         ])
-        let svar = try sjekk(try await URLSession.shared.data(for: r))
         struct Svar: Decodable { let dokument_id: String }
         return try JSONDecoder().decode(Svar.self, from: svar).dokument_id
     }
 
     /// Angre: tar dokumentet ut av møtet igjen
     static func fjern(dokument id: String) async throws {
-        guard let tilgang = await GjorelisteInnlogging.tilgang() else { throw Feil.ikkeInnlogget }
-        var r = forespørsel("/rest/v1/mote_dokumenter?id=eq.\(id)", tilgang: tilgang, metode: "DELETE")
-        r.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-        _ = try sjekk(try await URLSession.shared.data(for: r))
+        _ = try await kall("/rest/v1/mote_dokumenter?id=eq.\(id)", metode: "DELETE", prefer: "return=minimal")
     }
 }
