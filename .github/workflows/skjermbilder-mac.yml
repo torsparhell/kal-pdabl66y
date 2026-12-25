@@ -37,9 +37,10 @@ jobs:
               [ -z "$s" ] && continue
               [ "$mork" = YES ] && ! grep -qx "$s" .github/skjermbilder-mac-mork.txt && continue
               if [ "$mork" = YES ]; then STIL=(-AppleInterfaceStyle Dark); else STIL=(); fi
-              SKJERM_UT="$PWD/ut/$s-$navn" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > /dev/null 2>&1 &
+              SKJERM_UT="$PWD/ut/$s-$navn" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > app.log 2>&1 &
               P=$!; for i in $(seq 1 30); do kill -0 $P 2>/dev/null || break; sleep 1; done
               kill $P 2>/dev/null && echo "hang: $s $navn" >> ut/feil.txt || true
+              wait $P; echo "$s $navn slutt=$?" >> ut/logg.txt; grep -v "^$" app.log | tail -8 | sed "s#$HOME#~#g" | cut -c1-300 >> ut/logg.txt
               ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || echo "intet bilde: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder-mac.txt
           done

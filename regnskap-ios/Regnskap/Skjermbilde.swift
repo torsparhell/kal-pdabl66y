@@ -54,6 +54,7 @@ enum Skjermbilde {
         }
         if rull > 0 { Task { try? await Task.sleep(for: .seconds(4.5)); rullNed() } }
         #else
+        print("start \(navn)"); fflush(stdout)
         // Vinduene flyttes straks ut av skjermen, og appen tar aldri fokus
         Task {
             for _ in 0..<60 {
@@ -88,6 +89,7 @@ enum Skjermbilde {
     }
 
     static func tegn() {
+        print("tegn: \(NSApp.windows.count) vinduer, synlige \(NSApp.windows.filter(\.isVisible).count)"); fflush(stdout)
         NSApp.setActivationPolicy(.accessory)
         for v in NSApp.windows where v.sheetParent == nil { v.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
