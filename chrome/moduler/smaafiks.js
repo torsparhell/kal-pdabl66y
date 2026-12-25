@@ -212,9 +212,11 @@
     return FPREFIKS + location.origin + location.pathname + location.search + '#' + navn + '#' + Math.max(0, like.indexOf(f));
   }
   const fTimer = new WeakMap();
+  const skrevet = new WeakSet(); // felt det faktisk er skrevet i på denne siden
   document.addEventListener('input', (e) => {
     if (!valg['tv.nett.felt']) return;
     const f = tekstfelt(e.target); if (!f) return;
+    skrevet.add(f);
     clearTimeout(fTimer.get(f));
     fTimer.set(f, setTimeout(() => {
       const t = verdi(f);
@@ -228,7 +230,8 @@
   const sjekkTomt = (e) => {
     const f = tekstfelt(e.target); if (!f) return;
     setTimeout(() => {
-      if (verdi(f).trim()) return;
+      // Et felt som var tomt fra start, sletter aldri det som er reddet (25.12.2026: borte etter to klikk).
+      if (!skrevet.has(f) || verdi(f).trim()) return;
       const k = feltNokkel(f);
       chrome.storage.local.get(k, (d) => { if (d[k] && !d[k].sendt) chrome.storage.local.remove(k); });
     }, 400);

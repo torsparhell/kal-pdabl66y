@@ -236,9 +236,9 @@
     requestAnimationFrame(() => {
       planlagt = false;
       settInnKnapp();
-      if (paa && !venter) for (const v of document.querySelectorAll('video')) if (!noder.has(v) && !kobler.has(v) && !feilet.has(v)) { oppdaterLyd(); break; }
+      if ((paa || bass) && !venter) for (const v of document.querySelectorAll('video')) if (!noder.has(v) && !kobler.has(v) && !feilet.has(v)) { oppdaterLyd(); break; }
     });
   }).observe(document.documentElement, { childList: true, subtree: true });
-  document.addEventListener('play', () => { if (paa) oppdaterLyd(); }, true);
+  document.addEventListener('play', () => { if (paa || bass) oppdaterLyd(); }, true);
   settInnKnapp();
 })();
