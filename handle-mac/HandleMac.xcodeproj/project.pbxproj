@@ -120,7 +120,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.handle;
 				PRODUCT_MODULE_NAME = HandleMac;
 				PRODUCT_NAME = Handle;
@@ -154,7 +154,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.handle;
 				PRODUCT_MODULE_NAME = HandleMac;
 				PRODUCT_NAME = Handle;

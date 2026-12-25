@@ -64,7 +64,7 @@ struct HandleDeltittel: View {
 
     var body: some View {
         Text(tekst)
-            .font(.subheadline.weight(.semibold))
+            .font(.callout.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, alignment: .leading)

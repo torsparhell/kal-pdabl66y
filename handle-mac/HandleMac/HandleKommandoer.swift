@@ -56,8 +56,3 @@ struct HandleKommandoer: Commands {
         }
     }
 }
-
-extension HandleLager {
-    /// Aldri hentet noe og ikke logget inn: hele vinduet er innloggingen. Er lista hentet før, blir den stående.
-    var maaLoggeInnForst: Bool { utlogget && !lastet && varer.isEmpty && ko.isEmpty }
-}

@@ -37,6 +37,12 @@ enum HandleOppsett {
     nonisolated(unsafe) static var ringValg = false
     nonisolated(unsafe) static var ringEndret: (@MainActor @Sendable () async -> Void)?
     static let ringNokkel = "handle.ring"
+    /// Bare Handle på iPhone: arket bak «Logg inn» når innloggingen er gått ut mens lista står. nil = ingen rad
+    /// (Mac har sin faste linje nederst, Hjem og Gjøreliste sin egen innlogging).
+    nonisolated(unsafe) static var loggInnArk: (@MainActor @Sendable () -> AnyView)?
+    /// Bare Handle på iPhone: mørkere grønn bak hvit tekst på fylte knapper (den lyse grønne i mørk modus ga
+    /// kontrast 1,9:1). Samme farge som de fylte knappene i Handle for Mac.
+    nonisolated(unsafe) static var knappFarge: Color?
 }
 
 /// Feilen i banneret øverst: hvilken tjeneste, feilkoden og hva som skjedde (designreglene 7b).
@@ -45,6 +51,11 @@ struct HandleFeil: Identifiable, Equatable {
     var tjeneste: String
     var kode: String
     var tekst: String
+    /// Endringer serveren avviste. «Prøv igjen» legger dem i køen på nytt.
+    var avvist: [VentendeOp] = []
+    var varenavn: [String] = []
+
+    static func == (a: HandleFeil, b: HandleFeil) -> Bool { a.id == b.id }
 }
 
 /// Det som står i angre-boblen nederst.
@@ -103,6 +114,8 @@ final class HandleLager: ObservableObject {
 
     private static let tabell = "hjem_liste"
     private var endringsNr = 0
+    /// Navnet på varer som er krysset av eller slettet, så en avvist endring kan si hvilken vare det gjaldt
+    private var navnPaaRad: [String: String] = [:]
     private var sender = false
 
     private static let fil: URL = {
@@ -157,13 +170,20 @@ final class HandleLager: ObservableObject {
     /// «Melk, egg, kaffe og kattemat» – hele navn, aldri kuttet. Mange varer: de fem første «og 7 til».
     static func varetekst(_ navn: [String]) -> String {
         guard let forste = navn.first else { return "" }
-        var deler = [forste] + navn.dropFirst().map { $0.prefix(1).lowercased() + $0.dropFirst() }
+        var deler = [forste] + navn.dropFirst().map { midtISetning($0) }
         if deler.count > 6 {
             let rest = deler.count - 5
             deler = Array(deler.prefix(5)) + ["\(rest) til"]
         }
         if deler.count == 1 { return deler[0] }
         return deler.dropLast().joined(separator: ", ") + " og " + (deler.last ?? "")
+    }
+
+    /// Liten forbokstav midt i oppramsingen, men forkortelser beholdes («OLW-chips», «TV-pute», «C-vitamin»).
+    static func midtISetning(_ navn: String) -> String {
+        let resten = navn.prefix { !$0.isWhitespace }.dropFirst()
+        if resten.first == "-" || resten.contains(where: \.isUppercase) { return navn }
+        return navn.prefix(1).lowercased() + navn.dropFirst()
     }
 
     var ventendeTekst: String { ko.count == 1 ? "1 endring sendes når nettet er tilbake." : "\(ko.count) endringer sendes når nettet er tilbake." }
@@ -190,6 +210,7 @@ final class HandleLager: ObservableObject {
     func kryssAv(_ v: HandleVare) {
         guard let i = varer.firstIndex(where: { $0.id == v.id }) else { return }
         fullforAngre()
+        navnPaaRad[v.id] = v.tekst
         var ferdig = varer[i]
         let naa = Self.iso()
         ferdig.done = true; ferdig.done_at = naa
@@ -207,6 +228,7 @@ final class HandleLager: ObservableObject {
     func slett(_ v: HandleVare) {
         guard varer.contains(where: { $0.id == v.id }) else { return }
         fullforAngre()
+        navnPaaRad[v.id] = v.tekst
         endringsNr += 1
         withAnimation(.snappy) {
             varer.removeAll { $0.id == v.id }
@@ -303,7 +325,7 @@ final class HandleLager: ObservableObject {
                 // Serveren har avvist selve endringen: ta den ut, så køen ikke låser seg, og si fra i banneret.
                 ko.removeAll { $0.id == e.id }
                 lagre()
-                visFeil("Lagring på serveren", "En endring i handlelista ble avvist.", avvist, sted: "handle-sending")
+                visAvvist(e, avvist)
             } catch {
                 // Ukjent feil: behold endringen og prøv igjen ved neste henting.
                 frakoblet = "Får ikke kontakt"; return
@@ -392,8 +414,41 @@ final class HandleLager: ObservableObject {
         try? FileManager.default.removeItem(at: Self.fil)
     }
 
-    private func visFeil(_ tjeneste: String, _ tekst: String, _ error: Error, sted: String) {
-        let f = HandleFeil(tjeneste: tjeneste, kode: Self.kode(error), tekst: tekst)
+    /// Banneret etter en avvist endring: sier hvilken vare, og tar vare på endringen til «Prøv igjen».
+    private func visAvvist(_ op: VentendeOp, _ error: Error) {
+        let forrige = feil.flatMap { $0.avvist.isEmpty ? nil : $0 }
+        var navn = forrige?.varenavn ?? []
+        if let n = varenavn(op), !navn.contains(n) { navn.append(n) }
+        let tekst = navn.isEmpty ? "En endring i handlelista ble avvist."
+            : "Serveren avviste endringen av " + navn.map { "«\($0)»" }.joined(separator: ", ") + "."
+        visFeil("Lagring på serveren", tekst, error, sted: "handle-sending",
+                avvist: (forrige?.avvist ?? []) + [op], varenavn: navn)
+    }
+
+    private func varenavn(_ op: VentendeOp) -> String? {
+        if let d = op.felter, let f = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let t = f["tekst"] as? String { return t }
+        return (varer + handlet).first { $0.id == op.radId }?.tekst ?? navnPaaRad[op.radId]
+    }
+
+    /// «Prøv igjen» i banneret: det serveren avviste, legges i køen igjen og sendes, og lista hentes på nytt.
+    func provIgjen() {
+        let avvist = feil?.avvist ?? []
+        withAnimation(.snappy) { feil = nil }
+        for var op in avvist {
+            // Har han lagt varen inn på nytt i mellomtiden, skal den ikke stå to ganger
+            if op.art == .settInn, let n = varenavn(op)?.lowercased(),
+               varer.contains(where: { $0.id != op.radId && $0.tekst.lowercased() == n }) { continue }
+            op.forsokt = nil
+            endringsNr += 1
+            Lagringsko.leggTil(op, i: &ko, sender: sender)
+        }
+        if !avvist.isEmpty { lagre(); HandleOppsett.etterEndring?() }
+        Task { await last(alt: true) }
+    }
+
+    private func visFeil(_ tjeneste: String, _ tekst: String, _ error: Error, sted: String,
+                         avvist: [VentendeOp] = [], varenavn: [String] = []) {
+        let f = HandleFeil(tjeneste: tjeneste, kode: Self.kode(error), tekst: tekst, avvist: avvist, varenavn: varenavn)
         withAnimation(.snappy) { feil = f }
         Feillogg.logg(sted, "\(tjeneste) feilet (\(f.kode)): \(tekst)", feil: error)
     }
@@ -456,4 +511,9 @@ final class HandleLager: ObservableObject {
         let uten = ISO8601DateFormatter()
         return uten.date(from: s)
     }
+}
+
+extension HandleLager {
+    /// Aldri hentet noe og ikke logget inn: hele vinduet er innloggingen. Er lista hentet før, blir den stående.
+    var maaLoggeInnForst: Bool { utlogget && !lastet && varer.isEmpty && ko.isEmpty }
 }

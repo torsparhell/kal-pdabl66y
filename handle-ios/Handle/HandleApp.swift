@@ -10,12 +10,15 @@ struct HandleApp: App {
     init() {
         HandleKonto.koble()
         HandleRing.koble()
+        HandleOppsett.knappFarge = Color(red: 0x23 / 255, green: 0x79 / 255, blue: 0x4A / 255)
+        HandleOppsett.loggInnArk = { AnyView(HandleInnlogging(iArk: true)) }
     }
 
     var body: some Scene {
         WindowGroup {
-            if lager.utlogget {
-                // Innloggingen vises i hovedvinduet med en gang den mangler (Tor 2.12.2026)
+            if lager.maaLoggeInnForst {
+                // Innloggingen vises i hovedvinduet med en gang den mangler (Tor 2.12.2026). Er lista hentet før,
+                // blir den stående med «Logg inn» øverst.
                 HandleInnlogging()
             } else {
                 NavigationStack { HandleListeView() }
@@ -27,6 +30,8 @@ struct HandleApp: App {
 
 /// Logg inn med samme konto som i Gjøreliste og Hjem.
 struct HandleInnlogging: View {
+    var iArk = false
+    @Environment(\.dismiss) private var lukk
     @StateObject private var skjema = HandleInnloggingsskjema()
 
     var body: some View {
@@ -46,15 +51,24 @@ struct HandleInnlogging: View {
                 }
                 Section {
                     Button { Task { await skjema.loggInn() } } label: {
-                        HStack { Text("Logg inn"); if skjema.jobber { Spacer(); ProgressView() } }
+                        KnappEtikett(tekst: skjema.jobber ? "Logger inn" : "Logg inn", symbol: nil, hoyde: 40, fyll: true)
                     }
+                    .buttonStyle(.borderedProminent)
+                    .handleKnappFarge()
                     .disabled(!skjema.klar)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
                 }
                 if let feil = skjema.feil {
                     Section { Label(feil, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 }
             }
             .navigationTitle("Handle")
+            .toolbar {
+                if iArk {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
+                }
+            }
         }
     }
 }
