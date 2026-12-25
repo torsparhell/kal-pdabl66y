@@ -27,6 +27,8 @@ namespace Brev.Win.Services
             }
             switch (feil)
             {
+                case FeilTalemodell modell:
+                    return modell.Message;
                 case MailException epost:
                     return epost.Message;
                 case KontosynkException synk:

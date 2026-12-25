@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,12 @@ using Whisper.net;
 
 namespace Brev.Win.Services
 {
+    /// <summary>Modellfila stemte ikke med sjekksummen. Meldingen er ment for Tor.</summary>
+    public sealed class FeilTalemodell : Exception
+    {
+        public FeilTalemodell(string melding) : base(melding) { }
+    }
+
     /// <summary>
     /// Stemmeknappen (Tor 16.12.2026): tar opp fra mikrofonen til du tar en pause, og gjør talen om til tekst
     /// på PC-en med NB-Whisper (Nasjonalbibliotekets norske Whisper, medium, ca. 0,5 GB, lastes ned én gang).
@@ -19,7 +26,9 @@ namespace Brev.Win.Services
     /// </summary>
     public static class Stemme
     {
-        private const string ModellAdresse = "https://huggingface.co/NbAiLab/nb-whisper-medium/resolve/main/ggml-model-q5_0.bin";
+        // Låst til én utgave hos kilden, og fila sjekkes mot SHA-256 før den brukes (25.12.2026)
+        private const string ModellAdresse = "https://huggingface.co/NbAiLab/nb-whisper-medium/resolve/0ed074d5985bd56ca4140159a9dbffbc3fb5117e/ggml-model-q5_0.bin";
+        private const string ModellSum = "18733de634af639a43b0f8c5f5a2ea0920de4c5b32a5570ec130981581c0e5e7";
         private const int Frekvens = 16000;
         /// <summary>Så lenge stille etter at du har sagt noe, før opptaket stopper.</summary>
         private static TimeSpan Pause => TimeSpan.FromSeconds(Innstillinger.Felles.StemmePause > 0 ? Innstillinger.Felles.StemmePause : 1.6);
@@ -29,6 +38,7 @@ namespace Brev.Win.Services
 
         private static readonly SemaphoreSlim ModellLaas = new SemaphoreSlim(1, 1);
         private static WhisperFactory? _fabrikk;
+        private static bool _modellSjekket;
 
         public static string ModellFil { get; } = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Brev", "modeller", "nb-whisper-medium-q5_0.bin");
@@ -66,7 +76,23 @@ namespace Brev.Win.Services
                     }
                 }
             }
+            await SjekkModellAsync(midlertidig, ct);
             File.Move(midlertidig, ModellFil, overwrite: true);
+        }
+
+        /// <summary>Kaster og sletter fila når den ikke er nøyaktig den modellen Brev venter.</summary>
+        private static async Task SjekkModellAsync(string fil, CancellationToken ct)
+        {
+            string sum = await Task.Run(async () =>
+            {
+                await using var inn = new FileStream(fil, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true);
+                return Convert.ToHexString(await SHA256.HashDataAsync(inn, ct));
+            }, ct);
+            if (!string.Equals(sum, ModellSum, StringComparison.OrdinalIgnoreCase))
+            {
+                File.Delete(fil);
+                throw new FeilTalemodell("Talemodellen var ikke den ventede og er slettet. Trykk på mikrofonen igjen, så lastes den ned på nytt.");
+            }
         }
 
         /// <summary>
@@ -672,6 +698,11 @@ namespace Brev.Win.Services
             try
             {
                 // Lastes ved første tale (det tar et par sekunder) og blir liggende til den har vært ubrukt en stund
+                if (!_modellSjekket)
+                {
+                    await SjekkModellAsync(ModellFil, CancellationToken.None);
+                    _modellSjekket = true;
+                }
                 _fabrikk ??= await Task.Run(() => WhisperFactory.FromPath(ModellFil));
                 return _fabrikk;
             }

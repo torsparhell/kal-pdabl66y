@@ -80,7 +80,7 @@ namespace Brev.Win.Services
         public static IReadOnlyList<Account> Alle => Kontoer.Accounts;
 
         /// <summary>Passordene som gjaldt før du begynte å prøve nye (til kontosynken).</summary>
-        public static Passordforsok PassordForsok { get; } = new Passordforsok();
+        public static Passordforsok PassordForsok { get; } = new Passordforsok(Hemmeligheter);
 
         public static Account? Finn(Guid id) => Kontoer.Find(id);
 
@@ -128,6 +128,7 @@ namespace Brev.Win.Services
             {
                 Hemmeligheter.Delete(SecretKeys.Password(id));
                 Hemmeligheter.Delete(SecretKeys.GammeltServerpassord(id));
+                PassordForsok.Glem(id);
                 Google.Forget(id);
             }
             catch (Exception feil)

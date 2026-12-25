@@ -43,7 +43,7 @@ public class UtenNettTests
     public void Feil_passord_foerst_og_riktig_etterpaa_beholdes_ved_kontosynk()
     {
         var lager = new InMemorySecretStore();
-        var forsok = new Passordforsok();
+        var forsok = new Passordforsok(lager);
         var id = Guid.NewGuid();
         SecretKeys.TaImotPassord(lager, id, "gammelt");
 
@@ -57,6 +57,25 @@ public class UtenNettTests
         Assert.False(SecretKeys.TaImotPassord(lager, id, "gammelt"));
         Assert.Equal("riktig", lager.Get(SecretKeys.Password(id)));
         Assert.Null(forsok.Virket(id));
+    }
+
+    [Fact]
+    public void Feil_passord_beholdes_ikke_som_det_gamle_etter_omstart()
+    {
+        var lager = new InMemorySecretStore();
+        var id = Guid.NewGuid();
+        SecretKeys.TaImotPassord(lager, id, "gammelt");
+
+        // Feil passord, så startes Brev på nytt (ny Passordforsok, samme lager), så det riktige
+        new Passordforsok(lager).Prov(id, lager.Get(SecretKeys.Password(id)), "feil");
+        lager.Set(SecretKeys.Password(id), "feil");
+        var etterOmstart = new Passordforsok(lager);
+        etterOmstart.Prov(id, lager.Get(SecretKeys.Password(id)), "riktig");
+        lager.Set(SecretKeys.Password(id), "riktig");
+        SecretKeys.HuskGammelt(lager, id, etterOmstart.Virket(id));
+
+        Assert.False(SecretKeys.TaImotPassord(lager, id, "gammelt"));
+        Assert.Equal("riktig", lager.Get(SecretKeys.Password(id)));
     }
 
     [Fact]

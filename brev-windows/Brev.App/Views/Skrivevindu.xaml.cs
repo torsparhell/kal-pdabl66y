@@ -117,11 +117,18 @@ namespace Brev.Win.Views
             try
             {
                 // Lukket med X: lagres mens innholdet i vinduet ennå finnes
-                AppWindow.Closing += (_, _) =>
+                AppWindow.Closing += (_, args) =>
                 {
                     if (!_ferdig)
                     {
                         Lagre(apen: false);
+                        // Send venter på en fil: vinduet skjules, så e-posten sendes når den er på plass (25.12.2026)
+                        if (_sendEtterInnlesing != null && _innlesinger > 0)
+                        {
+                            args.Cancel = true;
+                            _skjultTilSendt = true;
+                            AppWindow.Hide();
+                        }
                     }
                 };
             }
@@ -146,6 +153,8 @@ namespace Brev.Win.Views
             {
                 if (Apne.TryGetValue(kladd.Id, out Skrivevindu? finnes))
                 {
+                    finnes._skjultTilSendt = false;
+                    finnes.AppWindow.Show();
                     Vindusplass.HentFram(finnes);
                     return;
                 }
@@ -194,6 +203,10 @@ namespace Brev.Win.Views
                 try
                 {
                     vindu._appenAvslutter = true;
+                    if (vindu._sendEtterInnlesing != null)
+                    {
+                        vindu._kladd.SendFeil = "Brev ble avsluttet før vedlegget var hentet. E-posten er ikke sendt.";
+                    }
                     vindu.Lagre(apen: false);
                     vindu.Close();
                 }
@@ -1347,6 +1360,9 @@ namespace Brev.Win.Views
         /// <summary>Send er trykket mens en fil ble hentet: gjøres når filene er på plass.</summary>
         private Action? _sendEtterInnlesing;
 
+        /// <summary>Vinduet er lukket med X mens Send ventet: det er bare skjult til e-posten er gitt videre.</summary>
+        private bool _skjultTilSendt;
+
         /// <summary>Henter filer inn i kladden. Så lenge det pågår, venter Send, og en linje over vedleggene sier det.</summary>
         private async Task LesInnAsync(Func<Task> hent)
         {
@@ -1392,6 +1408,16 @@ namespace Brev.Win.Views
             if (send != null && !_innlesingFeilet)
             {
                 send();
+            }
+            // Gikk det ikke å sende (filen feilet eller noe mangler), kommer vinduet fram igjen med feilen
+            if (_skjultTilSendt)
+            {
+                _skjultTilSendt = false;
+                if (!_ferdig && !_lukket)
+                {
+                    AppWindow.Show();
+                    Vindusplass.HentFram(this);
+                }
             }
         }
 

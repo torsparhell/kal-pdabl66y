@@ -36,6 +36,11 @@ public static class SecretKeys
     /// </summary>
     public static string GammeltServerpassord(Guid accountId) => $"brev.passord-server.{accountId:D}";
 
+    /// <summary>
+    /// Passordet som lå på PC-en før du begynte å prøve nye, til ett av dem virker. Må overleve at Brev startes på nytt.
+    /// </summary>
+    public static string PassordFoerForsok(Guid accountId) => $"brev.passord-foer.{accountId:D}";
+
     /// <summary>Googles «refresh token» for en Gmail-konto.</summary>
     public static string GoogleRefreshToken(Guid accountId) => $"brev.google.{accountId:D}";
 
@@ -74,17 +79,25 @@ public static class SecretKeys
 /// </summary>
 public sealed class Passordforsok
 {
-    private readonly ConcurrentDictionary<Guid, string> _foer = new();
+    private readonly ISecretStore _lager;
+
+    public Passordforsok(ISecretStore lager) => _lager = lager;
 
     /// <summary>Et nytt passord prøves. <paramref name="forrige"/> er det som lå på PC-en rett før.</summary>
     public void Prov(Guid accountId, string? forrige, string nytt)
     {
-        if (!string.IsNullOrEmpty(forrige) && forrige != nytt) _foer.TryAdd(accountId, forrige);
+        if (!string.IsNullOrEmpty(forrige) && forrige != nytt && _lager.Get(SecretKeys.PassordFoerForsok(accountId)) == null)
+            _lager.Set(SecretKeys.PassordFoerForsok(accountId), forrige);
     }
 
     /// <summary>Passordet virket: gir det som gjaldt før det første forsøket, eller null når ingenting er byttet.</summary>
-    public string? Virket(Guid accountId) => _foer.TryRemove(accountId, out var foer) ? foer : null;
+    public string? Virket(Guid accountId)
+    {
+        var foer = _lager.Get(SecretKeys.PassordFoerForsok(accountId));
+        if (foer != null) Glem(accountId);
+        return foer;
+    }
 
     /// <summary>Kontosynken satte passordet: forsøkene før det gjelder ikke lenger.</summary>
-    public void Glem(Guid accountId) => _foer.TryRemove(accountId, out _);
+    public void Glem(Guid accountId) => _lager.Delete(SecretKeys.PassordFoerForsok(accountId));
 }
