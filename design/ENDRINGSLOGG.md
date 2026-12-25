@@ -1474,3 +1474,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Budsjett iOS 0.4.26 / Mac 1.0.32
 - Linja «Felles skylder Buffer» på forsiden, med tilbakebetaling av alt eller en del på kategorisiden.
+
+## 25.12.2026 – Handle Android 1.0.5
+- Går innloggingen ut etter at lista er hentet, blir lista stående med «Du er logget ut» og «Logg inn» øverst, og innloggingen har «Avbryt» (som på iPhone). Angre: revert commiten «Handle Android 1.0.5».
