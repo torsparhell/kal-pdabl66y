@@ -34,7 +34,7 @@ jobs:
           codesign -d --entitlements - --xml "$APP" > ent.xml 2>/dev/null || true
           grep -q "com.apple.security.app-sandbox" ent.xml || { echo "ikke sandkasset, starter ikke" >> ut/feil.txt; exit 1; }
           if grep -qE "network.client|keychain-access-groups|application-groups" ent.xml; then echo "uventede rettigheter, starter ikke" >> ut/feil.txt; exit 1; fi
-          for v in lys:NO; do
+          for v in lys:NO mork:YES; do
             IFS=: read -r navn mork <<< "$v"
             while read -r s; do
               [ -z "$s" ] && continue

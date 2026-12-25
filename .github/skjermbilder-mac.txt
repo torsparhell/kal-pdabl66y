@@ -1,1 +1,17 @@
 maned
+uke
+dag
+liste
+panel-invitasjon
+panel-andres
+panel-andres-invitert
+panel-fri
+panel-video
+panel-tpo
+rediger
+ny-halv
+dupliser
+menyer
+innstillinger
+sok
+finn-detalj
