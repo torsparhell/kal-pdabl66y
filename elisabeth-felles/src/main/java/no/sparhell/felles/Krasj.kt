@@ -36,7 +36,7 @@ object Krasj {
     }
 
     /** Sier serveren nei (for mange rapporter, nede), beholdes rapporten til neste gang. Bare en ugyldig rapport (400) kastes (23.12.2026). */
-    internal fun ferdig(kode: Int) = kode in 200..299 || kode == 400
+    fun ferdig(kode: Int) = kode in 200..299 || kode == 400
 
     private fun sendLagrede(mappe: File) {
         if (iTest) return
