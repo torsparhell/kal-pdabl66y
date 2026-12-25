@@ -21,7 +21,7 @@ jobs:
           mkdir -p ut
           xcodebuild build -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug -destination "platform=macOS,arch=arm64" \
             -derivedDataPath "$HOME/Library/Caches/skjerm-mac-$APPNAVN" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" ENABLE_OUTGOING_NETWORK_CONNECTIONS=NO > bygg.log 2>&1 \
             || { grep -m40 "error:" bygg.log | sed "s#$HOME#~#g" > ut/byggfeil.txt; exit 1; }
       - name: Bilder
         run: |
@@ -29,21 +29,26 @@ jobs:
           ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Contents/Info.plist")
           case "$ID" in *.skjermprove) ;; *) echo "feil bundle-ID $ID" > ut/feil.txt; exit 1;; esac
           BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$APP/Contents/Info.plist")"
-          sandbox-exec -p '(version 1)(allow default)' /usr/bin/true && echo "sandbox-exec virker" >> ut/logg.txt || echo "sandbox-exec virker ikke" >> ut/logg.txt
-          HJEM=$(mktemp -d); mkdir -p "$HJEM/Library/Application Support" "$HJEM/Library/Caches" "$HJEM/Library/Preferences"
-          SPERRE='(version 1)(allow default)(deny network*)'
-          for m in "Application Support" "Group Containers" Containers Keychains; do SPERRE+="(deny file-write* (subpath \"$HOME/Library/$m\"))"; done
-          for v in lys:NO mork:YES; do
+          # Appen er sandkasse-app (ENABLE_APP_SANDBOX=YES). sandbox-exec utenpå krasjer den ved start (Trace/BPT trap), så
+          # isolasjonen er appens egen sandkasse med egen container. Uten den, eller med nettilgang, startes den ikke.
+          codesign -d --entitlements - --xml "$APP" > ent.xml 2>/dev/null || true
+          grep -q "com.apple.security.app-sandbox" ent.xml || { echo "ikke sandkasset, starter ikke" >> ut/feil.txt; exit 1; }
+          if grep -qE "network.client|keychain-access-groups|application-groups" ent.xml; then echo "uventede rettigheter, starter ikke" >> ut/feil.txt; exit 1; fi
+          for v in lys:NO; do
             IFS=: read -r navn mork <<< "$v"
             while read -r s; do
               [ -z "$s" ] && continue
               if [ "$mork" = YES ]; then STIL=(-AppleInterfaceStyle Dark); else STIL=(); fi
-              CFFIXED_USER_HOME="$HJEM" SKJERM_UT="$PWD/ut/$s-$navn" sandbox-exec -p "$SPERRE" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > app.log 2>&1 &
+              "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > ra.txt 2>app.log &
               P=$!; for i in $(seq 1 30); do kill -0 $P 2>/dev/null || break; sleep 1; done
               kill $P 2>/dev/null && echo "hang: $s $navn" >> ut/feil.txt || true
-              KODE=0; wait $P 2>/dev/null || KODE=$?
-              [ "$s" = maned ] && { echo "$s $navn: avslutningskode $KODE"; grep -iE "fatal|error|sandbox|skjerm|assert|exception" app.log | head -15 | sed "s#$HOME#~#g; s#$USER#bruker#g"; } >> ut/logg.txt || true
-              ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || echo "intet bilde: $s $navn" >> ut/feil.txt
+              KODE=0; wait $P || KODE=$?
+              n=0; while read -r merke data; do [ "$merke" = PNG ] || continue; echo "$data" | base64 -D > "ut/$s-$navn-$n.png"; n=$((n+1)); done < ra.txt
+              if [ $KODE -ne 0 ]; then echo "STOPPET etter første krasj: $s $navn, avslutningskode $KODE" >> ut/feil.txt; break 2; fi
+              if [ $n -eq 0 ]; then
+                echo "STOPPET: intet bilde: $s $navn" >> ut/feil.txt
+                grep "^skjerm:" app.log | head -5 | sed "s#$HOME#~#g; s#$USER#bruker#g" >> ut/feil.txt; break 2
+              fi
             done < .github/skjermbilder-mac.txt
           done
       - name: Legg ut

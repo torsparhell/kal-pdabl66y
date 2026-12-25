@@ -256,9 +256,11 @@ enum SkjermProve {
                 guard let flate = v.contentView?.superview ?? v.contentView,
                       let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) else { continue }
                 flate.cacheDisplay(in: flate.bounds, to: bilde)
-                try? bilde.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-\(nr).png"))
+                // Sandkassen slipper ikke appen til arbeidsmappa: bildet går ut på stdout
+                if let png = bilde.representation(using: .png, properties: [:]) { print("PNG " + png.base64EncodedString()) }
                 nr += 1
             }
+            fflush(stdout)
             exit(0)
         }
     }
