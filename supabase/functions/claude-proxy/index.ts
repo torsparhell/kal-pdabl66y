@@ -12,6 +12,15 @@ const STIER = /^\/v1\/messages(\/count_tokens)?$/;
 const MODELLER = /^claude-(sonnet|haiku|opus|3-5-haiku|3-7-sonnet)/;
 const MAKS_TOKENS = 64000;
 let godkjent = ""; let godkjentTil = 0;
+/** Korter svarlengden ned til taket. Tenkebudsjettet må være mindre enn svarlengden (ellers svarer API-et 400 og kjøringen
+ *  stopper), så det kortes samtidig, med plass igjen til selve svaret. Svarer true når noe er endret. */
+// deno-lint-ignore no-explicit-any
+export function kortNed(kropp: any): boolean {
+  if (!((kropp?.max_tokens ?? 0) > MAKS_TOKENS)) return false;
+  kropp.max_tokens = MAKS_TOKENS;
+  if ((kropp.thinking?.budget_tokens ?? 0) >= MAKS_TOKENS) kropp.thinking.budget_tokens = MAKS_TOKENS - 16000;
+  return true;
+}
 const nei = (status: number, type: string, message: string) =>
   new Response(JSON.stringify({ type: "error", error: { type, message } }), { status, headers: { "content-type": "application/json" } });
 
@@ -31,8 +40,7 @@ Deno.serve(async (req) => {
   if (!MODELLER.test(kropp.model ?? "")) return nei(400, "invalid_request_error", `modellen ${kropp.model} er ikke tillatt i proxyen`);
   // Over taket: kortes ned til taket i stedet for å avvises (21.12.2026: Agent SDK ber om mer enn 64 000 som standard,
   // og avvisningen stoppet alle faste kjøringer fra ca. 15:42). Taket virker fortsatt som brems på svarlengden.
-  let kroppTekst = tekst;
-  if ((kropp.max_tokens ?? 0) > MAKS_TOKENS) { kropp.max_tokens = MAKS_TOKENS; kroppTekst = JSON.stringify(kropp); }
+  const kroppTekst = kortNed(kropp) ? JSON.stringify(kropp) : tekst;
   if (!url.pathname.endsWith("/count_tokens")) {
     const { data: ok } = await db.rpc("ki_kvote", { p_funksjon: "claude-proxy" });
     if (ok === false) return nei(429, "ki_sperre", "KI-sperra: claude-proxy har brukt opp kvoten (ki_grense)");
