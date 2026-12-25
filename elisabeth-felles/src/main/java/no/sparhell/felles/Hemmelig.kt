@@ -1,4 +1,4 @@
-package no.sparhell.vaner
+package no.sparhell.felles
 
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
@@ -15,6 +15,7 @@ import javax.crypto.spec.GCMParameterSpec
  * (feiljakt 2026-12-07-gj-b38-08). Ingen nye avhengigheter. Gamle klartekst-nøkler flyttes stille over,
  * så hun blir ikke logget ut. Går krypteringen ikke (sjelden feil i Keystore), beholdes klarteksten
  * heller enn at hun logges ut.
+ * Fra Vaner. Brukes når [AppInfo.krypterNokler] er sann; [les] leser både krypterte og vanlige nøkler, så ingen logges ut.
  */
 object Hemmelig {
     interface Motor {

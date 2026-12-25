@@ -139,7 +139,10 @@ object Fargetema {
 
     fun last(ctx: Context): Tema {
         // Creepy-cute er standard (Elisabeth ba om det 15.12.2026); første start etter oppdateringen setter det én gang.
-        if (!prefs(ctx).getBoolean("creepy_satt", false)) prefs(ctx).edit().putString("tema", AppInfo.standardTema.name).putBoolean("creepy_satt", true).commit()
+        // Løft og Vaner ([AppInfo.beholdTema]) beholder det hun hadde valgt.
+        if (!prefs(ctx).getBoolean("creepy_satt", false)) prefs(ctx).edit().apply {
+            if (!AppInfo.beholdTema || !prefs(ctx).contains("tema")) putString("tema", AppInfo.standardTema.name)
+        }.putBoolean("creepy_satt", true).commit()
         val t = Tema.entries.firstOrNull { it.name == prefs(ctx).getString("tema", null) } ?: AppInfo.standardTema
         _valgt.value = t
         _pynt.value = prefs(ctx).getBoolean("pynt", true)
@@ -204,7 +207,8 @@ object FellesTema {
     }
 }
 
-private fun skjema(p: Palett) = (if (p.mork) darkColorScheme() else lightColorScheme()).copy(
+/** Material-fargene for et tema. Vaner bruker den for temaene den ikke har egne farger til. */
+fun fargeskjema(p: Palett) = (if (p.mork) darkColorScheme() else lightColorScheme()).copy(
     primary = p.aksent, onPrimary = p.paAksent,
     primaryContainer = p.kort2, onPrimaryContainer = p.tekst,
     secondary = p.aksent2, onSecondary = p.bakgrunn,
@@ -231,11 +235,17 @@ private val Typo = Typography().let { t ->
     )
 }
 
+/** Leser temaet når appen åpnes, og følger «Samme tema i alle appene» hver gang hun kommer tilbake. For apper med egen temaflate. */
 @Composable
-fun ElisabethTema(innhold: @Composable () -> Unit) {
+fun FolgTema() {
     val ctx = LocalContext.current
     remember { FellesTema.last(ctx); Fargetema.last(ctx) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { val c = ctx.applicationContext; Konto.scope.launch { FellesTema.synk(c) } }
+}
+
+@Composable
+fun ElisabethTema(innhold: @Composable () -> Unit) {
+    FolgTema()
     val tema by Fargetema.valgt.collectAsState()
     val pynt by Fargetema.pynt.collectAsState()
     val p = tema.palett
@@ -244,7 +254,7 @@ fun ElisabethTema(innhold: @Composable () -> Unit) {
         (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !p.mork }
     }
     CompositionLocalProvider(LocalPalett provides p, LocalPynt provides pynt) {
-        MaterialTheme(colorScheme = skjema(p), typography = Typo) {
+        MaterialTheme(colorScheme = fargeskjema(p), typography = Typo) {
             // Samme struktur for alle temaer, ellers nullstilles fane og sider når temaet byttes.
             // Overskrifter utenfor kort og Surface skal være lyse på de mørke temaene (ikke svarte).
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides p.tekst) {

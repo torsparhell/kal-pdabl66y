@@ -13,8 +13,7 @@ import kotlin.concurrent.thread
  * «krasjrapporter» neste gang appen starter. Bare stakkspor, appversjon og telefonmodell – ingen innhold fra appen.
  */
 object Krasj {
-    private const val URL_ = "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/krasjrapporter"
-    private const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
+    private const val URL_ = "$SUPABASE_URL/rest/v1/krasjrapporter"
 
     fun start(ctx: Context) {
         val app = ctx.applicationContext
@@ -37,7 +36,7 @@ object Krasj {
     }
 
     /** Sier serveren nei (for mange rapporter, nede), beholdes rapporten til neste gang. Bare en ugyldig rapport (400) kastes (23.12.2026). */
-    internal fun ferdig(kode: Int) = kode in 200..299 || kode == 400
+    fun ferdig(kode: Int) = kode in 200..299 || kode == 400
 
     private fun sendLagrede(mappe: File) {
         if (iTest) return
@@ -46,7 +45,7 @@ object Krasj {
             val ok = runCatching {
                 val c = URL(URL_).openConnection() as HttpURLConnection
                 c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 15000
-                c.setRequestProperty("apikey", NOKKEL); c.setRequestProperty("Content-Type", "application/json")
+                c.setRequestProperty("apikey", SUPABASE_NOKKEL); c.setRequestProperty("Content-Type", "application/json")
                 c.setRequestProperty("Prefer", "return=minimal")
                 c.outputStream.use { it.write(f.readBytes()) }
                 val kode = c.responseCode; c.disconnect()

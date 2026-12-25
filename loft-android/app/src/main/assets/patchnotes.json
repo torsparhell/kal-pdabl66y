@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.1.8",
+    "dato": "2026-12-25",
+    "punkter": [
+      "Ønsker du deg en helt ny app? Nå kan du be om den her i chatten med Claude. Du velger navn og ikon, og får lenken til appen i chatten.",
+      "Slå på «Samme tema i alle appene» under Profil, så følger appene hverandre. Temaene fra Vaner er også her nå.",
+      "Det du skriver til Claude, blir liggende om du går ut av chatten."
+    ]
+  },
+  {
     "versjon": "0.1.7",
     "dato": "2026-12-21",
     "punkter": [
@@ -16,14 +25,16 @@
       "Gjennomførte: legg inn en økt i etterkant med dato, øvelser, sett, reps og vekt, og rett eller slett økter du har logget.",
       "Bygg økt: lag og lagre egne økter på forhånd, og start dem herfra når du skal trene."
     ]
-  },  {
+  },
+  {
     "versjon": "0.1.5",
     "dato": "2026-12-16",
     "punkter": [
       "Nytt tema: Creepy-cute – svart, mørk rød og mørk blå med skog, stjernehimmel, fullmåne og søte chibi-flaggermus. Velg det under Profil › Tema.",
       "Pynten kan slås av og på under Profil, også i Creepy-cute."
     ]
-  },  {
+  },
+  {
     "versjon": "0.1.4",
     "dato": "2026-12-15",
     "punkter": [

@@ -1,5 +1,6 @@
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -7,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import android.app.Activity
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,19 +17,15 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -68,35 +64,6 @@ private val Morkt = darkColorScheme(
     surfaceContainerHighest = Color(0xFF313630),
     outline = Color(0xFF8C9388), outlineVariant = Color(0xFF424940),
 )
-
-/** Fargetemaene hun kan velge under Innstillinger. Alle unntatt Grønn er alltid mørke. */
-enum class Tema(val tekst: String, val beskrivelse: String) {
-    GROENN("Grønn", "Som før. Følger lys/mørk i telefonen."),
-    LILLA("Mørk lilla", "Mørk, men lilla i stedet for grønn."),
-    STJERNE("Stjernehimmel", "Mørk blå og lilla med stjerner og måner."),
-    KAWAII("Kawaii", "Lilla, rosa og svart med hjerter, stjerner og små skaller."),
-    HALLOWEEN("Halloween", "Svart, lilla og oransje med gresskar, flaggermus og spøkelser."),
-    CREEPY_CUTE("Creepy-cute", "Svart, mørk rød og mørk blå med skog, stjerner, fullmåne og søte flaggermus."),
-}
-
-object Fargetema {
-    private val _valgt = MutableStateFlow(Tema.GROENN)
-    val valgt: StateFlow<Tema> = _valgt
-
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE)
-
-    /** Leser det lagrede valget (Grønn hvis hun aldri har valgt eller navnet er ukjent). */
-    fun last(ctx: Context): Tema {
-        val t = Tema.entries.firstOrNull { it.name == prefs(ctx).getString("tema", null) } ?: Tema.GROENN
-        _valgt.value = t
-        return t
-    }
-
-    fun sett(ctx: Context, t: Tema) {
-        prefs(ctx).edit().putString("tema", t.name).apply()
-        _valgt.value = t
-    }
-}
 
 private fun mork(
     p: Long, pc: Long, s: Long, sc: Long, t: Long, tc: Long,
@@ -144,16 +111,19 @@ private val CreepyFarger = mork(
     tekst = 0xFFF5ECF0, tekst2 = 0xFFD0CCE0, linje = 0xFF8E8AB0, onP = 0xFF2E0610, onPc = 0xFFFFDADF,
 )
 
+/** Teksten under temaet i Innstillinger. */
+val Tema.iVaner: String get() = if (this == Tema.GROENN) "Følger lys og mørk i telefonen." else beskrivelse
+
 /** True når skjermen er mørk (temaet eller telefonen), brukes til fargene på ikonflisene. */
 val LocalMorkt = compositionLocalOf { false }
 
 @Composable
 fun VanerTema(innhold: @Composable () -> Unit) {
-    val ctx = LocalContext.current
-    remember { Fargetema.last(ctx) }
+    FolgTema()
     val tema by Fargetema.valgt.collectAsState()
     val system = isSystemInDarkTheme()
-    val mork = tema != Tema.GROENN || system
+    val pynt by Fargetema.pynt.collectAsState()
+    val mork = if (tema == Tema.GROENN) system else tema.palett.mork
     val farger = when (tema) {
         Tema.GROENN -> if (system) Morkt else Lyst
         Tema.LILLA -> MorkLilla
@@ -162,19 +132,21 @@ fun VanerTema(innhold: @Composable () -> Unit) {
         Tema.HALLOWEEN -> HalloweenFarger
         // Gjennomsiktig bakgrunn slik at skogen og månen bak innholdet synes; kort og felt beholder egne mørke farger.
         Tema.CREEPY_CUTE -> CreepyFarger.copy(background = Color.Transparent)
+        // Temaene fra de andre appene, så hun kan ha det samme overalt (25.12.2026).
+        Tema.SOT_GOTH, Tema.MORK_LIME, Tema.LYST -> fargeskjema(tema.palett)
     }
     val view = LocalView.current
     if (!view.isInEditMode) SideEffect {
         (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !mork }
     }
-    CompositionLocalProvider(LocalMorkt provides mork) {
+    CompositionLocalProvider(LocalMorkt provides mork, LocalPalett provides tema.palett, LocalPynt provides pynt) {
         MaterialTheme(colorScheme = farger) {
             Box(Modifier.fillMaxSize()) {
                 // Skogen med stjerner og måne ligger bak innholdet.
                 if (tema == Tema.CREEPY_CUTE) SkogBakgrunn(Modifier.fillMaxSize())
                 CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides farger.onBackground) { innhold() }
                 // Dekorasjonene ligger over innholdet, er svake og tar aldri imot trykk.
-                if (tema != Tema.GROENN && tema != Tema.LILLA && tema != Tema.CREEPY_CUTE) Dekor(tema, farger.background)
+                if (tema == Tema.STJERNE || tema == Tema.KAWAII || tema == Tema.HALLOWEEN) Dekor(tema, farger.background)
             }
         }
     }

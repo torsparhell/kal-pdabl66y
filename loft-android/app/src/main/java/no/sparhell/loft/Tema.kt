@@ -1,7 +1,7 @@
 package no.sparhell.loft
 
+import no.sparhell.felles.*
 import android.app.Activity
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,19 +15,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Fargene i et Løft-tema. Nye temaer (f.eks. goth) legges til som en ny [Palett] og en ny linje i [Tema] –
+ * Fargene i et Løft-tema. Temaene velges i elisabeth-felles ([Tema]), se [Tema.loft] –
  * skjermene bruker bare [LocalPalett] og MaterialTheme, aldri faste farger.
  */
 data class Palett(
@@ -79,41 +76,25 @@ val Lyst = Palett(
     ferdigRad = Color(0xFFE2F1C6), delvis = Color(0xFFB7D77E), linje = Color(0xFFDDE1DA), mork = false,
 )
 
-/** Temaene hun kan velge under Profil › Tema. Søt goth er standard første gang appen åpnes (Tor 15.12.2026). */
-enum class Tema(val tekst: String, val beskrivelse: String, val palett: Palett) {
-    SOT_GOTH("Søt goth", "Svart, rosa og lilla med søte skaller, flaggermus og hjerter.", SotGoth),
-    CREEPY_CUTE("Creepy-cute", "Svart, mørk rød og mørk blå med skog, stjerner, fullmåne og søte flaggermus.", CreepyCute),
-    MORK_LIME("Mørk lime", "Mørk bakgrunn med lime aksent.", MorkLime),
-    LYST("Lyst", "Lys bakgrunn med grønn aksent.", Lyst),
+/**
+ * Løft-fargene for temaene i elisabeth-felles. De fire første er Løfts egne og ser ut som før; resten regnes ut fra temaet,
+ * så hun kan ha samme tema i alle appene (25.12.2026).
+ */
+fun Tema.loft(): Palett = when (this) {
+    Tema.SOT_GOTH -> SotGoth
+    Tema.CREEPY_CUTE -> CreepyCute
+    Tema.MORK_LIME -> MorkLime
+    Tema.LYST -> Lyst
+    else -> palett.let { f ->
+        Palett(
+            bakgrunn = f.bakgrunn, kort = f.kort, kort2 = f.kort2, aksent = f.aksent, paAksent = f.paAksent, tekst = f.tekst, dempet = f.dempet,
+            ferdigRad = lerp(f.kort, f.aksent, 0.2f), delvis = lerp(f.kort, f.aksent, 0.45f), linje = f.linje, mork = f.mork, aksent2 = f.aksent2,
+            goth = this == Tema.KAWAII,
+        )
+    }
 }
 
 val LocalPalett = staticCompositionLocalOf { MorkLime }
-
-object Fargetema {
-    private val _valgt = MutableStateFlow(Tema.SOT_GOTH)
-    val valgt: StateFlow<Tema> = _valgt
-    private val _pynt = MutableStateFlow(true)
-    /** «Pynt (skaller, flaggermus)» – tegningene i søt goth. På som standard. */
-    val pynt: StateFlow<Boolean> = _pynt
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE)
-
-    fun last(ctx: Context): Tema {
-        val t = Tema.entries.firstOrNull { it.name == prefs(ctx).getString("tema", null) } ?: Tema.SOT_GOTH
-        _valgt.value = t
-        _pynt.value = prefs(ctx).getBoolean("pynt", true)
-        return t
-    }
-
-    fun settPynt(ctx: Context, paa: Boolean) {
-        prefs(ctx).edit().putBoolean("pynt", paa).apply()
-        _pynt.value = paa
-    }
-
-    fun sett(ctx: Context, t: Tema) {
-        prefs(ctx).edit().putString("tema", t.name).apply()
-        _valgt.value = t
-    }
-}
 
 private fun skjema(p: Palett) = if (p.mork) morkSkjema(p) else lysSkjema(p)
 
@@ -163,15 +144,15 @@ private val Typo = Typography().let { t ->
 
 @Composable
 fun LoftTema(innhold: @Composable () -> Unit) {
-    val ctx = LocalContext.current
-    remember { Fargetema.last(ctx) }
+    FolgTema()
     val tema by Fargetema.valgt.collectAsState()
-    val p = tema.palett
+    val pynt by Fargetema.pynt.collectAsState()
+    val p = tema.loft()
     val view = LocalView.current
     if (!view.isInEditMode) SideEffect {
         (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !p.mork }
     }
-    CompositionLocalProvider(LocalPalett provides p) {
+    CompositionLocalProvider(LocalPalett provides p, no.sparhell.felles.LocalPalett provides tema.palett, LocalPynt provides pynt) {
         MaterialTheme(colorScheme = skjema(p), typography = Typo) {
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides p.tekst) {
                 Box(Modifier.fillMaxSize().background(p.bakgrunn)) {

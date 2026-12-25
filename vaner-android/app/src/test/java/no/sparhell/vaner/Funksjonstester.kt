@@ -1,7 +1,10 @@
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
@@ -1150,10 +1153,11 @@ class Funksjonstester {
     /** Varselet sier ikke alltid «Claude har svart» (Tor 15.12.2026). */
     @Test
     fun varseltype_egenTekst_nyVersjon_ellerSvar() {
-        assertEquals(Varseltype.Egen("Hei!"), varseltype(UlestMelding("1", knapp = "oppdater", varsel = "Hei!")))
-        assertEquals(Varseltype.NyVersjon, varseltype(UlestMelding("2", knapp = "oppdater")))
-        assertEquals(Varseltype.Svar, varseltype(UlestMelding("3")))
-        assertEquals(Varseltype.Svar, varseltype(UlestMelding("4", varsel = " ")))
+        assertEquals(Varsel.Tekst("Vaner", "Hei!"), velgVarsel(listOf(Ulest("1", "oppdater", "Hei!")), false))
+        assertEquals(Varsel.NyVersjon, velgVarsel(listOf(Ulest("2", "oppdater", null)), false))
+        val svar = Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i Vaner.")
+        assertEquals(svar, velgVarsel(listOf(Ulest("3", null, null)), false))
+        assertEquals(svar, velgVarsel(listOf(Ulest("4", null, " ")), false))
     }
 
     // ---- Feilrettinger 12.12.2026 ----
@@ -1787,6 +1791,8 @@ class Funksjonstester {
         var rettForSkriving: (() -> Unit)? = null
         /** Noe skjer på telefonen mens kontoen leses (én gang). */
         var mensViLeser: (() -> Unit)? = null
+        /** Lagringen kommer fram, men svaret blir borte (én gang). */
+        var mistSvar = false
         fun svar(metode: String, sti: String, body: String?): Pair<Int, String> {
             if (!sti.startsWith("/rest/v1/$tabell")) return 200 to "[]"
             fun rad() = org.json.JSONArray().put(org.json.JSONObject().put("data", org.json.JSONObject(data.toString())).put("oppdatert", oppdatert)).toString()
@@ -1798,6 +1804,7 @@ class Funksjonstester {
                 if (data == null || krav != oppdatert) return 200 to "[]"
             } else if (data != null && !sti.contains("on_conflict")) return 409 to "{}"
             data = b.getJSONObject("data"); oppdatert = b.getString("oppdatert")
+            if (mistSvar) { mistSvar = false; return 0 to "" }
             return 200 to rad()
         }
     }
@@ -1822,6 +1829,33 @@ class Funksjonstester {
         while (t.isAlive && System.currentTimeMillis() < slutt) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
         feil?.let { throw it }
         assertFalse("Nettdelen ble aldri ferdig", t.isAlive)
+    }
+
+    @Test
+    fun for_lang_melding_sendes_ikke_og_krasjrapport_beholdes_naar_serveren_sier_nei() {
+        var feilet = false; var sendt = false
+        ChatUtkast.send(ctx, null, "x".repeat(10_001), { sendt = true; true }, {}, {}, { feilet = true })
+        rule.waitForIdle()
+        assertTrue("Hun fikk ikke beskjed", feilet)
+        assertFalse("En melding som blir avvist, ble sendt", sendt)
+        assertFalse(ChatUtkast.forLang("x".repeat(10_000)))
+        assertEquals(listOf(true, true, false, false, false), listOf(201, 400, 401, 429, 500).map { Krasj.ferdig(it) })
+    }
+
+    /** Lagringen kom fram, men svaret ble borte: det hun så fjernet eller angret, kom tilbake, også med bare én telefon (23.12.2026). */
+    @Test
+    fun synk_svaret_ble_borte_og_det_hun_angret_kommer_ikke_tilbake() {
+        val k = FalskKonto("vaner_data", Lager.tilJson(med("a"))); koble(k)
+        kjor { Sky.hent(ctx) }
+        val foer = data()
+        Lager.endre(ctx) { leggTil(it, "herfra") }
+        k.mistSvar = true
+        kjor { Sky.push(ctx) }
+        assertEquals("Lagringen kom ikke fram", setOf("a", "herfra"), navnene(Lager.fraJson(k.data!!)))
+        Lager.endre(ctx) { foer }
+        kjor { Sky.push(ctx) }
+        assertEquals("Det hun angret, kom tilbake", setOf("a"), navnene(data()))
+        assertEquals("Det hun angret, ligger i kontoen", setOf("a"), navnene(Lager.fraJson(k.data!!)))
     }
 
     @Test
@@ -2079,5 +2113,256 @@ class Funksjonstester {
         assertEquals(1, data().husarbAntall(i)); assertEquals("Neste dag starter på 0", 0, data().husarbAntall(i.plusDays(1)))
         assertEquals(2, data().langPoeng())
         assertEquals(1, data().dagPoeng(i))
+    }
+
+    // ── App-ikonet hun velger i chatten (23.12.2026) ──
+    private val ikonene get() = javaClass.getResource("/ikoner-lest.json")!!.readText()
+    private fun ikonchat(ikonsvar: () -> Pair<Int, String>, spurt: MutableList<String>, sendt: MutableList<String>, knapp: String? = "ikoner") {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        val svar = org.json.JSONArray().put(org.json.JSONObject().put("id", "00000000-0000-4000-8000-000000000001").put("rolle", "claude").put("lest", true).put("status", "behandlet").put("opprettet", "2026-12-23T12:00:00Z").put("knapp", knapp ?: org.json.JSONObject.NULL)
+            .put("tekst", "Så gøy! Hva skal appen hete?\n\nTrykk på ikonet du liker best, eller skriv tallet: 1 Glad papirfly, 2 Papirsvane, 3 Målskive med fly. Du kan også be om tre nye, få ett av dem justert, eller la meg velge.")).toString()
+        nettForTest = { m, s, b ->
+            if (s.startsWith("/rest/v1/elisabeth_ikoner")) { spurt += s; ikonsvar() }
+            else if (m == "GET" && s.startsWith("/rest/v1/vaner_meldinger")) 200 to svar
+            else if (m == "POST" && s.startsWith("/rest/v1/vaner_meldinger")) { sendt += org.json.JSONObject(b!!).getString("tekst"); 201 to "" }
+            else if (m == "GET") 200 to "[]" else 200 to "{}"
+        }
+        rule.setContent { VanerTema { ClaudeChatSkjerm(null, "Test") {} } }
+        rule.waitForIdle()
+    }
+    private fun ikon(nr: Int) = rule.onNode(androidx.compose.ui.test.hasContentDescription("Ikon $nr: ", substring = true))
+    private fun ikonFinnes(t: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(t, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun ikon_velges_med_et_trykk_og_sendes_sammen_med_navnet() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>()); val sendt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        ikonchat({ 200 to ikonene }, spurt, sendt)
+        rule.waitUntil(10_000) { runCatching { ikon(1).assertExists(); ikon(3).assertExists() }.isSuccess }
+        assertTrue(spurt.first().contains("melding=eq.00000000-0000-4000-8000-000000000001"))
+        fun trykk(nr: Int) { ikon(nr).performClick(); rule.waitForIdle() }
+        trykk(1); assertTrue("Valget vises ikke", ikonFinnes("Ikon 1 er valgt"))
+        trykk(1); assertTrue("Valget kan ikke tas bort", !ikonFinnes("er valgt"))
+        trykk(3); trykk(2); assertTrue(ikonFinnes("Ikon 2 er valgt") && !ikonFinnes("Ikon 3 er valgt"))
+        assertTrue("Sendt før hun trykket send", sendt.isEmpty())
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Testapp A"); rule.waitForIdle()
+        rule.waitUntil(10_000) { runCatching { rule.onNode(androidx.compose.ui.test.hasContentDescription("Send")).assertIsEnabled() }.isSuccess }
+        rule.onNodeWithContentDescription("Send").performClick()
+        rule.waitUntil(10_000) { sendt.size == 1 }
+        assertEquals("Ikon 2. Testapp A", sendt.single())
+        rule.waitUntil(10_000) { !ikonFinnes("er valgt") }
+    }
+
+    @Test
+    fun ikoner_som_ikke_kan_hentes_vises_aldri_halve_og_kan_hentes_igjen() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var svar = 200 to org.json.JSONArray(ikonene).apply { remove(2) }.toString()
+        ikonchat({ svar }, spurt, mutableListOf())
+        rule.waitUntil(10_000) { ikonFinnes("Hent ikonene") }
+        ikon(1).assertDoesNotExist()
+        svar = 200 to ikonene; rule.onNode(androidx.compose.ui.test.hasText("Hent ikonene")).performClick()
+        rule.waitUntil(10_000) { runCatching { ikon(2).assertExists() }.isSuccess }
+    }
+
+    @Test
+    fun brukte_ikoner_kan_ikke_velges_og_vanlige_svar_spor_ikke_etter_ikoner() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val brukt = org.json.JSONArray(ikonene).apply { for (i in 0..2) getJSONObject(i).put(if (i == 1) "app" else "lukket", if (i == 1) "e1" else "2026-12-23T12:00:00Z") }.toString()
+        ikonchat({ 200 to brukt }, spurt, mutableListOf())
+        rule.waitUntil(10_000) { runCatching { ikon(2).assertExists() }.isSuccess }
+        ikon(1).performClick(); ikon(2).performClick(); rule.waitForIdle(); assertTrue(!ikonFinnes("er valgt"))
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Ikon 2: Papirsvane, valgt")).assertExists()
+    }
+
+    @Test
+    fun svar_uten_ikoner_ser_ut_som_for() {
+        val spurt = java.util.Collections.synchronizedList(mutableListOf<String>())
+        ikonchat({ 200 to ikonene }, spurt, mutableListOf(), knapp = "oppdater")
+        rule.waitUntil(10_000) { ikonFinnes("Hva skal appen hete") }
+        assertTrue("Spurte etter ikoner", spurt.isEmpty()); ikon(1).assertDoesNotExist()
+    }
+
+    // ── Kveldsrettingene 23.12.2026: utlogging bare her, utkastet, svaret, nødstart og uleselig innhold ──
+
+    private fun medNokkel() = ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "oppdiktet").putString("refresh", "oppdiktet").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+
+    /** Uten «scope=local» ble hun logget ut av alle appene på begge telefonene. */
+    @Test
+    fun logg_ut_gjelder_bare_denne_appen() {
+        medNokkel(); val stier = java.util.concurrent.CopyOnWriteArrayList<String>()
+        nettForTest = { _, s, _ -> stier += s; 200 to "[]" }
+        Konto.loggUt(ctx)
+        rule.waitUntil(10_000) { stier.any { it.startsWith("/auth/v1/logout") } }
+        assertEquals(listOf("/auth/v1/logout?scope=local"), stier.filter { it.startsWith("/auth/v1/logout") })
+        assertFalse("Hun valgte det selv", Konto.tvungetUt.value)
+    }
+
+    @Test
+    fun ble_hun_logget_ut_sier_innloggingen_det() {
+        medNokkel(); nettForTest = { _, _, _ -> 200 to "[]" }
+        Konto.loggUt(ctx, tvunget = true); Konto.init(ctx)
+        rule.setContent { VanerTema { VanerApp() } }; rule.waitForIdle()
+        assertTrue(finnes("Du ble logget ut. Logg inn igjen, så er alt der som før."))
+    }
+
+    /** Teksten ligger der når hun kommer tilbake, også etter at appen er sveipet bort (alt leses fra telefonen). */
+    @Test
+    fun det_hun_skriver_til_claude_forsvinner_ikke() {
+        medNokkel(); nettForTest = { _, _, _ -> 200 to "[]" }
+        val vis = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { VanerTema { if (vis.value) ClaudeChatSkjerm(null, "Test") {} } }; rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Halvskrevet ønske"); rule.waitForIdle()
+        vis.value = false; rule.waitForIdle(); ChatUtkast.last(ctx, null); assertEquals("", ChatUtkast.tekst)
+        vis.value = true; rule.waitForIdle()
+        assertTrue("Utkastet er borte", finnes("Halvskrevet ønske"))
+        Konto.loggUt(ctx); ChatUtkast.last(ctx, "test"); assertEquals("Logget hun ut selv, skal det ikke ligge igjen", "", ChatUtkast.tekst)
+    }
+
+    /** Går hun ut av chatten idet meldingen sendes, skal Claude likevel bli bedt om å svare, og feltet tømmes. */
+    @Test
+    fun claude_svarer_selv_om_hun_gaar_ut_av_chatten() {
+        medNokkel(); val stier = java.util.concurrent.CopyOnWriteArrayList<String>(); val slipp = java.util.concurrent.CountDownLatch(1)
+        nettForTest = { m, s, _ -> stier += "$m $s"; if (m == "POST" && s.contains("_meldinger")) slipp.await(10, java.util.concurrent.TimeUnit.SECONDS); 200 to "[]" }
+        val vis = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { VanerTema { if (vis.value) ClaudeChatSkjerm(null, "Test") {} } }; rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Hei"); rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Send")).performClick()
+        rule.waitUntil(10_000) { stier.any { it.startsWith("POST") && it.contains("_meldinger") } }
+        vis.value = false; rule.waitForIdle(); slipp.countDown()
+        rule.waitUntil(10_000) { rule.waitForIdle(); stier.any { it.contains("/functions/v1/vaner-claude") } }
+        assertEquals("", ChatUtkast.tekst)
+    }
+
+    @Test
+    fun krasjer_appen_to_ganger_ved_oppstart_kommer_hun_likevel_til_chatten() {
+        val N = Nodstart
+        N.apner(); N.krasjet(ctx); assertFalse("Ett krasj er ikke nok", N.aktiv(ctx))
+        N.krasjet(ctx); assertTrue(N.aktiv(ctx))
+        rule.setContent { VanerTema { MedNodstart { error("appen skal ikke åpnes") } } }; rule.waitForIdle()
+        assertTrue(finnes("Åpne Google Play"))
+        trykk("Skriv til Claude"); assertTrue(rule.onAllNodesWithText("Claude", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).assertExists()
+        N.provIgjen(ctx); assertFalse("Hun får prøve igjen", N.aktiv(ctx)); N.krasjet(ctx); assertTrue("og kommer tilbake hit om det krasjer", N.aktiv(ctx))
+        ctx.getSharedPreferences("nodstart", Context.MODE_PRIVATE).edit().putString("versjon", "en annen").commit()
+        assertFalse("Gjelder bare versjonen som krasjet", N.aktiv(ctx))
+    }
+
+    /** Kan ikke det i kontoen leses, skal appen verken krasje eller skrive over det. */
+    @Test
+    fun uleselig_innhold_i_kontoen_roeres_ikke() {
+        medNokkel(); val skrev = java.util.concurrent.CopyOnWriteArrayList<String>()
+        nettForTest = { m, s, _ -> if (m != "GET" && s.contains("_data")) skrev += s; 200 to "[{\"data\":5,\"oppdatert\":\"2027-01-01T00:00:00Z\"}]" }
+        kjor { Sky.hent(ctx) }; kjor { Sky.push(ctx) }
+        assertEquals(emptyList<String>(), skrev.toList())
+    }
+
+    /** Er kontoen nede, skal hun ikke få høre at passordet er feil. */
+    @Test
+    fun innlogging_skiller_feil_passord_fra_nede() {
+        var kode = 400; nettForTest = { _, _, _ -> kode to "{}" }
+        kjor { assertEquals("Feil e-post eller passord.", Konto.loggInn(ctx, "a@b.no", "x")) }
+        kode = 503; kjor { assertTrue(Konto.loggInn(ctx, "a@b.no", "x")!!.startsWith("Kontoen svarte ikke")) }
+    }
+
+    /** En nyere versjon på den andre telefonen har lagret noe denne ikke kjenner. Det skal ligge der også etter at denne har lagret. */
+    @Test
+    fun felt_fra_en_nyere_versjon_blir_liggende_i_kontoen() {
+        medNokkel(); val server = org.json.JSONObject("""{"nyFunksjon":{"a":7},"vaner":[{"id":"v1","navn":"Testvane","nyttFelt":"behold"},{"id":"v2","navn":"Slettes","nyttFelt":"borte"},{"navn":"uten id: kan ikke leses"}],"plassering":{"2027-01-01:v:v1":"NY_BLOKK"}}"""); var sendt: org.json.JSONObject? = null
+        nettForTest = { m, s, b ->
+            if (m == "PATCH" && s.contains("_data?")) { sendt = org.json.JSONObject(b!!).getJSONObject("data"); 200 to "[{\"oppdatert\":\"x\"}]" }
+            else if (m == "GET" && s.contains("_data?")) 200 to org.json.JSONArray().put(org.json.JSONObject().put("data", server).put("oppdatert", "2027-01-01T00:00:00Z")).toString()
+            else 200 to "[]"
+        }
+        kjor { Sky.hent(ctx) }
+        Lager.lagreVane(ctx, Lager.last(ctx).vaner.first { it.id == "v1" }.copy(navn = "Endret")); Lager.slettVane(ctx, "v2")
+        kjor { Sky.push(ctx) }
+        val ut = sendt ?: error("ingenting ble lagret")
+        assertEquals("nytt felt øverst", 7, ut.getJSONObject("nyFunksjon").getInt("a"))
+        val v = ut.getJSONArray("vaner").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.has("id") }.associateBy { it.getString("id") } }
+        assertEquals(setOf("v1"), v.keys); assertEquals("behold", v["v1"]!!.getString("nyttFelt")); assertEquals("Endret", v["v1"]!!.getString("navn"))
+        assertEquals("NY_BLOKK", ut.getJSONObject("plassering").getString("2027-01-01:v:v1"))
+    }
+
+    /** Skjemaet ligger der når hun åpner det igjen (tilbakebevegelsen, eller appen sveipet bort). «Avbryt» og «Lagre» tar det bort. */
+    @Test
+    fun halvferdige_skjemaer_blir_liggende_men_avbryt_forkaster() {
+        val v = Vane(id = "v1", navn = "Testvane"); val r = Rutine(id = "r1", navn = "Testrutine"); val d = Data(vaner = listOf(v), rutiner = listOf(r))
+        Lager.erstatt(ctx, d)
+        val vis = androidx.compose.runtime.mutableStateOf(0); var lagret: Vane? = null
+        val forrige = androidx.compose.runtime.mutableStateOf(v)
+        rule.setContent { VanerTema { when (vis.value) {
+            1 -> RedigerSkjerm(null, onAvbryt = { vis.value = 0 }, onLagre = { lagret = it; vis.value = 0 })
+            2 -> RutineSkjerm(d, null, onAvbryt = { vis.value = 0 }, onLagre = { vis.value = 0 }, onSlett = {}, onNyVane = {})
+            3 -> OppgaveSide(d, null, onFerdig = { vis.value = 0 })
+            4 -> RedigerSkjerm(forrige.value, onAvbryt = { vis.value = 0 }, onLagre = { vis.value = 0 })
+            else -> androidx.compose.material3.Text("ute")
+        } } }
+        fun apne(n: Int) { vis.value = 0; rule.waitForIdle(); vis.value = n; rule.waitForIdle() }
+        fun skriv(t: String) { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput(t); rule.waitForIdle() }
+        fun avbryt() { rule.onNode(androidx.compose.ui.test.hasContentDescription("Avbryt")).performClick(); rule.waitForIdle() }
+        for (n in 1..3) {
+            apne(n); skriv("Halvferdig$n"); apne(n)
+            assertTrue("skjema $n: teksten er borte", finnes("Halvferdig$n"))
+            avbryt(); apne(n); assertFalse("skjema $n: Avbryt skal forkaste", finnes("Halvferdig$n"))
+        }
+        apne(1); skriv("Ferdig"); trykk("Lagre"); assertEquals("Ferdig", lagret?.navn); apne(1); assertFalse("Lagret: ingen kladd igjen", finnes("Ferdig"))
+        // Er vanen endret på den andre telefonen imens, gjelder den, ikke kladden.
+        apne(4); skriv("Kladd"); apne(4); assertTrue(finnes("Kladd", substring = true)); vis.value = 0; rule.waitForIdle()
+        forrige.value = v.copy(navn = "Nytt navn"); apne(4); assertTrue(finnes("Nytt navn")); assertFalse(finnes("Kladd", substring = true))
+    }
+
+    // ── Over på fellesmodulen (25.12.2026) ──
+
+    /** Oppdateringen skal ikke logge henne ut, og temaet hun hadde, skal stå. */
+    @Test
+    fun oppdatering_til_fellesmodulen_beholder_innlogging_og_tema() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().putString("tema", "KAWAII").commit()
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putString("refresh", "r1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        Konto.init(ctx)
+        assertEquals("test", Konto.innlogget.value?.id)
+        kjor { assertEquals("a1", Konto.token(ctx)) }
+        assertEquals(Tema.KAWAII, Fargetema.last(ctx))
+    }
+
+    /** «Samme tema i alle appene»: valget fra en annen app følges her, også et tema denne appen ikke hadde fra før. */
+    @Test
+    fun samme_tema_fra_en_annen_app_folges() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        Fargetema.last(ctx); FellesTema.glem(ctx)
+        nettForTest = { m, s, _ -> if (m == "GET" && s.contains("app=eq.felles")) 200 to """[{"data":{"paa":true,"tema":"SOT_GOTH","pynt":true,"tid":5}}]""" else 200 to "[]" }
+        kjor { FellesTema.synk(ctx) }
+        assertEquals(Tema.SOT_GOTH, Fargetema.valgt.value); assertTrue(FellesTema.paa.value)
+        rule.setContent { VanerTema { VanerApp() } }; rule.waitForIdle()
+        assertTrue("Appen skal virke med temaet", finnes("Innstillinger"))
+        FellesTema.glem(ctx); Fargetema.sett(ctx, Tema.GROENN)
+    }
+
+    /** Et bilde fra Claude vises i svaret, og kan hentes på nytt når nettet sviktet. */
+    @Test
+    fun bilde_fra_claude_vises_i_chatten() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        val ut = java.io.ByteArrayOutputStream()
+        android.graphics.Bitmap.createBitmap(40, 60, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, ut)
+        val b64 = android.util.Base64.encodeToString(ut.toByteArray(), android.util.Base64.NO_WRAP)
+        val id = "00000000-0000-4000-8000-0000000000b1"; var nede = true
+        nettForTest = { m, s, _ ->
+            if (m == "GET" && s.contains("select=bilde&id=eq.$id")) { if (nede) 500 to "{}" else 200 to """[{"bilde":"$b64"}]""" }
+            else if (m == "GET" && s.contains("_meldinger?select=id,rolle")) 200 to """[{"id":"$id","rolle":"claude","tekst":"Slik kan det se ut","lest":true,"status":"behandlet","har_bilde":true,"opprettet":"2026-12-25T01:00:00Z"}]"""
+            else 200 to "[]"
+        }
+        rule.setContent { VanerTema { ClaudeChatSkjerm(null, "Test") {} } }
+        rule.waitUntil(10_000) { finnes("Hent bildet") }
+        nede = false; trykk("Hent bildet")
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Bilde fra Claude")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Tor kan sende en utgave i stillhet. Uten svar fra serveren ventes det til neste sjekk. */
+    @Test
+    fun stille_utgave_varsles_ikke() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        var svar = 200 to "false"; nettForTest = { _, s, _ -> if (s.endsWith("/rpc/elisabeth_versjonsvarsel")) svar else 200 to "[]" }
+        kjor { assertEquals(false, Chat.versjonsvarselPaa(ctx)) }
+        svar = 200 to "true"; kjor { assertEquals(true, Chat.versjonsvarselPaa(ctx)) }
+        svar = 404 to "{}"; kjor { assertEquals("Mangler funksjonen, varsles det som før", true, Chat.versjonsvarselPaa(ctx)) }
+        svar = -1 to ""; kjor { assertEquals(null, Chat.versjonsvarselPaa(ctx)) }
     }
 }

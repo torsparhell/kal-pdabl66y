@@ -41,7 +41,7 @@ def stopp(grunn):
 
 
 # Kontrolløren skal ikke ha endret noe.
-if git("rev-parse", "HEAD").strip() != head_for or git("status", "--porcelain", "--", "vaner-android").strip():
+if git("rev-parse", "HEAD").strip() != head_for or git("status", "--porcelain", "--", "vaner-android", "elisabeth-felles").strip():
     stopp("kontrolløren endret repoet")
 
 sti = os.path.join(kmappe, "kontroll.json")

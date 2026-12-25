@@ -2,6 +2,7 @@
 
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -478,6 +479,14 @@ fun InnstillingerSkjerm(modifier: Modifier) {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Text("Fargetema", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    val likt by FellesTema.paa.collectAsStateWithLifecycle()
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Samme tema i alle appene", style = MaterialTheme.typography.bodyLarge)
+                            Text("Bytter du her, følger de andre etter", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = likt, onCheckedChange = { FellesTema.sett(ctx, it) })
+                    }
                     Tema.entries.forEach { t ->
                         Row(
                             Modifier.fillMaxWidth().clickable { Fargetema.sett(ctx, t) }.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -486,7 +495,7 @@ fun InnstillingerSkjerm(modifier: Modifier) {
                             RadioButton(selected = t == valgtTema, onClick = null)
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                 Text(t.tekst, style = MaterialTheme.typography.bodyLarge)
-                                Text(t.beskrivelse, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(t.iVaner, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

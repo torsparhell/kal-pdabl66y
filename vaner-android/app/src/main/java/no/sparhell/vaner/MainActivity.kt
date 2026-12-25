@@ -1,5 +1,6 @@
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -51,17 +52,81 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 
+/**
+ * Setter opp fellesmodulen (elisabeth-felles) for Vaner. Kalles før alt annet, også når appen startes av et varsel, en påminnelse eller synken.
+ * Innlogging, Claude-chatten, varsler, temavalg, oppdatering og krasjrapporter ligger der fra 25.12.2026.
+ */
+fun settOppAppInfo() {
+    AppInfo.navn = "Vaner"
+    AppInfo.nokkel = "vaner"
+    AppInfo.claudeFunksjon = "vaner-claude"
+    AppInfo.meldingTabell = "vaner_meldinger"
+    AppInfo.varselIkon = R.drawable.ic_varsel
+    AppInfo.hovedAktivitet = MainActivity::class.java
+    AppInfo.chatTom = "Skriv hva du savner, hva som er tungvint, eller hva du vil ha annerledes. Skjermbildet viser hvor du var. Claude lager en ny versjon og svarer deg her."
+    AppInfo.innloggingTekst = "Vanene dine låses til kontoen din. Bare den som har passordet ditt kan se dem. De lagres i skyen, så du mister dem ikke om du bytter telefon."
+    AppInfo.standardTema = Tema.GROENN
+    AppInfo.beholdTema = true
+    AppInfo.krypterNokler = true
+    AppInfo.beholdVedUtlogging = true
+    AppInfo.nyKonto = ::opprettKonto
+    AppInfo.vedNyBruker = { Lager.nullstill() }
+    AppInfo.vedInnlogging = { ctx, id -> Lager.flyttGammelFil(ctx, id) }
+    AppInfo.vedUtlogging = { ctx, id, behold ->
+        val d = Lager.data.value
+        Paminnelser.avbrytAlle(ctx, d?.vaner?.map { it.id } ?: emptyList())
+        d?.rutiner?.forEach { Paminnelser.avbrytRutine(ctx, it.id) }
+        if (!Konto.tvungetUt.value) Kladd.kastAlt(ctx)
+        // Vanene ligger trygt i kontoen. Det som ikke er lagret der ennå, blir liggende på telefonen og slås sammen når hun logger inn igjen.
+        if (!behold) {
+            Sky.glem(ctx, id)
+            if (id != null) { listOf("", ".bad", ".tmp").forEach { java.io.File(ctx.filesDir, "vaner-$id.json$it").delete() }; Sky.slettGrunn(ctx, id) }
+        }
+        Lager.nullstill()
+    }
+    AppInfo.harUlagret = { ctx, id -> Sky.harUlagret(ctx, id) }
+    AppInfo.sendNaa = { ctx -> Sky.push(ctx) }
+}
+
+/** Ny konto med invitasjonskode (bare i Vaner). Gir feilmelding, eller null når hun er logget inn. */
+private suspend fun opprettKonto(ctx: Context, epost: String, passord: String, kode: String): String? {
+    val s = http("POST", "/functions/v1/vaner-konto", org.json.JSONObject().put("handling", "opprett").put("epost", epost.trim()).put("passord", passord).put("kode", kode.trim()).toString())
+    if (s.kode == -1) return INGEN_NETT
+    if (!s.ok) return s.json().optString("feil", "Noe gikk galt. Prøv igjen.")
+    return Konto.loggInn(ctx, epost, passord)
+}
+
+/** Setter opp fellesmodulen også når appen startes uten MainActivity (varsler, påminnelser og synk i bakgrunnen). */
+class VanerApplication : android.app.Application() {
+    override fun onCreate() {
+        super.onCreate()
+        settOppAppInfo()
+        Konto.init(this)
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        settOppAppInfo()
         Krasj.start(applicationContext)
+        Nodstart.apner()
         enableEdgeToEdge()
         Konto.init(applicationContext)
-        Lager.last(applicationContext)
-        Paminnelser.lagKanal(applicationContext)
-        Paminnelser.planleggAlle(applicationContext)
+        if (!Nodstart.aktiv(applicationContext)) {
+            Lager.last(applicationContext)
+            Paminnelser.lagKanal(applicationContext)
+            Paminnelser.planleggAlle(applicationContext)
+        }
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
-        setContent { VanerTema { VanerApp() } }
+        setContent {
+            VanerTema {
+                Box {
+                    MedNodstart { VanerApp() }
+                    FeilBannerVisning(Modifier.align(Alignment.TopCenter))
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -69,9 +134,6 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("apne_claude", false)) apneClaude.value = true
     }
 }
-
-/** Satt når hun trykker på varselet «Claude har svart». */
-val apneClaude = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageVector) {
     MINDAG("Min dag", Icons.Filled.DateRange, Icons.Outlined.DateRange),
@@ -162,7 +224,8 @@ fun VanerApp() {
         Lager.last(ctx)
         Paminnelser.planleggAlle(ctx)
         Sky.hent(ctx)
-        Sky.hentMeldinger(ctx)
+        Chat.hentMeldinger(ctx)
+        SvarSjekk.flytt(ctx, "svar-sjekk")
         SvarSjekk.planlegg(ctx)
     }
     // Står appen åpen over midnatt, blir «i dag» den nye dagen, så kryss ikke havner på gårsdagen.
@@ -173,7 +236,7 @@ fun VanerApp() {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = LocalDate.now().toString()
-        Sky.scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) }
+        Sky.scope.launch { Sky.hent(ctx); Chat.hentMeldinger(ctx) }
     }
     // Mens appen er åpen: se etter endringer i kontoen hvert 15. sekund (vann fra 75 Hard, den andre telefonen).
     // Stopper av seg selv når appen går i bakgrunnen, og starter igjen når den kommer tilbake.

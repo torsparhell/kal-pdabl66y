@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.9.19",
+    "dato": "2026-12-25",
+    "punkter": [
+      "Ønsker du deg en helt ny app? Nå kan du be om den her i chatten med Claude. Du velger navn og ikon, og får lenken til appen i chatten.",
+      "Slå på «Samme tema i alle appene» under Innstillinger, så følger appene hverandre. Du kan også velge Søt goth, Mørk lime og Lyst.",
+      "Det du skriver til Claude og i halvferdige skjemaer, blir liggende om du går ut av appen."
+    ]
+  },
+  {
     "versjon": "0.9.18",
     "dato": "2026-12-23",
     "punkter": [

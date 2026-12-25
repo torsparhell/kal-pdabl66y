@@ -2,6 +2,7 @@
 
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
