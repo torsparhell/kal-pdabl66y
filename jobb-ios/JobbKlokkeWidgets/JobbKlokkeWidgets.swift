@@ -45,8 +45,8 @@ struct KlokkeWidgetView: View {
             let (pagar, neste) = okt.naa(naa)
             switch family {
             case .accessoryInline:
-                if paVakt, let n = neste { Text("\(JobbTekst.kl(n.start)) \(n.tittel)") }
-                else { Text("\(JobbTekst.kl(okt.oppmote)) \(okt.sted)") }
+                if paVakt, let n = neste { HelTekst("\(JobbTekst.kl(n.start)) \(n.tittel)") }
+                else { HelTekst("\(JobbTekst.kl(okt.oppmote)) \(okt.sted)") }
             default:
                 VStack(alignment: .leading, spacing: 1) {
                     HStack {
@@ -56,10 +56,10 @@ struct KlokkeWidgetView: View {
                     }
                     if paVakt {
                         Text(neste.map { JobbTekst.kl($0.start) } ?? "Ferdig").font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
-                        Text(neste?.tittel ?? pagar?.tittel ?? "").font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                        HelTekst(neste?.tittel ?? pagar?.tittel ?? "").font(.caption)
                     } else {
                         Text(JobbTekst.kl(okt.oppmote)).font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
-                        Text(okt.oppg.first?.tittel ?? okt.sted).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                        HelTekst(okt.oppg.first?.tittel ?? okt.sted).font(.caption)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

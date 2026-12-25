@@ -75,6 +75,7 @@ struct InnstillingerPage: View {
     @ViewBuilder private var bodyKjerne: some View {
         NavigationStack {
             bodyDel1
+                .modifier(MerTilbakePil())
         }
     }
 

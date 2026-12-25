@@ -140,6 +140,7 @@ struct MerSide: View {
     var body: some View {
         if let s = store.merValgt {
             ContentView.side(s, store: store)
+                .environment(\.merTilbake, { store.merValgt = nil })
         } else {
             NavigationStack {
                 List {
@@ -178,9 +179,37 @@ struct MerSide: View {
     }
 }
 
+/// Satt når siden vises bak «Mer»: veien tilbake til lista (Tor 25.12.2026, synlig pil øverst i søylen)
+private struct MerTilbakeKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var merTilbake: (() -> Void)? {
+        get { self[MerTilbakeKey.self] }
+        set { self[MerTilbakeKey.self] = newValue }
+    }
+}
+
+/// Tilbakepilen på rotsiden i en side bak «Mer». Gjør ingenting ellers.
+struct MerTilbakePil: ViewModifier {
+    @Environment(\.merTilbake) private var tilbake
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if let tilbake {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: tilbake) { Label("Tilbake", systemImage: "chevron.backward") }
+                }
+            }
+        }
+    }
+}
+
 struct SitePage: View {
     let site: Site
     @ObservedObject var store: WebStore
+    @Environment(\.merTilbake) private var merTilbake
 
     /// Tittelen i navigasjonslinja: det skallet har meldt for Dagsverk og Tog, ellers sidens navn
     private var tittel: String {
@@ -209,6 +238,7 @@ struct SitePage: View {
                 }
                 .navigationTitle(site.title)
                 .navigationBarTitleDisplayMode(.inline)
+                .modifier(MerTilbakePil())
             }
         } else {
             nettside
@@ -299,67 +329,75 @@ struct SitePage: View {
                     Button("Hent lokparkering på nytt") { store.lpValg("lok", m) }
                     Button("Avbryt", role: .cancel) {}
                 }
-                .toolbar {
-                    // Dagsverk: ingen knapper i søylen – dra ned for å oppdatere, dagene blas i siden (Tor 21.12.2026)
-                    // Vanlig TOPAS vises: tilbake til skallet øverst i søylen (erstatter «Skall»-pillen, 13.12.2026). Tom ellers.
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        if site.topasView != nil, store.topasOriginal.contains(site) {
-                            Button { store.kompaktVisning(site) } label: {
-                                Label("Kompakt visning", systemImage: "rectangle.compress.vertical")
-                            }
-                        }
+                .toolbar { verktoy }
+        }
+    }
+
+    @ToolbarContentBuilder private var verktoy: some ToolbarContent {
+        // Dagsverk: ingen knapper i søylen – dra ned for å oppdatere, dagene blas i siden (Tor 21.12.2026)
+        // Vanlig TOPAS vises: tilbake til skallet øverst i søylen (erstatter «Skall»-pillen, 13.12.2026). Tom ellers.
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if site.topasView != nil, store.topasOriginal.contains(site) {
+                Button { store.kompaktVisning(site) } label: {
+                    Label("Kompakt visning", systemImage: "rectangle.compress.vertical")
+                }
+            }
+        }
+        // Bak «Mer»: pilen går først tilbake i nettsiden, og til lista når det ikke er noe å gå tilbake til
+        if site != .dagsverk || merTilbake != nil {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                if let merTilbake, !store.view(for: site).canGoBack { merTilbake() }
+                else { store.back(site) }
+            } label: { Label("Tilbake", systemImage: "chevron.backward") }
+        }
+        }
+        if site != .dagsverk {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { store.reload(site) } label: { Label("Last inn på nytt", systemImage: "arrow.clockwise") }
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if site == .gtps {
+                // Kartknappene (lå før i en egen stripe øverst i GTPS, 13.12.2026)
+                Button { store.visGtpsVelger = true } label: { Label("Velg lok", systemImage: "tram.fill") }
+                Button { store.gtpsVisAlle() } label: { Label("Vis alle", systemImage: "arrow.up.left.and.arrow.down.right") }
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                // Bare når fanen viser en PDF eller en annen fil (skisse 10, 12.12.2026)
+                if store.delbar[site] != nil {
+                    Button { store.del(site) } label: { Label("Del", systemImage: "square.and.arrow.up") }
+                }
+                Button { store.goHome(site) } label: { Label("Til start", systemImage: "house") }
+                if let url = store.views.alle[site]?.url {
+                    Button { UIApplication.shared.open(url) } label: { Label("Åpne i Safari", systemImage: "safari") }
+                }
+                // Mobilvisningen (var en flytende knapp i siden, 13.12.2026)
+                if site == .gtps {
+                    Toggle(isOn: Binding(get: { store.gtpsMobil }, set: { store.settGtpsMobil($0) })) {
+                        Label("Mobilvisning", systemImage: "iphone")
                     }
-                    if site != .dagsverk {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { store.back(site) } label: { Label("Tilbake", systemImage: "chevron.backward") }
+                } else if site == .fido {
+                    Toggle(isOn: Binding(get: { store.fidoDrakt }, set: { store.settFidoDrakt($0) })) {
+                        Label("Mobilvisning i FIDO", systemImage: "iphone")
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { store.reload(site) } label: { Label("Last inn på nytt", systemImage: "arrow.clockwise") }
+                } else if site == .lok {
+                    Toggle(isOn: Binding(get: { store.lokMobil }, set: { store.settLokMobil($0) })) {
+                        Label("Mobilvisning", systemImage: "iphone")
                     }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        if site == .gtps {
-                            // Kartknappene (lå før i en egen stripe øverst i GTPS, 13.12.2026)
-                            Button { store.visGtpsVelger = true } label: { Label("Velg lok", systemImage: "tram.fill") }
-                            Button { store.gtpsVisAlle() } label: { Label("Vis alle", systemImage: "arrow.up.left.and.arrow.down.right") }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            // Bare når fanen viser en PDF eller en annen fil (skisse 10, 12.12.2026)
-                            if store.delbar[site] != nil {
-                                Button { store.del(site) } label: { Label("Del", systemImage: "square.and.arrow.up") }
-                            }
-                            Button { store.goHome(site) } label: { Label("Til start", systemImage: "house") }
-                            if let url = store.views.alle[site]?.url {
-                                Button { UIApplication.shared.open(url) } label: { Label("Åpne i Safari", systemImage: "safari") }
-                            }
-                            // Mobilvisningen (var en flytende knapp i siden, 13.12.2026)
-                            if site == .gtps {
-                                Toggle(isOn: Binding(get: { store.gtpsMobil }, set: { store.settGtpsMobil($0) })) {
-                                    Label("Mobilvisning", systemImage: "iphone")
-                                }
-                            } else if site == .fido {
-                                Toggle(isOn: Binding(get: { store.fidoDrakt }, set: { store.settFidoDrakt($0) })) {
-                                    Label("Mobilvisning i FIDO", systemImage: "iphone")
-                                }
-                            } else if site == .lok {
-                                Toggle(isOn: Binding(get: { store.lokMobil }, set: { store.settLokMobil($0) })) {
-                                    Label("Mobilvisning", systemImage: "iphone")
-                                }
-                            } else if site == .vognopptak {
-                                Toggle(isOn: Binding(get: { store.spMobil }, set: { store.settSpMobil($0) })) {
-                                    Label("Mobilvisning", systemImage: "iphone")
-                                }
-                            }
-                            if site == .vognopptak && store.spPdf != nil {
-                                Button { store.atcHidden = false } label: { Label("ATC-tabell", systemImage: "tablecells") }
-                            }
-                        } label: {
-                            Label("Flere valg", systemImage: "ellipsis.circle")
-                        }
-                    }
+                } else if site == .vognopptak {
+                    Toggle(isOn: Binding(get: { store.spMobil }, set: { store.settSpMobil($0) })) {
+                        Label("Mobilvisning", systemImage: "iphone")
                     }
                 }
+                if site == .vognopptak && store.spPdf != nil {
+                    Button { store.atcHidden = false } label: { Label("ATC-tabell", systemImage: "tablecells") }
+                }
+            } label: {
+                Label("Flere valg", systemImage: "ellipsis.circle")
+            }
+        }
         }
     }
 }

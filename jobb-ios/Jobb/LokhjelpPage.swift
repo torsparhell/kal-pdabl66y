@@ -26,6 +26,7 @@ struct LokhjelpPage: View {
             }
             .navigationTitle("Lokhjelp")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(MerTilbakePil())
             .navigationDestination(isPresented: $visBoker) { LokHandboker() }
             .sheet(item: $kilde) { LokKildeArk(kilde: $0) }
             .fullScreenCover(isPresented: $visKamera) {
@@ -55,6 +56,13 @@ struct LokhjelpPage: View {
             Button { visBoker = true } label: { HStack(spacing: 6) { Image(systemName: "plus"); Text("Håndbøker") }.fixedSize() }
                 .buttonStyle(.borderedProminent)
         }
+    }
+
+    @ViewBuilder private var bildeknapper: some View {
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            Button { skriver = false; visKamera = true } label: { Label("Ta bilde", systemImage: "camera") }
+        }
+        Button { skriver = false; visBilder = true } label: { Label("Velg bilde", systemImage: "photo") }
     }
 
     private var skjema: some View {
@@ -102,15 +110,12 @@ struct LokhjelpPage: View {
                             .frame(minHeight: 44)
                     }
                 } else {
-                    HStack(spacing: 24) {
-                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                            Button { skriver = false; visKamera = true } label: { Label("Ta bilde", systemImage: "camera") }
-                        }
-                        Button { skriver = false; visBilder = true } label: { Label("Velg bilde", systemImage: "photo") }
-                        Spacer()
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 24) { bildeknapper }
+                        VStack(alignment: .leading, spacing: 16) { bildeknapper }
                     }
                     .buttonStyle(.borderless)
-                    .frame(minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 HStack(spacing: 12) {
                     Button {
@@ -305,15 +310,21 @@ struct LokKildeArk: View {
         NavigationStack {
             Group {
                 if FileManager.default.fileExists(atPath: LokhjelpLager.pdf(kilde.bok).path) {
-                    LokPDF(fil: LokhjelpLager.pdf(kilde.bok), side: kilde.side - 1)
-                        .ignoresSafeArea(edges: .bottom)
+                    VStack(spacing: 0) {
+                        Text(kilde.bokNavn)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal).padding(.bottom, 6)
+                        LokPDF(fil: LokhjelpLager.pdf(kilde.bok), side: kilde.side - 1)
+                            .ignoresSafeArea(edges: .bottom)
+                    }
                 } else {
                     ContentUnavailableView("Fant ikke håndboka", systemImage: "doc.questionmark",
                                            description: Text("Håndboka er slettet fra telefonen. Importer den på nytt under Håndbøker."))
                 }
             }
             .navigationTitle("Side \(kilde.side)")
-            .navigationSubtitle(kilde.bokNavn)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

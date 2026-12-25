@@ -74,8 +74,8 @@ struct ATCSheet: View {
                     let a = ATCTabell.beregn(vogn, tab)
                     Section {
                         Grid(horizontalSpacing: 12, verticalSpacing: 4) {
-                            GridRow { ForEach(Array(["Sth", "Lengde", "T", "R"].enumerated()), id: \.offset) { Text($0.element).font(.caption).foregroundStyle(.secondary) } }
-                            GridRow { ForEach(Array([a.sth, a.lengde, a.t, a.r].enumerated()), id: \.offset) { Text($0.element ?? "–").font(.system(.title, design: .rounded).weight(.bold)).monospacedDigit() } }
+                            GridRow { ForEach(Array(["Sth", "Lengde", "T", "R"].enumerated()), id: \.offset) { Text($0.element).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.5) } } // kutt-ok: korte tall og ord, krymper i stedet for å brytes
+                            GridRow { ForEach(Array([a.sth, a.lengde, a.t, a.r].enumerated()), id: \.offset) { Text($0.element ?? "–").font(.system(.title, design: .rounded).weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4) } } // kutt-ok: korte tall og ord, krymper i stedet for å brytes
                         }
                         .frame(maxWidth: .infinity)
                         Text("\(vogn.lengde.map { "\($0) m" } ?? "–") · \(vogn.vekt.map { "\($0) t" } ?? "–") · brems \(vogn.bremseprosent.map { "\($0) %" } ?? "–") \(vogn.bremsegruppe ?? "") · sth \(vogn.sth.map(String.init) ?? "–")")

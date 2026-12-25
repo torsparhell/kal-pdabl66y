@@ -105,37 +105,37 @@ struct OppmoteView: View {
 
     private func liten(_ s: Status) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label(s.paVakt ? "På vakt" : "Oppmøte \(JobbTekst.dag(s.okt.oppmote, fra: s.naa))", systemImage: "tram.fill")
-                .font(.caption.weight(.semibold)).foregroundStyle(oransje).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+            Label { HelTekst(s.paVakt ? "På vakt" : "Oppmøte \(JobbTekst.dag(s.okt.oppmote, fra: s.naa))") } icon: { Image(systemName: "tram.fill") }
+                .font(.caption.weight(.semibold)).foregroundStyle(oransje)
             if s.paVakt, let n = s.neste {
                 Text(JobbTekst.kl(n.start)).font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
-                Text(n.tittel).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+                HelTekst(n.tittel).font(.caption).foregroundStyle(.secondary)
             } else if s.paVakt {
                 Text(JobbTekst.kl(s.okt.slutt)).font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
                 Text("Ferdig").font(.caption).foregroundStyle(.secondary)
             } else {
                 Text(JobbTekst.kl(s.okt.oppmote)).font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
-                Text(s.stedDv).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+                HelTekst(s.stedDv).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             Divider()
             Text(s.paVakt ? (s.pagar != nil ? "Nå" : "Neste") : "Først").font(.caption2).foregroundStyle(.secondary)
-            Text(oppgTekst(s.paVakt ? (s.pagar ?? s.neste) : s.forste, hjemme: s.okt.sted)).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
-            if let l = JobbTekst.lok(s.tog) { Text(l).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) } // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+            HelTekst(oppgTekst(s.paVakt ? (s.pagar ?? s.neste) : s.forste, hjemme: s.okt.sted)).font(.caption.weight(.semibold))
+            if let l = JobbTekst.lok(s.tog) { HelTekst(l).font(.caption2).foregroundStyle(.secondary) }
         }
     }
 
     private func rektangel(_ s: Status) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             if s.paVakt {
-                Label(s.neste.map { "\(JobbTekst.kl($0.start)) \($0.tittel)" } ?? "Ferdig \(JobbTekst.kl(s.okt.slutt))", systemImage: "tram.fill")
-                    .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+                Label { HelTekst(s.neste.map { "\(JobbTekst.kl($0.start)) \($0.tittel)" } ?? "Ferdig \(JobbTekst.kl(s.okt.slutt))") } icon: { Image(systemName: "tram.fill") }
+                    .font(.caption.weight(.semibold))
                 if let n = s.neste { Text(n.start, style: .relative).font(.caption) }
-                Text("Nå: \(oppgTekst(s.pagar, hjemme: s.okt.sted))").font(.caption).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+                HelTekst("Nå: \(oppgTekst(s.pagar, hjemme: s.okt.sted))").font(.caption)
             } else {
-                Label("\(JobbTekst.kl(s.okt.oppmote)) \(s.okt.sted)", systemImage: "tram.fill").font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+                Label { HelTekst("\(JobbTekst.kl(s.okt.oppmote)) \(s.okt.sted)") } icon: { Image(systemName: "tram.fill") }.font(.caption.weight(.semibold))
                 Text("om ") .font(.caption) + Text(s.okt.oppmote, style: .relative).font(.caption)
-                Text("Først: \(oppgTekst(s.forste, hjemme: s.okt.sted))").font(.caption).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+                HelTekst("Først: \(oppgTekst(s.forste, hjemme: s.okt.sted))").font(.caption)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,9 +144,9 @@ struct OppmoteView: View {
     @ViewBuilder
     private func linje(_ s: Status) -> some View {
         if s.paVakt, let n = s.neste {
-            Text("\(JobbTekst.kl(n.start)) \(n.tittel)")
+            HelTekst("\(JobbTekst.kl(n.start)) \(n.tittel)")
         } else {
-            Text("\(JobbTekst.kl(s.okt.oppmote)) \(s.okt.sted) · \(s.forste?.tittel ?? "")")
+            HelTekst("\(JobbTekst.kl(s.okt.oppmote)) \(s.okt.sted) · \(s.forste?.tittel ?? "")")
         }
     }
 }
@@ -175,11 +175,11 @@ struct BriefView: View {
             let forsteTog = entry.data.forsteTog(i: okt)
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(s.paVakt ? "På vakt" : "Oppmøte \(JobbTekst.dag(okt.oppmote, fra: s.naa))", systemImage: "tram.fill")
-                        .font(.caption.weight(.semibold)).foregroundStyle(oransje).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+                    Label { HelTekst(s.paVakt ? "På vakt" : "Oppmøte \(JobbTekst.dag(okt.oppmote, fra: s.naa))") } icon: { Image(systemName: "tram.fill") }
+                        .font(.caption.weight(.semibold)).foregroundStyle(oransje)
                     Text(JobbTekst.kl(s.paVakt ? (s.neste?.start ?? okt.slutt) : okt.oppmote))
                         .font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
-                    Text(s.paVakt ? (s.neste?.tittel ?? "Ferdig") : s.stedDv).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    HelTekst(s.paVakt ? (s.neste?.tittel ?? "Ferdig") : s.stedDv).font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     if s.paVakt, !okt.oppg.isEmpty {
                         Text("\(okt.ferdige(s.naa)) av \(okt.oppg.count) gjort").font(.caption2).foregroundStyle(.secondary)
@@ -209,8 +209,8 @@ struct BriefView: View {
             Image(systemName: ikon).font(.caption2).foregroundStyle(oransje).frame(width: 14)
             VStack(alignment: .leading, spacing: 0) {
                 Text(etikett).font(.caption2).foregroundStyle(.secondary)
-                Text(tekst).font(.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.7)
-                if let ekstra { Text(ekstra).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) } // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
+                HelTekst(tekst).font(.caption.weight(.semibold))
+                if let ekstra { HelTekst(ekstra).font(.caption2).foregroundStyle(.secondary) }
             }
         }
     }

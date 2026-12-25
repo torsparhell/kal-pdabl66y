@@ -239,6 +239,7 @@ struct TPOPage: View {
                     Button { showLogin = true } label: { Label("Oppdater fra TPO", systemImage: "arrow.clockwise") }
                 }
             }
+            .modifier(MerTilbakePil())
             .sheet(isPresented: $showLogin) {
                 NavigationStack {
                     WebViewHost(webView: store.view(for: .tpo))

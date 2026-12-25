@@ -46,17 +46,17 @@ struct JobbWidgetView: View {
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
                     Label(pagar ? "Kjører \(t.id)" : "Tog \(t.id) \(kl(t.start))", systemImage: "tram.fill").font(.caption.weight(.semibold))
-                    Text("\(t.fra) → \(t.til)").font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                    HelTekst("\(t.fra) → \(t.til)").font(.caption)
                     if pagar { Text("Fremme ca. \(kl(t.slutt))").font(.caption2) }
                     else if let o = t.oppmote, o > entry.date { Text("Oppmøte \(kl(o))").font(.caption2) }
                 }
             case .accessoryInline:
-                Text(pagar ? "\(t.id) til \(t.til) \(kl(t.slutt))" : "\(t.id) \(kl(t.start)) \(t.fra)")
+                HelTekst(pagar ? "\(t.id) til \(t.til) \(kl(t.slutt))" : "\(t.id) \(kl(t.start)) \(t.fra)")
             default:
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Label(t.dv.isEmpty ? "Neste tog" : "Dagsverk \(t.dv)", systemImage: "tram.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.7)
+                        Label { HelTekst(t.dv.isEmpty ? "Neste tog" : "Dagsverk \(t.dv)") } icon: { Image(systemName: "tram.fill") }
+                            .font(.caption.weight(.semibold)).foregroundStyle(.orange)
                         Spacer()
                     }
                     if !pagar, let o = t.oppmote, o > entry.date {
@@ -64,12 +64,12 @@ struct JobbWidgetView: View {
                         Text("Oppmøte · ") .font(.subheadline).foregroundStyle(.secondary) + Text(o, style: .relative).font(.subheadline).foregroundStyle(.secondary)
                     } else {
                         Text(kl(pagar ? t.slutt : t.start)).font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
-                        Text(pagar ? "Fremme \(t.til)" : "Avgang \(t.fra)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                        HelTekst(pagar ? "Fremme \(t.til)" : "Avgang \(t.fra)").font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                    Text("\(t.id)  \(t.fra) → \(t.til)").font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    HelTekst("\(t.id)  \(t.fra) → \(t.til)").font(.footnote.weight(.semibold))
                     if family == .systemMedium, let e = entry.etter {
-                        Text("Deretter \(e.id) \(kl(e.start)) \(e.fra) → \(e.til)").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                        HelTekst("Deretter \(e.id) \(kl(e.start)) \(e.fra) → \(e.til)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

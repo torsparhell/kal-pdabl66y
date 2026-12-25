@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import SwiftUI
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -212,5 +213,39 @@ enum JobbTekst {
         guard let t else { return nil }
         let deler = [t.lengde.map { "\($0) m" }, t.vekt.map { "\($0.formatted(.number.locale(nb))) t" }].compactMap { $0 }
         return deler.isEmpty ? nil : deler.joined(separator: " · ")
+    }
+}
+
+/// Tekst i widgeter og live-aktivitet som aldri kuttes med prikker (Tor: aldri ellipser):
+/// den fyldigste formen som får plass på en linje – hele, så med «gt.»/«st.», så bare stedsnavnet –
+/// og til slutt brutt over flere linjer.
+struct HelTekst: View {
+    let tekst: String
+
+    init(_ tekst: String) { self.tekst = tekst }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(tekst).lineLimit(1) // kutt-ok: ViewThatFits velger den bare når hele får plass
+            Text(JobbTekst.forkortet(tekst)).lineLimit(1) // kutt-ok: ViewThatFits velger den bare når hele får plass
+            Text(JobbTekst.stedsnavn(tekst)).lineLimit(1) // kutt-ok: ViewThatFits velger den bare når hele får plass
+            Text(JobbTekst.stedsnavn(tekst)).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+extension JobbTekst {
+    private static let stedsord = [("sentralstasjon", "S"), ("godsterminalen", "gt."), ("godsterminal", "gt."),
+                                   ("godsstasjon", "gst."), ("skiftestasjon", "skst."), ("terminalen", "term."),
+                                   ("terminal", "term."), ("stasjonen", "st."), ("stasjon", "st.")]
+
+    /// «Alnabru godsterminal» → «Alnabru gt.»
+    static func forkortet(_ s: String) -> String {
+        stedsord.reduce(s) { $0.replacingOccurrences(of: " " + $1.0, with: " " + $1.1, options: .caseInsensitive) }
+    }
+
+    /// «Alnabru godsterminal» → «Alnabru»
+    static func stedsnavn(_ s: String) -> String {
+        stedsord.reduce(s) { $0.replacingOccurrences(of: " " + $1.0, with: "", options: .caseInsensitive) }
     }
 }
