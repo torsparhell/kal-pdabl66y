@@ -155,3 +155,81 @@ test('sponsor: en feil huskes ikke som «ingen sponsorer»', async () => {
   assert.equal(kall, 2);
   assert.equal(ur.filter(([, ms]) => ms >= 20000).length, 1, 'ferdig når tjeneren har svart');
 });
+
+// «Er du over 18?»: en liten boks med tekst over en knapperad, slik funnene 25.12.2026 ble sett
+async function alder(tekst, knapper, { dialog = false } = {}) {
+  let lest = 0;
+  const trykk = [];
+  const g = side('https://x.no/', { HTMLHtmlElement: Object, getComputedStyle: () => ({ visibility: 'visible' }),
+    setTimeout: (f) => setTimeout(f, 0), chrome: chromeStub({ 'tv.mas.alder': true }) });
+  const nod = (innerText, parentElement, erDialog) => ({ innerText, parentElement, querySelector: () => null, matches: () => erDialog });
+  const boks = nod(tekst + '\n' + knapper.join('\n'), g.document.body, dialog);
+  const rad = nod(knapper.join('\n'), boks, false);
+  const els = knapper.map((t) => ({ innerText: t, parentElement: rad, getClientRects: () => [1], getAttribute: () => null, click: () => trykk.push(t) }));
+  g.document.querySelectorAll = () => { lest++; return els; };
+  g.kjor('kjerne/innstillinger.js', 'moduler/alder.js');
+  await til(() => lest > 0);
+  return trykk[0] ?? null;
+}
+
+test('over 18: trykker aldri når boksen gjelder noe annet enn alder og inngang', async () => {
+  const faller = [
+    ['Vil du slette mappa?', 'Ja, 18 stk'],
+    ['Delete account?', 'Ja, 18 filer skal slettes'],
+    ['Du har 18, vil du tømme papirkurven?', 'Ja'],
+    ['Erase all 18+ photos?', 'Confirm'],
+    ['Empty the trash? 18+ items', 'Confirm'],
+    ['Publiser innlegget med NSFW-merke?', 'Bekreft'],
+    ['Aldersgrense 18 år. Si opp medlemskapet ditt?', 'Ja'],
+    ['18+ arrangement. Avlys arrangementet for alle deltakere?', 'Bekreft'],
+    ['Block mature content on this account?', 'Confirm'],
+    ['Vil du slette mappa?', 'Jeg er over 18'],
+    ['Arkivere over 18 filer?', 'Ja, over 18'],
+    ['Vil du ha 18 stk?', 'Ja, 18 stk'],
+    ['NSFW. Meld deg av listen', 'Bekreft'],
+    ['18+ innhold. Innlegget publiseres nå', 'Fortsett'],
+  ];
+  for (const [tekst, knapp] of faller) for (const dialog of [false, true])
+    assert.equal(await alder(tekst, [knapp, 'Nei'], { dialog }), null, `${tekst} / ${knapp}`);
+});
+
+test('over 18: vanlige aldersspørsmål besvares fortsatt', async () => {
+  const gaar = [
+    ['Are you over 18?', 'Yes'],
+    ['Er du over 18 år?', 'Ja'],
+    ['Are you at least 18 years old and willing to see adult content?', 'Continue'],
+    ['This website contains adult material. You must be at least 18 to enter.', 'Enter'],
+    ['Har du fylt 18 år?', 'Ja, 18 år'],
+    ['Age verification\nHow old are you?', 'I am 18 or older'],
+    ['Velkommen', 'Jeg er over 18'],
+    ['Aldersgrense 18 år. Vil du gå inn på siden?', 'Gå inn'],
+  ];
+  for (const [tekst, knapp] of gaar) assert.equal(await alder(tekst, [knapp, 'Nei'], { dialog: true }), knapp, `${tekst} / ${knapp}`);
+});
+
+test('tekst i felt: noen få tegn sletter ikke det som er reddet fra før', async () => {
+  const lyttere = {};
+  class Felt { constructor() { this.value = ''; this.tagName = 'TEXTAREA'; this.name = 'm'; } closest() { return null; } getAttribute() { return null; } }
+  const chrome = chromeStub();
+  chrome.storage.local.remove = (k) => { delete chrome.storage.local.data[k]; };
+  const g = side('https://x.no/skjema', { chrome, HTMLTextAreaElement: Felt, scrollY: 0, setTimeout: (f) => setTimeout(f, 0) });
+  const f = new Felt();
+  g.document.addEventListener = (t, fn) => (lyttere[t] ||= []).push(fn);
+  g.document.querySelectorAll = (s) => (s === 'TEXTAREA' ? [f] : []);
+  g.document.documentElement.classList.toggle = () => {};
+  g.kjor('kjerne/innstillinger.js', 'moduler/smaafiks.js');
+  const k = 'tv-felt:https://x.no/skjema#m#0';
+  chrome.storage.local.data[k] = { t: 'en lang tekst som ble reddet forrige gang', tid: Date.now() };
+  const skriv = async (v) => { f.value = v; lyttere.input.forEach((l) => l({ target: f })); await new Promise((r) => setTimeout(r, 30)); };
+  const gaaUt = async () => { lyttere.focusout.forEach((l) => l({ target: f })); await new Promise((r) => setTimeout(r, 30)); };
+  await new Promise((r) => setTimeout(r, 30));
+  await skriv('Hei');
+  assert.ok(chrome.storage.local.data[k], 'står etter noen få tegn');
+  await skriv(''); await gaaUt();
+  assert.ok(chrome.storage.local.data[k], 'står etter tømt felt');
+  await skriv('en helt ny tekst som er lang nok til å lagres');
+  assert.match(chrome.storage.local.data[k].t, /helt ny/);
+  await skriv('');
+  assert.equal(chrome.storage.local.data[k], undefined, 'egen tekst som viskes ut, slettes');
+});
+

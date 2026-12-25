@@ -184,3 +184,6 @@ Ved hvert stopp: hva virker, hva brukte det av kvote, hva er neste.
   (`smaafiks-side.js`), «Vil du ha varsler?» avvist (`varsler-side.js`, bare uten brukeraktivering), tekst i felt
   (chrome.storage.local, 20–20 000 tegn, ikke passord/kort/koder, slettes ved send/tomt felt/7 dager, boble
   «Hent teksten»; ikke Google Docs). Alle på som standard. Ingen nye tillatelser.
+- 25.12.2026 (0.7.41) **Over 18 (Tor valgte 6A):** trykker bare når boksen ikke spør om noe annet enn alder/inngang.
+  Heller la være enn å trykke på noe som sletter, publiserer eller melder av. **Tekst i felt:** det som er reddet fra før,
+  slettes ikke av noen få nye tegn.

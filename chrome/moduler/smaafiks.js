@@ -213,6 +213,11 @@
   }
   const fTimer = new WeakMap();
   const skrevet = new WeakSet(); // felt det faktisk er skrevet i på denne siden
+  // Nøkler det er lagret til på denne siden. Bare de kan slettes når teksten blir kort: det som er reddet fra før,
+  // står til det er skrevet nok til å erstatte det (25.12.2026: noen få tegn før «Hent teksten» slettet alt).
+  const egne = new Set();
+  const lagre = (k, data) => { egne.add(k); chrome.storage.local.set({ [k]: data }); };
+  const glem = (k) => { if (egne.has(k)) chrome.storage.local.remove(k); };
   document.addEventListener('input', (e) => {
     if (!valg['tv.nett.felt']) return;
     const f = tekstfelt(e.target); if (!f) return;
@@ -221,8 +226,8 @@
     fTimer.set(f, setTimeout(() => {
       const t = verdi(f);
       const k = feltNokkel(f);
-      if (t.trim().length < 20 || t.length > 20000) { chrome.storage.local.remove(k); return; }
-      chrome.storage.local.set({ [k]: { t, tid: Date.now(), tittel: document.title.slice(0, 120) } });
+      if (t.trim().length < 20 || t.length > 20000) { glem(k); return; }
+      lagre(k, { t, tid: Date.now(), tittel: document.title.slice(0, 120) });
     }, 600));
   }, true);
   // Chatter sender med Enter og tømmer feltet uten skjema: er feltet tomt like etter, er teksten sendt.
@@ -233,7 +238,7 @@
       // Et felt som var tomt fra start, sletter aldri det som er reddet (25.12.2026: borte etter to klikk).
       if (!skrevet.has(f) || verdi(f).trim()) return;
       const k = feltNokkel(f);
-      chrome.storage.local.get(k, (d) => { if (d[k] && !d[k].sendt) chrome.storage.local.remove(k); });
+      chrome.storage.local.get(k, (d) => { if (d[k] && !d[k].sendt) glem(k); });
     }, 400);
   };
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) sjekkTomt(e); }, true);
@@ -245,8 +250,8 @@
       clearTimeout(fTimer.get(f)); // en ventende lagring skal ikke skrive over merket
       const t = verdi(f);
       const k = feltNokkel(f);
-      if (t.trim().length < 20 || t.length > 20000) { chrome.storage.local.remove(k); continue; }
-      chrome.storage.local.set({ [k]: { t, tid: Date.now(), sendt: Date.now(), tittel: document.title.slice(0, 120) } });
+      if (t.trim().length < 20 || t.length > 20000) { glem(k); continue; }
+      lagre(k, { t, tid: Date.now(), sendt: Date.now(), tittel: document.title.slice(0, 120) });
     }
   }, true);
   const tilbudt = new WeakSet();
