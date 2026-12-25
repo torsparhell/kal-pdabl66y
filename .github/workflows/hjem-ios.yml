@@ -23,6 +23,7 @@ on:
       - "felles/Sources/Felles/Feillogg.swift"
       - "felles/Sources/Felles/KnappEtikett.swift"
       - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Sources/Felles/Frist.swift"
       - ".github/workflows/hjem-ios.yml"
       - "!**/*.md"
   workflow_dispatch:

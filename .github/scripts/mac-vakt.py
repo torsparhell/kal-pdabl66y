@@ -25,10 +25,11 @@ SJEKK = 45        # sek
 MAKS_TID = 70     # min
 
 
-def vurder(jobber, anslag, mac_paa, borte, gikk):
+def vurder(jobber, anslag, mac_paa, borte, gikk, flyttet=False):
     """Skal kjøringen flyttes nå? Gir ("github", grunn), ("mac?"|"github?", grunn) når det må regnes på, "ferdig" eller None.
     jobber: [{"sted", "status", "alder" (min siden den startet, eller siden den ble satt i kø), "laster_opp"}].
-    anslag: {"mac", "github"}. borte: min uten Mac på nett. gikk: min siden vakta startet."""
+    anslag: {"mac", "github"}. borte: min uten Mac på nett. gikk: min siden vakta startet.
+    flyttet: kjøringen er alt flyttet (til Macen). Da er bare «Macen forsvant» grunn nok til å flytte den igjen."""
     if jobber and all(j["status"] == "completed" for j in jobber):
         return "ferdig"
     if any(j["laster_opp"] for j in jobber):
@@ -38,6 +39,8 @@ def vurder(jobber, anslag, mac_paa, borte, gikk):
     gaar = [j for j in mac if j["status"] == "in_progress"]
     if mac and borte >= MAC_BORTE:
         return "github", "Macen forsvant (sovnet?)"
+    if flyttet:
+        return None
     if any(j["alder"] >= MAKS_BYGG for j in gaar):
         return "github", f"en jobb på Macen har gått i over {MAKS_BYGG} min"
     if mac and not gaar and mac_paa and gikk >= anslag["mac"] + MAC_FOR_SENT:
@@ -143,7 +146,17 @@ def flytt(til, jobber):
         headers={"Accept": "application/vnd.github+json", "User-Agent": "mac-vakt", "Authorization": "Bearer " + os.environ["ACTIONS_TOKEN"]}), timeout=20)
 
 
+def er_flyttet():
+    """Startet av vakta selv (et flyttet bygg)? Feiler lesingen, gjelder de vanlige reglene."""
+    try:
+        r = M.hent(f"/actions/runs/{os.environ['RUN_ID']}")
+        return r.get("event") == "workflow_dispatch" and (r.get("triggering_actor") or {}).get("login") == "github-actions[bot]"
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def main():
+    flyttet = er_flyttet()
     start, borte_siden = time.time(), None
     anslag = {"mac": float(os.environ.get("ANSLAG_MAC") or 0), "github": float(os.environ.get("ANSLAG_GITHUB") or 0)}
     while (time.time() - start) / 60 < MAKS_TID:
@@ -157,7 +170,7 @@ def main():
         print(f"{(time.time() - start) / 60:.0f} min: " + ", ".join(f"{j['navn']} {j['sted']} {j['status']} {j['alder']:.0f}" for j in jobber
               if j["status"] != "completed") + f" · Macen {'på' if paa else 'borte'}", flush=True)
         borte_siden = None if paa else (borte_siden or time.time())
-        svar = vurder(jobber, anslag, paa, (time.time() - borte_siden) / 60 if borte_siden else 0, (time.time() - start) / 60)
+        svar = vurder(jobber, anslag, paa, (time.time() - borte_siden) / 60 if borte_siden else 0, (time.time() - start) / 60, flyttet)
         if svar == "ferdig":
             print("Byggejobbene er ferdige – vakta gir seg.")
             return
@@ -204,6 +217,10 @@ def selvtest():
     sjekk("bygget har stått i 30 min", v([j("mac", "in_progress", 30)]), "github")
     sjekk("køen på Macen er mye lengre enn anslått: regn på nytt", v([j("mac", "queued", 11)], gikk=11), "github?")
     sjekk("flere apper etter hverandre på Macen er ikke kø", v([j("mac", "in_progress", 1), j("mac", "queued", 11)], gikk=11), None)
+    f = lambda jobber, paa=True, borte=0: vurder(jobber, a, paa, borte, 99, True)
+    sjekk("flyttet bygg, Macen sovner: til GitHub", f([j("mac", "queued", 76)], paa=False, borte=3), "github")
+    sjekk("flyttet bygg, lang kø på Macen: la det stå", f([j("mac", "queued", 40)]), None)
+    sjekk("flyttet bygg som går lenge: la det gå", f([j("mac", "in_progress", 40)]), None)
     sjekk("alt ferdig", v([j("mac", "completed"), j("github", "completed")]), "ferdig")
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
     return 1 if feil else 0

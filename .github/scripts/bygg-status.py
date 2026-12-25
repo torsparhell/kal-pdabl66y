@@ -10,9 +10,10 @@ feilene hvis det feilet, og hva du gjør nå. Skriptet venter aldri og går aldr
 ferdig, sier det hvor mange minutter den ene nye påminnelsen skal settes til.
 Repoet er offentlig, så det trengs ingen nøkkel.
 """
-import json, sys, urllib.request
+import json, os, sys, urllib.request
 from datetime import datetime, timezone
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 REPO = "torsparhell/kal-pdabl66y"
 
 
@@ -89,6 +90,31 @@ def mac_tjeneste(jobber):
     return None
 
 
+def uten_maskin(jobber):
+    try:
+        import importlib
+        return importlib.import_module("bygg-igjen").uten_maskin(jobber, lambda i: api(f"/check-runs/{i}/annotations"))
+    except Exception:
+        return False
+
+
+def chrome_linje(jobber):
+    """Grønt Chrome-bygg er ikke det samme som lastet opp: merknaden fra chrome.yml sier hva som skjedde."""
+    tekst = ""
+    for j in jobber:
+        try:
+            tekst += " ".join(a.get("message", "") for a in api(f"/check-runs/{j['id']}/annotations")
+                              if a.get("title") == "Chrome Web Store")
+        except Exception:
+            return "GRØNT, men fikk ikke lest om versjonen ble lastet opp – si «ikke sjekket»."
+    if "IKKE lastet opp" in tekst:
+        return ("IKKE LASTET OPP ENNÅ – Google har forrige versjon til gjennomgang. chrome.yml prøver igjen selv hver 4. time.\n"
+                "→ Ikke en feil: ikke rett, ikke push. Si kort til Tor at den venter på Google.")
+    if "sendt til Googles" in tekst:
+        return "SENDT TIL GOOGLES GJENNOMGANG (ikke i butikken før Google har godkjent den)."
+    return "GRØNT – " + (tekst or "ingen melding fra butikken (nøklene mangler?): bare zip-fila er laget.")
+
+
 def en(app):
     wf = app if app.endswith(".yml") else app + ".yml"
     try:
@@ -117,6 +143,9 @@ def en(app):
         print(f"IKKE FERDIG (gått {gatt} min, pleier å ta {malt} min).")
         print(f"→ Sett ÉN ny send_later om {igjen} min med samme kommando (andre gang: om 15 min; tredje gang: si én kort linje til Tor og stopp). Ikke vent, ikke kjør dette igjen nå.")
         return
+    if wf == "chrome.yml" and r["conclusion"] == "success":
+        print(chrome_linje(jobber))
+        return
     vent = venter_opplasting(r) if r["conclusion"] == "success" else None
     if vent:
         print("FERDIG OG KOMPILERT, MEN IKKE I TESTFLIGHT ENNÅ – " + ("venter på Apple (dagstaket for opplastinger er nådd)."
@@ -134,6 +163,10 @@ def en(app):
     if r["conclusion"] == "cancelled":
         print("AVBRUTT – et nyere push av samme app tok over (ikke en feil).")
         print("→ Det nyere bygget har med commiten din. Sett ÉN ny send_later om 8 min med samme kommando. Si ingenting nå.")
+        return
+    if uten_maskin(jobber):
+        print("GitHub fant ingen maskin, ikke feil i koden. bygg-igjen.yml starter det selv (hver halve time, høyst to ganger).")
+        print("→ Ikke rett, ikke push. Sett ÉN ny send_later om 45 min med samme kommando. Si ingenting nå.")
         return
     print(f"FEILET ({r['conclusion']}).")
     for j in jobber:

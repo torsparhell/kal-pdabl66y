@@ -38,6 +38,16 @@ def workflows_for(filer):
     return [w for w in workflow_stier.workflows_for(filer, bare_startbare=True) if w not in HOPP]
 
 
+EDGE_WF = "edge-utlegg.yml"
+
+
+def edge_funksjoner(filer):
+    """Slugene i supabase/edge-kart.json som endringen berører (samme regel som utleggingen ved push)."""
+    import importlib
+    edge = importlib.import_module("edge-utlegg")
+    return [f["slug"] for f in edge.berorte(set(filer))]
+
+
 # Reflog-linjer som betyr «denne commiten ble laget i denne klonen» (ikke hentet fra andre)
 EGEN_HANDLING = re.compile(r"^(commit( \([a-z-]+\))?|cherry-pick|revert|.*\((pick|continue|reword|edit|squash|fixup)\)):")
 IKKE_FEIL = ("cancelled", "skipped")
@@ -134,8 +144,13 @@ def main():
     wfs = workflows_for(filer)
     print(f"{mine} egne commits ({andres} fra andre er ikke med), {len(filer)} endrede filer → starter: {', '.join(wfs) or 'ingen'}")
     startet = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 5))
+    funksjoner = edge_funksjoner(filer)
+    # Uten feltet «funksjoner» bare kontrollerer edge-utlegg.yml, og ingenting legges ut (funn 25.12.2026)
+    if not funksjoner:
+        wfs = [w for w in wfs if w != EDGE_WF]
     for wf in wfs:
-        gh("workflow", "run", wf, "-R", REPO, "--ref", "main")
+        ekstra = ["-f", "funksjoner=" + ",".join(funksjoner)] if wf == EDGE_WF else []
+        gh("workflow", "run", wf, "-R", REPO, "--ref", "main", *ekstra)
     if not vent or not wfs:
         return 0
     resultat, avbrutt = {}, []
@@ -199,6 +214,9 @@ def selvtest():
           sorted(egne_shaer(["a commit: x", "b commit (amend): x", "c cherry-pick: x", "d rebase (pick): x", "e pull: Fast-forward",
                              "f reset: moving to origin/main", "g rebase (finish): returning to refs/heads/main", "h clone: from x"])),
           ["a", "b", "c", "d"])
+
+    sjekk("serverfil gir funksjonen som skal legges ut", "ingen (bare kontroll)", edge_funksjoner(["supabase/functions/mote/index.ts"]), ["mote"])
+    sjekk("app-kode gir ingen utlegging", "–", edge_funksjoner(["brev-ios/Brev/A.swift", "supabase/README.md"]), [])
 
     # 2. Byggestatus
     def gammel(runs):

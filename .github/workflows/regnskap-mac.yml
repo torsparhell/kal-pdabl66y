@@ -20,6 +20,9 @@ on:
       - "felles/Sources/Felles/Supabase.swift"
       - "felles/Regnskap/**"
       - "felles/Epost/**"
+      - "felles/Sources/Felles/Feillogg.swift"
+      - "felles/Sources/Felles/GoogleAuth.swift"
+      - "felles/Sources/Felles/KnappEtikett.swift"
       - ".github/workflows/regnskap-mac.yml"
       - "!**/*.md"
   workflow_dispatch:

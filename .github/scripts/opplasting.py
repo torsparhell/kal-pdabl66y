@@ -22,6 +22,9 @@ Alt regnes ut fra dem. Bryteren er fila .github/samling.json på main (når den 
 """
 import base64, datetime as dt, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import workflow_stier
+
 REPO = "torsparhell/kal-pdabl66y"
 SAMLE_OVER, BARE_BESTILT_OVER, APPLES_TAK = 80, 110, 150
 TIME = dt.timedelta(hours=1)
@@ -29,6 +32,7 @@ DOGN = dt.timedelta(hours=24)
 MAKS_FEIL = 2          # så mange bygg på rad uten opplasting (røde, eller grønne uten kvittering) før køen lar utgaven ligge
 KO_WF = "opplasting-ko.yml"
 BRYTER = ".github/samling.json"
+MERKE = re.compile(r"\[(haster|bestilt)\]", re.I)
 VENTER = ("stoppet", "ko", "samles")
 # Opplastinger før kvitteringene fantes, per time (UTC), talt i byggenes logger. Virker bare det første døgnet
 # (kan slettes etter 23.12.2026).
@@ -126,6 +130,34 @@ def vurder(s, app, bestilt, ekstra=0):
     return "", ""
 
 
+def merket_i_commits(app, runs, sist_opp, na, hent_api=None):
+    """Står [bestilt]/[haster] i en av de andre commitene som ikke er lastet opp? Kjøringene viser bare den siste commiten
+    i hver push (funn 25.12.2026). Bare commits som rører appens egne stier teller. Feiler aldri: da svarer den nei."""
+    try:
+        hent_api = hent_api or api
+        runs = sorted(runs, key=lambda r: r["created_at"])
+        if not runs:
+            return False
+        hode = runs[-1]["head_sha"]
+        # Fra det som sist ble lastet opp; uten en slik kjøring, høyst et døgn tilbake
+        for_opp = [r for r in runs if sist_opp and tid(r["created_at"]) < sist_opp and r.get("conclusion") == "success"]
+        if for_opp:
+            commits = hent_api(f"/compare/{for_opp[-1]['head_sha']}...{hode}").get("commits") or []
+        else:
+            fra = (sist_opp or na - DOGN).strftime("%Y-%m-%dT%H:%M:%SZ")
+            commits = hent_api(f"/commits?sha={hode}&since={fra}&per_page=100")
+        merkede = [c["sha"] for c in commits if MERKE.search(c["commit"]["message"])]
+        if not merkede:
+            return False
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "workflows", f"{app}.yml"), encoding="utf-8") as f:
+            stier = workflow_stier.stier_i_tekst(f.read())
+        return any(workflow_stier.treffer([x["filename"] for x in hent_api(f"/commits/{sha}").get("files") or []], stier)
+                   for sha in merkede[-20:])
+    except Exception as e:  # noqa: BLE001
+        print(f"Fikk ikke lest commitene ({type(e).__name__}) – ser bare på kjøringene.")
+        return False
+
+
 def er_bestilt(runs, sist_opp, na):
     """Har Tor bestilt noe av det som ligger i utgaven og ikke er lastet opp? Ser på alle kjøringene siden sist, så
     merket overlever at Mac-vakta, køen eller en ny push starter bygget på nytt."""
@@ -136,7 +168,7 @@ def er_bestilt(runs, sist_opp, na):
         hvem = (r.get("triggering_actor") or {}).get("login")
         if r.get("event") == "workflow_dispatch" and hvem != "github-actions[bot]":
             return True
-        if re.search(r"\[(haster|bestilt)\]", (r.get("head_commit") or {}).get("message") or "", re.I):
+        if MERKE.search((r.get("head_commit") or {}).get("message") or ""):
             return True
     return False
 
@@ -221,7 +253,7 @@ def port():
         runs = kjoringer(app, os.environ.get("GITHUB_REF_NAME") or "main")
         if os.environ.get("GITHUB_RUN_ID"):      # denne kjøringen kan mangle i lista
             runs.append(api(f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"))
-        bestilt = er_bestilt(runs, s.sist_opp(app), s.na)
+        bestilt = er_bestilt(runs, s.sist_opp(app), s.na) or merket_i_commits(app, runs, s.sist_opp(app), s.na)
         navn, tekst = vurder(s, app, bestilt)
         print(linje(s) + (" · denne er bestilt/haster" if bestilt else ""))
     except Exception as e:  # noqa: BLE001
@@ -264,7 +296,7 @@ def svar(logg, kode):
 
 # --- Køen --------------------------------------------------------------------------------------------------
 
-def neste(s, runs):
+def neste(s, runs, merket=None):
     """Hva køen skal starte nå. runs: {utgave: kjøringene}. Gir (starter, igjen, oppgitt).
     igjen: utgaver som fortsatt skal følges. oppgitt: MAKS_FEIL bygg på rad uten opplasting etter at de ble lagt i kø."""
     igjen, oppgitt, aktive, bestilt = [], [], [], {}
@@ -274,12 +306,12 @@ def neste(s, runs):
         if any(r["status"] != "completed" for r in rr):
             aktive.append(app)
             igjen.append(app)
-        elif sum(1 for r in rr if r.get("conclusion") not in ("cancelled", "skipped")
+        elif sum(1 for r in rr if r.get("conclusion") not in ("cancelled", "skipped") and not r.get("uten_maskin")
                  and tid(r["created_at"]) > sist) >= MAKS_FEIL:
             oppgitt.append(app)
         else:
             igjen.append(app)
-            bestilt[app] = er_bestilt(rr, s.sist_opp(app), s.na)
+            bestilt[app] = er_bestilt(rr, s.sist_opp(app), s.na) or bool(merket and merket(app, rr, s.sist_opp(app)))
     klare = sorted(bestilt, key=lambda a: not bestilt[a])     # bestilt først, ellers den som har ventet lengst
     if s.apple_stopp():
         # Prøv én. Går et bygg av en ventende utgave alt, er det prøven.
@@ -298,7 +330,13 @@ def ko():
     while True:
         try:
             s = hent()
-            starter, igjen, oppgitt = neste(s, {a: kjoringer(a) for a in s.ko()})
+            runs = {a: kjoringer(a) for a in s.ko()}
+            import importlib
+            bygg_igjen = importlib.import_module("bygg-igjen")
+            for a, rr in runs.items():      # bygg GitHub ga opp uten maskin, er ikke feil i koden
+                for r in [x for x in rr if x.get("conclusion") == "failure"][:MAKS_FEIL + 2]:
+                    r["uten_maskin"] = bygg_igjen.sjekk_run(r)
+            starter, igjen, oppgitt = neste(s, runs, lambda a, rr, sist: merket_i_commits(a, rr, sist, s.na))
             print(f"{kl(s.na)}: {linje(s)}", flush=True)
             for a in oppgitt:
                 print(f"::warning title=Opplasting::{a}: {MAKS_FEIL} bygg på rad uten opplasting – køen lar den ligge. Se bygg-status.py {a}.")
@@ -424,6 +462,20 @@ def selvtest():
     sjekk("startet for hånd, så flyttet av Mac-vakta",
           er_bestilt([run(5, "workflow_dispatch", "github-actions[bot]"), run(15, "workflow_dispatch", konkl="cancelled")], m(60), na), True)
     sjekk("startet av køen er ikke en bestilling", er_bestilt([run(5, "workflow_dispatch", "github-actions[bot]")], m(60), na), False)
+    print("— Merke i en tidligere commit i samme push")
+    def falsk(meldinger, filer):
+        def f(sti):
+            c = [{"sha": str(i), "commit": {"message": t}} for i, t in enumerate(meldinger)]
+            if sti.startswith("/commits/"):
+                return {"files": [{"filename": x} for x in filer]}
+            return {"commits": c} if sti.startswith("/compare/") else c
+        return f
+    rr = [{**run(90, tekst="Brev: forrige"), "head_sha": "a"}, {**run(5, tekst="Brev: siste"), "head_sha": "c"}]
+    midt = ["Brev: x [bestilt]", "Brev: siste"]
+    sjekk("merket står i en annen commit enn den siste", merket_i_commits("brev-ios", rr, m(60), na, falsk(midt, ["brev-ios/Brev/A.swift"])), True)
+    sjekk("merket hører til en annen app", merket_i_commits("brev-ios", rr, m(60), na, falsk(midt, ["loft-ios/Loft/A.swift"])), False)
+    sjekk("uten tidligere opplasting", merket_i_commits("brev-ios", rr[1:], None, na, falsk(midt, ["brev-ios/Brev/A.swift"])), True)
+    sjekk("ingen merker", merket_i_commits("brev-ios", rr, m(60), na, falsk(["a"], [])), False)
     print("— Køen")
     tre = [(m(70), "stoppet", "brev-ios"), (m(68), "ko", "brev-mac"), (m(66), "ko", "jobb-ios")]
     sjekk("etter en time: prøver én, den som ventet lengst", neste(st(150, *tre), {})[0], ["brev-ios"])
@@ -437,6 +489,8 @@ def selvtest():
           (["brev-mac"], ["brev-mac"], ["jobb-ios"]))
     sjekk("to grønne bygg uten opplasting: starter ikke i det uendelige",
           neste(st(5, *tre, opp(2)), {"jobb-ios": [run(20), run(40)]})[2], ["jobb-ios"])
+    sjekk("bygg uten maskin teller ikke som feil",
+          neste(st(5, *tre, opp(2)), {"jobb-ios": [{**run(20, konkl="failure"), "uten_maskin": True}] * 3})[0], ["brev-mac", "jobb-ios"])
     sjekk("avbrutte bygg teller ikke som feil", neste(st(5, *tre, opp(2)), {"jobb-ios": [run(20, konkl="cancelled")] * 3})[0], ["brev-mac", "jobb-ios"])
     sjekk("samlet utgave venter til timen er gått", neste(st(5, opp(30), (m(20), "samles", "brev-ios"), samling=pa), {})[:2], ([], ["brev-ios"]))
     sjekk("og sendes etterpå", neste(st(5, opp(62), (m(20), "samles", "brev-ios"), samling=pa), {})[0], ["brev-ios"])
@@ -457,7 +511,7 @@ def selvtest():
             y = fil.read()
         if "xcodebuild -exportArchive" in y:
             sjekk(f"{f} har sperren, svaret og kvitteringen", [x in y for x in (
-                "opplasting.py port", "if: steps.sperre.outputs.vent == ''", "opplasting.py svar",
+                "opplasting.py port", "steps.sperre.outputs.vent == ''", "opplasting.py svar",
                 "steps.opplasting.outputs.merke || steps.sperre.outputs.merke")], [True] * 4)
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
     return 1 if feil else 0

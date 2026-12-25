@@ -31,6 +31,8 @@ on:
       - "gjoreliste-ios/Gjoreliste/SpillViews.swift"
       - "gjoreliste-ios/Shared/**"
       - "gjoreliste-ios/GjorelisteDel/DelModell.swift"
+      - "felles/Sources/Felles/Komprimering.swift"
+      - "felles/Sources/Felles/Frist.swift"
       - ".github/workflows/gjoreliste-mac.yml"
       - "!**/*.md"
   workflow_dispatch:

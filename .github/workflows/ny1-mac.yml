@@ -15,6 +15,7 @@ on:
       - "ny1-ios/Delt/**"
       - "ny1-ios/App.xcconfig"
       # Tar appen i bruk mer fra felles/: legg stiene her, som i de andre appene. Reserven bygges ikke når felles/ endres.
+      - "felles/Sources/Felles/Krasjrapport.swift"
       - ".github/workflows/ny1-mac.yml"
       - "!**/*.md"
   workflow_dispatch:

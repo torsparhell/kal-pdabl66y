@@ -36,6 +36,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read   # finner commiten som sist ble lagt ut
 
 jobs:
   edge:
@@ -53,10 +54,17 @@ jobs:
         with:
           version: 2.122.1
           github-token: ${{ github.token }}
+      # Testene først: er de røde, legges ingenting ut (25.12.2026). Bare ved utlegging, ikke ved «kontroll».
+      - name: Kjør Edge-testene (tester/edge)
+        if: github.event_name == 'push' || inputs.funksjoner != ''
+        run: |
+          npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2
+          DENO="$RUNNER_TEMP/deno/node_modules/.bin/deno" tester/edge/kjor.sh
       - name: Legg ut endrede funksjoner
         if: github.event_name == 'push'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/edge-utlegg.py utlegg "${{ github.event.before }}" "${{ github.sha }}"
       - name: Kontroller alle funksjonene mot repoet
         if: github.event_name == 'workflow_dispatch' && inputs.funksjoner == ''

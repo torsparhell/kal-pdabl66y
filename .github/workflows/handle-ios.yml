@@ -23,6 +23,7 @@ on:
       - "felles/Sources/Felles/KnappEtikett.swift"
       - "felles/Handle/**"
       - "felles/Ring/**"
+      - "felles/Sources/Felles/Frist.swift"
       - ".github/workflows/handle-ios.yml"
       - "!**/*.md"
   workflow_dispatch:

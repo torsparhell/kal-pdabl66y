@@ -39,9 +39,14 @@ Flyttet hit fra CLAUDE.md 3.12.2026 (Tor), så chatter som ikke bygger slipper �
 Apple stopper **hele kontoen** i et døgn ved ca. 150 opplastinger siste 24 timer (7.12, 12.12, 22.12). Alle Apple-byggene spør derfor `.github/scripts/opplasting.py` rett før opplastingen. Tallene: `python3 .github/scripts/opplasting.py status` (vises også før push).
 - **Vanlig dag:** hver push laster opp med en gang. «Feilregister» samler som før.
 - **Samling** (kodegjennomgang, eller av seg selv over 80): høyst én opplasting per utgave per time, nyeste kode vinner. Bryter: `opplasting.py samling på` / `samling av` (av seg selv etter et døgn). Agenter pusher med `[skip ci]` etter grønt prøvebygg og starter aldri opplastinger; hovedchatten sender samlet.
-- **Over 110:** bare det Tor har bestilt (`[bestilt]` i commit-meldingen) eller som haster (`[haster]`), eller et bygg startet for hånd.
+- **Over 110:** bare det Tor har bestilt (`[bestilt]` i commit-meldingen, også når det ikke er den siste commiten i pushen) eller som haster (`[haster]`), eller et bygg startet for hånd.
 - **Apple sier stopp:** kjøringen blir grønn med «Venter på Apple». Ikke rett, push eller start på nytt. Køen (`opplasting-ko.yml`) bygger og prøver én utgave i timen, og sender resten når den går gjennom.
 - Koden kompileres alltid. Feiler sperren, lastes det opp som før. Elisabeths apper er ikke med (Google). Endrer du reglene: `opplasting.py --selvtest`.
+
+## Det som går av seg selv etter en push (25.12.2026)
+- **Fant ikke GitHub noen maskin** («not acquired by Runner»), starter `bygg-igjen.yml` Tors Apple-bygg igjen (hver halve time, høyst to ganger). Ikke en feil i koden.
+- **Chrome-utvidelsen:** har Google forrige versjon til gjennomgang, prøver `chrome.yml` igjen hver 4. time. Grønt bygg er ikke det samme som lastet opp: `bygg-status.py chrome` sier hva som skjedde.
+- **Edge-funksjoner:** `edge-utlegg.yml` kjører `tester/edge` først (røde tester = ingenting lagt ut) og sammenligner med forrige vellykkede utlegging. «Kontroll» (Run workflow uten navn) blir rød når noe er ulikt.
 
 ## Prøvebygg før push (Tor 18.12.2026: «sett opp prøvebuilds for alt mac og iphone»)
 Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 min per runde). Nå kompileres endringen først:

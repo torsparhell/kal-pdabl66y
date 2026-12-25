@@ -22,6 +22,7 @@ import maskinmodell as M
 MERKER = {"mac": ["self-hosted", "macOS", "ARM64"], "github": "xcode-27"}
 NAVN = {"mac": "MacBooken (torsmbp)", "github": "GitHub (xcode-27)"}
 BOT = "github-actions[bot]"
+FLYTTET = "flyttet av Mac-vakta, fordi det gikk for sent der den sto"
 
 
 def flyttet_til(run, tidligere, jobber_i):
@@ -47,7 +48,7 @@ def tvunget(run):
         til = flyttet_til(run, M.hent(f"/actions/workflows/{M.apple(run)}/runs?per_page=6")["workflow_runs"],
                           lambda r: M.hent(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"])
         if til:
-            return til, "flyttet av Mac-vakta, fordi det gikk for sent der den sto"
+            return til, FLYTTET
         return "github", "startet av opplastingskøen eller en planlagt jobb"
     return None
 
@@ -60,7 +61,8 @@ def velg(apper, slag):
         run = M.hent("/actions/runs/" + os.environ["RUN_ID"])
         t = tvunget(run)
         if t:
-            return alt(t[0]), t[1], False
+            # Flyttet til Macen: vakta går igjen, men sender den bare til GitHub hvis Macen blir borte (25.12.2026)
+            return alt(t[0]), t[1], t == ("mac", FLYTTET)
     except Exception as e:  # noqa: BLE001
         print(f"Fikk ikke lest kjøringen ({type(e).__name__}: {e})")
     if run is None:      # vet ikke om [ikke-mac] står der: Tor kan sitte i møte
@@ -159,6 +161,10 @@ def selvtest():
     sjekk("sto på Macen, flyttet: GitHub", flyttet_til(meg, [meg, R(8, status="completed", k="cancelled")], lambda r: J("mac")), "github")
     sjekk("forrige er ferdig: køen startet den, ikke en flytting", flyttet_til(meg, [meg, R(8, status="completed", k="success")], lambda r: J("mac")), None)
     sjekk("forrige var selv flyttet: aldri to ganger", flyttet_til(meg, [meg, R(8, BOT)], lambda r: J("mac")), None)
+    ekte, M.hent = M.hent, lambda *a, **k: meg if a[0].startswith("/actions/runs/1") else {"workflow_runs": [meg, R(8)], "jobs": J("github")}
+    os.environ.update(RUN_ID="1")
+    meg = {**R(9, BOT), "event": "workflow_dispatch", "path": ".github/workflows/brev-ios.yml"}
+    sjekk("flyttet til Macen: vakta går igjen", velg(["brev-ios"], "full")[2], True)
     M.hent = lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke spørre"))
     sjekk("[ikke-mac] går foran alt", tvunget({"head_commit": {"message": "x [ikke-mac]"}, "event": "push"})[0], "github")
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))

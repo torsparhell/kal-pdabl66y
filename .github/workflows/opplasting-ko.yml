@@ -26,7 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/scripts
+          # workflowene også: køen leser appens stier for å finne [bestilt] i tidligere commits
+          sparse-checkout: |
+            .github/scripts
+            .github/workflows
           persist-credentials: false
       - name: Send det som venter, når det er lov (.github/scripts/opplasting.py)
         env:

@@ -19,6 +19,8 @@ on:
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
       - "felles/Sources/Felles/Komprimering.swift"
+      - "felles/Sources/Felles/Feillogg.swift"
+      - "felles/Sources/Felles/KnappEtikett.swift"
       - ".github/workflows/loft-ios.yml"
       - "!**/*.md"
   workflow_dispatch:

@@ -53,7 +53,7 @@ BIT = os.environ.get("BIT", "").strip()
 REPO_DIR = os.environ.get("GITHUB_WORKSPACE") or os.getcwd()
 
 
-def sql(sporring):
+def sql(sporring, trygg=False):
     """Kjør SQL med Management API (bare for nøkkelen og kostloggen – Claude bruker MCP)."""
     if not TOKEN:
         raise RuntimeError("SUPABASE_ACCESS_TOKEN mangler i dette steget")
@@ -64,7 +64,8 @@ def sql(sporring):
         method="POST")
     # Skrivende spørringer prøves bare på nytt når kallet aldri nådde fram (tilkoblingsfeil). Etter tidsavbrudd eller 5xx
     # er det usikkert om de ble kjørt, og et nytt forsøk kunne gitt doble rader eller to varsler (gjennomgang 21.12.2026).
-    skriver = bool(re.search(r"\b(insert|update|delete|planlagt_push|perform|select\s+\w+\.\w+\()", sporring, re.I))
+    # trygg=True: en update med faste verdier på én id kan gjentas uten skade (25.12.2026: 502 lot en rad stå åpen)
+    skriver = not trygg and bool(re.search(r"\b(insert|update|delete|planlagt_push|perform|select\s+\w+\.\w+\()", sporring, re.I))
     for forsok in range(3):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
@@ -742,6 +743,35 @@ def forbered(jobb):
     return t
 
 
+def bygg_feil(kode, res):
+    """Feilteksten når byggene etter en retting ikke er grønne, ellers None. kode og res: fra start-bygg.py."""
+    if kode == 0:
+        return None
+    if res.get("feilet") and all(v.get("apple_tak") for v in res["feilet"].values()):
+        return None
+    deler = [f"bygg rødt: {', '.join(res['feilet'])}" if res.get("feilet") else "",
+             f"ikke ferdig: {', '.join(res['ikke_ferdig'])}" if res.get("ikke_ferdig") else ""]
+    return "; ".join(d for d in deler if d) or "byggene kunne ikke sjekkes (start-bygg.py feilet)"
+
+
+def bygg_igjen(feilet):
+    """Starter de røde jobbene én gang til og venter. Gir None når alt ble grønt, ellers feilteksten."""
+    rode = []
+    for wf, v in feilet.items():
+        try:
+            start = subprocess.run(["gh", "run", "rerun", str(v["id"]), "--failed", "-R", "torsparhell/kal-pdabl66y"],
+                                   capture_output=True, timeout=60)
+            time.sleep(20)
+            ferdig = start.returncode == 0 and subprocess.run(
+                ["gh", "run", "watch", str(v["id"]), "--exit-status", "--interval", "30", "-R", "torsparhell/kal-pdabl66y"],
+                capture_output=True, timeout=45 * 60).returncode == 0
+        except subprocess.TimeoutExpired:
+            ferdig = False
+        if not ferdig:
+            rode.append(wf)
+    return f"bygg rødt uten feilutdrag, også etter et nytt forsøk: {', '.join(rode)}" if rode else None
+
+
 async def claude_del(jobb, t):
     """Steget uten SUPABASE_ACCESS_TOKEN: Claude (og byggene for «feilmeldinger»). Gir resultatet til lagre()."""
     from claude_agent_sdk import ClaudeAgentOptions
@@ -838,7 +868,7 @@ async def claude_del(jobb, t):
             feil = ("etterkontroll: " + (vern or "stopp før push står igjen i koden"))[:300]
 
     # «feilmeldinger»: start byggene pushen ikke startet selv, vent, og gi Claude feilutdraget hvis noe feilet (høyst to ganger)
-    bygg = ""
+    bygg, byggfeil = "", None
     if kode and not feil and resultat and not resultat.is_error:
         for runde in range(3):
             ut = tempfile.mktemp(suffix=".json")
@@ -846,20 +876,24 @@ async def claude_del(jobb, t):
                                capture_output=True, text=True)
             bygg = "\n".join(l for l in p.stdout.splitlines() if ".yml" in l or "Ingen endringer" in l)[-600:]
             print(bygg)
-            if p.returncode == 0 or runde == 2 or not os.path.exists(ut):
+            res = json.load(open(ut)) if os.path.exists(ut) else {}
+            byggfeil = bygg_feil(p.returncode, res)
+            if p.returncode == 0 or runde == 2 or not res:
                 break
-            res = json.load(open(ut))
             if not res.get("feilet"):   # ikke ferdig på 60 min – ingen feil å rette (gjennomgang 21.12.2026)
                 bygg += "\nByggene ble ikke ferdige på 60 minutter: " + ", ".join(res.get("ikke_ferdig", []))
                 break
             utdrag = "\n\n".join(f"== {wf}\n{v.get('utdrag', '')[-3000:]}" for wf, v in res.get("feilet", {}).items())
             if not any((v.get("utdrag") or "").strip() for v in res["feilet"].values()):
                 # Rødt bygg uten feilutdrag: ingenting å gi Claude (funn ny-oppsett-1, 21.12.2026 – 30–48 turer på «ingenting å rette»)
-                bygg += "\nRødt bygg uten feilutdrag – ingen ny runde: " + ", ".join(res["feilet"])
+                # Ingen kodefeil å gi Claude: start de røde jobbene én gang til (funn 25.12.2026)
+                byggfeil = bygg_igjen(res["feilet"])
+                bygg += "\nRødt bygg uten feilutdrag, startet én gang til: " + (byggfeil or "grønt nå")
                 break
             if all(v.get("apple_tak") for v in res["feilet"].values()):
                 # Apples opplastingstak er ingen kodefeil (22.12.2026: Claude ble startet på nytt for det, og varselet til Tor
                 # om hva som var rettet, ble erstattet av «vent til i morgen»)
+                byggfeil = None
                 bygg += "\nApples opplastingstak er nådd – koden er bygget, opplastingen må prøves igjen senere: " + ", ".join(res["feilet"])
                 break
             fra_sha = subprocess.run(["git", "rev-parse", "origin/main"], cwd=REPO_DIR, capture_output=True, text=True).stdout.strip()
@@ -874,6 +908,9 @@ async def claude_del(jobb, t):
                 feil = f2 or "byggfiks feilet"
                 break
 
+    # Et rødt eller uferdig bygg er ikke «ok», selv om Claude ble ferdig – ellers melder ingen vakt det (funn 25.12.2026)
+    if byggfeil and not feil:
+        feil = byggfeil[:300]
     status = "ok" if resultat and not resultat.is_error and not feil else "feilet"
     if resultat and resultat.is_error and not feil:
         feil = f"{resultat.subtype}: {(resultat.result or '')[:300]}"
@@ -890,7 +927,7 @@ def lagre(jobb, t, r):
         "cache_les = {}, cache_skriv = {}, turer = {}, feil = {}, sluttekst = {} where id = {}".format(
             lit(r["status"]), lit(r.get("kost")), lit(u.get("input_tokens")), lit(u.get("output_tokens")),
             lit(u.get("cache_read_input_tokens")), lit(u.get("cache_creation_input_tokens")), lit(r.get("turer")),
-            lit(r.get("feil")), lit(r.get("sluttekst")), t["rad"]))
+            lit(r.get("feil")), lit(r.get("sluttekst")), t["rad"]), trygg=True)
     linje = f"Jobb {jobb}: {r['status']}, {r.get('kost') or 0:.3f} USD, {r.get('turer') or 0} turer"   # bare tall i den offentlige loggen
     print(linje)
     with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a") as f:

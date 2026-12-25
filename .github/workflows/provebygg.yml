@@ -64,9 +64,10 @@ jobs:
         run: python3 .github/scripts/velg-maskin.py
 
   mac-vakt:
-    # Holder ikke anslaget, flyttes appene som gjenstår, én gang (22.12.2026).
+    # Holder ikke anslaget, flyttes appene som gjenstår, én gang (22.12.2026). Et bygg vakta har flyttet til Macen, har en
+    # egen vakt som bare sender det til GitHub hvis Macen blir borte (25.12.2026).
     needs: plan
-    if: needs.plan.outputs.flytt == 'ja'
+    if: needs.plan.outputs.flytt == 'ja' || (github.event_name == 'workflow_dispatch' && contains(inputs.apper, 'self-hosted'))
     runs-on: ubuntu-latest
     timeout-minutes: 75
     permissions:
@@ -111,7 +112,8 @@ jobs:
         run: python3 .github/scripts/mac-tjeneste.py
 
       - name: Designsjekk
-        if: endsWith(matrix.app.app, '-ios')
+        # Alle appene, også Mac: det ekte bygget kjører den, så prøvebygget må gjøre det samme (25.12.2026)
+        if: matrix.app.app != 'tester'
         run: python3 .github/scripts/design-sjekk.py ${{ matrix.app.app }}
 
       # Brev trenger Secrets.swift, som bare lages i de ekte byggene (aldri i repoet). Uten den var prøvebygget alltid

@@ -10,8 +10,6 @@ paths-ignore starter workflowen når minst én fil ikke er utelatt.
 """
 import functools, pathlib, re, sys
 
-import yaml
-
 MAPPE = pathlib.Path(__file__).resolve().parents[1] / "workflows"
 
 
@@ -46,6 +44,7 @@ def treffer(filer, stier):
 
 def les(fil):
     """(hele workflowen, push-delen, har workflow_dispatch). push er None når den ikke starter ved push."""
+    import yaml   # her, så mønsterreglene kan brukes uten PyYAML (opplasting.py på byggemaskinene)
     d = yaml.safe_load(pathlib.Path(fil).read_text(encoding="utf-8")) or {}
     on = d.get("on", d.get(True)) or {}   # YAML leser nøkkelen «on» som True
     if isinstance(on, str):
@@ -74,6 +73,7 @@ def starter(push, filer):
 def workflows_for(filer, mappe=MAPPE, bare_med_stier=False, bare_startbare=False):
     """Navnene på workflowene en push av filene starter.
     bare_med_stier: hopp over dem som går ved hver push. bare_startbare: bare dem som kan startes med workflow_dispatch."""
+    import yaml
     ut = []
     for wf in sorted(pathlib.Path(mappe).glob("*.yml")):
         try:
@@ -87,6 +87,53 @@ def workflows_for(filer, mappe=MAPPE, bare_med_stier=False, bare_startbare=False
             continue
         if starter(push, filer):
             ut.append(wf.name)
+    return ut
+
+
+def stier_i_tekst(tekst):
+    """paths-lista i en workflow, lest uten PyYAML. Bare for våre egne, enkle filer."""
+    ut, inne = [], False
+    for linje in tekst.splitlines():
+        s = linje.strip()
+        if s == "paths:":
+            inne = True
+        elif inne and s.startswith("- "):
+            ut.append(s[2:].strip().strip("\"'"))
+        elif inne and s and not s.startswith("#"):
+            break
+    return ut
+
+
+def glemte_stier(rot=MAPPE.parents[1]):
+    """Apple-apper som bruker kode de ikke bygges av: filer prosjektfila peker på utenfor appen, og typer i
+    felles/Sources/Felles (hele pakka lenkes inn, men paths lister bare filene appen bruker). Funn 25.12.2026."""
+    felles = {}
+    for f in (rot / "felles/Sources/Felles").rglob("*.swift"):
+        felles[str(f.relative_to(rot))] = set(re.findall(
+            r"^(?:@\w+(?:\([^)]*\))?\s+)*public\s+(?:final\s+)?(?:enum|struct|class|actor|protocol)\s+(\w+)", f.read_text(encoding="utf-8"), re.M))
+    kilder = [str(f.relative_to(rot)) for m in ("*-ios", "felles") for d in rot.glob(m) for f in d.rglob("*.swift")]
+    ut = []
+    for wf in sorted([*(rot / ".github/workflows").glob("*-ios.yml"), *(rot / ".github/workflows").glob("*-mac.yml")]):
+        app = wf.stem
+        stier = stier_i_tekst(wf.read_text(encoding="utf-8"))
+        prosjekt = list((rot / app).glob("*.xcodeproj/project.pbxproj"))
+        if not (prosjekt and stier):
+            continue
+        lenket = []     # filer og mapper prosjektet henter utenfra (iPhone-appens kode i Mac-appene)
+        for ref in re.findall(r'path = "?(\.\./[^";]+)"?;', prosjekt[0].read_text(encoding="utf-8")):
+            mal = (rot / app / ref).resolve()
+            filer = [mal] if mal.suffix == ".swift" and mal.is_file() else sorted(mal.rglob("*.swift")) if mal.is_dir() else []
+            for fil in (str(f.relative_to(rot.resolve())) for f in filer):
+                if not fil.startswith("felles/Sources/Felles/"):
+                    lenket.append(fil)
+                    if ref.endswith(".swift") and not med(fil, stier):
+                        ut.append(f"{app}: {fil}")
+        egne = set(lenket) | {k for k in kilder if k.startswith(app + "/")
+                              or (k.startswith("felles/") and not k.startswith("felles/Sources/Felles/") and med(k, stier))}
+        kode = re.sub(r"//[^\n]*", "", "".join((rot / k).read_text(encoding="utf-8", errors="ignore") for k in egne))
+        for fil, typer in sorted(felles.items()):
+            if not med(fil, stier) and any(re.search(rf"\b{t}\b", kode) for t in typer):
+                ut.append(f"{app}: {fil}")
     return ut
 
 
@@ -114,6 +161,10 @@ def selvtest():
     sjekk("Brevs delte kode bygger iPhone og Mac", {"brev-ios.yml", "brev-mac.yml"} <= set(ekte), True)
     sjekk("Brevs README bygger ingenting", workflows_for(["brev-ios/README.md"], bare_med_stier=True), [])
     sjekk("alle workflowene lar seg lese", [w.name for w in sorted(MAPPE.glob("*.yml")) if not les(w)[0].get("jobs")], [])
+    apple = [*MAPPE.glob("*-ios.yml"), *MAPPE.glob("*-mac.yml")]     # bare de leses uten PyYAML
+    sjekk("paths uten PyYAML er lik paths med", [w.name for w in sorted(apple)
+          if stier_i_tekst(w.read_text(encoding="utf-8")) != ((les(w)[1] or {}).get("paths") or [])], [])
+    sjekk("ingen Apple-app bruker kode den ikke bygges av", glemte_stier(), [])
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{feil} FEIL"))
     return 1 if feil else 0
 

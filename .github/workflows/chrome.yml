@@ -12,6 +12,10 @@ on:
       - "!chrome/**/*.md"
       - ".github/workflows/chrome.yml"
   workflow_dispatch:
+  # Har Google forrige versjon til gjennomgang, tar butikken ikke imot den nye. Denne kjøringen prøver igjen til den går
+  # inn (25.12.2026). Er versjonen i manifestet alt i butikken, gjør den ingenting.
+  schedule:
+    - cron: "23 */4 * * *"
 
 concurrency:
   group: chrome-webstore
@@ -39,6 +43,7 @@ jobs:
           echo "Versjon $VERSJON pakket"
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'schedule'
         with:
           name: tors-verktoy-${{ steps.zip.outputs.versjon }}
           path: tors-verktoy-${{ steps.zip.outputs.versjon }}.zip
@@ -65,6 +70,10 @@ jobs:
           echo "Status før: $STATUS"
 
           if echo "$STATUS" | grep -q "\"$VERSJON\""; then
+            if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+              echo "::notice title=Chrome Web Store::Versjon $VERSJON er alt i butikken – ingenting å gjøre."
+              exit 0
+            fi
             echo "::error title=Chrome Web Store::Versjon $VERSJON finnes alt i butikken. Øk version i chrome/manifest.json."
             exit 1
           fi
@@ -72,10 +81,10 @@ jobs:
             "$API/upload/v2/publishers/$PUBLISHER/items/$ITEM:upload")
           echo "Opplasting: $SVAR"
           # Ligger forrige versjon hos Google til gjennomgang, svarer butikken NOT_UPDATEABLE («item that is in review»).
-          # Statusen før opplasting viser ikke dette, så vi ser etter svaret her. Ikke en feil: kjør workflowen
-          # igjen (workflow_dispatch) når gjennomgangen er ferdig (sett 12.12.2026).
+          # Statusen før opplasting viser ikke dette, så vi ser etter svaret her. Ikke en feil: den faste kjøringen
+          # (schedule) prøver igjen til butikken tar imot (sett 12.12.2026, rettet 25.12.2026).
           if echo "$SVAR" | grep -q 'NOT_UPDATEABLE'; then
-            echo "::notice title=Chrome Web Store::Forrige versjon er til gjennomgang hos Google. $VERSJON lastes opp når den er ferdig (kjør workflowen igjen)."
+            echo "::notice title=Chrome Web Store::Forrige versjon er til gjennomgang hos Google. $VERSJON er IKKE lastet opp ennå – workflowen prøver igjen av seg selv hver 4. time."
             exit 0
           fi
           echo "$SVAR" | grep -qiE '"(uploadState|state)": *"(SUCCEEDED|IN_PROGRESS|UPLOAD_SUCCEEDED)"' || \

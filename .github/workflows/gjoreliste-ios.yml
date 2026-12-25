@@ -25,6 +25,8 @@ on:
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Lagringsko.swift"
       - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Sources/Felles/Komprimering.swift"
+      - "felles/Sources/Felles/Frist.swift"
       - ".github/workflows/gjoreliste-ios.yml"
       - "!**/*.md"
   workflow_dispatch:

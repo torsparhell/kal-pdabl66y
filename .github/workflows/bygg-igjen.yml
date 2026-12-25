@@ -1,0 +1,32 @@
+# Starter bygg GitHub ga opp uten å finne en maskin («The job was not acquired by Runner», 25.12.2026). Koden er ikke
+# prøvd da, og ingen andre starter dem igjen. Høyst to nye forsøk per kjøring, og bare for det nyeste bygget av hver app.
+# Bruker ingen Claude-kvote. Reglene og testen: .github/scripts/bygg-igjen.py (--selvtest).
+
+name: Start bygg uten maskin igjen
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "13,43 * * * *"
+
+concurrency:
+  group: bygg-igjen
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write   # starter de røde jobbene på nytt
+
+jobs:
+  igjen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Se etter bygg uten maskin (.github/scripts/bygg-igjen.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/bygg-igjen.py

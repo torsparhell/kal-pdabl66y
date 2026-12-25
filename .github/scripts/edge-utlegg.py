@@ -51,7 +51,11 @@ def endrede(for_sha, etter_sha):
     ut = subprocess.run(["git", "-C", str(ROT), "diff", "--name-only", for_sha, etter_sha], capture_output=True, text=True)
     if ut.returncode != 0:
         return None
-    endret = {l.strip() for l in ut.stdout.splitlines() if l.strip()}
+    return berorte({l.strip() for l in ut.stdout.splitlines() if l.strip()})
+
+
+def berorte(endret):
+    """Funksjonene i kartet som de endrede filene (stier fra roten) hører til."""
     return [f for f in KART["funksjoner"]
             if any(str(p.relative_to(ROT)) in endret for p in filer_i(f) + [q for q, _ in delte_filer(f)])]
 
@@ -92,7 +96,31 @@ def utlegg_navn(navn):
     return legg_ut(liste)
 
 
+def finnes(sha):
+    """Har vi commiten (henter den ved behov)? Grunn historikk og force-push kan mangle den."""
+    git = ["git", "-C", str(ROT)]
+    if subprocess.run(git + ["cat-file", "-e", sha + "^{commit}"], capture_output=True).returncode == 0:
+        return True
+    return subprocess.run(git + ["fetch", "--depth=1", "origin", sha], capture_output=True).returncode == 0
+
+
+def sist_utlagt():
+    """Commiten til forrige vellykkede utlegging ved push. GitHub beholder bare én ventende kjøring, så den midterste av
+    tre tette pusher blir avbrutt: sammenlignes det bare med «før», legges den aldri ut (funn 25.12.2026)."""
+    if not os.environ.get("GH_TOKEN"):
+        return None
+    r = subprocess.run(["gh", "api", f"repos/{os.environ.get('GITHUB_REPOSITORY', 'torsparhell/kal-pdabl66y')}/actions/workflows/"
+                        "edge-utlegg.yml/runs?branch=main&event=push&status=success&per_page=1",
+                        "--jq", ".workflow_runs[0].head_sha // empty"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
 def utlegg(for_sha, etter_sha):
+    forrige = sist_utlagt()
+    if forrige and finnes(forrige):
+        for_sha = forrige
+    elif forrige is None and os.environ.get("GH_TOKEN"):
+        print("::warning title=Edge-utlegg::Fant ikke forrige utlegging – sammenligner bare med denne pushen.")
     liste = endrede(for_sha, etter_sha)
     if liste is None and for_sha.strip("0"):
         # Hent «før»-commiten og prøv igjen (grunn historikk, force-push)
@@ -167,8 +195,8 @@ def kontroll():
         return 1
     ulike, like, borte = [], [], []
     # Ingen opprydding: CLI-en laster ned via Docker, så filene eies av root og kan ikke slettes (kjøringen 12.12 feilet slik).
-    mal = pathlib.Path(tempfile.mkdtemp())
     for f in KART["funksjoner"]:
+        mal = pathlib.Path(tempfile.mkdtemp())   # egen mappe per funksjon, så delte filer ikke blandes
         r = last_ned(f["slug"], mal)
         ute = mal / "supabase" / "functions" / f["slug"]
         if r.returncode != 0 or not ute.exists():
@@ -187,6 +215,11 @@ def kontroll():
                 pluss = sum(1 for l in d if l.startswith("+") and not l.startswith("+++"))
                 minus = sum(1 for l in d if l.startswith("-") and not l.startswith("---"))
                 forskjell.append(f"{p.name}: repoet har {pluss} linjer som ikke er ute, ute har {minus} linjer som ikke er i repoet")
+        # Delte mapper (25.12.2026). Bare filer nedlastingen faktisk har med: den tar ikke nødvendigvis med alle.
+        for p, rel in delte_filer(f):
+            u = mal / "supabase" / "functions" / rel
+            if u.exists() and not lik_kode(u.read_text(errors="ignore"), p.read_text(errors="ignore")):
+                forskjell.append(f"{rel} (delt) er ulik")
         (ulike if forskjell else like).append((f["slug"], forskjell))
     r = subprocess.run(["supabase", "functions", "list", "--project-ref", REF, "-o", "json"], capture_output=True, text=True)
     sammendrag(f"## Edge-kontroll\nLike: {len(like)} · ulike: {len(ulike)} · fikk ikke hentet: {len(borte)}\n")
@@ -202,6 +235,9 @@ def kontroll():
             sammendrag("- Ligger ute uten kilde i kartet: " + ", ".join(ukjent))
     except Exception:
         pass
+    if ulike or borte:     # rødt, ellers ser ingen at det som kjører er ulikt repoet
+        sammendrag("::error title=Edge-kontroll::Repoet og det som kjører er ikke likt – se sammendraget.")
+        return 1
     return 0
 
 
