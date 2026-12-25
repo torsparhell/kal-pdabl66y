@@ -18,6 +18,8 @@ final class Store: ObservableObject {
     @Published var beskjeder: [Beskjed] = [] { didSet { publiserWidget() } }
     @Published var sted: Sted?
     @Published var vaer: Vaer?
+    /// Feilkoden når været ikke lot seg hente (vises i stedet for «Henter været» når det ikke er noe å vise)
+    @Published var vaerFeil: String?
     /// Feilbanneret øverst (designreglene 7b, Tor 13.12.2026) – aldri en «Noe gikk galt»-popup.
     @Published var feil: HjemFeil?
     @Published var lastet = false
@@ -235,7 +237,7 @@ final class Store: ObservableObject {
             async let i: [Innstilling] = API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
                 URLQueryItem(name: "select", value: "*"), URLQueryItem(name: "id", value: "eq.sted")])
             let (nyL0, nyB0, nyI) = try await (l, b, i)
-            guard nr == endringsNr else { return }
+            guard nr == endringsNr, innlogget else { return }   // logget ut mens hentingen gikk: svaret brukes ikke
             // Det som fortsatt venter på å bli sendt, skal ikke forsvinne fra skjermen.
             let (nyL1, nyB) = medVentende(nyL0, nyB0)
             let nyL = nyL1.filter { $0.liste != "handle" } + Self.handleRader()   // handlelista kommer fra den felles koden
@@ -294,8 +296,13 @@ final class Store: ObservableObject {
         do {
             let v = try await VaerTjeneste.hent(lat: sted.lat, lon: sted.lon)
             vaer = v
+            vaerFeil = nil
             if let d = try? JSONEncoder().encode(v) { UserDefaults.standard.set(d, forKey: "vaer") }
-        } catch {}
+        } catch where erAvbrutt(error) {
+        } catch {
+            vaerFeil = hjemFeilkode(error)
+            Feillogg.logg("vaer", "Fikk ikke hentet været (\(hjemFeilkode(error)))", feil: error)
+        }
     }
 
     func settPosisjon() async {
@@ -446,23 +453,43 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Merker beskjeder til meg som sett etter noen sekunder i forgrunnen.
+    /// Beskjedene som er på skjermen nå. Bare de merkes som sett – ikke de som ligger lenger ned.
+    private var synlige = Set<String>()
+    private var merketSett = Set<String>()
+    private var merker = false
+
+    func beskjedSynes(_ id: String, _ synes: Bool) {
+        if synes { synlige.insert(id); Task { await markerSett() } } else { synlige.remove(id) }
+    }
+
+    private var ulesteSynlige: [String] {
+        beskjeder.filter { $0.sett_at == nil && erTilMeg($0) && synlige.contains($0.id) && !merketSett.contains($0.id) }.map(\.id)
+    }
+
+    /// Merker beskjeder til meg som sett etter noen sekunder på skjermen.
     private func markerSett() async {
-        let ids = beskjeder.filter { $0.sett_at == nil && erTilMeg($0) }.map(\.id)
-        guard !ids.isEmpty, appAktiv else { return }
+        guard !merker, appAktiv, !ulesteSynlige.isEmpty else { return }
+        merker = true
+        defer { merker = false }
         try? await Task.sleep(for: .seconds(4))
-        guard appAktiv else { return }
+        let ids = ulesteSynlige
+        guard appAktiv, !ids.isEmpty else { return }
         let naa = Dato.iso()
         // Ett kall for alle (yt-hjem-6)
         guard let kropp = try? JSONSerialization.data(withJSONObject: ["sett_at": naa, "updated_at": naa]) else { return }
-        _ = try? await API.shared.rest("PATCH", "hjem_beskjed",
-                                       query: [URLQueryItem(name: "id", value: "in.(" + ids.map { "\"\($0)\"" }.joined(separator: ",") + ")")],
-                                       body: kropp, prefer: "return=minimal")
+        do {
+            _ = try await API.shared.rest("PATCH", "hjem_beskjed",
+                                          query: [URLQueryItem(name: "id", value: "in.(" + ids.map { "\"\($0)\"" }.joined(separator: ",") + ")")],
+                                          body: kropp, prefer: "return=minimal")
+            merketSett.formUnion(ids)
+        } catch {}
     }
 
     func loggUt() {
         API.shared.signOut()
         innlogget = false
+        endringsNr += 1   // en henting som er underveis, skal ikke legge lista tilbake etterpå
+        synlige = []; merketSett = []
         liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBeskjed = nil
         HandleLager.felles.tomAlt()
         MacData.shared.tom()   // gjøremål, sparing og avkryssingen i angre-boblen hører til kontoen (kontroll 22.12.2026)

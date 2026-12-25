@@ -81,6 +81,8 @@ struct InnstillingerView: View {
                     LabeledContent("Versjon", value: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") + " (" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") + ")")
                 }
             }
+            // Feil fra arket vises i arket, ikke bak det
+            .overlay(alignment: .top) { Feilbanner().environmentObject(store) }
             .navigationTitle("Innstillinger")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

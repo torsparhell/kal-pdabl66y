@@ -70,9 +70,14 @@ struct LoginView: View {
                     Button {
                         Task { await login() }
                     } label: {
-                        HStack { Text("Logg inn"); if busy { Spacer(); ProgressView() } }
+                        HStack(spacing: 8) { Text("Logg inn").fontWeight(.semibold); if busy { ProgressView() } }
+                            .frame(maxWidth: .infinity, minHeight: 32)
                     }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(email.isEmpty || password.isEmpty || busy)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
                 }
                 if let feil { Section { Text(feil).foregroundStyle(.orange) } }
             }
