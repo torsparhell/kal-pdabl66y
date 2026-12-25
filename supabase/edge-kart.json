@@ -330,6 +330,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "bygg-logg",
+   "mappe": "supabase/functions/bygg-logg",
+   "verify_jwt": false
+  },
+  {
    "slug": "venner-start",
    "mappe": "supabase/functions/venner-start",
    "verify_jwt": false

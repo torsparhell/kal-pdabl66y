@@ -1,0 +1,72 @@
+# Byggevakt for Claude Code (Tor 25.12.2026, BYGGEVAKT.md): noterer hvert ferdig bygg på main i tabellen bygg_vakt, så Macen,
+# Windows-PC-en og skyen kan fortsette der den andre slapp. Chat bruker send_later som før og er ikke berørt.
+# Ingen nøkkel: jobben viser GitHubs OIDC-token til Edge-funksjonen bygg-logg.
+# Hvert bygg meldes når det er ferdig. Hver halvtime går den gjennom de siste 8 timene, så et bygg som glapp, kommer med.
+
+name: Byggevakt → Supabase
+
+on:
+  workflow_run:
+    # Ny app: legg til navnet her. Glemmes det, tar halvtimesrunden bygget likevel, og byggevakt.py --selvtest sier fra.
+    workflows:
+      - Almanakk iOS → TestFlight
+      - Almanakk Mac → TestFlight
+      - Brev iOS → TestFlight
+      - Brev Mac → TestFlight
+      - Brev Windows
+      - Budsjett iOS → TestFlight
+      - Budsjett Mac → TestFlight
+      - Chrome → Web Store
+      - Edge-funksjoner → Supabase
+      - Gjøreliste iOS → TestFlight
+      - Gjøreliste Mac → TestFlight
+      - Handle Android → APK
+      - Handle iOS → TestFlight
+      - Handle Mac → TestFlight
+      - Hjem Android → APK
+      - Hjem iOS → TestFlight
+      - Hjem Mac → TestFlight
+      - Jobb Android → APK
+      - Jobb iOS → TestFlight
+      - Løft iOS → TestFlight
+      - Mat iOS → TestFlight
+      - Møter iOS → TestFlight
+      - Møter Mac → TestFlight
+      - Ny1 iOS → TestFlight
+      - Ny1 Mac → TestFlight
+      - Regnskap iOS → TestFlight
+      - Regnskap Mac → TestFlight
+      - Ro iOS → TestFlight
+      - Ro Mac → TestFlight
+      - Spill iOS → TestFlight
+      - Spill Mac → TestFlight
+      - Moonbum iOS → TestFlight
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  id-token: write   # OIDC-token til Edge-funksjonen bygg-logg
+
+jobs:
+  meld:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            .github/workflows
+          persist-credentials: false
+      - name: Meld ferdige bygg (.github/scripts/byggevakt.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 .github/scripts/byggevakt.py meld $RUN_ID

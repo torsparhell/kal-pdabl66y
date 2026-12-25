@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       jobb:
-        description: "time, innboks, kalender, brief, ettermiddag, avkryss, ukesjekk, nettside, ki-sjekk, feilmeldinger, gjennomgang eller retting"
+        description: "time, innboks, kalender, brief, ettermiddag, avkryss, ukesjekk, nettside, ki-sjekk, feilmeldinger, byggfeil, gjennomgang eller retting"
         required: true
         default: time
       bit:
@@ -31,7 +31,7 @@ permissions:
 jobs:
   # Alle jobbene utenom feilmeldinger: ingen kode, ingen skrivetilgang til repoet
   kjor:
-    if: inputs.jobb != 'feilmeldinger' && inputs.jobb != 'gjennomgang' && inputs.jobb != 'retting'
+    if: inputs.jobb != 'feilmeldinger' && inputs.jobb != 'gjennomgang' && inputs.jobb != 'retting' && inputs.jobb != 'byggfeil'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -52,7 +52,7 @@ jobs:
 
   # Feilmeldinger i appene: retter kode, pusher til main og starter byggene (en push med GITHUB_TOKEN starter dem ikke selv)
   kode:
-    if: inputs.jobb == 'feilmeldinger' || inputs.jobb == 'retting'
+    if: inputs.jobb == 'feilmeldinger' || inputs.jobb == 'retting' || inputs.jobb == 'byggfeil'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const REPO = "torsparhell/kal-pdabl66y";
-const JOBBER = new Set(["time", "innboks", "kalender", "brief", "ettermiddag", "avkryss", "ukesjekk", "nettside", "ki-sjekk", "feilmeldinger"]);
+const JOBBER = new Set(["time", "innboks", "kalender", "brief", "ettermiddag", "avkryss", "ukesjekk", "nettside", "ki-sjekk", "feilmeldinger", "byggfeil"]);
 
 Deno.serve(async (req) => {
   const { data: ok } = await db.rpc("claude_proxy_sjekk", { p_nokkel: (req.headers.get("x-planlagt") ?? "").trim() });
