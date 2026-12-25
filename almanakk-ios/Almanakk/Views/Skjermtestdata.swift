@@ -83,6 +83,12 @@ enum Skjermtestdata {
     }()
     static let serie = e(T, "Svømmetrening", kl(5, 18), kl(5, 19, 30), sted: "Svømmehallen", id: "serie", serie: "s1")
     static let andres = e(N, "Forhandlingsmøte", kl(1, 13), kl(1, 14), sted: "Storby", id: "andres")
+    static let andresInvitert: CalEvent = {
+        var x = e(N, "Samarbeidsmøte", kl(2, 13), kl(2, 14), sted: "Storby", id: "andresinv")
+        x.attendees = [Attendee(email: "kari@example.com", name: "Kari Eksempel", status: "accepted", organizer: true),
+                       Attendee(email: "eksempel@oslo.lokmann.no", name: "Nestleder", status: "needsAction", isSelf: true)]
+        return x
+    }()
     static let natt = e(J, "Natt (reserve)", kl(6, 22), kl(7, 6, 30), notat: "Tur 20 22:00–06:30 · AAA → BBB", id: "natt")
     static let flerdag = e(G, "Dugnad på hytta med hele nabolaget", kl(9, 16), kl(11, 14), sted: "Eksempelvika", id: "fler")
 
@@ -93,6 +99,7 @@ enum Skjermtestdata {
                   e(F, "Foreldremøte", kl(1, 18), kl(1, 20)), e(T, "Løpetur", kl(1, 7), kl(1, 8)), e(F, "Middag hos besteforeldrene med søskenbarna", kl(1, 16, 30), kl(1, 18)),
                   e(H, "Romjulsdag i eksempelkalenderen", dag(1), dag(2), hel: true), e(F, "Kari Eksempel har bursdag", dag(1), dag(2), hel: true),
                   e(P, "Møte om kontrakten", kl(0, 9), kl(0, 10)), e(K, "Budsjettmøte", kl(0, 12), kl(0, 14)), e(P, "Årsmøte", kl(-20, 17), kl(-20, 20))]
+        if n == "kort-andres-invitert" { ut.append(andresInvitert) }
         for u in -5...8 {
             let m = man + u * 7
             ut += [e(J, "Natt (tog)", kl(m, 22, 30), kl(m + 1, 6)), e(J, "Natt (tog)", kl(m + 1, 22, 30), kl(m + 2, 6)),
@@ -166,7 +173,7 @@ enum Skjermtestdata {
 
     static func handling(_ c: CalendarStore) -> Handling {
         let navn = n.replacingOccurrences(of: "-bunn", with: "")
-        let kort: [String: CalEvent] = ["kort-invitasjon": invitasjon, "kort-video": video, "kort-vakt": vakt, "kort-tpo": tpo, "kort-serie": serie, "kort-andres": andres, "kort-natt": natt, "kort-fler": flerdag]
+        let kort: [String: CalEvent] = ["kort-invitasjon": invitasjon, "kort-video": video, "kort-vakt": vakt, "kort-tpo": tpo, "kort-serie": serie, "kort-andres": andres, "kort-andres-invitert": andresInvitert, "kort-natt": natt, "kort-fler": flerdag]
         if let x = kort[navn] { return Skjermtest.bunn || n == "kort-video" ? side(EventDetailView(eventID: x.id)) : .kort(x) }
         switch navn {
         case "indre-maned", "indre-tidslinje": return .dag(dag(1))
@@ -174,6 +181,9 @@ enum Skjermtestdata {
         case "maned-vaktslutt": return .rull(dag(-7))
         case "dag", "dag-tidslinje", "dag-tom": return .dag(dag(1))
         case "ny": return .ny(EventDraft.at(dag(1)))
+        case "ny-halv":
+            var d = EventDraft.at(dag(1)); d.title = "Kaffe"
+            return .ny(d)
         case "ny-kasserer":
             var d = EventDraft.at(dag(1)); d.title = "Budsjettmøte"; d.location = "Møterom stort"; d.alertMinutes = 10
             c.settings.defaultCalendar = K

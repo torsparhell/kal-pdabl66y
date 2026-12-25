@@ -18,6 +18,11 @@ jobs:
           cat .github/skjermbilder.env >> "$GITHUB_ENV"
           X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
           echo "APPNAVN=${GITHUB_REF_NAME#skjermbilder/}" >> "$GITHUB_ENV"
+      - name: Tester (Kalender)
+        run: |
+          mkdir -p ut
+          tester/kjor.sh Kalender > tester.log 2>&1 || echo "testene feilet" >> ut/feil.txt
+          tail -40 tester.log | sed "s#$HOME#~#g" > ut/tester.txt
       - name: Bygg
         run: |
           # Secrets.swift o.l. som appen mangler i repoet, legges inn i grenen av den som lager oppsettet (tomme nøkler).
@@ -52,7 +57,7 @@ jobs:
           xcrun simctl io "$U" screenConfig --display=primary power off >> ut/info.txt 2>&1 || true
           # Avslått ytre skjerm starter SpringBoard på nytt på den indre: vent til den er oppe
           sleep 45
-          for s in maned dag-tidslinje maned-tom kort-invitasjon kort-tpo ny innstillinger kalendere finn-detalj liste; do
+          for s in maned dag-tidslinje kort-invitasjon liste; do
             xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO >> ut/info.txt 2>&1 || true
             sleep 5
             xcrun simctl io "$U" screenshot --display=primary-1 --type=jpeg "ut/proveindre-$s.jpg" >> ut/info.txt 2>&1 || true

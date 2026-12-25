@@ -213,6 +213,13 @@ struct EventEditorView: View {
                 draft.end = draft.end.addingTimeInterval(new.timeIntervalSince(old))
             }
             .task {
+                guard Skjermtest.navn == "ny-halv-bunn" else { return }
+                try? await Task.sleep(for: .milliseconds(900))
+                newAttendee = "ola.nordmann@nlf"
+                try? await Task.sleep(for: .milliseconds(300))
+                startSave()
+            }
+            .task {
                 await calendar.loadCalendarsIfNeeded()
                 if calendarKey.isEmpty { calendarKey = calendar.defaultCalendar?.id ?? "" }
                 calendarKey = calendar.moteromTilKasserer(&draft, key: calendarKey)
