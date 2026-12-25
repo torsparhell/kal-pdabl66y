@@ -277,17 +277,33 @@ enum Skjermtest {
 }
 
 struct SkjermtestApp: App {
-    init() { Skjermtest.klargjor() }
-    var body: some Scene {
-        Window("Hjem", id: "test") {
-            SkjermtestRot()
-                .environmentObject(Store.shared).environmentObject(MacData.shared)
-                .environmentObject(Synk.shared).environmentObject(Varsler.shared)
-        }
-        .defaultSize(width: 1180, height: 860)
-    }
+    @NSApplicationDelegateAdaptor(SkjermDelegat.self) private var delegat
+    var body: some Scene { Settings { EmptyView() } }
 }
 
+/// Eget vindu: scenen til appen åpnes ikke når den startes fra byggetjenesten
+@MainActor
+final class SkjermDelegat: NSObject, NSApplicationDelegate {
+    private var vindu: NSWindow?
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.appearance = NSAppearance(named: ProcessInfo.processInfo.arguments.contains("Dark") ? .darkAqua : .aqua)
+        Skjermtest.klargjor()
+        let rot = SkjermtestRot()
+            .environmentObject(Store.shared).environmentObject(MacData.shared)
+            .environmentObject(Synk.shared).environmentObject(Varsler.shared)
+        let c = NSHostingController(rootView: rot)
+        c.sceneBridgingOptions = [.toolbars, .title]
+        let w = NSWindow(contentViewController: c)
+        w.styleMask = [.titled, .closable, .resizable]
+        w.isReleasedWhenClosed = false
+        w.setContentSize(c.sizeThatFits(in: CGSize(width: 1180, height: 1600)))
+        w.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        w.orderFrontRegardless()
+        vindu = w
+        SkjermProve.tegn(etter: 4)
+    }
+}
 
 /// Kjører de rettede funksjonene med kjente tall og viser svarene (etterkontroll 25.12)
 @MainActor
@@ -319,7 +335,7 @@ enum LogikkProve {
 struct SkjermtestRot: View {
     private var n: String { Skjermtest.navn }
     var body: some View {
-        innhold.onAppear { SkjermProve.tegn() }
+        innhold
     }
     @ViewBuilder private var innhold: some View {
         if n.hasPrefix("oversikt") { HovedVindu().frame(width: 1180, height: n.contains("hoy") ? 1500 : 860) }
