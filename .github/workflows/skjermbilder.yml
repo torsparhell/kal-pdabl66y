@@ -43,14 +43,16 @@ jobs:
           done
           APP=$(find "$HOME/Library/Caches/skjermbilder-$APPNAVN/Build/Products" -maxdepth 2 -name "*.app" | head -1)
           xcrun simctl install "$U" "$APP"
+          DATA=$(xcrun simctl get_app_container "$U" "$BUNDLE" data)/Documents; mkdir -p "$DATA"
           for v in lys:light:large mork:dark:large stor:light:accessibility-large; do
             IFS=: read -r navn utseende storrelse <<< "$v"
             xcrun simctl ui "$U" appearance "$utseende"; xcrun simctl ui "$U" content_size "$storrelse"
             while read -r s; do
               [ -z "$s" ] && continue
+              rm -f "$DATA/app.jpg"
               xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || echo "startet ikke: $s $navn" >> ut/feil.txt
               sleep 7
-              xcrun simctl io "$U" screenshot $VALG --type=jpeg "ut/$s-$navn.jpg" || echo "intet bilde: $s $navn" >> ut/feil.txt
+              xcrun simctl io "$U" screenshot $VALG --type=jpeg "ut/$s-$navn.jpg" 2>> ut/simfeil.txt || { sleep 1; cp "$DATA/app.jpg" "ut/$s-$navn.jpg" && echo "tegnet av appen: $s $navn" >> ut/reserve.txt; } || echo "intet bilde: $s $navn" >> ut/feil.txt
               xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder.txt
           done
