@@ -5,7 +5,6 @@ import UserNotifications
 
 /// Gjøreliste for Mac. Deler data- og logikkoden med iPhone-appen (Store, Score, API, Ko),
 /// men skjermene er egne Mac-skjermer: tre kolonner som Påminnelser, menyer og hurtigtaster.
-@main
 struct GjorelisteMacApp: App {
     @StateObject private var store = Store.shared
     @StateObject private var ui = MacUI.shared

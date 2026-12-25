@@ -291,7 +291,7 @@ struct EksperimentSections: View {
     @EnvironmentObject var store: Store
     @State private var merkeTillatt = true
     /// Eksperimentene der Tor har trykket for å se hele forklaringen (ikke grå tekstvegg, gk-gjoreliste-1-13)
-    @State private var apne: Set<String> = []
+    @State private var apne: Set<String> = skjermtestApen ? Set(Eksperiment.allCases.map(\.rawValue)) : []
 
     var body: some View {
         Section {
@@ -423,7 +423,7 @@ struct PrioritetVelger: View {
 struct PoengRad: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
-    @State private var apen = false
+    @State private var apen = skjermtestApen
     var body: some View {
         Button { withAnimation(.snappy) { apen.toggle() } } label: {
             HStack {
@@ -472,7 +472,7 @@ struct PoengRad: View {
 struct KildeLinje: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
-    @State private var apen = false
+    @State private var apen = skjermtestApen
     var body: some View {
         let kilder = task.src ?? []
         let forste = kilder.first
@@ -1684,7 +1684,7 @@ struct UtkastKort: View {
     let task: TaskRow
     @State private var utkast: Utkast?
     @State private var lastet = false
-    @State private var hele = false
+    @State private var hele = skjermtestApen
 
     static func gjelder(_ t: TaskRow) -> Bool {
         if t.hjelp?.status == "klar" || t.hjelp?.gi_til != nil { return true }

@@ -658,7 +658,7 @@ struct VenterRadView: View {
     @EnvironmentObject var store: Store
     let rad: VenterRad
     /// «Vis mer»: resten av teksten som punkter (Tor 21.12.2026: aldri en grå tekstvegg)
-    @State private var apen = false
+    @State private var apen = skjermtestApen
     var body: some View {
         let na = rad.purr <= store.today
         let deler = Store.venterDeler(rad.hva)

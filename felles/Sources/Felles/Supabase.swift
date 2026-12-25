@@ -6,7 +6,7 @@ import Security
 /// Hver app lagrer fortsatt innloggingen i sin egen nøkkelring, så ingen blir logget ut av omleggingen.
 public enum Supabase {
     public static let url = URL(string: "https://oqdjxiokzjepznvhbvkn.supabase.co")!
-    public static let nokkel = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
+    public static let nokkel = ""
 
     /// Logg inn med e-post og passord (Gjøreliste-kontoen)
     public static func loggInn(epost: String, passord: String) async throws -> SupabaseOkt {
