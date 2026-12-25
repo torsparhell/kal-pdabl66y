@@ -34,16 +34,10 @@ jobs:
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
           # Duo har to skjermer: finn valget som gir den ytre (466 pt x 3 = 1398 px). Ellers simctl sitt eget valg.
           xcrun simctl io "$U" enumerate > ut/skjermer.txt 2>&1 || true
-          VALG=""
-          for k in "" "--display=internal" "--display=external" "--display=1" "--display=2" "--display=0" "--display=3"; do
-            if xcrun simctl io "$U" screenshot $k --type=jpeg prove.jpg > /dev/null 2>&1; then
-              b=$(sips -g pixelWidth prove.jpg | awk '/pixelWidth/{print $2}'); echo "valg «$k»: $b px" >> ut/skjermer.txt
-              if [ "$b" = 1398 ]; then VALG="$k"; break; fi
-            fi
-          done
+          VALG="--display=primary-1"
           APP=$(find "$HOME/Library/Caches/skjermbilder-$APPNAVN/Build/Products" -maxdepth 2 -name "*.app" | head -1)
           xcrun simctl install "$U" "$APP"
-          for v in lys:light:large mork:dark:large stor:light:accessibility-large; do
+          for v in lys:light:large stor:light:accessibility-large; do
             IFS=: read -r navn utseende storrelse <<< "$v"
             xcrun simctl ui "$U" appearance "$utseende"; xcrun simctl ui "$U" content_size "$storrelse"
             while read -r s; do
