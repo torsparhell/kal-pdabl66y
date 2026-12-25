@@ -723,7 +723,8 @@ extension Store {
     /// (Tor 19.12.2026: «å ta ut søpla betyr ikke at jeg ikke skal miste fokus på å bytte sengetøy»). Tody-oppgaver
     /// som et kjedesteg krysser av (oppvask, benken, restavfallet), teller heller ikke. Dagsmålet og poengene er som før.
     func hjemmeGjort(on dag: String) -> Int {
-        let kjede = Set(Chains.all.flatMap { $0.steps.compactMap(\.tody) })
+        // Fontene-oppgavene teller fortsatt: de er vanlige husarbeid med egen hurtigknapp (25.12.2026)
+        let kjede = Set(Chains.all.filter { $0.group != "fontene" }.flatMap { $0.steps.compactMap(\.tody) })
         var n = 0
         for t in tasks where isChore(t) && !t.id.hasPrefix("kjede-") && !kjede.contains(t.id) {
             let log = t.log ?? []

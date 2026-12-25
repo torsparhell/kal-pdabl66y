@@ -21,7 +21,7 @@ Dekker til og med: «Runde 21.12.2026» (høyre rute, Venter, Gi til, Pausespill
 - **Prioritet:** bare Hevet, Normal og Dempet (`tasks.imp` 5/3/1) – ikke 1–5. (Prioritet)
 - **Å huke av:** sirkelen fylles, suksesshaptikk, raden står ca. ett sekund og klapper sammen. Angre i boblen nederst i 3 sekunder. Spørsmålsboblen står samme sted, aldri samtidig. (Vedtatt, Spill og eksperimenter)
 - **«Ny oppgave»** er uthevet nederst i søylen og åpner et lite ark. Ikke noe fast tekstfelt i lista. (Vedtatt, Bygget 1.12.2026)
-- **Husarbeid-knappene** (oppvask, klesvask, søppel) ligger i verktøylinja/søylen som SF Symbols med systemets `.badge()`, og kan trykkes flere ganger samme dag. (Vedtatt, Husarbeid-knappene)
+- **Husarbeid-knappene** (oppvask, klesvask, søppel, fontene) ligger i verktøylinja/søylen som SF Symbols med systemets `.badge()`, og kan trykkes flere ganger samme dag. (Vedtatt, Husarbeid-knappene)
 - **Åpen oppgave (21.12.2026):** se «GJELDER NÅ – Åpen oppgave (flyttet ordrett)» nederst.
 - **«Ikke nå» (endret 21.12.2026, Tor: «stressende at jeg ikke vet hvor lenge»):** grå knapp som åpner en liten meny med vage valg: ✦ gjennomgangens forslag (`tasks.ikke_naa_forslag`), Noen dager (`ikkeNaaDato()`), En ukes tid, årstidsvalget (Etter jul / Etter nyttår / Etter påske / Etter ferien), Noen uker, På ubestemt tid, Velg dato. Boblen sier valget, ikke datoen; aldri «i morgen» eller ukedag. Sveip gir «Noen dager». «Legg bort» er tatt ut av ⋯. Ingen dag-båser og ingen «I morgen»-lister. Lista «Lagt bort» med grå «Kommer tilbake om N dager», grunnen først når den finnes, og «Hent tilbake». «Legg bort til en dato» for det som har en ekte dato. («Ikke nå», Grunnen i «Lagt bort»)
 - **Flere valg (⋯):** Legg bort «Noen uker» eller «På ubestemt tid»; Stryk fordi «Var allerede gjort», «Ikke viktig», «Stemmer ikke» eller «Ikke lag flere sånne». «Det Claude har lært» ligger i Innstillinger og vises bare når den har innhold. Innstillinger: Lista, så Historikk (tre siste + Vis alle); «Standard prioritet» er fjernet. (Runde 19.12.2026) Sveip til venstre spør «Stryk fordi». (20.12)
@@ -390,3 +390,8 @@ Stemmen begynner med ofreordet «Hei,», fordi starten kuttes mens headsettet by
 - Ellers stille: ingen varsler med tekst, ingen morgenhilsen, ikke noe tall på ikonet.
 - Innstillinger: «Feriemodus» og «Fridager med plakat» (av/på per dag og bursdagsdato). Bursdagsdatoen ligger bare i databasen (repoet er offentlig).
 - Dagene står tre steder som må være like: `PlakatDag` (Shared/WidgetShared.swift), `PLAKATDAGER` (nettsiden), `gjoreliste_plakat_oppe()`.
+
+## Fontene-knappen (Tor 25.12.2026)
+- Egen hurtigmeny i søylen (`drop.fill`) etter søppel, lik de andre: Bytt vann, Rengjør, Nytt filter.
+- Knappene krysser av de vanlige oppgavene (`fontvann`, `fontrens`, `fontfilter`), som er koblet til Påminnelser. Angre i boblen nederst.
+- Oppgavene teller i Hjemme-ringen som før.

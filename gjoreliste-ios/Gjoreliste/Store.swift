@@ -1786,7 +1786,7 @@ final class Store: ObservableObject {
 }
 
 
-// MARK: - Kjeder (oppvask, klesvask, søppel)
+// MARK: - Kjeder (oppvask, klesvask, søppel, fontene)
 
 struct ChainStep {
     let id: String
@@ -1806,6 +1806,7 @@ enum Chains {
         ChainGroup(id: "oppvask", name: "Oppvask", symbol: "fork.knife"),
         ChainGroup(id: "klesvask", name: "Klesvask", symbol: "washer.fill"),
         ChainGroup(id: "soppel", name: "Søppel", symbol: "trash.fill"),
+        ChainGroup(id: "fontene", name: "Fontene", symbol: "drop.fill"),
     ]
     static let all: [Chain] = [
         Chain(id: "oppvask", group: "oppvask", steps: [
@@ -1828,6 +1829,17 @@ enum Chains {
         ], bonus: 0),
         Chain(id: "papp", group: "soppel", steps: [
             ChainStep(id: "papp-ut", title: "Papp", task: "Ta ut pappen", symbol: "shippingbox.fill", pts: 18, delay: 0),
+        ], bonus: 0),
+        // Fontenen (Tor 25.12.2026): tre uavhengige knapper. Hver krysser av den vanlige gjentakende oppgaven sin
+        // (feltet `tody` = oppgaven steget krysser av), så Påminnelser følger med som når den krysses av i lista.
+        Chain(id: "font-vann", group: "fontene", steps: [
+            ChainStep(id: "font-vann", title: "Bytt vann", task: "Skift vann i fontenen", symbol: "drop.fill", pts: 18, delay: 0, tody: "fontvann"),
+        ], bonus: 0),
+        Chain(id: "font-rens", group: "fontene", steps: [
+            ChainStep(id: "font-rens", title: "Rengjør", task: "Rengjør fontenen", symbol: "sparkles", pts: 18, delay: 0, tody: "fontrens"),
+        ], bonus: 0),
+        Chain(id: "font-filter", group: "fontene", steps: [
+            ChainStep(id: "font-filter", title: "Nytt filter", task: "Bytt filter i fontenen", symbol: "line.3.horizontal.decrease.circle.fill", pts: 18, delay: 0, tody: "fontfilter"),
         ], bonus: 0),
     ]
     static let kindLabel = ["clean": "var allerede ren", "elisabeth": "Elisabeth tok den", "na": "ikke aktuelt"]
