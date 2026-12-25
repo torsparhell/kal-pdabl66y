@@ -65,6 +65,7 @@ struct AlmanakkMacApp: App {
             Group {
                 if Skjermtest.navn == "menyer" { SkjermtestMenyer() }
                 else if Skjermtest.navn.hasPrefix("innstillinger") { MacSettingsView() }
+                else if Skjermtest.navn.hasPrefix("panel-") { PanelProve() }
                 else { MainView() }
             }
                 .modifier(Miljø(accounts: accounts, settings: settings, calendar: calendar, weather: weather))
@@ -260,8 +261,35 @@ enum SkjermProve {
                 if let png = bilde.representation(using: .png, properties: [:]) { print("PNG " + png.base64EncodedString()) }
                 nr += 1
             }
-            fflush(stdout)
-            exit(0)
+            // Ett bilde til rullet helt ned, der vinduet har noe å rulle
+            var rullet: [NSWindow] = []
+            func rull(_ x: NSView, _ v: NSWindow) {
+                if let r = x as? NSScrollView, let d = r.documentView, d.bounds.height > r.contentSize.height + 4 {
+                    r.contentView.scroll(to: NSPoint(x: 0, y: d.isFlipped ? d.bounds.height - r.contentSize.height : 0))
+                    r.reflectScrolledClipView(r.contentView)
+                    if !rullet.contains(v) { rullet.append(v) }
+                }
+                x.subviews.forEach { rull($0, v) }
+            }
+            for v in NSApp.windows where v.isVisible { if let c = v.contentView { rull(c, v) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                for v in rullet {
+                    guard let flate = v.contentView?.superview ?? v.contentView,
+                          let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) else { continue }
+                    flate.cacheDisplay(in: flate.bounds, to: bilde)
+                    if let png = bilde.representation(using: .png, properties: [:]) { print("PNG " + png.base64EncodedString()) }
+                }
+                fflush(stdout)
+                exit(0)
+            }
         }
+    }
+}
+
+/// Panelet til høyre alene: i hovedvinduet tegnes ikke inspektøren med i bildet
+struct PanelProve: View {
+    @ObservedObject var ui = MacUI.shared
+    var body: some View {
+        if let id = ui.valgtHendelse { MacEventDetail(eventID: id).frame(width: 340) }
     }
 }
