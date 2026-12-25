@@ -195,11 +195,11 @@ struct SakView: View {
     }
 
     @ViewBuilder private var dokumentKnapper: some View {
-        Button("Legg til", systemImage: "paperclip") { velgFil = true }
+        Button { velgFil = true } label: { SymbolTekst(tekst: "Legg til", symbol: "paperclip") }
             .accessibilityLabel("Legg til vedlegg eller egen info")
         #if os(iOS)
         if DokumentSkanner.kanSkanne {
-            Button("Skann papir", systemImage: "doc.viewfinder") { skann = true }
+            Button { skann = true } label: { SymbolTekst(tekst: "Skann papir", symbol: "doc.viewfinder") }
         }
         #endif
     }

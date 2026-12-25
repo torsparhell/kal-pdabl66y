@@ -46,12 +46,18 @@ struct ForslagTelling: View {
         let v = alle.filter { $0.art == .vedtas }.count
         let a = alle.filter { $0.art == .avvises }.count
         let o = alle.filter { $0.art == .apent }.count
-        HStack(spacing: 8) {
-            if v > 0 { Brikke(tekst: "\(v) vedtas", farge: .green) }
-            if a > 0 { Brikke(tekst: "\(a) avvises", farge: .gray) }
-            if o > 0 { Brikke(tekst: "\(o) åpent", farge: .orange) }
+        // Med stor skrift står brikkene under hverandre i stedet for å klemmes til høye bobler
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { brikker(v, a, o) }.fixedSize()
+            VStack(alignment: .leading, spacing: 8) { brikker(v, a, o) }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func brikker(_ v: Int, _ a: Int, _ o: Int) -> some View {
+        if v > 0 { Brikke(tekst: "\(v) vedtas", farge: .green) }
+        if a > 0 { Brikke(tekst: "\(a) avvises", farge: .gray) }
+        if o > 0 { Brikke(tekst: "\(o) åpent", farge: .orange) }
     }
 
     private struct Brikke: View {

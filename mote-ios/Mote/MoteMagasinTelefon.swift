@@ -116,9 +116,8 @@ struct MagasinToppTelefon: View {
     }
 
     private func brikke(_ tekst: String, _ symbol: String, _ enLinje: Bool) -> some View {
-        Label(tekst, systemImage: symbol)
+        SymbolTekst(tekst: tekst, symbol: symbol, enLinje: enLinje)
             .font(.footnote)
-            .fixedSize(horizontal: enLinje, vertical: true)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(.white.opacity(0.16), in: .capsule)
     }

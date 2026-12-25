@@ -47,6 +47,7 @@ struct OpptakView: View {
     @State private var visSaker = false
     @Environment(\.dynamicTypeSize) private var skriftstorrelse
     @FocusState private var skriver: Bool
+    @FocusState private var skriverNavn: Bool
     /// Opptaket velges bare første gang skjermen vises – etter fanebytte står valget Tor har gjort
     @State private var forsteVisning = true
     @State private var vedBunnen = false
@@ -87,8 +88,13 @@ struct OpptakView: View {
                     Text(status).foregroundStyle(.secondary)
                 }
                 if visMoteId == nil, let a = opptak {
-                    TextField("Navn på opptaket", text: Binding(get: { a.title }, set: { o.settTittel(UtenLinjeskift.enLinje($0, foer: a.title)) }),
-                              axis: .vertical)
+                    TextField("Navn på opptaket", text: Binding(get: { a.title }, set: { ny in
+                        let en = UtenLinjeskift.enLinje(ny, foer: a.title)
+                        // Ferdig-tasten: linjeskiftet forkastes, og tastaturet lukkes (etterkontroll 25.12.2026)
+                        if ny.contains(where: \.isNewline) && en == a.title { skriverNavn = false }
+                        o.settTittel(en)
+                    }), axis: .vertical)
+                        .focused($skriverNavn)
                         .submitLabel(.done)
                 }
                 // Feilen står i banneret øverst (gk-mote-1-02); her bare det som venter, med Prøv igjen
@@ -146,7 +152,7 @@ struct OpptakView: View {
             }
 
             Section {
-                TextField("Notat til det som sies nå", text: $notat, axis: .vertical)
+                TextField("Skriv notat", text: $notat, axis: .vertical)
                     .focused($skriver)
                     .lineLimit(1...6)
                     .submitLabel(.done)

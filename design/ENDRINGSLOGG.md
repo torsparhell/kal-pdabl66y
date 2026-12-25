@@ -1474,3 +1474,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Budsjett iOS 0.4.26 / Mac 1.0.32
 - Linja «Felles skylder Buffer» på forsiden, med tilbakebetaling av alt eller en del på kategorisiden.
+
+## 25.12.2026 – Møter iOS 0.8.65 / Mac 0.4.62 + artefakten
+- Åtte funn fra etterkontrollen: teksten tilbake på «Legg til», «Skann papir» og brikkene i Magasin, grå søppelbøtte, Ferdig-tasten i opptaksnavnet, kortere hjelpetekster og brytning med stor skrift, hele forslaget til vedtak på Mac. Angres: `git revert` av commiten.

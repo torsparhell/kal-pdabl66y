@@ -95,7 +95,8 @@ struct SlettDokumentKnapp: View {
     let dok: Dokument
     var body: some View {
         Button { store.slett(dok) } label: {
-            Image(systemName: "trash").foregroundStyle(.secondary)
+            // Color.secondary: .secondary alene følger aksentfargen i en borderless-knapp og ble blek indigo
+            Image(systemName: "trash").foregroundStyle(Color.secondary)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Slett dokumentet")

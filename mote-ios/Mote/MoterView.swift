@@ -491,12 +491,14 @@ struct NyttMoteArk: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Tittel, f.eks. Styremøte 1-2027", text: $tittel, axis: .vertical)
+                TextField("Tittel", text: $tittel, axis: .vertical)
                     .utenLinjeskift($tittel)
-                TextField("Organ", text: $organ)
+                TextField("Organ", text: $organ, axis: .vertical)
+                    .utenLinjeskift($organ)
                 Toggle("Hele dagen", isOn: $heldag)
                 DatePicker(heldag ? "Dato" : "Tid", selection: $start, displayedComponents: heldag ? DatePickerComponents.date : [.date, .hourAndMinute])
-                TextField("Sted", text: $sted)
+                TextField("Sted", text: $sted, axis: .vertical)
+                    .utenLinjeskift($sted)
                 if let id = endre {
                     Section {
                         Button("Arkiver møtet", systemImage: "archivebox") {
