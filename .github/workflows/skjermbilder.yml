@@ -28,7 +28,9 @@ jobs:
       - name: Bilder
         run: |
           # Egen simulator per app, så samtidige jobber ikke tråkker på hverandre.
-          T=$(xcrun simctl list devicetypes | grep -m1 "iPhone Duo" | grep -oE 'com\.apple[^)]+' || xcrun simctl list devicetypes | grep "iPhone" | tail -1 | grep -oE 'com\.apple[^)]+')
+          T=$(xcrun simctl list devicetypes | grep -m1 "iPhone Duo" | grep -oE 'com\.apple[^)]+')
+          [ -n "$T" ] || { echo "fant ikke iPhone Duo" > ut/feil.txt; exit 1; }
+          echo "modell: $T" > ut/modell.txt
           U=$(xcrun simctl create "skjerm-$APPNAVN" "$T")
           trap 'xcrun simctl shutdown "$U" || true; xcrun simctl delete "$U" || true' EXIT
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
@@ -54,11 +56,26 @@ jobs:
               xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder.txt
           done
+          # Den indre skjermen til slutt: slå av den ytre og på den indre (samme måte som Ro-grenen)
+          { xcrun simctl io "$U" screenConfig --display=primary-1 power on; xcrun simctl io "$U" screenConfig --display=primary power off; } >> ut/modell.txt 2>&1 || true
+          sleep 5
+          for v in lys:light mork:dark; do
+            xcrun simctl ui "$U" appearance "${v#*:}"; xcrun simctl ui "$U" content_size large
+            while read -r s; do
+              [ -z "$s" ] && continue
+              xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || true
+              sleep 5
+              xcrun simctl io "$U" screenshot --display=primary-1 --type=jpeg "ut/indre-$s-${v%:*}.jpg" 2>> ut/modell.txt || echo "intet indre bilde: $s" >> ut/feil.txt
+            done < .github/skjermbilder-indre.txt
+          done
       - name: Legg ut
         if: always()
         run: |
           cd ut; echo "$GITHUB_SHA" > sha.txt; git init -q; git checkout -qb x; git add .; git -c user.name=skjermbilder -c user.email=noreply@github.com commit -qm skjermbilder
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "x:refs/heads/skjermbilder-ut/$APPNAVN"
+      - name: Rydd byggemappa
+        if: always()
+        run: rm -rf "$HOME/Library/Caches/skjermbilder-$APPNAVN"
       - name: Rydd byggemappa
         if: always()
         run: rm -rf "$HOME/Library/Caches/skjermbilder-$APPNAVN"
