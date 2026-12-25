@@ -113,7 +113,7 @@ enum Skjerm {
                 "kontoer": kontoer, "koblinger": koblinger] as J
     }
     nonisolated static var kontoer: [J] {
-        let t = dag(0) + "T07:00:00Z"
+        let t = dag(0) + "T00:05:00.123456+00:00"   // seks desimaler, som databasen gir
         return [
             ["id": "a1", "navn": "Brukskonto", "type": "brukskonto", "pa_budsjett": true, "bank": "Eksempelbanken", "saldo": 23456.78, "saldo_bank": 23456.78, "saldo_tid": t, "koblet": true],
             ["id": "a2", "navn": "Sparekonto med et langt navn fra banken – Høyrente Pluss", "type": "sparekonto", "pa_budsjett": true, "bank": "Eksempelbanken", "saldo": 1234567.0, "saldo_bank": 1234500.0, "saldo_tid": t, "koblet": true],
@@ -170,7 +170,7 @@ enum Skjerm {
         if tom { return [] }
         var l = transaksjoner
         if let k = f["konto_id"] as? String { l = l.filter { $0["konto_id"] as? String == k } }
-        if let k = f["kategori_id"] as? String { l = l.filter { $0["kategori_id"] as? String == k } }
+        if let k = f["kategori_id"] as? String { l = l.filter { t in t["kategori_id"] as? String == k || (t["deler"] as? [J] ?? []).contains { $0["kategori_id"] as? String == k } } }
         if let m = f["maned"] as? String { l = l.filter { ($0["dato"] as! String).hasPrefix(m.prefix(7)) } }
         if let d = f["for_dato"] as? String { l = l.filter { ($0["dato"] as! String) < d } }
         if f["ikke_godkjent"] as? Bool == true { l = l.filter { $0["godkjent"] as? Bool == false } }
@@ -263,7 +263,7 @@ struct Skjermtest: View {
             let selv = Skjerm.navn.hasPrefix("budsjett") || Skjerm.fane != "b" || Skjerm.navn == "logg-inn"
             if !selv { await store.last() }
             klar = true
-            if Skjerm.er("budsjett-angre") || Skjerm.er("kontoer-angre") {
+            if Skjerm.er("budsjett-angre") || Skjerm.er("innst-kategorier") || Skjerm.er("kontoer-angre") {
                 try? await Task.sleep(for: .seconds(1.2))
                 store.tilbyAngre(Skjerm.er("budsjett-angre") ? "Fordelingen for \(Fmt.manedNavn(store.maned)) er nullstilt" : "Sparekonto med et langt navn fra banken – Høyrente Pluss skjult")
             }
@@ -310,6 +310,7 @@ struct Skjermtest: View {
         case "planlagte", "planlagte-tom": NavigationStack { PlanlagteView() }
         case "planlagt": TestArk { PlanlagtEditor(planlagt: hent(PlanlagtListe.self, "planlagte").planlagte[1]) }
         case "innstillinger": TestArk { NavigationStack { InnstillingerView() } }
+        case "innst-kategorier": TestArk { NavigationStack { InnstillingerView().navigationDestination(isPresented: .constant(true)) { KategoriAdmin() } } }
         case "kategorier": NavigationStack { KategoriAdmin() }
         case "kategorier-ny": NavigationStack { KategoriAdmin(visNyGruppe: true) }
         case "regler", "regler-tom": NavigationStack { RegelView() }

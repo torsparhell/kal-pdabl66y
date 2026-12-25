@@ -75,6 +75,7 @@ innstillinger
 innstillinger_2
 kategorier
 kategorier-ny
+innst-kategorier
 regler
 regler-tom
 metoden
