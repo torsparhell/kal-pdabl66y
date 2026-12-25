@@ -1,7 +1,7 @@
 # Nye apper til Elisabeth
 
 Hun bestiller fra chatten i en av appene sine, og velger navnet selv, også det i Google Play. Koden ligger i dette repoet, som de andre appene hennes.
-Bestillingen er **av** til bryteren skrus på (nederst).
+Bestillingen er **på** fra 25.12.2026, i Vaner 0.9.19, Løft 0.1.8, 75 Hard 0.1.11, Symptomer 0.1.4, Mat 0.1.1 og nyere (bryteren: nederst).
 
 **Ikonet velger hun i chatten (Tor 23.12.2026).** Sammen med spørsmålet om navn får hun alltid nøyaktig tre tegnede forslag, i farger og ensfarget. Hun trykker på ett eller
 skriver tallet, og kan be om tre nye, få ett justert, eller si «velg du». Tema, farger og skjermer blir hun aldri spurt om.
@@ -90,8 +90,7 @@ Lenkene og ikonene i chatten må være ute hos henne før bryteren skrus på, s�
 
 ## Skru på
 `2026-12-23-elisabeth-apper-logg.sql` skal være kjørt først, også om ikonvalget ikke er lagt ut.
-Lenken til den ferdige appen kommer i chatten hun bestilte fra, så den appen må kunne åpne lenker. Koden ligger klar og følger med neste gang appen bygges
-(Vaner: grenen `vaner-feilretting`). Når en app er ute med den, føres versjonen inn. Til da tilbys ikke nye apper i akkurat den appen.
+Gjort 25.12.2026. Lenken til den ferdige appen kommer i chatten hun bestilte fra, så den appen må kunne åpne lenker. Versjonen som kan det, føres inn per app.
 Appen må også kunne vise ikonforslagene (`ikon_fra`). Begge må være satt:
 
     update vaner_oppsett set verdi = jsonb_set(verdi::jsonb, '{lenke_fra,loft}', '"<versjonen>"')::text where nokkel = 'nye_apper';
