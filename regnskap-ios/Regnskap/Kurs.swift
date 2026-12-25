@@ -2457,7 +2457,9 @@ struct KursMerker: View {
         .foregroundStyle(farge)
         .padding(.horizontal, 7).padding(.vertical, 3)
         .background(farge.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .fixedSize()
+        // Bare høyden er låst: et langt butikknavn må få brytes når MerkeFlyt gir merket radens bredde (25.12.2026)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

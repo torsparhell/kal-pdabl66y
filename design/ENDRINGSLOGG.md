@@ -1478,3 +1478,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Handle Android 1.0.5
 - Går innloggingen ut etter at lista er hentet, blir lista stående med «Du er logget ut» og «Logg inn» øverst, og innloggingen har «Avbryt» (som på iPhone). Angre: revert commiten «Handle Android 1.0.5».
+
+## 25.12.2026 – Regnskap iOS 2.52 / Mac 1.1.106
+- Lange kvitteringsmerker, arrangementsnavn og referanser brytes. Med størst skrift står dato/forfall og referansene under hverandre, og kontonavnet vises helt. Mac: ingen ledetekst foran antall og pris i fakturautkast.

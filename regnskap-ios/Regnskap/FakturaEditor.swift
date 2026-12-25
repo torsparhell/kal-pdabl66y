@@ -179,6 +179,10 @@ struct FakturaEditor: View {
             // Lag faktura prøves ikke automatisk på nytt (kan være laget etter tidsavbrudd); lagringen av utkastet kan.
             .feilBanner($feil, sted: "fakturautkast")
             .feilBanner(lagreFeilTekst, sted: "fakturautkast-lagring", provIgjen: { Task { await lagreUtkast() } })
+            #if os(macOS)
+            // Arket skal ha samme grupperte skjema som resten av appen, ikke Macens to kolonner som går ut av arket
+            .formStyle(.grouped)
+            #endif
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(erUtkast ? "Fakturautkast" : "Ny faktura")
             .tittelInline()
@@ -406,7 +410,7 @@ extension FakturaEditor {
         } label: {
             Text("\(forfallDato.formatted(.dateTime.day().month(.abbreviated))) · \(mal.dagerForfall) d")
                 .monospacedDigit()
-                .fixedSize()
+                .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
         }
         .accessibilityLabel("Forfall om \(mal.dagerForfall) dager")
     }
@@ -479,12 +483,14 @@ extension FakturaEditor {
     @ViewBuilder var variantA: some View {
         Section {
             kundeLenke
-            HStack(spacing: 8) {
+            let datoRad = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            datoRad {
                 DatePicker("Fakturadato", selection: $dato, displayedComponents: .date).labelsHidden()
                 Text("forfall").foregroundStyle(.secondary)
                 forfallMeny
-                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             NavigationLink {
                 ReferanserSide(deresRef: $mal.deresRef, varRef: $mal.varRef)
             } label: {
@@ -535,30 +541,38 @@ extension FakturaEditor {
 
     // MARK: B · Som selve fakturaen
 
+    /// To felt ved siden av hverandre; med størst skrift under hverandre, ellers går de ut av kanten
+    private var feltpar: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+    }
+
     @ViewBuilder var variantB: some View {
         Section {
             kundeLenke
-            HStack(alignment: .top, spacing: 12) {
+            feltpar {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Fakturadato").font(.caption).foregroundStyle(.secondary)
                     DatePicker("Fakturadato", selection: $dato, displayedComponents: .date).labelsHidden()
                 }
-                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Forfall").font(.caption).foregroundStyle(.secondary)
                     forfallMeny
                 }
-                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             }
-            HStack(alignment: .top, spacing: 12) {
+            feltpar {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Deres ref.").font(.caption).foregroundStyle(.secondary)
-                    TextField("Legg til", text: $mal.deresRef)
+                    BrytendeFelt(navn: "Legg til", tekst: $mal.deresRef)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Vår ref.").font(.caption).foregroundStyle(.secondary)
-                    TextField("Legg til", text: $mal.varRef)
+                    BrytendeFelt(navn: "Legg til", tekst: $mal.varRef)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         } footer: {
             if let f = forrige {
@@ -625,7 +639,9 @@ extension FakturaEditor {
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
         return ytre {
             VStack(alignment: .leading, spacing: 2) {
-                TextField("Beskrivelse", text: l.tekst, axis: .vertical)
+                TextField("", text: l.tekst, prompt: Text("Beskrivelse"), axis: .vertical)
+                    .labelsHidden()
+                    .accessibilityLabel("Beskrivelse")
                 Menu {
                     Picker("Konto", selection: l.konto) {
                         Text(l.wrappedValue.produktId != nil ? "Fra produktet" : "Velg konto").tag(String?.none)
@@ -633,16 +649,21 @@ extension FakturaEditor {
                     }
                 } label: {
                     Text(kontoNavn(l.wrappedValue)).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                        .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             tall {
                 tallkolonne("Antall", bredest: bredesteAntall, minst: 52) {
-                    TextField("1", text: l.antall)
+                    TextField("", text: l.antall, prompt: Text("1"))
+                        .labelsHidden()
+                        .accessibilityLabel("Antall")
                         .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
                 }
                 tallkolonne("Pris", bredest: bredestePris, minst: 64) {
-                    TextField("0,00", text: l.pris)
+                    TextField("", text: l.pris, prompt: Text("0,00"))
+                        .labelsHidden()
+                        .accessibilityLabel("Pris")
                         .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
                 }
                 tallkolonne("Sum", bredest: bredesteSum, minst: 78) {

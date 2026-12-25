@@ -105,6 +105,10 @@ final class TolkerTester: XCTestCase {
         for (t, b) in par { XCTAssertEqual(Tolker.finnBelop(t, typisk: nil), b, t) }
         XCTAssertEqual(["1,250.00", "12,500.00", "1,250,000", "1.250,00", "0,29", "-1,250.00"].map { tolkBelop($0) }, [1250, 12500, 1_250_000, 1250, 0.29, -1250])
     }
+    /// Tallet alene på linja er ett beløp: halen «250.00» i «1 250.00» skal ikke telle som et gjentatt beløp (25.12.2026)
+    func testHalenAvEtTusentallErIkkeEtGjentattBelop() {
+        for t in ["1 250.00\nMva 250.00", "1 250,00\nMva 250,00"] { XCTAssertEqual(Tolker.finnBelop(t, typisk: nil), 1250, t) }
+    }
     func testFakturanummerErEtNummer() {
         func n(_ t: String) -> String? { Tolker.forslag(tekst: t, data: data).fakturanr }
         XCTAssertNil(n("Fakturanummer Kundenummer Fakturadato\n30.12.2026"))

@@ -1989,9 +1989,8 @@ extension BanklinjeView {
         Toggle("Overfør til Arrangementer", isOn: $vippsOverfor.animation())
         if vippsOverfor, let o = vippsOppgjor {
             ForEach(o.deler) { d in
-                LabeledContent {
-                    Text(kr(d.overfort)).monospacedDigit()
-                } label: {
+                // Egen rad i stedet for LabeledContent: etiketten der fikk ikke høyde til et navn på flere linjer (25.12.2026)
+                HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         // Arrangementet kan rettes her (Tor 10.12.2026: «gjøre endringer i arrangementet de hører til»)
                         BrytendeFelt(navn: "Arrangement", tekst: Binding(get: { arrEndret[d.arrangement] ?? d.arrangement },
@@ -2002,6 +2001,8 @@ extension BanklinjeView {
                         Text(d.bruttoForing ? "Brutto – gebyret \(kr(d.gebyr)) føres på 7770" : "Netto etter Vipps-gebyret \(kr(d.gebyr))")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(kr(d.overfort)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                 }
             }
             PosteringVisning(linjer: vippsPostering(o))

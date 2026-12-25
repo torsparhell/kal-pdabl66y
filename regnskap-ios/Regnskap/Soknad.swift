@@ -68,6 +68,7 @@ struct SoknadView: View {
     @State private var forslag: SoknadForslag?
     @State private var linjer: [SoknadForslag.Linje] = []
     @State private var konto = ""
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var feil: String?
     @State private var registrerer = false
     @State private var bekreft = false
@@ -115,7 +116,7 @@ struct SoknadView: View {
             Button("Registrer ett kjøp i Fiken") { Task { await registrer() } }
             Button("Avbryt", role: .cancel) {}
         } message: {
-            Text("\(medTall(linjer.count, "linje", "linjer")) på \(konto) \(forslag?.kontoer.first { $0.kode == konto }?.navn ?? ""), alle \(forslag?.vedlegg.count ?? 0) vedleggene. Kjøpet blir liggende ubetalt til du betaler det – én utbetaling.")
+            Text("\(medTall(linjer.count, "linje", "linjer")) på \(konto) \(forslag?.kontoer.first { $0.kode == konto }?.navn ?? ""), \(vedleggTekst). Kjøpet blir liggende ubetalt til du betaler det – én utbetaling.")
         }
         .sheet(item: $apen) { a in
             NavigationStack {
@@ -170,8 +171,20 @@ struct SoknadView: View {
         }
         // Kontoen alle linjene føres på (6863 Jernbanekonferansen = «jernbanekonferanse-gruppa»)
         Section {
-            Picker("Konto", selection: $konto) {
-                ForEach(f.kontoer, id: \.kode) { k in Text("\(k.kode) \(k.navn)").tag(k.kode) }
+            if dynamicTypeSize.isAccessibilitySize {
+                // Med størst skrift kuttet menyraden kontonavnet midt i: samme valg, men hele navnet synes
+                Menu {
+                    kontoValg(f)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Konto").foregroundStyle(.primary)
+                        Text("\(konto) \(f.kontoer.first { $0.kode == konto }?.navn ?? "")")
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                kontoValg(f)
             }
         } footer: {
             Text("Alle linjene føres på samme konto.")
@@ -214,6 +227,20 @@ struct SoknadView: View {
             a.append("Skjemaet har kontonummer \(kontonummer(skjema)), men leverandøren i Fiken har \(kontonummer(fiken)). Fikens nummer brukes.")
         }
         return a
+    }
+
+    private func kontoValg(_ f: SoknadForslag) -> some View {
+        Picker("Konto", selection: $konto) {
+            ForEach(f.kontoer, id: \.kode) { k in Text("\(k.kode) \(k.navn)").tag(k.kode) }
+        }
+    }
+
+    private var vedleggTekst: String {
+        switch forslag?.vedlegg.count ?? 0 {
+        case 0: return "uten vedlegg"
+        case 1: return "med vedlegget"
+        case let n: return "alle \(n) vedleggene"
+        }
     }
 
     private func linjeRad(_ i: Int) -> some View {

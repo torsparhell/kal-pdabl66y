@@ -240,10 +240,11 @@ enum Tolker {
         let sterk = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|amount due)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
         if let k = finnAlle(sterk + medNokkel, i: tekst).compactMap({ tall($0) }).filter({ $0 > 0 }).last { return k }
         if let k = kandidater.last { return k }
-        var alle = finnAlle(belop, i: tekst).compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
-        // Vanlig mellomrom som tusenskille bare når tallet står alene på linja («1 250,00»), aldri etter en annen kolonne
-        alle += finnAlle(#"(?m)^[^\S\n]*(-?\d{1,3}(?:[ \u00a0]\d{3})+[.,]\d{2})(?:[^\S\n]*(?:kr|NOK|€|EUR))?[^\S\n]*$"#, i: tekst)
-            .compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
+        // Vanlig mellomrom som tusenskille bare når tallet står alene på linja («1 250,00»), aldri etter en annen kolonne.
+        // De linjene tas ut før resten leses: ellers telte halen «250,00» med, og sammen med «Mva 250,00» så den gjentatt ut.
+        let alene = #"(?m)^[^\S\n]*(-?\d{1,3}(?:[ \u00a0]\d{3})+[.,]\d{2})(?:[^\S\n]*(?:kr|NOK|€|EUR))?[^\S\n]*$"#
+        let resten = tekst.replacingOccurrences(of: alene, with: "", options: .regularExpression)
+        let alle = (finnAlle(belop, i: resten) + finnAlle(alene, i: tekst)).compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
         if let t = typisk, let lo = t.min_belop, let hi = t.max_belop,
            let naer = alle.filter({ $0 >= lo * 0.8 && $0 <= hi * 1.2 }).max() { return naer }
         let antall = Dictionary(alle.map { (Int(($0 * 100).rounded()), 1) }, uniquingKeysWith: +)

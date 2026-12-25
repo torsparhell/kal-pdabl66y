@@ -267,7 +267,12 @@ struct BrytendeFelt: View {
     @FocusState private var iFeltet: Bool
 
     var body: some View {
-        TextField(navn, text: $tekst, axis: .vertical)
+        // Tittelen som ledetekst, ikke etikett (Mac satte den foran feltet). Høyden følger teksten, også inne i en
+        // rads etikett, der navnet ellers ble klemt nesten bort (25.12.2026)
+        TextField("", text: $tekst, prompt: Text(navn), axis: .vertical)
+            .labelsHidden()
+            .accessibilityLabel(navn)
+            .fixedSize(horizontal: false, vertical: true)
             .focused($iFeltet)
             .submitLabel(.done)
             .onSubmit { ferdig() }
