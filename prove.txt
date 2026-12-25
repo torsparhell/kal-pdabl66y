@@ -1,0 +1,35 @@
+OK   1 legg til sendes  [ko=0]
+OK   2 samme vare to ganger avvises lokalt
+OK   3 kryss av sendes
+OK   4 angre avkryssing sendes
+OK   5 slett sendes ikke mens Angre står
+OK   6 angre sletting: ingen DELETE
+OK   7 slettingen sendes etter 6 s
+OK   8 app legges bort: slettingen sendes med en gang
+OK   9 uten nett: køen holdes  [ko=2 Uten nett]
+OK   10 køen ligger på disk (ny oppstart)
+OK   11 nettet tilbake: sendt i rekkefølge
+OK   12 lagt til og slettet uten nett: finnes ikke på serveren
+OK   13 500: endringen beholdes
+OK   14 500 så OK: sendt
+OK   15 avvist innsetting: banner nevner varen  [Serveren avviste endringen av «Egg».]
+OK   16 Prøv igjen legger inn den avviste  [liste=Egg]
+OK   17 avvist avkryssing: banner nevner varen  [Serveren avviste endringen av «Egg».]
+OK   18 Prøv igjen krysser av  [liste=]
+OK   19 avvist sletting: banner nevner varen  [Serveren avviste endringen av «Te».]
+OK   20 Prøv igjen sletter
+OK   21 to avviste: begge nevnt  [Serveren avviste endringen av «En», «To».]
+OK   22 Prøv igjen sender begge
+FEIL 23 avvist vare som han så sletter, kommer ikke tilbake av Prøv igjen  [liste=Sjampo]
+FEIL 24 angret avkryssing gjøres ikke om igjen av Prøv igjen  [done=Optional(true)]
+OK   25 401: utlogget, lista står
+OK   26 utlogget: ny vare venter i køen
+OK   27 utlogget: avkryssing venter i køen
+OK   28 innlogget igjen (eller hikst over): alt sendt, raden borte  [ko=0 utlogget=false]
+OK   29 gammelt svar legges ikke over en avkryssing
+OK   30 liten forbokstav, forkortelser beholdes  [Melk, OLW-chips, AAA-batterier, TV-pute, C-vitamin og brød]
+
+Kall (skriving):
+POST hjem_liste laget_av=Tor,liste=handle,tekst=Pære -> 201
+PATCH hjem_liste done=1 -> 204
+FERDIG
