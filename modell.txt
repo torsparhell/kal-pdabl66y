@@ -1,0 +1,16 @@
+modell: com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
+Screen 3 power state set to on
+Screen 1 power state set to off
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-budsjett-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-budsjett-kategori-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-framtid-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-kontoer-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-konto-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-plan-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-plan_2-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-innboks-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-innstillinger-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-transaksjon-delt-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-framover-lys.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-budsjett-mork.jpg
+Wrote screenshot to: /Users/torsparhell/actions-runner-2/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-budsjett-kategori-mork.jpg
