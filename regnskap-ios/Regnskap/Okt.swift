@@ -594,7 +594,7 @@ struct OktFerdig: View {
                     Label("Nå à jour til \(maanedTekst(f)) – før var det \(maanedTekst(forrigeMaaned(s)))", systemImage: "calendar.badge.checkmark")
                         .foregroundStyle(.green)
                 } else if let e = m.eldsteMaaned {
-                    Label("\(m.igjenI(e)) linjer igjen i \(maanedTekst(e)) – så er den måneden ført", systemImage: "calendar")
+                    Label("\(medTall(m.igjenI(e), "linje", "linjer")) igjen i \(maanedTekst(e)) – så er den måneden ført", systemImage: "calendar")
                 } else {
                     Label("Hele regnskapet er à jour!", systemImage: "star.fill").foregroundStyle(.yellow)
                 }

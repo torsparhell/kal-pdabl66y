@@ -553,10 +553,12 @@ private struct LinjeHode: View {
             }
             if let b = brikke(s) {
                 FlytBrikker {
+                    // Lang forklaring brytes over flere linjer (feiljakt 2026-12-25-skjerm-regnskap-mac-linjehode-brikke)
                     Label(b.tekst, systemImage: b.symbol)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 9).padding(.vertical, 3)
                         .foregroundStyle(b.farge)
-                        .background(b.farge.opacity(0.14), in: Capsule())
+                        .background(b.farge.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
             }
         }
@@ -590,7 +592,7 @@ private struct FlytOppsett: Layout {
         let bredde = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, rad: CGFloat = 0, maks: CGFloat = 0
         for s in subviews {
-            let str = s.sizeThatFits(.unspecified)
+            let str = MerkeFlyt.mal(s, bredde: bredde)
             if x > 0, x + str.width > bredde { y += rad + mellomrom; x = 0; rad = 0 }
             x += str.width + mellomrom
             rad = max(rad, str.height)
@@ -601,7 +603,7 @@ private struct FlytOppsett: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, rad: CGFloat = 0
         for s in subviews {
-            let str = s.sizeThatFits(.unspecified)
+            let str = MerkeFlyt.mal(s, bredde: bounds.width)
             if x > bounds.minX, x + str.width > bounds.maxX { y += rad + mellomrom; x = bounds.minX; rad = 0 }
             s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(str))
             x += str.width + mellomrom
@@ -651,14 +653,18 @@ struct KursTavle: View {
                     ContentUnavailableView(km.laster ? "Henter kursene" : "Alle kurs er fakturert", systemImage: "checkmark.circle",
                                            description: Text(km.laster ? "" : "Velg «Hele Salg» for fakturautkast og annen viderefakturering."))
                 } else {
-                    ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach(aktuelle) { k in
-                                Button { sti.append(k) } label: { KursKolonne(kurs: k) }
-                                    .buttonStyle(.plain)
+                    // Også loddrett: et kurs med mange kostnader er høyere enn vinduet (feiljakt 2026-12-25-skjerm-regnskap-mac-kurstavle-rulling)
+                    GeometryReader { g in
+                        ScrollView([.horizontal, .vertical]) {
+                            HStack(alignment: .top, spacing: 12) {
+                                ForEach(aktuelle) { k in
+                                    Button { sti.append(k) } label: { KursKolonne(kurs: k) }
+                                        .buttonStyle(.plain)
+                                }
                             }
+                            .padding(14)
+                            .frame(minWidth: g.size.width, minHeight: g.size.height, alignment: .topLeading)
                         }
-                        .padding(14)
                     }
                 }
             }

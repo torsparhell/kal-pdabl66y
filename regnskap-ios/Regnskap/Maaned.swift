@@ -227,7 +227,7 @@ struct MaanedFortInnhold: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(maanedTekst(neste).capitalized)
-                            Text("\(m.igjenI(neste)) linjer · \(m.klareI(neste)) er klare")
+                            Text("\(medTall(m.igjenI(neste), "linje", "linjer")) · \(medTall(m.klareI(neste), "er klar", "er klare"))")
                                 .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                         }
                         Spacer()

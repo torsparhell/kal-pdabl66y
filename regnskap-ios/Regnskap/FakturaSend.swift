@@ -383,7 +383,7 @@ struct SendFakturaView: View {
                     Image(systemName: avvik.isEmpty ? "checkmark.circle.fill" : "list.bullet.circle")
                         .font(.title3).foregroundStyle(avvik.isEmpty ? Color.green : Color.secondary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(orden.count) av \(linjer.count) linjer: 100 % og kvittering").font(.headline)
+                        Text("\(orden.count) av \(medTall(linjer.count, "linje", "linjer")): 100 % og kvittering").font(.headline)
                         if !avvik.isEmpty {
                             Text(avvik.count == 1 ? "1 linje trenger et blikk – den står øverst" : "\(avvik.count) linjer trenger et blikk – de står øverst")
                                 .font(.subheadline).foregroundStyle(.secondary)
@@ -409,7 +409,7 @@ struct SendFakturaView: View {
             }
             Section {
             } footer: {
-                Text("**\(antallValgt) kvitteringer** legges ved\(antallLagtVed > 0 ? " (\(antallLagtVed) fra før)" : "") og følger med \(metode == "ehf" ? "EHF-en" : "e-posten").")
+                Text("**\(medTall(antallValgt, "kvittering", "kvitteringer"))** legges ved\(antallLagtVed > 0 ? " (\(antallLagtVed) fra før)" : "") og følger med \(metode == "ehf" ? "EHF-en" : "e-posten").")
             }
         }
     }
@@ -674,7 +674,7 @@ struct SendFakturaView: View {
 
     private var bekreftTekst: String {
         var s = "\(kr(brutto))"
-        s += antallValgt > 0 ? " med \(antallValgt) kvitteringer som vedlegg." : " uten nye vedlegg."
+        s += antallValgt > 0 ? " med \(medTall(antallValgt, "kvittering", "kvitteringer")) som vedlegg." : " uten nye vedlegg."
         if erUtkast { s += " Fakturaen opprettes og føres i regnskapet." }
         s += " Kan ikke angres – bare krediteres."
         return s
@@ -784,7 +784,7 @@ struct SendFakturaView: View {
             guard let id = fakturaId else { throw API.Feil(errorDescription: "Fiken ga ingen faktura tilbake.") }
             let filer = linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }
             if !filer.isEmpty {
-                steg = "Legger ved \(filer.count) kvitteringer"
+                steg = "Legger ved \(medTall(filer.count, "kvittering", "kvitteringer"))"
                 try await API.faktura("legg_ved", ["faktura_id": id, "vedlegg": filer.map { ["url": $0.url, "navn": $0.navn] }], timeout: 120)
                 // Hent på nytt, så det som er lagt ved vises som «Lagt ved» og ikke sendes opp to ganger
                 let svar = try await API.faktura("dokumentasjon", ["faktura_id": id])

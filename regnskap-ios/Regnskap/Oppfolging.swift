@@ -201,8 +201,8 @@ struct FakturaOppfolgingView: View {
         if let d = t.snitt_dager {
             let n = Int(d.rounded())
             if n == 0 { s += ", i snitt på forfall" }
-            else if n > 0 { s += ", i snitt \(n) dager etter forfall" }
-            else { s += ", i snitt \(-n) dager før forfall" }
+            else if n > 0 { s += ", i snitt \(medTall(n, "dag", "dager")) etter forfall" }
+            else { s += ", i snitt \(medTall(-n, "dag", "dager")) før forfall" }
         }
         return s + "."
     }

@@ -1736,7 +1736,7 @@ extension BanklinjeView {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Salget i Vipps-rapporten").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         ForEach(dager) { d in
-                            Text("\(d.kort): \(d.antall) betalinger, \(Int(d.belop.rounded())) kr")
+                            Text("\(d.kort): \(medTall(d.antall, "betaling", "betalinger")), \(Int(d.belop.rounded())) kr")
                                 .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
@@ -1994,11 +1994,11 @@ extension BanklinjeView {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         // Arrangementet kan rettes her (Tor 10.12.2026: «gjøre endringer i arrangementet de hører til»)
-                        TextField("Arrangement", text: Binding(get: { arrEndret[d.arrangement] ?? d.arrangement },
-                                                               set: { arrEndret[d.arrangement] = $0 }))
-                            .foregroundStyle(Color.accentColor)
-                            .submitLabel(.done)
-                            .onSubmit { Task { await lagreArrangement() } }
+                        BrytendeFelt(navn: "Arrangement", tekst: Binding(get: { arrEndret[d.arrangement] ?? d.arrangement },
+                                                                         set: { arrEndret[d.arrangement] = $0 })) {
+                            Task { await lagreArrangement() }
+                        }
+                        .foregroundStyle(Color.accentColor)
                         Text(d.bruttoForing ? "Brutto – gebyret \(kr(d.gebyr)) føres på 7770" : "Netto etter Vipps-gebyret \(kr(d.gebyr))")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
@@ -2007,7 +2007,7 @@ extension BanklinjeView {
             PosteringVisning(linjer: vippsPostering(o))
         } else if vippsOverfor {
             LabeledContent("Arrangement") {
-                TextField("F.eks. Årsmøtet mars – ølsalg", text: $arrangement)
+                BrytendeFelt(navn: "F.eks. Årsmøtet mars – ølsalg", tekst: $arrangement)
                     .multilineTextAlignment(.trailing)
                     .foregroundStyle(Color.accentColor)
             }

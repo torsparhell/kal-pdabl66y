@@ -177,10 +177,10 @@ struct FakturaStatus {
             return .init(tekst: "\(u.gjelder.isEmpty ? "" : u.gjelder + " · ")forfaller \(kortDato(u.forfall))", farge: .secondary, prikk: .gray)
         }
         if let p = Paminnelser.siste(u) {
-            return .init(tekst: "Påminnelse sendt \(kortDato(p)) · \(dager) dager over forfall", farge: .secondary, prikk: .gray)
+            return .init(tekst: "Påminnelse sendt \(kortDato(p)) · \(medTall(dager, "dag", "dager")) over forfall", farge: .secondary, prikk: .gray)
         }
         let start = u.gjelder.isEmpty ? "" : u.gjelder + " · "
-        return .init(tekst: "\(start)\(dager) dager over forfall · ingen påminnelse", farge: .orange, prikk: .orange)
+        return .init(tekst: "\(start)\(medTall(dager, "dag", "dager")) over forfall · ingen påminnelse", farge: .orange, prikk: .orange)
     }
 }
 
@@ -239,11 +239,14 @@ nonisolated(unsafe) private let tidspunktFormat: DateFormatter = {
     return f
 }()
 
+/// «1 linje», «2 linjer»: antall med riktig entall og flertall (feiljakt 2026-12-25-skjerm-regnskap-entall)
+func medTall(_ n: Int, _ en: String, _ flere: String) -> String { "\(n) \(n == 1 ? en : flere)" }
+
 func forfallTekst(_ dager: Int?, _ forfall: String?) -> String {
     guard let dager else { return forfall.map { "Forfall \(datoTekst($0))" } ?? "Uten forfall" }
-    if dager < 0 { return "\(-dager) dager over forfall" }
+    if dager < 0 { return "\(medTall(-dager, "dag", "dager")) over forfall" }
     if dager == 0 { return "Forfaller i dag" }
-    return "Forfaller om \(dager) dager"
+    return "Forfaller om \(medTall(dager, "dag", "dager"))"
 }
 
 /// «14. okt.» (med år bare når det ikke er i år)

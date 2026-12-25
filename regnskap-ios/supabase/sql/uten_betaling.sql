@@ -44,14 +44,15 @@ begin
            coalesce(f.tekst,'') || ' ' || (case when i.navn ~ '^\d{1,2}\.\d{1,2}\.\d{4}-\d{1,2}:\d{2}$' then '' else coalesce(i.navn,'') end) || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
            case when f.belop is not null then array[abs(f.belop)]
                 else coalesce(regnskap_ai_belop(s.ai), regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,''))) end belop,
-           f.fest_kjop_id, f.fest_bilag_id
+           f.fest_kjop_id, f.fest_bilag_id,
+           case when regnskap_dato_i(f.tekst, i.opprettet::date) is null then regnskap_ai_dato(s.ai, i.opprettet::date) end aidato
       from fiken.innboks_ubrukt i
       left join regnskap_innboks_forklaring f on f.document_id = i.document_id
       left join fiken.innboks_skann s on s.document_id = i.document_id
      where i.document_id is not null and not coalesce(fiken.er_svarstoy(i.filnavn, i.opprettet), false)
   ),
   b as (
-    select x.*, x.belop[1] bel, coalesce((select r.dato from regnskap_bilag_rettet r where r.nokkel = x.kilde || ':' || x.id), regnskap_dato_i(x.tekst, x.mottatt), x.mottatt) d
+    select x.*, x.belop[1] bel, coalesce((select r.dato from regnskap_bilag_rettet r where r.nokkel = x.kilde || ':' || x.id), x.aidato, regnskap_dato_i(x.tekst, x.mottatt), x.mottatt) d
       from innb x
      where coalesce(array_length(x.belop, 1), 0) = 1 and x.belop[1] >= 10
        and x.fest_kjop_id is null and x.fest_bilag_id is null

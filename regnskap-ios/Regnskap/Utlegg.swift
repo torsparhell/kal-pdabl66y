@@ -181,6 +181,8 @@ final class UtleggModell: ObservableObject {
     @Published var linjer: [Banklinje] = []
     @Published var sjekketMotBanken = false
     @Published var laster = false
+    /// Kravene er hentet minst én gang, så en tom liste betyr at det ikke er noen
+    @Published var hentet = false
     @Published var feil: String?
 
     var ikkeBetalt: [Utlegg] { krav.filter { treff[$0.id]?.tilstand == .ikkeBetalt } }
@@ -197,6 +199,7 @@ final class UtleggModell: ObservableObject {
         feil = nil
         do {
             krav = try JSONDecoder().decode([Utlegg].self, from: try await API.rpc("regnskap_utlegg"))
+            hentet = true
         } catch {
             feil = norskFeil(error)
             return
@@ -309,6 +312,13 @@ struct UtleggView: View {
                 } footer: {
                     Text("Til da vises den lagrede gjennomgangen.")
                 }
+            }
+
+            // Før sto siden helt blank (feiljakt 2026-12-25-skjerm-regnskap-utlegg-tom)
+            if m.krav.isEmpty && m.hentet && !m.laster {
+                ContentUnavailableView("Ingen utlegg registrert", systemImage: "tray",
+                                       description: Text("Utlegg folk ber om på e-post til kassereren, vises her."))
+                    .listRowBackground(Color.clear)
             }
 
             if !m.ikkeBetalt.isEmpty {

@@ -86,6 +86,7 @@ struct FakturaEditor: View {
     @State var mal: FakturaMal
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var lukk
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var kunde: Kontakt?
     @State private var dato = Date()
@@ -566,44 +567,24 @@ extension FakturaEditor {
         }
 
         Section {
-            HStack(spacing: 6) {
-                Text("Tekst").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Antall").frame(width: 52, alignment: .trailing)
-                Text("Pris").frame(width: 64, alignment: .trailing)
-                Text("Sum").frame(width: 78, alignment: .trailing)
+            if !dynamicTypeSize.isAccessibilitySize {
+                HStack(spacing: 6) {
+                    Text("Tekst").frame(maxWidth: .infinity, alignment: .leading)
+                    tallkolonne("Antall", bredest: bredesteAntall, minst: 52) { Text("Antall").fixedSize() }
+                    tallkolonne("Pris", bredest: bredestePris, minst: 64) { Text("Pris").fixedSize() }
+                    tallkolonne("Sum", bredest: bredesteSum, minst: 78) { Text("Sum").fixedSize() }
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
-            .font(.caption).foregroundStyle(.secondary)
 
             ForEach($mal.linjer) { $l in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        TextField("Beskrivelse", text: $l.tekst, axis: .vertical)
-                        Menu {
-                            Picker("Konto", selection: $l.konto) {
-                                Text(l.produktId != nil ? "Fra produktet" : "Velg konto").tag(String?.none)
-                                ForEach(kontoerSortert) { Text($0.visning).tag(String?.some($0.kode)) }
-                            }
-                        } label: {
-                            Text(kontoNavn(l)).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-                        }
+                linjeRadB($l)
+                    .swipeActions {
+                        if mal.linjer.count > 1 { Button("Fjern", systemImage: "trash", role: .destructive) { fjern(l.id) } }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    TextField("1", text: $l.antall)
-                        .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
-                        .frame(width: 52)
-                    TextField("0,00", text: $l.pris)
-                        .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
-                        .frame(width: 64)
-                    Text(belopTekst(l.sum)).monospacedDigit()
-                        .minimumScaleFactor(0.8)
-                        .frame(width: 78, alignment: .trailing)
-                }
-                .swipeActions {
-                    if mal.linjer.count > 1 { Button("Fjern", systemImage: "trash", role: .destructive) { fjern(l.id) } }
-                }
-                .contextMenu {
-                    if mal.linjer.count > 1 { Button("Fjern linjen", systemImage: "trash", role: .destructive) { fjern(l.id) } }
-                }
+                    .contextMenu {
+                        if mal.linjer.count > 1 { Button("Fjern linjen", systemImage: "trash", role: .destructive) { fjern(l.id) } }
+                    }
             }
 
             HStack {
@@ -611,6 +592,64 @@ extension FakturaEditor {
                 Spacer()
                 Text("Totalt \(belopTekst(sum))").fontWeight(.semibold).monospacedDigit().fixedSize()
             }
+        }
+    }
+    // Kolonnene er så brede som det lengste tallet i dem, også med stor skrift. Før var de låst til 52, 64 og 78 pt, og en pris
+    // fra 1 000,00 og oppover fikk ikke plass (feiljakt 2026-12-25-skjerm-regnskap-utkast-pris-kuttes).
+    private func bredest(_ tall: [String]) -> String { tall.max { $0.count < $1.count } ?? "" }
+    private var bredesteAntall: String { bredest(mal.linjer.map(\.antall)) }
+    private var bredestePris: String { bredest(mal.linjer.map(\.pris) + ["0,00"]) }
+    private var bredesteSum: String { bredest(mal.linjer.map { belopTekst($0.sum) }) }
+    /// Store tall eller stor skrift: beskrivelsen får egen linje over tallene, ellers blir den en smal stripe
+    private var stablet: Bool { dynamicTypeSize >= .xxLarge || bredestePris.count + bredesteSum.count >= 18 }
+
+    private func tallkolonne<Felt: View>(_ navn: String, bredest: String, minst: CGFloat, @ViewBuilder _ innhold: () -> Felt) -> some View {
+        let felt = innhold()
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // Størst skrift: ett tall per linje med navnet foran, siden overskriftene over kolonnene ikke får plass
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(navn).font(.footnote).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            // Usynlig tekst som gir bredden (4 pt til markøren), og feltet oppå
+            Text(bredest).font(.body).monospacedDigit().fixedSize().hidden()
+                .padding(.leading, 4)
+                .frame(minWidth: minst)
+                .overlay(alignment: .trailingFirstTextBaseline) { felt }
+        }
+    }
+
+    private func linjeRadB(_ l: Binding<LinjeUtkast>) -> some View {
+        let ytre = stablet ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        let tall = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        return ytre {
+            VStack(alignment: .leading, spacing: 2) {
+                TextField("Beskrivelse", text: l.tekst, axis: .vertical)
+                Menu {
+                    Picker("Konto", selection: l.konto) {
+                        Text(l.wrappedValue.produktId != nil ? "Fra produktet" : "Velg konto").tag(String?.none)
+                        ForEach(kontoerSortert) { Text($0.visning).tag(String?.some($0.kode)) }
+                    }
+                } label: {
+                    Text(kontoNavn(l.wrappedValue)).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            tall {
+                tallkolonne("Antall", bredest: bredesteAntall, minst: 52) {
+                    TextField("1", text: l.antall)
+                        .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
+                }
+                tallkolonne("Pris", bredest: bredestePris, minst: 64) {
+                    TextField("0,00", text: l.pris)
+                        .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
+                }
+                tallkolonne("Sum", bredest: bredesteSum, minst: 78) {
+                    Text(belopTekst(l.wrappedValue.sum)).monospacedDigit().fixedSize()
+                }
+            }
+            .frame(maxWidth: stablet ? .infinity : nil, alignment: .trailing)
         }
     }
 }

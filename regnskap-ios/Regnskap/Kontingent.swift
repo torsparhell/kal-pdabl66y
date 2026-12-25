@@ -262,7 +262,7 @@ struct KontingentView: View {
                 LabeledContent("Grunnbeløp", value: kr(g))
             }
         } header: {
-            Text("Utbetalt \(periode) · \(linjer.count) linjer, samme bilag")
+            Text("Utbetalt \(periode) · \(medTall(linjer.count, "linje", "linjer")), samme bilag")
         } footer: {
             if arkMangler && ark == nil {
                 Text("Ingen ark på disken «Kontingentutbetaling» er laget nær \(datoTekst(dato)).\n**Last det opp og dra ned** – eller velg et ark over.")
@@ -423,8 +423,8 @@ struct KontingentView: View {
                 .disabled(jobber || klareLinjer.isEmpty)
             }
         }
-        .confirmationDialog("Registrere \(klareLinjer.count) kontingentutbetalinger?", isPresented: $bekreft, titleVisibility: .visible) {
-            Button("Registrer \(klareLinjer.count) utbetalinger i Fiken") { Task { await registrer() } }
+        .confirmationDialog("Registrere \(medTall(klareLinjer.count, "kontingentutbetaling", "kontingentutbetalinger"))?", isPresented: $bekreft, titleVisibility: .visible) {
+            Button("Registrer \(medTall(klareLinjer.count, "utbetaling", "utbetalinger")) i Fiken") { Task { await registrer() } }
             Button("Avbryt", role: .cancel) {}
         } message: {
             Text("\(klareLinjer.map { "\($0.1.klubb) \(kr($0.1.utbetaling)) → \($0.2.kode)" }.joined(separator: "\n"))\n\nKontantkjøp med «\(innboksArk?.tittel ?? ark?.navn ?? "")» som bilag på hver klubb. Banklinjene kvitteres ut.\(innboksArk != nil ? " Arket flyttes fra innboksen til kjøpene." : "")\(gamleKopier.isEmpty ? "" : " \(gamleKopier.count) kopi(er) fra forrige forsøk fjernes fra innboksen.")\((innhold?.avvik.count ?? 0) + bankAvvik.count > 0 ? "\nNB: Kontrollen fant avvik." : "")")

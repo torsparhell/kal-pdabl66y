@@ -886,7 +886,7 @@ struct SuperforingView: View {
                         Text("Alt er klart – bare sveip")
                         #endif
                     } footer: {
-                        if henterN > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henterN) linjer") }
+                        if henterN > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(medTall(henterN, "linje", "linjer"))") }
                     }
                 }
                 if !mangler.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty {
@@ -899,7 +899,7 @@ struct SuperforingView: View {
                     } header: {
                         Text("Må letes opp")
                     } footer: {
-                        if henterN > 0 { Text("Henter Fikens forslag for \(henterN) linjer") }
+                        if henterN > 0 { Text("Henter Fikens forslag for \(medTall(henterN, "linje", "linjer"))") }
                     }
                 }
             } else if !m.laster && m.feil == nil && alleAktive.isEmpty && !m.kontoer.isEmpty {
@@ -1237,7 +1237,7 @@ struct LeggTilAlleView: View {
             List {
                 if henter > 0 {
                     Section {
-                        HStack { ProgressView(); Text("Henter Fikens forslag for \(henter) linjer til").foregroundStyle(.secondary) }
+                        HStack { ProgressView(); Text("Henter Fikens forslag for \(medTall(henter, "linje", "linjer")) til").foregroundStyle(.secondary) }
                     } footer: {
                         Text("Blir noen av dem klare, kommer de med i lista – avkrysset.")
                     }
@@ -1260,8 +1260,8 @@ struct LeggTilAlleView: View {
                     Button("Legg til \(valgte.count)") { bekreft = true }.disabled(valgte.isEmpty || jobber)
                 }
             }
-            .confirmationDialog("Legge til \(valgte.count) linjer?", isPresented: $bekreft, titleVisibility: .visible) {
-                Button("Legg til \(valgte.count) linjer og kvitter ut") { Task { await kjor() } }
+            .confirmationDialog("Legge til \(medTall(valgte.count, "linje", "linjer"))?", isPresented: $bekreft, titleVisibility: .visible) {
+                Button("Legg til \(medTall(valgte.count, "linje", "linjer")) og kvitter ut") { Task { await kjor() } }
                 Button("Avbryt", role: .cancel) {}
             }
             .interactiveDismissDisabled(jobber)
@@ -1305,7 +1305,7 @@ struct LeggTilAlleView: View {
         }
         let ok = ferdig - feil.count
         // Feilene står i banneret øverst i arket – boblen er bare for kvitteringen
-        if feil.isEmpty { store.melding = "\(ok) linjer lagt til og kvittert ut."; lukk(); return }
+        if feil.isEmpty { store.melding = "\(medTall(ok, "linje", "linjer")) lagt til og kvittert ut."; lukk(); return }
         feilTekst = (ok > 0 ? "\(ok) lagt til. " : "") + "Feilet for \(feil.count): " + feil.joined(separator: " · ")
     }
 }

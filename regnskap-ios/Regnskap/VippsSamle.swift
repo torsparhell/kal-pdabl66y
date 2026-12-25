@@ -170,7 +170,7 @@ struct VippsSamleView: View {
                     Text(g.navn)
                 } footer: {
                     let b = g.rader.reduce(0) { $0 + ($1.del?.netto ?? $1.rad.linje.belop) }
-                    Text("\(g.rader.count) utbetalinger · \(kr(b))")
+                    Text("\(medTall(g.rader.count, "utbetaling", "utbetalinger")) · \(kr(b))")
                 }
             }
             if !rader.isEmpty {

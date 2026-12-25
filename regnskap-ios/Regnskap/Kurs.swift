@@ -1995,7 +1995,7 @@ struct KursSeksjoner: View {
         }
         let klare = m.kurs.filter { !m.tilFaktura($0).isEmpty }
         let sum = klare.flatMap { m.tilFaktura($0) }.reduce(0) { $0 + $1.netto }
-        return klare.isEmpty ? "Ingen kurs venter på faktura" : "\(klare.count) kurs klare til faktura · \(kr(sum))"
+        return klare.isEmpty ? "Ingen kurs venter på faktura" : "\(medTall(klare.count, "kurs klart", "kurs klare")) til faktura · \(kr(sum))"
     }
 
     private struct AnnetUtkast { let id: Int; let tittel: String }
@@ -2465,11 +2465,18 @@ struct KursMerker: View {
 struct MerkeFlyt: Layout {
     var mellomrom: CGFloat = 4
 
+    /// Et merke som er bredere enn hele raden, får høyst radens bredde, så teksten brytes i stedet for å gå ut over kanten
+    /// (feiljakt 2026-12-25-skjerm-regnskap-salg-brikke-kuttes). Alle andre merker beholder sin naturlige størrelse.
+    static func mal(_ v: LayoutSubview, bredde: CGFloat) -> CGSize {
+        let s = v.sizeThatFits(.unspecified)
+        return s.width > bredde ? v.sizeThatFits(ProposedViewSize(width: bredde, height: nil)) : s
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let bredde = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, linje: CGFloat = 0, maks: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = Self.mal(v, bredde: bredde)
             if x > 0 && x + s.width > bredde { x = 0; y += linje + mellomrom; linje = 0 }
             x += s.width + mellomrom
             maks = max(maks, x - mellomrom)
@@ -2481,7 +2488,7 @@ struct MerkeFlyt: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, linje: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = Self.mal(v, bredde: bounds.width)
             if x > bounds.minX && x + s.width > bounds.maxX { x = bounds.minX; y += linje + mellomrom; linje = 0 }
             v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
             x += s.width + mellomrom

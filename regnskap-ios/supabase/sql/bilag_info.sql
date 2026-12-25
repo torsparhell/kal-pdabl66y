@@ -37,11 +37,12 @@ returns jsonb language sql stable security definer set search_path to 'public', 
   with
   innb as (
     select 'innboks:' || i.document_id nokkel, 'innboks'::text kilde, i.document_id id, i.opprettet kom_inn,
-           coalesce(f.tekst,'') || ' ' || coalesce(i.navn,'') || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
+           coalesce(f.tekst,'') || ' ' || (case when i.navn ~ '^\d{1,2}\.\d{1,2}\.\d{4}-\d{1,2}:\d{2}$' then '' else coalesce(i.navn,'') end) || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
            case when f.belop is not null then array[abs(f.belop)]
                 else regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'')) end belop,
            f.belop is not null belop_sjekket,
-           (f.fest_kjop_id is not null or f.fest_bilag_id is not null) fest
+           (f.fest_kjop_id is not null or f.fest_bilag_id is not null) fest,
+           case when regnskap_dato_i(f.tekst, i.opprettet::date) is null then regnskap_ai_dato(s.ai, i.opprettet::date) end aidato
       from fiken.innboks i
       left join regnskap_innboks_forklaring f on f.document_id = i.document_id
       left join fiken.innboks_skann s on s.document_id = i.document_id
@@ -50,7 +51,8 @@ returns jsonb language sql stable security definer set search_path to 'public', 
   epost as (
     select 'epost:' || v.id, 'epost'::text, v.id, p.dato,
            coalesce(p.emne,'') || ' ' || coalesce(v.filnavn,'') || ' ' || coalesce(v.tekst,''),
-           regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,'')), false, g.fort_postering is not null
+           regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,'')), false, g.fort_postering is not null,
+           regnskap_ai_dato(v.tekst, p.dato::date)
       from innsamling.epost p join innsamling.vedlegg v on v.epost_id = p.id
       join regnskap_vedlegg_vurdering g on g.vedlegg_id = v.id and g.hjemme
      where p.konto like 'kasserer' || chr(64) || '%' and p.rolle = 'innboks' and p.dato > now() - interval '120 days'
@@ -64,7 +66,7 @@ returns jsonb language sql stable security definer set search_path to 'public', 
   ),
   d as (
     select b.*,
-           coalesce(b.rettet_dato, regnskap_dato_i(b.tekst, b.kom_inn::date)) dato,
+           coalesce(b.rettet_dato, b.aidato, regnskap_dato_i(b.tekst, b.kom_inn::date)) dato,
            coalesce(b.rettet_type, case when b.er_faktura then 'faktura' else 'kjøpt' end) type,
            case when b.er_faktura then regnskap_dato_i(substring(b.tekst from '(?i)forfall[^\n]{0,40}'), b.kom_inn::date + 120) end forfall,
            case when array_length(b.belop, 1) = 1 then b.belop[1] end ett_belop,

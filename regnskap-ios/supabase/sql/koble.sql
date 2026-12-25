@@ -151,6 +151,22 @@ begin
   return null;
 end $$;
 
+-- Datoen Haiku leste i et skannet bilag (feltet «dato» i samme JSON som regnskap_ai_belop). Den vinner over datoer plukket
+-- fra teksten, der filnavnet («Skann 2026-12-08.pdf») og lesedagen også står (feiljakt 2026-12-25-regnskap-dato-fra-filnavn).
+-- Samme grenser som regnskap_dato_i: høyst 400 dager før og én dag etter at bilaget kom inn. Ellers null.
+create or replace function public.regnskap_ai_dato(p text, p_ref date) returns date
+language plpgsql immutable set search_path to '' as $$
+declare m text[]; d date;
+begin
+  m := regexp_match(coalesce(p,''), '"dato"\s*:\s*"(\d{4})-(\d{2})-(\d{2})"');
+  if m is null then return null; end if;
+  begin d := make_date(m[1]::int, m[2]::int, m[3]::int); exception when others then return null; end;
+  if d between p_ref - 400 and p_ref + 1 then return d; end if;
+  return null;
+end $$;
+revoke all on function public.regnskap_ai_dato(text, date) from public;
+grant execute on function public.regnskap_ai_dato(text, date) to authenticated, kjoring;
+
 -- ───────────────────────── 4. Regnereglene (skriver ingenting) ─────────────────────────
 -- p_alle = true tar med alle bilag som finnes (også brukte innboksbilag og alle kasserer-vedlegg med tekst) – bare til testing.
 -- FASIT ER DATABASEN (feiljakt 2026-12-22-fe-regnskap-06): teksten under er hentet uendret med pg_get_functiondef 22.12.2026.
@@ -161,6 +177,7 @@ end $$;
 --  * Det Haiku leste (totalbeløpet, regnskap_ai_belop) vinner over tall plukket fra teksten (Tor 21.12.2026: et møtereferat
 --    med «800 til 1000 kr pr person» ble foreslått festet på et kjøp på 800 kr).
 --  * Datoen Tor har rettet i appen vinner (regnskap_bilag_rettet, Tor 13.12.2026 – se bilag_info.sql).
+--    Deretter datoen i forklaringen, så den Haiku leste (regnskap_ai_dato), og til slutt datoen i teksten og filnavnet.
 CREATE OR REPLACE FUNCTION public.regnskap_koble_beregn(p_alle boolean DEFAULT false)
  RETURNS TABLE(kilde text, kilde_id bigint, mal text, mal_id bigint, belop numeric, dato date, tekst text, grunn text, ekstra jsonb)
  LANGUAGE sql
@@ -176,7 +193,8 @@ AS $function$
                 else coalesce(regnskap_ai_belop(s.ai), regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,''))) end belop,
            f.belop is not null bekreftet,
            regexp_replace(coalesce(nullif(i.navn,''), i.filnavn), '\.[A-Za-z0-9]{2,5}$', '') stamme,
-           f.belop fbelop
+           f.belop fbelop,
+           case when regnskap_dato_i(f.tekst, i.opprettet::date) is null then regnskap_ai_dato(s.ai, i.opprettet::date) end aidato
       from fiken.innboks i
       left join regnskap_innboks_forklaring f on f.document_id = i.document_id
       left join fiken.innboks_skann s on s.document_id = i.document_id
@@ -185,7 +203,8 @@ AS $function$
   epost as (
     select 'epost'::text, v.id, p.dato::date,
            coalesce(p.emne,'') || ' ' || coalesce(p.fra_navn,'') || ' ' || coalesce(v.filnavn,'') || ' ' || coalesce(v.tekst,''),
-           coalesce(regnskap_ai_belop(v.tekst), regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,''))), false, null::text, null::numeric
+           coalesce(regnskap_ai_belop(v.tekst), regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,''))), false, null::text, null::numeric,
+           regnskap_ai_dato(v.tekst, p.dato::date)
       from innsamling.epost p join innsamling.vedlegg v on v.epost_id = p.id
       left join regnskap_vedlegg_vurdering g on g.vedlegg_id = v.id
      where not regnskap_epost_dublett(v.id::text) and p.konto like 'kasserer' || chr(64) || '%' and p.rolle = 'innboks'
@@ -194,7 +213,7 @@ AS $function$
             or (p_alle and p.dato > now() - interval '400 days' and length(coalesce(v.tekst,'')) > 30))
   ),
   bilag as (
-    select b.*, coalesce((select r.dato from regnskap_bilag_rettet r where r.nokkel = b.kilde || ':' || b.id), regnskap_dato_i(b.tekst, b.mottatt)) tdato,
+    select b.*, coalesce((select r.dato from regnskap_bilag_rettet r where r.nokkel = b.kilde || ':' || b.id), b.aidato, regnskap_dato_i(b.tekst, b.mottatt)) tdato,
            -- lange tall i bilaget (KID, fakturanummer) – sammenlignes med KID-en i betalingen
            array(select m[1] from regexp_matches(b.tekst, '(?<!\d)(\d{7,25})(?!\d)', 'g') m) nums
       from (select * from innb union all select * from epost) b

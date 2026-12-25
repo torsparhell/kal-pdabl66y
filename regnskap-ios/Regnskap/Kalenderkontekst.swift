@@ -187,7 +187,7 @@ struct KalenderSeksjon: View {
                                     .font(.footnote).foregroundStyle(.green)
                             }
                             if t.h.erKurs {
-                                Text("Føres som «\(t.kortnavn) …» på konto 6864 (kurs)")
+                                Text("Føres som «\(t.kortnavn)» på konto 6864 (kurs)")
                                     .font(.footnote).foregroundStyle(.secondary)
                             } else if let organ = t.h.internt {
                                 Text("\(organ) – mat føres på 7710 Servering interne møter")
