@@ -176,7 +176,14 @@ enum Skjermtest {
             o.headers?["In-Reply-To"] = "<m13@eksempel.invalid>"; o.headers?["References"] = "<m11@eksempel.invalid> <m12@eksempel.invalid> <m13@eksempel.invalid>"
             o.delivered = true
             m.outbox = [o]
-        case "indre": break
+        case "leser-feilbanner", "skriv-feilbanner": m.actionError = "Vedlegget «Program vårseminar.pdf» lot seg ikke åpne. Innholdet kom ikke med fra serveren."
+        case "leser-angre": m.undoBubble = .init(text: "Arkivert", entries: [], poeng: 2)
+        case "leser-sender":
+            var c = ComposeContext(accountID: a); c.to = "per@eksempel.invalid"; c.subject = "Sv: Nøkler til møterommet"
+            settings.undoSendSeconds = 30
+            var o = OutboxEntry(Email(sender: EmailAddress(name: "Ola", address: "ola@eksempel.invalid"), recipients: [EmailAddress(name: "Per Prøve", address: "per@eksempel.invalid")], subject: c.subject, textBody: "Takk for hjelpen."), accountID: a, draft: nil)
+            o.headers?["In-Reply-To"] = "<m13@eksempel.invalid>"; o.headers?["References"] = "<m13@eksempel.invalid>"; o.sendAfter = Date().addingTimeInterval(28)
+            m.outbox = [o]; m.pendingSend = .init(entryID: o.id, context: c, deadline: Date().addingTimeInterval(28))
         default: break
         }
     }
@@ -217,7 +224,7 @@ enum Skjermtest {
 
     static func leser(_ m: MailStore) -> MailItem? {
         let n: [String: UInt32] = ["leser": 1, "leser-faktura": 2, "leser-lang": 3, "leser-samtale": 13, "leser-utkast": 13, "leser-svarsendt": 13, "leser-invitasjon": 4, "leser-nyhetsbrev": 5,
-                                   "leser-forslag": 6, "leser-hytte": 7, "leser-falsk": 8, "leser-ehf": 9, "leser-autosvar": 10, "leser-tekst": 14, "leser-feil": 15,
+                                   "leser-forslag": 6, "leser-hytte": 7, "leser-falsk": 8, "leser-ehf": 9, "leser-autosvar": 10, "leser-tekst": 14, "leser-feil": 15, "leser-feilbanner": 1, "leser-angre": 1, "leser-sender": 13,
                                    "gjoremalark": 6, "gjoremalforslag": 1, "lagregel": 5, "leserkalender": 4]
         return n[grunn].flatMap { u in m.items.first { $0.uid == u } }
     }

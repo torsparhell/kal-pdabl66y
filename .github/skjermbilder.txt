@@ -89,3 +89,7 @@ hendelse
 nyhendelse
 kalenderinnst
 velkommen
+leser-feilbanner
+leser-angre
+leser-sender@3
+skriv-feilbanner
