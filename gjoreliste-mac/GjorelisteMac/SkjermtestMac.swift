@@ -301,6 +301,8 @@ struct SBScene {
         d["sortering"] = SBScene(bredde: 620, hoyde: 640) { alene(SorteringView()) }
         d["innst-lista"] = SBScene(bredde: 560, hoyde: 900) { alene(MacListSettings()) }
         d["innst-spill"] = SBScene(bredde: 560, hoyde: 900) { alene(Form { EksperimentSections() }.formStyle(.grouped)) }
+        // Ordet i minste vindu (860 x 520): detaljsøylen er omtrent 400 bred
+        d["spill-minste"] = SBScene(bredde: 400, hoyde: 520) { alene(NavigationStack { OrdetView().navigationTitle("Ordet") }) }
         d["innlogging"] = SBScene(foer: { store.loggedIn = false }, bredde: 860, hoyde: 560) { alene(MacLoginView()) }
         return d
     }
