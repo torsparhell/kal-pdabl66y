@@ -5,7 +5,11 @@ import UIKit
 /// Startes med -skjermbilde <navn>. Endelsen -s2 ruller én skjermhøyde, -bunn ruller helt ned.
 @MainActor
 enum Skjermtest {
-    nonisolated static let navn: String? = {
+    /// indre-<navn>: samme skjerm tegnet i et vindu på størrelse med den indre skjermen (669 x 951, bred størrelsesklasse),
+    /// fordi simctl ikke kan brette ut Duo. Omtrentlig: søylen og bretten er ikke med.
+    nonisolated static let indre = rått?.hasPrefix("indre-") ?? false
+    nonisolated static let navn: String? = rått.map { $0.hasPrefix("indre-") ? String($0.dropFirst(6)) : $0 }
+    nonisolated static let rått: String? = {
         let a = ProcessInfo.processInfo.arguments
         guard let i = a.firstIndex(of: "-skjermbilde"), a.indices.contains(i + 1) else { return nil }
         return a[i + 1]
@@ -146,6 +150,22 @@ enum Skjermtest {
         if n.hasPrefix("idag-angre") { l.angre = .init(tekst: "«Overkropp med ekstra skuldre» er slettet", handling: {}) }
     }
 
+    static func tegnIndre(_ lager: Lager) async {
+        guard indre, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let ut = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("app.jpg")
+        try? FileManager.default.removeItem(at: ut)
+        let vindu = UIWindow(windowScene: scene)
+        vindu.frame = CGRect(x: 0, y: 0, width: 669, height: 951)
+        vindu.traitOverrides.horizontalSizeClass = .regular
+        vindu.traitOverrides.verticalSizeClass = .regular
+        vindu.rootViewController = UIHostingController(rootView: SkjermtestVisning(tegnes: true).environmentObject(lager).environmentObject(Coach.delt)
+            .tint(Farge.handling).preferredColorScheme(.dark))
+        vindu.isHidden = false
+        try? await Task.sleep(for: .seconds(3))
+        let bilde = UIGraphicsImageRenderer(bounds: vindu.bounds).image { _ in vindu.drawHierarchy(in: vindu.bounds, afterScreenUpdates: true) }
+        try? bilde.jpegData(compressionQuality: 0.85)?.write(to: ut, options: .atomic)
+    }
+
     /// Ruller den største rullevisningen i det øverste vinduet.
     static func rull() {
         guard let n = navn, n.hasSuffix("-s2") || n.hasSuffix("-bunn") else { return }
@@ -170,12 +190,14 @@ enum Skjermtest {
 
 struct SkjermtestVisning: View {
     @EnvironmentObject var lager: Lager
+    var tegnes = false
     @State private var ark = false
 
     var body: some View {
         innhold
             .task {
                 try? await Task.sleep(for: .milliseconds(500))
+                if Skjermtest.indre, !tegnes { await Skjermtest.tegnIndre(lager); return }
                 ark = true
                 for _ in 0..<3 {
                     try? await Task.sleep(for: .milliseconds(700))

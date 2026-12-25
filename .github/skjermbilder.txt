@@ -47,3 +47,10 @@ ferdig
 ferdig-bunn
 ferdig-venter
 laaseskjerm
+indre-idag
+indre-fremgang
+indre-senteret
+indre-venner
+indre-okt
+indre-oktdetalj
+indre-ovelse
