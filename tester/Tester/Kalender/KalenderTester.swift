@@ -516,6 +516,13 @@ final class ListeTester: XCTestCase {
         XCTAssertEqual(start(nil, S(dato: tid("2027-05-03"), hopp: 1)), tid("2027-05-03"), "åpnet fra widgeten")
     }
 
+    func testNotatetIRedigeringsfeltet() {
+        XCTAssertEqual(Notattekst.redigerbar("Hei<br>du"), "Hei\ndu")
+        XCTAssertEqual(Notattekst.redigerbar("<a href=\"https://x.no/a\">Saksliste</a>"), "Saksliste (https://x.no/a)")
+        XCTAssertEqual(Notattekst.redigerbar("<a href=\"http://www.x.no/\">www.x.no</a>"), "www.x.no")
+        XCTAssertEqual(Notattekst.redigerbar("Se <https://x.no>"), "Se <https://x.no>")
+    }
+
     func testKlokkeslettForDagen() {
         let vakt = hendelse("2027-01-24 16:00", "2027-01-25 00:30")
         XCTAssertEqual(Listelogikk.tid(vakt, paa: tid("2027-01-24")), "16:00–00:30")

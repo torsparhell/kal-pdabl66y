@@ -36,6 +36,30 @@ enum Notattekst {
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static let htmlMønster = #"(?i)</?(br|p|div|a|ul|ol|li|b|i|u|span|strong|em|html|body|table|tr|td|h[1-6])(\s[^>]*)?/?>|&(amp|nbsp|lt|gt|quot|#39);"#
+
+    /// Teksten i notatfeltet når en hendelse redigeres: HTML fra Google blir lesbar tekst, og adressen bak en lenke
+    /// står i parentes, så den ikke forsvinner om teksten endres (25.12.2026). Vanlig tekst røres ikke.
+    static func redigerbar(_ notat: String) -> String {
+        guard notat.range(of: htmlMønster, options: .regularExpression) != nil,
+              let re = try? NSRegularExpression(pattern: #"(?is)<a\s[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#)
+        else { return notat }
+        func kjerne(_ s: String) -> String {
+            var t = s.lowercased().replacingOccurrences(of: #"^(https?://|mailto:)?(www\.)?"#, with: "", options: .regularExpression)
+            while t.hasSuffix("/") { t.removeLast() }
+            return t
+        }
+        let t = NSMutableString(string: notat)
+        for m in re.matches(in: notat, range: NSRange(location: 0, length: t.length)).reversed() {
+            let adresse = t.substring(with: m.range(at: 1))
+            let tekst = t.substring(with: m.range(at: 2))
+                .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+            let ny = tekst.isEmpty ? adresse : (kjerne(tekst) == kjerne(adresse) ? tekst : "\(tekst) (\(adresse))")
+            t.replaceCharacters(in: m.range, with: ny)
+        }
+        return lesbar(t as String)
+    }
+
     /// Lenke fra en hendelse andre kan ha laget (vedlegg, videomøte): bare https. En invitasjon skal ikke kunne starte
     /// andre apper med en app-lenke (gk-felles-1-22).
     static func trygg(_ tekst: String) -> URL? {

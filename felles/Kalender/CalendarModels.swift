@@ -174,6 +174,15 @@ enum KalFmt {
     }
 }
 
+extension Binding where Value == String {
+    /// Notatfeltet viser lesbar tekst. Er den ikke endret, lagres originalen (med HTML og lenker) urørt.
+    func somNotat(apnet original: String) -> Binding<String> {
+        let vist = Notattekst.redigerbar(original)
+        return Binding(get: { wrappedValue == original ? vist : wrappedValue },
+                       set: { wrappedValue = $0 == vist ? original : $0 })
+    }
+}
+
 /// Værsymbol. I lys modus er skyen i `.multicolor` hvit på hvit og borte (25.12.2026): der får skyen grå farge.
 struct VaerIkon: View {
     let navn: String

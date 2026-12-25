@@ -148,7 +148,7 @@ struct EventEditorView: View {
                         .id(EditorField.attendees)
 
                     Section("Notater") {
-                        TextField("Notater", text: $draft.notes, axis: .vertical)
+                        TextField("Notater", text: $draft.notes.somNotat(apnet: apnet.notes), axis: .vertical)
                             .lineLimit(2...6)
                             .focused($focused, equals: .notes)
                     }
@@ -583,6 +583,14 @@ struct EventEditorView: View {
                         Text("Arrangør").font(.caption).foregroundStyle(.secondary)
                     } else if !a.isSelf {
                         Text(a.statusText).font(.caption).foregroundStyle(.secondary)
+                        // Synlig knapp i tillegg til sveip, som på Mac (25.12.2026)
+                        Button { draft.attendees.removeAll { $0.id == a.id } } label: {
+                            Image(systemName: "minus.circle")
+                                .frame(minWidth: 44, minHeight: 36)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Fjern " + a.displayName)
                     }
                 }
             }

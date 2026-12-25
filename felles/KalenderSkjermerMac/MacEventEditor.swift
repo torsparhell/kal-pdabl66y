@@ -116,7 +116,7 @@ struct MacEventEditor: View {
                 }
 
                 Section("Notater") {
-                    TextEditor(text: $draft.notes)
+                    TextEditor(text: $draft.notes.somNotat(apnet: apnet.notes))
                         .font(.body)
                         .frame(minHeight: 70)
                 }

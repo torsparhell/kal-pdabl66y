@@ -86,12 +86,14 @@ struct MoteromSeksjon: View {
                         Image(systemName: "building.2").foregroundStyle(.secondary).frame(width: 22)
                         Text("Andre rom i Møllergata").foregroundStyle(.primary)
                         Spacer(minLength: 8)
-                        Label("Loopbooking", systemImage: "arrow.up.right.square")
-                            .font(.subheadline)
+                        // Bare pila: med «Loopbooking» ved siden av ble ordet delt midt i (25.12.2026)
+                        Image(systemName: "arrow.up.right.square")
+                            .foregroundStyle(.tint)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("Åpner Loopbooking")
             } footer: {
                 Text("Sendes fra \(calendar.epost(for: kasserer))")
             }
