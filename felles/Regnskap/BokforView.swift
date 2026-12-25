@@ -472,7 +472,7 @@ struct BokforView: View {
             guard !startet else { return }
             startet = true
             vfPa = kursTekst != nil
-            vfKunde = viderefakturerTil ?? store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") }
+            vfKunde = viderefakturerTil ?? store.kunder.first { $0.navn.localizedCaseInsensitiveContains("testførerforbund") }
         }
         .navigationTitle(brev != nil ? "Betal i Fiken" : "Kjøp")
         .tittelInline()

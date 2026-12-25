@@ -26,7 +26,7 @@ struct Banklinjeliste: View {
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
     @EnvironmentObject var m: SuperforingModell
-    @State private var apen: Int?
+    @State private var apen: Int? = Skjermbilde.argument.map { $0.hasPrefix("alle") } == true ? 102 : nil
     @State private var sok = ""
     @State private var visLeggTilAlle = false
     @State private var visIgnorerte = false

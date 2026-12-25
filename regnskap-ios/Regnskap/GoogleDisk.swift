@@ -253,6 +253,7 @@ enum Nokkelring {
     }
 
     static func les(_ konto: String) -> String? {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return "test" }
         let sok: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: tjeneste,
                                   kSecAttrAccount as String: konto, kSecReturnData as String: true,
                                   kSecMatchLimit as String: kSecMatchLimitOne]

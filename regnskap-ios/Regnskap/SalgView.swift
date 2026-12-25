@@ -294,7 +294,7 @@ struct NyFakturaView: View {
     @EnvironmentObject var sm: SuperforingModell
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var disk: GoogleDisk
-    private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
+    private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("testførerforbund") } }
     @State private var sok = ""
     @State private var ny: FakturaMal?
 

@@ -1195,7 +1195,7 @@ struct BanklinjeView: View {
         beskrivelse = kat == .annet || kat == .lokale ? kt : "\(kt) \(kat.rawValue.lowercased())"
         tittelFraApp = beskrivelse
         viderefakturer = true
-        if kunde == nil { kunde = store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
+        if kunde == nil { kunde = store.kunder.first { $0.navn.localizedCaseInsensitiveContains("testførerforbund") } }
     }
 
     // MARK: Bilag sendt fra Brev
@@ -1401,7 +1401,7 @@ struct BanklinjeView: View {
     }
 
     /// Innbetaling: konto og avsender fra det appen har lært, ellers fra kjente avsendere.
-    /// Kjente mønstre (Fiken-historikken 2026): kontingenten fra forbundet føres som salg til Norsk Lokomotivførerforbund på 3910.
+    /// Kjente mønstre (Fiken-historikken 2026): kontingenten fra forbundet føres som salg til Norsk Testførerforbund på 3910.
     private func fyllUtInntekt(_ nokler: [String]) {
         let tekst = [mottaker, linje.tittel, linje.tekst].compactMap { $0 }.joined(separator: " ").lowercased()
         let ren = linje.tekst.replacingOccurrences(of: "OPPGAVE ", with: "").replacingOccurrences(of: "OVERFØRT ", with: "")
@@ -1416,11 +1416,11 @@ struct BanklinjeView: View {
             konto = k
             kontoHvorfor = l.hvorfor
             if let t = l.tekst, !t.isEmpty { beskrivelse = t }
-        } else if tekst.contains("lokomotivførerforbund") {
+        } else if tekst.contains("testførerforbund") {
             konto = store.konto("3910")
             kontoHvorfor = "Kontingenten fra forbundet føres på 3910"
             beskrivelse = "Kontingent forbundet"
-            if betaler == nil { betaler = store.data.kontakter.first { $0.navn.lowercased().contains("lokomotivførerforbund") } }
+            if betaler == nil { betaler = store.data.kontakter.first { $0.navn.lowercased().contains("testførerforbund") } }
         } else if tekst.contains("vipps") {
             konto = store.konto("3908")
             kontoHvorfor = "Utbetaling fra Vipps – sjekk hva salget gjaldt"

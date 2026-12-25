@@ -331,7 +331,7 @@ struct PaminnelseView: View {
     private var standardMelding: String {
         var s = "Hei!\n\nVi har ikke registrert betaling for faktura \(nr) på \(kr(u.igjen)), som forfalt \(datoTekst(u.forfall)). Fakturaen ligger ved."
         if let kid = u.kid, !kid.isEmpty { s += " Husk KID \(kid) når du betaler." }
-        s += " Har du allerede betalt, kan du se bort fra denne påminnelsen.\n\nHilsen\nTor Sparhell\nkasserer, Lokomotivpersonalets Forening Oslo"
+        s += " Har du allerede betalt, kan du se bort fra denne påminnelsen.\n\nHilsen\nOla Testmann\nkasserer, Testforeningen"
         return s
     }
 
@@ -342,7 +342,7 @@ struct PaminnelseView: View {
         do {
             let sendSom = await FikenSendSom.epost(web)
             try await web.post("faktura/\(nr)?cmd=sendForhandsvisningAvForretningsdokument", [
-                "tilNavn": "Tor Sparhell", "tilEpost": testTil, "medVedlegg": true, "slaSammenVedlegg": false,
+                "tilNavn": "Ola Testmann", "tilEpost": testTil, "medVedlegg": true, "slaSammenVedlegg": false,
                 "sendSom": sendSom, "beskjed": melding, "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
             ])
             UserDefaults.standard.set(testTil, forKey: "testEpost")

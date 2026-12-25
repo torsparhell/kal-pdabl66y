@@ -158,8 +158,8 @@ struct KvitteringForesporsel: Identifiable {
             Kan du sende den til meg som svar på denne e-posten? Et bilde med mobilen holder.
 
             Hilsen
-            Tor Sparhell
-            Kasserer, Lokomotivpersonalets Forening Oslo
+            Ola Testmann
+            Kasserer, Testforeningen
             """)
     }
 }
