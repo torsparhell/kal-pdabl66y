@@ -88,6 +88,7 @@ enum RegelSynk {
             igjen = false
             await synkEnGang(settings)
         } while igjen
+        await VipDemp.shared.synk()
     }
 
     @MainActor

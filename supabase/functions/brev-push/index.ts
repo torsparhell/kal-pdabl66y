@@ -632,7 +632,20 @@ async function flytt(imap: Imap, uids: number[], mappe: string) {
   }
 }
 
-async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: string[], nøkkel: string, logg: string[]) {
+/** Tar bort e-post i samtaler Tor har dempet i Brev (brev_vip_demp). Svarer ikke databasen, varsles det heller for mye. */
+async function utenDempede<T extends { h: Record<string, string> }>(nye: T[], nøkkel: string, logg: string[]): Promise<T[]> {
+  const ider = (h: Record<string, string>) => [h["message-id"], h["in-reply-to"], h["references"]].join(" ").match(/<[^<>\s]+>/g) ?? [];
+  const alle = [...new Set(nye.flatMap((n) => ider(n.h)))];
+  if (!alle.length) return nye;
+  const { data, error } = await db.rpc("brev_dempet_treff", { p_nokkel: nøkkel, p_ider: alle });
+  if (error) { logg.push(`dempet: ${error.message}`); return nye; }
+  const dempet = new Set((data ?? []) as string[]);
+  const ut = nye.filter((n) => !ider(n.h).some((i) => dempet.has(i)));
+  if (ut.length < nye.length) logg.push(`dempet samtale – ingen varsel for ${nye.length - ut.length}`);
+  return ut;
+}
+
+async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: string[], vip: Set<string>, nøkkel: string, logg: string[]) {
   const imap = new Imap();
   let siste: number | null = k.siste_uid, validitet: number | null = k.uidvalidity;
   try {
@@ -734,7 +747,9 @@ async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: str
       for (const [mappe, uids] of flyttes) await kjør(`flytt til ${mappe}`, uids, async () => { await flytt(imap, uids, mappe); });
       nye.sort((a, b) => a.uid - b.uid);
       if (antall) logg.push(`${k.etikett}: regler tok ${antall} e-post(er) ut av innboksen`);
-      for (const { uid, h } of (k.varsle ? nye : []).slice(-5)) {
+      // VIP varsles også fra en konto med varsler av, dempede samtaler aldri (gk-brev-3-12)
+      const varsles = await utenDempede(nye.filter(({ h }) => k.varsle || vip.has((adresser(h["from"])[0]?.adresse ?? "").toLowerCase())), nøkkel, logg);
+      for (const { uid, h } of varsles.slice(-5)) {
         const fra = adresser(h["from"])[0] ?? { navn: "", adresse: "" };
         const svarTil = adresser(h["reply-to"])[0]?.adresse ?? fra.adresse;
         const mid = (h["message-id"] ?? "").trim();
@@ -797,7 +812,7 @@ async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: str
       }
       // Etter et avbrudd kan det komme mange på én gang: de 5 nyeste får eget varsel, resten ett samlevarsel
       // i stedet for å forsvinne stille (gjennomgang 21.12.2026)
-      const resten = k.varsle ? nye.length - 5 : 0;
+      const resten = varsles.length - 5;
       if (resten > 0) {
         const samle = {
           aps: { alert: { title: k.etikett, body: `${resten} e-poster til kom mens Brev ikke fikk sjekket` }, "thread-id": "brev", "content-available": 1 },
@@ -844,8 +859,9 @@ Deno.serve(async (req) => {
     runder++;
     enheter = neste.enheter ?? [];
     const regler: Regel[] = neste.regler ?? [];
+    const vip = new Set<string>((neste.vip ?? []) as string[]);
     const egenkopi: string[] = (neste.egenkopi ?? []).map((e: { mid: string }) => e.mid);
-    await Promise.all((neste.kontoer as Konto[]).map((k) => sjekk(k, enheter, regler, egenkopi, nøkkel, logg)));
+    await Promise.all((neste.kontoer as Konto[]).map((k) => sjekk(k, enheter, regler, egenkopi, vip, nøkkel, logg)));
     // Send senere: det som har passert tidspunktet sendes nå
     const { data: planlagte, error: pfeil } = await db.rpc("brev_planlagt_hent", { p_nokkel: nøkkel });
     if (pfeil) logg.push(`planlagt: ${pfeil.message}`);
