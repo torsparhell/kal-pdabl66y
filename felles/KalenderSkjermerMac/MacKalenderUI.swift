@@ -99,6 +99,11 @@ final class MacUI: ObservableObject {
         visPanel = true
     }
 
+    /// Dobbeltklikk eller «Rediger»: skjemaet, men bare for hendelser Tor kan endre. Ellers vises kortet (feiljakt 25.12.2026)
+    func rediger(_ e: CalEvent, calendar: CalendarStore) {
+        if calendar.kanEndres(e) { skjema = EventDraft.editing(e) } else { velg(e) }
+    }
+
     func nyHendelse(_ dag: Date? = nil, time: Int? = nil) {
         let d = dag ?? dato
         if let time {
@@ -132,6 +137,8 @@ enum MacFlytt {
     /// Spør først når hendelsen har deltakere. Gjentakende: bare denne forekomsten.
     @MainActor
     static func start(_ e: CalEvent, til start: Date, calendar: CalendarStore) {
+        // Dra og slipp skal ikke flytte en kollegas vakt (feiljakt 25.12.2026)
+        guard calendar.kanEndres(e) else { MacUI.shared.velg(e); return }
         let slutt: Date
         if e.allDay {
             // Heldags regnes i dager, ikke sekunder, så overgangen til vintertid (25 timer) ikke kutter en dag
@@ -151,14 +158,10 @@ enum MacFlytt {
 
     @MainActor
     static func utfør(_ e: CalEvent, start: Date, end: Date, send: Bool, calendar: CalendarStore) {
-        guard let cal = calendar.calendar(e.calendarKey) else { return }
-        var d = EventDraft.editing(e)
-        d.start = start
-        // Heldags: skjemaet bruker siste dag, ikke dagen etter
-        d.end = e.allDay ? max(start, CalendarMath.add(.day, -1, to: end)) : end
+        // Heldags: skjemaet bruker siste dag, ikke dagen etter.
         // Flyttes med en gang og sendes i bakgrunnen, som skjemaet (gjennomgang 21.12.2026: hendelsen stod på
         // gammel plass til Google svarte). Avviser Google, kommer feilbanneret med «Prøv igjen».
-        calendar.lagreIBakgrunnen(d, in: cal, scope: .this, send: send)
+        calendar.flytt(e, start: start, slutt: e.allDay ? max(start, CalendarMath.add(.day, -1, to: end)) : end, send: send)
     }
 }
 

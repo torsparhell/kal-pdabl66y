@@ -47,8 +47,6 @@ struct TegneView: View {
                                 .textCase(nil)
                         }
                     }
-                } footer: {
-                    Text("Tegn med fingeren eller Apple Pencil. Verktøy og farger finner du i paletten.")
                 }
             }
             // Arket kan rulles, så tegneflata nås på den lave ytre skjermen også når tastaturet er ute
@@ -67,12 +65,13 @@ struct TegneView: View {
             .overlay(alignment: .bottom) {
                 if let t = tomt {
                     HStack(spacing: 12) {
-                        Text("Tegningen er tømt").font(.subheadline)
+                        Text("Tegningen er tømt").font(.subheadline).fixedSize(horizontal: false, vertical: true)
                         Button("Angre") { tegning = t; withAnimation(.snappy) { tomt = nil } }
                             .font(.subheadline.bold()).frame(minHeight: 44)
                     }
                     .padding(.horizontal, 18)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                    .padding(.horizontal, 16)
                     .padding(.bottom, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -141,7 +140,7 @@ struct PencilLerret: UIViewRepresentable {
     func makeUIView(context: Context) -> PKCanvasView {
         let v = PKCanvasView()
         v.drawingPolicy = .anyInput
-        v.backgroundColor = .secondarySystemBackground
+        v.backgroundColor = .secondarySystemGroupedBackground   // lik radene: skjemaets bakgrunn gjorde flaten usynlig
         v.isOpaque = false
         v.isScrollEnabled = false
         v.layer.cornerRadius = 0

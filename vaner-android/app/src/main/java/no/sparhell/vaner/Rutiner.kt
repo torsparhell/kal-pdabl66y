@@ -2,6 +2,7 @@
 
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -39,16 +40,25 @@ fun RutineSkjerm(
     val ctx = LocalContext.current
     val nyId = rememberSaveable { java.util.UUID.randomUUID().toString() } // samme id ved dobbelttrykk på Lagre
     val start = eksisterende ?: Rutine(id = nyId, navn = "")
-    var navn by rememberSaveable { mutableStateOf(start.navn) }
-    var tid by rememberSaveable { mutableStateOf(start.tid) }
-    var paminnelse by rememberSaveable { mutableStateOf(start.paminnelse) }
-    var valgte by rememberSaveable { mutableStateOf(start.vaner.filter { id -> d.vaner.any { it.id == id } }) }
+    // Halvferdig fra sist (Kladd.kt). Feltene starter der hun slapp.
+    val kladdNokkel = "rutine:${eksisterende?.id ?: ""}"
+    val grunn = remember(eksisterende) { eksisterende?.let { Lager.tilJson(Data(rutiner = listOf(it))).toString() } ?: "" }
+    val kladd = remember { Kladd.data(Kladd.les(ctx, kladdNokkel, grunn))?.rutiner?.firstOrNull() }
+    val fra = kladd ?: start
+    var navn by rememberSaveable { mutableStateOf(fra.navn) }
+    var tid by rememberSaveable { mutableStateOf(fra.tid) }
+    var paminnelse by rememberSaveable { mutableStateOf(fra.paminnelse) }
+    var valgte by rememberSaveable { mutableStateOf(fra.vaner.filter { id -> d.vaner.any { it.id == id } }) }
     var visTid by remember { mutableStateOf(false) }
     var bekreftSlett by remember { mutableStateOf(false) }
     var nyVane by rememberSaveable { mutableStateOf(false) }
 
     val tillatelse = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val kanLagre = navn.isNotBlank()
+    val skjema = start.copy(navn = navn.trim(), tid = tid, paminnelse = paminnelse, vaner = valgte)
+    var forkastet by remember { mutableStateOf(false) }
+    val foerst = remember { skjema }
+    LaunchedEffect(skjema) { if (!forkastet && (kladd != null || skjema != foerst)) Kladd.lagre(ctx, kladdNokkel, grunn, Data(rutiner = listOf(skjema))) }
 
     // «Ny vane i rutinen» (03.12.2026): lager vanen her og krysser den av i rutinen, uten å miste det som er skrevet inn.
     if (nyVane) {
@@ -57,6 +67,7 @@ fun RutineSkjerm(
             eksisterende = null,
             onAvbryt = { nyVane = false },
             onLagre = { v -> onNyVane(v); valgte = valgte + v.id; nyVane = false },
+            kladdNokkel = "vane:rutine",
         )
         return
     }
@@ -65,7 +76,7 @@ fun RutineSkjerm(
         topBar = {
             TopAppBar(
                 title = { Text(if (eksisterende == null) "Ny rutine" else "Rediger rutine") },
-                navigationIcon = { IconButton(onClick = onAvbryt) { Icon(Icons.Filled.Close, "Avbryt") } },
+                navigationIcon = { IconButton(onClick = { forkastet = true; Kladd.kast(ctx, kladdNokkel); onAvbryt() }) { Icon(Icons.Filled.Close, "Avbryt") } },
                 actions = {
                     ClaudeIkon(if (eksisterende == null) "Ny rutine" else "Rediger rutine")
                     Button(
@@ -74,7 +85,8 @@ fun RutineSkjerm(
                             if (paminnelse && Build.VERSION.SDK_INT >= 33 &&
                                 ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                             ) tillatelse.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            onLagre(start.copy(navn = navn.trim(), tid = tid, paminnelse = paminnelse, vaner = valgte))
+                            forkastet = true; Kladd.kast(ctx, kladdNokkel)
+                            onLagre(skjema)
                         },
                         modifier = Modifier.padding(end = 8.dp),
                     ) { Text("Lagre") }
@@ -216,7 +228,7 @@ fun RutineSkjerm(
             onDismissRequest = { bekreftSlett = false },
             title = { Text("Slette ${eksisterende.navn}?") },
             text = { Text("Vanene blir ikke slettet. De vises som før på I dag-skjermen.") },
-            confirmButton = { TextButton(onClick = { bekreftSlett = false; onSlett(eksisterende.id) }) { Text("Slett") } },
+            confirmButton = { TextButton(onClick = { bekreftSlett = false; forkastet = true; Kladd.kast(ctx, kladdNokkel); onSlett(eksisterende.id) }) { Text("Slett") } },
             dismissButton = { TextButton(onClick = { bekreftSlett = false }) { Text("Avbryt") } },
         )
     }

@@ -601,6 +601,8 @@
   const RES_NER = '#progressIndicator, .NERPageMarker, #NERFail, .neverEndingReddit';
   function stoppResNer() { document.querySelectorAll(RES_NER).forEach((e) => e.remove()); }
   let lasterNeste = false, paaRad = 0, ferdig = false, antallHentet = 25;
+  // Siste id i siden som sist ble hentet. Uten den ble samme side hentet igjen når alt på den var sett (25.12.2026).
+  let etter = null;
   function nesteUrl() {
     // Siste innlegg fra Reddits egen liste (ikke de innblandede fra Top) bestemmer «after».
     const egne = [...document.querySelectorAll('#siteTable > .thing.link[data-fullname]:not([data-tv-blandet])')];
@@ -608,7 +610,7 @@
     if (!siste) return null;
     const u = new URL(location.href);
     u.searchParams.set('count', String(antallHentet));
-    u.searchParams.set('after', siste.getAttribute('data-fullname'));
+    u.searchParams.set('after', etter || siste.getAttribute('data-fullname'));
     u.searchParams.delete('before');
     return u.href;
   }
@@ -630,6 +632,7 @@
       const nye = [...dok.querySelectorAll('#siteTable > .thing.link[data-fullname]')];
       if (!nye.length) { ferdig = true; return; }
       antallHentet += nye.length;
+      etter = nye[nye.length - 1].getAttribute('data-fullname');
       const nav = tabell.querySelector(':scope > .nav-buttons');
       const paaSiden = new Set([...tabell.querySelectorAll('.thing[data-fullname]')].map((e) => e.getAttribute('data-fullname')));
       for (const t of nye) {

@@ -5,6 +5,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct ComposeView: View {
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var tasks: TaskStore
@@ -85,8 +86,55 @@ struct ComposeView: View {
         lagerVedlegg == 0 && !manglerOriginalen && account != nil && !Self.addresses(context.to + "," + context.cc + "," + context.bcc).isEmpty
     }
 
+    @State private var henterOriginalen = false
+    @State private var originalenFeilet = false
     /// Videresending der teksten og vedleggene ikke er hentet: kan aldri sendes (kontroll 22.12.2026, slutt-sending-8)
     private var manglerOriginalen: Bool { context.forwardSource != nil && !context.forwardAttachmentsLoaded }
+
+    /// Henter e-posten som videresendes: teksten under hodet og vedleggene
+    private func hentOriginalen(stille: Bool = false) async {
+        guard let source = context.forwardSource, manglerOriginalen, !henterOriginalen else { return }
+        henterOriginalen = true
+        defer { henterOriginalen = false }
+        let hentet = stille ? try? await mail.message(for: source)
+            : await mail.hentForSkriving(source, feiltekst: "Fikk ikke hentet e-posten du videresender, så den kan ikke sendes ennå")
+        guard let message = hentet, manglerOriginalen else {
+            originalenFeilet = !Task.isCancelled
+            return
+        }
+        context.forwardAttachmentsLoaded = true
+        originalenFeilet = false
+        if context.videresendtHTML == nil { context.settVideresendt(message) }
+        // Teksten manglet også da du trykket Videresend: sett den inn under hodet
+        if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),
+           let r = context.body.range(of: gammel, options: .backwards), r.upperBound == context.body.endIndex {
+            let ny = gammel + ComposeContext.bodyText(message)
+            context.body.replaceSubrange(r, with: ny)
+            context.videresendtTekst = ny
+        }
+        let files = ComposeContext.forwardAttachments(message)
+        let have = Set(context.attachments.map(\.filename))
+        context.attachments += files.filter { !have.contains($0.filename) }
+    }
+
+    /// Under toppen når e-posten du videresender ikke er hentet
+    private var originalenLinje: some View {
+        HStack(spacing: 12) {
+            Label("E-posten du videresender er ikke hentet, så den kan ikke sendes ennå", systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if henterOriginalen {
+                ProgressView()
+            } else {
+                Button { Task { await hentOriginalen() } } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
 
     /// Noe er skrevet (utover signaturen)
     private var hasContent: Bool {
@@ -194,7 +242,7 @@ struct ComposeView: View {
                                 Text(account?.email ?? "")
                                 Image(systemName: "chevron.up.chevron.down").font(.caption2)
                             }
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                             .frame(minHeight: 30)
                         }
                         Spacer()
@@ -202,11 +250,16 @@ struct ComposeView: View {
                 }
                 // Emnet står stort, uten etikett, som i Spark (Tor 1.12.2026)
                 VStack(spacing: 0) {
-                    TextField("Emne", text: $context.subject)
+                    TextField("Emne", text: $context.subject, axis: .vertical)
                         .font(.title3.weight(.semibold))
                         .focused($focus, equals: .subject)
                         .submitLabel(.next)
-                        .onSubmit { focus = nil; bodyFocused = true }
+                        // Loddrett felt brytes, og «Neste» blir et linjeskift: det tas bort og markøren går til teksten
+                        .onChange(of: context.subject) { _, emne in
+                            guard emne.contains(where: \.isNewline) else { return }
+                            context.subject = emne.split(whereSeparator: \.isNewline).joined(separator: " ")
+                            focus = nil; bodyFocused = true
+                        }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                     Divider().padding(.leading, 16)
@@ -218,6 +271,7 @@ struct ComposeView: View {
                     taskRow(id: g.id, tittel: g.tittel)
                 }
             }
+            if manglerOriginalen, originalenFeilet { originalenLinje }
             if !context.attachments.isEmpty { attachmentStrip }
             paminnelseLinje
             // Svar og videresending: markøren øverst, over sitatet (Tor 1.12.2026)
@@ -237,24 +291,6 @@ struct ComposeView: View {
                 context.completeTaskID = task.id
             }
             askedTask = true
-            // Videresend: hent vedleggene hvis e-posten ikke var lastet ennå
-            if let source = context.forwardSource, !context.forwardAttachmentsLoaded {
-                // Send er av til dette er på plass. Feiler det, sier banneret hvorfor
-                if let message = await mail.hentForSkriving(source, feiltekst: "Fikk ikke hentet e-posten du videresender, så den kan ikke sendes ennå") {
-                    context.forwardAttachmentsLoaded = true
-                    if context.videresendtHTML == nil { context.settVideresendt(message) }
-                    // Teksten manglet også da du trykket Videresend: sett den inn under hodet
-                    if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),
-                       let r = context.body.range(of: gammel, options: .backwards), r.upperBound == context.body.endIndex {
-                        let ny = gammel + ComposeContext.bodyText(message)
-                        context.body.replaceSubrange(r, with: ny)
-                        context.videresendtTekst = ny
-                    }
-                    let files = ComposeContext.forwardAttachments(message)
-                    let have = Set(context.attachments.map(\.filename))
-                    context.attachments += files.filter { !have.contains($0.filename) }
-                }
-            }
             // Utenfor hovedtråden, og én gang til bare når det kom nye folk eller kontakter (yt-brev-14)
             history = await mail.peopleHistoryIBakgrunnen()
             let kontakterFør = directory.stored.count
@@ -262,6 +298,16 @@ struct ComposeView: View {
             // Alle du har sendt e-post til (Sendt-mappen på serveren), høyst én gang i døgnet (Tor 15.12.2026)
             let hentet = await mail.hentSendtMottakere()
             if hentet || directory.stored.count != kontakterFør { history = await mail.peopleHistoryIBakgrunnen() }
+        }
+        // Videresend: hent e-posten hvis den ikke var lastet ennå. Send er av til den er på plass. Feiler det, står «Prøv igjen» under
+        // emnet, og Brev prøver selv hvert 15. sekund – før var Send grå til vinduet ble åpnet på nytt (feiljakt 23.12.2026)
+        .task {
+            var forste = true
+            while manglerOriginalen, !Task.isCancelled {
+                await hentOriginalen(stille: !forste)
+                forste = false
+                if manglerOriginalen { try? await Task.sleep(for: .seconds(15)) }
+            }
         }
         .navigationTitle(context.subject.isEmpty ? "Ny e-post" : context.subject)
         .navigationBarTitleDisplayMode(.inline)
@@ -406,7 +452,7 @@ struct ComposeView: View {
             guard !Task.isCancelled, hasContent else { return }
             // I bakgrunnen, så store vedlegg ikke får skrivevinduet til å hakke (gj-b07-07)
             LocalDrafts.lagreIBakgrunnen(context) { ok in
-                if !ok { mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?" }
+                if !ok { mail.meldFeil("Kladden ble ikke lagret på telefonen. Er lagringsplassen full?") }
             }
         }
         // Kladden synkes til serveren mens du skriver, så Mac-en ser den med en gang (Tor 21.12.2026: «Kladd på
@@ -729,6 +775,10 @@ struct ComposeView: View {
                 ViewThatFits(in: .horizontal) {
                     Text(første.map { "Til: \($0)" } ?? "Til: –").fixedSize()
                     Text(første.map { "Til: \(Self.kortAdresse($0))" } ?? "Til: –").fixedSize()
+                    if let navn = Self.mottakerNavn(første) {
+                        Text("Til: \(navn)").fixedSize()
+                        Text("Til: \(navn.split(separator: " ").first.map(String.init) ?? navn)").fixedSize()
+                    }
                     Text("Til").fixedSize()
                 }
                 .foregroundStyle(.secondary)
@@ -752,6 +802,15 @@ struct ComposeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Vis mottakere og emne")
+    }
+
+    /// Navnet Brev kjenner for adressen; nil når det bare er adressen
+    private static func mottakerNavn(_ adresse: String?) -> String? {
+        guard let adresse else { return nil }
+        let ren = adresse.split(separator: "<").last.map(String.init)?
+            .trimmingCharacters(in: CharacterSet(charactersIn: "> ")) ?? adresse
+        let navn = NameBook.display(EmailAddress(name: nil, address: ren))
+        return navn.contains("@") || navn.isEmpty || navn == ren ? nil : navn
     }
 
     // MARK: Vedlegg
@@ -804,16 +863,18 @@ struct ComposeView: View {
     private func addPhotos(_ items: [PhotosPickerItem]) async {
         lagerVedlegg += 1
         defer { lagerVedlegg -= 1 }
-        var feilet = 0
+        var feilet: [PhotosPickerItem] = []
         for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { feilet += 1; continue }
+            guard let data = try? await item.loadTransferable(type: Data.self) else { feilet.append(item); continue }
             let type = item.supportedContentTypes.first ?? .jpeg
             let ext = type.preferredFilenameExtension ?? "jpg"
             let name = "Bilde \(context.attachments.count + 1).\(ext)"
             context.attachments.append(Attachment(filename: name, mimeType: type.preferredMIMEType ?? "image/jpeg", data: data))
         }
         // Et bilde som ikke lot seg lese (f.eks. iCloud-bilde uten nett) ble før bare borte uten melding
-        if feilet > 0 { mail.actionError = "Fikk ikke lagt ved \(feilet) av \(items.count) bilder. Prøv igjen." }
+        if !feilet.isEmpty {
+            mail.meldFeil("Fikk ikke lagt ved \(feilet.count) av \(items.count) bilder.") { await addPhotos(feilet) }
+        }
         photoItems = []
     }
 
@@ -876,7 +937,9 @@ struct ComposeView: View {
             context.attachments.append(contentsOf: nye)
             // En fil som ikke lot seg lese ble før bare borte uten melding
             if nye.count < urls.count {
-                mail.actionError = "Fikk ikke lagt ved \(urls.count - nye.count) av \(urls.count) filer. Prøv igjen."
+                let lagtVed = Set(nye.map(\.filename))
+                let igjen = urls.filter { !lagtVed.contains($0.lastPathComponent) }
+                mail.meldFeil("Fikk ikke lagt ved \(urls.count - nye.count) av \(urls.count) filer.") { addFiles(igjen) }
             }
         }
     }
@@ -1100,7 +1163,9 @@ struct ComposeView: View {
                      startBilder: context.innlimteBilder)
             .padding(.horizontal, 4)
             // Sitatet med grønn strek under teksten, ikke «>»-linjer (Tor 2.12.2026)
-            if let hode = context.sitatHode, let sitat = context.sitat {
+            // Med de største skriftene tok sitatet all plass over tastaturet: borte mens du skriver
+            if let hode = context.sitatHode, let sitat = context.sitat,
+               !(tekststorrelse.isAccessibilitySize && bodyFocused) {
                 Divider()
                 SitatBlokk(hode: hode, tekst: sitat, linjer: 1) {
                     context.sitatHode = nil; context.sitat = nil; context.sitatHTML = nil

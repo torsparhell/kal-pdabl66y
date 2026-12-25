@@ -39,11 +39,13 @@ struct Blokkering: Codable, Equatable, Identifiable, Hashable {
     private var grunn: String {
         switch modus {
         case "tider":
+            if dager.isEmpty { return "Ingen dager valgt" }
             let d = dager.sorted()
             let navn = ["man", "tir", "ons", "tor", "fre", "lør", "søn"]
             let tekst = d == [1, 2, 3, 4, 5] ? "Hverdager" : d == [6, 7] ? "Helg" : d.count == 7 ? "Hver dag"
                 : d.map { navn[$0 - 1] }.joined(separator: ", ")
-            return "\(tekst) \(Self.klokke(fra))–\(Self.klokke(til))"
+            // Samme klokkeslett på Fra og Til er hele døgnet (som RO.aktiv)
+            return tekst + " " + (fra == til ? "hele døgnet" : "\(Self.klokke(fra))–\(Self.klokke(til))")
         default: return "Alltid"
         }
     }
@@ -137,6 +139,33 @@ struct RoInnstillinger: Codable, Equatable {
         for i in blokkert.indices where blokkert[i].pusterom == nil {
             blokkert[i].pusterom = aapneLikevel != "aldri"
         }
+    }
+
+    /// Angre i boblen: legger tilbake bare det endringen fra `forrige` til `etter` tok bort eller byttet ut.
+    /// Alt annet, også det som er endret mens boblen sto der, blir stående.
+    mutating func angre(fra forrige: RoInnstillinger, til etter: RoInnstillinger) {
+        for (plass, b) in forrige.blokkert.enumerated() where !etter.blokkert.contains(b) {
+            if let i = blokkert.firstIndex(where: { $0.side == b.side }) { blokkert[i] = b }
+            else { blokkert.insert(b, at: min(plass, blokkert.count)) }
+        }
+        for (side, gammel) in forrige.sider where etter.sider[side] != gammel {
+            let ny = etter.sider[side] ?? Justering()
+            var naa = sider[side] ?? Justering()
+            if gammel.mork != ny.mork { naa.mork = gammel.mork }
+            if gammel.indre != ny.indre { naa.indre = gammel.indre }
+            if gammel.pauset != ny.pauset { naa.pauset = gammel.pauset }
+            for v in gammel.fjernet where !ny.fjernet.contains(v) && !naa.fjernet.contains(v) {
+                naa.fjernet.append(v)
+                naa.navn[v] = gammel.navn[v]
+            }
+            sider[side] = naa.tom ? nil : naa
+        }
+    }
+
+    /// Adressen må ha et punktum med noe på begge sider («tiktok.com»), ellers passer den aldri noe nettsted.
+    static func gyldigSide(_ side: String) -> Bool {
+        let deler = side.split(separator: ".", omittingEmptySubsequences: false)
+        return deler.count >= 2 && deler.allSatisfy { !$0.isEmpty } && !side.contains(" ")
     }
 
     /// «https://www.TikTok.com/foo» → «tiktok.com» (som RO.renSide).

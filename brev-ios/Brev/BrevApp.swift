@@ -133,8 +133,8 @@ struct BrevApp: App {
                 accounts.syncFromCloudIBakgrunnen()
                 Task { await EktePush.shared.oppstart(accounts: accounts, settings: settings) }
             }
-            if phase == .active, mail.harKøTilServer {
-                Task { await mail.flushOutbox() }
+            if phase == .active {
+                Task { if await mail.harKøTilServer() { await mail.flushOutbox() } }
             }
         }
         .backgroundTask(.appRefresh(NotificationManager.refreshTaskID)) {

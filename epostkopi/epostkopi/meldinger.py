@@ -22,7 +22,9 @@ from .indeks import finn_ord, ledd, normaliser, utdrag
 from .tekst import fra_html
 
 DOGN = 86_400_000
-UTGAVE = "1"
+UTGAVE = "2"      # 2 (25.12.2026): html uten </head> leses riktig
+GAMMEL = "gammel:"      # foran ID-en til en melding fra før Beeper begynte å nummerere på nytt
+SAMME_TID = 60_000     # så mye kan tidspunktet på en og samme melding avvike
 SKJEMA = """
 create table if not exists info (id text primary key, verdi text) without rowid;
 create table if not exists samtale (
@@ -77,6 +79,10 @@ class Meldinger:
         self.db.execute("pragma journal_mode=wal")
         self.db.execute("pragma secure_delete=on")      # slettet tekst overskrives i fila, ikke bare glemmes
         self.db.executescript(SKJEMA)
+        har = [r["name"] for r in self.db.execute("pragma table_info(samtale)")]
+        for felt in ("feil", "lest_til"):       # fra 1.4.1 og 1.5.0. lest_til: siste aktivitet i samtalen da den sist ble lest
+            if felt not in har:
+                self.db.execute(f"alter table samtale add column {felt} integer not null default 0")
         if self.info("utgave") != UTGAVE:
             self._bygg_indeks()
         self.db.commit()
@@ -118,6 +124,13 @@ class Meldinger:
         self.db.execute(f"update samtale set {', '.join(k + '=?' for k in felt)} where id=?", (*felt.values(), s["id"]))
         self.db.commit()
 
+    def utsett(self, id_):
+        """En samtale som ikke lot seg lese: prøves igjen etter 1 time, 6 timer og så en gang i døgnet. Resten går imens."""
+        feil, = self.db.execute("select feil from samtale where id=?", (id_,)).fetchone()
+        self.db.execute("update samtale set feil=?, neste_full=? where id=?",
+                        (feil + 1, int(time.time() * 1000) + {0: DOGN // 24, 1: DOGN // 4}.get(feil, DOGN), id_))
+        self.db.commit()
+
     def neste(self, kilde, bare=None):
         """Neste samtale som skal leses bakover: påbegynte først, så de med nyest aktivitet, så gjennomlesing på nytt."""
         for r in self.db.execute("select * from samtale where kilde=? and neste_full<=? "
@@ -156,16 +169,23 @@ class Meldinger:
             mid = str(p["id"])
             gml = self.db.execute("select * from melding where samtale=? and mid=?", (s["id"], mid)).fetchone()
             skjult = any(a < tid and (b is None or tid <= b) for a, b in perioder)
+            tekst, vedlegg = p.get("text") or None, vedlegg_av(p)
+            annen = gml is not None and self._en_annen(gml, tid, tekst)
             if p.get("isDeleted") or skjult:
+                if annen:
+                    continue
                 if gml and gml["slettet"] is None:
                     fjernet += self.fjern(s, gml["rad"])
                 continue
-            if gml and gml["slettet"] is not None or p.get("isHidden") or p.get("type") == "REACTION" \
+            if gml and gml["slettet"] is not None and not annen or p.get("isHidden") or p.get("type") == "REACTION" \
                     or (p.get("sendStatus") or {}).get("status", "SUCCESS") != "SUCCESS":
                 continue
-            tekst, vedlegg = p.get("text") or None, vedlegg_av(p)
             if not tekst and not vedlegg:
                 continue
+            if annen:       # behold den gamle under et eget navn, og legg inn den nye ved siden av
+                self.db.execute("update melding set mid=? where rad=?", (f"{GAMMEL}{gml['tid']}:{mid}", gml["rad"]))
+                self._skitten(s, gml["tid"])
+                gml = None
             ny = {"type": p.get("type"), "fra": _luft(p.get("senderName") or p.get("senderID"))[:300], "fra_meg": int(bool(p.get("isSender"))), "tekst": tekst,
                   "vedlegg": json.dumps(vedlegg, ensure_ascii=False) if vedlegg else None, "svar_paa": p.get("linkedMessageID"),
                   "redigert": _ms(p.get("editedTimestamp"))}
@@ -190,6 +210,12 @@ class Meldinger:
         self.db.commit()
         return nye, fjernet
 
+    @staticmethod
+    def _en_annen(gml, tid, tekst):
+        """Installeres Beeper på nytt, kan den begynne å nummerere meldingene forfra. Da er samme ID en annen melding: tidspunktet er et annet."""
+        avvik = abs(gml["tid"] - tid)
+        return avvik > SAMME_TID and (avvik > DOGN or gml["slettet"] is not None or gml["tekst"] != tekst)
+
     def fjern(self, s, rad):
         """Fjerner innholdet i en melding overalt. ID-en og tidspunktet blir stående."""
         r = self.db.execute("select * from melding where rad=? and slettet is null", (rad,)).fetchone()
@@ -203,9 +229,10 @@ class Meldinger:
         return 1
 
     def mangler(self, s, fra, til, sett):
-        """([(rad, mid)] som er i kopien mellom tidene, men ikke i `sett`, antall i kopien der)"""
-        rader = self.db.execute("select rad, mid from melding where samtale=? and tid>? and tid<? and slettet is null", (s["id"], fra, til)).fetchall()
-        return [(r["rad"], r["mid"]) for r in rader if r["mid"] not in sett], len(rader)
+        """([(rad, mid, tid)] som er i kopien mellom tidene, men ikke i `sett`, antall i kopien der)"""
+        rader = self.db.execute("select rad, mid, tid from melding where samtale=? and tid>? and tid<? and slettet is null and mid not like ?",
+                                (s["id"], fra, til, GAMMEL + "%")).fetchall()
+        return [tuple(r) for r in rader if r["mid"] not in sett], len(rader)
 
     # ---- indeksen ----
     @staticmethod
@@ -307,7 +334,9 @@ def tall(db):
     s = db.execute("select count(*), coalesce(sum(tilstand in ('venter','pagar')),0), coalesce(sum(tilstand='bunn'),0), coalesce(sum(tilstand='stoppet'),0), "
                    "coalesce(sum(tilstand='forsvinner'),0) from samtale").fetchone()
     n, = db.execute("select count(*) from melding where slettet is null").fetchone()
-    return dict(zip(("samtaler", "venter", "bunn", "stoppet", "forsvinner"), s)) | {"meldinger": n}
+    har_feil = "feil" in [r[1] for r in db.execute("pragma table_info(samtale)")]      # søket kan åpne en kopi fra før 1.4.1
+    utsatt, = db.execute("select count(*) from samtale where feil>0").fetchone() if har_feil else (0,)
+    return dict(zip(("samtaler", "venter", "bunn", "stoppet", "forsvinner"), s)) | {"meldinger": n, "utsatt": utsatt}
 
 
 # ---- søket ----

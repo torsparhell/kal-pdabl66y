@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 // oppgaven gjennom den vanlige køen neste gang den kommer fram (Store.hentDelte).
 // Arket ser ut som «Ny oppgave» i Mac-appen (MacNewTaskSheet): tittel, feltet, og Avbryt / Legg til nederst.
 
-private let delAccent = Color(red: 0.12, green: 0.42, blue: 0.33)
+private let delAccent = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    ? NSColor(srgbRed: 0.18, green: 0.59, blue: 0.45, alpha: 1) : NSColor(srgbRed: 0.12, green: 0.42, blue: 0.33, alpha: 1) })
 
 final class DelViewController: NSViewController {
     private let modell = DelModell()

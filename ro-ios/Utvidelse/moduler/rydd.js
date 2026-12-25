@@ -21,8 +21,8 @@
     '[id^="ad-takeover"]', '[class^="ad-takeover"]', '.sticky-ad', '.ad-sticky', '[class*="StickyAd"]',
   ];
   const INNLOGGING = [
-    '#credential_picker_container', '#credential_picker_iframe', 'iframe[src*="accounts.google.com/gsi/"]',
-    '#g_id_onload', '.g_id_signin', '[data-testid="sheetDialog"]:has(a[href*="/login"])',
+    '#credential_picker_container', '#credential_picker_iframe', 'iframe[src*="accounts.google.com/gsi/iframe"]',
+    '#g_id_onload', '[data-testid="sheetDialog"]:has(a[href*="/login"])',
   ];
   // Shorts og Reels per nettsted (mobil- og vanlig utgave).
   const KORTVIDEO = {
@@ -94,6 +94,23 @@
     nye = new Set();
     return ut;
   }
+  // Bokser han åpner selv («Meld deg på», «Logg inn»), og bokser han skriver i, skjules ikke (25.12.2026).
+  let sistApnet = 0;
+  addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
+    const k = e.composedPath().find((n) => n && n.matches?.('button, a, summary, label, input[type=button], input[type=submit], [role="button"]'));
+    if (!k) return;
+    // En vanlig lenke til en annen side teller bare når den selv sier innlogging eller påmelding (ellers ville
+    // boksen som møter deg etter et trykk på en artikkel, få stå).
+    const href = k.tagName === 'A' ? (k.getAttribute('href') || '') : '';
+    const tekst = (k.innerText || k.value || '') + ' ' + (k.getAttribute('aria-label') || '');
+    if (href && !/^(#|javascript:)/i.test(href) && !LOGGINN.test(tekst) && !NYHETSBREV.test(tekst)) return;
+    sistApnet = Date.now();
+    for (const ms of [300, 1200]) setTimeout(() => { helt = true; finnInnlogging(); }, ms);
+  }, true);
+  const SKRIVEFELT = 'textarea, input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio])';
+  const iBruk = (el) => (el.contains(document.activeElement) && document.activeElement.matches(SKRIVEFELT + ', select'))
+    || [...el.querySelectorAll(SKRIVEFELT)].some((f) => f.value !== f.defaultValue);
   function finnInnlogging() {
     if (RO.pauset(innst, side) || !document.body || (!innst.innlogging && !innst.mas)) return;
     // Er dette selve innloggingssiden (adressen sier login), lar vi innloggingsbokser være.
@@ -104,6 +121,7 @@
     let fant = false;
     for (const el of kandidater()) {
       if (el.hasAttribute('data-ro-skjult') || el.closest('[data-ro-skjult]')) continue;
+      if (el.closest('[data-ro-apnet]') || el.querySelector('[data-ro-apnet]')) continue;
       if (el.matches(MENY) || el.closest(MENY) || el.querySelector(MENY)) continue; // sidens egen meny
       const cs = getComputedStyle(el);
       const modal = el.tagName === 'DIALOG' || el.getAttribute('aria-modal') === 'true';
@@ -118,6 +136,7 @@
       const erLogg = sjekkLogg && LOGGINN.test(tekst);
       const erBrev = sjekkBrev && NYHETSBREV.test(tekst);
       if (!erLogg && !erBrev) continue;
+      if (Date.now() - sistApnet < 3000 || iBruk(el)) { el.setAttribute('data-ro-apnet', ''); continue; }
       el.setAttribute('data-ro-skjult', '');
       fant = true;
     }

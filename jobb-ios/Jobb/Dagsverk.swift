@@ -339,7 +339,8 @@ struct TPODagDetalj: View {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TPOTime.tz
         guard let d = f.date(from: ymd) else { return ymd }
         let o = DateFormatter(); o.locale = Locale(identifier: "nb_NO"); o.timeZone = TPOTime.tz; o.dateFormat = "EEEE d. MMMM"
-        return o.string(from: d).capitalized(with: Locale(identifier: "nb_NO"))
+        let t = o.string(from: d)   // «Fredag 25. desember» – måneden med liten bokstav
+        return t.prefix(1).uppercased() + t.dropFirst()
     }
 
     /// «08:56» eller «PT8H56M» → «8 t 56 min»

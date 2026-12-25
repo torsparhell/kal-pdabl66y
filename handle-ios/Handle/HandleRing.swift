@@ -16,7 +16,7 @@ enum HandleRing {
     /// Ved oppstart, også når iOS har vekket appen.
     static func koble() {
         HandleOppsett.ringValg = true
-        HandleOppsett.ringEndret = { await oppdater() }
+        HandleOppsett.ringEndret = { await oppdater(straks: true) }
         Ringer.felles.koble()
         Stedsvakt.felles.hendt = { id, ankom in
             if ankom, id.hasPrefix(forstavelse) { await ankommet(String(id.dropFirst(forstavelse.count))) }
@@ -52,14 +52,22 @@ enum HandleRing {
     }
 
     /// Når appen er åpen: be om lov og pass på butikkene. Avslått i Innstillinger: ingen steder.
-    static func oppdater() async {
+    /// `straks`: Tor slo nettopp på bryteren, så mangler noe, sies det med en gang.
+    static func oppdater(straks: Bool = false) async {
         guard !HandleLager.felles.utlogget else { return }
         guard paa else { Stedsvakt.felles.pass(paa: []); return }
         await hentTekster()
         let liste = await butikker()
         guard !liste.isEmpty else { return }
         await Ringer.felles.beOmLov()
-        guard Stedsvakt.felles.beOmLov() else { return }
+        let lov = Stedsvakt.felles.beOmLov()
+        if let tekst = Stedsvakt.varsel(lov, app: "Handle", straks: straks) {
+            withAnimation(.snappy) {
+                HandleLager.felles.feil = HandleFeil(tjeneste: "Ring meg", kode: "posisjon", tekst: tekst)
+            }
+            Feillogg.logg("ring", tekst)
+        }
+        guard lov != .av else { return }
         var steder: [Ringsted] = []
         for b in liste {
             if let k = await Stedsvakt.finn(b.sok, naer: nil) {
@@ -74,19 +82,11 @@ enum HandleRing {
         let time = Calendar.current.component(.hour, from: Date())
         guard paa, (7..<22).contains(time),
               Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "handle.ringSist") > 4 * 3600 else { return }
-        let bakgrunn = UIApplication.shared.beginBackgroundTask()
-        defer { UIApplication.shared.endBackgroundTask(bakgrunn) }
-        let hent = Task {
+        let bakgrunn = Bakgrunnstid()
+        defer { bakgrunn.slutt() }
+        await Frist.vent(sekunder: 6) {
             await hentTekster()
             await HandleLager.felles.last()
-        }
-        let frist = Task { try? await Task.sleep(for: .seconds(6)) }
-        await withTaskGroup(of: Void.self) { g in
-            g.addTask { await hent.value }
-            g.addTask { await frist.value }
-            await g.next()
-            frist.cancel()
-            g.cancelAll()
         }
         let varer = HandleLager.felles.varer.map(\.tekst)
         guard !varer.isEmpty else { return }

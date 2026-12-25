@@ -497,19 +497,32 @@ struct HoldningValg: View {
     let valgt: Holdning?
     let velg: (Holdning?) -> Void
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Holdning.allCases) { h in
-                if valgt == h {
-                    Button { velg(nil) } label: { Text(h.navn).fixedSize() }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityValue("Valgt")
-                } else {
-                    Button { velg(h) } label: { Text(h.navn).fixedSize() }
-                        .buttonStyle(.bordered)
+        // Alle fire på én rad når det er plass, ellers to og to – teksten kuttes aldri
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Holdning.allCases) { h in knapp(h) }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(Array(Holdning.allCases.prefix(2))) { h in knapp(h) }
+                }
+                HStack(spacing: 8) {
+                    ForEach(Array(Holdning.allCases.dropFirst(2))) { h in knapp(h) }
                 }
             }
         }
         .sensoryFeedback(.selection, trigger: valgt)
+    }
+
+    @ViewBuilder private func knapp(_ h: Holdning) -> some View {
+        if valgt == h {
+            Button { velg(nil) } label: { Text(h.navn).fixedSize() }
+                .buttonStyle(.borderedProminent)
+                .accessibilityValue("Valgt")
+        } else {
+            Button { velg(h) } label: { Text(h.navn).fixedSize() }
+                .buttonStyle(.bordered)
+        }
     }
 }
 
@@ -672,7 +685,7 @@ struct KildeView: View {
                             } label: {
                                 HStack(alignment: .top, spacing: 12) {
                                     Image(systemName: h?.symbol ?? "circle.dashed").foregroundStyle(h?.farge ?? .secondary).frame(width: 28)
-                                    Text(pk.punkt).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                                    Text(pk.punkt).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
                                         .fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 0)
                                 }
@@ -720,7 +733,7 @@ struct KildeView: View {
                             p.settTemaer(k, ny)
                         } label: {
                             HStack {
-                                Text(t.tema).foregroundStyle(.primary)
+                                Text(t.tema).foregroundStyle(Color.primary)
                                 Spacer()
                                 if k.tema.contains(t.tema) { Image(systemName: "checkmark").foregroundStyle(.tint) }
                             }

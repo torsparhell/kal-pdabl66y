@@ -40,44 +40,61 @@ def hent(o, logg):
     felles.lav_prioritet()
     nokler, resultater = Nokler(o.nokkelmappe), []
     with felles.EnOmGangen(o.loggmappe / "henting.las"):
-        lager = Lager(o.datamappe, o.minste_ledig_gb)
         try:
-            skadde = lager.kontroller_filer()
-            if skadde:
-                logg(f"{len(skadde)} filer i kopien var borte eller skadet. Prøver å hente dem på nytt")
-            brems = felles.Brems(o.maks_mbit)
-            for k in o.kontoer:
-                r = {"konto": k["navn"], "kode": "feil", "mangler": None}
-                start = time.monotonic()
-                if o.indeks and _logget_inn(nokler, k["navn"]) and not lager.antall(k["navn"])[0]:
-                    _bygg_indeks(o, logg)       # en ny konto kan ta timer: det som alt er hentet, skal kunne søkes i så lenge
-                try:
-                    if k["type"] == "gmail":
-                        r["server"], r["mangler"], r["nye"] = google.hent(k, nokler.les(k["navn"]), lager, logg, brems, google.klient(o, nokler), o.samtidige)
-                    else:
-                        r["server"], r["mangler"], r["nye"] = imap.hent(k, nokler.les(k["navn"]), lager, logg, brems)
-                    r["kode"] = "ok" if r["mangler"] == 0 else "delvis"
-                except Feil as e:
-                    r["kode"] = e.kode
-                    logg(f"{k['navn']}: {e}")
-                except Exception as e:      # én konto skal aldri stoppe den andre
-                    logg(f"{k['navn']}: uventet feil ({type(e).__name__}, {felles.sted(e)})")
-                    lager.db.rollback()
-                r["kopi"] = lager.antall(k["navn"])[0]
-                lager.skriv_oversikt(k["navn"])
-                logg(f"{k['navn']}: {r['kode']}. Hos leverandøren {r.get('server', '?')}, mangler {r['mangler'] if r['mangler'] is not None else '?'}, "
-                     f"nye {r.get('nye', '?')}, i kopien {r['kopi']} ({time.monotonic() - start:.0f} s)")
-                resultater.append(r)
-            igjen = lager.fortsatt_skadet(skadde)
+            _hent(o, logg, nokler, resultater)
+        except Exception as e:      # det går uten skjerm: ellers ville ingen fått vite at den stoppet
+            logg(str(e) if isinstance(e, Feil) else f"Uventet feil ({type(e).__name__}, {felles.sted(e)})")
+            sett = {r["konto"] for r in resultater}
+            resultater += [{"konto": k["navn"], "kode": e.kode if isinstance(e, Feil) else "feil"} for k in o.kontoer if k["navn"] not in sett]
+        if o.indeks:        # før meldingen til vakta, så den får vite om søket står stille
+            sokfeil = int(not _bygg_indeks(o, logg))
             for r in resultater:
-                r["skadet"] = igjen
-        finally:
-            lager.lukk()
+                r["sokfeil"] = sokfeil
         if o.vakt and not vakt.meld(o, nokler, resultater):
             logg("Fikk ikke meldt fra til vakta")
-        if o.indeks:
-            indeks.bygg(o.datamappe, logg)
     return 0 if all(r["kode"] == "ok" for r in resultater) else 1
+
+
+def _hent(o, logg, nokler, resultater):
+    lager = Lager(o.datamappe, o.minste_ledig_gb, redd=True)
+    try:
+        if lager.reddet:
+            logg("Oversikten over kopien var ødelagt. Den er laget på nytt av reserven og e-postfilene")
+        skadde = lager.kontroller_filer()
+        if skadde:
+            logg(f"{len(skadde)} filer i kopien var borte eller skadet. Prøver å hente dem på nytt")
+        brems = felles.Brems(o.maks_mbit)
+        for k in o.kontoer:
+            r = {"konto": k["navn"], "kode": "feil", "mangler": None}
+            start = time.monotonic()
+            if o.indeks and _logget_inn(nokler, k["navn"]) and not lager.antall(k["navn"])[0]:
+                _bygg_indeks(o, logg)       # en ny konto kan ta timer: det som alt er hentet, skal kunne søkes i så lenge
+            try:
+                if k["type"] == "gmail":
+                    r["server"], r["mangler"], r["nye"] = google.hent(k, nokler.les(k["navn"]), lager, logg, brems, google.klient(o, nokler), o.samtidige)
+                else:
+                    r["server"], r["mangler"], r["nye"] = imap.hent(k, nokler.les(k["navn"]), lager, logg, brems)
+                r["kode"] = "ok" if r["mangler"] == 0 else "delvis"
+            except Feil as e:
+                r["kode"] = e.kode
+                logg(f"{k['navn']}: {e}")
+            except Exception as e:      # én konto skal aldri stoppe den andre
+                logg(f"{k['navn']}: uventet feil ({type(e).__name__}, {felles.sted(e)})")
+                lager.db.rollback()
+            r["kopi"] = lager.antall(k["navn"])[0]
+            try:
+                lager.skriv_oversikt(k["navn"])
+            except OSError as e:
+                logg(f"{k['navn']}: fikk ikke skrevet oversikt.csv ({type(e).__name__})")
+            logg(f"{k['navn']}: {r['kode']}. Hos leverandøren {r.get('server', '?')}, mangler {r['mangler'] if r['mangler'] is not None else '?'}, "
+                 f"nye {r.get('nye', '?')}, i kopien {r['kopi']} ({time.monotonic() - start:.0f} s)")
+            resultater.append(r)
+        igjen = lager.fortsatt_skadet(skadde)
+        for r in resultater:
+            r["skadet"] = igjen
+        lager.ta_reserve()
+    finally:
+        lager.lukk()
 
 
 def _logget_inn(nokler, navn):
@@ -88,10 +105,13 @@ def _logget_inn(nokler, navn):
 
 
 def _bygg_indeks(o, logg):
+    """False når det ikke gikk. Kopien er hel uansett, og det prøves igjen ved neste kjøring."""
     try:
         indeks.bygg(o.datamappe, logg)
-    except Exception as e:      # hentingen er viktigst; indeksen prøves igjen når alt er hentet
+        return True
+    except Exception as e:
         logg(f"Søk: indeksen ble ikke bygget nå ({type(e).__name__}, {felles.sted(e)})")
+        return False
 
 
 def logg_inn(o, navn, port):

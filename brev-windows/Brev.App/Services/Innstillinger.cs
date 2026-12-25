@@ -63,7 +63,7 @@ namespace Brev.Win.Services
 
     /// <summary>
     /// Innstillingene i appen (aldri i Windows' egne innstillinger). Lagres som JSON i %APPDATA%\Brev\innstillinger.json
-    /// hver gang noe endres. Feil ved lesing gir standardverdiene; feil ved lagring logges.
+    /// hver gang noe endres. Er fila låst ved oppstart, brukes standardverdiene uten å skrive over den; feil ved lagring logges.
     /// </summary>
     public sealed class Innstillinger
     {
@@ -142,8 +142,16 @@ namespace Brev.Win.Services
         /// <summary>Sekunder stille før Brev slutter å lytte. 0 = automatisk (1,6 s).</summary>
         public double StemmePause { get; set; }
 
+        // Satt når fila fantes, men var låst da Brev startet: da skrives det ikke over den (VIP, utsatt e-post, Fiken-adressen)
+        private static bool _lesesperre;
+
         public void Lagre()
         {
+            if (_lesesperre)
+            {
+                Endret?.Invoke(this, EventArgs.Empty); // gjelder til Brev startes på nytt, se banneret fra Les
+                return;
+            }
             try
             {
                 Directory.CreateDirectory(Appmapper.Data);
@@ -161,23 +169,46 @@ namespace Brev.Win.Services
 
         private static Innstillinger Les()
         {
-            try
+            string fil = Path.Combine(Appmapper.Data, Filnavn);
+            for (int forsok = 1; ; forsok++)
             {
-                string fil = Path.Combine(Appmapper.Data, Filnavn);
-                if (File.Exists(fil))
+                try
                 {
-                    Innstillinger? lest = JsonSerializer.Deserialize<Innstillinger>(File.ReadAllText(fil), Json);
-                    if (lest != null)
+                    if (!File.Exists(fil))
                     {
-                        return lest;
+                        return new Innstillinger();
                     }
+                    return JsonSerializer.Deserialize<Innstillinger>(File.ReadAllText(fil), Json) ?? new Innstillinger();
+                }
+                catch (Exception feil) when (feil is IOException or UnauthorizedAccessException)
+                {
+                    // Låst av et annet program (virusskanner, OneDrive): fila er ikke ødelagt. Som kontolista (AccountStore).
+                    if (forsok < 5)
+                    {
+                        System.Threading.Thread.Sleep(100 * forsok);
+                        continue;
+                    }
+                    _lesesperre = true;
+                    Views.Feilbanner.Vis("Innstillinger", "Fila er låst",
+                        "Innstillingene er låst av et annet program, så Brev bruker standardvalgene nå. Ingenting er borte. Start Brev på nytt om litt – det du endrer før det, blir ikke lagret.",
+                        null, feil);
+                    return new Innstillinger();
+                }
+                catch (Exception feil)
+                {
+                    // Uleselig innhold: ta vare på fila, så den kan reddes
+                    Logg.Feil("Lese innstillingene", feil);
+                    try
+                    {
+                        File.Copy(fil, fil + ".uleselig-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true);
+                    }
+                    catch (Exception kopifeil)
+                    {
+                        Logg.Feil("Ta vare på de uleselige innstillingene", kopifeil);
+                    }
+                    return new Innstillinger();
                 }
             }
-            catch (Exception feil)
-            {
-                Logg.Feil("Lese innstillingene", feil);
-            }
-            return new Innstillinger();
         }
     }
 }

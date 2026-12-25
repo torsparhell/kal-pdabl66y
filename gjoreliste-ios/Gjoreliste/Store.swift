@@ -351,17 +351,19 @@ final class Store: ObservableObject {
     @Published var meetings: [Meeting] = []
     @Published var projects: [String: String] = [:]
     @Published var loggedIn = API.shared.isLoggedIn
-    @Published var error: String? { didSet { errorProv = nil; errorUtenProv = false; errorBlir = false } }
+    @Published var error: String? { didSet { errorProv = nil; errorUtenProv = false; errorBlir = false; errorKnapp = nil } }
     /// Det «Prøv igjen» i feilbanneret skal gjøre for akkurat denne feilen. nil = send køen og hent lista (fe-gjoreliste-15).
     var errorProv: (@MainActor () async -> Void)?
     /// Feil der det ikke finnes noe å prøve igjen (endringen ble avvist, oppgaven er borte): banneret viser ingen «Prøv igjen».
     var errorUtenProv = false
+    /// Knappen i banneret når den gjør noe annet enn «Prøv igjen» (tekst og symbol)
+    var errorKnapp: (tekst: String, symbol: String)?
     /// Feil som ikke kom fra hentingen av lista: en vellykket henting skal ikke ta dem bort, bare Tor eller «Prøv igjen».
     var errorBlir = false
     /// Viser en feil i banneret øverst. Sett alltid feil slik når den ikke gjelder hentingen av lista.
-    func visFeil(_ tekst: String, kode: String, prov: (@MainActor () async -> Void)? = nil) {
+    func visFeil(_ tekst: String, kode: String, knapp: (tekst: String, symbol: String)? = nil, prov: (@MainActor () async -> Void)? = nil) {
         error = tekst; errorKode = kode
-        errorProv = prov; errorUtenProv = prov == nil; errorBlir = true
+        errorProv = prov; errorUtenProv = prov == nil; errorBlir = true; errorKnapp = knapp
     }
     /// Tjenesten og koden til `error`, vist i feilbanneret øverst (gk-gjoreliste-1-04, 2-09)
     @Published var errorKode: String?
@@ -1786,7 +1788,7 @@ final class Store: ObservableObject {
 }
 
 
-// MARK: - Kjeder (oppvask, klesvask, søppel)
+// MARK: - Kjeder (oppvask, klesvask, søppel, fontene)
 
 struct ChainStep {
     let id: String
@@ -1806,6 +1808,7 @@ enum Chains {
         ChainGroup(id: "oppvask", name: "Oppvask", symbol: "fork.knife"),
         ChainGroup(id: "klesvask", name: "Klesvask", symbol: "washer.fill"),
         ChainGroup(id: "soppel", name: "Søppel", symbol: "trash.fill"),
+        ChainGroup(id: "fontene", name: "Fontene", symbol: "drop.fill"),
     ]
     static let all: [Chain] = [
         Chain(id: "oppvask", group: "oppvask", steps: [
@@ -1828,6 +1831,17 @@ enum Chains {
         ], bonus: 0),
         Chain(id: "papp", group: "soppel", steps: [
             ChainStep(id: "papp-ut", title: "Papp", task: "Ta ut pappen", symbol: "shippingbox.fill", pts: 18, delay: 0),
+        ], bonus: 0),
+        // Fontenen (Tor 25.12.2026): tre uavhengige knapper. Hver krysser av den vanlige gjentakende oppgaven sin
+        // (feltet `tody` = oppgaven steget krysser av), så Påminnelser følger med som når den krysses av i lista.
+        Chain(id: "font-vann", group: "fontene", steps: [
+            ChainStep(id: "font-vann", title: "Bytt vann", task: "Skift vann i fontenen", symbol: "drop.fill", pts: 18, delay: 0, tody: "fontvann"),
+        ], bonus: 0),
+        Chain(id: "font-rens", group: "fontene", steps: [
+            ChainStep(id: "font-rens", title: "Rengjør", task: "Rengjør fontenen", symbol: "sparkles", pts: 18, delay: 0, tody: "fontrens"),
+        ], bonus: 0),
+        Chain(id: "font-filter", group: "fontene", steps: [
+            ChainStep(id: "font-filter", title: "Nytt filter", task: "Bytt filter i fontenen", symbol: "line.3.horizontal.decrease.circle.fill", pts: 18, delay: 0, tody: "fontfilter"),
         ], bonus: 0),
     ]
     static let kindLabel = ["clean": "var allerede ren", "elisabeth": "Elisabeth tok den", "na": "ikke aktuelt"]

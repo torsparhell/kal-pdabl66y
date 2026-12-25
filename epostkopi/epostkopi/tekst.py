@@ -11,8 +11,11 @@ import subprocess
 import sys
 import threading
 import zipfile
+from pathlib import Path
 from email import message_from_bytes, policy
 from html.parser import HTMLParser
+
+from .felles import WINDOWS, rens
 
 MAKS_TEKST = 400_000
 MAKS_VEDLEGG = 40_000_000
@@ -21,12 +24,17 @@ KONTOR = {"docx": r"word/(document|header\d*|footer\d*|footnotes)\.xml", "pptx":
           "xlsx": r"xl/(sharedStrings|worksheets/sheet\d+)\.xml", "odt": r"content\.xml", "ods": r"content\.xml", "odp": r"content\.xml"}
 
 
+I_HODET = ("html", "head", "title", "meta", "link", "base", "style", "script", "noscript", "template")
+
+
 class _Stripp(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.ut, self.skjul = [], 0
 
     def handle_starttag(self, tag, _):
+        if tag not in I_HODET:      # innholdet er begynt, også når </head> eller </title> mangler
+            self.skjul = 0
         if tag in ("style", "script", "head", "title"):
             self.skjul += 1
         elif tag in ("br", "p", "div", "tr", "td", "li", "h1", "h2", "h3", "table"):
@@ -49,8 +57,30 @@ def fra_html(s):
         p.feed(s[:3_000_000])
         p.close()
     except Exception:
-        return html.unescape(re.sub(r"<[^>]*>", " ", s[:3_000_000]))
-    return "".join(p.ut)
+        return _uten_merker(s)
+    ut = "".join(p.ut)
+    return ut if ut.strip() else _uten_merker(s)
+
+
+def _uten_merker(s):
+    s = re.sub(r"<(style|script)\b[^>]*>.*?(</\1\s*>|$)|<title\b[^>]*>[^<]*</title\s*>|<!--.*?(-->|$)", " ", s[:3_000_000], flags=re.S | re.I)
+    return html.unescape(re.sub(r"<[^>]*>", " ", s))
+
+
+def _ord(s):
+    return set(re.findall(r"[^\W_]{2,}", s.lower()))
+
+
+def _brodtekst(ren, rik):
+    """Ren tekst og HTML er som regel det samme. Mange nyhetsbrev, billetter og kvitteringer har bare en kort reservetekst i den rene delen
+    («kan ikke vise HTML»): står det ord i HTML-delen som ikke er i den rene, er begge med."""
+    tekst = "\n".join(ren)
+    if rik:
+        fra_rik = "\n".join(fra_html(h) for h in rik)
+        ord_ = _ord(fra_rik)
+        if len(ord_ - _ord(tekst)) > max(5, len(ord_) // 10) or len(tekst.strip()) < 40:
+            tekst += "\n" + fra_rik
+    return tekst
 
 
 def _innhold(del_):
@@ -77,7 +107,7 @@ def les(raa, vedleggsleser=None):
         elif not vedlegg and type_ == "text/html":
             rik.append(str(_innhold(d)))
         elif vedlegg:
-            fil = " ".join((fil or "vedlegg").split())[:200]
+            fil = rens(" ".join((fil or "vedlegg").split())[:200])
             ved = ""
             endelse = fil.rpartition(".")[2].lower()
             if type_ == "application/pdf":
@@ -92,25 +122,35 @@ def les(raa, vedleggsleser=None):
                     ved = vedleggsleser(endelse, data)
             igjen = MAKS_TEKST - sum(len(t) for _, t in filer)     # samlet grense, som før
             filer.append((fil, _luft(ved)[:max(0, igjen)]))
-    tekst = "\n".join(ren)
-    if len(tekst.strip()) < 40 and rik:     # bare HTML, eller en tom «se HTML»-del
-        tekst += "\n" + "\n".join(fra_html(h) for h in rik)
-    return _luft(tekst), filer
+    return _luft(_brodtekst(ren, rik)), filer
 
 
 def _luft(s):
-    return " ".join(s.replace("\0", " ").split())[:MAKS_TEKST]
+    return rens(" ".join(s.replace("\0", " ").split())[:MAKS_TEKST])
+
+
+def _pypdf():
+    """PDF-er fra banker og offentlige er ofte kryptert med AES, men åpnes uten passord. Det trenger et bibliotek som ikke er ren Python, så
+    pakken har bare Windows-utgaven. På Linux brukes python3-cryptography når det er installert; uten leses alt annet som før."""
+    egne = Path(__file__).resolve().parents[1] / "kun-windows"
+    if WINDOWS and egne.is_dir() and str(egne) not in sys.path:
+        sys.path.append(str(egne))
+    import pypdf
+    return pypdf
 
 
 def fra_vedlegg(endelse, data):
     ut, antall = [], 0
     if endelse == "pdf":
         import logging
-
-        import pypdf
+        pypdf = _pypdf()
         logging.disable(logging.CRITICAL)
-        for i, side in enumerate(pypdf.PdfReader(io.BytesIO(data)).pages):
-            t = side.extract_text() or ""
+        sider = pypdf.PdfReader(io.BytesIO(data)).pages
+        for i in range(len(sider)):
+            try:
+                t = sider[i].extract_text() or ""
+            except Exception:       # én ødelagt side skal ikke ta med seg de andre
+                t = ""
             ut.append(t)
             antall += len(t)
             if i >= 300 or antall > MAKS_TEKST:

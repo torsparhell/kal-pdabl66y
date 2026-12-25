@@ -60,49 +60,33 @@ struct AngreBobler: View {
     var body: some View {
         if let o = data.angreOppgave {
             // Gjøremål krysset av: samme boble som beskjeder og listerader (fl-hjem-01)
-            HStack(spacing: 12) {
-                Text("«\(o.t)» er krysset av").font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Angre") { data.angreFullfor() }.font(.subheadline.bold()).frame(minHeight: 44)
-            }
-            .padding(.horizontal, 18)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            boble("«\(o.t)» er krysset av") { data.angreFullfor() }
         } else if let b = store.angreBeskjed {
-            HStack(spacing: 12) {
-                Text("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet").font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Angre") { store.angreFjern() }.font(.subheadline.bold()).frame(minHeight: 44)
-            }
-            .padding(.horizontal, 18)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            boble("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet") { store.angreFjern() }
         } else if let r = store.angreRad {
-            HStack(spacing: 12) {
-                Text("«\(r.tekst)» er slettet").font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)   // lange varer bryter i stedet for å kuttes (designgjennomgangen 20.12.2026)
-                Button("Angre") { store.angreSletting() }.font(.subheadline.bold()).frame(minHeight: 44)
-            }
-            .padding(.horizontal, 18)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            boble("«\(r.tekst)» er slettet") { store.angreSletting() }
         } else if let a = data.angreSparemal {
             // Slettet sparemål, som på Mac (kontroll 22.12.2026)
-            HStack(spacing: 12) {
-                Text("Sparemålet «\(a.mal.navn.isEmpty ? "Mål" : a.mal.navn)» er slettet").font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Angre") { Task { await data.angreSlettSparemal() } }.font(.subheadline.bold()).frame(minHeight: 44)
-            }
-            .padding(.horizontal, 18)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            boble("Sparemålet «\(a.mal.navn.isEmpty ? "Mål" : a.mal.navn)» er slettet") { Task { await data.angreSlettSparemal() } }
         }
     }
+
+    private func boble(_ tekst: String, angre: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Text(tekst).font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)   // lange varer bryter i stedet for å kuttes (designgjennomgangen 20.12.2026)
+                .padding(.vertical, 8)
+            Button("Angre", action: angre).font(.subheadline.bold()).fixedSize().frame(minHeight: 44)
+        }
+        .padding(.horizontal, 18)
+        // Med én linje ser dette ut som pillen før; med flere linjer havner ikke teksten utenfor runde ender
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
 }
+
 
 // MARK: - Mer (Tor sa ja 20.12.2026)
 
@@ -165,7 +149,7 @@ struct KlokkeSeksjon: View {
         Section {
             TimelineView(.everyMinute) { ctx in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk))
+                    Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
                         .font(.system(size: stor ? 64 : 34, weight: .bold))
                         .monospacedDigit()
                     Text(Dato.overskrift(ctx.date))
@@ -184,6 +168,8 @@ struct KlokkeSeksjon: View {
 
 struct VaerSeksjon: View {
     @EnvironmentObject var store: Store
+    /// Følger tekststørrelsen, så «-12°» ikke deles over to linjer
+    @ScaledMetric private var timeBredde: CGFloat = 52
 
     var body: some View {
         Section("Været") {
@@ -193,8 +179,7 @@ struct VaerSeksjon: View {
             } else if let v = store.vaer, let naa = VaerHjelp.naa(v) {
                 let idag = VaerHjelp.resten(v)
                 HStack(spacing: 14) {
-                    Image(systemName: VaerTjeneste.sfSymbol(naa.symbol))
-                        .symbolRenderingMode(.multicolor)
+                    VaerSymbol(kode: naa.symbol)
                         .font(.system(size: 48))
                         .frame(width: 64)
                     Text("\(Int(naa.temp.rounded()))°")
@@ -215,19 +200,21 @@ struct VaerSeksjon: View {
                             VStack(spacing: 6) {
                                 Text(i == 0 ? "Nå" : t.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk)))
                                     .font(.footnote).foregroundStyle(.secondary)
-                                Image(systemName: VaerTjeneste.sfSymbol(t.symbol))
-                                    .symbolRenderingMode(.multicolor)
+                                VaerSymbol(kode: t.symbol)
                                     .font(.title3)
                                     .frame(height: 26)
                                 Text("\(Int(t.temp.rounded()))°").monospacedDigit()
                                 Text(t.nedbor.map { $0 > 0 ? String(format: "%.1f", $0).replacingOccurrences(of: ".", with: ",") : " " } ?? " ")
                                     .font(.caption2).foregroundStyle(.tint)
                             }
-                            .frame(width: 52)
+                            .frame(width: timeBredde)
                         }
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+            } else if let kode = store.vaerFeil {
+                Label("Fikk ikke hentet været (\(kode))", systemImage: "exclamationmark.icloud").foregroundStyle(.secondary)
+                Button("Prøv igjen", systemImage: "arrow.clockwise") { Task { await store.hentVaer(tving: true) } }
             } else {
                 HStack { ProgressView(); Text("Henter været").foregroundStyle(.secondary) }
             }
@@ -392,6 +379,8 @@ struct ListeRadView: View {
                 .accessibilityLabel("Slett «\(rad.tekst)»")
         }
         .frame(minHeight: 44)
+        // Lista la sin egen luft utenpå de 44 punktene, så hver rad ble over 70 punkter høy
+        .listRowInsets(.vertical, 4)
         .contentShape(Rectangle())
         .sensoryFeedback(.success, trigger: rad.done) { _, ny in ny }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -445,6 +434,8 @@ struct BeskjedSeksjon: View {
                     }
                 }
                 .padding(.vertical, 6)
+                .onAppear { store.beskjedSynes(b.id, true) }
+                .onDisappear { store.beskjedSynes(b.id, false) }
                 .listRowBackground(ny ? Color.pink.opacity(0.12) : nil)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button(role: .destructive) { Task { await store.fjern(b) } } label: { Label("Fjern", systemImage: "archivebox") }
@@ -460,12 +451,14 @@ struct BeskjedSeksjon: View {
 /// Tegner en lagret tegning (samme format som nettsiden).
 struct TegningVisning: View, Equatable {
     let tegning: Tegning
+    @Environment(\.colorScheme) private var skjema
 
     // Tegnes bare på nytt når tegningen er ny, ikke hver gang resten av skjermen oppdateres (yt-hjem-3)
     nonisolated static func == (a: Self, b: Self) -> Bool { a.tegning == b.tegning }
 
     var body: some View {
-        Canvas { ctx, size in
+        let mork = skjema == .dark
+        return Canvas { ctx, size in
             for s in tegning.strokes where !s.p.isEmpty {
                 let pts = s.p.map { CGPoint(x: $0[0] * size.width, y: ($0.count > 1 ? $0[1] : 0) * size.height) }
                 var path = Path()
@@ -480,7 +473,7 @@ struct TegningVisning: View, Equatable {
                 if pts.count > 1 { path.addLine(to: pts[pts.count - 1]) }
                 let snitt = s.p.reduce(0.0) { $0 + ($1.count > 2 ? $1[2] : 0.5) } / Double(s.p.count)
                 let bredde = s.w * (0.6 + snitt) * 1.6 * size.width / 1000
-                ctx.stroke(path, with: .color(Color(hex: s.c)), style: StrokeStyle(lineWidth: bredde, lineCap: .round, lineJoin: .round))
+                ctx.stroke(path, with: .color(strekFarge(s.c, mork: mork)), style: StrokeStyle(lineWidth: bredde, lineCap: .round, lineJoin: .round))
             }
         }
         .aspectRatio(tegning.w / max(tegning.h, 0.1), contentMode: .fit)
@@ -512,7 +505,12 @@ struct VeggView: View {
                         .foregroundStyle(.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if liggende {
+                if g.size.width < 600 {
+                    // Smal skjerm (telefon): én kolonne som kan rulles – to kolonner ble uleselige
+                    ScrollView {
+                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); HuskFlis(); BeskjedFlis(); KalenderFlis(data: kalender); HandleFlis() }
+                    }
+                } else if liggende {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(spacing: 16) { KlokkeFlis(); VaerFlis() }
                         VStack(spacing: 16) { HuskFlis(); BeskjedFlis() }
@@ -573,7 +571,7 @@ private struct KlokkeFlis: View {
         Flis {
             TimelineView(.everyMinute) { ctx in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk))
+                    Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
                         .font(storSkrift(88, .heavy))
                         .monospacedDigit()
                         .lineLimit(1) // kutt-ok: klokka (tt:mm) krymper med minimumScaleFactor i stedet for å kuttes
@@ -631,6 +629,10 @@ private struct VaerFlis: View {
                     }
                 }
                 .foregroundStyle(.white)
+            } else if let kode = store.vaerFeil {
+                Text("Fikk ikke hentet været (\(kode))").font(.title3).foregroundStyle(.white)
+                Button("Prøv igjen", systemImage: "arrow.clockwise") { Task { await store.hentVaer(tving: true) } }
+                    .buttonStyle(.bordered).tint(.white)
             } else {
                 HStack { ProgressView().tint(.white); Text("Henter været") }.foregroundStyle(.white)
             }
@@ -650,6 +652,9 @@ private struct HuskFlis: View {
             ForEach(huske.prefix(8)) { r in
                 ListeRadView(rad: r, visFrist: false).font(.title2.weight(.medium))
                 if r.id != huske.prefix(8).last?.id { Divider() }
+            }
+            if huske.count > 8 {
+                Text("og \(huske.count - 8) til").font(.title3).foregroundStyle(.secondary)
             }
         }
     }
@@ -707,8 +712,9 @@ private struct KalenderFlis: View {
 
     var body: some View {
         let cal = Calendar.current
-        let idag = data.hendelser.filter { cal.isDateInToday($0.start) || ($0.start < Date() && $0.slutt > Date()) }
-        let imorgen = data.hendelser.filter { cal.isDateInTomorrow($0.start) }
+        let morgen = cal.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        let idag = data.hendelser.filter { $0.gjelder(Date()) }
+        let imorgen = data.hendelser.filter { $0.gjelder(morgen) }
         Flis(tittel: "Kalender", ikon: "calendar", farge: .red) {
             if data.kalenderTilgang == false {
                 Text("Hjem trenger tilgang til kalenderen.").font(.title3).foregroundStyle(.secondary)
@@ -717,33 +723,36 @@ private struct KalenderFlis: View {
                 }
                 .buttonStyle(.bordered)
             } else {
-                dag("I dag", idag, tom: "Ingenting mer i dag.")
-                dag("I morgen", imorgen, tom: "Ingenting i morgen.")
+                dag("I dag", Date(), idag, tom: "Ingenting mer i dag.")
+                dag("I morgen", morgen, imorgen, tom: "Ingenting i morgen.")
             }
         }
     }
 
-    @ViewBuilder private func dag(_ navn: String, _ h: [Hendelse], tom: String) -> some View {
+    @ViewBuilder private func dag(_ navn: String, _ dato: Date, _ h: [Hendelse], tom: String) -> some View {
         Text(navn).font(.title3.weight(.bold)).padding(.top, 4)
         if h.isEmpty {
             Text(tom).font(.title3).foregroundStyle(.secondary)
         }
         ForEach(h.prefix(5)) { e in
             HStack(alignment: .top, spacing: 12) {
-                Text(e.heldag ? "Hele" : e.start.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk)))
+                Text(e.heleDagen(dato) ? "Hele" : e.starterFor(dato) ? "Til" : e.start.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk)))
                     .font(.title3.weight(.semibold)).monospacedDigit()
                     .frame(width: 80, alignment: .trailing)
                 RoundedRectangle(cornerRadius: 2).fill(e.farge).frame(width: 5)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(e.tittel).font(.title3.weight(.medium))
-                    if !e.heldag {
-                        Text("til " + e.slutt.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk)))
+                    if !e.heleDagen(dato) {
+                        Text((e.starterFor(dato) ? "kl. " : "til ") + e.slutt.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk)))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
+        }
+        if h.count > 5 {
+            Text("og \(h.count - 5) til").font(.subheadline).foregroundStyle(.secondary)
         }
     }
 }

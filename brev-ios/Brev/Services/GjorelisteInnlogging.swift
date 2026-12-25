@@ -23,6 +23,7 @@ enum GjorelisteInnlogging {
 
 /// Skjema for innlogging i gjørelista (Innstillinger → Gjøremål på iPhone, Innstillinger → Generelt på Mac)
 struct GjorelisteInnloggingView: View {
+    var tittel = "Gjøreliste"
     @State private var epost = ""
     @State private var passord = ""
     @State private var feil: String?
@@ -74,6 +75,6 @@ struct GjorelisteInnloggingView: View {
                 }
             }
         }
-        .navigationTitle("Gjøreliste")
+        .navigationTitle(tittel)
     }
 }

@@ -22,11 +22,14 @@ struct Menylinje: View {
             } else {
                 if let v = store.vaer, let n = VaerHjelp.naa(v) {
                     HStack(spacing: 10) {
-                        Image(systemName: VaerTjeneste.sfSymbol(n.symbol)).symbolRenderingMode(.multicolor).font(.title)
+                        VaerSymbol(kode: n.symbol).font(.title)
                         Text("\(Int(n.temp.rounded()))°").font(.title.weight(.light)).monospacedDigit()
                         Text(VaerTjeneste.navn(n.symbol)).foregroundStyle(.secondary)
                     }
                     if let varsel = VaerHjelp.varsel(v) { Label(varsel, systemImage: "umbrella.fill").foregroundStyle(.blue) }
+                } else if let kode = store.vaerFeil {
+                    Text("Fikk ikke hentet været (\(kode))").foregroundStyle(.secondary)
+                    Button("Prøv igjen") { Task { await store.hentVaer(tving: true) } }
                 }
                 let huske = store.liste.filter { $0.liste == "huske" && !$0.done && ($0.frist ?? "9") <= Dato.idag }
                 if !huske.isEmpty {
@@ -46,6 +49,8 @@ struct Menylinje: View {
                 if let b = store.beskjeder.first {
                     Divider()
                     Text("Beskjed fra \(b.fra ?? "?") · \(Dato.naar(b.created_at))").font(.headline)
+                        .onAppear { store.beskjedSynes(b.id, true) }
+                        .onDisappear { store.beskjedSynes(b.id, false) }
                     if let t = b.tekst, !t.isEmpty { Text(t) }
                     if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable().frame(maxHeight: 120) }
                 }
@@ -85,6 +90,8 @@ struct InnstillingerVindu: View {
         }
         .frame(width: 480)
         .padding(20)
+        // Feil fra Innstillinger vises her, ikke i hovedvinduet (som kan være lukket)
+        .overlay(alignment: .top) { Feilbanner().environmentObject(Store.shared) }
     }
 }
 

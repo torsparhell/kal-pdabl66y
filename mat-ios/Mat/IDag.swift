@@ -26,6 +26,7 @@ struct IDag: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                FeilBanner().padding(.horizontal, bredde == .regular ? 20 : 16).padding(.bottom, lager.feil == nil ? 0 : 14)
                 if bredde == .regular {
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 14) { Dagstall(dag: naa); LoggValg(ark: $ark, kamera: $kamera); forslag }.frame(maxWidth: .infinity)
@@ -63,7 +64,7 @@ struct IDag: View {
         if !p.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Pleier du å spise").font(.subheadline).foregroundStyle(Farge.dempet)
-                Flyt { ForEach(p) { m in Brikke(tekst: m.tittel, symbol: "plus") { lager.loggIgjen(m) } } }
+                Flyt { ForEach(p) { m in Brikke(tekst: m.visTittel, symbol: "plus") { lager.loggIgjen(m) } } }
             }
             .sensoryFeedback(.success, trigger: lager.maltider.count)
         }
@@ -74,6 +75,7 @@ struct IDag: View {
 struct Dagstall: View {
     @EnvironmentObject var lager: Lager
     var dag: Date
+    @Environment(\.dynamicTypeSize) private var skrift
     private static let faste: [Naering] = [.protein, .fiber, .karbo, .fett, .sukker]
 
     var body: some View {
@@ -89,7 +91,7 @@ struct Dagstall: View {
                 if let k = maal[.kcal] { Text("Mål \(Regler.tall(k.verdi, .kcal))").font(.subheadline).foregroundStyle(Farge.dempet) }
             }
             .accessibilityElement(children: .combine)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: skrift.isAccessibilitySize ? 3 : 5), alignment: .leading, spacing: 10) {
                 ForEach(vis) { n in Naeringsfelt(naering: n, verdi: Regler.sum(m, n), maal: maal[n]) }
             }
         }
@@ -108,8 +110,8 @@ struct Naeringsfelt: View {
                     .overlay(alignment: .leading) { if let maal { Capsule().fill(Farge.gul).frame(width: g.size.width * Regler.andel(verdi, maal)) } }
             }
             .frame(height: 6)
-            Text("\(Regler.tall(verdi, naering)) \(naering.enhet)").font(.subheadline.weight(.semibold)).monospacedDigit().minimumScaleFactor(0.7)
-            Text(naering.navn).font(.caption2).foregroundStyle(Farge.dempet).minimumScaleFactor(0.7)
+            Text("\(Regler.tall(verdi, naering)) \(naering.enhet)").font(.subheadline.weight(.semibold)).monospacedDigit().fixedSize()
+            Text(naering.navn).font(.caption2).foregroundStyle(Farge.dempet).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -129,14 +131,15 @@ struct LoggValg: View {
             valg("Skann", "barcode.viewfinder") { ark = .skann(dag) }
             valg("Som før", "clock.arrow.circlepath") { ark = .somFor(dag) }
         }
+        .fixedSize(horizontal: false, vertical: true)   // alle fire like høye, også når en tekst går over to linjer
     }
     private func valg(_ t: String, _ s: String, _ h: @escaping () -> Void) -> some View {
         Button(action: h) {
             VStack(spacing: 5) {
                 Image(systemName: s).font(.title3).foregroundStyle(Farge.gul).frame(height: 24)
-                Text(t).font(.caption).minimumScaleFactor(0.8)
+                Text(t).font(.caption).multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 11)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.vertical, 11)
             .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .contentShape(Rectangle())
         }

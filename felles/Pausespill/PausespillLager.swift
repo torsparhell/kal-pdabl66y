@@ -151,7 +151,8 @@ private struct PausespillAutolagring<T: PausespillFremgang>: ViewModifier {
     }
 
     private func hent() {
-        if let ny = spor.hent(vist: t) { vis(klargjor(ny)) }
+        // Også når lageret er uendret: «Dagens ord» skal byttes når appen tas fram en ny dag
+        vis(klargjor(spor.hent(vist: t) ?? t))
     }
 
     private func vis(_ ny: T) {

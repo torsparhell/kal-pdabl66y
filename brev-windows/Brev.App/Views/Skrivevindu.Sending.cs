@@ -127,7 +127,7 @@ namespace Brev.Win.Views
                     _kladd.ArkiverEtterSending = true;
                     _senere = null;
                     Send(sjekket: false);
-                    if (!_ferdig && VedleggsAdvarsel.Visibility != Visibility.Visible)
+                    if (!_ferdig && _sendEtterInnlesing == null && VedleggsAdvarsel.Visibility != Visibility.Visible)
                     {
                         _kladd.ArkiverEtterSending = false; // Send stoppet (mottaker mangler, «vedlagt» uten vedlegg): velg på nytt
                     }

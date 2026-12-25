@@ -1,5 +1,6 @@
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID

@@ -13,6 +13,7 @@ Fra 1.4.0 er også **meldingene i Beeper** med (Tor 23.12.2026), se «Meldingene
   mapper eller etiketter den ligger i. Slettes noe i postkassen, blir det liggende i kopien.
 - **Åpent format:** én `.eml`-fil per e-post (`data/<konto>/<år>/<måned>/`), som åpnes i alle e-postprogrammer. `oversikt.csv`
   i hver kontomappe er lista til Excel.
+- **Reserve av oversikten:** `kopi.sqlite` kopieres til `kopi-forrige.sqlite` etter hver kjøring. Blir den ødelagt, lages den på nytt av reserven og filene.
 - **Kontrolleres hver gang:** antallet mot serveren, at alle filene finnes, og innholdet i de 3000 som er lengst siden sist.
   Skadde filer hentes på nytt.
 
@@ -116,7 +117,8 @@ samtale i WhatsApp (tekstfil). Slike filer kan leses inn i den samme kopien, men
   var av, fjernes. Krever Beeper 4.2.808 eller nyere; en eldre utgave sier ikke fra, og da hentes ingenting.
 - **Meldinger avsenderen har slettet for alle.** Teksten fjernes fra databasen, søket og filene. De siste tre dagene sees over hvert døgn i
   samtaler med ny aktivitet, eldre ved neste gjennomlesing (opptil 30 dager).
-- Mangler over halvparten (og flere enn 10) av meldingene i et stykke av en samtale, er det Beeper som har mistet historikk: da beholdes de.
+- Bare det Beeper selv sier er slettet, fjernes. Finnes en melding ikke lenger i Beeper uten at den er merket som slettet, har Beeper mistet historikk: da beholdes
+  den (fra 1.5.0; før ble høyst 10 om gangen fjernet).
 - Reaksjoner, og selve bildene, videoene og filene. Filnavn, avskrift av talemeldinger og titler på lenker er med.
 
 **Lar seg ikke oppdage:** «vis én gang»-meldinger (bare «Bilde» og eventuelt filnavnet kommer med), at en samtale *har vært* satt til å forsvinne
@@ -154,11 +156,12 @@ Beeper på Mac-en deles i Tailscale, bare med Tors egne enheter, og PC-en leser 
 2. Mac, i Terminal: `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg --https=8443 http://127.0.0.1:23373`. Den skriver adressen.
 3. PC: `& F:\E-postkopi\program\python\python.exe -m epostkopi --oppsett F:\E-postkopi\oppsett.json legg-til-mac https://<adressen>:8443`, og lim inn nøkkelen der.
 
-Bare iMessage hentes derfra. Er Mac-en av, er det ikke en feil. Avviser Beeper adressen (ikke kjent), må Mac-en i stedet kjøre programmet selv.
+Bare iMessage hentes derfra. Er Mac-en av, er det ikke en feil. Er den ikke lest på 14 dager, eller sier den nei til nøkkelen, kommer det i feilregisteret (`meldingskopi-mac`). Avviser Beeper adressen (ikke kjent), må Mac-en i stedet kjøre programmet selv.
 
 ## Vakta
 Meldingene har egen rad (`feiljakt_status` id `meldingskopi`, funnet heter det samme): bare en kode og antall. Uten en vellykket runde på 3 dager sier den fra.
 
+Vakta sier også fra når filer i kopien er tapt for godt (`epostkopi-tapt`) og når søkeindeksen ikke lar seg oppdatere (`epostkopi-sok`). Tas en konto ut av `oppsett.json`, slutter vakta å vente på den.
 Programmet melder konto, antall og en kode til databasen etter hver kjøring (`epostkopi_meld`), aldri noe fra e-postene. Har
 en konto ikke fått en hel kopi på 3 dager, kommer det i feilregisteret (`feiljakt_funn`, nøkkel `epostkopi-<konto>`), aldri på
 telefonen. En konto som er lagt til, men ikke logget inn, får tre dager på seg fra den første kjøringen. Sist: `select verdi from feiljakt_status where id = 'epostkopi'`. Lokalt: `logg/logg.txt`.
@@ -278,9 +281,16 @@ Tailscale må være på (**Connected**) på telefonen og Mac-en når de skal sø
 - **MailKit (.NET, som Brev Windows):** godt, men IMAP hos Google finnes bare med full tilgang. Lesetilgang finnes bare i Googles API.
 
 Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk), pypdf og segno (QR-koden), med festet versjon og kontrollsum i
-`krav.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
+`krav.txt` og `krav-krypto.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
+- **1.5.0 (25.12.2026):** oversikten har en reserve (`kopi-forrige.sqlite`) og lages på nytt av den og filene når den er ødelagt; alt som stopper `hent`, logges og
+  meldes. Søket (`UTGAVE` 3, bygges på nytt ved første kjøring) tar med HTML-delen når den sier mer enn den rene teksten, og krypterte PDF-er uten passord
+  (`kun-windows/` i pakken). Meldingene: samme ID med et annet tidspunkt er en annen melding (`gammel:` foran den gamle ID-en), bare det Beeper sier er slettet fjernes,
+  og hver samtale husker selv hvor langt den er lest (`lest_til`). `macfeil` til vakta. Installasjonen pakker ut ved siden av og bytter til slutt.
+- **1.4.1 (25.12.2026):** én samtale med feil stopper ikke de andre: den hoppes over og prøves igjen etter 1 time, 6 timer og så hvert døgn (`feil` på samtalen,
+  `utsatt` til vakta). Tre på rad regnes som Beeper selv. Halve emojier byttes ut (`felles.rens`). I søkeindeksen legges en e-post som ikke går inn, inn uten
+  innhold, en ødelagt indeks bygges på nytt, og vakta får `sokfeil`.
 - **1.4.0 (23.12.2026):** meldingene (`beeper.py` henter, `meldinger.py` lagrer og søker). `lag-oppsett` legger `meldinger` til i en `oppsett.json` som finnes
   fra før; `"meldinger": {}` slår det av. Les aldri meldingene til Tor for å feilsøke: bruk `meldinger-status`, loggen og vakta. Prøvene bruker `tester/falskbeeper.py`.
 - **1.3.0 (23.12.2026):** foreningens konto. Nye kontoer i `mal.json` legges til i en `oppsett.json` som finnes fra før

@@ -20,6 +20,7 @@ struct MacInvitationCard: View {
     @State private var sending: Invitation.Response?
     @State private var result: String?
     @State private var answered: Invitation.Response?
+    @State private var visDeltakere = false
 
     private static let when: DateFormatter = {
         let f = DateFormatter()
@@ -58,9 +59,7 @@ struct MacInvitationCard: View {
                     if let location = invitation.location, !location.isEmpty {
                         Label(location, systemImage: "mappin.and.ellipse").font(.callout).foregroundStyle(.secondary)
                     }
-                    if let organizer = invitation.organizer, !organizer.isEmpty {
-                        Text("Fra \(organizer)").font(.callout).foregroundStyle(.secondary)
-                    }
+                    deltakere
                 }
                 Spacer()
             }
@@ -90,6 +89,37 @@ struct MacInvitationCard: View {
         }
         .padding(12)
         .background(Theme.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// Arrangør og deltakere på én linje, klikk for navnene (som på iPhone, Tor 16.12.2026)
+    @ViewBuilder private var deltakere: some View {
+        let navn = invitation.attendeeNames
+        let fra = invitation.organizer.flatMap { $0.isEmpty ? nil : "Fra \($0)" }
+        if navn.isEmpty {
+            if let fra { Text(fra).font(.callout).foregroundStyle(.secondary) }
+        } else {
+            let antall = navn.count == 1 ? "1 deltaker" : "\(navn.count) deltakere"
+            Button {
+                withAnimation(.snappy) { visDeltakere.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(fra.map { "\($0) · \(antall)" } ?? antall)
+                    Image(systemName: visDeltakere ? "chevron.up" : "chevron.down").font(.caption)
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(visDeltakere ? "Skjul deltakerne" : "Vis deltakerne")
+            if visDeltakere {
+                Text(navn.joined(separator: ", "))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private var whenText: String {
@@ -649,8 +679,23 @@ struct MacTaskSheet: View {
                         ForEach(tasks.projects) { Text($0.n).tag($0.k) }
                     }
                 }
+                Picker("Hvor", selection: $draft.context) {
+                    Text("Ikke valgt").tag("")
+                    ForEach(tasks.contexts, id: \.self) { Text($0).tag($0) }
+                    if !draft.context.isEmpty, !tasks.contexts.contains(draft.context) {
+                        Text(draft.context).tag(draft.context)
+                    }
+                }
                 Toggle("Frist", isOn: $hasDue)
                 if hasDue { DatePicker("Dato", selection: $due, displayedComponents: .date) }
+                Toggle("Start senere", isOn: Binding(
+                    get: { draft.start != nil },
+                    set: { draft.start = $0 ? (draft.start ?? CalendarMath.add(.day, 1, to: Date())) : nil }))
+                if let start = draft.start {
+                    DatePicker("Start", selection: Binding(get: { start }, set: { draft.start = $0 }),
+                               displayedComponents: .date)
+                }
+                Toggle("La morgenkjøringen sortere den", isOn: $draft.letMorningSort)
                 if let error { Text(error).foregroundStyle(.orange) }
             }
             .formStyle(.grouped)
@@ -663,7 +708,7 @@ struct MacTaskSheet: View {
             }
             .padding()
         }
-        .frame(minWidth: 460, minHeight: 360)
+        .frame(minWidth: 460, minHeight: 460)
         .task {
             await tasks.loadSetupIfNeeded()
             if let s = suggestion {
@@ -685,6 +730,10 @@ struct MacTaskSheet: View {
                 let endretTittel = draft.title != før.title
                 let endretTekst = draft.description != før.description
                 var ny = forslag
+                // Det du valgte mens Claude laget forslaget, står
+                if draft.context != før.context { ny.context = draft.context }
+                if draft.start != før.start { ny.start = draft.start }
+                ny.letMorningSort = draft.letMorningSort
                 if endretTittel { ny.title = draft.title }
                 if endretTekst { ny.description = draft.description }
                 withAnimation(.snappy) { draft = ny }

@@ -34,7 +34,6 @@ struct Hovedvindu: View {
         }
         .frame(minWidth: 480, minHeight: 500)
         .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, 16) }
-        .overlay(alignment: .top) { FeilBanner() }
         .environmentObject(lager)
         .task { sjekk() }
         .onChange(of: fase) { _, ny in if ny == .active { lager.hentPaaNytt(); sjekk() } }
@@ -59,16 +58,22 @@ struct ForsteStartMac: View {
                 Label("Huk av for Ro", systemImage: "2.circle.fill")
                 Label("Tillat Ro på alle nettsteder", systemImage: "3.circle.fill")
             }
-            Button("Åpne Safari-innstillinger") {
-                SFSafariApplication.showPreferencesForExtension(withIdentifier: utvidelseID) { feil in
-                    guard let feil else { return }
-                    let kode = (feil as NSError).code
-                    Task { @MainActor in lager.feil = "Safari: feil \(kode)" }
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            Button("Åpne Safari-innstillinger") { aapneSafari() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
         }
         .formStyle(.grouped)
+        .medFeilbanner()
+    }
+
+    private func aapneSafari() {
+        SFSafariApplication.showPreferencesForExtension(withIdentifier: utvidelseID) { feil in
+            guard let feil else { return }
+            let kode = (feil as NSError).code
+            Task { @MainActor in
+                lager.feil = "Safari: feil \(kode)"
+                lager.feilProvIgjen = { aapneSafari() }
+            }
+        }
     }
 }

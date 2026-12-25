@@ -47,6 +47,12 @@
       if (k in DEFAULTS) {
         S.settings[k] = v.newValue;
         if (k === 'engine' || (k === 'enabled' && v.newValue)) rerun = true;
+        // Av: stopp rettingen som går, og slipp den lokale modellen (25.12.2026: den fortsatte i bakgrunnen).
+        if (k === 'enabled' && !v.newValue) {
+          S.gen++;
+          if (engineNow() === 'local') sendMelding({ type: 'unloadLocal' }).catch(() => {});
+          setStatus('idle', '');
+        }
       }
     }
     S.lastRendered = null;

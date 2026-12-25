@@ -86,7 +86,7 @@ jobs:
             if [ -n "$s" ] && git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then echo "$s"; else git rev-parse HEAD; fi
           }
           KS=$(sist_sluppet vaner); echo "KONTROLL_START=$KS" >> "$GITHUB_ENV"
-          git log --oneline "$KS..HEAD" -- "vaner-android" ':(exclude)vaner-android/agent' ':(exclude)vaner-android/supabase' ':(exclude)vaner-android/app/src/test' ':(exclude,glob)vaner-android/**/*.md' > "$RUNNER_TEMP/usluppet.txt" || true
+          git log --oneline "$KS..HEAD" -- "vaner-android" elisabeth-felles ':(exclude)vaner-android/agent' ':(exclude)vaner-android/supabase' ':(exclude)vaner-android/app/src/test' ':(exclude,glob)vaner-android/**/*.md' > "$RUNNER_TEMP/usluppet.txt" || true
           echo "Usluppet kode for appen siden $KS:"; cat "$RUNNER_TEMP/usluppet.txt"
           mkdir -p "$RUNNER_TEMP/ut"
           echo "UT=$RUNNER_TEMP/ut" >> "$GITHUB_ENV"
@@ -124,7 +124,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kontroll"; echo "KM=$RUNNER_TEMP/kontroll" >> "$GITHUB_ENV"
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
-          git add -A -- "vaner-android" ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
+          git add -A -- "vaner-android" elisabeth-felles ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           echo "HEAD1=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
@@ -170,7 +170,7 @@ jobs:
         run: |
           # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
-          git add -A -- "vaner-android" ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
+          git add -A -- "vaner-android" elisabeth-felles ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**'
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           echo "HEAD2=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           mv "$KM/kontroll.json" "$KM/kontroll-runde1.json"
@@ -207,7 +207,7 @@ jobs:
           git -c core.quotepath=false log --format='%H %s' "$START_SHA..HEAD" || true
           # Stoppet byggeren midt i, committes det den hadde laget, så neste forsøk kan fortsette på det. Leveres aldri uten kontroll (kontroll-stopp under).
           if [ ! -f "${KM:-/finnes-ikke}/ferdig-1" ] && [ ! -f "$UT/kontroll-stopp" ]; then
-            git add -A -- "vaner-android" ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**' || true
+            git add -A -- "vaner-android" elisabeth-felles ':(exclude,glob)**/build/**' ':(exclude,glob)**/.gradle/**' ':(exclude,glob)**/.kotlin/**' || true
             git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Påbegynt arbeid (forsøket stoppet før det var ferdig)" || true
           fi
           git format-patch --stdout "$START_SHA..HEAD" > "$UT/endring.patch" || true
@@ -342,10 +342,11 @@ jobs:
           grep -E '^(rename|copy) (from|to) ' ut/endring.patch | sed -E 's/^(rename|copy) (from|to) //' >> filer.txt || true
           sort -u -o filer.txt filer.txt
           cat filer.txt
-          UTENFOR=$(grep -vE '^vaner-android/' filer.txt | grep -v '^$' || true)
+          # Fellesmodulen (chat, innlogging, tema, varsler) brukes av Vaner fra 25.12.2026: lov sammen med appen, men aldri byggefilene.
+          UTENFOR=$(grep -vE '^(vaner-android|elisabeth-felles)/' filer.txt | grep -v '^$' || true)
           # Byggeskriptene kjøres med signeringsnøklene i miljøet: de krever Tors godkjenning (gjennomgangen 7.12.2026).
           # Byggfiler skal heller aldri inn i repoet (22.12.2026: 514 og 1057 filer kom inn slik).
-          SPERRET=$(grep -E '^vaner-android/(agent|supabase|gradle|buildSrc)/|^vaner-android/.*/buildSrc/|^vaner-android/.*\.gradle$|^vaner-android/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$|(^|/)(build|\.gradle|\.kotlin)/' filer.txt || true)
+          SPERRET=$(grep -E '^elisabeth-felles/(gradle|buildSrc)/|^elisabeth-felles/.*(\.gradle|\.gradle\.kts|gradle\.properties)$|^vaner-android/(agent|supabase|gradle|buildSrc)/|^vaner-android/.*/buildSrc/|^vaner-android/.*\.gradle$|^vaner-android/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$|(^|/)(build|\.gradle|\.kotlin)/' filer.txt || true)
           # app/build.gradle.kts endres ved hver versjon (versionName). Alt annet i den fila krever godkjenning.
           ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/vaner-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
           if [ -n "$ANNET" ]; then SPERRET="$SPERRET vaner-android/app/build.gradle.kts (mer enn versionName)"; fi

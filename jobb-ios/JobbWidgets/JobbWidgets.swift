@@ -33,7 +33,7 @@ struct JobbProvider: TimelineProvider {
     }
 }
 
-private func kl(_ d: Date) -> String { d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "nb_NO"))) }
+private func kl(_ d: Date) -> String { d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "nb_NO"))) }
 
 struct JobbWidgetView: View {
     @Environment(\.widgetFamily) var family

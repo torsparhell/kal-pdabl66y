@@ -36,12 +36,27 @@
     send({ tv: 'nyFane', url });
   }
 
+  // Målet er en ramme på samme side (eldre sider med meny til venstre): det er ingen ny fane (25.12.2026).
+  function harRamme(navn) {
+    const velger = `iframe[name="${CSS.escape(navn)}"], frame[name="${CSS.escape(navn)}"]`;
+    for (let w = window, i = 0; w && i < 8; w = w.parent, i++) {
+      try { if (w.document.querySelector(velger)) return true; } catch (e) { /* annet nettsted: kan ikke leses */ }
+      if (w === w.parent) break;
+    }
+    return false;
+  }
+
   addEventListener('click', (e) => {
+    // Utvidelsen er oppdatert og dette er det gamle skriptet: linja kan ikke vises lenger, så alt slippes gjennom
+    // (25.12.2026: lenkene var døde til siden ble lastet på nytt).
+    if (!chrome.runtime?.id) { spor = false; merk(); return; }
     if (!spor || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const a = e.composedPath().find((n) => n && (n.tagName === 'A' || n.tagName === 'AREA'));
     if (!a || !a.href || !/^https?:/i.test(a.href)) return;
-    const mål = (a.getAttribute('target') || document.querySelector('base[target]')?.getAttribute('target') || '').toLowerCase();
+    const navn = a.getAttribute('target') || document.querySelector('base[target]')?.getAttribute('target') || '';
+    const mål = navn.toLowerCase();
     if (!mål || mål === '_self' || mål === '_top' || mål === '_parent') return;
+    if (mål !== '_blank' && harRamme(navn)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     spør(a.href);

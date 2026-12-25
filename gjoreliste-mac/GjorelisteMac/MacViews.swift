@@ -3,7 +3,11 @@ import AppKit
 import UserNotifications
 
 /// Appens grønne farge, den samme som på iPhone.
-let accent = Color(red: 0.12, green: 0.42, blue: 0.33)
+/// Grønnfargen for tekst og symboler: lysere i mørk modus, ellers er den vanskelig å lese på mørk bunn
+let accent = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    ? NSColor(srgbRed: 0.18, green: 0.59, blue: 0.45, alpha: 1) : NSColor(srgbRed: 0.12, green: 0.42, blue: 0.33, alpha: 1) })
+/// Den mørke grønne bak hvit tekst, lik i lys og mørk modus
+let accentFyll = Color(red: 0.12, green: 0.42, blue: 0.33)
 
 // MARK: - Listene i sidepanelet
 
@@ -761,7 +765,7 @@ struct MacImportance: View {
                 .foregroundStyle(topp ? Color.white : accent)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 2)
-                .background(Capsule().fill(topp ? accent : accent.opacity(0.12)))
+                .background(Capsule().fill(topp ? accentFyll : accent.opacity(0.12)))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -907,7 +911,7 @@ struct MacHero: View {
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(accent.gradient, in: .rect(cornerRadius: 18))
+        .background(accentFyll.gradient, in: .rect(cornerRadius: 18))
         .overlay(alignment: .topTrailing) { gainBadge.foregroundStyle(.white).padding(12) }
         .padding(.vertical, 6)
     }
@@ -931,6 +935,7 @@ struct MacHero: View {
             .contentTransition(.numericText(value: Double(vis)))
             .lineLimit(1) // kutt-ok: lang tekst i kompakt rad
             .minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var gainBadge: some View {
@@ -1040,7 +1045,9 @@ private struct MacTrackView: View {
                     if s > 0 {
                         Text(s == 1 ? "Mål" : "\(Int(s * 100))")
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            .position(x: 8 + w * s, y: y + 18)
+                            // Siste stasjon står helt til høyre: teksten slutter ved kanten, som på iPhone
+                            .frame(width: s == 1 ? g.size.width : nil, alignment: .trailing)
+                            .position(x: s == 1 ? g.size.width / 2 : 8 + w * s, y: y + 18)
                     }
                 }
                 Image(systemName: "train.side.front.car")
@@ -1181,7 +1188,7 @@ struct MacDetailView: View {
                             KnappEtikett(tekst: "Gjort", symbol: "checkmark.circle.fill", hoyde: 22, fyll: true)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(accent)
+                        .tint(accentFyll)
                         .controlSize(.large)
                         .keyboardShortcut(.return, modifiers: .command)
                         // «Ikke nå» med vage valg (Tor 21.12.2026, skisse godkjent). «Hent tilbake» når den alt er lagt bort.
@@ -1306,7 +1313,7 @@ struct MacMiniWeek: View {
                                 .font(.callout.weight(it.k == "forslag" ? .semibold : .regular))
                                 .padding(.horizontal, 7).padding(.vertical, 2)
                                 .foregroundStyle(it.k == "forslag" ? Color.white : Color.primary)
-                                .background(Capsule().fill(it.k == "forslag" ? accent : Color.secondary.opacity(0.12)))
+                                .background(Capsule().fill(it.k == "forslag" ? accentFyll : Color.secondary.opacity(0.12)))
                         }
                     }
                 }
@@ -1389,7 +1396,7 @@ struct MacUndoBanner: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
-        .background(.regularMaterial, in: Capsule())
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .padding(.bottom, 14)
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1428,7 +1435,7 @@ struct MacLoginView: View {
                 Button(busy ? "Logger inn" : "Logg inn") { Task { await login() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
-                    .tint(accent)
+                    .tint(accentFyll)
                     .disabled(busy || email.isEmpty || password.isEmpty)
             }
         }

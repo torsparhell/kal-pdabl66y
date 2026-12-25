@@ -140,13 +140,16 @@ enum Dato {
         guard let d = fraDag(f) else { return f }
         let dager = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: d).day ?? 0
         if dager < 7 { return d.formatted(.dateTime.weekday(.wide).locale(norsk)).capitalized }
-        return d.formatted(.dateTime.day().month(.abbreviated).locale(norsk))
+        let kort = Date.FormatStyle.dateTime.day().month(.abbreviated).locale(norsk)
+        // Et annet år og mer enn tre måneder fram: ta med året («29. jan. 2028»)
+        let annetAar = !Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year)
+        return d.formatted(annetAar && dager > 90 ? kort.year() : kort)
     }
 
     static func naar(_ s: String) -> String {
         guard let d = tidspunkt(s) else { return "" }
-        if Calendar.current.isDateInToday(d) { return "i dag " + d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(norsk)) }
-        if Calendar.current.isDateInYesterday(d) { return "i går " + d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(norsk)) }
+        if Calendar.current.isDateInToday(d) { return "i dag " + d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(norsk)) }
+        if Calendar.current.isDateInYesterday(d) { return "i går " + d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(norsk)) }
         return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(norsk))
     }
 
@@ -154,6 +157,49 @@ enum Dato {
         let s = d.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(norsk))
         return s.prefix(1).uppercased() + s.dropFirst()
     }
+}
+
+// MARK: - Vær og tegning på skjermen
+
+/// Værsymbolet. I lys modus har `.multicolor` hvite skyer, som ikke syntes på hvit bakgrunn: der males skyen grå.
+struct VaerSymbol: View {
+    let kode: String?
+    @Environment(\.colorScheme) private var skjema
+
+    var body: some View {
+        let navn = VaerTjeneste.sfSymbol(kode)
+        if skjema == .dark {
+            Image(systemName: navn).symbolRenderingMode(.multicolor)
+        } else {
+            let f = Self.farger(navn)
+            Image(systemName: navn).symbolRenderingMode(.palette).foregroundStyle(f.0, f.1, f.2)
+        }
+    }
+
+    /// Fargene i den rekkefølgen lagene ligger i symbolet (sky først, så sol/måne, så nedbør).
+    static func farger(_ navn: String) -> (Color, Color, Color) {
+        switch navn {
+        case "sun.max.fill": return (.orange, .orange, .orange)
+        case "moon.stars.fill": return (.indigo, .indigo, .indigo)
+        case "cloud.sun.fill": return (.gray, .orange, .orange)
+        case "cloud.moon.fill": return (.gray, .indigo, .indigo)
+        case "cloud.sun.rain.fill": return (.gray, .orange, .blue)
+        case "cloud.moon.rain.fill": return (.gray, .indigo, .blue)
+        case "cloud.bolt.rain.fill": return (.gray, .orange, .blue)
+        default: return (.gray, .blue, .blue)
+        }
+    }
+}
+
+/// Fargen en strek tegnes med. Svart på mørk flate syntes nesten ikke: i mørk modus vises den hvit, som mens man tegner.
+/// Det som er lagret, endres ikke.
+func strekFarge(_ hex: String, mork: Bool) -> Color {
+    var s = hex.trimmingCharacters(in: .whitespaces)
+    if s.hasPrefix("#") { s.removeFirst() }
+    var v: UInt64 = 0
+    if mork, Scanner(string: s).scanHexInt64(&v),
+       max((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff) < 0x50 { return .white }
+    return Color(hex: hex)
 }
 
 // MARK: - Farger

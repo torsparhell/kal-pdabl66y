@@ -150,6 +150,11 @@ enum LocalDrafts {
 
     static func all() -> [LocalDraft] { ko.sync { lesAlle() } }
 
+    /// Som `all()`, men den som spør (hovedtråden) venter ikke på disken
+    static func hentAlle() async -> [LocalDraft] {
+        await withCheckedContinuation { c in ko.async { c.resume(returning: lesAlle()) } }
+    }
+
     private static func lesAlle() -> [LocalDraft] {
         let url = fileURL
         guard let data = try? Data(contentsOf: url) else { return [] }
@@ -235,6 +240,20 @@ enum LocalDrafts {
             let list = lesAlle()
             guard list.contains(where: { $0.id == id }) else { return }
             _ = write(list.filter { $0.id != id })
+        }
+    }
+
+    /// Fjerner kladden bare hvis den ikke er skrevet videre på. Sjekken og fjerningen er ett steg i køen: hver for seg kunne en
+    /// autolagring komme imellom og bli slettet (kontroll 25.12.2026). Svarer false når den er endret eller borte.
+    static func fjern(_ id: UUID, hvisUendretSiden: Date) async -> Bool {
+        await withCheckedContinuation { c in
+            ko.async {
+                let list = lesAlle()
+                guard list.first(where: { $0.id == id })?.updated == hvisUendretSiden else { c.resume(returning: false); return }
+                KladdFil.rydd(kladd: id, behold: [])
+                _ = write(list.filter { $0.id != id })
+                c.resume(returning: true)
+            }
         }
     }
 

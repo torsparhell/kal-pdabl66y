@@ -6,9 +6,11 @@ import SwiftUI
 struct PrognosePost: Decodable, Identifiable, Hashable {
     var id: String; var navn: String; var gruppe: String; var belop: Double; var kilde: String
     var mal_belop: Double?; var spart: Double?
+    /// Måneden beløpet ble satt i, er passert: angrepila står i den første måneden framover i stedet
+    var kan_angres: Bool?
 }
 struct PrognoseManed: Decodable, Identifiable, Hashable {
-    var maned: String; var inn: Double; var inn_endret: Bool; var inn_videre: Bool?; var ut: Double; var til_overs: Double; var samlet: Double
+    var maned: String; var inn: Double; var inn_endret: Bool; var inn_videre: Bool?; var inn_kan_angres: Bool?; var ut: Double; var til_overs: Double; var samlet: Double
     var poster: [PrognosePost]
     var id: String { maned }
     var navn: String { Fmt.dag(maned).map { Fmt.manedNavn($0) } ?? maned }
@@ -59,14 +61,14 @@ struct PrognoseListe<Bunn: View>: View {
                         Text("Til rådighet innen da: **\(Fmt.belop(d.samlet))**").monospacedDigit()
                         Text("Tar ingenting av pengene du har nå").font(.caption).foregroundStyle(.secondary)
                     }
-                    rad("inntekt", "Inntekt", d.inn, endret: d.inn_endret, under: d.inn_videre == true ? "videreført" : nil, kategori: nil)
+                    rad("inntekt", "Inntekt", d.inn, endret: d.inn_endret, angres: d.inn_kan_angres == true, under: d.inn_videre == true ? "videreført" : nil, kategori: nil)
                     if apen == "inntekt" { historikkRader("inntekt") }
                     LabeledContent("Utgifter", value: Fmt.kolonne(d.ut)).monospacedDigit()
                 }
                 ForEach(grupper(d), id: \.self) { g in
                     Section(g) {
                         ForEach(d.poster.filter { $0.gruppe == g }) { p in
-                            rad(p.id, p.navn, p.belop, endret: p.kilde == "endret", under: under(p), kategori: p.id)
+                            rad(p.id, p.navn, p.belop, endret: p.kilde == "endret", angres: p.kan_angres == true, under: under(p), kategori: p.id)
                             if apen == p.id { historikkRader(p.id) }
                         }
                     }
@@ -116,7 +118,7 @@ struct PrognoseListe<Bunn: View>: View {
         }
     }
 
-    private func rad(_ nokkel: String, _ navn: String, _ belop: Double, endret: Bool, under: String?, kategori: String?) -> some View {
+    private func rad(_ nokkel: String, _ navn: String, _ belop: Double, endret: Bool, angres: Bool, under: String?, kategori: String?) -> some View {
         HStack {
             Button { visHistorikk(apen == nokkel ? nil : nokkel) } label: {
                 HStack(spacing: 6) {
@@ -132,8 +134,9 @@ struct PrognoseListe<Bunn: View>: View {
             }
             .buttonStyle(.borderless).foregroundStyle(.primary)
             .accessibilityHint(apen == nokkel ? "Skjul historikken" : "Vis historikken")
-            if endret {
-                Button { sett(kategori, nil) } label: { Image(systemName: "arrow.uturn.backward") }
+            // Er måneden beløpet ble satt i passert, setter pila i den første måneden framover forslaget tilbake derfra
+            if endret || angres {
+                Button { sett(kategori, nil, forslag: angres) } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(.borderless).accessibilityLabel("Tilbake til forslaget")
             }
             if redigerer == nokkel {
@@ -212,11 +215,12 @@ struct PrognoseListe<Bunn: View>: View {
         sett(nokkel == "inntekt" ? nil : nokkel, ny)
     }
 
-    private func sett(_ kategori: String?, _ belop: Double?) {
+    private func sett(_ kategori: String?, _ belop: Double?, forslag: Bool = false) {
         let m = Fmt.iso(maned)
         Task {
             var body: [String: Any] = ["maned": m, "belop": belop.map { $0 as Any } ?? NSNull()]
             if let kategori { body["kategori_id"] = kategori }
+            if forslag { body["forslag"] = true }
             do { _ = try await API.shared.kall("prognose_sett", body) } catch { store.vis(error) }
             await last()
         }

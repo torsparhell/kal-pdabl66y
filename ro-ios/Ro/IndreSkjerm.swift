@@ -14,7 +14,7 @@ struct IndreSkjerm: View {
                         lager.innst.indre = valg.0
                     } label: {
                         HStack {
-                            Text(valg.1).foregroundStyle(.primary)
+                            Text(valg.1).foregroundStyle(Color.primary) // .primary alene blir knappens farge
                             Spacer()
                             if lager.innst.indre == valg.0 {
                                 Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold)
@@ -49,6 +49,7 @@ struct IndreSkjerm: View {
                 }
             }
         }
+        .medFeilbanner()
         .sensoryFeedback(.selection, trigger: lager.innst.indre)
         .navigationTitle("Indre skjerm")
         .navigationBarTitleDisplayMode(.inline)

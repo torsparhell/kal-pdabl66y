@@ -50,7 +50,8 @@ struct MagasinToppTelefon: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .lastTextBaseline, spacing: 14) {
                 if let s = mote.startDato {
-                    Text(s.formatted(.dateTime.day()))
+                    // Bare tallet: dateTime.day() gir «25.» på norsk
+                    Text(verbatim: "\(Calendar.current.component(.day, from: s))")
                         .font(Magasin.serif(56))
                         .monospacedDigit()
                         .accessibilityHidden(true)
@@ -60,15 +61,16 @@ struct MagasinToppTelefon: View {
                         .font(.caption2.weight(.semibold)).tracking(1.2)
                         .opacity(0.8)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(mote.tittel)
-                        .font(Magasin.serif(26, .medium))
-                        .fixedSize(horizontal: false, vertical: true)
+                    if !tittelUnder { tittelTekst }
                 }
             }
+            // Lange ord får ikke plass ved siden av dagen (de ble delt midt i uten bindestrek)
+            if tittelUnder { tittelTekst }
             // Brikkene brytes til ny linje i stedet for å kuttes (aldri ellipser)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { brikker }
-                VStack(alignment: .leading, spacing: 8) { brikker }
+                // Første valg måles i én linje – ellers «passet» brikkene alltid og ble klemt smale og høye
+                HStack(spacing: 8) { brikker(enLinje: true) }
+                VStack(alignment: .leading, spacing: 8) { brikker(enLinje: false) }
             }
             if totalt > 0, mote.erKommende || mote.erUtsatt || mote.pagar() {
                 let ferdig = uten == 0
@@ -93,20 +95,30 @@ struct MagasinToppTelefon: View {
         .background(Magasin.blekk)
     }
 
-    @ViewBuilder private var brikker: some View {
-        if mote.erUtsatt {
-            brikke("Utsatt – venter på ny dato", "calendar.badge.clock")
-        } else {
-            brikke(mote.magasinTid, "clock")
-        }
-        if let s = mote.sted, !s.isEmpty { brikke(s, "mappin.and.ellipse") }
-        if mote.pagar() { brikke("Pågår nå", "dot.radiowaves.left.and.right") }
+    private var tittelUnder: Bool {
+        mote.tittel.split(separator: " ").contains { $0.count > 13 }
     }
 
-    private func brikke(_ tekst: String, _ symbol: String) -> some View {
+    private var tittelTekst: some View {
+        Text(mote.tittel)
+            .font(Magasin.serif(26, .medium))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func brikker(enLinje: Bool) -> some View {
+        if mote.erUtsatt {
+            brikke("Utsatt – venter på ny dato", "calendar.badge.clock", enLinje)
+        } else {
+            brikke(mote.magasinTid, "clock", enLinje)
+        }
+        if let s = mote.sted, !s.isEmpty { brikke(s, "mappin.and.ellipse", enLinje) }
+        if mote.pagar() { brikke("Pågår nå", "dot.radiowaves.left.and.right", enLinje) }
+    }
+
+    private func brikke(_ tekst: String, _ symbol: String, _ enLinje: Bool) -> some View {
         Label(tekst, systemImage: symbol)
             .font(.footnote)
-            .fixedSize(horizontal: false, vertical: true)
+            .fixedSize(horizontal: enLinje, vertical: true)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(.white.opacity(0.16), in: .capsule)
     }

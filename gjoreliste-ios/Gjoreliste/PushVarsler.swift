@@ -82,7 +82,7 @@ final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
             // oppgave og lar seg ikke avbryte, så utløpet melder fra selv (fe-gjoreliste-05).
             let meldt = EnGang()
             let jobb = Task { @MainActor in
-                if Store.shared.loggedIn { await Self.hentIBakgrunnen() }
+                if Store.shared.loggedIn { await Self.hentIBakgrunnen(); await Ring.shared.oppdaterIBakgrunnen() }
                 if meldt.forste() { oppgave.setTaskCompleted(success: true) }
             }
             oppgave.expirationHandler = {
@@ -127,6 +127,7 @@ final class GjorelisteAppDelegate: NSObject, UIApplicationDelegate {
                 if meldt.forste() { completionHandler(.failed) }
             }
             await Self.hentIBakgrunnen()
+            await Ring.shared.oppdaterIBakgrunnen()
             if meldt.forste() { completionHandler(.newData) }
         }
     }

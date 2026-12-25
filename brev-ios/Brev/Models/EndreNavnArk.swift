@@ -76,7 +76,7 @@ struct EndreNavnArk: View {
                             LabeledContent("Navn nå", value: navnNå)
                         }
                         if let signaturNavn {
-                            HStack {
+                            HStack(spacing: 20) {
                                 LabeledContent("I signaturen", value: signaturNavn)
                                 if renset != signaturNavn {
                                     Button("Bruk") { navn = signaturNavn }

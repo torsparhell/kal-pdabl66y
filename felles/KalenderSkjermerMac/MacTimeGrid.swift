@@ -240,7 +240,7 @@ struct MacTimeGrid: View {
         .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(farge).frame(width: 3) }
         .clipped()
         .contentShape(Rectangle())
-        .klikk(enkelt: { ui.velg(e) }, dobbelt: { ui.skjema = EventDraft.editing(e) })
+        .klikk(enkelt: { ui.velg(e) }, dobbelt: { ui.rediger(e, calendar: calendar) })
         .draggable(e.id)
         .contextMenu { MacHendelseMeny(event: e) }
         .help("\(e.title)\n\(e.whenText)")
@@ -260,7 +260,7 @@ struct MacTimeGrid: View {
             .clipped()
             .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.32 : 0.22), in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
-            .klikk(enkelt: { ui.velg(s.event) }, dobbelt: { ui.skjema = EventDraft.editing(s.event) })
+            .klikk(enkelt: { ui.velg(s.event) }, dobbelt: { ui.rediger(s.event, calendar: calendar) })
             .draggable(s.event.id)
             .contextMenu { MacHendelseMeny(event: s.event) }
             .help(s.event.title)

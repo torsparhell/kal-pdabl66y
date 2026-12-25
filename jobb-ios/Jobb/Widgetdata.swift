@@ -67,7 +67,8 @@ enum LiveAktivitet {
     static func oppdater(_ d: JobbWidgetData) {
         siste = d
         let naa = Date()
-        guard let okt = d.okt, okt.slutt > naa, okt.slutt > okt.oppmote,
+        // Er toget forsinket, varer oppgaven (og økta) til du er framme – også når Jobb ligger i bakgrunnen (Tor 23.12.2026)
+        guard let okt = d.okt.map({ Kjoring.shared.medForsinkelse($0, naa) }), okt.slutt > naa, okt.slutt > okt.oppmote,
               okt.oppmote.addingTimeInterval(-3600) <= naa else {
             // Utenfor vinduet: ingen live-aktivitet
             Kjoring.shared.sett(nil, tog: [])

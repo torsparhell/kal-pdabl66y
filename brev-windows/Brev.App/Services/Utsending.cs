@@ -13,7 +13,11 @@ namespace Brev.Win.Services
     /// En melding til bobla nederst i hovedvinduet. <paramref name="Angre"/> gir knappen «Angre» (eller
     /// <paramref name="Knapp"/>), og bobla står i <paramref name="Sekunder"/> sekunder.
     /// </summary>
-    public sealed record Varsel(string Tekst, Action? Angre = null, int Sekunder = 6, string? Knapp = null, Action<int>? FolgOpp = null);
+    public sealed record Varsel(string Tekst, Action? Angre = null, int Sekunder = 6, string? Knapp = null, Action<int>? FolgOpp = null)
+    {
+        /// <summary>«Sender · Angre»: får sin egen boble, så noe annet du gjør imens, ikke tar bort angringen.</summary>
+        public bool Sending { get; init; }
+    }
 
     /// <summary>
     /// Sending som i Spark og Gmail: Send lukker skrivevinduet med en gang, bobla «Sender · Angre» står i
@@ -199,7 +203,7 @@ namespace Brev.Win.Services
 
             string emne = string.IsNullOrWhiteSpace(kladd.Emne) ? "" : " «" + kladd.Emne.Trim() + "»";
             Varsle?.Invoke(new Varsel("Sender" + emne, () => Angre(kladd), sekunder,
-                FolgOpp: Kontohenting.ErInnlogget ? dager => _ = FolgOppAsync(kladd, dager) : null));
+                FolgOpp: Kontohenting.ErInnlogget ? dager => _ = FolgOppAsync(kladd, dager) : null) { Sending = true });
         }
 
         /// <summary>
@@ -211,8 +215,22 @@ namespace Brev.Win.Services
             try
             {
                 EmailAddress? til = kladd.Til.FirstOrDefault() ?? kladd.Kopi.FirstOrDefault();
-                await Kontohenting.Synk.LagreOppfolgingAsync(Guid.NewGuid(), kladd.SendId ?? "", kladd.KontoId, kladd.Emne,
+                Guid id = Guid.NewGuid();
+                string sendId = kladd.SendId ?? "";
+                if (KladdLager.Finn(kladd.Id) != null)
+                {
+                    // Ikke levert ennå: angres sendingen, skal påminnelsen bort igjen (se FjernPaaminnelse)
+                    FjernPaaminnelse(kladd);
+                    kladd.PaaminnelseId = id;
+                    KladdLager.Lagre(kladd, varsle: false);
+                }
+                await Kontohenting.Synk.LagreOppfolgingAsync(id, sendId, kladd.KontoId, kladd.Emne,
                     til?.Display ?? "", til?.Address ?? "", fra ?? DateTimeOffset.Now, (fra ?? DateTimeOffset.Now).AddDays(dager));
+                if (KladdLager.Finn(kladd.Id) != null && kladd.PaaminnelseId != id)
+                {
+                    await PaaminnelseFerdigAsync(id); // sendingen ble angret mens påminnelsen ble lagret
+                    return;
+                }
                 if (stille)
                 {
                     return;
@@ -224,6 +242,29 @@ namespace Brev.Win.Services
             catch (Exception feil)
             {
                 Views.Feilbanner.Vis("Følg opp", feil, () => FolgOppAsync(kladd, dager, stille, fra));
+            }
+        }
+
+        /// <summary>Sendingen er angret eller feilet: påminnelsen «ingen svar» som alt er lagret for den, tas bort.</summary>
+        private static void FjernPaaminnelse(Kladd kladd)
+        {
+            if (kladd.PaaminnelseId is Guid id)
+            {
+                kladd.PaaminnelseId = null;
+                _ = PaaminnelseFerdigAsync(id);
+            }
+        }
+
+        private static async Task PaaminnelseFerdigAsync(Guid id)
+        {
+            try
+            {
+                await Kontohenting.Synk.RpcAsync("brev_oppfolging_ferdig",
+                    new System.Text.Json.Nodes.JsonObject { ["p_token"] = null, ["p_id"] = id.ToString("D") });
+            }
+            catch (Exception feil)
+            {
+                Views.Feilbanner.Vis("Følg opp: ta bort påminnelsen", feil, () => PaaminnelseFerdigAsync(id));
             }
         }
 
@@ -241,6 +282,7 @@ namespace Brev.Win.Services
             }
             kladd.Status = KladdStatus.Skriver;
             GlemUsikker(kladd);
+            FjernPaaminnelse(kladd);
             KladdLager.Lagre(kladd);
             SendingAngret?.Invoke(kladd);
             AapneKladd?.Invoke(kladd);
@@ -259,7 +301,10 @@ namespace Brev.Win.Services
             {
                 kladd.Status = KladdStatus.Skriver;
                 GlemUsikker(kladd);
+                FjernPaaminnelse(kladd);
                 KladdLager.Lagre(kladd);
+                // Samtalen («Send og arkiver»), utkastet fra Claude og bilaget skal tilbake der de sto
+                SendingAngret?.Invoke(kladd);
             }
         }
 
@@ -282,6 +327,19 @@ namespace Brev.Win.Services
             kladd.UsikkerFra = null;
             kladd.SendtSjekker = 0;
         }
+
+        /// <summary>
+        /// E-posten kan være sendt, og kontoen lagrer ikke selv kopier i Sendt – da kan ikke Brev finne ut av det, og den
+        /// sendes ikke på nytt før du velger det (25.12.2026: før gikk den ut en gang til etter to minutter).
+        /// </summary>
+        public static bool VenterPaaDeg(Kladd kladd) =>
+            kladd.Status == KladdStatus.Utboks && kladd.Usikker && Epost.Finn(kladd.KontoId) is Account { ServerSavesSent: false };
+
+        // Usikre e-poster det alt er sagt fra om i denne økta
+        private static readonly HashSet<Guid> UsikkerMeldt = new HashSet<Guid>();
+
+        private static string Usikkertjeneste(Kladd kladd) =>
+            "Sending av «" + (string.IsNullOrWhiteSpace(kladd.Emne) ? "uten emne" : kladd.Emne.Trim()) + "»";
 
         /// <summary>Er kladden på vei ut akkurat nå (kan ikke lenger åpnes for skriving)?</summary>
         public static bool SendesNaa(Kladd kladd) => Sendes.Contains(kladd.Id);
@@ -325,7 +383,9 @@ namespace Brev.Win.Services
                     kladd.Status = KladdStatus.Skriver;
                     NullstillUsikker(kladd);
                     kladd.SendFeil = "Kontoen e-posten skulle sendes fra, finnes ikke lenger i Brev. Velg en annen konto i Fra.";
+                    FjernPaaminnelse(kladd);
                     KladdLager.Lagre(kladd);
+                    SendingAngret?.Invoke(kladd);
                     AapneKladd?.Invoke(kladd);
                     return;
                 }
@@ -343,6 +403,11 @@ namespace Brev.Win.Services
                         Logg.Info("Usikker sending fantes i Sendt – regnes som sendt.");
                         await FerdigAsync(kladd, konto, kladd.Til.Concat(kladd.Kopi).Concat(kladd.Blindkopi), "Sendt – fant den i Sendt", lyd: false);
                         return;
+                    }
+                    if (sjekk == Sjekk.VetIkke && stille)
+                    {
+                        MeldUsikker(kladd);
+                        return; // Ligger i Utboks til du velger
                     }
                     // Ikke i Sendt etter nok sjekker og nok tid: sendes på nytt (med samme Message-ID)
                     Logg.Info("Usikker sending fantes ikke i Sendt – sendes på nytt.");
@@ -379,7 +444,14 @@ namespace Brev.Win.Services
                 kladd.SendtSjekker = 0;
                 kladd.SendFeil = Feiltekst.Norsk(feil);
                 KladdLager.Lagre(kladd);
-                Varsle?.Invoke(new Varsel("Sendingen brøt underveis, så Brev vet ikke om e-posten kom fram. Den ligger i Utboks, og Brev sjekker Sendt før den prøves igjen.", Sekunder: 12));
+                if (VenterPaaDeg(kladd))
+                {
+                    MeldUsikker(kladd);
+                }
+                else
+                {
+                    Varsle?.Invoke(new Varsel("Sendingen brøt underveis, så Brev vet ikke om e-posten kom fram. Den ligger i Utboks, og Brev sjekker Sendt før den prøves igjen.", Sekunder: 12));
+                }
             }
             catch (MailException feil) when (feil.Kind == MailErrorKind.Network)
             {
@@ -406,6 +478,7 @@ namespace Brev.Win.Services
                 kladd.Status = KladdStatus.Skriver;
                 NullstillUsikker(kladd);
                 kladd.SendFeil = feil is MailException ? Feiltekst.Norsk(feil) : "E-posten ble ikke sendt – " + Feiltekst.Norsk(feil);
+                FjernPaaminnelse(kladd);
                 KladdLager.Lagre(kladd);
                 AapneKladd?.Invoke(kladd);
                 SendingFeilet?.Invoke(kladd, feil);
@@ -416,10 +489,30 @@ namespace Brev.Win.Services
             }
         }
 
+        /// <summary>Banneret for en e-post som kanskje er sendt: du velger selv om den skal sendes på nytt.</summary>
+        private static void MeldUsikker(Kladd kladd)
+        {
+            if (!UsikkerMeldt.Add(kladd.Id))
+            {
+                return;
+            }
+            Views.Feilbanner.Vis(Usikkertjeneste(kladd), "Kanskje sendt",
+                "Forbindelsen brøt mens e-posten ble levert, så den kan være kommet fram. Den ligger i Utboks og sendes ikke på nytt av seg selv. «Prøv igjen» sender den på nytt.",
+                () =>
+                {
+                    UsikkerMeldt.Remove(kladd.Id);
+                    return VenterPaaDeg(kladd) ? SendNaaAsync(kladd) : Task.CompletedTask;
+                });
+        }
+
         /// <summary>E-posten er sendt (eller funnet i Sendt): kladden slettes, mottakerne huskes, og bobla sier fra.</summary>
         private static async Task FerdigAsync(Kladd kladd, Account konto, IEnumerable<EmailAddress> mottakere, string tekst, bool lyd, int sekunder = 6)
         {
             KladdLager.Slett(kladd);
+            if (UsikkerMeldt.Remove(kladd.Id))
+            {
+                Views.Feilbanner.Skjul(Usikkertjeneste(kladd));
+            }
             foreach (EmailAddress a in mottakere)
             {
                 Adressebok.LeggSendt(a.Name, a.Address, DateTimeOffset.Now);
@@ -429,7 +522,8 @@ namespace Brev.Win.Services
                 SpillSendtLyd();
             }
             // «Påminn hvis ingen svarer» fra arket Sending: lagres først nå, så en e-post som aldri gikk, ikke gir påminnelse
-            if (kladd.PaaminnDager > 0 && Kontohenting.ErInnlogget)
+            // (har du alt valgt «Følg opp» i bobla, gjelder den)
+            if (kladd.PaaminnDager > 0 && kladd.PaaminnelseId == null && Kontohenting.ErInnlogget)
             {
                 _ = FolgOppAsync(kladd, kladd.PaaminnDager, stille: true);
                 tekst += kladd.PaaminnDager == 1 ? " · påminner deg i morgen uten svar" : " · påminner deg om " + kladd.PaaminnDager + " dager uten svar";
@@ -458,11 +552,12 @@ namespace Brev.Win.Services
                 }
             }
 
-            if (kladd.ServerKladd != null)
+            // Hos kontoen kladden ligger, ikke den i Fra: er Fra byttet, er nummeret en annen kladd der (25.12.2026)
+            if (kladd.ServerKladd is MessageSummary kopi && Epost.Finn(kopi.AccountId) is Account kopiKonto)
             {
                 try
                 {
-                    await Epost.Tjeneste.DeleteAsync(konto, kladd.ServerKladd);
+                    await Epost.Tjeneste.DeleteAsync(kopiKonto, kopi);
                 }
                 catch (Exception feil)
                 {
@@ -480,8 +575,8 @@ namespace Brev.Win.Services
             }
             catch (Exception feil)
             {
-                Logg.Feil("Merke bilaget som sendt til Fiken", feil);
-                Feillogg.Send("Send til Fiken", "Bilaget er sendt, men ble ikke merket som sendt i databasen: " + Feiltekst.Norsk(feil),
+                Logg.Feil("Merke bilaget som sendt", feil);
+                Feillogg.Send("Send bilag", "Bilaget er sendt, men ble ikke merket som sendt i databasen: " + Feiltekst.Norsk(feil),
                     new Dictionary<string, string> { ["feil"] = feil.ToString() });
             }
         }
@@ -496,6 +591,9 @@ namespace Brev.Win.Services
 
             /// <summary>Ikke i Sendt etter minst to sjekker og minst to minutter – send på nytt.</summary>
             SendPaaNytt,
+
+            /// <summary>Ikke i Sendt, men det er Brev selv som legger kopien der for denne kontoen – det sier ingenting.</summary>
+            VetIkke,
         }
 
         /// <summary>
@@ -511,8 +609,11 @@ namespace Brev.Win.Services
                 return Sjekk.SendPaaNytt; // Ingen Message-ID å lete etter (lagret av en eldre Brev)
             }
             DateTimeOffset fra = kladd.UsikkerFra ?? kladd.Endret;
-            kladd.SendFeil = SjekkerSendt;
-            KladdLager.Lagre(kladd);
+            if (konto.ServerSavesSent)
+            {
+                kladd.SendFeil = SjekkerSendt;
+                KladdLager.Lagre(kladd);
+            }
 
             bool funnet;
             try
@@ -542,6 +643,10 @@ namespace Brev.Win.Services
             {
                 return Sjekk.FantDen;
             }
+            if (!konto.ServerSavesSent)
+            {
+                return Sjekk.VetIkke;
+            }
             kladd.SendtSjekker++;
             if (kladd.SendtSjekker < SendtSjekkerFoerNyttForsok || DateTimeOffset.Now - fra < SendtVent)
             {
@@ -569,8 +674,9 @@ namespace Brev.Win.Services
             var vedlegg = new List<OutgoingAttachment>();
             foreach (KladdVedlegg v in kladd.Vedlegg)
             {
-                // Et bilde som er tatt ut av teksten igjen, sendes ikke
-                if (v.InniTeksten != null && !(kladd.Html ?? "").Contains("cid:" + v.InniTeksten, StringComparison.Ordinal))
+                // Et bilde som er tatt ut av teksten igjen, sendes ikke (men et bilde skrivefeltet ikke kunne vise, blir vedlegg)
+                bool iTeksten = v.InniTeksten != null && (kladd.Html ?? "").Contains("cid:" + v.InniTeksten, StringComparison.Ordinal);
+                if (v.InniTeksten != null && !iTeksten && !v.IkkeVist)
                 {
                     continue;
                 }
@@ -580,7 +686,7 @@ namespace Brev.Win.Services
                     throw new MailException(MailErrorKind.InvalidMessage,
                         "Vedlegget «" + v.Navn + "» finnes ikke lenger på PC-en. Fjern det og legg det ved på nytt.", konto.Id);
                 }
-                vedlegg.Add(new OutgoingAttachment(v.Navn, v.Type, await File.ReadAllBytesAsync(sti), v.InniTeksten));
+                vedlegg.Add(new OutgoingAttachment(v.Navn, v.Type, await File.ReadAllBytesAsync(sti), iTeksten ? v.InniTeksten : null));
             }
             return Bygg(kladd, konto, vedlegg);
         }
@@ -616,7 +722,8 @@ namespace Brev.Win.Services
             string tekstdel = string.IsNullOrEmpty(melding.TextBody) || !melding.TextBody.Contains(Merke, StringComparison.Ordinal)
                 ? tekst
                 : melding.TextBody.Replace(Merke, tekst);
-            string htmldel = !string.IsNullOrEmpty(melding.HtmlBody) && melding.HtmlBody!.Contains(Merke, StringComparison.Ordinal)
+            string htmldel = kladd.HelHtml && !string.IsNullOrWhiteSpace(kladd.Html) ? kladd.Html
+                : !string.IsNullOrEmpty(melding.HtmlBody) && melding.HtmlBody!.Contains(Merke, StringComparison.Ordinal)
                 ? melding.HtmlBody.Replace(Merke, html)
                 : "<div style=\"" + Skrift + "\">" + html + "</div>";
 
@@ -630,6 +737,9 @@ namespace Brev.Win.Services
                 TextBody = tekstdel,
                 HtmlBody = htmldel,
                 Attachments = vedlegg,
+                // Kladd fra serveren: svaret skal fortsatt høre til samtalen
+                InReplyTo = melding.InReplyTo ?? kladd.SvarPaa,
+                References = melding.References.Count > 0 || kladd.Referanser == null ? melding.References : kladd.Referanser,
                 MessageId = kladd.SendId,
                 Important = kladd.Viktig,
                 ReadReceipt = kladd.Lesekvittering,

@@ -11,11 +11,30 @@ func mal(_ tittel: String, _ tid: Date, _ v: [Vare]) -> Maltid { var m = Maltid(
 let brod = vare("Grovbrød", 80, ["kcal": 239, "protein": 9.3, "fiber": 6], [Porsjon(navn: "skive", gram: 40)])
 lik((brod.verdi(.kcal) * 10).rounded() / 10, 191.2, "to skiver grovbrød")
 lik(brod.verdi(.salt), 0, "næring som mangler, teller som 0")
-lik(Regler.steg(brod), 40, "steg er én skive")
+lik(Regler.ned(brod), 40, "− tar en hel skive fra to")
+lik(Regler.opp(brod), 120, "+ legger til en hel skive")
 lik(Regler.endret(brod, gram: 120).mengde, "3 × skive", "mengde i porsjoner")
 lik(Regler.endret(brod, gram: 90).mengde, "90 g", "mengde i gram")
 lik(Regler.endret(brod, gram: -10).gram, 1, "aldri under 1 g")
-lik(Regler.steg(vare("Laks", 150)), 10, "steg uten porsjon")
+lik(Regler.ned(vare("Laks", 150)), 140, "steg uten porsjon")
+let laks = vare("Laks", 150, ["kcal": 200], [Porsjon(navn: "porsjon", gram: 150)])
+lik(Regler.ned(laks), 140, "− på én porsjon gir litt mindre, aldri 1 g")
+lik(Regler.opp(Regler.endret(laks, gram: Regler.ned(laks))), 150, "+ går tilbake til hel porsjon")
+lik(Regler.opp(laks), 300, "+ på en hel porsjon gir to")
+lik(Regler.porsjonstekst(1, "pr brødskive", gange: false), "Til 1 brødskive", "porsjon for pålegg")
+lik(Regler.porsjonstekst(2, "pr brødskive"), "Til 2 brødskiver", "porsjon for pålegg, to")
+lik(Regler.ryddMengde("1 pr brødskive"), "Til 1 brødskive", "mengde fra serveren")
+lik(Regler.ryddMengde("2 × skive"), "2 × skive", "vanlig mengde røres ikke")
+
+let claude = [vare("Brød", 80), vare("Kaffe", 200), vare("Ost", 20)]
+let rettet = [vare("Brød", 40), vare("Kaffe", 200)]   // halvert brødet og fjernet osten
+let nytt = [vare("Brød", 80), vare("Kaffe", 300), vare("Ost", 20), vare("Egg", 60)]
+lik(Regler.behold(forrige: claude, naa: rettet, ny: nytt).map { "\($0.navn) \(Int($0.gram))" }, ["Brød 40", "Kaffe 300", "Egg 60"], "rettet for hånd beholdes når teksten tolkes på nytt")
+lik(Regler.utenSvar([vare("Smør", 5), vare("Brød", 80), vare("Smør", 10)], lagtTil: [vare("Smør", 10)], for_: ["Smør": 1, "Brød": 1]).map { Int($0.gram) }, [5, 80], "bytte svar tar bare det svaret la til")
+lik(Regler.utenSvar([vare("Smør", 5)], lagtTil: [vare("Smør", 10)], for_: ["Smør": 1]).count, 1, "svarets vare alt fjernet: den gamle står")
+let uten = mal("", t(21, 9), [vare("Brød", 80), vare("Ost", 20)])
+lik(uten.visTittel, "Brød, Ost", "uten tittel: navnene på varene")
+lik(Regler.unike([uten]).count, 1, "måltid uten tittel er med i Som før")
 
 let logg = [mal("Kaffe", t(22, 7), [vare("Kaffe", 200)]), mal("Havregrøt", t(21, 7), [vare("Grøt", 300), vare("Bær", 50)]), mal("Havregrøt", t(20, 7, 30), [vare("Grøt", 250), vare("Bær", 50)]),
             mal("Kaffe", t(21, 7), [vare("Kaffe", 200)]), mal("Kaffe", t(20, 8), [vare("Kaffe", 200)]), mal("Taco", t(20, 18), [vare("Taco", 400)])]

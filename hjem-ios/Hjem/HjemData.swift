@@ -2,6 +2,7 @@
 import Foundation
 import SwiftUI
 import EventKit
+import Felles
 
 // Data som bare Mac-appen henter i tillegg til den delte Store-en (lister, beskjeder, vær):
 // gjøremål fra gjørelista, sparing, julegavearket, Home Assistant og kalenderen.
@@ -114,6 +115,21 @@ struct Hendelse: Identifiable, Equatable {
     var heldag: Bool
     var farge: Color
     var kalender: String
+
+    /// Alt som overlapper dagen, ikke bare det som starter den dagen: en ferie over flere dager står på alle dagene.
+    func gjelder(_ dag: Date, kalender k: Calendar = .current) -> Bool {
+        let fra = k.startOfDay(for: dag)
+        let til = k.date(byAdding: .day, value: 1, to: fra) ?? fra
+        return start < til && (slutt > fra || start >= fra)
+    }
+    /// Startet før denne dagen
+    func starterFor(_ dag: Date) -> Bool { start < Calendar.current.startOfDay(for: dag) }
+    /// Heldagshendelse, eller en avtale som dekker hele denne dagen
+    func heleDagen(_ dag: Date) -> Bool {
+        let fra = Calendar.current.startOfDay(for: dag)
+        let til = Calendar.current.date(byAdding: .day, value: 1, to: fra) ?? fra
+        return heldag || (start <= fra && slutt >= til)
+    }
 }
 
 @MainActor
@@ -215,14 +231,21 @@ final class MacData: ObservableObject {
     }
 
     /// Alle åpne oppgaver i gjørelista (for å feste dem på huben)
-    func alleApneOppgaver() async -> [Oppgave] {
-        (try? await API.shared.hent([Oppgave].self, "tasks", query: [
+    func alleApneOppgaver() async throws -> [Oppgave] {
+        try await API.shared.hent([Oppgave].self, "tasks", query: [
             URLQueryItem(name: "select", value: "id,t,p,d,dropped"),
             URLQueryItem(name: "done", value: "eq.false"),
             URLQueryItem(name: "dropped", value: "is.false"),
             URLQueryItem(name: "order", value: "d.asc.nullslast"),
             URLQueryItem(name: "limit", value: "500"),
-        ])) ?? []
+        ])
+    }
+
+    /// Teksten på en feilside: hva som skjedde og feilkoden. Lagres i app_feil, så Claude finner den igjen.
+    private func henteFeil(_ tjeneste: String, _ error: Error, sted: String) -> String {
+        let tekst = "\(hjemFeiltekst(error)) (\(hjemFeilkode(error)))"
+        Feillogg.logg(sted, "\(tjeneste): \(tekst)", feil: error)
+        return tekst
     }
 
     func lastSparing() async {
@@ -233,7 +256,7 @@ final class MacData: ObservableObject {
         } catch {
             if case .klar = sparing { return }   // behold siste kjente tall uten nett
             if erAvbrutt(error) { sistTreg = .distantPast; return }   // avbrutt: hentes ved neste runde, ingen feil
-            sparing = .feil(hjemFeiltekst(error))
+            sparing = .feil(henteFeil("Sparing", error, sted: "sparing.hent"))
         }
     }
 
@@ -248,7 +271,7 @@ final class MacData: ObservableObject {
         } catch {
             if case .klar = ha { return }
             if erAvbrutt(error) { sistHA = .distantPast; return }   // avbrutt: hentes ved neste runde, ingen feil
-            ha = .feil(hjemFeiltekst(error))
+            ha = .feil(henteFeil("Home Assistant", error, sted: "ha.hent"))
         }
     }
 
@@ -258,13 +281,16 @@ final class MacData: ObservableObject {
             struct Svar: Decodable { var verdier: [[String]]?; var ikkeOppsatt: Bool?; var feil: String? }
             let s = try JSONDecoder().decode(Svar.self, from: d)
             if s.ikkeOppsatt == true { jul = .ikkeOppsatt; return }
-            if let f = s.feil { jul = .feil(f); return }
+            if let f = s.feil {
+                if case .klar = jul { return }
+                jul = .feil(henteFeil("Julegavearket", APIError.http(0, f), sted: "julegaver.hent")); return
+            }
             let ny = Kobling.klar(Self.tolkJul(s.verdier ?? []))
             if ny != jul { jul = ny }
         } catch {
             if case .klar = jul { return }
             if erAvbrutt(error) { sistTreg = .distantPast; return }   // avbrutt: hentes ved neste runde, ingen feil
-            jul = .feil(hjemFeiltekst(error))
+            jul = .feil(henteFeil("Julegavearket", error, sted: "julegaver.hent"))
         }
     }
 

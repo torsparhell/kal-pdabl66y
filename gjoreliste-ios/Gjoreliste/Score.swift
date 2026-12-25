@@ -161,6 +161,12 @@ extension Store {
         if let s = t.s, s > today, (t.deleg ?? "").isEmpty { return String(s.prefix(10)) }
         return nil
     }
+    /// Grunnen kan mangle punktum, og da rant setningene sammen
+    nonisolated static func medPunktum(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let siste = t.last, !".!?:".contains(siste) else { return t }
+        return t + "."
+    }
     /// Diskret grå tekst i «Lagt bort»: aldri «i morgen» eller ukedag.
     func lagtBortTekst(_ t: TaskRow) -> String? {
         guard let z = lagtBortTil(t) else { return nil }
@@ -169,7 +175,7 @@ extension Store {
         if z == Store.ubestemt { return grunn ?? "På ubestemt tid" }
         let n = max(1, Day.diff(z, today))
         let nar = n == 1 ? "kommer tilbake om 1 dag" : "kommer tilbake om \(n) dager"
-        if let g = grunn { return "\(g) Den \(nar)." }
+        if let g = grunn { return "\(Store.medPunktum(g)) Den \(nar)." }
         return n == 1 ? "Kommer tilbake om 1 dag" : "Kommer tilbake om \(n) dager"
     }
     /// «Ikke nå»: appen velger selv når oppgaven kommer tilbake. Den dagen blant de neste 2–6 dagene

@@ -386,6 +386,10 @@ namespace Brev.Win.Views
             VisRiktigVisning();
             if (Epost.Alle.Count > 0)
             {
+                if (_henter)
+                {
+                    _hentIgjen = true; // hentingen som pågår, kjenner ikke den nye kontoen: hent én gang til etterpå
+                }
                 VisListe();
                 _ = HentAsync();
             }
@@ -493,7 +497,9 @@ namespace Brev.Win.Views
                 innstillinger.Content = InnstillingerMedVersjon();
                 Meny.FooterMenuItems.Add(innstillinger);
 
-                Meny.SelectedItem = FinnPunkt(_postkasse) ?? _innboksPunkt;
+                // Står du i en mappe under en konto, finnes den ikke i menyen før kontoen foldes ut: da er ingenting valgt.
+                // Sto det «Innboks» her, gjorde et klikk på Innboks ingenting.
+                Meny.SelectedItem = FinnPunkt(_postkasse) ?? (_postkasse.Type == PostkasseType.Innboks ? _innboksPunkt : null);
             }
             finally
             {
@@ -558,7 +564,7 @@ namespace Brev.Win.Views
                     continue;
                 }
                 MessageSummary hode = svar[0];
-                erstatt[hode.Id] = hode with { Subject = tittel, Preview = linje };
+                erstatt[hode.Id] = hode with { Subject = tittel, Preview = linje, IsRead = svar.All(m => m.IsRead) };
                 _svarGrupper[hode.Id] = svar.Skip(1).ToList();
                 foreach (MessageSummary m in svar.Skip(1))
                 {
@@ -964,7 +970,7 @@ namespace Brev.Win.Views
             }
             // Utsatt e-post som ikke lenger er blant de nyeste i innboksen: Brev har tatt vare på den selv, så den
             // alltid kommer tilbake når den våkner (og står i «Utsatt» til da)
-            if (_postkasse.Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Utsatt && Utsatt.HarRader)
+            if (!soker && _postkasse.Type is PostkasseType.Innboks or PostkasseType.KontoInnboks or PostkasseType.Utsatt && Utsatt.HarRader)
             {
                 kilde = kilde.Concat(UtsattUtenforInnboksen());
             }
@@ -1075,6 +1081,9 @@ namespace Brev.Win.Views
                 ? "Ingen treff."
                 : _postkasse.Type switch
                 {
+                    PostkasseType.Innboks or PostkasseType.KontoInnboks when _innboksFeil.Count > 0
+                        && (_postkasse.KontoId is Guid kontoId ? _innboksFeil.Any(f => f.AccountId == kontoId) : _innboksFeil.Count >= Epost.Alle.Count)
+                        => "Fikk ikke hentet innboksen. Brev prøver igjen av seg selv.",
                     PostkasseType.Innboks or PostkasseType.KontoInnboks => "Innboksen er tom.",
                     PostkasseType.Festet => "Ingen festede e-poster. Fest en e-post med festeknappen over e-posten (eller S).",
                     PostkasseType.Kladd => "Ingen kladder. Det du skriver lagres her av seg selv til det er sendt.",
@@ -1238,7 +1247,8 @@ namespace Brev.Win.Views
             try
             {
                 UnifiedInbox svar = await Epost.Tjeneste.FetchUnifiedInboxAsync(kontoer, AntallPerKonto);
-                _innboks = svar.Messages.ToList();
+                // Kontoer som ikke svarte, beholder e-postene de hadde – ellers ble innboksen tom når nettet falt ut
+                _innboks = svar.MedGamle(_innboks, m => Epost.Tjeneste.ErBorte(m)).ToList();
                 _innboksFeil = svar.Failures;
                 if (svar.Failures.Count == 0)
                 {
@@ -1248,7 +1258,7 @@ namespace Brev.Win.Views
                 // Regler som trenger teksten i e-posten (serveren kjører de andre selv) – som på iPhone
                 await Regelverk.HentHvisGammelAsync();
                 _ = Filterverk.HentHvisGammelAsync();
-                (HashSet<string> tattUt, _, _) = await Regelverk.KjorAsync(_innboks);
+                (HashSet<string> tattUt, _, _) = await Regelverk.KjorAsync(svar.Messages); // ikke _innboks, som kan endres mens reglene venter på serveren
                 if (tattUt.Count > 0)
                 {
                     _innboks.RemoveAll(m => tattUt.Contains(m.Id));
@@ -1997,6 +2007,12 @@ namespace Brev.Win.Views
                 return;
             }
 
+            if (type == MoveKind.Archive && LiggerIArkivet(rad.Epost, konto))
+            {
+                VisBoble("Ligger alt i arkivet", angre: false);
+                return;
+            }
+
             bool varValgt = ReferenceEquals(_apen, rad) || ReferenceEquals(Liste.SelectedItem, rad);
             EpostRad? neste = _liste.Nabo(rad);
             _skjult[rad.Id] = null;
@@ -2007,7 +2023,11 @@ namespace Brev.Win.Views
                 MoveKind.Delete => Epost.Tjeneste.DeleteAsync(konto, rad.Epost),
                 _ => Epost.Tjeneste.MoveAsync(konto, rad.Epost, mappe ?? ""),
             };
-            var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen && !festetIArkiv) { EtterAngre = etterAngre };
+            var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen && !festetIArkiv)
+            {
+                EtterAngre = etterAngre,
+                SokVersjon = _sokTreff.Any(m => m.Id == rad.Id) ? _sokVersjon : null,
+            };
             // Kopiene i de andre innboksene følger bare med når raden selv ligger i innboksen. Fra Sendt, Arkiv
             // eller en mappe skal ikke en annen kontos innboks røres.
             if (type is (MoveKind.Archive or MoveKind.Delete) && angring.FraInnboks)
@@ -2140,6 +2160,7 @@ namespace Brev.Win.Views
             MessageSummary epost = angring.Rad.Epost;
             _skjult.Remove(epost.Id);
             LeggTilKilde(epost, angring.FraInnboks);
+            LeggTilbakeISoket(epost, angring);
             VisListe();
             VelgId(epost.Id);
 
@@ -2156,6 +2177,7 @@ namespace Brev.Win.Views
                     bool varValgt = ReferenceEquals(Liste.SelectedItem, _liste.Finn(epost.Id));
                     FjernFraKilde(epost.Id, angring.FraInnboks);
                     LeggTilKilde(ny, angring.FraInnboks);
+                    LeggTilbakeISoket(ny, angring);
                     VisListe();
                     if (varValgt)
                     {
@@ -2206,6 +2228,17 @@ namespace Brev.Win.Views
                 OppdaterVerktoy();
             }
             SammeForKopiene(foer, (k, m) => Epost.Tjeneste.SetReadAsync(k, m, lest));
+            // Raden står for flere møtesvar: alle merkes, ellers ble tallet på uleste stående
+            if (_svarGrupper.TryGetValue(rad.Id, out List<MessageSummary>? andreSvar))
+            {
+                foreach (MessageSummary m in andreSvar.ToList())
+                {
+                    if (_innboks.FirstOrDefault(i => i.Id == m.Id) is MessageSummary svar && svar.IsRead != lest)
+                    {
+                        _ = SettSvarLestAsync(svar, lest);
+                    }
+                }
+            }
             try
             {
                 await Epost.Tjeneste.SetReadAsync(konto, foer, lest);
@@ -2220,6 +2253,30 @@ namespace Brev.Win.Views
                 {
                     OppdaterVerktoy();
                 }
+                VisHandlingsfeil("Merke som " + (lest ? "lest" : "ulest"), feil);
+            }
+        }
+
+        /// <summary>Et av de andre møtesvarene bak raden merkes sammen med den.</summary>
+        private async Task SettSvarLestAsync(MessageSummary svar, bool lest)
+        {
+            if (Epost.Finn(svar.AccountId) is not Account konto)
+            {
+                return;
+            }
+            HuskEndret(svar.Id, lest: lest);
+            ErstattIKilde(svar with { IsRead = lest });
+            OppdaterTellere();
+            SammeForKopiene(svar, (k, m) => Epost.Tjeneste.SetReadAsync(k, m, lest));
+            try
+            {
+                await Epost.Tjeneste.SetReadAsync(konto, svar, lest);
+            }
+            catch (Exception feil)
+            {
+                HuskEndret(svar.Id, lest: !lest);
+                ErstattIKilde(svar);
+                OppdaterTellere();
                 VisHandlingsfeil("Merke som " + (lest ? "lest" : "ulest"), feil);
             }
         }
@@ -2272,27 +2329,31 @@ namespace Brev.Win.Views
 
         // ---- Kildelistene (det som er hentet fra serveren) ----
 
+        /// <summary>
+        /// Lest og festet fra raden inn i listene. Bare flaggene: raden kan ha et annet emne enn e-posten
+        /// («Kanskje på 6 møter» står for flere).
+        /// </summary>
         private void ErstattIKilde(MessageSummary ny)
         {
             for (int i = 0; i < _innboks.Count; i++)
             {
                 if (_innboks[i].Id == ny.Id)
                 {
-                    _innboks[i] = ny;
+                    _innboks[i] = _innboks[i] with { IsRead = ny.IsRead, IsFlagged = ny.IsFlagged };
                 }
             }
             for (int i = 0; i < _eposter.Count; i++)
             {
                 if (_eposter[i].Id == ny.Id)
                 {
-                    _eposter[i] = ny;
+                    _eposter[i] = _eposter[i] with { IsRead = ny.IsRead, IsFlagged = ny.IsFlagged };
                 }
             }
             for (int i = 0; i < _festetArkiv.Count; i++)
             {
                 if (_festetArkiv[i].Id == ny.Id)
                 {
-                    _festetArkiv[i] = ny;
+                    _festetArkiv[i] = _festetArkiv[i] with { IsRead = ny.IsRead, IsFlagged = ny.IsFlagged };
                 }
             }
         }
@@ -2308,7 +2369,13 @@ namespace Brev.Win.Views
                 _eposter.RemoveAll(m => m.Id == id);
             }
             _festetArkiv.RemoveAll(m => m.Id == id);
+            _sokTreff.RemoveAll(m => m.Id == id); // ellers kom et slettet treff tilbake i lista ved neste henting
         }
+
+        /// <summary>Ligger e-posten i mappa kontoen arkiverer til?</summary>
+        private static bool LiggerIArkivet(MessageSummary epost, Account konto) =>
+            Mappebuffer.Finn(konto.Id) is IReadOnlyList<FolderInfo> mapper
+            && SpecialFolders.Resolve(MailFolderKind.Archive, mapper, konto.Kind == AccountKind.Gmail)?.FullName == epost.Folder;
 
         private void LeggTilKilde(MessageSummary epost, bool innboks)
         {
@@ -2320,12 +2387,46 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>Angre på et søketreff: raden tilbake i trefflista, så lenge det samme søket står der.</summary>
+        private void LeggTilbakeISoket(MessageSummary epost, Angring angring)
+        {
+            if (angring.SokVersjon == _sokVersjon && !_sokTreff.Any(m => m.Id == epost.Id))
+            {
+                _sokTreff = _sokTreff.Append(epost).OrderByDescending(m => m.Date).ToList();
+            }
+        }
+
         // ---- Angre-bobla ----
 
         private void VisBoble(string tekst, bool angre, bool lenge = false) =>
             Boble.Vis(tekst, angre ? () => _ = AngreAsync() : null, lenge ? 12 : 6);
 
-        private void VisVarsel(Varsel varsel) => Boble.Vis(varsel.Tekst, varsel.Angre, varsel.Sekunder, varsel.Knapp, varsel.FolgOpp);
+        private void VisVarsel(Varsel varsel)
+        {
+            if (!varsel.Sending)
+            {
+                Boble.Vis(varsel.Tekst, varsel.Angre, varsel.Sekunder, varsel.Knapp, varsel.FolgOpp);
+                return;
+            }
+            // Hver sending har sin egen boble til angrefristen er ute: arkiverer du e-posten rett etterpå, kan begge angres
+            var sender = new AngreBoble { HorizontalAlignment = HorizontalAlignment.Center };
+            sender.Borte += (_, _) => Bobler.Children.Remove(sender);
+            Bobler.Children.Insert(0, sender);
+            sender.Vis(varsel.Tekst, varsel.Angre, varsel.Sekunder, varsel.Knapp, varsel.FolgOpp);
+        }
+
+        /// <summary>Ctrl+Z: angrer det nyeste som står i en boble, ellers den siste flyttingen (i 30 sekunder).</summary>
+        private void AngreSiste()
+        {
+            AngreBoble? nyeste = Bobler.Children.OfType<AngreBoble>().Where(b => b.KanAngre).OrderByDescending(b => b.Vist).FirstOrDefault();
+            bool flyttingErNyere = _angring != null && nyeste != null && !ReferenceEquals(nyeste, Boble) && _angring.Tid > nyeste.Vist;
+            if ((nyeste == null || flyttingErNyere) && _angring != null && DateTime.UtcNow - _angring.Tid < TimeSpan.FromSeconds(30))
+            {
+                _ = AngreAsync();
+                return;
+            }
+            nyeste?.Angre();
+        }
 
         private sealed class Angring
         {
@@ -2345,6 +2446,8 @@ namespace Brev.Win.Views
             public Task<MoveResult> Oppgave { get; }
             public bool FraInnboks { get; }
             public bool Brukt { get; set; }
+            /// <summary>Søket raden var et treff i (null når den ikke var det). Angre legger den tilbake i trefflista.</summary>
+            public int? SokVersjon { get; init; }
             /// <summary>E-posten var utsatt til dette tidspunktet da den ble flyttet (settes tilbake ved Angre).</summary>
             public DateTimeOffset? UtsattTil { get; set; }
             /// <summary>Gjøres i tillegg når Angre trykkes (f.eks. «Ikke spam»: adressen tas av lista igjen).</summary>
@@ -2545,10 +2648,7 @@ namespace Brev.Win.Views
                     e.Handled = true;
                     break;
                 case VirtualKey.Z when ctrl:
-                    if (!Boble.Angre() && _angring != null && DateTime.UtcNow - _angring.Tid < TimeSpan.FromSeconds(30))
-                    {
-                        _ = AngreAsync();
-                    }
+                    AngreSiste();
                     e.Handled = true;
                     break;
                 case VirtualKey.Escape:

@@ -8,6 +8,9 @@ Tor: «for vaner kan du jo godt kjøre feilrettingen jevnlig, men bare ikke bygg
 - Byggejobben `vaner-claude` (Elisabeths ønsker fra chatten i appen) fletter grenen inn av seg selv før den pusher, men bare når grenen bare endrer `vaner-android/app/src/` og flettingen går uten konflikt. Ellers står en advarsel i jobben, og en chat må flette den. Workflow-filer og gradle-filer flettes alltid av en chat (på `main` med `[skip ci]` når de ikke trenger et nytt app-bygg).
 - Etter flettingen: rebase `vaner-feilretting` på `main` før neste retting.
 
+- **Fellesmodulen (25.12.2026):** chatten, innloggingen, temavalget, varslene om svar og ny versjon, «Hva er nytt» og krasjrapportene ligger i `elisabeth-felles/`, ikke her.
+  Rettinger der gjøres på `main` med `[skip ci]` og er med ved neste bygg. Lag aldri en egen kopi i Vaner.
+
 ## Design i Vaner bestemmer Elisabeth – aldri Tor (Tor 13.12.2026)
 Tor: «du skal aldri ha mitt ja for design hos Elisabeth, det er det hun som må gjøre. Og ikke foreslå noe sånt, i hvert fall ikke nå. Kanskje om en måned kan du begynne å foreslå».
 - Spør aldri Tor om designendringer i Vaner, og lag ingen skisser til ham for Vaner.

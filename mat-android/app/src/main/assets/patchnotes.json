@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.1.1",
+    "dato": "25.12.2026",
+    "punkter": [
+      "Ønsker du deg en helt ny app? Nå kan du be om den her i chatten med Claude. Du velger navn og ikon, og får lenken til appen i chatten.",
+      "«Samme tema i alle appene» virker nå også i Vaner og Løft.",
+      "Det du skriver til Claude, blir liggende om du går ut av chatten."
+    ]
+  },
+  {
     "versjon": "0.1.0",
     "dato": "22.12.2026",
     "punkter": [

@@ -42,9 +42,10 @@ struct Brikke: View {
             .padding(.horizontal, 13).frame(minHeight: 36)
             .foregroundStyle(valgt ? Farge.paaGul : .primary)
             .background(valgt ? Farge.gul : Farge.kort2, in: Capsule())
-            .contentShape(Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())   // trykkflaten er 44, brikken ser ut som før
         }
         .buttonStyle(.plain)
+        .padding(.vertical, -4)
         .accessibilityAddTraits(valgt ? .isSelected : [])
     }
 }
@@ -96,42 +97,49 @@ struct Stegknapper: View {
     var ned: () -> Void
     var opp: () -> Void
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             knapp("minus", "Mindre \(navn)", ned)
             knapp("plus", "Større mengde \(navn)", opp)
         }
+        .padding(.horizontal, -3).padding(.vertical, -4)
         .buttonRepeatBehavior(.enabled)
     }
     private func knapp(_ s: String, _ t: String, _ h: @escaping () -> Void) -> some View {
-        Button(action: h) { Image(systemName: s).font(.subheadline.weight(.semibold)).frame(width: 40, height: 36).background(Farge.kort2, in: Capsule()).contentShape(Rectangle()) }
+        Button(action: h) { Image(systemName: s).font(.subheadline.weight(.semibold)).frame(width: 40, height: 36).background(Farge.kort2, in: Capsule()).frame(width: 46, height: 44).contentShape(Rectangle()) }
             .buttonStyle(.plain)
             .accessibilityLabel(t)
     }
 }
 
-/// Feilbanner øverst og angre-boble nederst (designreglene 7b).
+/// Feilbanner øverst på siden (designreglene 7b). Ligger i innholdet, så det skyver resten ned og ikke dekker noe.
+struct FeilBanner: View {
+    @EnvironmentObject var lager: Lager
+    var body: some View {
+        if let f = lager.feil {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.icloud").foregroundStyle(Farge.gul)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(f.tjeneste) stoppet (\(f.kode))").font(.subheadline.weight(.semibold))
+                    Text(f.tekst).font(.caption).foregroundStyle(Farge.dempet)
+                }
+                Spacer(minLength: 0)
+                if let prov = f.prov { Button("Prøv igjen") { lager.feil = nil; prov() }.font(.subheadline).tint(Farge.gul) }
+                Button { lager.feil = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .padding(-12)
+                    .accessibilityLabel("Skjul feilmeldingen").tint(Farge.dempet)
+            }
+            .padding(12)
+            .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+}
+
+/// Angre-boble nederst (designreglene 7b).
 struct Meldinger: ViewModifier {
     @EnvironmentObject var lager: Lager
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .top) {
-                if let f = lager.feil {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.icloud").foregroundStyle(Farge.gul)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(f.tjeneste) stoppet (\(f.kode))").font(.subheadline.weight(.semibold))
-                            Text(f.tekst).font(.caption).foregroundStyle(Farge.dempet)
-                        }
-                        Spacer(minLength: 0)
-                        if let prov = f.prov { Button("Prøv igjen") { lager.feil = nil; prov() }.font(.subheadline).tint(Farge.gul) }
-                        Button { lager.feil = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Skjul feilmeldingen").tint(Farge.dempet)
-                    }
-                    .padding(12)
-                    .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .padding(.horizontal, 12)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-            }
             .overlay(alignment: .bottom) {
                 if let a = lager.angre {
                     HStack {
@@ -140,12 +148,11 @@ struct Meldinger: ViewModifier {
                         Button("Angre") { lager.angre = nil; a.handling() }.font(.subheadline.weight(.semibold)).tint(Farge.gul)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12)
-                    .background(.thinMaterial, in: Capsule())
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .padding(.horizontal, 16).padding(.bottom, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.spring, value: lager.feil)
             .animation(.spring, value: lager.angre)
     }
 }

@@ -68,6 +68,9 @@ struct HuskView: View {
             ForEach(Array(huske.prefix(4).enumerated()), id: \.offset) { _, v in
                 Text(v).font(.subheadline).lineLimit(1)   // kutt-ok: widgeten har fast høyde og er en forhåndsvisning; trykk åpner hele lista i appen
             }
+            if huske.count > 4 {
+                Text("og \(huske.count - 4) til").font(.caption).foregroundStyle(.secondary)
+            }
             if let b = data.beskjed {
                 Spacer(minLength: 2)
                 Label { Text(b).lineLimit(1) } icon: { Image(systemName: "heart.fill").foregroundStyle(.pink) }   // kutt-ok: widgeten har fast høyde og er en forhåndsvisning; trykk åpner hele lista i appen

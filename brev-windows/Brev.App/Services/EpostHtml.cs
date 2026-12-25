@@ -87,9 +87,31 @@ namespace Brev.Win.Services
             bool lys = EgenBakgrunn.IsMatch(html);
             string stil = "<meta charset=\"utf-8\">" +
                 "<meta name=\"color-scheme\" content=\"" + (lys ? "light" : "dark") + "\">" +
-                "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; object-src 'none'; frame-src 'none'\">" +
                 "<style>" + Grunnstil + (lys ? LysStil : MorkStil) + "</style>";
 
+            return MedSperrer(MedStil(html, stil));
+        }
+
+        /// <summary>
+        /// Hva siden får laste: aldri skript, og bilder, skrifter og stilark bare fra nettet eller e-posten selv. En adresse
+        /// til en fil eller nettverksmappe (file:, \\server\mappe) er sperret – ellers kunne en e-post få Windows til å
+        /// logge på en fremmed maskin. Står aller først (rett etter doctype), så ingenting i e-posten kommer foran.
+        /// </summary>
+        private const string Sperrer =
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; object-src 'none'; frame-src 'none'; " +
+            "connect-src 'none'; img-src http: https: data:; media-src http: https: data:; font-src http: https: data:; " +
+            "style-src 'unsafe-inline' http: https: data:\">";
+
+        private static readonly Regex Doctype = new Regex(@"^\s*<!doctype[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static string MedSperrer(string html)
+        {
+            Match doctype = Doctype.Match(html);
+            return html.Insert(doctype.Success ? doctype.Length : 0, Sperrer);
+        }
+
+        private static string MedStil(string html, string stil)
+        {
             // Vår stil først i <head>, så e-postens egen stil vinner der den sier noe annet
             Match hode = Hode.Match(html);
             if (hode.Success)

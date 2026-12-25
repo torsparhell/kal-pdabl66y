@@ -3,7 +3,20 @@
 // Fødselsdato, ID-sjekk og innlogging røres ikke. «La popups være her» og bryteren i Innstillinger skrur det av.
 (() => {
   if (!(document.documentElement instanceof HTMLHtmlElement)) return;
-  const SPOR = /(\b18\b|\b18\s*\+|\+\s*18\b|\b21\s*\+|of (legal )?age|aldersgrense|over atten|adults? only|mature content|nsfw)/i;
+  // Et ekte aldersspørsmål – ikke bare tallet 18 (25.12.2026: «avgang 18:25» og «møte 18. januar» ble bekreftet).
+  // Klokkeslett, dato, beløp og antall skal aldri gi treff.
+  const SPOR = new RegExp([
+    // «18+», ikke «2 18+ 3» eller «18 + 25 kr»
+    /(?<![\d.,:+])\b(18|21)\+(?!\s?\d)/,
+    // «Er du over 18?», «I am 21», «du må være minst 18», «you must be at least 18»
+    /\b(are you|i am|i['’]m|you are|you must be|er du|jeg er|du må (være|ha fylt))\b[^.?!\d]{0,30}\b(18|21)\b(?![.:,]\d|\s?[%\d]|\.\s*[a-zæøå]{3})/,
+    // «over 18?», «fylt 18 år», «at least 21 years» – ikke «i over 18 år»
+    /(?<!\b(i|in|for) )\b(over|under|at least|minst|fylt|older than|eldre enn) (18|21)(\s?\?| ?(years?\b(?! of experience)|yrs\b|år\b(?! (med|siden)\b)))/,
+    // «18 år eller eldre», «18 years of age», «21 or older»
+    /\b(18|21) ?((years?|yrs|år)( of age)?,? )?(or older|or over|and over|and older|eller eldre|og over)\b/,
+    /\b(18|21) (years|år) of age\b/,
+    /aldersgrense|aldersbekreftelse|age verification|(confirm|verify) your age|bekreft (din alder|alderen)|of (legal )?age\b|over atten|adults? only|mature content|nsfw/,
+  ].map((r) => r.source).join('|'), 'i');
   const NEI = /\b(no|nei|not|ikke|under|younger|yngre|exit|leave|avslutt|tilbake|back)\b/i;
   const KJOP = /(kjøp|betal|buy|pay|subscribe|abonner|register|registrer|sign ?up|logg? ?inn|log ?in|verify|verifiser|bankid|vipps)/i;
   // Teksten sier selv at du er gammel nok

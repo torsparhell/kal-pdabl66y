@@ -12,8 +12,15 @@
 
   // Først: skjul det Tor har fjernet før, så tidlig som mulig.
   let stil = null;
+  let forrige = [];
+  const skjulte = new Map(); // det som ble skjult rett på elementet → velgeren det ble lagret med
   function brukListe(liste) {
     const velgere = (liste || []).filter((v) => { try { document.createDocumentFragment().querySelector(v); return true; } catch (e) { return false; } });
+    // Tatt ut av lista («Vis igjen»): stilarket alene viser ikke det som ble skjult i dette besøket (25.12.2026).
+    for (const [el, v] of skjulte) {
+      if (forrige.includes(v) && !velgere.includes(v)) { el.style.removeProperty('display'); skjulte.delete(el); }
+    }
+    forrige = velgere;
     if (!velgere.length) { stil?.remove(); stil = null; return; }
     if (!stil) { stil = document.createElement('style'); stil.dataset.tv = 'fjern'; }
     stil.textContent = velgere.join(',\n') + ' { display: none !important; }';
@@ -141,6 +148,7 @@
     const v = velger(valgt);
     const el = valgt;
     el.style.setProperty('display', 'none', 'important');
+    skjulte.set(el, v);
     lagre(v);
     skjerm(); // rammene kan ha flyttet seg da dette ble borte
     // Linja blir stående til han trykker «Ferdig» eller Esc – som regel er det mer å fjerne (Tor 23.12.2026)

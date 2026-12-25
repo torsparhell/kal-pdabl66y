@@ -9,8 +9,8 @@ $ProgressPreference = "SilentlyContinue"
 
 $pyUrl = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
 $pySha = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
-$pakkeUrl = "https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.4.0.zip"
-$pakkeSha = "d02ee1429345cb8d31d265902675c4bfef607b392fc5704f9a75cc9801d4e16a"
+$pakkeUrl = "https://github.com/torsparhell/kal-pdabl66y/releases/download/epostkopi/epostkopi-1.5.0.zip"
+$pakkeSha = "14d5279906f1a94359e7d2b125a65410d2b51d8871d9ee41279ad14e3787bdf6"
 $jobb = "E-postkopi"
 $sokJobb = "E-postkopi (søk)"
 $meldJobb = "E-postkopi (meldinger)"
@@ -66,6 +66,7 @@ function Stopp-Programmet {
   Start-Sleep -Seconds 1
 }
 
+# Pakker ut ved siden av det som er i bruk ($til.ny). Bytt-Programmet setter det på plass
 function Hent-Pakke($url, $sha, $til) {
   $fil = "$program\nedlastet.zip"
   if (Test-Path -LiteralPath $url) { Copy-Item -LiteralPath $url $fil } else { Invoke-WebRequest $url -OutFile $fil -UseBasicParsing }
@@ -73,9 +74,28 @@ function Hent-Pakke($url, $sha, $til) {
     Remove-Item -LiteralPath $fil
     throw "Fila fra $url er ikke den som er kontrollert. Den er slettet. Si fra til Claude."
   }
-  if (Test-Path -LiteralPath $til) { Remove-Item -LiteralPath $til -Recurse -Force }
-  Expand-Archive -LiteralPath $fil -DestinationPath $til
+  if (Test-Path -LiteralPath "$til.ny") { Remove-Item -LiteralPath "$til.ny" -Recurse -Force }
+  Expand-Archive -LiteralPath $fil -DestinationPath "$til.ny"
   Remove-Item -LiteralPath $fil
+}
+
+# Jobbene starter av seg selv (meldingene hvert kvarter) og låser da filene. Byttet tar et øyeblikk, og prøves igjen hvis en jobb kom imellom
+function Bytt-Programmet {
+  foreach ($forsok in 1..10) {
+    Stopp-Programmet
+    try {
+      foreach ($m in "python", "app") {
+        if (-not (Test-Path -LiteralPath "$program\$m.ny")) { continue }      # byttet i forrige forsøk
+        if (Test-Path -LiteralPath "$program\$m") {
+          if (Test-Path -LiteralPath "$program\$m.gammel") { Remove-Item -LiteralPath "$program\$m.gammel" -Recurse -Force }
+          Rename-Item -LiteralPath "$program\$m" "$m.gammel"
+        }
+        Rename-Item -LiteralPath "$program\$m.ny" $m
+      }
+      break
+    } catch { if ($forsok -eq 10) { throw "Fikk ikke byttet programmet, fordi noe holder filene åpne ($($_.Exception.Message)). Kopien er ikke rørt. Lim inn linja en gang til." } }
+  }
+  foreach ($m in "python", "app") { if (Test-Path -LiteralPath "$program\$m.gammel") { Remove-Item -LiteralPath "$program\$m.gammel" -Recurse -Force -ErrorAction SilentlyContinue } }
 }
 
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -140,8 +160,9 @@ if ('$sok') {
   Hent-Pakke $pyUrl $pySha "$program\python"
   Hent-Pakke $pakkeUrl $pakkeSha "$program\app"
   # Python skal bare finne sine egne filer og programmet vårt
-  $pth = (Get-ChildItem "$program\python\python*._pth").FullName
-  [IO.File]::WriteAllLines($pth, @((Get-ChildItem "$program\python\python*.zip").Name, ".", "..\app"))
+  $pth = (Get-ChildItem "$program\python.ny\python*._pth").FullName
+  [IO.File]::WriteAllLines($pth, @((Get-ChildItem "$program\python.ny\python*.zip").Name, ".", "..\app"))
+  Bytt-Programmet
   if ($prove -and -not $installert) { Copy-Item "$prove\oppsett.json" $oppsett }
 }
 $kontoer = @(& $py -m epostkopi --oppsett $oppsett lag-oppsett)

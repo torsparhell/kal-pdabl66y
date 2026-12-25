@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 // Utvidelsen trenger verken nett eller innlogging: oppgaven legges i en kø i app-gruppa (Shared.addDelt),
 // og appen lager den gjennom den vanlige køen neste gang den åpnes (Store.hentDelte).
 
-private let delAccent = Color(red: 0.12, green: 0.42, blue: 0.33)
+private let delAccent = Color(UIColor { $0.userInterfaceStyle == .dark
+    ? UIColor(red: 0.18, green: 0.59, blue: 0.45, alpha: 1) : UIColor(red: 0.12, green: 0.42, blue: 0.33, alpha: 1) })
 
 // DelModell (det arket viser, og oppgaven som lages) ligger i DelModell.swift – delt med Mac-utvidelsen.
 

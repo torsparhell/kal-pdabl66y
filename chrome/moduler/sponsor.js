@@ -111,7 +111,9 @@
     const t = video.currentTime;
     if (t < 5) return; // aldri hopp de første sekundene – også når en lenke starter midt i
     for (const del of deler) {
-      if (latVaere.has(del.id) || t < del.fra || t >= del.til - 0.3) continue;
+      // Innslaget kan være oppgitt litt lenger enn videoen. Da regnes videoens slutt, ellers hoppes det i ring (25.12).
+      const til = Math.min(del.til, video.duration || del.til);
+      if (latVaere.has(del.id) || t < del.fra || t >= til - 0.3) continue;
       video.currentTime = Math.min(del.til, (video.duration || del.til) - 0.1);
       boble(video, del);
       break;

@@ -1,5 +1,6 @@
 package no.sparhell.loft
 
+import no.sparhell.felles.*
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager

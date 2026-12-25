@@ -6,13 +6,14 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 20.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene.
-Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026)
+Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026) og angrepila i «Framover» (25.12.2026)
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene står fast øverst når lista rulles (24.12.2026), med faste kolonnebredder (sju siffer og minus). Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
 - **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven fordeler hele måneden (mål og faktisk forbruk, forslag fra Claude), langt trykk gir de faste valgene; angreboble etterpå. (Smart fordeling 23.12.2026) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
 - **Kategorisiden:** posteringene er siden. Over lista bare tall og den delte Fordel-knappen (beløpet = ett trykk, pila = snitt, skriv beløp, flytt, nullstill). Forslag som brikke på raden; trykk på raden velger kategori. Mål og undergrupper bak «…». (Kategori- og inntektssiden 23.12.2026)
 - **Inntekter:** linja «Klar til fordeling» viser om lønna har kommet og åpner inntektssiden (banksaldoer, faste, ikke tatt med, andre). Pengealder står der. (Kategori- og inntektssiden 23.12.2026)
 - **Framtidige måneder:** forventede tall i grått (mål, sparemål, snitt), trykk på et tall for å endre, «Vanlig budsjett» slår på den ekte fordelingen. Trykk på raden ruller ned historikken under den: Inntekt = 20 siste inntekter, kategori = forbruk per måned i snittperioden (24.12.2026). «Framover» viser ett år med til overs og til rådighet. Anslagene tar aldri av pengene som kan fordeles nå. (Framtidige måneder 23.12.2026)
+- **Angrepila i «Framover» (25.12.2026):** i måneden beløpet ble satt; er den passert, i den første måneden framover. Videreført beløp på et sparemål stopper når målet er nådd.
 - **Indre skjerm:** kategorien åpnes i `.inspector` til høyre, ikke som ark. (Vedtatt)
 - **Skjulte kontoer:** «Skjul» virker med en gang med angreboble («Sparekonto skjult  Angre», 6 s). Innstillinger → «Skjulte kontoer  N ›» under Kategorier åpner lista med «Vis igjen»; Mac har knappen «Skjulte kontoer  N» i Kontoer-fanen. (Skjulte kontoer)
 - **Nettoformue:** grå fotnote «Uten N skjulte kontoer» under Nettoformue bare når noe er skjult; trykk åpner den samme `SkjulteKontoerView`. Mac har samme linje og fotnote øverst over kontoene i sidemenyen. (Nettoformue sier fra når en konto er skjult; Like utgaver 22.12.2026)
@@ -93,8 +94,11 @@ budsjett.innstillinger 'prognose'; egne endringer i budsjett.prognose. Likt på 
 Bestilt i samtale («slide down»): trykk på Inntekt eller en kategori viser grunnlaget rett under raden, så han kan føre et riktigere beløp. Trykk igjen lukker. Beløpet endres som før. Likt på iPhone og Mac.
 
 ## Videreføring, poster, historikk og fast overskrift (Tor 24.12.2026)
-- Et beløp satt i en framtidig måned gjelder alle senere måneder («videreført») til et nytt settes. Angrepilen står bare i måneden der det ble satt.
+- Et beløp satt i en framtidig måned gjelder alle senere måneder («videreført») til et nytt settes. Angrepilen står bare i måneden der det ble satt (er den passert: i den første måneden framover, 25.12.2026).
 - «Ferie» i Framover er sparingen framover; raden viser hva hver tur i Ferie-gruppen har kostet, også skjulte.
 - Nederst i en framtidig måned: «Legg til eller skjul poster» (samme kategoriskjerm som i Innstillinger). Skjul og Vis har angre-boble. Ingenting skjules automatisk.
 - Kategoriarket viser denne måneden som før, og under den tidligere måneder, delt per måned.
 - Budsjettforsiden: kolonnetitlene står fast; gruppelinjene ruller med. Kolonnebreddene er faste (`Kolonne`).
+
+## Angrepila i «Framover» når måneden er passert (feiljakt 25.12.2026)
+Et beløp satt for januar gjaldt videre etter 1. januar, men pila tilbake til forslaget forsvant med måneden. Nå står den i den første måneden framover, og forslaget gjelder derfra (rad uten beløp i `budsjett.prognose`). Et videreført beløp på et sparemål stopper når målet er nådd, ellers sto det «spart 60 000 av 20 000». Setter Tor et beløp i selve måneden, gjelder det uansett. Likt på iPhone og Mac.

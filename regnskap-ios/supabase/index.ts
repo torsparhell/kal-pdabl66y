@@ -30,6 +30,9 @@ import * as XLSX from "npm:@e965/xlsx@0.20.3";
 import { dublettTekst, finnDublett, finnStopp, type Kjop, type NyRegning } from "./dublett.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 4 });
+/** Egen forbindelse for hver lås (feiljakt 2026-12-23-regnskap-laas-pool): låsen holdes mens Fiken svarer (opptil 60 s per kall). Tok den
+ *  plass i `sql`, kunne fire låste kall samtidig bruke opp alle plassene og vente på hverandre. */
+const laasForbindelse = () => postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const FIKEN = "https://api.fiken.no/api/v2/companies/lokomotivpersonalets-forening-oslo";
@@ -285,13 +288,13 @@ async function betalingSjekk(b: any) {
 /** Én om gangen per nøkkel, på tvers av enheter. Låsen ligger i databasen og slippes når forbindelsen lukkes, også om funksjonen dør –
  *  som i regnskap-soknad. */
 async function medLas<T>(nokkel: string, opptatt: string, jobb: () => Promise<T>): Promise<T> {
-  const f = await sql.reserve();
+  const f = laasForbindelse();
   try {
     const [l] = await f`select pg_try_advisory_lock(hashtext(${nokkel})) as ok`;
     if (!l?.ok) throw new Feil(opptatt, 409);
     try { return await jobb(); }
     finally { try { await f`select pg_advisory_unlock(hashtext(${nokkel}))`; } catch { /* slippes når forbindelsen lukkes */ } }
-  } finally { f.release(); }
+  } finally { await f.end({ timeout: 5 }).catch(() => {}); }
 }
 
 /** Bokfører et kjøp. Én registrering om gangen per leverandør, så to enheter (eller et nytt trykk mens serveren jobber) ikke begge

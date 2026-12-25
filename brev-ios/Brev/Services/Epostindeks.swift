@@ -83,12 +83,22 @@ final class Epostindeks: @unchecked Sendable {
         if let skriveDB { return skriveDB }
         for forsøk in 0..<2 {
             lagMappe()
-            if let db = åpne() {
-                if klargjør(db) { skrivMindre(db); skriveDB = db; return db }
+            guard let db = åpne() else { return nil }
+            switch klargjør(db) {
+            case .klar:
+                skrivMindre(db)
+                skriveDB = db
+                return db
+            case .utilgjengelig:
+                // Full telefon eller låst fil: indeksen er hel, så den blir liggende og prøves igjen ved neste kall. Før ble den
+                // slettet, og søk uten nett fant lite til alt var hentet på nytt (feiljakt 25.12.2026)
                 sqlite3_close_v2(db)
+                return nil
+            case .forkast:
+                sqlite3_close_v2(db)
+                // Ødelagt eller eldre utgave: indeksen er bare en kopi, så den bygges på nytt
+                if forsøk == 0 { slettFilene() }
             }
-            // Ødelagt eller eldre utgave: indeksen er bare en kopi, så den bygges på nytt
-            if forsøk == 0 { slettFilene() }
         }
         return nil
     }
@@ -127,11 +137,16 @@ final class Epostindeks: @unchecked Sendable {
         return db
     }
 
-    private func klargjør(_ db: OpaquePointer) -> Bool {
-        let har = heltall(db, "PRAGMA user_version")
-        if har == Int(Self.versjon) { return heltall(db, "SELECT count(*) FROM sqlite_master WHERE name='sok'") == 1 }
-        guard har == 0 else { return false }
-        return kjør(db, """
+    private enum Tilstand { case klar, forkast, utilgjengelig }
+
+    private func klargjør(_ db: OpaquePointer) -> Tilstand {
+        guard let har = lestTall(db, "PRAGMA user_version") else { return ødelagt.erSatt ? .forkast : .utilgjengelig }
+        if har == Int(Self.versjon) {
+            guard let antall = lestTall(db, "SELECT count(*) FROM sqlite_master WHERE name='sok'") else { return ødelagt.erSatt ? .forkast : .utilgjengelig }
+            return antall == 1 ? .klar : .forkast
+        }
+        guard har == 0 else { return .forkast }
+        let laget = kjør(db, """
         BEGIN;
         CREATE TABLE dok(id INTEGER PRIMARY KEY, nokkel TEXT NOT NULL UNIQUE, dato REAL NOT NULL, tekst INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX dok_tekst ON dok(tekst, dato DESC);
@@ -150,13 +165,19 @@ final class Epostindeks: @unchecked Sendable {
         PRAGMA user_version=\(Self.versjon);
         COMMIT;
         """)
+        if laget { return .klar }
+        let kode = sqlite3_errcode(db) & 0xff
+        kjør(db, "ROLLBACK")
+        return [SQLITE_ERROR, SQLITE_CORRUPT, SQLITE_NOTADB].contains(kode) ? .forkast : .utilgjengelig
     }
 
-    /// Ordlista slås sammen sjeldnere (16 biter om gangen, standard er 4). Sammen med wal_autocheckpoint halverer det det som skrives
+    /// Ordlista slås ikke sammen litt etter litt mens den fylles (automerge 0); SQLite samler den selv når det blir 16 biter på et nivå.
+    /// Med 16 kom det fortsatt rapporter om for mye skriving (0.213 og 0.245). Simulert 25.12.2026 med 12 000 oppdiktede e-poster,
+    /// 20 om gangen: 487 → 250 MB, og søket er like raskt. Ikke målt på telefon eller Mac. Sammen med wal_autocheckpoint halverer det det som skrives
     /// når indeksen fylles: iOS meldte 1 GB på et døgn 22.12.2026 (målt med 12 000 e-poster: 586 → 313 MB). Lagres i indeksen.
     private func skrivMindre(_ db: OpaquePointer) {
-        guard heltall(db, "SELECT v FROM sok_config WHERE k='automerge'") != 16 else { return }
-        kjør(db, "INSERT INTO sok(sok,rank) VALUES('automerge',16)")
+        guard heltall(db, "SELECT v FROM sok_config WHERE k='automerge'") != 0 else { return }
+        kjør(db, "INSERT INTO sok(sok,rank) VALUES('automerge',0)")
     }
 
     private func slettFilene() {
@@ -175,7 +196,11 @@ final class Epostindeks: @unchecked Sendable {
     @discardableResult
     private func spør(_ db: OpaquePointer, _ sql: String, _ verdier: [Verdi] = [], rad: (OpaquePointer) -> Void = { _ in }) -> Bool {
         var s: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &s, nil) == SQLITE_OK, let s else { return false }
+        let klar = sqlite3_prepare_v2(db, sql, -1, &s, nil)
+        guard klar == SQLITE_OK, let s else {
+            if klar == SQLITE_CORRUPT || klar == SQLITE_NOTADB { ødelagt.sett() }
+            return false
+        }
         defer { sqlite3_finalize(s) }
         for (n, v) in verdier.enumerated() {
             let i = Int32(n + 1)
@@ -200,6 +225,12 @@ final class Epostindeks: @unchecked Sendable {
         var ut = -1
         spør(db, sql, v) { ut = Int(sqlite3_column_int64($0, 0)) }
         return ut
+    }
+
+    /// Som `heltall`, men nil når spørringen feilet – «vet ikke» skal ikke leses som et tall
+    private func lestTall(_ db: OpaquePointer, _ sql: String) -> Int? {
+        var ut: Int?
+        return spør(db, sql) { ut = Int(sqlite3_column_int64($0, 0)) } ? ut : nil
     }
 
     private static func tekst(_ s: OpaquePointer, _ i: Int32) -> String {

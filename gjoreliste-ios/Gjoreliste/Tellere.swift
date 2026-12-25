@@ -148,41 +148,59 @@ struct TellerRad: View {
     let teller: Teller
     @Environment(\.openURL) private var openURL
 
+    private var maaler: some View {
+        Gauge(value: Double(teller.ferdig ? 1 : (teller.mal > 0 ? min(teller.tatt, teller.mal) : 0)),
+              in: 0...Double(teller.ferdig ? 1 : max(teller.mal, 1))) {
+            EmptyView()
+        } currentValueLabel: {
+            if teller.igjen == 0 { Image(systemName: "checkmark") } else { Text("\(teller.tall)").monospacedDigit() }
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
+        .tint(accent)
+        .accessibilityHidden(true)
+    }
+
+    private var tekster: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(teller.navn).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            Text(teller.tekst).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var poengMerke: some View {
+        if teller.poeng_i_dag > 0 {
+            Text("+\(teller.poeng_i_dag)")
+                .font(.subheadline.weight(.bold)).monospacedDigit()
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(accent.opacity(0.15), in: Capsule())
+                .foregroundStyle(accent)
+                .fixedSize()
+        }
+    }
+
+    // Synlig knapp, som på nettsiden (Tor 12.12.2026). Hele raden er knappen, så denne gjør det samme som et
+    // trykk på raden – bare når noe er igjen.
+    @ViewBuilder private var apneKnapp: some View {
+        if teller.igjen > 0 {
+            KnappEtikett(tekst: "Åpne \(teller.appNavn)", symbol: "arrow.up.forward.app", hoyde: 28)
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 10)
+                .background(accentFyll, in: Capsule())
+                .foregroundStyle(.white)
+                .accessibilityHidden(true)
+        }
+    }
+
     var body: some View {
         Button(action: apne) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    Gauge(value: Double(teller.ferdig ? 1 : (teller.mal > 0 ? min(teller.tatt, teller.mal) : 0)),
-                          in: 0...Double(teller.ferdig ? 1 : max(teller.mal, 1))) {
-                        EmptyView()
-                    } currentValueLabel: {
-                        if teller.igjen == 0 { Image(systemName: "checkmark") } else { Text("\(teller.tall)").monospacedDigit() }
-                    }
-                    .gaugeStyle(.accessoryCircularCapacity)
-                    .tint(accent)
-                    .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(teller.navn).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                        Text(teller.tekst).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                    Spacer(minLength: 8)
-                    if teller.poeng_i_dag > 0 {
-                        Text("+\(teller.poeng_i_dag)")
-                            .font(.subheadline.weight(.bold)).monospacedDigit()
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(accent.opacity(0.15), in: Capsule())
-                            .foregroundStyle(accent)
-                    }
-                    // Synlig knapp til høyre, som på nettsiden (Tor 12.12.2026). Hele raden er knappen, så denne
-                    // gjør det samme som et trykk på raden – bare når noe er igjen.
-                    if teller.igjen > 0 {
-                        Label("Åpne \(teller.appNavn)", systemImage: "arrow.up.forward.app")
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(accent, in: Capsule())
-                            .foregroundStyle(.white)
-                            .fixedSize()
-                            .accessibilityHidden(true)
+                // Knappen under teksten når det er trangt
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { maaler; tekster; Spacer(minLength: 8); poengMerke; apneKnapp }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 12) { maaler; tekster; Spacer(minLength: 8); poengMerke }
+                        apneKnapp
                     }
                 }
                 if teller.mal > 0 && !teller.ferdig {
@@ -294,38 +312,42 @@ struct VedleggRad: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(task.vedlegg ?? [], id: \.sti) { v in
-                        Button { Task { await apne(v) } } label: {
-                            KnappEtikett(tekst: v.n, symbol: v.erPdf ? "doc.richtext" : "photo", hoyde: 28)
+            // Under hverandre: ingenting skal ligge utenfor kanten (Tor 18.12.2026: ingen vannrett dragging)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(task.vedlegg ?? [], id: \.sti) { v in
+                    Button { Task { await apne(v) } } label: {
+                        // Lange filnavn brytes i stedet for å gå ut over kanten
+                        HStack(spacing: 6) {
+                            Image(systemName: v.erPdf ? "doc.richtext" : "photo")
+                            Text(v.n).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .tint(accent)
-                        .contextMenu {
-                            Button(role: .destructive) { Task { await store.fjernVedlegg(task, v) } } label: {
-                                Label("Fjern vedlegget fra oppgaven", systemImage: "trash")
-                            }
-                        }
+                        .frame(minHeight: 28)
                     }
-                    if jobber {
-                        ProgressView().controlSize(.small)
-                    }
-                    Menu {
-                        Button { velgBilde = true } label: { Label("Bilder", systemImage: "photo.on.rectangle") }
-                        Button { velgFil = true } label: { Label("Filer", systemImage: "folder") }
-                    } label: {
-                        KnappEtikett(tekst: "Legg ved", symbol: "paperclip", hoyde: 28)
-                    }
-                    .menuStyle(.button)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .tint(.gray)
-                    .disabled(jobber)
+                    .tint(accent)
+                    .contextMenu {
+                        Button(role: .destructive) { Task { await store.fjernVedlegg(task, v) } } label: {
+                            Label("Fjern vedlegget fra oppgaven", systemImage: "trash")
+                        }
+                    }
                 }
-                .frame(minHeight: 36)
+                if jobber {
+                    ProgressView().controlSize(.small)
+                }
+                Menu {
+                    Button { velgBilde = true } label: { Label("Bilder", systemImage: "photo.on.rectangle") }
+                    Button { velgFil = true } label: { Label("Filer", systemImage: "folder") }
+                } label: {
+                    KnappEtikett(tekst: "Legg ved", symbol: "paperclip", hoyde: 28)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.primary)
+                .disabled(jobber)
             }
+            .padding(.vertical, 4)
             if let feil {
                 Text(feil).font(.footnote).foregroundStyle(.secondary)
             }
@@ -480,7 +502,7 @@ struct HjelpSeksjoner: View {
                         Text(h.knapp ?? "Lag utkastet").bold().frame(maxWidth: .infinity, minHeight: 36)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(accent)
+                    .tint(accentFyll)
                     .listRowSeparator(.hidden)
                     Button("Jeg gjør det selv") { var n = h; n.status = "selv"; lagre(n, angre: "Greit, du tar den selv.") }
                         .frame(maxWidth: .infinity)
@@ -495,7 +517,7 @@ struct HjelpSeksjoner: View {
             Text("\(i + 1)")
                 .font(.footnote.weight(.bold)).monospacedDigit()
                 .frame(width: 24, height: 24)
-                .background(s.erPa ? accent : Color.secondary.opacity(0.3), in: Circle())
+                .background(s.erPa ? accentFyll : Color.secondary.opacity(0.3), in: Circle())
                 .foregroundStyle(.white)
                 .accessibilityHidden(true)
             Text(s.tittel).fontWeight(.semibold)
@@ -666,34 +688,20 @@ struct VenterRadView: View {
                 }
                 Button { withAnimation(.snappy) { apen.toggle() } } label: {
                     Label(apen ? "Vis mindre" : "Vis mer", systemImage: apen ? "chevron.up" : "chevron.down")
+                        .labelStyle(TettLabel())
                         .font(.subheadline)
                 }
                 .buttonStyle(.borderless)
                 .tint(accent)
             }
             // Synlige knapper på raden (sveip og høyreklikk/langt trykk gjør det samme)
-            HStack(spacing: 8) {
-                // KnappEtikett, ikke Label: Label i knapper med ramme ble høye, tomme piller (Tor 19.12.2026, sjette gang)
-                Button { Task { await hoved() } } label: {
-                    KnappEtikett(tekst: rad.gitt ? "Ferdig" : "Har svart", symbol: "checkmark.circle", hoyde: 28)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(accent)
-                Button { Task { await andre() } } label: {
-                    KnappEtikett(tekst: rad.gitt ? "Tilbake til meg" : "Purr senere",
-                                 symbol: rad.gitt ? "arrow.uturn.backward" : "clock.arrow.circlepath", hoyde: 28)
-                }
-                .buttonStyle(.bordered)
-                .tint(.gray)
-                // «Ikke purr» (Tor 21.12.2026): ut av Venter uten svar, med Angre i boblen
-                Button { Task { await store.ikkePurr(rad) } } label: {
-                    KnappEtikett(tekst: "Ikke purr", symbol: "bell.slash", hoyde: 28)
-                }
-                .buttonStyle(.bordered)
-                .tint(.gray)
+            // Stor skrift eller smal skjerm: knappene under hverandre i stedet for ut over kanten
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { hovedKnapp; andreKnapp; ikkePurrKnapp }
+                VStack(alignment: .leading, spacing: 8) { hovedKnapp; HStack(spacing: 8) { andreKnapp; ikkePurrKnapp } }
+                VStack(alignment: .leading, spacing: 8) { hovedKnapp; andreKnapp; ikkePurrKnapp }
             }
             .controlSize(.small)
-            .fixedSize()
         }
         .padding(.vertical, 4)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -726,6 +734,33 @@ struct VenterRadView: View {
             }
         }
     }
+    // KnappEtikett, ikke Label: Label i knapper med ramme ble høye, tomme piller (Tor 19.12.2026, sjette gang)
+    private var hovedKnapp: some View {
+        Button { Task { await hoved() } } label: {
+            KnappEtikett(tekst: rad.gitt ? "Ferdig" : "Har svart", symbol: "checkmark.circle", hoyde: 28)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(accentFyll)
+    }
+
+    private var andreKnapp: some View {
+        Button { Task { await andre() } } label: {
+            KnappEtikett(tekst: rad.gitt ? "Tilbake til meg" : "Purr senere",
+                         symbol: rad.gitt ? "arrow.uturn.backward" : "clock.arrow.circlepath", hoyde: 28)
+        }
+        .buttonStyle(.bordered)
+        .tint(.primary)
+    }
+
+    // «Ikke purr» (Tor 21.12.2026): ut av Venter uten svar, med Angre i boblen
+    private var ikkePurrKnapp: some View {
+        Button { Task { await store.ikkePurr(rad) } } label: {
+            KnappEtikett(tekst: "Ikke purr", symbol: "bell.slash", hoyde: 28)
+        }
+        .buttonStyle(.bordered)
+        .tint(.primary)
+    }
+
     /// Et punkt: en dato først («26.11:», «24.11 kl. 08:45») står i fet
     private static let datoForst = try? NSRegularExpression(pattern: #"^\d{1,2}\.\d{1,2}(\.\d{2,4})?( kl\. \d{1,2}[:.]\d{2})?:?"#)
     private func punkt(_ p: String) -> some View {
@@ -860,7 +895,7 @@ struct GjortRadView: View {
                     KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 22)
                 }
                 .buttonStyle(.bordered)
-                .tint(.gray)
+                .tint(.primary)
                 .controlSize(.small)
                 .fixedSize()
             }
@@ -912,7 +947,7 @@ struct GiTilMeny: View {
             }
             .menuStyle(.button)
             .buttonStyle(.bordered)
-            .tint(.gray)
+            .tint(.primary)
             .accessibilityHint("Claude skriver en e-post til personen og legger den som utkast i Brev")
         }
     }
@@ -937,7 +972,7 @@ struct FlereValgMeny: View {
         }
         .menuStyle(.button)
         .buttonStyle(.bordered)
-        .tint(.gray)
+        .tint(.primary)
         .accessibilityLabel("Flere valg")
     }
 }
@@ -1011,14 +1046,14 @@ struct IkkeNaaMeny: View {
                 KnappEtikett(tekst: "Hent tilbake", symbol: "tray.and.arrow.up", hoyde: hoyde, fyll: true)
             }
             .buttonStyle(.bordered)
-            .tint(.gray)
+            .tint(.primary)
         } else {
             Menu { IkkeNaaInnhold(task: task, etter: etter) } label: {
                 KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", hoyde: hoyde, fyll: true)
             }
             .menuStyle(.button)
             .buttonStyle(.bordered)
-            .tint(.gray)
+            .tint(.primary)
             .accessibilityHint("Velg hvor lenge oppgaven skal ligge")
         }
     }
@@ -1053,7 +1088,7 @@ struct LeggBortDatoVelger: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Legg bort til en dato")
+            .navigationTitle("Velg dato")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1086,7 +1121,7 @@ struct LaertSection: View {
                     }
                     Spacer()
                     Button { Task { await store.glemLaert(l) } } label: { KnappEtikett(tekst: "Glem", symbol: "trash", hoyde: 22) }
-                        .buttonStyle(.bordered).tint(.gray).controlSize(.small)
+                        .buttonStyle(.bordered).tint(.primary).controlSize(.small)
                 }
             }
         } header: { Text("Det Claude har lært") }
@@ -1284,7 +1319,7 @@ struct GjoreFeilBanner: ViewModifier {
                                     let prov = store.errorProv
                                     store.error = nil; store.errorKode = nil
                                     Task { if let prov { await prov() } else { await store.sendKo(); await store.load() } }
-                                } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                                } label: { Label(store.errorKnapp?.tekst ?? "Prøv igjen", systemImage: store.errorKnapp?.symbol ?? "arrow.clockwise") }
                                     .font(.subheadline.weight(.semibold))
                                     .buttonStyle(.borderless)
                             }
@@ -1298,6 +1333,8 @@ struct GjoreFeilBanner: ViewModifier {
                     }
                     .padding(12)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    // Banneret ligger utenfor appens farge, ellers ble «Prøv igjen» blå
+                    .tint(accent)
                     .frame(maxWidth: 560)
                     .padding(.horizontal, 12).padding(.top, 4)
                     .transition(.move(edge: .top).combined(with: .opacity))

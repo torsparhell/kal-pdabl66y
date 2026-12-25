@@ -102,17 +102,32 @@ final class Ring: NSObject {
     }
 
     /// Når appen er åpen og lista lastet: be om lov hvis noe skal ringes om, og pass på stedene.
-    func oppdater() async {
+    /// `straks`: Tor slo nettopp på bryteren, så mangler noe, sies det med en gang.
+    func oppdater(straks: Bool = false) async {
         koble()
         guard Store.shared.loggedIn else { return }
         await hentTekster()
         guard !venter.isEmpty else { return }
         await Ringer.felles.beOmLov()
-        guard Stedsvakt.felles.beOmLov() else {
-            Store.shared.visFeil("Får ikke ringe deg når du drar: posisjonen er slått av for Gjøreliste.",
-                                 kode: "Gjøreliste · posisjon")
-            return
+        let lov = Stedsvakt.felles.beOmLov()
+        if let tekst = Stedsvakt.varsel(lov, app: "Gjøreliste", straks: straks) {
+            Store.shared.visFeil(tekst, kode: "Gjøreliste · posisjon", knapp: ("Innstillinger", "gear")) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+            }
+            Feillogg.logg("ring", tekst)
         }
+        guard lov != .av else { return }
+        await passPaaStedene()
+    }
+
+    /// Etter at iOS har vekket appen og hentet lista: pass på nye hentesteder, uten å spørre om noe. Før måtte appen åpnes
+    /// én gang først (feiljakt 25.12.2026).
+    func oppdaterIBakgrunnen() async {
+        guard Store.shared.loggedIn, Stedsvakt.felles.lov == .alltid, !venter.isEmpty else { return }
+        await passPaaStedene()
+    }
+
+    private func passPaaStedene() async {
         var steder: [Ringsted] = []
         let h = await hjem()
         if let h {
@@ -141,8 +156,9 @@ final class Ring: NSObject {
         guard siden > (lovet ? 2 * 60 : 30 * 60) else { return }
         let ringte: Bool
         if id == Self.hjemme, !ankom {
-            // Det som har et eget hentested, ringer der i stedet
-            ringte = await ringNa { Self.stedsnavn($0) == nil }
+            // Det som har et eget hentested, ringer der i stedet – men bare når telefonen faktisk passer på stedet.
+            // Finnes det ikke på kartet, eller er det ikke lagt inn ennå, ringer den nå (feiljakt 25.12.2026)
+            ringte = await ringNa { Self.stedsnavn($0) == nil || !Stedsvakt.felles.passerPaa(Self.forstavelse + $0.id) }
         } else if id == Self.hjemkomst, ankom {
             ringte = await ringNa { Self.naarHjemme.contains($0.id) }
         } else if ankom, id.hasPrefix(Self.forstavelse) {
@@ -156,20 +172,12 @@ final class Ring: NSObject {
     func ringNa(bare: (TaskRow) -> Bool = { _ in true }) async -> Bool {
         koble()
         guard Store.shared.loggedIn, !Ringer.felles.opptatt else { return false }
-        let bakgrunn = UIApplication.shared.beginBackgroundTask()
-        defer { UIApplication.shared.endBackgroundTask(bakgrunn) }
+        let bakgrunn = Bakgrunnstid()
+        defer { bakgrunn.slutt() }
         // Fersk liste når nettet rekker det, ellers den som ligger på telefonen. iOS gir knapt ti sekunder.
-        let hent = Task { @MainActor in
+        await Frist.vent(sekunder: 6) {
             await self.hentTekster()
             await GjorelisteAppDelegate.hentIBakgrunnen()
-        }
-        let frist = Task { @MainActor in try? await Task.sleep(for: .seconds(6)) }
-        await withTaskGroup(of: Void.self) { g in
-            g.addTask { await hent.value }
-            g.addTask { await frist.value }
-            await g.next()
-            frist.cancel()
-            g.cancelAll()
         }
         let liste = venter.filter(bare)
         guard !liste.isEmpty else { return false }

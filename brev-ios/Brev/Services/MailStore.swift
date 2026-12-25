@@ -28,6 +28,8 @@ final class MailStore: ObservableObject {
     /// Vises i feilbanneret øverst (Feilbanner), ikke som popup (designgjennomgang 20.12.2026, regel 13.12).
     @Published var actionError: String? {
         didSet {
+            // Hver ny melding starter uten eget «Prøv igjen»; `meldFeil` setter det etterpå
+            feilProv = .standard
             guard let actionError, actionError != oldValue else { return }
             let (tjeneste, kode) = Self.feilKilde(for: actionError)
             feilTjeneste = tjeneste
@@ -35,6 +37,32 @@ final class MailStore: ObservableObject {
             Feillogg.logg("melding", actionError, detaljer: ["tjeneste": tjeneste, "kode": kode])
         }
     }
+    /// Hva «Prøv igjen» i feilbanneret skal gjøre for akkurat denne feilen (25.12.2026: før hentet knappen bare
+    /// innboksen på nytt, også når det var et vedlegg som feilet)
+    enum FeilProv {
+        /// Sending: utboksen. Alt annet: hent fra serverne
+        case standard
+        /// Ingenting å prøve igjen: ingen knapp
+        case ingen
+        case egen(@MainActor () async -> Void)
+    }
+    @Published private(set) var feilProv: FeilProv = .standard
+
+    /// Feil med sitt eget «Prøv igjen» (nil = ingen knapp)
+    func meldFeil(_ melding: String, provIgjen: (@MainActor () async -> Void)? = nil) {
+        actionError = melding
+        feilProv = provIgjen.map { .egen($0) } ?? .ingen
+    }
+
+    var kanProveIgjen: Bool {
+        switch feilProv {
+        case .egen: return true
+        case .ingen: return false
+        // Å hente innboksen på nytt hjelper ikke mot et vedlegg
+        case .standard: return feilTjeneste != "Vedlegg"
+        }
+    }
+
     /// Tjenesten og feilkoden til siste feil, til feilbanneret
     @Published var feilTjeneste = "Brev"
     @Published var feilKode = "BREV"
@@ -2061,6 +2089,30 @@ final class MailStore: ObservableObject {
         accounts.account(accountID).map { service(for: $0) }
     }
 
+    /// Google-innloggingen til kontoen har gått ut: linja i innboksen får «Logg inn» (25.12.2026)
+    func googleUtlopt(_ accountID: UUID) -> Bool {
+        accounts.account(accountID)?.usesGoogleLogin == true
+            && accountErrors[accountID] == GoogleAuth.oppsett.utgattTekst
+    }
+
+    /// «Logg inn» i linja: logger inn riktig konto og henter e-posten igjen
+    func loggInnGoogle(_ accountID: UUID) async {
+        guard let account = accounts.account(accountID) else { return }
+        do {
+            let result = try await GoogleAuth.signIn(hint: account.email)
+            Keychain.setPassword(result.refreshToken, for: account.id)
+            await GoogleAuth.shared.remember(result, for: account.id)
+            reset(account.id)
+            await refresh()
+        } catch GoogleAuthError.cancelled {
+            // lukket vinduet
+        } catch {
+            meldFeil("Fikk ikke logget inn \(account.label): " + Self.describe(error)) { [weak self] in
+                await self?.loggInnGoogle(accountID)
+            }
+        }
+    }
+
     /// Kalles når en konto er endret eller slettet
     func reset(_ accountID: UUID) {
         if let old = services.removeValue(forKey: accountID) { Task { await old.disconnect() } }
@@ -2889,8 +2941,18 @@ final class MailStore: ObservableObject {
                 // (Brev prøver igjen etter to sekunder når appen legges ned). Se én gang til før den sendes (kontroll 22.12.2026)
                 if !already, let sist = sistFeilet[entry.id], Date().timeIntervalSince(sist) < 30, let mid = entry.messageID {
                     try await Task.sleep(for: .seconds(5))
-                    if account.serverSavesSent { already = (try? await svc.sentContains(messageID: mid)) ?? false }
-                    else { already = await finnesIInnboks(mid) ?? false }
+                    // Feiler sjekken, sendes den ikke blindt de tre første gangene, som over (feiljakt 23.12.2026)
+                    if account.serverSavesSent {
+                        do { already = try await svc.sentContains(messageID: mid) }
+                        catch where entry.attempts < 3 { throw error }
+                        catch { already = false }
+                    } else {
+                        switch await finnesIInnboks(mid) {
+                        case .some(let funnet): already = funnet
+                        case .none where entry.attempts < 3: throw URLError(.notConnectedToInternet)
+                        case .none: already = false
+                        }
+                    }
                 }
                 if !already {
                     if let i = outbox.firstIndex(where: { $0.id == entry.id }), outbox[i].startet != true || outbox[i].usikker != true {
@@ -3304,15 +3366,16 @@ final class MailStore: ObservableObject {
         Task {
             try? await Task.sleep(for: .seconds(60))
             retryScheduled = false
-            if harKøTilServer { await flushOutbox() }
+            if await harKøTilServer() { await flushOutbox() }
         }
     }
 
     /// Noe venter på å komme til serveren: utboks, arkiver/slett/flytt, eller kladder lagret uten nett.
     /// Kladdene telte ikke før, så de ble liggende til noe annet tømte køen (gj-25).
-    var harKøTilServer: Bool {
-        !outbox.isEmpty || !pendingActions.isEmpty || !liveSlettes.isEmpty || !KontingentKø.alle().isEmpty
-            || LocalDrafts.all().contains { $0.saveToServer == true } || !merkeKø.alle.isEmpty
+    /// Kladdefila leses utenfor hovedtråden (feiljakt 23.12.2026).
+    func harKøTilServer() async -> Bool {
+        if !outbox.isEmpty || !pendingActions.isEmpty || !liveSlettes.isEmpty || !KontingentKø.alle().isEmpty || !merkeKø.alle.isEmpty { return true }
+        return await LocalDrafts.hentAlle().contains { $0.saveToServer == true }
     }
 
     func startNetworkWatch() {
@@ -3321,7 +3384,7 @@ final class MailStore: ObservableObject {
         monitor.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }
             Task { @MainActor in
-                guard let self, self.harKøTilServer else { return }
+                guard let self, await self.harKøTilServer() else { return }
                 await self.flushOutbox()
             }
         }
@@ -3483,9 +3546,9 @@ final class MailStore: ObservableObject {
         guard !lagrerKladder else { return }
         lagrerKladder = true
         defer { lagrerKladder = false }
-        for fraStart in LocalDrafts.all() where fraStart.saveToServer == true {
+        for fraStart in await LocalDrafts.hentAlle() where fraStart.saveToServer == true {
             // Åpnet og skrevet videre på mens de andre ble lagret: vinduet lagrer den selv
-            guard let d = LocalDrafts.all().first(where: { $0.id == fraStart.id }), d.saveToServer == true else { continue }
+            guard let d = await LocalDrafts.hentAlle().first(where: { $0.id == fraStart.id }), d.saveToServer == true else { continue }
             guard let accountID = d.accountID ?? accounts.active.first?.id, let account = accounts.account(accountID) else { continue }
             // Tatt over på den andre enheten og ikke endret her: ikke legg den tilbake i Kladd (fe-brev-04)
             if d.liveRev != nil, await kladdTattOver(d.context) {
@@ -3495,8 +3558,7 @@ final class MailStore: ObservableObject {
             do {
                 try await service(for: account).saveDraft(d.email(from: account))
                 // Skrevet videre på imens: det nye på enheten skal ikke slettes (kontroll 22.12.2026)
-                guard LocalDrafts.all().first(where: { $0.id == d.id })?.updated == d.updated else { continue }
-                LocalDrafts.remove(d.id)
+                guard await LocalDrafts.fjern(d.id, hvisUendretSiden: d.updated) else { continue }
                 await slettLiveKladd(d.id.uuidString)
                 // Den gamle kladden på serveren, også når den bare er kjent som en referanse (Rediger i Utboks)
                 let gammel = d.draftRef ?? d.draft.map { DraftRef(accountID: $0.accountID, uid: $0.uid, folder: $0.folder) }
@@ -3969,9 +4031,11 @@ final class MailStore: ObservableObject {
     /// Henter e-posten før skrivevinduet åpnes (kladd, svar, videresend). Feiler hentingen (uten nett og
     /// ikke lagret på enheten), vises en norsk feilmelding og nil kommer tilbake – skrivevinduet skal da
     /// ikke åpnes med tom tekst, for lagres det, er den opprinnelige kladden borte (gj-b10-02).
-    func hentForSkriving(_ item: MailItem, feiltekst: String) async -> Message? {
+    func hentForSkriving(_ item: MailItem, feiltekst: String,
+                         provIgjen: (@MainActor () async -> Void)? = nil) async -> Message? {
         do { return try await message(for: item) } catch where KalenderFeil.avbrutt(error) { return nil } catch {
             actionError = feiltekst + ": " + Self.describe(error)
+            if let provIgjen { feilProv = .egen(provIgjen) }
             return nil
         }
     }
@@ -5812,10 +5876,17 @@ final class MailStore: ObservableObject {
     }
     nonisolated(unsafe) private static var sisteFeil: (tjeneste: String, kode: String, tid: Date)?
 
-    /// «Prøv igjen» i feilbanneret: sending prøver utboksen på nytt, alt annet henter fra serverne igjen.
+    /// «Prøv igjen» i feilbanneret: feil med egen handling gjør den, sending prøver utboksen på nytt,
+    /// alt annet henter fra serverne igjen.
     func provIgjenEtterFeil() async {
         let tjeneste = feilTjeneste
+        let prov = feilProv
         actionError = nil
+        switch prov {
+        case .egen(let handling): await handling(); return
+        case .ingen: return
+        case .standard: break
+        }
         if !utboksAvbrytes.isEmpty { await fullførAvbrytinger() }
         if tjeneste == "Sending", !outbox.isEmpty { await flushOutbox() } else { await refresh() }
     }

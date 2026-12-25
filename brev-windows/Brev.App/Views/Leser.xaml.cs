@@ -93,8 +93,14 @@ namespace Brev.Win.Views
             {
                 KladdLager.Endret -= KladderEndret;
                 KladdLager.Endret += KladderEndret;
+                BilagEndret -= VisBilagstatus;
+                BilagEndret += VisBilagstatus;
             };
-            Unloaded += (_, _) => KladdLager.Endret -= KladderEndret;
+            Unloaded += (_, _) =>
+            {
+                KladdLager.Endret -= KladderEndret;
+                BilagEndret -= VisBilagstatus;
+            };
         }
 
         /// <summary>
@@ -369,7 +375,9 @@ namespace Brev.Win.Views
             if (kladd.Status == KladdStatus.Utboks && !string.IsNullOrWhiteSpace(kladd.SendFeil))
             {
                 html = "<div style=\"opacity:.7; margin-bottom: 12px\">" + MessageComposer.TextToHtml(
-                    (kladd.Usikker
+                    (Utsending.VenterPaaDeg(kladd)
+                        ? "Sendingen brøt mens e-posten ble levert, så den kan være kommet fram. Den sendes ikke på nytt av seg selv – trykk «Send nå» for å sende den igjen. Sist: "
+                        : kladd.Usikker
                         ? "Sendingen brøt mens e-posten ble levert. Brev sjekker Sendt før nytt forsøk, så den ikke sendes to ganger. Sist: "
                         : "Venter i Utboks og prøves hvert minutt. Sist: ") + kladd.SendFeil) + "</div>" + html;
             }
@@ -1079,12 +1087,10 @@ namespace Brev.Win.Views
                 }
                 kjerne.NavigationStarting += Visning_NavigationStarting;
                 kjerne.NewWindowRequested += Visning_NewWindowRequested;
-                Visning.NavigationCompleted += (_, _) =>
-                {
-                    LasterRing.IsActive = false;
-                    Visning.Opacity = 1;
-                    _ = RyddInvitasjonAsync(); // Googles gjentatte invitasjonstekst (bare når invitasjonskortet står over)
-                };
+                // Teksten vises så snart den er klar, ikke først når alle bildene er hentet (en treg nettside kunne holde den
+                // igjen). NavigationCompleted er reserven.
+                kjerne.DOMContentLoaded += (_, e) => VisSiden(e.NavigationId);
+                Visning.NavigationCompleted += (_, e) => VisSiden(e.NavigationId);
                 _visningKlar = true;
                 return true;
             }
@@ -1093,6 +1099,26 @@ namespace Brev.Win.Views
                 Logg.Feil("Starte visningen av e-post (WebView2)", feil);
                 return false;
             }
+        }
+
+        /// <summary>Versjonen (<see cref="_versjon"/>) siden i visningen er laget for, og siden som lastes nå (0 = ingen).</summary>
+        private int _sideVersjon = -1;
+        private ulong _side;
+
+        /// <summary>
+        /// Viser siden når den er klar – bare når den hører til e-posten som er åpen. Blar du raskt, kommer beskjeden om den
+        /// forrige etter at du har gått videre, og da stod gammel tekst under nytt navn og emne.
+        /// </summary>
+        private void VisSiden(ulong side)
+        {
+            if (side == 0 || side != _side || _sideVersjon != _versjon)
+            {
+                return;
+            }
+            _side = 0; // én gang per side
+            LasterRing.IsActive = false;
+            Visning.Opacity = 1;
+            _ = RyddInvitasjonAsync(); // Googles gjentatte invitasjonstekst (bare når invitasjonskortet står over)
         }
 
         private async Task VisHtmlAsync(string html, int versjon)
@@ -1134,6 +1160,7 @@ namespace Brev.Win.Views
                     }
                     await File.WriteAllTextAsync(sti, html);
                     _tillattAdresse = new Uri(sti).AbsoluteUri;
+                    _sideVersjon = versjon;
                     Visning.CoreWebView2.Navigate(_tillattAdresse);
                     return;
                 }
@@ -1143,6 +1170,7 @@ namespace Brev.Win.Views
                 }
             }
             _tillattAdresse = null;
+            _sideVersjon = versjon;
             Visning.NavigateToString(html);
         }
 
@@ -1154,6 +1182,7 @@ namespace Brev.Win.Views
                 || adresse.StartsWith("about:", StringComparison.OrdinalIgnoreCase)
                 || (_tillattAdresse != null && adresse.StartsWith(_tillattAdresse, StringComparison.OrdinalIgnoreCase)))
             {
+                _side = args.NavigationId;
                 return;
             }
             args.Cancel = true;

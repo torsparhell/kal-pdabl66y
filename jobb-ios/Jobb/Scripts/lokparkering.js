@@ -165,6 +165,8 @@
     const sporH = spor.length ? Math.max(...spor.map((g) => g.r.right)) : Infinity;
     const sporT = spor.length ? Math.min(...spor.map((g) => g.r.top)) - 60 : 0, sporB = spor.length ? Math.max(...spor.map((g) => g.r.bottom)) + 60 : 0;
 
+    const legg = (g, card) => { if (card.skra) card.flag = 'ikke kommet'; g.cards.push(card); };
+    const hoyre = [];   // kort med midten til høyre for sporene
     for (const c of cardsBox.children) {
       const r = c.getBoundingClientRect();
       if (!r.width) continue;
@@ -174,15 +176,25 @@
       // fargen kortet har på siden (status)
       let bg = '';
       for (const e of [c, ...c.querySelectorAll('*')]) { const b = getComputedStyle(e).backgroundColor; if (b && b !== 'rgba(0, 0, 0, 0)' && b !== 'transparent') { bg = b; break; } }
-      const card = { no: lines[0], rest: lines.slice(1), bg, x: cx, skra: erSkra(c), avg: avgangFarge(c) };
+      const card = { no: lines[0], rest: lines.slice(1), bg, x: cx, h: r.right, skra: erSkra(c), avg: avgangFarge(c) };
       let g = gs.find((g) => cx >= g.r.left && cx <= g.r.right && cy >= g.r.top && cy <= g.r.bottom);
       if (!g) {
-        // til høyre for sporene: ankommer, men ikke planlagt parkert
-        if (cx > sporH && cy >= sporT && cy <= sporB) { card.flag = 'ikke planlagt'; outside.cards.push(card); continue; }
+        // til høyre for sporet: enten et fullt spor der kortene stikker ut, eller ikke planlagt. Avgjøres samlet under.
+        const rad = spor.find((s) => cx > s.r.right && cy >= s.r.top && cy <= s.r.bottom);
+        if (rad || (cx > sporH && cy >= sporT && cy <= sporB)) { hoyre.push({ card, r, rad }); continue; }
         // ellers nærmeste gruppe
         g = gs.slice().sort((a, b) => Math.hypot(cx - (a.r.left + a.r.width / 2), cy - (a.r.top + a.r.height / 2)) - Math.hypot(cx - (b.r.left + b.r.width / 2), cy - (b.r.top + b.r.height / 2)))[0];
       }
-      if (g) { if (card.skra) card.flag = 'ikke kommet'; g.cards.push(card); } else outside.cards.push(card);
+      if (g) legg(g, card); else outside.cards.push(card);
+    }
+    // Fullt spor (Tor 24.12.2026: lok i R52 ble vist som «ikke planlagt»): siden legger kortene på rad, så de siste stikker ut til
+    // høyre for rammen. Begynner kortet inne i rammen, eller ligger det tett inntil det siste kortet på sporet, hører det til sporet.
+    // Ligger det for seg selv til høyre, er parkeringen ikke planlagt.
+    hoyre.sort((a, b) => a.r.left - b.r.left);
+    for (const { card, r, rad } of hoyre) {
+      const siste = rad && rad.cards.length ? Math.max(...rad.cards.map((k) => k.h)) : -Infinity;
+      if (rad && (r.left < rad.r.right || r.left <= siste + r.width * 0.25)) legg(rad, card);
+      else { card.flag = 'ikke planlagt'; outside.cards.push(card); }
     }
     gs.forEach((g) => g.cards.sort((a, b) => a.x - b.x));
     if (outside.cards.length) { gs.splice(gs.filter((g) => g.track).length, 0, outside); gs.utenfor = outside; }

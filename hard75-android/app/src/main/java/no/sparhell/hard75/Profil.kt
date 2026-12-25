@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import no.sparhell.felles.Fargetema
+import no.sparhell.felles.FellesTema
 import no.sparhell.felles.FlaggermusFlokk
 import no.sparhell.felles.HvaErNyttArk
 import no.sparhell.felles.Konto
@@ -138,6 +139,8 @@ fun ProfilSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                     Box(Modifier.size(22.dp).clip(CircleShape).background(t.palett.aksent))
                 }
             }
+            val likt by FellesTema.paa.collectAsStateWithLifecycle()
+            Bryter("Samme tema i alle appene", likt) { FellesTema.sett(ctx, it) }
             Bryter("Pynt (skaller, flaggermus)", pynt) { Fargetema.settPynt(ctx, it) }
             if (pynt) Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PyntFigur(Figur.SKALLE, 28.dp); PyntFigur(Figur.FLAGGERMUS, 28.dp); PyntFigur(Figur.SPOKELSE, 28.dp); PyntFigur(Figur.HJERTE, 24.dp)

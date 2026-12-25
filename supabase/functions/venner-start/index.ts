@@ -114,7 +114,9 @@ async function beskjeder() {
     if (!Number.isSafeInteger(b.id)) continue;
     const { count, error } = await db.from("app_feil").select("id", { count: "exact", head: true }).eq("app", "Venneapper").eq("detaljer->>venner_id", String(b.id));
     if (error || count) continue;
-    await db.from("app_feil").insert({ tid: b.tid, app: "Venneapper", plattform: "server", sted: String(b.app).slice(0, 40), melding: String(b.tekst).slice(0, 300), detaljer: { venner_id: b.id }, fra_eier: false });
+    // Kalles funksjonen to ganger samtidig, stopper den unike indeksen app_feil_venner_unik den andre (23505). Det er greit.
+    const { error: feil } = await db.from("app_feil").insert({ tid: b.tid, app: "Venneapper", plattform: "server", sted: String(b.app).slice(0, 40), melding: String(b.tekst).slice(0, 300), detaljer: { venner_id: b.id }, fra_eier: false });
+    if (feil && feil.code !== "23505") console.error("beskjeder", feil.code);
   }
 }
 // Det som er stoppet akkurat nå, og som Tor må gjøre noe med, blir ett gjøremål per årsak (bare koder, aldri navn eller innhold). Borte når det går igjen.

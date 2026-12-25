@@ -126,8 +126,18 @@ struct Maltid: Codable, Equatable, Identifiable {
     var stopp: String?
     var sporsmal: Sporsmal?
     var svar: String?
+    /// Det Claude svarte sist, så det som rettes for hånd kan kjennes igjen når teksten tolkes på nytt
+    var tolket: [Vare]?
+    /// Hvor mange det var av hver vare før svaret på spørsmålet ble lagt til
+    var forSvar: [String: Int]?
 
     func verdi(_ n: Naering) -> Double { varer.reduce(0) { $0 + $1.verdi(n) } }
     var harAnslag: Bool { varer.contains { $0.kilde == "anslag" } }
-    var visTittel: String { tittel.isEmpty ? (venter.flatMap { $0.isEmpty ? nil : $0 } ?? "Bilde av maten") : tittel }
+    /// Tittelen. Uten tittel: det han skrev, ellers navnene på varene.
+    var visTittel: String {
+        if !tittel.isEmpty { return tittel }
+        if let venter, !venter.isEmpty { return venter }
+        if !varer.isEmpty { return varer.map(\.navn).joined(separator: ", ") }
+        return kilde == "bilde" ? "Bilde av maten" : "Måltid"
+    }
 }

@@ -71,6 +71,7 @@ og står under Innstillinger → Generelt.
   sendt. Sendes på nytt først når den ikke er funnet etter minst to sjekker og minst 2 minutter. Kan Sendt ikke
   sjekkes, venter den. Det samme gjelder e-post som var midt i sendingen da Brev stoppet. Merk: for andre kontoer enn
   Gmail legger Brev selv kopien i Sendt etter sendingen, så der finnes den bare hvis serveren lagrer sendt post selv.
+  Finnes den ikke der, sendes den ikke på nytt av seg selv: den blir i Utboks til du velger **Prøv igjen** eller **Send nå** (25.12.2026).
 - Skriver du «vedlagt» uten å ha lagt ved noe, kommer en gul linje med **Send likevel** og **Legg ved**.
 - **Samtaler** vises som kort: de andre e-postene i samtalen står som én linje hver over og under – klikk for å lese.
 - **Ctrl+K** åpner kommandosenteret: skriv det du vil gjøre («svar», «arkiv», «sendt»), piltaster og Enter.

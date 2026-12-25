@@ -30,7 +30,6 @@ struct RoApp: App {
             }
             .tabViewStyle(.sidebarAdaptable)
             .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, 64) }
-            .overlay(alignment: .top) { FeilBanner() }
             .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.angre?.id)
             .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.feil)
             .environmentObject(lager)
@@ -68,17 +67,36 @@ struct AngreBoble: View {
 }
 
 /// Feilbanner øverst (Tors regel 13.12.2026): hvilken tjeneste som feilet, feilkoden og «Prøv igjen». Står til
-/// feilen er borte. Oransje, aldri rødt.
+/// feilen er borte eller han lukker det med krysset. Skyver innholdet ned i stedet for å ligge oppå det.
+/// Oransje, aldri rødt.
+extension View {
+    func medFeilbanner() -> some View {
+        safeAreaInset(edge: .top, spacing: 0) { FeilBanner() }
+    }
+}
+
 struct FeilBanner: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
+    @Environment(\.dynamicTypeSize) private var skrift
     var body: some View {
         if let f = lager.feil {
-            HStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(f).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Button("Prøv igjen") { lager.provIgjen() }.fontWeight(.semibold)
+            // Stor skrift: knappene under teksten
+            let oppsett = skrift.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            oppsett {
+                HStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(f).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 16) {
+                    Button("Prøv igjen") { lager.provIgjen() }.fontWeight(.semibold)
+                    Button { lager.feil = nil } label: { Image(systemName: "xmark") }
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Lukk")
+                }
+                .buttonStyle(.borderless)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)

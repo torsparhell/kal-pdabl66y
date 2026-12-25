@@ -40,17 +40,34 @@ fun PassordFelt(verdi: String, onEndre: (String) -> Unit, etikett: String, modif
     )
 }
 
-/** Første skjerm: logg inn med Vaner-kontoen (samme konto i alle Elisabeths apper). Ingen ny konto her. */
+private enum class Modus { LOGG_INN, NY_KONTO }
+
+/** Første skjerm: logg inn (samme konto i alle Elisabeths apper). Bare Vaner kan også lage en ny konto ([AppInfo.nyKonto]). */
 @Composable
 fun InnloggingSkjerm() {
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    // Ble hun logget ut uten å be om det, har hun en konto: da er det innloggingen hun trenger, og hun får vite hvorfor hun er her (23.12.2026).
+    val tvunget by Konto.tvungetUt.collectAsStateWithLifecycle()
+    var modus by rememberSaveable { mutableStateOf(if (Konto.tvungetUt.value || AppInfo.nyKonto == null) Modus.LOGG_INN else Modus.NY_KONTO) }
     var epost by rememberSaveable { mutableStateOf("") }
     var passord by remember { mutableStateOf("") }
+    var passord2 by remember { mutableStateOf("") }
     var visGlemt by remember { mutableStateOf(false) }
     var feil by remember { mutableStateOf<String?>(null) }
     var jobber by remember { mutableStateOf(false) }
-    val kanSende = !jobber && epost.contains("@") && epost.contains(".") && passord.isNotEmpty()
+    var kode by remember { mutableStateOf("") }
+
+    fun kjor(blokk: suspend () -> String?) {
+        feil = null; jobber = true
+        scope.launch { feil = blokk(); jobber = false }
+    }
+    val epostOk = epost.contains("@") && epost.contains(".")
+    val passordOk = passord.length >= 8
+    val kanSende = !jobber && epostOk && when (modus) {
+        Modus.LOGG_INN -> passord.isNotEmpty()
+        Modus.NY_KONTO -> passordOk && passord == passord2 && kode.isNotBlank()
+    }
 
     Scaffold { innrykk ->
         Column(
@@ -58,37 +75,69 @@ fun InnloggingSkjerm() {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(AppInfo.navn, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-            Text("Logg inn", style = MaterialTheme.typography.headlineSmall)
-            val tvunget by Konto.tvungetUt.collectAsStateWithLifecycle()
+            Text(
+                when (modus) {
+                    Modus.NY_KONTO -> "Lag din egen konto"
+                    Modus.LOGG_INN -> "Logg inn"
+                },
+                style = MaterialTheme.typography.headlineSmall,
+            )
             if (tvunget) Text("Du ble logget ut. Logg inn igjen, så er alt der som før.", style = MaterialTheme.typography.bodyLarge)
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Outlined.Lock, null)
                     Text(
-                        "Bruk den samme e-posten og det samme passordet som i Vaner. Det du logger låses til kontoen din, og bare den som har passordet ditt kan se dem.",
+                        AppInfo.innloggingTekst,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
+
             OutlinedTextField(
                 value = epost, onValueChange = { epost = it.trim() }, label = { Text("E-post") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
             )
-            PassordFelt(passord, { passord = it }, "Passord")
+            PassordFelt(passord, { passord = it }, if (modus == Modus.LOGG_INN) "Passord" else "Velg et passord")
+            if (modus != Modus.LOGG_INN) {
+                PassordFelt(passord2, { passord2 = it }, "Skriv passordet en gang til")
+                OutlinedTextField(
+                    value = kode, onValueChange = { kode = it.uppercase() }, label = { Text("Invitasjonskode fra Tor") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val hint = when {
+                    passord.isNotEmpty() && !passordOk -> "Passordet må ha minst 8 tegn."
+                    passord2.isNotEmpty() && passord != passord2 -> "Passordene er ikke like."
+                    else -> null
+                }
+                if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             feil?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+
             Button(
                 enabled = kanSende,
-                onClick = { feil = null; jobber = true; scope.launch { feil = Konto.loggInn(ctx, epost, passord); jobber = false } },
+                onClick = {
+                    when (modus) {
+                        Modus.LOGG_INN -> kjor { Konto.loggInn(ctx, epost, passord) }
+                        Modus.NY_KONTO -> kjor { AppInfo.nyKonto?.invoke(ctx, epost, passord, kode) }
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 if (jobber) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                else Text("Logg inn")
+                else Text(when (modus) { Modus.LOGG_INN -> "Logg inn"; Modus.NY_KONTO -> "Lag konto" })
             }
-            TextButton(onClick = { visGlemt = !visGlemt }, modifier = Modifier.fillMaxWidth()) { Text("Glemt passordet?") }
-            if (visGlemt) Text(
-                "Spør Tor, så får du et midlertidig passord. Første gang du logger inn med det, velger du et nytt passord selv. Det gjelder også i Vaner.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+
+            when (modus) {
+                Modus.NY_KONTO -> TextButton(onClick = { modus = Modus.LOGG_INN; feil = null }, modifier = Modifier.fillMaxWidth()) { Text("Har du allerede en konto? Logg inn") }
+                Modus.LOGG_INN -> {
+                    TextButton(onClick = { visGlemt = !visGlemt }, modifier = Modifier.fillMaxWidth()) { Text("Glemt passordet?") }
+                    if (visGlemt) Text(
+                        "Spør Tor, så får du et midlertidig passord. Første gang du logger inn med det, velger du et nytt passord selv. Det gjelder i alle appene dine.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (AppInfo.nyKonto != null) TextButton(onClick = { modus = Modus.NY_KONTO; feil = null }, modifier = Modifier.fillMaxWidth()) { Text("Lag ny konto") }
+                }
+            }
         }
     }
 }

@@ -126,7 +126,10 @@ struct EndringRad: View {
         if let d = dok.flatMap({ Dato.les($0.mottatt) }) {
             return d.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Locale(identifier: "nb_NO")))
         }
-        return endring.dato ?? ""
+        // Uten dokument har endringen bare datoen fra serveren («2026-12-25») – vis den på norsk
+        let raa = endring.dato ?? ""
+        guard let d = Dato.les(raa) ?? Dato.lesDag(raa) else { return raa }
+        return d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO")))
     }
 
     var body: some View {

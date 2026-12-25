@@ -129,3 +129,9 @@ Skissene «Kartknappene flyttes til søylen» (2026-12-07-gj-b25-09) og «Langt 
 
 ## Togfløyte på togvarslene (Tor 23.12.2026)
 - Varslene «er ventet på», «er på» og «har gått fra» spiller en togfløyte (to tut). Feilmeldinger og lokparkering har vanlig lyd.
+
+## Skjermbildegjennomgangen 25.12.2026 (0.4.54, ingen ny flate)
+- Dagsverk: får ikke forsinkelsen og «NÅ» plass på raden, går «NÅ» ned til høyre på egen linje.
+- To dager vises som ett delt dagsverk bare når turen går ut fra stasjonen du hører til og hjem neste dag. Stasjonen læres av dagsverk som starter og slutter samme sted, og lagres bare på telefonen.
+- Tog: stasjonsraden vokser med navnet. SharePoint: ingen tom knapp øverst til høyre.
+- 0.4.55: gult TPO-banner med over fem dager viser de fire første og «og N til». Nummerfeltet for teamleder og lokoppsetter står på egen linje. Widgetene krymper eller bryter teksten i stedet for prikker, og stedet vises ikke når det er det samme som oppmøtet. Dagsverknumrene i månedsruta vokser ikke med stor skrift.

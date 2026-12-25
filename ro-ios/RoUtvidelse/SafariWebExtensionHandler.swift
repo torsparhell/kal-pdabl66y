@@ -2,7 +2,9 @@
 //   { type: "hent" }                 → svarer med innstillingene fra nøkkelringen
 //   { type: "lagre", innst: {...} }  → lagrer dem hvis de er nyere enn det som ligger der (ok: false + feil når
 //                                      nøkkelringen sa nei)
+//   { type: "feil", melding: "…" }   → lagrer feilen Tor så i Safari i app_feil
 // Hver melding merker også at utvidelsen er i bruk, så appen ser at den er slått på (første start).
+import Felles
 import Foundation
 import SafariServices
 
@@ -11,6 +13,18 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         let item = context.inputItems.first as? NSExtensionItem
         let melding = item?.userInfo?[SFExtensionMessageKey] as? [String: Any] ?? [:]
         RoLager.merkSett()
+
+        if melding["type"] as? String == "feil" {
+            Feillogg.logg("safari", melding["melding"] as? String ?? "ukjent feil")
+            // Utvidelsen kan bli stoppet med en gang den har svart, så sendingen ventes ut
+            nonisolated(unsafe)
+            let kontekst = context
+            Task {
+                await Feillogg.sendLagrede()
+                kontekst.completeRequest(returningItems: [], completionHandler: nil)
+            }
+            return
+        }
 
         // Kan ikke innstillingene leses, lagres heller ingenting over dem – da kunne blokkeringslista bli borte
         // (kontroll 2026-12-22-ko-ro-2). Utvidelsen beholder endringen og sender den ved neste synk.

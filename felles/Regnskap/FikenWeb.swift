@@ -331,9 +331,13 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
     static let delt = SkjultKall()
     private var w: WKWebView?
     private var klar = false
-    private var venter: [CheckedContinuation<Void, Never>] = []
+    /// Fiken har begynt å sende siden: da kan kallene gjøres selv om resten av siden er treg
+    private var begynt = false
+    private var venter: [CheckedContinuation<Bool, Never>] = []
 
-    private func side() async -> WKWebView {
+    /// Fikens side, ferdig lastet. Lastes den ikke, kastes det en feil og neste forsøk laster den på nytt – før ble den regnet som
+    /// lastet, og alle senere kall feilet til appen ble startet på nytt (feiljakt 25.12.2026)
+    private func side() async throws -> WKWebView {
         if let w, klar { return w }
         let w = self.w ?? {
             let k = WKWebViewConfiguration()
@@ -342,32 +346,52 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
             n.navigationDelegate = self
             n.customUserAgent = FikenWeb.nettleser
             self.w = n
+            begynt = false
             n.load(URLRequest(url: URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/")!, timeoutInterval: 20))
-            Task { try? await Task.sleep(for: .seconds(20)); self.ferdigLastet() }
+            Task { try? await Task.sleep(for: .seconds(20)); self.ferdigLastet(n, ok: self.begynt) }
             return n
         }()
-        if !klar { await withCheckedContinuation { venter.append($0) } }
+        guard await withCheckedContinuation({ venter.append($0) }) else {
+            // Uten kode: ingenting er sendt, så det er ikke uvisst om kallet ble utført
+            throw FikenWeb.Feil(errorDescription: "Fikk ikke åpnet Fiken, så ingenting ble sendt. Prøv igjen.")
+        }
         return w
     }
 
-    private func ferdigLastet() {
-        klar = true
+    /// `side` må være den som lastes nå: en gammel tidsgrense skal ikke avgjøre noe for en ny side
+    private func ferdigLastet(_ side: WKWebView, ok: Bool) {
+        guard side === w, !klar else { return }
+        if ok { klar = true } else { w = nil }
         let v = venter; venter = []
-        v.forEach { $0.resume() }
+        v.forEach { $0.resume(returning: ok) }
     }
 
+    /// Siden lastes på nytt ved neste kall
+    private func glem(_ side: WKWebView) {
+        guard side === w else { return }
+        klar = false; w = nil
+    }
+
+    nonisolated func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
+        Task { @MainActor in if w === self.w { self.begynt = true } }
+    }
     nonisolated func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
-        Task { @MainActor in self.ferdigLastet() }
+        Task { @MainActor in self.ferdigLastet(w, ok: true) }
     }
     nonisolated func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in self.ferdigLastet() }
+        lastingFeilet(w, error)
     }
     nonisolated func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in self.ferdigLastet() }
+        lastingFeilet(w, error)
+    }
+    private nonisolated func lastingFeilet(_ w: WKWebView, _ error: Error) {
+        // Avbrutt fordi Fiken sender videre til en annen side: vent på den
+        if (error as NSError).code == NSURLErrorCancelled { return }
+        Task { @MainActor in self.ferdigLastet(w, ok: false) }
     }
 
     func kjor(_ metode: String, _ sti: String, _ body: Any?) async throws -> J {
-        let w = await side()
+        let w = try await side()
         var tekst: String? = nil
         if let body { tekst = String(data: try JSONSerialization.data(withJSONObject: jsonRens(body)), encoding: .utf8) }
         let js = """
@@ -394,7 +418,7 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
             svar = try await w.callAsyncJavaScript(js, arguments: ["metode": metode, "sti": sti, "body": tekst ?? NSNull()], contentWorld: .page)
         } catch {
             // Nettvisningen stoppet midt i kallet: et skrivekall kan være utført i Fiken likevel
-            klar = false; self.w = nil
+            glem(w)
             guard metode != "GET" else { throw error }
             throw FikenWeb.Feil(errorDescription: "Fiken svarte ikke. Sjekk i Fiken om det ble utført før du prøver igjen.", kode: 504, uvisst: true)
         }
@@ -403,10 +427,11 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
         let innhold = d?["tekst"] as? String ?? ""
         if (d?["avbrutt"] as? Bool) == true {
             // Tidsavbrudd eller brutt forbindelse: Fiken kan ha utført kallet likevel
+            glem(w)
             throw FikenWeb.Feil(errorDescription: "Fiken svarte ikke. Sjekk i Fiken om det ble utført før du prøver igjen.", kode: 504, uvisst: true)
         }
         guard (200..<300).contains(kode) else {
-            if kode == 401 || kode == 403 { klar = false; self.w = nil }
+            if kode == 401 || kode == 403 { glem(w) }
             // Koden følger med: uten den så en 5xx herfra ut som en sikker avvisning, og et nytt trykk kunne føre to ganger
             // (feiljakt 2026-12-22-ko-regnskap-11)
             throw FikenWeb.Feil(errorDescription: "Fiken avviste kallet (\(kode))\(innhold.isEmpty || innhold.hasPrefix("<") ? "" : ": " + innhold.prefix(200)).", kode: kode)

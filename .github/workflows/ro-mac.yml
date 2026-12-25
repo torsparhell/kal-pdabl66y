@@ -12,6 +12,7 @@ on:
     paths:
       - "ro-mac/**"
       - "ro-ios/**"
+      - "felles/**"
       - ".github/workflows/ro-mac.yml"
       - "!**/*.md"
   workflow_dispatch:

@@ -167,15 +167,14 @@ enum VaerHjelp {
         guard let lo = t.min(), let hi = t.max(), Int(lo.rounded()) != Int(hi.rounded()) else { return "" }
         return " · \(Int(lo.rounded()))° til \(Int(hi.rounded()))°"
     }
-    /// Første nedbør de neste 24 timene (samme tekst som på iPaden)
-    static func varsel(_ v: Vaer) -> String? {
-        let naa = Date()
-        guard let f = v.timer.first(where: { $0.tid > naa && $0.tid < naa.addingTimeInterval(24 * 3600) && ($0.nedbor ?? 0) >= 0.3 }) else { return nil }
+    /// Første nedbør de neste 24 timene, timen vi er i medregnet (samme tekst som på iPaden)
+    static func varsel(_ v: Vaer, naa: Date = Date()) -> String? {
+        guard let f = v.timer.first(where: { $0.tid > naa.addingTimeInterval(-3600) && $0.tid < naa.addingTimeInterval(24 * 3600) && ($0.nedbor ?? 0) >= 0.3 }) else { return nil }
         let kode = f.symbol ?? ""
         let hva = kode.contains("snow") ? "Snø" : kode.contains("sleet") ? "Sludd" : "Regn"
         let kl = f.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk))
         let dag = Calendar.current.isDateInToday(f.tid) ? "" : " i morgen"
-        if f.tid < naa.addingTimeInterval(3600) { return hva + " nå" + (hva == "Regn" ? " – ta med paraply" : "") }
+        if f.tid <= naa { return hva + " nå" + (hva == "Regn" ? " – ta med paraply" : "") }
         return "\(hva) fra kl. \(kl)\(dag)" + (hva == "Regn" ? " – ta med paraply" : "")
     }
 }

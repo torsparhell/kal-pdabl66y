@@ -370,8 +370,9 @@ struct MacSearchResults: View {
 
     var body: some View {
         let iDag = CalendarMath.cal.startOfDay(for: Date())
-        let kommende = gruppert(treff.filter { $0.end > Date() || $0.start >= iDag })
-        let tidligere = gruppert(treff.filter { !($0.end > Date() || $0.start >= iDag) }).reversed()
+        let viste = calendar.ferske(treff)   // en hendelse som slettes eller endres herfra, følger med (feiljakt 25.12.2026)
+        let kommende = gruppert(viste.filter { $0.end > Date() || $0.start >= iDag })
+        let tidligere = gruppert(viste.filter { !($0.end > Date() || $0.start >= iDag) }).reversed()
         List(selection: Binding(get: { ui.valgtHendelse }, set: { id in
             ui.valgtHendelse = id
             if let id, let e = calendar.event(id) { ui.dato = CalendarMath.cal.startOfDay(for: e.start); ui.visPanel = true }
@@ -383,7 +384,7 @@ struct MacSearchResults: View {
             }
         }
         .overlay {
-            if treff.isEmpty {
+            if viste.isEmpty {
                 if søker { ProgressView("Søker") }
                 else if let feil { ContentUnavailableView("Søket feilet", systemImage: "exclamationmark.triangle", description: Text(feil)) }
                 else { ContentUnavailableView.search(text: tekst) }

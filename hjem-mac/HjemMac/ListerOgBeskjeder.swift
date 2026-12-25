@@ -164,6 +164,8 @@ struct BeskjederView: View {
                     if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable().frame(maxWidth: 520) }
                 }
                 .padding(.vertical, 8)
+                .onAppear { store.beskjedSynes(b.id, true) }
+                .onDisappear { store.beskjedSynes(b.id, false) }
                 .contextMenu {
                     Button("Fjern", role: .destructive) { Task { await store.fjern(b) } }
                 }
@@ -180,11 +182,13 @@ struct BeskjederView: View {
 /// Tegner en lagret tegning (samme format og samme beregning som iPhone, Android og nettsiden).
 struct TegningVisning: View, Equatable {
     let tegning: Tegning
+    @Environment(\.colorScheme) private var skjema
 
     // Tegnes bare på nytt når tegningen er ny, ikke hver gang resten av skjermen oppdateres (yt-hjem-3)
     nonisolated static func == (a: Self, b: Self) -> Bool { a.tegning == b.tegning }
     var body: some View {
-        Canvas { ctx, size in tegnStreker(tegning.strokes, ctx: ctx, size: size) }
+        let mork = skjema == .dark
+        return Canvas { ctx, size in tegnStreker(tegning.strokes, ctx: ctx, size: size, mork: mork) }
             .aspectRatio(tegning.w / max(tegning.h, 0.1), contentMode: .fit)
             .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 10))
             .accessibilityLabel("Tegning")
@@ -195,11 +199,15 @@ struct TegningVisning: View, Equatable {
 /// som er tegnet (yt-hjem-3)
 private struct FerdigeStreker: View, Equatable {
     let streker: [Strek]
+    @Environment(\.colorScheme) private var skjema
     nonisolated static func == (a: Self, b: Self) -> Bool { a.streker == b.streker }
-    var body: some View { Canvas { ctx, size in tegnStreker(streker, ctx: ctx, size: size) } }
+    var body: some View {
+        let mork = skjema == .dark
+        return Canvas { ctx, size in tegnStreker(streker, ctx: ctx, size: size, mork: mork) }
+    }
 }
 
-func tegnStreker(_ streker: [Strek], ctx: GraphicsContext, size: CGSize) {
+func tegnStreker(_ streker: [Strek], ctx: GraphicsContext, size: CGSize, mork: Bool = false) {
     for s in streker where !s.p.isEmpty {
         let pts = s.p.map { CGPoint(x: $0[0] * size.width, y: ($0.count > 1 ? $0[1] : 0) * size.height) }
         var path = Path()
@@ -212,7 +220,7 @@ func tegnStreker(_ streker: [Strek], ctx: GraphicsContext, size: CGSize) {
         }
         if pts.count > 1 { path.addLine(to: pts[pts.count - 1]) }
         let snitt = s.p.reduce(0.0) { $0 + ($1.count > 2 ? $1[2] : 0.5) } / Double(s.p.count)
-        ctx.stroke(path, with: .color(Color(hex: s.c)),
+        ctx.stroke(path, with: .color(strekFarge(s.c, mork: mork)),
                    style: StrokeStyle(lineWidth: s.w * (0.6 + snitt) * 1.6 * size.width / 1000, lineCap: .round, lineJoin: .round))
     }
 }
@@ -220,6 +228,7 @@ func tegnStreker(_ streker: [Strek], ctx: GraphicsContext, size: CGSize) {
 struct NyBeskjedArk: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var skjema
     @State private var fra = "Tor"
     @State private var til = "Elisabeth"
     @State private var tekst = ""
@@ -263,7 +272,7 @@ struct NyBeskjedArk: View {
             GeometryReader { g in
                 ZStack {
                     FerdigeStreker(streker: streker).equatable()
-                    Canvas { ctx, size in tegnStreker(aktiv.map { [$0] } ?? [], ctx: ctx, size: size) }
+                    Canvas { ctx, size in tegnStreker(aktiv.map { [$0] } ?? [], ctx: ctx, size: size, mork: skjema == .dark) }
                 }
                     .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 10))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))

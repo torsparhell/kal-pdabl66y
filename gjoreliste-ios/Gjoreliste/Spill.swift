@@ -40,9 +40,9 @@ enum Eksperiment: String, CaseIterable, Identifiable {
     }
     var forklaring: String {
         switch self {
-        case .dagsmal: return "Dagsmålet er det som kom inn i dag pluss en porsjon fra bunken, planlagt så du rekker fristene og møtene og blir ajour uten å drukne. Gjort og strøket teller likt. Av: 100 poeng som før."
+        case .dagsmal: return "Dagsmålet følger typen dag, for eksempel kontordag, togdag eller helg. Det øker litt etter en dag du når det, og går aldri ned. Gjort og strøket teller likt. Av: 100 poeng som før."
         case .ajour: return "Datoen du blir ajour med alt i tempoet ditt den siste uka (unna minus nye, de nyeste dagene veier mest). Vokser bunken, står det hvor mange flere du må gjøre om dagen for at den skal slutte å vokse. Hver oppgave du gjør eller stryker flytter den nærmere."
-        case .gull: return "Av og til (ca. hver åttende) gir en oppgave tredobbelt poeng."
+        case .gull: return "Av og til gir en oppgave tredobbelt poeng, omtrent hver åttende."
         case .kombo: return "Tre eller flere oppgaver med under 10 minutter mellom gir bonus: +5, +10, +15, +20."
         case .sortering: return "Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen."
         case .merke: return "Et lite tall på app-ikonet med hvor mange oppgaver som er igjen til dagsmålet. Det synker for hver oppgave og forsvinner når målet er nådd. Aldri hele bunken. Krever at dagsmålet er på."
@@ -723,7 +723,8 @@ extension Store {
     /// (Tor 19.12.2026: «å ta ut søpla betyr ikke at jeg ikke skal miste fokus på å bytte sengetøy»). Tody-oppgaver
     /// som et kjedesteg krysser av (oppvask, benken, restavfallet), teller heller ikke. Dagsmålet og poengene er som før.
     func hjemmeGjort(on dag: String) -> Int {
-        let kjede = Set(Chains.all.flatMap { $0.steps.compactMap(\.tody) })
+        // Fontene-oppgavene teller fortsatt: de er vanlige husarbeid med egen hurtigknapp (25.12.2026)
+        let kjede = Set(Chains.all.filter { $0.group != "fontene" }.flatMap { $0.steps.compactMap(\.tody) })
         var n = 0
         for t in tasks where isChore(t) && !t.id.hasPrefix("kjede-") && !kjede.contains(t.id) {
             let log = t.log ?? []

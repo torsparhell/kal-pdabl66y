@@ -5,9 +5,9 @@ struct RoListe<Innhold: View>: View {
     @ViewBuilder var innhold: Innhold
     var body: some View {
 #if os(macOS)
-        Form { innhold }.formStyle(.grouped).toggleStyle(.switch)
+        Form { innhold }.formStyle(.grouped).toggleStyle(.switch).medFeilbanner()
 #else
-        List { innhold }
+        List { innhold }.medFeilbanner()
 #endif
     }
 }

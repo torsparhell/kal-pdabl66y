@@ -181,6 +181,37 @@ class Kopi(Grunn):
         for f in self.filer("gmail") + self.filer("sparhell"):
             self.assertRegex(f.relative_to(self.rot / "data").as_posix(), r"^[a-z]+/\d{4}/\d\d/\d{8}-\d{6}-[0-9a-f]{16}\.eml$")
 
+    def test_odelagt_oversikt_lages_paa_nytt(self):
+        """Av reserven og filene. E-post som er slettet i postkassen, kan fortsatt søkes i."""
+        self.kjor("hent")
+        self.imap.mapper["INBOX"][8] = ps.epost(50, "Etter reserven")
+        reserve = (self.rot / "data/kopi-forrige.sqlite").read_bytes()
+        self.kjor("hent")
+        del self.imap.mapper["INBOX"][8], self.gmail.poster["g6"]
+        for med_reserve in (True, False):
+            (self.rot / "data/kopi.sqlite").write_bytes(b"tull" * 5000)
+            (self.rot / "data/kopi-forrige.sqlite").write_bytes(reserve if med_reserve else b"tull" * 5000)
+            self.assertEqual(self.kjor("hent"), 0)
+            self.assertIn("laget på nytt", (self.rot / "logg/logg.txt").read_text("utf-8"))
+            self.assertEqual((len(self.filer("sparhell")), len(self.filer("gmail"))), (6, 22))
+            self.assertEqual(self.db("select count(*), count(distinct sti) from melding"), [(28, 28)])
+            s = indeks.Sok(self.rot / "data")
+            self.assertEqual([t["emne"] for t in s.finn("reserven")["treff"]], ["Etter reserven"])
+            s.lukk()
+        self.assertEqual(len(list((self.rot / "data").glob("kopi-odelagt-*"))) >= 2, True)
+
+    def test_stopper_aldri_stille(self):
+        sendt = []
+        self.skriv_oppsett(vakt={"adresse": "http://x", "offentligNokkel": "p"})
+        Nokler(self.rot / "nokler").lagre("vakt", "v" * 43)
+        with mock.patch("epostkopi.vakt._rpc", lambda v, n, d: sendt.append(d["p_status"]) or True), \
+                mock.patch.object(Lager, "kontroller_filer", side_effect=RuntimeError("hemmelig emne")):
+            self.assertEqual(self.kjor("hent"), 1)
+        self.assertEqual([(r["konto"], r["kode"]) for r in sendt[0]], [("sparhell", "feil"), ("gmail", "feil")])
+        logg = (self.rot / "logg/logg.txt").read_text("utf-8")
+        self.assertIn("Uventet feil (RuntimeError", logg)
+        self.assertNotIn("hemmelig", logg)
+
     def test_bare_en_om_gangen(self):
         with felles.EnOmGangen(self.rot / "logg/henting.las"):
             self.assertEqual(self.kjor("hent"), 2)
@@ -388,6 +419,51 @@ class Innlogging(Grunn):
         self.assertEqual(Nokler(self.rot / "nokler").les("gmail"), "fornyer-1")
 
 
+class Teksten(unittest.TestCase):
+    def test_html_som_sier_mer_enn_den_rene_teksten(self):
+        rik = "<html><head><style>p{color:red}</style><title>Billett</title></head><body><p>Avgang Bergen spor fire klokka ni, vogn sju sete tolv</p></body></html>"
+        for ren in ("Denne e-posten kan ikke vises. Åpne den i nettleseren for å se innholdet.", "", "Med hilsen Kari Prøve, avdelingen for prøver og andre lange bunntekster som varer lenge"):
+            self.assertIn("Bergen spor fire", tekst._brodtekst([ren], [rik]))
+        lik = "Avgang Bergen spor fire klokka ni, vogn sju sete tolv"
+        self.assertEqual(tekst._brodtekst([lik], [rik]), lik, "ikke to ganger når de er like")
+        self.assertNotIn("color", tekst._brodtekst([""], [rik]))
+
+    def test_html_uten_avsluttende_merker(self):
+        for h in ("<html><head><title>x</title><body><p>Kvittering</p>", "<head><meta charset=utf-8><div>Kvittering</div>", "<title>Kvittering<p>Kvittering",
+                  "<head>Kvittering"):
+            self.assertIn("Kvittering", tekst.fra_html(h), h)
+        self.assertNotIn("skjult", tekst.fra_html("<head><style>.skjult{}</style></head><body>Kvittering"))
+        self.assertNotIn("skjult", tekst.fra_html("<style>.skjult{}</style><img src=x>"))
+
+    def test_kryptert_pdf_uten_passord(self):
+        pypdf = tekst._pypdf()
+        from pypdf._crypt_providers import crypt_provider
+        if crypt_provider[0] == "local_crypt_fallback":
+            self.skipTest("krypteringsbiblioteket er ikke installert her")
+        for algoritme in ("RC4-128", "AES-128", "AES-256"):
+            w, b = pypdf.PdfWriter(io.BytesIO(pdf("Kontoutskrift"))), io.BytesIO()
+            w.encrypt("", "eier", algorithm=algoritme)
+            w.write(b)
+            self.assertNotIn(b"Kontoutskrift", b.getvalue())
+            self.assertEqual(tekst.fra_vedlegg("pdf", b.getvalue()), "Kontoutskrift", algoritme)
+
+    def test_en_odelagt_side_tar_ikke_med_seg_de_andre(self):
+        pypdf = tekst._pypdf()
+        w, b = pypdf.PdfWriter(), io.BytesIO()
+        for t in ("Forste", "Andre", "Tredje"):
+            w.append(io.BytesIO(pdf(t)))
+        w.write(b)
+        ekte = pypdf.PageObject.extract_text
+
+        def les(side, *a, **k):
+            t = ekte(side, *a, **k)
+            if "Andre" in t:
+                raise ValueError
+            return t
+        with mock.patch.object(pypdf.PageObject, "extract_text", les):
+            self.assertEqual(tekst.fra_vedlegg("pdf", b.getvalue()), "Forste Tredje")
+
+
 class Soket(Grunn):
     def setUp(self):
         super().setUp()
@@ -461,7 +537,7 @@ class Soket(Grunn):
     def test_indeks_fra_en_eldre_utgave_brukes_ikke(self):
         self.s.lukk()
         db = sqlite3.connect(self.rot / "data/indeks.sqlite")
-        db.execute("update info set verdi = replace(verdi, '/2', '/1') where id='kopi-id'")
+        db.execute("update info set verdi = replace(verdi, '/3', '/2') where id='kopi-id'")
         db.commit()
         db.close()
         with self.assertRaises(sqlite3.Error):
@@ -524,6 +600,49 @@ class Soket(Grunn):
         self.assertEqual(post({"q": "x"}, "/helse")[0], 404)
         for m in ("DELETE", "PUT"):
             self.assertEqual(hent("/sok?q=x", metode=m)[0], 501)
+
+    def ny_epost(self, uid, nr, emne, **k):
+        self.imap.mapper["INBOX"][uid] = ps.epost(nr, emne, **k)
+
+    def med_vakt(self):
+        """Kjører hent og svarer med det vakta fikk."""
+        sendt = []
+        self.skriv_oppsett(vakt={"adresse": "http://x", "offentligNokkel": "p"})
+        Nokler(self.rot / "nokler").lagre("vakt", "v" * 43)
+        with mock.patch("epostkopi.vakt._rpc", lambda v, n, d: sendt.append(d["p_status"]) or True):
+            self.assertEqual(self.kjor("hent"), 0)
+        self.s.lukk()
+        self.s = indeks.Sok(self.rot / "data")
+        return sendt[0]
+
+    def test_halv_emoji_i_et_vedlegg_stopper_ikke_soket(self):
+        self.ny_epost(21, 61, "Kvittering", vedlegg=[("halv.pdf", "application/pdf", b"x")])
+        self.ny_epost(22, 62, "Kommer etter")
+        with mock.patch.object(tekst.Vedleggsleser, "__call__", lambda *_: "Granskog \ud83d ferdig"):
+            self.assertEqual({r["sokfeil"] for r in self.med_vakt()}, {0})
+        self.assertEqual((self.emner("granskog ferdig"), self.emner('"kommer etter"')), (["Kvittering"], ["Kommer etter"]))
+
+    def test_en_epost_som_ikke_kan_legges_inn_stopper_ikke_resten(self):
+        self.ny_epost(21, 61, "Trollstigen")
+        self.ny_epost(22, 62, "Kommer etter")
+        ekte = indeks.les
+        with mock.patch("epostkopi.indeks.les", lambda raa, l: ("\ud83d", []) if b"Trollstigen" in raa else ekte(raa, l)):
+            self.assertEqual({r["sokfeil"] for r in self.med_vakt()}, {0})
+        self.assertEqual((self.emner("trollstigen"), self.emner('"kommer etter"')), (["Trollstigen"], ["Kommer etter"]))
+        self.assertIn("1 av dem bare med avsender og emne", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+    def test_odelagt_indeks_bygges_paa_nytt(self):
+        self.s.lukk()
+        for f in (self.rot / "data").glob("indeks.sqlite-*"):
+            f.unlink()
+        (self.rot / "data/indeks.sqlite").write_bytes(b"tull" * 4000)
+        self.assertEqual({r["sokfeil"] for r in self.med_vakt()}, {0})
+        self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
+        self.assertIn("Bygger den på nytt", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+    def test_vakta_faar_vite_at_indeksen_feiler(self):
+        with mock.patch("epostkopi.indeks._bygg", side_effect=RuntimeError):
+            self.assertEqual([(r["kode"], r["sokfeil"]) for r in self.med_vakt()], [("ok", 1), ("ok", 1)])
 
     def test_indeksen_kan_bygges_paa_nytt(self):
         self.s.lukk()
@@ -636,7 +755,7 @@ class Vakta(Grunn):
         for r in sendt[1][1]["p_status"]:
             self.assertLessEqual(set(r), set(vakt.FELT))
             self.assertTrue(all(isinstance(v, int) for k, v in r.items() if k not in ("konto", "kode")))
-        self.assertEqual(sendt[1][1]["p_status"][1], {"konto": "gmail", "kode": "ok", "server": 22, "kopi": 22, "mangler": 0, "nye": 22, "skadet": 0})
+        self.assertEqual(sendt[1][1]["p_status"][1], {"konto": "gmail", "kode": "ok", "server": 22, "kopi": 22, "mangler": 0, "nye": 22, "skadet": 0, "sokfeil": 0})
 
 
 class Vedlegg(unittest.TestCase):

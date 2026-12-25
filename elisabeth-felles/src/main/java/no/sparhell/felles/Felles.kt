@@ -18,8 +18,7 @@ import java.util.Locale
 
 /**
  * Felles kode for Elisabeths apper (Tor 21.12.2026): innlogging, Claude-chatten, oppdateringsboblen, varsler, tema og
- * krasjrapporter. Første app som bruker modulen er Symptomer. Vaner, Løft og 75 Hard har fortsatt egne kopier og flyttes
- * hit én om gangen, hver med sitt eget bygg og sine egne tester.
+ * krasjrapporter. Alle fem bruker den fra 25.12.2026: Vaner, Løft, 75 Hard, Symptomer og Mat. Bare meldingene og dataene er hver apps egne.
  *
  * Hver app setter [AppInfo] i MainActivity.onCreate før noe annet.
  */
@@ -30,6 +29,8 @@ object AppInfo {
     var nokkel: String = "app"
     /** Edge-funksjonen som svarer live i chatten. */
     var claudeFunksjon: String = "trening-claude"
+    /** Tabellen med chatten. Vaner har sin egen, de andre deler én med app-kolonne. */
+    var meldingTabell: String = "trening_meldinger"
     /** Ikonet i varsler (hvit silhuett). */
     var varselIkon: Int = android.R.drawable.ic_dialog_info
     /** Aktiviteten varselet «Claude har svart» åpner. */
@@ -38,6 +39,18 @@ object AppInfo {
     var chatTom: String = "Skriv hva du savner, hva som er tungvint, eller hva du vil ha annerledes. Claude lager en ny versjon og svarer deg her."
     /** Temaet første gang appen åpnes. Apper hun har bestilt selv, setter det (trening/ny-app). */
     var standardTema: Tema = Tema.CREEPY_CUTE
+    /** Behold temaet som var valgt før appen gikk over på denne modulen (Løft og Vaner). */
+    var beholdTema: Boolean = false
+    /** Lagre innloggingsnøklene kryptert ([Hemmelig]). På i Vaner. */
+    var krypterNokler: Boolean = false
+    /** Ulagrede endringer blir liggende også når hun logger ut selv (Vaner). */
+    var beholdVedUtlogging: Boolean = false
+    /** Lager en ny konto (e-post, passord, invitasjonskode) og gir feilmelding eller null. Null = appen kan bare logge inn. */
+    var nyKonto: (suspend (ctx: Context, epost: String, passord: String, kode: String) -> String?)? = null
+    /** Teksten ved hengelåsen på innloggingen. */
+    var innloggingTekst: String = "Bruk den samme e-posten og det samme passordet som i Vaner. Det du logger låses til kontoen din, og bare den som har passordet ditt kan se dem."
+    /** Kalles når hun har logget inn, før skjermen byttes. */
+    var vedInnlogging: (ctx: Context, id: String) -> Unit = { _, _ -> }
     /** Sann bare i en app hun har bestilt, til den første utgaven med innhold er laget (Start.kt). De andre appene setter den aldri. */
     var tomApp: Boolean = false
     /** Kalles når en annen bruker logger inn på telefonen: appen tømmer det den har i minnet. */
@@ -125,17 +138,22 @@ object Konto {
 
     fun init(ctx: Context) {
         val p = prefs(ctx)
+        if (AppInfo.krypterNokler) Hemmelig.migrer(p)
         val id = p.getString("id", null); val epost = p.getString("epost", null)
         innlogget.value = if (id != null && epost != null) Okt(id, epost) else null
         maaByttePassord.value = p.getBoolean("bytt_passord", false)
         tvungetUt.value = id == null && p.getBoolean("tvunget_ut", false)
     }
 
+    private fun skrivNokkel(e: android.content.SharedPreferences.Editor, navn: String, verdi: String) {
+        if (AppInfo.krypterNokler) Hemmelig.skriv(e, navn, verdi) else e.putString(navn, verdi).remove("$navn.k")
+    }
+
     private fun lagreOkt(ctx: Context, j: JSONObject) {
         val user = j.optJSONObject("user")
         val e = prefs(ctx).edit()
-            .putString("access", j.getString("access_token")).remove("tvunget_ut")
-            .putString("refresh", j.getString("refresh_token"))
+            .apply { skrivNokkel(this, "access", j.getString("access_token")); skrivNokkel(this, "refresh", j.getString("refresh_token")) }
+            .remove("tvunget_ut")
             .putLong("utloper", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000)
         if (user != null) {
             e.putString("id", user.getString("id")).putString("epost", user.optString("email"))
@@ -155,6 +173,7 @@ object Konto {
         val gammel = id(ctx)
         lagreOkt(ctx, s.json())
         if (gammel != id(ctx)) AppInfo.vedNyBruker()
+        id(ctx)?.let { AppInfo.vedInnlogging(ctx, it) }
         init(ctx)
         return null
     }
@@ -175,17 +194,17 @@ object Konto {
 
     suspend fun token(ctx: Context): String? {
         val p = prefs(ctx)
-        p.getString("access", null) ?: return null
-        if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return p.getString("access", null)
+        val naa = Hemmelig.les(p, "access") ?: return null
+        if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return naa
         return fornyLaas.withLock {
             // En annen del av appen kan ha fornyet mens vi ventet på låsen.
-            val access = p.getString("access", null) ?: return@withLock null
+            val access = Hemmelig.les(p, "access") ?: return@withLock null
             if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return@withLock access
-            val refresh = p.getString("refresh", null) ?: return@withLock null
+            val refresh = Hemmelig.les(p, "refresh") ?: return@withLock null
             val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
             // Logget hun ut mens nøkkelen ble fornyet, skal svaret ikke logge henne inn igjen (22.12.2026).
-            if (p.getString("refresh", null) != refresh) return@withLock null
-            if (s.ok) { lagreOkt(ctx, s.json()); return@withLock p.getString("access", null) }
+            if (Hemmelig.les(p, "refresh") != refresh) return@withLock null
+            if (s.ok) { lagreOkt(ctx, s.json()); return@withLock Hemmelig.les(p, "access") }
             if (s.kode in 400..401) {
                 Feillogg.logg(ctx, "Konto.token", "Innloggingen kunne ikke fornyes (HTTP ${s.kode})")
                 withContext(Dispatchers.Main) { loggUt(ctx, tvunget = true) }
@@ -196,11 +215,11 @@ object Konto {
 
     fun loggUt(ctx: Context, tvunget: Boolean = false) {
         val id = id(ctx)
-        val behold = tvunget && id != null && AppInfo.harUlagret(ctx, id)
+        val behold = (tvunget || AppInfo.beholdVedUtlogging) && id != null && AppInfo.harUlagret(ctx, id)
         SvarSjekk.stopp(ctx)
         Chat.meldinger.value = emptyList()
         if (tvunget) ChatUtkast.last(ctx, null) else ChatUtkast.slett(ctx, id)
-        val token = prefs(ctx).getString("access", null)
+        val token = Hemmelig.les(prefs(ctx), "access")
         if (token != null) scope.launch { http("POST", "/auth/v1/logout?scope=local", "{}", token) } // bare denne appen: uten det ble alle appene og begge telefonene logget ut
         prefs(ctx).edit().clear().putBoolean("tvunget_ut", tvunget).commit()
         tvungetUt.value = tvunget
@@ -218,7 +237,7 @@ data class Melding(
 
 data class Ulest(val id: String, val knapp: String?, val varsel: String?)
 
-/** Claude-chatten: én tråd per app i trening_meldinger (app = [AppInfo.nokkel]). */
+/** Claude-chatten: én tråd per app. Vaner har egen tabell, de andre deler trening_meldinger (app = [AppInfo.nokkel]). */
 object Chat {
     val meldinger = MutableStateFlow<List<Melding>>(emptyList())
     /** Miniatyrer av skjermbilder hun har sendt i denne økta (små, ikke hele skjermen – gk 21.12.2026). */
@@ -228,6 +247,10 @@ object Chat {
         return if (b.width > bredde) android.graphics.Bitmap.createScaledBitmap(b, bredde, (b.height * bredde.toFloat() / b.width).toInt(), true) else b
     }
     private val app get() = AppInfo.nokkel
+    private val tabell get() = AppInfo.meldingTabell
+    /** Har appen en tabell for seg selv, finnes ikke app-kolonnen. */
+    private val delt get() = tabell == "trening_meldinger"
+    private val bareDenne get() = if (delt) "&app=eq.$app" else ""
 
     /**
      * Sender en melding. [id] lages av skjermen og brukes på nytt ved nytt forsøk, så en melding som kom fram
@@ -237,9 +260,10 @@ object Chat {
                             id: String = java.util.UUID.randomUUID().toString()): Boolean {
         val t = Konto.token(ctx) ?: return false
         val versjon = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("")
-        val body = JSONObject().put("id", id).put("app", app).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
+        val body = JSONObject().put("id", id).put("rolle", "bruker").put("tekst", tekst).put("skjerm", skjerm).put("versjon", versjon)
+        if (delt) body.put("app", app)
         if (b64 != null) body.put("bilde", b64)
-        val s = http("POST", "/rest/v1/trening_meldinger?select=id", body.toString(), t,
+        val s = http("POST", "/rest/v1/$tabell?select=id", body.toString(), t,
             mapOf("Prefer" to "return=minimal,resolution=ignore-duplicates"), vent = 60000)
         if (!s.ok) {
             Feillogg.logg(ctx, "Chat.sendMelding", "Meldingen ble ikke sendt (HTTP ${s.kode})")
@@ -252,7 +276,7 @@ object Chat {
 
     suspend fun hentMeldinger(ctx: Context) {
         val t = Konto.token(ctx) ?: return
-        val s = http("GET", "/rest/v1/trening_meldinger?select=id,rolle,tekst,status,lest,opprettet,har_bilde,knapp&app=eq.$app&order=opprettet.desc&limit=200", token = t)
+        val s = http("GET", "/rest/v1/$tabell?select=id,rolle,tekst,status,lest,opprettet,har_bilde,knapp$bareDenne&order=opprettet.desc&limit=200", token = t)
         if (!s.ok) return
         val a = runCatching { JSONArray(s.tekst) }.getOrElse { return }
         meldinger.value = (0 until a.length()).map { i ->
@@ -266,16 +290,47 @@ object Chat {
         }.reversed()
     }
 
+    /** Bilder Claude har sendt (25.12.2026). De siste ligger i minnet, så de ikke hentes på nytt når hun ruller. */
+    private val hentede = android.util.LruCache<String, android.graphics.Bitmap>(6)
+    fun hentetBilde(id: String): android.graphics.Bitmap? = hentede.get(id)
+
+    /** Henter bildet i en melding fra Claude. Null uten nett, eller når det ikke kan leses. */
+    suspend fun hentBilde(ctx: Context, id: String): android.graphics.Bitmap? {
+        hentede.get(id)?.let { return it }
+        val s = nettKall(ctx, "GET", "/rest/v1/$tabell?select=bilde&id=eq.$id") ?: return null
+        if (!s.ok) return null
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                val b = android.util.Base64.decode(JSONArray(s.tekst).getJSONObject(0).getString("bilde").substringAfter("base64,"), android.util.Base64.DEFAULT)
+                val m = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, m)
+                var del = 1
+                while (maxOf(m.outWidth, m.outHeight) / del > 2400) del *= 2
+                android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = del })
+            }.getOrNull()
+        }?.also { hentede.put(id, it) }
+    }
+
+    /**
+     * Skal telefonen varsle om nye versjoner nå (25.12.2026)? Tor kan sende en utgave i stillhet: vaner_oppsett «versjonsvarsel» = «av».
+     * Null = fikk ikke svar (uten nett), prøv igjen neste gang.
+     */
+    suspend fun versjonsvarselPaa(ctx: Context): Boolean? {
+        val s = nettKall(ctx, "POST", "/rest/v1/rpc/elisabeth_versjonsvarsel", "{}") ?: return null
+        if (s.kode <= 0) return null
+        return !(s.ok && s.tekst.trim() == "false")
+    }
+
     suspend fun liveSvar(ctx: Context): Boolean {
         val t = Konto.token(ctx) ?: return false
-        val s = http("POST", "/functions/v1/${AppInfo.claudeFunksjon}", "{\"app\":\"$app\"}", t, vent = 90000)
+        val s = http("POST", "/functions/v1/${AppInfo.claudeFunksjon}", if (delt) "{\"app\":\"$app\"}" else "{}", t, vent = 90000)
         if (s.ok) hentMeldinger(ctx)
         return s.ok
     }
 
     suspend fun uleste(ctx: Context): List<Ulest>? {
         val t = Konto.token(ctx) ?: return null
-        val s = http("GET", "/rest/v1/trening_meldinger?select=id,knapp,varsel,opprettet&app=eq.$app&rolle=eq.claude&lest=eq.false&order=opprettet.desc", token = t)
+        val s = http("GET", "/rest/v1/$tabell?select=id,knapp,varsel,opprettet$bareDenne&rolle=eq.claude&lest=eq.false&order=opprettet.desc", token = t)
         if (!s.ok) return null
         val a = runCatching { JSONArray(s.tekst) }.getOrElse { return null }
         return (0 until a.length()).map { i ->
@@ -288,7 +343,8 @@ object Chat {
     suspend fun markerLest(ctx: Context) {
         if (meldinger.value.none { it.fraClaude && !it.lest }) return
         val t = Konto.token(ctx) ?: return
-        http("POST", "/rest/v1/rpc/trening_marker_lest", "{\"p_app\":\"$app\"}", t)
+        if (delt) http("POST", "/rest/v1/rpc/trening_marker_lest", "{\"p_app\":\"$app\"}", t)
+        else http("POST", "/rest/v1/rpc/vaner_marker_lest", "{}", t)
         meldinger.value = meldinger.value.map { if (it.fraClaude) it.copy(lest = true) else it }
     }
 }

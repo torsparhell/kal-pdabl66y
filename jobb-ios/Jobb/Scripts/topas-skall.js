@@ -39,7 +39,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const now = () => Date.now();
 
   async function api(path) {
-    const r = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+    const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error(path + ' ' + r.status);
     const ct = r.headers.get('content-type') || '';
     if (!ct.includes('json')) throw new Error(path + ' ikke JSON');
@@ -216,7 +216,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .sref-top .lokre { width: 40px; height: 40px; background: var(--bg); }
   .sref-call { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 10px; background: #34c759; color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; }
   .sref-lo { padding: 0 2px 8px; } .sref-lo .sref-call { width: 100%; justify-content: center; height: 44px; font-size: 16px; }
-  .sref-tl { display: inline-flex; gap: 4px; } .sref-tl input { width: 120px; height: 38px; border-radius: 8px; font-size: 16px; padding: 0 8px; }
+  .sref-tl { display: inline-flex; gap: 4px; } .sref-tl input { flex: 1; min-width: 0; height: 44px; border-radius: 10px; font-size: 16px; padding: 0 10px; border: 1px solid var(--line); background: var(--surf); color: var(--tx); -webkit-appearance: none; }
+  /* Nummerfeltet på egen linje, så hjelpeteksten får plass (25.12.2026) */
+  .sref-top { flex-wrap: wrap; } .sref-top .sref-tl { order: 9; flex: 1 0 100%; } .sref-lo .sref-tl { display: flex; } .sref-tl .tk { min-height: 44px; }
   .sref-note { font-size: 13px; padding: 0 2px 8px; color: var(--late); font-weight: 600; } .sref-note.ok { color: var(--early); }
   .sref-chip { flex-shrink: 0; min-width: 44px; padding: 0 10px; border-radius: 12px; background: #000; color: #fff; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; border: 1px solid rgba(127,127,127,.35); }
   .chiprow { display: flex; justify-content: flex-end; gap: 6px; margin: 0 0 10px; } .chiprow .sref-chip { height: 44px; }
@@ -260,7 +262,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .atct { margin-top: 8px; font-size: 12px; } .atct b { display: block; margin: 8px 0 4px; }
   .atct table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   .atct td, .atct th { border-bottom: 1px solid var(--line); padding: 3px 4px; text-align: left; }
-  .rest { margin: 4px 0 20px; }
+  section.rest { margin: 4px 0 20px; }
   .rrow { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); font-size: 15px; }
   .rrow .rt { width: 92px; font-variant-numeric: tabular-nums; color: var(--mut); font-size: 13px; }
   .warn { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--warnbg); color: var(--warntx); margin: 4px 0 8px; font-size: 13px; width: 100%; text-align: left; }
@@ -282,7 +284,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .badge { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 5px; background: var(--badge); color: var(--youtx); }
   .cols, .stop { display: flex; align-items: center; gap: 8px; padding: 0 10px; }
   .cols { height: 24px; font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; }
-  .stop { height: 28px; border-radius: 8px; }
+  .stop { min-height: 28px; padding-top: 2px; padding-bottom: 2px; border-radius: 8px; }
   .stop.pass { color: var(--dim); }
   .stop.cur { background: var(--hi); font-weight: 600; }
   .stop.you { background: var(--you); color: var(--youtx); }
@@ -341,7 +343,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .mt.mot .pil { color: var(--late); }
   .mt.me { border: 2px solid #f0b400; }
   .togknapper { display: flex; gap: 6px; margin: 0 0 8px; }
-  .tk { height: 40px; padding: 0 14px; border-radius: 10px; background: var(--surf2); color: var(--tx); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  .tk { height: 40px; padding: 0 14px; border-radius: 10px; background: var(--surf2); color: var(--tx); font-size: 14px; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; justify-content: center; text-decoration: none; }
   .tk-fido { flex: 1; background: var(--acc); color: var(--bg); }
   .togmeny { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 0 0 10px; }
   .vo-link { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; margin: 0 0 8px; border-radius: 10px; background: var(--surf); color: var(--tx); text-decoration: none; font-size: 14px; }
@@ -371,6 +373,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .task, .task.drive { background: transparent; border-radius: 0; min-height: 50px; padding: 6px 14px; gap: 12px; }
   .task.skjema .t-main b { white-space: normal; }
   .task.now { background: var(--hi); box-shadow: inset 4px 0 0 var(--acc); }
+  /* Forsinkelsen og «NÅ» på samme rad klemte tognummeret til én bokstav per linje: da går de ned på egen linje (25.12.2026) */
+  .task.now { flex-wrap: wrap; } .task.now .t-main { min-width: 130px; } .task.now .live, .task.now .pill { margin-left: auto; }
   .task.done { opacity: .45; }
   .t-time { width: 46px; } .t-time b { font-size: 15px; } .t-time span { font-size: 12px; }
   .t-main b { font-size: 16px; font-weight: 600; } .t-main b.light { font-weight: 400; } .t-main span { font-size: 13px; }
@@ -645,7 +649,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function tpoBanner() {
     const l = S.tpoEnd || [];
     if (!l.length || !NATIV) return '';
-    return `<button class="tpoban" data-act="tposide"><b>⚠ ${l.length === 1 ? '1 vakt' : l.length + ' vakter'} endret i TPO</b>${l.map((x) => esc(x)).join('<br>')}<span class="ga">Godta eller avvis ›</span></button>`;
+    // Én linje per dag (Tor 20.12.2026). Er det mange (ny periode i TPO), de fire første, så oppmøtet ikke havner under kanten
+    const vis = l.length > 5 ? l.slice(0, 4) : l;
+    return `<button class="tpoban" data-act="tposide"><b>⚠ ${l.length === 1 ? '1 vakt' : l.length + ' vakter'} endret i TPO</b>${vis.map((x) => esc(x)).join('<br>')}${l.length > vis.length ? '<br>og ' + (l.length - vis.length) + ' til' : ''}<span class="ga">Godta eller avvis ›</span></button>`;
   }
   // Antallet som må kvitteres (sirkulærer + dagsverk) til appen: tall på Dagsverk-fanen og app-ikonet
   // (Tor 12.12.2026). Sendes bare når både sirkulærene og ferske dagsverk fra TOPAS er hentet, og bare ved endring.
@@ -814,22 +820,45 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const tasks = tasksOf(p);
     return p ? { key: k, p, duties: p.dutyAggregates || [], tasks } : null;
   }
+  // Stasjonen du hører til: der dagsverk oftest både starter og slutter (de siste 30 dagene appen har sett). Trengs for å skille
+  // «ut i dag, hjem i morgen» fra «hjem i går, ny tur i dag» – begge er A→B og så B→A (25.12.2026).
+  const HJEM_KEY = 'jobb-hjemstasjon';
+  function hjemstasjon() {
+    let sett = {};
+    try { sett = JSON.parse(localStorage.getItem(HJEM_KEY) || '{}') || {}; } catch (e) { /* tomt */ }
+    const foer = JSON.stringify(sett);
+    for (const k of ['prev', 'curr', 'next']) {
+      const x = dayPart(k);
+      if (!x || !x.tasks.length || !x.p.date) continue;
+      const a = x.tasks[0].startStation, b = x.tasks[x.tasks.length - 1].endStation;
+      if (a && a === b) sett[isoDate(x.p.date)] = a; else delete sett[isoDate(x.p.date)];
+    }
+    sett = Object.fromEntries(Object.entries(sett).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 30));
+    if (JSON.stringify(sett) !== foer) { try { localStorage.setItem(HJEM_KEY, JSON.stringify(sett)); } catch (e) { /* privat modus */ } }
+    const antall = {};
+    for (const s of Object.values(sett)) antall[s] = (antall[s] || 0) + 1;
+    return Object.keys(antall).sort((a, b) => antall[b] - antall[a])[0] || '';
+  }
   function splitPair(k) {
     const order = ['prev', 'curr', 'next'], i = order.indexOf(k);
     const me = dayPart(k);
     if (!me || !me.tasks.length) return me ? [me] : [];
+    const hjem = hjemstasjon();
+    // Tiden mellom delene når de hører sammen, ellers 0
     const linked = (a, b) => {
-      if (!a || !b || !a.tasks.length || !b.tasks.length) return false;
-      const aFirst = a.tasks[0], aLast = a.tasks[a.tasks.length - 1], bFirst = b.tasks[0];
+      if (!a || !b || !a.tasks.length || !b.tasks.length) return 0;
+      const aFirst = a.tasks[0], aLast = a.tasks[a.tasks.length - 1], bFirst = b.tasks[0], bLast = b.tasks[b.tasks.length - 1];
+      // Del 1 må gå hjemmefra. Vet vi ikke hvor hjemme er, må del 2 ende der del 1 startet.
+      const hjemmefra = hjem ? aFirst.startStation === hjem : bLast.endStation === aFirst.startStation;
       const away = aLast.endStation && aLast.endStation !== aFirst.startStation;
       const gap = new Date(bFirst.startTime) - new Date(aLast.endTime);
-      return away && bFirst.startStation === aLast.endStation && gap > 0 && gap < 22 * 3600e3;
+      return away && hjemmefra && bFirst.startStation === aLast.endStation && gap > 0 && gap < 22 * 3600e3 ? gap : 0;
     };
-    const nxt = i < 2 ? dayPart(order[i + 1]) : null;
-    if (linked(me, nxt)) return [me, nxt];
-    const prv = i > 0 ? dayPart(order[i - 1]) : null;
-    if (linked(prv, me)) return [prv, me];
-    return [me];
+    const nxt = i < 2 ? dayPart(order[i + 1]) : null, prv = i > 0 ? dayPart(order[i - 1]) : null;
+    const fram = linked(me, nxt), bak = linked(prv, me);
+    // Passer dagen med begge naboene, hører den til den med kortest hvile
+    if (bak && (!fram || bak <= fram)) return [prv, me];
+    return fram ? [me, nxt] : [me];
   }
 
   function renderDag() {
@@ -1211,6 +1240,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     } else {
       auto = (l && l.park) || '';
       note = auto ? `<div class="sref-note ok">✓ Funnet i lokparkering kl. ${esc(inf.parkTid || inf.lokHentet || '')}: ${esc(l.parkDetaljer || (l.parkStatus === 'står der' ? 'loket står på ' + auto : 'planlagt ' + auto))}</div>`
+                  : l && l.parkStatus === 'ikke planlagt' ? `<div class="sref-note">Parkeringen er ikke planlagt ennå${inf.lokHentet ? ' (lest ' + esc(inf.lokHentet) + ')' : ''} – ring vaktleder eller lokoppsetter</div>`
                   : `<div class="sref-note">Ikke funnet i lokparkering${inf.lokHentet ? ' (lest ' + esc(inf.lokHentet) + ')' : ''} – spør teamleder eller lokoppsetter</div>`;
     }
     const lok = mine.lok || auto, stamme = mine.stamme || '';
@@ -1607,6 +1637,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
           return effEnd(t, dato) > naa - 10 * 60e3 && new Date(t.startTime).getTime() < naa + 6 * 3600e3;
         });
         await Promise.all(aktuelle.map((t) => loadTrain(trainNo(t.display), togDato(t, p), force).catch(() => null)));
+        // Nå er forsinkelsene kjent: si fra til live-aktiviteten og klokka når økta varer lenger enn planen (23.12.2026)
+        if (!fraCache) tellAppNext();
       } else if (S.view === 'tog') {
         if (!S.plan) await loadPlan(false).catch(() => null);
         if (!S.train && !S.togListe) S.train = pickTrain();
@@ -1632,7 +1664,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       S.err = navn === 'TimeoutError' || navn === 'AbortError' ? 'TOPAS svarte ikke på 20 sekunder. Sjekk dekningen og prøv igjen.'
         : e instanceof TypeError && /load failed|failed to fetch|network/i.test(msg) ? 'Fikk ikke kontakt med TOPAS. Sjekk dekningen og prøv igjen.'
         : / 5\d\d$/.test(msg) ? 'TOPAS har problemer akkurat nå. Prøv igjen om litt.'
-        : 'TOPAS: klarte ikke hente data (' + msg + '). Prøv igjen.';
+        : / 404$/.test(msg) && msg.startsWith('/api/departure') && S.train ? `Fant ikke tog ${S.train.id} ${String(relLabel(S.train.date) || S.train.date).toLowerCase()} i TOPAS. Sjekk nummeret.`
+        : 'TOPAS klarte ikke å hente data' + (/ \d{3}$/.test(msg) ? ' (feil ' + msg.slice(-3) + ')' : '') + '. Prøv igjen.';
     }
     S.loading = false;
     S.sistHentet = Date.now();
@@ -1721,8 +1754,18 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   // Widgetene og live-aktiviteten (Tor 7.12.2026): økta du er på eller skal på – oppmøte, sted,
   // dagsverk og oppgavene i rekkefølge (oppmøteoppgaven tas ikke med, den er selve oppmøtet).
   let lastToldOkt = '';
+  // Er toget forsinket, varer kjøringen og økta til du faktisk er framme. Før stoppet følgingen av toget ved planlagt
+  // slutt, så posisjonen sto stille mens du fortsatt kjørte (Tor 23.12.2026).
+  function driveSlutt(t, p) {
+    const plan = new Date(t.endTime).getTime();
+    return Math.min(Math.max(plan, effEnd(t, togDato(t, p))), plan + 6 * 3600e3);
+  }
+  function blokkSlutt(b) {
+    const d = allDrives().filter((x) => { const s = new Date(x.t.startTime); return s >= b.st && s <= b.en; }).pop();
+    return b.en.getTime() + (d ? driveSlutt(d.t, d.p) - new Date(d.t.endTime).getTime() : 0);
+  }
   function tellAppOkt(t0) {
-    const b = workBlocks().find((x) => x.en > t0);
+    const b = workBlocks().find((x) => blokkSlutt(x) > t0);
     let okt = null;
     if (b) {
       const seen = new Set(), oppg = [];
@@ -1735,11 +1778,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
           if (seen.has(key)) continue;
           seen.add(key);
           const drive = t.type === 'DRIVING.TRAIN';
-          oppg.push({ tittel: taskTitle(t), sub: taskSub(t) || '', start: t.startTime, slutt: t.endTime, tog: drive ? trainNo(t.display) : '' });
+          oppg.push({ tittel: taskTitle(t), sub: taskSub(t) || '', start: t.startTime, slutt: drive ? new Date(driveSlutt(t, p)).toISOString() : t.endTime, tog: drive ? trainNo(t.display) : '' });
         }
       }
       oppg.sort((a, c) => new Date(a.start) - new Date(c.start));
-      okt = { oppmote: b.st.toISOString(), slutt: b.en.toISOString(), sted: b.from || '', dv: String(b.duty || ''), oppg };
+      okt = { oppmote: b.st.toISOString(), slutt: new Date(blokkSlutt(b)).toISOString(), sted: b.from || '', dv: String(b.duty || ''), oppg };
     }
     const key = JSON.stringify(okt);
     if (key !== lastToldOkt) { lastToldOkt = key; toApp({ okt: okt || false }); }

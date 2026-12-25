@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.1.11",
+    "dato": "2026-12-25",
+    "punkter": [
+      "Ønsker du deg en helt ny app? Nå kan du be om den her i chatten med Claude. Du velger navn og ikon, og får lenken til appen i chatten.",
+      "Slå på «Samme tema i alle appene» under Profil, så følger appene hverandre. Temaene fra Vaner er også her nå.",
+      "Det du skriver til Claude, blir liggende om du går ut av chatten."
+    ]
+  },
+  {
     "versjon": "0.1.10",
     "dato": "2026-12-21",
     "punkter": [
@@ -42,7 +51,8 @@
       "Vampyren er borte. I stedet er det flere søte chibi-flaggermus i ulik størrelse og blåtone.",
       "«Du starter i morgen» har fått lys tekst, så den er lett å lese i de mørke temaene."
     ]
-  },  {
+  },
+  {
     "versjon": "0.1.5",
     "dato": "2026-12-15",
     "punkter": [

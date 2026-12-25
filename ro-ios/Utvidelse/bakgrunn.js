@@ -216,6 +216,7 @@ api.runtime.onMessage.addListener((melding, avsender, svar) => {
   const jobber = {
     synk: () => fraApp(!!melding.tving).then(() => ({ ok: true })),
     hent: () => hent(melding.url),
+    feil: () => api.runtime.sendNativeMessage('no.sparhell.ro', { type: 'feil', melding: String(melding.melding).slice(0, 500) }),
     rettelser: () => rettelserFor(adresse),
     mas: () => masFor(adresse),
     sponsor: () => sponsorFor(melding.prefiks, melding.kategorier),

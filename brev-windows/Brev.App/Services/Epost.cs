@@ -79,6 +79,9 @@ namespace Brev.Win.Services
 
         public static IReadOnlyList<Account> Alle => Kontoer.Accounts;
 
+        /// <summary>Passordene som gjaldt før du begynte å prøve nye (til kontosynken).</summary>
+        public static Passordforsok PassordForsok { get; } = new Passordforsok();
+
         public static Account? Finn(Guid id) => Kontoer.Find(id);
 
         /// <summary>Neste ledige kontofarge (samme rekkefølge som på iPhone og Mac).</summary>
@@ -124,6 +127,7 @@ namespace Brev.Win.Services
             try
             {
                 Hemmeligheter.Delete(SecretKeys.Password(id));
+                Hemmeligheter.Delete(SecretKeys.GammeltServerpassord(id));
                 Google.Forget(id);
             }
             catch (Exception feil)
@@ -187,9 +191,15 @@ namespace Brev.Win.Services
         {
             try
             {
+                PassordForsok.Prov(konto.Id, Hemmeligheter.Get(SecretKeys.Password(konto.Id)), passord);
                 Hemmeligheter.Set(SecretKeys.Password(konto.Id), passord);
                 await Tjeneste.DisconnectAsync(konto.Id);
                 await Tjeneste.TestConnectionAsync(konto);
+                if (PassordForsok.Virket(konto.Id) is string forrige && konto.FraServer)
+                {
+                    // Kontosynken henter det gamle passordet hvert kvarter til det er byttet på iPhone også
+                    SecretKeys.HuskGammelt(Hemmeligheter, konto.Id, forrige);
+                }
                 KontoerEndret?.Invoke(null, EventArgs.Empty);
                 return null;
             }

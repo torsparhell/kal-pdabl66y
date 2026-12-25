@@ -94,7 +94,7 @@ struct SlettDokumentKnapp: View {
     @Environment(Store.self) private var store
     let dok: Dokument
     var body: some View {
-        Button(role: .destructive) { store.slett(dok) } label: {
+        Button { store.slett(dok) } label: {
             Image(systemName: "trash").foregroundStyle(.secondary)
         }
         .buttonStyle(.borderless)

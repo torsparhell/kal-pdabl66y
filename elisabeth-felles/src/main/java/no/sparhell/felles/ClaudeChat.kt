@@ -10,6 +10,7 @@ import android.util.Base64
 import android.view.PixelCopy
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -306,6 +307,35 @@ internal fun medLenker(tekst: String): androidx.compose.ui.text.AnnotatedString 
     }
 }
 
+/** Et bilde Claude har sendt: vises i svaret, og fyller skjermen når hun trykker på det. */
+@Composable
+private fun ClaudeBilde(id: String) {
+    val ctx = LocalContext.current.applicationContext
+    var bilde by remember(id) { mutableStateOf(Chat.hentetBilde(id)) }
+    var forsok by remember(id) { mutableIntStateOf(0) }
+    var feilet by remember(id) { mutableStateOf(false) }
+    var stort by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, forsok) { if (bilde == null) { feilet = false; bilde = Chat.hentBilde(ctx, id); feilet = bilde == null } }
+    val b = bilde
+    when {
+        b != null -> {
+            val form = b.width.toFloat() / b.height.coerceAtLeast(1)
+            Image(b.asImageBitmap(), "Bilde fra Claude", contentScale = ContentScale.Fit,
+                modifier = Modifier.heightIn(max = 420.dp).aspectRatio(form, matchHeightConstraintsFirst = form < 0.8f)
+                    .clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Vis stort") { stort = true })
+            if (stort) androidx.compose.ui.window.Dialog(
+                onDismissRequest = { stort = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).clickable(onClickLabel = "Lukk") { stort = false }, contentAlignment = Alignment.Center) {
+                    Image(b.asImageBitmap(), "Bilde fra Claude, stort", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp))
+                }
+            }
+        }
+        feilet -> OutlinedButton(onClick = { forsok++ }) { Text("Hent bildet") }
+        else -> KiVenter(Modifier.size(30.dp))
+    }
+}
+
 @Composable
 private fun MeldingRad(m: Melding, ny: Boolean = false, ikonNr: Int? = null, antall: Int = 0, onIkon: (Int) -> Unit = {}) {
     val tid = m.opprettet.atZone(ZoneId.systemDefault())
@@ -314,6 +344,7 @@ private fun MeldingRad(m: Melding, ny: Boolean = false, ikonNr: Int? = null, ant
         Column(Modifier.fillMaxWidth(0.92f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (ny) KiFerdig(Modifier.size(18.dp)) else Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Text(remember(m.tekst) { medLenker(m.tekst) }, style = MaterialTheme.typography.bodyLarge)
+            if (m.harBilde) ClaudeBilde(m.id)
             // «Hent oppdateringen» (Tor 03.12.2026): vises bare så lenge Play har en nyere versjon klar.
             val klar by Oppdatering.oppdateringKlar.collectAsStateWithLifecycle()
             if (Ikonvalg.harIkoner(m.knapp)) {

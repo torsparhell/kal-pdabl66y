@@ -606,7 +606,7 @@ struct TPOPage: View {
                         Spacer()
                         Text("\(TPOFormat.hm(v.start))–\(TPOFormat.hm(v.slutt))").monospacedDigit().foregroundStyle(.secondary)
                     } else {
-                        Text(d.fri ? (d.kode.isEmpty ? "Fri" : d.kode) : (d.kode.isEmpty ? d.type : d.kode)).foregroundStyle(.secondary)
+                        Text(d.fri ? (d.kode.isEmpty || d.kode.uppercased().hasPrefix("FRI") ? "Fri" : "Fri (\(d.kode))") : (d.kode.isEmpty ? d.type : d.kode)).foregroundStyle(.secondary)
                         Spacer()
                     }
                 }
@@ -1037,31 +1037,25 @@ struct TPOEndringRad: View {
     var rod = false
     let godta: () -> Void
     let avvis: () -> Void
+    @Environment(\.dynamicTypeSize) private var skrift
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(TPOEndringRad.dag(tekst), systemImage: rod ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.orange)
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
-                GridRow {
-                    Text("Før").foregroundStyle(.secondary)
-                    Text("\(forslag.kalTittel) \(TPOTime.hm(forslag.kalStart))–\(TPOTime.hm(forslag.kalSlutt))")
-                        .strikethrough().foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            if skrift.isAccessibilitySize {
+                // Stor skrift: rutenettet fikk for lav rad, så linjene og knappene la seg oppå hverandre (25.12.2026)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Før: \(foer)").strikethrough().foregroundStyle(.secondary)
+                    Text("Nå: \(naa)").fontWeight(.semibold)
+                    ForEach(Array(forslag.innhold.enumerated()), id: \.offset) { _, l in Text(l).fontWeight(.semibold) }
                 }
-                GridRow {
-                    Text("Nå").foregroundStyle(.secondary)
-                    Text(naa).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
-                }
-                ForEach(Array(forslag.innhold.enumerated()), id: \.offset) { _, l in
-                    GridRow {
-                        Color.clear.frame(width: 1, height: 1)
-                        Text(l).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                .font(.subheadline.monospacedDigit())
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                rutenett
             }
-            .font(.subheadline.monospacedDigit())
             HStack(spacing: 8) {
                 // KnappEtikett, ikke Label: Label i en knapp med ramme ble en høy pille uten tekst når raden var trang
                 Button(action: godta) {
@@ -1077,6 +1071,30 @@ struct TPOEndringRad: View {
             .padding(.top, 2)
         }
         .padding(.vertical, 4)
+    }
+
+    private var foer: String { "\(forslag.kalTittel) \(TPOTime.hm(forslag.kalStart))–\(TPOTime.hm(forslag.kalSlutt))" }
+
+    private var rutenett: some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
+            GridRow {
+                Text("Før").foregroundStyle(.secondary)
+                Text(foer)
+                    .strikethrough().foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            GridRow {
+                Text("Nå").foregroundStyle(.secondary)
+                Text(naa).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(forslag.innhold.enumerated()), id: \.offset) { _, l in
+                GridRow {
+                    Color.clear.frame(width: 1, height: 1)
+                    Text(l).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.subheadline.monospacedDigit())
     }
 
     private var naa: String {

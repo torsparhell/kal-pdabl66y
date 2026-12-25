@@ -33,6 +33,9 @@ enum BrikkeRegler {
     static func nyPose() -> [String] { antall.flatMap { Array(repeating: $0.key, count: $0.value) }.shuffled() }
     static func poeng(_ ord: [Brikke]) -> Int { ord.reduce(0) { $0 + (verdi[$1.b] ?? 0) } + (ord.count >= 7 ? 50 : 0) }
 
+    /// «Ny rekord» bare når den gamle er slått, ikke når poengsummen er lik
+    static func nyRekord(_ t: BrikkeTilstand) -> Bool { t.poeng > t.beste }
+
     static func nytt(beste: Int) -> BrikkeTilstand {
         var t = BrikkeTilstand(pose: nyPose(), hylle: [], beste: beste)
         fyll(&t)
@@ -51,6 +54,14 @@ struct BrikkeView: View {
     @State private var beskjed: String?
     @State private var rist = 0
     @State private var siste: (String, Int)?
+    @State private var forrige: BrikkeTilstand?   // før «Bytt alle» – kan angres
+    @Environment(\.colorScheme) private var modus
+    @ScaledMetric private var knappHoyde: CGFloat = 22
+    #if os(macOS)
+    private static let verdiPunkt: CGFloat = 12
+    #else
+    private static let verdiPunkt: CGFloat = 10
+    #endif
     @Namespace private var ns
     @FocusState private var fokus: Bool
 
@@ -58,72 +69,82 @@ struct BrikkeView: View {
         VStack(spacing: 18) {
             HStack {
                 VStack(alignment: .leading) {
-                    Text("\(t.poeng)").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(farge)
+                    Text("\(t.poeng)").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(pausespillTekstfarge(farge, modus))
                         .contentTransition(.numericText())
-                    Text("poeng").font(.caption).foregroundStyle(.secondary)
+                    Text("poeng").font(.spillInfo).foregroundStyle(.secondary)
                 }
                 Spacer()
                 VStack(alignment: .trailing) {
                     Text(t.ferdig ? "Ferdig" : "Runde \(t.runde) av \(BrikkeTilstand.runder)").font(.headline)
-                    Text("Beste: \(max(t.beste, t.poeng))").font(.caption).foregroundStyle(.secondary)
+                    Text("Beste: \(max(t.beste, t.poeng))").font(.spillInfo).foregroundStyle(.secondary)
                 }
             }
-            if let s = siste {
-                Text("\(Text(s.0.uppercased()).bold()) ga \(s.1) poeng").font(.subheadline).foregroundStyle(.secondary)
-                    .transition(.opacity)
-            }
-            // Ordet du bygger
-            HStack(spacing: 6) {
-                if t.ord.isEmpty {
-                    Text("Trykk på brikkene for å lage et ord").font(.subheadline).foregroundStyle(.tertiary)
-                        .frame(height: 52)
-                }
-                ForEach(t.ord) { b in
-                    Button { flytt(b, tilOrd: false) } label: { brikke(b) }
-                        .buttonStyle(.plain)
-                        .matchedGeometryEffect(id: b.id, in: ns)
+            // Alltid én linje her (beskjed eller siste ord), så brikkene ikke hopper
+            Group {
+                if let b = beskjed {
+                    Text(b)
+                } else if let s = siste {
+                    Text("\(Text(s.0.uppercased()).bold()) ga \(s.1) poeng")
+                } else {
+                    Text(" ")
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 60)
-            .background(Color.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .modifier(Rist(antall: CGFloat(rist)))
-            if let b = beskjed { Text(b).font(.subheadline).foregroundStyle(.secondary) }
-            // Hylla
-            HStack(spacing: 6) {
-                ForEach(t.hylle) { b in
-                    Button { flytt(b, tilOrd: true) } label: { brikke(b) }
-                        .buttonStyle(.plain)
-                        .matchedGeometryEffect(id: b.id, in: ns)
+            .font(.spillTekst).foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            // Ordet du bygger og hylla er borte når spillet er ferdig
+            if !t.ferdig {
+                HStack(spacing: 6) {
+                    if t.ord.isEmpty {
+                        Text("Trykk på brikkene for å lage et ord").font(.spillTekst).foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: 52)
+                    }
+                    ForEach(t.ord) { b in
+                        Button { flytt(b, tilOrd: false) } label: { brikke(b) }
+                            .buttonStyle(.plain)
+                            .matchedGeometryEffect(id: b.id, in: ns)
+                    }
                 }
+                .frame(maxWidth: .infinity, minHeight: 60)
+                .background(Color.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .modifier(Rist(antall: CGFloat(rist)))
+                // Hylla
+                HStack(spacing: 6) {
+                    ForEach(t.hylle) { b in
+                        Button { flytt(b, tilOrd: true) } label: { brikke(b) }
+                            .buttonStyle(.plain)
+                            .matchedGeometryEffect(id: b.id, in: ns)
+                    }
+                }
+                .frame(minHeight: 60)
             }
-            .frame(minHeight: 60)
             if t.ferdig {
-                PausespillFeiring(tekst: t.poeng >= t.beste && t.poeng > 0 ? "Ny rekord: \(t.poeng) poeng" : "\(t.poeng) poeng")
-                Button { withAnimation { t = BrikkeRegler.nytt(beste: max(t.beste, t.poeng)); siste = nil } } label: {
-                    KnappEtikett(tekst: "Nytt spill", symbol: "arrow.clockwise", hoyde: 22)
+                PausespillFeiring(tekst: BrikkeRegler.nyRekord(t) ? "Ny rekord: \(t.poeng) poeng" : "\(t.poeng) poeng")
+                Button { withAnimation { t = BrikkeRegler.nytt(beste: max(t.beste, t.poeng)); siste = nil; beskjed = nil; forrige = nil } } label: {
+                    KnappEtikett(tekst: "Nytt spill", symbol: "arrow.clockwise", hoyde: knappHoyde)
                 }
                 .buttonStyle(.borderedProminent)
             } else {
-                HStack(spacing: 10) {
-                    Button { legg() } label: { KnappEtikett(tekst: "Legg ordet", symbol: "checkmark", hoyde: 22) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(t.ord.count < 2)
-                    Button { stokk() } label: { KnappEtikett(tekst: "Stokk", symbol: "shuffle", hoyde: 22) }
-                        .buttonStyle(.bordered).tint(.gray)
-                    Button { bytt() } label: { KnappEtikett(tekst: "Bytt alle", symbol: "arrow.triangle.2.circlepath", hoyde: 22) }
-                        .buttonStyle(.bordered).tint(.gray)
-                        .help("Nye sju brikker – koster en runde")
+                // Får de tre knappene ikke plass på én linje (stor skrift), deles de opp
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { leggKnapp; stokkKnapp; byttKnapp }
+                    VStack(spacing: 8) { leggKnapp; HStack(spacing: 6) { stokkKnapp; byttKnapp } }
+                    VStack(spacing: 8) { leggKnapp; stokkKnapp; byttKnapp }
                 }
             }
             if !t.lagdeOrd.isEmpty {
                 Text(t.lagdeOrd.map { $0.uppercased() }.joined(separator: " · "))
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.spillFot).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             Spacer(minLength: 0)
         }
         .padding()
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
+        .modifier(PausespillRulling())
+        .pausespillAngre("Angre bytte", $forrige) { gammelt in t = gammelt; siste = nil; beskjed = nil }
         // Tastatur på Mac som i de andre spillene (gjennomgang 21.12.2026): bokstav legger brikken, ⌫ tar den siste tilbake, ↩ legger ordet
         .focusable()
         .focused($fokus)
@@ -136,13 +157,30 @@ struct BrikkeView: View {
         .sensoryFeedback(.selection, trigger: t.ord.count)
     }
 
+    private var leggKnapp: some View {
+        Button { legg() } label: { KnappEtikett(tekst: "Legg ordet", symbol: "checkmark", hoyde: knappHoyde) }
+            .buttonStyle(.borderedProminent)
+            .disabled(t.ord.count < 2)
+    }
+
+    private var stokkKnapp: some View {
+        Button { stokk() } label: { KnappEtikett(tekst: "Stokk", symbol: "shuffle", hoyde: knappHoyde) }
+            .buttonStyle(.bordered).tint(.primary)
+    }
+
+    private var byttKnapp: some View {
+        Button { bytt() } label: { KnappEtikett(tekst: "Bytt alle", symbol: "arrow.triangle.2.circlepath", hoyde: knappHoyde) }
+            .buttonStyle(.bordered).tint(.primary)
+            .help("Nye sju brikker – koster en runde")
+    }
+
     private func brikke(_ b: Brikke) -> some View {
         ZStack(alignment: .bottomTrailing) {
             Text(b.b.uppercased())
                 .font(.system(size: 24, weight: .bold, design: .rounded))
                 .frame(width: 42, height: 50)
             Text("\(BrikkeRegler.verdi[b.b] ?? 0)")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: Self.verdiPunkt, weight: .semibold))
                 .padding(4)
         }
         .foregroundStyle(Color(red: 0.25, green: 0.2, blue: 0.12))
@@ -180,6 +218,7 @@ struct BrikkeView: View {
             return
         }
         let p = BrikkeRegler.poeng(t.ord)
+        forrige = nil
         withAnimation(.spring(duration: 0.4)) {
             t.poeng += p
             t.lagdeOrd.append(ord)
@@ -193,6 +232,7 @@ struct BrikkeView: View {
     private func stokk() { withAnimation(.spring(duration: 0.35)) { t.hylle.shuffle() } }
 
     private func bytt() {
+        let gammelt = t
         withAnimation(.spring(duration: 0.4)) {
             let alle = t.hylle + t.ord
             t.pose.insert(contentsOf: alle.map(\.b), at: 0)
@@ -201,6 +241,8 @@ struct BrikkeView: View {
             t.runde += 1
             BrikkeRegler.fyll(&t)
             siste = nil
+            beskjed = "Nye brikker – det kostet en runde"
+            forrige = gammelt
         }
     }
 }

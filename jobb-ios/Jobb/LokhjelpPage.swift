@@ -60,10 +60,19 @@ struct LokhjelpPage: View {
     private var skjema: some View {
         List {
             Section {
-                Picker(selection: $lok.valgt) {
-                    ForEach(lok.typer) { Text($0.visningsnavn).tag($0.id) }
+                // Egen etikett så lange navn brytes – systemets valgrad kutter dem med prikker (25.12.2026)
+                Menu {
+                    Picker("Loktype", selection: $lok.valgt) {
+                        ForEach(lok.typer) { Text($0.visningsnavn).tag($0.id) }
+                    }
                 } label: {
-                    Label("Loktype", systemImage: "tram")
+                    HStack {
+                        Label("Loktype", systemImage: "tram").foregroundStyle(Color.primary)
+                        Spacer(minLength: 12)
+                        Text(lok.valgtType?.visningsnavn ?? "").foregroundStyle(Color.secondary).multilineTextAlignment(.trailing)
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Color.secondary)
+                    }
+                    .contentShape(Rectangle())
                 }
                 Button { visBoker = true } label: {
                     HStack {
@@ -198,7 +207,7 @@ struct LokHandboker: View {
                 Section {
                     HStack {
                         TextField("Navn på loktypen", text: Binding(get: { type.navn },
-                                                                     set: { lok.endreNavn(type: type.id, til: $0) }))
+                                                                     set: { lok.endreNavn(type: type.id, til: $0.replacingOccurrences(of: "\n", with: "")) }), axis: .vertical)
                             .font(.headline)
                         Menu {
                             Button(role: .destructive) { lok.slettType(type) } label: { Label("Slett loktypen", systemImage: "trash") }

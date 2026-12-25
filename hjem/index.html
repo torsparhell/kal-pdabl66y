@@ -251,7 +251,12 @@ function status(t,ms){const s=$("status");s._nett=false;if(!t){s.hidden=true;ret
 function feilKode(e){const m=String(e?.message||e||"");if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(m))return"uten nett";const k=e?.code||e?.status||(m.match(/\b\d{3}\b/)||[])[0];return k?"feil "+k:"ukjent feil"}
 function feilStatus(tjeneste,e,prov){console.warn("Hjem-feil",tjeneste,e);const s=$("status");s._v=null;s._nett=false; /* boblens tidsur skal ikke ta bort feilmeldingen (fe-hjem-02) */
   s.innerHTML=`<b>${esc(tjeneste)}</b>: ${esc(feilKode(e))}${prov?` <button data-igjen style="color:var(--tint);font-weight:600;min-height:44px;margin-left:8px">Prøv igjen</button>`:""} <button data-x aria-label="Lukk" style="min-height:44px;margin-left:4px;color:var(--fg2)">✕</button>`;s.hidden=false;
-  const b=s.querySelector("[data-igjen]");if(b)b.onclick=()=>{status();prov()};s.querySelector("[data-x]").onclick=()=>status()}
+  const b=s.querySelector("[data-igjen]");if(b)b.onclick=()=>{status();prov()};s.querySelector("[data-x]").onclick=()=>status();
+  loggFeil(tjeneste,e)}
+/* Lagres i app_feil, så Claude finner feilen igjen (som i appene). Samme feil bare en gang i minuttet. */
+const FEIL_SIST={};
+function loggFeil(tjeneste,e){try{const kode=feilKode(e),n=tjeneste+"|"+kode;if(Date.now()-(FEIL_SIST[n]||0)<60e3)return;FEIL_SIST[n]=Date.now();
+  sb.from("app_feil").insert({app:"hjem",plattform:"web",sted:"nettsiden",melding:(tjeneste+" feilet ("+kode+")").slice(0,500),detaljer:{feil:String(e?.message||e||"").slice(0,1000)}}).then(()=>{},()=>{})}catch(_){}}
 /* Angre i boblen nederst: handlingen gjøres når boblen går bort (6 s), Angre legger alt tilbake. */
 /* Handlingen som venter, føres i bobleVent: en ny boble og lukking av siden (pagehide) utfører den med en gang,
    så den aldri går tapt (fe-hjem-02). skjulId: beskjeden som er fjernet, så hentingen ikke viser den igjen (fe-hjem-01). */
@@ -273,7 +278,7 @@ async function sendKoNa(){for(const x of ko()){const q=sb.from(x.tabell);const{e
   /* Er raden endret igjen mens dette ble sendt, står den nye endringen i køen til den også er sendt */
   LS.set("ko",ko().filter(y=>!(y.tabell===x.tabell&&y.id===x.id&&JSON.stringify(y.felter)===JSON.stringify(x.felter))))}}
 function brukKo(tabell,rader){const vekk=new Set(ko().filter(x=>x.tabell===tabell&&x.felter._slett).map(x=>x.id));rader=rader.filter(r=>!vekk.has(r.id));for(const x of ko())if(x.tabell===tabell){const r=rader.find(y=>y.id===x.id);if(r)Object.assign(r,x.felter)}return rader}
-function fristTekst(f){if(!f)return"";if(f<=idag())return"I dag";if(f===imorgen())return"I morgen";const d=new Date(f+"T12:00");const diff=Math.round((d-new Date())/864e5);if(diff<7)return d.toLocaleDateString("nb-NO",{weekday:"long"});return d.toLocaleDateString("nb-NO",{day:"numeric",month:"short"})}
+function fristTekst(f){if(!f)return"";if(f<=idag())return"I dag";if(f===imorgen())return"I morgen";const d=new Date(f+"T12:00");const diff=Math.round((d-new Date())/864e5);if(diff<7)return d.toLocaleDateString("nb-NO",{weekday:"long"});return d.toLocaleDateString("nb-NO",d.getFullYear()!==new Date().getFullYear()&&diff>90?{day:"numeric",month:"short",year:"numeric"}:{day:"numeric",month:"short"})}
 function haptikk(){try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}}
 
 /* ---------- enhet ---------- */
@@ -316,7 +321,7 @@ function lagreCache(){SIST_OK=Date.now();LS.set("cache",{t:SIST_OK,d:{liste:D.li
 function lesCache(){const c=LS.get("cache",null);if(!c||!c.d)return false;Object.keys(c.d).forEach(k=>{if(c.d[k]!=null)D[k]=c.d[k]});SIST_OK=c.t||0;return true}
 function klokkeslett(t){const d=new Date(t);return d.toLocaleDateString("nb-NO")===new Date().toLocaleDateString("nb-NO")?d.toLocaleTimeString("nb-NO",{hour:"2-digit",minute:"2-digit"}):d.toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
 function utenNett(e){const m=navigator.onLine===false?"Uten nett":"Får ikke kontakt";status(m+(SIST_OK?" – viser det som var oppdatert kl. "+klokkeslett(SIST_OK):"")+"");$("status")._nett=true;if(e)console.warn("Hjem-feil",e)}
-window.addEventListener("online",()=>{status("Nettet er tilbake – henter …",3000);lastAlt()});
+window.addEventListener("online",()=>{status("Nettet er tilbake – henter",3000);lastAlt()});
 window.addEventListener("offline",()=>utenNett());
 let STR="stor";   // "stor" (iPad, PC, vegg) eller "liten" (telefon)
 let KOL=6;
@@ -410,7 +415,7 @@ function lagreLayout(){
   clearTimeout(lagreTid);
   lagreTid=setTimeout(()=>lagreInnst("fliser-"+STR,{fliser:JSON.parse(JSON.stringify(FLISER))}),400);
 }
-async function lagreInnst(id,data){D.innst[id]=data;const{error}=await sb.from("hjem_innstillinger").upsert({id,data,updated_at:new Date().toISOString()});if(error)status("Kunne ikke lagre. "+feilTekst(error),4000)}
+async function lagreInnst(id,data){D.innst[id]=data;const{error}=await sb.from("hjem_innstillinger").upsert({id,data,updated_at:new Date().toISOString()});if(error)feilStatus("Lagring",error,()=>lagreInnst(id,data))}
 
 /* ---------- rutenettet ---------- */
 function tegnRute(){
@@ -559,7 +564,7 @@ async function hentVaer(tving){
 setInterval(()=>hentVaer(),10*60e3);
 R.vaer=(f,el,hoyre)=>{
   if(!D.innst?.sted){el.innerHTML=`<div class="tom">Velg hvor været skal vises fra.</div><button data-pos style="margin-top:8px;min-height:44px">Bruk posisjonen til denne enheten</button>`;el.querySelector("[data-pos]").onclick=settPosisjon;return}
-  if(!VAER){el.innerHTML=`<div class="tom">Henter været …</div>`;return}
+  if(!VAER){el.innerHTML=`<div class="tom">Henter været</div>`;return}
   const naa=Date.now();const rest=VAER.ts.filter(t=>new Date(t.tid).getTime()>naa-3600e3);if(!rest.length)return;
   const x=rest[0],s=symbol(x.sym);
   const slutt=new Date();slutt.setHours(23,59,0,0);const dag=rest.filter(t=>new Date(t.tid)<=slutt);
@@ -572,7 +577,7 @@ R.vaer=(f,el,hoyre)=>{
 };
 function settPosisjon(){
   if(!navigator.geolocation){status("Enheten gir ikke posisjon.",3000);return}
-  status("Finner posisjonen …");
+  status("Finner posisjonen");
   navigator.geolocation.getCurrentPosition(async p=>{await lagreInnst("sted",{lat:+p.coords.latitude.toFixed(4),lon:+p.coords.longitude.toFixed(4),navn:"Hjemme"});status();await hentVaer(true);oppdater(["vaer","vaermal"])},
     err=>status(err.code===1?"Hjem har ikke lov til å se posisjonen. Slå det på i nettleserens innstillinger.":"Fikk ikke posisjonen. Prøv igjen.",4000),{timeout:15000});
 }
@@ -629,9 +634,15 @@ function listeFlis(type){return(f,el,hoyre)=>{
     `<form class="nyfelt" data-ny><span class="pluss">+</span><input data-fid="ny-${f.id}" placeholder="${type==="handle"?"Legg til vare":"Legg til noe å huske"}" enterkeyhint="done" autocomplete="off"></form>`+
     (type==="huske"?`<div class="chips">${[["","Ingen dato"],[idag(),"I dag"],[imorgen(),"I morgen"]].map(([v,t])=>`<button type="button" class="chip${(nyFrist[f.id]||"")===v?" on":""}" data-f="${v}">${t}</button>`).join("")}</div>`:"");
   bindListe(el);
-  el.querySelector("[data-ny]").onsubmit=async e=>{e.preventDefault();const i=e.target.querySelector("input");const tekst=i.value.trim();if(!tekst)return;i.value="";
-    const{data,error}=await sb.from("hjem_liste").insert({liste:type,tekst,frist:type==="huske"?(nyFrist[f.id]||null):null,laget_av:ENHET.hvem}).select().single();
-    if(error){status("Kunne ikke legge til. "+feilTekst(error),4000);const g=flisEl(f.id)?.querySelector("[data-ny] input");if(g&&!g.value)g.value=tekst;/* teksten tilbake i feltet – før var den borte */return}D.liste.push(data);oppdater(["handle","huske","husk"]);const n=flisEl(f.id)?.querySelector("[data-ny] input");n&&n.focus()};
+  /* Samme id ved «Prøv igjen»: kom raden fram selv om svaret uteble, blir det ikke to */
+  const leggTil=async(tekst,rad)=>{
+    const{error}=await sb.from("hjem_liste").upsert(rad,{onConflict:"id",ignoreDuplicates:true});
+    const felt=()=>flisEl(f.id)?.querySelector("[data-ny] input");
+    if(error){const g=felt();if(g&&!g.value)g.value=tekst;/* teksten tilbake i feltet – før var den borte */
+      feilStatus("Lagring",error,()=>{const h=felt();if(h&&h.value===tekst)h.value="";leggTil(tekst,rad)});return}
+    if(!D.liste.some(x=>x.id===rad.id))D.liste.push({done:false,done_at:null,created_at:new Date().toISOString(),...rad});oppdater(["handle","huske","husk"]);felt()?.focus()};
+  el.querySelector("[data-ny]").onsubmit=e=>{e.preventDefault();const i=e.target.querySelector("input");const tekst=i.value.trim();if(!tekst)return;i.value="";
+    leggTil(tekst,{id:crypto.randomUUID(),liste:type,tekst,frist:type==="huske"?(nyFrist[f.id]||null):null,laget_av:ENHET.hvem})};
   el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{nyFrist[f.id]=b.dataset.f||null;tegnFlis(f)});
 }}
 /* Handleliste-flisa bruker den felles handlelista (felles/HandleWeb/handle.js, Tor 21.12.2026 skisse 3A): samme data, kø uten
@@ -654,6 +665,9 @@ R.huske=listeFlis("huske");
 
 /* beskjeder */
 function erTilMeg(b){return!erVegg()&&(b.til===ENHET.hvem||(b.til==="Alle"&&b.fra!==ENHET.hvem))}
+/* Svart på mørk flate syntes nesten ikke: i mørk modus vises den hvit. Det som lagres, endres ikke. */
+const MORK=matchMedia("(prefers-color-scheme: dark)");
+function strekFarge(c){const m=/^#?([0-9a-f]{6})$/i.exec(c||"");if(!m||!MORK.matches||eink())return c;const v=parseInt(m[1],16);return Math.max(v>>16&255,v>>8&255,v&255)<80?"#ffffff":c}
 function tegningSvg(t){
   const W=1000,H=Math.round(1000*(t.h||3)/(t.w||4));
   return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tegning">${(t.strokes||[]).map(s=>{
@@ -662,7 +676,7 @@ function tegningSvg(t){
     for(let i=1;i<pts.length-1;i++){const mx=(pts[i][0]+pts[i+1][0])/2,my=(pts[i][1]+pts[i+1][1])/2;d+=`Q${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`}
     if(pts.length>1){const l=pts[pts.length-1];d+=`L${l[0].toFixed(1)} ${l[1].toFixed(1)}`}
     const avg=s.p.reduce((a,p)=>a+(p[2]??.5),0)/s.p.length;
-    return`<path d="${d}" fill="none" stroke="${esc(eink()?"#000":s.c)}" stroke-width="${(s.w||6)*(.6+avg)*1.6}" stroke-linecap="round" stroke-linejoin="round"/>`}).join("")}</svg>`;
+    return`<path d="${d}" fill="none" stroke="${esc(eink()?"#000":strekFarge(s.c))}" stroke-width="${(s.w||6)*(.6+avg)*1.6}" stroke-linecap="round" stroke-linejoin="round"/>`}).join("")}</svg>`;
 }
 R.beskjeder=(f,el,hoyre)=>{
   hoyre.innerHTML=`<button style="font-size:15px;min-height:28px">Ny</button>`;hoyre.querySelector("button").onclick=nyBeskjed;
@@ -720,7 +734,7 @@ function fullforOppgave(id){
 R.gjoremal=(f,el,hoyre)=>{
   hoyre.textContent=D.oppgaver.length?D.oppgaver.length+"":"";
   el.innerHTML=D.oppgaver.map(o=>`<div class="rad" data-oppg="${esc(o.id)}"><span class="sjekk" data-ok></span><span class="tx" data-ok>${esc(o.t)}</span>${o.d?`<span class="meta${o.d<=idag()?" rod":""}">${esc(fristTekst(o.d))}</span>`:""}</div>`).join("")
-    ||`<div class="tom">Ingen gjøremål her nå. Be Claude «send … til huben», eller velg oppgaver under ⋯ når du redigerer.</div>`;
+    ||`<div class="tom">Ingen gjøremål her nå. Be Claude «send det til huben», eller velg oppgaver under ⋯ når du redigerer.</div>`;
   el.querySelectorAll("[data-ok]").forEach(k=>k.onclick=()=>fullforOppgave(k.closest("[data-oppg]").dataset.oppg));
 };
 
@@ -735,7 +749,7 @@ function trend(hist,nokkel){
 function sparemal(f){return D.innst?.sparemal?.mal?.length?D.innst.sparemal.mal:(f.cfg.mal||[])}
 R.sparing=(f,el,hoyre)=>{
   const s=D.sparing;
-  if(!s){el.innerHTML=`<div class="tom">Henter …</div>`;return}
+  if(!s){el.innerHTML=`<div class="tom">Henter</div>`;return}
   if(s.feil){el.innerHTML=`<div class="tom">${esc(s.feil)}</div>`;return}
   const total=s.kontoer.reduce((a,k)=>a+(+k.saldo),0);
   hoyre.textContent=kr(total);
@@ -761,12 +775,12 @@ R.sparing=(f,el,hoyre)=>{
 };
 R.nettoverdi=(f,el,hoyre)=>{
   const s=D.sparing;
-  if(!s){el.innerHTML=`<div class="tom">Henter …</div>`;return}
+  if(!s){el.innerHTML=`<div class="tom">Henter</div>`;return}
   if(s.feil){el.innerHTML=`<div class="tom">${esc(s.feil)}</div>`;return}
   const hist=s.historikk||[];if(hist.length<2){el.innerHTML=`<div class="tom">For lite historikk ennå.</div>`;return}
   const v=hist.map(h=>+h.sum);const naa=v[v.length-1],start=v[0],mnd=v[Math.max(0,v.length-5)];
   const endr=naa-mnd;
-  hoyre.innerHTML=`<span style="color:${endr>=0?"var(--green)":"var(--red)"}">${endr>=0?"+":""}${krKort(endr)} siste mnd</span>`;
+  hoyre.innerHTML=`<span style="color:${endr>=0?"var(--green)":"var(--orange)"}">${endr>=0?"+":""}${krKort(endr)} siste mnd</span>`;
   const W=600,H=200,P=4;
   const min=Math.min(...v),max=Math.max(...v);const sp=(max-min)||1;
   const xs=i=>P+i*(W-2*P)/(v.length-1),ys=x=>H-P-(x-min)/sp*(H-2*P);
@@ -791,7 +805,7 @@ function tolkJul(v){
 }
 R.julegaver=(f,el,hoyre)=>{
   const j=D.jul;
-  if(!j){el.innerHTML=`<div class="tom">Henter …</div>`;return}
+  if(!j){el.innerHTML=`<div class="tom">Henter</div>`;return}
   if(j.ikkeOppsatt){el.innerHTML=`<div class="oppsett">Julegavearket er ikke koblet til ennå. Følg oppskriften du fikk fra Claude (Apps Script og to nøkler i Supabase).</div>`;return}
   if(j.feil){el.innerHTML=`<div class="tom">${esc(j.feil)}</div>`;return}
   const l=tolkJul(j.verdier);const kj=l.filter(x=>x.kjopt).length;
@@ -811,7 +825,7 @@ R.julegaver=(f,el,hoyre)=>{
 /* Home Assistant */
 function haIkkeKlar(el){
   const h=D.ha;
-  if(!h){el.innerHTML=`<div class="tom">Henter …</div>`;return true}
+  if(!h){el.innerHTML=`<div class="tom">Henter</div>`;return true}
   if(h.ikkeOppsatt){el.innerHTML=`<div class="oppsett">Home Assistant er ikke koblet til ennå.</div>`;return true}
   if(h.feil){el.innerHTML=`<div class="tom">${esc(h.feil)}</div>`;return true}
   return false;
@@ -821,7 +835,7 @@ let HA_TRYKK=0,HA_SIST=0;
 async function haKall(domene,tjeneste,data,etter){
   HA_TRYKK=Date.now();
   try{await fn("ha-tjeneste",{domene,tjeneste,data});haptikk();setTimeout(async()=>{await lastHA();oppdater(HA_TYPER)},etter||1200)}
-  catch(e){status("Home Assistant: "+e.message,4000);await lastHA();oppdater(HA_TYPER)} /* tilbake til det Home Assistant faktisk står i, som i appene (kontroll 22.12.2026) */
+  catch(e){feilStatus("Home Assistant",e,()=>haKall(domene,tjeneste,data,etter));await lastHA();oppdater(HA_TYPER)} /* tilbake til det Home Assistant faktisk står i, som i appene (kontroll 22.12.2026) */
 }
 R.lys=(f,el)=>{
   if(haIkkeKlar(el))return;
@@ -899,7 +913,7 @@ function dagligVaer(){
 R.vaermal=(f,el,hoyre)=>{
   const c=Object.assign({navn:"Plante ute",nattMin:5,netter:5,dagMin:""},f.cfg);
   if(!D.innst?.sted){el.innerHTML=`<div class="tom">Velg posisjon i Været-flisen først.</div>`;return}
-  const dager=dagligVaer();if(!dager.length){el.innerHTML=`<div class="tom">Henter værvarsel …</div>`;return}
+  const dager=dagligVaer();if(!dager.length){el.innerHTML=`<div class="tom">Henter værvarsel</div>`;return}
   const N=Math.max(1,+c.netter||1);
   const ok=d=>d.min>=+c.nattMin&&(c.dagMin===""||c.dagMin==null||d.max>=+c.dagMin);
   let rekke=0;for(const d of dager){if(ok(d))rekke++;else break}
@@ -919,7 +933,7 @@ R.bilder=(f,el)=>{
   const url=f.cfg.url;
   if(!url){el.innerHTML=`<div class="oppsett" style="padding:44px 16px 16px">Lim inn lenken til et delt iCloud-album under ⋯ når du redigerer.</div>`;return}
   const a=D.album[url];
-  if(!a){el.innerHTML=`<div class="tom" style="padding:44px 16px">Henter bilder …</div>`;return}
+  if(!a){el.innerHTML=`<div class="tom" style="padding:44px 16px">Henter bilder</div>`;return}
   if(a.feil||!a.bilder?.length){el.innerHTML=`<div class="oppsett" style="padding:44px 16px 16px">${esc(a.feil||"Albumet er tomt.")}</div>`;return}
   if(bildeIndeks[f.id]==null)bildeIndeks[f.id]=Math.floor(Math.random()*a.bilder.length);
   const b=a.bilder[bildeIndeks[f.id]%a.bilder.length];
@@ -944,7 +958,7 @@ function visFlisInnst(f){
       <div class="grad"><span class="tx">Minst om dagen (°C, valgfritt)</span><input type="number" data-c="dagMin" value="${esc(v.dagMin)}" step="1"></div></div>
       <p class="muted" style="font-size:13px;margin:-12px 16px 0">Regnes ut fra yr sitt varsel for de neste 9–10 dagene.</p>`;
   }else if(f.t==="bilder"){
-    h+=`<div class="gruppe-tittel">Album</div><div class="gruppe"><div class="grad"><span class="tx">Lenke</span><input type="url" data-c="url" placeholder="https://www.icloud.com/sharedalbum/#…" value="${esc(c.url||"")}"></div></div>
+    h+=`<div class="gruppe-tittel">Album</div><div class="gruppe"><div class="grad"><span class="tx">Lenke</span><input type="url" data-c="url" placeholder="https://www.icloud.com/sharedalbum/#" value="${esc(c.url||"")}"></div></div>
       <p class="muted" style="font-size:13px;margin:-12px 16px 0">I Bilder på iPhone: åpne et delt album, trykk på personikonet, slå på «Offentlig nettsted» og kopier lenken. Google Foto kommer senere.</p>`;
   }else if(f.t==="lys"){
     const valgt=c.valgt||[];
@@ -959,7 +973,7 @@ function visFlisInnst(f){
   }else if(f.t==="gjoremal"){
     const fo=D.innst?.festede_oppgaver||{ids:[],hjem:true};
     h+=`<div class="gruppe"><label class="grad"><span class="tx">Vis hjem-oppgaver med frist i dag</span><input type="checkbox" id="vis-hjem" ${fo.hjem!==false?"checked":""}></label></div>
-      <div class="gruppe-tittel">Fest oppgaver fra gjørelista</div><input class="felt" id="sok-oppg" placeholder="Søk i åpne oppgaver" style="margin-bottom:10px"><div class="gruppe" id="oppg-liste"><div class="grad"><span class="tx muted">Henter …</span></div></div>`;
+      <div class="gruppe-tittel">Fest oppgaver fra gjørelista</div><input class="felt" id="sok-oppg" placeholder="Søk i åpne oppgaver" style="margin-bottom:10px"><div class="gruppe" id="oppg-liste"><div class="grad"><span class="tx muted">Henter</span></div></div>`;
   }else if(f.t==="julegaver"){
     h+=`<div class="gruppe"><div class="grad"><span class="tx">Tittel</span><input type="text" data-c="tittel" value="${esc(c.tittel||"Julegaver")}"></div></div><p class="muted" style="font-size:13px;margin:-12px 16px 0">Krysser du av her, settes ✓ i kolonnen ved siden av gaven i arket. Krysser Elisabeth av i arket, vises det her.</p>`;
   }
@@ -1025,8 +1039,9 @@ function aapneArk(html,etter){
   bg.querySelectorAll("[data-lukk]").forEach(b=>b.onclick=lukk);
   etter&&etter(bg,lukk);
 }
+let BESKJED_UTKAST=null;   // det som sto i arket da det ble lukket uten Avbryt eller Send
 function nyBeskjed(utkast){
-  const u=utkast&&Array.isArray(utkast.strokes)?utkast:null;   // fylt ut igjen når sendingen feilet
+  const u=utkast&&Array.isArray(utkast.strokes)?utkast:BESKJED_UTKAST;   // fylt ut igjen når sendingen feilet, eller arket ble lukket
   const fra=u?u.fra:erVegg()?LS.get("sistefra","Tor"):ENHET.hvem;const til=u?u.til:fra==="Tor"?"Elisabeth":"Tor";
   aapneArk(`<div class="arktopp"><button data-lukk>Avbryt</button><b>Ny beskjed</b><button id="send" style="font-weight:600">Send</button></div>
     <div class="seg" id="fraseg">${["Tor","Elisabeth"].map(n=>`<button data-v="${n}" class="${n===fra?"on":""}">Fra ${n}</button>`).join("")}</div>
@@ -1040,7 +1055,7 @@ function nyBeskjed(utkast){
       // «Til» følger «Fra», så det aldri blir «Fra Elisabeth til Elisabeth» (feiljakt gj-b22-09)
       if(id==="fraseg"&&segVal("tilseg")===b.dataset.v)velg("tilseg",b.dataset.v==="Tor"?"Elisabeth":"Tor")}));
     const cv=bg.querySelector("#lerret"),ctx=cv.getContext("2d");let farge="#ff2d55",strokes=u?u.strokes:[],cur=null;if(u)bg.querySelector("#btekst").value=u.tekst||"";
-    const tegnStrek=(s,fra)=>{const W=cv.width,H=cv.height;ctx.strokeStyle=s.c;ctx.fillStyle=s.c;ctx.lineCap="round";ctx.lineJoin="round";
+    const tegnStrek=(s,fra)=>{const W=cv.width,H=cv.height;ctx.strokeStyle=ctx.fillStyle=strekFarge(s.c);ctx.lineCap="round";ctx.lineJoin="round";
       for(let i=fra||1;i<s.p.length;i++){const a=s.p[i-1],b=s.p[i];ctx.lineWidth=s.w*(.6+(b[2]??.5))*1.6*W/1000;ctx.beginPath();ctx.moveTo(a[0]*W,a[1]*H);ctx.lineTo(b[0]*W,b[1]*H);ctx.stroke()}
       if(s.p.length===1){const a=s.p[0];ctx.beginPath();ctx.arc(a[0]*W,a[1]*H,s.w*1.6*W/1000,0,7);ctx.fill()}};
     const tegnAlt=()=>{ctx.clearRect(0,0,cv.width,cv.height);strokes.forEach(s=>tegnStrek(s))};
@@ -1054,13 +1069,17 @@ function nyBeskjed(utkast){
     bg.querySelectorAll("#farger [data-c]").forEach(b=>b.onclick=()=>{farge=b.dataset.c;bg.querySelectorAll("#farger [data-c]").forEach(x=>x.classList.toggle("on",x===b))});
     bg.querySelector("#angre").onclick=()=>{strokes.pop();tegnAlt()};bg.querySelector("#tom").onclick=()=>{strokes=[];tegnAlt()};
     requestAnimationFrame(str);
+    /* Trykk utenfor arket lukker det: teksten og tegningen beholdes til neste gang. Bare Avbryt forkaster. */
+    bg.addEventListener("click",e=>{if(e.target!==bg)return;const tekst=bg.querySelector("#btekst").value;
+      BESKJED_UTKAST=tekst.trim()||strokes.length?{fra:segVal("fraseg"),til:segVal("tilseg"),tekst,strokes,id:u&&u.id}:null});
+    bg.querySelector("[data-lukk]").addEventListener("click",()=>{BESKJED_UTKAST=null});
     /* Send: sperres ved første trykk, beskjeden vises og arket lukkes med en gang; selve sendingen går i bakgrunnen.
        Feiler den, fjernes beskjeden og arket åpnes igjen med teksten og tegningen (feiljakt gj-b24-08). */
     const sendKnapp=bg.querySelector("#send");
     sendKnapp.onclick=async()=>{
       if(sendKnapp.disabled)return;
       const tekst=bg.querySelector("#btekst").value.trim();if(!tekst&&!strokes.length){status("Skriv eller tegn noe først.",2500);return}
-      sendKnapp.disabled=true;
+      sendKnapp.disabled=true;BESKJED_UTKAST=null;
       const fra=segVal("fraseg"),til=segVal("tilseg");LS.set("sistefra",fra);
       /* Samme id ved nytt forsøk: kom en beskjed fram selv om svaret uteble, blir det ikke to (feiljakt 2026-12-13-hjem-beskjed-dobbel) */
       const rad={id:(u&&u.id)||crypto.randomUUID(),fra,til,tekst:tekst||null,tegning:strokes.length?{w:4,h:3,strokes}:null};
@@ -1102,7 +1121,7 @@ $("innstknapp").onclick=()=>{
 /* ---------- innlogging og start ---------- */
 const LE=$("email"),LP=$("pw"),LM=$("loginmsg");LE.value=LS.get("email","");
 $("loginform").onsubmit=async e=>{e.preventDefault();const email=LE.value.trim().toLowerCase(),password=LP.value;if(!email||!password){LM.textContent="Skriv inn e-post og passord.";return}
-  LS.set("email",email);LM.textContent="Logger inn …";const{error}=await sb.auth.signInWithPassword({email,password});
+  LS.set("email",email);LM.textContent="Logger inn";const{error}=await sb.auth.signInWithPassword({email,password});
   if(error)LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord.":feilTekst(error)};
 function tittel(){const n=new Date();const ds=n.toLocaleDateString("nb-NO",innerWidth<700?{weekday:"short",day:"numeric",month:"short"}:{weekday:"long",day:"numeric",month:"long"});$("tittel").textContent=ds.charAt(0).toUpperCase()+ds.slice(1)}
 /* Stor grønn feiring når noen trykker på en knapp hjemme (Tor 21.12.2026, skisse A). Samme som felles/Sources/Felles/Feiring.swift.
@@ -1147,6 +1166,7 @@ async function start(){
   ["hjem_liste","hjem_beskjed","hjem_innstillinger"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>lastSenere(t)));
   ch.subscribe();
   let klMin="";/* klokka viser bare minutter: tegnes når minuttet skifter (yt-hjem-4) */
+  MORK.addEventListener?.("change",()=>oppdater(["beskjeder"]));
   setInterval(()=>{const m=new Date().toTimeString().slice(0,5);if(m===klMin)return;klMin=m;tittel();oppdater(["klokke"])},2000);
   setInterval(()=>{if(!redigerer)lastAlt()},60e3);
   /* Home Assistant spørres bare mens siden faktisk vises: hvert 15. sekund de første to minuttene etter et trykk, ellers

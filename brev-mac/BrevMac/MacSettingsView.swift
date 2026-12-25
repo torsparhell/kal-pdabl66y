@@ -23,6 +23,7 @@ private struct GeneralPane: View {
     @AppStorage(NesteGjoremalStore.visKey) private var visNesteGjoremal = true
     @EnvironmentObject var settings: SettingsStore
     @ObservedObject private var notifications = NotificationManager.shared
+    @EnvironmentObject var mail: MailStore
     @State private var angre: Angring?
 
     var body: some View {
@@ -33,6 +34,10 @@ private struct GeneralPane: View {
                 Text("Mørk").tag("dark")
             }
             Toggle("Merk som lest når jeg velger en e-post", isOn: $settings.markReadOnOpen)
+            // Samme valg som på iPhone (25.12.2026: virket på Macen, men kunne ikke endres)
+            Picker("Etter arkiver/slett", selection: $settings.afterAction) {
+                ForEach(AfterAction.allCases) { Text($0.title).tag($0) }
+            }
             Toggle("Åpne lenker i Brev (eget vindu, innloggingen huskes)", isOn: $lenkerIBrev)
             Toggle("Vis ett gjøremål øverst i innboksen", isOn: $visNesteGjoremal)
             Picker("Angre sending", selection: $settings.undoSendSeconds) {
@@ -71,7 +76,26 @@ private struct GeneralPane: View {
                 Toggle("Fiken-knapp i innboksen", isOn: $settings.fikenILista)
             }
             // Samme valg som i Almanakk og på iPhone (Tor 23.12.2026)
-            Section("Kalender") { VaktsluttValg() }
+            Section("Kalender") {
+                Toggle("Foreslå hendelser fra e-post", isOn: $settings.suggestEvents)
+                VaktsluttValg()
+            }
+            Section {
+                Toggle("Arkiver i alle kontoene", isOn: $settings.mirrorArchive)
+                HStack {
+                    Button("Rydd opp nå") { Task { await mail.catchUpMirrorArchive(force: true) } }
+                        .disabled(!settings.mirrorArchive || mail.mirrorRunning)
+                    if mail.mirrorRunning { ProgressView().controlSize(.small) }
+                }
+                if let status = mail.mirrorStatus {
+                    Text(status).font(.callout).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Samme e-post i flere kontoer")
+            } footer: {
+                Text("**Arkiverer eller sletter du**, skjer det samme med kopien i de andre innboksene.\n**«Rydd opp nå»** arkiverer det du alt har ryddet i den andre kontoen.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             Section {
                 Toggle("Søk i vedlegg", isOn: $settings.sokIVedlegg)
                 Button("Tøm nylige søk", systemImage: "minus.circle") { MailStore.aktiv?.clearRecentSearches() }
@@ -285,11 +309,7 @@ private struct MacAccountEditor: View {
                     .onChange(of: account.email) { old, new in
                         if account.username.isEmpty || account.username == old { account.username = new }
                     }
-                Picker("Farge", selection: $account.colorIndex) {
-                    ForEach(Theme.accountColors.indices, id: \.self) { i in
-                        Image(systemName: "circle.fill").foregroundStyle(Theme.accountColors[i]).tag(i)
-                    }
-                }
+                LabeledContent("Farge") { KontoFargeValg(valgt: $account.colorIndex).frame(width: 220) }
             }
 
             if account.usesGoogleLogin {

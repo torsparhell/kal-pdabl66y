@@ -222,6 +222,31 @@ public static class MessageComposer
         }
     }
 
+    private static readonly Regex GoogleOmdirigeringHtml = new(
+        @"https?://(?:www\.)?google\.com/url\?(?:[^\s""'<>]*?(?:&amp;|&))?q=([^&\s""'<>]+)[^\s""'<>]*",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(500));
+
+    /// <summary>Som <see cref="UtenGoogleOmdirigering"/>, for HTML (adressen kodes igjen, og «&amp;amp;» skiller feltene).</summary>
+    public static string UtenGoogleOmdirigeringHtml(string html)
+    {
+        if (string.IsNullOrEmpty(html) || !html.Contains("google.com/url?")) return html;
+        try
+        {
+            return GoogleOmdirigeringHtml.Replace(html, m =>
+            {
+                var ekte = Uri.UnescapeDataString(m.Groups[1].Value);
+                if (!ekte.StartsWith("http://", StringComparison.Ordinal) && !ekte.StartsWith("https://", StringComparison.Ordinal))
+                    return m.Value;
+                if (ekte.StartsWith("http://docs.google.com", StringComparison.Ordinal)) ekte = "https://" + ekte[7..];
+                return WebUtility.HtmlEncode(ekte);
+            });
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return html;
+        }
+    }
+
     /// <summary>Hver linje med «&gt; » foran (standard for sitat i ren tekst).</summary>
     public static string QuotePlain(string text) =>
         string.Join("\n", text.ReplaceLineEndings("\n").Split('\n').Select(l => "> " + l));
@@ -357,6 +382,9 @@ public static class MessageComposer
     public static string BuildRaw(OutgoingMessage message)
     {
         MimeMessage mime = Build(message);
+        // Vanlig sending gjør dette selv: æøå kodes, og ingen linje blir lengre enn e-posttjenerne tar imot. Uten det
+        // gikk «Send senere» ut som rå tekst på én lang linje (25.12.2026)
+        mime.Prepare(EncodingConstraint.SevenBit);
         FormatOptions valg = FormatOptions.Default.Clone();
         valg.HiddenHeaders.Add(HeaderId.Bcc);
         using var minne = new MemoryStream();

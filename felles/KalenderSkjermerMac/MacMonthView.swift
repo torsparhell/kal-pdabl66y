@@ -349,7 +349,7 @@ struct MacUkeRad: View {
             }
             .contentShape(Rectangle())
             .klikk(enkelt: { ui.velg(s.event); ui.dato = CalendarMath.add(.day, s.fra, to: mandag) },
-                   dobbelt: { ui.skjema = EventDraft.editing(s.event) })
+                   dobbelt: { ui.rediger(s.event, calendar: calendar) })
             .draggable(s.event.id)
             .contextMenu { MacHendelseMeny(event: s.event) }
             .help(s.event.title)
@@ -389,7 +389,7 @@ struct MacHendelseLinje: View {
         .background { if valgt { RoundedRectangle(cornerRadius: 4).fill(farge) } }
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
-        .klikk(enkelt: { ui.velg(event); ui.dato = dag }, dobbelt: { ui.skjema = EventDraft.editing(event) })
+        .klikk(enkelt: { ui.velg(event); ui.dato = dag }, dobbelt: { ui.rediger(event, calendar: calendar) })
         .draggable(event.id)
         .contextMenu { MacHendelseMeny(event: event) }
         .help("\(event.title)\n\(event.whenText)")
@@ -403,8 +403,19 @@ struct MacHendelseMeny: View {
     @ObservedObject var ui = MacUI.shared
 
     var body: some View {
+        // Andres jobbkalendere: bare Åpne, og uten skrivetilgang ingen Rediger, Flytt eller Slett – som på iPhone (feiljakt 25.12.2026)
+        if calendar.erAndresJobbkalender(event.calendarKey) {
+            Button { ui.velg(event) } label: { Label("Åpne", systemImage: "info.circle") }
+        } else {
+            egne(kanEndres: calendar.kanEndres(event))
+        }
+    }
+
+    @ViewBuilder private func egne(kanEndres: Bool) -> some View {
         // Menyer bruker symboler, ikke prikker (Tor 21.12.2026)
-        Button { ui.skjema = EventDraft.editing(event) } label: { Label("Rediger", systemImage: "pencil") }
+        if kanEndres {
+            Button { ui.skjema = EventDraft.editing(event) } label: { Label("Rediger", systemImage: "pencil") }
+        }
         Button {
             var d = EventDraft.editing(event)
             d.existing = nil
@@ -412,8 +423,10 @@ struct MacHendelseMeny: View {
             ui.skjema = d
         } label: { Label("Dupliser", systemImage: "plus.square.on.square") }
         Button { ui.dupliser = event } label: { Label("Dupliser til andre dager", systemImage: "calendar.badge.plus") }
-        Button("Flytt til i morgen") {
-            MacFlytt.start(event, til: CalendarMath.add(.day, 1, to: event.start), calendar: calendar)
+        if kanEndres {
+            Button("Flytt til dagen etter") {
+                MacFlytt.start(event, til: CalendarMath.add(.day, 1, to: event.start), calendar: calendar)
+            }
         }
         Divider()
         Button("Kopier") {
@@ -421,10 +434,12 @@ struct MacHendelseMeny: View {
             NSPasteboard.general.setString(event.title + "\n" + event.whenText.replacingOccurrences(of: "\n", with: " ")
                                            + ((event.location?.isEmpty == false) ? "\n" + event.location! : ""), forType: .string)
         }
-        Divider()
-        Button(role: .destructive) {
-            ui.valgtHendelse = event.id
-            ui.slettValgt = true
-        } label: { Label("Slett", systemImage: "trash") }
+        if kanEndres {
+            Divider()
+            Button(role: .destructive) {
+                ui.valgtHendelse = event.id
+                ui.slettValgt = true
+            } label: { Label("Slett", systemImage: "trash") }
+        }
     }
 }

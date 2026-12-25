@@ -68,7 +68,7 @@ søker ny vedlikeholder, og sluttet å virke 11.12.2026 til en rettelse kom. Det
 
 ## Vakta
 Etter hver kjøring meldes antall og en kode til databasen (`bildekopi_meld`), aldri filnavn. Fire dager uten hel kopi, eller STOPPET, kommer i
-feilregisteret (`feiljakt_funn`, nøkkel `bildekopi` og `bildekopi-sperre`), aldri på telefonen. Sist: `select verdi from feiljakt_status where id = 'bildekopi'`.
+feilregisteret (`feiljakt_funn`, nøkkel `bildekopi` og `bildekopi-sperre`), og fra 25.12.2026 også kopier som er tapt for godt (`bildekopi-tapt`), aldri på telefonen. Sist: `select verdi from feiljakt_status where id = 'bildekopi'`.
 Ny PC eller mistet nøkkel: `select public.bildekopi_apne()`. Avinstallert for godt: `select cron.unschedule('bildekopi-vakt')`.
 
 ## For Claude
@@ -79,4 +79,5 @@ Ny PC eller mistet nøkkel: `select public.bildekopi_apne()`. Avinstallert for g
 - **Ikke prøvd:** ekte iCloud for Windows, og PC-en Visning. Usikkert til da: hvor raskt iCloud frigjør plass, og om tidsstemplene står stille.
 - Ny versjon: øk `VERSJON`, kjør `python bildekopi/bygg_pakke.py ut.zip`, skriv ny adresse og kontrollsum i `windows/installer.ps1`, og push.
   Workflowen legger ut pakken fra main når testene er grønne.
+- **1.0.1 (25.12.2026):** en fil som er kuttet til noen få byte, eller som ikke lar seg kopiere, stopper ikke de andre.
 - Logg: `logg\logg.txt` (antall og feiltyper, aldri filnavn).

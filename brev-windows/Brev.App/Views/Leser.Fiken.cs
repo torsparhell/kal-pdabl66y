@@ -30,8 +30,47 @@ namespace Brev.Win.Views
         /// <summary>Svarene fra Haiku per e-post (null = spurt, men ikke noe bilag), så hver e-post spørres én gang mens Brev er åpen.</summary>
         private static readonly Dictionary<string, Fikensvar?> Fikensvarene = new Dictionary<string, Fikensvar?>(StringComparer.Ordinal);
 
-        /// <summary>Bilag som er sendt herfra eller står som sendt i databasen: nøkkel → hvor («Fiken», «Lillebu» …).</summary>
+        /// <summary>Bilag som er levert herfra eller står som sendt i databasen: nøkkel → hvor («Fiken», «Lillebu» …).</summary>
         private static readonly Dictionary<string, string> FikenSendt = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>Et bilag er lagt til sending, levert, angret eller feilet: kortet i leseren oppdateres.</summary>
+        private static event Action? BilagEndret;
+
+        private Action? _visBilagstatus;
+
+        private void VisBilagstatus() => DispatcherQueue.TryEnqueue(() => _visBilagstatus?.Invoke());
+
+        static Leser()
+        {
+            // «Sendt til …» først når e-posten er levert (25.12.2026): før sto det der også etter Angre og ved feil
+            Utsending.Levert += kladd =>
+            {
+                if (kladd.BilagTil is string hvor && kladd.FikenNokkel is string nokkel)
+                {
+                    FikenSendt[nokkel] = hvor;
+                    BilagEndret?.Invoke();
+                }
+            };
+            Utsending.LagtTilSending += MeldBilag;
+            Utsending.SendingAngret += MeldBilag;
+            Utsending.SendingFeilet += (kladd, _) => MeldBilag(kladd);
+        }
+
+        private static void MeldBilag(Kladd kladd)
+        {
+            if (kladd.BilagTil != null)
+            {
+                BilagEndret?.Invoke();
+            }
+        }
+
+        /// <summary>Nøkkelen for hytta i brev_fiken_sendt – den samme som iPhone og Mac bruker, så de ser det samme.</summary>
+        private static string Hyttenokkel(string nokkel) => "hytte|" + nokkel;
+
+        /// <summary>Bilaget er på vei ut (angrefristen eller Utboks).</summary>
+        private static bool BilagPaaVei(string nokkel) =>
+            KladdLager.Alle.Any(k => k.BilagTil != null && k.FikenNokkel == nokkel
+                && k.Status is KladdStatus.Venter or KladdStatus.Sender or KladdStatus.Utboks);
 
         private static List<Hyttemottaker>? _hytter;
 
@@ -121,29 +160,19 @@ namespace Brev.Win.Views
             }
 
             // Står den som sendt i databasen (fra iPhone, Mac eller denne PC-en)?
-            if (!FikenSendt.ContainsKey(nokkel))
+            await SjekkSendtAsync(nokkel, "Fiken");
+            if (versjon != _versjon)
             {
-                try
-                {
-                    string sendt = (await Kontohenting.Synk.RpcAsync("brev_fiken_sendt_sjekk", new JsonObject { ["p_nokkel"] = nokkel })).Trim();
-                    if (sendt.Length > 0 && sendt != "null")
-                    {
-                        FikenSendt[nokkel] = "Fiken";
-                    }
-                }
-                catch (Exception feil)
-                {
-                    Logg.Feil("Sjekke om bilaget er sendt til Fiken", feil);
-                }
-                if (versjon != _versjon)
-                {
-                    return;
-                }
+                return;
             }
             Hyttemottaker? hytte = null;
             if (tilHytte)
             {
                 hytte = (await HytterAsync()).FirstOrDefault(h => string.Equals(h.Hytte, svar.Hytte, StringComparison.OrdinalIgnoreCase));
+                if (hytte != null)
+                {
+                    await SjekkSendtAsync(Hyttenokkel(nokkel), Hyttenavn(hytte));
+                }
                 if (versjon != _versjon)
                 {
                     return;
@@ -152,6 +181,29 @@ namespace Brev.Win.Views
             plass.Children.Clear();
             plass.Children.Add(Fikenkort(rad, konto, innhold, svar, nokkel, tilFiken, hytte));
             Animasjon.TonInn(plass);
+        }
+
+        private static string Hyttenavn(Hyttemottaker hytte) => string.IsNullOrWhiteSpace(hytte.Navn) ? hytte.Hytte : hytte.Navn;
+
+        /// <summary>Slår opp i databasen om bilaget alt er sendt (fra en annen enhet eller tidligere).</summary>
+        private static async Task SjekkSendtAsync(string nokkel, string hvor)
+        {
+            if (FikenSendt.ContainsKey(nokkel))
+            {
+                return;
+            }
+            try
+            {
+                string sendt = (await Kontohenting.Synk.RpcAsync("brev_fiken_sendt_sjekk", new JsonObject { ["p_nokkel"] = nokkel })).Trim();
+                if (sendt.Length > 0 && sendt != "null")
+                {
+                    FikenSendt[nokkel] = hvor;
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Sjekke om bilaget er sendt", feil);
+            }
         }
 
         private static async Task<List<Hyttemottaker>> HytterAsync()
@@ -212,14 +264,36 @@ namespace Brev.Win.Views
             flate.Children.Add(hode);
 
             var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x34, 0xC7, 0x59)), Visibility = Visibility.Collapsed };
+            string hyttenokkel = Hyttenokkel(nokkel);
+            Button? fikenKnapp = null, hytteKnapp = null;
             void VisStatus()
             {
-                if (FikenSendt.TryGetValue(nokkel, out string? hvor))
+                var linjer = new List<string>();
+                void Linje(string nokkelen, string hvor, Button? knapp)
                 {
-                    status.Text = "Sendt til " + hvor;
-                    status.Visibility = Visibility.Visible;
+                    bool paaVei = BilagPaaVei(nokkelen);
+                    if (paaVei)
+                    {
+                        linjer.Add("Sendes til " + hvor);
+                    }
+                    else if (FikenSendt.TryGetValue(nokkelen, out string? sendtTil))
+                    {
+                        linjer.Add("Sendt til " + sendtTil);
+                    }
+                    if (knapp != null)
+                    {
+                        knapp.IsEnabled = !paaVei;
+                    }
                 }
+                Linje(nokkel, "Fiken", fikenKnapp);
+                if (hytte != null)
+                {
+                    Linje(hyttenokkel, Hyttenavn(hytte), hytteKnapp);
+                }
+                status.Text = string.Join("\n", linjer);
+                status.Visibility = linjer.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
+            _visBilagstatus = VisStatus;
 
             var knapper = new Flytpanel { Mellomrom = 6, Linjeavstand = 6 };
             if (tilFiken)
@@ -251,20 +325,23 @@ namespace Brev.Win.Views
                         Innstillinger.Felles.Lagre();
                         _ = SendBilagAsync(send, rad, konto, innhold, nokkel, a.Address, "Fiken", VisStatus);
                     };
+                    fikenKnapp = send;
                     knapper.Children.Add(send);
                 }
                 else
                 {
                     Button send = Kortknapp("\uE724", "Send til Fiken", "Sender vedleggene til " + Innstillinger.Felles.FikenAdresse, blaa: !FikenSendt.ContainsKey(nokkel));
                     send.Click += (_, _) => _ = SendBilagAsync(send, rad, konto, innhold, nokkel, Innstillinger.Felles.FikenAdresse!, "Fiken", VisStatus);
+                    fikenKnapp = send;
                     knapper.Children.Add(send);
                 }
             }
             if (hytte != null)
             {
-                string navn = string.IsNullOrWhiteSpace(hytte.Navn) ? hytte.Hytte : hytte.Navn;
+                string navn = Hyttenavn(hytte);
                 Button tilHytta = Kortknapp("\uE80F", "Til " + navn, "Sender vedleggene til hyttekomiteen (" + hytte.Mottaker + ")", blaa: !tilFiken);
-                tilHytta.Click += (_, _) => _ = SendBilagAsync(tilHytta, rad, konto, innhold, nokkel + "|hytte", hytte.Mottaker, navn, VisStatus);
+                tilHytta.Click += (_, _) => _ = SendBilagAsync(tilHytta, rad, konto, innhold, hyttenokkel, hytte.Mottaker, navn, VisStatus);
+                hytteKnapp = tilHytta;
                 knapper.Children.Add(tilHytta);
             }
             flate.Children.Add(knapper);
@@ -275,7 +352,7 @@ namespace Brev.Win.Views
 
         /// <summary>
         /// Sender vedleggene i e-posten videre som en vanlig e-post (til Fiken eller hyttekomiteen). «Sender · Angre»
-        /// står i bobla som ellers. Bilag til Fiken merkes som sendt i databasen når e-posten er levert.
+        /// står i bobla som ellers. Bilaget merkes som sendt i databasen når e-posten er levert.
         /// </summary>
         private async Task SendBilagAsync(Button knapp, EpostRad rad, Account konto, MessageBody innhold, string nokkel, string mottaker, string hvor, Action ferdig)
         {
@@ -296,7 +373,8 @@ namespace Brev.Win.Views
                     Hoder = fiken
                         ? new Dictionary<string, string> { ["X-Brev-Fiken"] = "faktura", ["X-Brev-Fiken-Kilde"] = new string(nokkel.Where(c => c < 128 && !char.IsControl(c)).Take(200).ToArray()) }
                         : null,
-                    FikenNokkel = fiken ? nokkel : null,
+                    FikenNokkel = nokkel,
+                    BilagTil = hvor,
                 };
                 foreach (AttachmentInfo vedlegg in innhold.Attachments.Where(ErBilagsfil))
                 {
@@ -309,8 +387,6 @@ namespace Brev.Win.Views
                 }
                 KladdLager.Lagre(kladd);
                 Utsending.Send(kladd);
-                FikenSendt[nokkel] = hvor;
-                ferdig();
             }
             catch (Exception feil)
             {
@@ -319,6 +395,7 @@ namespace Brev.Win.Views
             finally
             {
                 knapp.IsEnabled = true;
+                ferdig(); // «Sendes til …» så lenge den er på vei, «Sendt til …» når den er levert
             }
         }
     }

@@ -118,7 +118,15 @@ function synk(db) {
       }
       // Det som ikke kom fram sist (uten nett), sendes nå.
       const ute = (await chrome.storage.local.get('tv.reddit.ute'))['tv.reddit.ute'] || [];
-      if (ute.length) { await server({ handling: 'lagre', rader: ute }); await chrome.storage.local.remove('tv.reddit.ute'); }
+      // Tjeneren tar høyst 500 per kall (25.12.2026: resten av en lang kø ble slettet uten å være sendt).
+      for (let i = 0; i < ute.length; i += 500) await server({ handling: 'lagre', rader: ute.slice(i, i + 500) });
+      if (ute.length) {
+        // Det som kom i køen mens vi sendte, blir stående til neste gang.
+        const sendt = new Set(ute.map((r) => r.id));
+        const rest = ((await chrome.storage.local.get('tv.reddit.ute'))['tv.reddit.ute'] || []).filter((r) => !sendt.has(r.id));
+        if (rest.length) await chrome.storage.local.set({ 'tv.reddit.ute': rest });
+        else await chrome.storage.local.remove('tv.reddit.ute');
+      }
       sistHentet = Date.now();
     } catch (e) { console.error('[Tors verktøy] Reddit-registeret i Supabase', e); sistHentet = Date.now(); }
     finally { henter = null; }

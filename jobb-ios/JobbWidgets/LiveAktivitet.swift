@@ -36,14 +36,14 @@ struct JobbLiveAktivitet: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label(s.folg.map { "\($0.tog) · \($0.status)" } ?? s.aktuell?.tittel ?? "Ferdig", systemImage: "tram.fill")
-                        .font(.headline).lineLimit(1).foregroundStyle(.orange)
+                        .font(.headline).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.orange) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let f = s.folg { if let kl = f.kl { Text(JobbTekst.kl(kl)).font(.headline).monospacedDigit() } } else if let a = s.aktuell { Text(JobbTekst.kl(a.start)).font(.headline).monospacedDigit() }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
-                        if let f = s.folg { Text(f.info).font(.caption).foregroundStyle(.secondary).lineLimit(1) } else if !s.detaljer.isEmpty { Text(s.detaljer).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        if let f = s.folg { Text(f.info).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) } else if !s.detaljer.isEmpty { Text(s.detaljer).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) } // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                         ProgressView(timerInterval: s.okt.oppmote...s.okt.slutt, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                             .tint(.orange)
                     }
@@ -99,25 +99,25 @@ private struct KlokkeView: View {
         return VStack(alignment: .leading, spacing: 1) {
             if let f = s.folg {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(f.tog) · \(f.status)").font(.headline).lineLimit(1)
+                    Text("\(f.tog) · \(f.status)").font(.headline).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                     Spacer(minLength: 4)
                     if let kl = f.kl { Text(JobbTekst.kl(kl)).font(.headline).monospacedDigit().foregroundStyle(.orange) }
                 }
-                Text(f.info).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(f.info).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                 ProgressView(value: min(max(f.andel, 0), 1)).tint(.orange)
             } else if let a = s.aktuell {
                 let pagar = a.start <= .now
                 HStack(alignment: .firstTextBaseline) {
-                    Text(a.tittel).font(.headline).lineLimit(1)
+                    Text(a.tittel).font(.headline).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                     Spacer(minLength: 4)
                     Text(JobbTekst.kl(pagar ? a.slutt : a.start)).font(.headline).monospacedDigit().foregroundStyle(.orange)
                 }
                 let detaljer = s.detaljer.isEmpty ? a.sub : s.detaljer
                 if !detaljer.isEmpty {
-                    Text(detaljer).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(detaljer).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.7)
                 }
                 if pagar {
-                    Text("Pågår · ferdig \(JobbTekst.kl(a.slutt))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text("Pågår · ferdig \(JobbTekst.kl(a.slutt))").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                 } else {
                     HStack(spacing: 3) {
                         Text("om").font(.caption).foregroundStyle(.secondary)
@@ -180,13 +180,13 @@ private struct LaasView: View {
             }
             if let a = s.aktuell {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(a.tittel).font(.title3.weight(.semibold)).lineLimit(1)
+                    Text(a.tittel).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                     Spacer()
                     Text(JobbTekst.kl(a.start)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(.orange)
                 }
-                if !s.detaljer.isEmpty { Text(s.detaljer).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                if !s.detaljer.isEmpty { Text(s.detaljer).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.7) }
                 if let e = s.etter {
-                    Text("Deretter \(JobbTekst.kl(e.start)) \(e.tittel)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text("Deretter \(JobbTekst.kl(e.start)) \(e.tittel)").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                 }
             } else {
                 Text("Ferdig \(JobbTekst.kl(s.okt.slutt))").font(.title3.weight(.semibold))
@@ -207,18 +207,18 @@ private struct FolgView: View {
                 Label("Følger \(f.tog)", systemImage: "tram.fill")
                     .font(.caption.weight(.semibold)).foregroundStyle(.orange)
                 Spacer()
-                Text("til \(f.til)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text("til \(f.til)").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(f.status).font(.title3.weight(.semibold)).lineLimit(1)
+                Text(f.status).font(.title3.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.7)
                 Spacer()
                 if let kl = f.kl { Text(JobbTekst.kl(kl)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(.orange) }
             }
-            if !f.info.isEmpty { Text(f.info).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+            if !f.info.isEmpty { Text(f.info).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.7) }
             HStack(spacing: 6) {
-                Text(f.fra).lineLimit(1)
+                Text(f.fra).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
                 ProgressView(value: min(max(f.andel, 0), 1)).tint(.orange)
-                Text(f.til).lineLimit(1)
+                Text(f.til).lineLimit(1).minimumScaleFactor(0.7) // kutt-ok: fast høyde, krymper til 70 % før noe kuttes; hele står i appen
             }
             .font(.caption2).foregroundStyle(.secondary)
         }

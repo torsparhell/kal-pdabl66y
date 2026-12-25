@@ -20,7 +20,8 @@ struct SkrivArk: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    TextField("To brødskiver med brunost og en kaffe", text: $tekst, axis: .vertical)
+                    FeilBanner()
+                    TextField("Brødskive og kaffe", text: $tekst, axis: .vertical)
                         .font(.title3).focused($fokus).padding(14)
                         .background(Farge.kort, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Farge.gul, lineWidth: 1.5) }
@@ -43,10 +44,8 @@ struct SkrivArk: View {
                     Button { kamera = true } label: { Label("Ta bilde", systemImage: "camera") }
                     PhotosPicker(selection: $valgtBilde, matching: .images) { Label("Velg bilde", systemImage: "photo") }
                 }
-                ToolbarItem(placement: .bottomBar) {
-                    Button { ferdig() } label: { Label("Ferdig", systemImage: "checkmark") }   // sjekk-ok: verktøylinja – systemet viser symbolet
-                        .buttonStyle(.borderedProminent)
-                }
+                // Høy prioritet (iOS 27): med tastaturet oppe er det bildeknappene som går bak prikkene, ikke Ferdig
+                if #available(iOS 27.0, *) { ferdigKnapp.visibilityPriority(.high) } else { ferdigKnapp }
             }
             .onAppear { tid = tidspunkt(dag); fokus = true }
             .onChange(of: tid) { _, ny in if let id, var m = lager.maltid(id), m.tid != ny { m.tid = ny; lager.lagre(m) } }
@@ -62,6 +61,13 @@ struct SkrivArk: View {
             }
             .fullScreenCover(isPresented: $kamera) { Kamera { d in kamera = false; if let d { nyttBilde(d) } }.ignoresSafeArea() }
             .lagreVedBortgang { sendTekst() }
+        }
+    }
+
+    private var ferdigKnapp: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            Button { ferdig() } label: { Label("Ferdig", systemImage: "checkmark") }   // sjekk-ok: verktøylinja – systemet viser symbolet
+                .buttonStyle(.borderedProminent)
         }
     }
 
@@ -100,7 +106,7 @@ struct SomForArk: View {
                 Button { lager.loggIgjen(x, tid: tidspunkt(dag)); lukk() } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(x.tittel).foregroundStyle(.primary)
+                            Text(x.visTittel).foregroundStyle(Color.primary)
                             Text("\(Regler.tall(x.verdi(.kcal), .kcal)) kcal · \(Regler.tall(x.verdi(.protein), .protein)) g protein").font(.caption).foregroundStyle(Farge.dempet)
                         }
                         Spacer()
@@ -127,12 +133,16 @@ struct SkannArk: View {
     @State private var melding: String?
     @State private var lys = false
     @State private var kamera = false
-    @State private var kanSkanne = DataScannerViewController.isSupported
+    /// nil til vi vet om vi har lov til å bruke kameraet. Skanneren vises først da, så den får startet.
+    @State private var kanSkanne: Bool?
+    /// Koden oppslaget feilet på: den leses ikke om igjen før han trykker «Prøv igjen»
+    @State private var feilet: String?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    FeilBanner()
                     innhold
                     if let melding { Text(melding).font(.subheadline).foregroundStyle(Farge.claude) }
                 }
@@ -161,11 +171,14 @@ struct SkannArk: View {
     @ViewBuilder private var innhold: some View {
         switch steg {
         case .leter:
-            if kanSkanne {
+            if kanSkanne == nil {
+                Color.clear.frame(height: 220)
+            } else if kanSkanne == true {
                 Strekkodeleser { slaaOpp($0) }
                     .frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Farge.gul, lineWidth: 2) }
                 Text("Hold strekkoden i ruta").font(.subheadline).foregroundStyle(Farge.dempet)
+                if let ean = feilet { Brikke(tekst: "Prøv igjen", symbol: "arrow.clockwise") { feilet = nil; slaaOpp(ean) } }
             } else {
                 ContentUnavailableView("Kameraet er ikke tilgjengelig", systemImage: "camera", description: Text("Mat trenger kameraet for å lese strekkoden. Du kan også skrive hva du spiste."))
             }
@@ -192,12 +205,14 @@ struct SkannArk: View {
                 ForEach(mengder(v), id: \.navn) { p in Brikke(tekst: p.navn, valgt: v.gram == p.gram) { bytt(id, Regler.endret(v, gram: p.gram)) } }
             }
             Kort {
-                HStack { Text("Mengde").font(.subheadline); Spacer(); Text("\(Int(v.gram)) g").monospacedDigit(); Stegknapper(navn: v.navn, ned: { bytt(id, Regler.endret(v, gram: v.gram - Regler.steg(v))) }, opp: { bytt(id, Regler.endret(v, gram: v.gram + Regler.steg(v))) }) }
+              VStack(spacing: 0) {
+                HStack { Text("Mengde").font(.subheadline); Spacer(); Text("\(Int(v.gram)) g").monospacedDigit(); Stegknapper(navn: v.navn, ned: { bytt(id, Regler.endret(v, gram: Regler.ned(v))) }, opp: { bytt(id, Regler.endret(v, gram: Regler.opp(v))) }) }
                     .padding(.bottom, 6)
                 ForEach([Naering.kcal, .protein, .fiber, .sukker].filter { v.per100[$0.rawValue] != nil }) { n in
                     Strek()
                     HStack { Text(n.navn); Spacer(); Text("\(Regler.tall(v.verdi(n), n)) \(n.enhet)").monospacedDigit() }.font(.subheadline).padding(.vertical, 6)
                 }
+              }
             }
             HStack(spacing: 6) { Image(systemName: "checkmark.circle").foregroundStyle(Farge.gul); Text("Kilde: \(v.kildeTekst)") }.font(.caption).foregroundStyle(Farge.dempet)
             HStack(spacing: 8) {
@@ -211,17 +226,18 @@ struct SkannArk: View {
 
     private func mengder(_ v: Vare) -> [Porsjon] {
         guard let p = v.porsjoner.first else { return [Porsjon(navn: "50 g", gram: 50), Porsjon(navn: "100 g", gram: 100), Porsjon(navn: "150 g", gram: 150)] }
-        return [Porsjon(navn: "Halv", gram: (p.gram / 2).rounded()), Porsjon(navn: "1 \(p.navn)", gram: p.gram), Porsjon(navn: "2 × \(p.navn)", gram: p.gram * 2)]
+        return [Porsjon(navn: "Halv", gram: (p.gram / 2).rounded()), Porsjon(navn: Regler.porsjonstekst(1, p.navn, gange: false), gram: p.gram), Porsjon(navn: Regler.porsjonstekst(2, p.navn), gram: p.gram * 2)]
     }
 
     private func slaaOpp(_ ean: String) {
-        guard steg == .leter else { return }
+        guard steg == .leter, ean != feilet else { return }
+        feilet = nil
         steg = .henter(ean); melding = nil; settLys(false); lys = false
         Task {
             do {
                 let o = try await API.ean(ean)
                 if o.funnet, let v = o.vare { lagre(v) } else { steg = .ukjent(ean, o.navn) }
-            } catch { stoppet(error) }
+            } catch { stoppet(ean, error) }
         }
     }
 
@@ -235,7 +251,8 @@ struct SkannArk: View {
         }
     }
 
-    private func stoppet(_ e: Error) {
+    private func stoppet(_ ean: String, _ e: Error) {
+        feilet = ean
         steg = .leter
         melding = e.localizedDescription
         Feillogg.logg("skann", e.localizedDescription, feil: e)

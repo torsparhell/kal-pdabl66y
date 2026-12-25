@@ -2,6 +2,7 @@
 
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

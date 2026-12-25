@@ -1,5 +1,6 @@
 package no.sparhell.loft
 
+import no.sparhell.felles.*
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -415,17 +416,20 @@ class Funksjonstester {
     }
 
     // ---------- Varseltekst etter meldingstype (Tor 15.12.2026). Ren funksjon. ----------
-    private fun ulest(id: String, tid: String, knapp: String? = null, varsel: String? = null) = UlestMelding(id, knapp, varsel, tid)
+    private fun ulest(id: String, tid: String, knapp: String? = null, varsel: String? = null) = tid to Ulest(id, knapp, varsel)
+
+    /** Slik databasen gir dem: nyeste først. */
+    private fun nyesteForst(vararg u: Pair<String, Ulest>) = u.sortedByDescending { it.first }.map { it.second }
 
     @Test
     fun varsel_vanligSvar_ogIngenNye() {
         assertEquals(null, velgVarsel(emptyList(), false))
-        assertEquals(Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i Løft."), velgVarsel(listOf(ulest("1", "2026-12-15T10:00:00Z")), false))
+        assertEquals(Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i Løft."), velgVarsel(nyesteForst(ulest("1", "2026-12-15T10:00:00Z")), false))
     }
 
     @Test
     fun varsel_nyesteVarseltekstBrukes_medTittelLoft() {
-        val nye = listOf(
+        val nye = nyesteForst(
             ulest("1", "2026-12-15T09:00:00Z", varsel = "Gammel tekst"),
             ulest("2", "2026-12-15T11:00:00Z", varsel = "Hviletimeren er fikset"),
             ulest("3", "2026-12-15T10:00:00Z", knapp = "oppdater"),
@@ -435,7 +439,7 @@ class Funksjonstester {
 
     @Test
     fun varsel_oppdatering_girNyVersjon_ogIkkeDobbeltMedPlay() {
-        val nye = listOf(ulest("1", "2026-12-15T10:00:00Z", knapp = "oppdater"), ulest("2", "2026-12-15T09:00:00Z"))
+        val nye = nyesteForst(ulest("1", "2026-12-15T10:00:00Z", knapp = "oppdater"), ulest("2", "2026-12-15T09:00:00Z"))
         assertEquals(Varsel.NyVersjon, velgVarsel(nye, false))
         assertEquals("Play-varselet er alt vist: ingen dobbelt", null, velgVarsel(nye, true))
     }
@@ -555,11 +559,11 @@ class Funksjonstester {
     @Test
     fun for_lang_melding_sendes_ikke_og_krasjrapport_beholdes_naar_serveren_sier_nei() {
         var feilet = false; var sendt = false
-        no.sparhell.felles.ChatUtkast.send(ctx, null, "x".repeat(10_001), { sendt = true; true }, {}, {}, { feilet = true })
+        ChatUtkast.send(ctx, null, "x".repeat(10_001), { sendt = true; true }, {}, {}, { feilet = true })
         rule.waitForIdle()
         assertTrue("Hun fikk ikke beskjed", feilet)
         assertFalse("En melding som blir avvist, ble sendt", sendt)
-        assertFalse(no.sparhell.felles.ChatUtkast.forLang("x".repeat(10_000)))
+        assertFalse(ChatUtkast.forLang("x".repeat(10_000)))
         assertEquals(listOf(true, true, false, false, false), listOf(201, 400, 401, 429, 500).map { Krasj.ferdig(it) })
     }
 
@@ -640,7 +644,7 @@ class Funksjonstester {
         val k = FalskKonto("trening_data", null); koble(k)
         var sendt: org.json.JSONObject? = null
         nettForTest = { m, s, b -> if (m == "POST" && s.startsWith("/rest/v1/trening_meldinger")) { sendt = org.json.JSONObject(b!!); 201 to "[]" } else 200 to "[]" }
-        kjor { Sky.sendMelding(ctx, "Hei", null, null, "Test") }
+        kjor { Chat.sendMelding(ctx, "Hei", null, null, "Test") }
         assertTrue("Meldingen mangler id", sendt!!.optString("id").isNotBlank())
     }
 
@@ -880,10 +884,10 @@ class Funksjonstester {
         val vis = androidx.compose.runtime.mutableStateOf(true)
         rule.setContent { LoftTema { if (vis.value) ClaudeChatSkjerm(null, "Test") {} } }; rule.waitForIdle()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Halvskrevet ønske"); rule.waitForIdle()
-        vis.value = false; rule.waitForIdle(); no.sparhell.felles.ChatUtkast.last(ctx, null); assertEquals("", no.sparhell.felles.ChatUtkast.tekst)
+        vis.value = false; rule.waitForIdle(); ChatUtkast.last(ctx, null); assertEquals("", ChatUtkast.tekst)
         vis.value = true; rule.waitForIdle()
         assertTrue("Utkastet er borte", finnes("Halvskrevet ønske"))
-        Konto.loggUt(ctx); no.sparhell.felles.ChatUtkast.last(ctx, "test"); assertEquals("Logget hun ut selv, skal det ikke ligge igjen", "", no.sparhell.felles.ChatUtkast.tekst)
+        Konto.loggUt(ctx); ChatUtkast.last(ctx, "test"); assertEquals("Logget hun ut selv, skal det ikke ligge igjen", "", ChatUtkast.tekst)
     }
 
     /** Går hun ut av chatten idet meldingen sendes, skal Claude likevel bli bedt om å svare, og feltet tømmes. */
@@ -898,15 +902,15 @@ class Funksjonstester {
         rule.waitUntil(10_000) { stier.any { it.startsWith("POST") && it.contains("_meldinger") } }
         vis.value = false; rule.waitForIdle(); slipp.countDown()
         rule.waitUntil(10_000) { rule.waitForIdle(); stier.any { it.contains("/functions/v1/trening-claude") } }
-        assertEquals("", no.sparhell.felles.ChatUtkast.tekst)
+        assertEquals("", ChatUtkast.tekst)
     }
 
     @Test
     fun krasjer_appen_to_ganger_ved_oppstart_kommer_hun_likevel_til_chatten() {
-        val N = no.sparhell.felles.Nodstart
+        val N = Nodstart
         N.apner(); N.krasjet(ctx); assertFalse("Ett krasj er ikke nok", N.aktiv(ctx))
         N.krasjet(ctx); assertTrue(N.aktiv(ctx))
-        rule.setContent { LoftTema { no.sparhell.felles.MedNodstart(chat = { ClaudeChatSkjerm(null, "Test", it) }) { error("appen skal ikke åpnes") } } }; rule.waitForIdle()
+        rule.setContent { LoftTema { MedNodstart(chat = { ClaudeChatSkjerm(null, "Test", it) }) { error("appen skal ikke åpnes") } } }; rule.waitForIdle()
         assertTrue(finnes("Åpne Google Play"))
         trykk("Skriv til Claude"); assertTrue(rule.onAllNodesWithText("Claude", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).assertExists()
@@ -941,5 +945,61 @@ class Funksjonstester {
         val o = ut.getJSONArray("okter").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("id") } }
         assertEquals("behold", o["o1"]!!.getString("nyttFelt")); assertEquals("Endret", o["o1"]!!.getString("navn"))
         assertEquals("behold", o["o2"]!!.getJSONArray("ovelser").getJSONObject(0).getJSONArray("sett").getJSONObject(0).getString("nyttFelt"))
+    }
+
+    // ── Over på fellesmodulen (25.12.2026) ──
+
+    /** Oppdateringen skal ikke logge henne ut, og temaet hun hadde, skal stå. */
+    @Test
+    fun oppdatering_til_fellesmodulen_beholder_innlogging_og_tema() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().putString("tema", "LYST").commit()
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putString("refresh", "r1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        Konto.init(ctx)
+        assertEquals("test", Konto.innlogget.value?.id)
+        kjor { assertEquals("a1", Konto.token(ctx)) }
+        assertEquals(Tema.LYST, Fargetema.last(ctx))
+    }
+
+    /** «Samme tema i alle appene»: valget fra en annen app følges her, også et tema denne appen ikke hadde fra før. */
+    @Test
+    fun samme_tema_fra_en_annen_app_folges() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        Fargetema.last(ctx); FellesTema.glem(ctx)
+        nettForTest = { m, s, _ -> if (m == "GET" && s.contains("app=eq.felles")) 200 to """[{"data":{"paa":true,"tema":"HALLOWEEN","pynt":true,"tid":5}}]""" else 200 to "[]" }
+        kjor { FellesTema.synk(ctx) }
+        assertEquals(Tema.HALLOWEEN, Fargetema.valgt.value); assertTrue(FellesTema.paa.value)
+        rule.setContent { LoftTema { LoftApp() } }; rule.waitForIdle()
+        assertTrue("Appen skal virke med temaet", finnes("Profil"))
+        FellesTema.glem(ctx); Fargetema.sett(ctx, Tema.SOT_GOTH)
+    }
+
+    /** Et bilde fra Claude vises i svaret, og kan hentes på nytt når nettet sviktet. */
+    @Test
+    fun bilde_fra_claude_vises_i_chatten() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        val ut = java.io.ByteArrayOutputStream()
+        android.graphics.Bitmap.createBitmap(40, 60, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, ut)
+        val b64 = android.util.Base64.encodeToString(ut.toByteArray(), android.util.Base64.NO_WRAP)
+        val id = "00000000-0000-4000-8000-0000000000b1"; var nede = true
+        nettForTest = { m, s, _ ->
+            if (m == "GET" && s.contains("select=bilde&id=eq.$id")) { if (nede) 500 to "{}" else 200 to """[{"bilde":"$b64"}]""" }
+            else if (m == "GET" && s.contains("_meldinger?select=id,rolle")) 200 to """[{"id":"$id","rolle":"claude","tekst":"Slik kan det se ut","lest":true,"status":"behandlet","har_bilde":true,"opprettet":"2026-12-25T01:00:00Z"}]"""
+            else 200 to "[]"
+        }
+        rule.setContent { LoftTema { ClaudeChatSkjerm(null, "Test") {} } }
+        rule.waitUntil(10_000) { finnes("Hent bildet") }
+        nede = false; trykk("Hent bildet")
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Bilde fra Claude")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Tor kan sende en utgave i stillhet. Uten svar fra serveren ventes det til neste sjekk. */
+    @Test
+    fun stille_utgave_varsles_ikke() {
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("access", "a1").putLong("utloper", System.currentTimeMillis() + 3_600_000).commit()
+        var svar = 200 to "false"; nettForTest = { _, s, _ -> if (s.endsWith("/rpc/elisabeth_versjonsvarsel")) svar else 200 to "[]" }
+        kjor { assertEquals(false, Chat.versjonsvarselPaa(ctx)) }
+        svar = 200 to "true"; kjor { assertEquals(true, Chat.versjonsvarselPaa(ctx)) }
+        svar = 404 to "{}"; kjor { assertEquals("Mangler funksjonen, varsles det som før", true, Chat.versjonsvarselPaa(ctx)) }
+        svar = -1 to ""; kjor { assertEquals(null, Chat.versjonsvarselPaa(ctx)) }
     }
 }

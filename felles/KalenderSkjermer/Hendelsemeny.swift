@@ -21,7 +21,7 @@ private struct Hendelsemeny: ViewModifier {
     @State private var sporSlett = false
 
     private var egen: Bool {
-        !calendar.erAndresJobbkalender(event.calendarKey) && calendar.calendar(event.calendarKey)?.writable != false
+        calendar.kanEndres(event)
     }
 
     func body(content: Content) -> some View {

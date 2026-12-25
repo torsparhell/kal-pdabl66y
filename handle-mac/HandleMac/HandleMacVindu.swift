@@ -373,7 +373,7 @@ private struct HandleForslagspanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Kjøpt før")
-                .font(.subheadline.weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)

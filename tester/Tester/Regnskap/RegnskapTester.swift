@@ -78,6 +78,45 @@ final class TolkerTester: XCTestCase {
         let f = Tolker.forslag(tekst: "<Invoice xmlns=\"x\"><cbc:ID>77</cbc:ID><cbc:IssueDate>2026-12-31</cbc:IssueDate><cbc:DueDate>2027-01-14</cbc:DueDate><cbc:PayableAmount currencyID=\"NOK\">1234.50</cbc:PayableAmount>", data: data)
         XCTAssertEqual(f.belop, 1234.5); XCTAssertEqual(f.fakturanr, "77"); XCTAssertEqual(f.forfall.map(isoTekst), "2027-01-14")
     }
+    /// Feiljakt 25.12.2026: valuta, engelsk skrivemåte, fakturanummer, kreditnota og utenlandsk konto
+    func testUtenlandskValuta() {
+        func v(_ t: String) -> String? { Tolker.forslag(tekst: t, data: data).valuta }
+        XCTAssertEqual(v("<Invoice xmlns=\"x\"><cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:PayableAmount currencyID=\"EUR\">1000.00</cbc:PayableAmount>"), "EUR")
+        XCTAssertEqual(v("<cbc:PayableAmount currencyID='SEK'>1000.00</cbc:PayableAmount>"), "SEK")
+        XCTAssertNil(v("<cbc:DocumentCurrencyCode>NOK</cbc:DocumentCurrencyCode><cbc:PayableAmount currencyID=\"NOK\">1.00</cbc:PayableAmount>"))
+        XCTAssertEqual(["Att betala 1 250,00 SEK", "Totalt 900,00 kr\nDKK 900,00", "Total CHF 20.00", "Å betale 100,00 kr", "Total 5,00 NOK (SEK 5)"].map(v), ["SEK", "DKK", "CHF", nil, nil])
+    }
+    func testEngelskSkrivemaate() {
+        let par: [(String, Double)] = [("Amount due NOK 1,250.00", 1250), ("Amount due 12,500.00", 12500), ("Total 1,250,000.00", 1_250_000), ("Å betale 1.250,00", 1250),
+                                       ("Å betale 1 250,00", 1250), ("Å betale 125.50", 125.5), ("Sum 1,250.00 her", 1250)]
+        for (t, b) in par { XCTAssertEqual(Tolker.finnBelop(t, typisk: nil), b, t) }
+        XCTAssertEqual(["1,250.00", "12,500.00", "1,250,000", "1.250,00", "0,29", "-1,250.00"].map { tolkBelop($0) }, [1250, 12500, 1_250_000, 1250, 0.29, -1250])
+    }
+    func testFakturanummerErEtNummer() {
+        func n(_ t: String) -> String? { Tolker.forslag(tekst: t, data: data).fakturanr }
+        XCTAssertNil(n("Fakturanummer Kundenummer Fakturadato\n30.12.2026"))
+        XCTAssertNil(n("Fakturanr 30.12.2026"))
+        XCTAssertEqual(["Oppgi fakturanummeret ved betaling. Fakturanr: 998", "Fakturanummer: INV-2026-7", "Faktura nr. 4711", "Fakturanummer\n12345"].map(n), ["998", "INV-2026-7", "4711", "12345"])
+    }
+    func testKreditnota() {
+        for t in ["<CreditNote xmlns=\"x\"><cbc:ID>1</cbc:ID>", "<Invoice><cbc:InvoiceTypeCode>381</cbc:InvoiceTypeCode>", "Firma AS\nKREDITNOTA\n1 250,00", "Emne: VS: Kreditnota 12", "Kreditnotanr: 7", "Credit note 7"] {
+            XCTAssertTrue(Tolker.forslag(tekst: t, data: data).kreditnota, t)
+        }
+        for t in ["Faktura 12\nÅ betale 100,00", "Ved feil sender vi kreditnota innen 14 dager", "<Invoice><cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>"] {
+            XCTAssertFalse(Tolker.forslag(tekst: t, data: data).kreditnota, t)
+        }
+    }
+    /// IBAN-ene er de offentlige eksemplene fra standarden
+    func testUtenlandskKonto() {
+        XCTAssertEqual(Tolker.utenlandskIBAN("IBAN: DE89 3704 0044 0532 0130 00 BIC COBADEFF"), "DE89370400440532013000")
+        XCTAssertEqual(Tolker.utenlandskIBAN("<cbc:ID>GB29NWBK60161331926819</cbc:ID>"), "GB29NWBK60161331926819")
+        XCTAssertNil(Tolker.utenlandskIBAN("DE88 3704 0044 0532 0130 00"), "feil kontrollsiffer")
+        XCTAssertNil(Tolker.utenlandskIBAN("NO93 1234 5678 903"))
+        let i = "DE89370400440532013000"
+        XCTAssertEqual(Tolker.kontonummerAdvarsel([], iFiken: "12345678903", iban: i)?.contains("utenlandsk"), true)
+        XCTAssertNil(Tolker.kontonummerAdvarsel([], iFiken: nil, iban: i), "ikke norsk konto i Fiken")
+        XCTAssertNil(Tolker.kontonummerAdvarsel(Tolker.kontonumre("Konto 1234.56.78903"), iFiken: "12345678903", iban: i), "den norske står der også")
+    }
     func testKolonnerLimesIkkeSammen() {
         let f = Tolker.forslag(tekst: "Antall 36 122,40 1,70\nTotal 124,10 €", data: data)
         XCTAssertEqual(f.valuta, "EUR"); XCTAssertEqual(f.belop, 124.1)

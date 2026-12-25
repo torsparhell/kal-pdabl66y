@@ -51,6 +51,15 @@ struct MineView: View {
     @Environment(\.pausespillFarge) private var farge
     @State private var t: MineTilstand = PausespillLager.les("miner", MineTilstand.self) ?? MineTilstand()
     @State private var flaggModus = false
+    @State private var forrige: MineTilstand?   // brettet før «Nytt brett» – kan angres
+    @Environment(\.colorScheme) private var modus
+    @ScaledMetric private var knappHoyde: CGFloat = 22
+    @ScaledMetric private var statusHoyde: CGFloat = 40
+    #if os(macOS)
+    private static let hjelp = "Høyreklikk setter også flagg"
+    #else
+    private static let hjelp = "Langt trykk setter også flagg"
+    #endif
 
     var body: some View {
         VStack(spacing: 16) {
@@ -67,24 +76,36 @@ struct MineView: View {
                 .frame(maxWidth: 200)
             }
             brett
-            if t.vunnet {
-                PausespillFeiring(tekst: t.vunnetIRad > 1 ? "Ryddet! \(t.vunnetIRad) på rad" : "Ryddet!")
-            } else if t.tapt {
-                Text("Pang. Prøv igjen?").font(.headline).foregroundStyle(.secondary)
+            // Fast plass til beskjeden og knappen, så brettet ikke krymper underveis
+            Group {
+                if t.vunnet {
+                    PausespillFeiring(tekst: t.vunnetIRad > 1 ? "Ryddet! \(t.vunnetIRad) på rad" : "Ryddet!")
+                } else if t.tapt {
+                    Text("Pang. Prøv igjen?").font(.headline).foregroundStyle(.secondary)
+                } else {
+                    Text(Self.hjelp).font(.spillFot).foregroundStyle(.tertiary)
+                }
             }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: statusHoyde)
             if t.ferdig {
-                Button { nytt() } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: 22) }
+                Button { nytt() } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: knappHoyde) }
                     .buttonStyle(.borderedProminent)
-            } else if t.startet {
-                Button { nytt() } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: 22) }
-                    .buttonStyle(.bordered).tint(.gray)
+            } else {
+                Button { nytt() } label: { KnappEtikett(tekst: "Nytt brett", symbol: "arrow.clockwise", hoyde: knappHoyde) }
+                    .buttonStyle(.bordered).tint(.primary)
+                    .opacity(t.startet ? 1 : 0)
+                    .disabled(!t.startet)
+                    .accessibilityHidden(!t.startet)
             }
-            Text("Langt trykk eller høyreklikk setter også flagg").font(.footnote).foregroundStyle(.tertiary)
             Spacer(minLength: 0)
         }
         .padding()
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
+        .modifier(PausespillRulling())
+        .pausespillAngre("Angre nytt brett", $forrige) { gammelt in t = gammelt }
         .pausespillLagres("miner", $t)
         .sensoryFeedback(.success, trigger: t.vunnet)
         .sensoryFeedback(.warning, trigger: t.tapt)
@@ -120,7 +141,7 @@ struct MineView: View {
                     .font(.system(size: s * 0.45))
             } else if apen && n > 0 {
                 Text("\(n)").font(.system(size: s * 0.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(n == 1 ? farge : n == 2 ? Color.blue : n == 3 ? Color.purple : Color.orange)
+                    .foregroundStyle(n == 1 ? pausespillTekstfarge(farge, modus) : n == 2 ? Color.blue : n == 3 ? Color.purple : Color.orange)
             } else if !apen && t.flagg.contains(i) {
                 Image(systemName: "flag.fill").foregroundStyle(Color.orange).font(.system(size: s * 0.42))
             }
@@ -136,7 +157,13 @@ struct MineView: View {
         .accessibilityLabel(apen ? (mine ? "Mine" : n > 0 ? "\(n)" : "Tom") : (t.flagg.contains(i) ? "Flagg" : "Lukket"))
     }
 
-    private func nytt() { withAnimation(.spring(duration: 0.3)) { t = MineTilstand(vunnetIRad: t.vunnetIRad) } }
+    private func nytt() {
+        let gammelt = t.paagaar ? t : nil
+        withAnimation(.spring(duration: 0.3)) {
+            t = MineTilstand(vunnetIRad: t.vunnetIRad)
+            forrige = gammelt
+        }
+    }
 
     private func trykk(_ i: Int) {
         guard !t.ferdig else { return }

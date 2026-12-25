@@ -227,6 +227,7 @@ struct SuggestionBanner: View {
     let onAdd: () -> Void
     let onDismiss: () -> Void
     @State private var visUka = false
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -256,7 +257,10 @@ struct SuggestionBanner: View {
             if let avvik = suggestion.datoavvik, let onVelgDag {
                 Datoavvik(avvik: avvik, valgt: suggestion.start, onVelg: onVelgDag)
             }
-            HStack(spacing: 8) {
+            // De største tekststørrelsene: knappene under hverandre, ellers ble «Legg til» til «Le/gg/til»
+            let knapper = tekststorrelse.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 8))
+            knapper {
                 if altIKalenderen != nil {
                     Button(action: onDismiss) { Text("Skjul forslaget").storTrykkflate() }
                         .buttonStyle(.bordered)
@@ -270,7 +274,7 @@ struct SuggestionBanner: View {
                         .buttonStyle(.borderless)
                         .controlSize(.small)
                 }
-                Spacer(minLength: 0)
+                if !tekststorrelse.isAccessibilitySize { Spacer(minLength: 0) }
                 if uke != nil {
                     Button {
                         withAnimation(.snappy) { visUka.toggle() }

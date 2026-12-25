@@ -20,25 +20,27 @@ returns table (t text, note text, src jsonb) language sql stable set search_path
 $$;
 revoke all on function public.regnskap_regning_gjoremal(public.regnskap_regninger) from public, anon, authenticated;
 
+-- Rettet 25.12.2026: «g» var både variabel og tabellalias, så jobben stoppet. Den gjeldende funksjonen (som også kaller
+-- regnskap_regning_slettet) står i 2026-12-22-kontroll-regnskap-3.sql – kjør den etterpå.
 create or replace function public.regnskap_regninger_sjekk()
  returns void
  language plpgsql
  security definer
  set search_path to 'public'
 as $function$
-declare r public.regnskap_regninger; tid text; g record;
+declare r public.regnskap_regninger; tid text; gj record;
 begin
-  update public.regnskap_regninger g set status = 'betalt', oppdatert = now()
-    from fiken.kjop k where k.purchase_id = g.kjop_id and k.betalt and g.status <> 'betalt';
+  update public.regnskap_regninger rg set status = 'betalt', oppdatert = now()
+    from fiken.kjop k where k.purchase_id = rg.kjop_id and k.betalt and rg.status <> 'betalt';
   -- Betalt eller sendt til banken: gjøremålet er gjort
   update public.tasks t set done = true, done_at = now(), gjort_av = 'regnskap'
-    from public.regnskap_regninger g where g.oppgave_id = t.id and g.status in ('til_bank','betalt') and not t.done;
+    from public.regnskap_regninger rg where rg.oppgave_id = t.id and rg.status in ('til_bank','betalt') and not t.done;
   for r in select * from public.regnskap_regninger
            where status = 'registrert' and oppgave_id is null and forfall is not null and forfall - 2 <= current_date loop
     tid := 'betal-' || left(r.id::text, 8);
-    select * into g from public.regnskap_regning_gjoremal(r);
+    select * into gj from public.regnskap_regning_gjoremal(r);
     insert into public.tasks(id, t, note, src, p, c, m, d, origin)
-      values (tid, g.t, g.note, g.src, 'oko', 'Telefon', 5, current_date, 'claude')
+      values (tid, gj.t, gj.note, gj.src, 'oko', 'Telefon', 5, current_date, 'claude')
       on conflict (id) do nothing;
     update public.regnskap_regninger set oppgave_id = tid, oppdatert = now() where id = r.id;
   end loop;

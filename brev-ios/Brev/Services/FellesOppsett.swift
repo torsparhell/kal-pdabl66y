@@ -11,7 +11,7 @@ enum BrevFelles {
         Feillogg.tilgang = { await GjorelisteInnlogging.tilgang() }
         GoogleAuth.oppsett = GoogleOppsett(
             scopes: "https://mail.google.com/ https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/contacts https://www.googleapis.com/auth/contacts.other.readonly https://www.googleapis.com/auth/drive.readonly openid email",
-            utgattTekst: "Google-innloggingen har gått ut. Gå til Innstillinger → Gmail og trykk «Logg inn med Google».",
+            utgattTekst: "Google-innloggingen har gått ut. Logg inn på nytt med Google.",
             refreshToken: { Keychain.password(for: $0) })
     }
 }

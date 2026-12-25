@@ -115,7 +115,7 @@ namespace Brev.Win.Views
             {
                 return;
             }
-            int venter = KladdLager.Utboks.Count(k => k.Status == KladdStatus.Utboks);
+            int venter = KladdLager.Utboks.Count(k => k.Status == KladdStatus.Utboks && !Utsending.VenterPaaDeg(k));
             if (venter == 0)
             {
                 return;

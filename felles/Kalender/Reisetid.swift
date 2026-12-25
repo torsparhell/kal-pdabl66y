@@ -31,7 +31,7 @@ struct ReisetidRad: View {
                 if let minutter, let draTid {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Reisetid ca. \(Self.varighet(minutter))").font(.subheadline)
-                        Text("Dra kl. \(draTid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "nb_NO"))))")
+                        Text("Dra kl. \(draTid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "nb_NO"))))")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)

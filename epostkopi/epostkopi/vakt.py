@@ -7,7 +7,7 @@ import urllib.request
 
 from .felles import Feil
 
-FELT = ("konto", "kode", "server", "kopi", "mangler", "nye", "skadet")
+FELT = ("konto", "kode", "server", "kopi", "mangler", "nye", "skadet", "sokfeil")
 
 
 def _rpc(vakt, navn, data):
@@ -29,7 +29,7 @@ def registrer(oppsett, nokler):
     nokler.lagre("vakt", n)
 
 
-MELDINGSFELT = ("kode", "samtaler", "meldinger", "venter", "bunn", "stoppet", "forsvinner", "nye", "fjernet")
+MELDINGSFELT = ("kode", "samtaler", "meldinger", "venter", "bunn", "stoppet", "forsvinner", "nye", "fjernet", "utsatt", "macfeil")
 
 
 def meld_meldinger(oppsett, nokler, status):

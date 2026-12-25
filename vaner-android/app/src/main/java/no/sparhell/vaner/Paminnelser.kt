@@ -1,5 +1,6 @@
 package no.sparhell.vaner
 
+import no.sparhell.felles.*
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel

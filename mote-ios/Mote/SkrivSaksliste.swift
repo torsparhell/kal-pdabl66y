@@ -42,10 +42,29 @@ struct SkrivSaksliste: View {
                 .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
 
-                HStack(spacing: 12) {
+                // Under hverandre og med brutt tekst når de ikke får plass på raden (stor skrift)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { lagKnapper(bryt: false) }
+                    VStack(alignment: .leading, spacing: 10) { lagKnapper(bryt: true) }
+                }
+            }
+        }
+        .onAppear { tekst = UserDefaults.standard.string(forKey: nokkel) ?? "" }
+        .onChange(of: tekst) { _, ny in
+            if ny.isEmpty { UserDefaults.standard.removeObject(forKey: nokkel) }
+            else { UserDefaults.standard.set(ny, forKey: nokkel) }
+        }
+    }
+
+    @ViewBuilder private func lagKnapper(bryt: Bool) -> some View {
                     Button { Task { await lag() } } label: {
                         if lager {
                             KIVenter(tekst: "Claude rydder sakslista", liten: true)
+                        } else if bryt {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sparkles")
+                                Text("Lag sakslista av det jeg skrev").fixedSize(horizontal: false, vertical: true)
+                            }
                         } else {
                             KnappEtikett(tekst: "Lag sakslista av det jeg skrev", symbol: "sparkles", hoyde: 22)
                         }
@@ -55,14 +74,6 @@ struct SkrivSaksliste: View {
                     if harSaker {
                         Button("Lukk uten å lage saker") { apen = false }.buttonStyle(.borderless)
                     }
-                }
-            }
-        }
-        .onAppear { tekst = UserDefaults.standard.string(forKey: nokkel) ?? "" }
-        .onChange(of: tekst) { _, ny in
-            if ny.isEmpty { UserDefaults.standard.removeObject(forKey: nokkel) }
-            else { UserDefaults.standard.set(ny, forKey: nokkel) }
-        }
     }
 
     private func lag() async {
@@ -105,18 +116,34 @@ struct MoteNotater: View {
     }
     private func lagPunkter() async { await store.lagPunkter(moteId) }
 
+    private var overskrift: some View {
+        Text(punkter?.punkter.isEmpty == false ? "Hovedpunkter fra notatene dine" : "Notater")
+            .font(.system(.title2, design: .serif, weight: .medium))
+    }
+
+    @ViewBuilder private var oppdatering: some View {
+        if rydder {
+            KIVenter(tekst: "Claude rydder notatene", liten: true)
+                .font(.callout).foregroundStyle(.secondary)
+        } else if utdatert && punkter != nil {
+            Button("Oppdater", systemImage: "sparkles") { Task { await lagPunkter() } }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Oppdater hovedpunktene")
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(punkter?.punkter.isEmpty == false ? "Hovedpunkter fra notatene dine" : "Notater")
-                    .font(.system(.title2, design: .serif, weight: .medium))
-                Spacer()
-                if rydder {
-                    KIVenter(tekst: "Claude rydder notatene", liten: true)
-                        .font(.callout).foregroundStyle(.secondary)
-                } else if utdatert && punkter != nil {
-                    Button("Oppdater hovedpunktene nå", systemImage: "sparkles") { Task { await lagPunkter() } }
-                        .buttonStyle(.borderless)
+            // Knappen går under overskriften når de ikke får plass ved siden av hverandre
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    overskrift.fixedSize()
+                    Spacer()
+                    oppdatering.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    overskrift.fixedSize(horizontal: false, vertical: true)
+                    oppdatering
                 }
             }
 
@@ -130,6 +157,7 @@ struct MoteNotater: View {
                                     Text(sak).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 }
                                 Text(punkt.tekst).font(.system(.body, design: .serif)).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }

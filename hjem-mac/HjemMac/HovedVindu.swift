@@ -238,7 +238,7 @@ struct OversiktView: View {
             VStack(alignment: .leading, spacing: 16) {
                 TimelineView(.everyMinute) { ctx in
                     HStack(alignment: .firstTextBaseline, spacing: 14) {
-                        Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk))
+                        Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
                             .font(.system(size: 54, weight: .bold)).monospacedDigit()
                         Text(Dato.overskrift(ctx.date)).font(.title2).foregroundStyle(.secondary)
                     }
@@ -297,7 +297,7 @@ struct VaerBoks: View {
                 Text("Velg posisjon i Innstillinger (⌘,).").foregroundStyle(.secondary)
             } else if let v = store.vaer, let n = VaerHjelp.naa(v) {
                 HStack(spacing: 14) {
-                    Image(systemName: VaerTjeneste.sfSymbol(n.symbol)).symbolRenderingMode(.multicolor).font(.system(size: 44))
+                    VaerSymbol(kode: n.symbol).font(.system(size: 44))
                     VStack(alignment: .leading) {
                         Text("\(Int(n.temp.rounded()))°").font(.system(size: 40, weight: .light)).monospacedDigit()
                         Text(VaerTjeneste.navn(n.symbol) + VaerHjelp.spenn(v)).foregroundStyle(.secondary)
@@ -311,12 +311,15 @@ struct VaerBoks: View {
                         VStack(spacing: 4) {
                             Text(i == 0 ? "Nå" : t.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk)))
                                 .font(.caption).foregroundStyle(.secondary)
-                            Image(systemName: VaerTjeneste.sfSymbol(t.symbol)).symbolRenderingMode(.multicolor)
+                            VaerSymbol(kode: t.symbol)
                             Text("\(Int(t.temp.rounded()))°").monospacedDigit()
                         }
                         .frame(maxWidth: .infinity)
                     }
                 }
+            } else if let kode = store.vaerFeil {
+                Text("Fikk ikke hentet været (\(kode))").foregroundStyle(.secondary)
+                Button("Prøv igjen") { Task { await store.hentVaer(tving: true) } }
             } else {
                 HStack { ProgressView().controlSize(.small); Text("Henter været") }
             }
@@ -347,6 +350,8 @@ struct BeskjedBoks: View {
         Boks(tittel: "Beskjeder", ikon: "heart.fill", farge: .pink, seksjon: .beskjeder) {
             if let b = store.beskjeder.first {
                 Text("Fra \(b.fra ?? "?") · \(Dato.naar(b.created_at))").font(.caption).foregroundStyle(.secondary)
+                    .onAppear { store.beskjedSynes(b.id, true) }
+                    .onDisappear { store.beskjedSynes(b.id, false) }
                 if let t = b.tekst, !t.isEmpty { Text(t).font(.title2.weight(.semibold)) }
                 if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable().frame(maxHeight: 220) }
             } else {
@@ -359,8 +364,9 @@ struct BeskjedBoks: View {
 struct KalenderBoks: View {
     @EnvironmentObject var data: MacData
     var body: some View {
-        let idag = data.hendelser.filter { Calendar.current.isDateInToday($0.start) || ($0.start < Date() && $0.slutt > Date()) }
-        let imorgen = data.hendelser.filter { Calendar.current.isDateInTomorrow($0.start) }
+        let morgen = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        let idag = data.hendelser.filter { $0.gjelder(Date()) }
+        let imorgen = data.hendelser.filter { $0.gjelder(morgen) }
         Boks(tittel: "Kalender", ikon: "calendar", farge: .red, seksjon: .kalender) {
             if data.kalenderTilgang == false {
                 Text("Hjem har ikke tilgang til kalenderen.").foregroundStyle(.secondary)
@@ -368,9 +374,11 @@ struct KalenderBoks: View {
                 Text("I dag").font(.subheadline.bold())
                 if idag.isEmpty { Text("Ingenting mer i dag.").foregroundStyle(.secondary) }
                 ForEach(idag.prefix(5)) { HendelseRad(h: $0) }
+                if idag.count > 5 { Text("og \(idag.count - 5) til").foregroundStyle(.secondary) }
                 Text("I morgen").font(.subheadline.bold()).padding(.top, 4)
                 if imorgen.isEmpty { Text("Ingenting i morgen.").foregroundStyle(.secondary) }
-                ForEach(imorgen.prefix(5)) { HendelseRad(h: $0) }
+                ForEach(imorgen.prefix(5)) { HendelseRad(h: $0, dag: morgen) }
+                if imorgen.count > 5 { Text("og \(imorgen.count - 5) til").foregroundStyle(.secondary) }
             }
         }
     }
@@ -378,9 +386,10 @@ struct KalenderBoks: View {
 
 struct HendelseRad: View {
     var h: Hendelse
+    var dag = Date()
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(h.heldag ? "Hele dagen" : h.start.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Dato.norsk)))
+            Text(h.heleDagen(dag) ? "Hele dagen" : (h.starterFor(dag) ? "til " : "") + (h.starterFor(dag) ? h.slutt : h.start).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk)))
                 .monospacedDigit().foregroundStyle(.secondary).frame(width: 78, alignment: .trailing)
             RoundedRectangle(cornerRadius: 2).fill(h.farge).frame(width: 4)
             Text(h.tittel)
@@ -410,6 +419,7 @@ struct GjoremalBoks: View {
     var body: some View {
         Boks(tittel: "Gjøremål", ikon: "checkmark.circle", farge: .indigo, seksjon: .gjoremal) {
             ForEach(data.oppgaver.prefix(6)) { o in OppgaveRad(o: o) }
+            if data.oppgaver.count > 6 { Text("og \(data.oppgaver.count - 6) til").foregroundStyle(.secondary) }
         }
     }
 }
@@ -423,7 +433,9 @@ struct SparingBoks: View {
                 Text(Penger.kr(s.total)).font(.system(size: 30, weight: .bold)).monospacedDigit()
                 SparingGraf(historikk: s.historikk).frame(height: 70)
                 ForEach(data.sparemal.filter { $0.belop > 0 }.prefix(2)) { MalRad(mal: $0) }
-            case .feil(let f): Text(f).foregroundStyle(.secondary)
+            case .feil(let f):
+                Text(f).foregroundStyle(.secondary)
+                Button("Prøv igjen") { Task { data.sparing = .henter; await data.lastSparing() } }
             default: ProgressView().controlSize(.small)
             }
         }
@@ -452,7 +464,9 @@ struct HusetBoks: View {
                     }
                 }
             case .ikkeOppsatt: Text("Home Assistant er ikke koblet til.").foregroundStyle(.secondary)
-            case .feil(let f): Text(f).foregroundStyle(.secondary)
+            case .feil(let f):
+                Text(f).foregroundStyle(.secondary)
+                Button("Prøv igjen") { Task { data.ha = .henter; await data.lastHA() } }
             case .henter: ProgressView().controlSize(.small)
             }
         }

@@ -2,7 +2,11 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-let accent = Color(red: 0.12, green: 0.42, blue: 0.33)
+/// Grønnfargen for tekst og symboler: lysere i mørk modus, ellers er den vanskelig å lese på svart (samme som i spillene)
+let accent = Color(UIColor { $0.userInterfaceStyle == .dark
+    ? UIColor(red: 0.18, green: 0.59, blue: 0.45, alpha: 1) : UIColor(red: 0.12, green: 0.42, blue: 0.33, alpha: 1) })
+/// Den mørke grønne bak hvit tekst, lik i lys og mørk modus
+let accentFyll = Color(red: 0.12, green: 0.42, blue: 0.33)
 
 struct LoginView: View {
     @EnvironmentObject var store: Store
@@ -896,7 +900,7 @@ struct HeroView: View {
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(accent.gradient, in: .rect(cornerRadius: 26))
+        .background(accentFyll.gradient, in: .rect(cornerRadius: 26))
         .overlay(alignment: .topTrailing) { Confetti().allowsHitTesting(false).accessibilityHidden(true) }
         .overlay(alignment: .topTrailing) { gainBadge.foregroundStyle(.white).padding(14) }
     }
@@ -909,7 +913,7 @@ struct HeroView: View {
             Label(s.tekst, systemImage: "sparkles")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(farge)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .transition(.opacity)
         }
     }
@@ -923,6 +927,8 @@ struct HeroView: View {
             .contentTransition(.numericText(value: Double(vis)))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            // Bare bredden får krympe tallet – aldri at linja «fra Regnskap …» tar høyden (Tor: like stort hele tiden)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var gainBadge: some View {
@@ -1016,13 +1022,6 @@ private struct Chip: View {
     }
 }
 
-/// Symbol og tekst tett sammen (systemets Label har stor luke i store skriftstørrelser)
-private struct TettLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) { configuration.icon; configuration.title }
-    }
-}
-
 /// B: toget kjører mot dagsmålet, med en stasjon for hver 25. del.
 private struct TrackView: View {
     let fraction: Double
@@ -1046,7 +1045,9 @@ private struct TrackView: View {
                     if s > 0 {
                         Text(s == 1 ? "Mål" : "\(Int(s * 100))")
                             .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                            .position(x: 8 + w * s, y: y + 18)
+                            // Siste stasjon står helt til høyre: teksten slutter ved kanten i stedet for å stikke ut
+                            .frame(width: s == 1 ? g.size.width : nil, alignment: .trailing)
+                            .position(x: s == 1 ? g.size.width / 2 : 8 + w * s, y: y + 18)
                     }
                 }
                 Image(systemName: "train.side.front.car")
@@ -1241,16 +1242,15 @@ struct TaskRowView: View {
                 // Lagt bort: diskret grå linje, aldri «i morgen» eller ukedag (Tor 12.12.2026)
                 if let bort = store.lagtBortTekst(task) {
                     // «Hent tilbake» står på linja under tittelen, så tittelen får hele bredden (Tor 19.12.2026)
-                    HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(bort).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if lagtBort {
-                            Spacer(minLength: 4)
                             Button { Task { await store.bringBack(task) } } label: {
                                 KnappEtikett(tekst: "Hent tilbake", symbol: "arrow.uturn.backward", hoyde: 26).font(.caption)
                             }
                             .buttonStyle(.bordered)
-                            .tint(.gray)
+                            .tint(.primary)
                         }
                     }
                 }
@@ -1376,7 +1376,7 @@ struct ImportanceMenu: View {
                 .foregroundStyle(topp ? Color.white : accent)
                 .padding(.horizontal, 8)
                 .frame(minHeight: 24)
-                .background(Capsule().fill(topp ? accent : accent.opacity(0.12)))
+                .background(Capsule().fill(topp ? accentFyll : accent.opacity(0.12)))
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1485,19 +1485,10 @@ struct DetailView: View {
                     .listRowSeparator(.hidden)
                 // Gjort eller strøket (åpnet fra søk eller «Gjort»): ingen knapper som krysser av en gang til
                 if !apen {
-                    HStack {
-                        Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        // «Sett tilbake» (Tor 12.12.2026, skisse 5): åpen igjen, med angre-boblen
-                        if t.e == nil {
-                            Button { dismiss(); Task { await store.settTilbake(t) } } label: {
-                                KnappEtikett(tekst: "Sett tilbake", symbol: "arrow.uturn.backward")
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(.gray)
-                            .controlSize(.small)
-                        }
+                    // Stor skrift: knappen under, så «Gjort» ikke deles
+                    ViewThatFits(in: .horizontal) {
+                        HStack { ferdigMerke(t); Spacer(); settTilbakeKnapp(t) }
+                        VStack(alignment: .leading, spacing: 8) { ferdigMerke(t); settTilbakeKnapp(t) }
                     }
                 }
                 // Det du gjør oftest, øverst (design-review 1.12.2026)
@@ -1539,6 +1530,10 @@ struct DetailView: View {
                     Link(destination: docs[i].1) { Label(docs[i].0, systemImage: "doc") }
                 }
             }
+            // Ring og nettside som ved raden, på Mac og nettsiden
+            if apen, !RaskeHandlinger.knapper(t).isEmpty {
+                Section { RaskeHandlinger(task: t) }
+            }
             // «Si noe om denne» (Tor 18.12.2026): samme felt som i kortet
             if apen {
                 Section { SiNoeFelt(task: t) }
@@ -1555,7 +1550,7 @@ struct DetailView: View {
             if apen {
                 Section {
                     Toggle(isOn: Binding(get: { t.ring == true }, set: { paa in
-                        Task { await store.settRing(t.id, paa); await Ring.shared.oppdater() }
+                        Task { await store.settRing(t.id, paa); await Ring.shared.oppdater(straks: paa) }
                     })) { Label("Ring meg når jeg drar hjemmefra", systemImage: "phone.arrow.up.right") }
                     PrioritetVelger(task: t)
                     PoengRad(task: t)
@@ -1573,13 +1568,31 @@ struct DetailView: View {
         }
     }
 
+    private func ferdigMerke(_ t: TaskRow) -> some View {
+        Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
+            .foregroundStyle(.secondary)
+            .fixedSize()
+    }
+
+    // «Sett tilbake» (Tor 12.12.2026, skisse 5): åpen igjen, med angre-boblen
+    @ViewBuilder private func settTilbakeKnapp(_ t: TaskRow) -> some View {
+        if t.e == nil {
+            Button { dismiss(); Task { await store.settTilbake(t) } } label: {
+                KnappEtikett(tekst: "Sett tilbake", symbol: "arrow.uturn.backward")
+            }
+            .buttonStyle(.bordered)
+            .tint(.primary)
+            .controlSize(.small)
+        }
+    }
+
     // Hele teksten, aldri brutt bokstav for bokstav og aldri kuttet (Tor 15.12.2026)
     private func gjortKnapp(_ t: TaskRow) -> some View {
         Button { dismiss(); Task { await store.complete(t) } } label: {
             KnappEtikett(tekst: "Gjort", symbol: "checkmark.circle.fill", fyll: true)
         }
         .buttonStyle(.borderedProminent)
-        .tint(accent)
+        .tint(accentFyll)
     }
 
     // «Ikke nå» med vage valg (Tor 21.12.2026, skisse godkjent). «Hent tilbake» når den alt er lagt bort.
@@ -1603,7 +1616,9 @@ struct UndoBanner: View {
                 .frame(minHeight: 44)
         }
         .padding(.horizontal, 18)
-        .background(.regularMaterial, in: Capsule())
+        // Rundet rektangel: én linje ser ut som før, lange titler går ikke ut i hjørnene
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .id(item.id)
@@ -2049,7 +2064,8 @@ private struct DraIndreSkjerm: ViewModifier {
     }
 }
 
-/// Tekstfelt der Retur kaller `onReturn` uten å lukke tastaturet først.
+/// Tekstfelt der Retur kaller `onReturn` uten å lukke tastaturet først. Et `UITextView`, så lange tekster brytes over
+/// flere linjer som i del-arket (et `UITextField` har bare én).
 struct ReturnField: UIViewRepresentable {
     let placeholder: String
     @Binding var text: String
@@ -2057,16 +2073,33 @@ struct ReturnField: UIViewRepresentable {
     var onNext: (() -> Void)? = nil
     let onReturn: () -> Void
 
-    func makeUIView(context: Context) -> UITextField {
-        let f = UITextField()
-        f.placeholder = placeholder
+    func makeUIView(context: Context) -> UITextView {
+        let f = UITextView()
+        f.backgroundColor = .clear
+        f.isScrollEnabled = false
+        f.textContainerInset = .zero
+        f.textContainer.lineFragmentPadding = 0
         f.font = .preferredFont(forTextStyle: .body)
         f.adjustsFontForContentSizeCategory = true
         f.returnKeyType = .done
         f.enablesReturnKeyAutomatically = true
+        f.accessibilityLabel = placeholder
         f.delegate = context.coordinator
-        f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
-        f.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let plass = context.coordinator.plass
+        plass.text = placeholder
+        plass.font = .preferredFont(forTextStyle: .body)
+        plass.adjustsFontForContentSizeCategory = true
+        plass.textColor = .placeholderText
+        plass.numberOfLines = 0
+        plass.isAccessibilityElement = false
+        plass.translatesAutoresizingMaskIntoConstraints = false
+        f.addSubview(plass)
+        NSLayoutConstraint.activate([
+            plass.topAnchor.constraint(equalTo: f.topAnchor),
+            plass.leadingAnchor.constraint(equalTo: f.leadingAnchor),
+            plass.widthAnchor.constraint(equalTo: f.widthAnchor),
+        ])
         // «Gjort med en gang» og «Neste» over tastaturet
         let bar = UIToolbar()
         bar.sizeToFit()
@@ -2082,20 +2115,32 @@ struct ReturnField: UIViewRepresentable {
         DispatchQueue.main.async { f.becomeFirstResponder() }
         return f
     }
-    func updateUIView(_ f: UITextField, context: Context) {
+    func updateUIView(_ f: UITextView, context: Context) {
         if f.text != text { f.text = text }
+        context.coordinator.plass.isHidden = !text.isEmpty
         context.coordinator.parent = self
         context.coordinator.buttons.forEach { $0.isEnabled = !text.trimmingCharacters(in: .whitespaces).isEmpty }
     }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        guard let bredde = proposal.width, bredde > 0, bredde.isFinite else { return nil }
+        let hoyde = uiView.sizeThatFits(CGSize(width: bredde, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: bredde, height: hoyde)
+    }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    final class Coordinator: NSObject, UITextFieldDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate {
+        let plass = UILabel()
         var parent: ReturnField
         var buttons: [UIBarButtonItem] = []
         init(_ p: ReturnField) { parent = p }
-        @objc func changed(_ f: UITextField) { parent.text = f.text ?? "" }
-        func textFieldShouldReturn(_ f: UITextField) -> Bool {
-            parent.onReturn()
+        func textViewDidChange(_ f: UITextView) {
+            // Innlimt tekst med linjeskift blir én oppgave på én linje
+            if f.text.contains("\n") { f.text = f.text.replacingOccurrences(of: "\n", with: " ") }
+            parent.text = f.text ?? ""
+        }
+        func textView(_ f: UITextView, shouldChangeTextIn range: NSRange, replacementText t: String) -> Bool {
+            guard t == "\n" else { return true }
+            if !f.text.trimmingCharacters(in: .whitespaces).isEmpty { parent.onReturn() }
             return false   // behold tastaturet; arket lukkes med det
         }
     }
