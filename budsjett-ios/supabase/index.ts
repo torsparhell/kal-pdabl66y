@@ -567,13 +567,21 @@ async function inntekter(m: string) {
   // Penger inn på budsjettkontoer (ikke kort, ikke flytting mellom egne kontoer), denne måneden og tre bakover
   const rader = await sql`
     select t.id, t.dato::text dato, to_char(t.dato, 'YYYY-MM') mnd, extract(day from t.dato)::int dag, t.belop::float8 belop,
-           coalesce(t.motpart, t.tekst, 'Uten navn') motpart, t.kategori_id, c.spesial,
+           coalesce(t.motpart, t.tekst, 'Uten navn') motpart, t.tekst, t.kategori_id, c.spesial,
            exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id) delt
     from budsjett.transaksjoner t join budsjett.kontoer k on k.id = t.konto_id
     left join budsjett.kategorier c on c.id = t.kategori_id
     where k.pa_budsjett and not k.lukket and k.type <> 'kredittkort' and t.belop > 0 and t.overforing_konto_id is null and t.kilde <> 'startsaldo'
       and t.dato >= ${m}::date - interval '3 months' and t.dato < ${m}::date + interval '1 month'
     order by t.dato desc, t.id`;
+  // Samme avsender kan stå med ulik tekst hver måned (lønn med måneden i teksten, bare et kontonummer). Innstillingen
+  // 'avsender_alias' ([{navn, inneholder: []}]) samler dem, så appen ser at lønna har kommet (Tor 25.12.2026).
+  const [al] = await sql`select verdi from budsjett.innstillinger where id = 'avsender_alias'`;
+  for (const r of rader) {
+    const t = `${r.motpart} ${r.tekst ?? ""}`.toLowerCase();
+    const a = ((al?.verdi ?? []) as any[]).find((x) => x.inneholder.some((d: string) => t.includes(d.toLowerCase())));
+    if (a) r.motpart = a.navn;
+  }
   const denne = m.slice(0, 7);
   const tidligere = new Map<string, any[]>();
   for (const r of rader) if (r.mnd !== denne && (r.spesial === "inntekt" || (!r.kategori_id && !r.delt)) && r.belop >= 3000) {
@@ -584,7 +592,8 @@ async function inntekter(m: string) {
   const rad = (r: any) => ({ id: r.id, navn: r.motpart, dato: r.dato, belop: r.belop, fast: faste.has(r.motpart) });
   const mottatt = na.filter((r: any) => r.spesial === "inntekt").map(rad);
   const ikkeMed = na.filter((r: any) => !r.kategori_id && !r.delt).map(rad);
-  const kommet = new Set(na.map((r: any) => r.motpart));
+  // Bare inntekt og penger uten kategori teller som «kommet», ikke for eksempel en tilbakebetaling ført på en kategori
+  const kommet = new Set(na.filter((r: any) => r.spesial === "inntekt" || !r.kategori_id).map((r: any) => r.motpart));
   const median = (x: number[]) => x.sort((a, b) => a - b)[Math.floor(x.length / 2)];
   const erNa = denne >= osloMnd().slice(0, 7);
   // Noen banker gir bare et kontonummer som avsender («Til : 1234…»). Det er ikke et navn (Tor 25.12.2026).
