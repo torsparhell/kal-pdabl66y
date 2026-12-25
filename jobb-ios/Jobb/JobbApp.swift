@@ -4,6 +4,9 @@ import UserNotifications
 @main
 struct JobbApp: App {
     init() {
+        #if DEBUG
+        if Skjermtest.aktiv { Skjermtest.klargjor(); return }
+        #endif
         // Jobb sender ingen krasjrapporter (Tor 22.12.2026: «skru av krasjrapportering i jobb») – appen skal ikke sende
         // noe til Tors server. Rapporter eldre versjoner la i kø på telefonen, slettes her uten å bli sendt.
         // Legg aldri Krasjrapport.start, Feillogg eller annet som sender til Supabase inn i Jobb igjen.
@@ -23,7 +26,13 @@ struct JobbApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if Skjermtest.harEgenRot { Skjermtest.egenRot }
+            else if Skjermtest.indre { SkjermtestIndre(innhold: ContentView()).ignoresSafeArea() }
+            else { ContentView() }
+            #else
             ContentView()
+            #endif
         }
     }
 }

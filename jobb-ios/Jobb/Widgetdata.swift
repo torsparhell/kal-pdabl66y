@@ -65,6 +65,9 @@ enum LiveAktivitet {
     }
 
     static func oppdater(_ d: JobbWidgetData) {
+        #if DEBUG
+        if Skjermtest.aktiv { return }
+        #endif
         siste = d
         let naa = Date()
         // Er toget forsinket, varer oppgaven (og økta) til du er framme – også når Jobb ligger i bakgrunnen (Tor 23.12.2026)

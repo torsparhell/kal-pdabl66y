@@ -74,6 +74,9 @@ struct ContentView: View {
         .tabViewStyle(.sidebarAdaptable)
         // Menyen med alle sidene skal alltid stå fremme, aldri krympes til bare gjeldende side
         .tabBarMinimizeBehavior(.never)
+        #if DEBUG
+        .onAppear { Skjermtest.start(store) }
+        #endif
         .onAppear {
             WebStore.slettNedlastinger()   // rester fra forhåndsvisning av nedlastede filer
             Innstillinger.shared.onChange = { [weak store] in store?.pushFido() }

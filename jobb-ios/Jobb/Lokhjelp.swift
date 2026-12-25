@@ -409,18 +409,18 @@ final class Lokhjelp: ObservableObject {
     static let shared = Lokhjelp()
     private let d = UserDefaults.standard
 
-    @Published private(set) var typer: [Loktype]
+    @Published var typer: [Loktype]
     /// Valgt loktype (id). Huskes til neste gang.
     @Published var valgt: String { didSet { d.set(valgt, forKey: "lokhjelp.valgt") } }
     /// Spørsmålet lagres mens Tor skriver, så det ikke forsvinner ved fanebytte eller omstart
     @Published var sporsmal: String { didSet { d.set(sporsmal, forKey: "lokhjelp.sporsmal") } }
     @Published var bilde: UIImage?
-    @Published private(set) var svar: LokSvar?
+    @Published var svar: LokSvar?
     @Published var feil: String?
-    @Published private(set) var sporrer = false
-    @Published private(set) var importerer: LokImport?
+    @Published var sporrer = false
+    @Published var importerer: LokImport?
     @Published var importFeil: String?
-    @Published private(set) var angre: LokAngre?
+    @Published var angre: LokAngre?
     private var angreVent: Task<Void, Never>?
 
     private init() {

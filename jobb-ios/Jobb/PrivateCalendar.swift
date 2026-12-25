@@ -34,6 +34,9 @@ struct PrivateCalendar: Decodable {
     }
 
     private static func les() -> PrivateCalendar? {
+        #if DEBUG
+        if Skjermtest.aktiv { return Skjermtest.er("dag-tom") ? nil : Skjermtest.kalender() }
+        #endif
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: "no.sparhell.almanakk",
                                 kSecAttrAccount as String: "widget-snapshot",

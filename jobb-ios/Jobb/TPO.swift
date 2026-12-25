@@ -226,6 +226,13 @@ struct TPOPage: View {
                 TPODagDetalj(dato: d, store: store) { showLogin = true }
             }
             .onAppear { apneOnsketDag() }
+            #if DEBUG
+            .onAppear {
+                if Skjermtest.er("tpo-kalender", "tpo-kalendere") { visKalender = true }
+                if Skjermtest.er("tpo-sok") { sok = "199-803" }
+                if Skjermtest.er("tpo-sok-tom") { sok = "finnes ikke" }
+            }
+            #endif
             .onChange(of: store.tpoVisDag) { _, _ in apneOnsketDag() }
             .navigationTitle("TPO")
             .navigationSubtitle(store.tpo.map { "Hentet \(TPOFormat.ago($0.hentetDato))" } ?? "")
@@ -745,6 +752,9 @@ struct LedigeKalender: View {
                 TPODagDetalj(dato: d, store: store, visKalender: false) { store.refreshTPO(force: true) }
             }
             .onAppear { privat = PrivateCalendar.load() }
+            #if DEBUG
+            .onAppear { if Skjermtest.er("tpo-kalendere") { visKalendere = true } }
+            #endif
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { visKalendere = true } label: { Label("Kalendere", systemImage: "calendar") }
@@ -1211,6 +1221,9 @@ struct TPOUkeslinje: View {
         }
         .padding(.top, 4)
         .onAppear { privat = PrivateCalendar.load() }
+        #if DEBUG
+        .onAppear { if Skjermtest.er("tpo-uker") { utvidet = true } }
+        #endif
     }
 }
 

@@ -84,6 +84,9 @@ extension WebStore {
     /// Tom liste = TOPAS har svart og du har ingen flere tog (skallet sender den bare etter ny henting):
     /// da tømmes togene, så widget, klokke, Brief og lokovervåking ikke følger et tog som er ferdig kjørt.
     func trainsChanged(_ list: [NextTrain]) {
+        #if DEBUG
+        if Skjermtest.aktiv { return }
+        #endif
         // Samme tognummer går flere dager: lok, lengde, vekt og ATC-tall fra forrige avgang skal aldri stå på den neste
         // (kontroll 2026-12-22-ko-jobb-2). Første avgang i lista er den opplysningene gjelder.
         var sett = Set<String>(), tomt = false
@@ -109,6 +112,9 @@ extension WebStore {
 
     /// Kjør henting (hvis ikke en pågår). `force` henter alt på nytt.
     func runBriefing(force: Bool = false) {
+        #if DEBUG
+        if Skjermtest.aktiv { return }
+        #endif
         guard !briefingRunning, let first = nextTrains.first else { return }
         if !force, let last = lastBriefing, Date().timeIntervalSince(last) < 11 * 60, trainInfo[first.id]?.vogn != nil {
             // Opptaket er funnet. Fram til avgang kan det komme et nytt (f.eks. nye vogner i KRS):
@@ -157,6 +163,9 @@ extension WebStore {
 
     /// Les lokparkering (og GTPS) på nytt. `manual`: du trykket på knappen (for toget `id`, ellers neste tog).
     func refreshLok(manual: Bool = false, id: String? = nil, date: String? = nil) {
+        #if DEBUG
+        if Skjermtest.aktiv { return }
+        #endif
         var target = manual ? nextTrains.first : lokNeedsWatching()
         if manual, let id {
             target = nextTrains.first(where: { $0.id == id }) ?? NextTrain(id: id, date: date ?? "", start: "", end: "")

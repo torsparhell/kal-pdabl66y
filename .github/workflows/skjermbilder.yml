@@ -1,0 +1,58 @@
+# Skjermbilderunde (Tor 25.12.2026). Bare grener skjermbilder/<app>. BARE oppdiktede data – repoet er offentlig.
+# Bildene legges i grenen skjermbilder-ut/<app>. Oppsettet leses fra .github/skjermbilder.env (PROSJEKT, SKJEMA, BUNDLE)
+# og .github/skjermbilder.txt (ett skjermnavn per linje; appen startes med -skjermbilde <navn>).
+name: Skjermbilder (simulator)
+on:
+  push:
+    branches: ["skjermbilder/**"]
+permissions:
+  contents: write
+jobs:
+  bilder:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Oppsett
+        run: |
+          cat .github/skjermbilder.env >> "$GITHUB_ENV"
+          X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+          echo "APPNAVN=${GITHUB_REF_NAME#skjermbilder/}" >> "$GITHUB_ENV"
+      - name: Bygg
+        run: |
+          # Secrets.swift o.l. som appen mangler i repoet, legges inn i grenen av den som lager oppsettet (tomme nøkler).
+          mkdir -p ut
+          xcodebuild build -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$HOME/Library/Caches/skjermbilder-$APPNAVN" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
+            || { grep -m40 "error:" bygg.log | sed "s#$HOME#~#g" > ut/byggfeil.txt; exit 1; }
+      - name: Bilder
+        run: |
+          # Egen simulator per app, så samtidige jobber ikke tråkker på hverandre.
+          T=$(xcrun simctl list devicetypes | grep -m1 "iPhone Duo" | grep -oE 'com\.apple[^)]+')
+          [ -n "$T" ] || { echo "ingen iPhone Duo-simulator" > ut/feil.txt; exit 1; }
+          echo "$T" > ut/modell.txt
+          U=$(xcrun simctl create "skjerm-$APPNAVN" "$T")
+          trap 'xcrun simctl shutdown "$U" || true; xcrun simctl delete "$U" || true' EXIT
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          APP=$(find "$HOME/Library/Caches/skjermbilder-$APPNAVN/Build/Products" -maxdepth 2 -path "*iphonesimulator/Jobb.app" | head -1)
+          xcrun simctl install "$U" "$APP"
+          for v in lys:light:large mork:dark:large stor:light:accessibility-large; do
+            IFS=: read -r navn utseende storrelse <<< "$v"
+            xcrun simctl ui "$U" appearance "$utseende"; xcrun simctl ui "$U" content_size "$storrelse"
+            while read -r s; do
+              [ -z "$s" ] && continue
+              case "$navn" in lys) ;; *) case "$s" in dag-pagar|dag-for|tpo|tpo-midt|tpo-dag|tpo-kalender|innst-topp|innst-bunn|steder|spor-lok|lokhjelp-svar|atc|widgeter-under|nettfeil|nedlastfeil|gtps-velg|dag-boble) ;; *) continue;; esac;; esac
+              xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || echo "startet ikke: $s $navn" >> ut/feil.txt
+              sleep 5
+              xcrun simctl io "$U" screenshot --display=primary --type=jpeg "ut/$s-$navn.jpg" || echo "intet bilde: $s $navn" >> ut/feil.txt
+              xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
+            done < .github/skjermbilder.txt
+          done
+      - name: Legg ut
+        if: always()
+        run: |
+          cd ut; echo "$GITHUB_SHA" > sha.txt; git init -q; git checkout -qb x; git add .; git -c user.name=skjermbilder -c user.email=noreply@github.com commit -qm skjermbilder
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "x:refs/heads/skjermbilder-ut/$APPNAVN"
+      - name: Rydd byggemappa
+        if: always()
+        run: rm -rf "$HOME/Library/Caches/skjermbilder-$APPNAVN"

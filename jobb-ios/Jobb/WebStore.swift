@@ -6,6 +6,14 @@ import QuickLook
 /// Nettvindu som sier fra når fanen kommer på skjermen
 final class FaneVindu: WKWebView {
     var vises: (() -> Void)?
+    #if DEBUG
+    override func load(_ request: URLRequest) -> WKNavigation? {
+        guard Skjermtest.aktiv else { return super.load(request) }
+        let s = Skjermtest.side(request.url)
+        return loadHTMLString(s.html, baseURL: s.base)
+    }
+    override func reload() -> WKNavigation? { Skjermtest.aktiv ? nil : super.reload() }
+    #endif
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { vises?() }
@@ -56,7 +64,7 @@ final class WebStore: NSObject, ObservableObject {
     @Published var skjemaResult = 0
     /// Ja/Nei er trykket, men ikke sendt ennå: boblen nederst viser «Sender Ja om 5 s» og «Angre» (12.12.2026)
     @Published var skjemaVenter: SkjemaRequest?
-    private(set) var skjemaVentTil = Date()
+    var skjemaVentTil = Date()
     private var skjemaVentTask: Task<Void, Never>?
     /// Toppen av Dagsverk fra skallet: tittel («Dagsverk 1234»), dag («I morgen») og om forrige/neste dag finnes
     @Published var dagTopp = DagTopp()
@@ -453,6 +461,9 @@ final class WebStore: NSObject, ObservableObject {
 
     /// Hent et nytt øyeblikksbilde fra TPO så snart TPO-vinduet er innlogget.
     func refreshTPO(force: Bool = false) {
+        #if DEBUG
+        if Skjermtest.aktiv { return }
+        #endif
         if !force, let d = tpo?.hentetDato, Date().timeIntervalSince(d) < 15 * 60 { return }
         tpoPending = true
         let v = view(for: .tpo)
@@ -554,6 +565,9 @@ final class WebStore: NSObject, ObservableObject {
 
     /// Nye avvik mellom TPO og jobbkalenderen, og nye svar på henvendelser: varsling på telefonen.
     func varsleTPOEndringer() {
+        #if DEBUG
+        if Skjermtest.aktiv { return }
+        #endif
         guard let snap = tpo else { return }
         let funnet = TPOAvvik.finnMedNokkel(snap, PrivateCalendar.load())
         let svar = (snap.varselListe ?? []).map(TPOVarsel.fra).filter { $0.status != nil }
@@ -839,6 +853,9 @@ final class WebStore: NSObject, ObservableObject {
 
     private func installScripts(in ucc: WKUserContentController, for site: Site) {
         ucc.removeAllUserScripts()
+        #if DEBUG
+        Skjermtest.leggInn(ucc)
+        #endif
         // Interne adresser (SharePoint-område, mapper) fra nøkkelringen, i begge skriptverdenene
         for world in [WKContentWorld.page, .defaultClient] {
             // Bare på jobbsidene som bruker dem (TOPAS og SharePoint), ikke på sider en lenke fører til (21.12.2026)
@@ -1050,6 +1067,9 @@ final class WebStore: NSObject, ObservableObject {
 
     /// Merket på app-ikonet. Ber om lov til merker (sammen med varsler) første gang det trengs.
     nonisolated static func settIkonMerke(_ n: Int) {
+        #if DEBUG
+        if Skjermtest.aktiv { return }
+        #endif
         UNUserNotificationCenter.current().getNotificationSettings { s in
             if n > 0 && s.authorizationStatus == .notDetermined {
                 UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in

@@ -72,7 +72,7 @@ enum Oppsett {
     /// Verdiene leses fra nøkkelringen én gang og huskes (feiljakt 22.12.2026): før var hvert oppslag et eget
     /// nøkkelring-kall – opptil åtte per nettvindu ved oppstart og flere per tegning av Innstillinger.
     /// Bare denne fila skriver til tjenesten, og `lagre` oppdaterer lageret, så det kan ikke bli stående gammelt.
-    nonisolated(unsafe) private static var lager: [String: String] = [:]
+    nonisolated(unsafe) static var lager: [String: String] = [:]
     private static let lagerLas = NSLock()
 
     private static func hent(_ key: String) -> String {
