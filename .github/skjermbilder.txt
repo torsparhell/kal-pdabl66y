@@ -1,13 +1,1 @@
-dag-dagen-etter
-dag-hjemtur
-dag-pagar-lang
-dag-pagar
-dag-boble
-dag-delt
-tog-bunn
-tog-liste
-tog-meny
-tog-ukjent
-sirk
 tpo-kalender
-tpo-kalendere
