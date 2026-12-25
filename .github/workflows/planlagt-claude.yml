@@ -50,14 +50,43 @@ jobs:
           JOBB: ${{ inputs.jobb }}
         run: python3 .github/scripts/planlagt-claude.py "$JOBB"
 
-  # Feilmeldinger i appene: retter kode, pusher til main og starter byggene (en push med GITHUB_TOKEN starter dem ikke selv)
-  kode:
+  # Feilmeldinger i appene: retter kode, pusher til main og starter byggene (en push med GITHUB_TOKEN starter dem ikke selv).
+  # TRE MASKINER (25.12.2026): en maskin som har hatt SUPABASE_ACCESS_TOKEN i noe steg, kan lekke den til et senere steg med
+  # Bash. Derfor får jobben «kode», der Claude kjører, aldri noen hemmelighet. «forbered» og «lagre» går på egne maskiner og
+  # kjører skriptet fra commiten kjøringen startet på (github.sha), ikke noe Claude kan ha endret underveis.
+  forbered:
     if: inputs.jobb == 'feilmeldinger' || inputs.jobb == 'retting' || inputs.jobb == 'byggfeil'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tom: ${{ steps.forbered.outputs.tom }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 50
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Forbered (forsjekk og rad)
+        id: forbered
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          JOBB: ${{ inputs.jobb }}
+          BIT: ${{ inputs.bit }}
+        run: python3 .github/scripts/planlagt-claude.py "$JOBB" forbered
+
+  kode:
+    needs: forbered
+    if: needs.forbered.outputs.tom == 'nei'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
       contents: write
       actions: write
+      id-token: write   # bare til døra planlagt-dor (proxy-nøkkelen og resultatet)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,24 +96,28 @@ jobs:
           python-version: "3.12"
       - name: Installer Claude Agent SDK
         run: pip install -q claude-agent-sdk pyyaml
-      # Tre steg: Claude har Bash her, og en hemmelighet i miljøet til et steg kan leses fra /proc. Bare steget uten
-      # Claude får SUPABASE_ACCESS_TOKEN (feiljakten 20.12.2026).
-      - name: Forbered (forsjekk og nøkkel)
-        id: forbered
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-          JOBB: ${{ inputs.jobb }}
-          BIT: ${{ inputs.bit }}
-        run: python3 .github/scripts/planlagt-claude.py "$JOBB" forbered
       - name: Kjør jobben
         env:
           GH_TOKEN: ${{ github.token }}
           JOBB: ${{ inputs.jobb }}
           BIT: ${{ inputs.bit }}
         run: python3 .github/scripts/planlagt-claude.py "$JOBB" kjor
+
+  lagre:
+    needs: [forbered, kode]
+    if: always() && needs.forbered.result == 'success' && needs.forbered.outputs.tom == 'nei'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Lagre kostnad og sluttmelding
-        if: always() && steps.forbered.outcome == 'success'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           JOBB: ${{ inputs.jobb }}

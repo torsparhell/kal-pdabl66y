@@ -101,3 +101,11 @@ Deno.test("Workflows: ingen fremmede kan starte dem, og hemmeligheter skrives ik
     krev(!/echo[^\n|]*\$\{\{\s*secrets\./.test(kode) && !/set -x/.test(kode), `${f.name} kan skrive ut en hemmelighet`);
   }
 });
+
+Deno.test("Kreditt-jobben med Bash går på en maskin uten hemmeligheter", () => {
+  const s = kilde(".github/workflows/planlagt-claude.yml").replace(/\r/g, "");
+  const jobb = (navn: string) => s.split(`\n  ${navn}:\n`)[1]?.split(/\n  (?:#|[a-z_-]+:\n)/)[0] ?? "";
+  krev(jobb("kode").includes('planlagt-claude.py "$JOBB" kjor'), "fant ikke jobben der Claude kjører");
+  krev(!jobb("kode").includes("secrets."), "jobben der Claude har Bash får en hemmelighet");
+  for (const n of ["forbered", "lagre"]) krev(jobb(n).includes("ref: ${{ github.sha }}"), `${n} må kjøre skriptet fra commiten kjøringen startet på`);
+});

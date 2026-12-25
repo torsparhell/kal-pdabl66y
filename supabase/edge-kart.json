@@ -330,6 +330,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "planlagt-dor",
+   "mappe": "supabase/functions/planlagt-dor",
+   "verify_jwt": false
+  },
+  {
    "slug": "bygg-logg",
    "mappe": "supabase/functions/bygg-logg",
    "verify_jwt": false

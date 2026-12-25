@@ -1007,8 +1007,66 @@ def lagre(jobb, t, r):
     return 0 if r["status"] == "ok" else 1
 
 
+def dor(hva, resultat=None):
+    """Døra til Edge-funksjonen planlagt-dor, med GitHubs OIDC-token. Brukes av maskinen der Claude har Bash, så den aldri
+    trenger SUPABASE_ACCESS_TOKEN (25.12.2026)."""
+    url, billett = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"), os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    if not url or not billett:
+        raise RuntimeError("OIDC mangler (id-token: write) – kan ikke snakke med planlagt-dor")
+    for forsok in range(3):
+        try:
+            req = urllib.request.Request(url + "&audience=planlagt-dor", headers={"Authorization": f"Bearer {billett}"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                bevis = json.loads(r.read())["value"]
+            req = urllib.request.Request(f"https://{REF}.supabase.co/functions/v1/planlagt-dor",
+                                         data=json.dumps({"hva": hva, "resultat": resultat}).encode(),
+                                         headers={"Authorization": f"Bearer {bevis}", "content-type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read())
+        except Exception as e:  # noqa: BLE001
+            if forsok == 2 or (isinstance(e, urllib.error.HTTPError) and e.code < 500):
+                raise
+            time.sleep(5)
+
+
+STOPPET = {"status": "feilet", "feil": "Claude-steget stoppet uten resultat (avbrutt, tidsavbrudd eller krasj)"}
+
+
+def kjor_delt(jobb, fase):
+    """Jobbene med Bash (KODE_JOBBER): forbered, kjor og lagre går på hver sin maskin. Tilstanden ligger i kreditt_kjoring."""
+    if fase == "forbered":
+        t = forbered(jobb)
+        if not t.get("tom"):
+            tilstand = {k: v for k, v in t.items() if k not in ("nokkel", "token", "rad")}
+            sql(f"update public.kreditt_kjoring set tilstand = {lit(json.dumps(tilstand))}::jsonb where id = {int(t['rad'])}", trygg=True)
+        with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f:
+            f.write(f"tom={'ja' if t.get('tom') else 'nei'}\n")
+        return 0
+    if fase == "kjor":
+        sv = dor("hent")
+        r = asyncio.run(claude_del(jobb, {**sv["tilstand"], "nokkel": sv["nokkel"], "admin": False}))
+        dor("lever", r)
+        return 0 if r["status"] == "ok" else 1
+    navn = f"{jobb}:{BIT}" if jobb == "retting" else jobb
+    rader = sql(f"select id, tilstand, resultat from public.kreditt_kjoring where github_kjoring = {lit(os.environ.get('GITHUB_RUN_ID'))} "
+                f"and jobb = {lit(navn)} and ferdig is null and tilstand is not null order by id desc limit 1")
+    if not rader:
+        print("Ingen åpen kjøring å lagre.")
+        return 1
+    rad = rader[0]
+    t, r = rad["tilstand"], rad["resultat"]
+    t = t if isinstance(t, dict) else json.loads(t)
+    r = r if isinstance(r, (dict, type(None))) else json.loads(r)
+    # Resultatet kommer fra maskinen der Claude kjørte: stol bare på kjente felt med riktig type
+    r = r if r and r.get("status") in ("ok", "feilet") else STOPPET
+    return lagre(jobb, {**t, "rad": int(rad["id"])}, r)
+
+
 def kjor(jobb, fase="alt"):
-    """fase alt: alt i én prosess (jobbene uten Bash). forbered/kjor/lagre: hvert sitt workflow-steg («feilmeldinger»)."""
+    """fase alt: alt i én prosess (jobbene uten Bash). forbered/kjor/lagre: hvert sitt workflow-steg (gjennomgang) eller hver
+    sin maskin (KODE_JOBBER, se kjor_delt)."""
+    if fase != "alt" and jobb in KODE_JOBBER:
+        return kjor_delt(jobb, fase)
     if fase in ("alt", "forbered"):
         t = forbered(jobb)
         if fase == "forbered":
@@ -1029,8 +1087,7 @@ def kjor(jobb, fase="alt"):
                 json.dump(r, f)
             return 0 if r["status"] == "ok" else 1
     else:
-        r = json.load(open(RESULTAT)) if os.path.exists(RESULTAT) else \
-            {"status": "feilet", "feil": "Claude-steget stoppet uten resultat (avbrutt, tidsavbrudd eller krasj)"}
+        r = json.load(open(RESULTAT)) if os.path.exists(RESULTAT) else STOPPET
     return lagre(jobb, t, r)
 
 
