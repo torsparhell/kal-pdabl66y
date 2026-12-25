@@ -427,7 +427,10 @@ struct MalArk: View {
 
     /// «25 000», «25000» og «25000,50» er alle tall
     static func tilBelop(_ t: String) -> Double {
-        Double(t.filter { !$0.isWhitespace }.replacingOccurrences(of: ",", with: ".")) ?? 0
+        var s = t.filter { !$0.isWhitespace }
+        // «25.000» er tjuefem tusen, ikke 25
+        if s.range(of: #"^\d{1,3}(\.\d{3})+(,\d*)?$"#, options: .regularExpression) != nil { s.removeAll { $0 == "." } }
+        return Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0
     }
 
     private func fyll() {

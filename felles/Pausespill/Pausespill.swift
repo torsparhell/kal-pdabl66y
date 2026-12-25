@@ -131,12 +131,23 @@ public struct PausespillView: View {
     var farge: Color
     @State private var vei: [PausespillType] = []
 
-    public init(farge: Color = Color(red: 0.12, green: 0.42, blue: 0.33)) { self.farge = farge }
+    /// Vises spillene i et ark, får lista systemets lukkeknapp – ellers må man vite at arket kan dras ned
+    private let lukkeknapp: Bool
+    @Environment(\.dismiss) private var lukk
+
+    public init(farge: Color = Color(red: 0.12, green: 0.42, blue: 0.33), lukkeknapp: Bool = false) {
+        self.farge = farge; self.lukkeknapp = lukkeknapp
+    }
 
     public var body: some View {
         NavigationStack(path: $vei) {
             List { PausespillRader(farge: farge) }
                 .navigationTitle("Pausespill")
+                .toolbar {
+                    if lukkeknapp {
+                        ToolbarItem(placement: .cancellationAction) { Button(role: .close) { lukk() } }
+                    }
+                }
                 .navigationDestination(for: PausespillType.self) { PausespillSide(s: $0) }
         }
         .modifier(PausespillRamme(farge: farge))

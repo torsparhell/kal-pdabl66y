@@ -137,9 +137,13 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// Når toget er (ventet) der du går av, og om det er framme. Finnes ikke stasjonen, gjelder togets siste.
+    /// Når toget er (ventet) der du går av, og om det er framme. Finnes ikke stasjonen ved navn, gjelder togets siste bare
+    /// når planen sier at du er med dit – ellers ble kjøringen holdt i gang til endestasjonen etter at du hadde gått av.
     private static func ankomst(_ o: Oppgave, _ stops: [[String: Any]]) -> (Date?, Bool) {
-        let i = stops.lastIndex { TogVarsel.navn($0).localizedCaseInsensitiveCompare(o.til) == .orderedSame } ?? stops.count - 1
+        let navngitt = stops.lastIndex { TogVarsel.navn($0).localizedCaseInsensitiveCompare(o.til) == .orderedSame }
+        let ende = stops.last.flatMap { TogVarsel.tid($0, ["scheduledArrivalTime", "scheduledDepartureTime"]) }
+        let tilEnde = ende.map { $0 <= o.slutt.addingTimeInterval(15 * 60) } ?? false
+        guard let i = navngitt ?? (tilEnde ? stops.count - 1 : nil) else { return (nil, false) }
         let framme = stops[i...].contains { $0["actualArrivalTime"] is String || $0["actualDepartureTime"] is String }
         return (TogVarsel.tid(stops[i], ["actualArrivalTime", "estimatedArrivalTime", "estimatedDepartureTime", "scheduledArrivalTime", "scheduledDepartureTime"]), framme)
     }

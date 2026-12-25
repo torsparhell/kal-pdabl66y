@@ -44,7 +44,7 @@ struct FerdigSkjerm: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Hvordan føltes det?").font(.caption).foregroundStyle(Farge.dempet)
                             Valg(alternativer: ["Tungt", "Bra", "Lett"], valgt: $folelse)
-                            TextField("Si mer med mikrofonen på tastaturet, coachen husker det til neste gang", text: $sagt, axis: .vertical)
+                            TextField("Si mer til coachen", text: $sagt, axis: .vertical)
                                 .lineLimit(1...4)
                                 .padding(10)
                                 .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -87,7 +87,7 @@ struct FerdigSkjerm: View {
 
     private var score: some View {
         let naa = lager.styrkescore()
-        let for30 = lager.styrkescore(per: Date().addingTimeInterval(-14 * 86400))
+        let for14 = lager.styrkescore(per: Date().addingTimeInterval(-14 * 86400))
         let punkter = (0..<8).reversed().map { u in
             Punkt(uke: u, score: lager.styrkescore(per: Date().addingTimeInterval(-Double(u) * 7 * 86400)))
         }
@@ -97,9 +97,9 @@ struct FerdigSkjerm: View {
                     Text("Styrkescore").font(.caption).foregroundStyle(Farge.dempet)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(naa)").font(.title.weight(.bold)).monospacedDigit()
-                        if naa != for30 {
-                            Text(naa > for30 ? "+\(naa - for30)" : "\(naa - for30)")
-                                .font(.subheadline).foregroundStyle(naa > for30 ? Farge.kropp : Farge.dempet)
+                        if naa != for14 {
+                            Text("\(naa > for14 ? "+" : "")\(naa - for14) på 14 dager")
+                                .font(.subheadline).foregroundStyle(naa > for14 ? Farge.kropp : Farge.dempet)
                         }
                     }
                     Text("Beste 1RM i de fem øvelsene du gjør mest").font(.caption2).foregroundStyle(Farge.dempet)
@@ -171,12 +171,18 @@ struct Resultatkort: View {
                 .font(.system(.largeTitle, design: .rounded).weight(.heavy))
                 .minimumScaleFactor(0.6)
             Text("= \(Format.dyr(okt.volum)), løftet på \(okt.minutter) min").font(.subheadline)
-            HStack {
-                Text("**\(okt.rekorder)** rekorder")
-                Spacer()
-                Text("**\(okt.antallSett)** sett")
-                Spacer()
-                if let h = okt.snittHvile { Text("**\(Format.tid(h))** hvile") }
+            let rekorder = Text("**\(okt.rekorder)** \(okt.rekorder == 1 ? "rekord" : "rekorder")").fixedSize()
+            let sett = Text("**\(okt.antallSett)** sett").fixedSize()
+            let hvile = okt.snittHvile.map { Text("**\(Format.tid($0))** hvile").fixedSize() }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    rekorder
+                    Spacer()
+                    sett
+                    Spacer()
+                    hvile
+                }
+                VStack(alignment: .leading, spacing: 2) { rekorder; sett; hvile }
             }
             .font(.footnote)
             .padding(.top, 4)

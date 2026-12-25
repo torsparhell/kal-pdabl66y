@@ -81,7 +81,7 @@ struct GodkjennUtbetalingerKort: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(farge, in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(venter.count) utbetalinger venter på godkjenning i Fiken")
+        .accessibilityLabel("\(medTall(venter.count, "utbetaling", "utbetalinger")) venter på godkjenning i Fiken")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { apne() }
     }

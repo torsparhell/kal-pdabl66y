@@ -115,7 +115,7 @@ struct SoknadView: View {
             Button("Registrer ett kjøp i Fiken") { Task { await registrer() } }
             Button("Avbryt", role: .cancel) {}
         } message: {
-            Text("\(linjer.count) linjer på \(konto) \(forslag?.kontoer.first { $0.kode == konto }?.navn ?? ""), alle \(forslag?.vedlegg.count ?? 0) vedleggene. Kjøpet blir liggende ubetalt til du betaler det – én utbetaling.")
+            Text("\(medTall(linjer.count, "linje", "linjer")) på \(konto) \(forslag?.kontoer.first { $0.kode == konto }?.navn ?? ""), alle \(forslag?.vedlegg.count ?? 0) vedleggene. Kjøpet blir liggende ubetalt til du betaler det – én utbetaling.")
         }
         .sheet(item: $apen) { a in
             NavigationStack {
@@ -220,7 +220,7 @@ struct SoknadView: View {
         let l = linjer[i]
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                TextField("Beskrivelse", text: $linjer[i].tekst)
+                BrytendeFelt(navn: "Beskrivelse", tekst: $linjer[i].tekst)
                 SoknadBelopFelt(ore: $linjer[i].belop)
             }
             HStack(spacing: 6) {

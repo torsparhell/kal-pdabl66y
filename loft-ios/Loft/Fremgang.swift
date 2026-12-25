@@ -28,11 +28,13 @@ struct Fremgang: View {
                 if !rekorder.isEmpty {
                     Section("Rekorder") {
                         ForEach(rekorder, id: \.navn) { r in
-                            NavigationLink { OvelseFremgang(navn: r.navn) } label: { HStack {
+                            NavigationLink { OvelseFremgang(navn: r.navn) } label: { RadEllerStabel {
                                 Text(r.navn)
-                                Spacer()
-                                Text("\(Format.kg(r.kg)) × \(r.reps)").monospacedDigit()
-                                Text("1RM \(Int(r.e1rm))").font(.caption).foregroundStyle(Farge.dempet)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                HStack {
+                                    Text("\(Format.kg(r.kg)) × \(r.reps)").monospacedDigit()
+                                    Text("1RM \(Int(r.e1rm))").font(.caption).foregroundStyle(Farge.dempet)
+                                }
                             } }
                         }
                     }
@@ -60,6 +62,7 @@ struct Fremgang: View {
             }
             .scrollContentBackground(.hidden)
             .background(Farge.bakgrunn)
+            .huskerRullested("fremgang")
             .refreshable { await lager.hent() }
             .navigationTitle("Fremgang")
         }
@@ -95,10 +98,13 @@ struct OktDetalj: View {
                 Section {
                     ForEach(ov.ferdigeSett) { s in
                         // Retting av ferdige økter (designgjennomgangen 20.12.2026): trykk rett på kg eller reps.
-                        HStack(spacing: 6) {
+                        RadEllerStabel {
+                          HStack(spacing: 6) {
                             tallfelt(Format.kg(s.kg), "kg") { lager.rettSett(okt.id, ov.id, s.id, kg: Double($0.replacingOccurrences(of: ",", with: "."))) }
-                            Text("kg ×").foregroundStyle(Farge.dempet)
+                            Text("kg ×").foregroundStyle(Farge.dempet).fixedSize()
                             tallfelt("\(s.reps)", "reps") { lager.rettSett(okt.id, ov.id, s.id, reps: Int($0)) }
+                          }
+                          HStack(spacing: 6) {
                             if !s.merknad.isEmpty { Text(s.merknad).font(.caption).foregroundStyle(Farge.dempet) }
                             Spacer(minLength: 0)
                             if s.rekord { Image(systemName: "trophy").foregroundStyle(Farge.rekord) }
@@ -106,6 +112,7 @@ struct OktDetalj: View {
                                 .buttonStyle(.borderless).foregroundStyle(Farge.dempet)
                                 .frame(minWidth: 44, minHeight: 44)
                                 .accessibilityLabel("Slett settet")
+                          }
                         }
                         .swipeActions { Button(role: .destructive) { lager.slettSett(okt.id, ov.id, s.id) } label: { Label("Slett settet", systemImage: "trash") } }
                         .contextMenu { Button(role: .destructive) { lager.slettSett(okt.id, ov.id, s.id) } label: { Label("Slett settet", systemImage: "trash") } }
@@ -139,12 +146,13 @@ private struct Tallfelt: View {
     var navn: String
     var lagre: (String) -> Void
     @State var tekst = ""
+    @ScaledMetric(relativeTo: .body) private var bredde: CGFloat = 58
     var body: some View {
         TextField(navn, text: $tekst)
             .keyboardType(.decimalPad)
             .monospacedDigit()
             .multilineTextAlignment(.trailing)
-            .frame(width: 58)
+            .frame(width: bredde)
             .padding(.vertical, 4).padding(.horizontal, 6)
             .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .onAppear { tekst = verdi }
@@ -165,6 +173,7 @@ struct OvelseFremgang: View {
     @EnvironmentObject var lager: Lager
     var navn: String
     @State var maal = "1RM"
+    @Environment(\.dynamicTypeSize) private var skrift
 
     struct Gang: Identifiable { var id: UUID; var dato: Date; var sett: [Sett]; var e1rm: Double; var tyngst: Double; var volum: Double }
 
@@ -196,6 +205,11 @@ struct OvelseFremgang: View {
                         let v = verdi(p)
                         LineMark(x: .value("Dato", p.dato), y: .value(maal, v)).foregroundStyle(Farge.kropp)
                         PointMark(x: .value("Dato", p.dato), y: .value(maal, v)).foregroundStyle(Farge.kropp)
+                    }
+                    .chartXAxis {
+                        AxisMarks(values: .automatic(desiredCount: skrift.isAccessibilitySize ? 2 : 5)) {
+                            AxisGridLine(); AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+                        }
                     }
                     .chartYAxisLabel(maal == "Volum" ? "kg totalt" : "kg")
                     .frame(height: 180)

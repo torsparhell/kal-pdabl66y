@@ -51,6 +51,8 @@ struct Feilbanner: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .padding(.horizontal, 12)
         .padding(.top, 6)
+        // Med større skrift enn dette dekker banneret hele skjermen under seg (25.12.2026)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }

@@ -10,6 +10,8 @@ enum API {
         let tjeneste: String
         let kode: Int
         let tekst: String
+        /// Serverens egen norske setning, når den har en som kan vises.
+        var norsk: String? = nil
         var errorDescription: String? { "\(tjeneste) svarte \(kode): \(tekst)" }
     }
 
@@ -96,7 +98,8 @@ enum API {
         let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(kode) else {
             let tekst = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["feil"] as? String
-            throw Feil(tjeneste: "Coachen (loft-coach)", kode: kode, tekst: tekst ?? String(data: data, encoding: .utf8)?.prefix(200).description ?? "")
+            throw Feil(tjeneste: "Coachen (loft-coach)", kode: kode, tekst: tekst ?? String(data: data, encoding: .utf8)?.prefix(200).description ?? "",
+                       norsk: kode < 500 ? tekst : nil)
         }
         return try dekoder.decode(T.self, from: data)
     }

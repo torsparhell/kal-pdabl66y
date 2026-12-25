@@ -799,6 +799,8 @@ struct ComposeView: View {
             .padding(.trailing, tastaturOppe ? 4 : 16)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
+            // Så mottakeren får plass ved siden av «+2» med største skrift (25.12.2026)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Vis mottakere og emne")

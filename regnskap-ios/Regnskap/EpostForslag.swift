@@ -212,7 +212,8 @@ struct LesSelvFil: Codable, Identifiable, Hashable {
         return f.isEmpty ? "Vedlegg \(indeks + 1)" : f
     }
     var avsender: String { (fra_navn?.isEmpty == false ? fra_navn : fra) ?? "ukjent avsender" }
-    var kortDato: String { String((dato ?? "").prefix(10)) }
+    /// Norsk dato som ellers i appen («2. nov.»), ikke «2026-11-02» (feiljakt 2026-12-25-skjerm-regnskap-les-selv-dato)
+    var datoKort: String { kortDato(dato) }
 }
 
 /// «Les selv»: filene telefonen ikke klarte å lese. Tor åpner fila og skriver beløpet, eller sier at den ikke er et bilag.
@@ -236,7 +237,7 @@ struct LesSelvView: View {
                                 .foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(f.navn)
-                                Text([f.avsender, f.kortDato].filter { !$0.isEmpty }.joined(separator: " · "))
+                                Text([f.avsender, f.datoKort].filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -302,7 +303,7 @@ struct LesSelvFilView: View {
             else { Venter("Henter vedlegget fra e-posten") }
         }
         .navigationTitle(fil.navn)
-        .navigationSubtitle([fil.avsender, fil.kortDato].filter { !$0.isEmpty }.joined(separator: " · "))
+        .navigationSubtitle([fil.avsender, fil.datoKort].filter { !$0.isEmpty }.joined(separator: " · "))
         .tittelInline()
         // Ingen ark over bilaget (Tor 11.12.2026: «her kan jeg ikke gjøre noe» – arket dekket kvitteringen og
         // kunne ikke trekkes ned). Knappene står i søylen, beløpet skrives i en liten boks.

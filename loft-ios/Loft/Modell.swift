@@ -229,6 +229,8 @@ enum Format {
         f.maximumFractionDigits = 0
         return (f.string(from: NSNumber(value: v)) ?? "\(Int(v))") + " kg"
     }
+    /// «1 rekord», «2 rekorder».
+    static func antall(_ n: Int, _ en: String, _ flere: String) -> String { "\(n) \(n == 1 ? en : flere)" }
     static func tid(_ sek: Int) -> String { String(format: "%d:%02d", sek / 60, sek % 60) }
 
     /// «= en voksen elefant»: noe å sammenligne volumet med.

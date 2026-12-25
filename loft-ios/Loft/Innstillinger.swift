@@ -19,7 +19,7 @@ struct Innstillinger: View {
                         .onChange(of: navn) { _, ny in if ny != (API.minId().flatMap { lager.navn[$0] } ?? "") { lager.lagreNavn(ny) } }
                 } header: { Text("Navn") } footer: { Text("Vennene dine ser dette navnet i vennelista.") }
                 Section("Senteret") {
-                    TextField("Navnet på senteret", text: $senter)
+                    TextField("Navnet på senteret", text: $senter.enLinje, axis: .vertical)
                         .onChange(of: senter) { _, ny in
                             let s = ny.trimmingCharacters(in: .whitespaces)
                             guard !s.isEmpty, s != lager.profil.senter else { return }
@@ -29,9 +29,9 @@ struct Innstillinger: View {
                 }
                 Section {
                     NavigationLink { VenneListe() } label: {
-                        HStack {
+                        RadEllerStabel {
                             Label("Venner", systemImage: "person.2")
-                            Spacer()
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             let n = lager.forespurt.count
                             if n > 0 { Text("\(n) vil se øktene dine").font(.caption).foregroundStyle(Farge.handling) }
                         }
@@ -73,13 +73,15 @@ struct VenneListe: View {
             if !lager.forespurt.isEmpty {
                 Section("Vil se øktene dine") {
                     ForEach(lager.forespurt) { d in
-                        HStack {
+                        RadEllerStabel(mellomrom: 8) {
                             Text(lager.navn[d.ser] ?? "Ukjent venn")
-                            Spacer()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                          HStack {
                             Button { lager.godta(d) } label: { KnappEtikett(tekst: "Godta", symbol: "checkmark", hoyde: 22) }
                                 .buttonStyle(.borderedProminent).controlSize(.small)
                             Button { lager.fjernVenn(d.ser) } label: { KnappEtikett(tekst: "Avslå", symbol: "xmark", hoyde: 22) }
                                 .buttonStyle(.bordered).controlSize(.small)
+                          }
                         }
                     }
                 }
@@ -90,12 +92,12 @@ struct VenneListe: View {
                         .font(.subheadline).foregroundStyle(Farge.dempet)
                 }
                 ForEach(lager.venner, id: \.self) { v in
-                    HStack {
+                    RadEllerStabel(mellomrom: 8) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(lager.navn[v] ?? "Ukjent venn")
                             Text(beskrivelse(v, meg: meg)).font(.caption).foregroundStyle(Farge.dempet)
                         }
-                        Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Button { lager.fjernVenn(v) } label: { KnappEtikett(tekst: "Fjern", symbol: "person.badge.minus", hoyde: 22) }
                             .buttonStyle(.bordered).controlSize(.small)
                     }

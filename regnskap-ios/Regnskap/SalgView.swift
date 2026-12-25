@@ -92,7 +92,7 @@ struct SalgView: View {
                                                                 .font(.caption.weight(.medium)).foregroundStyle(.blue)
                                                                 .padding(.horizontal, 7).padding(.vertical, 3)
                                                                 .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                                                .fixedSize()
+                                                                .fixedSize(horizontal: false, vertical: true)
                                                         }
                                                     }
                                                     .padding(.top, 3)
@@ -141,7 +141,7 @@ struct SalgView: View {
                     // Søk uten treff: si det, i stedet for en tom seksjon «0 fakturaer»
                     ContentUnavailableView.search(text: sok).listRowBackground(Color.clear)
                 } else {
-                    Section("\(treff.count) fakturaer") {
+                    Section(medTall(treff.count, "faktura", "fakturaer")) {
                         ForEach(treff) { f in NavigationLink(value: f) { FakturaRad(f: f, visKunde: true, sok: sok) } }
                     }
                 }
@@ -216,7 +216,7 @@ struct SalgView: View {
                                     .font(.caption.weight(.medium)).foregroundStyle(.blue)
                                     .padding(.horizontal, 7).padding(.vertical, 3)
                                     .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                    .fixedSize()
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .padding(.top, 3)

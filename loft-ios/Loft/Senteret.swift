@@ -17,7 +17,7 @@ struct Senteret: View {
         NavigationStack {
             List {
                 Section {
-                    TextField("Navnet på senteret", text: $lager.profil.senter)
+                    TextField("Navnet på senteret", text: $lager.profil.senter.enLinje, axis: .vertical)
                         .font(.headline)
                         .focused($skriver)
                         .submitLabel(.done)
@@ -47,7 +47,7 @@ struct Senteret: View {
                                 if a.gjenkjent { Pille(tekst: "Lagt til", symbol: "checkmark", farge: Farge.kroppMork.opacity(0.4), tekstfarge: Farge.kropp) }
                             }
                             if a.gjenkjent {
-                                Text("\(a.ovelser.count) øvelser: " + a.ovelser.prefix(4).joined(separator: ", "))
+                                Text(Format.antall(a.ovelser.count, "øvelse", "øvelser") + ": " + a.ovelser.prefix(4).joined(separator: ", "))
                                     .font(.caption).foregroundStyle(Farge.dempet).fixedSize(horizontal: false, vertical: true)
                             } else {
                                 Text("Prøv igjen litt lenger unna, så hele apparatet er med.").font(.caption).foregroundStyle(Farge.dempet)
@@ -93,6 +93,7 @@ struct Senteret: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(Farge.bakgrunn)
+            .huskerRullested("senter")
             .refreshable { await lager.hent() }
             .navigationTitle("Senteret")
             .toolbar {
@@ -156,7 +157,7 @@ struct UtstyrSide: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Navn, f.eks. «Hack squat»", text: $utstyr.navn).font(.headline)
+                    TextField("Navn, f.eks. «Hack squat»", text: $utstyr.navn.enLinje, axis: .vertical).font(.headline)
                     Picker("Type", selection: Binding(get: { utstyr.type ?? "maskin" }, set: { utstyr.type = $0 })) {
                         ForEach(Self.typer, id: \.self) { Text($0.capitalized) }
                     }
@@ -167,7 +168,7 @@ struct UtstyrSide: View {
                         HStack {
                             Ovelsesbilde(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", hoyde: 36)
                             TextField("Øvelse", text: Binding(get: { utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "" },
-                                                              set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }))
+                                                              set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }).enLinje, axis: .vertical)
                             VideoKnapp(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", liten: true)
                             Button { fjern(IndexSet(integer: i)) } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.plain).foregroundStyle(Farge.dempet)

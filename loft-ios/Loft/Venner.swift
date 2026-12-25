@@ -28,6 +28,7 @@ struct Venner: View {
                 .padding(16)
             }
             .background(Farge.bakgrunn)
+            .huskerRullested("venner")
             .refreshable { await lager.hentVenner() }
             .navigationTitle("Venner")
             .toolbar {
@@ -54,6 +55,7 @@ struct Venner: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(meg ? "Du" : String(hvem.prefix(1)).uppercased()).font(.caption.weight(.semibold))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // ringen er fast: «Du» skal aldri bli prikker
                         .frame(width: 32, height: 32).background(Farge.kort2, in: Circle())
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(hvem) · \(o.sammendrag.navn ?? "Økt") · \(o.sammendrag.minutter ?? 0) min").font(.subheadline.weight(.semibold))

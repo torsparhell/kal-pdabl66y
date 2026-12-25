@@ -80,5 +80,12 @@ lik(f.okter.map(\.id), [y.id], "slettet her, ikke nådd skyen")
 f = Regn.flett(lokale: [x], sky: [y, z], venter: [], slettes: [], kjent: [], grense: d("2026-12-02 10:00"))
 lik(f.okter.count, 3, "eldre enn det skyen sendte beholdes"); lik(f.lastOpp, [], "uten ny opplasting")
 
+// Banneret viser norsk, aldri råteksten; entall skrives som entall (kodegjennomgang 25.12.2026)
+lik(Regn.bannertekst(kode: 500), "Tjenesten har en feil akkurat nå. Prøv igjen om litt.", "serverfeil")
+lik(Regn.bannertekst(kode: 401), "Innloggingen virket ikke. Logg inn på nytt.", "innlogging")
+lik(Regn.bannertekst(kode: nil), "Det gikk ikke. Prøv igjen om litt.", "ukjent feil")
+lik(Format.antall(1, "rekord", "rekorder"), "1 rekord", "entall")
+lik(Format.antall(0, "øvelse", "øvelser"), "0 øvelser", "flertall")
+
 print(feil == 0 ? "Alle \(antall) prøver gikk" : "\(feil) av \(antall) feilet")
 exit(feil == 0 ? 0 : 1)

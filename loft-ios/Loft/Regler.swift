@@ -3,6 +3,16 @@ import Foundation
 /// Regnereglene i Løft som ikke trenger skjerm, nett eller telefon. Egen fil så de kan prøves for seg
 /// (loft-ios/tester/kjor.sh). 22.12.2026.
 enum Regn {
+    /// Setningen i feilbanneret. Råteksten fra serveren (ofte engelsk maskintekst) lagres bare i app_feil.
+    static func bannertekst(kode: Int?) -> String {
+        switch kode {
+        case 401, 403: return "Innloggingen virket ikke. Logg inn på nytt."
+        case 429: return "Det ble for mange forsøk. Prøv igjen om litt."
+        case let k? where k >= 500: return "Tjenesten har en feil akkurat nå. Prøv igjen om litt."
+        default: return "Det gikk ikke. Prøv igjen om litt."
+        }
+    }
+
     static func e1rm(_ s: Sett) -> Double { s.reps <= 1 ? s.kg : s.kg * (1 + Double(s.reps) / 30) }
 
     /// Færrest reps på denne vekta som slår den beste estimerte 1RM-en – samme regel som når settet hakes av.

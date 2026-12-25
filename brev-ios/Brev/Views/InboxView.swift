@@ -1488,6 +1488,8 @@ struct InboxView: View {
                         Text(title).font(.footnote.weight(.bold))
                             .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
                             .frame(width: 170, alignment: .leading)
+                            // Over to linjer må navnet få plass helt, også med største skrift (25.12.2026)
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     } else {
                         Text(title).font(.title3.weight(.bold))
                     }
@@ -2396,20 +2398,27 @@ struct TaskDoneBar: View {
 struct UndoSendBar: View {
     @EnvironmentObject var mail: MailStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var tekststorrelse
 
     var body: some View {
         if let pending = mail.pendingSend {
+            // Største skriftstørrelser: knappene under «Sender», ellers deles ordene bokstav for bokstav (25.12.2026)
+            let stor = tekststorrelse.isAccessibilitySize
+            let rad = stor ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
             TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
                 let left = max(0, Int(ceil(pending.deadline.timeIntervalSince(timeline.date))))
-                HStack(spacing: 14) {
-                    ProgressView(value: Double(left),
-                                 total: Double(max(mail.settings.undoSendSeconds, 1)))
-                        .progressViewStyle(.circular)
-                        .controlSize(.small)
-                        .overlay { Text("\(left)").font(.caption2.monospacedDigit()) }
-                    Text("Sender")
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 12)
+                rad {
+                    HStack(spacing: 14) {
+                        ProgressView(value: Double(left),
+                                     total: Double(max(mail.settings.undoSendSeconds, 1)))
+                            .progressViewStyle(.circular)
+                            .controlSize(.small)
+                            .overlay { Text("\(left)").font(.caption2.monospacedDigit()) }
+                        Text("Sender")
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                    if !stor { Spacer(minLength: 12) }
                     // Påminn meg hvis ingen svarer, rett fra boblen (Tor 15.12.2026)
                     FolgOppKnapp(entryID: pending.entryID)
                     Button("Angre sending") {
@@ -2420,7 +2429,8 @@ struct UndoSendBar: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .frame(maxWidth: stor ? .infinity : nil)
+                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: stor ? 24 : 100, style: .continuous))
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)

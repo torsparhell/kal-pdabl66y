@@ -32,6 +32,16 @@ final class RegnskapBelopTester: XCTestCase {
         func t(_ a: String, _ m: String = "POST", _ s: Int = 200, _ id: Int? = 77) -> Bool { FikenBetalingsside.lagtTilUtbetaling(metode: m, adresse: a, status: s, kjopId: id) }
         XCTAssertEqual([t(u), t(u, "GET"), t(u, "POST", 0), t(u, "POST", 200, 78), t(u.replacingOccurrences(of: "fiken.no", with: "eksempel.no"))], [true, false, false, false, false])
     }
+    /// «1 dag», ikke «1 dager» (feiljakt 2026-12-25-skjerm-regnskap-entall)
+    func testEntallOgFlertall() {
+        XCTAssertEqual([-1, -2, 0, 1, 14].map { forfallTekst($0, nil) },
+                       ["1 dag over forfall", "2 dager over forfall", "Forfaller i dag", "Forfaller om 1 dag", "Forfaller om 14 dager"])
+    }
+    /// Returtasten er «Ferdig» i felt som brytes over flere linjer; limt inn tekst mister bare linjeskiftet
+    func testLinjeskiftIBrytendeFelt() {
+        func t(_ g: String, _ n: String) -> String { BrytendeFelt.utenLinjeskift(g, n).map { "\($0.tekst)|\($0.retur)" } ?? "nil" }
+        XCTAssertEqual([t("Fest", "Festen"), t("Fest", "Fest\n"), t("Vårfest", "Vår\nfest"), t("", "Fest\nmars")], ["nil", "Fest|true", "Vårfest|true", "Fest mars|false"])
+    }
     func testDatoer() {
         XCTAssertEqual([sisteDag("2026-12"), sisteDag("2027-02"), sisteDag("2028-02"), sisteDag("2026-10")], ["2026-12-31", "2027-02-28", "2028-02-29", "2026-10-31"])
         let aar = Calendar.current.component(.year, from: Date())

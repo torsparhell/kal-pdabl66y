@@ -269,7 +269,7 @@ struct MainView: View {
         .sheet(item: $selected) { t in
             DetailView(taskId: t.id).environmentObject(store)
         }
-        .sheet(isPresented: $visSpill) { PausespillView(farge: accent) }
+        .sheet(isPresented: $visSpill) { PausespillView(farge: accent, lukkeknapp: true) }
     }
 
     // MARK: Indre skjerm: lister | oppgaver | oppgaven, som Påminnelser (Tor 1.12.2026)

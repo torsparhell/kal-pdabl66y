@@ -257,3 +257,32 @@ extension Animation {
     static var fjaer: Animation { reduserBevegelse ? .easeInOut(duration: 0.2) : .spring }
     static var fjaerRaskt: Animation { reduserBevegelse ? .easeInOut(duration: 0.2) : .snappy }
 }
+
+/// Tekstfelt der lang tekst brytes over flere linjer i stedet for å gjemmes bak kanten, men der returtasten fortsatt er
+/// «Ferdig»: linjeskiftet tas ut, tastaturet lukkes og `ferdig` kjøres (feiljakt 2026-12-25-skjerm-regnskap-*-kuttes).
+struct BrytendeFelt: View {
+    let navn: String
+    @Binding var tekst: String
+    var ferdig: () -> Void = {}
+    @FocusState private var iFeltet: Bool
+
+    var body: some View {
+        TextField(navn, text: $tekst, axis: .vertical)
+            .focused($iFeltet)
+            .submitLabel(.done)
+            .onSubmit { ferdig() }
+            .onChange(of: tekst) { gammel, ny in
+                guard let svar = Self.utenLinjeskift(gammel, ny) else { return }
+                tekst = svar.tekst
+                if svar.retur { iFeltet = false; ferdig() }
+            }
+    }
+
+    /// nil når teksten ikke har linjeskift. `retur`: ett linjeskift er skrevet (returtasten) – limt inn tekst får mellomrom.
+    nonisolated static func utenLinjeskift(_ gammel: String, _ ny: String) -> (tekst: String, retur: Bool)? {
+        guard ny.contains(where: \.isNewline) else { return nil }
+        let uten = ny.filter { !$0.isNewline }
+        if uten == gammel { return (gammel, true) }
+        return (ny.split(whereSeparator: \.isNewline).joined(separator: " "), false)
+    }
+}

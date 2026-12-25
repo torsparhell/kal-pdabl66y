@@ -67,7 +67,7 @@ struct Laaseskjerm: View {
             HStack {
                 Label("Løft", systemImage: "dumbbell.fill").foregroundStyle(oransje)
                 Spacer()
-                Text("\(s.ovelse) · sett \(s.sett) av \(s.av)").font(.caption).foregroundStyle(.secondary)
+                Text("\(s.ovelse) · sett \(s.sett) av \(s.av)").font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.6)
             }
             .font(.caption)
             HStack(alignment: .firstTextBaseline) {
@@ -85,7 +85,7 @@ struct Laaseskjerm: View {
             if let sang = s.sang {
                 HStack(spacing: 10) {
                     Image(systemName: "music.note").foregroundStyle(.secondary)
-                    Text(sang).font(.caption).foregroundStyle(.secondary)
+                    Text(sang).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.6)
                     Spacer()
                     Button(intent: SpotifyIntent("forrige")) { Image(systemName: "backward.fill") }
                     Button(intent: SpotifyIntent("pause")) { Image(systemName: "playpause.fill") }
