@@ -9,7 +9,12 @@ import UIKit
 private let nb = Locale(identifier: "nb_NO")
 
 private func forslagDag(_ d: Date) -> String {
-    d.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb)).capitalizedFirst
+    forslagDagInni(d).capitalizedFirst
+}
+
+/// Dagen inne i en setning: uten stor forbokstav
+private func forslagDagInni(_ d: Date) -> String {
+    d.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(nb))
 }
 
 private func forslagKlokke(_ a: Date, _ b: Date) -> String {
@@ -139,7 +144,7 @@ struct MoteforslagDetalj: View {
                 ContentUnavailableView("Fant ikke spørreundersøkelsen", systemImage: "calendar.badge.clock")
             }
         }
-        .navigationTitle(forslag?.tittel ?? "Finn et tidspunkt")
+        .navigationTitle("Finn et tidspunkt")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.hent() }
         .task { await store.hentVedVisning() }
@@ -148,12 +153,17 @@ struct MoteforslagDetalj: View {
     private func innhold(_ f: Moteforslag) -> some View {
         List {
             Section {
+                // Hele tittelen øverst i innholdet: i tittellinja ble den kuttet (25.12.2026)
+                Text(f.tittel)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
                 if f.åpen {
                     Label("Dette er en spørreundersøkelse. Ingen blir invitert før du velger et tidspunkt.",
                           systemImage: "info.circle")
                         .font(.subheadline)
                 } else if f.avgjort, let valgt = f.valgt {
-                    Label("Avgjort: " + forslagDag(valgt.start) + " kl. " + forslagKlokke(valgt.start, valgt.slutt),
+                    // Dagen og klokkeslettet på hver sin linje, så tiden ikke brytes midt i (25.12.2026)
+                    Label("Avgjort: " + forslagDagInni(valgt.start) + "\nkl. " + forslagKlokke(valgt.start, valgt.slutt),
                           systemImage: "checkmark.circle")
                         .font(.subheadline)
                 } else {
@@ -162,7 +172,7 @@ struct MoteforslagDetalj: View {
                 }
                 // Svarfristen som på Mac (designgjennomgang 20.12.2026)
                 if let frist = f.frist {
-                    Label("Svarfrist " + forslagDag(frist) + " kl. " + KalFmt.nb("HH:mm").string(from: frist),
+                    Label("Svarfrist " + forslagDagInni(frist) + "\nkl. " + KalFmt.nb("HH:mm").string(from: frist),
                           systemImage: "hourglass")
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
@@ -171,18 +181,10 @@ struct MoteforslagDetalj: View {
 
             if f.åpen {
                 Section("Lenken deltakerne svarer på") {
-                    HStack(spacing: 10) {
-                        ShareLink(item: f.lenke) {
-                            Label("Del lenke", systemImage: "square.and.arrow.up")
-                                .frame(minHeight: 30)
-                        }
-                        Button {
-                            UIPasteboard.general.string = f.lenke.absoluteString
-                            kopiert = true
-                        } label: {
-                            KnappEtikett(tekst: kopiert ? "Kopiert" : "Kopier", symbol: kopiert ? "checkmark" : "doc.on.doc", hoyde: 30)
-                        }
-                        .sensoryFeedback(.success, trigger: kopiert)
+                    // Med stor skrift under hverandre i stedet for å brytes inne i knappen (25.12.2026)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { lenkeKnapper(f) }
+                        VStack(alignment: .leading, spacing: 8) { lenkeKnapper(f) }
                     }
                     .buttonStyle(.bordered)
                 }
@@ -253,6 +255,19 @@ struct MoteforslagDetalj: View {
         }
     }
 
+    @ViewBuilder private func lenkeKnapper(_ f: Moteforslag) -> some View {
+        ShareLink(item: f.lenke) {
+            KnappEtikett(tekst: "Del lenke", symbol: "square.and.arrow.up", hoyde: 30)
+        }
+        Button {
+            UIPasteboard.general.string = f.lenke.absoluteString
+            kopiert = true
+        } label: {
+            KnappEtikett(tekst: kopiert ? "Kopiert" : "Kopier", symbol: kopiert ? "checkmark" : "doc.on.doc", hoyde: 30)
+        }
+        .sensoryFeedback(.success, trigger: kopiert)
+    }
+
     private func tidRad(_ f: Moteforslag, _ t: Moteforslag.Tid) -> some View {
         let c = f.telling(t)
         var deler: [String] = []
@@ -262,7 +277,7 @@ struct MoteforslagDetalj: View {
         let svar = deler.isEmpty ? "Ingen svar" : deler.joined(separator: " · ")
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(forslagDag(t.start) + " kl. " + forslagKlokke(t.start, t.slutt))
+                Text(forslagDag(t.start) + "\nkl. " + forslagKlokke(t.start, t.slutt))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(svar)
                     .font(.footnote)
@@ -488,7 +503,7 @@ struct NyttMoteforslagArk: View {
                 }
                 ForEach(starter.sorted(), id: \.self) { t in
                     HStack(spacing: 8) {
-                        Text(forslagDag(t) + " kl. " + forslagKlokke(t, t.addingTimeInterval(TimeInterval(ny.varighetMin * 60))))
+                        Text(forslagDag(t) + "\nkl. " + forslagKlokke(t, t.addingTimeInterval(TimeInterval(ny.varighetMin * 60))))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Button { starter.removeAll { $0 == t } } label: {
@@ -548,9 +563,7 @@ struct NyttMoteforslagArk: View {
                 Text("Ingen får noe tilsendt nå. Du deler lenken selv etterpå, og de du skriver inn her, kan få invitasjonen når du har valgt et tidspunkt.")
             }
             Section {
-                Picker("Kalender", selection: $ny.kalenderKey) {
-                    ForEach(calendar.writableCalendars) { c in Text(c.name).tag(c.id) }
-                }
+                KalenderValgRad(valgt: $ny.kalenderKey)
                 Toggle(isOn: $ny.holdAv) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Hold av tidene")

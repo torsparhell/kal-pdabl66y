@@ -31,7 +31,14 @@ struct SvarKnapper: View {
     let velg: (MoteSvar) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        // Med svært stor skrift under hverandre, så kortet ikke blir bredere enn skjermen (25.12.2026)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { knapper }
+            VStack(spacing: 8) { knapper }
+        }
+    }
+
+    private var knapper: some View {
             ForEach(MoteSvar.allCases) { valg in
                 Button {
                     velg(valg)
@@ -46,7 +53,8 @@ struct SvarKnapper: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
-                .tint(markert == valg ? valg.farge : .secondary)
+                // Før svaret er knappene blå – grå så de avslått ut (25.12.2026). Etterpå står bare valget i farge.
+                .tint(markert == valg ? valg.farge : (markert == nil ? Color.accentColor : .secondary))
                 .overlay {
                     if markert == valg {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -57,7 +65,6 @@ struct SvarKnapper: View {
                 .accessibilityLabel("Svar \(valg.tittel)")
                 .accessibilityAddTraits(markert == valg ? .isSelected : [])
             }
-        }
     }
 }
 

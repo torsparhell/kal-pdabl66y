@@ -520,6 +520,11 @@ final class ListeTester: XCTestCase {
         let vakt = hendelse("2027-01-24 16:00", "2027-01-25 00:30")
         XCTAssertEqual(Listelogikk.tid(vakt, paa: tid("2027-01-24")), "16:00–00:30")
         XCTAssertEqual(Listelogikk.tid(vakt, paa: tid("2027-01-25")), "til 00:30")
+        // Dagslista og tidslinjen (25.12.2026): ikke gårsdagens klokkeslett, og ikke start på kl. 00
+        XCTAssertEqual(KalFmt.tid(vakt, paa: tid("2027-01-25")), "til 00:30")
+        XCTAssertEqual(KalFmt.tid(vakt, paa: tid("2027-01-24")), KalFmt.tid(vakt))
+        XCTAssertEqual(Listelogikk.tidslinjeStart([vakt], dagStart: tid("2027-01-25")), 7)
+        XCTAssertEqual(Listelogikk.tidslinjeStart([vakt], dagStart: tid("2027-01-24")), 7)
         XCTAssertEqual(Listelogikk.tid(hendelse("2027-01-19 16:00", "2027-01-19 19:00"), paa: tid("2027-01-19")), "16:00–19:00")
         XCTAssertEqual(Listelogikk.tid(hendelse("2027-01-23", "2027-01-24", heldag: true), paa: tid("2027-01-23")), "hele dagen")
         let kurs = hendelse("2027-01-19 10:00", "2027-01-21 15:00")

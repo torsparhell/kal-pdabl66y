@@ -174,13 +174,14 @@ struct AlmanakkCommands: Commands {
             .disabled(ui.valgtHendelse == nil || arkApent)
             // Samme ark som «Dupliser …» i panelet (DupliserArk via ui.dupliser) – ikke en ny funksjon (12.12.2026)
             Button("Dupliser") {
-                if let id = ui.valgtHendelse, let e = calendar.event(id) { ui.dupliser = e }
+                // Ikke for en kollegas jobbkalender, som i panelet (25.12.2026)
+                if let id = ui.valgtHendelse, let e = calendar.event(id), !calendar.erAndresJobbkalender(e.calendarKey) { ui.dupliser = e }
             }
             .keyboardShortcut("d")
             .disabled(ui.valgtHendelse == nil || arkApent)
             Button("Slett") {
                 if iTekstfelt({ $0.deleteToBeginningOfLine(nil) }) { return }
-                ui.slettValgt = true
+                if let id = ui.valgtHendelse, let e = calendar.event(id), calendar.kanEndres(e) { ui.slettValgt = true }
             }
                 .keyboardShortcut(.delete, modifiers: [.command])
                 .disabled(ui.valgtHendelse == nil || arkApent)

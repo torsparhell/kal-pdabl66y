@@ -108,7 +108,7 @@ struct MacEventDetail: View {
                                 Text(a.displayName).fixedSize(horizontal: false, vertical: true)
                                 Spacer()
                                 Text(a.organizer ? "Arrangør" : a.statusText)
-                                    .font(.caption)
+                                    .font(.callout)
                                     .foregroundStyle(.secondary)
                             }
                             .help(a.email)
@@ -120,7 +120,7 @@ struct MacEventDetail: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if !(e.vedlegg ?? []).isEmpty {
                         Text("Vedlegg").font(.headline)
-                        if cal?.writable == true {
+                        if calendar.kanEndres(e) {
                             MacVedleggListe(vedlegg: e.vedlegg ?? [], onFjern: { v in
                                 VedleggLagring.sett((e.vedlegg ?? []).filter { $0 != v }, på: e, calendar: calendar)
                             })
@@ -128,7 +128,8 @@ struct MacEventDetail: View {
                             MacVedleggListe(vedlegg: e.vedlegg ?? [])
                         }
                     }
-                    if cal?.writable == true {
+                    // Ikke i en kollegas jobbkalender (25.12.2026)
+                    if calendar.kanEndres(e) {
                         MacVedleggKnapper(konto: calendar.googleAccounts.first { $0.id == cal?.accountID },
                                           tittel: e.title, start: e.start, end: e.end, allDay: e.allDay,
                                           sted: e.location ?? "", deltakere: e.attendees) { nye in
@@ -215,7 +216,7 @@ struct MacEventDetail: View {
                 Text(mål.title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 if fram { Image(systemName: "chevron.right") }
             }
-            .font(.caption.weight(.semibold))
+            .font(.callout.weight(.semibold))
             .frame(maxWidth: 120)
         }
         .buttonStyle(.borderedProminent)
@@ -278,10 +279,10 @@ struct MacDayAgenda: View {
             Section {
                 if let w = weather.weather(on: day) {
                     HStack(spacing: 8) {
-                        Image(systemName: w.icon).symbolRenderingMode(.multicolor)
+                        VaerIkon(navn: w.icon)
                         Text(w.temperatureText)
                         Spacer()
-                        Text("Yr").font(.caption2).foregroundStyle(.secondary)
+                        Text("Yr").font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 if hendelser.isEmpty {
@@ -293,7 +294,7 @@ struct MacDayAgenda: View {
                         Button { calendar.aapneForslag() } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 MacAgendaRad(event: e, dag: day)
-                                Label("Åpne i Gjøreliste", systemImage: "arrow.up.forward.app").font(.caption).foregroundStyle(.orange)
+                                Label("Åpne i Gjøreliste", systemImage: "arrow.up.forward.app").font(.callout).foregroundStyle(.orange)
                             }
                             .padding(6)
                             .modifier(ForslagKant())
@@ -335,9 +336,9 @@ struct MacAgendaRad: View {
                 .frame(width: 4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).fontWeight(.medium)
-                Text(tidTekst).font(.caption).foregroundStyle(.secondary)
+                Text(tidTekst).font(.callout).foregroundStyle(.secondary)
                 if let sted = event.location, !sted.isEmpty {
-                    Text(sted).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(sted).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)

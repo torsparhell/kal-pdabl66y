@@ -186,8 +186,12 @@ private struct GenereltFane: View {
                     }
                     .onChange(of: settings.eventAlertMinutes) { _, _ in Task { await calendar.scheduleAlerts() } }
                     if !varsler.authorized {
-                        Text("Slå på varsler for Almanakk i Systeminnstillinger → Varslinger.")
-                            .font(.callout).foregroundStyle(.orange)
+                        LabeledContent {
+                            Link("Slå på varsler", destination: URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                        } label: {
+                            Text("Varsler er slått av for Almanakk")
+                                .font(.callout).foregroundStyle(.orange)
+                        }
                     }
                 }
             }

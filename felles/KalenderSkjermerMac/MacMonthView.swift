@@ -269,7 +269,7 @@ struct MacUkeRad: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 if let w = weather.weather(on: dag) {
-                    Image(systemName: w.icon).symbolRenderingMode(.multicolor).font(.caption2)
+                    VaerIkon(navn: w.icon).font(.caption2)
                         .help(w.temperatureText)
                 }
                 Spacer()
@@ -416,13 +416,8 @@ struct MacHendelseMeny: View {
         if kanEndres {
             Button { ui.skjema = EventDraft.editing(event) } label: { Label("Rediger", systemImage: "pencil") }
         }
-        Button {
-            var d = EventDraft.editing(event)
-            d.existing = nil
-            d.recurrence = nil
-            ui.skjema = d
-        } label: { Label("Dupliser", systemImage: "plus.square.on.square") }
-        Button { ui.dupliser = event } label: { Label("Dupliser til andre dager", systemImage: "calendar.badge.plus") }
+        // Ett valg, samme ark som i panelet og med ⌘D (25.12.2026)
+        Button { ui.dupliser = event } label: { Label("Dupliser", systemImage: "plus.square.on.square") }
         if kanEndres {
             Button("Flytt til dagen etter") {
                 MacFlytt.start(event, til: CalendarMath.add(.day, 1, to: event.start), calendar: calendar)

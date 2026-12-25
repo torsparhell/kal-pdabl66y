@@ -23,6 +23,7 @@ struct EventDetailView: View {
     @State private var rule: RecurrenceRule?
     @State private var contentHeight: CGFloat = 300
     @State private var dupliser = false
+    @ScaledMetric(relativeTo: .caption) private var klokkeBredde: CGFloat = 42
 
     private struct EditRequest: Identifiable {
         let id = UUID()
@@ -308,7 +309,7 @@ struct EventDetailView: View {
 
     /// Tidsraden er en egen knapp med blyant som åpner det lille arket «Endre tid» (Tor 12.12.2026)
     private func tidRad(_ event: CalEvent) -> some View {
-        let writable = calendar.calendar(event.calendarKey)?.writable != false
+        let writable = calendar.kanEndres(event)   // ikke blyant på en kollegas vakt (25.12.2026)
         return Button {
             edit(event, .time, bareTid: true)
         } label: {
@@ -334,16 +335,23 @@ struct EventDetailView: View {
 
     /// Forrige/neste hendelse som en dempet rad med klokkeslett og kalenderfarge, som i dagsbolken
     private func naboRad(_ target: CalEvent, forward: Bool) -> some View {
+        // Begynte den dagen før den som vises, er gårsdagens klokkeslett misvisende (25.12.2026)
+        let dagStart = CalendarMath.cal.startOfDay(for: event?.start ?? target.start)
+        let fraFør = !target.allDay && target.start < dagStart
+        let tekst: String
+        if target.allDay || (fraFør && target.end > CalendarMath.add(.day, 1, to: dagStart)) { tekst = "hele\ndagen" }
+        else if fraFør { tekst = "til\n" + Self.klokke.string(from: target.end) }
+        else { tekst = Self.klokke.string(from: target.start) }
         let color = calendar.calendar(target.calendarKey)?.color ?? Theme.accent
         return Button {
             withAnimation(.snappy) { eventID = target.id }
         } label: {
             HStack(spacing: 10) {
-                Text(target.allDay ? "hele\ndagen" : Self.klokke.string(from: target.start))
+                Text(tekst)
                     .font(.caption.monospacedDigit())
                     .multilineTextAlignment(.trailing)
                     .foregroundStyle(.secondary)
-                    .frame(width: 42, alignment: .trailing)
+                    .frame(width: klokkeBredde, alignment: .trailing)
                 // Samme dag (Tor 15.12.2026, skisse A1): datoen står i kortet øverst, så radene har ingen dato
                 // eller varighet. Møterom: stiplet strek, blå dør-rute og romnavnet. Andres jobbkalendere: kalendernavnet.
                 let rom = calendar.erMoterom(target.calendarKey)
@@ -410,10 +418,30 @@ struct EventDetailView: View {
     /// Fire like knapper under hendelsen: Rediger, Dupliser, Del og Slett (som i Kontakter)
     private func handlinger(_ event: CalEvent) -> some View {
         let writable = calendar.calendar(event.calendarKey)?.writable != false
-        return HStack(spacing: 8) {
+        // Med stor skrift to og to, ellers ble kortet bredere enn skjermen (25.12.2026)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                redigerOgDupliser(event, writable: writable)
+                delOgSlett(event, writable: writable)
+            }
+            VStack(spacing: 8) {
+                HStack(spacing: 8) { redigerOgDupliser(event, writable: writable) }
+                HStack(spacing: 8) { delOgSlett(event, writable: writable) }
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: 14))
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+    }
+
+    @ViewBuilder private func redigerOgDupliser(_ event: CalEvent, writable: Bool) -> some View {
             Button { edit(event, .title) } label: { handling("Rediger", "pencil") }
                 .disabled(!writable)
             Button { dupliser = true } label: { handling("Dupliser", "plus.square.on.square") }
+    }
+
+    @ViewBuilder private func delOgSlett(_ event: CalEvent, writable: Bool) -> some View {
             // Del sender en kalenderfil (Styremøte.ics) mottakeren kan legge i kalenderen (Tor 12.12.2026)
             ShareLink(item: Kalenderdeling(event: event), preview: SharePreview(event.title, image: Image(systemName: "calendar"))) {
                 handling("Del", "square.and.arrow.up")
@@ -423,17 +451,12 @@ struct EventDetailView: View {
             }
             .tint(.red)
             .disabled(deleting || !writable)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: 14))
-        .padding(.top, 12)
-        .padding(.bottom, 4)
     }
 
     private func handling(_ tekst: String, _ symbol: String) -> some View {
         VStack(spacing: 4) {
             Image(systemName: symbol).font(.title3)
-            Text(tekst).font(.caption.weight(.semibold))
+            Text(tekst).font(.caption.weight(.semibold)).fixedSize()
         }
         .frame(maxWidth: .infinity, minHeight: 50)
     }
@@ -451,7 +474,7 @@ struct EventDetailView: View {
     }
 
     private func edit(_ event: CalEvent, _ field: EditorField, bareTid: Bool = false) {
-        guard calendar.calendar(event.calendarKey)?.writable != false else { return }
+        guard calendar.kanEndres(event) else { return }
         editing = EditRequest(draft: EventDraft.editing(event, recurrence: rule), focus: field, bareTid: bareTid)
     }
 

@@ -98,7 +98,7 @@ struct MacTimeGrid: View {
                 .padding(.horizontal, 6)
                 .background { if iDag { Capsule().fill(Color.red) } }
             if let w = weather.weather(on: dag) {
-                Image(systemName: w.icon).symbolRenderingMode(.multicolor)
+                VaerIkon(navn: w.icon)
                 Text("\(Int(w.high.rounded()))°").font(.caption).foregroundStyle(.secondary)
             }
         }

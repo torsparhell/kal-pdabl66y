@@ -23,6 +23,8 @@ struct DagTidslinje: View {
                     ForEach(heldags) { e in
                         Button { velg(e) } label: { blokk(e, kompakt: true) }
                             .buttonStyle(.plain)
+                            // Bare så høy som teksten, ellers delte heldagsfeltene høyden med timene (25.12.2026)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(minHeight: 30)
                     }
                 }
@@ -57,8 +59,9 @@ struct DagTidslinje: View {
                     // Start ved klokka nå (i dag) eller kl. 7, så morgenen og dagen er synlig
                     let start = CalendarMath.cal.isDateInToday(day)
                         ? max(0, CalendarMath.cal.component(.hour, from: Date()) - 1)
-                        : max(0, min(7, tidfestet.map { CalendarMath.cal.component(.hour, from: max($0.start, dagStart)) }.min() ?? 7))
-                    proxy.scrollTo("time-\(start)", anchor: .top)
+                        : Listelogikk.tidslinjeStart(tidfestet, dagStart: dagStart)
+                    // Litt ned fra toppen, så klokkeslettet over linja ikke kuttes
+                    proxy.scrollTo("time-\(start)", anchor: UnitPoint(x: 0, y: 0.03))
                 }
             }
         }
@@ -103,7 +106,7 @@ struct DagTidslinje: View {
                 Text(e.title).font(.caption.weight(.semibold)).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 if !kompakt && !e.allDay {
-                    Text(KalFmt.tid(e)).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                    Text(KalFmt.tid(e, paa: day)).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

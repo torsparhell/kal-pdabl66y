@@ -162,7 +162,9 @@ private struct AngreKapsel: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .background(.regularMaterial, in: Capsule())
+        // Avrundet rektangel, ikke kapsel: med flere linjer stakk teksten utenfor (25.12.2026)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.bottom, 24)
         .padding(.horizontal, 16)
         .transition(.move(edge: .bottom).combined(with: .opacity))

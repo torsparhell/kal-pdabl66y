@@ -310,13 +310,13 @@ struct TPOEndringKnapp: ToolbarContent {
         let endret = TPOSvar.endredeVakter(calendar)
         ToolbarItem(placement: .topBarTrailing) {
             if let forste = endret.first {
+                // Symbol med merke: en bred etikett havnet på egen linje og skjøv kalenderen ned (25.12.2026)
                 Button { aapne(forste) } label: {
-                    HStack(spacing: 2) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                        Text("\(endret.count)").font(.caption.weight(.bold)).monospacedDigit()
-                    }
-                    .foregroundStyle(.orange)
+                    Label(endret.count == 1 ? "1 vakt endret i TPO" : "\(endret.count) vakter endret i TPO",
+                          systemImage: "exclamationmark.triangle.fill")
                 }
+                .tint(.orange)
+                .badge(endret.count)
                 .accessibilityLabel(endret.count == 1 ? "1 vakt endret i TPO" : "\(endret.count) vakter endret i TPO")
                 .accessibilityHint("Åpner den første")
             }

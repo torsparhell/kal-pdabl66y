@@ -149,6 +149,8 @@ struct AlertSettingsView: View {
     @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var calendar: CalendarStore
     @ObservedObject private var manager = NotificationManager.shared
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Form {
@@ -172,11 +174,21 @@ struct AlertSettingsView: View {
                 Text("Gjelder kalenderne i settet som vises. Heldagshendelser varsles kl. 09.")
             }
             if settings.eventAlerts && !manager.authorized {
-                Label("Varsler er slått av for Almanakk i iPhone-innstillingene.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote).foregroundStyle(.orange)
+                Section {
+                    Label("Varsler er slått av for Almanakk.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(.orange)
+                    Button {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                    } label: { Label("Slå på varsler", systemImage: "bell.badge") }
+                }
             }
         }
         .navigationTitle("Varsler")
         .navigationBarTitleDisplayMode(.inline)
+        // Tilbake fra iPhone-innstillingene: les tillatelsen på nytt og sett opp varslene
+        .onChange(of: scenePhase) { _, fase in
+            guard fase == .active else { return }
+            Task { await manager.refreshStatus(); await calendar.scheduleAlerts() }
+        }
     }
 }

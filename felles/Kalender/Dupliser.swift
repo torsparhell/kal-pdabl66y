@@ -27,8 +27,13 @@ struct DupliserArk: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    // Hele tittelen i innholdet: i tittellinja ble den kuttet (25.12.2026)
+                    Text(event.title)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
                     månedsHode
-                    rutenett
+                    // Sju kolonner: med svært stor skrift ble datoene til prikker (25.12.2026)
+                    rutenett.dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     valg
                     Text(forklaring)
                         .font(.footnote)
@@ -37,7 +42,7 @@ struct DupliserArk: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
             }
-            .navigationTitle("Dupliser «\(event.title)»")
+            .navigationTitle("Dupliser")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -184,12 +189,8 @@ struct DupliserArk: View {
             }
             .padding(.vertical, 10)
             Divider()
-            Picker("Kalender", selection: $kalenderKey) {
-                ForEach(calendar.writableCalendars) { c in
-                    Text(c.name).tag(c.id)
-                }
-            }
-            .padding(.vertical, 4)
+            KalenderValgRad(valgt: $kalenderKey)
+                .padding(.vertical, 4)
             if event.attendees.contains(where: { !$0.isSelf }) {
                 Divider()
                 Toggle("Ta med deltakerne (de får invitasjon)", isOn: $medDeltakere)
@@ -240,6 +241,35 @@ struct DupliserArk: View {
             // Svarene («Kommer»/«Kommer ikke») gjelder originalen, ikke kopien på ny dato
             d.attendees = medDeltakere ? e.attendees.map { var a = $0; if !a.isSelf { a.status = nil }; return a } : []
             return d
+        }
+    }
+}
+
+/// Raden «Kalender» med navnet og en meny. Et Picker utenfor Form viser ikke etiketten på iPhone, og i Form
+/// kuttet den lange kalendernavn (25.12.2026). Brukes av Dupliser og «Finn et tidspunkt».
+struct KalenderValgRad: View {
+    @Binding var valgt: String
+    @EnvironmentObject var calendar: CalendarStore
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Kalender")
+            Spacer(minLength: 8)
+            Menu {
+                Picker("Kalender", selection: $valgt) {
+                    ForEach(calendar.writableCalendars) { c in Text(c.name).tag(c.id) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(calendar.calendar(valgt)?.name ?? "Velg kalender")
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                }
+                .frame(minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Kalender, \(calendar.calendar(valgt)?.name ?? "ikke valgt")")
         }
     }
 }

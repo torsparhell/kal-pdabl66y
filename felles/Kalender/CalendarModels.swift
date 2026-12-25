@@ -152,6 +152,12 @@ enum KalFmt {
         return f
     }
 
+    /// Tidsteksten slik den gjelder på dagen `dag`: begynte hendelsen dagen før, «til 10:00» eller «hele dagen»
+    static func tid(_ e: CalEvent, paa dag: Date) -> String {
+        if !e.allDay, e.start < CalendarMath.cal.startOfDay(for: dag) { return Listelogikk.tid(e, paa: dag) }
+        return tid(e)
+    }
+
     /// Tidsteksten for en hendelse i lister: «Hele dagen», «Hele dagen, til 9. des», «10:00–11:00»
     /// eller «22:00 – 7. des 06:00» over midnatt (samme som søket, gjennomgang 7.12.2026)
     static func tid(_ e: CalEvent) -> String {
@@ -165,6 +171,23 @@ enum KalFmt {
             return "\(f.string(from: e.start))–\(f.string(from: e.end))"
         }
         return "\(f.string(from: e.start)) – \(nb("d. MMM HH:mm").string(from: e.end))"
+    }
+}
+
+/// Værsymbol. I lys modus er skyen i `.multicolor` hvit på hvit og borte (25.12.2026): der får skyen grå farge.
+struct VaerIkon: View {
+    let navn: String
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if scheme == .dark || !navn.hasPrefix("cloud") {
+            Image(systemName: navn).symbolRenderingMode(.multicolor)
+        } else {
+            let varm = navn.contains("sun") || navn.contains("moon") || navn.contains("bolt")
+            Image(systemName: navn)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(Color.gray, varm ? Color.orange : (navn.contains("fog") ? Color.gray : Color.blue), Color.blue)
+        }
     }
 }
 

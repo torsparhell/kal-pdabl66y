@@ -37,6 +37,8 @@ struct ListeVisning: View {
     @AppStorage(FlytendeIDag.nokkel) private var flytendeIDag = true
     @State private var apen: EventRef?
     @State private var toppDag: Date?
+    /// Dagen lista skal stå på når den åpnes: settes en gang til når oppsettet er ferdig (25.12.2026)
+    @State private var startDag: Date?
     /// Uka som vises i stripa (mandag)
     @State private var uke = CalendarMath.monday(of: Date())
 
@@ -50,6 +52,7 @@ struct ListeVisning: View {
         VStack(spacing: 0) {
             ukestripe
             Divider()
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     ForEach(dager, id: \.self) { dag in
@@ -67,13 +70,28 @@ struct ListeVisning: View {
             }
             .scrollPosition(id: $toppDag, anchor: .top)
             .refreshable { await calendar.reload(around: valgtDag) }
+            // Høydene i LazyVStack er ikke kjent i onAppear, så lista åpnet på slutten av dagen før
+            .task(id: startDag) {
+                guard let dag = startDag else { return }
+                for pause in [50, 250] {
+                    try? await Task.sleep(for: .milliseconds(pause))
+                    guard !Task.isCancelled, startDag == dag else { return }
+                    proxy.scrollTo(dag, anchor: .top)
+                }
+                startDag = nil
+            }
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             if flytendeIDag { FlytendeIDag(retning: idagRetning) }
         }
         .onAppear {
             // Husk hvor Tor var (regel: aldri bytt hvor på siden du ser når appen åpnes)
-            if toppDag == nil { toppDag = calendar.forslag?.dag ?? CalendarMath.cal.startOfDay(for: valgtDag) }
+            if toppDag == nil {
+                let dag = calendar.forslag?.dag ?? CalendarMath.cal.startOfDay(for: valgtDag)
+                toppDag = dag
+                startDag = dag
+            }
         }
         // Forslaget fra Gjøreliste: rull til dagen (som måneden)
         .onChange(of: calendar.forslag) { _, ny in
@@ -130,6 +148,8 @@ struct ListeVisning: View {
                 }
             }
             .padding(.horizontal, 8)
+            // Sju dager i bredden: med svært stor skrift ble datoene til prikker (25.12.2026)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
@@ -185,7 +205,7 @@ struct ListeVisning: View {
             if idag { Text("I dag").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
             Spacer()
             if let w = weather.weather(on: dag) {
-                Image(systemName: w.icon).symbolRenderingMode(.multicolor)
+                VaerIkon(navn: w.icon)
                 Text(w.temperatureText).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -212,7 +232,7 @@ struct ListeVisning: View {
         } else {
             ForEach(hendelser) { e in
                 Button { if e.erForslag { calendar.aapneForslag() } else { apen = EventRef(id: e.id) } } label: {
-                    DayEventRow(event: e)
+                    DayEventRow(event: e, dag: dag)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
                 }

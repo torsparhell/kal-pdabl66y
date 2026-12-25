@@ -52,6 +52,13 @@ enum Listelogikk {
         return CalendarMath.cal.startOfDay(for: uroert ? (lagret ?? naa.dato) : naa.dato)
     }
 
+    /// Timen tidslinjen åpner på en annen dag enn i dag: første hendelse, høyst kl. 7. Det som begynte dagen før,
+    /// teller ikke – ellers åpnet den på kl. 00 etter en nattevakt (25.12.2026).
+    static func tidslinjeStart(_ hendelser: [CalEvent], dagStart: Date) -> Int {
+        let timer = hendelser.filter { $0.start >= dagStart }.map { CalendarMath.cal.component(.hour, from: $0.start) }
+        return max(0, min(7, timer.min() ?? 7))
+    }
+
     /// Klokkeslettet på raden, slik det gjelder for denne dagen: «16:00–00:30» på dagen vakta starter, «til 00:30» dagen etter
     static func tid(_ e: CalEvent, paa dag: Date) -> String {
         let start = CalendarMath.cal.startOfDay(for: dag), slutt = CalendarMath.add(.day, 1, to: start)

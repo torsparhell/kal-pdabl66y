@@ -37,9 +37,12 @@ struct EventSearchView: View {
                     prompt: "Tittel, sted, notat eller person")
         .autocorrectionDisabled()
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: { Image(systemName: "xmark") }
-                    .accessibilityLabel("Lukk søk")
+            // Søkefeltet har sitt eget kryss mens det søkes; to kryss ved siden av hverandre var forvirrende (25.12.2026)
+            if !searchActive {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Lukk søk")
+                }
             }
         }
         // Avbryter Tor søket (krysset ved søkefeltet) uten å ha skrevet noe, lukkes arket

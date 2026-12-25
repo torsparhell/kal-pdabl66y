@@ -218,8 +218,7 @@ struct EventListView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .monospacedDigit()
                 }
-                Image(systemName: w.icon)
-                    .symbolRenderingMode(.multicolor)
+                WidgetVaerIkon(navn: w.icon)
                     .font(.system(size: 12))
             }
         }
@@ -390,5 +389,22 @@ extension View {
             .fixedSize(horizontal: true, vertical: false)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
+    }
+}
+
+/// Samme regel som VaerIkon i appen: i lys modus er skyen i `.multicolor` hvit på hvit (25.12.2026)
+private struct WidgetVaerIkon: View {
+    let navn: String
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if scheme == .dark || !navn.hasPrefix("cloud") {
+            Image(systemName: navn).symbolRenderingMode(.multicolor)
+        } else {
+            let varm = navn.contains("sun") || navn.contains("moon") || navn.contains("bolt")
+            Image(systemName: navn)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(Color.gray, varm ? Color.orange : (navn.contains("fog") ? Color.gray : Color.blue), Color.blue)
+        }
     }
 }

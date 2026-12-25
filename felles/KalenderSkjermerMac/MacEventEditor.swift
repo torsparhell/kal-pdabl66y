@@ -242,7 +242,7 @@ struct MacEventEditor: View {
                     Image(systemName: MacEventDetail.svarIkon(a)).foregroundStyle(MacEventDetail.svarFarge(a))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(a.displayName)
-                        if a.name?.isEmpty == false { Text(a.email).font(.caption).foregroundStyle(.secondary) }
+                        if a.name?.isEmpty == false { Text(a.email).font(.callout).foregroundStyle(.secondary) }
                     }
                     Spacer()
                     if !a.organizer && !a.isSelf {
@@ -272,7 +272,7 @@ struct MacEventEditor: View {
                 Button { leggTil(p.address, navn: p.name) } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(p.name.isEmpty ? p.address : p.name)
-                        if !p.name.isEmpty { Text(p.address).font(.caption).foregroundStyle(.secondary) }
+                        if !p.name.isEmpty { Text(p.address).font(.callout).foregroundStyle(.secondary) }
                     }
                 }
                 .buttonStyle(.plain)
@@ -281,7 +281,7 @@ struct MacEventEditor: View {
             Text("Deltakere")
         } footer: {
             Text("Invitasjonen sendes fra Google-kontoen kalenderen ligger på. Du blir spurt før noe sendes.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -472,7 +472,7 @@ struct HurtigFelt: View {
                         Text(r.title.isEmpty ? "Uten tittel" : r.title).fontWeight(.semibold)
                         Text(Self.når(r)).font(.callout).foregroundStyle(.secondary)
                         if !r.location.isEmpty { Label(r.location, systemImage: "mappin.and.ellipse").font(.callout).foregroundStyle(.secondary) }
-                        Text(mål?.name ?? "Ingen kalender").font(.caption).foregroundStyle(.secondary)
+                        Text(mål?.name ?? "Ingen kalender").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if lagrer { ProgressView().controlSize(.small) }

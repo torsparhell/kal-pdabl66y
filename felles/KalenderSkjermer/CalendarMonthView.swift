@@ -800,8 +800,7 @@ struct DayCell: View {
             }
             Spacer(minLength: 2)
             if withWeather, let w = weather.weather(on: day) {
-                Image(systemName: w.icon)
-                    .symbolRenderingMode(.multicolor)
+                VaerIkon(navn: w.icon)
                     .font(.system(size: 10))
                     .padding(.trailing, 2)
                     .fixedSize()
@@ -989,7 +988,7 @@ struct DayEventsView: View {
                 let events: [CalEvent] = calendar.visteHendelser(day)
                 if let w = weather.weather(on: day) {
                     HStack(spacing: 8) {
-                        Image(systemName: w.icon).symbolRenderingMode(.multicolor)
+                        VaerIkon(navn: w.icon)
                         Text(w.temperatureText)
                         Spacer()
                         Text("Yr").font(.caption2).foregroundStyle(.secondary)
@@ -1001,15 +1000,15 @@ struct DayEventsView: View {
                 }
                 ForEach(events) { event in
                     if event.erForslag {
-                        Button { calendar.aapneForslag() } label: { DayEventRow(event: event) }
+                        Button { calendar.aapneForslag() } label: { DayEventRow(event: event, dag: day) }
                             .buttonStyle(.plain)
                     } else if let onOpen {
                         // Panelet: hendelseskortet åpnes som ark over begge halvdelene
-                        Button { onOpen(event) } label: { DayEventRow(event: event) }
+                        Button { onOpen(event) } label: { DayEventRow(event: event, dag: day) }
                             .buttonStyle(.plain)
                             .hendelsemeny(event) { onOpen(event) }
                     } else {
-                        NavigationLink { EventDetailView(eventID: event.id) } label: { DayEventRow(event: event) }
+                        NavigationLink { EventDetailView(eventID: event.id) } label: { DayEventRow(event: event, dag: day) }
                             .hendelsemeny(event) { apen = event }
                     }
                 }
@@ -1024,6 +1023,8 @@ struct DayEventsView: View {
 /// Én hendelse i dagslista (arket og panelet på den indre skjermen)
 struct DayEventRow: View {
     let event: CalEvent
+    /// Dagen raden står under. Begynte hendelsen før den, vises «til 10:00» i stedet for gårsdagens klokkeslett.
+    var dag: Date? = nil
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.colorScheme) private var scheme
 
@@ -1059,7 +1060,7 @@ struct DayEventRow: View {
     }
 
     /// Med dato over midnatt og sluttdag for flerdags heldag (gjennomgang 7.12.2026)
-    private var timeText: String { KalFmt.tid(event) }
+    private var timeText: String { dag.map { KalFmt.tid(event, paa: $0) } ?? KalFmt.tid(event) }
 }
 
 /// «Husk alarm» på kommende digitale møter (Tor 7.12.2026). Trykk åpner Klokke på Alarmer og merker alarmen som satt.

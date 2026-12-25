@@ -90,7 +90,8 @@ struct CalendarsAndSetsView: View {
             ToolbarItemGroup(placement: .bottomBar) {
                 // Bare når den gjør noe: et sett er valgt og mangler kalendere (Tor 12.12.2026)
                 if kanViseAlle {
-                    Button("Vis alle") { showAll() }
+                    // Med symbol havner den i søylen på Duo; som ren tekst fløt den oppå lista (25.12.2026)
+                    Button { showAll() } label: { Label("Vis alle", systemImage: "checklist.checked") }
                 }
                 Spacer()
                 Button {

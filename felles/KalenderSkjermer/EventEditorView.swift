@@ -91,17 +91,24 @@ struct EventEditorView: View {
                         endreTidInnhold
                     } else {
                     Section {
-                        TextField("Tittel", text: $draft.title)
+                        // Ved redigering brytes lange titler og steder over flere linjer (25.12.2026). Ny hendelse
+                        // har én linje hver, så tiden synes over tastaturet.
+                        TextField("Tittel", text: $draft.title, axis: isEditing ? .vertical : .horizontal)
                             .focused($focused, equals: .title)
-                            .onChange(of: draft.title) { _, _ in
+                            .onChange(of: draft.title) { _, ny in
+                                // Retur i et felt som brytes, lukker tastaturet i stedet for å lage linjeskift
+                                if ny.contains("\n") { draft.title = ny.replacingOccurrences(of: "\n", with: ""); focused = nil }
                                 // Ny hendelse: «fre 19 på Lorry /jobb» fyller ut tid, sted og kalender (Tor 7.12.2026)
                                 guard !isEditing else { return }
                                 let førStart = draft.start
                                 tolkning.oppdater(&draft, kalenderKey: &calendarKey, kalendere: calendar.writableCalendars)
                                 if draft.start != førStart { tolketSlutt = draft.end }
                             }
-                        TextField("Sted", text: $draft.location)
+                        TextField("Sted", text: $draft.location, axis: isEditing ? .vertical : .horizontal)
                             .focused($focused, equals: .location)
+                            .onChange(of: draft.location) { _, ny in
+                                if ny.contains("\n") { draft.location = ny.replacingOccurrences(of: "\n", with: ""); focused = nil }
+                            }
                         // Tiden rett under sted, så den synes over tastaturet (Tor 7.12.2026, skisse A1)
                         tidRad
                         // Trykk på sluttiden folder ut hjulet her i skjemaet – ikke noe ark og ingen «Ferdig»,
@@ -112,7 +119,8 @@ struct EventEditorView: View {
                     .id(EditorField.title)
 
                     // Kalendervalget på én linje: Privat, Jobb og Andre (Tor 7.12.2026)
-                    Section("Kalender") {
+                    // Uten overskrift, så valget synes over tastaturet på den ytre skjermen (25.12.2026)
+                    Section {
                         calendarPicker
                     }
                     .id(EditorField.calendar)
@@ -148,6 +156,7 @@ struct EventEditorView: View {
                     }
 
                 })
+                .listSectionSpacing(.compact)
                 .onAppear {
                     // Ny hendelse: tastaturet kommer med en gang, med markøren i tittelen (Tor 1.12.2026)
                     if !isEditing && initialFocus == nil {
@@ -461,6 +470,11 @@ struct EventEditorView: View {
                     hurtigValgene
                     Spacer(minLength: 0)
                     andreKnapp(medNavn: false)
+                }
+                // Med stor skrift under hverandre, ellers ble «Privat» og «Kasserer» kuttet (25.12.2026)
+                VStack(alignment: .leading, spacing: 4) {
+                    hurtigValgene
+                    andreKnapp(medNavn: true)
                 }
             }
             .sensoryFeedback(.selection, trigger: calendarKey)
