@@ -26,6 +26,50 @@ private struct FlyttSvar: Decodable { var forslag: [String: String] }
 // MARK: - Fordel-knappen
 
 /// Delt knapp: trykk på beløpet fordeler med en gang, pila åpner de andre valgene.
+/// Bare på kategorien felles skylder penger (25.12.2026): fordel hele beløpet, eller en del av det, dit.
+struct BetalTilbake: View {
+    @EnvironmentObject var store: Store
+    let kategori: BudsjettKategori
+    @State private var del = ""
+
+    var body: some View {
+        if let t = store.oversikt?.skylder_buffer, t.kategori_id == kategori.id {
+            VStack(alignment: .leading, spacing: 8) {
+                Button("Betal tilbake \(Fmt.belop(t.belop))", systemImage: "arrow.uturn.backward.circle") { betal(t.belop, t) }
+                    .buttonStyle(.bordered)
+                HStack {
+                    TextField("Del av beløpet", text: $del)
+                        .textFieldStyle(.roundedBorder).monospacedDigit()
+                        #if os(iOS)
+                        .keyboardType(.decimalPad)
+                        #endif
+                        .onSubmit { betalDel(t) }
+                    Button("Betal del") { betalDel(t) }
+                        .disabled((tolkBelop(del) ?? 0) <= 0)
+                }
+                if mangler(t) > 0 {
+                    Text("Månedens faste \(Fmt.belop(mangler(t))) fordeles i tillegg")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// Den faste sparingen teller ikke som tilbakebetaling. Er den ikke fordelt ennå i måneden, legges den med.
+    private func mangler(_ t: Oversikt.TilGode) -> Double { max(0, (t.fast ?? 0) - kategori.fordelt) }
+
+    private func betalDel(_ t: Oversikt.TilGode) {
+        guard let v = tolkBelop(del), v > 0 else { return }
+        del = ""
+        betal(min(v, t.belop), t)
+    }
+
+    private func betal(_ belop: Double, _ t: Oversikt.TilGode) {
+        let s = store, k = kategori, maned = store.manedIso, ny = kategori.fordelt + mangler(t) + belop
+        Task { await s.fordel(k.id, ny, maned: maned) }
+    }
+}
+
 struct FordelKnapp: View {
     @EnvironmentObject var store: Store
     let kategori: BudsjettKategori

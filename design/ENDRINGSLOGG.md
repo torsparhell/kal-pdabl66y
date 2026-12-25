@@ -1470,3 +1470,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Budsjett iOS 0.4.25 / Mac 1.0.31
 - «Til gode for felles» på forsiden og i Plan. Dra-ned henter i bakgrunnen uten hjul. Kontonummer vises ikke som avsender.
+
+## 25.12.2026 – Budsjett iOS 0.4.26 / Mac 1.0.32
+- Linja «Felles skylder Buffer» på forsiden, med tilbakebetaling av alt eller en del på kategorisiden.

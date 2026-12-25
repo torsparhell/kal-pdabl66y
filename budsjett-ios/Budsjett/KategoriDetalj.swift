@@ -81,6 +81,7 @@ struct KategoriDetalj: View {
             Text("\(Fmt.manedNavn(store.maned)) · brukt \(Fmt.kolonne(-k.aktivitet)) · igjen \(Fmt.kolonne(k.tilgjengelig))")
                 .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             FordelKnapp(kategori: k, skrivBelop: { visFelt = true; fokus = true }, flyttPenger: { visFlytt = true })
+            BetalTilbake(kategori: k)
             if visFelt {
                 HStack {
                     Text("Fordelt")

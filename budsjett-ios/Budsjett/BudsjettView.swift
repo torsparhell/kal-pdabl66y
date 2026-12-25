@@ -165,20 +165,21 @@ struct BudsjettView: View {
                             NavigationLink { FramoverView() } label: { Label("Framover", systemImage: "calendar.badge.clock").font(.subheadline) }
                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
                                 .listRowSeparator(.hidden)
-                            if let t = store.oversikt?.til_gode,
-                               let k = store.alleKategorierIBudsjett.first(where: { $0.id == t.kategori_id }) {
-                                Button { valgt = k } label: {
-                                    HStack {
-                                        Label(t.navn, systemImage: "person")
-                                        Spacer()
-                                        Text(Fmt.belop(t.belop)).monospacedDigit().fontWeight(.medium)
-                                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                            ForEach([store.oversikt?.til_gode, store.oversikt?.skylder_buffer].compactMap { $0 }, id: \.kategori_id) { t in
+                                if let k = store.alleKategorierIBudsjett.first(where: { $0.id == t.kategori_id }) {
+                                    Button { valgt = k } label: {
+                                        HStack {
+                                            Label(t.navn, systemImage: t.kategori_id == store.oversikt?.skylder_buffer?.kategori_id ? "arrow.uturn.backward.circle" : "person")
+                                            Spacer()
+                                            Text(Fmt.belop(t.belop)).monospacedDigit().fontWeight(.medium)
+                                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                        }
+                                        .font(.subheadline).contentShape(Rectangle())
                                     }
-                                    .font(.subheadline).contentShape(Rectangle())
+                                    .buttonStyle(.plain)
+                                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
+                                    .listRowSeparator(.hidden)
                                 }
-                                .buttonStyle(.plain)
-                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
-                                .listRowSeparator(.hidden)
                             }
                         }
                         // Alle gruppene ligger i én del med kolonnetitlene som overskrift, så de står fast øverst

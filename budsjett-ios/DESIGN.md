@@ -21,6 +21,7 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - **«Bruk alltid for» / «Husk valget»:** av fra start på iPhone og Mac. Uten fast regel foreslås kategorien fra sist. Mac forklarer på og av når pekeren holdes over. (Faste regler bare når Tor slår dem på, 22.12.2026)
 
 - **Til gode for felles (25.12.2026):** én linje på forsiden under «Framover» (navn og beløp) og eget kort i Plan over «Gjeld». Begge åpner den vanlige kategorisiden. Mac har det samme.
+- **Felles skylder Buffer (25.12.2026):** egen linje under «Tor skylder» på forsiden (Mac: knapp i samme rad). Åpner den vanlige kategorisiden for Buffer, med «Betal tilbake …» og «Betal del».
 - **Dra for å hente (25.12.2026):** hjulet slipper med en gang; bankene hentes samtidig i bakgrunnen.
 - **Venter på faktura (25.12.2026):** Elisabeths kortregning føres midlertidig på antatte kategorier og godkjennes av seg selv. Eget rolig kort nederst i Til gjennomgang; trykk viser fordelingen. Mac har samme del i Til gjennomgang.
 - **Hurtigfordeling (25.12.2026):** tryllestaven og hurtigvalgene for hele måneden øker bare, de tar aldri bort penger. «Nullstill» er unntaket.
@@ -117,3 +118,7 @@ Tor godkjente tegnet skisse («bygg skissen»). Og: «Den knappen bør vel aldri
 
 ## Til gode og henting i bakgrunnen (Tor 25.12.2026)
 Skisse av Plan godkjent; Tor ville også ha linja på forsiden. Dra-ned skal ikke holde hjulet mens bankene svarer.
+
+## Felles skylder Buffer (Tor 25.12.2026)
+- Tor: en linje på topp med hva felles skylder bufferkontoen, med mulighet for å fordele hele eller deler dit.
+- Innstillingen `skylder_buffer` (beløp, fra-måned, fast sparing). Bare det som fordeles utover den faste sparingen regnes som tilbakebetalt.

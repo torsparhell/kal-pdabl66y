@@ -785,7 +785,17 @@ async function handling(navn: string, b: any, req: Request) {
                coalesce(sum(p.belop) filter (where p.belop > 0 and p.maned = ${m}::date), 0)::float8 betalt
         from budsjett.innstillinger i left join budsjett.posteringer p on p.kategori_id = (i.verdi->>'kategori')::uuid
         where i.id = 'tilgode' group by 1, 2`;
-      return { ...r.o, pengealder: r.a, koblinger, til_gode: tg && tg.belop >= 0.5 ? tg : null };
+      // «Felles skylder Buffer» (25.12.2026): det som ble tatt ut, minus det som siden er fordelt dit utover den faste
+      // sparingen. Beløp, start og fast sparing står i innstillingene 'skylder_buffer'.
+      const [sk] = await sql`
+        select i.verdi->>'navn' navn, i.verdi->>'kategori' kategori_id,
+               greatest(0, (i.verdi->>'belop')::numeric - coalesce(sum(greatest(0, f.belop - (i.verdi->>'fast')::numeric)), 0))::float8 belop,
+               coalesce(sum(greatest(0, f.belop - (i.verdi->>'fast')::numeric)), 0)::float8 betalt, (i.verdi->>'fast')::float8 fast
+        from budsjett.innstillinger i left join budsjett.fordeling f
+          on f.kategori_id = (i.verdi->>'kategori')::uuid and f.maned >= (i.verdi->>'fra')::date
+        where i.id = 'skylder_buffer' group by i.id, i.verdi`;
+      return { ...r.o, pengealder: r.a, koblinger, til_gode: tg && tg.belop >= 0.5 ? tg : null,
+        skylder_buffer: sk && sk.belop >= 0.5 ? sk : null };
     }
     case "transaksjoner": {
       const lim = Math.min(Number(b.limit ?? 200), 1000);
