@@ -156,7 +156,8 @@ final class Lager: ObservableObject {
                 let t = try await API.tolk(tekst: tekst, bilde: bilde)
                 guard let self, !Task.isCancelled, var m = self.maltid(id), m.venter == tekst else { return }
                 m.tittel = t.tittel; m.varer = Regler.behold(forrige: m.tolket ?? [], naa: m.varer, ny: t.varer); m.tolket = t.varer
-                m.sporsmal = t.sporsmal; m.svar = nil; m.forSvar = nil; m.venter = nil; m.stopp = nil
+                let s = Regler.etterTolking(sporsmal: m.sporsmal, svar: m.svar, forSvar: m.forSvar, tolket: t.varer, varer: m.varer, nytt: t.sporsmal)
+                m.sporsmal = s.sporsmal; m.svar = s.svar; m.forSvar = s.forSvar; m.venter = nil; m.stopp = nil
                 self.lagre(m)
                 self.loest("tolk-\(id)")
                 self.ferdige += 1

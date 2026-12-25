@@ -230,7 +230,7 @@ struct LeggTilArk: View {
         NavigationStack {
             List {
                 Section {
-                    TextField("F.eks. smør, eller en halv avokado", text: $tekst).focused($fokus).submitLabel(.done).onSubmit(claude)
+                    TextField("F.eks. smør", text: $tekst).focused($fokus).submitLabel(.done).onSubmit(claude)
                     if tekst.count > 1 {
                         Button(action: claude) { HStack(spacing: 10) { if opptatt { ClaudeRing() } else { Image(systemName: "sparkles") }; Text("La Claude finne «\(tekst)»") } }
                             .foregroundStyle(Farge.claude).disabled(opptatt)

@@ -190,7 +190,7 @@ struct SkannArk: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(navn ?? "Denne varen er ny her").font(.headline)
                     Text("Ta et bilde av næringstabellen på pakka. Neste gang holder det å skanne.").font(.subheadline).foregroundStyle(Farge.dempet)
-                    Button { kamera = true } label: { KnappEtikett(tekst: "Ta bilde av tabellen", symbol: "camera", hoyde: 28) }.buttonStyle(.borderedProminent).foregroundStyle(Farge.paaGul)
+                    Button { kamera = true } label: { KnappEtikett(tekst: "Ta bilde", symbol: "camera", hoyde: 28) }.buttonStyle(.borderedProminent).foregroundStyle(Farge.paaGul)
                     Text("Strekkode \(ean)").font(.caption).foregroundStyle(Farge.dempet)
                 }
             }
