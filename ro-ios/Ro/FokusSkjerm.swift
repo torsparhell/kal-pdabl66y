@@ -42,19 +42,15 @@ struct FokusSkjerm: View {
         .toolbar {
             let k = Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") }.buttonStyle(.borderedProminent)
             if Skjermbilde.navn == "fokus-v1" {
-                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .topBarTrailing) { Button {} label: { Label("Tom", systemImage: "circle") }.opacity(0).disabled(true).accessibilityHidden(true) }.sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .bottomBar) { k }
             } else if Skjermbilde.navn == "fokus-v2" {
-                ToolbarItem(placement: .topBarTrailing) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .primaryAction) { Button {} label: { Label("Tom", systemImage: "circle") }.tint(.clear).buttonStyle(.plain).foregroundStyle(.clear).disabled(true) }.sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .bottomBar) { k }
             } else if Skjermbilde.navn == "fokus-v3" {
-                ToolbarItem(placement: .bottomBar) { Spacer() }
-                ToolbarItem(placement: .bottomBar) { k }
-            } else if Skjermbilde.navn == "fokus-v4" {
-                ToolbarItem(placement: .topBarTrailing) { EmptyView() }
-                ToolbarItem(placement: .bottomBar) { k }
+                ToolbarItemGroup(placement: .bottomBar) { Button {} label: { Label("Tom", systemImage: "circle") }.opacity(0).disabled(true); Spacer(); k }
             } else {
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                ToolbarItem(placement: .topBarTrailing) { Button {} label: { Label("Synlig", systemImage: "circle") } }
                 ToolbarItem(placement: .bottomBar) { k }
             }
         }

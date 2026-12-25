@@ -2,16 +2,6 @@ fokus-v1
 fokus-v2
 fokus-v3
 fokus-v4
-fokus-v5
-angre
 rulling
-webfeil
 blokkert
-blokkert-vanlig
-meny-vanlig
 meny
-blokk-ny
-blokk-tider
-nettsted
-inn-fokus-v1
-inn-fokus-v2
