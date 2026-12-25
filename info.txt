@@ -1,0 +1,4 @@
+    skjerm-regnskap (BC0D38FE-8193-4E18-AFCF-B0F80DCADC4F) (Booted) 
+iPhone Duo (com.apple.CoreSimulator.SimDeviceType.iPhone-Duo)
+Screen 3 power state set to on
+Screen 1 power state set to off
