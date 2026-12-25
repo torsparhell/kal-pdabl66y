@@ -66,7 +66,7 @@ final class API {
     private(set) var session: Session? {
         didSet { if let s = session { Keychain.save(s) } else { Keychain.clear() } }
     }
-    init() { session = Keychain.load() }
+    init() { session = Skjerm.paa ? Session(access_token: "oppdiktet", refresh_token: "oppdiktet", expires_at: 9_999_999_999, email: "oppdiktet@eksempel.invalid") : nil }
     var isLoggedIn: Bool { session != nil }
 
     func signIn(email: String, password: String) async throws {
@@ -140,6 +140,7 @@ final class API {
     }
 
     private func kallNett(_ handling: String, _ body: [String: Any]) async throws -> Data {
+        if Skjerm.paa { return try await Skjerm.svar(handling, body) }
         guard let s = session else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
