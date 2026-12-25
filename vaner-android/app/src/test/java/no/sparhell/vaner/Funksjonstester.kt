@@ -33,6 +33,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import androidx.activity.compose.setContent
 import org.junit.Before
@@ -1929,6 +1930,37 @@ class Funksjonstester {
         trykk("Belønninger ›")
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Sist tjent"))
         assertTrue(finnes("Sist tjent"))
+    }
+
+    @Test
+    fun tilfeldig_oppgave_uten_oppgaver_gir_beskjed() {
+        Lager.erstatt(ctx, Data())
+        vis()
+        trykk("Oppgaver"); trykk("Tilfeldig")
+        assertTrue(finnes("Du har ingen åpne oppgaver å velge mellom."))
+        trykk("Greit")
+        assertFalse(finnes("Tilfeldig oppgave"))
+    }
+
+    @Test
+    fun tilfeldig_oppgave_velger_bare_aapne_og_kan_trekke_paa_nytt_og_aapnes() {
+        Lager.erstatt(ctx, Data(oppgaver = listOf(
+            Oppgave(id = "t1", tittel = "Testsak A", estimat = 30),
+            Oppgave(id = "t2", tittel = "Testsak B", estimat = 90),
+            Oppgave(id = "t3", tittel = "Testsak ferdig", gjort = true),
+        )))
+        vis()
+        trykk("Oppgaver"); trykk("Tilfeldig")
+        assertTrue(finnes("Tilfeldig oppgave"))
+        assertFalse("Ferdig oppgave ble trukket", rule.onAllNodesWithText("Testsak ferdig").fetchSemanticsNodes().size > 1)
+        val forste = if (rule.onAllNodesWithText("Estimert tid: 30 min").fetchSemanticsNodes().isNotEmpty()) "Testsak A" else "Testsak B"
+        trykk("Velg en annen")
+        val andre = if (rule.onAllNodesWithText("Estimert tid: 30 min").fetchSemanticsNodes().isNotEmpty()) "Testsak A" else "Testsak B"
+        assertNotEquals("Velg en annen ga samme oppgave", forste, andre)
+        trykk("Åpne")
+        assertFalse(finnes("Tilfeldig oppgave"))
+        assertTrue("Oppgaven ble ikke åpnet", finnes("Rediger oppgave"))
+        assertEquals(2, data().oppgaver.count { !it.gjort })
     }
 
     @Test

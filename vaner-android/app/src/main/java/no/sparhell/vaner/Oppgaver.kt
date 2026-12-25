@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -303,12 +304,52 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
     }
 }
 
+/** Trekker en tilfeldig åpen oppgave. Med flere å velge mellom trekkes aldri den som ble vist sist. Null når det ikke finnes åpne oppgaver. */
+fun trekkTilfeldigOppgave(apne: List<Oppgave>, forrigeId: String? = null, tilfeldig: java.util.Random = java.util.Random()): Oppgave? {
+    val kandidater = if (apne.size > 1) apne.filter { it.id != forrigeId } else apne
+    return if (kandidater.isEmpty()) null else kandidater[tilfeldig.nextInt(kandidater.size)]
+}
+
+/** Dialogen for «Tilfeldig oppgave»: viser oppgaven som ble trukket, eller en beskjed når det ikke finnes åpne oppgaver. */
+@Composable
+fun TilfeldigOppgaveDialog(apne: List<Oppgave>, valgtId: String?, onNy: (String?) -> Unit, onApne: (String) -> Unit, onLukk: () -> Unit) {
+    val valgt = apne.firstOrNull { it.id == valgtId }
+    AlertDialog(
+        onDismissRequest = onLukk,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tilfeldig oppgave", Modifier.weight(1f))
+                IconButton(onClick = onLukk) { Icon(Icons.Filled.Close, "Lukk") }
+            }
+        },
+        text = {
+            if (valgt == null) Text("Du har ingen åpne oppgaver å velge mellom.", style = MaterialTheme.typography.bodyMedium)
+            else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(valgt.tittel, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (valgt.estimat > 0) "Estimert tid: ${varighetTekst(valgt.estimat)}" else "Ingen estimert tid",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            if (valgt != null) TextButton(onClick = { onApne(valgt.id) }) { Text("Åpne") }
+            else TextButton(onClick = onLukk) { Text("Greit") }
+        },
+        dismissButton = {
+            if (valgt != null) TextButton(onClick = { onNy(trekkTilfeldigOppgave(apne, valgt.id)?.id) }) { Text("Velg en annen") }
+        },
+    )
+}
+
 @Composable
 fun OppgaverSkjerm(d: Data, modifier: Modifier, onOppgave: (String?) -> Unit) {
     val apne = d.oppgaver.filter { !it.gjort }.sortedWith(compareBy<Oppgave> { it.frist ?: LocalDate.MAX }.thenByDescending { it.viktighet }.thenBy { it.opprettet })
     val ferdige = d.oppgaver.filter { it.gjort }.sortedByDescending { it.opprettet }
     val ctx = LocalContext.current.applicationContext
     var ferdigeApne by remember { mutableStateOf(Innstillinger.ferdigeApne(ctx)) }
+    var tilfeldigApen by rememberSaveable { mutableStateOf(false) }
+    var tilfeldigId by rememberSaveable { mutableStateOf<String?>(null) }
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -341,13 +382,27 @@ fun OppgaverSkjerm(d: Data, modifier: Modifier, onOppgave: (String?) -> Unit) {
                 if (ferdigeApne) items(ferdige, key = { "f-${it.id}" }) { o -> Box(Modifier.animateItem()) { OppgaveRad(o, onRediger = { onOppgave(o.id) }) } }
             }
         }
-        ExtendedFloatingActionButton(
-            onClick = { onOppgave(null) },
-            icon = { Icon(Icons.Filled.Add, null) },
-            text = { Text("Ny oppgave") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
+        Row(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ExtendedFloatingActionButton(
+                onClick = { tilfeldigId = trekkTilfeldigOppgave(apne)?.id; tilfeldigApen = true },
+                icon = { Icon(Icons.Filled.Shuffle, null) },
+                text = { Text("Tilfeldig") },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            ExtendedFloatingActionButton(
+                onClick = { onOppgave(null) },
+                icon = { Icon(Icons.Filled.Add, null) },
+                text = { Text("Ny oppgave") },
+            )
+        }
     }
+    if (tilfeldigApen) TilfeldigOppgaveDialog(
+        apne, tilfeldigId,
+        onNy = { tilfeldigId = it },
+        onApne = { id -> tilfeldigApen = false; onOppgave(id) },
+        onLukk = { tilfeldigApen = false },
+    )
 }
 
 /** Klikkbar overskrift «Ferdige» med pil. Folder ferdige oppgaver sammen/ut (Oppgaver og Min dag). */

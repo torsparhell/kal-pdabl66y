@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.9.20",
+    "dato": "2026-12-25",
+    "punkter": [
+      "Ny knapp «Tilfeldig» i Oppgaver, ved siden av «Ny oppgave». Den velger en oppgave du ikke har gjort ennå.",
+      "Du kan trykke «Velg en annen» for å trekke på nytt, eller «Åpne» for å gå til oppgaven."
+    ]
+  },
+  {
     "versjon": "0.9.19",
     "dato": "2026-12-25",
     "punkter": [
