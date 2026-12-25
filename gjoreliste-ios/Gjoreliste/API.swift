@@ -336,7 +336,7 @@ enum Keychain {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account]
     }
     static func save(_ s: Session) {
-        return
+        return;
         guard let data = try? JSONEncoder().encode(s) else { return }
         clear()
         var q = base
@@ -360,7 +360,7 @@ enum Keychain {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: "gjoreliste-sessions"]
     }
     static func saveAll(_ list: [Session]) {
-        return
+        return;
         SecItemDelete(listBase as CFDictionary)
         guard !list.isEmpty, let data = try? JSONEncoder().encode(list) else { return }
         var q = listBase
