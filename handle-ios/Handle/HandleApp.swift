@@ -8,14 +8,26 @@ struct HandleApp: App {
     @StateObject private var lager = HandleLager.felles
 
     init() {
-        HandleKonto.koble()
-        HandleRing.koble()
         HandleOppsett.knappFarge = Color(red: 0x23 / 255, green: 0x79 / 255, blue: 0x4A / 255)
         HandleOppsett.loggInnArk = { AnyView(HandleInnlogging(iArk: true)) }
+        #if DEBUG
+        if Skjermbilde.navn != nil { Skjermbilde.forbered(); return }
+        #endif
+        HandleKonto.koble()
+        HandleRing.koble()
     }
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if let navn = Skjermbilde.navn { SkjermbildeVisning(navn: navn) } else { vanlig }
+            #else
+            vanlig
+            #endif
+        }
+    }
+
+    @ViewBuilder private var vanlig: some View {
             if lager.maaLoggeInnForst {
                 // Innloggingen vises i hovedvinduet med en gang den mangler (Tor 2.12.2026). Er lista hentet før,
                 // blir den stående med «Logg inn» øverst.
@@ -24,7 +36,6 @@ struct HandleApp: App {
                 NavigationStack { HandleListeView() }
                     .task { await HandleRing.oppdater() }
             }
-        }
     }
 }
 
@@ -64,6 +75,9 @@ struct HandleInnlogging: View {
                 }
             }
             .navigationTitle("Handle")
+            #if DEBUG
+            .onAppear { if Skjermbilde.navn == "logg-inn-feil" { skjema.epost = "ola@example.com"; skjema.passord = "xxxxxx"; skjema.feil = "Ingen nettforbindelse. Prøv igjen når du er på nett. (feilkode -1009)" } }
+            #endif
             .toolbar {
                 if iArk {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }

@@ -119,7 +119,8 @@ final class HandleLager: ObservableObject {
     private var sender = false
 
     private static let fil: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        var dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { dir = FileManager.default.temporaryDirectory.appendingPathComponent("skjermprove-handle", isDirectory: true) }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("handle-lager.json")
     }()
@@ -482,6 +483,10 @@ final class HandleLager: ObservableObject {
         guard (200..<300).contains(kode) else { throw HandleNettFeil.http(kode, String(data: data, encoding: .utf8) ?? "") }
         return data
     }
+
+    #if DEBUG
+    func settTest(frakoblet f: String?) { frakoblet = f }   // bare skjermbildegrenen
+    #endif
 
     // MARK: Hjelpere
 

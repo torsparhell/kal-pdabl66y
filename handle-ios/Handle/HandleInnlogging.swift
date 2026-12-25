@@ -27,7 +27,7 @@ final class HandleInnloggingsskjema: ObservableObject {
     @Published var epost = UserDefaults.standard.string(forKey: "handle.epost") ?? ""
     @Published var passord = ""
     @Published private(set) var jobber = false
-    @Published private(set) var feil: String?
+    @Published var feil: String?
 
     var klar: Bool { !epost.isEmpty && !passord.isEmpty && !jobber }
 
