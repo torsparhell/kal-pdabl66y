@@ -80,10 +80,23 @@ end $$;
 create or replace function public.bygg_slipp(p_run bigint, p_hvem text, p_losning text default null) returns boolean language plpgsql security definer set search_path to '' as $$
 begin
   perform pg_advisory_xact_lock(hashtext('bygg_vakt'));
+  if p_hvem = 'sky' and p_losning is null then   -- et nyere bygg av appen er i gang: vent på det, og la det ikke telle som skyens forsøk
+    update public.bygg_vakt set tatt_av = 'nyere bygg', tatt_tid = now(), tatt_til = now() + interval '45 minutes', sky_tid = null
+      where run_id = p_run and tatt_av = 'sky' and losning is null;
+    return found;
+  end if;
   update public.bygg_vakt set tatt_av = null, tatt_tid = null, tatt_til = null, losning = p_losning, lost = case when p_losning is not null then now() end
     where run_id = p_run and tatt_av = p_hvem and losning is null;
   return found;
 end $$;
+
+-- Navnet Tor kjenner, til varselet (prøven 25.12.2026: «edge-utlegg» sa ham ingenting, og teksten ble kuttet på telefonen)
+create or replace function public.bygg_navn(p_app text) returns text language sql immutable set search_path to '' as $$
+  select case p_app when 'edge-utlegg' then 'Databasen' when 'chrome' then 'Chrome-utvidelsen' when 'brev-windows' then 'Brev for Windows' else
+    coalesce((jsonb_build_object('gjoreliste', 'Gjøreliste', 'mote', 'Møter', 'loft', 'Løft', 'voidlink', 'Moonbum') ->> regexp_replace(p_app, '-(ios|mac|android)$', '')),
+             initcap(regexp_replace(p_app, '-(ios|mac|android)$', '')))
+    || case when p_app ~ '-ios$' then ' for iPhone' when p_app ~ '-mac$' then ' for Mac' when p_app ~ '-android$' then ' for Android' else '' end end $$;
+revoke execute on function public.bygg_navn(text) from public, anon, authenticated;
 
 -- Reserven: ingen har tatt feilen på 20 minutter → skyen får ett forsøk per app i døgnet, høyst tre i døgnet til sammen.
 -- Er det brukt opp, eller bryteren (planlagt_jobb «byggfeil».aktiv) av, får Tor ett varsel.
@@ -97,9 +110,9 @@ begin
   for r in select * from public.bygg_vakt where status = 'rodt' and losning is null and fra_code and varslet is null
              and ferdig between now() - interval '24 hours' and now() - interval '20 minutes' and (tatt_til is null or tatt_til < now()) order by run_id loop
     if not coalesce(paa, false) or brukt >= 3 or r.sky_forsok >= 3 or r.tatt_av = 'sky'
-       or exists (select 1 from public.bygg_vakt b where b.app = r.app and b.run_id <> r.run_id and b.tatt_av = 'sky' and b.tatt_tid > now() - interval '24 hours') then
+       or exists (select 1 from public.bygg_vakt b where b.app = r.app and b.run_id <> r.run_id and b.sky_tid > now() - interval '24 hours') then
       update public.bygg_vakt set varslet = now() where run_id = r.run_id;
-      perform public.planlagt_push('Bygget av ' || r.app || ' feiler, og ingen har rettet det. Åpne Claude Code og skriv «rett byggefeilene».', 'Et bygg står fast', 'bygg_vakt',
+      perform public.planlagt_push('Skriv «rett byggefeilene» i Claude Code.', public.bygg_navn(r.app) || ' ble ikke bygget', 'bygg_vakt',
         jsonb_build_object('run_id', r.run_id, 'app', r.app));
       ut := ut || r.app || '(varslet) ';
     elsif r.sky_tid is null or r.sky_tid < now() - interval '30 minutes' then
@@ -127,16 +140,16 @@ begin
 end $$;
 
 create or replace function public.bygg_sky_slutt(p_ider bigint[], p_ok boolean, p_tekst text) returns void language plpgsql security definer set search_path to '' as $$
-declare apper text;
+declare v_antall int; v_navn text; v_apper text;
 begin
   perform pg_advisory_xact_lock(hashtext('bygg_vakt'));
-  select string_agg(distinct app, ', ') into apper from public.bygg_vakt where run_id = any(p_ider);
-  if apper is null then return; end if;
+  select count(distinct app), min(public.bygg_navn(app)), string_agg(distinct app, ', ') into v_antall, v_navn, v_apper from public.bygg_vakt where run_id = any(p_ider);
+  if v_antall = 0 then return; end if;
+  if v_antall > 1 then v_navn := v_antall || ' apper'; end if;
   update public.bygg_vakt set varslet = now(), tatt_til = now(), losning = case when p_ok then coalesce(losning, 'skyen: ' || left(coalesce(p_tekst, 'ferdig'), 300)) else losning end,
     lost = case when p_ok then coalesce(lost, now()) else lost end where run_id = any(p_ider);
-  perform public.planlagt_push(case when p_ok then left(coalesce(p_tekst, 'Byggefeilen er tatt.'), 280)
-      else 'Skyen klarte ikke å rette bygget av ' || apper || '. Åpne Claude Code og skriv «rett byggefeilene».' end,
-    case when p_ok then 'Byggefeil tatt i skyen' else 'Et bygg står fast' end, 'bygg_vakt', jsonb_build_object('apper', apper));
+  perform public.planlagt_push(case when p_ok then left(coalesce(p_tekst, 'Du trenger ikke gjøre noe.'), 280) else 'Skriv «rett byggefeilene» i Claude Code.' end,
+    v_navn || case when p_ok then ': byggefeilen er løst' else ' ble ikke bygget' end, 'bygg_vakt', jsonb_build_object('apper', v_apper));
 end $$;
 revoke execute on function public.bygg_vakt_lagre(jsonb), public.bygg_ta(bigint, text, int), public.bygg_slipp(bigint, text, text),
   public.bygg_vakt_tikk(), public.bygg_sky_ta(), public.bygg_sky_slutt(bigint[], boolean, text) from public, anon, authenticated;
