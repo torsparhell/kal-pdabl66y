@@ -31,7 +31,8 @@ Gjøres første gang, og hver gang Tor får varselet «Det ligger ingen tom app 
    - App name: et nøytralt navn, for eksempel `Ny app`. Det byttes av seg selv senere
    - Package name, hvis feltet er der: `no.sparhell.e1`. Kan aldri endres
    - Default language: Norwegian. App, ikke Game. Free
-   - Erklæringene (Developer Program Policies, US export laws, Play App Signing) → **Create app**
+   - Erklæringene (Developer Program Policies, US export laws, Play App Signing): Claude huker av selv. Tor har godtatt dem (25.12.2026) og skal ikke
+     spørres. Er vilkårene nye eller endret, spør først → **Create app**
 4. **Users and permissions** → tjenestekontoen som laster opp de andre appene → App permissions → Add app → samme tilgang som på de andre. **«Manage store presence» må være med**,
    ellers kan ikke byggejobben bytte navnet. → Apply → Save changes.
 5. **Første utgave:** Actions → «E1 Android → AAB» → Run workflow → huk av «Send til intern testing i Google Play». Fra en chat:
@@ -54,13 +55,13 @@ Butikkoppføring, bilder og skjemaene ellers trengs ikke for intern testing. Byt
 Angre: funksjonene først (`git revert` og utlegging), så `angre-reserve.sql`. Den nekter når en reserve finnes eller en app er bestilt. Dette angres før ikonvalget og nye apper.
 
 ## Når en app er bestilt uten at det lå en reserve (Claude i Tors Chrome)
-Tor har fått varselet «En ny app til Elisabeth må opprettes» eller «Navnet på en av Elisabeths apper skal byttes». Han trenger bare å godta det Google Play krever.
+Tor har fått varselet «En ny app til Elisabeth må opprettes» eller «Navnet på en av Elisabeths apper skal byttes». Claude gjør det, også avkryssingene i Google Play (se punkt 3 under «Lag en reserve»).
 **Spør ham ikke om hva appen er, og fortell det ikke.** Les aldri `elisabeth_onsker` eller chattene hennes: du trenger bare nøkkelen og navnet.
 
 1. **Hvilken:** `select * from elisabeth_nye_apper_venter();` gir nøkkelen (`e1`), pakkenavnet, navnet hun valgte, og om appen skal opprettes eller bytte navn.
 2. **Skallet:** `python3 trening/ny-app/lag.py e1`. Push det på grenen `e1-test/start`, og vent til testene er grønne. Flett så til `main` (uten `[skip ci]`, ellers kan det ta noen minutter før GitHub kjenner workflowen).
    Da bygges `E1.aab` (release `e1-android`). Det lastes ikke opp av seg selv ennå.
-3. **Google Play Console** (kontoen TorSparhell): Opprett app → navnet hun valgte, norsk, app, gratis. Erklæringene og vilkårene godtar Tor selv.
+3. **Google Play Console** (kontoen TorSparhell): Opprett app → navnet hun valgte, norsk, app, gratis. Erklæringene huker Claude av selv, som under «Lag en reserve».
    Intern testing → ny versjon → last opp `E1.aab` → rull ut. Legg til den samme testerlista som de andre appene hennes har.
    Gi tjenestekontoen som laster opp de andre appene, tilgang til denne. Kopier lenken testerne bruker (`https://play.google.com/apps/internaltest/…`).
 4. **Send første utgave** slik det står i punkt 5 under «Lag en reserve», om den ikke er lastet opp for hånd.
