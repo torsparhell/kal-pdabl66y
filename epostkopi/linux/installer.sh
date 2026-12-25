@@ -26,6 +26,8 @@ fi
 
 python3 -c 'import sys, sqlite3; assert sys.version_info >= (3, 11); sqlite3.connect(":memory:").execute("create virtual table x using fts5(a)")' \
   || { echo "Trenger Python 3.11 eller nyere med SQLite FTS5."; exit 1; }
+# PDF-er som er kryptert uten passord. Går det ikke, leses alt annet som før
+python3 -c 'import cryptography' 2>/dev/null || apt-get install -y -q python3-cryptography >/dev/null 2>&1 || echo "Merk: uten python3-cryptography kan ikke krypterte PDF-er søkes i."
 id "$BRUKER" >/dev/null 2>&1 || useradd --system --home-dir "$ROT" --shell /usr/sbin/nologin "$BRUKER"
 systemctl stop epostkopi.service epostkopi-sok.service 2>/dev/null || true
 

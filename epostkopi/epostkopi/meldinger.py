@@ -22,7 +22,9 @@ from .indeks import finn_ord, ledd, normaliser, utdrag
 from .tekst import fra_html
 
 DOGN = 86_400_000
-UTGAVE = "1"
+UTGAVE = "2"      # 2 (25.12.2026): html uten </head> leses riktig
+GAMMEL = "gammel:"      # foran ID-en til en melding fra før Beeper begynte å nummerere på nytt
+SAMME_TID = 60_000     # så mye kan tidspunktet på en og samme melding avvike
 SKJEMA = """
 create table if not exists info (id text primary key, verdi text) without rowid;
 create table if not exists samtale (
@@ -77,8 +79,10 @@ class Meldinger:
         self.db.execute("pragma journal_mode=wal")
         self.db.execute("pragma secure_delete=on")      # slettet tekst overskrives i fila, ikke bare glemmes
         self.db.executescript(SKJEMA)
-        if "feil" not in [r["name"] for r in self.db.execute("pragma table_info(samtale)")]:     # fra 1.4.1
-            self.db.execute("alter table samtale add column feil integer not null default 0")
+        har = [r["name"] for r in self.db.execute("pragma table_info(samtale)")]
+        for felt in ("feil", "lest_til"):       # fra 1.4.1 og 1.5.0. lest_til: siste aktivitet i samtalen da den sist ble lest
+            if felt not in har:
+                self.db.execute(f"alter table samtale add column {felt} integer not null default 0")
         if self.info("utgave") != UTGAVE:
             self._bygg_indeks()
         self.db.commit()
@@ -165,16 +169,23 @@ class Meldinger:
             mid = str(p["id"])
             gml = self.db.execute("select * from melding where samtale=? and mid=?", (s["id"], mid)).fetchone()
             skjult = any(a < tid and (b is None or tid <= b) for a, b in perioder)
+            tekst, vedlegg = p.get("text") or None, vedlegg_av(p)
+            annen = gml is not None and self._en_annen(gml, tid, tekst)
             if p.get("isDeleted") or skjult:
+                if annen:
+                    continue
                 if gml and gml["slettet"] is None:
                     fjernet += self.fjern(s, gml["rad"])
                 continue
-            if gml and gml["slettet"] is not None or p.get("isHidden") or p.get("type") == "REACTION" \
+            if gml and gml["slettet"] is not None and not annen or p.get("isHidden") or p.get("type") == "REACTION" \
                     or (p.get("sendStatus") or {}).get("status", "SUCCESS") != "SUCCESS":
                 continue
-            tekst, vedlegg = p.get("text") or None, vedlegg_av(p)
             if not tekst and not vedlegg:
                 continue
+            if annen:       # behold den gamle under et eget navn, og legg inn den nye ved siden av
+                self.db.execute("update melding set mid=? where rad=?", (f"{GAMMEL}{gml['tid']}:{mid}", gml["rad"]))
+                self._skitten(s, gml["tid"])
+                gml = None
             ny = {"type": p.get("type"), "fra": _luft(p.get("senderName") or p.get("senderID"))[:300], "fra_meg": int(bool(p.get("isSender"))), "tekst": tekst,
                   "vedlegg": json.dumps(vedlegg, ensure_ascii=False) if vedlegg else None, "svar_paa": p.get("linkedMessageID"),
                   "redigert": _ms(p.get("editedTimestamp"))}
@@ -199,6 +210,12 @@ class Meldinger:
         self.db.commit()
         return nye, fjernet
 
+    @staticmethod
+    def _en_annen(gml, tid, tekst):
+        """Installeres Beeper på nytt, kan den begynne å nummerere meldingene forfra. Da er samme ID en annen melding: tidspunktet er et annet."""
+        avvik = abs(gml["tid"] - tid)
+        return avvik > SAMME_TID and (avvik > DOGN or gml["slettet"] is not None or gml["tekst"] != tekst)
+
     def fjern(self, s, rad):
         """Fjerner innholdet i en melding overalt. ID-en og tidspunktet blir stående."""
         r = self.db.execute("select * from melding where rad=? and slettet is null", (rad,)).fetchone()
@@ -212,9 +229,10 @@ class Meldinger:
         return 1
 
     def mangler(self, s, fra, til, sett):
-        """([(rad, mid)] som er i kopien mellom tidene, men ikke i `sett`, antall i kopien der)"""
-        rader = self.db.execute("select rad, mid from melding where samtale=? and tid>? and tid<? and slettet is null", (s["id"], fra, til)).fetchall()
-        return [(r["rad"], r["mid"]) for r in rader if r["mid"] not in sett], len(rader)
+        """([(rad, mid, tid)] som er i kopien mellom tidene, men ikke i `sett`, antall i kopien der)"""
+        rader = self.db.execute("select rad, mid, tid from melding where samtale=? and tid>? and tid<? and slettet is null and mid not like ?",
+                                (s["id"], fra, til, GAMMEL + "%")).fetchall()
+        return [tuple(r) for r in rader if r["mid"] not in sett], len(rader)
 
     # ---- indeksen ----
     @staticmethod

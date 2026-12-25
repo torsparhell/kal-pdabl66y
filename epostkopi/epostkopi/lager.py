@@ -3,6 +3,7 @@
 data/<konto>/<år>/<måned>/<dato>-<klokkeslett>-<avtrykk>.eml   nøyaktig de bytene serveren har
 data/<konto>/oversikt.csv                                        lista til Excel
 data/kopi.sqlite                                                 hvilke mapper hver e-post ligger i
+data/kopi-forrige.sqlite                                         reserven av den, fra forrige kjøring
 
 Filnavnene har bare bokstaver, tall og bindestrek, og stiene i databasen er relative med «/», så datamappa kan
 kopieres til en annen maskin og virke der. Ingenting i denne fila sletter en .eml-fil.
@@ -20,7 +21,7 @@ from email.parser import BytesHeaderParser
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from .felles import Feil, rens
+from .felles import Feil, rens, taalmodig
 
 SKJEMA = """
 create table if not exists info (id text primary key, verdi text) without rowid;
@@ -66,14 +67,84 @@ def les_hode(raa, mottatt):
 
 
 class Lager:
-    def __init__(self, mappe, minste_ledig_gb=0):
+    def __init__(self, mappe, minste_ledig_gb=0, redd=False):
         self.mappe = Path(mappe)
         self.mappe.mkdir(parents=True, exist_ok=True)
         self.minste = minste_ledig_gb * 1e9
-        self.db = sqlite3.connect(self.mappe / "kopi.sqlite", timeout=60)
-        self.db.executescript(SKJEMA)
-        self.db.execute("insert or ignore into info values ('kopi-id', ?)", (uuid.uuid4().hex,))
+        self.fil, self.reddet = self.mappe / "kopi.sqlite", False
+        try:
+            self._apne()
+        except sqlite3.DatabaseError as e:
+            if not redd or type(e) is not sqlite3.DatabaseError and "malformed" not in str(e):
+                raise Feil("disk", f"Fikk ikke åpnet oversikten over kopien ({type(e).__name__})")
+            self._redd()
+
+    def _apne(self):
+        self.db = sqlite3.connect(self.fil, timeout=60)
+        try:
+            if self.db.execute("pragma quick_check").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError("malformed")
+            self.db.executescript(SKJEMA)
+            self.db.execute("insert or ignore into info values ('kopi-id', ?)", (uuid.uuid4().hex,))
+            self.db.commit()
+        except Exception:
+            self.db.close()
+            raise
+
+    def _redd(self):
+        """Oversikten er ødelagt: legg den til side, bruk reserven, og ta inn e-postfilene reserven ikke kjenner. Finnes ingen reserve, bygges den
+        av filene. E-postene røres ikke. Numrene kan være nye, så søkeindeksen må bygges på nytt (ny kopi-id)."""
+        stempel = time.strftime("%Y%m%d-%H%M%S")
+        for e in ("", "-journal", "-wal", "-shm"):
+            f = Path(str(self.fil) + e)
+            if f.exists():
+                taalmodig(os.replace, f, self.mappe / f"kopi-odelagt-{stempel}.sqlite{e}")
+        reserve = self.mappe / "kopi-forrige.sqlite"
+        if reserve.exists():
+            shutil.copyfile(reserve, self.fil)
+        try:
+            self._apne()
+        except sqlite3.DatabaseError:       # reserven også
+            taalmodig(os.replace, self.fil, self.mappe / f"kopi-odelagt-{stempel}-reserve.sqlite")
+            self._apne()
+        self.db.execute("update info set verdi=? where id='kopi-id'", (uuid.uuid4().hex,))
+        self._ta_inn_ukjente()
         self.db.commit()
+        self.reddet = True
+
+    def _ta_inn_ukjente(self):
+        kjente = {s for s, in self.db.execute("select sti from melding")}
+        for f in self.mappe.glob("*/[0-9][0-9][0-9][0-9]/[0-9][0-9]/*.eml"):
+            sti = f.relative_to(self.mappe).as_posix()
+            if sti in kjente:
+                continue
+            try:
+                raa, endret = f.read_bytes(), f.stat().st_mtime
+            except OSError:
+                continue
+            if raa and hashlib.sha256(raa).hexdigest()[:16] == f.stem[-16:]:       # ellers er fila skadet
+                self._ny_rad(sti.partition("/")[0], hashlib.sha256(raa).hexdigest(), sti, les_hode(raa, endret), len(raa))
+
+    def _ny_rad(self, konto, sha, sti, hode, storrelse):
+        naa = int(time.time())
+        return self.db.execute(
+            "insert or ignore into melding (konto, sha, sti, message_id, dato, fra, til, emne, storrelse, hentet, sjekket) "
+            "values (?,?,?,?,?,?,?,?,?,?,?)", (konto, sha, sti, *hode, storrelse, naa, naa)).lastrowid
+
+    def ta_reserve(self):
+        """Kalles når kjøringen er ferdig. Hele reserven eller den gamle."""
+        ny = self.mappe / "kopi-forrige.ny"
+        try:
+            ny.unlink(missing_ok=True)
+            ut = sqlite3.connect(ny)
+            try:
+                self.db.commit()
+                self.db.backup(ut)
+            finally:
+                ut.close()
+            taalmodig(os.replace, ny, self.mappe / "kopi-forrige.sqlite")
+        except OSError as e:
+            raise Feil("disk", f"Fikk ikke skrevet reserven av oversikten ({type(e).__name__})")
 
     def lukk(self):
         self.db.commit()
@@ -94,16 +165,12 @@ class Lager:
             if not self._hel(sti, len(raa)):
                 self._skriv(sti, raa)
         else:
-            message_id, dato, fra, til, emne = les_hode(raa, mottatt)
-            t = datetime.fromtimestamp(dato, timezone.utc)
+            hode = les_hode(raa, mottatt)
+            t = datetime.fromtimestamp(hode[1], timezone.utc)
             sti = f"{konto}/{t:%Y}/{t:%m}/{t:%Y%m%d-%H%M%S}-{sha[:16]}.eml"
             if not self._hel(sti, len(raa)):
                 self._skriv(sti, raa)
-            naa = int(time.time())
-            mid = self.db.execute(
-                "insert into melding (konto, sha, sti, message_id, dato, fra, til, emne, storrelse, hentet, sjekket) "
-                "values (?,?,?,?,?,?,?,?,?,?,?)",
-                (konto, sha, sti, message_id, dato, fra, til, emne, len(raa), naa, naa)).lastrowid
+            mid = self._ny_rad(konto, sha, sti, hode, len(raa))
         self.db.executemany(
             "insert into kilde (konto, mappe, nr, melding) values (?,?,?,?) "
             "on conflict do update set melding=excluded.melding, borte=null",
