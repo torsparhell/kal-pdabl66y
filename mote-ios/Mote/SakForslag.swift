@@ -70,7 +70,7 @@ struct ForslagRad: View {
     let forslag: OversiktForslag
     /// Dokumentet forslagene står i (sakspapirene), åpnes fra «Vis i originalen»
     let original: Dokument?
-    @State private var apen = false
+    @State private var apen = true
 
     var body: some View {
         DisclosureGroup(isExpanded: $apen) {
@@ -117,7 +117,7 @@ struct ForslagRad: View {
 struct EndringRad: View {
     let endring: Endring
     let dok: Dokument?
-    @State private var apen = false
+    @State private var apen = true
 
     private var hvem: String? {
         dok?.avsender.map { $0.components(separatedBy: " <").first ?? $0 }.map { $0.trimmingCharacters(in: .whitespaces) }

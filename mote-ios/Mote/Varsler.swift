@@ -42,6 +42,7 @@ final class Varsler: NSObject, UNUserNotificationCenterDelegate {
 
     /// Legger varslene om møtestart på nytt ut fra møtelista. Kalles etter hver henting av møtene.
     func planlegg(_ moter: [Mote]) {
+        if SBStart.navn != "" { return }
         Task {
             let gamle = await senter.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("start-") }
             senter.removePendingNotificationRequests(withIdentifiers: gamle)
@@ -65,6 +66,7 @@ final class Varsler: NSObject, UNUserNotificationCenterDelegate {
 
     /// Kalles når dokumentene til et møte er hentet. Første gang et møte hentes, merkes alt som sett uten varsel.
     func dokumenterHentet(_ mote: Mote?, gamle: [Dokument]?, nye: [Dokument]) {
+        if SBStart.navn != "" { return }
         let s = Set(settListe)
         // Det som lå i lageret fra før (også på disken fra forrige oppstart) er ikke nytt (gk-mote-2-03: første
         // oppdatering etter at varslene kom, ga en byge varsler fordi lista over sette var tom)

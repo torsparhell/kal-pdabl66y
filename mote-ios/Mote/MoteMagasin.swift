@@ -50,7 +50,7 @@ struct MagasinSide: View {
     let aapneOpptak: (OpptakLenke) -> Void
     @State private var hjelpSak: String?
     /// Saken som er foldet ut på siden (Tor 10.12.2026, skisse A: ikke eget vindu)
-    @State private var apenSak: String?
+    @State private var apenSak: String? = SBStart.er("mote-sak") ? "s4" : SBStart.er("mote-forslag") ? "s9" : nil
     @State private var sporSak: String?
     /// Verktøylinja (skisse 4, 12.12.2026): «Legg til dokument» åpner filvelgeren, og prikke-menyen har «Endre møtet»
     @State private var velgFil = false

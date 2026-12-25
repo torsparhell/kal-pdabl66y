@@ -53,13 +53,13 @@ final class Store {
     }
 
     private static var lagerFil: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = SBMappe.url
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent("mote-lager.json")
     }
 
     static var filmappe: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = SBMappe.url
         var dir = base.appendingPathComponent("mote-filer", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var v = URLResourceValues(); v.isExcludedFromBackup = true

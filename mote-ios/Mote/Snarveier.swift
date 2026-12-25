@@ -44,6 +44,7 @@ enum MoteSpotlight {
     private static var sist: Int = 0
 
     static func indekser(_ moter: [Mote]) {
+        if SBStart.navn != "" { return }
         let utvalg = Array(moter.filter { !$0.erArkivert }.prefix(400))
         var h = Hasher()
         for m in utvalg { h.combine(m.id); h.combine(m.tittel); h.combine(m.organ); h.combine(m.start); h.combine(m.sted) }
@@ -66,6 +67,7 @@ enum MoteSpotlight {
 
     /// Tar møtene ut av Spotlight (ved utlogging, feiljakt 2026-12-22-fe-mote-7)
     static func tom() {
+        if SBStart.navn != "" { return }
         sist = 0
         CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [domene]) { _ in }
     }

@@ -176,7 +176,7 @@ struct SporView: View {
 /// sin seksjon. Sakene kommer fra mote_sok som før, resten fra mote_sok_mer. Arkiverte møter gir fortsatt treff.
 struct SokView: View {
     @Environment(Store.self) private var store
-    @State private var q = ""
+    @State private var q = SBStart.er("sok") ? "budsjett" : SBStart.er("sok-ingen-treff") ? "xyz" : ""
     @State private var treff: [Sokestreff] = []
     @State private var mer: [SokMer] = []
     /// Satt når søket feilet – ellers så det ut som «ingen treff» uten nett (funksjonsgjennomgang 12.12.2026)

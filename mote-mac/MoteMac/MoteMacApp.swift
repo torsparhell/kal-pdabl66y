@@ -4,7 +4,6 @@ import SwiftUI
 
 /// Møter for Mac. Bruker de samme skjermene og dataene som iPhone-appen (mote-ios/Mote),
 /// så alt du gjør på Macen er på telefonen med en gang, og omvendt (samme Supabase).
-@main
 struct MoteMacApp: App {
     @State private var store = Store()
     @State private var innlogget = API.shared.isLoggedIn

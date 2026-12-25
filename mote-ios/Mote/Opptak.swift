@@ -448,12 +448,12 @@ final class OpptakStore {
     static let bitLengde: TimeInterval = 30
 
     private static var lagerFil: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = SBMappe.url
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent("mote-opptak.json")
     }
     static var lydmappe: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = SBMappe.url
         var dir = base.appendingPathComponent("mote-lyd", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var v = URLResourceValues(); v.isExcludedFromBackup = true
