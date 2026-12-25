@@ -44,6 +44,10 @@ struct RegnskapApp: App {
             Group {
                 if Skjermbilde.argument != nil, !Skjermbilde.logginn {
                     SkjermbildeRot()
+                    #if os(macOS)
+                        // Som MacHoved og MagasinHoved i den ekte appen
+                        .formStyle(.grouped).labelStyle(.titleAndIcon)
+                    #endif
                 } else if store.innlogget {
                     Hovedvisning()
                 } else {
