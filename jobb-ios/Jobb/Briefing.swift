@@ -33,7 +33,7 @@ struct LokInfo: Codable, Equatable {
     var kart: String?       // GTPS-id for «Kart»-knappen
     var klar: Bool? = nil   // alle lokene står på et spor på Alnabru
     var park: String? = nil     // parkering på Alnabru fra lokparkering, f.eks. «R54»
-    var parkStatus: String? = nil  // «planlagt» (ikke kommet), «står der» eller «delvis»
+    var parkStatus: String? = nil  // «planlagt» (ikke kommet), «står der», «delvis» eller «ikke planlagt»
     var parkDetaljer: String? = nil  // per lok, f.eks. «714: står på R55 · 706: står på R55»
 }
 
@@ -369,7 +369,8 @@ extension WebStore {
         var unikeSpor: [String] = []
         for p in perLok where !unikeSpor.contains(p.spor) { unikeSpor.append(p.spor) }
         let park: String? = unikeSpor.isEmpty ? nil : unikeSpor.joined(separator: "/")
-        let parkStatus: String? = perLok.isEmpty ? nil
+        // Loket er lest, men uten planlagt plass: Dagsverk skal ikke si «ikke funnet» (24.12.2026)
+        let parkStatus: String? = perLok.isEmpty ? (uplanlagte.isEmpty ? nil : "ikke planlagt")
             : perLok.allSatisfy({ $0.status == "står der" }) ? "står der"
             : perLok.allSatisfy({ $0.status == "planlagt" }) ? "planlagt" : "delvis"
         let parkDetaljer: String? = perLok.isEmpty ? nil : perLok.map { "\($0.lok): \($0.status == "står der" ? "står på" : "planlagt") \($0.spor)\($0.inntil)" }.joined(separator: " · ")

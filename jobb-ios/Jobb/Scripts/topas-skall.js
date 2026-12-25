@@ -39,7 +39,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const now = () => Date.now();
 
   async function api(path) {
-    const r = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+    const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error(path + ' ' + r.status);
     const ct = r.headers.get('content-type') || '';
     if (!ct.includes('json')) throw new Error(path + ' ikke JSON');
@@ -1211,6 +1211,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     } else {
       auto = (l && l.park) || '';
       note = auto ? `<div class="sref-note ok">✓ Funnet i lokparkering kl. ${esc(inf.parkTid || inf.lokHentet || '')}: ${esc(l.parkDetaljer || (l.parkStatus === 'står der' ? 'loket står på ' + auto : 'planlagt ' + auto))}</div>`
+                  : l && l.parkStatus === 'ikke planlagt' ? `<div class="sref-note">Parkeringen er ikke planlagt ennå${inf.lokHentet ? ' (lest ' + esc(inf.lokHentet) + ')' : ''} – ring vaktleder eller lokoppsetter</div>`
                   : `<div class="sref-note">Ikke funnet i lokparkering${inf.lokHentet ? ' (lest ' + esc(inf.lokHentet) + ')' : ''} – spør teamleder eller lokoppsetter</div>`;
     }
     const lok = mine.lok || auto, stamme = mine.stamme || '';
@@ -1607,6 +1608,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
           return effEnd(t, dato) > naa - 10 * 60e3 && new Date(t.startTime).getTime() < naa + 6 * 3600e3;
         });
         await Promise.all(aktuelle.map((t) => loadTrain(trainNo(t.display), togDato(t, p), force).catch(() => null)));
+        // Nå er forsinkelsene kjent: si fra til live-aktiviteten og klokka når økta varer lenger enn planen (23.12.2026)
+        if (!fraCache) tellAppNext();
       } else if (S.view === 'tog') {
         if (!S.plan) await loadPlan(false).catch(() => null);
         if (!S.train && !S.togListe) S.train = pickTrain();
@@ -1721,8 +1724,18 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   // Widgetene og live-aktiviteten (Tor 7.12.2026): økta du er på eller skal på – oppmøte, sted,
   // dagsverk og oppgavene i rekkefølge (oppmøteoppgaven tas ikke med, den er selve oppmøtet).
   let lastToldOkt = '';
+  // Er toget forsinket, varer kjøringen og økta til du faktisk er framme. Før stoppet følgingen av toget ved planlagt
+  // slutt, så posisjonen sto stille mens du fortsatt kjørte (Tor 23.12.2026).
+  function driveSlutt(t, p) {
+    const plan = new Date(t.endTime).getTime();
+    return Math.min(Math.max(plan, effEnd(t, togDato(t, p))), plan + 6 * 3600e3);
+  }
+  function blokkSlutt(b) {
+    const d = allDrives().filter((x) => { const s = new Date(x.t.startTime); return s >= b.st && s <= b.en; }).pop();
+    return b.en.getTime() + (d ? driveSlutt(d.t, d.p) - new Date(d.t.endTime).getTime() : 0);
+  }
   function tellAppOkt(t0) {
-    const b = workBlocks().find((x) => x.en > t0);
+    const b = workBlocks().find((x) => blokkSlutt(x) > t0);
     let okt = null;
     if (b) {
       const seen = new Set(), oppg = [];
@@ -1735,11 +1748,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
           if (seen.has(key)) continue;
           seen.add(key);
           const drive = t.type === 'DRIVING.TRAIN';
-          oppg.push({ tittel: taskTitle(t), sub: taskSub(t) || '', start: t.startTime, slutt: t.endTime, tog: drive ? trainNo(t.display) : '' });
+          oppg.push({ tittel: taskTitle(t), sub: taskSub(t) || '', start: t.startTime, slutt: drive ? new Date(driveSlutt(t, p)).toISOString() : t.endTime, tog: drive ? trainNo(t.display) : '' });
         }
       }
       oppg.sort((a, c) => new Date(a.start) - new Date(c.start));
-      okt = { oppmote: b.st.toISOString(), slutt: b.en.toISOString(), sted: b.from || '', dv: String(b.duty || ''), oppg };
+      okt = { oppmote: b.st.toISOString(), slutt: new Date(blokkSlutt(b)).toISOString(), sted: b.from || '', dv: String(b.duty || ''), oppg };
     }
     const key = JSON.stringify(okt);
     if (key !== lastToldOkt) { lastToldOkt = key; toApp({ okt: okt || false }); }

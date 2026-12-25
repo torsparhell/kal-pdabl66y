@@ -15,8 +15,10 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
     private struct Oppgave: Equatable {
         let tog: String
         let start: Date
-        let slutt: Date
-        let fra: String
+        var slutt: Date
+        var fra: String
+        var til: String
+        func samme(_ o: Oppgave?) -> Bool { o?.tog == tog && o?.start == start }
     }
 
     private static let origin = "https://tog.personell.vy.no"
@@ -27,6 +29,11 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
     /// Lokparkering leses hit fra WebStore (Tor 7.12.2026: varsel når parkeringen for loket endrer seg mens han kjører)
     var lokparkering: ((String) async -> Void)?
     private var sisteLok: Date?
+    private var leserLok = false
+    /// Når toget er ventet der du går av (TOPAS), og om det er framme. Et forsinket tog følges forbi planlagt slutt.
+    private var ventet: Date?
+    private var framme = false
+    private var sistSvar: Date?
 
     override init() {
         super.init()
@@ -39,15 +46,41 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
     /// Kalles av live-aktiviteten hver gang den regner ut økta. nil: ingen kjøring nå eller snart.
     func sett(_ okt: JobbWidgetOkt?, tog: [JobbWidgetTog]) {
         let naa = Date()
+        // Mellom to tog i samme økt holdes Jobb våken selv om det er over 90 min til neste: stopper den i bakgrunnen,
+        // kan ingenting starte den igjen før appen åpnes, og neste tog ble aldri fulgt (Tor 23.12.2026)
+        let vaaken = timer != nil
         let neste = okt?.oppg.first { o in
-            !o.tog.isEmpty && o.tittel.hasPrefix("Kjør") && o.slutt > naa && o.start.addingTimeInterval(-90 * 60) <= naa
+            !o.tog.isEmpty && o.tittel.hasPrefix("Kjør") && o.slutt > naa && (vaaken || o.start.addingTimeInterval(-90 * 60) <= naa)
         }
-        let ny = neste.map { o in Oppgave(tog: o.tog, start: o.start, slutt: o.slutt, fra: tog.first { $0.id == o.tog }?.fra ?? "") }
+        let ny = neste.map { o in
+            let t = tog.first { $0.id == o.tog && $0.start == o.start } ?? tog.first { $0.id == o.tog }
+            return Oppgave(tog: o.tog, start: o.start, slutt: o.slutt, fra: t?.fra ?? "", til: t?.til ?? "")
+        }
         guard ny != oppgave else { return }
+        if var ny, let forrige = oppgave, ny.samme(forrige) {
+            // Samme kjøring, bare ny slutt: fortsett uten å begynne på nytt
+            if ny.fra.isEmpty { ny.fra = forrige.fra }
+            if ny.til.isEmpty { ny.til = forrige.til }
+            oppgave = ny
+            return
+        }
         let forrige = oppgave
         oppgave = ny
+        ventet = nil; framme = false; sistSvar = nil
         if ny?.tog != forrige?.tog { LiveAktivitet.kjorer = nil }   // ikke vis forrige tog
         if ny == nil { stopp() } else { start() }
+    }
+
+    /// Økta slik den faktisk blir: er toget du kjører forsinket, slutter oppgaven når det er ventet framme.
+    /// Er den tiden passert uten at TOPAS har meldt det framme, ventes det i høyst 15 min til.
+    func medForsinkelse(_ okt: JobbWidgetOkt, _ naa: Date) -> JobbWidgetOkt {
+        guard let o = oppgave, let ventet, !framme,
+              let i = okt.oppg.firstIndex(where: { $0.tog == o.tog && $0.start == o.start }) else { return okt }
+        let slutt = max(okt.oppg[i].slutt, ventet, min(naa.addingTimeInterval(60), ventet.addingTimeInterval(15 * 60)))
+        var ny = okt
+        ny.oppg[i].slutt = slutt
+        ny.slutt = max(okt.slutt, slutt)
+        return ny
     }
 
     private func start() {
@@ -84,14 +117,31 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
         for d in [o.start, o.start.addingTimeInterval(-86400)] {
             guard let s = await TogVarsel.hent(origin: Self.origin, trainId: o.tog, date: Self.isoDag(d)), !s.isEmpty else { continue }
             if Self.gaarFra(o, s) { stops = s; break }
-            if stops == nil { stops = s }   // ingen bekreftet avgang: den første som svarte, som før
+            // Ingen bekreftet avgang: helst den dagen toget er underveis når oppgaven starter, ellers den første som svarte
+            if stops == nil || (Self.dekker(o, s) && !Self.dekker(o, stops ?? [])) { stops = s }
         }
-        if let stops, oppgave == o { LiveAktivitet.kjorer = Self.tolk(o, stops) }   // ingen svar: behold det som står
-        // Lokparkering hvert 2. minutt mens toget kjøres
-        if oppgave == o, Date().timeIntervalSince(sisteLok ?? .distantPast) >= 110, let lokparkering {
+        guard o.samme(oppgave) else { return }
+        if let stops {
+            sistSvar = Date()
+            (ventet, framme) = Self.ankomst(o, stops)
+            LiveAktivitet.kjorer = Self.tolk(o, stops)
+        } else if Date().timeIntervalSince(sistSvar ?? .distantPast) > 10 * 60 {
+            LiveAktivitet.kjorer = nil   // ti minutter uten svar: vis oppgaven, ikke en gammel posisjon som om den var fersk
+        }   // kortere uten svar (tunnel): behold det som står
+        // Lokparkering hvert 2. minutt mens toget kjøres. For seg selv: den kan bruke over ett minutt når siden ikke svarer,
+        // og da sto posisjonen til toget stille imens (Tor 23.12.2026)
+        if !leserLok, Date().timeIntervalSince(sisteLok ?? .distantPast) >= 110, let lokparkering {
             sisteLok = Date()
-            await lokparkering(o.tog)
+            leserLok = true
+            Task { await lokparkering(o.tog); leserLok = false }
         }
+    }
+
+    /// Når toget er (ventet) der du går av, og om det er framme. Finnes ikke stasjonen, gjelder togets siste.
+    private static func ankomst(_ o: Oppgave, _ stops: [[String: Any]]) -> (Date?, Bool) {
+        let i = stops.lastIndex { TogVarsel.navn($0).localizedCaseInsensitiveCompare(o.til) == .orderedSame } ?? stops.count - 1
+        let framme = stops[i...].contains { $0["actualArrivalTime"] is String || $0["actualDepartureTime"] is String }
+        return (TogVarsel.tid(stops[i], ["actualArrivalTime", "estimatedArrivalTime", "estimatedDepartureTime", "scheduledArrivalTime", "scheduledDepartureTime"]), framme)
     }
 
     private static func tolk(_ o: Oppgave, _ stops: [[String: Any]]) -> JobbKjoring {
@@ -119,6 +169,13 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
                   let plan = TogVarsel.tid(s, ["scheduledDepartureTime", "scheduledArrivalTime"]) else { return false }
             return abs(plan.timeIntervalSince(o.start)) < 90 * 60
         }
+    }
+
+    /// Går toget denne dagen i tidsrommet oppgaven starter? Brukes når stasjonsnavnet ikke er likt i dagsverket og TOPAS.
+    private static func dekker(_ o: Oppgave, _ stops: [[String: Any]]) -> Bool {
+        let plan = stops.compactMap { TogVarsel.tid($0, ["scheduledDepartureTime", "scheduledArrivalTime"]) }
+        guard let a = plan.min(), let b = plan.max() else { return false }
+        return a.addingTimeInterval(-15 * 60) <= o.start && o.start <= b
     }
 
     private static func isoDag(_ d: Date) -> String {

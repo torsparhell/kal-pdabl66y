@@ -306,18 +306,41 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         k.queryItems = [URLQueryItem(name: "trainId", value: trainId), URLQueryItem(name: "date", value: date)]
         guard let url = k.url else { return nil }
         // Samme informasjonskapsler som TOPAS-siden i appen bruker
-        let kaker = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-        var req = URLRequest(url: url, timeoutInterval: 20)
+        let kaker = await alleKaker()
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         HTTPCookie.requestHeaderFields(with: kaker.filter { kake in
             let domene = kake.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
             return vert == domene || vert.hasSuffix("." + domene)
         })
             .forEach { req.setValue($0.value, forHTTPHeaderField: $0.key) }
-        guard let res = try? await URLSession.shared.data(for: req),
-              (res.1 as? HTTPURLResponse)?.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: res.0) as? [String: Any] else { return nil }
-        return json["stops"] as? [[String: Any]]
+        guard let res = try? await nettOkt.data(for: req),
+              let svar = res.1 as? HTTPURLResponse, svar.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: res.0) as? [String: Any],
+              let stops = json["stops"] as? [[String: Any]] else { return nil }
+        // Fornyer TOPAS innloggingen i svaret, får nettsiden i appen den også – som når siden selv henter
+        if svar.url?.host?.lowercased() == vert, let felt = svar.allHeaderFields as? [String: String] {
+            for k in HTTPCookie.cookies(withResponseHeaderFields: felt, for: url) { WKWebsiteDataStore.default().httpCookieStore.setCookie(k, completionHandler: nil) }
+        }
+        return stops
+    }
+
+    /// Egen nettøkt uten eget kakelager og mellomlager. URLSession.shared husker informasjonskapslene fra svarene og kan bruke
+    /// dem i stedet for dem fra nettsiden. Da slutter posisjonen å komme når Tor har logget inn på nytt (feiljakt 25.12.2026).
+    private static let nettOkt: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        c.urlCache = nil
+        return URLSession(configuration: c)
+    }()
+    private static var sisteKaker: [HTTPCookie] = []
+    /// Informasjonskapslene fra nettsiden. WebKit kan la være å svare mens appen ligger i bakgrunnen: etter 5 s brukes de forrige,
+    /// så hentingen hvert minutt ikke blir hengende for alltid.
+    private static func alleKaker() async -> [HTTPCookie] {
+        let nye = try? await WebStore.medTidsgrense(5, navn: "Innloggingen") { await WKWebsiteDataStore.default().httpCookieStore.allCookies() } as? [HTTPCookie]
+        if let nye { sisteKaker = nye }
+        return sisteKaker
     }
 
     static func navn(_ x: [String: Any]) -> String {
