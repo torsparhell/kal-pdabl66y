@@ -45,6 +45,7 @@ struct OpptakView: View {
     @Environment(\.openSettings) private var openSettings
     #endif
     @State private var visSaker = false
+    @Environment(\.dynamicTypeSize) private var skriftstorrelse
     @FocusState private var skriver: Bool
     /// Opptaket velges bare første gang skjermen vises – etter fanebytte står valget Tor har gjort
     @State private var forsteVisning = true
@@ -65,6 +66,11 @@ struct OpptakView: View {
         (moteId.map { o.opptak(forMote: $0) } ?? o.utenMote).filter { $0.id != opptak?.id }
     }
 
+    private var langTittel: LangTittel {
+        LangTittel(tittel: mote?.tittel ?? ((opptak?.title ?? "").isEmpty ? "Opptak" : opptak!.title),
+                   stor: skriftstorrelse.isAccessibilitySize)
+    }
+
     var body: some View {
         bodyLag1
     }
@@ -73,6 +79,9 @@ struct OpptakView: View {
     @ViewBuilder private var bodyKjerne: some View {
         ScrollViewReader { proxy in
         List {
+            #if os(iOS)
+            if langTittel.erLang { HelTittel(tittel: langTittel.tittel) }
+            #endif
             Section {
                 HStack(alignment: .firstTextBaseline) {
                     OpptakStorKlokke()
@@ -80,7 +89,9 @@ struct OpptakView: View {
                     Text(status).foregroundStyle(.secondary)
                 }
                 if visMoteId == nil, let a = opptak {
-                    TextField("Navn på opptaket", text: Binding(get: { a.title }, set: { o.settTittel($0) }))
+                    TextField("Navn på opptaket", text: Binding(get: { a.title }, set: { o.settTittel($0.replacingOccurrences(of: "\n", with: "")) }),
+                              axis: .vertical)
+                        .submitLabel(.done)
                 }
                 // Feilen står i banneret øverst (gk-mote-1-02); her bare det som venter, med Prøv igjen
                 if o.feil != nil && o.venter > 0 {
@@ -155,7 +166,8 @@ struct OpptakView: View {
                             Button { o.viErHer(s); visSaker = false } label: {
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(s.nr ?? "").foregroundStyle(.tint).frame(minWidth: 28, alignment: .leading)
-                                    Text(s.tittel).foregroundStyle(.primary)
+                                    Text(s.tittel).foregroundStyle(Color.primary)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
@@ -174,7 +186,7 @@ struct OpptakView: View {
 
             andreOpptakSeksjon
         }
-        .navigationTitle(mote?.tittel ?? ((opptak?.title ?? "").isEmpty ? "Opptak" : opptak!.title))
+        .navigationTitle(langTittel.iLinja("Opptak"))
         .navigationSubtitle(o.tarOpp ? "Opptak pågår" : "Opptak og referat")
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)

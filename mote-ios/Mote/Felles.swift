@@ -180,12 +180,15 @@ struct TabellListe: View {
                 if i > 0 { Divider() }
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(md(r.first ?? ""))
+                        Text(md(r.first ?? "")).fixedSize(horizontal: false, vertical: true)
                         let midt = Array(r.dropFirst().dropLast().enumerated()).map { j, v in
                             let h = j + 1 < tabell.hode.count ? tabell.hode[j + 1] : ""
                             return h.isEmpty ? v : "\(h): \(v)"
                         }
-                        if !midt.isEmpty { Text(midt.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary) }
+                        if !midt.isEmpty {
+                            Text(midt.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 8)
                     if r.count > 1 { Text(md(r.last ?? "")).multilineTextAlignment(.trailing).monospacedDigit() }
@@ -260,16 +263,86 @@ struct OppdeltTekst: View {
     static func setninger(_ t: String) -> [String] {
         var ut: [String] = [], cur = ""
         let tegn = Array(t)
+        let punkter = listepunkter(tegn)
         var i = 0
         while i < tegn.count {
+            // Nytt nummerert punkt («… vedtar: 1. …», «… fornyes. 2. …») begynner på ny linje
+            if punkter.contains(i), !cur.trimmingCharacters(in: .whitespaces).isEmpty {
+                ut.append(cur.trimmingCharacters(in: .whitespaces)); cur = ""
+            }
             cur.append(tegn[i])
-            if ".?!".contains(tegn[i]), i + 2 < tegn.count, tegn[i + 1] == " ", tegn[i + 2].isUppercase {
+            if ".?!".contains(tegn[i]), i + 2 < tegn.count, tegn[i + 1] == " ", tegn[i + 2].isUppercase,
+               !erPunktnummer(cur) {
                 ut.append(cur.trimmingCharacters(in: .whitespaces)); cur = ""
             }
             i += 1
         }
         if !cur.trimmingCharacters(in: .whitespaces).isEmpty { ut.append(cur.trimmingCharacters(in: .whitespaces)) }
         return ut
+    }
+
+    /// Biten er bare tallet foran et punkt («2.») – det hører til setningen etter, ikke til linja for seg selv
+    private static func erPunktnummer(_ s: String) -> Bool {
+        let t = s.trimmingCharacters(in: .whitespaces).dropLast()
+        return (1...2).contains(t.count) && t.allSatisfy(\.isNumber)
+    }
+
+    /// Der punktene i en nummerert liste begynner: 1, 2, 3 … i rekkefølge, først i teksten eller etter tegnsetting.
+    private static func listepunkter(_ tegn: [Character]) -> Set<Int> {
+        var ut: Set<Int> = [], neste = 1
+        for i in tegn.indices where tegn[i].isNumber {
+            let tall = Array(String(neste))
+            let punktum = i + tall.count
+            guard punktum + 2 < tegn.count, Array(tegn[i..<punktum]) == tall, tegn[punktum] == ".",
+                  tegn[punktum + 1] == " ", tegn[punktum + 2].isUppercase else { continue }
+            let foran = tegn[..<i].last { $0 != " " }
+            guard i == 0 || (tegn[i - 1] == " " && foran.map { ".:;?!".contains($0) } == true) else { continue }
+            ut.insert(i); neste += 1
+        }
+        return ut
+    }
+}
+
+// MARK: - Felt med lang tekst
+
+extension View {
+    /// Feltet vokser over flere linjer så hele teksten synes (aldri «…»), men teksten er fortsatt én linje:
+    /// Retur lukker tastaturet som før i stedet for å sette inn linjeskift.
+    func utenLinjeskift(_ tekst: Binding<String>) -> some View { modifier(UtenLinjeskift(tekst: tekst)) }
+}
+
+private struct UtenLinjeskift: ViewModifier {
+    @Binding var tekst: String
+    @FocusState private var skriver: Bool
+    func body(content: Content) -> some View {
+        content.focused($skriver).submitLabel(.done)
+            .onChange(of: tekst) { _, ny in
+                guard ny.contains("\n") else { return }
+                tekst = ny.replacingOccurrences(of: "\n", with: "")
+                skriver = false
+            }
+    }
+}
+
+// MARK: - Lang tittel
+
+/// Navigasjonslinja har én linje. En tittel som ikke får plass der, står hel øverst i innholdet (som i saken),
+/// og linja får et kort navn – aldri «…».
+struct LangTittel {
+    let tittel: String
+    let stor: Bool
+    var erLang: Bool { tittel.count > (stor ? 18 : 32) }
+    func iLinja(_ kort: String) -> String { erLang ? kort : tittel }
+}
+
+struct HelTittel: View {
+    let tittel: String
+    var body: some View {
+        Section {
+            Text(tittel).font(.title3.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
     }
 }
 
@@ -425,10 +498,13 @@ struct KIArk: View {
     @State private var samtaler: [Samtale] = []
     @State private var tekst = ""
     @State private var venter = false
+    @Environment(\.dynamicTypeSize) private var skriftstorrelse
+    private var langTittel: LangTittel { LangTittel(tittel: tittel, stor: skriftstorrelse.isAccessibilitySize) }
 
     var body: some View {
         NavigationStack {
             List {
+                if langTittel.erLang { HelTittel(tittel: tittel) }
                 if samtaler.isEmpty && !venter {
                     Section("Forslag") {
                         ForEach(forslag, id: \.self) { f in
@@ -449,7 +525,7 @@ struct KIArk: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(tittel)
+            .navigationTitle(langTittel.iLinja("Spør"))
             .innebygdTittel()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

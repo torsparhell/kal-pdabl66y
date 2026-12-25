@@ -161,7 +161,7 @@ struct MagasinSide: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .lastTextBaseline, spacing: 22) {
                 if let s = mote.startDato {
-                    Text(s.formatted(.dateTime.day()))
+                    Text(verbatim: "\(Calendar.current.component(.day, from: s))")
                         .font(Magasin.serif(84))
                         .monospacedDigit()
                         .accessibilityHidden(true)
@@ -252,7 +252,7 @@ struct MagasinSide: View {
                     } label: {
                         (Text("Forrige møte \(Dato.kort(f.startDato)): ").bold()
                          + Text(f.sammendrag ?? f.tittel)
-                         + Text("  Åpne forrige møte").foregroundColor(Magasin.indigo))
+                         + Text("  Åpne forrige møte").foregroundColor(Color.accentColor))
                             .font(.callout).foregroundStyle(.secondary)
                             .lineLimit(3).multilineTextAlignment(.leading)
                     }
@@ -364,7 +364,7 @@ struct MagasinSide: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Button { veksle(s.id) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text(s.nr ?? "–").font(Magasin.serif(20)).foregroundStyle(Magasin.indigo)
+                                Text(s.nr ?? "–").font(Magasin.serif(20)).foregroundStyle(Color.accentColor)
                                 Text(s.tittel).font(.headline).multilineTextAlignment(.leading)
                             }
                         }
@@ -402,7 +402,7 @@ struct StortSakskort: View {
         HStack(alignment: .top, spacing: 18) {
             Text(sak.nr ?? "–")
                 .font(Magasin.serif(32))
-                .foregroundStyle(Magasin.indigo)
+                .foregroundStyle(Color.accentColor)
                 .frame(width: 64, alignment: .leading)
                 .lineLimit(1).minimumScaleFactor(0.3)   // kutt-ok: saksnummeret krymper i stedet for å kuttes
             VStack(alignment: .leading, spacing: 6) {
@@ -573,7 +573,7 @@ struct HeleReferatet: View {
     /// «Hode: resten» → hodet i fet (i oppgaver: navnet i indigo)
     private func tekst(_ s: String, oppgave: Bool) -> Text {
         if let r = s.range(of: ": "), s.distance(from: s.startIndex, to: r.lowerBound) <= 60 {
-            return Text(String(s[..<r.lowerBound]) + ": ").bold().foregroundColor(oppgave ? Magasin.indigo : nil)
+            return Text(String(s[..<r.lowerBound]) + ": ").bold().foregroundColor(oppgave ? Color.accentColor : nil)
                 + Text(String(s[r.upperBound...]))
         }
         return Text(s)
@@ -609,7 +609,7 @@ struct ReferatTidslinje: View {
                     aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: r.opptak_id, sakId: sak.id, tid: p.t))
                 }
                 .font(.callout.monospacedDigit().weight(.semibold))
-                .foregroundStyle(Magasin.indigo)
+                .foregroundStyle(Color.accentColor)
                 .buttonStyle(.plain)
                 .help("Åpne transkripsjonen ved \(Opptak.tid(p.t))")
                 Circle().fill(Magasin.indigo.opacity(0.5)).frame(width: 6, height: 6)
@@ -654,7 +654,7 @@ struct AapenSak: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(sak.nr ?? "–").font(Magasin.serif(44)).foregroundStyle(Magasin.indigo)
+                Text(sak.nr ?? "–").font(Magasin.serif(44)).foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(typeTekst.uppercased()).font(Magasin.liten.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
@@ -839,6 +839,13 @@ struct OpptakStripe: View {
         o.aktivt?.notes.last(where: { $0.erSak }).map { String($0.text.dropFirst(4)) }
     }
 
+    /// Bare saksnummeret i stripa (hele tittelen står i menyen); saker uten nummer med tittelen
+    private var viErHerTekst: String {
+        guard let t = sisteSak else { return "Vi er her: velg sak" }
+        if let nr = saker.compactMap(\.nr).first(where: { t.hasPrefix($0 + ": ") }) { return "Vi er her: Sak \(nr)" }
+        return "Vi er her: \(t)"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Label(Opptak.tid(o.sekunder), systemImage: "record.circle.fill")
@@ -849,9 +856,15 @@ struct OpptakStripe: View {
                     Button((s.nr.map { "Sak \($0): " } ?? "") + s.tittel) { o.viErHer(s) }
                 }
             } label: {
-                KnappEtikett(tekst: sisteSak.map { "Vi er her: \($0)" } ?? "Vi er her: velg sak", symbol: "mappin.and.ellipse", hoyde: 22)
+                // Ikke KnappEtikett (alltid én linje): teksten må kunne brytes
+                HStack(spacing: 6) {
+                    Image(systemName: "mappin.and.ellipse")
+                    Text(viErHerTekst).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(minHeight: 22)
             }
-            .menuStyle(.button).buttonStyle(.bordered).tint(.white).fixedSize()
+            // Ikke fixedSize: en lang tittel skjøv klokka og «Stopp opptaket» utenfor vinduet
+            .menuStyle(.button).buttonStyle(.bordered).tint(.white)
             Menu {
                 ForEach(o.aktivt?.talere ?? [], id: \.self) { n in
                     Button(n) { o.velgTaler(n) }

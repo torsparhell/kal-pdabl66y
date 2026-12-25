@@ -29,6 +29,7 @@ struct MoteView: View {
     @FocusState private var skriver: Bool
     /// Forslag 20.12.2026: Magasin også på iPhone (Innstillinger → Utseende)
     @AppStorage("moteIphoneMagasin") private var magasin = false
+    @Environment(\.dynamicTypeSize) private var skriftstorrelse
 
     private var mote: Mote? { store.mote(moteId) }
     private var saker: [Sak] { store.saker[moteId] ?? [] }
@@ -77,6 +78,9 @@ struct MoteView: View {
         }
         #endif
         if let m = mote, !erMagasin {
+            #if os(iOS)
+            if langTittel.erLang { HelTittel(tittel: m.tittel) }
+            #endif
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(toppLinje(m)).font(.subheadline)
@@ -190,7 +194,7 @@ struct MoteView: View {
 
     private var bodyLag1: some View {
         bodyKjerne
-        .navigationTitle(mote?.tittel ?? "Møte")
+        .navigationTitle(langTittel.iLinja("Møte"))
         .navigationSubtitle(mote?.organ ?? "")
         .navigationDestination(for: String.self) { SakView(sakId: $0) }
         .navigationDestination(for: MoteLenke.self) { MoteView(moteId: $0.id) }
@@ -315,7 +319,7 @@ struct MoteView: View {
         var deler: [String] = []
         if m.erUtsatt {
             deler.append("Utsatt – venter på ny dato")
-            deler.append("var satt til " + m.tidLang)
+            deler.append("var satt til " + m.tidLang.prefix(1).lowercased() + m.tidLang.dropFirst())
         } else {
             deler.append(m.tidLang)
         }
@@ -325,6 +329,10 @@ struct MoteView: View {
                                              : "ta stilling: \(utenStandpunkt) av \(vedtakssaker.count) gjenstår")
         }
         return deler.joined(separator: " · ")
+    }
+
+    private var langTittel: LangTittel {
+        LangTittel(tittel: mote?.tittel ?? "Møte", stor: skriftstorrelse.isAccessibilitySize)
     }
 
     private var erMagasin: Bool {
@@ -661,7 +669,8 @@ struct ProgramPauseRad: View {
         HStack(spacing: 10) {
             Text(linje.klokke ?? "").font(.caption.monospacedDigit().bold())
                 .foregroundStyle(linje.naa ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .frame(width: 40, alignment: .leading)
+                .fixedSize()
+                .frame(minWidth: 40, alignment: .leading)
             Label(linje.tekst, systemImage: linje.symbol).font(.subheadline).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             if linje.naa {
@@ -681,7 +690,8 @@ struct FortsetterRad: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(linje.klokke ?? "").font(.caption.monospacedDigit().bold())
                 .foregroundStyle(linje.naa ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .frame(width: 40, alignment: .leading)
+                .fixedSize()
+                .frame(minWidth: 40, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Sak \(sak.nr ?? "") fortsetter").font(.subheadline.weight(linje.naa ? .semibold : .regular))
                 Text(linje.tekst).font(.caption).foregroundStyle(.secondary)

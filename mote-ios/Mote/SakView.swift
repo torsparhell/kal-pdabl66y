@@ -106,14 +106,9 @@ struct SakView: View {
                     Text("Ingen egne dokumenter i dette møtet ennå.").foregroundStyle(.secondary)
                 }
                 // Korte knapper på én rad, så de ikke spiser høyde over innholdet (Tor 12.12.2026)
-                HStack(spacing: 20) {
-                    Button("Legg til", systemImage: "paperclip") { velgFil = true }
-                        .accessibilityLabel("Legg til vedlegg eller egen info")
-                    #if os(iOS)
-                    if DokumentSkanner.kanSkanne {
-                        Button("Skann papir", systemImage: "doc.viewfinder") { skann = true }
-                    }
-                    #endif
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) { dokumentKnapper }.fixedSize()
+                    VStack(alignment: .leading, spacing: 14) { dokumentKnapper }
                 }
                 .buttonStyle(.borderless)
             }
@@ -197,6 +192,16 @@ struct SakView: View {
         } else {
             ContentUnavailableView("Fant ikke saken", systemImage: "questionmark.folder")
         }
+    }
+
+    @ViewBuilder private var dokumentKnapper: some View {
+        Button("Legg til", systemImage: "paperclip") { velgFil = true }
+            .accessibilityLabel("Legg til vedlegg eller egen info")
+        #if os(iOS)
+        if DokumentSkanner.kanSkanne {
+            Button("Skann papir", systemImage: "doc.viewfinder") { skann = true }
+        }
+        #endif
     }
 
     private var bodyLag1: some View {

@@ -30,25 +30,49 @@ struct ProgramRedigering: View {
     private static let typer: [(String, String)] = [("sak", "Sak"), ("pause", "Pause"), ("maltid", "Måltid"), ("slutt", "Slutt for dagen")]
     private static let saksTyper: [(String, String)] = [("vedtak", "Vedtak"), ("orientering", "Orientering"), ("diskusjon", "Diskusjon"), ("valg", "Valg"), ("annet", "Annet")]
 
+    private func tidVelger(_ tid: Binding<Date>) -> some View {
+        DatePicker("Tid", selection: tid, displayedComponents: [.date, .hourAndMinute]).labelsHidden()
+    }
+
+    private func typeVelger(_ type: Binding<String>) -> some View {
+        Picker("Type", selection: type) {
+            ForEach(Self.typer, id: \.0) { Text($0.1).tag($0.0) }
+        }
+        .labelsHidden().fixedSize()
+    }
+
+    /// Synlig knapp i tillegg til sveip (Tor 11.12.2026: sveip er usynlig)
+    private func taBortKnapp(_ id: Punkt.ID) -> some View {
+        Button("Ta bort punktet", systemImage: "trash", role: .destructive) { taBort(id) }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help("Ta bort punktet")
+    }
+
     var body: some View {
         Form {
             Section {
                 ForEach($punkter) { $p in
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            DatePicker("Tid", selection: $p.tid, displayedComponents: [.date, .hourAndMinute]).labelsHidden()
-                            Picker("Type", selection: $p.type) {
-                                ForEach(Self.typer, id: \.0) { Text($0.1).tag($0.0) }
+                        // Typen går på egen linje når raden ikke får plass («Slutt for dagen», stor skrift)
+                        ViewThatFits(in: .horizontal) {
+                            HStack {
+                                tidVelger($p.tid)
+                                typeVelger($p.type)
+                                Spacer(minLength: 0)
+                                taBortKnapp(p.id)
                             }
-                            .labelsHidden().fixedSize()
-                            Spacer(minLength: 0)
-                            // Synlig knapp i tillegg til sveip (Tor 11.12.2026: sveip er usynlig)
-                            Button("Ta bort punktet", systemImage: "trash", role: .destructive) { taBort(p.id) }
-                                .labelStyle(.iconOnly)
-                                .buttonStyle(.borderless)
-                                .help("Ta bort punktet")
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    tidVelger($p.tid)
+                                    Spacer(minLength: 0)
+                                    taBortKnapp(p.id)
+                                }
+                                typeVelger($p.type)
+                            }
                         }
-                        TextField("Hva skjer", text: $p.tekst)
+                        TextField("Hva skjer", text: $p.tekst, axis: .vertical)
+                            .utenLinjeskift($p.tekst)
                         if p.type == "sak" && !saker.isEmpty {
                             Menu {
                                 ForEach(saker) { s in

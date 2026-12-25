@@ -119,7 +119,7 @@ a{color:var(--ind)}
 .kunMac{display:none}body.mac .kunMac{display:inline-block}
 .stRad{display:grid;gap:4px;padding:11px 16px;background:var(--kort);border-top:.5px solid var(--line)}
 .stRad:first-child{border-top:0}
-.stRad .t{cursor:pointer}.stRad small{color:var(--mut);font-size:14px}
+.stRad .t{cursor:pointer}.stRad small{color:var(--mut);font-size:14px}.stRad .t small{display:block}
 .boble{background:var(--kort);border-radius:12px;padding:12px 14px;white-space:pre-wrap}
 .boble.q{background:var(--ind);color:#fff;justify-self:end;max-width:85%}
 .menyRad{display:flex;gap:10px;padding:9px 12px;background:var(--kort);border-top:.5px solid var(--line);cursor:pointer;align-items:baseline}
@@ -147,7 +147,7 @@ body.mac #faner{position:sticky;top:0;grid-column:1 / -1;height:auto;flex-direct
 body.mac #faner button{flex-direction:row;gap:6px;font-size:13px;color:var(--ink);min-height:30px;border-radius:7px;padding:0 14px;justify-content:center;background:light-dark(#e3e3e8,#2c2c2e)}
 body.mac #faner svg{width:15px;height:15px;color:var(--ind)}
 body.mac #faner button[aria-current=page]{background:light-dark(#fff,#636366);font-weight:600;box-shadow:0 1px 2px #0002}
-body.mac #vStilling,body.mac #vSpor,body.mac #vSok{grid-column:1 / -1;margin:0 auto;width:100%;padding:16px 32px 60px;max-width:980px}
+body.mac #vStilling,body.mac #vPolitikk,body.mac #vSpor,body.mac #vSok{grid-column:1 / -1;margin:0 auto;width:100%;padding:16px 32px 60px;max-width:980px}
 body.mac #vMote h1{font-size:26px}
 body.mac #vListe{position:sticky;top:47px;height:calc(100vh - 47px);overflow:auto;padding:16px 14px 40px;background:light-dark(#f2f2f7,#111);border-right:.5px solid var(--line)}
 body.mac #vListe h1{font-size:22px}
@@ -208,7 +208,7 @@ body.magasin #saker .sak[open]{grid-column:1/-1}
 body.magasin #saker .sak>summary{padding:16px 18px}
 body.magasin #saker .prog{grid-column:1/-1;border-radius:12px;border-top:0}
 body.magasin .sak .ik{display:none}
-.knr{flex:none;font:400 30px/1 "New York",ui-serif,Georgia,serif;color:#534AB7;width:56px;font-variant-numeric:tabular-nums}
+.knr{flex:none;font:400 30px/1 "New York",ui-serif,Georgia,serif;color:var(--ind);width:56px;font-variant-numeric:tabular-nums}
 .sak:not(.stort) .knr{font-size:22px;color:var(--mut);width:auto;display:block;margin-bottom:6px}
 .sak:not(.stort)>summary{flex-direction:column;gap:0}
 .sak.stort .hode b{font-size:19px}
@@ -219,7 +219,7 @@ body.magasin .sak .ik{display:none}
 .spRad button{min-height:34px;border-radius:999px;padding:0 15px;background:var(--soft);color:var(--ink);font-size:15px;border:.5px solid var(--line)}
 .spRad button.paa{background:#534AB7;color:#fff;border-color:#534AB7}
 .spRad button.hjelp{background:#534AB7;color:#fff;font-weight:600}
-.under{font-size:13px;color:var(--mut);margin-top:8px}
+.under{display:block;font-size:13px;color:var(--mut);margin-top:8px}
 /* notater og hovedpunkter */
 .punkter{background:color-mix(in srgb,#534AB7 7%,var(--kort));border-radius:16px;padding:16px 18px;display:grid;gap:10px}
 .punkt{display:flex;gap:10px;align-items:baseline;font:400 17px/1.45 "New York",ui-serif,Georgia,serif}
@@ -234,13 +234,13 @@ body.magasin .sak .ik{display:none}
 .lead2{font:400 18px/1.55 "New York",ui-serif,Georgia,serif!important;white-space:normal!important}
 .forslagQ{border-left:3px solid #534AB7;padding-left:14px}.forslagQ p{font:400 17px/1.5 "New York",ui-serif,Georgia,serif}
 textarea.stor{min-height:200px;background:var(--soft);border:.5px solid var(--line)}
-.tlinje{display:grid;gap:8px}.tl{display:flex;gap:12px;align-items:baseline;line-height:1.45}.tl .tid{color:#534AB7;font-weight:600;font-variant-numeric:tabular-nums;min-height:28px;flex:none}
+.tlinje{display:grid;gap:8px}.tl{display:flex;gap:12px;align-items:baseline;line-height:1.45}.tl .tid{color:var(--ind);font-weight:600;font-variant-numeric:tabular-nums;min-height:28px;flex:none}
 .hRef{display:grid;gap:18px;margin:0 0 16px}.hRef .lbl{font:600 11px -apple-system,system-ui,sans-serif;letter-spacing:1px;color:var(--mut);margin-bottom:6px}
 .hRef .pkt{display:grid;gap:6px}.hRef .strek{border-left:3px solid #534AB7;padding-left:12px}.hRef .to{display:grid;grid-template-columns:1fr 1fr;gap:28px}
-.hRef .ok::before{content:"";display:inline-block;width:.8em;height:.45em;margin-right:.45em;border-left:2.5px solid #34C759;border-bottom:2.5px solid #34C759;transform:translateY(-.25em) rotate(-45deg)}.hRef .opp b{color:#534AB7}.hRef .sakT{font-weight:600;margin-top:4px}
+.hRef .ok::before{content:"";display:inline-block;width:.8em;height:.45em;margin-right:.45em;border-left:2.5px solid #34C759;border-bottom:2.5px solid #34C759;transform:translateY(-.25em) rotate(-45deg)}.hRef .opp b{color:var(--ind)}.hRef .sakT{font-weight:600;margin-top:4px}
 @media (max-width:700px){.hRef .to{grid-template-columns:1fr}}
 .sagtKort{background:color-mix(in srgb,#534AB7 6%,var(--kort));border-radius:16px;padding:16px 18px;display:grid;gap:10px;margin-bottom:12px}
-.sagtKort .st2{display:flex;gap:10px;align-items:baseline;cursor:pointer}.sagtKort .st2 span{font:400 20px "New York",ui-serif,Georgia,serif;color:#534AB7}
+.sagtKort .st2{display:flex;gap:10px;align-items:baseline;cursor:pointer}.sagtKort .st2 span{flex:none;font:400 20px "New York",ui-serif,Georgia,serif;color:var(--ind)}
 #moteNotat{min-height:180px}
 /* Opptaket på møtesiden (Tor 10.12.2026, skisse A) */
 .stripe{position:sticky;top:0;z-index:15;background:#A32D2D;color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 20px;margin:0 -16px}
@@ -409,7 +409,7 @@ body.mac #angre{bottom:24px}
     <div class="groupe" style="padding:12px;display:grid;gap:8px;margin-top:12px">
       <label class="st" for="emTittel">Tittel</label><input id="emTittel" style="background:var(--soft)" autocomplete="off">
       <label class="st" for="emOrgan">Organ</label><input id="emOrgan" style="background:var(--soft)" autocomplete="off">
-      <label class="row" style="justify-content:space-between;min-height:44px"><span>Hele dagen</span><input id="emHeldag" type="checkbox" role="switch"></label>
+      <label class="row" style="justify-content:space-between;min-height:44px"><span>Hele dagen</span><input id="emHeldag" type="checkbox" role="switch" style="width:auto;min-height:0"></label>
       <label class="st" for="emTid">Tid</label><input id="emTid" type="datetime-local" style="background:var(--soft)">
       <label class="st" for="emSted">Sted</label><input id="emSted" style="background:var(--soft)" autocomplete="off">
     </div>
@@ -716,7 +716,12 @@ const slettVenter=()=>{for(const id of Object.keys(venterSlett))fullforSlett(id,
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')slettVenter()});
 window.addEventListener('pagehide',slettVenter);
 // ---- Tekst delt i linjer og tabeller som liste (Tor 9.12.2026, valg A – samme som Felles.swift) ----
-function setninger(t){const ut=[];let c='';for(let i=0;i<t.length;i++){c+=t[i];if('.?!'.includes(t[i])&&t[i+1]===' '&&t[i+2]&&t[i+2]!==t[i+2].toLowerCase()){ut.push(c.trim());c=''}}if(c.trim())ut.push(c.trim());return ut}
+function setninger(t){const ut=[],punkt=new Set();let c='',neste=1;
+  for(const m of t.matchAll(/\d+\. /g)){const i=m.index,f=t.slice(0,i).trimEnd().slice(-1),e=t[i+m[0].length];
+    if(m[0]===neste+'. '&&e&&e!==e.toLowerCase()&&(i===0||(t[i-1]===' '&&'.:;?!'.includes(f)))){punkt.add(i);neste++}}
+  for(let i=0;i<t.length;i++){if(punkt.has(i)&&c.trim()){ut.push(c.trim());c=''}c+=t[i];
+    if('.?!'.includes(t[i])&&t[i+1]===' '&&t[i+2]&&t[i+2]!==t[i+2].toLowerCase()&&!/^\d{1,2}\.$/.test(c.trim())){ut.push(c.trim());c=''}}
+  if(c.trim())ut.push(c.trim());return ut}
 function delTekst(tekst){const ut=[];for(const linje of String(tekst).split('\n')){const l=linje.trim();if(!l)continue;l.split('Forslag:').forEach((d,i)=>{d=d.trim();let ss=setninger(d);if(i>0){if(ss.length)ut.push(`<div><span class="fmerke">Forslag</span><div>${esc((f=>f.charAt(0).toUpperCase()+f.slice(1))(ss.shift()))}</div></div>`)}for(const s of ss){const k=s.indexOf(':');if(k>0&&k<=20&&!/[\d.]/.test(s.slice(0,k))){let v=s.slice(k+1).trim();if(v&&v.length<=40){if(v.endsWith('.'))v=v.slice(0,-1);ut.push(`<div class="rad"><span>${esc(s.slice(0,k))}</span><span>${esc(v)}</span></div>`);continue}}ut.push(`<div>${esc(s)}</div>`)}})}return ut.join('')}
 function inlineMd(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}
 function tabellHtml(linjer){const cel=l=>{let c=l.split('|').map(x=>x.trim());if(c[0]==='')c.shift();if(c[c.length-1]==='')c.pop();return c};const alle=linjer.map(cel);const hode=alle[0];let forrige='';const rader=[];for(const c of alle.slice(1)){if(c.every(x=>x&&/^[-: ]+$/.test(x)))continue;if(/^(…|\.\.\.)/.test(c[0]||'')){const rest=c[0].replace(/^[….\s]+/,'');c[0]=forrige?forrige+' '+rest:rest}else forrige=c[0]||'';rader.push(c)}
@@ -925,7 +930,7 @@ function tegnProgArk(){
     <input type="datetime-local" value="${esc(p.tid)}" data-pi="${i}" data-pf="tid">
     <select data-pi="${i}" data-pf="type">${[['sak','Sak'],['pause','Pause'],['maltid','Måltid'],['slutt','Slutt for dagen']].map(([v,t])=>`<option value="${v}"${p.type===v?' selected':''}>${t}</option>`).join('')}</select>
     <input style="flex:1;min-width:180px" placeholder="Hva skjer" value="${esc(p.tekst)}" data-pi="${i}" data-pf="tekst">
-    <input style="width:90px" placeholder="Saker" value="${esc(p.saker)}" data-pi="${i}" data-pf="saker" ${p.type==='sak'?'':'disabled'}>
+    <input style="flex:1;min-width:140px" placeholder="Saker" value="${esc(p.saker)}" data-pi="${i}" data-pf="saker" ${p.type==='sak'?'':'disabled'}>
     <button data-pslett="${i}" aria-label="Ta bort punktet" title="Ta bort punktet" style="color:var(--rec)">${SOPPEL}</button></div>`).join('')||'<div class="st" style="padding:10px">Ingen punkter ennå.</div>';
   const s=sakerCache[curMote.id]||[];
   document.getElementById('progSaker').innerHTML=s.map(k=>`<div class="row" style="padding:8px 10px;justify-content:space-between"><span style="${k.status==='trukket'?'text-decoration:line-through;color:var(--mut)':''}">${esc((k.nr?k.nr+'  ':'')+k.tittel)}</span><button data-stryk="${esc(k.id)}">${k.status==='trukket'?'Ta inn igjen':'Stryk'}</button></div>`).join('');
@@ -1214,7 +1219,7 @@ function tegn(){
   // Fokus (Tor 10.12.2026): på Mac skjules møtelista når et møte er åpent
   document.body.classList.toggle('fokus',mac&&fane==='moter'&&skjerm==='mote'&&!!curMote&&moteVisning(curMote.id)!=='meny');
   document.body.classList.toggle('magasin',!!curMote&&moteVisning(curMote.id)!=='meny');
-  document.querySelectorAll('#faner button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.hf===fane));
+  document.querySelectorAll('#faner button').forEach(b=>b.dataset.hf===fane?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   for(const [id,f] of [['vStilling','stilling'],['vPolitikk','politikk'],['vSpor','spor'],['vSok','sok']])$(id).classList.toggle('hide',fane!==f);
   const iMoter=fane==='moter';
   $('vListe').classList.toggle('hide',!iMoter||(!mac&&skjerm!=='liste'));
@@ -1446,7 +1451,7 @@ function visSaker(){
       return `<details class="fs ${a}"><summary><span class="prikk"></span><span><span>${esc(f.tittel)}</span><small>${esc([f.hvem,f.nr].filter(Boolean).join(' · '))}</small></span></summary><div class="inn2"><div class="boksI">${esc(a==='o'?(f.begrunnelse||innT.o):innT[a]+(f.begrunnelse?'. '+f.begrunnelse:''))}</div>${f.ny_tekst?`<div><small class="st">Ny tekst</small><p style="margin:2px 0">«${esc(f.ny_tekst)}»</p></div>`:''}${orig?`<div>${dokLenke(orig,f.side?'Vis i originalen, side '+f.side:'Vis i originalen')}</div>`:''}</div></details>`}).join('')}`).join('')}</div>`};
   const nyttHtml=(k)=>{const e=k.endringer||[];if(!e.length||k.status==='aktiv')return '';
     return `<div><span class="lbl">Nytt siden sist</span>${e.map(x=>{const d=dok.find(d=>d.id===x.dokument_id);const hvem=d&&d.avsender?d.avsender.split(' <')[0]:'';
-      const nar=d&&d.mottatt?datoFmt(d.mottatt,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):(x.dato||'');
+      const nar=d&&d.mottatt?datoFmt(d.mottatt,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):(x.dato&&!isNaN(new Date(x.dato))?datoFmt(new Date(x.dato),{day:'numeric',month:'short'}):x.dato||'');
       return `<details class="nyR"><summary><span class="ik2">${INFO}</span><span><span>${esc(x.hva||'Endret')}</span><small>${esc([hvem,nar].filter(Boolean).join(' · '))}</small></span></summary><div class="inn2">${d&&d.sammendrag?`<div class="odel">${delTekst(d.sammendrag)}</div>`:''}${d?`<div>${dokLenke(d,'Vis originalen: '+(d.navn||'dokument'))}</div>`:'<small class="st">Originalen er ikke lagt inn i Møter.</small>'}</div></details>`}).join('')}</div>`};
   // Innholdet i en lukket sak lages først når den åpnes (fyllSak) – før ble alt i alle sakene, også saksframstillingen,
   // bygget på nytt ved hvert trykk (feiljakt 2026-12-22-yt-mote-11). Det som står på den lukkede raden, er det samme.

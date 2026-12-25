@@ -189,3 +189,20 @@ final class ReferatTester: XCTestCase {
 }
 
 private typealias UserDefaults = MoteKjerne.UserDefaults
+
+/// 2026-12-25-skjerm-mote-nummerert-forslag: tallet foran et punkt havnet på linja over.
+final class NummererteForslagTester: XCTestCase {
+    func testPunktene() {
+        XCTAssertEqual(OppdeltTekst.setninger("Styret vedtar: 1. Avtalen fornyes. 2. Kostnadene dekkes av fondet. 3. Evalueres etter ett år."),
+                       ["Styret vedtar:", "1. Avtalen fornyes.", "2. Kostnadene dekkes av fondet.", "3. Evalueres etter ett år."])
+        XCTAssertEqual(OppdeltTekst.setninger("2. Kostnadene dekkes."), ["2. Kostnadene dekkes."], "punkt på egen linje")
+        XCTAssertEqual(OppdeltTekst.setninger("Styret vedtar: 1. Avtalen fornyes; 2. Kostnadene dekkes"),
+                       ["Styret vedtar:", "1. Avtalen fornyes;", "2. Kostnadene dekkes"])
+    }
+    func testVanligeSetningerSomFor() {
+        XCTAssertEqual(OppdeltTekst.setninger("Kontingenten økes til 2027. Det koster ca. 38 000 kr."),
+                       ["Kontingenten økes til 2027.", "Det koster ca. 38 000 kr."])
+        XCTAssertEqual(OppdeltTekst.setninger("Møtet starter kl. 18. Deretter er det middag."),
+                       ["Møtet starter kl. 18.", "Deretter er det middag."])
+    }
+}
