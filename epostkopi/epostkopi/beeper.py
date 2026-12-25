@@ -9,6 +9,7 @@ import json
 import random
 import re
 import socket
+import sqlite3
 import time
 import urllib.error
 import urllib.parse
@@ -68,7 +69,7 @@ class Beeper:
         for forsok in range(5):
             try:
                 with self._apner.open(r, timeout=60) as s:
-                    return json.loads(s.read())
+                    return felles.rens(json.loads(s.read()))
             except urllib.error.HTTPError as e:
                 e.close()
                 if e.code == 404:
@@ -77,7 +78,7 @@ class Beeper:
                     raise Feil("logg-inn", "Beeper godtar ikke nøkkelen")
                 if e.code == 400:
                     raise IkkeGyldig
-                if e.code != 429 and e.code < 500:
+                if e.code != 429 and e.code < 500 or e.code == 500 and forsok >= 2:
                     raise Feil("server", f"Beeper svarte {e.code}")
                 try:
                     vent = float(e.headers.get("Retry-After") or 0)
@@ -119,6 +120,16 @@ def _plass(side):
     return side.get("oldestCursor") or side.get("cursor")
 
 
+def _gjelder_samtalen(e):
+    """Feil som kan skyldes én samtale. Nøkkelen, disken, databasen og en Beeper som ikke svarer, gjelder alt."""
+    if isinstance(e, Feil):
+        return e.kode == "server"
+    return not isinstance(e, OSError) and type(e) not in (sqlite3.OperationalError, sqlite3.DatabaseError)
+
+
+FEIL_PAA_RAD = 3
+
+
 class Kilde:
     """Én Beeper (den på PC-en, eventuelt også den på Mac-en) og kopien av den."""
 
@@ -129,7 +140,26 @@ class Kilde:
         self.pause, self.forsiktig = float(d.get("pauseSek", 0.5)), float(d.get("forsiktigPauseSek", 4))
         self.per_dogn = int(d.get("forsiktigSiderPerDogn", 3000))
         self.sist_nytt = 0
-        self.nye = self.fjernet = 0
+        self.nye = self.fjernet = self.feil_paa_rad = 0
+
+    def _hopp_over(self, s, e):
+        """Én samtale med feil skal aldri stoppe de andre. Er det flere på rad, er det trolig Beeper selv: da stopper runden."""
+        if isinstance(e, Feil) and e.kode == "beeper-av":
+            self.b.hent("/v1/info")     # svarer Beeper ellers, er det bare denne samtalen. Hvis ikke, stopper det her
+        elif not _gjelder_samtalen(e):
+            raise e
+        self.lager.db.rollback()
+        if s:
+            self.lager.utsett(s["id"])
+        self.feil_paa_rad += 1
+        self.logg(f"Meldinger: hoppet over en samtale, prøver den igjen senere ({e.kode if isinstance(e, Feil) else type(e).__name__}, {felles.sted(e)})")
+        if self.feil_paa_rad >= FEIL_PAA_RAD:
+            raise e
+
+    def _gikk_bra(self, s):
+        self.feil_paa_rad = 0
+        if s["feil"]:
+            self.lager.sett(s, feil=0)
 
     # ---- fart ----
     def _side(self, s, plass=None):
@@ -169,11 +199,16 @@ class Kilde:
                 if not hel and aktiv and aktiv <= siden:
                     ferdig = True
                     break
-                s = self._registrer(chat)
-                if s and s["id"] not in sett:
-                    sett.add(s["id"])
-                    if s["tilstand"] != "venter" and (aktiv > siden or s["sett_om"] < start - DOGN and aktiv > start - 4 * DOGN):
-                        self._les_nytt(s)
+                s = None
+                try:
+                    s = self._registrer(chat)
+                    if s and s["id"] not in sett:
+                        sett.add(s["id"])
+                        if s["tilstand"] != "venter" and (aktiv > siden or s["sett_om"] < start - DOGN and aktiv > start - 4 * DOGN):
+                            self._les_nytt(s)
+                            self.feil_paa_rad = 0       # «feil» nullstilles først når hele samtalen er lest på nytt: det nye kan mangle
+                except Exception as e:
+                    self._hopp_over(s, e)
             ny = _plass(d)
             if ferdig or not d.get("hasMore") or not ny or ny == plass:
                 break
@@ -266,9 +301,18 @@ class Kilde:
         s = self.lager.neste(self.navn, LOKALE if self._brukt() >= self.per_dogn else None)
         if not s:
             return False
+        try:
+            self._bit(s)
+            self._gikk_bra(s)
+        except Exception as e:
+            self._hopp_over(s, e)
+        self.lager.skriv_filer()
+        return True
+
+    def _bit(self, s):
         chat = self._frisk(s)
         if not chat:
-            return True
+            return
         plass, over, tom, forst = s["plass"], None, 0, True
         for _ in range(SIDER_PER_BIT):
             try:
@@ -281,7 +325,7 @@ class Kilde:
                 continue
             if d is None:
                 self.lager.sett(s, tilstand="borte", plass=None, neste_full=int(time.time() * 1000) + 30 * DOGN)
-                return True
+                return
             poster = d.get("items") or []
             self._ta_inn(s, poster, over)
             over = min((ms(p.get("timestamp")) for p in poster), default=over)
@@ -301,8 +345,6 @@ class Kilde:
                 continue
             tom, plass = 0, ny
             self.lager.sett(s, tilstand="pagar", plass=plass)
-        self.lager.skriv_filer()
-        return True
 
     def _ferdig(self, s, tilstand):
         """Leses helt gjennom igjen etter 3, 10 og så hver 30. dag: Beeper kan ha fått inn mer, og gamle meldinger kan være slettet."""
@@ -400,10 +442,13 @@ def _meld(oppsett, nokler, lager, kode, kilder, logg):
     """Til vakta: høyst hver sjette time, og når koden endrer seg."""
     if not oppsett.vakt:
         return
+    tall = lager.tall()
+    if kode == "ok" and tall["utsatt"]:     # samtaler som ikke lar seg lese: vakta sier fra hvis det varer
+        kode = "delvis"
     forrige = (lager.info("meldt") or "0/").split("/")
     if forrige[1] == kode and time.time() - int(forrige[0]) < MELD_HVERT:
         return
-    if vakt.meld_meldinger(oppsett, nokler, {"kode": kode, **lager.tall(), "nye": sum(k.nye for k in kilder), "fjernet": sum(k.fjernet for k in kilder)}):
+    if vakt.meld_meldinger(oppsett, nokler, {"kode": kode, **tall, "nye": sum(k.nye for k in kilder), "fjernet": sum(k.fjernet for k in kilder)}):
         lager.sett_info("meldt", f"{int(time.time())}/{kode}")
     else:
         logg("Meldinger: fikk ikke meldt fra til vakta")

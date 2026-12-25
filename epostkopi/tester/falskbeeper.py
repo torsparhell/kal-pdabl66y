@@ -27,6 +27,7 @@ class Beeper(http.server.ThreadingHTTPServer):
         self.versjon, self.token, self.logg, self.feil, self.side = versjon, token, [], [], 5
         self.samtaler, self.poster = {}, {}
         self.stopp_ved = {}         # {samtale: antall sider før Beeper sier «mer», men ikke gir det}
+        self.feil_i = {}            # {samtale: svarkoden meldingene i den alltid gir}
         self.merker_lest, self.ukjent_plass = False, False
         super().__init__(("127.0.0.1", port), Svar)
 
@@ -66,6 +67,8 @@ class Svar(http.server.BaseHTTPRequestHandler):
         if len(d) == 3:
             p = [p for p in poster if p["id"] == d[2]]
             return self.svar(p[0] if p else {}, 200 if p else 404)
+        if d[0] in s.feil_i:
+            return self.svar({}, s.feil_i[d[0]])
         if s.merker_lest and s.samtaler[d[0]]["unreadCount"]:
             s.samtaler[d[0]] |= {"unreadCount": 0, "lastReadMessageSortKey": "ny"}
         if q.get("cursor") and s.ukjent_plass:

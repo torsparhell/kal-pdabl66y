@@ -20,7 +20,7 @@ from email.parser import BytesHeaderParser
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from .felles import Feil
+from .felles import Feil, rens
 
 SKJEMA = """
 create table if not exists info (id text primary key, verdi text) without rowid;
@@ -41,7 +41,7 @@ create table if not exists etikett (melding integer not null, navn text not null
 
 def _tekst(hode, felt):
     try:
-        return " ".join(str(hode.get(felt) or "").split())[:2000]
+        return rens(" ".join(str(hode.get(felt) or "").split())[:2000])
     except Exception:   # ødelagte hoder i gammel e-post skal aldri stoppe kopien
         return ""
 

@@ -179,6 +179,58 @@ class Henting(Grunn):
         self.assertIn("Meldinger: beeper-av.", (self.rot / "logg/logg.txt").read_text("utf-8").splitlines()[-1])
         self.assertEqual(self.antall(A), 25, "kopien står")
 
+    def test_en_samtale_med_feil_stopper_ikke_de_andre(self):
+        self.b.feil_i[A] = 500       # A har nyest aktivitet og tas først
+        self.kjor()
+        self.assertEqual([self.antall(c) for c in (A, B, D)], [0, 14, 10])
+        self.b.logg.clear()
+        self.kjor()
+        self.assertFalse([k for k in self.b.logg if "%21a" in k and "/messages" in k], "ventes med, ikke prøvd hvert kvarter")
+        self.b.feil_i.clear()
+        self.endre("update samtale set neste_full=0 where feil>0")
+        self.assertEqual(self.kjor(), 0)
+        self.assertEqual((self.antall(A), self.db("select count(*) from samtale where feil>0")), (25, [(0,)]))
+
+    def test_feil_i_det_nye_tas_igjen(self):
+        self.kjor()
+        self.b.feil_i[A] = 500
+        for c in (A, B):
+            self.b.poster[c].append(fb.m(300, "Kremtopp", fb.NAA + 20))
+            self.b.aktiv(c)
+        self.kjor()
+        self.assertEqual(len(self.tekster("kremtopp")), 1)
+        self.b.feil_i.clear()
+        self.endre("update samtale set neste_full=0 where feil>0")
+        self.kjor()
+        self.assertEqual(len(self.tekster("kremtopp")), 2)
+
+    def test_mange_feil_paa_rad_er_beeper_selv(self):
+        for i in range(8):
+            self.b.ny(f"!x{i}", f"X{i}", "Signal", [fb.m(1, "Hei", fb.NAA + i)])
+            self.b.feil_i[f"!x{i}"] = 500
+        self.assertEqual(self.kjor(), 1)
+        self.assertIn("Meldinger: server.", (self.rot / "logg/logg.txt").read_text("utf-8").splitlines()[-1])
+        self.assertEqual(self.db("select count(*) from samtale where feil>0"), [(3,)])
+        for _ in range(3):
+            self.kjor()
+        self.assertEqual((self.antall(A), self.antall(B)), (25, 14), "kommer seg forbi dem likevel")
+
+    def test_halv_emoji(self):
+        self.b.poster[A][-1] |= {"text": "Ja \ud83d gjerne", "links": [{"title": "Fjelltur \ud83d", "url": "https://example.com/a"}]}
+        self.b.samtaler[A]["title"] = "Kari \udc00"
+        self.assertEqual(self.kjor(), 0)
+        self.assertEqual([self.antall(c) for c in (A, B, D)], [25, 14, 10])
+        self.assertEqual(self.tekster("fjelltur"), ["Ja \ufffd gjerne"])
+
+    def test_kopi_fra_foer_1_4_1(self):
+        self.kjor()
+        self.endre("alter table samtale drop column feil")
+        s = meldinger.MeldingsSok(self.rot / "data")
+        self.assertEqual(s.helse()["utsatt"], 0)
+        s.lukk()
+        self.assertEqual(self.kjor(), 0)
+        self.assertEqual(self.db("select count(*) from samtale where feil=0"), [(4,)])
+
     def test_stopper_hvis_lesing_merker_som_lest(self):
         for c in (A, B):
             self.b.samtaler[c]["unreadCount"] = 3
@@ -391,7 +443,7 @@ class Nokkel(Grunn):
             self.kjor()
             self.kjor()
         self.assertEqual([n for n, _ in sendt], ["meldingskopi_meld"], "høyst hver sjette time når alt er bra")
-        self.assertEqual(sendt[0][1], {"kode": "ok", "samtaler": 4, "meldinger": 0, "venter": 4, "bunn": 0, "stoppet": 0, "forsvinner": 0, "nye": 0, "fjernet": 0})
+        self.assertEqual(sendt[0][1], {"kode": "ok", "samtaler": 4, "meldinger": 0, "venter": 4, "bunn": 0, "stoppet": 0, "forsvinner": 0, "nye": 0, "fjernet": 0, "utsatt": 0})
         self.assertLessEqual(set(sendt[0][1]), set(vakt.MELDINGSFELT))
 
     def test_oppsett_fra_foer_faar_meldinger(self):

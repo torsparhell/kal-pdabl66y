@@ -525,6 +525,49 @@ class Soket(Grunn):
         for m in ("DELETE", "PUT"):
             self.assertEqual(hent("/sok?q=x", metode=m)[0], 501)
 
+    def ny_epost(self, uid, nr, emne, **k):
+        self.imap.mapper["INBOX"][uid] = ps.epost(nr, emne, **k)
+
+    def med_vakt(self):
+        """Kjører hent og svarer med det vakta fikk."""
+        sendt = []
+        self.skriv_oppsett(vakt={"adresse": "http://x", "offentligNokkel": "p"})
+        Nokler(self.rot / "nokler").lagre("vakt", "v" * 43)
+        with mock.patch("epostkopi.vakt._rpc", lambda v, n, d: sendt.append(d["p_status"]) or True):
+            self.assertEqual(self.kjor("hent"), 0)
+        self.s.lukk()
+        self.s = indeks.Sok(self.rot / "data")
+        return sendt[0]
+
+    def test_halv_emoji_i_et_vedlegg_stopper_ikke_soket(self):
+        self.ny_epost(21, 61, "Kvittering", vedlegg=[("halv.pdf", "application/pdf", b"x")])
+        self.ny_epost(22, 62, "Kommer etter")
+        with mock.patch.object(tekst.Vedleggsleser, "__call__", lambda *_: "Granskog \ud83d ferdig"):
+            self.assertEqual({r["sokfeil"] for r in self.med_vakt()}, {0})
+        self.assertEqual((self.emner("granskog ferdig"), self.emner('"kommer etter"')), (["Kvittering"], ["Kommer etter"]))
+
+    def test_en_epost_som_ikke_kan_legges_inn_stopper_ikke_resten(self):
+        self.ny_epost(21, 61, "Trollstigen")
+        self.ny_epost(22, 62, "Kommer etter")
+        ekte = indeks.les
+        with mock.patch("epostkopi.indeks.les", lambda raa, l: ("\ud83d", []) if b"Trollstigen" in raa else ekte(raa, l)):
+            self.assertEqual({r["sokfeil"] for r in self.med_vakt()}, {0})
+        self.assertEqual((self.emner("trollstigen"), self.emner('"kommer etter"')), (["Trollstigen"], ["Kommer etter"]))
+        self.assertIn("1 av dem bare med avsender og emne", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+    def test_odelagt_indeks_bygges_paa_nytt(self):
+        self.s.lukk()
+        for f in (self.rot / "data").glob("indeks.sqlite-*"):
+            f.unlink()
+        (self.rot / "data/indeks.sqlite").write_bytes(b"tull" * 4000)
+        self.assertEqual({r["sokfeil"] for r in self.med_vakt()}, {0})
+        self.assertEqual(self.emner("lynvingen"), ["Faktura for strøm"])
+        self.assertIn("Bygger den på nytt", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+    def test_vakta_faar_vite_at_indeksen_feiler(self):
+        with mock.patch("epostkopi.indeks._bygg", side_effect=RuntimeError):
+            self.assertEqual([(r["kode"], r["sokfeil"]) for r in self.med_vakt()], [("ok", 1), ("ok", 1)])
+
     def test_indeksen_kan_bygges_paa_nytt(self):
         self.s.lukk()
         for f in (self.rot / "data").glob("indeks.sqlite*"):
@@ -636,7 +679,7 @@ class Vakta(Grunn):
         for r in sendt[1][1]["p_status"]:
             self.assertLessEqual(set(r), set(vakt.FELT))
             self.assertTrue(all(isinstance(v, int) for k, v in r.items() if k not in ("konto", "kode")))
-        self.assertEqual(sendt[1][1]["p_status"][1], {"konto": "gmail", "kode": "ok", "server": 22, "kopi": 22, "mangler": 0, "nye": 22, "skadet": 0})
+        self.assertEqual(sendt[1][1]["p_status"][1], {"konto": "gmail", "kode": "ok", "server": 22, "kopi": 22, "mangler": 0, "nye": 22, "skadet": 0, "sokfeil": 0})
 
 
 class Vedlegg(unittest.TestCase):

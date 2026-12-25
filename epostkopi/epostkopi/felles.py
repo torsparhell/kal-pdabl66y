@@ -86,6 +86,20 @@ def ta_med_nye_kontoer(data, mal):
     return endret
 
 
+HALVE = re.compile("[\ud800-\udfff]")
+
+
+def rens(x):
+    """Halve emojier (et tegn som er kuttet på midten) kan verken lagres eller skrives til fil. De byttes med �, også inne i lister og oppslag."""
+    if isinstance(x, str):
+        return HALVE.sub("\ufffd", x)
+    if isinstance(x, list):
+        return [rens(v) for v in x]
+    if isinstance(x, dict):
+        return {rens(k): rens(v) for k, v in x.items()}
+    return x
+
+
 def sted(e):
     """Hvor i koden en uventet feil kom. Aldri feilteksten, den kan inneholde noe privat."""
     t = e.__traceback__

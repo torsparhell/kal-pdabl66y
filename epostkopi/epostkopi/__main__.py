@@ -73,10 +73,12 @@ def hent(o, logg):
                 r["skadet"] = igjen
         finally:
             lager.lukk()
+        if o.indeks:        # før meldingen til vakta, så den får vite om søket står stille
+            sokfeil = int(not _bygg_indeks(o, logg))
+            for r in resultater:
+                r["sokfeil"] = sokfeil
         if o.vakt and not vakt.meld(o, nokler, resultater):
             logg("Fikk ikke meldt fra til vakta")
-        if o.indeks:
-            indeks.bygg(o.datamappe, logg)
     return 0 if all(r["kode"] == "ok" for r in resultater) else 1
 
 
@@ -88,10 +90,13 @@ def _logget_inn(nokler, navn):
 
 
 def _bygg_indeks(o, logg):
+    """False når det ikke gikk. Kopien er hel uansett, og det prøves igjen ved neste kjøring."""
     try:
         indeks.bygg(o.datamappe, logg)
-    except Exception as e:      # hentingen er viktigst; indeksen prøves igjen når alt er hentet
+        return True
+    except Exception as e:
         logg(f"Søk: indeksen ble ikke bygget nå ({type(e).__name__}, {felles.sted(e)})")
+        return False
 
 
 def logg_inn(o, navn, port):
