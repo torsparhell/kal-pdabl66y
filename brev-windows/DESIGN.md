@@ -146,3 +146,11 @@ Tor: «Og brev på windows vil jeg drag and droppe navneboblene. Og bygg de ni t
 - «Brev skal alltid åpne i Innboks» (Tor 22.12.2026): ved oppstart, og når den hentes fram etter at X la den i kurven. Erstatter «samme postkasse som sist» fra 13.12.2026; plassen i Innboks huskes fortsatt.
 - Brev åpner aldri skrivevinduer av seg selv ved oppstart, heller ikke etter en oppgradering. Kladdene ligger i Kladd. Unntaket er som før: en e-post som ikke lot seg sende, åpnes igjen med feilen.
 - Alle vinduene husker størrelse, plass og om de var maksimert, for hvert skjermoppsett (oppløsning og skalering). Bytter noe annet oppløsningen, lagres ikke det Windows gjør med vinduet, og størrelsen kommer tilbake når skjermen gjør det.
+
+## Rettet etter kodegjennomgangen (25.12.2026, uten skisse: feil, ikke redesign)
+- **«Sender · Angre» har sin egen boble** over den vanlige: arkiverer du rett etterpå, kan begge angres. Ctrl+Z tar den nyeste.
+- **Kanskje sendt:** brøt nettet under sending fra en konto som ikke er Gmail, blir e-posten i Utboks til Tor velger «Prøv igjen» eller «Send nå».
+- **Send venter på filer** som fortsatt hentes: «Henter vedlegget. E-posten sendes når det er på plass.»
+- **Ny regel er av** til bryteren slås på. En regel som er på, lagres når Tor går ut av feltet, ikke midt i et ord. Siste handling kan ikke krysses av.
+- **Kladd fra serveren** røres ikke når den bare åpnes og lukkes. Blindkopi, svarkobling, formatering og bilder følger med.
+- **Bilag:** «Sendes til …» mens e-posten er på vei, «Sendt til …» når den er levert – også for hyttene, og felles med iPhone og Mac.

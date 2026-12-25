@@ -41,7 +41,19 @@ public sealed record MoveResult
 public sealed record AccountFailure(Guid AccountId, MailException Error);
 
 /// <summary>Samlet innboks: e-post fra alle kontoene, nyeste først, og kontoene som feilet.</summary>
-public sealed record UnifiedInbox(IReadOnlyList<MessageSummary> Messages, IReadOnlyList<AccountFailure> Failures);
+public sealed record UnifiedInbox(IReadOnlyList<MessageSummary> Messages, IReadOnlyList<AccountFailure> Failures)
+{
+    /// <summary>
+    /// E-postene som skal stå i innboksen: de ferske, og de fra før for kontoene som ikke svarte nå – ellers ble
+    /// innboksen tom når nettet falt ut. <paramref name="borte"/> sier om en gammel rad er flyttet eller slettet.
+    /// </summary>
+    public IReadOnlyList<MessageSummary> MedGamle(IEnumerable<MessageSummary> gamle, Func<MessageSummary, bool> borte)
+    {
+        if (Failures.Count == 0) return Messages;
+        var feilet = Failures.Select(f => f.AccountId).ToHashSet();
+        return MailService.Merge(new[] { Messages, gamle.Where(m => feilet.Contains(m.AccountId) && !borte(m)).ToList() });
+    }
+}
 
 /// <summary>Resultatet av en sending.</summary>
 /// <param name="MessageId">Message-ID-en e-posten fikk.</param>
@@ -1130,7 +1142,7 @@ public sealed class MailService : IAsyncDisposable
         SetFlagAsync(account, message, MessageFlags.Answered, true, cancellationToken);
 
     private Task SetFlagAsync(Account account, MessageSummary message, MessageFlags flag, bool on, CancellationToken cancellationToken) =>
-        RunAsync(account, async (connection, client, ct) =>
+        Teller(RunAsync<bool>(account, async (connection, client, ct) =>
         {
             var folder = await FolderAsync(connection, client, message.Folder, ct).ConfigureAwait(false);
             await OpenAsync(client, folder, write: true, ct).ConfigureAwait(false);
@@ -1138,7 +1150,22 @@ public sealed class MailService : IAsyncDisposable
             var uid = new UniqueId(message.Uid);
             if (on) await folder.AddFlagsAsync(uid, flag, true, ct).ConfigureAwait(false);
             else await folder.RemoveFlagsAsync(uid, flag, true, ct).ConfigureAwait(false);
-        }, cancellationToken);
+            return true;
+        }, cancellationToken));
+
+    // ---- Endringer som er på vei til serveren (Brev venter på dem før den avslutter) ----
+
+    private int _endringer;
+
+    /// <summary>Hvor mange flyttinger og merkinger som står i kø eller er i gang.</summary>
+    public int EndringerPaaVei => Volatile.Read(ref _endringer);
+
+    private async Task<T> Teller<T>(Task<T> endring)
+    {
+        Interlocked.Increment(ref _endringer);
+        try { return await endring.ConfigureAwait(false); }
+        finally { Interlocked.Decrement(ref _endringer); }
+    }
 
     // =====================================================================
     // Flytte
@@ -1149,29 +1176,29 @@ public sealed class MailService : IAsyncDisposable
     /// arkivmappen, som lages når den mangler.
     /// </summary>
     public Task<MoveResult> ArchiveAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
-        RunAsync<MoveResult>(account, async (connection, client, ct) =>
+        Teller(RunAsync<MoveResult>(account, async (connection, client, ct) =>
         {
             var destination = await SpecialFolderAsync(account, connection, client, MailFolderKind.Archive, create: true, ct).ConfigureAwait(false);
             var gmailArchive = account.Kind == AccountKind.Gmail
                 && ((destination.Attributes & FolderAttributes.All) != 0 || SpecialFolders.IsGmailAllMail(destination.FullName));
             return await MoveCoreAsync(account, connection, client, message, destination, MoveKind.Archive, gmailArchive, ct).ConfigureAwait(false);
-        }, cancellationToken);
+        }, cancellationToken));
 
     /// <summary>Sletter e-posten ved å flytte den til papirkurven.</summary>
     public Task<MoveResult> DeleteAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
-        RunAsync<MoveResult>(account, async (connection, client, ct) =>
+        Teller(RunAsync<MoveResult>(account, async (connection, client, ct) =>
         {
             var destination = await SpecialFolderAsync(account, connection, client, MailFolderKind.Trash, create: false, ct).ConfigureAwait(false);
             return await MoveCoreAsync(account, connection, client, message, destination, MoveKind.Delete, false, ct).ConfigureAwait(false);
-        }, cancellationToken);
+        }, cancellationToken));
 
     /// <summary>Flytter e-posten til en navngitt mappe.</summary>
     public Task<MoveResult> MoveAsync(Account account, MessageSummary message, string destinationFolder, CancellationToken cancellationToken = default) =>
-        RunAsync<MoveResult>(account, async (connection, client, ct) =>
+        Teller(RunAsync<MoveResult>(account, async (connection, client, ct) =>
         {
             var destination = await FolderAsync(connection, client, destinationFolder, ct).ConfigureAwait(false);
             return await MoveCoreAsync(account, connection, client, message, destination, MoveKind.Move, false, ct).ConfigureAwait(false);
-        }, cancellationToken);
+        }, cancellationToken));
 
     // ---- Det som er flyttet eller slettet herfra (så lister som er husket fra før, ikke viser det igjen) ----
 
@@ -1219,7 +1246,7 @@ public sealed class MailService : IAsyncDisposable
     /// (ellers null – oppdater lista).
     /// </summary>
     public Task<uint?> UndoMoveAsync(Account account, MoveResult move, CancellationToken cancellationToken = default) =>
-        RunAsync<uint?>(account, async (connection, client, ct) =>
+        Teller(RunAsync<uint?>(account, async (connection, client, ct) =>
         {
             ArgumentNullException.ThrowIfNull(move);
             var current = await FolderAsync(connection, client, move.DestinationFolder, ct).ConfigureAwait(false);
@@ -1243,7 +1270,7 @@ public sealed class MailService : IAsyncDisposable
                 : await current.MoveToAsync(uid.Value, original, ct).ConfigureAwait(false);
             if (!string.IsNullOrEmpty(move.MessageId)) _borte.TryRemove(KopiNokkel(account.Id, move.MessageId), out _);
             return back is { IsValid: true } valid ? (uint?)valid.Id : null;
-        }, cancellationToken);
+        }, cancellationToken));
 
     // =====================================================================
     // Sende
@@ -1270,7 +1297,10 @@ public sealed class MailService : IAsyncDisposable
             // Serveren hadde fått (noe av) innholdet da forbindelsen brøt: e-posten KAN være sendt.
             // Appen skal sjekke Sendt (IsInSentAsync) før et nytt forsøk, ikke sende blindt.
             throw new MailException(MailErrorKind.MaybeSent,
-                $"Forbindelsen til {account.SmtpHost} brøt mens e-posten ble levert ({MailErrors.Navn(account)}), så Brev vet ikke om den kom fram. Den ligger i Utboks, og Brev sjekker Sendt før den prøves igjen, så den ikke sendes to ganger.",
+                $"Forbindelsen til {account.SmtpHost} brøt mens e-posten ble levert ({MailErrors.Navn(account)}), så Brev vet ikke om den kom fram. "
+                + (account.ServerSavesSent
+                    ? "Den ligger i Utboks, og Brev sjekker Sendt før den prøves igjen, så den ikke sendes to ganger."
+                    : "Den ligger i Utboks og sendes ikke på nytt av seg selv, så den ikke kommer fram to ganger."),
                 account.Id, ex);
         }
         catch (Exception ex) when (ex is not MailException && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))

@@ -30,6 +30,40 @@ public static class SecretKeys
     /// <summary>Passordet til en IMAP-konto.</summary>
     public static string Password(Guid accountId) => $"brev.passord.{accountId:D}";
 
+    /// <summary>
+    /// Passordet serveren (iPhone) hadde da du skrev inn et nytt på PC-en. Står det samme der fortsatt, er det det
+    /// gamle, og det nye skal ikke skrives over.
+    /// </summary>
+    public static string GammeltServerpassord(Guid accountId) => $"brev.passord-server.{accountId:D}";
+
     /// <summary>Googles «refresh token» for en Gmail-konto.</summary>
     public static string GoogleRefreshToken(Guid accountId) => $"brev.google.{accountId:D}";
+
+    /// <summary>
+    /// Tar imot passordet fra kontosynken. Gir true når det er byttet. Har du skrevet inn et nyere passord her på
+    /// PC-en, beholdes det til serveren får et annet enn det gamle.
+    /// </summary>
+    public static bool TaImotPassord(ISecretStore lager, Guid accountId, string fraServer)
+    {
+        var her = lager.Get(Password(accountId));
+        var gammelt = lager.Get(GammeltServerpassord(accountId));
+        if (her == fraServer || (gammelt != null && gammelt != fraServer))
+        {
+            if (gammelt != null) lager.Delete(GammeltServerpassord(accountId));
+            if (her == fraServer) return false;
+        }
+        else if (gammelt != null)
+        {
+            return false;
+        }
+        lager.Set(Password(accountId), fraServer);
+        return true;
+    }
+
+    /// <summary>Et nytt passord skrevet inn på PC-en for en konto fra iPhone: husker det gamle fra serveren.</summary>
+    public static void HuskGammelt(ISecretStore lager, Guid accountId, string? forrige)
+    {
+        if (!string.IsNullOrEmpty(forrige) && lager.Get(GammeltServerpassord(accountId)) == null)
+            lager.Set(GammeltServerpassord(accountId), forrige);
+    }
 }

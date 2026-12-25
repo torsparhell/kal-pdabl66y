@@ -30,6 +30,8 @@ namespace Brev.Win.Services
             {
                 return;
             }
+            Guid id = Guid.NewGuid();
+            bool lastetOpp = false;
             try
             {
                 Account konto = Epost.Finn(kladd.KontoId)
@@ -40,23 +42,23 @@ namespace Brev.Win.Services
                 kladd.Apen = false;
                 OutgoingMessage melding = await ByggAsync(kladd, konto);
                 string raa = MessageComposer.BuildRaw(melding);
-                Guid id = await Kontohenting.Synk.PlanleggAsync(konto.Id, tid, konto.SmtpHost, konto.SmtpPort, konto.Email,
+                lastetOpp = true;
+                await Kontohenting.Synk.PlanleggAsync(id, konto.Id, tid, konto.SmtpHost, konto.SmtpPort, konto.Email,
                     melding.To.Concat(melding.Cc).Concat(melding.Bcc).Select(a => a.Address), raa, kladd.SendId, kladd.Emne.Trim(),
                     !konto.ServerSavesSent);
-                kladd.Status = KladdStatus.Planlagt;
-                kladd.SendSenere = tid;
-                kladd.PlanlagtId = id;
-                KladdLager.Lagre(kladd);
-                LagtTilSending?.Invoke(kladd);
-                if (kladd.PaaminnDager > 0)
-                {
-                    _ = FolgOppAsync(kladd, kladd.PaaminnDager, stille: true, fra: tid);
-                }
-                Varsle?.Invoke(new Varsel("Sendes " + Utsatt.Beskriv(tid) + " – ligger i Utboks", () => _ = AngrePlanlagtAsync(kladd), 8));
+                Planlagt(kladd, id, tid, usikker: false);
             }
             catch (Exception feil)
             {
                 Logg.Feil("Send senere", feil);
+                // Svaret kan ha blitt borte etter at serveren tok imot e-posten. Da må den ikke tilbake i Kladd og
+                // sendes en gang til (25.12.2026): slå opp raden først.
+                bool? paaServeren = lastetOpp ? await FinnesPlanlagtAsync(id) : false;
+                if (paaServeren != false)
+                {
+                    Planlagt(kladd, id, tid, usikker: paaServeren == null);
+                    return;
+                }
                 kladd.Status = KladdStatus.Skriver;
                 kladd.SendSenere = null;
                 kladd.PlanlagtId = null;
@@ -71,12 +73,43 @@ namespace Brev.Win.Services
             }
         }
 
+        private static void Planlagt(Kladd kladd, Guid id, DateTimeOffset tid, bool usikker)
+        {
+            kladd.Status = KladdStatus.Planlagt;
+            kladd.SendSenere = tid;
+            kladd.PlanlagtId = id;
+            kladd.PlanlagtUsikker = usikker;
+            KladdLager.Lagre(kladd);
+            LagtTilSending?.Invoke(kladd);
+            if (kladd.PaaminnDager > 0)
+            {
+                _ = FolgOppAsync(kladd, kladd.PaaminnDager, stille: true, fra: tid);
+            }
+            Varsle?.Invoke(usikker
+                ? new Varsel("Nettet falt ut, så Brev vet ikke om e-posten er planlagt. Den ligger i Utboks, og Brev sjekker når nettet er tilbake.", Sekunder: 12)
+                : new Varsel("Sendes " + Utsatt.Beskriv(tid) + " – ligger i Utboks", () => _ = AngrePlanlagtAsync(kladd), 8));
+        }
+
+        /// <summary>Ligger den planlagte e-posten på serveren? null = fikk ikke svar.</summary>
+        private static async Task<bool?> FinnesPlanlagtAsync(Guid id)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2)); // det som var på vei, rekker å lande
+            try
+            {
+                return (await Kontohenting.Synk.PlanlagtStatusAsync(new[] { id })).ContainsKey(id);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Slå opp planlagt e-post", feil);
+                return null;
+            }
+        }
+
         /// <summary>Angre i bobla: e-posten tas tilbake fra serveren og åpnes i skrivevinduet igjen.</summary>
         private static async Task AngrePlanlagtAsync(Kladd kladd)
         {
             if (await TaTilbakePlanlagtAsync(kladd))
             {
-                SendingAngret?.Invoke(kladd);
                 AapneKladd?.Invoke(kladd);
             }
         }
@@ -94,7 +127,9 @@ namespace Brev.Win.Services
             }
             try
             {
-                if (kladd.PlanlagtId is Guid id && !await Kontohenting.Synk.PlanlagtAvbrytAsync(id))
+                if (kladd.PlanlagtId is Guid id && !await Kontohenting.Synk.PlanlagtAvbrytAsync(id)
+                    // Kom den aldri fram til serveren, er det ingenting å ta tilbake
+                    && !(kladd.PlanlagtUsikker && !(await Kontohenting.Synk.PlanlagtStatusAsync(new[] { id })).ContainsKey(id)))
                 {
                     Varsle?.Invoke(new Varsel("E-posten er allerede sendt (eller sendes akkurat nå)", Sekunder: 8));
                     _ = SjekkPlanlagteAsync();
@@ -109,7 +144,10 @@ namespace Brev.Win.Services
             kladd.Status = KladdStatus.Skriver;
             kladd.SendSenere = null;
             kladd.PlanlagtId = null;
+            kladd.PlanlagtUsikker = false;
+            FjernPaaminnelse(kladd);
             KladdLager.Lagre(kladd);
+            SendingAngret?.Invoke(kladd);
             return true;
         }
 
@@ -151,8 +189,15 @@ namespace Brev.Win.Services
                     if (!svar.TryGetValue(id, out (string Status, string? Feil) rad))
                     {
                         // Raden finnes ikke lenger (tatt bort et annet sted): kladden tilbake i Kladd, ingenting er sendt herfra
-                        TilbakeIKladd(kladd, "Den planlagte sendingen finnes ikke lenger på serveren. E-posten ligger i Kladd.");
+                        TilbakeIKladd(kladd, kladd.PlanlagtUsikker
+                            ? "Serveren fikk ikke e-posten, så den er ikke planlagt. Den ligger i Kladd."
+                            : "Den planlagte sendingen finnes ikke lenger på serveren. E-posten ligger i Kladd.");
                         continue;
+                    }
+                    if (kladd.PlanlagtUsikker)
+                    {
+                        kladd.PlanlagtUsikker = false; // den kom fram
+                        KladdLager.Lagre(kladd);
                     }
                     if (rad.Status == "sendt" && Epost.Finn(kladd.KontoId) is Account konto)
                     {
@@ -180,8 +225,11 @@ namespace Brev.Win.Services
             kladd.Status = KladdStatus.Skriver;
             kladd.SendSenere = null;
             kladd.PlanlagtId = null;
+            kladd.PlanlagtUsikker = false;
             kladd.SendFeil = hvorfor;
+            FjernPaaminnelse(kladd);
             KladdLager.Lagre(kladd);
+            SendingAngret?.Invoke(kladd);
             Views.Feilbanner.Vis("Send senere", "Planlagt", hvorfor);
         }
     }

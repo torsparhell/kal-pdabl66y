@@ -719,11 +719,17 @@
         </NavigationView>
 
         <!-- ============ Angre-bobla nederst (som Mail) ============ -->
-        <views:AngreBoble
-            x:Name="Boble"
+        <!-- «Sender · Angre» får sin egen boble over den vanlige, så noe annet du gjør imens, ikke tar bort angringen -->
+        <StackPanel
+            x:Name="Bobler"
             HorizontalAlignment="Center"
             VerticalAlignment="Bottom"
-            Margin="0,0,0,24" />
+            Margin="0,0,0,24"
+            Spacing="8">
+            <views:AngreBoble
+                x:Name="Boble"
+                HorizontalAlignment="Center" />
+        </StackPanel>
 
         <!-- ============ Kommandosenteret (Ctrl+K) ============ -->
         <Grid

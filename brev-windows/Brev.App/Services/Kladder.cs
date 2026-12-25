@@ -195,6 +195,15 @@ namespace Brev.Win.Services
         /// <summary>Bilag sendt til Fiken: nøkkelen til e-posten bilaget kom i. Merkes som sendt i databasen når det er levert.</summary>
         public string? FikenNokkel { get; set; }
 
+        /// <summary>Hvor bilaget sendes («Fiken», «Lillebu» …) – til «Sendt til …» på kortet når det er levert.</summary>
+        public string? BilagTil { get; set; }
+
+        /// <summary>Påminnelsen (brev_oppfolging) som er lagret før e-posten er levert. Tas bort igjen når sendingen angres.</summary>
+        public Guid? PaaminnelseId { get; set; }
+
+        /// <summary>Brev fikk ikke svar da den planlagte e-posten ble lastet opp, så den kan ligge på serveren eller ikke.</summary>
+        public bool PlanlagtUsikker { get; set; }
+
         /// <summary>Teksten uten signaturen.</summary>
         [JsonIgnore]
         public string EgenTekst
@@ -317,16 +326,40 @@ namespace Brev.Win.Services
                 string ny = fil + ".ny";
                 File.WriteAllText(ny, JsonSerializer.Serialize(kladd, Json));
                 File.Move(ny, fil, true);
+                if (_lagringFeilet)
+                {
+                    _lagringFeilet = false;
+                    Views.Feilbanner.Skjul(Lagringstjeneste);
+                }
             }
             catch (Exception feil)
             {
                 Logg.Feil("Lagre kladden", feil);
+                // Autolagringen prøver hele tiden: ett banner til det går igjen (25.12.2026 – før var det helt stille)
+                if (!_lagringFeilet)
+                {
+                    _lagringFeilet = true;
+                    Views.Feilbanner.Vis(Lagringstjeneste, Views.Feilbanner.Kode(feil),
+                        "Det du skriver, er ikke lagret på PC-en. Ikke lukk Brev før det er ordnet. " + Feiltekst.Norsk(feil),
+                        () =>
+                        {
+                            _lagringFeilet = false;
+                            if (Finn(kladd.Id) != null)
+                            {
+                                Lagre(kladd);
+                            }
+                            return Task.CompletedTask;
+                        }, feil);
+                }
             }
             if (varsle)
             {
                 Endret?.Invoke(null, EventArgs.Empty);
             }
         }
+
+        private const string Lagringstjeneste = "Lagring av kladden";
+        private static bool _lagringFeilet;
 
         /// <summary>Sletter kladden og vedleggene dens fra PC-en.</summary>
         public static void Slett(Kladd kladd)
@@ -457,6 +490,7 @@ namespace Brev.Win.Services
             string forhand = kladd.Status switch
             {
                 KladdStatus.Planlagt => "Sendes " + (kladd.SendSenere is DateTimeOffset naar ? Utsatt.Beskriv(naar) : "senere") + ". ",
+                KladdStatus.Utboks when Utsending.VenterPaaDeg(kladd) => "Kanskje sendt – sendes ikke på nytt av seg selv. ",
                 KladdStatus.Utboks when kladd.Usikker => "Sjekker Sendt før nytt forsøk. ",
                 KladdStatus.Utboks => "Venter på nett – sendes av seg selv. ",
                 KladdStatus.Venter or KladdStatus.Sender => "Sendes nå. ",

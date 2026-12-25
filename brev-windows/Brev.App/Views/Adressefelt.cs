@@ -437,7 +437,14 @@ namespace Brev.Win.Views
         /// <summary>Tar det første forslaget (Enter og Tab). False når det ikke er noen forslag.</summary>
         private bool VelgForste()
         {
-            if (_felt.Text.Trim().Length == 0 || _forslag.Count == 0)
+            if (_felt.Text.Trim().Length == 0)
+            {
+                return false;
+            }
+            // Forslagene regnes ut på nytt av det som står der nå: Windows sier fra om ny tekst først litt etter siste tast,
+            // så «Kari S» og Tab kunne ellers ta første forslag for «Kari» (25.12.2026)
+            _forslag = Adressebok.Foresla(_felt.Text, 8, _adresser.Select(a => a.Address));
+            if (_forslag.Count == 0)
             {
                 return false;
             }

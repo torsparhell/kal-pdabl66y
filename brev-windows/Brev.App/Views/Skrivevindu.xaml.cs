@@ -259,13 +259,13 @@ namespace Brev.Win.Views
             }
             // Kladden ligger i Kladd, og åpnes bare når Tor åpner den selv
             Lagre(apen: false);
-            if (_kladd.Urort && _kladd.ServerKladd != null)
+            if (_kladd.Urort && _kladd.ServerKladd != null && _innlesinger == 0)
             {
                 // Bare åpnet og lukket: kladden på serveren er den ekte, og den røres ikke (25.12.2026)
                 KladdLager.Slett(_kladd);
                 return;
             }
-            if (_kladd.ErTom && _kladd.ServerKladd == null)
+            if (_kladd.ErTom && _kladd.ServerKladd == null && _innlesinger == 0)
             {
                 KladdLager.Slett(_kladd);
             }
@@ -615,6 +615,7 @@ namespace Brev.Win.Views
         private void Send_Click(object sender, RoutedEventArgs e)
         {
             _senere = null;
+            _kladd.ArkiverEtterSending = false; // «Send og arkiver» som er angret, skal ikke henge igjen
             Send(sjekket: false);
         }
 
@@ -629,6 +630,13 @@ namespace Brev.Win.Views
             // Ctrl+Enter holdt inne eller dobbeltklikk: vinduet er alt på vei til å lukkes, og e-posten er gitt videre
             if (_ferdig)
             {
+                return;
+            }
+            // En fil hentes fortsatt (stor, eller fra skyen): e-posten sendes når den er på plass, aldri uten den
+            if (_innlesinger > 0)
+            {
+                _sendEtterInnlesing = () => Send(sjekket);
+                ByggVedlegg();
                 return;
             }
             // Det som står skrevet i adressefeltene, blir med
@@ -704,6 +712,10 @@ namespace Brev.Win.Views
 
         private void VisFeil(string tekst)
         {
+            if (_lukket)
+            {
+                return; // vinduet er lukket mens noe ble hentet (feilen står i loggen)
+            }
             FeilTekst.Text = tekst;
             Animasjon.Synlig(FeilLinje, true);
         }
@@ -714,6 +726,7 @@ namespace Brev.Win.Views
         /// </summary>
         private void VisFeil(string hva, Exception feil)
         {
+            _innlesingFeilet = true; // venter Send på filene, skal den ikke gå uten den som feilet
             string kode = Views.Feilbanner.Kode(feil);
             string tekst = hva + ": " + Feiltekst.Norsk(feil);
             Logg.Banner("Skrivevindu", kode, tekst, feil);
@@ -755,6 +768,7 @@ namespace Brev.Win.Views
             {
                 e.Handled = true;
                 _senere = null;
+                _kladd.ArkiverEtterSending = false;
                 Send(sjekket: false);
             }
             else if (e.Key == VirtualKey.A && Holdes(VirtualKey.Shift))
@@ -906,7 +920,7 @@ namespace Brev.Win.Views
             if (innhold.Contains(StandardDataFormats.StorageItems))
             {
                 e.Handled = true;
-                _ = LeggVedFraUtklippAsync(innhold);
+                _ = LesInnAsync(() => LeggVedFraUtklippAsync(innhold));
             }
             else if (innhold.Contains(StandardDataFormats.Text))
             {
@@ -916,7 +930,7 @@ namespace Brev.Win.Views
             else if (innhold.Contains(StandardDataFormats.Bitmap))
             {
                 e.Handled = true;
-                _ = LimInnBildeAsync(innhold);
+                _ = LesInnAsync(() => LimInnBildeAsync(innhold));
             }
         }
 
@@ -1301,7 +1315,7 @@ namespace Brev.Win.Views
                 IReadOnlyList<StorageFile> filer = await velger.PickMultipleFilesAsync();
                 if (filer != null && filer.Count > 0)
                 {
-                    await LeggVedAsync(filer);
+                    await LesInnAsync(() => LeggVedAsync(filer));
                 }
             }
             catch (Exception feil)
@@ -1325,6 +1339,73 @@ namespace Brev.Win.Views
             }
         }
 
+        // ---- Filer som er på vei inn (25.12.2026: Send ventet ikke på dem) ----
+
+        private int _innlesinger;
+        private bool _innlesingFeilet;
+
+        /// <summary>Send er trykket mens en fil ble hentet: gjøres når filene er på plass.</summary>
+        private Action? _sendEtterInnlesing;
+
+        /// <summary>Henter filer inn i kladden. Så lenge det pågår, venter Send, og en linje over vedleggene sier det.</summary>
+        private async Task LesInnAsync(Func<Task> hent)
+        {
+            if (_innlesinger++ == 0)
+            {
+                _innlesingFeilet = false;
+            }
+            _ = VisInnlesingAsync();
+            try
+            {
+                await hent();
+            }
+            catch (Exception feil)
+            {
+                VisFeil("Filene kunne ikke legges ved", feil);
+            }
+            finally
+            {
+                _innlesinger--;
+            }
+            if (_lukket)
+            {
+                // Vinduet er lukket imens: fila skal likevel ligge i kladden
+                if (!_ferdig && KladdLager.Finn(_kladd.Id) != null)
+                {
+                    _kladd.EndretSidenServer = true;
+                    KladdLager.Lagre(_kladd);
+                    _ = Serverkladd.LagreAsync(_kladd);
+                }
+                return;
+            }
+            if (_innlesinger > 0)
+            {
+                return;
+            }
+            Action? send = _sendEtterInnlesing;
+            _sendEtterInnlesing = null;
+            if (_innlesingLinje)
+            {
+                ByggVedlegg();
+            }
+            if (send != null && !_innlesingFeilet)
+            {
+                send();
+            }
+        }
+
+        /// <summary>Linja kommer først etter et halvt sekund, så den ikke blinker for små filer.</summary>
+        private async Task VisInnlesingAsync()
+        {
+            await Task.Delay(500);
+            if (_innlesinger > 0 && !_lukket && !_innlesingLinje)
+            {
+                ByggVedlegg();
+            }
+        }
+
+        private bool _innlesingLinje;
+
         private async Task LeggVedAsync(IEnumerable<IStorageItem> elementer)
         {
             int mapper = 0;
@@ -1345,8 +1426,13 @@ namespace Brev.Win.Views
                     VisFeil("«" + fil.Name + "» kunne ikke legges ved", feil);
                 }
             }
+            if (_lukket)
+            {
+                return; // LesInnAsync lagrer kladden
+            }
             if (mapper > 0)
             {
+                _innlesingFeilet = true;
                 VisFeil("Mapper kan ikke legges ved. Pakk mappa som en ZIP-fil (høyreklikk → Send til → Komprimert mappe) og legg ved den.");
             }
             VedleggsAdvarsel.Visibility = Visibility.Collapsed;
@@ -1365,6 +1451,18 @@ namespace Brev.Win.Views
         private void ByggVedlegg(bool foldUt = false)
         {
             VedleggPanel.Children.Clear();
+            _innlesingLinje = _innlesinger > 0;
+            if (_innlesingLinje)
+            {
+                var venter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Padding = new Thickness(4, 4, 8, 4) };
+                venter.Children.Add(new ProgressRing { IsActive = true, Width = 16, Height = 16 });
+                venter.Children.Add(new TextBlock
+                {
+                    Text = _sendEtterInnlesing != null ? "Henter vedlegget. E-posten sendes når det er på plass." : "Henter vedlegget",
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                VedleggPanel.Children.Add(venter);
+            }
             List<KladdVedlegg> vanlige = VanligeVedlegg();
             int antall = vanlige.Count;
             if (antall > 0)
@@ -1403,7 +1501,7 @@ namespace Brev.Win.Views
                     }
                 }
             }
-            Animasjon.Synlig(VedleggPanel, antall > 0);
+            Animasjon.Synlig(VedleggPanel, antall > 0 || _innlesingLinje);
         }
 
         /// <summary>
@@ -1547,16 +1645,19 @@ namespace Brev.Win.Views
             DragOperationDeferral utsettelse = e.GetDeferral();
             try
             {
-                IReadOnlyList<IStorageItem> filer = await e.DataView.GetStorageItemsAsync();
-                // Sluppet i teksten: bilder inn der markøren står. Sluppet et annet sted i vinduet: alt legges ved.
-                if (ReferenceEquals(sender, Tekstfelt))
+                await LesInnAsync(async () =>
                 {
-                    await SettInnEllerLeggVedAsync(filer);
-                }
-                else
-                {
-                    await LeggVedAsync(filer);
-                }
+                    IReadOnlyList<IStorageItem> filer = await e.DataView.GetStorageItemsAsync();
+                    // Sluppet i teksten: bilder inn der markøren står. Sluppet et annet sted i vinduet: alt legges ved.
+                    if (ReferenceEquals(sender, Tekstfelt))
+                    {
+                        await SettInnEllerLeggVedAsync(filer);
+                    }
+                    else
+                    {
+                        await LeggVedAsync(filer);
+                    }
+                });
             }
             catch (Exception feil)
             {

@@ -124,6 +124,7 @@ namespace Brev.Win.Services
             try
             {
                 Hemmeligheter.Delete(SecretKeys.Password(id));
+                Hemmeligheter.Delete(SecretKeys.GammeltServerpassord(id));
                 Google.Forget(id);
             }
             catch (Exception feil)
@@ -187,9 +188,15 @@ namespace Brev.Win.Services
         {
             try
             {
+                string? forrige = Hemmeligheter.Get(SecretKeys.Password(konto.Id));
                 Hemmeligheter.Set(SecretKeys.Password(konto.Id), passord);
                 await Tjeneste.DisconnectAsync(konto.Id);
                 await Tjeneste.TestConnectionAsync(konto);
+                if (konto.FraServer && forrige != passord)
+                {
+                    // Kontosynken henter det gamle passordet hvert kvarter til det er byttet på iPhone også
+                    SecretKeys.HuskGammelt(Hemmeligheter, konto.Id, forrige);
+                }
                 KontoerEndret?.Invoke(null, EventArgs.Empty);
                 return null;
             }

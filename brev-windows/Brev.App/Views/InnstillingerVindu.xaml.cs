@@ -619,7 +619,9 @@ namespace Brev.Win.Views
                 if (feil == null)
                 {
                     flyt.Hide();
-                    VisStatus(status, "Passordet er lagret og virker.");
+                    VisStatus(status, konto.FraServer
+                        ? "Passordet er lagret og virker her. Bytt det i Brev på iPhone også, ellers virker ikke «Send senere»."
+                        : "Passordet er lagret og virker.");
                 }
                 else
                 {

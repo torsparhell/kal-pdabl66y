@@ -18,6 +18,76 @@ namespace Brev.Win.Services
     {
         private static readonly SemaphoreSlim Laas = new SemaphoreSlim(1, 1);
         private static readonly HashSet<string> Behandlet = new HashSet<string>();
+
+        // ---- Hva reglene alt har tatt (huskes også når Brev startes på nytt) ----
+
+        /// <summary>Så mange av de siste huskes.</summary>
+        private const int MaksHusket = 5000;
+        private static readonly string Huskefil = System.IO.Path.Combine(Appmapper.Data, "regler-behandlet.json");
+        private static List<string>? _husket;
+
+        /// <summary>
+        /// Regelen og e-posten, kjent igjen på Message-ID: legger du en e-post tilbake i innboksen, får den ny plass (UID)
+        /// på serveren, men er den samme – og regelen skal ikke ta den en gang til (25.12.2026).
+        /// </summary>
+        private static string Huskenokkel(Guid konto, string? messageId, string regelId) =>
+            string.IsNullOrWhiteSpace(messageId) ? "" : konto.ToString("N") + "|" + messageId.Trim() + "|" + regelId;
+
+        private static bool ErHusket(string nokkel)
+        {
+            lock (Behandlet)
+            {
+                return nokkel.Length > 0 && LesHusket().Contains(nokkel);
+            }
+        }
+
+        private static void Husk(IEnumerable<string> nokler)
+        {
+            lock (Behandlet)
+            {
+                List<string> liste = LesHusket();
+                List<string> nye = nokler.Where(n => n.Length > 0 && !liste.Contains(n)).Distinct().ToList();
+                if (nye.Count == 0)
+                {
+                    return;
+                }
+                liste.AddRange(nye);
+                if (liste.Count > MaksHusket)
+                {
+                    liste.RemoveRange(0, liste.Count - MaksHusket);
+                }
+                try
+                {
+                    System.IO.Directory.CreateDirectory(Appmapper.Data);
+                    System.IO.File.WriteAllText(Huskefil + ".ny", System.Text.Json.JsonSerializer.Serialize(liste));
+                    System.IO.File.Move(Huskefil + ".ny", Huskefil, true);
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Huske hva reglene har tatt", feil);
+                }
+            }
+        }
+
+        private static List<string> LesHusket()
+        {
+            if (_husket == null)
+            {
+                _husket = new List<string>();
+                try
+                {
+                    if (System.IO.File.Exists(Huskefil))
+                    {
+                        _husket = System.Text.Json.JsonSerializer.Deserialize<List<string>>(System.IO.File.ReadAllText(Huskefil)) ?? _husket;
+                    }
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Lese hva reglene har tatt", feil);
+                }
+            }
+            return _husket;
+        }
         private static List<Regel> _regler = new List<Regel>();
 
         /// <summary>Lista er hentet eller endret. Kan komme fra en hvilken som helst tråd.</summary>
@@ -192,7 +262,7 @@ namespace Brev.Win.Services
                         }
                     }
                     regel = Regel.Forste(regler, e);
-                    if (regel == null || !regel.TrengerAppen)
+                    if (regel == null || !regel.TrengerAppen || ErHusket(Huskenokkel(e.AccountId, e.MessageId, regel.Id)))
                     {
                         continue;
                     }
@@ -213,6 +283,10 @@ namespace Brev.Win.Services
                 try
                 {
                     (MoveResult? flytt, bool gjort) = await UtforAsync(konto, e, regel);
+                    if (flytt != null || gjort)
+                    {
+                        Husk(new[] { Huskenokkel(e.AccountId, e.MessageId, regel.Id) });
+                    }
                     if (flytt != null)
                     {
                         tattUt.Add(e.Id);

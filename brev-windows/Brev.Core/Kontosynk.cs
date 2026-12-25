@@ -280,14 +280,18 @@ public sealed class Kontosynk
 
     // ---- «Send senere» (brev_planlagt, som iPhone/Mac): serveren sender e-posten når tiden kommer ----
 
-    /// <summary>Laster opp e-posten til brev_planlagt. Gir id-en til raden.</summary>
-    public async Task<Guid> PlanleggAsync(Guid konto, DateTimeOffset sendes, string smtpHost, int smtpPort, string fra,
+    /// <summary>
+    /// Laster opp e-posten til brev_planlagt. <paramref name="id"/> velges her på PC-en, så Brev kan slå opp raden
+    /// etterpå når svaret ble borte på veien (ellers kunne e-posten bli sendt to ganger).
+    /// </summary>
+    public async Task<Guid> PlanleggAsync(Guid id, Guid konto, DateTimeOffset sendes, string smtpHost, int smtpPort, string fra,
         IEnumerable<string> mottakere, string raa, string? messageId, string emne, bool lagreSendt, CancellationToken ct = default)
     {
         var liste = new System.Text.Json.Nodes.JsonArray();
         foreach (var m in mottakere) liste.Add(m);
         var rad = new System.Text.Json.Nodes.JsonObject
         {
+            ["id"] = id.ToString("D"),
             ["konto_id"] = konto.ToString("D"),
             ["send_at"] = sendes.ToUniversalTime().ToString("o"),
             ["smtp_host"] = smtpHost,
@@ -302,9 +306,9 @@ public sealed class Kontosynk
         string tekst = await KallAsync(HttpMethod.Post, "/rest/v1/brev_planlagt?select=id", rad.ToJsonString(), ct, lang: true, prefer: "return=representation").ConfigureAwait(false);
         using var json = JsonDocument.Parse(tekst);
         if (json.RootElement.ValueKind == JsonValueKind.Array && json.RootElement.GetArrayLength() > 0
-            && Guid.TryParse(Les(json.RootElement[0], "id"), out Guid id))
+            && Guid.TryParse(Les(json.RootElement[0], "id"), out Guid lagret))
         {
-            return id;
+            return lagret;
         }
         throw new KontosynkException(KontosynkFeilType.Server, "Serveren tok imot e-posten, men ga ikke noen id tilbake.", 200);
     }

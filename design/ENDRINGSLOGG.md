@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-25 | Brev Windows | «Sender · Angre» i egen boble over den vanlige; ny regel er av fra start; linja «Henter vedlegget» i skrivevinduet; «Sendes til …» før «Sendt til …» på Fiken-kortet; teksten i en e-post vises før bildene er hentet | Funn fra kodegjennomgangen 25.12.2026 (Tor: rett i løpet av natten). Ingen ny skjerm. Angres: `git revert` av commitene | se git | Bygges |
 | 2026-12-24 | Gjøreliste (alle utgaver) | Plakaten: fridager og feriemodus skjuler gjøremålene bak en grønn plakat (app, widgeter, klokke, Mac, nettside). «Ring meg»-oppgaver synes på den | Tor 24.12.2026, skisse A. Angres: `git revert` av commiten | se git | Bygges |
 | 2026-12-23 | Ny1 iPhone/Mac (tom reserve) | Ny, tom app som ligger klar til Tors neste app: én rolig startskjerm, midlertidig gråblått ikon. Skisse ikke vist | Tor 23.12.2026: «Kan vi ha en tom iphone app for meg også da kanskje». Angres: `git revert` av commiten | 0.1.0 | Venter på App Store Connect |
 | 23.12.2026 | Ro | Mac-app for Safari (ro-mac/) og bryteren «Hopp over sponsorinnslag» (iPhone og Mac) | Tor: «ja» til skissen | 0.1.14 | Angre: git revert av commiten «Ro 0.1.14» |

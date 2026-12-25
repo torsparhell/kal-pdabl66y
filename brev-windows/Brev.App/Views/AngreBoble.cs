@@ -20,6 +20,15 @@ namespace Brev.Win.Views
         private readonly Button _folgOppKnapp;
         private Action<int>? _folgOpp;
 
+        /// <summary>Når bobla sist ble vist (Ctrl+Z angrer den nyeste).</summary>
+        public DateTime Vist { get; private set; }
+
+        /// <summary>Det finnes noe å angre i bobla.</summary>
+        public bool KanAngre => _angre != null;
+
+        /// <summary>Bobla er borte (tiden er ute, skjult eller angret).</summary>
+        public event EventHandler? Borte;
+
         public AngreBoble()
         {
             Visibility = Visibility.Collapsed;
@@ -99,6 +108,7 @@ namespace Brev.Win.Views
                 _klokke.Stop();
                 Visibility = Visibility.Collapsed;
                 _angre = null; // Ctrl+Z angrer ikke lenger når bobla er borte (gjennomgang 21.12.2026)
+                Borte?.Invoke(this, EventArgs.Empty);
             };
         }
 
@@ -106,6 +116,7 @@ namespace Brev.Win.Views
         public void Vis(string tekst, Action? angre = null, int sekunder = 6, string? knapp = null, Action<int>? folgOpp = null)
         {
             _tekst.Text = tekst;
+            Vist = DateTime.UtcNow;
             _folgOpp = folgOpp;
             _folgOppKnapp.Visibility = folgOpp != null ? Visibility.Visible : Visibility.Collapsed;
             // En ny boble uten Angre tar bort den gamle angringen (ellers kunne Ctrl+Z angre noe gammelt)
@@ -123,6 +134,7 @@ namespace Brev.Win.Views
             _klokke.Stop();
             Visibility = Visibility.Collapsed;
             _angre = null;
+            Borte?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>Angrer det siste som kunne angres (knappen eller Ctrl+Z). Gir false når det ikke er noe å angre.</summary>

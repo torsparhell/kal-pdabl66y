@@ -382,6 +382,9 @@ public static class MessageComposer
     public static string BuildRaw(OutgoingMessage message)
     {
         MimeMessage mime = Build(message);
+        // Vanlig sending gjør dette selv: æøå kodes, og ingen linje blir lengre enn e-posttjenerne tar imot. Uten det
+        // gikk «Send senere» ut som rå tekst på én lang linje (25.12.2026)
+        mime.Prepare(EncodingConstraint.SevenBit);
         FormatOptions valg = FormatOptions.Default.Clone();
         valg.HiddenHeaders.Add(HeaderId.Bcc);
         using var minne = new MemoryStream();

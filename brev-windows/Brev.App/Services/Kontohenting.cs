@@ -92,9 +92,8 @@ namespace Brev.Win.Services
                 SynkResultat r = Kontosynk.SlaSammen(Epost.Alle, server);
                 foreach (KeyValuePair<Guid, string> p in r.Passord)
                 {
-                    if (Epost.Hemmeligheter.Get(SecretKeys.Password(p.Key)) != p.Value)
+                    if (SecretKeys.TaImotPassord(Epost.Hemmeligheter, p.Key, p.Value))
                     {
-                        Epost.Hemmeligheter.Set(SecretKeys.Password(p.Key), p.Value);
                         await Epost.Tjeneste.DisconnectAsync(p.Key);
                     }
                 }

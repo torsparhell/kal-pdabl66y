@@ -129,6 +129,12 @@ namespace Brev.Win
                     {
                         await Utsending.FullforForAvslutningAsync(TimeSpan.FromSeconds(30));
                     }
+                    // Arkivering, sletting og merking som er på vei til serveren, gjøres ferdig – ellers lå e-posten der igjen
+                    DateTime stopp = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+                    while (Epost.Tjeneste.EndringerPaaVei > 0 && DateTime.UtcNow < stopp)
+                    {
+                        await Task.Delay(100);
+                    }
                     vindu.Close();
                     // Står skrivevinduer eller lesevinduer åpne, holder de Brev i live – avslutt helt
                     // (kladdene er alt lagret av seg selv), så oppdateringen kan legges inn
