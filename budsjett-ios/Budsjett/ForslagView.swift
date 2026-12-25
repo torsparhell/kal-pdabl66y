@@ -6,6 +6,9 @@ struct InnboksView: View {
     @EnvironmentObject var store: Store
     @State var transaksjoner: [Transaksjon] = []
     @State var valgt: Transaksjon?
+    /// En oppdelt transaksjon åpnes i skjemaet, der delene får kategori (kortet setter bare én på hele)
+    @State private var redigerer: Transaksjon?
+    private func apne(_ t: Transaksjon) { if (t.deler ?? []).isEmpty { valgt = t } else { redigerer = t } }
     @State var lastet = false
     @State var godkjent = 0
     /// Gruppene står der de sto første gang, så lista ikke hopper når antallet endres (Tor 24.12.2026)
@@ -96,13 +99,16 @@ struct InnboksView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $redigerer, onDismiss: { Task { await store.last() } }) { t in
+            TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
+        }
         .sensoryFeedback(.success, trigger: godkjent)
         // Neste gang siden åpnes, sorteres gruppene på nytt
         .onDisappear { rekkefolge = [] }
     }
 
     @ViewBuilder private func rad(_ t: Transaksjon) -> some View {
-        Button { valgt = t } label: { TransaksjonRad(t: t, visKonto: true) }
+        Button { apne(t) } label: { TransaksjonRad(t: t, visKonto: true) }
             .buttonStyle(.plain)
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if !t.trengerKategori {
@@ -113,7 +119,7 @@ struct InnboksView: View {
                 }
             }
             .swipeActions(edge: .trailing) {
-                Button { valgt = t } label: { Label("Endre", systemImage: "square.and.pencil") }.tint(.blue)
+                Button { apne(t) } label: { Label("Endre", systemImage: "square.and.pencil") }.tint(.blue)
             }
     }
 

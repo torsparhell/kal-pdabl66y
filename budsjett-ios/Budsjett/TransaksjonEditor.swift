@@ -29,7 +29,9 @@ struct TransaksjonEditor: View {
     private var fraBank: Bool { eksisterende?.kilde == "bank" }
     private var belop: Double? { tolkBelop(belopTekst).map { ut ? -abs($0) : abs($0) } }
     private var delSum: Double { deler.reduce(0) { $0 + $1.belop } }
-    private var gyldig: Bool { belop != nil && !(splitt && abs(delSum - (belop ?? 0)) > 0.005) }
+    /// En del uten kategori ville ikke telt i noen kategori
+    private var delMangler: Bool { splitt && deler.contains(where: \.manglerKategori) }
+    private var gyldig: Bool { belop != nil && !(splitt && abs(delSum - (belop ?? 0)) > 0.005) && !delMangler }
     private var tilstand: String {
         "\(konto)|\(Fmt.iso(dato))|\(ut)|\(belopTekst)|\(motpart)|\(notat)|\(valg)|\(splitt)|\(husk)|"
             + deler.map { "\($0.kategori_id ?? "-"):\(String(format: "%.2f", $0.belop)):\($0.notat ?? "")" }.joined(separator: ",")
@@ -50,7 +52,7 @@ struct TransaksjonEditor: View {
                         .keyboardType(.decimalPad)
                         .font(.title2.monospacedDigit())
                         .disabled(fraBank)
-                    TextField("Betalt til / fra", text: $motpart)
+                    TextField("Betalt til / fra", text: $motpart, axis: .vertical).utenLinjeskift($motpart)
                 } footer: {
                     // Sier fra ved feltet i stedet for å lukke og kaste endringene (feiljakt 2026-12-22-fe-budsjett-3)
                     if eksisterende != nil, endret, belop == nil {
@@ -91,6 +93,8 @@ struct TransaksjonEditor: View {
                     } header: { Text("Deler") } footer: {
                         if let b = belop, abs(delSum - b) > 0.005 {
                             Text("Delene må bli \(Fmt.belop(b, presis: true)). Det mangler \(Fmt.belop(b - delSum, presis: true)).").foregroundStyle(.orange)
+                        } else if delMangler {
+                            Text("Velg kategori på alle delene, så kan de lagres.").foregroundStyle(.orange)
                         }
                     }
                 }
@@ -232,6 +236,8 @@ struct DelRad: View {
     let ut: Bool
     @State var tekst = ""
     @State var valg: KategoriValg = .ingen
+    /// Plass til hele beløpet, også med stor skrift
+    @ScaledMetric private var belopsbredde: CGFloat = 110
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -244,7 +250,7 @@ struct DelRad: View {
                 TextField("Beløp", text: $tekst)
                     .keyboardType(.decimalPad)
                     .monospacedDigit()
-                    .frame(maxWidth: 110)
+                    .frame(maxWidth: belopsbredde)
                 // Notat per del, som på Mac (likhetsregelen, 22.12.2026)
                 TextField("Notat", text: Binding(get: { del.notat ?? "" }, set: { del.notat = $0.isEmpty ? nil : $0 }))
             }

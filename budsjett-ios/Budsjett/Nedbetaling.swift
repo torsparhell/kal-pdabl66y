@@ -84,6 +84,8 @@ struct GjeldView: View {
                         .foregroundStyle(Color.accentColor.opacity(0.25))
                     LineMark(x: .value("Måned", p.dato), y: .value("Gjeld", p.saldo))
                 }
+                // Hele kroner: uten denne sto store lån som «3,0E6»
+                .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(Fmt.kolonne(v.as(Double.self) ?? 0)) } } }
                 .frame(height: 180)
                 .padding(.vertical, 6)
             }

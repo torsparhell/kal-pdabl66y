@@ -9,7 +9,7 @@ struct MacInnstillinger: View {
             TabView {
                 Tab("Banker", systemImage: "building.columns") { BankerFane() }
                 Tab("Kontoer", systemImage: "wallet.bifold") { KontoerFane() }
-                Tab("Kategorier", systemImage: "square.grid.2x2") { KategorierFane() }
+                Tab("Kategorier", systemImage: "square.grid.2x2") { KategorierFane().angreBoble() }
                 Tab("Regler", systemImage: "wand.and.rays") { ReglerFane() }
                 Tab("Planlagte", systemImage: "calendar.badge.clock") { PlanlagteFane() }
                 Tab("Innlogging", systemImage: "person.crop.circle") { InnloggingFane() }
@@ -252,6 +252,7 @@ struct KategorierFane: View {
 private struct ReglerFane: View {
     @EnvironmentObject var store: Store
     @State private var regler: [Regel] = []
+    @State private var lastet = false
     @State private var valgte = Set<String>()
 
     var body: some View {
@@ -261,6 +262,12 @@ private struct ReglerFane: View {
                 TableColumn("Kategori") { r in Text(r.kategori ?? "–") }
             }
             .onDeleteCommand { slett() }
+            .overlay {
+                if lastet && regler.isEmpty {
+                    ContentUnavailableView("Ingen regler", systemImage: "wand.and.rays",
+                                           description: Text("Slå på «Bruk alltid for» på en transaksjon, så får nye kjøp samme sted samme kategori."))
+                }
+            }
             HStack {
                 Text("Lages med «Husk valget» på en transaksjon.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -271,7 +278,7 @@ private struct ReglerFane: View {
         .angreBoble()
         .task {
             // Feil vises i stedet for en tom liste som ser ut som «ingen regler».
-            do { regler = try await API.shared.hent(RegelListe.self, "regler").regler }
+            do { regler = try await API.shared.hent(RegelListe.self, "regler").regler; lastet = true }
             catch { store.vis(error) }
         }
     }

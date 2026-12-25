@@ -276,14 +276,17 @@ struct FordeltCelle: View {
 struct KlarTilFordelingLinje: View {
     @EnvironmentObject var store: Store
     var body: some View {
+        let hentet = store.oversikt != nil   // før de første tallene er hentet, vises ikke noe beløp
         let klar = store.oversikt?.klar_til_fordeling ?? 0
         let farge: Color = klar < -0.5 ? .orange : (klar > 0.5 ? .green : .secondary)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle().fill(farge).frame(width: 9, height: 9).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-            Text(klar < -0.5 ? "Fordelt for mye" : (klar > 0.5 ? "Klar til fordeling" : "Alle kronene har en jobb"))
+            Text(klar < -0.5 ? "Fordelt for mye" : (klar > 0.5 || !hentet ? "Klar til fordeling" : "Alle kronene har en jobb"))
                 .font(.headline)
-            Text(Fmt.belop(klar)).font(.title2.bold()).monospacedDigit().foregroundStyle(farge)
-                .contentTransition(.numericText(value: klar))
+            if hentet {
+                Text(Fmt.belop(klar)).font(.title2.bold()).monospacedDigit().foregroundStyle(farge)
+                    .contentTransition(.numericText(value: klar))
+            }
             Spacer()
             if let n = store.oversikt?.ukategorisert, n > 0 {
                 Label("\(n) uten kategori", systemImage: "questionmark.circle").font(.callout)

@@ -6,7 +6,7 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 20.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene.
-Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026) og angrepila i «Framover» (25.12.2026)
+Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026) og angrepila i «Framover» (25.12.2026) og rettinger etter skjermbilderunden (25.12.2026)
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene står fast øverst når lista rulles (24.12.2026), med faste kolonnebredder (sju siffer og minus). Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
 - **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven fordeler hele måneden (mål og faktisk forbruk, forslag fra Claude), langt trykk gir de faste valgene; angreboble etterpå. (Smart fordeling 23.12.2026) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
@@ -20,6 +20,8 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - **Autolagring og ord (22.12.2026):** eksisterende mål og transaksjoner lagres av seg selv på iPhone og Mac («Ferdig», ikke Avbryt/Lagre). Nye forkastes bare med «Avbryt». Det heter «Endre navn». Hake på raden godkjenner på kontosiden.
 - **«Bruk alltid for» / «Husk valget»:** av fra start på iPhone og Mac. Uten fast regel foreslås kategorien fra sist. Mac forklarer på og av når pekeren holdes over. (Faste regler bare når Tor slår dem på, 22.12.2026)
 
+- **Oppdelt kjøp (25.12.2026):** under en kategori vises delen som hører dit, med «av 2 345» i grått under. En del uten kategori kan ikke lagres; finnes en slik, står kjøpet i «Trenger kategori» og åpnes i skjemaet.
+- **Lange navn (25.12.2026):** er navnet på en kategori eller konto for langt til tittelen, står «Kategori» eller «Konto» som tittel og hele navnet øverst på siden. Datoer som ikke er i år, har årstall.
 - **Alle transaksjoner:** rad under Nettoformue på iPhone; samme side som for én konto, uten kontofilter. Mac har den i sidemenyen. (Like utgaver 22.12.2026)
 - **Type og «I budsjettet»** på en konto som finnes: i kontoens «…»-meny på iPhone, i Innstillinger → Kontoer på Mac. (Like utgaver 22.12.2026)
 - **Banktilgang som går ut** (sju dager før): varseltrekant på innboksen på iPhone, fast oransje linje med «Forny» nederst i sidemenyen på Mac. (Like utgaver 22.12.2026)
@@ -102,3 +104,6 @@ Bestilt i samtale («slide down»): trykk på Inntekt eller en kategori viser gr
 
 ## Angrepila i «Framover» når måneden er passert (feiljakt 25.12.2026)
 Et beløp satt for januar gjaldt videre etter 1. januar, men pila tilbake til forslaget forsvant med måneden. Nå står den i den første måneden framover, og forslaget gjelder derfra (rad uten beløp i `budsjett.prognose`). Et videreført beløp på et sparemål stopper når målet er nådd, ellers sto det «spart 60 000 av 20 000». Setter Tor et beløp i selve måneden, gjelder det uansett. Likt på iPhone og Mac.
+
+## Rettinger etter skjermbilderunden (25.12.2026)
+Feilrettinger uten nye valg: hele beløp og navn, «Flytt» øverst i «Flytt penger», «Prøv igjen» i stedet for evig hjul, tekst på tomme sider, og delbeløpet på oppdelte kjøp. Mac: langtidsmål åpnes med ett klikk, som gjelden. Ikke endret, venter på Tor: standardvalget i «Over tid» (hver kategori for seg) og regnearket på forsiden med stor skrift.

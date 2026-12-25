@@ -45,7 +45,7 @@ struct PlanlagteView: View {
     }
 
     private func rad(_ p: Planlagt) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        NavnOgBelop {
             VStack(alignment: .leading, spacing: 2) {
                 Text((p.motpart ?? "").isEmpty ? "Uten navn" : p.motpart!).font(.body.weight(.medium))
                 Text(store.kategoriNavn(p.kategori_id) ?? "Uten kategori")
@@ -53,7 +53,7 @@ struct PlanlagteView: View {
                 Text("\(Fmt.kortDato(p.neste)) · \(p.gjentakelse.navn)")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Spacer()
+        } belop: {
             Text(Fmt.belop(p.belop, presis: true))
                 .monospacedDigit()
                 .foregroundStyle(p.belop < 0 ? Color.primary : Color.green)
@@ -75,6 +75,7 @@ struct PlanlagtEditor: View {
     @State private var apnet: Planlagt?
     @State private var valg: KategoriValg = .ingen
 
+    private var motpart: Binding<String> { Binding(get: { planlagt.motpart ?? "" }, set: { planlagt.motpart = $0.isEmpty ? nil : $0 }) }
     private var erNy: Bool { !lager.alle.contains { $0.id == planlagt.id } }
 
     var body: some View {
@@ -89,7 +90,7 @@ struct PlanlagtEditor: View {
                     TextField("Beløp", text: $belopTekst)
                         .keyboardType(.decimalPad)
                         .font(.title2.monospacedDigit())
-                    TextField("Betalt til / fra", text: Binding(get: { planlagt.motpart ?? "" }, set: { planlagt.motpart = $0.isEmpty ? nil : $0 }))
+                    TextField("Betalt til / fra", text: motpart, axis: .vertical).utenLinjeskift(motpart)
                 }
                 Section {
                     Picker("Konto", selection: $planlagt.konto_id) {

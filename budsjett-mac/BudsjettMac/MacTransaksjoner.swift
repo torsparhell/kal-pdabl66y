@@ -55,7 +55,7 @@ struct MacTransaksjoner: View {
             Table(sortert, selection: $valgte, sortOrder: $sortering) {
                 TableColumn("") { t in statusIkon(t) }.width(22)
                 TableColumn("Dato", value: \.dato) { t in Text(Fmt.kortDato(t.dato)).monospacedDigit() }
-                    .width(min: 70, ideal: 80)
+                    .width(min: 90, ideal: 100)
                 TableColumn("Konto") { t in Text(t.konto ?? "").foregroundStyle(.secondary) }
                     .width(min: 90, ideal: 140)
                 TableColumn("Mottaker") { t in
@@ -188,12 +188,21 @@ struct MacTransaksjoner: View {
                     }
                 }
             }
-            Divider()
-            Button("Slett", role: .destructive) { slett(ids) }
+            if !kanSlettes(ids).isEmpty {
+                Divider()
+                Button("Slett", role: .destructive) { slett(ids) }
+            }
         }
     }
 
-    private func slett(_ ids: [String]) {
+    /// Kjøp fra banken kan ikke slettes (serveren avviser det), som på iPhone
+    private func kanSlettes(_ ids: [String]) -> [String] {
+        transaksjoner.filter { ids.contains($0.id) && $0.kilde != "bank" }.map(\.id)
+    }
+
+    private func slett(_ alle: [String]) {
+        let ids = kanSlettes(alle)
+        guard !ids.isEmpty else { NSSound.beep(); return }
         valgte.subtract(ids)
         store.slettMedAngre(ids)
     }
@@ -275,7 +284,7 @@ struct KategoriCelle: View {
 
     var body: some View {
         if t.overforing_konto_id != nil || !(t.deler ?? []).isEmpty || t.kilde == "startsaldo" {
-            Text(t.kategoriTekst).foregroundStyle(.secondary)
+            Text(t.kategoriTekst).foregroundStyle(t.trengerKategori ? Color.orange : Color.secondary)
         } else {
             Menu {
                 if let a = t.forslag?.alternativer, !a.isEmpty {
@@ -415,6 +424,10 @@ struct MacGjennomgang: View {
             if t.kategori_id != nil {
                 Button("Godta") { Task { await godkjenn([t.id]) } }
             }
+            if !(t.deler ?? []).isEmpty {
+                // Oppdelt: kategoriene settes på delene i skjemaet
+                Button("Rediger") { redigerer = t }
+            } else {
             Menu("Endre") {
                 if let a = t.forslag?.alternativer, !a.isEmpty {
                     Section("Andre forslag") { ForEach(a) { alt in Button(alt.navn) { Task { await sett([t.id], alt.id, motpart: t.motpart) } } } }
@@ -438,6 +451,7 @@ struct MacGjennomgang: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            }
         }
         .padding(.vertical, 2)
     }
@@ -551,7 +565,9 @@ struct MacTransaksjonEditor: View {
     /// lagret etter det nye beløpet mens kjøpet beholdt det gamle (kontroll 2026-12-22-slutt-apper-4).
     private var fraBank: Bool { eksisterende?.kilde == "bank" }
     private var alleKontoer: [Konto] { store.oversikt?.kontoer ?? [] }
-    private var gyldig: Bool { belop != nil && !konto.isEmpty && !(splitt && abs(rest) > 0.004) }
+    /// En del uten kategori ville ikke telt i noen kategori
+    private var delMangler: Bool { splitt && deler.contains(where: \.manglerKategori) }
+    private var gyldig: Bool { belop != nil && !konto.isEmpty && !(splitt && abs(rest) > 0.004) && !delMangler }
     private var tilstand: String {
         "\(konto)|\(Fmt.iso(dato))|\(ut)|\(belopTekst)|\(motpart)|\(notat)|\(valg)|\(splitt)|\(husk)|"
             + deler.map { "\($0.kategori_id ?? "-"):\(String(format: "%.2f", $0.belop)):\($0.notat ?? "")" }.joined(separator: ",")
@@ -606,6 +622,7 @@ struct MacTransaksjonEditor: View {
                             Text("Igjen: \(Fmt.belop(rest, presis: true))").monospacedDigit()
                                 .foregroundStyle(abs(rest) > 0.004 ? Color.orange : Color.secondary)
                         }
+                        if delMangler { Text("Velg kategori på alle delene, så kan de lagres.").foregroundStyle(.orange) }
                     } else {
                         Picker("Kategori", selection: $valg) {
                             Text("Ingen").tag("")
@@ -629,7 +646,7 @@ struct MacTransaksjonEditor: View {
             .formStyle(.grouped)
             Divider()
             HStack {
-                if let t = eksisterende {
+                if let t = eksisterende, t.kilde != "bank" {
                     // Slettes med en gang, med angre-boble nederst (designgjennomgangen 20.12.2026)
                     Button("Slett", role: .destructive) {
                         slettes = true
@@ -645,7 +662,7 @@ struct MacTransaksjonEditor: View {
                         .disabled(!gyldig || lagrer)
                 } else {
                     // En transaksjon du har fra før, lagres av seg selv (autolagring, designgjennomgangen 20.12.2026)
-                    if endret && !gyldig {
+                    if endret && (belop == nil || splitt && abs(rest) > 0.004) {
                         Text("Beløpet må gå opp før endringen kan lagres").font(.caption).foregroundStyle(.orange)
                     }
                     // Lukker med en gang; autolagringen sender endringen (før ventet arket på nettet, gk-budsjett-07)

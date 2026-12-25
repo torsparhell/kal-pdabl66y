@@ -53,7 +53,7 @@ struct InnstillingerView: View {
             }
 
             Section {
-                NavigationLink { KategoriAdmin() } label: { Label("Kategorier", systemImage: "square.grid.2x2") }
+                NavigationLink { KategoriAdmin().angreBoble() } label: { Label("Kategorier", systemImage: "square.grid.2x2") }
                 // Skjulte kontoer kan vises igjen herfra (designvalg punkt 21, Tor 12.12.2026)
                 NavigationLink { SkjulteKontoerView() } label: {
                     LabeledContent {
@@ -121,7 +121,10 @@ struct SkjulteKontoerView: View {
                             if let b = k.bank { Text(b).font(.caption).foregroundStyle(.secondary) }
                         }
                         Spacer()
-                        Button { Task { await store.visKontoIgjen(k) } } label: { Label("Vis igjen", systemImage: "eye") }
+                        Button { Task { await store.visKontoIgjen(k) } } label: {
+                            // Ikke Label: med fast størrelse ble den bare et symbol
+                            HStack(spacing: 6) { Image(systemName: "eye"); Text("Vis igjen") }.fixedSize()
+                        }
                             .buttonStyle(.borderless)
                     }
                 }
@@ -256,6 +259,8 @@ struct KategoriAdmin: View {
 struct RegelView: View {
     @EnvironmentObject var store: Store
     @State var regler: [Regel] = []
+    @State private var lastet = false
+    @State private var feil = false
 
     var body: some View {
         List {
@@ -280,17 +285,34 @@ struct RegelView: View {
                     }
                 }
             } footer: {
-                Text("Lages med «Bruk alltid for» på en transaksjon.")
+                if !regler.isEmpty { Text("Lages med «Bruk alltid for» på en transaksjon.") }
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Regler")
-        .toolbar { EditButton() }
+        .toolbar { if !regler.isEmpty { EditButton() } }
+        .overlay {
+            if regler.isEmpty {
+                if lastet {
+                    ContentUnavailableView("Ingen regler", systemImage: "wand.and.rays",
+                                           description: Text("Slå på «Bruk alltid for» på en transaksjon, så får nye kjøp samme sted samme kategori."))
+                } else if feil { IkkeHentet { Task { await last() } } } else { ProgressView() }
+            }
+        }
         .angreBoble()
-        .task {
-            // Feil vises i stedet for en tom liste som ser ut som «ingen regler».
-            do { regler = try await API.shared.hent(RegelListe.self, "regler").regler }
-            catch { store.vis(error) }
+        .task { await last() }
+    }
+
+    private func last() async {
+        // Feil vises i stedet for en tom liste som ser ut som «ingen regler».
+        do {
+            regler = try await API.shared.hent(RegelListe.self, "regler").regler
+            lastet = true
+            if feil { feil = false; store.hentetLikevel() }
+        } catch {
+            if Store.avbrutt(error) { return }
+            feil = true
+            store.vis(error, provIgjen: { await last() })
         }
     }
 }

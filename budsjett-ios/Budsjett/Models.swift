@@ -6,6 +6,10 @@ struct Oversikt: Decodable {
     var inntekt_maned: Double?
     var ukategorisert: Int?
     var ikke_godkjent: Int?
+    /// Transaksjonene i «Til gjennomgang», hver talt én gang (en ny uten kategori står både i ikke_godkjent og ukategorisert)
+    var til_gjennomgang: Int?
+    /// Tallet på innboksen, i sidemenyen på Mac og i widgeten
+    var tilGjennomgang: Int { til_gjennomgang ?? (ikke_godkjent ?? 0) + (ukategorisert ?? 0) }
     var grupper: [Gruppe]
     var kontoer: [Konto]
     var pengealder: Int?
@@ -160,10 +164,18 @@ struct Transaksjon: Codable, Identifiable, Hashable {
 
     var tittel: String { motpart ?? tekst ?? "Uten navn" }
     var trengerKategori: Bool {
-        kategori_id == nil && overforing_konto_id == nil && kilde != "startsaldo" && (deler ?? []).isEmpty
+        kategori_id == nil && overforing_konto_id == nil && kilde != "startsaldo" && ((deler ?? []).isEmpty || delUtenKategori)
+    }
+    /// Delt opp, men minst én del mangler kategori: beløpet teller da ikke i noen kategori
+    var delUtenKategori: Bool { (deler ?? []).contains(where: \.manglerKategori) }
+    /// Det av beløpet som hører til kategorien: hele, eller delene som står på den
+    func belop(iKategori id: String) -> Double {
+        guard let deler, !deler.isEmpty else { return belop }
+        return deler.filter { $0.kategori_id == id }.reduce(0) { $0 + $1.belop }
     }
     var kategoriTekst: String {
         if let o = overforing_konto { return (belop < 0 ? "Til " : "Fra ") + o }
+        if delUtenKategori { return "Del uten kategori" }
         if !(deler ?? []).isEmpty { return "Splittet (\(deler!.count))" }
         if kilde == "startsaldo" && kategori == nil { return "Startsaldo" }
         return kategori ?? "Trenger kategori"
@@ -193,6 +205,8 @@ struct Del: Codable, Hashable, Identifiable {
     var belop: Double
     var notat: String?
     var id = UUID()
+    /// Deler på null kroner lagres ikke og trenger ingen kategori
+    var manglerKategori: Bool { kategori_id == nil && abs(belop) > 0.004 }
     enum CodingKeys: String, CodingKey { case delId = "id", kategori_id, belop, notat }
 }
 
@@ -310,10 +324,14 @@ enum Fmt {
     static func manedNavn(_ d: Date) -> String {
         manedFormat.string(from: d).capitalized(with: Locale(identifier: "nb_NO"))
     }
-    static func kortDato(_ s: String) -> String {
+    /// «29. jan.», og med årstall når det ikke er i år («29. jan. 2028»)
+    static func kortDato(_ s: String, naa: Date = .now) -> String {
         guard let d = dag(s) else { return s }
-        return d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO")))
+        let format = Date.FormatStyle.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO"))
+        return d.formatted(iso(d).prefix(4) == iso(naa).prefix(4) ? format : format.year())
     }
+    /// Får navnet plass som tittel på den ytre skjermen uten å kuttes? Ellers står hele navnet øverst på siden.
+    static func kortTittel(_ navn: String) -> Bool { navn.count <= 26 }
     static func tidspunkt(_ s: String?) -> String? {
         guard let s else { return nil }
         let f = ISO8601DateFormatter()
@@ -457,7 +475,7 @@ struct OverTid {
 
     init() {}
 
-    init(_ i: OverTidInndata) {
+    init(_ i: OverTidInndata, naa: Date = .now) {
         guard let d = i.data else { return }
         alleKategorier = Array(Set(d.utgifter.map(\.kategori))).sorted()
         switch i.visning {
@@ -478,11 +496,14 @@ struct OverTid {
             punkter = d.nettoformue.compactMap { r in Fmt.dag(r.maned).map { OverTidPunkt(maned: $0, serie: "Nettoformue", sum: r.sum) } }
         }
         let total = Dictionary(grouping: punkter, by: \.maned).mapValues { $0.reduce(0) { $0 + $1.sum } }.sorted { $0.key < $1.key }
-        trend = total.indices.map { n in
-            let vindu = total[max(0, n - 11)...n].map(\.value)
-            return OverTidPunkt(maned: total[n].key, serie: "Trend (12 mnd snitt)", sum: vindu.reduce(0, +) / Double(vindu.count))
+        // Måneden som ikke er ferdig, holdes utenfor snitt og trend, som i «Inntekt mot utgift»
+        let ferdige = total.filter { $0.key < naa.forsteIManed }
+        let hele = i.visning == .netto || ferdige.isEmpty ? total : ferdige
+        trend = hele.indices.map { n in
+            let vindu = hele[max(0, n - 11)...n].map(\.value)
+            return OverTidPunkt(maned: hele[n].key, serie: "Trend (12 mnd snitt)", sum: vindu.reduce(0, +) / Double(vindu.count))
         }
-        let v = total.map(\.value)
+        let v = hele.map(\.value)
         // Nettoformue: den siste måneden (før kunne iPhone vise en tilfeldig måned som «Nå»)
         snitt = v.isEmpty ? 0 : (i.visning == .netto ? (v.last ?? 0) : v.reduce(0, +) / Double(v.count))
     }

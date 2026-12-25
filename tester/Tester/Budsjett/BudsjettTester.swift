@@ -93,7 +93,7 @@ final class FordelingTester: XCTestCase {
     func testStatus() {
         var t = trans("1", -5, nil)
         XCTAssertTrue(t.trengerKategori)
-        t.deler = [Del(belop: -5)]; XCTAssertFalse(t.trengerKategori)
+        t.deler = [Del(kategori_id: "a", belop: -5)]; XCTAssertFalse(t.trengerKategori)
         t.deler = nil; t.overforing_konto_id = "x"; XCTAssertFalse(t.trengerKategori)
         XCTAssertEqual(k(oversikt(kategori("a", brukt: 1)), "a").status, .negativ)
         XCTAssertEqual(k(oversikt(kategori("a", fordelt: 1)), "a").status, .ok)
@@ -126,10 +126,36 @@ final class MaanedTester: XCTestCase {
         let m = (1...14).map { Fmt.iso(tid("2025-12-01").leggTilManeder($0)) }
         let h = Historikk(maneder: m, utgifter: m.enumerated().map { .init(maned: $1, kategori_id: "a", kategori: "A", gruppe: nil, sum: Double($0)) }, inntekt: [],
                           nettoformue: [.init(maned: m[1], sum: 5), .init(maned: m[0], sum: 9)])
-        let o = OverTid(OverTidInndata(data: h, visning: .utgifter, skjulteHvem: [], valgteKategorier: [], hverForSeg: false))
+        let o = OverTid(OverTidInndata(data: h, visning: .utgifter, skjulteHvem: [], valgteKategorier: [], hverForSeg: false), naa: tid("2027-03-10"))
         XCTAssertEqual(o.trend.map(\.sum).last, (2...13).reduce(0.0) { $0 + Double($1) } / 12)
         XCTAssertEqual(o.trend.first?.sum, 0)
         XCTAssertEqual(OverTid(OverTidInndata(data: h, visning: .netto, skjulteHvem: [], valgteKategorier: [], hverForSeg: false)).snitt, 5, "nettoformue er den siste måneden")
+    }
+    /// Den uferdige måneden trakk snittet ned og trendlinja nedover (2026-12-25-kode-budsjett-snitt-uferdig-maned)
+    func testUferdigMaanedErIkkeMedISnittOgTrend() {
+        let m = ["2026-10-01", "2026-11-01", "2026-12-01"]
+        let h = Historikk(maneder: m, utgifter: zip(m, [100, 300, 2]).map { .init(maned: $0, kategori_id: "a", kategori: "A", gruppe: nil, sum: $1) },
+                          inntekt: [], nettoformue: [])
+        let i = OverTidInndata(data: h, visning: .utgifter, skjulteHvem: [], valgteKategorier: [], hverForSeg: true)
+        let o = OverTid(i, naa: tid("2026-12-03"))
+        XCTAssertEqual([o.snitt, Double(o.trend.count), Double(o.punkter.count)], [200, 2, 3])
+        XCTAssertEqual(OverTid(i, naa: tid("2026-10-03")).snitt, 134, "bare uferdige måneder: bruk det som finnes")
+    }
+    func testKortDatoHarAarstallNaarDetIkkeErIAar() {
+        let naa = tid("2026-12-25")
+        XCTAssertFalse(Fmt.kortDato("2026-01-29", naa: naa).contains("2026"))
+        XCTAssertTrue(Fmt.kortDato("2028-01-29", naa: naa).contains("2028"))
+        XCTAssertTrue(Fmt.kortDato("2025-12-31", naa: naa).contains("2025"))
+    }
+    /// Raden under kategorien viste hele kjøpet, og en del uten kategori telte ingen steder uten at noe sa fra
+    func testOppdeltKjop() {
+        var t = trans("1", -2345, nil)
+        t.deler = [Del(delId: nil, kategori_id: "a", belop: -1000, notat: nil), Del(delId: nil, kategori_id: "a", belop: -345, notat: nil),
+                   Del(delId: nil, kategori_id: "b", belop: -1000, notat: nil), Del(delId: nil, kategori_id: nil, belop: 0, notat: nil)]
+        XCTAssertEqual([t.belop(iKategori: "a"), t.belop(iKategori: "b"), trans("2", -50, "a").belop(iKategori: "a")], [-1345, -1000, -50])
+        XCTAssertFalse(t.trengerKategori)
+        t.deler![2].kategori_id = nil
+        XCTAssertTrue(t.trengerKategori)
     }
 }
 
@@ -238,6 +264,39 @@ final class BudsjettKoTester: XCTestCase {
         XCTAssertEqual(Store().maned, naa)
         u.set(naa.leggTilManeder(-3), forKey: "budsjettManed"); u.set(false, forKey: "budsjettManedVarNaa")
         XCTAssertEqual(Store().maned, naa.leggTilManeder(-3), "en eldre måned han bladde til, huskes")
+    }
+
+    /// Tallet på innboksen: ett per transaksjon, også når en ny mangler kategori (2026-12-25-kode-budsjett-innboks-teller-dobbelt)
+    func testTilGjennomgangTellerEnGang() {
+        Mellomlager.lagreAlle([trans("uten", -10, nil), trans("forslag", -20, "a", dato: "2026-11-05"), trans("ferdig", -30, "a")].map {
+            var t = $0; if t.id == "ferdig" { t.godkjent = true }; return t
+        })
+        var o = oversikt(kategori("a"), kategori("b"))
+        XCTAssertEqual(o.tilGjennomgang, 3, "eldre svar uten tallet: summen som før")
+        o.til_gjennomgang = 2
+        BudsjettKo.anvend(op("sett_kategori", ["ids": ["uten", "ferdig"], "kategori_id": "b"]), pa: &o)
+        XCTAssertEqual(o.tilGjennomgang, 1, "den ferdige sto ikke i lista")
+        BudsjettKo.anvend(op("godkjenn", ["ids": ["forslag"]]), pa: &o)
+        XCTAssertEqual(o.tilGjennomgang, 0)
+    }
+
+    /// «Prøv igjen» i banneret gjør sidens egen henting på nytt, ikke bare budsjettet (2026-12-25-skjerm-budsjett-evig-hjul)
+    func testProvIgjenGjorSidensHenting() async {
+        var hentet = 0
+        s.vis(URLError(.timedOut), provIgjen: { hentet += 1 })
+        XCTAssertNotNil(s.feil)
+        await s.provIgjen?()
+        XCTAssertEqual(hentet, 1)
+        s.hentetLikevel()
+        XCTAssertNil(s.feil); XCTAssertNil(s.provIgjen)
+        XCTAssertTrue(Store.avbrutt(URLError(.cancelled))); XCTAssertFalse(Store.avbrutt(URLError(.timedOut)))
+    }
+
+    /// Sa serveren nei, skal det ikke stå «nullstilt» med en angre-knapp (2026-12-25-kode-budsjett-flytt-sier-flyttet-ved-feil)
+    func testNullstillingSomFeilerSierIkkeNullstilt() async {
+        FalsktNett.sett { _ in (400, #"{"error":"nei"}"#) }
+        await s.nullstillMedAngre()
+        XCTAssertNil(s.angreTilbud); XCTAssertNotNil(s.feil)
     }
 
     /// 900 kall i timen til serveren ble til noen få (feiljakt 2026-12-25-kode-budsjett-stempel-kvote)

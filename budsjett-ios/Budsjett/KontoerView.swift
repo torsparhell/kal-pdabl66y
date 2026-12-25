@@ -29,7 +29,7 @@ struct KontoerView: View {
                 if let o = store.oversikt {
                     Section {
                         LabeledContent("Nettoformue") {
-                            Text(Fmt.belop(o.kontoer.reduce(0) { $0 + $1.saldo })).monospacedDigit().fontWeight(.semibold)
+                            Text(Fmt.belop(o.kontoer.reduce(0) { $0 + $1.saldo })).monospacedDigit().fixedSize().fontWeight(.semibold)
                         }
                         // Som «Alle transaksjoner» på Mac: samme side som for én konto, uten kontofilter (likhetsregelen, 22.12.2026)
                         NavigationLink { KontoView(konto: nil) } label: { Label("Alle transaksjoner", systemImage: "list.bullet.rectangle") }
@@ -40,7 +40,7 @@ struct KontoerView: View {
                         if n > 0 {
                             Button { visSkjulte = true } label: {
                                 Text(n == 1 ? "Uten 1 skjult konto" : "Uten \(n) skjulte kontoer")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)   // .secondary her ble grått på grått
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint("Viser de skjulte kontoene")
@@ -61,7 +61,7 @@ struct KontoerView: View {
                                 }
                         }
                     } header: {
-                        HStack { Text(seksjon.tittel); Spacer(); Text(Fmt.belop(sum(seksjon.kontoer))).monospacedDigit() }
+                        HStack { Text(seksjon.tittel); Spacer(); Text(Fmt.belop(sum(seksjon.kontoer))).monospacedDigit().fixedSize() }
                     }
                 }
                 if (store.oversikt?.kontoer ?? []).isEmpty && !store.laster {
@@ -118,21 +118,23 @@ struct KontoerView: View {
 }
 
 struct KontoRad: View {
+    @Environment(\.dynamicTypeSize) private var skrift
     let konto: Konto
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: konto.ikon)
                 .foregroundStyle(.tint)
                 .frame(width: 28)
+            let belop = Text(Fmt.belop(konto.saldo)).monospacedDigit().fixedSize()
+                .foregroundStyle(konto.saldo < 0 ? Color.orange : Color.primary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(konto.navn)
                 Text(konto.bank ?? konto.typeNavn)
                     .font(.caption).foregroundStyle(.secondary)
+                if skrift.isAccessibilitySize { belop }   // ved siden av ble navnet delt bokstav for bokstav
             }
             Spacer()
-            Text(Fmt.belop(konto.saldo))
-                .monospacedDigit()
-                .foregroundStyle(konto.saldo < 0 ? Color.orange : Color.primary)
+            if !skrift.isAccessibilitySize { belop }
         }
     }
 }
@@ -198,7 +200,7 @@ struct KontoView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(levende?.navn ?? "Alle transaksjoner")
+        .navigationTitle(levende.map { Fmt.kortTittel($0.navn) ? $0.navn : "Konto" } ?? "Alle transaksjoner")
         .searchable(text: $sok, prompt: "Søk i transaksjoner")
         .task(id: sok) {
             if !sok.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
@@ -241,12 +243,13 @@ struct KontoView: View {
 
     @ViewBuilder private func saldo(_ levende: Konto) -> some View {
         Section {
+            if !Fmt.kortTittel(levende.navn) { Text(levende.navn).font(.headline) }
             LabeledContent("Saldo i appen") {
-                Text(Fmt.belop(levende.saldo, presis: true)).monospacedDigit()
+                Text(Fmt.belop(levende.saldo, presis: true)).monospacedDigit().fixedSize()
             }
             if let b = levende.saldo_bank {
                 LabeledContent("Saldo i banken") {
-                    Text(Fmt.belop(b, presis: true)).monospacedDigit()
+                    Text(Fmt.belop(b, presis: true)).monospacedDigit().fixedSize()
                         .foregroundStyle(abs(b - levende.saldo) > 0.5 ? Color.orange : Color.secondary)
                 }
                 if let t = Fmt.tidspunkt(levende.saldo_tid) {
@@ -324,10 +327,11 @@ struct KontoView: View {
 }
 
 struct TransaksjonRad: View {
+    @Environment(\.dynamicTypeSize) private var skrift
     let t: Transaksjon
     let visKonto: Bool
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        NavnOgBelop {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if !t.godkjent {
@@ -348,8 +352,8 @@ struct TransaksjonRad: View {
                     Text(k).font(.caption).foregroundStyle(.tertiary)
                 }
             }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
+        } belop: {
+            VStack(alignment: skrift.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
                 Text(Fmt.belop(t.belop, presis: true))
                     .monospacedDigit()
                     .foregroundStyle(t.belop > 0 ? Color.green : Color.primary)

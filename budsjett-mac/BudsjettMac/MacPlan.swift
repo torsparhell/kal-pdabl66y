@@ -120,6 +120,8 @@ struct MacPlan: View {
                 }
                 if data == nil {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 300)
+                } else if punkter.isEmpty {
+                    IngenTall().frame(height: 320)
                 } else {
                     chart.frame(height: 320)
                     HStack {
@@ -235,10 +237,17 @@ struct MacPlan: View {
                     Text("For ting som ligger lenger fram: buffer, ny bil, oppussing, ferie neste sommer.").foregroundStyle(.secondary)
                 }
                 ForEach((plan?.mal ?? []).filter { !store.slettet.contains($0.id) }) { m in
-                    MacMalRad(mal: m)
+                    // Ett klikk og pil, som gjelden over
+                    Button { redigerMal = m } label: {
+                        HStack {
+                            MacMalRad(mal: m)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        }
                         .contentShape(Rectangle())
-                        .onTapGesture(count: 2) { redigerMal = m }
-                        .contextMenu { Button("Rediger") { redigerMal = m } }
+                    }
+                    .buttonStyle(.plain)
+                    .help("Endre målet")
+                    .contextMenu { Button("Rediger") { redigerMal = m } }
                 }
                 Button("Nytt mål") { nyttMal = true }
             }

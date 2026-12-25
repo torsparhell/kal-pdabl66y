@@ -56,7 +56,15 @@ struct FordelKnapp: View {
                 if let skrivBelop { Button("Skriv beløp", systemImage: "keyboard") { skrivBelop() } }
                 Button("Flytt penger", systemImage: "arrow.left.arrow.right") { flyttPenger() }
                 Button("Nullstill", systemImage: "arrow.counterclockwise") { fordel(0) }
-            } label: { Image(systemName: "chevron.down").frame(width: 24) }
+            } label: {
+                // Samme innhold, usynlig, som i knappen ved siden av, så de to blir like høye
+                ZStack {
+                    Image(systemName: ferdig ? "checkmark" : "wand.and.stars").hidden()
+                    Text(verbatim: "0").hidden()
+                    Image(systemName: "chevron.down")
+                }
+                .frame(width: 24)
+            }
             .menuStyle(.button)
             .buttonStyle(.borderedProminent)
             .menuIndicator(.hidden)
@@ -95,6 +103,8 @@ struct KategoriPosteringer<Topp: View>: View {
     @State private var eldreGrense = 100
     @State private var finnesEldre = false
     @State private var valgte: Set<String> = []
+    /// Plass til to sifre i dagen, også med stor skrift
+    @ScaledMetric(relativeTo: .subheadline) private var dagbredde: CGFloat = 22
     #if os(iOS)
     @State private var apen: Transaksjon?
     @State private var valg: KategoriValg = .ingen
@@ -160,13 +170,15 @@ struct KategoriPosteringer<Topp: View>: View {
 
     private func rad(_ t: Transaksjon) -> some View {
         let delt = !(t.deler ?? []).isEmpty
+        // Av et oppdelt kjøp vises delen som hører til her, så radene stemmer med «brukt» øverst
+        let belop = t.belop(iKategori: kategori.id)
         return HStack(spacing: 8) {
             Button { trykk(t, delt: delt) } label: {
                 HStack(spacing: 8) {
                     if velger {
                         Image(systemName: valgte.contains(t.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(.tint)
                     }
-                    Text(String(Int(t.dato.suffix(2)) ?? 0)).foregroundStyle(.secondary).monospacedDigit().frame(width: 22, alignment: .leading)
+                    Text(String(Int(t.dato.suffix(2)) ?? 0)).foregroundStyle(.secondary).monospacedDigit().fixedSize().frame(width: dagbredde, alignment: .leading)
                     Text(t.tittel).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
@@ -189,10 +201,16 @@ struct KategoriPosteringer<Topp: View>: View {
                 }
             }
             Button { trykk(t, delt: delt) } label: {
-                Text(t.belop > 0 ? "+\(Fmt.kolonne(t.belop))" : Fmt.kolonne(-t.belop))
-                    .monospacedDigit().foregroundStyle(t.belop > 0 ? Color.green : Color.primary)
-                    .frame(minWidth: 52, alignment: .trailing)
-                    .contentShape(Rectangle())
+                VStack(alignment: .trailing) {
+                    Text(belop > 0 ? "+\(Fmt.kolonne(belop))" : Fmt.kolonne(-belop))
+                        .foregroundStyle(belop > 0 ? Color.green : Color.primary)
+                    if abs(belop - t.belop) > 0.004 {
+                        Text("av \(Fmt.kolonne(abs(t.belop)))").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .monospacedDigit().fixedSize()
+                .frame(minWidth: 52, alignment: .trailing)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -223,11 +241,17 @@ struct KategoriPosteringer<Topp: View>: View {
 
     private func flytt(_ ids: [String], til: String) {
         let fra = kategori.id, s = store, navn = s.kategoriNavn(til) ?? "annen kategori"
+        let for_ = transaksjoner, eldreFor = eldre, liste = vist
         transaksjoner.removeAll { ids.contains($0.id) }
         eldre.removeAll { ids.contains($0.id) }
         valgte = []; velger = false
         Task {
-            await s.settKategori(ids, til)
+            // Sa serveren nei, kommer kjøpene tilbake i lista (banneret viser feilen)
+            guard await s.settKategori(ids, til) else {
+                if vist == liste { withAnimation(Bevegelse.snappy) { transaksjoner = for_; eldre = eldreFor } }
+                await last()
+                return
+            }
             s.tilbyAngre("Flyttet til \(navn)", angre: {
                 await s.settKategori(ids, fra)
                 await s.last()
@@ -271,6 +295,7 @@ struct InntekterView: View {
     @EnvironmentObject var store: Store
     let maned: Date
     @State private var data: Inntekter?
+    @State private var feil = false
 
     private var manedIso: String { Fmt.iso(maned) }
     private var erNa: Bool { manedIso >= Fmt.iso(Date().forsteIManed) }
@@ -327,7 +352,11 @@ struct InntekterView: View {
                 }
             }
         }
-        .overlay { if data == nil { ProgressView() } }
+        .overlay {
+            if data == nil {
+                if feil { IkkeHentet { Task { await last() } } } else { ProgressView() }
+            }
+        }
         .navigationTitle("Inntekter \(Fmt.manedNavn(maned).lowercased())")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -398,7 +427,7 @@ struct InntekterView: View {
         guard let inn = store.inntektKategori?.id else { return }
         let s = store
         Task {
-            await s.settKategori([i.id], inn)
+            guard await s.settKategori([i.id], inn) else { await last(); return }
             s.tilbyAngre("Tatt med i budsjettet", angre: { await s.settKategori([i.id], nil); await s.last(); await last() })
             await s.last(); await last()
         }
@@ -406,8 +435,14 @@ struct InntekterView: View {
 
     private func last() async {
         if data == nil { data = API.shared.lagret(Inntekter.self, "inntekter", ["maned": manedIso]) }
-        do { data = try await API.shared.hent(Inntekter.self, "inntekter", ["maned": manedIso]) }
-        catch { store.vis(error) }
+        do {
+            data = try await API.shared.hent(Inntekter.self, "inntekter", ["maned": manedIso])
+            if feil { feil = false; store.hentetLikevel() }
+        } catch {
+            if Store.avbrutt(error) { return }
+            feil = true
+            store.vis(error, provIgjen: { await last() })
+        }
     }
 }
 

@@ -29,7 +29,7 @@ struct KategoriDetalj: View {
         NavigationStack {
             if let k {
                 KategoriPosteringer(kategori: k, sok: sok, velger: $velger, rediger: { redigerer = $0 }) { topp(k) }
-                    .navigationTitle(k.navn)
+                    .navigationTitle(Fmt.kortTittel(k.navn) ? k.navn : "Kategori")
                     .navigationBarTitleDisplayMode(.inline)
                     .searchable(text: $sok, prompt: "Søk")
                     .toolbar {
@@ -77,6 +77,7 @@ struct KategoriDetalj: View {
 
     @ViewBuilder private func topp(_ k: BudsjettKategori) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !Fmt.kortTittel(k.navn) { Text(k.navn).font(.headline) }
             Text("\(Fmt.manedNavn(store.maned)) · brukt \(Fmt.kolonne(-k.aktivitet)) · igjen \(Fmt.kolonne(k.tilgjengelig))")
                 .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             FordelKnapp(kategori: k, skrivBelop: { visFelt = true; fokus = true }, flyttPenger: { visFlytt = true })
@@ -173,13 +174,15 @@ struct FlyttPenger: View {
                     }
                 }
             }
-            Section {
-                Button("Flytt") { flytt() }
-                    .disabled(tolkBelop(belopTekst) == nil)
-            }
         }
         .navigationTitle("Flytt penger")
         .navigationBarTitleDisplayMode(.inline)
+        // Øverst, som «Lagre» i Mål: nederst i skjemaet lå den bak tastaturet
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Flytt") { flytt() }.disabled(tolkBelop(belopTekst) == nil)
+            }
+        }
         .onAppear { fokus = true }
     }
 

@@ -772,7 +772,10 @@ async function handling(navn: string, b: any, req: Request) {
           and (${b.maned ?? null}::date is null or date_trunc('month', t.dato) = ${b.maned ?? null}::date)
           and (${b.for_dato ?? null}::date is null or t.dato < ${b.for_dato ?? null}::date)
           and (not ${!!b.ukategorisert} or (t.kategori_id is null and t.overforing_konto_id is null and t.kilde <> 'startsaldo'
-               and not exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id) and k.pa_budsjett))
+               -- delt: bare når en av delene mangler kategori (2026-12-25-kode-budsjett-del-uten-kategori), samme regel som budsjett.oversikt
+               and (not exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id)
+                 or exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id and d.kategori_id is null and abs(d.belop) > 0.004))
+               and k.pa_budsjett))
           and (not ${!!b.ikke_godkjent} or not t.godkjent)
           -- Til gjennomgang: en overføring står én gang (utbetalingen). Mottakersiden godkjennes sammen med den.
           and (not ${!!b.ikke_godkjent} or not (t.belop > 0 and t.overforing_par_id is not null and exists (

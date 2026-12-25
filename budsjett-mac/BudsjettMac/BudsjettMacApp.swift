@@ -138,7 +138,7 @@ struct Hovedvindu: View {
     @State private var forny: Kobling?
 
     private var kontoer: [Konto] { store.oversikt?.kontoer ?? [] }
-    private var tilGjennomgang: Int { (store.oversikt?.ikke_godkjent ?? 0) + (store.oversikt?.ukategorisert ?? 0) }
+    private var tilGjennomgang: Int { store.oversikt?.tilGjennomgang ?? 0 }
 
     var body: some View {
         NavigationSplitView {
