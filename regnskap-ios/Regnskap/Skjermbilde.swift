@@ -29,6 +29,8 @@ enum Skjermbilde {
         #if os(macOS)
         // Uten sandkasse: ALDRI slett noe her. Bare test-ID-en får skrive egne innstillinger.
         guard let id = Bundle.main.bundleIdentifier, id.hasSuffix(".skjermprove") else { exit(9) }
+        // Uten eget hjem (CFFIXED_USER_HOME) stopper prøven, så ekte filer i ~/Library aldri røres
+        guard NSHomeDirectory().hasSuffix("/hjem") else { print("feil hjemmemappe"); exit(8) }
         UserDefaults.standard.removePersistentDomain(forName: id)
         UserDefaults.standard.set(navn.hasSuffix("-mag") ? MacDesign.magasin.rawValue : MacDesign.klassisk.rawValue, forKey: "regnskap-mac-design")
         #else

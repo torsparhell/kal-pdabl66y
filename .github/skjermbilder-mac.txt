@@ -1,4 +1,11 @@
 superforing
 superforing-mag
+salg
 salg-mag
 salg-mag+1
+regnskap
+utlegg-tom
+soknad
+editor-dyr
+lesselv
+linje-vipps
