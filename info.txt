@@ -1,0 +1,5 @@
+MODELL: com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
+Wrote screenshot to: /Users/torsparhell/actions-runner-3/_work/kal-pdabl66y/kal-pdabl66y/p.jpg
+valg Â«»: 1398 px
+VALGT: --display=primary
+Wrote screenshot to: /Users/torsparhell/actions-runner-3/_work/kal-pdabl66y/kal-pdabl66y/ut/indre-prove.jpg
