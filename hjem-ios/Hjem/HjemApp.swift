@@ -8,12 +8,14 @@ struct HjemApp: App {
     @StateObject var store = Store.shared
     @Environment(\.scenePhase) var fase
 
-    init() { Krasjrapport.start(app: "hjem"); Feillogg.tilgang = { try? await API.shared.token() }; Store.koblHandle() }
+    init() { if Skjermtest.paa { Skjermtest.klargjor(); return }; Krasjrapport.start(app: "hjem"); Feillogg.tilgang = { try? await API.shared.token() }; Store.koblHandle() }
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.innlogget {
+                if Skjermtest.paa {
+                    SkjermtestVisning()
+                } else if store.innlogget {
                     HjemView()
                 } else {
                     LoginView()
@@ -30,6 +32,7 @@ struct HjemApp: App {
             }
             // Henter nytt hvert 20. sekund mens appen er åpen, så beskjeder dukker opp raskt.
             .task(id: fase) {
+                if Skjermtest.paa { return }
                 guard fase == .active else { if fase == .background { FeiringLive.shared.stopp() }; return }
                 FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await MacData.shared.lastOppgaver() })
                 store.oppdaterSkjermlas()

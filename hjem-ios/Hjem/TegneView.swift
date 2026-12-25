@@ -7,7 +7,7 @@ struct TegneView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var fra = "Tor"
     @State private var til = "Elisabeth"
-    @State private var tekst = ""
+    @State private var tekst = Skjermtest.navn == "nybeskjed-tekst" ? "Husk at rørleggeren kommer mellom åtte og tolv i morgen, nøkkelen ligger under den blå blomsterpotta ved bakdøra, og katten må holdes inne." : ""
     @State private var tegning = PKDrawing()
     /// Tegningen før «Tøm», så angre-boblen kan hente den tilbake (designgjennomgangen 20.12.2026)
     @State private var tomt: PKDrawing?

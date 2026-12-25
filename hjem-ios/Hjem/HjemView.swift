@@ -269,7 +269,7 @@ struct ListeSeksjon: View {
     @AppStorage("valgtListe") private var valgt = "handle"
     @State private var ny = ""
     @State private var frist: String? = Dato.idag
-    @State private var velgDato = false
+    @State private var velgDato = Skjermtest.navn == "velg-dato"
     @State private var dato = Date()
     @FocusState private var fokus: Bool
     /// Datoen som gjelder nå: «I dag» valgt i går (appen lå åpen over midnatt) er dagens dato (kontroll 22.12.2026)

@@ -135,6 +135,12 @@ final class HandleLager: ObservableObject {
         }
     }
 
+    func settTest(_ navn: [String], kjente k: [String]) {
+        varer = navn.enumerated().map { HandleVare(id: "handle-\($1)", tekst: $1, done: false, done_at: nil, laget_av: "Kari", created_at: Self.iso(Date().addingTimeInterval(Double($0)))) }
+        kjente = k.map { HandleKjent(tekst: $0, ganger: 5) }
+        handlet = []; ko = []; angre = nil; lastet = true
+    }
+
     private func lagre() {
         let b = HandleBuffer(varer: varer, kjente: kjente, handlet: handlet, ko: ko, oppdatert: nil)
         if let d = try? JSONEncoder().encode(b) { try? d.write(to: Self.fil, options: .atomic) }

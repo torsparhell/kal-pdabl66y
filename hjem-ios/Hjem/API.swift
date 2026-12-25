@@ -69,9 +69,9 @@ final class API: @unchecked Sendable {
     private(set) var session: Session? {
         didSet { if let s = session { Keychain.save(s) } else { Keychain.clear() } }
     }
-    init() { session = Keychain.load() }
+    init() { if !Skjermtest.paa { session = Keychain.load() } }
     var isLoggedIn: Bool { session != nil }
-    var email: String? { session?.email }
+    var email: String? { Skjermtest.paa ? "ola.nordmann@example.com" : session?.email }
 
     func signIn(email: String, password: String) async throws {
         session = try await Supabase.loggInn(epost: email, passord: password)
@@ -108,6 +108,7 @@ final class API: @unchecked Sendable {
     /// Ett kall mot PostgREST, f.eks. rest("GET", "hjem_liste", query: [...]).
     /// Gyldig tilgangsnøkkel, fornyet ved behov – brukes av feilloggen (app_feil.fra_eier, 21.12.2026)
     func token() async throws -> String {
+        try await Skjermtest.stopp()
         guard let s = session else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         guard let t = session?.access_token else { throw APIError.notLoggedIn }
@@ -116,6 +117,7 @@ final class API: @unchecked Sendable {
 
     @discardableResult
     func rest(_ method: String, _ table: String, query: [URLQueryItem] = [], body: Data? = nil, prefer: String? = nil) async throws -> Data {
+        try await Skjermtest.stopp()
         guard let s = session else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
@@ -144,6 +146,7 @@ final class API: @unchecked Sendable {
     /// Kall til Edge-funksjonen «hjem» (Home Assistant, julegavearket, album), f.eks. funksjon("ha-status").
     @discardableResult
     func funksjon(_ handling: String, _ body: [String: Any] = [:]) async throws -> Data {
+        try await Skjermtest.stopp()
         guard let s = session else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
