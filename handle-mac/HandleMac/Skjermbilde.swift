@@ -66,6 +66,7 @@ enum Skjermbilde {
         guard let navn else { return }
         NSApp.setActivationPolicy(.accessory)
         try? await Task.sleep(for: .milliseconds(300))
+        if ProcessInfo.processInfo.arguments.contains("Dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         let l = HandleLager.felles
         let vindu = HandleMacTilstand.felles
         let bred = navn.hasPrefix("bred") || navn.hasSuffix("-bred")
