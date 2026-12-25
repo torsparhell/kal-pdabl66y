@@ -32,7 +32,7 @@ jobs:
           U=$(xcrun simctl create "skjerm-$APPNAVN" "$T")
           trap 'xcrun simctl shutdown "$U" || true; xcrun simctl delete "$U" || true' EXIT
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
-          APP=$(find "$HOME/Library/Caches/skjermbilder-$APPNAVN/Build/Products" -maxdepth 2 -name "*.app" | head -1)
+          APP=$(find "$HOME/Library/Caches/skjermbilder-$APPNAVN/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "Almanakk.app" | head -1)
           xcrun simctl install "$U" "$APP"
           for v in lys:light:large mork:dark:large stor:light:accessibility-large; do
             IFS=: read -r navn utseende storrelse <<< "$v"
