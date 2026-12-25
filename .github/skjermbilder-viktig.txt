@@ -1,5 +1,3 @@
 salg
+editor-dyr+1
 soknad
-editor
-editor-dyr
-linje-vipps

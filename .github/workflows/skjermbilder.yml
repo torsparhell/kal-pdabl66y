@@ -52,7 +52,7 @@ jobs:
               [ "$navn" != lys ] && ! grep -qx "$s" .github/skjermbilder-viktig.txt && continue
               rm -f "$DATA/app.jpg"
               xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || echo "startet ikke: $s $navn" >> ut/feil.txt
-              sleep 7
+              sleep 15
               xcrun simctl io "$U" screenshot $VALG --type=jpeg "ut/$s-$navn.jpg" 2>> ut/simfeil.txt || { sleep 1; cp "$DATA/app.jpg" "ut/$s-$navn.jpg" && echo "tegnet av appen: $s $navn" >> ut/reserve.txt; } || echo "intet bilde: $s $navn" >> ut/feil.txt
               xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder.txt

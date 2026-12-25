@@ -34,13 +34,13 @@ enum Skjermbilde {
         if navn == "editor-a" { UserDefaults.standard.set("A", forKey: "fakturautkast.utseende") }
         // Reserve når simctl ikke får tatt bilde av Duo-skjermen: appen tegner vinduet selv
         Task {
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(13))
             guard let v = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first }).first else { return }
             let bilde = UIGraphicsImageRenderer(bounds: v.bounds).image { _ in v.drawHierarchy(in: v.bounds, afterScreenUpdates: true) }
             let mappe = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             try? bilde.jpegData(compressionQuality: 0.85)?.write(to: mappe.appendingPathComponent("app.jpg"))
         }
-        if rull > 0 { Task { try? await Task.sleep(for: .seconds(4.5)); rullNed() } }
+        if rull > 0 { Task { try? await Task.sleep(for: .seconds(11)); rullNed() } }
     }
 
     static func rullNed() {
