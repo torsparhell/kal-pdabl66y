@@ -39,6 +39,8 @@ jobs:
               kill $P 2>/dev/null && echo "hang: $s $navn" >> ut/feil.txt || true
               KODE=0; wait $P || KODE=$?
               ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || { echo "intet bilde: $s $navn (kode $KODE)" >> ut/feil.txt; tail -8 "$RUNNER_TEMP/kjor.log" | sed -e "s|$HOME|~|g" -e "s|$RUNNER_TEMP|TEMP|g" -e "s|/Users/[^/ ]*|~|g" | cut -c1-300 >> ut/feil.txt; }
+              # Stopp ved første krasj eller heng: Tor får varsel for hver krasj
+              [ "$KODE" = 0 ] || { echo "stoppet etter $s $navn" >> ut/feil.txt; break 2; }
             done < .github/skjermbilder-mac.txt
           done
       - name: Legg ut
