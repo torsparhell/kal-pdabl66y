@@ -7,12 +7,13 @@ Kjøres hvert minutt av en LaunchAgent på Macen (settes opp av mac-runner-4.sh)
 
   python3 mac-minnevakt.py --selvtest   uten Mac
 """
-import os, re, subprocess, sys
+import os, re, subprocess, sys, time
 
 PAA, AV, PA_RAD = 40, 25, 3
 MAPPE = os.path.expanduser("~/actions-runner-4")
 TJENESTE = "actions.runner.torsparhell-kal-pdabl66y.torsmbp-4"
 TELLER = os.path.join(MAPPE, "minnevakt-teller")
+MAALING = os.path.expanduser("~/minnevakt/maaling.log")
 
 
 def velg(trykk, ledig, gaar, bygger, teller):
@@ -39,6 +40,12 @@ def main():
     except (OSError, ValueError):
         teller = 0
     handling, teller = velg(trykk, ledig, gaar, bygger, teller)
+    # Målelogg: hvor mye minne byggene faktisk tar, så grensene kan settes etter tall (Tor 25.12.2026)
+    antall = len(kjor("/usr/bin/pgrep", "-f", "Runner.Worker").split())
+    if antall:
+        os.makedirs(os.path.dirname(MAALING), exist_ok=True)
+        with open(MAALING, "a") as f:
+            f.write(f"{time.strftime('%d.%m %H:%M')} bygg={antall} ledig={ledig} trykk={trykk}\n")
     with open(TELLER, "w") as f:
         f.write(str(teller))
     if handling:
