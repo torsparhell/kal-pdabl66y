@@ -268,6 +268,18 @@ struct MessageDetailView: View {
             .onScrollPhaseChange { _, fase in if hold.torRuller(fase) { holderMål = false } }
             .overlay { if !klar && visHjul { ProgressView() } }
             .task { await load() }
+            #if DEBUG
+            .task {
+                guard Skjermtest.på else { return }
+                try? await Task.sleep(for: .milliseconds(1200))
+                switch Skjermtest.grunn {
+                case "gjoremalark", "gjoremalforslag": visGjoremal = true
+                case "lagregel": makingRule = item
+                case "leserkalender": showingCalendar = true
+                default: break
+                }
+            }
+            #endif
             // Må teksten hentes fra serveren, vises et hjul midt på siden. Aldri tom side i mer enn åtte sekunder
             .task { await ventPåKlar() }
             .overlay(alignment: .bottom) {

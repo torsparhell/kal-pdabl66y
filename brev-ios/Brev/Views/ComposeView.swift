@@ -97,6 +97,20 @@ struct ComposeView: View {
 
     var body: some View {
         bodyKjerne
+            #if DEBUG
+            .task {
+                guard Skjermtest.på else { return }
+                try? await Task.sleep(for: .milliseconds(900))
+                switch Skjermtest.grunn {
+                case "skriv-sending": context.followUp = OppfolgingStore.choices()[1].date; visSendSenere = true
+                case "skriv-tid": pickingSendTime = true
+                case "skriv-adressefeil": ugyldigAdresse = "kari@eksempel,invalid"
+                case "skriv-manglervedlegg": missingAttachmentFor = .init(date: nil)
+                case "skriv-lest": bodyFocused = false; focus = nil
+                default: break
+                }
+            }
+            #endif
     }
 
     // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før

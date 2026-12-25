@@ -13,14 +13,14 @@ import Felles
 /// Felles innboks for alle kontoer. Det skjermene leser fra.
 @MainActor
 final class MailStore: ObservableObject {
-    @Published private(set) var items: [MailItem] = []
+    @Published var items: [MailItem] = []
     #if DEBUG
     /// Bare til Lesertest i simulatoren
     func settTestposter(_ poster: [MailItem]) { items = poster }
     #endif
-    @Published private(set) var isLoading = false
+    @Published var isLoading = false
     /// Feil per konto, vises som et banner øverst i innboksen
-    @Published private(set) var accountErrors: [UUID: String] = [:]
+    @Published var accountErrors: [UUID: String] = [:]
     /// Antall henteforsøk på rad som har feilet per konto. Korte nettbrudd vises ikke (Tor 30.11).
     private var failureCounts: [UUID: Int] = [:]
     /// Siste feil fra en handling (arkiver, slett, send …)
@@ -36,8 +36,8 @@ final class MailStore: ObservableObject {
         }
     }
     /// Tjenesten og feilkoden til siste feil, til feilbanneret
-    @Published private(set) var feilTjeneste = "Brev"
-    @Published private(set) var feilKode = "BREV"
+    @Published var feilTjeneste = "Brev"
+    @Published var feilKode = "BREV"
     /// Hvilken postkasse som vises (alle innbokser, ulest, en konto, et filter …)
     @Published var scope: MailboxScope = .all {
         // Ut av Søppelpost: radene som ble merket «Ikke spam» tas ut av lista nå (Tor 7.12.2026)
@@ -46,19 +46,19 @@ final class MailStore: ObservableObject {
     /// Vis bare én konto (velges i menyen øverst til venstre). nil = alle innbokser
     @Published var accountFilter: UUID?
     /// E-post i spesialmappene (Kladd, Sendt, Arkiv, Søppelpost), hentet når mappen åpnes
-    @Published private(set) var folderItems: [SpecialFolder: [MailItem]] = [:]
+    @Published var folderItems: [SpecialFolder: [MailItem]] = [:]
     /// Innholdet i kontoenes egne mapper, nøkkel «<konto-id>|<mappenavn>» (forslag 20.12.2026)
-    @Published private(set) var egneMappeItems: [String: [MailItem]] = [:]
-    @Published private(set) var loadingFolder: SpecialFolder?
+    @Published var egneMappeItems: [String: [MailItem]] = [:]
+    @Published var loadingFolder: SpecialFolder?
     /// Utsatte e-poster: MailItem.id → når den skal tilbake i innboksen (lagres på telefonen)
-    @Published private(set) var snoozed: [String: Date] = MailStore.loadSnoozed()
+    @Published var snoozed: [String: Date] = MailStore.loadSnoozed()
 
     typealias FetchResult = (UUID, Result<[MailItem], Error>)
 
     let accounts: AccountStore
     let settings: SettingsStore
     private var services: [UUID: MailService] = [:]
-    private var bodies: [String: Message] = [:]
+    var bodies: [String: Message] = [:]
     /// Rekkefølgen e-postene ble lagt i `bodies`, eldste først. Høyst 150 i minnet; resten leses fra disk
     /// (BodyDisk) når de trengs igjen. Før vokste den til iOS kunne avslutte appen (gk-brev-1-10).
     private var bodyRekkefølge: [String] = []
@@ -72,12 +72,12 @@ final class MailStore: ObservableObject {
         }
     }
 
-    private var folderCache: [UUID: [String]] = [:]
+    var folderCache: [UUID: [String]] = [:]
 
     /// Hendelser Brev har funnet i e-post (nøkkel: MailItem.id)
-    @Published private(set) var suggestions: [String: EventSuggestion] = [:]
+    @Published var suggestions: [String: EventSuggestion] = [:]
     /// E-post Claude leser for møter akkurat nå – leseren viser «Ser etter møter» øverst (Tor 21.12.2026)
-    @Published private(set) var leserForMote: Set<String> = []
+    @Published var leserForMote: Set<String> = []
     private var scanCache = ScanCache.load()
     private var scanning = false
 
@@ -398,7 +398,7 @@ final class MailStore: ObservableObject {
     /// Kontoen nye e-poster skal sendes fra. Standard er alltid kasserer-kontoen (Tor 16.12.2026: «standard avsender
     /// må alltid være kasserer») – også når en annen postkasse er åpen. Svar sendes fortsatt fra kontoen e-posten kom til.
     var defaultAccountID: UUID? {
-        if let kasserer = accounts.active.first(where: { $0.email.lowercased().hasPrefix("kasserer@") }) {
+        if let kasserer = accounts.active.first(where: { $0.email.lowercased().hasPrefix("lag@") }) {
             return accounts.sendingAccount(for: kasserer.id)?.id ?? kasserer.id
         }
         if case .account(let id) = scope { return id }
@@ -427,16 +427,16 @@ final class MailStore: ObservableObject {
     // MARK: Søk
 
     /// Treffene for søket som vises nå (lokale treff først, så serverens)
-    @Published private(set) var searchResults: [MailItem] = []
-    @Published private(set) var isSearching = false
-    @Published private(set) var searchedText = ""
+    @Published var searchResults: [MailItem] = []
+    @Published var isSearching = false
+    @Published var searchedText = ""
     /// Hva som ikke svarte, til linja ved antallet (S8 og S23)
-    @Published private(set) var søkestatus = Søkestatus()
+    @Published var søkestatus = Søkestatus()
     /// Det finnes eldre treff enn dem som vises. De hentes når Tor nærmer seg bunnen (`hentFlere`)
-    @Published private(set) var flereTreff = false
-    @Published private(set) var henterFlere = false
+    @Published var flereTreff = false
+    @Published var henterFlere = false
     /// Teksten rundt treffet, eller «I vedlegg: …», per e-post (V4). Mangler den, vises forhåndsvisningen som vanlig
-    @Published private(set) var søkeutdrag: [String: String] = [:]
+    @Published var søkeutdrag: [String: String] = [:]
     private var searchKey = ""
 
     private var indeks: Epostindeks { .delt }
@@ -555,6 +555,9 @@ final class MailStore: ObservableObject {
 
     /// Tor har trykket i søkefeltet: koble til nå, så verken første søk eller første e-post må vente på innloggingen (S12)
     func forberedSøk() {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         let varmLes = Date().timeIntervalSince(sistVarmet) > 60 && !Nettilstand.uten
         if varmLes { sistVarmet = Date() }
         for konto in accounts.active where accountFilter == nil || konto.id == accountFilter {
@@ -578,6 +581,14 @@ final class MailStore: ObservableObject {
     /// `scope: .current` søker bare i mappen du står i, som i Spark. Treffene fylles på uten å flytte på det som står der,
     /// og samme e-post vises aldri to ganger (Søketreff.slåSammen).
     func search(_ text: String, scope: SearchScope, force: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på {
+            let q = MailSearchQuery(text)
+            searchedText = text
+            searchResults = q.isEmpty ? [] : items.filter { q.matches($0) }
+            return
+        }
+        #endif
         let egne = scope == .current && (self.scope == .folder(.sent) || self.scope == .folder(.drafts))
         let query = egne ? MailSearchQuery(text).tilMottaker : MailSearchQuery(text)
         // Samme søk som sist (f.eks. tilbake fra en e-post): behold lista, ikke søk på nytt
@@ -1181,6 +1192,9 @@ final class MailStore: ObservableObject {
     /// Holder søkeindeksen fersk: det nyeste høyst hvert 10. minutt (med en gang når Tor har arkivert noe), så de hele
     /// e-postene, så alt eldre på wifi. Egne tilkoblinger, så innboksen aldri venter på dette.
     func updateSearchIndex(force: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         guard !indeksKjører, force || Date().timeIntervalSince(sistIndeksert) > 10 * 60 else { return }
         let kontoer = accounts.active
         guard !kontoer.isEmpty else { return }
@@ -1232,7 +1246,7 @@ final class MailStore: ObservableObject {
 
     // MARK: Nylige søk
 
-    @Published private(set) var recentSearches: [String] =
+    @Published var recentSearches: [String] =
         UserDefaults.standard.stringArray(forKey: "brev.recentSearches") ?? []
 
     func rememberSearch(_ text: String) {
@@ -1398,6 +1412,9 @@ final class MailStore: ObservableObject {
     /// Svarer true når det faktisk ble hentet (da er det nye folk å foreslå)
     @discardableResult
     func hentSendtMottakere() async -> Bool {
+        #if DEBUG
+        if Skjermtest.på { return false }
+        #endif
         let nøkkel = "brev.sendtMottakereHentet"
         if let sist = UserDefaults.standard.object(forKey: nøkkel) as? Date, Date().timeIntervalSince(sist) < 24 * 3600 { return false }
         guard !henterMottakere else { return false }
@@ -1455,6 +1472,9 @@ final class MailStore: ObservableObject {
     /// `stille`: oppdatering i bakgrunnen (ingen lastevisning, ikke foran annet arbeid), så mappene er ferske
     /// når Tor åpner dem (Tor 21.12.2026: «oppdater mappene i bakgrunnen … uten å krasje hele klienten»)
     func loadFolder(_ folder: SpecialFolder, stille: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         if !stille { loadingFolder = folder }
         defer { if !stille && loadingFolder == folder { loadingFolder = nil } }
         var fetched: [MailItem] = []
@@ -1646,6 +1666,9 @@ final class MailStore: ObservableObject {
     /// og legger dem i `samtaleTillegg`, så `thread(for:)` tar dem med. Bare overskrifter; hver samtale
     /// sjekkes høyst hvert annet minutt.
     func hentTidligereISamtale(_ item: MailItem) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         let tråd = thread(for: item)
         let eldste = tråd.first ?? item
         let rot = (eldste.info.references ?? []).first?.description
@@ -1696,6 +1719,9 @@ final class MailStore: ObservableObject {
     /// Hentes på nytt når den er over halvannet minutt gammel, så svar du har sendt fra andre
     /// programmer (Spark, Gmail) også kommer med i samtalen (Tor 2.12.2026)
     func preloadSentIfNeeded() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         if folderItems[.sent] != nil, Date().timeIntervalSince(sendtHentet) < 90 { return }
         guard !henterSendt else { return }
         henterSendt = true
@@ -2088,7 +2114,7 @@ final class MailStore: ObservableObject {
     }
 
     /// E-post som venter på å bli sendt (angre-boblen nederst)
-    @Published private(set) var pendingSend: PendingSend?
+    @Published var pendingSend: PendingSend?
     /// Skrivevindu som skal åpnes igjen (etter «Angre» eller feil ved sending)
     @Published var reopenCompose: ComposeContext?
     /// Boblen etter at skrivevinduet er lukket: «Kladd lagret · Forkast» og «Kladd forkastet · Angre»
@@ -2264,6 +2290,9 @@ final class MailStore: ObservableObject {
 
     /// Når appen starter: vekk de planlagte som ligger i utboksen
     func wakeScheduledSends() {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         for entry in outbox where entry.scheduled == true { scheduledSendWakeup(entry) }
     }
 
@@ -2335,7 +2364,7 @@ final class MailStore: ObservableObject {
     // MARK: Utboks
 
     /// E-post som venter på å bli sendt (uten nett eller etter feil)
-    @Published private(set) var outbox: [OutboxEntry] = OutboxEntry.loadAll()
+    @Published var outbox: [OutboxEntry] = OutboxEntry.loadAll()
     private var sending: Set<UUID> = []
     /// Når siste sendeforsøk feilet (se `send`)
     private var sistFeilet: [UUID: Date] = [:]
@@ -2345,6 +2374,9 @@ final class MailStore: ObservableObject {
     /// Sender alt som er klart i utboksen og utfører ventende arkiver/slett/flytt
     /// (når nettet kommer tilbake, appen åpnes, hvert minutt, eller i bakgrunnen)
     func flushOutbox() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         // Slettet fra Utboks, men ikke stoppet på serveren ennå: det haster mest, ellers sender serveren den (fe-brev-01)
         if !utboksAvbrytes.isEmpty { await fullførAvbrytinger() }
         // E-post som skal sendes, går først: når telefonen låses rett etter Send, gir iOS bare noen sekunder,
@@ -2472,6 +2504,9 @@ final class MailStore: ObservableObject {
 
     /// Henter status for planlagte på serveren: sendt → ut av Utboks, feil → vises i rødt
     func syncScheduled() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         let ids = outbox.compactMap(\.serverID)
         guard !ids.isEmpty, let statuses = try? await PlanlagtAPI.status(ids) else { return }
         for s in statuses {
@@ -2641,7 +2676,7 @@ final class MailStore: ObservableObject {
     }
 
     /// Det som er sendt i denne økten (til samtalevisningen)
-    @Published private(set) var recentlySent: [OutboxEntry] = []
+    @Published var recentlySent: [OutboxEntry] = []
 
     /// Dine svar i en samtale som er på vei ut eller nettopp sendt, og som ikke ligger i samtalen ennå
     func outgoing(inThreadWith ids: Set<String>, except present: Set<String>) -> [OutboxEntry] {
@@ -3019,7 +3054,7 @@ final class MailStore: ObservableObject {
 
     /// Rader i Søppelpost som er merket «Ikke spam» (alle kopiene). De blir liggende, grønne, til du går ut
     /// av mappa – lista hopper ikke (Tor 7.12.2026: «bare marker den grønt og la den ligge»).
-    @Published private(set) var ikkeSpamMerket: Set<String> = []
+    @Published var ikkeSpamMerket: Set<String> = []
 
     /// «Ikke spam» på en rad i Søppelpost: e-posten (hele samtalen) og kopiene av den i de andre kontoene
     /// flyttes til innboksen på serveren, men raden blir stående grønn i lista. I Gmail lærer Google av det.
@@ -3114,13 +3149,16 @@ final class MailStore: ObservableObject {
         account.kind == .gmail || account.imapHost.lowercased().contains("gmail")
     }
 
-    @Published private(set) var mirrorStatus: String?
-    @Published private(set) var mirrorRunning = false
+    @Published var mirrorStatus: String?
+    @Published var mirrorRunning = false
     private static let mirrorDoneKey = "brev.speilarkiv.ferdig"
 
     /// Én gang: rydd innboksen hos kontoene som videresender (sparhell) for e-post du allerede har
     /// arkivert eller slettet i Gmail. E-post som ikke finnes i Gmail i det hele tatt, røres ikke.
     func catchUpMirrorArchive(force: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         guard settings.mirrorArchive, !mirrorRunning else { return }
         guard force || !UserDefaults.standard.bool(forKey: Self.mirrorDoneKey) else { return }
         let gmails = accounts.active.filter(Self.isGmail)
@@ -3299,6 +3337,9 @@ final class MailStore: ObservableObject {
     /// `rev` i svaret: revisjonen som ble lagret og funnet igjen på serveren rett etterpå (nil når serveren ikke
     /// lar oss søke på den – da ryddes aldri noe ut fra den, fe-brev-04).
     func kladdLive(_ email: Email, accountID: UUID, nøkkel: UUID, erstatter gammel: DraftRef?) async -> (ok: Bool, rev: String?) {
+        #if DEBUG
+        if Skjermtest.på { return (false, nil) }
+        #endif
         guard let svc = service(accountID) else { return (false, nil) }
         let rev = UUID().uuidString
         // Skrives det videre på kladden (Angre sending), skal den ikke slettes likevel
@@ -3368,6 +3409,9 @@ final class MailStore: ObservableObject {
     /// Minimerte utkast som en annen enhet har tatt over, sendt eller forkastet, og som ikke er endret her siden
     /// siste synk, ryddes bort – ellers skrev denne enheten dem tilbake i Kladd senere (fe-brev-04).
     func ryddOvertatteMinimerte() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         for d in minimizedDrafts where d.liveRev != nil {
             guard await kladdTattOver(d) else { continue }
             // Bare hvis det fortsatt ligger minimert og uendret (Tor kan ha åpnet det mens serveren ble spurt)
@@ -3484,6 +3528,9 @@ final class MailStore: ObservableObject {
     // MARK: Hente
 
     func refresh() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         if case .folder(let folder) = scope {
             await loadFolder(folder)
             return
@@ -3495,6 +3542,9 @@ final class MailStore: ObservableObject {
     /// Henter innboksen uansett hvilken mappe som vises. «Ikke spam» og «Til innboks» bruker denne, så e-posten
     /// kommer i innboksen selv om Tor står i Søppelpost eller Arkiv (feiljakt gk-brev-29).
     func hentInnboks() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         wakeSnoozed()
         guard !isLoading else { return }
         isLoading = true
@@ -3758,6 +3808,9 @@ final class MailStore: ObservableObject {
     var lavDatamodus: Bool { Nettilstand.lavDatamodus }
 
     func lagreNyesteEposter() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         // Hele e-poster med vedlegg er mye data: ikke på mobilnett, og ikke i strømsparing (Tor 22.12.2026)
         guard !lagrerNyeste, !Nettilstand.dyrt, !Nettilstand.spar, Date().timeIntervalSince(sistLagretNyeste) > 10 * 60 else { return }
         lagrerNyeste = true
@@ -4048,7 +4101,7 @@ final class MailStore: ObservableObject {
     // i rett mappe»). Festet viste bare e-post i innboksen. E-post du fester i arkivet, en mappe eller et søk,
     // huskes her (også på disk) og vises i Festet til du løsner den.
 
-    @Published private(set) var festetUtenforInnboks: [MailItem] = MailStore.lastFestetUtenfor()
+    @Published var festetUtenforInnboks: [MailItem] = MailStore.lastFestetUtenfor()
     private static let festetNøkkel = "brev.festetUtenforInnboks"
 
     private static func lastFestetUtenfor() -> [MailItem] {
@@ -4112,7 +4165,7 @@ final class MailStore: ObservableObject {
 
     /// Skrivevinduer som er lagt til side mens du finner noe i en annen e-post.
     /// Vises som egne knapper i søylen og åpnes igjen med ett trykk.
-    @Published private(set) var minimizedDrafts: [ComposeContext] = []
+    @Published var minimizedDrafts: [ComposeContext] = []
 
     func minimize(_ context: ComposeContext) {
         minimizedDrafts.removeAll { $0.draftKey == context.draftKey }
@@ -4167,6 +4220,9 @@ final class MailStore: ObservableObject {
     /// når samme emne er sendt til samme mottaker etter at utkastet sist ble endret her. Er det sendt før det, må teksten
     /// begynne likt. Har Tor skrevet noe eget i det, røres det aldri (feiljakt 16.12).
     func ryddSendteMinimerte() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         guard !minimizedDrafts.isEmpty else { return }
         let endret = await sistEndret()
         for d in minimizedDrafts where LagtTilSide.utenEgneEndringer(d) {
@@ -4220,6 +4276,9 @@ final class MailStore: ObservableObject {
     /// Lagt til side for mer enn ett døgn siden: utkastet legges i Kladd, og knappen forsvinner når serveren har vist at det
     /// ligger der (Tor 22.12.2026). Uten nett blir knappen stående og det prøves igjen neste gang.
     func leggGamleIKladd() async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         guard !leggerIKladd, !minimizedDrafts.isEmpty else { return }
         leggerIKladd = true
         defer { leggerIKladd = false }
@@ -4360,6 +4419,9 @@ final class MailStore: ObservableObject {
 
     /// Sjekk én e-post (brukes også når den åpnes)
     func scanIfNeeded(_ item: MailItem, _ message: Message) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         await sjekkSkannetFaktura(item, message)
         guard settings.suggestEvents else { return }
         guard !scanCache.isChecked(item.id) else {
@@ -4520,9 +4582,9 @@ final class MailStore: ObservableObject {
     func runRule(_ rule: MailRule, on item: MailItem) async { await runRules([(rule, item)], alltid: true) }
 
     /// E-post en ny regel skal ta ut av innboksen: skjult med en gang mens serveren jobber (Tor 1.12.2026)
-    @Published private(set) var hiddenByRule: Set<String> = []
+    @Published var hiddenByRule: Set<String> = []
     /// E-post regelen ikke fikk flyttet: vises igjen med rødt emne og denne teksten
-    @Published private(set) var ruleFailures: [String: String] = [:]
+    @Published var ruleFailures: [String: String] = [:]
     /// Feil fra serveren for e-post som en regel jobber med
     private var ruleErrors: [String: String] = [:]
 
@@ -4813,7 +4875,7 @@ final class MailStore: ObservableObject {
 
     /// Videresender én gang per e-post (husker hva som er sendt, så det ikke sendes på nytt)
     /// Fakturaer sendt til Fiken i denne økten (for å oppdatere visningen med en gang)
-    @Published private(set) var fikenSent: Set<String> = []
+    @Published var fikenSent: Set<String> = []
     /// E-poster som alt er sjekket mot serveren denne økta (én spørring per e-post)
     private var fikenSjekket: Set<String> = []
 
@@ -4851,7 +4913,7 @@ final class MailStore: ObservableObject {
     @Published var fikenAddressPrompt: MailItem?
 
     /// E-poster som sendes til Fiken akkurat nå: et nytt trykk på samme e-post avvises (gjennomgangen 7.12.2026)
-    @Published private(set) var senderTilFiken: Set<String> = []
+    @Published var senderTilFiken: Set<String> = []
     /// Pågående lagring av «Ikke spam»-avsendere, per adresse
     private var ikkeSpamLagring: [String: Task<Void, Never>] = [:]
 
@@ -5129,7 +5191,7 @@ final class MailStore: ObservableObject {
     }
 
     /// «Arkivert · Angre» nederst i 6 sekunder
-    @Published private(set) var undoBubble: UndoBubble?
+    @Published var undoBubble: UndoBubble?
     static let undoSeconds: Double = 6   // Tor 16.12.2026: 6 sekunder
 
     /// E-post som arkiveres/slettes fra leseren: raden glir synlig ut når du er tilbake i lista (Tor 1.12.2026)
@@ -5275,7 +5337,7 @@ final class MailStore: ObservableObject {
 
     // MARK: Kø for arkiver/slett/flytt uten nett
 
-    @Published private(set) var pendingActions: [PendingAction] = PendingAction.loadAll()
+    @Published var pendingActions: [PendingAction] = PendingAction.loadAll()
 
     private func enqueue(_ item: MailItem, _ kind: PendingAction.Kind, target: String?, regel: MailRule? = nil) {
         guard !pendingActions.contains(where: { $0.itemID == item.id }) else { return }

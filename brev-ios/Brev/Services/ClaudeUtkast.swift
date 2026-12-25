@@ -77,10 +77,10 @@ final class ClaudeUtkastStore: ObservableObject {
     }
 
     /// Utkastene som faktisk ligger i Kladd, eldste først
-    @Published private(set) var treff: [Treff] = []
+    @Published var treff: [Treff] = []
     var forste: Treff? { treff.first }
     /// Alle radene som ikke er ferdige på serveren. nil = ikke hentet ennå i denne økta
-    private(set) var apneRader: Set<UUID>?
+    var apneRader: Set<UUID>?
 
     private var sist: Date?
     /// Så mange kladder hentes per konto
@@ -91,6 +91,9 @@ final class ClaudeUtkastStore: ObservableObject {
 
     /// Henter lista og finner utkastene i Kladd. Høyst hvert 60. sekund uten `tving`.
     func oppdater(mail: MailStore, kontoer: [Account], tving: Bool = false) async {
+        #if DEBUG
+        if Skjermtest.på { return }
+        #endif
         if jobber { return }
         if !tving, let sist, Date().timeIntervalSince(sist) < 60 { return }
         jobber = true

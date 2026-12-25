@@ -19,7 +19,7 @@ struct InboxView: View {
     /// Gjøreliste-innloggingen mangler: spør ved oppstart (CLAUDE.md «Innlogging skal synes», Tor 2.12.2026).
     /// Uten den virker ikke gjøremål, regelsynk, Send senere og push (den felles nøkkelen er fjernet 7.12.2026).
     @State private var visGjorelisteInnlogging = false
-    private static var harSpurtOmGjoreliste = false
+    static var harSpurtOmGjoreliste = false
     /// Dagen i panelet på den indre skjermen (felles kalenderskjermer, 3.12.2026)
     @State private var valgtDag = CalendarMath.cal.startOfDay(for: Date())
     @State private var showOutbox = false
@@ -79,7 +79,44 @@ struct InboxView: View {
     /// Kalenderen bruker hele bredden.
     private var deltVisning: Bool { bredde == .regular && !showCalendar }
 
+    #if DEBUG
+    private func skjermtest() async {
+        guard Skjermtest.på else { return }
+        try? await Task.sleep(for: .milliseconds(700))
+        let første = mail.items.first
+        switch Skjermtest.grunn {
+        case "velg": velger = true; valgte = Set(mail.items.prefix(4).map(\.id))
+        case "sok": searchText = "møte"
+        case "sokforslag": searchText = "ka"; searchFocused = true
+        case "soktomt": searchText = "finnesikke"
+        case "kalender", "kalender-tom": showCalendar = true
+        case "kalendere": showCalendars = true
+        case "utboks", "utboks-tom": showOutbox = true
+        case "venter", "venter-tom": visVenter = true
+        case "fraclaude", "fraclaude-tom": showFraClaude = true
+        case "innstillinger": showSettings = true
+        case "flytt": moving = første
+        case "flyttflere":
+            velger = true; valgte = Set(mail.items.prefix(8).map(\.id))
+            let k = valgteKontoer
+            flytterValgte = k.first.map { ValgtKonto(id: $0.id, kontoer: k) }
+        case "utsett": snoozing = første
+        case "nyttgjoremal": taskCompose = første.map { TaskComposeRequest(item: $0, suggestion: Skjermtest.forslag) }
+        default:
+            if let c = Skjermtest.skriv(mail) { compose = c }
+            else if let i = Skjermtest.leser(mail) { path = [i] }
+        }
+    }
+    #endif
+
     var body: some View {
+        kropp
+            #if DEBUG
+            .task { await skjermtest() }
+            #endif
+    }
+
+    @ViewBuilder private var kropp: some View {
         Group {
             if deltVisning {
                 NavigationSplitView(columnVisibility: $kolonner) {
