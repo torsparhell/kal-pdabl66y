@@ -149,6 +149,7 @@ def hvilken(wf, jobb):
 
 def nede_mens_andre_gaar(mac):
     """Er alle borte, sover Macen eller er uten nett: da er det ingen feil. Er bare én borte, har tjenesten dens stoppet."""
+    mac = [r for r in mac if r["name"] != "torsmbp-4"]      # den fjerde er av med vilje når minnet er trangt (mac-minnevakt.py)
     borte = [r["name"] for r in mac if r["status"] != "online"]
     return borte if len(borte) < len(mac) else []
 
