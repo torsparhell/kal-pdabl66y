@@ -10,7 +10,7 @@
     /(?<![\d.,:+])\b(18|21)\+(?!\s?\d)/,
     // «Er du over 18?», «I am 21», «du må være minst 18», «you must be at least 18 to enter». Bare aldersord mellom, og tallet må
     // være slutten på spørsmålet eller etterfølges av år: «er du sikker på at du vil slette 18 filer» ble bekreftet (25.12.2026).
-    /\b(are you|i am|i['’]m|you are|you must (be|have turned)|er du|har du|du har|jeg (er|har)|du (er|må være|må ha))(\s+(now|already|legally|at least|over|above|older than|the age of|aged?|minst|allerede|fylt|eldre enn))*\s+(18|21)(?=\s*($|[?!,;:)"»+]|[-–](?!\s?\d)|\.(?!\d| *[a-zæøå]{3})|(years?|yrs|år)\b(?! (of (experience|service)|med|siden|igjen))|(or|and|eller|og) (older|over|above|eldre)\b|to (enter|view|continue|access|see|use|visit|proceed|watch|join)\b|for å (gå|se|komme|vise|fortsette|besøke)\b))/,
+    /\b(are you|i am|i['’]m|you are|you must (be|have turned)|er du|har du|du har|jeg (er|har)|du (er|må være|må ha))(\s+(now|already|legally|at least|over|above|older than|the age of|aged?|minst|allerede|fylt|eldre enn))*\s+(18|21)(?=\s*($|[?!,;:\x29"»+]|[-–](?!\s?\d)|\.(?!\d| *[a-zæøå]{3})|(years?|yrs|år)\b(?! (of (experience|service)|med|siden|igjen))|(or|and|eller|og) (older|over|above|eldre)\b|to (enter|view|continue|access|see|use|visit|proceed|watch|join)\b|for å (gå|se|komme|vise|fortsette|besøke)\b))/,
     // «over 18?», «fylt 18 år», «at least 21 years» – ikke «i over 18 år» eller «under 18 år gammel konto»
     /(?<!\b(i|in|for) )\b(over|under|at least|minst|fylt|older than|eldre enn) (18|21)(\s?\?| ?(years?\b(?! of experience)|yrs\b|år\b(?! (med|siden|gam(mel|le))\b)))/,
     // «18 år eller eldre», «18 years of age», «21 or older»
