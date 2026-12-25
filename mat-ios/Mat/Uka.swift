@@ -5,6 +5,7 @@ import SwiftUI
 struct Uka: View {
     @EnvironmentObject var lager: Lager
     @EnvironmentObject var helse: Helse
+    @State private var sti: [Date] = Skjermbilde.er("uka-dag") ? [Calendar.current.startOfDay(for: Calendar.current.date(byAdding: .day, value: -1, to: Date())!)] : []
     private static let kort = Date.FormatStyle(locale: Locale(identifier: "nb_NO")).weekday(.abbreviated)
 
     private var dager: [Date] {
@@ -13,7 +14,7 @@ struct Uka: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $sti) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     let d = dager
@@ -31,6 +32,7 @@ struct Uka: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
+            .testbunn()
             .background(Farge.bakgrunn)
             .navigationTitle("Uka")
             .refreshable { await lager.hent(); await helse.hentVekt() }

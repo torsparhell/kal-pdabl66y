@@ -20,7 +20,7 @@ struct IDag: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.horizontalSizeClass) private var bredde
     @State private var naa = Date()
-    @State private var ark: Ark?
+    @State private var ark: Ark? = Skjermbilde.er("uka-dag") ? nil : Skjermbilde.ark
     @State private var kamera = false
 
     var body: some View {
@@ -42,6 +42,7 @@ struct IDag: View {
                     .padding(.horizontal, 16).padding(.bottom, 24)
                 }
             }
+            .testbunn()
             .background(Farge.bakgrunn)
             .refreshable { await lager.hent() }
             .navigationTitle("I dag")
