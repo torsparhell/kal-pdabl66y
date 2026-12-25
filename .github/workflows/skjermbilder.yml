@@ -28,14 +28,14 @@ jobs:
       - name: Bilder
         run: |
           # Egen simulator per app, så samtidige jobber ikke tråkker på hverandre.
-          T=$(xcrun simctl list devicetypes | grep -m1 "iPhone Duo" | grep -oE 'com\.apple[^)]+' || xcrun simctl list devicetypes | grep "iPhone" | tail -1 | grep -oE 'com\.apple[^)]+')
+          T=$(xcrun simctl list devicetypes | grep -m1 "iPhone Duo" | grep -oE 'com\.apple[^)]+'); [ -n "$T" ] || { echo "Mangler iPhone Duo-simulator"; exit 1; }
           U=$(xcrun simctl create "skjerm-$APPNAVN" "$T")
           trap 'xcrun simctl shutdown "$U" || true; xcrun simctl delete "$U" || true' EXIT
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
           # Duo har to skjermer: finn valget som gir den ytre (466 pt x 3 = 1398 px). Ellers simctl sitt eget valg.
           xcrun simctl io "$U" enumerate > ut/skjermer.txt 2>&1 || true
           VALG=""
-          for k in "" "--display=internal" "--display=external" "--display=1" "--display=2" "--display=0" "--display=3"; do
+          for k in "--display=primary" "" "--display=internal" "--display=external" "--display=1" "--display=2" "--display=0" "--display=3"; do
             if xcrun simctl io "$U" screenshot $k --type=jpeg prove.jpg > /dev/null 2>&1; then
               b=$(sips -g pixelWidth prove.jpg | awk '/pixelWidth/{print $2}'); echo "valg «$k»: $b px" >> ut/skjermer.txt
               if [ "$b" = 1398 ]; then VALG="$k"; break; fi
@@ -56,6 +56,19 @@ jobs:
               xcrun simctl spawn "$U" launchctl list | grep -q "$BUNDLE" || echo "appen kjorte ikke lenger: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder.txt
           done
+          # Indre skjerm (primary-1): simctl kan ikke brette ut, men kan slå skjermene av og på
+          xcrun simctl list devices | grep -A0 "skjerm-$APPNAVN" > ut/info.txt; xcrun simctl list devicetypes | grep "iPhone Duo" >> ut/info.txt
+          { xcrun simctl io "$U" screenConfig --display=primary-1 power on; xcrun simctl io "$U" screenConfig --display=primary power off; } >> ut/info.txt 2>&1 || true
+          sleep 5
+          xcrun simctl ui "$U" appearance light; xcrun simctl ui "$U" content_size large
+          while read -r s; do
+            [ -z "$s" ] && continue
+            rm -f "$DATA/app.jpg"
+            xcrun simctl launch --terminate-running-process "$U" "$BUNDLE" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO > /dev/null || echo "startet ikke: $s" >> ut/feil.txt
+            sleep 7
+            xcrun simctl io "$U" screenshot --display=primary-1 --type=jpeg "ut/$s-indre.jpg" 2>> ut/simfeil.txt || echo "intet indre bilde: $s" >> ut/feil.txt
+            cp "$DATA/app.jpg" "ut/$s-app.jpg" 2>/dev/null || true
+          done < .github/skjermbilder-indre.txt
       - name: Legg ut
         if: always()
         run: |
