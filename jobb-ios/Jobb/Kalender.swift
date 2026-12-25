@@ -236,13 +236,14 @@ struct JKDayCell: View {
             ForEach(shown) { e in
                 if e.kind == .dagsverk {
                     // Som i TPO: dagsverknummeret stort (Tor 21.12.2026, skisse B)
+                    // Ruta har fast høyde og bredde: større skrift kuttet nummeret så «9021» ble «902» (25.12.2026)
                     Text(e.title).font(.subheadline.bold()).foregroundStyle(e.color)
-                        .monospacedDigit().fixedSize()
+                        .monospacedDigit().fixedSize().dynamicTypeSize(...DynamicTypeSize.large)
                         .padding(.leading, 4)
                         .frame(minWidth: 0, maxWidth: .infinity, minHeight: JK.line, alignment: .leading)
                 } else if e.kind == .fri {
                     Text(e.title).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                        .fixedSize()
+                        .fixedSize().dynamicTypeSize(...DynamicTypeSize.large)
                         .padding(.leading, 4)
                         .frame(minWidth: 0, maxWidth: .infinity, minHeight: JK.line, alignment: .leading)
                 } else {

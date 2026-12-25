@@ -423,8 +423,9 @@ struct GtpsLokVelger: View {
                             Spacer(minLength: 8)
                             if l.cur == "1" { Image(systemName: "checkmark").foregroundStyle(.tint) }
                         }
-                        .foregroundStyle(.primary)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)   // ellers tar all teksten knappens blåfarge (25.12.2026)
                 }
                 ForEach(l.seksjoner) { s in
                     Section(s.id) {
@@ -467,9 +468,10 @@ struct GtpsLokVelger: View {
                 }
                 if v.id == cur { Image(systemName: "checkmark").foregroundStyle(.tint) }
             }
-            .foregroundStyle(.primary)
             .opacity(v.fersk ? 1 : 0.5)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)   // ellers tar all teksten knappens blåfarge (25.12.2026)
         .accessibilityHint(v.fersk ? "" : "Posisjonen er over et døgn gammel")
     }
 
@@ -627,19 +629,26 @@ struct SporSheet: View {
 struct FeilBanner: View {
     @ObservedObject var store: WebStore
     let site: Site
+    @Environment(\.dynamicTypeSize) private var skrift
+    private var storSkrift: Bool { skrift.isAccessibilitySize }
 
     var body: some View {
         Group {
             if let f = store.nedlastFeil, f.site == site {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(f.tittel).font(.subheadline.weight(.semibold))
-                        Text("\(f.tekst) · feilkode \(f.kode)").font(.footnote).foregroundStyle(.secondary)
+                    // Stor skrift: knappen under teksten, ellers ble teksten én bokstav bred (25.12.2026)
+                    let linje = storSkrift ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+                    linje {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(f.tittel).font(.subheadline.weight(.semibold))
+                            // String(…): rett i teksten fikk tallet tusenskille, «−1 001»
+                            Text("\(f.tekst) · feilkode \(String(f.kode))").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Prøv igjen") { store.provNedlastingIgjen() }
+                            .buttonStyle(.bordered).fixedSize()
                     }
-                    Spacer(minLength: 0)
-                    Button("Prøv igjen") { store.provNedlastingIgjen() }
-                        .buttonStyle(.bordered).fixedSize()
                     Button { store.nedlastFeil = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.borderless).foregroundStyle(.secondary)
                         .accessibilityLabel("Skjul feilmeldingen")

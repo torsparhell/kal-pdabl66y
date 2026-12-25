@@ -216,7 +216,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .sref-top .lokre { width: 40px; height: 40px; background: var(--bg); }
   .sref-call { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 10px; background: #34c759; color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; }
   .sref-lo { padding: 0 2px 8px; } .sref-lo .sref-call { width: 100%; justify-content: center; height: 44px; font-size: 16px; }
-  .sref-tl { display: inline-flex; gap: 4px; } .sref-tl input { width: 120px; height: 38px; border-radius: 8px; font-size: 16px; padding: 0 8px; }
+  .sref-tl { display: inline-flex; gap: 4px; } .sref-tl input { flex: 1; min-width: 0; height: 44px; border-radius: 10px; font-size: 16px; padding: 0 10px; border: 1px solid var(--line); background: var(--surf); color: var(--tx); -webkit-appearance: none; }
+  /* Nummerfeltet på egen linje, så hjelpeteksten får plass (25.12.2026) */
+  .sref-top { flex-wrap: wrap; } .sref-top .sref-tl { order: 9; flex: 1 0 100%; } .sref-lo .sref-tl { display: flex; } .sref-tl .tk { min-height: 44px; }
   .sref-note { font-size: 13px; padding: 0 2px 8px; color: var(--late); font-weight: 600; } .sref-note.ok { color: var(--early); }
   .sref-chip { flex-shrink: 0; min-width: 44px; padding: 0 10px; border-radius: 12px; background: #000; color: #fff; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; border: 1px solid rgba(127,127,127,.35); }
   .chiprow { display: flex; justify-content: flex-end; gap: 6px; margin: 0 0 10px; } .chiprow .sref-chip { height: 44px; }
@@ -260,7 +262,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .atct { margin-top: 8px; font-size: 12px; } .atct b { display: block; margin: 8px 0 4px; }
   .atct table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   .atct td, .atct th { border-bottom: 1px solid var(--line); padding: 3px 4px; text-align: left; }
-  .rest { margin: 4px 0 20px; }
+  section.rest { margin: 4px 0 20px; }
   .rrow { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); font-size: 15px; }
   .rrow .rt { width: 92px; font-variant-numeric: tabular-nums; color: var(--mut); font-size: 13px; }
   .warn { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--warnbg); color: var(--warntx); margin: 4px 0 8px; font-size: 13px; width: 100%; text-align: left; }
@@ -341,7 +343,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .mt.mot .pil { color: var(--late); }
   .mt.me { border: 2px solid #f0b400; }
   .togknapper { display: flex; gap: 6px; margin: 0 0 8px; }
-  .tk { height: 40px; padding: 0 14px; border-radius: 10px; background: var(--surf2); color: var(--tx); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  .tk { height: 40px; padding: 0 14px; border-radius: 10px; background: var(--surf2); color: var(--tx); font-size: 14px; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; justify-content: center; text-decoration: none; }
   .tk-fido { flex: 1; background: var(--acc); color: var(--bg); }
   .togmeny { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 0 0 10px; }
   .vo-link { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; margin: 0 0 8px; border-radius: 10px; background: var(--surf); color: var(--tx); text-decoration: none; font-size: 14px; }
@@ -372,7 +374,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .task.skjema .t-main b { white-space: normal; }
   .task.now { background: var(--hi); box-shadow: inset 4px 0 0 var(--acc); }
   /* Forsinkelsen og «NÅ» på samme rad klemte tognummeret til én bokstav per linje: da går de ned på egen linje (25.12.2026) */
-  .task.now { flex-wrap: wrap; } .task.now .t-main { min-width: 130px; } .task.now .pill { margin-left: auto; }
+  .task.now { flex-wrap: wrap; } .task.now .t-main { min-width: 130px; } .task.now .live, .task.now .pill { margin-left: auto; }
   .task.done { opacity: .45; }
   .t-time { width: 46px; } .t-time b { font-size: 15px; } .t-time span { font-size: 12px; }
   .t-main b { font-size: 16px; font-weight: 600; } .t-main b.light { font-weight: 400; } .t-main span { font-size: 13px; }
@@ -647,7 +649,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function tpoBanner() {
     const l = S.tpoEnd || [];
     if (!l.length || !NATIV) return '';
-    return `<button class="tpoban" data-act="tposide"><b>⚠ ${l.length === 1 ? '1 vakt' : l.length + ' vakter'} endret i TPO</b>${l.map((x) => esc(x)).join('<br>')}<span class="ga">Godta eller avvis ›</span></button>`;
+    // Én linje per dag (Tor 20.12.2026). Er det mange (ny periode i TPO), de fire første, så oppmøtet ikke havner under kanten
+    const vis = l.length > 5 ? l.slice(0, 4) : l;
+    return `<button class="tpoban" data-act="tposide"><b>⚠ ${l.length === 1 ? '1 vakt' : l.length + ' vakter'} endret i TPO</b>${vis.map((x) => esc(x)).join('<br>')}${l.length > vis.length ? '<br>og ' + (l.length - vis.length) + ' til' : ''}<span class="ga">Godta eller avvis ›</span></button>`;
   }
   // Antallet som må kvitteres (sirkulærer + dagsverk) til appen: tall på Dagsverk-fanen og app-ikonet
   // (Tor 12.12.2026). Sendes bare når både sirkulærene og ferske dagsverk fra TOPAS er hentet, og bare ved endring.
