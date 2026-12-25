@@ -17,7 +17,7 @@ struct SporsmalBanner: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: s.eks.symbol).foregroundStyle(accent).accessibilityHidden(true)
-            Text(s.tekst).font(.subheadline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Text(s.tekst).font(.subheadline).fixedSize(horizontal: false, vertical: true)
             Button { Task { await store.svar(s, 1) } } label: {
                 Image(systemName: "hand.thumbsup.fill").frame(minWidth: 44, minHeight: 44)
             }
@@ -31,7 +31,7 @@ struct SporsmalBanner: View {
         .buttonStyle(.borderless)
         .padding(.leading, 16)
         .padding(.trailing, 6)
-        .background(.regularMaterial, in: Capsule())
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -50,6 +50,15 @@ struct BunnBobler<Undo: View>: View {
         }
         .animation(.spring(duration: 0.3), value: store.undoItem?.id)
         .animation(.spring(duration: 0.3), value: store.sporsmal?.id)
+        // Boblene ligger utenfor appens farge, ellers ble knappene blå
+        .tint(accent)
+    }
+}
+
+/// Symbol og tekst tett sammen (systemets Label i en liste har fast symbolbredde og gir stor luke)
+struct TettLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon; configuration.title }
     }
 }
 
@@ -99,7 +108,7 @@ struct SorteringView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Ferdig") { avslutt() }
+                    Button(role: .close) { avslutt() }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { angre() } label: { Label("Angre", systemImage: "arrow.uturn.backward") }
@@ -181,20 +190,32 @@ struct SorteringView: View {
 
     /// Stryk til venstre, Behold til høyre (der tommelen hviler er det trygge valget).
     private func knapper(_ t: TaskRow) -> some View {
-        HStack(spacing: 10) {
-            Button { velg(t, .stryk) } label: { KnappEtikett(tekst: "Stryk", symbol: "xmark", fyll: true) }
-                .tint(.red)
-                .keyboardShortcut(.leftArrow, modifiers: [])
-            Button { velg(t, .imorgen) } label: { KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", fyll: true) }
-                .tint(.gray)
-                .keyboardShortcut(.downArrow, modifiers: [])
-            Button { velg(t, .behold) } label: { KnappEtikett(tekst: "Behold", symbol: "checkmark", fyll: true) }
-                .tint(accent)
-                .keyboardShortcut(.rightArrow, modifiers: [])
+        // Stor skrift: under hverandre, med Stryk øverst og Behold der tommelen hviler
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { strykKnapp(t); ikkeNaaKort(t); beholdKnapp(t) }
+            VStack(spacing: 10) { strykKnapp(t); ikkeNaaKort(t); beholdKnapp(t) }
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
         .labelStyle(.titleAndIcon)
+    }
+
+    private func strykKnapp(_ t: TaskRow) -> some View {
+        Button { velg(t, .stryk) } label: { KnappEtikett(tekst: "Stryk", symbol: "xmark", fyll: true) }
+            .tint(.red)
+            .keyboardShortcut(.leftArrow, modifiers: [])
+    }
+
+    private func ikkeNaaKort(_ t: TaskRow) -> some View {
+        Button { velg(t, .imorgen) } label: { KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", fyll: true) }
+            .tint(.primary)
+            .keyboardShortcut(.downArrow, modifiers: [])
+    }
+
+    private func beholdKnapp(_ t: TaskRow) -> some View {
+        Button { velg(t, .behold) } label: { KnappEtikett(tekst: "Behold", symbol: "checkmark", fyll: true) }
+            .tint(accent)
+            .keyboardShortcut(.rightArrow, modifiers: [])
     }
 
     private var oppsummering: some View {
@@ -216,7 +237,7 @@ struct SorteringView: View {
                         nyRunde()
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(accent)
+                    .tint(accentFyll)
                 }
             }
             .controlSize(.large)
@@ -680,6 +701,7 @@ struct KlarKort: View {
             // ⋯ oppe i overskriften, så knapperaden får plass (Tor 18.12.2026)
             HStack(alignment: .firstTextBaseline) {
                 Label("Klar til å trykke · \(store.klarKontekst(task))", systemImage: "sparkles")
+                    .labelStyle(TettLabel())
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(accent)
                     .allowsHitTesting(false)   // tekstene slipper trykket gjennom til kortet under
@@ -738,6 +760,7 @@ struct KlarKort: View {
             if let n = task.steg, let av = task.steg_av {
                 Button { veksle() } label: {
                     Label("Steg \(n) av \(av)", systemImage: utvidet ? "chevron.down" : "chevron.right")
+                        .labelStyle(TettLabel())
                         .font(.caption.weight(.medium))
                 }
                 .buttonStyle(.plain)
@@ -957,7 +980,7 @@ struct SiGave: View {
     @State private var inne = false
     var body: some View {
         ZStack {
-            Circle().fill(accent)
+            Circle().fill(accentFyll)
             Image(systemName: "gift.fill").font(.caption2.weight(.bold)).foregroundStyle(.white)
         }
         .frame(width: storrelse, height: storrelse)
@@ -991,18 +1014,21 @@ struct SiMerke: View {
             switch r.status ?? "" {
             case "jobber":
                 Label("Claude jobber med den", systemImage: "sparkles")
+                    .labelStyle(TettLabel())
                     .font(.caption.weight(.medium)).foregroundStyle(accent)
                     .transition(.opacity)
             case "klar":
                 let n = store.siSynlige(r).filter { !(r.valgte ?? []).contains($0.nr) }.count
                 Label(n == 1 ? "1 valg klart" : "\(n) valg klare", systemImage: "sparkles")
+                    .labelStyle(TettLabel())
                     .font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(accent, in: Capsule())
+                    .background(accentFyll, in: Capsule())
                     .transition(.scale.combined(with: .opacity))
             default:
                 HStack(spacing: 6) {
                     Label("Claude fikk det ikke til", systemImage: "exclamationmark.triangle")
+                        .labelStyle(TettLabel())
                         .font(.caption).foregroundStyle(.orange)
                     Button("Prøv igjen") {
                         // En ny feil vises i banneret med tjeneste og kode (før try?, så ingenting skjedde, gk-gjoreliste-1-11)
@@ -1033,7 +1059,7 @@ struct SiValgBoks: View {
         let liste = store.siSynlige(rad)
         VStack(alignment: .leading, spacing: 7) {
             // Ingen hjelpetekst om sveip – det er logisk (Tor 18.12.2026)
-            Label("Claude foreslår", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(accent)
+            Label("Claude foreslår", systemImage: "sparkles").labelStyle(TettLabel()).font(.caption.weight(.semibold)).foregroundStyle(accent)
                 // «Fortell mer» som feilet: feltet åpnes igjen med teksten og feilen (feiljakt 20.12.2026)
                 .onAppear { if store.siFeil[task.id] != nil { fortell = true } }
             ForEach(Array(liste.enumerated()), id: \.element.nr) { pos, e in
@@ -1052,6 +1078,7 @@ struct SiValgBoks: View {
             HStack {
                 Button { withAnimation(.snappy) { fortell.toggle() } } label: {
                     Label("Fortell mer", systemImage: "text.bubble")
+                        .labelStyle(TettLabel())
                 }
                 Spacer()
                 Button {
@@ -1454,6 +1481,7 @@ struct UkeKort: View {
             Text(String(Day.langDato(fd).prefix(1)).uppercased() + String(Day.langDato(fd).dropFirst()))
                 .font(.subheadline.weight(.semibold))
             Text(avtale.forslag_tekst ?? "Claudes forslag").font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
     @ViewBuilder private func svarKnapp(_ fd: String) -> some View {
@@ -1461,12 +1489,12 @@ struct UkeKort: View {
             Button { Task { await store.godtaAvtaleDato(task, fd) } } label: {
                 KnappEtikett(tekst: "Godta", symbol: "checkmark", hoyde: 28).font(.subheadline)
             }
-            .buttonStyle(.borderedProminent).tint(accent)
+            .buttonStyle(.borderedProminent).tint(accentFyll)
         } else {
             Button { Task { await store.godtaAvtaleDato(task, nil) } } label: {
                 KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 28).font(.subheadline)
             }
-            .buttonStyle(.bordered).tint(.secondary)
+            .buttonStyle(.bordered).tint(.primary)
         }
     }
     private var almanakkKnapp: some View {
@@ -1598,7 +1626,7 @@ struct UkeKort: View {
                             Button { Task { await store.velgAvtale(task, nil) } } label: {
                                 KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 28).font(.subheadline)
                             }
-                            .buttonStyle(.bordered).tint(.secondary)
+                            .buttonStyle(.bordered).tint(.primary)
                         }
                     }
                 }
@@ -1817,24 +1845,43 @@ struct RaskeHandlinger: View {
     @Environment(\.openURL) private var openURL
     let task: TaskRow
 
-    var body: some View {
-        let h = (task.forslag ?? []).filter {
+    /// Forslagene som kan vises som knapp (bare med nummer eller lenke)
+    static func knapper(_ task: TaskRow) -> [Forslag] {
+        (task.forslag ?? []).filter {
             ($0.status ?? "ny") == "ny" && (($0.type == "ring" && $0.tlf != nil) || $0.type == "lenke" && $0.lenke != nil)
         }
+    }
+
+    var body: some View {
+        let h = Self.knapper(task)
         if !h.isEmpty {
-            HStack(spacing: 8) {
-                ForEach(h.prefix(2)) { f in
-                    Button { utforForslag(f, task: task, store: store, openURL: openURL) } label: {
-                        if f.type == "ring" {
-                            KnappEtikett(tekst: "Ring \(f.navn ?? "") · \(f.tlf ?? "")", symbol: "phone", hoyde: 30).font(.subheadline)
-                        } else {
-                            KnappEtikett(tekst: f.knapp ?? "Åpne", symbol: "safari", hoyde: 30).font(.subheadline)
-                        }
-                    }
-                    .buttonStyle(.bordered).tint(accent)
-                }
+            // Under hverandre når de ikke får plass ved siden av hverandre
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { ForEach(h.prefix(2)) { knapp($0) } }
+                VStack(alignment: .leading, spacing: 8) { ForEach(h.prefix(2)) { knapp($0) } }
             }
         }
+    }
+
+    private func knapp(_ f: Forslag) -> some View {
+        Button { utforForslag(f, task: task, store: store, openURL: openURL) } label: {
+            if f.type == "ring" {
+                // Navn og nummer på hver sin linje: på én linje ble knappen bredere enn skjermen
+                HStack(spacing: 6) {
+                    Image(systemName: "phone")
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Ring \(f.navn ?? "")")
+                        Text(f.tlf ?? "").monospacedDigit()
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.subheadline)
+                .frame(minHeight: 30)
+            } else {
+                KnappEtikett(tekst: f.knapp ?? "Åpne", symbol: "safari", hoyde: 30).font(.subheadline)
+            }
+        }
+        .buttonStyle(.bordered).tint(accent)
     }
 }
 

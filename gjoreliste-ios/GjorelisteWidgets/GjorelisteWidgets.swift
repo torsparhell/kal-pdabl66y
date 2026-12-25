@@ -2,7 +2,10 @@ import WidgetKit
 import SwiftUI
 import AppIntents
 
-private let accent = Color(red: 0.12, green: 0.42, blue: 0.33)
+private let accent = Color(UIColor { $0.userInterfaceStyle == .dark
+    ? UIColor(red: 0.18, green: 0.59, blue: 0.45, alpha: 1) : UIColor(red: 0.12, green: 0.42, blue: 0.33, alpha: 1) })
+/// Bunnen bak hvit tekst: den mørke grønne også i mørk modus
+private let accentFyll = Color(red: 0.12, green: 0.42, blue: 0.33)
 private let accentLight = Color(red: 0.18, green: 0.59, blue: 0.45)
 
 // MARK: - Tidslinje
@@ -94,9 +97,20 @@ extension WidgetSnapshot {
     }
 }
 
+private extension View {
+    /// Hele tittelen, unntatt når den alene er høyere enn widgeten: da mindre skrift og et tak på linjene, så tallet
+    /// og resten blir stående (widgeter kan korte titler, Tor 12.12.2026)
+    @ViewBuilder func kortetHvisForLang(_ forLang: Bool, linjer: Int) -> some View {
+        if forLang { lineLimit(linjer).minimumScaleFactor(0.75) }
+        else { fixedSize(horizontal: false, vertical: true) }
+    }
+}
+
 struct TaskLine: View {
     let item: WidgetItem
     var showMeta = true
+    /// Settes bare når tittelen alene er høyere enn widgeten
+    var maksLinjer: Int? = nil
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             CheckButton(item: item, size: 18)
@@ -104,7 +118,7 @@ struct TaskLine: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.t)
                         .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .kortetHvisForLang(maksLinjer != nil, linjer: maksLinjer ?? 1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if showMeta {
                         HStack(spacing: 6) {
@@ -178,7 +192,7 @@ struct NaddTopp: View {
         .frame(maxWidth: .infinity, maxHeight: kompakt ? .infinity : nil, alignment: .topLeading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(accent.gradient, in: .rect(cornerRadius: 15))
+        .background(accentFyll.gradient, in: .rect(cornerRadius: 15))
     }
 
     private var linje: String {
@@ -192,6 +206,8 @@ struct NaddTopp: View {
 struct BonusLine: View {
     let item: WidgetItem
     var showMeta = true
+    /// Settes bare når tittelen alene er høyere enn widgeten
+    var maksLinjer: Int? = nil
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             CheckButton(item: item, size: 17, bonus: true)
@@ -200,7 +216,7 @@ struct BonusLine: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.t)
                             .font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .kortetHvisForLang(maksLinjer != nil, linjer: maksLinjer ?? 1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if showMeta && (item.minutes > 0 || !item.context.isEmpty) {
                             HStack(spacing: 4) {
@@ -343,7 +359,7 @@ struct HomeView: View {
                 ForEach(snap.fårPlass(tegn: 16, linjer: 3, maks: 3)) { item in
                     HStack(alignment: .top, spacing: 6) {
                         CheckButton(item: item, size: 16)
-                        Text(item.t).font(.caption).fixedSize(horizontal: false, vertical: true)
+                        Text(item.t).font(.caption).kortetHvisForLang(item.t.count > 16 * 3, linjer: 3)
                     }
                 }
                 Spacer(minLength: 0)
@@ -363,7 +379,7 @@ struct HomeView: View {
             NaddTopp(snap: snap, kompakt: true).frame(width: 118)
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(snap.fårPlass(tegn: 20, linjer: 4, maks: 3)) { item in
-                    BonusLine(item: item, showMeta: false)
+                    BonusLine(item: item, showMeta: false, maksLinjer: item.t.count > 20 * 4 ? 4 : nil)
                 }
                 Spacer(minLength: 0)
             }
@@ -386,7 +402,7 @@ struct HomeView: View {
                     EmptyState(snap: snap)
                 } else {
                     ForEach(snap.fårPlass(tegn: 24, linjer: 5, maks: 4)) { item in
-                        TaskLine(item: item, showMeta: false)
+                        TaskLine(item: item, showMeta: false, maksLinjer: item.t.count > 24 * 4 ? 4 : nil)
                     }
                     Spacer(minLength: 0)
                 }

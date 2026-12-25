@@ -352,4 +352,11 @@ final class HandleTester: XCTestCase {
     }
 }
 
+final class LagtBortTekstTester: XCTestCase {
+    func testGrunnenFaarPunktum() {
+        XCTAssertEqual(Store.medPunktum("Venter på bilder fra fotografen"), "Venter på bilder fra fotografen.")
+        XCTAssertEqual(Store.medPunktum("Er det klart? "), "Er det klart?")
+    }
+}
+
 private typealias UserDefaults = GjorelisteKjerne.UserDefaults

@@ -216,7 +216,8 @@ select.btn{padding:5px 8px}
 .more-btn{align-self:flex-start}
 .grp{font:600 .75rem var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:10px 0 2px}
 .add{display:flex;gap:6px}
-.add input{flex:1;min-width:0;font:16px var(--body);padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg)}
+.add textarea{resize:none;overflow:hidden;line-height:1.35}.add .btn{align-self:flex-start;min-height:42px}
+.add input,.add textarea{flex:1;min-width:0;font:16px var(--body);padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg)}
 details.proj{background:var(--surface);border:1px solid var(--line);border-radius:10px}
 details.proj summary{list-style:none;cursor:pointer;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 details.proj summary::-webkit-details-marker{display:none}
@@ -606,7 +607,7 @@ function velgAvtale(t,id){const r=ROWS.tasks[t.id];if(!r||!r.avtale)return;r.avt
 function raskeKnapper(t){const r=ROWS.tasks[t.id];const F=((r&&r.forslag)||[]).filter(f=>(f.status||"ny")==="ny"&&((f.type==="ring"&&f.tlf)||(f.type==="lenke"&&/^https?:/i.test(f.lenke||""))));
   if(!F.length)return null;const d=document.createElement("div");d.className="acts";
   F.slice(0,2).forEach(f=>{const a=document.createElement("a");a.className="btn";
-    if(f.type==="ring"){a.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");a.textContent="Ring "+(f.navn||"")+" · "+f.tlf}else{a.href=trygUrl(engangFri(f.lenke));a.target="_blank";a.rel="noopener";a.textContent=(f.knapp||"Åpne")}
+    if(f.type==="ring"){a.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");a.append("Ring "+(f.navn||""),document.createElement("br"),String(f.tlf))}else{a.href=trygUrl(engangFri(f.lenke));a.target="_blank";a.rel="noopener";a.textContent=(f.knapp||"Åpne")}
     a.onclick=e=>e.stopPropagation();d.appendChild(a)});return d}
 function settVedlegg(id,liste){const r=ROWS.tasks[id];if(!r)return;const v=liste&&liste.length?liste:null;
   r.vedlegg=v;rebuild();render();koLegg({op:"update",table:"tasks",id,row:{vedlegg:v,updated_at:new Date().toISOString()}})}
@@ -1060,9 +1061,9 @@ function toast(msg,undo){
 let SPILL=[];
 const START_SPILL="2026-12-03", EGNE=["ios","web","mac","paaminnelser","kjede"], RUNDE=20;
 const EKS=[
-  ["dagsmal","Dagsmål: mer ut enn inn","↘︎","Dagsmålet er det som kom inn i dag pluss en porsjon fra bunken, planlagt så du rekker fristene og møtene og blir ajour uten å drukne. Gjort og strøket teller likt. Av: 100 poeng som før.",false],
+  ["dagsmal","Dagsmål: mer ut enn inn","↘︎","Dagsmålet følger typen dag, for eksempel kontordag, togdag eller helg. Det øker litt etter en dag du når det, og går aldri ned. Gjort og strøket teller likt. Av: 100 poeng som før.",false],
   ["ajour","Ajour-dato","🎯","Datoen du blir ajour med alt i tempoet ditt den siste uka (unna minus nye, de nyeste dagene veier mest). Vokser bunken, står det hvor mange flere du må gjøre om dagen for at den skal slutte å vokse. Hver oppgave du gjør eller stryker flytter den nærmere.",false],
-  ["gull","Gull ×3","✨","Av og til (ca. hver åttende) gir en oppgave tredobbelt poeng.",true],
+  ["gull","Gull ×3","✨","Av og til gir en oppgave tredobbelt poeng, omtrent hver åttende.",true],
   ["sortering","Sorteringsrunde","🗂","Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen.",false],
   ["merke","Merke på ikonet","🔢","Et lite tall på app-ikonet (her: i nettleserfanen) med hvor mange oppgaver som er igjen til dagsmålet. Det synker for hver oppgave og forsvinner når målet er nådd. Aldri hele bunken. Krever at dagsmålet er på.",false]];
 /* Merket (Tor 5.12.2026): app-ikonet på iPhone/Mac, tittelen på fanen her */
@@ -1209,7 +1210,7 @@ function sorteringsRunde(){
   function tegn(){
     /* Oppgaven kan være slettet mens runden var åpen: hopp til neste kort, som i appene (kontroll 22.12.2026) */
     while(pos<runde.length&&!allTasks().some(x=>x.id===runde[pos]))pos++;
-    const top='<div class="sorttop"><button class="btn quiet" data-a="ferdig">Ferdig</button><b>'+(pos<runde.length?"Kort "+(pos+1)+" av "+runde.length:"Sortering")+'</b><button class="btn quiet" data-a="angre"'+(hist.length?"":" disabled")+'>Angre</button></div>';
+    const top='<div class="sorttop"><button class="btn quiet" data-a="ferdig" aria-label="Lukk">✕</button><b>'+(pos<runde.length?"Kort "+(pos+1)+" av "+runde.length:"Sortering")+'</b><button class="btn quiet" data-a="angre"'+(hist.length?"":" disabled")+'>Angre</button></div>';
     if(!runde.length){bg.innerHTML='<div class="sortbox">'+top+'<div class="empty"><b>Ingenting å sortere</b>Nye oppgaver fra Claude dukker opp her.</div></div>'}
     else if(pos>=runde.length){const k=hist.filter(h=>h[1]==="stryk").length,igjen=sorteringsListe().length,aj=ajourTekst();
       bg.innerHTML='<div class="sortbox">'+top+'<div class="sortsum"><div class="big">✅</div><h2>Runden er ferdig</h2><b>'+hist.length+' sortert · '+k+' strøket</b>'+(aj!==ajourFor?'<p>'+esc(ajourFor+" → "+aj)+'</p>':'')+
@@ -1299,7 +1300,7 @@ function flereValgMeny(t,kunStryk){if(kunStryk?STRYKID!==t.id:FLEREID!==t.id)ret
   if(kunStryk)V("Avbryt",()=>render());
   return m}
 /* Grunnen fra kjøringene står først, så Tor ser hvorfor den venter (Tor 17.12.2026) */
-function lagtBortTekst(t){const z=lagtBortTil(t);if(!z)return "";const r=ROWS.tasks[t.id]||{};const g=(st(t.id).snooze===z&&r.snooze===z&&r.snooze_grunn&&String(r.snooze_grunn).trim())?esc(String(r.snooze_grunn).trim()):"";if(z===UBESTEMT)return g||"På ubestemt tid";const n=Math.max(1,diff(z,TODAY));const nar=n===1?"kommer tilbake om 1 dag":"kommer tilbake om "+n+" dager";if(g)return g+" Den "+nar+".";return n===1?"Kommer tilbake om 1 dag":"Kommer tilbake om "+n+" dager"}
+function lagtBortTekst(t){const z=lagtBortTil(t);if(!z)return "";const r=ROWS.tasks[t.id]||{};const g=(st(t.id).snooze===z&&r.snooze===z&&r.snooze_grunn&&String(r.snooze_grunn).trim())?esc(String(r.snooze_grunn).trim()):"";if(z===UBESTEMT)return g||"På ubestemt tid";const n=Math.max(1,diff(z,TODAY));const nar=n===1?"kommer tilbake om 1 dag":"kommer tilbake om "+n+" dager";if(g)return g+(/[.!?:]$/.test(g)?"":".")+" Den "+nar+".";return n===1?"Kommer tilbake om 1 dag":"Kommer tilbake om "+n+" dager"}
 /* «Lagt bort»: én liste, nærmeste først, uten dag-overskrifter. Erstatter «I morgen» og «Senere». */
 function lagtBortList(){return allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&!!lagtBortTil(t)}).sort((a,b)=>lagtBortTil(a)<lagtBortTil(b)?-1:lagtBortTil(a)>lagtBortTil(b)?1:0)}
 let BORTAPEN=false,HUSAPEN=false;
@@ -1568,13 +1569,17 @@ function vNaaBred(root,a,ax,nb){
 let resizeT=null,resizeB=innerWidth;addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if(innerWidth===resizeB)return;resizeB=innerWidth;const a=document.activeElement;if(view==="naa"&&!(a&&a.matches("input,textarea")))render()},150)});
 function vNaa(root){
   // legg til. Enter/«Legg til» lukker tastaturet. Mens du skriver: «Gjort med en gang» og «Neste».
-  const a=document.createElement("form");a.className="add top";a.hidden=!ADDOPEN;a.innerHTML='<input id="newt" placeholder="Noe du må huske?" aria-label="Ny oppgave" maxlength="200" enterkeyhint="done"><button class="btn primary">Legg til</button>';
+  const a=document.createElement("form");a.className="add top";a.hidden=!ADDOPEN;a.innerHTML='<textarea id="newt" rows="1" placeholder="Noe du må huske?" aria-label="Ny oppgave" maxlength="200" enterkeyhint="done"></textarea><button class="btn primary">Legg til</button>';
   const ax=document.createElement("div");ax.className="addx";ax.hidden=true;
   ax.innerHTML='<button type="button" class="btn" data-m="done">Gjort med en gang</button><button type="button" class="btn" data-m="next">Neste</button>';
-  const inp=a.querySelector("input");
+  const inp=a.querySelector("textarea");
+  // Lange tekster brytes over flere linjer, som i appen. Retur legger til; innlimte linjeskift blir mellomrom.
+  const hoyde=()=>{inp.style.height="auto";if(inp.scrollHeight)inp.style.height=(inp.scrollHeight+2)+"px"};
+  inp.addEventListener("input",()=>{if(inp.value.includes("\n"))inp.value=inp.value.replace(/\n/g," ");hoyde()});
+  inp.addEventListener("keydown",ev=>{if(ev.key==="Enter"&&!ev.isComposing){ev.preventDefault();addNew("close")}});
   const addNew=async mode=>{const v=inp.value.trim();if(!v)return;const id="u"+Date.now().toString(36);
     const row={id,t:v,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};
-    inp.value="";
+    inp.value="";hoyde();
     if(mode==="next")inp.focus();else{inp.blur();ADDOPEN=false}
     /* Står oppgaven alt åpen med samme tekst, er det den som er gjort – databasen avviser en ny rad med samme tekst, og
        avkryssingen ble borte (kontroll 22.12.2026) */
