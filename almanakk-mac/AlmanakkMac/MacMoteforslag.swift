@@ -249,7 +249,7 @@ struct MacForslagDetalj: View {
                         NSPasteboard.general.setString(forslag.lenke.absoluteString, forType: .string)
                         kopiert = true
                     }
-                    Button("E-post") { openURL(MacForslagEpost.mailto(forslag)) }
+                    Button("E-post") { openURL(MoteforslagTekst.epostUtkast(forslag)) }
                         .help("Åpner et utkast i e-postprogrammet ditt – du sender selv")
                     ShareLink(item: forslag.lenke) { Image(systemName: "square.and.arrow.up") }
                     Button { openURL(forslag.lenke) } label: { Image(systemName: "safari") }
@@ -315,19 +315,6 @@ struct MacForslagDetalj: View {
             defer { jobber = false }
             do { try await jobb(); feil = nil } catch { feil = ErrorText.describe(error) }
         }
-    }
-}
-
-enum MacForslagEpost {
-    /// Utkast i e-postprogrammet (Tor sender selv)
-    static func mailto(_ f: Moteforslag) -> URL {
-        var c = URLComponents()
-        c.scheme = "mailto"
-        c.path = f.inviterte.map(\.epost).joined(separator: ",")
-        let tekst = "Hei!\n\nJeg prøver å finne en tid for «\(f.tittel)». Kryss av for tidene som passer deg her:\n\(f.lenke.absoluteString)\n\nDet tar under ett minutt og krever ingen innlogging.\n\nHilsen Tor"
-        c.queryItems = [URLQueryItem(name: "subject", value: "Når passer det? " + f.tittel),
-                        URLQueryItem(name: "body", value: tekst)]
-        return c.url ?? f.lenke
     }
 }
 
@@ -942,7 +929,7 @@ struct MacNyttForslag: View {
             .padding(12)
             .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
             HStack(spacing: 10) {
-                Button { openURL(MacForslagEpost.mailto(f)) } label: { Label("Lag e-post", systemImage: "envelope.fill") }
+                Button { openURL(MoteforslagTekst.epostUtkast(f)) } label: { Label("Lag e-post", systemImage: "envelope.fill") }
                     .tint(.orange)
                 ShareLink(item: f.lenke) { Label("Del", systemImage: "square.and.arrow.up") }
                 Spacer()

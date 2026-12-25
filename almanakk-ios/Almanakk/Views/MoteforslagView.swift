@@ -123,6 +123,7 @@ struct MoteforslagDetalj: View {
     let id: UUID
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @ObservedObject private var store = MoteforslagStore.shared
     @State private var velger: Moteforslag.Tid?
     /// Avlys og Slett som på Mac (designgjennomgang 20.12.2026): valgboks uten tittel, knappen sier hele handlingen
@@ -182,9 +183,11 @@ struct MoteforslagDetalj: View {
             if f.åpen {
                 Section("Lenken deltakerne svarer på") {
                     // Med stor skrift under hverandre i stedet for å brytes inne i knappen (25.12.2026)
+                    // Tre knapper: først med «Del lenke», så kort «Del», til slutt under hverandre
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { lenkeKnapper(f) }
-                        VStack(alignment: .leading, spacing: 8) { lenkeKnapper(f) }
+                        HStack(spacing: 10) { lenkeKnapper(f, del: "Del lenke") }
+                        HStack(spacing: 6) { lenkeKnapper(f, del: "Del") }
+                        VStack(alignment: .leading, spacing: 8) { lenkeKnapper(f, del: "Del lenke") }
                     }
                     .buttonStyle(.bordered)
                 }
@@ -255,9 +258,9 @@ struct MoteforslagDetalj: View {
         }
     }
 
-    @ViewBuilder private func lenkeKnapper(_ f: Moteforslag) -> some View {
+    @ViewBuilder private func lenkeKnapper(_ f: Moteforslag, del: String) -> some View {
         ShareLink(item: f.lenke) {
-            KnappEtikett(tekst: "Del lenke", symbol: "square.and.arrow.up", hoyde: 30)
+            KnappEtikett(tekst: del, symbol: "square.and.arrow.up", hoyde: 30)
         }
         Button {
             UIPasteboard.general.string = f.lenke.absoluteString
@@ -266,6 +269,17 @@ struct MoteforslagDetalj: View {
             KnappEtikett(tekst: kopiert ? "Kopiert" : "Kopier", symbol: kopiert ? "checkmark" : "doc.on.doc", hoyde: 30)
         }
         .sensoryFeedback(.success, trigger: kopiert)
+        // Ferdig utkast i standard e-postapp; Tor sender selv
+        Button {
+            openURL(MoteforslagTekst.epostUtkast(f)) { åpnet in
+                guard !åpnet else { return }
+                sisteJobb = nil
+                feil = "Fant ingen e-postapp på telefonen. Bruk «Kopier»."
+            }
+        } label: {
+            KnappEtikett(tekst: "E-post", symbol: "envelope.fill", hoyde: 30)
+        }
+        .buttonStyle(.borderedProminent)
     }
 
     private func tidRad(_ f: Moteforslag, _ t: Moteforslag.Tid) -> some View {

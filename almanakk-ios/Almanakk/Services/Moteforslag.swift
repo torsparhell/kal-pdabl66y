@@ -561,4 +561,14 @@ enum MoteforslagTekst {
     static func varighet(_ m: Int) -> String {
         m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) t" : "\(m / 60),5 t"
     }
+    /// Utkast i e-postprogrammet til de inviterte (Tor sender selv)
+    static func epostUtkast(_ f: Moteforslag) -> URL {
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = f.inviterte.map(\.epost).joined(separator: ",")
+        let tekst = "Hei!\n\nJeg prøver å finne en tid for «\(f.tittel)». Kryss av for tidene som passer deg her:\n\(f.lenke.absoluteString)\n\nDet tar under ett minutt og krever ingen innlogging.\n\nHilsen Tor"
+        c.queryItems = [URLQueryItem(name: "subject", value: "Når passer det? " + f.tittel),
+                        URLQueryItem(name: "body", value: tekst)]
+        return c.url ?? f.lenke
+    }
 }
