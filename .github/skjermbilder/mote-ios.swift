@@ -170,6 +170,8 @@ enum SBMote {
             SBScene("sok", sider: 1, etter: fane("sok")) { hoved() },
             SBScene("opptak", sider: 2) { side { OpptakView(moteId: "m1") } },
             SBScene("nytt-mote", sider: 2) { ark { NyttMoteArk() } },
+            SBScene("endre-mote", sider: 2) { ark { NyttMoteArk(endre: "m1") } },
+            SBScene("import", sider: 1) { ark { ImportArk(fil: URL(fileURLWithPath: "/tmp/Sakspapirer styremotet.pdf")) } },
             SBScene("program", sider: 3) { ark { NavigationStack { ProgramRedigering(moteId: "m1") } } },
             SBScene("innstillinger", sider: 3) { ark { NavigationStack { Innstillinger() } } },
             SBScene("logg-inn", sider: 1) { AnyView(LoginView {}) },

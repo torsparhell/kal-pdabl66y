@@ -43,6 +43,7 @@ en_runde() {
   xcrun simctl bootstatus "$UDID" -b | tail -2
   xcrun simctl status_bar "$UDID" override --time "09:41" --batteryState charged --batteryLevel 100 2>&1 | head -2
   xcrun simctl ui "$UDID" appearance light
+  [ "$SKJERM" = stor ] && xcrun simctl ui "$UDID" content_size accessibility-medium
   xcrun simctl install "$UDID" "$APPSTI"
   SIMCTL_CHILD_SB_SKJERM="$SKJERM" SIMCTL_CHILD_SB_BARE="${BARE:-}" \
     xcrun simctl launch --stdout="$UT/$APP-$SKJERM-ut.txt" --stderr="$UT/$APP-$SKJERM-feil.txt" "$UDID" "$BUNDLE" | tee "$RUNNER_TEMP/start.txt"
@@ -75,7 +76,7 @@ en_runde() {
 
 # Bare den ytre skjermen (466 × 678 pt): simulatoren starter sammenbrettet, og simctl har ingen kommando for å brette
 # ut til den indre skjermen (sjekket 22.12.2026 mot Xcode 27.3). Finnes det en vei senere: legg «indre» i SKJERMER.
-for S in ${SKJERMER:-ytre}; do en_runde "$S"; done
+for S in ytre stor; do en_runde "$S"; done
 
 # Mindre filer: simulatorens bilder er 3x. 1,5x holder for å lese teksten.
 for f in "$UT"/*/*-sim.png; do
