@@ -594,10 +594,13 @@ async function prognose(til: string) {
   const [s] = await sql`select verdi from budsjett.innstillinger where id = 'prognose'`;
   const regler: Record<string, unknown> = (s?.verdi as any)?.regler ?? {};
   const endret = new Map((await sql`select maned::text m, kategori_id, belop::float8 belop from budsjett.prognose
-    where maned <= ${til}`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number]));
-  // Et beløp Tor har satt, gjelder også alle månedene etter, til han setter et nytt (Tor 24.12.2026)
+    where maned <= ${til}`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number | null]));
+  // Et beløp Tor har satt, gjelder også alle månedene etter, til han setter et nytt (Tor 24.12.2026) eller tar forslaget
+  // tilbake (rad uten beløp, 25.12.2026)
   const sist = new Map<string, number>((await sql`select distinct on (kategori_id) kategori_id::text id, belop::float8 belop
-    from budsjett.prognose where maned <= ${na} order by kategori_id, maned desc`).map((r: any) => [r.id, r.belop as number]));
+    from budsjett.prognose where maned <= ${na} order by kategori_id, maned desc`)
+    .filter((r: any) => r.belop !== null).map((r: any) => [r.id, r.belop as number]));
+  const settSist = (id: string, belop: number | null) => { if (belop === null) sist.delete(id); else sist.set(id, belop); };
   const fordelt = new Map((await sql`select maned::text m, kategori_id, belop::float8 belop from budsjett.fordeling
     where maned > ${na} and maned <= ${til} and belop <> 0`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number]));
   const kategorier = g.rader.filter((k: any) => !k.spesial);
@@ -619,9 +622,13 @@ async function prognose(til: string) {
       const regel = regler[k.navn];
       const sparing = k.mal_type === "innen_dato" || k.mal_type === "saldo";
       let belop = 0, kilde = "snitt";
-      if (endret.has(n)) sist.set(k.id, endret.get(n)!);
+      if (endret.has(n)) settSist(k.id, endret.get(n)!);
       if (fordelt.has(n)) { belop = fordelt.get(n)!; kilde = "fordelt"; }
-      else if (sist.has(k.id)) { belop = sist.get(k.id)!; kilde = endret.has(n) ? "endret" : "videre"; }
+      else if (sist.has(k.id)) {
+        belop = sist.get(k.id)!; kilde = endret.has(n) ? "endret" : "videre";
+        // Et videreført beløp på et sparemål stopper når målet er nådd, som appens eget forslag gjør
+        if (kilde === "videre" && sparing && Number(k.mal_belop) > 0) belop = Math.min(belop, Math.max(0, Number(k.mal_belop) - har));
+      }
       else if (typeof regel === "number") { belop = regel; kilde = "regel"; }
       else if (regel !== "snitt" && k.mal_type === "manedlig") { belop = Number(k.mal_belop); kilde = "mal"; }
       else if (regel !== "snitt" && sparing) {
@@ -641,22 +648,28 @@ async function prognose(til: string) {
       // Ekte fordeling framover er allerede trukket fra «Klar til fordeling»
       alt += fordelt.has(n) ? 0 : belop;
       return { id: k.id, navn: k.navn, gruppe: k.gruppe, belop, kilde,
-        mal_belop: sparing ? Number(k.mal_belop) : null, spart: sparing ? Math.round(har + belop) : null };
+        mal_belop: sparing ? Number(k.mal_belop) : null, spart: sparing ? Math.round(har + belop) : null,
+        kan_angres: kilde === "videre" && i === 0 };
     });
     const egen = endret.get(`${m}|${INNTEKT_ID}`);
-    if (egen !== undefined) sist.set(INNTEKT_ID, egen);
+    if (egen !== undefined) settSist(INNTEKT_ID, egen);
     const inntekt = Math.round(sist.get(INNTEKT_ID) ?? inn.faste_sum);
     samlet += inntekt - alt;
-    maneder.push({ maned: m, inn: inntekt, inn_endret: egen !== undefined,
-      inn_videre: egen === undefined && sist.has(INNTEKT_ID), ut: Math.round(ut),
+    maneder.push({ maned: m, inn: inntekt, inn_endret: egen !== undefined && egen !== null,
+      inn_videre: egen === undefined && sist.has(INNTEKT_ID),
+      // Måneden beløpet ble satt i, er passert: angrepila står i den første måneden framover (feiljakt 25.12.2026)
+      inn_kan_angres: i === 0 && egen === undefined && sist.has(INNTEKT_ID), ut: Math.round(ut),
       til_overs: Math.round(inntekt - ut), samlet: Math.round(samlet), poster });
   }
   return { maneder };
 }
 
-async function prognoseSett(m: string, kategoriId: string | null, belop: unknown) {
+// Uten beløp: raden for måneden slettes. Med «forslag»: appens forslag gjelder igjen fra måneden (rad uten beløp).
+async function prognoseSett(m: string, kategoriId: string | null, belop: unknown, forslag = false) {
   const id = kategoriId ?? INNTEKT_ID;
-  if (belop === null || belop === undefined) await sql`delete from budsjett.prognose where maned = ${m} and kategori_id = ${id}`;
+  if (forslag) await sql`insert into budsjett.prognose (maned, kategori_id, belop) values (${m}, ${id}, null)
+      on conflict (maned, kategori_id) do update set belop = null, endret = now()`;
+  else if (belop === null || belop === undefined) await sql`delete from budsjett.prognose where maned = ${m} and kategori_id = ${id}`;
   else {
     const v = Number(belop);
     if (!Number.isFinite(v) || v < 0 || v > 1e8) throw new Feil("Ugyldig beløp", 400);
@@ -731,7 +744,7 @@ async function handling(navn: string, b: any, req: Request) {
     "Psu-User-Agent": req.headers.get("user-agent") ?? "Budsjett",
   };
   switch (navn) {
-    // Stempel appen spør om hvert 4. sekund: endres noe (også rett i databasen), henter den på nytt (Tor 24.12.2026)
+    // Stempel appen spør om når Realtime sier at noe er endret (også rett i databasen): er det nytt, henter den på nytt (Tor 24.12.2026)
     case "stempel": {
       const [r] = await sql`select concat_ws('|', count(*), max(endret), count(*) filter (where godkjent)) s from budsjett.transaksjoner`;
       return { s: r.s };
@@ -1052,7 +1065,7 @@ async function handling(navn: string, b: any, req: Request) {
     case "inntekter": return await inntekter(forsteIMnd(b.maned));
     case "prognose": return await prognose(forsteIMnd(b.til));
     case "prognose_historikk": return await prognoseHistorikk(gyldigId(b.kategori_id));
-    case "prognose_sett": return await prognoseSett(forsteIMnd(b.maned), b.kategori_id ?? null, b.belop);
+    case "prognose_sett": return await prognoseSett(forsteIMnd(b.maned), b.kategori_id ?? null, b.belop, b.forslag === true);
     case "synk": {
       const denne = osloMnd();
       if (b.bare_forslag) { const f = await fordelForslag(denne); return { ok: true, nytt: f.nytt, antall: Object.keys(f.belop).length }; }

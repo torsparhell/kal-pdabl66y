@@ -16,6 +16,7 @@ function base(svar: (q: string, v: any[]) => any[] = () => []) {
     return Promise.resolve(svar(q, v));
   };
   sql.begin = (f: any) => f(sql);
+  sql.json = (x: any) => x;
   return { kall, sql, skrevet: () => kall.filter((k) => /^insert into budsjett\.fordeling/.test(k.q)).map((k) => k.v) };
 }
 const last = (sql: any, navn: string[]) => hent(FIL, navn, { "npm:postgres": () => sql });
@@ -93,3 +94,55 @@ Deno.test("Kontotype og saldo fra banken", async () => {
   lik([gyldigId("x"), gyldigId("3f0e8f7a-1111-4222-8333-444455556666")], [null, "3f0e8f7a-1111-4222-8333-444455556666"]);
 });
 // balanse-ok: parentesene som mangler makker, står i tekst og mønstre med vilje
+
+/** «Framover» med oppdiktede tall: `rader` er budsjett.prognose, `mal` er et sparemål på 20 000 med snitt 0 */
+async function framover(rader: { m: string; id: string; belop: number | null }[], til: string) {
+  const kat = [
+    { id: "mat", navn: "Mat", fordelt: 0, aktivitet: 0, tilgjengelig: 0, snitt12: 1000 },
+    { id: "tur", navn: "Tur", fordelt: 0, aktivitet: 0, tilgjengelig: 0, snitt12: 0, mal_type: "innen_dato", mal_belop: 20000, mal_dato: "2027-12-01" }];
+  const b = base((q, v) => {
+    if (q.includes("budsjett.oversikt")) return [{ o: { klar_til_fordeling: 0, grupper: [{ navn: "Alt", kategorier: kat }] } }];
+    if (q.includes("klar_til_fordeling")) return [{ klar: 0 }];
+    const na = v[0] as string;
+    if (q.startsWith("select maned::text m, kategori_id, belop::float8 belop from budsjett.prognose")) {
+      return rader.filter((r) => r.m <= na).map((r) => ({ m: r.m, kategori_id: r.id, belop: r.belop }));
+    }
+    if (q.startsWith("select distinct on (kategori_id)")) {
+      const sist = new Map<string, any>();
+      for (const r of [...rader].sort((x, y) => x.m < y.m ? -1 : 1)) if (r.m <= na) sist.set(r.id, { id: r.id, belop: r.belop });
+      return [...sist.values()];
+    }
+    return [];
+  });
+  const m = await last(b.sql, ["prognose", "osloMnd"]);
+  const md = (n: number) => { const d = new Date(`${m.osloMnd()}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+  for (const r of rader) if (/^[+-]?\d+$/.test(r.m)) r.m = md(Number(r.m));
+  const { maneder } = await m.prognose(md(Number(til)));
+  return (id: string) => maneder.map((x: any) => x.poster.find((p: any) => p.id === id));
+}
+
+Deno.test("Framover: beløp satt i en passert måned kan angres i den første måneden framover, og forslaget gjelder derfra", async () => {
+  const satt = await framover([{ m: "0", id: "mat", belop: 700 }], "3");
+  lik(satt("mat").map((p: any) => [p.belop, p.kilde, p.kan_angres]), [[700, "videre", true], [700, "videre", false], [700, "videre", false]]);
+  const angret = await framover([{ m: "0", id: "mat", belop: 700 }, { m: "+1", id: "mat", belop: null }], "3");
+  lik(angret("mat").map((p: any) => [p.belop, p.kilde, p.kan_angres]), Array(3).fill([1000, "snitt", false]));
+  // Måneden der forslaget ble tatt tilbake, er selv passert
+  const senere = await framover([{ m: "-1", id: "mat", belop: 700 }, { m: "0", id: "mat", belop: null }], "2");
+  lik(senere("mat").map((p: any) => p.belop), [1000, 1000]);
+  const nytt = await framover([{ m: "0", id: "mat", belop: null }, { m: "2", id: "mat", belop: 300 }], "3");
+  lik(nytt("mat").map((p: any) => [p.belop, p.kilde]), [[1000, "snitt"], [300, "endret"], [300, "videre"]]);
+});
+
+Deno.test("Framover: videreført beløp på et sparemål stopper når målet er nådd", async () => {
+  const f = await framover([{ m: "1", id: "tur", belop: 8000 }], "5");
+  lik(f("tur").map((p: any) => [p.belop, p.spart]), [[8000, 8000], [8000, 16000], [4000, 20000], [0, 20000], [0, 20000]]);
+});
+
+Deno.test("Framover: «forslag» lagrer en rad uten beløp, tomt beløp sletter som før", async () => {
+  const b = base();
+  const { handling } = await last(b.sql, ["handling"]);
+  await handling("prognose_sett", { maned: "2027-02-01", kategori_id: "a", belop: null, forslag: true }, req);
+  await handling("prognose_sett", { maned: "2027-02-01", kategori_id: "a", belop: null }, req);
+  assert(b.kall[0].q.includes("values (?, ?, null)") && b.kall[0].q.includes("do update set belop = null"));
+  assert(b.kall[1].q.startsWith("delete from budsjett.prognose"));
+});

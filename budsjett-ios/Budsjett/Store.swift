@@ -43,22 +43,49 @@ final class Store: ObservableObject {
 
     private struct Stempel: Decodable { var s: String }
 
+    /// Når denne enheten sist lagret noe. Signalet om egne endringer venter litt, så flere lagringer gir én henting.
+    private var sistSkrevet = Date.distantPast
+
     /// Live (Tor 24.12.2026): endres en transaksjon mens appen vises, for eksempel når Claude flytter den i databasen,
     /// hentes tallene og åpne lister på nytt. Går til visningen forsvinner.
+    /// Supabase Realtime sier fra når noe er endret (BudsjettLive), og først da spørres serveren. Før ble den spurt hvert
+    /// 4. sekund, 900 kall i timen, også mens Tor jobbet i en annen app (feiljakt 2026-12-25-kode-budsjett-stempel-kvote).
+    /// Står ikke forbindelsen, spørres det hvert 30. sekund; står den, hvert 10. minutt for sikkerhets skyld.
     func folgMed() async {
+        let live = BudsjettLive()
+        defer { live.steng() }
         var forrige: String?
+        var sistSpurt = Date.distantPast
+        var ventTil = Date.distantPast
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(4))
             #if os(macOS)
-            let synlig = NSApp.occlusionState.contains(.visible)
+            let synlig = NSApp.occlusionState.contains(.visible), borte = false
             #else
-            let synlig = UIApplication.shared.applicationState == .active
+            let synlig = UIApplication.shared.applicationState == .active, borte = UIApplication.shared.applicationState == .background
             #endif
-            // Stille ved feil: uten nett skal det ikke komme et banner hvert 4. sekund
-            guard synlig, innlogget, ko.isEmpty, let ny = try? await API.shared.hent(Stempel.self, "stempel") else { continue }
-            if let forrige, forrige != ny.s { await last(); transaksjonerEndret += 1 }
-            forrige = ny.s
+            if borte || !innlogget { live.steng() } else if synlig { live.kobleTil() }
+            let naa = Date()
+            let sporNaa = Self.skalSporre(tilkoblet: live.tilkoblet, endret: live.endret, sidenSpurt: naa.timeIntervalSince(sistSpurt),
+                                          sidenSkrevet: naa.timeIntervalSince(sistSkrevet))
+            if synlig, innlogget, ko.isEmpty, naa >= ventTil, sporNaa {
+                sistSpurt = naa
+                live.endret = false
+                if let ny = try? await API.shared.hent(Stempel.self, "stempel") {
+                    if let forrige, forrige != ny.s { await last(); transaksjonerEndret += 1 }
+                    forrige = ny.s
+                } else {
+                    // Stille ved feil: uten nett skal det ikke komme et banner. Prøver igjen om et halvt minutt.
+                    live.endret = true
+                    ventTil = Date().addingTimeInterval(30)
+                }
+            }
+            try? await Task.sleep(for: .seconds(2))
         }
+    }
+
+    nonisolated static func skalSporre(tilkoblet: Bool, endret: Bool, sidenSpurt: TimeInterval, sidenSkrevet: TimeInterval) -> Bool {
+        guard tilkoblet else { return sidenSpurt >= 30 }
+        return (endret && sidenSkrevet >= 5) || sidenSpurt >= 600
     }
 
     /// Kategorier man kan velge på en transaksjon, gruppert som i budsjettet.
@@ -165,7 +192,7 @@ final class Store: ObservableObject {
         // Ligger det noe i køen, prøv å sende den først (høyst hvert 15. sekund, så hvert trykk ikke henger)
         if !ko.isEmpty, Date().timeIntervalSince(sisteKoForsok) > 15 { await sendKo() }
         if ko.isEmpty {
-            do { try await API.shared.kall(handling, body); provIgjen = nil; return true }
+            do { try await API.shared.kall(handling, body); provIgjen = nil; sistSkrevet = Date(); return true }
             catch let e as URLError where e.code != .cancelled {
                 if !Self.sikkertIkkeSendt(e) && Self.kanIkkeGjentas(handling, body) {
                     settFeil(Self.usikkerTekst, kode: Self.feilkode(e))
@@ -876,3 +903,109 @@ final class PlanlagteLager: ObservableObject {
     }
 }
 
+/// Hører etter det tomme signalet databasen sender når en transaksjon endres (emnet «budsjett», bare for eieren –
+/// supabase/migrasjoner/2026-12-25-budsjett_live_signal.sql). Ingen tall går denne veien.
+@MainActor
+final class BudsjettLive {
+    private(set) var tilkoblet = false
+    /// Satt når noe er endret, og når forbindelsen er ny (da kan et signal ha gått tapt)
+    var endret = false
+    private var jobb: Task<Void, Never>?
+    private var nr = 0
+    private var feilet = 0
+    private var nesteForsok = Date.distantPast
+    private var sistHort = Date()
+    private static let emne = "realtime:budsjett"
+
+    /// Gjør ingenting når forbindelsen står. Etter brudd ventes det 2, 4, 8 … sekunder (høyst 60).
+    func kobleTil() {
+        guard jobb == nil, Date() >= nesteForsok else { return }
+        nr += 1
+        let denne = nr
+        jobb = Task { [weak self] in
+            await self?.kjor(denne)
+            guard let self, self.nr == denne else { return }
+            self.tilkoblet = false
+            self.jobb = nil
+            self.feilet += 1
+            self.nesteForsok = Date().addingTimeInterval(Double(min(60, 1 << min(self.feilet, 6))))
+        }
+    }
+
+    func steng() {
+        nr += 1
+        jobb?.cancel()
+        jobb = nil
+        tilkoblet = false
+        nesteForsok = .distantPast
+    }
+
+    private func kjor(_ denne: Int) async {
+        guard let token = try? await API.shared.token(), !Task.isCancelled,
+              var c = URLComponents(url: Config.url, resolvingAgainstBaseURL: false) else { return }
+        c.scheme = "wss"
+        c.path = "/realtime/v1/websocket"
+        c.queryItems = [URLQueryItem(name: "apikey", value: Config.key), URLQueryItem(name: "vsn", value: "1.0.0")]
+        guard let url = c.url else { return }
+        let ws = URLSession.shared.webSocketTask(with: url)
+        ws.resume()
+        sistHort = Date()
+        let config: [String: Any] = ["private": true, "broadcast": ["self": false], "presence": ["key": ""]]
+        Self.send(ws, ["topic": Self.emne, "event": "phx_join", "ref": "1", "join_ref": "1",
+                       "payload": ["config": config, "access_token": token] as [String: Any]])
+        let hjerte = Task { [weak self] in
+            var runde = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(25))
+                guard !Task.isCancelled, let self else { return }
+                // To hjerteslag uten svar: forbindelsen er død, så den stenges og åpnes på nytt
+                if Date().timeIntervalSince(self.sistHort) > 70 { ws.cancel(with: .goingAway, reason: nil); return }
+                runde += 1
+                Self.send(ws, ["topic": "phoenix", "event": "heartbeat", "payload": [String: Any](), "ref": "h\(runde)"])
+                // Innloggingen varer en time – gi forbindelsen en ny i god tid
+                if runde % 36 == 0, let ny = try? await API.shared.token() {
+                    Self.send(ws, ["topic": Self.emne, "event": "access_token", "payload": ["access_token": ny], "ref": "t\(runde)", "join_ref": "1"])
+                }
+            }
+        }
+        defer { hjerte.cancel(); ws.cancel(with: .goingAway, reason: nil) }
+        await withTaskCancellationHandler {
+            while !Task.isCancelled, let m = try? await ws.receive() {
+                guard nr == denne else { return }
+                sistHort = Date()
+                guard case .string(let tekst) = m else { continue }
+                switch Self.tolk(tekst) {
+                case .koblet:
+                    feilet = 0
+                    tilkoblet = true
+                    endret = true
+                case .endret: endret = true
+                case .brudd: return
+                case .annet: break
+                }
+            }
+        } onCancel: { ws.cancel(with: .goingAway, reason: nil) }
+    }
+
+    enum Melding { case koblet, endret, brudd, annet }
+
+    nonisolated static func tolk(_ tekst: String) -> Melding {
+        guard let o = try? JSONSerialization.jsonObject(with: Data(tekst.utf8)) as? [String: Any],
+              o["topic"] as? String == "realtime:budsjett", let hva = o["event"] as? String else { return .annet }
+        let status = (o["payload"] as? [String: Any])?["status"] as? String
+        switch hva {
+        case "phx_reply":
+            if status != "ok" { return .brudd }
+            return o["ref"] as? String == "1" ? .koblet : .annet
+        case "broadcast": return .endret
+        case "phx_error", "phx_close": return .brudd
+        case "system": return status == "error" ? .brudd : .annet
+        default: return .annet
+        }
+    }
+
+    private nonisolated static func send(_ ws: URLSessionWebSocketTask, _ o: [String: Any]) {
+        guard let d = try? JSONSerialization.data(withJSONObject: o), let s = String(data: d, encoding: .utf8) else { return }
+        ws.send(.string(s)) { _ in }
+    }
+}

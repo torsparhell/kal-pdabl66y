@@ -240,6 +240,21 @@ final class BudsjettKoTester: XCTestCase {
         XCTAssertEqual(Store().maned, naa.leggTilManeder(-3), "en eldre måned han bladde til, huskes")
     }
 
+    /// 900 kall i timen til serveren ble til noen få (feiljakt 2026-12-25-kode-budsjett-stempel-kvote)
+    func testSporServerenBareNaarNoeErEndret() {
+        func spor(_ tilkoblet: Bool, _ endret: Bool, _ spurt: Double, _ skrevet: Double = 999) -> Bool {
+            Store.skalSporre(tilkoblet: tilkoblet, endret: endret, sidenSpurt: spurt, sidenSkrevet: skrevet)
+        }
+        XCTAssertFalse(spor(true, false, 60)); XCTAssertTrue(spor(true, true, 2)); XCTAssertTrue(spor(true, false, 600))
+        XCTAssertFalse(spor(true, true, 60, 2), "egen lagring: vent litt")
+        XCTAssertFalse(spor(false, true, 10)); XCTAssertTrue(spor(false, false, 30), "uten forbindelse: hvert 30. sekund")
+        let t = { (o: String) in BudsjettLive.tolk(#"{"topic":"realtime:budsjett",\#(o)}"#) }
+        XCTAssertEqual(t(#""event":"phx_reply","ref":"1","payload":{"status":"ok"}"#), .koblet)
+        XCTAssertEqual(t(#""event":"phx_reply","ref":"1","payload":{"status":"error"}"#), .brudd)
+        XCTAssertEqual(t(#""event":"broadcast","payload":{"event":"endret"}"#), .endret)
+        XCTAssertEqual(BudsjettLive.tolk(#"{"topic":"phoenix","event":"phx_reply","payload":{"status":"ok"}}"#), .annet)
+    }
+
     func testVarslerForBanksamtykke() async throws {
         let ut = ISO8601DateFormatter().string(from: Date().addingTimeInterval(10 * 86400))
         let k = try JSONDecoder().decode([Kobling].self, from: Data(#"[{"id":"1","aspsp":"Test","status":"aktiv","gyldig_til":"\#(ut)"},{"id":"2","aspsp":"Test","status":"utlopt","gyldig_til":"\#(ut)"}]"#.utf8))
