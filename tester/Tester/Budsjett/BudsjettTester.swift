@@ -280,6 +280,19 @@ final class BudsjettKoTester: XCTestCase {
         XCTAssertEqual(o.tilGjennomgang, 0)
     }
 
+    /// Uten nett sender Macen «sett kategori» og så «godkjenn»: tallet går ned én gang (2026-12-25-g-budsjett-teller-to-ganger)
+    func testKategoriOgGodkjennUtenNettTellerEnGang() {
+        Mellomlager.lagreAlle([trans("uten", -10, nil), trans("forslag", -20, "a")])
+        var o = oversikt(kategori("a"), kategori("b"))
+        o.til_gjennomgang = 2
+        for var endring in [op("sett_kategori", ["ids": ["uten"], "kategori_id": "b"]), op("godkjenn", ["ids": ["uten"]])] {
+            endring.fjernes = BudsjettKo.fjernes(endring, blant: Mellomlager.alleTransaksjoner())
+            BudsjettKo.anvendPaTransaksjoner(endring)
+            BudsjettKo.anvend(endring, pa: &o)
+        }
+        XCTAssertEqual(o.tilGjennomgang, 1)
+    }
+
     /// «Prøv igjen» i banneret gjør sidens egen henting på nytt, ikke bare budsjettet (2026-12-25-skjerm-budsjett-evig-hjul)
     func testProvIgjenGjorSidensHenting() async {
         var hentet = 0

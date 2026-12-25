@@ -17,6 +17,8 @@ struct BudsjettOp: Codable, Identifiable {
     /// «sett_kategori»: kategorien hver transaksjon hadde før endringen («» = ingen). Trengs for å regne endringen
     /// på nytt oppå tallene ved ny lasting uten nett – da har lageret på telefonen allerede den nye kategorien (gk-budsjett-08).
     var gamle: [String: String]? = nil
+    /// Hvor mange som går ut av «Til gjennomgang» med denne endringen, telt da den ble lagt i køen (nil i eldre køer)
+    var fjernes: Int? = nil
 
     var dict: [String: Any] { (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:] }
 }
@@ -72,17 +74,7 @@ enum BudsjettKo {
         case "sett_kategori":
             let ids = Set(b["ids"] as? [String] ?? [])
             let ny = b["kategori_id"] as? String
-            var ferdige = 0   // rader som går ut av «Til gjennomgang» (alle måneder; serveren godkjenner dem samtidig)
-            for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) {
-                var for_ = t, etter = t
-                if (t.deler ?? []).isEmpty {
-                    if let g = op.gamle?[t.id] { for_.kategori_id = g.isEmpty ? nil : g }
-                    etter.kategori_id = ny
-                    etter.overforing_konto_id = nil
-                }
-                if !for_.godkjent || for_.trengerKategori, !etter.trengerKategori { ferdige += 1 }
-            }
-            if let n = ov.til_gjennomgang { ov.til_gjennomgang = max(0, n - ferdige) }
+            trekkFraGjennomgang(op, &ov)
             for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) && t.dato.prefix(7) == ov.maned.prefix(7)
                 && (t.deler ?? []).isEmpty {   // en delt transaksjon beholder delingen på serveren (ko-budsjett-13)
                 // Kategorien før endringen (lagret i køen); eldre køer uten den bruker det som står i lageret.
@@ -97,13 +89,34 @@ enum BudsjettKo {
         case "godkjenn":
             let ids = Set(b["ids"] as? [String] ?? [])
             ov.ikke_godkjent = max(0, (ov.ikke_godkjent ?? 0) - ids.count)
-            if let n = ov.til_gjennomgang {
-                // En godkjent uten kategori blir stående til gjennomgang
-                let staar = Mellomlager.alleTransaksjoner().filter { ids.contains($0.id) && $0.trengerKategori }.count
-                ov.til_gjennomgang = max(0, n - ids.count + staar)
-            }
+            trekkFraGjennomgang(op, &ov)
         default:
             break
+        }
+    }
+
+    private static func trekkFraGjennomgang(_ op: BudsjettOp, _ ov: inout Oversikt) {
+        guard let n = ov.til_gjennomgang else { return }
+        ov.til_gjennomgang = max(0, n - (op.fjernes ?? fjernes(op, blant: Mellomlager.alleTransaksjoner())))
+    }
+
+    /// Hvor mange rader endringen tar ut av «Til gjennomgang», ut fra radene slik de er FØR den. Macen sender «sett
+    /// kategori» og så «godkjenn» for de samme radene: den andre skal da ikke trekke fra en gang til.
+    static func fjernes(_ op: BudsjettOp, blant alle: [Transaksjon]) -> Int {
+        let b = op.dict
+        let ids = Set(b["ids"] as? [String] ?? [])
+        let rader = alle.filter { ids.contains($0.id) }
+        switch op.handling {
+        case "sett_kategori":   // serveren godkjenner dem samtidig
+            return rader.filter { t in
+                var etter = t
+                if (t.deler ?? []).isEmpty { etter.kategori_id = b["kategori_id"] as? String; etter.overforing_konto_id = nil }
+                return (!t.godkjent || t.trengerKategori) && !etter.trengerKategori
+            }.count
+        case "godkjenn":        // en uten kategori blir stående; en rad som ikke er lagret på enheten, regnes med
+            return ids.count - rader.filter { $0.godkjent || $0.trengerKategori }.count
+        default:
+            return 0
         }
     }
 
@@ -115,7 +128,10 @@ enum BudsjettKo {
         var alle = Mellomlager.alleTransaksjoner()
         for i in alle.indices where ids.contains(alle[i].id) {
             if op.handling == "godkjenn" { alle[i].godkjent = true }
-            else if (alle[i].deler ?? []).isEmpty { alle[i].kategori_id = b["kategori_id"] as? String; alle[i].kategori = nil }
+            else {
+                alle[i].godkjent = true   // serveren godkjenner det som får kategori
+                if (alle[i].deler ?? []).isEmpty { alle[i].kategori_id = b["kategori_id"] as? String; alle[i].kategori = nil }
+            }
         }
         Mellomlager.lagreAlle(alle)
     }

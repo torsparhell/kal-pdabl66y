@@ -240,6 +240,7 @@ final class Store: ObservableObject {
             for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) { gamle[t.id] = t.kategori_id ?? "" }
             op.gamle = gamle
         }
+        op.fjernes = BudsjettKo.fjernes(op, blant: Mellomlager.alleTransaksjoner())   // før radene endres under
         ko.append(op); BudsjettKo.skriv(ko)
         BudsjettKo.anvendPaTransaksjoner(op)
         if var ov = oversikt { BudsjettKo.anvend(op, pa: &ov); oversikt = ov }
