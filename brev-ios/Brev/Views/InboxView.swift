@@ -85,6 +85,14 @@ struct InboxView: View {
         try? await Task.sleep(for: .milliseconds(700))
         let første = mail.items.first
         switch Skjermtest.grunn {
+        // Overlever «Kladd lagret»-boblen (6 s) at en e-post åpnes eller lukkes? Bildet tas etter ca. 5 s.
+        case "boble-ro", "boble-push", "boble-tilbake":
+            let boble = Angring(tekst: "Kladd lagret", fjernet: [], tilbake: {}, knapp: "Forkast")
+            if Skjermtest.grunn == "boble-tilbake" { if let i = første { path = [i] }; try? await Task.sleep(for: .milliseconds(900)) }
+            mail.kladdAngre = boble
+            try? await Task.sleep(for: .milliseconds(1200))
+            if Skjermtest.grunn == "boble-push", let i = første { path = [i] }
+            if Skjermtest.grunn == "boble-tilbake" { path = [] }
         case "velg": velger = true; valgte = Set(mail.items.prefix(4).map(\.id))
         case "sok": searchText = "møte"
         case "sokforslag": searchText = "ka"; searchFocused = true
