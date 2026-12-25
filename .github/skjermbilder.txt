@@ -54,3 +54,5 @@ finn-nar
 finn-hvem-bunn
 liste
 velkommen
+indre-maned
+indre-tidslinje

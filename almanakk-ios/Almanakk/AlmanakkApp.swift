@@ -26,7 +26,7 @@ struct AlmanakkApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView().modifier(SkjermtestIndre())
                 .environmentObject(accounts)
                 .environmentObject(settings)
                 .environmentObject(calendar)

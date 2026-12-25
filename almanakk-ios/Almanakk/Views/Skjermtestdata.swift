@@ -23,7 +23,7 @@ enum Skjermtestdata {
         if n == "maned-knapper" { d.set(true, forKey: "almanakkListeKnapp"); d.set(false, forKey: "almanakkFlytendeIDag") }
         if n == "maned-vaktslutt" { d.set("heleTeksten", forKey: "kalenderVaktslutt") }
         if n == "maned-kant-av" { d.set(false, forKey: "kalenderMaanedTilKanten") }
-        if n.hasPrefix("dag-tidslinje") { d.set(true, forKey: "dagTidslinje") }
+        if n.hasPrefix("dag-tidslinje") || n == "indre-tidslinje" { d.set(true, forKey: "dagTidslinje") }
     }
 
     nonisolated static func dag(_ i: Int) -> Date { CalendarMath.add(.day, i, to: CalendarMath.cal.startOfDay(for: Date())) }
@@ -169,6 +169,7 @@ enum Skjermtestdata {
         let kort: [String: CalEvent] = ["kort-invitasjon": invitasjon, "kort-video": video, "kort-vakt": vakt, "kort-tpo": tpo, "kort-serie": serie, "kort-andres": andres, "kort-natt": natt, "kort-fler": flerdag]
         if let x = kort[navn] { return Skjermtest.bunn || n == "kort-video" ? side(EventDetailView(eventID: x.id)) : .kort(x) }
         switch navn {
+        case "indre-maned", "indre-tidslinje": return .dag(dag(1))
         case "maned-borte": return .rull(dag(200))
         case "maned-vaktslutt": return .rull(dag(-7))
         case "dag", "dag-tidslinje", "dag-tom": return .dag(dag(1))
@@ -217,5 +218,14 @@ private struct SkjermtestSett: View {
     private struct SettBinding: View {
         @ObservedObject var s: SettingsStore
         var body: some View { CalendarSetEditor(set: $s.calendarSets[2]) }
+    }
+}
+
+/// Tilnærmet indre skjerm (669 × 951 pt, bred) skalert ned, siden simctl ikke kan brette ut Duo
+struct SkjermtestIndre: ViewModifier {
+    func body(content: Content) -> some View {
+        if Skjermtest.navn.hasPrefix("indre") {
+            content.environment(\.horizontalSizeClass, .regular).frame(width: 669, height: 951).scaleEffect(0.6).frame(width: 402, height: 571).border(.red)
+        } else { content }
     }
 }
