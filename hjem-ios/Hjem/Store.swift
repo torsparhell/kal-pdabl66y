@@ -55,6 +55,7 @@ final class Store: ObservableObject {
 
     init() {
         if UserDefaults.standard.string(forKey: "visning") == nil { visning = Store.standardVisning }
+        if Skjermtest.paa { return }
         if let d = UserDefaults.standard.data(forKey: "vaer"), let v = try? JSONDecoder().decode(Vaer.self, from: d) { vaer = v }
         if let c = HjemCache.les() {
             liste = c.liste; beskjeder = c.beskjeder; sted = c.sted; oppdatert = c.oppdatert; ventende = c.ventende
@@ -93,6 +94,10 @@ final class Store: ObservableObject {
         HjemCache(liste: liste, beskjeder: beskjeder, sted: sted, oppdatert: oppdatert ?? .distantPast, ventende: ventende).skriv()
     }
 
+    func settFrakobletTest() {
+        frakoblet = "Uten nett (nett -1009)"; oppdatert = Date().addingTimeInterval(-7200)
+        ventende = [VentendeEndring(art: .slett, tabell: "t", radId: "1"), VentendeEndring(art: .slett, tabell: "t", radId: "2")]
+    }
     // MARK: Uten nett
 
     /// Legger endringen i køen (på disk) og prøver å sende den med en gang.

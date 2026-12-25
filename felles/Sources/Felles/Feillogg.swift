@@ -31,6 +31,7 @@ public enum Feillogg {
 
     /// sted: hvor i appen (f.eks. «sending»), melding: det Tor fikk se, detaljer: rå feiltekst o.l.
     public static func logg(_ sted: String, _ melding: String, detaljer: [String: String] = [:]) {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return }   // skjermbildeprøven: ingenting til databasen
         let nokkel = sted + "|" + melding
         sisteLas.lock()
         if let t = siste[nokkel], Date().timeIntervalSince(t) < 60 { sisteLas.unlock(); return }
@@ -69,6 +70,7 @@ public enum Feillogg {
 
     /// Sender feil som ble lagret uten nett. Kalles også når appen får nett igjen.
     public static func sendLagrede() async {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return }   // skjermbildeprøven: ingenting til databasen
         guard await las.ta() else { return }
         defer { Task { await las.slipp() } }
         let filer = ((try? FileManager.default.contentsOfDirectory(at: mappe, includingPropertiesForKeys: nil)) ?? [])

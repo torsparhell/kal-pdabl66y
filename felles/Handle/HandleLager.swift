@@ -119,6 +119,7 @@ final class HandleLager: ObservableObject {
     private var sender = false
 
     private static let fil: URL = {
+        if ProcessInfo.processInfo.arguments.contains("-skjermbilde") { return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("handle-prove.json") }
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("handle-lager.json")
@@ -133,6 +134,12 @@ final class HandleLager: ObservableObject {
             // Fila finnes, men lar seg ikke lese: køen med endringer uten nett reddes for seg (ff-felles-1)
             ko = reddet
         }
+    }
+
+    func settTest(_ navn: [String], kjente k: [String]) {
+        varer = navn.enumerated().map { HandleVare(id: "handle-\($1)", tekst: $1, done: false, done_at: nil, laget_av: "Kari", created_at: Self.iso(Date().addingTimeInterval(Double($0)))) }
+        kjente = k.map { HandleKjent(tekst: $0, ganger: 5) }
+        handlet = []; ko = []; angre = nil; lastet = true
     }
 
     private func lagre() {

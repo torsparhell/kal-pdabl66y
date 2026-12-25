@@ -160,7 +160,7 @@ final class MacData: ObservableObject {
     /// Julegavearket (Google) og sparingen hentes høyst hvert 5. minutt, Home Assistant hvert gang (gk-hjem-07).
     /// `trykk`: Tor trykket selv på Oppdater – da hentes Home Assistant alltid (kontroll 22.12.2026).
     func lastAlt(alt: Bool = true, trykk: Bool = false) async {
-        guard API.shared.isLoggedIn else { return }
+        guard API.shared.isLoggedIn, !Skjermtest.paa else { return }
         await lastInnstillinger()
         guard alt else { await lastOppgaver(); return }
         let tregt = Date().timeIntervalSince(sistTreg) > 300
@@ -231,6 +231,7 @@ final class MacData: ObservableObject {
     }
 
     /// Alle åpne oppgaver i gjørelista (for å feste dem på huben)
+        if Skjermtest.paa { if Skjermtest.navn.contains("feil") { throw APIError.http(503, "") }; return Skjermtest.oppgaver }
     func alleApneOppgaver() async throws -> [Oppgave] {
         try await API.shared.hent([Oppgave].self, "tasks", query: [
             URLQueryItem(name: "select", value: "id,t,p,d,dropped"),
@@ -314,6 +315,7 @@ final class MacData: ObservableObject {
     }
 
     func lastKalender() async {
+        if Skjermtest.paa { return }
         if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
             _ = try? await es.requestFullAccessToEvents()
         }

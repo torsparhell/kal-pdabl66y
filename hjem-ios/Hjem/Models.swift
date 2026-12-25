@@ -243,6 +243,7 @@ struct HjemCache: Codable {
     var ventende: [VentendeEndring]
 
     private static var fil: URL {
+        if Skjermtest.paa { return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hjem-cache-prove.json") }
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("hjem-cache.json")
