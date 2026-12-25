@@ -12,11 +12,14 @@ enum Regler {
     private static func porsjon(_ v: Vare) -> Double? { v.porsjoner.first.flatMap { $0.gram >= 5 ? $0.gram : nil } }
     private static func litt(_ gram: Double) -> Double { gram < 50 ? 5 : gram < 200 ? 10 : 25 }
 
+    /// Steget ned. Under 10 g er det en firedel, så en liten porsjon (5 g pålegg, en teskje) ikke blir 1 g av ett trykk.
+    private static func mindre(_ gram: Double) -> Double { gram < 10 ? max(1, (gram / 4).rounded()) : litt(gram) }
+
     /// Grammene etter ett trykk på −: en hel porsjon så lenge det er mer enn én igjen, ellers et lite steg.
     /// Ett trykk skal aldri gjøre én porsjon om til 1 gram.
     static func ned(_ v: Vare) -> Double {
         if let p = porsjon(v), v.gram > p, v.gram.truncatingRemainder(dividingBy: p) == 0 { return v.gram - p }
-        return max(1, v.gram - litt(v.gram))
+        return max(1, v.gram - mindre(v.gram))
     }
 
     /// Grammene etter ett trykk på +. Under én porsjon stopper det på hel porsjon på veien opp.
@@ -25,6 +28,8 @@ enum Regler {
             if v.gram < p { return min(p, v.gram + litt(v.gram)) }
             if v.gram.truncatingRemainder(dividingBy: p) == 0 { return v.gram + p }
         }
+        // Også porsjoner under 5 g: veien opp igjen stopper på hel porsjon
+        if let p = v.porsjoner.first?.gram, v.gram < p, p - v.gram <= litt(v.gram) { return p }
         return v.gram + litt(v.gram)
     }
 
@@ -45,6 +50,7 @@ enum Regler {
     /// Når hele teksten tolkes på nytt: det Tor har rettet for hånd siden forrige tolking, beholdes.
     /// `forrige` er det Claude svarte sist, `naa` er måltidet slik det står, `ny` er det nye svaret.
     /// Samme vare kjennes igjen på navnet (og rekkefølgen, når den står flere ganger).
+    /// Det som er lagt til for hånd eller med svaret på spørsmålet, blir stående, med mindre det nye svaret har varen selv.
     static func behold(forrige: [Vare], naa: [Vare], ny: [Vare]) -> [Vare] {
         func nokler(_ v: [Vare]) -> [String] {
             var sett: [String: Int] = [:]
@@ -52,11 +58,27 @@ enum Regler {
         }
         let claude = Dictionary(uniqueKeysWithValues: zip(nokler(forrige), forrige))
         let tor = Dictionary(uniqueKeysWithValues: zip(nokler(naa), naa))
-        return zip(nokler(ny), ny).compactMap { k, v in
+        let nye = Set(nokler(ny))
+        let lagtTil = zip(nokler(naa), naa).filter { claude[$0.0] == nil && !nye.contains($0.0) }.map(\.1)
+        return zip(nokler(ny), ny).compactMap { k, v -> Vare? in
             guard let for_ = claude[k] else { return v }
             guard let hans = tor[k] else { return nil }   // fjernet for hånd
             return hans.gram == for_.gram ? v : endret(v, gram: hans.gram)
-        }
+        } + lagtTil
+    }
+
+    /// Spørsmålet og svaret etter ny tolking. Et svar han har gitt, blir stående (og kan byttes) når det nye svaret
+    /// verken har tatt opp svarets varer selv eller spør om noe annet. Ellers gjelder det nye spørsmålet, ubesvart.
+    static func etterTolking(sporsmal: Sporsmal?, svar: String?, forSvar: [String: Int]?, tolket: [Vare], varer: [Vare], nytt: Sporsmal?)
+        -> (sporsmal: Sporsmal?, svar: String?, forSvar: [String: Int]?) {
+        guard let s = sporsmal, let svar, let valg = s.valg.first(where: { $0.tekst == svar }) else { return (nytt, nil, nil) }
+        let navn = Set(valg.varer.map(\.navn))
+        let tattOpp = navn.contains { n in tolket.filter { $0.navn == n }.count > (forSvar?[n] ?? 0) }
+        let sammeSporsmal = nytt.map { ny in ny.valg.contains { $0.tekst == svar || $0.varer.contains { navn.contains($0.navn) } } } ?? true
+        guard !tattOpp, sammeSporsmal else { return (nytt, nil, nil) }
+        var antall = varer.reduce(into: [String: Int]()) { $0[$1.navn, default: 0] += 1 }
+        for x in valg.varer where (antall[x.navn] ?? 0) > 0 { antall[x.navn, default: 0] -= 1 }
+        return (s, svar, antall)
     }
 
     /// Varene uten dem svaret på spørsmålet la til. `for_` er hvor mange det var av hvert navn før svaret, så en lik

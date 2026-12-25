@@ -30,6 +30,19 @@ let claude = [vare("Brød", 80), vare("Kaffe", 200), vare("Ost", 20)]
 let rettet = [vare("Brød", 40), vare("Kaffe", 200)]   // halvert brødet og fjernet osten
 let nytt = [vare("Brød", 80), vare("Kaffe", 300), vare("Ost", 20), vare("Egg", 60)]
 lik(Regler.behold(forrige: claude, naa: rettet, ny: nytt).map { "\($0.navn) \(Int($0.gram))" }, ["Brød 40", "Kaffe 300", "Egg 60"], "rettet for hånd beholdes når teksten tolkes på nytt")
+lik(Regler.behold(forrige: [vare("Brød", 80)], naa: [vare("Brød", 80), vare("Smør", 10)], ny: [vare("Brød", 80), vare("Kaffe", 200)]).map(\.navn), ["Brød", "Kaffe", "Smør"], "svaret og Legg til blir stående når teksten tolkes på nytt")
+lik(Regler.behold(forrige: [vare("Brød", 80)], naa: [vare("Brød", 80), vare("Smør", 10)], ny: [vare("Brød", 80), vare("Smør", 20)]).map { Int($0.gram) }, [80, 20], "nevnt i teksten: ikke to ganger")
+let spm = Sporsmal(tekst: "Smør?", valg: [.init(tekst: "Ja", varer: [vare("Smør", 10)]), .init(tekst: "Nei", varer: [])])
+let beholdt = Regler.etterTolking(sporsmal: spm, svar: "Ja", forSvar: ["Brød": 1], tolket: [vare("Brød", 80), vare("Kaffe", 200)], varer: [vare("Brød", 80), vare("Kaffe", 200), vare("Smør", 10)], nytt: nil)
+lik(beholdt.svar, "Ja", "svaret står etter ny tolking")
+lik(Regler.utenSvar([vare("Brød", 80), vare("Kaffe", 200), vare("Smør", 10)], lagtTil: spm.valg[0].varer, for_: beholdt.forSvar).count, 2, "og kan tas bort igjen")
+lik(Regler.etterTolking(sporsmal: spm, svar: "Ja", forSvar: ["Brød": 1], tolket: [vare("Brød", 80), vare("Smør", 10)], varer: [], nytt: nil).svar, nil, "smøret står i teksten: svaret slippes")
+for g in [3.0, 5, 6] {
+    let liten = vare("Pålegg", g, ["kcal": 1], [Porsjon(navn: "porsjon", gram: g)])
+    let minus = Regler.endret(liten, gram: Regler.ned(liten))
+    lik(minus.gram > 1, true, "− på \(Int(g)) g gir ikke 1 g")
+    lik(Regler.opp(minus), g, "+ går tilbake til \(Int(g)) g")
+}
 lik(Regler.utenSvar([vare("Smør", 5), vare("Brød", 80), vare("Smør", 10)], lagtTil: [vare("Smør", 10)], for_: ["Smør": 1, "Brød": 1]).map { Int($0.gram) }, [5, 80], "bytte svar tar bare det svaret la til")
 lik(Regler.utenSvar([vare("Smør", 5)], lagtTil: [vare("Smør", 10)], for_: ["Smør": 1]).count, 1, "svarets vare alt fjernet: den gamle står")
 let uten = mal("", t(21, 9), [vare("Brød", 80), vare("Ost", 20)])

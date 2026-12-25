@@ -91,7 +91,7 @@ struct Dagstall: View {
                 if let k = maal[.kcal] { Text("Mål \(Regler.tall(k.verdi, .kcal))").font(.subheadline).foregroundStyle(Farge.dempet) }
             }
             .accessibilityElement(children: .combine)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: skrift.isAccessibilitySize ? 3 : 5), alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: skrift >= .xxxLarge ? 3 : 5), alignment: .leading, spacing: 10) {
                 ForEach(vis) { n in Naeringsfelt(naering: n, verdi: Regler.sum(m, n), maal: maal[n]) }
             }
         }

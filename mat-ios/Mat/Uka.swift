@@ -5,6 +5,7 @@ import SwiftUI
 struct Uka: View {
     @EnvironmentObject var lager: Lager
     @EnvironmentObject var helse: Helse
+    @Environment(\.dynamicTypeSize) private var skrift
     private static let kort = Date.FormatStyle(locale: Locale(identifier: "nb_NO")).weekday(.abbreviated)
 
     private var dager: [Date] {
@@ -55,7 +56,9 @@ struct Uka: View {
                 .accessibilityLabel(dag.formatted(.dateTime.weekday(.wide)) + (trente(dag) ? ", trening" : ""))
         }
         .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { AxisGridLine().foregroundStyle(Farge.spor); AxisValueLabel().foregroundStyle(Farge.dempet) } }
-        .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(Farge.dempet) } }
+        // Stor skrift: to bokstaver per dag, så navnene ikke går i hverandre
+        .chartXAxis { AxisMarks { v in AxisValueLabel { if let d = v.as(String.self) { Text(skrift.isAccessibilitySize ? String(d.prefix(2)) : d).foregroundStyle(Farge.dempet) } } } }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .frame(height: 170)
     }
 
