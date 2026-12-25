@@ -156,6 +156,7 @@ struct TallSpillView: View {
             return .handled
         }
         .onAppear { fokus = true }
+        .task { if Skjermtest.navn == "2048-nytt" { await Skjermtest.vent(2); nytt() } }
         .pausespillLagres("2048", $t)
         .sensoryFeedback(.impact(weight: .light), trigger: trekk)
     }

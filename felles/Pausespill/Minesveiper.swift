@@ -106,6 +106,7 @@ struct MineView: View {
         .frame(maxWidth: .infinity)
         .modifier(PausespillRulling())
         .pausespillAngre("Angre nytt brett", $forrige) { gammelt in t = gammelt }
+        .task { if Skjermtest.navn == "miner-nytt" { await Skjermtest.vent(2); nytt() } }
         .pausespillLagres("miner", $t)
         .sensoryFeedback(.success, trigger: t.vunnet)
         .sensoryFeedback(.warning, trigger: t.tapt)

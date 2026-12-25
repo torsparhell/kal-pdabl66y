@@ -1,0 +1,61 @@
+# Bare grener skjermbilder-mac/<app>. BARE oppdiktede data. Appen tegner sine egne vinduer; skjermen fotograferes aldri.
+name: Skjermbilder (Mac)
+on:
+  push:
+    branches: ["skjermbilder-mac/**"]
+permissions:
+  contents: write
+jobs:
+  bilder:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Tester av spillene (ren main, uten testoppsettet)
+        run: |
+          mkdir -p ut
+          X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1); export DEVELOPER_DIR="$X/Contents/Developer"
+          git worktree add -f "$RUNNER_TEMP/ren-spill" HEAD~1
+          (cd "$RUNNER_TEMP/ren-spill" && TESTER_BYGG="$HOME/Library/Caches/skjerm-mac-spill-tester" tester/kjor.sh Gjoreliste) > ut/tester-full.log 2>&1 || true
+          grep -E "Pausespill|tester, |error:|failed" ut/tester-full.log | sed "s#$HOME#~#g" | head -60 > ut/tester.txt || true
+          rm -f ut/tester-full.log
+          git worktree remove --force "$RUNNER_TEMP/ren-spill"; rm -rf "$HOME/Library/Caches/skjerm-mac-spill-tester"
+      - name: Oppsett
+        run: |
+          cat .github/skjermbilder-mac.env >> "$GITHUB_ENV"
+          X=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+          echo "APPNAVN=${GITHUB_REF_NAME#skjermbilder-mac/}" >> "$GITHUB_ENV"
+      - name: Bygg
+        run: |
+          mkdir -p ut
+          xcodebuild build -project "$PROSJEKT" -scheme "$SKJEMA" -configuration Debug -destination "platform=macOS,arch=arm64" \
+            -derivedDataPath "$HOME/Library/Caches/skjerm-mac-$APPNAVN" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" > bygg.log 2>&1 \
+            || { grep -m40 "error:" bygg.log | sed "s#$HOME#~#g" > ut/byggfeil.txt; exit 1; }
+      - name: Bilder
+        run: |
+          APP=$(find "$HOME/Library/Caches/skjerm-mac-$APPNAVN/Build/Products/Debug" -maxdepth 1 -name "*.app" | head -1)
+          ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Contents/Info.plist")
+          case "$ID" in *.skjermprove) ;; *) echo "feil bundle-ID $ID" > ut/feil.txt; exit 1;; esac
+          BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$APP/Contents/Info.plist")"
+          for v in lys:NO mork:YES; do
+            IFS=: read -r navn mork <<< "$v"
+            while read -r s; do
+              [ -z "$s" ] && continue
+              if [ "$mork" = YES ]; then STIL=(-AppleInterfaceStyle Dark); else STIL=(); fi
+              SKJERM_UT="$PWD/ut/$s-$navn" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > /dev/null 2>&1 &
+              P=$!; for i in $(seq 1 30); do kill -0 $P 2>/dev/null || break; sleep 1; done
+              kill $P 2>/dev/null && echo "hang: $s $navn" >> ut/feil.txt || true
+              ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || echo "intet bilde: $s $navn" >> ut/feil.txt
+            done < .github/skjermbilder-mac.txt
+          done
+      - name: Legg ut
+        if: always()
+        run: |
+          cd ut; echo "$GITHUB_SHA" > sha.txt; git init -q; git checkout -qb x; git add .; git -c user.name=skjermbilder -c user.email=noreply@github.com commit -qm skjermbilder
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "x:refs/heads/skjermbilder-ut/$APPNAVN-mac"
+      - name: Rydd byggemappa
+        if: always()
+        run: rm -rf "$HOME/Library/Caches/skjerm-mac-$APPNAVN"

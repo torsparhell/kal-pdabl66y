@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct SpillMacApp: App {
     init() {
+        if !Skjermtest.navn.isEmpty { Skjermtest.start(); return }
         Krasjrapport.start(app: "spill")
         PausespillLager.start()
     }
@@ -14,6 +15,7 @@ struct SpillMacApp: App {
         Window("Spill", id: "spill") {
             SpillForside()
                 .frame(minWidth: 680, minHeight: 640)
+                .task { Skjermtest.tegnMac() }
         }
         .defaultSize(width: 820, height: 760)
         .windowResizability(.contentMinSize)
