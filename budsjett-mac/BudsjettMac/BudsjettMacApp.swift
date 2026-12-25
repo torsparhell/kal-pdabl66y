@@ -18,12 +18,15 @@ struct BudsjettMacApp: App {
     @NSApplicationDelegateAdaptor(BudsjettAppDelegat.self) private var delegat
     @StateObject var store = Store()
 
-    init() { Skjerm.forbered() }
+    init() {
+        Skjerm.forbered()
+        if Skjerm.paa { DispatchQueue.main.async { Skjerm.apneVindu() } }
+    }
 
     var body: some Scene {
         WindowGroup("Budsjett", id: "hoved") {
             Group {
-                if Skjerm.paa { MacSkjermtest() } else if store.innlogget { Hovedvindu() } else { MacLogin() }
+                if Skjerm.paa { Color.clear } else if store.innlogget { Hovedvindu() } else { MacLogin() }
             }
             .environmentObject(store)
             .frame(minWidth: 900, minHeight: 560)
@@ -620,6 +623,45 @@ extension Skjerm {
         default: return .budsjett
         }
     }
+    static var storrelse: NSSize {
+        switch navn {
+        case let n where n.hasPrefix("innst-"): return NSSize(width: 640, height: 520)
+        case let n where n.hasPrefix("transaksjon") || n == "ny-transaksjon": return NSSize(width: 560, height: 560)
+        case "gjeld-bolig": return NSSize(width: 520, height: 560)
+        case "inntekter", "inntekter-feil", "framover", "framover-feil": return NSSize(width: 480, height: 620)
+        case "nytt-mal", "endre-mal", "planlagt", "skjulte", "koble-bank", "ny-konto", "om-metoden": return NSSize(width: 520, height: 560)
+        default: return NSSize(width: 1180, height: 760)
+        }
+    }
+    /// Eget vindu: scenen til appen åpnes ikke når den startes fra byggetjenesten
+    static func apneVindu() {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let egne = NSApplication.shared.windows.count
+        NSApplication.shared.windows.forEach { $0.orderOut(nil) }
+        let s = storrelse
+        let c = NSHostingController(rootView: MacSkjermtest().environmentObject(Store()).frame(width: s.width, height: s.height))
+        c.sceneBridgingOptions = [.toolbars, .title]
+        let w = NSWindow(contentViewController: c)
+        w.styleMask = [.titled, .closable, .resizable]
+        w.isReleasedWhenClosed = false
+        w.setContentSize(s)
+        w.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        w.orderFrontRegardless()
+        vindu = w
+        FileHandle.standardError.write(Data("vinduer fra appen: \(egne)\n".utf8))
+    }
+    static var vindu: NSWindow?
+    static func tegnVindu() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            let ut = ProcessInfo.processInfo.environment["SKJERM_UT"] ?? NSTemporaryDirectory() + "skjerm"
+            if let w = vindu, let flate = w.contentView?.superview ?? w.contentView,
+               let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) {
+                flate.cacheDisplay(in: flate.bounds, to: bilde)
+                try? bilde.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-0.png"))
+            }
+            exit(0)
+        }
+    }
     static var innstFane: String { navn.hasPrefix("innst-") ? String(navn.dropFirst(6).split(separator: "-").first ?? "") : "" }
 }
 
@@ -645,7 +687,7 @@ struct MacSkjermtest: View {
                     try? await Task.sleep(for: .seconds(0.6))
                     store.tilbyAngre("Sommerferie i Eksempelland skjult")
                 }
-                SkjermProve.tegn(etter: 4)
+                Skjerm.tegnVindu()
             }
     }
 
