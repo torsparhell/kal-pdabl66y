@@ -43,8 +43,7 @@ namespace Brev.Win.Views
             {
                 return; // Innstillinger viser innloggingen
             }
-            Regel ny = Regel.Ny();
-            ny.PaSlatt = false;
+            Regel ny = Regel.Ny(); // av til Tor slår den på
             ny.Navn = "Fra " + epost.FromDisplay;
             if (ny.Betingelser.FirstOrDefault() is RegelBetingelse b)
             {
@@ -97,7 +96,7 @@ namespace Brev.Win.Views
             });
             Content = rot;
 
-            EventHandler endret = (_, _) => DispatcherQueue.TryEnqueue(() => { if (_redigeres == null) Bygg(); });
+            EventHandler endret = (_, _) => DispatcherQueue.TryEnqueue(() => { if (_redigeres == null && !VisesAlt()) Bygg(); });
             EventHandler innlogging = (_, _) => DispatcherQueue.TryEnqueue(() => { Bygg(); _ = Regelverk.HentAsync(); });
             EventHandler filtreEndret = (_, _) => DispatcherQueue.TryEnqueue(() => { if (_filterRedigeres == null) ByggFiltre(); });
             Loaded += (_, _) =>
@@ -112,6 +111,10 @@ namespace Brev.Win.Views
             };
             Unloaded += (_, _) =>
             {
+                foreach (Regellagring l in _lagringer)
+                {
+                    l.LagreVentende(); // siden lukkes: det som er skrevet, lagres med en gang
+                }
                 Filterverk.Endret -= filtreEndret;
                 Regelverk.Endret -= endret;
                 Kontohenting.Endret -= innlogging;
@@ -140,6 +143,8 @@ namespace Brev.Win.Views
             _innlogging.Visibility = inne ? Visibility.Collapsed : Visibility.Visible;
             _nyKnapp.Visibility = inne ? Visibility.Visible : Visibility.Collapsed;
             _liste.Children.Clear();
+            _vist.Clear();
+            _lagringer.RemoveAll(l => !l.Venter);
             if (!inne)
             {
                 VisStatus("Reglene ligger på serveren sammen med kontoene. Logg inn for å se og endre dem.");
@@ -188,9 +193,35 @@ namespace Brev.Win.Views
 
         // ---- Én regel ----
 
+        /// <summary>Reglene som står på skjermen nå (de radene redigerer), og om de sto på da lista ble bygget.</summary>
+        private readonly List<(Regel Regel, bool VarPa)> _vist = new List<(Regel, bool)>();
+
+        /// <summary>
+        /// Står lista fra serveren alt på skjermen? Etter din egen lagring gjør den det, og da skal den ikke bygges
+        /// på nytt – ellers mister feltet du skriver i, markøren.
+        /// </summary>
+        private bool VisesAlt()
+        {
+            IReadOnlyList<Regel> naa = Regelverk.Regler;
+            if (_vist.Count == 0 || naa.Count != _vist.Count)
+            {
+                return false;
+            }
+            for (int i = 0; i < naa.Count; i++)
+            {
+                (Regel vist, bool varPa) = _vist[i];
+                if (!System.Text.Json.Nodes.JsonNode.DeepEquals(naa[i].Raw, vist.Raw) || (vist.Pakke != null && vist.PaSlatt != varPa))
+                {
+                    return false; // endret et annet sted, eller tallet «på» i regelpakken er et annet
+                }
+            }
+            return true;
+        }
+
         private UIElement Rad(Regel lagret)
         {
             Regel regel = Regelverk.Kopi(lagret);
+            _vist.Add((regel, regel.PaSlatt));
             var navn = new TextBlock { Text = regel.Visningsnavn, TextWrapping = TextWrapping.Wrap };
             var sammendrag = new TextBlock { Text = regel.Sammendrag, Opacity = 0.7, FontSize = 12, TextWrapping = TextWrapping.Wrap };
             var bryter = new ToggleSwitch { IsOn = regel.PaSlatt, OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
@@ -205,12 +236,15 @@ namespace Brev.Win.Views
             Grid.SetColumn(tekster, 1);
             hode.Children.Add(tekster);
 
-            var lagring = Lagring(regel, () =>
+            var avTekst = new TextBlock { Text = AvTekst, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Visibility = regel.PaSlatt ? Visibility.Collapsed : Visibility.Visible };
+            var lagring = new Regellagring(this, regel, () =>
             {
                 navn.Text = regel.Visningsnavn;
                 sammendrag.Text = regel.Sammendrag;
                 tekster.Opacity = regel.PaSlatt ? 1 : 0.6;
+                avTekst.Visibility = regel.PaSlatt ? Visibility.Collapsed : Visibility.Visible;
             });
+            _lagringer.Add(lagring);
             bryter.Toggled += (_, _) =>
             {
                 if (bryter.IsOn == regel.PaSlatt)
@@ -218,7 +252,7 @@ namespace Brev.Win.Views
                     return;
                 }
                 regel.PaSlatt = bryter.IsOn;
-                lagring(true);
+                lagring.Lagre(true);
             };
 
             var utvid = new Expander
@@ -234,52 +268,93 @@ namespace Brev.Win.Views
                 _apne.Add(regel.Id);
                 if (utvid.Content == null)
                 {
-                    utvid.Content = Redigering(regel, lagring);
+                    utvid.Content = Redigering(regel, lagring, avTekst);
                 }
             };
             utvid.Collapsed += (_, _) => _apne.Remove(regel.Id);
             if (utvid.IsExpanded)
             {
-                utvid.Content = Redigering(regel, lagring);
+                utvid.Content = Redigering(regel, lagring, avTekst);
             }
             return utvid;
         }
 
-        /// <summary>Lagrer regelen 1 sekund etter siste endring (straks for bryteren). Kaller <paramref name="vis"/> med en gang.</summary>
-        private Action<bool> Lagring(Regel regel, Action vis)
+        private const string AvTekst = "Regelen er av til du slår den på med bryteren.";
+
+        private readonly List<Regellagring> _lagringer = new List<Regellagring>();
+
+        /// <summary>
+        /// Lagrer regelen av seg selv: straks for brytere og valg, 1 sekund etter siste tastetrykk når regelen er av.
+        /// Er regelen på, venter den til du går ut av feltet (eller 15 sekunder), for den virker med en gang den er
+        /// lagret, og «fa» på vei til «faktura» skal ikke arkivere noe (25.12.2026).
+        /// </summary>
+        private sealed class Regellagring
         {
-            DispatcherQueueTimer klokke = DispatcherQueue.GetForCurrentThread().CreateTimer();
-            klokke.Interval = TimeSpan.FromSeconds(1);
-            klokke.IsRepeating = false;
-            klokke.Tick += async (_, _) =>
+            private readonly ReglerSide _side;
+            private readonly Regel _regel;
+            private readonly Action _vis;
+            private readonly DispatcherQueueTimer _klokke;
+
+            public Regellagring(ReglerSide side, Regel regel, Action vis)
             {
-                await Regelverk.LagreAsync(regel);
-                if (_redigeres == regel.Id)
+                _side = side;
+                _regel = regel;
+                _vis = vis;
+                _klokke = DispatcherQueue.GetForCurrentThread().CreateTimer();
+                _klokke.IsRepeating = false;
+                _klokke.Tick += (_, _) =>
                 {
-                    _redigeres = null;
-                }
-            };
-            return straks =>
+                    _klokke.Stop();
+                    _ = LagreNaaAsync();
+                };
+            }
+
+            public bool Venter => _klokke.IsRunning;
+
+            public void Lagre(bool straks)
             {
-                vis();
-                _redigeres = regel.Id;
-                klokke.Stop();
-                if (straks)
+                _vis();
+                _side._redigeres = _regel.Id;
+                _klokke.Stop();
+                _klokke.Interval = straks ? TimeSpan.FromMilliseconds(50)
+                    : _regel.PaSlatt ? TimeSpan.FromSeconds(15) : TimeSpan.FromSeconds(1);
+                _klokke.Start();
+            }
+
+            /// <summary>Lagrer det som venter, med en gang.</summary>
+            public void LagreVentende()
+            {
+                if (_klokke.IsRunning)
                 {
-                    klokke.Interval = TimeSpan.FromMilliseconds(50);
+                    _klokke.Stop();
+                    _ = LagreNaaAsync();
                 }
-                else
+            }
+
+            public void Stopp() => _klokke.Stop();
+
+            private async System.Threading.Tasks.Task LagreNaaAsync()
+            {
+                await Regelverk.LagreAsync(_regel);
+                // Har du skrevet mer imens, redigeres den fortsatt
+                if (!_klokke.IsRunning && _side._redigeres == _regel.Id)
                 {
-                    klokke.Interval = TimeSpan.FromSeconds(1);
+                    _side._redigeres = null;
                 }
-                klokke.Start();
-            };
+            }
         }
 
-        private UIElement Redigering(Regel regel, Action<bool> lagre)
+        private UIElement Redigering(Regel regel, Regellagring lagring, TextBlock avTekst)
         {
+            Action<bool> lagre = lagring.Lagre;
             var panel = new StackPanel { Spacing = 10, Padding = new Thickness(4, 4, 4, 8) };
+            // Går du ut av et felt, lagres det du skrev med en gang (en regel som er på, venter ellers til du er ferdig)
+            panel.LostFocus += (_, _) => lagring.LagreVentende();
 
+            if (!FraEpost.ContainsKey(regel.Id))
+            {
+                panel.Children.Add(avTekst);
+            }
             if (FraEpost.TryGetValue(regel.Id, out MessageSummary? epost))
             {
                 panel.Children.Add(SporClaude(regel, epost));
@@ -366,6 +441,7 @@ namespace Brev.Win.Views
             {
                 slett.IsEnabled = false;
                 Regel kopi = Regelverk.Kopi(regel);
+                lagring.Stopp(); // ellers lagres regelen igjen rett etter at den er slettet
                 _redigeres = null;
                 int plass = await Regelverk.SlettAsync(regel);
                 if (plass >= 0)
@@ -476,7 +552,7 @@ namespace Brev.Win.Views
         {
             var panel = new StackPanel { Spacing = 6 };
             var knapp = new Button { Content = Ikontekst("\uE945", "Spør Claude om et mønster") };
-            var status = new TextBlock { Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Text = "Regelen er av til du slår den på med bryteren." };
+            var status = new TextBlock { Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Text = AvTekst };
             knapp.Click += async (_, _) =>
             {
                 knapp.IsEnabled = false;
@@ -493,7 +569,7 @@ namespace Brev.Win.Views
                 catch (Exception feil)
                 {
                     knapp.IsEnabled = true;
-                    status.Text = "Regelen er av til du slår den på med bryteren.";
+                    status.Text = AvTekst;
                     Feilbanner.Vis("Spør Claude om regel", feil);
                 }
             };

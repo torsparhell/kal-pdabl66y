@@ -159,28 +159,66 @@ namespace Brev.Win.Views
                 return;
             }
             Account? konto = Epost.Finn(rad.Epost.AccountId);
-            if (konto == null)
+            if (konto == null || !_apnerServerkladd.Add(rad.Id))
             {
-                return;
+                return; // Alt på vei opp (dobbeltklikk): ikke to skrivevinduer på samme kladd
             }
             try
             {
-                MessageBody innhold = Leseren.Innhold(rad.Id) ?? await Epost.Tjeneste.FetchBodyAsync(konto, rad.Epost);
+                // Hele kladden, ikke bare det leseren viser: blindkopi, svarhodene, HTML-en og bildene skal med videre
+                Kladdinnhold innhold = await Epost.Tjeneste.FetchDraftAsync(konto, rad.Epost);
                 var kladd = new Kladd
                 {
                     KontoId = konto.Id,
                     Type = KladdType.Ny,
-                    Til = rad.Epost.To.ToList(),
-                    Kopi = rad.Epost.Cc.ToList(),
+                    Til = innhold.To.ToList(),
+                    Kopi = innhold.Cc.ToList(),
+                    Blindkopi = innhold.Bcc.ToList(),
                     Emne = rad.Epost.Subject.Length > 0 ? rad.Epost.Subject : rad.Epost.RawSubject,
-                    Tekst = MessageComposer.UtenGoogleOmdirigering(MessageComposer.QuoteText(innhold)),
+                    Tekst = MessageComposer.UtenGoogleOmdirigering(MessageComposer.QuoteText(new MessageBody { Html = innhold.Html, Text = innhold.Text })),
                     Signatur = "", // Signaturen står alt i teksten
                     ServerKladd = rad.Epost,
+                    Urort = true,
+                    ServerHtml = innhold.Html,
+                    SvarPaa = innhold.InReplyTo,
+                    Referanser = innhold.References.ToList(),
+                    Viktig = innhold.Important,
+                    Lesekvittering = innhold.ReadReceipt,
+                    Hoder = innhold.ExtraHeaders.Count > 0 ? new Dictionary<string, string>(innhold.ExtraHeaders) : null,
                 };
-                foreach (AttachmentInfo vedlegg in innhold.Attachments)
+                var bilder = new Dictionary<string, RtfBilde>(StringComparer.Ordinal);
+                foreach (OutgoingAttachment vedlegg in innhold.Attachments)
                 {
-                    byte[] data = await Epost.Tjeneste.DownloadAttachmentAsync(konto, rad.Epost, vedlegg.PartId);
-                    kladd.Vedlegg.Add(await KladdLager.LeggVedAsync(kladd, vedlegg.Name, data, vedlegg.ContentType));
+                    KladdVedlegg lagt = await KladdLager.LeggVedAsync(kladd, vedlegg.FileName, vedlegg.Data, vedlegg.ContentType);
+                    kladd.Vedlegg.Add(lagt);
+                    if (vedlegg.ContentId == null)
+                    {
+                        continue;
+                    }
+                    lagt.InniTeksten = vedlegg.ContentId;
+                    if (vedlegg.ContentType is not ("image/png" or "image/jpeg") || Bildemaal.Les(vedlegg.Data) is not (int bredde, int hoyde))
+                    {
+                        lagt.IkkeVist = true;
+                        continue;
+                    }
+                    // Hvert bilde i kladden har sin egen størrelse – slik kjennes det igjen i teksten (se RikTekst)
+                    int vis = Math.Min(HtmlTilRtf.OppgittBredde(innhold.Html ?? "", vedlegg.ContentId) ?? bredde, 560);
+                    int visHoyde = Math.Max(1, (int)Math.Round((double)hoyde * vis / bredde));
+                    while (visHoyde > 1 && bilder.Values.Any(b => b.Bredde == vis && b.Hoyde == visHoyde))
+                    {
+                        visHoyde--;
+                    }
+                    lagt.Bredde = vis;
+                    lagt.Hoyde = visHoyde;
+                    bilder[vedlegg.ContentId] = new RtfBilde(vedlegg.Data, vedlegg.ContentType, vis, visHoyde);
+                }
+                try
+                {
+                    kladd.Rtf = HtmlTilRtf.Lag(innhold.Html, bilder) ?? "";
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Gjøre kladden fra serveren om til formatert tekst", feil); // Da vises den som ren tekst
                 }
                 Skrivevindu.Aapne(kladd);
             }
@@ -188,7 +226,14 @@ namespace Brev.Win.Views
             {
                 VisHandlingsfeil("Åpne kladden", feil);
             }
+            finally
+            {
+                _apnerServerkladd.Remove(rad.Id);
+            }
         }
+
+        /// <summary>Kladder fra serveren som hentes akkurat nå.</summary>
+        private readonly HashSet<string> _apnerServerkladd = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>
         /// Forkast: kladden slettes og vinduet lukkes med en gang, uten spørsmål. «Angre» i bobla (eller Ctrl+Z)

@@ -987,6 +987,26 @@ public sealed class MailService : IAsyncDisposable
     }
 
     /// <summary>
+    /// Hele kladden slik den ligger på serveren – også blindkopi, svarhodene, HTML-en, bildene og vedleggene.
+    /// Merker den ikke som lest.
+    /// </summary>
+    public Task<Kladdinnhold> FetchDraftAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
+        RunAsync<Kladdinnhold>(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, message.Folder, ct).ConfigureAwait(false);
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            CheckValidity(account, folder, message.UidValidity);
+            try
+            {
+                return Kladdinnhold.Les(await folder.GetMessageAsync(new UniqueId(message.Uid), ct).ConfigureAwait(false));
+            }
+            catch (MessageNotFoundException)
+            {
+                throw NotFound(account);
+            }
+        }, cancellationToken);
+
+    /// <summary>
     /// Legger kladden i Kladd-mappa på serveren (som Brev på iPhone/Mac), så den finnes på de andre enhetene.
     /// Forrige utgave (<paramref name="replace"/>) slettes for godt fra Kladd. Gir den nye kladden.
     /// </summary>
@@ -994,6 +1014,8 @@ public sealed class MailService : IAsyncDisposable
         RunAsync<MessageSummary?>(account, async (connection, client, ct) =>
         {
             var mime = MessageComposer.Build(message, kladd: true);
+            // En UID gjelder bare hos kontoen den kom fra: er Fra byttet, skal ingenting slettes her
+            if (replace != null && replace.AccountId != account.Id) replace = null;
             var drafts = await SpecialFolderAsync(account, connection, client, MailFolderKind.Drafts, create: true, ct).ConfigureAwait(false);
             UniqueId? uid = await drafts.AppendAsync(mime, MessageFlags.Draft | MessageFlags.Seen, ct).ConfigureAwait(false);
             if (replace != null && string.Equals(replace.Folder, drafts.FullName, StringComparison.Ordinal))

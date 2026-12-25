@@ -1248,7 +1248,7 @@ namespace Brev.Win.Views
                 // Regler som trenger teksten i e-posten (serveren kjører de andre selv) – som på iPhone
                 await Regelverk.HentHvisGammelAsync();
                 _ = Filterverk.HentHvisGammelAsync();
-                (HashSet<string> tattUt, _, _) = await Regelverk.KjorAsync(_innboks);
+                (HashSet<string> tattUt, _, _) = await Regelverk.KjorAsync(_innboks.ToList()); // en kopi: _innboks kan endres mens reglene venter på serveren
                 if (tattUt.Count > 0)
                 {
                     _innboks.RemoveAll(m => tattUt.Contains(m.Id));

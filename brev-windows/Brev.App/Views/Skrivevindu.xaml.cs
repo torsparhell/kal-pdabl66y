@@ -132,6 +132,7 @@ namespace Brev.Win.Views
 
             FyllUt();
             _laster = false;
+            SettGrunnlag();
         }
 
         // =====================================================================
@@ -219,7 +220,7 @@ namespace Brev.Win.Views
         /// </summary>
         private void PlanleggServerkladd()
         {
-            if (_ferdig || _lukket || _kladd.ErTom)
+            if (_ferdig || _lukket || _kladd.ErTom || !MaaTilServeren)
             {
                 return;
             }
@@ -238,7 +239,7 @@ namespace Brev.Win.Views
 
         private void SynkServerkladd()
         {
-            if (_ferdig || _lukket || _kladd.ErTom)
+            if (_ferdig || _lukket || _kladd.ErTom || !MaaTilServeren)
             {
                 return;
             }
@@ -258,6 +259,12 @@ namespace Brev.Win.Views
             }
             // Kladden ligger i Kladd, og åpnes bare når Tor åpner den selv
             Lagre(apen: false);
+            if (_kladd.Urort && _kladd.ServerKladd != null)
+            {
+                // Bare åpnet og lukket: kladden på serveren er den ekte, og den røres ikke (25.12.2026)
+                KladdLager.Slett(_kladd);
+                return;
+            }
             if (_kladd.ErTom && _kladd.ServerKladd == null)
             {
                 KladdLager.Slett(_kladd);
@@ -265,7 +272,10 @@ namespace Brev.Win.Views
             else if (!_kladd.ErTom)
             {
                 // Også i Kladd på serveren, så kladden finnes på iPhone og Mac (som der)
-                _ = Serverkladd.LagreAsync(_kladd);
+                if (MaaTilServeren)
+                {
+                    _ = Serverkladd.LagreAsync(_kladd);
+                }
                 // «Kladd lagret · Forkast» i bobla, som på iPhone og Mac (Tor 20.12.2026)
                 if (!_appenAvslutter && HovedSide.Aktiv is HovedSide side)
                 {
@@ -382,6 +392,11 @@ namespace Brev.Win.Views
             // Markøren der du skal begynne: Til når den er tom, ellers i teksten
             DispatcherQueue.TryEnqueue(() =>
             {
+                if (_lukket || _ferdig)
+                {
+                    return;
+                }
+                SettGrunnlag(); // én gang til nå som teksten er tegnet
                 if (_kladd.Til.Count == 0)
                 {
                     TilFelt.Fokus();
@@ -522,6 +537,40 @@ namespace Brev.Win.Views
 
         private void Tekstfelt_TextChanged(object sender, RoutedEventArgs e) => Endret();
 
+        /// <summary>Det som sto i vinduet sist det ble lagret (eller da det ble åpnet).</summary>
+        private string _avtrykk = "";
+
+        /// <summary>Kladden finnes ikke på serveren, eller er endret siden den ble lagret der.</summary>
+        private bool MaaTilServeren => _kladd.ServerKladd == null || _kladd.EndretSidenServer;
+
+        /// <summary>Alt i vinduet som én tekst, så Brev ser om noe er endret.</summary>
+        private string Avtrykk(string html)
+        {
+            static string Som(IEnumerable<EmailAddress> l) => string.Join(",", l.Select(a => a.Name + "<" + a.Address + ">"));
+            return string.Join("\n\u0001", _kladd.KontoId, Som(TilFelt.Adresser), Som(KopiFelt.Adresser), Som(BlindkopiFelt.Adresser),
+                EmneFelt.Text ?? "", html, string.Join(",", _kladd.Vedlegg.Select(v => v.Fil)),
+                _kladd.Viktig, _kladd.Lesekvittering, _kladd.PaaminnDager, _kladd.SitatFjernet);
+        }
+
+        /// <summary>Husker hvordan kladden ser ut før du har rørt den.</summary>
+        private void SettGrunnlag()
+        {
+            try
+            {
+                Tekstfelt.Document.GetText(TextGetOptions.FormatRtf, out string rtf);
+                (string html, _) = RikTekst.Lag(Tekstfelt.Document, BilderITeksten(), rtf ?? "");
+                if (_kladd.Urort)
+                {
+                    _kladd.ServerVisning = html;
+                }
+                _avtrykk = Avtrykk(html);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lese kladden før den endres", feil);
+            }
+        }
+
         /// <summary>Skriver alt i vinduet til kladden og lagrer den på disk.</summary>
         private void Lagre(bool apen = true)
         {
@@ -539,8 +588,17 @@ namespace Brev.Win.Views
                 Tekstfelt.Document.GetText(TextGetOptions.FormatRtf, out string rtf);
                 _kladd.Rtf = rtf ?? "";
                 (string html, string tekst) = RikTekst.Lag(Tekstfelt.Document, BilderITeksten(), _kladd.Rtf);
-                _kladd.Html = html;
                 _kladd.Tekst = tekst;
+                // Er teksten i en kladd fra serveren ikke endret, beholdes HTML-en nøyaktig som den var
+                _kladd.HelHtml = _kladd.ServerHtml != null && string.Equals(html, _kladd.ServerVisning, StringComparison.Ordinal);
+                _kladd.Html = _kladd.HelHtml ? _kladd.ServerHtml! : html;
+                string avtrykk = Avtrykk(html);
+                if (!string.Equals(avtrykk, _avtrykk, StringComparison.Ordinal))
+                {
+                    _avtrykk = avtrykk;
+                    _kladd.EndretSidenServer = true;
+                    _kladd.Urort = false;
+                }
                 _kladd.Apen = apen;
                 KladdLager.Lagre(_kladd);
             }

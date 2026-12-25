@@ -159,8 +159,8 @@ public sealed class ReglerTests
     [Fact]
     public void Tekstregel_trenger_appen_og_forste_regel_som_passer_gjelder()
     {
-        var forste = Regel.Ny(); forste.Betingelser[0].Verdi = "butikk";
-        var tekst = Regel.Ny(); tekst.Betingelser[0].Felt = RegelFelt.HvorSomHelst; tekst.Betingelser[0].Verdi = "avmeld";
+        var forste = Regel.Ny(); forste.PaSlatt = true; forste.Betingelser[0].Verdi = "butikk";
+        var tekst = Regel.Ny(); tekst.PaSlatt = true; tekst.Betingelser[0].Felt = RegelFelt.HvorSomHelst; tekst.Betingelser[0].Verdi = "avmeld";
         Assert.True(tekst.TrengerAppen);
 
         var e = Epost("tilbud@butikk.no", "Salg", "klikk her for å avmelde deg");

@@ -62,6 +62,12 @@ namespace Brev.Win.Services
         public int Bredde { get; set; }
 
         public int Hoyde { get; set; }
+
+        /// <summary>
+        /// Bilde i en kladd fra serveren som skrivefeltet ikke kan vise (GIF, WebP o.l.). Endres teksten, sendes det
+        /// som vanlig vedlegg i stedet for å bli borte.
+        /// </summary>
+        public bool IkkeVist { get; set; }
     }
 
     /// <summary>
@@ -112,6 +118,30 @@ namespace Brev.Win.Services
 
         /// <summary>Kladden ble åpnet fra Kladd-mappa på serveren (den slettes der når e-posten er sendt).</summary>
         public MessageSummary? ServerKladd { get; set; }
+
+        /// <summary>Noe er endret siden kladden sist ble lagret i Kladd på serveren. Uten endring lastes den ikke opp på nytt.</summary>
+        public bool EndretSidenServer { get; set; }
+
+        /// <summary>
+        /// Kladden er åpnet fra serveren, og ingenting er endret ennå. Lukkes vinduet da, blir den på serveren stående
+        /// helt urørt, og kopien på PC-en tas bort.
+        /// </summary>
+        public bool Urort { get; set; }
+
+        /// <summary>HTML-en slik den kom fra serveren. Sendes som den er så lenge teksten ikke er endret.</summary>
+        public string? ServerHtml { get; set; }
+
+        /// <summary>HTML-en skrivefeltet gir for den urørte teksten: er den lik nå, er teksten ikke endret.</summary>
+        public string? ServerVisning { get; set; }
+
+        /// <summary><see cref="Html"/> er hele HTML-en fra serveren (skal ikke pakkes inn i Brevs egen skrift).</summary>
+        public bool HelHtml { get; set; }
+
+        /// <summary>Message-ID-en kladden fra serveren svarer på (når <see cref="Original"/> ikke er kjent).</summary>
+        public string? SvarPaa { get; set; }
+
+        /// <summary>References-hodet til kladden fra serveren.</summary>
+        public List<string>? Referanser { get; set; }
 
         /// <summary>Skrivevinduet var åpent da kladden sist ble lagret (bare til opplysning – Brev åpner den ikke av seg selv).</summary>
         public bool Apen { get; set; }

@@ -127,12 +127,15 @@ public sealed class Regel
 
     public Regel(JsonObject raw) { Raw = raw; }
 
-    /// <summary>Ny, tom regel: på, alle kontoer, «Fra inneholder …» → Arkiver.</summary>
+    /// <summary>
+    /// Ny, tom regel: AV til du slår den på, alle kontoer, «Fra inneholder …» → Arkiver. Regelen lagres mens du
+    /// skriver, så en som var på fra start, kunne arkivere e-post på et halvskrevet ord (25.12.2026).
+    /// </summary>
     public static Regel Ny() => new(new JsonObject
     {
         ["id"] = Guid.NewGuid().ToString("D").ToUpperInvariant(),
         ["name"] = "",
-        ["enabled"] = true,
+        ["enabled"] = false,
         ["match"] = "all",
         ["conditions"] = new JsonArray(RegelBetingelse.Ny().Raw),
         ["action"] = RegelHandling.Arkiver,
@@ -196,7 +199,7 @@ public sealed class Regel
         }
     }
 
-    /// <summary>Slår en handling av eller på. Bare én av Arkiver/Slett/Flytt kan gjelde.</summary>
+    /// <summary>Slår en handling av eller på. Bare én av Arkiver/Slett/Flytt kan gjelde, og minst én handling står alltid.</summary>
     public void SettHandling(string handling, bool pa)
     {
         var liste = Handlinger.ToList();
@@ -207,6 +210,9 @@ public sealed class Regel
         }
         else
         {
+            // Den siste handlingen blir stående: en regel uten handling betyr «Arkiver» både her, på iPhone og på
+            // serveren, så å krysse av «Fest» gjorde om regelen til en som arkiverer (25.12.2026)
+            if (liste.All(h => h == handling)) return;
             liste.Remove(handling);
         }
         Raw["actions"] = new JsonArray(liste.Select(h => (JsonNode)JsonValue.Create(h)!).ToArray());

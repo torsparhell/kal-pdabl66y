@@ -222,6 +222,31 @@ public static class MessageComposer
         }
     }
 
+    private static readonly Regex GoogleOmdirigeringHtml = new(
+        @"https?://(?:www\.)?google\.com/url\?(?:[^\s""'<>]*?(?:&amp;|&))?q=([^&\s""'<>]+)[^\s""'<>]*",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(500));
+
+    /// <summary>Som <see cref="UtenGoogleOmdirigering"/>, for HTML (adressen kodes igjen, og «&amp;amp;» skiller feltene).</summary>
+    public static string UtenGoogleOmdirigeringHtml(string html)
+    {
+        if (string.IsNullOrEmpty(html) || !html.Contains("google.com/url?")) return html;
+        try
+        {
+            return GoogleOmdirigeringHtml.Replace(html, m =>
+            {
+                var ekte = Uri.UnescapeDataString(m.Groups[1].Value);
+                if (!ekte.StartsWith("http://", StringComparison.Ordinal) && !ekte.StartsWith("https://", StringComparison.Ordinal))
+                    return m.Value;
+                if (ekte.StartsWith("http://docs.google.com", StringComparison.Ordinal)) ekte = "https://" + ekte[7..];
+                return WebUtility.HtmlEncode(ekte);
+            });
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return html;
+        }
+    }
+
     /// <summary>Hver linje med «&gt; » foran (standard for sitat i ren tekst).</summary>
     public static string QuotePlain(string text) =>
         string.Join("\n", text.ReplaceLineEndings("\n").Split('\n').Select(l => "> " + l));

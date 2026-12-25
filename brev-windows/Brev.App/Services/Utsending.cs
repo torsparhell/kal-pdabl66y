@@ -569,8 +569,9 @@ namespace Brev.Win.Services
             var vedlegg = new List<OutgoingAttachment>();
             foreach (KladdVedlegg v in kladd.Vedlegg)
             {
-                // Et bilde som er tatt ut av teksten igjen, sendes ikke
-                if (v.InniTeksten != null && !(kladd.Html ?? "").Contains("cid:" + v.InniTeksten, StringComparison.Ordinal))
+                // Et bilde som er tatt ut av teksten igjen, sendes ikke (men et bilde skrivefeltet ikke kunne vise, blir vedlegg)
+                bool iTeksten = v.InniTeksten != null && (kladd.Html ?? "").Contains("cid:" + v.InniTeksten, StringComparison.Ordinal);
+                if (v.InniTeksten != null && !iTeksten && !v.IkkeVist)
                 {
                     continue;
                 }
@@ -580,7 +581,7 @@ namespace Brev.Win.Services
                     throw new MailException(MailErrorKind.InvalidMessage,
                         "Vedlegget «" + v.Navn + "» finnes ikke lenger på PC-en. Fjern det og legg det ved på nytt.", konto.Id);
                 }
-                vedlegg.Add(new OutgoingAttachment(v.Navn, v.Type, await File.ReadAllBytesAsync(sti), v.InniTeksten));
+                vedlegg.Add(new OutgoingAttachment(v.Navn, v.Type, await File.ReadAllBytesAsync(sti), iTeksten ? v.InniTeksten : null));
             }
             return Bygg(kladd, konto, vedlegg);
         }
@@ -616,7 +617,8 @@ namespace Brev.Win.Services
             string tekstdel = string.IsNullOrEmpty(melding.TextBody) || !melding.TextBody.Contains(Merke, StringComparison.Ordinal)
                 ? tekst
                 : melding.TextBody.Replace(Merke, tekst);
-            string htmldel = !string.IsNullOrEmpty(melding.HtmlBody) && melding.HtmlBody!.Contains(Merke, StringComparison.Ordinal)
+            string htmldel = kladd.HelHtml && !string.IsNullOrWhiteSpace(kladd.Html) ? kladd.Html
+                : !string.IsNullOrEmpty(melding.HtmlBody) && melding.HtmlBody!.Contains(Merke, StringComparison.Ordinal)
                 ? melding.HtmlBody.Replace(Merke, html)
                 : "<div style=\"" + Skrift + "\">" + html + "</div>";
 
@@ -630,6 +632,9 @@ namespace Brev.Win.Services
                 TextBody = tekstdel,
                 HtmlBody = htmldel,
                 Attachments = vedlegg,
+                // Kladd fra serveren: svaret skal fortsatt høre til samtalen
+                InReplyTo = melding.InReplyTo ?? kladd.SvarPaa,
+                References = melding.References.Count > 0 || kladd.Referanser == null ? melding.References : kladd.Referanser,
                 MessageId = kladd.SendId,
                 Important = kladd.Viktig,
                 ReadReceipt = kladd.Lesekvittering,

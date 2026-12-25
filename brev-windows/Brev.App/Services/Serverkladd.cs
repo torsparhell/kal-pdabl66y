@@ -54,8 +54,10 @@ namespace Brev.Win.Services
             {
                 return;
             }
+            MessageSummary? forrige = kladd.ServerKladd;
             try
             {
+                kladd.EndretSidenServer = false; // skriver du videre mens den lastes opp, settes den igjen
                 OutgoingMessage melding = await Utsending.ByggAsync(kladd, konto);
                 MessageSummary? ny = await Epost.Tjeneste.SaveDraftAsync(konto, melding, kladd.ServerKladd);
                 // Er kladden sendt eller forkastet mens den ble lastet opp, skal kopien bort igjen
@@ -72,10 +74,19 @@ namespace Brev.Win.Services
                 {
                     naa.ServerKladd = ny;
                     KladdLager.Lagre(naa);
+                    // Fra er byttet til en annen konto: kopien hos den gamle kontoen skal ikke bli liggende
+                    if (forrige != null && forrige.AccountId != konto.Id && Epost.Finn(forrige.AccountId) is Account gammelKonto)
+                    {
+                        await Epost.Tjeneste.DeleteAsync(gammelKonto, forrige);
+                    }
                 }
             }
             catch (Exception feil)
             {
+                if (ReferenceEquals(kladd.ServerKladd, forrige))
+                {
+                    kladd.EndretSidenServer = true;
+                }
                 Logg.Feil("Lagre kladden i Kladd på serveren", feil);
             }
         }
