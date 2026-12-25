@@ -60,6 +60,7 @@ struct Fremgang: View {
             }
             .scrollContentBackground(.hidden)
             .background(Farge.bakgrunn)
+            .huskerRullested("fremgang")
             .refreshable { await lager.hent() }
             .navigationTitle("Fremgang")
         }

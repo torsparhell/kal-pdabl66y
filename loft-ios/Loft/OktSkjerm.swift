@@ -88,7 +88,9 @@ struct OktSkjerm: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Øvelse \(o.aktiv + 1) av \(o.ovelser.count) · \(o.minutter) min").font(.caption).foregroundStyle(Farge.dempet)
+                    TimelineView(.periodic(from: o.start, by: 30)) { _ in
+                        Text("Øvelse \(o.aktiv + 1) av \(o.ovelser.count) · \(o.minutter) min").font(.caption).foregroundStyle(Farge.dempet)
+                    }
                     Spacer()
                     coachPille
                 }
@@ -271,7 +273,7 @@ struct OktSkjerm: View {
         if let slutt = lager.hvileSlutt {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let igjen = max(0, Int(slutt.timeIntervalSince(ctx.date).rounded()))
-                let total = Double(lager.aktiv?.aktivOvelse?.mal.hvileSek ?? 90)
+                let total = lager.hvileStart.map { slutt.timeIntervalSince($0) } ?? Double(igjen)
                 Kort {
                     HStack(spacing: 12) {
                         ZStack {
@@ -284,7 +286,8 @@ struct OktSkjerm: View {
                         .frame(width: 64, height: 64)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Hvile").font(.headline)
-                            Text("Coachen sier fra når du er klar. Ikke før, ikke etter.").font(.caption).foregroundStyle(Farge.dempet)
+                            Text(coach.tilstand == .av ? "Telefonen gir lyd og vibrasjon når hvilen er over."
+                                                    : "Coachen sier fra når du er klar. Ikke før, ikke etter.").font(.caption).foregroundStyle(Farge.dempet)
                                 .fixedSize(horizontal: false, vertical: true)
                             HStack {
                                 Button("−15 s") { lager.hvileSlutt = slutt.addingTimeInterval(-15) }
@@ -364,6 +367,7 @@ struct UsikkerArk: View {
     @EnvironmentObject var lager: Lager
     @EnvironmentObject var coach: Coach
     @Environment(\.dismiss) var lukk
+    @ObservedObject private var bilder = Illustrasjoner.delt
 
     var body: some View {
         let ov = lager.aktiv?.aktivOvelse
@@ -395,7 +399,8 @@ struct UsikkerArk: View {
                         lukk()
                     } label: { Kort { Label("Bytt til noe roligere", systemImage: "arrow.left.arrow.right") } }
                     .buttonStyle(.plain)
-                    if let navn = ov?.navn, let url = URL(string: "https://www.youtube.com/results?search_query=" +
+                    // Søket bare når øvelsen ikke har en video («Se video» øverst): aldri to knapper for det samme
+                    if let navn = ov?.navn, bilder.videoURL(for: navn) == nil, let url = URL(string: "https://www.youtube.com/results?search_query=" +
                                                            (navn + " teknikk").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!) {
                         Link(destination: url) { Kort { Label("Se hvordan det gjøres (YouTube)", systemImage: "play.rectangle") } }
                     }

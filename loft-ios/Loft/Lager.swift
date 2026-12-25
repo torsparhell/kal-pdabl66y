@@ -71,7 +71,8 @@ final class Lager: ObservableObject {
     var puls: Double? { didSet { if puls.map({ Int($0 / 5) }) != oldValue.map({ Int($0 / 5) }) { LiveAktivitet.oppdater(self) } } }
     private var pulsTopp: Double?
     private var pulsVedSettSlutt: Double?
-    private var hvileStart: Date?
+    /// Når hvilen som går, startet. Ringen regner andelen ut fra den, ikke ut fra neste øvelses hviletid.
+    private(set) var hvileStart: Date?
     private var hvileForlenget = false
     @Published var feil: Feilbanner?
     @Published var angre: Angre?
@@ -219,7 +220,8 @@ final class Lager: ObservableObject {
         let f = e as? API.Feil
         let tjeneste = f?.tjeneste ?? "Nettet"
         let kode = f?.kode ?? (e as NSError).code
-        let tekst = f?.tekst ?? e.localizedDescription
+        // Banneret får en norsk setning; råteksten fra serveren går bare til app_feil.
+        let tekst = f?.norsk ?? (e is URLError ? e.localizedDescription : Regn.bannertekst(kode: f?.kode))
         feil = Feilbanner(tjeneste: tjeneste, kode: kode, tekst: tekst, prov: prov)
         Feillogg.logg(sted, "\(tjeneste) \(kode): \(tekst)", detaljer: ["feil": String(describing: e)])
     }
@@ -847,7 +849,7 @@ final class Lager: ObservableObject {
             case "hvile":
                 guard gyldig, let v = e.verdi else { continue }
                 o.ovelser[i].mal.hvileSek = Int(v)
-                if hvileSlutt != nil, i == o.aktiv { hvileSlutt = Date().addingTimeInterval(v) }
+                if hvileSlutt != nil, i == o.aktiv { hvileStart = Date(); hvileSlutt = Date().addingTimeInterval(v) }
             case "bytt":
                 guard gyldig, let ny = e.ny?.somOvelse else { continue }
                 if o.ovelser[i].ferdigeSett.isEmpty { o.ovelser[i] = ny } else {

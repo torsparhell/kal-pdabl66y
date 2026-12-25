@@ -87,7 +87,7 @@ struct FerdigSkjerm: View {
 
     private var score: some View {
         let naa = lager.styrkescore()
-        let for30 = lager.styrkescore(per: Date().addingTimeInterval(-14 * 86400))
+        let for14 = lager.styrkescore(per: Date().addingTimeInterval(-14 * 86400))
         let punkter = (0..<8).reversed().map { u in
             Punkt(uke: u, score: lager.styrkescore(per: Date().addingTimeInterval(-Double(u) * 7 * 86400)))
         }
@@ -97,9 +97,9 @@ struct FerdigSkjerm: View {
                     Text("Styrkescore").font(.caption).foregroundStyle(Farge.dempet)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(naa)").font(.title.weight(.bold)).monospacedDigit()
-                        if naa != for30 {
-                            Text(naa > for30 ? "+\(naa - for30)" : "\(naa - for30)")
-                                .font(.subheadline).foregroundStyle(naa > for30 ? Farge.kropp : Farge.dempet)
+                        if naa != for14 {
+                            Text("\(naa > for14 ? "+" : "")\(naa - for14) på 14 dager")
+                                .font(.subheadline).foregroundStyle(naa > for14 ? Farge.kropp : Farge.dempet)
                         }
                     }
                     Text("Beste 1RM i de fem øvelsene du gjør mest").font(.caption2).foregroundStyle(Farge.dempet)
@@ -172,7 +172,7 @@ struct Resultatkort: View {
                 .minimumScaleFactor(0.6)
             Text("= \(Format.dyr(okt.volum)), løftet på \(okt.minutter) min").font(.subheadline)
             HStack {
-                Text("**\(okt.rekorder)** rekorder")
+                Text("**\(okt.rekorder)** \(okt.rekorder == 1 ? "rekord" : "rekorder")")
                 Spacer()
                 Text("**\(okt.antallSett)** sett")
                 Spacer()

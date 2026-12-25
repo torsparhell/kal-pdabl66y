@@ -28,6 +28,7 @@ struct Venner: View {
                 .padding(16)
             }
             .background(Farge.bakgrunn)
+            .huskerRullested("venner")
             .refreshable { await lager.hentVenner() }
             .navigationTitle("Venner")
             .toolbar {

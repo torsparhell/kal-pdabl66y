@@ -47,7 +47,7 @@ struct Senteret: View {
                                 if a.gjenkjent { Pille(tekst: "Lagt til", symbol: "checkmark", farge: Farge.kroppMork.opacity(0.4), tekstfarge: Farge.kropp) }
                             }
                             if a.gjenkjent {
-                                Text("\(a.ovelser.count) øvelser: " + a.ovelser.prefix(4).joined(separator: ", "))
+                                Text(Format.antall(a.ovelser.count, "øvelse", "øvelser") + ": " + a.ovelser.prefix(4).joined(separator: ", "))
                                     .font(.caption).foregroundStyle(Farge.dempet).fixedSize(horizontal: false, vertical: true)
                             } else {
                                 Text("Prøv igjen litt lenger unna, så hele apparatet er med.").font(.caption).foregroundStyle(Farge.dempet)
@@ -93,6 +93,7 @@ struct Senteret: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(Farge.bakgrunn)
+            .huskerRullested("senter")
             .refreshable { await lager.hent() }
             .navigationTitle("Senteret")
             .toolbar {

@@ -30,7 +30,7 @@ struct IDag: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("Gjenta \(siste.navn)").font(.subheadline.weight(.semibold))
-                                        Text("Som sist, uten coachen: \(siste.ovelser.count) øvelser").font(.caption).foregroundStyle(Farge.dempet)
+                                        Text("Som sist, uten coachen: \(Format.antall(siste.ovelser.count, "øvelse", "øvelser"))").font(.caption).foregroundStyle(Farge.dempet)
                                     }
                                     Spacer()
                                     Image(systemName: "arrow.clockwise").foregroundStyle(Farge.handling)
@@ -56,6 +56,7 @@ struct IDag: View {
                 .padding(.bottom, 24)
             }
             .background(Farge.bakgrunn)
+            .huskerRullested("idag")
             .refreshable { await lager.hent(); await helse.hent() }
             .task { await helse.hent() }
             .navigationTitle("I dag")
@@ -193,7 +194,9 @@ struct IDag: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Pågår").font(.caption).foregroundStyle(Farge.handling)
                         Text(o.navn).font(.title3.weight(.semibold))
-                        Text("\(o.antallSett) sett · \(o.minutter) min").font(.caption).foregroundStyle(Farge.dempet)
+                        TimelineView(.periodic(from: o.start, by: 30)) { _ in
+                            Text("\(o.antallSett) sett · \(o.minutter) min").font(.caption).foregroundStyle(Farge.dempet)
+                        }
                     }
                     Spacer()
                     Image(systemName: "chevron.right").foregroundStyle(Farge.dempet)
