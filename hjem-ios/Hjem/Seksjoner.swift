@@ -381,6 +381,8 @@ struct MalArk: View {
     @State private var belopTekst = ""
     /// Arket er lukket med Lagre eller Avbryt – ellers ble det sveipet bort
     @State private var avgjort = false
+    /// Målet slik det var da arket ble åpnet: er ingenting endret, skrives det ikke tilbake
+    @State private var apnet: Sparemal?
 
     private var tittel: String { data.sparemal.contains { $0.id == mal.id } ? "Endre sparemål" : "Nytt sparemål" }
 
@@ -400,8 +402,13 @@ struct MalArk: View {
         Form {
             #if os(iOS)
             // I et iPhone-skjema synes ikke feltets tittel når det har innhold: navnet står foran
-            LabeledContent("Navn") {
-                TextField("F.eks. Platting", text: $mal.navn, axis: .vertical).multilineTextAlignment(.trailing)
+            // Ikke LabeledContent: der ble et langt navn stående på én linje og kuttet
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("Navn").fixedSize()
+                TextField("F.eks. Platting", text: $mal.navn, axis: .vertical)
+                    .lineLimit(1...4)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity)
             }
             LabeledContent("Konto") {
                 Menu { kontoValg } label: {
@@ -434,6 +441,7 @@ struct MalArk: View {
     }
 
     private func fyll() {
+        if apnet == nil { apnet = mal }
         if mal.belop > 0 { belopTekst = mal.belop.formatted(.number.locale(Dato.norsk).grouping(.never)) }
         if let d = mal.dato, let x = Dato.fraDag(d) { harDato = true; dato = x }
     }
@@ -446,6 +454,8 @@ struct MalArk: View {
 
     private func lagreMalet() {
         mal.dato = harDato ? Dato.dag(dato) : nil
+        // Uendret: en endring eller sletting fra en annen enhet imens skal stå
+        guard mal != apnet else { return }
         var l = data.sparemal
         if let i = l.firstIndex(where: { $0.id == mal.id }) { l[i] = mal } else { l.append(mal) }
         guard l != data.sparemal else { return }
@@ -481,7 +491,7 @@ struct MalArk: View {
             }
         }
         .padding(22)
-        .frame(width: 440)
+        .frame(width: 560)   // plass til lange kontonavn i velgeren
         .onAppear(perform: fyll)
         .onChange(of: belopTekst) { _, t in mal.belop = Self.tilBelop(t) }
         #endif

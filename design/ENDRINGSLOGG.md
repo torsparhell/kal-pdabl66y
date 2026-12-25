@@ -1486,3 +1486,5 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Regnskap iOS 2.52 / Mac 1.1.106
 - Lange kvitteringsmerker, arrangementsnavn og referanser brytes. Med størst skrift står dato/forfall og referansene under hverandre, og kontonavnet vises helt. Mac: ingen ledetekst foran antall og pris i fakturautkast.
+## 25.12.2026 – Hjem iPhone 0.3.31 / Mac 1.0.30 / nett (feilregisteret)
+- Veggskjerm på smal skjerm: værsymbolet legger seg over temperaturen og timeraden viser færre klokkeslett når det er trangt. Sparemål: langt navn brytes på iPhone, bredere ark på Mac (også «Ny beskjed»). Nettsiden sier fra når vær eller oppgaver ikke kan hentes.

@@ -266,7 +266,7 @@ struct NyBeskjedArk: View {
                 Divider().frame(height: 20)
                 Slider(value: $bredde, in: 2...16) { Text("Strek") }.frame(width: 140)
                 Spacer()
-                Button("Angre strek") { _ = streker.popLast() }.disabled(streker.isEmpty)
+                Button("Angre strek") { _ = streker.popLast() }.fixedSize().disabled(streker.isEmpty)
                 Button("Tøm") { withAnimation(.snappy) { tomt = streker }; streker = [] }.disabled(streker.isEmpty)
             }
             GeometryReader { g in
@@ -303,7 +303,7 @@ struct NyBeskjedArk: View {
             }
         }
         .padding(22)
-        .frame(width: 560)
+        .frame(width: 640)   // farger, strek og begge knappene på én linje
         .overlay(alignment: .bottom) {
             if let t = tomt {
                 HStack(spacing: 14) {

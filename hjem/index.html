@@ -244,6 +244,8 @@ const imorgen=()=>{const d=new Date();d.setDate(d.getDate()+1);return isoDag(d)}
 const kr=n=>Math.round(n).toLocaleString("nb-NO")+" kr";
 const krKort=n=>Math.abs(n)>=1e6?(n/1e6).toFixed(1).replace(".",",")+" mill":Math.abs(n)>=1e4?Math.round(n/1000)+"k":Math.round(n).toLocaleString("nb-NO");
 const eink=()=>document.body.classList.contains("eink");
+/* «25 000», «25.000» og «25000,50» er alle tall (som appene): punktum mellom tresifrede grupper er tusenskille */
+const tilBelop=t=>{let s=String(t).replace(/\s/g,"");if(/^\d{1,3}(\.\d{3})+(,\d*)?$/.test(s))s=s.replace(/\./g,"");const n=Number(s.replace(",","."));return n>0&&isFinite(n)?n:0};
 /* Kort norsk feiltekst; den rå teksten går bare til konsollen (feiljakt gj-b22-10) */
 function feilTekst(e){console.warn("Hjem-feil",e);const m=String(e?.message||e||"");if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(m))return"Ingen nett. Prøv igjen når du er på nett.";if(/JWT|not logged|401/i.test(m))return"Du er ikke logget inn.";return"Noe gikk galt. Prøv igjen."}
 function status(t,ms){const s=$("status");s._nett=false;if(!t){s.hidden=true;return}s._v=null;s.textContent=t;s.hidden=false;if(ms)setTimeout(()=>{if(s.textContent===t)s.hidden=true},ms)}
@@ -551,20 +553,24 @@ const SNAVN={clearsky:"Klarvær",fair:"Lettskyet",partlycloudy:"Delvis skyet",cl
 function symbol(code){if(!code)return{s:"☁️",n:""};const natt=/_night$/.test(code),base=code.replace(/_(day|night|polartwilight)$/,"").replace(/andthunder$/,"");
   let s=/thunder/.test(code)?"⛈️":(SYM[base]||(/sleet|snow/.test(base)?"🌨️":"☁️"));if(natt&&base==="clearsky")s="🌙";if(natt&&(base==="fair"||base==="partlycloudy"))s="☁️";
   return{s,n:(SNAVN[base]||"")+(/thunder/.test(code)?" og torden":"")}}
-let VAER=LS.get("vaer2",null);
+let VAER=LS.get("vaer2",null),VAER_FEIL=null;
 async function hentVaer(tving){
   const sted=D.innst?.sted;if(!sted||sted.lat==null)return;
   const lat=(+sted.lat).toFixed(4),lon=(+sted.lon).toFixed(4);
   if(!tving&&VAER&&VAER.lat===lat&&VAER.lon===lon&&Date.now()-VAER.t<15*60e3)return;
-  try{const r=await medTidsgrense(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`,{},15000);if(!r.ok)throw 0;const j=await r.json();
+  VAER_FEIL=null;
+  try{const r=await medTidsgrense(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`,{},15000);if(!r.ok)throw{status:r.status};const j=await r.json();
     VAER={lat,lon,t:Date.now(),ts:j.properties.timeseries.map(t=>({tid:t.time,temp:t.data.instant.details.air_temperature,vind:t.data.instant.details.wind_speed,sym:(t.data.next_1_hours||t.data.next_6_hours||{}).summary?.symbol_code,mm:t.data.next_1_hours?.details?.precipitation_amount}))};
     LS.set("vaer2",VAER);oppdater(["vaer","vaermal"]);
-  }catch(e){}
+  }catch(e){VAER_FEIL=feilKode(e);loggFeil("Været",e);if(!VAER)oppdater(["vaer"])}
 }
 setInterval(()=>hentVaer(),10*60e3);
 R.vaer=(f,el,hoyre)=>{
   if(!D.innst?.sted){el.innerHTML=`<div class="tom">Velg hvor været skal vises fra.</div><button data-pos style="margin-top:8px;min-height:44px">Bruk posisjonen til denne enheten</button>`;el.querySelector("[data-pos]").onclick=settPosisjon;return}
-  if(!VAER){el.innerHTML=`<div class="tom">Henter været</div>`;return}
+  if(!VAER){
+    if(VAER_FEIL){el.innerHTML=`<div class="tom">Fikk ikke hentet været (${esc(VAER_FEIL)})</div><button style="min-height:44px;font-weight:600">Prøv igjen</button>`;el.querySelector("button").onclick=()=>{VAER_FEIL=null;oppdater(["vaer"]);hentVaer(true)}}
+    else el.innerHTML=`<div class="tom">Henter været</div>`;
+    return}
   const naa=Date.now();const rest=VAER.ts.filter(t=>new Date(t.tid).getTime()>naa-3600e3);if(!rest.length)return;
   const x=rest[0],s=symbol(x.sym);
   const slutt=new Date();slutt.setHours(23,59,0,0);const dag=rest.filter(t=>new Date(t.tid)<=slutt);
@@ -994,11 +1000,11 @@ function visFlisInnst(f){
       const tegnMal=()=>{bg.querySelector("#mal-liste").innerHTML=ml.map((m,i)=>`<div class="gruppe" data-mi="${i}">
         <div class="grad"><span class="tx">Navn</span><input type="text" data-m="navn" value="${esc(m.navn||"")}" placeholder="F.eks. Platting"></div>
         <div class="grad"><span class="tx">Konto</span><select data-m="konto"><option value="alle" ${m.konto==="alle"?"selected":""}>Alle sparekontoene</option>${k.map(x=>`<option value="${esc(x.id)}" ${m.konto===x.id?"selected":""}>${esc(x.navn)}</option>`).join("")}</select></div>
-        <div class="grad"><span class="tx">Målbeløp (kr)</span><input type="number" data-m="belop" value="${esc(m.belop||"")}" step="1000"></div>
+        <div class="grad"><span class="tx">Målbeløp (kr)</span><input type="text" inputmode="decimal" data-m="belop" value="${esc(String(m.belop||"").replace(".",","))}"></div>
         <div class="grad"><span class="tx">Innen (valgfritt)</span><input type="date" data-m="dato" value="${esc(m.dato||"")}"></div>
         <div class="grad"><button data-slett-mal style="color:var(--red);min-height:44px">Slett målet</button></div></div>`).join("");
         bg.querySelectorAll("[data-mi]").forEach(g=>{const i=+g.dataset.mi;
-          g.querySelectorAll("[data-m]").forEach(inp=>inp.onchange=()=>{ml[i][inp.dataset.m]=inp.value;lagreMal(ml[i].id)});
+          g.querySelectorAll("[data-m]").forEach(inp=>inp.onchange=()=>{ml[i][inp.dataset.m]=inp.dataset.m==="belop"?tilBelop(inp.value)||"":inp.value;lagreMal(ml[i].id)});
           // Slett med angre i boblen (gk-hjem-17)
           g.querySelector("[data-slett-mal]").onclick=()=>{const m=ml.splice(i,1)[0];tegnMal();lagreMal(m.id);
             angreBoble("«"+(m.navn||"Målet")+"» er slettet",()=>{},()=>{ml.splice(i,0,m);tegnMal();lagreMal(m.id)})}});
@@ -1011,18 +1017,21 @@ function visFlisInnst(f){
       /* Det som er festet på en annen enhet mens arket er åpent, skal ikke skrives over (kontroll 22.12.2026) */
       const ferskFo=()=>Object.assign(fo,D.innst?.festede_oppgaver||{});
       bg.querySelector("#vis-hjem").onchange=async e=>{ferskFo();fo.hjem=e.target.checked;await lagreInnst("festede_oppgaver",fo);await lastOppgaver();oppdater(["gjoremal","husk"])};
-      let alle=[];
+      let alle=[],oFeil=null;
       const tegnO=()=>{const q=bg.querySelector("#sok-oppg").value.toLowerCase();
         const v=alle.filter(o=>!q||o.t.toLowerCase().includes(q)).sort((a,b)=>(fo.ids.includes(b.id)-fo.ids.includes(a.id))).slice(0,60);
-        bg.querySelector("#oppg-liste").innerHTML=v.map(o=>`<label class="grad"><span class="tx">${esc(o.t)}<br><span class="muted" style="font-size:13px">${esc(o.p||"")}${o.d?" · "+esc(fristTekst(o.d)):""}</span></span><input type="checkbox" data-o="${esc(o.id)}" ${fo.ids.includes(o.id)?"checked":""}></label>`).join("")||`<div class="grad"><span class="tx muted">Ingen treff.</span></div>`;
+        bg.querySelector("#oppg-liste").innerHTML=(oFeil?`<div class="grad"><span class="tx">Fikk ikke hentet oppgavene (${esc(oFeil)})</span><button data-igjen style="min-height:44px;font-weight:600">Prøv igjen</button></div>`:"")+v.map(o=>`<label class="grad"><span class="tx">${esc(o.t)}<br><span class="muted" style="font-size:13px">${esc(o.p||"")}${o.d?" · "+esc(fristTekst(o.d)):""}</span></span><input type="checkbox" data-o="${esc(o.id)}" ${fo.ids.includes(o.id)?"checked":""}></label>`).join("")||(oFeil?"":`<div class="grad"><span class="tx muted">Ingen treff.</span></div>`);
+        const igjen=bg.querySelector("#oppg-liste [data-igjen]");if(igjen)igjen.onclick=()=>hentO();
         bg.querySelectorAll("[data-o]").forEach(i=>i.onchange=async()=>{const id=i.dataset.o;ferskFo();fo.ids=i.checked?[...new Set([...fo.ids,id])]:fo.ids.filter(x=>x!==id);await lagreInnst("festede_oppgaver",fo);await lastOppgaver();oppdater(["gjoremal","husk"])})};
       // Søket går mot serveren, så oppgaver utenfor de 400 første også kan festes (feiljakt gj-b24-12)
       let sokNr=0,sokT;
       const hentO=async()=>{const nr=++sokNr;const q=bg.querySelector("#sok-oppg").value.trim();
         let sp=sb.from("tasks").select("id,t,p,d").eq("done",false).eq("dropped",false);
         if(q)sp=sp.ilike("t","%"+q.replace(/[\\%_]/g,c=>"\\"+c)+"%");
-        const{data}=await sp.order("d",{nullsFirst:false}).limit(400);
-        if(nr===sokNr){alle=data||[];tegnO()}};
+        const{data,error}=await sp.order("d",{nullsFirst:false}).limit(400);
+        if(nr!==sokNr)return;
+        if(error){oFeil=feilKode(error);loggFeil("Oppgavene",error)}else{oFeil=null;alle=data||[]}
+        tegnO()};
       hentO();
       bg.querySelector("#sok-oppg").oninput=()=>{tegnO();clearTimeout(sokT);sokT=setTimeout(hentO,300)};
     }

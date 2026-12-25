@@ -597,13 +597,21 @@ private struct VaerFlis: View {
             if store.sted == nil {
                 Text("Velg posisjon i Innstillinger.").foregroundStyle(.white)
             } else if let v = store.vaer, let n = VaerHjelp.naa(v) {
-                HStack(spacing: 16) {
-                    Image(systemName: VaerTjeneste.sfSymbol(n.symbol))
-                        .symbolRenderingMode(.multicolor)
-                        .font(storSkrift(72))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("\(Int(n.temp.rounded()))°").font(storSkrift(76, .light)).monospacedDigit()
-                        Text(VaerTjeneste.navn(n.symbol) + VaerHjelp.spenn(v)).font(.title3.weight(.medium))
+                // Smal skjerm og stor skrift: symbolet legger seg over, så temperaturen aldri deles
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        symbol(n)
+                        VStack(alignment: .leading, spacing: 0) {
+                            temperatur(n).fixedSize()
+                            beskrivelse(n, v).frame(idealWidth: 140, alignment: .leading)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        symbol(n)
+                        temperatur(n)
+                            .lineLimit(1) // kutt-ok: tallet krymper med minimumScaleFactor i stedet for å kuttes
+                            .minimumScaleFactor(0.5)
+                        beskrivelse(n, v)
                     }
                 }
                 .foregroundStyle(.white)
@@ -617,16 +625,12 @@ private struct VaerFlis: View {
                         .background(.white.opacity(0.18), in: .rect(cornerRadius: 16))
                 }
                 Spacer(minLength: 0)
-                HStack(spacing: 0) {
-                    ForEach(Array(VaerHjelp.hvert3(v).enumerated()), id: \.element.id) { i, t in
-                        VStack(spacing: 6) {
-                            Text(i == 0 ? "Nå" : t.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk)))
-                                .font(.subheadline).opacity(0.8)
-                            Image(systemName: VaerTjeneste.sfSymbol(t.symbol)).symbolRenderingMode(.multicolor).font(.title2)
-                            Text("\(Int(t.temp.rounded()))°").font(.title3.weight(.semibold)).monospacedDigit()
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
+                // Færre klokkeslett når de ikke får plass, heller enn at tallene deles over to linjer
+                ViewThatFits(in: .horizontal) {
+                    timerad(VaerHjelp.hvert3(v))
+                    timerad(Array(VaerHjelp.hvert3(v).prefix(4)))
+                    timerad(Array(VaerHjelp.hvert3(v).prefix(3)))
+                    timerad(Array(VaerHjelp.hvert3(v).prefix(2)))
                 }
                 .foregroundStyle(.white)
             } else if let kode = store.vaerFeil {
@@ -635,6 +639,34 @@ private struct VaerFlis: View {
                     .buttonStyle(.bordered).tint(.white)
             } else {
                 HStack { ProgressView().tint(.white); Text("Henter været") }.foregroundStyle(.white)
+            }
+        }
+    }
+
+    private func symbol(_ n: Vaer.Time) -> some View {
+        Image(systemName: VaerTjeneste.sfSymbol(n.symbol))
+            .symbolRenderingMode(.multicolor)
+            .font(storSkrift(72))
+    }
+
+    private func temperatur(_ n: Vaer.Time) -> some View {
+        Text("\(Int(n.temp.rounded()))°").font(storSkrift(76, .light)).monospacedDigit()
+    }
+
+    private func beskrivelse(_ n: Vaer.Time, _ v: Vaer) -> some View {
+        Text(VaerTjeneste.navn(n.symbol) + VaerHjelp.spenn(v)).font(.title3.weight(.medium))
+    }
+
+    private func timerad(_ timer: [Vaer.Time]) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(timer.enumerated()), id: \.element.id) { i, t in
+                VStack(spacing: 6) {
+                    Text(i == 0 ? "Nå" : t.tid.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).locale(Dato.norsk)))
+                        .font(.subheadline).opacity(0.8).fixedSize()
+                    Image(systemName: VaerTjeneste.sfSymbol(t.symbol)).symbolRenderingMode(.multicolor).font(.title2)
+                    Text("\(Int(t.temp.rounded()))°").font(.title3.weight(.semibold)).monospacedDigit().fixedSize()
+                }
+                .frame(maxWidth: .infinity)
             }
         }
     }
