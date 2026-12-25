@@ -9,6 +9,9 @@ Simulatoren er ikke innlogget. Viser bildet bare innlogging: lag en DEBUG-visnin
 """
 import os, re, subprocess, sys, tempfile, time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from prove import uten_skip_ci   # [skip ci] øverst ville stoppet workflowen
+
 ROT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -21,7 +24,8 @@ def main():
     if not re.fullmatch(r"[a-z0-9]+-ios", app):
         print(__doc__)
         sys.exit(2)
-    sha = git("rev-parse", "HEAD").stdout.decode().strip()
+    os.chdir(ROT)
+    sha = uten_skip_ci(git("rev-parse", "HEAD").stdout.decode().strip())
     ut = f"skjerm-ut/{sha}"
     p = git("push", "-q", "-f", "origin", f"{sha}:refs/heads/skjerm/{app}/{sha[:10]}")
     if p.returncode != 0:
