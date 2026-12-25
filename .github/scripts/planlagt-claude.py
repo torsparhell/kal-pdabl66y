@@ -744,8 +744,9 @@ def forbered(jobb):
     nokkel = sql("select decrypted_secret s from vault.decrypted_secrets where name = 'claude_proxy_nokkel'")[0]["s"]
     print(f"::add-mask::{nokkel}")
     if jobb == "feilmeldinger":
-        grunner, anon = feilmeldinger_trengs()
-        if not grunner and not anon:
+        # BIT=prove: kjører hele kjeden (forbered, døra, lagre) uten å starte Claude, så den koster ingenting
+        grunner, anon = ([], 0) if BIT == "prove" else feilmeldinger_trengs()
+        if not grunner and not anon and BIT != "prove":
             sql(f"insert into public.kreditt_kjoring (jobb, modell, github_kjoring, ferdig, status, kost_usd, sluttekst) values "
                 f"('feilmeldinger', {lit(MODELL[jobb])}, {lit(os.environ.get('GITHUB_RUN_ID'))}, now(), 'tom', 0, 'Ingenting å gjøre')")
             print("Ingen feilmeldinger, ønsker eller røde byggejobber – Claude ble ikke startet.")
