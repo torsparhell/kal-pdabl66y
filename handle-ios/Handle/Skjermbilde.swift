@@ -64,7 +64,7 @@ enum Skjermbilde {
         let varer = tekster.enumerated().map { vare($0.offset, $0.element, av: $0.offset % 3 == 1 ? "Kristoffer" : "Tor") }
 
         struct Fil: Encodable { var varer: [HandleVare]; var kjente: [HandleKjent]; var handlet: [HandleVare]; var ko: [VentendeOp] }
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("skjermprove-handle", isDirectory: true)   // samme mappe som HandleLager leser i grenen
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = Fil(varer: varer, kjente: kjente.map { HandleKjent(tekst: $0, ganger: 3) }, handlet: ferdige, ko: ko)
         try? JSONEncoder().encode(f).write(to: dir.appendingPathComponent("handle-lager.json"), options: .atomic)
