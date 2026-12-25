@@ -159,6 +159,8 @@ struct Transaksjon: Codable, Identifiable, Hashable {
     var deler: [Del]?
     var forslag: Forslag?
     var detalj: String?
+    /// Ført midlertidig på antatte kategorier til fakturaen er gjennomgått (25.12.2026)
+    var venter_faktura: Bool?
 
     var erForslag: Bool { !godkjent && forslag != nil && kategori_id != nil }
 

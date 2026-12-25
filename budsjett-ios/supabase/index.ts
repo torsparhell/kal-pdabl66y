@@ -472,14 +472,21 @@ async function fordelForslag(m: string) {
 
 async function fordelSmart(m: string) {
   const f = await fordelForslag(m);
-  const endringer: [string, number][] = [];
-  for (const k of f.rader) {
+  // Tryllestaven tar aldri bort penger som alt er satt av (Tor 25.12.2026): bare økninger. Det som må dekkes (mål og
+  // forbruk) går først; resten av forslaget bare så langt det finnes penger til fordeling.
+  const rader = f.rader.map((k: any) => {
     const mal = f.kategorier.find((x: any) => x.id === k.id)!.mal_behov;
-    let ny = f.belop[k.id] ?? k.fordelt;
-    // «gulv»: regnestykket Claude ikke får bomme på – aldri under null, og målet fylt
-    if (harGulv(f.oppsett, k.navn)) ny = Math.max(ny, mal, k.spesial ? 0 : -(k.overfort + k.aktivitet));
-    ny = Math.round(ny * 100) / 100;
-    if (Math.abs(ny - k.fordelt) > 0.004) endringer.push([k.id, ny]);
+    const gulv = harGulv(f.oppsett, k.navn) ? Math.max(mal, k.spesial ? 0 : -(k.overfort + k.aktivitet)) : k.fordelt;
+    const maa = Math.max(k.fordelt, gulv);
+    return { k, maa, onske: Math.max(maa, f.belop[k.id] ?? maa) };
+  });
+  let rest = f.pott - rader.reduce((s: number, r: any) => s + r.maa, 0);
+  const endringer: [string, number][] = [];
+  for (const { k, maa, onske } of rader) {
+    const ekstra = Math.min(onske - maa, Math.max(0, rest));
+    rest -= ekstra;
+    const ny = Math.round((maa + ekstra) * 100) / 100;
+    if (ny - k.fordelt > 0.004) endringer.push([k.id, ny]);
   }
   await sql.begin(async (tx) => {
     for (const [id, belop] of endringer) await tx`insert into budsjett.fordeling (kategori_id, maned, belop) values (${id}, ${m}, ${belop})
@@ -760,7 +767,7 @@ async function handling(navn: string, b: any, req: Request) {
       const rows = await sql`
         select t.id, t.konto_id, k.navn konto, t.dato::text dato, t.belop::float8 belop, t.motpart, t.tekst, t.notat,
                t.kategori_id, c.navn kategori, t.overforing_konto_id, ok.navn overforing_konto,
-               t.godkjent, t.avstemt, t.flagg, t.kilde, t.forslag, t.detalj,
+               t.godkjent, t.avstemt, t.flagg, t.kilde, t.forslag, t.detalj, t.venter_faktura,
                (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'kategori_id', d.kategori_id, 'belop', d.belop::float8, 'notat', d.notat)), '[]') from budsjett.transaksjon_deler d where d.transaksjon_id = t.id) deler
         from budsjett.transaksjoner t
         join budsjett.kontoer k on k.id = t.konto_id
@@ -777,6 +784,7 @@ async function handling(navn: string, b: any, req: Request) {
                  or exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id and d.kategori_id is null and abs(d.belop) > 0.004))
                and k.pa_budsjett))
           and (not ${!!b.ikke_godkjent} or not t.godkjent)
+          and (not ${!!b.venter_faktura} or t.venter_faktura)
           -- Til gjennomgang: en overføring står én gang (utbetalingen). Mottakersiden godkjennes sammen med den.
           and (not ${!!b.ikke_godkjent} or not (t.belop > 0 and t.overforing_par_id is not null and exists (
                select 1 from budsjett.transaksjoner m join budsjett.kontoer mk on mk.id = m.konto_id
@@ -881,6 +889,8 @@ async function handling(navn: string, b: any, req: Request) {
         if (b.modus === "brukt_forrige" && fkat[k.id]) ny = Math.max(0, -Number(fkat[k.id].aktivitet));
         if (b.modus === "null") ny = 0;
         if (ny === null || ny === Number(k.fordelt)) continue;
+        // Hurtigvalgene for hele måneden tar aldri bort penger (Tor 25.12.2026). «Nullstill» og valg for én kategori gjør det.
+        if (b.modus !== "null" && !valgt && ny < Number(k.fordelt)) continue;
         sum += ny - Number(k.fordelt);
         await sql`insert into budsjett.fordeling (kategori_id, maned, belop) values (${k.id}, ${m}, ${ny})
           on conflict (kategori_id, maned) do update set belop = excluded.belop`;

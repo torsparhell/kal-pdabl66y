@@ -13,6 +13,7 @@ struct InnboksView: View {
     @State var godkjent = 0
     /// Gruppene står der de sto første gang, så lista ikke hopper når antallet endres (Tor 24.12.2026)
     @State var rekkefolge: [String] = []
+    @State private var venter: [Transaksjon] = []
 
     struct ForslagsGruppe: Identifiable, Hashable {
         let kategori: String
@@ -81,6 +82,27 @@ struct InnboksView: View {
                             }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                        }
+                    }
+                }
+            }
+            if !venter.isEmpty {
+                Section("Venter på faktura") {
+                    ForEach(venter) { t in
+                        NavigationLink { VenterPaFakturaView(t: t) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                NavnOgBelop {
+                                    Text(t.kontoVenterNavn)
+                                } belop: {
+                                    Text(Fmt.belop(t.belop)).monospacedDigit()
+                                }
+                                Label {
+                                    Text("Ført inn på antatte kategorier").foregroundStyle(.secondary)
+                                } icon: {
+                                    Image(systemName: "clock").foregroundStyle(.orange)
+                                }
+                                .font(.caption)
+                            }
                         }
                     }
                 }
@@ -157,8 +179,45 @@ struct InnboksView: View {
         guard let uten = await store.transaksjoner(["ukategorisert": true, "limit": 500]) else { return }
         let ider = Set(alle.map(\.id))
         transaksjoner = alle + uten.filter { !ider.contains($0.id) }
+        if let v = await store.transaksjoner(["venter_faktura": true, "limit": 50]) { venter = v }
         rekkefolge += grupper(synlige).map(\.id).filter { !rekkefolge.contains($0) }
         lastet = true
+    }
+}
+
+extension Transaksjon {
+    /// Kredittkortet til Elisabeth er det eneste som føres slik; banken kaller det Avida
+    var kontoVenterNavn: String { tittel.localizedCaseInsensitiveContains("avida") ? "Kredittkort Elisabeth" : tittel }
+}
+
+/// Den antatte fordelingen til en faktura som ikke er gjennomgått ennå.
+struct VenterPaFakturaView: View {
+    @EnvironmentObject var store: Store
+    let t: Transaksjon
+
+    var body: some View {
+        List {
+            Section {
+                ForEach((t.deler ?? []).sorted { abs($0.belop) > abs($1.belop) }, id: \.id) { d in
+                    NavnOgBelop {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.kategorier.first { $0.id == d.kategori_id }?.navn ?? "Uten kategori")
+                            Text("\(Int((abs(d.belop) / max(abs(t.belop), 0.01) * 100).rounded())) %")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    } belop: {
+                        Text(Fmt.belop(d.belop, presis: true)).monospacedDigit()
+                    }
+                }
+            } header: {
+                Text("\(t.tittel) · \(Fmt.kortDato(t.dato)) · \(Fmt.belop(t.belop, presis: true))").textCase(nil)
+            } footer: {
+                Text("Antatt ut fra tidligere fakturaer.\n**Send lista i chatten når den kommer.**")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Venter på faktura")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

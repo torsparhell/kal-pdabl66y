@@ -73,6 +73,7 @@ enum Mellomlager {
         if let m = f["maned"] as? String { liste = liste.filter { $0.dato.hasPrefix(String(m.prefix(7))) } }
         if let d = f["for_dato"] as? String { liste = liste.filter { $0.dato < d } }
         if f["ikke_godkjent"] as? Bool == true { liste = liste.filter { !$0.godkjent } }
+        if f["venter_faktura"] as? Bool == true { liste = liste.filter { $0.venter_faktura == true } }
         if f["ukategorisert"] as? Bool == true { liste = liste.filter(\.trengerKategori) }
         if let s = (f["sok"] as? String)?.lowercased(), !s.isEmpty {
             liste = liste.filter { [$0.motpart, $0.tekst, $0.notat].contains { ($0 ?? "").lowercased().contains(s) } }

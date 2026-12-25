@@ -20,6 +20,8 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - **Autolagring og ord (22.12.2026):** eksisterende mål og transaksjoner lagres av seg selv på iPhone og Mac («Ferdig», ikke Avbryt/Lagre). Nye forkastes bare med «Avbryt». Det heter «Endre navn». Hake på raden godkjenner på kontosiden.
 - **«Bruk alltid for» / «Husk valget»:** av fra start på iPhone og Mac. Uten fast regel foreslås kategorien fra sist. Mac forklarer på og av når pekeren holdes over. (Faste regler bare når Tor slår dem på, 22.12.2026)
 
+- **Venter på faktura (25.12.2026):** Elisabeths kortregning føres midlertidig på antatte kategorier og godkjennes av seg selv. Eget rolig kort nederst i Til gjennomgang; trykk viser fordelingen. Mac har samme del i Til gjennomgang.
+- **Hurtigfordeling (25.12.2026):** tryllestaven og hurtigvalgene for hele måneden øker bare, de tar aldri bort penger. «Nullstill» er unntaket.
 - **Oppdelt kjøp (25.12.2026):** under en kategori vises delen som hører dit, med «av 2 345» i grått under. En del uten kategori kan ikke lagres; finnes en slik, står kjøpet i «Trenger kategori» og åpnes i skjemaet.
 - **Lange navn (25.12.2026):** er navnet på en kategori eller konto for langt til tittelen, står «Kategori» eller «Konto» som tittel og hele navnet øverst på siden. Datoer som ikke er i år, har årstall.
 - **Alle transaksjoner:** rad under Nettoformue på iPhone; samme side som for én konto, uten kontofilter. Mac har den i sidemenyen. (Like utgaver 22.12.2026)
@@ -107,3 +109,6 @@ Et beløp satt for januar gjaldt videre etter 1. januar, men pila tilbake til fo
 
 ## Rettinger etter skjermbilderunden (25.12.2026)
 Feilrettinger uten nye valg: hele beløp og navn, «Flytt» øverst i «Flytt penger», «Prøv igjen» i stedet for evig hjul, tekst på tomme sider, og delbeløpet på oppdelte kjøp. Mac: langtidsmål åpnes med ett klikk, som gjelden. Ikke endret, venter på Tor: standardvalget i «Over tid» (hver kategori for seg) og regnearket på forsiden med stor skrift.
+
+## Venter på faktura og hurtigfordeling (25.12.2026)
+Tor godkjente tegnet skisse («bygg skissen»). Og: «Den knappen bør vel aldri kunne redusere poster, bare evt øke de?»

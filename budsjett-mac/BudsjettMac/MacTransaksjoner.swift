@@ -324,6 +324,7 @@ struct MacGjennomgang: View {
     @State private var nyttNavn = ""
     /// Gruppene står der de sto første gang, så lista ikke hopper når antallet endres (Tor 24.12.2026)
     @State private var rekkefolge: [String] = []
+    @State private var venter: [Transaksjon] = []
 
     struct Gruppering: Identifiable {
         var id: String
@@ -367,6 +368,31 @@ struct MacGjennomgang: View {
                     }
                 }
             }
+            if !venter.isEmpty {
+                Section {
+                    ForEach(venter) { v in
+                        DisclosureGroup {
+                            ForEach((v.deler ?? []).sorted { abs($0.belop) > abs($1.belop) }, id: \.id) { d in
+                                HStack {
+                                    Text(store.kategorier.first { $0.id == d.kategori_id }?.navn ?? "Uten kategori")
+                                    Text("\(Int((abs(d.belop) / max(abs(v.belop), 0.01) * 100).rounded())) %").foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text(Fmt.belop(d.belop, presis: true)).monospacedDigit()
+                                }
+                            }
+                            Text("Antatt ut fra tidligere fakturaer. **Send lista i chatten når den kommer.**")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } label: {
+                            HStack {
+                                Image(systemName: "clock").foregroundStyle(.orange)
+                                Text("\(v.tittel.localizedCaseInsensitiveContains("avida") ? "Kredittkort Elisabeth" : v.tittel) · \(Fmt.kortDato(v.dato))")
+                                Spacer()
+                                Text(Fmt.belop(v.belop, presis: true)).monospacedDigit()
+                            }
+                        }
+                    }
+                } header: { Text("Venter på faktura").font(.headline) }
+            }
         }
         .listStyle(.inset)
         .contextMenu(forSelectionType: String.self) { ids in
@@ -379,7 +405,7 @@ struct MacGjennomgang: View {
         }
         .overlay {
             if laster && liste.isEmpty { ProgressView() }
-            else if liste.isEmpty {
+            else if liste.isEmpty && venter.isEmpty {
                 ContentUnavailableView("Alt er gjennomgått", systemImage: "checkmark.circle",
                                        description: Text("Nye transaksjoner fra banken dukker opp her med forslag til kategori."))
             }
@@ -470,6 +496,7 @@ struct MacGjennomgang: View {
         guard let uten = await store.transaksjoner(["ukategorisert": true, "limit": 500]) else { return }
         let ider = Set(alle.map(\.id))
         liste = alle + uten.filter { !ider.contains($0.id) }
+        if let v = await store.transaksjoner(["venter_faktura": true, "limit": 50]) { venter = v }
         rekkefolge += grupper.map(\.id).filter { !rekkefolge.contains($0) }
         valgte = valgte.filter { ider.contains($0) }
     }
