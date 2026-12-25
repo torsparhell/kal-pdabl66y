@@ -167,7 +167,7 @@
   function mount() {
     host = document.createElement('div');
     root = host.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${CSS}</style><div class="app"><div class="top"><button class="ib" data-act="back" aria-label="Tilbake">${I_BACK}</button><h1>Vognopptak</h1>${NATIV ? '<span class="ib"></span>' : `<button class="ib" data-act="close" aria-label="Lukk og vis vanlig SharePoint">${I_X}</button>`}</div><div class="main"></div></div>`;
+    root.innerHTML = `<style>${CSS}</style><div class="app"><div class="top"><button class="ib" data-act="back" aria-label="Tilbake">${I_BACK}</button><h1>Vognopptak</h1>${NATIV ? '' : `<button class="ib" data-act="close" aria-label="Lukk og vis vanlig SharePoint">${I_X}</button>`}</div><div class="main"></div></div>`;
     document.documentElement.appendChild(host);
     mainEl = root.querySelector('.main');
     titleEl = root.querySelector('h1');
@@ -306,7 +306,7 @@
   function renderHjem() {
     let h = `<div class="mineBox"><input type="search" enterkeyhint="search" placeholder="Søk i alle dokumenter og sider" value="${esc(S.sok)}" data-inp="sok" aria-label="Søk"></div>`;
     if (S.err) h += `${errBox()}`;
-    if (!S.roots) return h + '<div class="empty">Henter</div>';
+    if (!S.roots) return h + (S.err ? '' : '<div class="empty">Henter</div>');
     const n = S.files ? voRows().rows.length : null;
     const mineTxt = S.mine.length ? 'Dine tog: ' + S.mine.join(', ') : 'Alle tog';
     h += `<div class="list"><button class="row" data-act="vo" style="box-shadow:inset 0 0 0 2px var(--acc)"><span class="ic">${I_PDF}</span><span class="t"><b>Vognopptak i dag</b><span>${esc(mineTxt)}${n != null ? ' · ' + n + ' dokument' + (n === 1 ? '' : 'er') : ''}</span></span><span class="n">›</span></button></div>`;
@@ -320,7 +320,7 @@
     const cur = S.path[S.path.length - 1];
     let h = `<div class="crumb">${esc(S.path.map((p) => p.name).join(' › '))}</div>`;
     if (S.err) h += `${errBox()}`;
-    if (!S.folderData) return h + '<div class="empty">Henter</div>';
+    if (!S.folderData) return h + (S.err ? '' : '<div class="empty">Henter</div>');
     const { dirs, files } = S.folderData;
     // datomapper (dd.mm.åååå): nyeste først; ellers alfabetisk
     const dateKey = (n) => { const m = n.match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return m ? m[3] + m[2] + m[1] : null; };

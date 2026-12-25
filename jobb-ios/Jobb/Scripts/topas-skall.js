@@ -282,7 +282,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .badge { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 5px; background: var(--badge); color: var(--youtx); }
   .cols, .stop { display: flex; align-items: center; gap: 8px; padding: 0 10px; }
   .cols { height: 24px; font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; }
-  .stop { height: 28px; border-radius: 8px; }
+  .stop { min-height: 28px; padding-top: 2px; padding-bottom: 2px; border-radius: 8px; }
   .stop.pass { color: var(--dim); }
   .stop.cur { background: var(--hi); font-weight: 600; }
   .stop.you { background: var(--you); color: var(--youtx); }
@@ -371,6 +371,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .task, .task.drive { background: transparent; border-radius: 0; min-height: 50px; padding: 6px 14px; gap: 12px; }
   .task.skjema .t-main b { white-space: normal; }
   .task.now { background: var(--hi); box-shadow: inset 4px 0 0 var(--acc); }
+  /* Forsinkelsen og «NÅ» på samme rad klemte tognummeret til én bokstav per linje: da går de ned på egen linje (25.12.2026) */
+  .task.now { flex-wrap: wrap; } .task.now .t-main { min-width: 130px; } .task.now .pill { margin-left: auto; }
   .task.done { opacity: .45; }
   .t-time { width: 46px; } .t-time b { font-size: 15px; } .t-time span { font-size: 12px; }
   .t-main b { font-size: 16px; font-weight: 600; } .t-main b.light { font-weight: 400; } .t-main span { font-size: 13px; }
@@ -814,22 +816,45 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const tasks = tasksOf(p);
     return p ? { key: k, p, duties: p.dutyAggregates || [], tasks } : null;
   }
+  // Stasjonen du hører til: der dagsverk oftest både starter og slutter (de siste 30 dagene appen har sett). Trengs for å skille
+  // «ut i dag, hjem i morgen» fra «hjem i går, ny tur i dag» – begge er A→B og så B→A (25.12.2026).
+  const HJEM_KEY = 'jobb-hjemstasjon';
+  function hjemstasjon() {
+    let sett = {};
+    try { sett = JSON.parse(localStorage.getItem(HJEM_KEY) || '{}') || {}; } catch (e) { /* tomt */ }
+    const foer = JSON.stringify(sett);
+    for (const k of ['prev', 'curr', 'next']) {
+      const x = dayPart(k);
+      if (!x || !x.tasks.length || !x.p.date) continue;
+      const a = x.tasks[0].startStation, b = x.tasks[x.tasks.length - 1].endStation;
+      if (a && a === b) sett[isoDate(x.p.date)] = a; else delete sett[isoDate(x.p.date)];
+    }
+    sett = Object.fromEntries(Object.entries(sett).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 30));
+    if (JSON.stringify(sett) !== foer) { try { localStorage.setItem(HJEM_KEY, JSON.stringify(sett)); } catch (e) { /* privat modus */ } }
+    const antall = {};
+    for (const s of Object.values(sett)) antall[s] = (antall[s] || 0) + 1;
+    return Object.keys(antall).sort((a, b) => antall[b] - antall[a])[0] || '';
+  }
   function splitPair(k) {
     const order = ['prev', 'curr', 'next'], i = order.indexOf(k);
     const me = dayPart(k);
     if (!me || !me.tasks.length) return me ? [me] : [];
+    const hjem = hjemstasjon();
+    // Tiden mellom delene når de hører sammen, ellers 0
     const linked = (a, b) => {
-      if (!a || !b || !a.tasks.length || !b.tasks.length) return false;
-      const aFirst = a.tasks[0], aLast = a.tasks[a.tasks.length - 1], bFirst = b.tasks[0];
+      if (!a || !b || !a.tasks.length || !b.tasks.length) return 0;
+      const aFirst = a.tasks[0], aLast = a.tasks[a.tasks.length - 1], bFirst = b.tasks[0], bLast = b.tasks[b.tasks.length - 1];
+      // Del 1 må gå hjemmefra. Vet vi ikke hvor hjemme er, må del 2 ende der del 1 startet.
+      const hjemmefra = hjem ? aFirst.startStation === hjem : bLast.endStation === aFirst.startStation;
       const away = aLast.endStation && aLast.endStation !== aFirst.startStation;
       const gap = new Date(bFirst.startTime) - new Date(aLast.endTime);
-      return away && bFirst.startStation === aLast.endStation && gap > 0 && gap < 22 * 3600e3;
+      return away && hjemmefra && bFirst.startStation === aLast.endStation && gap > 0 && gap < 22 * 3600e3 ? gap : 0;
     };
-    const nxt = i < 2 ? dayPart(order[i + 1]) : null;
-    if (linked(me, nxt)) return [me, nxt];
-    const prv = i > 0 ? dayPart(order[i - 1]) : null;
-    if (linked(prv, me)) return [prv, me];
-    return [me];
+    const nxt = i < 2 ? dayPart(order[i + 1]) : null, prv = i > 0 ? dayPart(order[i - 1]) : null;
+    const fram = linked(me, nxt), bak = linked(prv, me);
+    // Passer dagen med begge naboene, hører den til den med kortest hvile
+    if (bak && (!fram || bak <= fram)) return [prv, me];
+    return fram ? [me, nxt] : [me];
   }
 
   function renderDag() {
@@ -1635,7 +1660,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       S.err = navn === 'TimeoutError' || navn === 'AbortError' ? 'TOPAS svarte ikke på 20 sekunder. Sjekk dekningen og prøv igjen.'
         : e instanceof TypeError && /load failed|failed to fetch|network/i.test(msg) ? 'Fikk ikke kontakt med TOPAS. Sjekk dekningen og prøv igjen.'
         : / 5\d\d$/.test(msg) ? 'TOPAS har problemer akkurat nå. Prøv igjen om litt.'
-        : 'TOPAS: klarte ikke hente data (' + msg + '). Prøv igjen.';
+        : / 404$/.test(msg) && msg.startsWith('/api/departure') && S.train ? `Fant ikke tog ${S.train.id} ${String(relLabel(S.train.date) || S.train.date).toLowerCase()} i TOPAS. Sjekk nummeret.`
+        : 'TOPAS klarte ikke å hente data' + (/ \d{3}$/.test(msg) ? ' (feil ' + msg.slice(-3) + ')' : '') + '. Prøv igjen.';
     }
     S.loading = false;
     S.sistHentet = Date.now();
