@@ -43,7 +43,7 @@ jobs:
           done
           APP=$(find "$HOME/Library/Caches/skjermbilder-$APPNAVN/Build/Products" -maxdepth 2 -name "*.app" | head -1)
           xcrun simctl install "$U" "$APP"
-          for v in lys:light:large mork:dark:large stor:light:accessibility-large; do
+          for v in lys:light:large; do
             IFS=: read -r navn utseende storrelse <<< "$v"
             xcrun simctl ui "$U" appearance "$utseende"; xcrun simctl ui "$U" content_size "$storrelse"
             while read -r s; do

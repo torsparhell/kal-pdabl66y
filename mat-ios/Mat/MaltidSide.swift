@@ -55,7 +55,7 @@ private struct Bilde: View {
                     .frame(maxWidth: .infinity).frame(height: 170)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .accessibilityLabel("Bildet av måltidet")
-            }
+            } else if Skjermbilde.er("maltid-bilde-fiks") { Color.clear.frame(height: 1) }
         }
         .task {
             let fil = Lager.bildefil(id)

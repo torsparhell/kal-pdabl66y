@@ -23,7 +23,7 @@ enum Skjermbilde {
         case "somfor", "somfor-tom": .somFor(nil)
         case "skann", "skann-funnet", "skann-ukjent", "skann-leser": .skann(nil)
         case "maltid", "maltid-bunn", "maltid-minus", "vare", "leggtil", "leggtil-treff": .maltid(vanlig)
-        case "maltid-bilde": .maltid(bilde)
+        case "maltid-bilde", "maltid-bilde-fil", "maltid-bilde-fiks": .maltid(bilde)
         case "maltid-stopp": .maltid(stopp)
         case "maltid-tolker": .maltid(tolker)
         case "innstillinger", "maal", "maal-bunn": .innstillinger
@@ -82,7 +82,13 @@ enum Skjermbilde {
             var b = m("Laks med poteter", [laks, potet], dag: 1, 17, 0, bilde); b.kilde = "bilde"
             b.sporsmal = Sporsmal(tekst: "Var det smør eller saus på potetene, eller noe annet?", valg: [.init(tekst: "Bare poteter", varer: []), .init(tekst: "En klatt meierismør", varer: [saus]), .init(tekst: "Rømmesaus, ca. 4 spiseskjeer", varer: [saus])])
             b.svar = "En klatt meierismør"; b.varer.append(saus)
-            if n == "maltid-bilde" { ut.append(b) }
+            if n.hasPrefix("maltid-bilde") {
+                if n != "maltid-bilde" {
+                    let fil = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("mat/bilder/\(bilde.uuidString).jpg").path
+                    b.tittel = "Prøve: fila finnes \(FileManager.default.fileExists(atPath: fil)), kan leses \(UIImage(contentsOfFile: fil) != nil)"
+                }
+                ut.append(b)
+            }
             var s = m("", [], dag: 0, 0, 35, stopp); s.venter = "to skiver og noe greier fra kantina som jeg ikke husker hva het, og et glass melk"; s.stopp = "Fant ingen mat i teksten"
             var t = m("", [], dag: 0, 0, 36, tolker); t.venter = "en stor porsjon kyllingwok med nudler og ei brusflaske på en halv liter"
             var u = m("", [], dag: 0, 0, 37, id(908)); u.venter = ""; u.kilde = "bilde"; u.stopp = "Venter på nett"
