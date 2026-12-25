@@ -172,10 +172,22 @@ enum SBMote {
             SBScene("nytt-mote", sider: 2) { ark { NyttMoteArk() } },
             SBScene("endre-mote", sider: 2) { ark { NyttMoteArk(endre: "m1") } },
             SBScene("import", sider: 1) { ark { ImportArk(fil: URL(fileURLWithPath: "/tmp/Sakspapirer styremotet.pdf")) } },
+            SBScene("topp", sider: 1, etter: { await last() }) { side { SBTopp() } },
             SBScene("program", sider: 3) { ark { NavigationStack { ProgramRedigering(moteId: "m1") } } },
             SBScene("innstillinger", sider: 3) { ark { NavigationStack { Innstillinger() } } },
             SBScene("logg-inn", sider: 1) { AnyView(LoginView {}) },
             SBScene("moteliste-feil", sider: 1, for_: { store.feil = "Fikk ikke hentet sakene: Supabase svarte ikke (503)." }, etter: fane("moter")) { hoved() },
         ]
+    }
+}
+
+private struct SBTopp: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        List {
+            if let m = store.mote("m1") {
+                Section { MagasinToppTelefon(mote: m, uten: 3, totalt: 7, nye: 2).listRowInsets(EdgeInsets()) }
+            }
+        }
     }
 }
