@@ -79,18 +79,38 @@ enum SkjermProve {
         NSApp.setActivationPolicy(.accessory)
         for v in NSApp.windows { v.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
         DispatchQueue.main.asyncAfter(deadline: .now() + sekunder) {
-            // Sandkassen: skriv i appens egen tmp, arbeidsflyten henter bildene derfra
-            let ut = NSTemporaryDirectory() + ((ProcessInfo.processInfo.environment["SKJERM_UT"] ?? "skjerm") as NSString).lastPathComponent
-            var nr = 0
-            for v in NSApp.windows where v.isVisible {
-                guard let flate = v.contentView?.superview ?? v.contentView,
-                      let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) else { continue }
-                flate.cacheDisplay(in: flate.bounds, to: bilde)
-                try? bilde.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-\(nr).png"))
-                nr += 1
+            // Tving fram en ny opptegning av vinduer utenfor skjermen før vi tegner av dem
+            for v in NSApp.windows where v.isVisible && v.sheetParent == nil {
+                var r = v.frame; r.size.width += 1; v.setFrame(r, display: true); r.size.width -= 1; v.setFrame(r, display: true)
+                v.display()
             }
-            exit(0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { skriv() }
         }
+    }
+
+    static func skriv() {
+        let ut = NSTemporaryDirectory() + ((ProcessInfo.processInfo.environment["SKJERM_UT"] ?? "skjerm") as NSString).lastPathComponent
+        var nr = 0
+        for v in NSApp.windows where v.isVisible {
+            guard let flate = v.contentView?.superview ?? v.contentView,
+                  let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) else { continue }
+            flate.cacheDisplay(in: flate.bounds, to: bilde)
+            try? bilde.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-\(nr).png"))
+            // Lagene direkte, for innhold cacheDisplay gir gjennomsiktig
+            let b = flate.bounds.size
+            if let lag = flate.layer,
+               let ctx = CGContext(data: nil, width: Int(b.width * 2), height: Int(b.height * 2), bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.scaleBy(x: 2, y: 2)
+                if flate.isFlipped { ctx.translateBy(x: 0, y: b.height); ctx.scaleBy(x: 1, y: -1) }
+                lag.render(in: ctx)
+                if let cg = ctx.makeImage() {
+                    try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(ut)-lag\(nr).png"))
+                }
+            }
+            nr += 1
+        }
+        exit(0)
     }
 }
 
