@@ -54,19 +54,25 @@ private final class RullevaktView: UIView {
     @objc private func bilde() {
         finnLista()
         if let y = skalTil, let l = liste, l.bounds.height > 0, l.contentSize.height > 0 {
-            let topp = -l.adjustedContentInset.top
-            let maks = max(topp, l.contentSize.height + l.adjustedContentInset.bottom - l.bounds.height)
-            if l.isTracking || l.isDecelerating {
-                skalTil = nil
-            } else if maks >= y - 1 || Date() > frist {
-                l.contentOffset.y = min(max(y, topp), maks)
-                l.layoutIfNeeded()
-                // Radene i en liste får riktig høyde først på skjermen: sett stedet én gang til
-                l.contentOffset.y = min(max(y, topp), max(topp, l.contentSize.height + l.adjustedContentInset.bottom - l.bounds.height))
-                skalTil = nil
-            }
+            // Går så langt det går med en gang; står ikke og venter øverst til fristen
+            if l.isTracking || l.isDecelerating || gaTil(y, i: l) || Date() > frist { skalTil = nil }
         }
         if skalTil == nil || Date() > frist { skalTil = nil; takt?.invalidate(); takt = nil }
+    }
+
+    /// Lista anslår høyden på rader den ikke har vist, så den virker kortere enn den er. Går så langt ned den kan nå;
+    /// da måles radene der, lengden vokser, og vi går videre. Sant når stedet er nådd.
+    private func gaTil(_ y: CGFloat, i l: UIScrollView) -> Bool {
+        for _ in 0..<12 {
+            let topp = -l.adjustedContentInset.top
+            let maks = max(topp, l.contentSize.height + l.adjustedContentInset.bottom - l.bounds.height)
+            let ny = min(max(y, topp), maks)
+            if abs(l.contentOffset.y - ny) < 1 { break }
+            l.contentOffset.y = ny
+            // Radene i en liste får riktig høyde først på skjermen
+            l.layoutIfNeeded()
+        }
+        return l.contentOffset.y >= y - 1
     }
 
     private func finnLista() {

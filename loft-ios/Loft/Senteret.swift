@@ -157,7 +157,7 @@ struct UtstyrSide: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Navn, f.eks. «Hack squat»", text: $utstyr.navn.enLinje, axis: .vertical).font(.headline)
+                    TextField("Apparatnavn", text: $utstyr.navn.enLinje, axis: .vertical).font(.headline)
                     Picker("Type", selection: Binding(get: { utstyr.type ?? "maskin" }, set: { utstyr.type = $0 })) {
                         ForEach(Self.typer, id: \.self) { Text($0.capitalized) }
                     }
@@ -165,7 +165,7 @@ struct UtstyrSide: View {
                 }
                 Section {
                     ForEach(Array(zip(radIder, utstyr.ovelser.indices)), id: \.0) { _, i in
-                        HStack {
+                        HStack(spacing: 12) {
                             Ovelsesbilde(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", hoyde: 36)
                             TextField("Øvelse", text: Binding(get: { utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "" },
                                                               set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }).enLinje, axis: .vertical)

@@ -9,6 +9,7 @@ struct IDag: View {
     @State var visInnstillinger = false
     @State var nyttNavn: Rutine?
     @State var navnTekst = ""
+    @Environment(\.dynamicTypeSize) private var skrift
 
     var body: some View {
         NavigationStack {
@@ -100,7 +101,7 @@ struct IDag: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(r.navn).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                                     Text(r.ovelser.map(\.navn).joined(separator: ", "))
-                                        .font(.caption).foregroundStyle(Farge.dempet).lineLimit(2) // kutt-ok: forhåndsvisning av øvelsene
+                                        .font(.caption).foregroundStyle(Farge.dempet).lineLimit(skrift >= .xxLarge ? nil : 2) // kutt-ok: forhåndsvisning av øvelsene, hele lista med stor skrift
                                 }
                                 Spacer()
                                 Image(systemName: "play.fill").foregroundStyle(Farge.handling)

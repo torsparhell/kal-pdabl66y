@@ -14,6 +14,7 @@ struct FerdigSkjerm: View {
     @AppStorage("ferdig.folelse") private var kladdFolelse = ""
     @State var delebilde: Image?
     @Environment(\.accessibilityReduceMotion) var reduserBevegelse
+    @Environment(\.dynamicTypeSize) private var skrift
 
     var body: some View {
         NavigationStack {
@@ -91,20 +92,23 @@ struct FerdigSkjerm: View {
         let punkter = (0..<8).reversed().map { u in
             Punkt(uke: u, score: lager.styrkescore(per: Date().addingTimeInterval(-Double(u) * 7 * 86400)))
         }
+        // Med stor skrift får teksten hele bredden og grafen legges under, så «på 14 dager» ikke brytes opp
+        let stor = skrift >= .xxLarge
+        let oppsett = stor ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+        let tall = Text("\(naa)").font(.title.weight(.bold)).monospacedDigit()
+        let endring = naa == for14 ? nil : Text("\(naa > for14 ? "+" : "")\(naa - for14) på 14 dager")
+            .font(.subheadline).foregroundStyle(naa > for14 ? Farge.kropp : Farge.dempet)
         return Kort {
-            HStack {
+            oppsett {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Styrkescore").font(.caption).foregroundStyle(Farge.dempet)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(naa)").font(.title.weight(.bold)).monospacedDigit()
-                        if naa != for14 {
-                            Text("\(naa > for14 ? "+" : "")\(naa - for14) på 14 dager")
-                                .font(.subheadline).foregroundStyle(naa > for14 ? Farge.kropp : Farge.dempet)
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) { tall; endring?.fixedSize() }
+                        VStack(alignment: .leading, spacing: 2) { tall; endring }
                     }
                     Text("Beste 1RM i de fem øvelsene du gjør mest").font(.caption2).foregroundStyle(Farge.dempet)
                 }
-                Spacer()
+                if !stor { Spacer() }
                 Chart(punkter) { p in
                     LineMark(x: .value("Uke", -p.uke), y: .value("Score", p.score))
                         .foregroundStyle(Farge.kropp)
