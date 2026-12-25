@@ -696,7 +696,7 @@ struct MessageDetailView: View {
         }
     }
 
-    /// Valgene bak «…» i leseren: Fest, farge, lest, utsett, gjøremål, skriv ut, flytt
+    /// Valgene bak «…» i leseren: Fest, farge, lest, utsett, gjøremål, VIP, demp, skriv ut, flytt
     @ViewBuilder
     private func flereValg(_ item: MailItem, iMeny: Bool = true) -> some View {
                     ValgGruppe(seksjon: iMeny) {
@@ -720,6 +720,10 @@ struct MessageDetailView: View {
                         Button { composingTask = TaskComposeRequest(item: item, suggestion: tasks.suggestion(for: item)) } label: {
                             Label("Lag gjøremål", systemImage: "checklist")
                         }
+                    }
+                    // VIP og demp samtalen, som på Mac (Tor 25.12.2026, skisse 3A)
+                    ValgGruppe(seksjon: iMeny) {
+                        VipDempValg(item: item, samtale: thread.isEmpty ? [item] : thread)
                     }
                     ValgGruppe(seksjon: iMeny) {
                         // Skriv ut, eller lagre som PDF fra utskriftsvinduet (Del → Arkiver i Filer) (Tor 2.12.2026)

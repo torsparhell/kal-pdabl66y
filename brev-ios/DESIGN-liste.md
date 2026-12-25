@@ -9,6 +9,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Lista samler samtaler:** én rad per samtale med antall; sveip gjelder hele samtalen. Utsett gjelder hele samtalen og alle kopier (11.12).
 - **☰-menyen** viser alle mappene (Innboks, Festet, Utsatt, Innstillinger, Kladd, Sendt, Arkiv, Søppelpost, Papirkurv, Utboks, filtrene), konto velges i én rad nederst. «Ulest» er fjernet. Mac: sidemenyen som før.
 - **Velg flere** (iPhone, 12.12): «Velg» øverst i «Innboks ⌄»; sirkler på radene; søylen har Ferdig og Slett øverst, Lest, Flytt og Arkiver nederst; ÉN angre-boble for alle. Flytt fra flere kontoer: «Alle kontoene» øverst, og «Finnes ikke i alle kontoene» med valgboks («Opprett mappa i … og flytt alle N» / «Flytt bare de M som har mappa» / «Avbryt»).
+- **VIP og dempet samtale** (25.12.2026, skisse 3A): «Legg <navn> til VIP» og «Demp samtalen» i menyen ved langt trykk og i leserens valg – ingen egne knapper ved avsenderen. Gul stjerne ved navnet for VIP, grå overstreket bjelle for dempet. Postkassa «VIP» står under Festet i ☰ og «Innboks ⌄». Angre i boblen nederst.
 - **Mac:** høyreklikk → «Flytt til mappe» og «Til innboks»; «Flytt»-knapp ved Utsett i leseren; angre-boble.
 - **Søppelpost:** liten grønn rund «Ikke spam»-knapp TIL VENSTRE på raden; raden blir liggende grønn til du går ut av mappa; boble med Angre. Samme e-post i flere kontoer = én rad. Offentlige avsendere lagres som domene, andre som adresse.
 - **Regelpakker:** «Gamle Gmail-filtre» som én linje øverst i Regler; sortert etter om filtrene treffer; testmodus. I en gruppe har hver avsender en synlig «− Fjern»-knapp i tillegg til sveip, med angre-boblen (12.12).
@@ -139,3 +140,6 @@ Bestilt av Tor («sett en opus agent til å fikse feilene etterpå»). Valgene u
 - Forsiden og e-posten er samme skjerm: innbokslista (340 pt) til venstre, åpnet e-post til høyre. Erstatter «åpnet e-post fyller vinduet» og ⌘[.
 - Den blå toppen går over hele bredden, også verktøylinja: dato, antall og poeng over lista, avsender og emne over e-posten. Emnet kuttes aldri.
 - Fortsatt ingen venstremeny: postkassene ligger i «Innboks ⌄».
+
+## Vedtatt (Tor 25.12.2026) – VIP og demp samtalen på iPhone (skisse 3A)
+Tor fikk to tegnede varianter (A: i menyene, B: synlige knapper ved avsenderen) og valgte A. B ble anbefalt; ikke legg til knapper ved avsenderen uten at han ber om det. Samme ord, symboler og merker som på Mac.

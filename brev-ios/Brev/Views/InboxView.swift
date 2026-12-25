@@ -59,6 +59,8 @@ struct InboxView: View {
     @AppStorage("brev.activeSearchScope") private var savedSearchScope = SearchScope.current.rawValue
     @EnvironmentObject var tasks: TaskStore
     @ObservedObject private var notifications = NotificationManager.shared
+    /// VIP-postkassa og merkene i lista oppdateres med en gang
+    @ObservedObject private var vipDemp = VipDemp.shared
     @EnvironmentObject var calendar: CalendarStore
 
     @Environment(\.horizontalSizeClass) private var bredde
@@ -530,7 +532,7 @@ struct InboxView: View {
         List {
             // Ett gjøremål øverst, valgt for å få deg i gang (Tor 4.12.2026). Én lav linje i lista, ikke i topplinja,
             // så søkefeltet til høyre for «Innboks» får beholde plassen.
-            if visNesteGjoremal, !soker, !isFolderScope, mail.scope != .snoozed, mail.scope != .flagged,
+            if visNesteGjoremal, !soker, !isFolderScope, mail.scope != .snoozed, mail.scope != .flagged, mail.scope != .vip,
                let oppgave = neste.oppgave {
                 NesteGjoremalRad(oppgave: oppgave)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 16))
@@ -1339,6 +1341,7 @@ struct InboxView: View {
             Section {
                 mappeValg(.all, "Innboks", "tray")
                 mappeValg(.flagged, "Festet", "pin")
+                mappeValg(.vip, "VIP", "star")
                 mappeValg(.snoozed, "Utsatt", "clock")
                 Button { visVenter = true } label: {
                     Label("Venter på svar (\(oppfolging.all.count))", systemImage: "bell")
@@ -1430,7 +1433,7 @@ struct InboxView: View {
         switch scope {
         // Husket til neste endring – menyen bygges ved hver tegning av innboksen (yt-brev-15)
         case .all: count = mail.tallUlesteInnboks(konto)
-        case .unread, .flagged, .snoozed:
+        case .unread, .flagged, .snoozed, .vip:
             count = mail.tall(i: scope, konto: konto, bareUleste: scope != .snoozed)
         default: count = 0
         }
@@ -1505,6 +1508,7 @@ struct InboxView: View {
         switch mail.scope {
         case .all: return "Innboksen er tom"
         case .flagged: return "Ingen festede e-poster"
+        case .vip: return "Ingen e-post fra VIP"
         case .snoozed: return "Ingen utsatte e-poster"
         default: return "Ingen e-post her"
         }
@@ -1538,6 +1542,7 @@ struct InboxView: View {
         Section {
             scopeButton(.all, "Innboks", "tray")
             scopeButton(.flagged, "Festet", "pin")
+            scopeButton(.vip, "VIP", "star")
             scopeButton(.snoozed, "Utsatt", "clock")
         }
         Section {
@@ -1644,12 +1649,46 @@ struct MessageActions: View {
         } label: {
             Label(mail.snoozeDate(for: item) == nil ? "Utsett" : "Utsatt", systemImage: "clock")
         }
+        VipDempValg(item: item, samtale: alle)
         if Fiken.sentDate(item) == nil && item.hasAttachments {
             Button { Task { await mail.sendToFiken(item) } } label: { Label("Send til Fiken", systemImage: "doc.text") }
         }
         Button { moving = item } label: { Label("Flytt til", systemImage: "folder") }
         Button { Task { for m in alle { await mail.archive(m) } } } label: { Label("Arkiver", systemImage: "archivebox") }
         Button(role: .destructive) { Task { for m in alle { await mail.trash(m) } } } label: { Label("Slett", systemImage: "trash") }
+    }
+}
+
+/// «Legg til VIP» og «Demp samtalen», i menyen ved langt trykk og i leseren (skisse 3A, Tor 25.12.2026).
+/// Samme ord og symboler som høyreklikkmenyen på Mac. Angre i boblen nederst.
+struct VipDempValg: View {
+    let item: MailItem
+    /// E-postene i samtalen: dempingen gjelder alle
+    let samtale: [MailItem]
+    @EnvironmentObject var mail: MailStore
+    /// Teksten på valgene følger med etter trykket
+    @ObservedObject private var vipDemp = VipDemp.shared
+
+    var body: some View {
+        let vip = vipDemp.erVip(item)
+        let dempet = samtale.contains(where: vipDemp.erDempet)
+        if !item.senderAddress.isEmpty {
+            Button {
+                VipDemp.shared.byttVip(item)
+                mail.kladdAngre = Angring(tekst: vip ? "\(item.senderName) er fjernet fra VIP" : "\(item.senderName) er lagt til VIP",
+                                          fjernet: [], tilbake: { VipDemp.shared.byttVip(item) })
+            } label: {
+                Label(vip ? "Fjern \(item.senderName) fra VIP" : "Legg \(item.senderName) til VIP",
+                      systemImage: vip ? "star.slash" : "star")
+            }
+        }
+        Button {
+            VipDemp.shared.byttDemp(samtale)
+            mail.kladdAngre = Angring(tekst: dempet ? "Demping opphevet" : "Samtalen er dempet",
+                                      fjernet: [], tilbake: { VipDemp.shared.byttDemp(samtale) })
+        } label: {
+            Label(dempet ? "Opphev demping" : "Demp samtalen", systemImage: dempet ? "bell" : "bell.slash")
+        }
     }
 }
 
@@ -2037,6 +2076,7 @@ struct MessageRow: View {
     var iSok = false
     /// I et søk: teksten rundt treffet, eller hvilket vedlegg ordet står i (V4, 23.12.2026)
     var utdrag: String? = nil
+    @ObservedObject private var vipDemp = VipDemp.shared
 
     private var personName: String { showRecipient ? item.recipientName : (iSok ? item.navnISok : nil) ?? item.senderName }
     @AppStorage(Theme.fontStyleKey) private var fontStyle = Theme.FontStyle.spark.rawValue
@@ -2054,9 +2094,19 @@ struct MessageRow: View {
     }
 
     private var navn: some View {
-        Text(personName)
-            .font(.body.weight(item.isSeen ? style.readWeight : style.nameWeight))
-            .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
+        HStack(spacing: 4) {
+            Text(personName)
+                .font(.body.weight(item.isSeen ? style.readWeight : style.nameWeight))
+                .lineLimit(1) // kutt-ok: rad i e-postlista, som i Mail (hele står i e-posten)
+            // Som på Mac: gul stjerne for VIP, grå overstreket bjelle for dempet samtale
+            if vipDemp.erVip(item) {
+                Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow).accessibilityLabel("VIP")
+            }
+            if vipDemp.erDempet(item) {
+                Image(systemName: "bell.slash").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityLabel("Samtalen er dempet")
+            }
+        }
     }
 
     /// Til høyre på avsenderlinja: poeng, forslag, viktig, fest, antall i samtalen, binders og klokkeslett
