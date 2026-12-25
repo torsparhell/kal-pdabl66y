@@ -1,5 +1,8 @@
 import Foundation
 
+/// Lengste navn på en ny eller omdøpt kategori, så det får plass ved tallkolonnene (Tor 25.12.2026)
+let maksKategorinavn = 24
+
 struct Oversikt: Decodable {
     var maned: String
     var klar_til_fordeling: Double
@@ -295,6 +298,8 @@ enum Fmt {
         f.currencyCode = "NOK"
         f.maximumFractionDigits = 0
         f.minimumFractionDigits = 0
+        // 50 øre rundes bort fra null, som i `kolonne`, så samme saldo står likt på alle skjermene
+        f.roundingMode = .halfUp
         return f
     }()
     static let krPresis: NumberFormatter = {
@@ -468,12 +473,15 @@ struct OverTidInndata: Equatable {
     var visning: OverTidVisning
     var skjulteHvem: Set<String>
     var valgteKategorier: Set<String>
-    var hverForSeg: Bool
+    /// De fem største kategoriene og resten samlet; ellers én samlet linje
+    var femStorste: Bool
 }
 
 struct OverTid {
     var alleKategorier: [String] = []
     var punkter: [OverTidPunkt] = []
+    /// Seriene i grafen, i den rekkefølgen de får farge og står i forklaringen under
+    var serier: [String] = []
     /// Glidende snitt over 12 måneder (eller så mange som finnes) – viser trenden uten månedsstøy.
     var trend: [OverTidPunkt] = []
     /// Snitt per måned, eller siste måned for nettoformue
@@ -494,13 +502,21 @@ struct OverTid {
             let rader = d.utgifter.filter { valgte.contains($0.kategori) }.compactMap { r in
                 Fmt.dag(r.maned).map { OverTidPunkt(maned: $0, serie: r.kategori, sum: r.sum) }
             }
-            // Samlet: én sum per måned (ellers ett punkt per kategori i samme serie, og grafen ble en sagtann).
-            punkter = i.hverForSeg ? rader : Dictionary(grouping: rader, by: { $0.maned })
-                .map { OverTidPunkt(maned: $0.key, serie: "Valgte kategorier", sum: $0.value.reduce(0) { $0 + $1.sum }) }
-                .sorted { $0.maned < $1.maned }
+            if i.femStorste {
+                // Fem største i hele perioden, resten samlet: flere linjer enn det kan ikke skilles fra hverandre
+                let storst = Dictionary(grouping: rader, by: \.serie).mapValues { $0.reduce(0) { $0 + $1.sum } }
+                    .sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(5).map(\.key)
+                punkter = Self.perManed(rader.map { storst.contains($0.serie) ? $0 : OverTidPunkt(maned: $0.maned, serie: Self.resten, sum: $0.sum) })
+                serier = storst + (punkter.contains { $0.serie == Self.resten } ? [Self.resten] : [])
+            } else {
+                // Samlet: én sum per måned (ellers ett punkt per kategori i samme serie, og grafen ble en sagtann).
+                punkter = Self.perManed(rader.map { OverTidPunkt(maned: $0.maned, serie: "Valgte kategorier", sum: $0.sum) })
+                serier = ["Valgte kategorier"]
+            }
         case .netto:
             punkter = d.nettoformue.compactMap { r in Fmt.dag(r.maned).map { OverTidPunkt(maned: $0, serie: "Nettoformue", sum: r.sum) } }
         }
+        if i.visning == .inntekt { serier = d.inntektHvem.filter { !i.skjulteHvem.contains($0) }.map(Historikk.inntektNavn) }
         let total = Dictionary(grouping: punkter, by: \.maned).mapValues { $0.reduce(0) { $0 + $1.sum } }.sorted { $0.key < $1.key }
         // Måneden som ikke er ferdig, holdes utenfor snitt og trend, som i «Inntekt mot utgift»
         let ferdige = total.filter { $0.key < naa.forsteIManed }
@@ -512,5 +528,14 @@ struct OverTid {
         let v = hele.map(\.value)
         // Nettoformue: den siste måneden (før kunne iPhone vise en tilfeldig måned som «Nå»)
         snitt = v.isEmpty ? 0 : (i.visning == .netto ? (v.last ?? 0) : v.reduce(0, +) / Double(v.count))
+    }
+
+    static let resten = "Øvrige"
+
+    /// Ett punkt per serie og måned
+    private static func perManed(_ p: [OverTidPunkt]) -> [OverTidPunkt] {
+        Dictionary(grouping: p, by: \.id).values
+            .map { OverTidPunkt(maned: $0[0].maned, serie: $0[0].serie, sum: $0.reduce(0) { $0 + $1.sum }) }
+            .sorted { ($0.maned, $0.serie) < ($1.maned, $1.serie) }
     }
 }

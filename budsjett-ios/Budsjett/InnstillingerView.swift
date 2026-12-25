@@ -204,7 +204,8 @@ struct KategoriAdmin: View {
             Button("Lag kategorien") {
                 if let g = nyKategoriGruppe { Task { await ny(g) } }
             }
-        }
+            .disabled(nyttNavn.count > maksKategorinavn)
+        } message: { Text("Høyst \(maksKategorinavn) tegn") }
         .alert("Ny gruppe", isPresented: $visNyGruppe) {
             TextField("Navn", text: $nyttNavn)
             Button("Avbryt", role: .cancel) {}
@@ -214,7 +215,8 @@ struct KategoriAdmin: View {
             TextField("Navn", text: $omdopNavn)
             Button("Avbryt", role: .cancel) {}
             Button("Lagre det nye navnet") { if let k = omdop { Task { await lagre(k, navn: omdopNavn) } } }
-        }
+                .disabled(omdopNavn.count > maksKategorinavn)
+        } message: { Text("Høyst \(maksKategorinavn) tegn") }
     }
 
     private func lagre(_ k: KategoriInfo, skjult: Bool? = nil, navn: String? = nil, angrer: Bool = false) async {

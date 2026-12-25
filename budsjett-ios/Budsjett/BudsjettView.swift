@@ -90,6 +90,8 @@ struct BudsjettView: View {
             }
             .badge(tilGjennomgang)
             .accessibilityLabel("Til gjennomgang, \(tilGjennomgang)")
+            // Søylen tegnet ikke alltid merket når tallet kom etter at siden var åpnet: ny knapp når tallet endres
+            .id(tilGjennomgang)
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
@@ -274,6 +276,7 @@ struct Kolonnetitler: View {
         // Ikke Divider: oppå en vannrett rad tegnes den loddrett, midt i «FORDELT»
         .overlay(alignment: .bottom) { Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5) }
         .textCase(nil)
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityHidden(true)
     }
 }
@@ -284,6 +287,8 @@ enum Kolonne {
     static let tilgjengelig: CGFloat = 100
     /// Lufta på hver side av tallet i det fargede merket
     static let merke: CGFloat = 7
+    /// Større skrift enn dette får ikke plass i kolonnene, og tallene la seg oppå hverandre (Tor 25.12.2026)
+    static let storsteSkrift = DynamicTypeSize.xLarge
 }
 
 /// Grupperaden: fet, med summer i hver kolonne. Trykk for å slå sammen eller åpne.
@@ -313,6 +318,7 @@ struct GruppeRad: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .dynamicTypeSize(...Kolonne.storsteSkrift)
         .accessibilityLabel("\(gruppe.navn), \(lukket ? "lukket" : "åpen")")
     }
 }
@@ -357,6 +363,7 @@ struct RegnearkRad: View {
         .monospacedDigit()
         .padding(.vertical, 6)
         .contentShape(Rectangle())
+        .dynamicTypeSize(...Kolonne.storsteSkrift)
         .accessibilityElement(children: .combine)
     }
 }

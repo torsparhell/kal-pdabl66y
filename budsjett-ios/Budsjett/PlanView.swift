@@ -301,7 +301,7 @@ struct OverTidView: View {
     @State var skjulteHvem: Set<String> = []
     @State var valgteKategorier: Set<String> = []
     @State var visVelger = false
-    @State var hverForSeg = true
+    @AppStorage("overTidFemStorste") private var femStorste = false
     @State var somLinje = true
     @State var lastFeil = false
 
@@ -310,7 +310,7 @@ struct OverTidView: View {
     /// Regnet ut én gang når valgene eller tallene endres (gk-budsjett-37); felles med Mac (OverTid i Models.swift, gk-budsjett-38)
     @State private var u = OverTid()
     private var inndata: OverTidInndata {
-        OverTidInndata(data: data, visning: visning, skjulteHvem: skjulteHvem, valgteKategorier: valgteKategorier, hverForSeg: hverForSeg)
+        OverTidInndata(data: data, visning: visning, skjulteHvem: skjulteHvem, valgteKategorier: valgteKategorier, femStorste: femStorste)
     }
     private var alleKategorier: [String] { u.alleKategorier }
     private var punkter: [Punkt] { u.punkter }
@@ -372,11 +372,14 @@ struct OverTidView: View {
                             }
                     }
                 }
-                .chartLegend(visning == .netto || (visning == .utgifter && !hverForSeg) ? .hidden : .visible)
+                .chartForegroundStyleScale(domain: u.serier, range: OverTidFarger.farger(u.serier))
+                .chartLegend(.hidden)
                 .chartXAxis { AxisMarks(values: .stride(by: .month, count: 3)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
                 .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.kolonne(d / 1000) + "k") } } } }
                 .frame(height: 230)
                 .padding(.vertical, 6)
+
+                if visning == .inntekt || (visning == .utgifter && femStorste) { OverTidForklaring(serier: u.serier) }
 
                 LabeledContent(visning == .netto ? "Nå" : "Snitt per måned", value: Fmt.belop(snitt)).monospacedDigit()
                 if visning != .netto {
@@ -401,7 +404,11 @@ struct OverTidView: View {
                     }
                 }
                 .foregroundStyle(.primary)
-                Toggle("Vis hver kategori for seg", isOn: $hverForSeg)
+                Picker("Linjene", selection: $femStorste) {
+                    Text("Samlet").tag(false)
+                    Text("Fem største").tag(true)
+                }
+                .pickerStyle(.segmented)
             case .netto:
                 EmptyView()
             }

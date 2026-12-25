@@ -57,7 +57,7 @@ struct BudsjettProvider: TimelineProvider {
 
 private let kr: NumberFormatter = {
     let f = NumberFormatter()
-    f.numberStyle = .currency; f.locale = Locale(identifier: "nb_NO"); f.currencyCode = "NOK"; f.maximumFractionDigits = 0
+    f.numberStyle = .currency; f.locale = Locale(identifier: "nb_NO"); f.currencyCode = "NOK"; f.maximumFractionDigits = 0; f.roundingMode = .halfUp
     return f
 }()
 private func belop(_ d: Double) -> String { kr.string(from: NSNumber(value: abs(d) < 0.5 ? 0 : d)) ?? "\(Int(d)) kr" }

@@ -430,9 +430,11 @@ struct MacGjennomgang: View {
             TextField("Navn", text: $nyttNavn)
             // Transaksjonen og navnet hentes før alerten lukkes og nullstiller nyKategoriFor (gk-budsjett-15)
             Button("Lag i Variable kostnader") { if let t = nyKategoriFor { let n = nyttNavn; Task { await lagNy(t, n, "Variable kostnader") } } }
+                .disabled(nyttNavn.count > maksKategorinavn)
             Button("Lag i Faste kostnader") { if let t = nyKategoriFor { let n = nyttNavn; Task { await lagNy(t, n, "Faste kostnader") } } }
+                .disabled(nyttNavn.count > maksKategorinavn)
             Button("Avbryt", role: .cancel) {}
-        } message: { Text("Transaksjonen flyttes dit.") }
+        } message: { Text("Transaksjonen flyttes dit. Høyst \(maksKategorinavn) tegn i navnet.") }
     }
 
     private func rad(_ t: Transaksjon) -> some View {

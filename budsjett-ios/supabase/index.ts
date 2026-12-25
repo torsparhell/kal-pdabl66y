@@ -673,7 +673,8 @@ async function prognose(til: string) {
       alt += fordelt.has(n) ? 0 : belop;
       return { id: k.id, navn: k.navn, gruppe: k.gruppe, belop, kilde,
         mal_belop: sparing ? Number(k.mal_belop) : null, spart: sparing ? Math.round(har + belop) : null,
-        kan_angres: kilde === "videre" && i === 0 };
+        // Har måneden en ekte fordeling, viser raden den, men pila må likevel stå der beløpet under den gjelder videre
+        kan_angres: (kilde === "videre" && i === 0) || (kilde === "fordelt" && sist.has(k.id) && (i === 0 || endret.get(n) != null)) };
     });
     const egen = endret.get(`${m}|${INNTEKT_ID}`);
     if (egen !== undefined) settSist(INNTEKT_ID, egen);

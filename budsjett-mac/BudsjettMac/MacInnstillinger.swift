@@ -193,7 +193,8 @@ struct KategorierFane: View {
             TextField("Navn", text: $navn)
             Button("Avbryt", role: .cancel) {}
             Button("Lag kategorien") { if let g = nyIGruppe { Task { await ny(g) } } }
-        }
+                .disabled(navn.count > maksKategorinavn)
+        } message: { Text("Høyst \(maksKategorinavn) tegn") }
         .alert("Ny gruppe", isPresented: $nyGruppe) {
             TextField("Navn", text: $navn)
             Button("Avbryt", role: .cancel) {}
@@ -203,7 +204,8 @@ struct KategorierFane: View {
             TextField("Navn", text: $navn)
             Button("Avbryt", role: .cancel) {}
             Button("Lagre det nye navnet") { if let k = omdop { Task { await lagre(k, navn: navn) } } }
-        }
+                .disabled(navn.count > maksKategorinavn)
+        } message: { Text("Høyst \(maksKategorinavn) tegn") }
     }
 
     private func lagre(_ k: KategoriInfo, skjult: Bool? = nil, navn: String? = nil, angrer: Bool = false) async {

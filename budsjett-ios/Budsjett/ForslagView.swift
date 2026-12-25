@@ -323,8 +323,10 @@ struct ForslagKort: View {
                 TextField("Navn", text: $nyttNavn)
                 Button("Avbryt", role: .cancel) {}
                 Button("Lag i Variable kostnader") { Task { await lagNy(gruppe: "Variable kostnader") } }
+                    .disabled(nyttNavn.count > maksKategorinavn)
                 Button("Lag i Faste kostnader") { Task { await lagNy(gruppe: "Faste kostnader") } }
-            } message: { Text("Transaksjonen flyttes dit.") }
+                    .disabled(nyttNavn.count > maksKategorinavn)
+            } message: { Text("Transaksjonen flyttes dit. Høyst \(maksKategorinavn) tegn i navnet.") }
             .sheet(isPresented: $visRediger, onDismiss: { dismiss(); Task { await store.last() } }) {
                 TransaksjonEditor(eksisterende: t, kontoId: t.konto_id).feilBannerIArk()
             }
