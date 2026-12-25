@@ -126,20 +126,30 @@ final class MaanedTester: XCTestCase {
         let m = (1...14).map { Fmt.iso(tid("2025-12-01").leggTilManeder($0)) }
         let h = Historikk(maneder: m, utgifter: m.enumerated().map { .init(maned: $1, kategori_id: "a", kategori: "A", gruppe: nil, sum: Double($0)) }, inntekt: [],
                           nettoformue: [.init(maned: m[1], sum: 5), .init(maned: m[0], sum: 9)])
-        let o = OverTid(OverTidInndata(data: h, visning: .utgifter, skjulteHvem: [], valgteKategorier: [], hverForSeg: false), naa: tid("2027-03-10"))
+        let o = OverTid(OverTidInndata(data: h, visning: .utgifter, skjulteHvem: [], valgteKategorier: [], femStorste: false), naa: tid("2027-03-10"))
         XCTAssertEqual(o.trend.map(\.sum).last, (2...13).reduce(0.0) { $0 + Double($1) } / 12)
         XCTAssertEqual(o.trend.first?.sum, 0)
-        XCTAssertEqual(OverTid(OverTidInndata(data: h, visning: .netto, skjulteHvem: [], valgteKategorier: [], hverForSeg: false)).snitt, 5, "nettoformue er den siste måneden")
+        XCTAssertEqual(OverTid(OverTidInndata(data: h, visning: .netto, skjulteHvem: [], valgteKategorier: [], femStorste: false)).snitt, 5, "nettoformue er den siste måneden")
     }
     /// Den uferdige måneden trakk snittet ned og trendlinja nedover (2026-12-25-kode-budsjett-snitt-uferdig-maned)
     func testUferdigMaanedErIkkeMedISnittOgTrend() {
         let m = ["2026-10-01", "2026-11-01", "2026-12-01"]
         let h = Historikk(maneder: m, utgifter: zip(m, [100, 300, 2]).map { .init(maned: $0, kategori_id: "a", kategori: "A", gruppe: nil, sum: $1) },
                           inntekt: [], nettoformue: [])
-        let i = OverTidInndata(data: h, visning: .utgifter, skjulteHvem: [], valgteKategorier: [], hverForSeg: true)
+        let i = OverTidInndata(data: h, visning: .utgifter, skjulteHvem: [], valgteKategorier: [], femStorste: true)
         let o = OverTid(i, naa: tid("2026-12-03"))
         XCTAssertEqual([o.snitt, Double(o.trend.count), Double(o.punkter.count)], [200, 2, 3])
         XCTAssertEqual(OverTid(i, naa: tid("2026-10-03")).snitt, 134, "bare uferdige måneder: bruk det som finnes")
+    }
+    /// Alle kategoriene hver for seg ga en uleselig graf: nå de fem største og resten samlet
+    func testFemStorsteOgResten() {
+        let navn = ["A", "B", "C", "D", "E", "F", "G"]
+        let h = Historikk(maneder: ["2026-10-01"], utgifter: navn.enumerated().map { .init(maned: "2026-10-01", kategori_id: $1, kategori: $1, gruppe: nil, sum: Double(70 - $0 * 10)) },
+                          inntekt: [], nettoformue: [])
+        let o = OverTid(OverTidInndata(data: h, visning: .utgifter, skjulteHvem: [], valgteKategorier: [], femStorste: true), naa: tid("2026-12-03"))
+        XCTAssertEqual(o.serier, ["A", "B", "C", "D", "E", OverTid.resten])
+        XCTAssertEqual(o.punkter.first { $0.serie == OverTid.resten }?.sum, 30)
+        XCTAssertEqual(o.snitt, 280)
     }
     func testKortDatoHarAarstallNaarDetIkkeErIAar() {
         let naa = tid("2026-12-25")

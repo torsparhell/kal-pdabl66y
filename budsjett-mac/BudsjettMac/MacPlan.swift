@@ -10,7 +10,7 @@ struct MacPlan: View {
     @State private var rapport: Rapport?
     @State private var visning: Visning = .utgifter
     @State private var somLinje = true
-    @State private var hverForSeg = true
+    @AppStorage("overTidFemStorste") private var femStorste = false
     /// Inntektsseriene som er slått av. Navnene kommer fra dataene, ikke fra koden (repoet er offentlig, gk-budsjett-18)
     @State private var skjulteHvem: Set<String> = []
     @State private var valgteKategorier: Set<String> = []
@@ -25,7 +25,7 @@ struct MacPlan: View {
     /// Regnet ut én gang når valgene eller tallene endres (gk-budsjett-37); felles med iPhone (OverTid i Models.swift, gk-budsjett-38)
     @State private var u = OverTid()
     private var inndata: OverTidInndata {
-        OverTidInndata(data: data, visning: visning, skjulteHvem: skjulteHvem, valgteKategorier: valgteKategorier, hverForSeg: hverForSeg)
+        OverTidInndata(data: data, visning: visning, skjulteHvem: skjulteHvem, valgteKategorier: valgteKategorier, femStorste: femStorste)
     }
     private var alleKategorier: [String] { u.alleKategorier }
     private var punkter: [Punkt] { u.punkter }
@@ -124,7 +124,8 @@ struct MacPlan: View {
                             }
                         }
                         .fixedSize()
-                        Toggle("Hver for seg", isOn: $hverForSeg)
+                        Picker("Linjene", selection: $femStorste) { Text("Samlet").tag(false); Text("Fem største").tag(true) }
+                            .pickerStyle(.segmented).labelsHidden().frame(width: 200)
                     case .netto:
                         EmptyView()
                     }
@@ -135,6 +136,7 @@ struct MacPlan: View {
                     IngenTall().frame(height: 320)
                 } else {
                     chart.frame(height: 320)
+                    if visning == .inntekt || (visning == .utgifter && femStorste) { OverTidForklaring(serier: u.serier) }
                     HStack {
                         Text(visning == .netto ? "Nå: \(Fmt.belop(snitt))" : "Snitt per måned: \(Fmt.belop(snitt))").monospacedDigit().bold()
                         Spacer()
@@ -186,7 +188,8 @@ struct MacPlan: View {
                     }
             }
         }
-        .chartLegend(visning == .netto || (visning == .utgifter && !hverForSeg) ? .hidden : .visible)
+        .chartForegroundStyleScale(domain: u.serier, range: OverTidFarger.farger(u.serier))
+        .chartLegend(.hidden)
         .chartXAxis { AxisMarks(values: .stride(by: .month, count: 2)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.month(.abbreviated).year(.twoDigits)) } }
         .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.kolonne(d / 1000) + "k") } } } }
     }

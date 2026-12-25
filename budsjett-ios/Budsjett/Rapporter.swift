@@ -148,3 +148,27 @@ struct PengealderView: View {
         catch { feil = true; store.vis(error) }
     }
 }
+
+// MARK: - Fargene og forklaringen i «Over tid» (iPhone og Mac)
+
+/// Egne farger og egen forklaring under grafen: systemets forklaring tok plassen fra selve grafen, og navn stakk ut
+enum OverTidFarger {
+    private static let alle: [Color] = [.blue, .orange, .green, .purple, .teal, .brown]
+    static func farger(_ serier: [String]) -> [Color] {
+        serier.enumerated().map { $0.element == OverTid.resten ? .gray : alle[$0.offset % alle.count] }
+    }
+}
+
+struct OverTidForklaring: View {
+    let serier: [String]
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .topLeading)], alignment: .leading, spacing: 4) {
+            ForEach(Array(zip(serier, OverTidFarger.farger(serier))), id: \.0) { navn, farge in
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Circle().fill(farge).frame(width: 8, height: 8)
+                    Text(navn).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}

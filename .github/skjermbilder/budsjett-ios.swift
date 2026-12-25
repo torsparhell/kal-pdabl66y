@@ -110,6 +110,9 @@ enum SBBudsjett {
             utg.append(["maned": m, "kategori_id": "k5", "kategori": "Dagligvarer", "gruppe": "Hverdag", "sum": Double(7000 + (i * 317) % 1500)])
             utg.append(["maned": m, "kategori_id": "k1", "kategori": "Husleie og felleskostnader til borettslaget", "gruppe": "Faste utgifter", "sum": 11111.0])
             utg.append(["maned": m, "kategori_id": "k2", "kategori": "Strøm", "gruppe": "Faste utgifter", "sum": Double(1500 + (i * 211) % 1800)])
+            for (n, navn) in ["Transport", "Ute og kafé", "Klær", "Buffer", "Ferie", "Mobil og internett"].enumerated() {
+                utg.append(["maned": m, "kategori_id": "u\(n)", "kategori": navn, "gruppe": "Hverdag", "sum": Double(400 + n * 450 + (i * (131 + n * 37)) % 900)])
+            }
             inn.append(["maned": m, "hvem": "Person A", "sum": 45678.0]); inn.append(["maned": m, "hvem": "Person B", "sum": Double(30000 + (i % 3) * 1000)])
             netto.append(["maned": m, "sum": Double(-2100000 + (18 - i) * 15000)])
             alder.append(["maned": m, "dager": 10 + (18 - i)])
@@ -127,7 +130,7 @@ enum SBBudsjett {
     }
 
     static func side<V: View>(@ViewBuilder _ innhold: @escaping () -> V) -> AnyView {
-        AnyView(NavigationStack { innhold() }.environmentObject(store).angreBoble().feilBanner(store))
+        AnyView(NavigationStack { innhold() }.angreBoble().environmentObject(store).feilBanner(store))
     }
     static func fane<V: View>(@ViewBuilder _ innhold: @escaping () -> V) -> AnyView { AnyView(innhold().angreBoble().environmentObject(store).feilBanner(store)) }
     static func ark<V: View>(@ViewBuilder _ innhold: @escaping () -> V) -> AnyView { AnyView(SBArk { innhold().environmentObject(store) }) }
@@ -139,6 +142,11 @@ enum SBBudsjett {
             SBScene("budsjett", sider: 4, etter: { await store.last(); await PlanlagteLager.shared.kjorForfalte(store) }) {
                 AnyView(Hovedvisning().environmentObject(store).feilBanner(store))
             },
+            // Stor skrift (Tilgjengelighet stor), og tall som hentes etter at siden står (merket på innboksen)
+            SBScene("budsjett-stor", sider: 3) { AnyView(Hovedvisning().environmentObject(store).feilBanner(store).dynamicTypeSize(.accessibility2)) },
+            SBScene("budsjett-sent-a", sider: 1, for_: { store.oversikt = nil }, etter: { await store.last() }) { AnyView(Hovedvisning().environmentObject(store).feilBanner(store)) },
+            SBScene("budsjett-sent-b", sider: 1, for_: { store.oversikt = nil }, etter: { await store.last() }) { AnyView(Hovedvisning().environmentObject(store).feilBanner(store)) },
+            SBScene("budsjett-sent-c", sider: 1, for_: { store.oversikt = nil }, etter: { await store.last() }) { AnyView(Hovedvisning().environmentObject(store).feilBanner(store)) },
             SBScene("kategori-med-mal", sider: 3) { side { KategoriDetalj(kategoriId: "k2") } },
             SBScene("kategori-overtrukket", sider: 3) { side { KategoriDetalj(kategoriId: "k5") } },
             SBScene("flytt-penger", sider: 2) { ark { if let k = kategorier.first(where: { $0.id == "k5" }) { FlyttPenger(kategori: k) } } },
@@ -150,7 +158,9 @@ enum SBBudsjett {
             SBScene("koble-bank", sider: 2) { ark { KobleBankView() } },
             SBScene("ny-konto", sider: 2) { ark { NyKontoView() } },
             SBScene("plan", sider: 4) { fane { PlanView() } },
-            SBScene("over-tid", sider: 3) { side { OverTidView() } },
+            SBScene("over-tid", sider: 3, for_: { UserDefaults.standard.set(false, forKey: "overTidFemStorste") }) { side { List { OverTidView() } } },
+            SBScene("over-tid-fem", sider: 3, for_: { UserDefaults.standard.set(true, forKey: "overTidFemStorste") }) { side { List { OverTidView() } } },
+            SBScene("over-tid-stor", sider: 3) { AnyView(NavigationStack { List { OverTidView() } }.environmentObject(store).dynamicTypeSize(.accessibility2)) },
             SBScene("inntekt-mot-utgift", sider: 2) { side { InntektMotUtgiftView() } },
             SBScene("pengealder", sider: 2) { side { PengealderView() } },
             SBScene("planlagte", sider: 2) { side { PlanlagteView() } },

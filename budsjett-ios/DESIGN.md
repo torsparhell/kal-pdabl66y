@@ -6,7 +6,7 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 20.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene.
-Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026) og angrepila i «Framover» (25.12.2026) og rettinger etter skjermbilderunden (25.12.2026)
+Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026) og angrepila i «Framover» (25.12.2026) og rettinger etter skjermbilderunden (25.12.2026) og graf, stor skrift og navnelengde (25.12.2026)
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene står fast øverst når lista rulles (24.12.2026), med faste kolonnebredder (sju siffer og minus). Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
 - **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven fordeler hele måneden (mål og faktisk forbruk, forslag fra Claude), langt trykk gir de faste valgene; angreboble etterpå. (Smart fordeling 23.12.2026) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
@@ -22,6 +22,8 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 
 - **Til gode for felles (25.12.2026):** én linje på forsiden under «Framover» (navn og beløp) og eget kort i Plan over «Gjeld». Begge åpner den vanlige kategorisiden. Mac har det samme.
 - **Felles skylder Buffer (25.12.2026):** egen linje under «Tor skylder» på forsiden (Mac: knapp i samme rad). Åpner den vanlige kategorisiden for Buffer, med «Betal tilbake …» og «Betal del».
+- **Over tid i Plan (25.12.2026):** utgiftene vises som én samlet linje; bryteren «Samlet | Fem største» viser de fem største og «Øvrige», med forklaringen under grafen. Likt på Mac.
+- **Stor skrift på forsiden (25.12.2026):** tallkolonnene står ved siden av navnet; tabellen vokser ikke over `xLarge`. Nye og omdøpte kategorier har høyst 24 tegn (`maksKategorinavn`).
 - **Dra for å hente (25.12.2026):** hjulet slipper med en gang; bankene hentes samtidig i bakgrunnen.
 - **Venter på faktura (25.12.2026):** Elisabeths kortregning føres midlertidig på antatte kategorier og godkjennes av seg selv. Eget rolig kort nederst i Til gjennomgang; trykk viser fordelingen. Mac har samme del i Til gjennomgang.
 - **Hurtigfordeling (25.12.2026):** tryllestaven og hurtigvalgene for hele måneden øker bare, de tar aldri bort penger. «Nullstill» er unntaket.
@@ -122,3 +124,7 @@ Skisse av Plan godkjent; Tor ville også ha linja på forsiden. Dra-ned skal ikk
 ## Felles skylder Buffer (Tor 25.12.2026)
 - Tor: en linje på topp med hva felles skylder bufferkontoen, med mulighet for å fordele hele eller deler dit.
 - Innstillingen `skylder_buffer` (beløp, fra-måned, fast sparing). Bare det som fordeles utover den faste sparingen regnes som tilbakebetalt.
+
+## Graf, stor skrift og navnelengde (Tor 25.12.2026)
+- «1 A+B med toggles»: både én samlet linje og de fem største med resten samlet, med bryter mellom dem. Samlet er standard.
+- «2b – da får vi heller ha kortere navn og makslengde»: tallkolonnene blir ved siden av navnet med mindre skrift, og kategorinavn har makslengde.
