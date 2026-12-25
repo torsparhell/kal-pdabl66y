@@ -1,0 +1,3 @@
+modell: com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
+Screen 3 power state set to on
+Screen 1 power state set to off
