@@ -1492,3 +1492,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Almanakk iOS 0.13.88 / Brev iOS 0.267
 - Stor skrift: «Lag spørreundersøkelsen» blir «Lag undersøkelsen» (eller «Lag») når hele teksten ikke får plass, og skjematittelen blir «Rediger»/«Ny» i stedet for å kuttes med prikker. Vanlig skrift er uendret.
+
+## 25.12.2026 – Mat iOS 0.1.1
+- Stor skrift: næringstallene på I dag står i tre kolonner fra XXXL, ukedagene i Uka får to bokstaver, og knappen for ukjent vare heter «Ta bilde». Eksempelteksten i Legg til er «F.eks. smør» (f11018ef).
