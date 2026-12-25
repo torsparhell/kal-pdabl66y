@@ -1,8 +1,6 @@
-mote-arsmote
-mote-sak
-mote-forslag
-sak-lang
-sak-lang-s2
-klassisk
-klassisk-opptak
-politikk
+opptak
+opptak-uten-mote
+sak-gang
+sak-gang-s2
+mote-opptak
+klassisk-s2
