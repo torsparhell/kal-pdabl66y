@@ -4,7 +4,7 @@ import EventKit
 import AppIntents
 import UserNotifications
 
-@main
+
 struct GjorelisteApp: App {
     @StateObject private var store = Store.shared
     @UIApplicationDelegateAdaptor(GjorelisteAppDelegate.self) private var appDelegate

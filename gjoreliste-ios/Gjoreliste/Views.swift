@@ -1118,7 +1118,7 @@ struct TaskRowView: View {
     let lead: Bool
     var bred: Bool = false
     let open: () -> Void
-    @State private var visUke = false
+    @State private var visUke = skjermtestApen
     @AppStorage(UkeValg.plasseringNokkel) private var ukePlassering = "begge"
     @State private var huket = false
     /// Sveip «Stryk» spør om grunnen, som «Stryk fordi» i ⋯-menyen (Tor 20.12.2026)
