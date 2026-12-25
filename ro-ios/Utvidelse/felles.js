@@ -71,7 +71,8 @@ globalThis.RO = globalThis.RO || (() => {
     const min = naa.getHours() * 60 + naa.getMinutes();
     const fra = b.fra ?? 480, til = b.til ?? 960;
     const dager = b.dager || [1, 2, 3, 4, 5];
-    if (fra <= til) return dager.includes(dag) && min >= fra && min < til;
+    if (fra === til) return dager.includes(dag); // samme klokkeslett = hele døgnet
+    if (fra < til) return dager.includes(dag) && min >= fra && min < til;
     // Over midnatt (fre 22–06): før midnatt gjelder dagen i dag, etter midnatt gjelder dagen før
     // (kodegjennomgang 21.12.2026, ro-10: lørdag 02:00 ble sjekket mot lørdag og sluppet gjennom).
     const igaar = dag === 1 ? 7 : dag - 1;
@@ -83,15 +84,17 @@ globalThis.RO = globalThis.RO || (() => {
   const beskriv = (b) => grunn(b) + (b.pusterom === true || b.modus === 'pusterom' ? ' · pusterom' : '');
   const grunn = (b) => {
     if (b.modus !== 'tider') return 'Alltid';
+    if (b.dager && !b.dager.length) return 'Ingen dager valgt';
     const d = (b.dager || []).slice().sort();
     const dager = d.join() === '1,2,3,4,5' ? 'Hverdager' : d.join() === '6,7' ? 'Helg' : d.length === 7 ? 'Hver dag'
       : d.map((x) => DAGER[x - 1]).join(', ');
-    return `${dager} ${klokke(b.fra ?? 480)}–${klokke(b.til ?? 960)}`;
+    const fra = b.fra ?? 480, til = b.til ?? 960;
+    return `${dager} ${fra === til ? 'hele døgnet' : klokke(fra) + '–' + klokke(til)}`;
   };
 
   // Felles boble nederst (med én knapp, vanligvis Angre) og feilbanner øverst for det Ro viser i nettsider.
   // Appens farge (grønnblå), glir inn og ut, én om gangen. Feilbanneret står til det lukkes (Tors regel 13.12.2026).
-  const STIL = `:host{all:initial}.b{position:fixed;left:12px;right:12px;z-index:2147483647;display:flex;align-items:center;gap:12px;
+  const STIL = `:host{all:initial}.b{position:fixed;left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));z-index:2147483647;display:flex;align-items:center;gap:12px;
     font:-apple-system-body;font-family:-apple-system,system-ui,sans-serif;border-radius:16px;padding:10px 10px 10px 16px;
     box-shadow:0 8px 30px rgba(0,0,0,.3);opacity:0;transition:opacity .2s ease,transform .25s ease}
     .b.inn{opacity:1;transform:none!important}.t{flex:1}.t b{font-weight:600}
@@ -135,7 +138,10 @@ globalThis.RO = globalThis.RO || (() => {
     if (Number.isFinite(tid)) setTimeout(n.fjern, tid);
     return n.fjern;
   };
+  // Det Ro viser av feil, lagres også i app_feil (via appen), så Claude finner det igjen. Aldri nettsted eller adresse.
+  const loggFeil = (melding) => { try { Promise.resolve(send({ ro: 'feil', melding })).catch(() => {}); } catch (e) { /* uten utvidelsen */ } };
   const feilbanner = (tjeneste, kode, provIgjen) => {
+    loggFeil(tjeneste + ': ' + kode);
     oppe?.fjern();
     const n = (oppe = lag('oppe'));
     n.b.setAttribute('role', 'alert');
@@ -150,5 +156,5 @@ globalThis.RO = globalThis.RO || (() => {
     return n.fjern;
   };
 
-  return { api, send, STANDARD, fyll, hent, lytt, nettsted, renSide, passer, harPusterom, vertNokkel, stopper, juster, pauset, aktiv, beskriv, boble, feilbanner };
+  return { api, send, STANDARD, fyll, hent, lytt, nettsted, renSide, passer, harPusterom, vertNokkel, stopper, juster, pauset, aktiv, beskriv, boble, loggFeil, feilbanner };
 })();

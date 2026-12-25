@@ -13,7 +13,11 @@ struct NettstederSkjerm: View {
                 ContentUnavailableView {
                     Label("Ingenting ennå", systemImage: "globe")
                 } description: {
+#if os(macOS)
+                    Text("I Safari:\n1. Trykk på Ro-knappen i verktøylinja\n2. Lås mørk modus, fjern noe eller sett siden på pause")
+#else
                     Text("I Safari:\n1. Trykk på puslebiten i adressefeltet\n2. Velg Ro\n3. Lås mørk modus, fjern noe eller sett siden på pause")
+#endif
                 }
                 .listRowBackground(Color.clear)
             }
@@ -63,6 +67,9 @@ struct NettstedSkjerm: View {
 
     var body: some View {
         Form {
+            if LangtNavn.gjelder(side) {
+                Section { Text(side).fixedSize(horizontal: false, vertical: true) }
+            }
             Section {
                 Picker("Mørk modus her", selection: Binding(
                     get: { j.wrappedValue.mork ?? "folg" },
@@ -113,7 +120,8 @@ struct NettstedSkjerm: View {
                 }
             }
         }
-        .navigationTitle(side)
+        .medFeilbanner()
+        .navigationTitle(LangtNavn.tittel(side))
 #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
 #endif

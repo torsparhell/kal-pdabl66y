@@ -65,3 +65,21 @@ test('etter ti minutter er det stengt igjen, og én blokkering virker som før',
   assert.equal(stoppetAv(await aapne('https://eksempel.no/', l)), 'eksempel.no');
   assert.equal(await aapne('https://annet.no/', l), null);
 });
+
+// Skjermbilderunden 25.12.2026 (ingen-dager): tider som aldri slo inn
+function ro() {
+  const g = { browser: { runtime: { sendMessage: () => Promise.resolve({}) } } };
+  g.globalThis = g;
+  vm.createContext(g);
+  vm.runInContext(les('felles.js'), g);
+  return g.RO;
+}
+test('samme klokkeslett på Fra og Til gjelder hele døgnet, de valgte dagene', () => {
+  const R = ro(), b = { side: 'eksempel.no', modus: 'tider', dager: [5], fra: 480, til: 480 };
+  for (const t of [0, 8, 23]) assert.equal(R.aktiv(b, new Date(2026, 11, 25, t, 0)), true); // fredag
+  assert.equal(R.aktiv(b, new Date(2026, 11, 26, 8, 0)), false);
+  assert.equal(R.beskriv(b), 'fre hele døgnet');
+});
+test('en gammel regel uten dager sier at ingen er valgt', () => {
+  assert.equal(ro().beskriv({ side: 'eksempel.no', modus: 'tider', dager: [] }), 'Ingen dager valgt');
+});

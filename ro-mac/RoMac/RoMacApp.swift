@@ -34,7 +34,6 @@ struct Hovedvindu: View {
         }
         .frame(minWidth: 480, minHeight: 500)
         .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, 16) }
-        .overlay(alignment: .top) { FeilBanner() }
         .environmentObject(lager)
         .task { sjekk() }
         .onChange(of: fase) { _, ny in if ny == .active { lager.hentPaaNytt(); sjekk() } }
@@ -64,6 +63,7 @@ struct ForsteStartMac: View {
                 .controlSize(.large)
         }
         .formStyle(.grouped)
+        .medFeilbanner()
     }
 
     private func aapneSafari() {

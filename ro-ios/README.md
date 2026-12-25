@@ -7,6 +7,7 @@ Safari-utvidelse for roligere lesing, med appen som innstillingsside. Les `DESIG
 | `Ro/` | Appen (SwiftUI): Verktøy, Fokus, Nettsteder, første start |
 | `RoUtvidelse/` | Broen mellom Safari og appen (`SafariWebExtensionHandler.swift`) |
 | `Delt/` | Innstillingene og nøkkelringen, brukt av begge |
+| `../felles/` | Swift-pakken Felles (feilloggen: det Ro viser av feil, lagres i `app_feil`, uten nettsted eller adresse) |
 | `Utvidelse/` | Selve Safari-utvidelsen (manifest, bakgrunn, moduler, meny, blokkert side, vendor/) |
 
 Mac-utgaven ligger i `ro-mac/` (workflow `ro-mac.yml`) og deler skjermene, `Delt/` og `Utvidelse/`.

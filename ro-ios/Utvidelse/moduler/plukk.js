@@ -77,12 +77,12 @@
     skygge = vert.attachShadow({ mode: 'closed' });
     skygge.innerHTML = `<style>
       :host{all:initial}
-      .linje{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:2147483647;
+      .linje{position:fixed;left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));z-index:2147483647;
         font:-apple-system-body;font-family:-apple-system,system-ui,sans-serif;background:#fff;color:#000;border-radius:16px;
         padding:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:8px}
       @media (prefers-color-scheme:dark){.linje{background:#1c1c1e;color:#fff}}
-      p{margin:0}.b{display:flex;gap:8px}
-      button{flex:1;font:-apple-system-headline;min-height:44px;border-radius:12px;border:none;background:rgba(120,120,128,.16);color:inherit}
+      p{margin:0}.b{display:flex;flex-wrap:wrap;gap:8px}
+      button{flex:1 0 auto;padding:0 10px;font:-apple-system-headline;min-height:44px;border-radius:12px;border:none;background:rgba(120,120,128,.16);color:inherit}
       button:disabled{opacity:.4}.h{background:#2E8B7A;color:#fff}
       #merke{position:fixed;display:none;z-index:2147483646;pointer-events:none;border:2px solid #2E8B7A;background:rgba(46,139,122,.18);border-radius:4px}
       @media (prefers-color-scheme:dark){.h{background:#4FC4AA;color:#000}#merke{border-color:#4FC4AA;background:rgba(79,196,170,.18)}}</style>

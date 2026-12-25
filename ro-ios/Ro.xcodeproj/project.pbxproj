@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		AB0000000000000000000001 /* RoUtvidelse.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000002 /* RoUtvidelse.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		FE0000000000000000000021 /* Felles in Frameworks */ = {isa = PBXBuildFile; productRef = FE0000000000000000000011 /* Felles */; };
+		FE0000000000000000000022 /* Felles in Frameworks */ = {isa = PBXBuildFile; productRef = FE0000000000000000000012 /* Felles */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,6 +63,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FE0000000000000000000022 /* Felles in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -68,6 +71,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FE0000000000000000000021 /* Felles in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -118,6 +122,7 @@
 			);
 			name = RoUtvidelse;
 			packageProductDependencies = (
+				FE0000000000000000000012 /* Felles */,
 			);
 			productName = RoUtvidelse;
 			productReference = AB0000000000000000000002 /* RoUtvidelse.appex */;
@@ -143,6 +148,7 @@
 			);
 			name = Ro;
 			packageProductDependencies = (
+				FE0000000000000000000011 /* Felles */,
 			);
 			productName = Ro;
 			productReference = CC0000000000000000000001 /* Ro.app */;
@@ -153,6 +159,7 @@
 /* Begin PBXProject section */
 		CC0000000000000000000009 /* Project object */ = {
 			isa = PBXProject;
+			packageReferences = ( FE0000000000000000000001, );
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 1600;
@@ -256,7 +263,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.15;
+				MARKETING_VERSION = 0.1.16;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.ro.utvidelse;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -284,7 +291,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.15;
+				MARKETING_VERSION = 0.1.16;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.ro.utvidelse;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -356,7 +363,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.15;
+				MARKETING_VERSION = 0.1.16;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.ro;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -387,7 +394,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.15;
+				MARKETING_VERSION = 0.1.16;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.ro;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -427,6 +434,22 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+/* Begin XCLocalSwiftPackageReference section */
+		FE0000000000000000000001 = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../felles;
+		};
+/* End XCLocalSwiftPackageReference section */
+/* Begin XCSwiftPackageProductDependency section */
+		FE0000000000000000000011 /* Felles */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Felles;
+		};
+		FE0000000000000000000012 /* Felles */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Felles;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = CC0000000000000000000009 /* Project object */;
 }

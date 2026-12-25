@@ -3,7 +3,7 @@
   "default_locale": "nb",
   "name": "__MSG_navn__",
   "description": "__MSG_beskrivelse__",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "icons": {
     "48": "ikoner/ikon48.png",
     "96": "ikoner/ikon96.png",

@@ -1,5 +1,6 @@
 // Appens kopi av innstillingene. Alt lagres i det du trykker (ingen Lagre-knapp), rett i nøkkelringen
 // som Safari-utvidelsen leser. Endringer gjort fra menyen i Safari hentes når appen kommer fram igjen.
+import Felles
 import SwiftUI
 
 @MainActor
@@ -10,7 +11,13 @@ final class Lager: ObservableObject {
     @Published private(set) var utvidelsenErPaa: Bool
     @Published var angre: Angre?
     /// Feil fra nøkkelringen, vist i banneret øverst med «Prøv igjen» (Tors regel 13.12.2026).
-    @Published var feil: String? { didSet { feilProvIgjen = nil } }
+    /// Alt som vises, lagres også i `app_feil`, så Claude finner det igjen (Tor 8.12.2026).
+    @Published var feil: String? {
+        didSet {
+            feilProvIgjen = nil
+            if let feil { Feillogg.logg("app", feil) }
+        }
+    }
     /// Det «Prøv igjen» skal gjøre når feilen ikke gjelder nøkkelringen. Settes etter `feil`.
     var feilProvIgjen: (() -> Void)?
 
@@ -23,6 +30,7 @@ final class Lager: ObservableObject {
         let id = UUID()
         let tekst: String
         let forrige: RoInnstillinger
+        let etter: RoInnstillinger
     }
 
     init() {
@@ -30,11 +38,14 @@ final class Lager: ObservableObject {
         innst = l.innst ?? RoInnstillinger()
         utvidelsenErPaa = RoLager.sistSett() != nil
         if let f = l.feil { lesingFeilet = true; feil = "Nøkkelringen: " + f }
+        // didSet går ikke i init
+        if let feil { Feillogg.logg("app", feil) }
     }
 
     /// Kalles når appen kommer fram: henter det utvidelsen har endret, og ser om den er slått på.
     func hentPaaNytt() {
         utvidelsenErPaa = RoLager.sistSett() != nil
+        Task { await Feillogg.sendLagrede() } // feil lagret uten nett
         let l = RoLager.lesInnstillinger()
         if let f = l.feil { lesingFeilet = true; feil = "Nøkkelringen: " + f; return }
         if lesingFeilet {
@@ -52,7 +63,8 @@ final class Lager: ObservableObject {
     }
 
     private func lagre() {
-        guard !lesingFeilet else { return }
+        // Er banneret lukket, sier det fra igjen når noe ikke blir lagret
+        guard !lesingFeilet else { feil = "Nøkkelringen: ikke lagret, lesingen feilet"; return }
         henter = true
         innst.endret = Date().timeIntervalSince1970
         henter = false
@@ -74,12 +86,14 @@ final class Lager: ObservableObject {
     func endre(_ tekst: String, _ fn: (inout RoInnstillinger) -> Void) {
         let forrige = innst
         fn(&innst)
-        angre = Angre(tekst: tekst, forrige: forrige)
+        angre = Angre(tekst: tekst, forrige: forrige, etter: innst)
     }
 
     func angreSiste() {
         guard let a = angre else { return }
-        innst = a.forrige
+        var ny = innst
+        ny.angre(fra: a.forrige, til: a.etter)
+        innst = ny
         angre = nil
     }
 }

@@ -27,6 +27,7 @@
     try { svar = await RO.send(m); } catch (e) { svar = { feil: String((e && e.message) || e) }; }
     if (svar && svar.feil) {
       status.textContent = 'Ikke lagret: ' + svar.feil;
+      RO.loggFeil(status.textContent);
       status.hidden = false;
       vis(await RO.hent());
       return false;

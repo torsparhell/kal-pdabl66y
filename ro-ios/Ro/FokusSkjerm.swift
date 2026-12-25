@@ -40,8 +40,11 @@ struct FokusSkjerm: View {
         .navigationDestination(for: String.self) { side in BlokkeringSkjerm(side: side) }
         .refreshable { lager.hentPaaNytt() }
         .toolbar {
-            ToolbarItem(placement: leggTilPlass) {
-                Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") }
+            ToolbarItemGroup(placement: leggTilPlass) {
+#if os(iOS)
+                Spacer()    // nederst i søylen, der tommelen hviler
+#endif
+                Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") } // sjekk-ok: verktøylinja i søylen viser symbolet
                     .buttonStyle(.borderedProminent)
             }
         }
@@ -70,6 +73,7 @@ struct FokusSkjerm: View {
 struct BlokkeringSkjerm: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.dismiss) private var lukk
+    @Environment(\.dynamicTypeSize) private var skrift
     let side: String?
     @State private var adresse = ""
     @State private var utkast = Blokkering(side: "")
@@ -93,7 +97,15 @@ struct BlokkeringSkjerm: View {
                         .autocorrectionDisabled()
                         .focused($iFelt)
                         .onSubmit(leggTil)
+                } footer: {
+                    let s = RoInnstillinger.renSide(adresse)
+                    if !s.isEmpty && !RoInnstillinger.gyldigSide(s) {
+                        Text("Skriv hele adressen, for eksempel tiktok.com.")
+                    }
                 }
+            }
+            if let s = side, LangtNavn.gjelder(s) {
+                Section { Text(s).fixedSize(horizontal: false, vertical: true) }
             }
             Section {
                 Picker("Når", selection: regel.modus) {
@@ -108,19 +120,13 @@ struct BlokkeringSkjerm: View {
             }
             if regel.wrappedValue.modus == "tider" {
                 Section("Dager") {
-                    HStack {
-                        ForEach(1...7, id: \.self) { d in
-                            let paa = regel.wrappedValue.dager.contains(d)
-                            Button(["M", "T", "O", "T", "F", "L", "S"][d - 1]) {
-                                var r = regel.wrappedValue
-                                if paa { r.dager.removeAll { $0 == d } } else { r.dager.append(d) }
-                                regel.wrappedValue = r
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(paa ? Color.accentColor : Color.secondary)
-                            .accessibilityLabel(["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"][d - 1])
-                            .accessibilityAddTraits(paa ? .isSelected : [])
+                    // Stor skrift: to rader, så bokstavene ikke klemmes i stykker
+                    if skrift.isAccessibilitySize {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 8) {
+                            ForEach(1...7, id: \.self) { dagKnapp($0) }
                         }
+                    } else {
+                        HStack { ForEach(1...7, id: \.self) { dagKnapp($0) } }
                     }
                 }
                 Section("Tid") {
@@ -144,7 +150,8 @@ struct BlokkeringSkjerm: View {
                 }
             }
         }
-        .navigationTitle(side ?? "Nytt nettsted")
+        .medFeilbanner()
+        .navigationTitle(side.map(LangtNavn.tittel) ?? "Nytt nettsted")
 #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
 #endif
@@ -152,7 +159,7 @@ struct BlokkeringSkjerm: View {
             if side == nil {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Legg til", action: leggTil).disabled(RoInnstillinger.renSide(adresse).isEmpty)
+                    Button("Legg til", action: leggTil).disabled(!RoInnstillinger.gyldigSide(RoInnstillinger.renSide(adresse)))
                 }
             }
         }
@@ -163,13 +170,38 @@ struct BlokkeringSkjerm: View {
 
     private func leggTil() {
         let s = RoInnstillinger.renSide(adresse)
-        guard !s.isEmpty else { return }
+        guard RoInnstillinger.gyldigSide(s) else { return }
         var r = utkast
         r.side = s
         if r.pusterom == nil { r.pusterom = true }
-        lager.innst.blokkert.removeAll { $0.side == s }
-        lager.innst.blokkert.append(r)
+        // Står nettstedet der alt, byttes regelen på samme plass, og den gamle kan hentes tilbake i boblen
+        if let i = lager.innst.blokkert.firstIndex(where: { $0.side == s }) {
+            if lager.innst.blokkert[i] != r {
+                lager.endre("Regelen for \(s) er byttet") { $0.blokkert[i] = r }
+            }
+        } else {
+            lager.innst.blokkert.append(r)
+        }
         lukk()
+    }
+
+    /// Siste valgte dag kan ikke slås av – da ville nettstedet aldri blitt blokkert.
+    private func dagKnapp(_ d: Int) -> some View {
+        let paa = regel.wrappedValue.dager.contains(d)
+        return Button(["M", "T", "O", "T", "F", "L", "S"][d - 1]) {
+            var r = regel.wrappedValue
+            if paa {
+                guard r.dager.count > 1 else { return }
+                r.dager.removeAll { $0 == d }
+            } else {
+                r.dager.append(d)
+            }
+            regel.wrappedValue = r
+        }
+        .buttonStyle(.bordered)
+        .tint(paa ? Color.accentColor : Color.secondary)
+        .accessibilityLabel(["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"][d - 1])
+        .accessibilityAddTraits(paa ? .isSelected : [])
     }
 
     private func forklaring(_ modus: String) -> String {
@@ -188,4 +220,10 @@ struct BlokkeringSkjerm: View {
                 minutter.wrappedValue = (k.hour ?? 0) * 60 + (k.minute ?? 0)
             })
     }
+}
+
+/// Lange nettstednavn får ikke plass i tittelen uten å kuttes: da står navnet som første rad på siden.
+enum LangtNavn {
+    static func gjelder(_ side: String) -> Bool { side.count > 24 }
+    static func tittel(_ side: String) -> String { gjelder(side) ? "Nettsted" : side }
 }

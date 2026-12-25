@@ -1,13 +1,17 @@
 :root { color-scheme: light dark; --bla: #2E8B7A; /* appens grønnblå (AccentColor), kodegjennomgang 21.12.2026 */ --gronn: #34c759; }
 @media (prefers-color-scheme: dark) { :root { --bla: #4FC4AA; --gronn: #30d158; } }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; }
 body {
   font: -apple-system-body; font-family: -apple-system, system-ui, sans-serif;
   background: Canvas; color: CanvasText;
-  display: flex; align-items: center; justify-content: center; text-align: center;
-  padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
+  display: flex; text-align: center; min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
+  padding: calc(12px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
 }
-main { max-width: 360px; width: 100%; display: flex; flex-direction: column; gap: 10px; }
+/* Mens «Blokkert – Angre» vises: plass under knappene (følger skriftstørrelsen), så de kan rulles fri av boblen */
+body.med-boble { padding-bottom: calc(7em + env(safe-area-inset-bottom)); }
+/* margin:auto midtstiller uten at toppen havner over skjermen når innholdet er høyere enn den */
+main { margin: auto; max-width: 360px; width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .blad { width: 44px; height: 44px; margin: 0 auto 6px; color: var(--gronn); }
 h1 { font: -apple-system-title2; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 p { margin: 0 0 14px; color: GrayText; }

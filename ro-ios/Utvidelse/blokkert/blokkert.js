@@ -18,6 +18,8 @@
   const ny = (await api.storage.local.get('roNyBlokk')).roNyBlokk;
   if (ny && ny.side === side && Date.now() - ny.tid < 15000) {
     await api.storage.local.remove('roNyBlokk');
+    document.body.classList.add('med-boble');
+    setTimeout(() => document.body.classList.remove('med-boble'), 7000);
     RO.boble('Blokkert', 'Angre', async () => {
       const svar = await RO.send({ ro: 'avblokker', side }).catch((e) => ({ feil: String(e && e.message || e) }));
       if (svar && svar.feil) { RO.feilbanner('Ro', 'ikke angret (' + svar.feil + ')'); return; }

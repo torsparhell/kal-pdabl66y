@@ -6,11 +6,16 @@ body { margin: 0; padding: 12px; min-width: 300px; font: -apple-system-body; fon
 .liste li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-top: .5px solid var(--linje); }
 .liste li:first-child { border-top: none; }
 .ikon { width: 22px; height: 22px; text-align: center; color: var(--bla); flex: none; }
-.tekst { flex: 1; display: flex; flex-direction: column; text-align: left; padding: 8px 0; }
+.tekst { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; text-align: left; padding: 8px 0; }
 small { color: GrayText; font: -apple-system-footnote; }
-.rad { all: unset; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rad { all: unset; display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .rad:active { opacity: .5; }
 .liste li:has(> .rad) { padding: 0 12px; }
+/* Radene med valg til høyre: får ikke begge plass (stor skrift), legger valget seg under teksten */
+.liste li.brytes { flex-wrap: wrap; }
+.brytes .tekst { flex: 1 1 5.5em; min-width: 4.5em; }
+.brytes .segment, .brytes .velg { margin-left: auto; max-width: 100%; }
+.brytes .segment { flex-wrap: wrap; margin-bottom: 8px; }
 .segment { display: flex; background: rgba(120,120,128,.16); border-radius: 8px; padding: 2px; flex: none; }
 .segment button { all: unset; font: -apple-system-footnote; padding: 6px 9px; border-radius: 7px; }
 .segment button[aria-checked="true"] { background: var(--grupper); box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 600; }
