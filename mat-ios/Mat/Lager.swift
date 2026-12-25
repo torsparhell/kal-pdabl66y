@@ -52,6 +52,13 @@ final class Lager: ObservableObject {
     private static let skriveko = DispatchQueue(label: "no.sparhell.mat.lagring", qos: .utility)
 
     init() {
+        if Skjermbilde.paa {
+            innlogget = !Skjermbilde.er("innlogging")
+            maltider = Skjermbilde.maltider.sorted { $0.tid > $1.tid }; profil = Skjermbilde.profil; tolker = Skjermbilde.tolkes; okter = Skjermbilde.okter
+            if Skjermbilde.er("idag-feil") { feil = Feilbanner(tjeneste: "Mat-tolkingen", kode: 502, tekst: "Måltidet ble for langt. Del det i to.", prov: {}, jobb: "tolk") }
+            if Skjermbilde.er("idag-angre") { angre = Angre(tekst: "Slettet Hjemmelaget lasagne med kjøttdeig, spinat, mozzarella og salat", handling: {}) }
+            return
+        }
         maltider = les("maltider.json") ?? []
         profil = les("profil.json") ?? Profil()
         ko = les("ko.json") ?? Ko()

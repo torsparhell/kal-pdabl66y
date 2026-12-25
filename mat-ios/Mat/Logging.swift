@@ -9,8 +9,8 @@ struct SkrivArk: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.dismiss) private var lukk
     var dag: Date?
-    @State private var tekst = ""
-    @State private var id: UUID?
+    @State private var tekst = Skjermbilde.er("skriv-venter", "skriv-ferdig") ? "to brødskiver med brunost og en kaffe" : ""
+    @State private var id: UUID? = Skjermbilde.er("skriv-venter") ? Skjermbilde.skrivVenter : Skjermbilde.er("skriv-ferdig") ? Skjermbilde.skriv : nil
     @State private var kamera = false
     @State private var valgtBilde: PhotosPickerItem?
     @State private var tid = Date()
@@ -72,7 +72,7 @@ struct SkrivArk: View {
     }
 
     private var renset: String { tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
-    @State private var sendt = ""
+    @State private var sendt = Skjermbilde.er("skriv-venter", "skriv-ferdig") ? "to brødskiver med brunost og en kaffe" : ""
 
     private func sendTekst() {
         guard renset.count > 1, renset != sendt else { return }
@@ -129,7 +129,7 @@ struct SkannArk: View {
     var dag: Date?
 
     private enum Steg: Equatable { case leter, henter(String), funnet(UUID), ukjent(String, String?), leser(String) }
-    @State private var steg = Steg.leter
+    @State private var steg: Steg = Skjermbilde.er("skann-funnet") ? .funnet(Skjermbilde.skann) : Skjermbilde.er("skann-ukjent") ? .ukjent("7000000000000", "Havrekjeks med sjokolade, Eksempelbakeriet") : Skjermbilde.er("skann-leser") ? .leser("7000000000000") : .leter
     @State private var melding: String?
     @State private var lys = false
     @State private var kamera = false
@@ -159,6 +159,7 @@ struct SkannArk: View {
                 }
             }
             .task {
+                if Skjermbilde.paa { kanSkanne = false; return }
                 if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined { _ = await AVCaptureDevice.requestAccess(for: .video) }
                 kanSkanne = DataScannerViewController.isSupported && DataScannerViewController.isAvailable
             }
