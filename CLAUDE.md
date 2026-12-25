@@ -94,7 +94,7 @@ python3 .github/scripts/design-sjekk.py <app>-ios
 python3 .github/scripts/feil-sjekk.py --nye <app> --bestilt "<det Tor skrev, ordrett>" [--skisse "<det Tor valgte>"]
 ```
 **Push med ett skript (Tor 25.12.2026):** commit, så `python3 .github/scripts/send.py <app> … --bestilt "<Tors ord>" --punkter "…"`: de to over + prøvebygg, pusher bare når alt er grønt.
-**Synes endringen i en iPhone-app:** se den først (`skjermbilde.py <app>-ios`; Code: simulatoren på Macen).
+**Synes endringen i en iPhone-app:** se den først (`skjermbilder.py start <app>-ios`, se toppen av `skjermbilder-ios.yml`; Code: simulatoren på Macen).
 **Er Tor i møte** (kalenderen, `mote_moter`): `[ikke-mac]` i commit-meldingen.
 
 Den siste **stopper** (exit 1) når bestillingen mangler eller er et spørsmål (et spørsmål fra Tor er aldri en bestilling – svar og spør), og når endringen har en ny skjerm eller ny flyt uten at Tor har valgt en tegnet skisse (aldri ASCII). Den skriver også ut hvilke apper som bygger, målt byggetid og når påminnelsen skal settes. Følg det den skriver.
