@@ -288,6 +288,8 @@
         if (g.grunn === 'duplikat') duplikater.push({ ...info(el), grunn: 'duplikat', av: g.av });
         fjern(el);
       }
+      // Alt på den første siden er sett: hent neste, ellers blir siden tom og kan ikke rulles.
+      if (antallHentet === 25 && !document.querySelector('#siteTable > .thing.link')) nesteSide();
       nye.forEach((el) => el.setAttribute('data-tv-ok', ''));
       if (duplikater.length) { send({ tv: 'redditSett', innlegg: duplikater }); hide(duplikater.map((p) => p.id)); }
     }
@@ -600,31 +602,37 @@
   // Rullefeltet viser da at du nærmer deg slutten. Tor vil ikke stille noe i RES selv.
   const RES_NER = '#progressIndicator, .NERPageMarker, #NERFail, .neverEndingReddit';
   function stoppResNer() { document.querySelectorAll(RES_NER).forEach((e) => e.remove()); }
-  let lasterNeste = false, paaRad = 0, ferdig = false, antallHentet = 25;
+  let lasterNeste = false, paaRad = 0, sistLastet = 0, tomme = 0, ferdig = false, antallHentet = 25;
   // Siste id i siden som sist ble hentet. Uten den ble samme side hentet igjen når alt på den var sett (25.12.2026).
   let etter = null;
   function nesteUrl() {
     // Siste innlegg fra Reddits egen liste (ikke de innblandede fra Top) bestemmer «after».
     const egne = [...document.querySelectorAll('#siteTable > .thing.link[data-fullname]:not([data-tv-blandet])')];
     const siste = egne.pop();
-    if (!siste) return null;
+    if (!siste && !etter) return null;
     const u = new URL(location.href);
     u.searchParams.set('count', String(antallHentet));
     u.searchParams.set('after', etter || siste.getAttribute('data-fullname'));
     u.searchParams.delete('before');
     return u.href;
   }
+  // Etter tre på rad er det pause i to sekunder; så hentes mer når du ruller. Før var det stopp for godt, så lista tok slutt når
+  // du hadde sett det meste på tre sider (25.12.2026). Ble alt på siden tatt bort, er det ikke noe å rulle på: da hentes neste
+  // av seg selv, høyst ti tomme sider på rad.
   async function nesteSide() {
     if (lasterNeste || ferdig || !ER_LISTE) return;
     stoppResNer();
     const tabell = document.querySelector('#siteTable');
     const siste = [...(tabell?.querySelectorAll(':scope > .thing') || [])].pop();
-    if (!tabell || !siste) return;
-    if (siste.getBoundingClientRect().bottom > innerHeight * 2.2) { paaRad = 0; return; }
-    if (paaRad >= 3) return;
+    if (!tabell || !siste && !etter) return;
+    if (siste && siste.getBoundingClientRect().bottom > innerHeight * 2.2) { paaRad = 0; return; }
+    if (paaRad >= 3) {
+      if (Date.now() - sistLastet < 2000) return;
+      paaRad = 0;
+    }
     const url = nesteUrl();
     if (!url) return;
-    lasterNeste = true; paaRad++;
+    lasterNeste = true; paaRad++; sistLastet = Date.now();
     try {
       const r = await fetch(url, { credentials: 'include' });
       if (!r.ok) return;
@@ -635,13 +643,19 @@
       etter = nye[nye.length - 1].getAttribute('data-fullname');
       const nav = tabell.querySelector(':scope > .nav-buttons');
       const paaSiden = new Set([...tabell.querySelectorAll('.thing[data-fullname]')].map((e) => e.getAttribute('data-fullname')));
+      const lagtInn = [];
       for (const t of nye) {
         if (paaSiden.has(t.getAttribute('data-fullname'))) continue;
         const inn = document.importNode(t, true);
         const skille = document.createElement('div');
         skille.className = 'clearleft';
         if (nav) nav.before(inn, skille); else tabell.append(inn, skille);
+        lagtInn.push(inn);
       }
+      setTimeout(() => {
+        if (lagtInn.some((e) => e.isConnected) && document.documentElement.scrollHeight > innerHeight + 5) { tomme = 0; return; }
+        if (++tomme <= 10) { paaRad = 0; nesteSide(); }
+      }, 1500); // da er det du har sett, tatt bort
     } catch (e) { /* prøver igjen ved neste rulling */ }
     finally { lasterNeste = false; }
   }
@@ -675,6 +689,7 @@
     kolonneValg();
 
     if (valg['tv.reddit.bland'] && /^\/((hot|best|new|rising|top|controversial)\/?)?$/i.test(location.pathname)) besthottoppFane(); // nytt Reddit-utseende: bare utseende-CSS-en (som ikke treffer noe der)
+    etter = [...document.querySelectorAll('#siteTable > .thing.link[data-fullname]')].pop()?.getAttribute('data-fullname') || null;
     behandle();
     let raf = 0;
     new MutationObserver(() => { planlegg(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; bilder(); videoer(); artikler(); kortTekst(); murstein(); resStorrelse(); }); }).observe(document.body, { childList: true, subtree: true });

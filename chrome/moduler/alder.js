@@ -8,15 +8,18 @@
   const SPOR = new RegExp([
     // «18+», ikke «2 18+ 3» eller «18 + 25 kr»
     /(?<![\d.,:+])\b(18|21)\+(?!\s?\d)/,
-    // «Er du over 18?», «I am 21», «du må være minst 18», «you must be at least 18»
-    /\b(are you|i am|i['’]m|you are|you must be|er du|jeg er|du må (være|ha fylt))\b[^.?!\d]{0,30}\b(18|21)\b(?![.:,]\d|\s?[%\d]|\.\s*[a-zæøå]{3})/,
-    // «over 18?», «fylt 18 år», «at least 21 years» – ikke «i over 18 år»
-    /(?<!\b(i|in|for) )\b(over|under|at least|minst|fylt|older than|eldre enn) (18|21)(\s?\?| ?(years?\b(?! of experience)|yrs\b|år\b(?! (med|siden)\b)))/,
+    // «Er du over 18?», «I am 21», «du må være minst 18», «you must be at least 18 to enter». Bare aldersord mellom, og tallet må
+    // være slutten på spørsmålet eller etterfølges av år: «er du sikker på at du vil slette 18 filer» ble bekreftet (25.12.2026).
+    /\b(are you|i am|i['’]m|you are|you must (be|have turned)|er du|har du|du har|jeg (er|har)|du (er|må være|må ha))(\s+(now|already|legally|at least|over|above|older than|the age of|aged?|minst|allerede|fylt|eldre enn))*\s+(18|21)(?=\s*($|[?!,;:)"»+]|[-–](?!\s?\d)|\.(?!\d| *[a-zæøå]{3})|(years?|yrs|år)\b(?! (of (experience|service)|med|siden|igjen))|(or|and|eller|og) (older|over|above|eldre)\b|to (enter|view|continue|access|see|use|visit|proceed|watch|join)\b|for å (gå|se|komme|vise|fortsette|besøke)\b))/,
+    // «over 18?», «fylt 18 år», «at least 21 years» – ikke «i over 18 år» eller «under 18 år gammel konto»
+    /(?<!\b(i|in|for) )\b(over|under|at least|minst|fylt|older than|eldre enn) (18|21)(\s?\?| ?(years?\b(?! of experience)|yrs\b|år\b(?! (med|siden|gam(mel|le))\b)))/,
     // «18 år eller eldre», «18 years of age», «21 or older»
     /\b(18|21) ?((years?|yrs|år)( of age)?,? )?(or older|or over|and over|and older|eller eldre|og over)\b/,
     /\b(18|21) (years|år) of age\b/,
     /aldersgrense|aldersbekreftelse|age verification|(confirm|verify) your age|bekreft (din alder|alderen)|of (legal )?age\b|over atten|adults? only|mature content|nsfw/,
   ].map((r) => r.source).join('|'), 'i');
+  // Bokser som gjelder kjøp, sending eller sletting: der trykkes aldri et kort «Ja» eller «Bekreft», uansett hva som ellers står
+  const HANDLING = /\b(slett\w*|delete\w*|remove|fjern\w*|send|sender|sendes|sending|bestill\w*|avbestill\w*|your order|booking|overfør\w*|transfer|totalt?|beløp|sum|kr|nok|usd|eur)(?![\wæøå])|[$€£]/i;
   const NEI = /\b(no|nei|not|ikke|under|younger|yngre|exit|leave|avslutt|tilbake|back)\b/i;
   const KJOP = /(kjøp|betal|buy|pay|subscribe|abonner|register|registrer|sign ?up|logg? ?inn|log ?in|verify|verifiser|bankid|vipps)/i;
   // Teksten sier selv at du er gammel nok
@@ -36,7 +39,7 @@
       if (p === document.body || p === document.documentElement) break;
       const t = p.innerText || '';
       if (t.length > 1500) return false;
-      if (SPOR.test(t)) return !p.querySelector('select, input[type=date], input[type=number], input[type=tel], input[type=password]');
+      if (SPOR.test(t)) return !HANDLING.test(t) && !p.querySelector('select, input[type=date], input[type=number], input[type=tel], input[type=password]');
     }
     return false;
   }
