@@ -83,3 +83,11 @@ test('samme klokkeslett på Fra og Til gjelder hele døgnet, de valgte dagene', 
 test('en gammel regel uten dager sier at ingen er valgt', () => {
   assert.equal(ro().beskriv({ side: 'eksempel.no', modus: 'tider', dager: [] }), 'Ingen dager valgt');
 });
+
+// Etterkontrollen 25.12.2026 (etter-ro-06): æ, ø og å
+test('et nettsted med æ, ø eller å blokkeres, også når Safari gir adressen kodet', async () => {
+  const l = lager(alltid('blåbær.example', true));
+  assert.equal(new URL('https://blåbær.example/').hostname, 'xn--blbr-roah.example');
+  assert.equal(stoppetAv(await aapne('https://www.blåbær.example/sak', l)), 'blåbær.example');
+  assert.equal(await aapne('https://annet.example/', l), null);
+});

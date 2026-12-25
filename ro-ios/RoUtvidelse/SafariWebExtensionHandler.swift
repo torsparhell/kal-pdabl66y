@@ -1,7 +1,8 @@
 // Broen mellom Safari-utvidelsen (bakgrunn.js) og appen. Utvidelsen sender
 //   { type: "hent" }                 → svarer med innstillingene fra nøkkelringen
-//   { type: "lagre", innst: {...} }  → lagrer dem hvis de er nyere enn det som ligger der (ok: false + feil når
-//                                      nøkkelringen sa nei)
+//   { type: "lagre", innst: {...}, grunnlag: {...} }
+//                                    → fletter dem med det appen har endret siden grunnlaget, lagrer og svarer med
+//                                      resultatet (ok: false + feil når nøkkelringen sa nei)
 //   { type: "feil", melding: "…" }   → lagrer feilen Tor så i Safari i app_feil
 // Hver melding merker også at utvidelsen er i bruk, så appen ser at den er slått på (første start).
 import Felles
@@ -31,14 +32,24 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         let lest = RoLager.lesInnstillinger()
         var lagret = lest.innst
         var feil = lest.feil
-        if feil == nil, melding["type"] as? String == "lagre",
-           let innst = melding["innst"],
-           JSONSerialization.isValidJSONObject(innst),
-           let data = try? JSONSerialization.data(withJSONObject: innst),
-           let ny = try? JSONDecoder().decode(RoInnstillinger.self, from: data),
-           ny.endret >= (lagret?.endret ?? 0) {
-            // Sier fra når nøkkelringen sa nei, så utvidelsen beholder endringen og prøver igjen (ro-1/ro-2).
-            if let f = RoLager.lagre(ny) { feil = f } else { lagret = ny }
+        if feil == nil, melding["type"] as? String == "lagre" {
+            if var ny = Self.innstillinger(melding["innst"]) {
+                var skalLagres = true
+                if let l = lagret {
+                    if let g = Self.innstillinger(melding["grunnlag"]) {
+                        // Appen kan ha endret noe annet mens Safari ikke fikk kontakt: begge deler blir med (etter-ro-04)
+                        ny = RoInnstillinger.flett(grunnlag: g, mine: ny, deres: l)
+                        skalLagres = ny != l
+                        ny.endret = max(Date().timeIntervalSince1970, l.endret + 0.001)
+                    } else {
+                        skalLagres = ny.endret >= l.endret // eldre utvidelse uten grunnlag: nyeste vinner
+                    }
+                }
+                // Sier fra når nøkkelringen sa nei, så utvidelsen beholder endringen og prøver igjen (ro-1/ro-2).
+                if skalLagres { if let f = RoLager.lagre(ny) { feil = f } else { lagret = ny } }
+            } else {
+                feil = "kunne ikke tolke innstillingene fra Safari"
+            }
         }
 
         var svar: [String: Any] = ["ok": feil == nil]
@@ -50,5 +61,11 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         let ut = NSExtensionItem()
         ut.userInfo = [SFExtensionMessageKey: svar]
         context.completeRequest(returningItems: [ut], completionHandler: nil)
+    }
+
+    private static func innstillinger(_ objekt: Any?) -> RoInnstillinger? {
+        guard let objekt, JSONSerialization.isValidJSONObject(objekt),
+              let data = try? JSONSerialization.data(withJSONObject: objekt) else { return nil }
+        return try? JSONDecoder().decode(RoInnstillinger.self, from: data)
     }
 }

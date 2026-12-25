@@ -162,6 +162,39 @@ struct RoInnstillinger: Codable, Equatable {
         }
     }
 
+    /// Appen og Safari kan ha endret hver sin ting siden sist de var like (`grunnlag`). Det `mine` har endret, legges
+    /// oppå `deres`; resten er som i `deres`. Er samme ting endret begge steder, vinner `mine` (etter-ro-04).
+    static func flett(grunnlag g: RoInnstillinger, mine m: RoInnstillinger, deres d: RoInnstillinger) -> RoInnstillinger {
+        var ut = d
+        func ta<V: Equatable>(_ felt: WritableKeyPath<RoInnstillinger, V>) {
+            if m[keyPath: felt] != g[keyPath: felt] { ut[keyPath: felt] = m[keyPath: felt] }
+        }
+        for felt in [\RoInnstillinger.morkPaa, \.kapsler, \.mas, \.innlogging, \.reklame, \.kortvideo, \.rulling, \.sponsor,
+                     \.sponsorIntro, \.sponsorSlutt, \.sponsorEgen, \.sponsorMas, \.indreOverskrifter] { ta(felt) }
+        ta(\.aapneLikevel)
+        ta(\.indre)
+        ta(\.indreZoom)
+
+        func regel(_ i: RoInnstillinger, _ side: String) -> Blokkering? { i.blokkert.first { $0.side == side } }
+        for b in g.blokkert where regel(m, b.side) == nil { ut.blokkert.removeAll { $0.side == b.side } }
+        for b in m.blokkert where regel(g, b.side) != b {
+            if let i = ut.blokkert.firstIndex(where: { $0.side == b.side }) { ut.blokkert[i] = b } else { ut.blokkert.append(b) }
+        }
+
+        for side in Set(g.sider.keys).union(m.sider.keys) where g.sider[side] != m.sider[side] {
+            let gammel = g.sider[side] ?? Justering(), ny = m.sider[side] ?? Justering()
+            var j = d.sider[side] ?? Justering()
+            if ny.mork != gammel.mork { j.mork = ny.mork }
+            if ny.indre != gammel.indre { j.indre = ny.indre }
+            if ny.pauset != gammel.pauset { j.pauset = ny.pauset }
+            j.fjernet.removeAll { gammel.fjernet.contains($0) && !ny.fjernet.contains($0) }
+            for v in ny.fjernet where !gammel.fjernet.contains(v) && !j.fjernet.contains(v) { j.fjernet.append(v) }
+            j.navn = j.navn.merging(ny.navn) { _, n in n }.filter { j.fjernet.contains($0.key) }
+            ut.sider[side] = j.tom ? nil : j
+        }
+        return ut
+    }
+
     /// Adressen må ha et punktum med noe på begge sider («tiktok.com»), ellers passer den aldri noe nettsted.
     static func gyldigSide(_ side: String) -> Bool {
         let deler = side.split(separator: ".", omittingEmptySubsequences: false)

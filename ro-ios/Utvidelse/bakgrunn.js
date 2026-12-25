@@ -9,8 +9,19 @@ const MAKS_BYTES = 6 * 1024 * 1024;
 // Endringer fra menyen merkes «usendt» til appen har bekreftet dem. Svarer ikke appen (eller nøkkelringen sier nei),
 // står merket, og neste synk sender dem før den henter – så de verken blir liggende bare i Safari eller blir
 // overskrevet av appen (kodegjennomgang 21.12.2026, ro-1).
+// «roGrunnlag» er innstillingene slik appen sist hadde dem. De sendes med, så appen kan flette endringen herfra med det
+// som er endret i appen i mellomtiden, i stedet for at den ene kastes (etter-ro-04).
 let sistSynk = 0;
-const tilApp = (innst) => api.runtime.sendNativeMessage('no.sparhell.ro', { type: 'lagre', innst });
+const tilApp = async (innst) => api.runtime.sendNativeMessage('no.sparhell.ro',
+  { type: 'lagre', innst, grunnlag: (await api.storage.local.get('roGrunnlag')).roGrunnlag });
+// Appen har lagret `innst`: ta over det den svarte. Er noe endret her imens, står det usendt med det gamle grunnlaget.
+async function bekreft(innst, svar) {
+  const naa = await RO.hent();
+  if (naa.endret !== innst.endret) return;
+  const ny = svar && svar.innst ? RO.fyll(svar.innst) : { ...naa };
+  delete ny.usendt;
+  await api.storage.local.set({ ro: ny, roGrunnlag: ny });
+}
 async function fraApp(tving) {
   if (!tving && Date.now() - sistSynk < 20000) return;
   sistSynk = Date.now();
@@ -18,12 +29,14 @@ async function fraApp(tving) {
     let lokal = await RO.hent();
     if (lokal.usendt) {
       const s = await tilApp(lokal);
-      if (s && s.ok !== false) { lokal = { ...lokal }; delete lokal.usendt; await api.storage.local.set({ ro: lokal }); }
+      if (s && s.ok !== false) await bekreft(lokal, s);
     }
     const svar = await api.runtime.sendNativeMessage('no.sparhell.ro', { type: 'hent' });
     if (!svar || !svar.innst) return;
     lokal = await RO.hent();
-    if (!lokal.usendt && (svar.innst.endret || 0) > (lokal.endret || 0)) await api.storage.local.set({ ro: RO.fyll(svar.innst) });
+    if (lokal.usendt) return;
+    const ny = RO.fyll(svar.innst);
+    await api.storage.local.set((ny.endret || 0) > (lokal.endret || 0) ? { ro: ny, roGrunnlag: ny } : { roGrunnlag: ny });
   } catch (e) { /* appen svarte ikke – vi bruker det vi har og prøver igjen neste gang */ }
 }
 // Gir { ok: true } når appen har lagret, ellers { ok: true, venter: '<grunn>' }: endringen virker i Safari med en gang
@@ -35,8 +48,7 @@ async function lagre(innst) {
   try {
     const s = await tilApp(innst);
     if (s && s.ok === false) return { ok: true, venter: s.feil || 'appen lagret ikke' };
-    const naa = await RO.hent();
-    if (naa.endret === innst.endret) { delete naa.usendt; await api.storage.local.set({ ro: naa }); }
+    await bekreft(innst, s);
     return { ok: true };
   } catch (e) {
     return { ok: true, venter: 'fikk ikke kontakt med appen' };
@@ -231,7 +243,7 @@ api.runtime.onMessage.addListener((melding, avsender, svar) => {
     blokker: async () => {
       await fraApp(true);
       const innst = await RO.hent();
-      if (innst.blokkert.some((b) => b.side === melding.side)) return { ok: true };
+      if (innst.blokkert.some((b) => RO.ascii(b.side) === RO.ascii(melding.side))) return { ok: true };
       innst.blokkert = [...innst.blokkert, { side: melding.side, modus: 'alltid', dager: [1, 2, 3, 4, 5], fra: 480, til: 960 }];
       return lagre(innst);
     },
@@ -239,7 +251,7 @@ api.runtime.onMessage.addListener((melding, avsender, svar) => {
     avblokker: async () => {
       await fraApp(true);
       const innst = await RO.hent();
-      innst.blokkert = innst.blokkert.filter((b) => b.side !== melding.side);
+      innst.blokkert = innst.blokkert.filter((b) => RO.ascii(b.side) !== RO.ascii(melding.side));
       return lagre(innst);
     },
     angreFjern: () => endreSide(melding.side, (j) => { j.fjernet = (j.fjernet || []).filter((v) => v !== melding.velger); if (j.navn) delete j.navn[melding.velger]; }),

@@ -25,6 +25,9 @@ final class Lager: ObservableObject {
     /// Sant når innstillingene ikke kunne leses: da lagres ingenting, så blokkeringslista ikke skrives over med
     /// standardverdier (kodegjennomgang 21.12.2026, ro-2).
     private var lesingFeilet = false
+    /// Det som sist lå i nøkkelringen, så langt appen vet. nil = aldri lest. Brukes til å se hva som er endret her, så
+    /// det Safari har lagret i mellomtiden, ikke skrives over (etter-ro-04).
+    private var grunnlag: RoInnstillinger?
 
     struct Angre: Identifiable {
         let id = UUID()
@@ -36,6 +39,7 @@ final class Lager: ObservableObject {
     init() {
         let l = RoLager.lesInnstillinger()
         innst = l.innst ?? RoInnstillinger()
+        grunnlag = l.feil == nil ? (l.innst ?? RoInnstillinger()) : nil
         utvidelsenErPaa = RoLager.sistSett() != nil
         if let f = l.feil { lesingFeilet = true; feil = "Nøkkelringen: " + f }
         // didSet går ikke i init
@@ -48,27 +52,43 @@ final class Lager: ObservableObject {
         Task { await Feillogg.sendLagrede() } // feil lagret uten nett
         let l = RoLager.lesInnstillinger()
         if let f = l.feil { lesingFeilet = true; feil = "Nøkkelringen: " + f; return }
-        if lesingFeilet {
-            // Lesingen virker igjen: det som ligger der, er fasit.
-            lesingFeilet = false
-            feil = nil
-            if let lagret = l.innst { henter = true; innst = lagret; henter = false }
-            return
+        let varFeil = lesingFeilet
+        if varFeil { lesingFeilet = false; feil = nil }
+        if let g = grunnlag {
+            if let lagret = l.innst, lagret.endret > g.endret {
+                sett(.flett(grunnlag: g, mine: innst, deres: lagret))
+                grunnlag = lagret
+            }
+            // Det han endret mens nøkkelringen ikke svarte, lagres nå
+            if varFeil, innst != grunnlag { lagre() }
+        } else {
+            // Aldri lest før: det som ligger der, er fasit.
+            if let lagret = l.innst { sett(lagret) }
+            grunnlag = l.innst ?? RoInnstillinger()
         }
-        if let lagret = l.innst, lagret.endret > innst.endret {
-            henter = true
-            innst = lagret
-            henter = false
-        }
+    }
+
+    /// Bytter innstillingene uten å lagre dem.
+    private func sett(_ ny: RoInnstillinger) {
+        henter = true
+        innst = ny
+        henter = false
     }
 
     private func lagre() {
         // Er banneret lukket, sier det fra igjen når noe ikke blir lagret
         guard !lesingFeilet else { feil = "Nøkkelringen: ikke lagret, lesingen feilet"; return }
-        henter = true
-        innst.endret = Date().timeIntervalSince1970
-        henter = false
-        if let f = RoLager.lagre(innst) { feil = "Nøkkelringen: " + f } else { feil = nil }
+        // Safari kan ha lagret noe mens appen sto åpen ved siden av: det blir med (etter-ro-04)
+        let l = RoLager.lesInnstillinger()
+        if let f = l.feil { feil = "Nøkkelringen: ikke lagret, " + f; return }
+        var ny = innst
+        if let lagret = l.innst, let g = grunnlag, lagret.endret > g.endret {
+            ny = .flett(grunnlag: g, mine: innst, deres: lagret)
+            grunnlag = lagret
+        }
+        ny.endret = max(Date().timeIntervalSince1970, (l.innst?.endret ?? 0) + 0.001)
+        sett(ny)
+        if let f = RoLager.lagre(ny) { feil = "Nøkkelringen: " + f } else { grunnlag = ny; feil = nil }
     }
 
     /// «Prøv igjen» i feilbanneret: les på nytt, og lagre det som står i appen hvis lesingen virker.
@@ -85,8 +105,10 @@ final class Lager: ObservableObject {
     /// Endring som kan angres i boblen nederst (sletting).
     func endre(_ tekst: String, _ fn: (inout RoInnstillinger) -> Void) {
         let forrige = innst
-        fn(&innst)
-        angre = Angre(tekst: tekst, forrige: forrige, etter: innst)
+        var ny = innst
+        fn(&ny)
+        innst = ny
+        angre = Angre(tekst: tekst, forrige: forrige, etter: ny) // ikke innst: der kan noe fra Safari være flettet inn
     }
 
     func angreSiste() {

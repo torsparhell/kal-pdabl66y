@@ -18,12 +18,20 @@
   const ny = (await api.storage.local.get('roNyBlokk')).roNyBlokk;
   if (ny && ny.side === side && Date.now() - ny.tid < 15000) {
     await api.storage.local.remove('roNyBlokk');
-    document.body.classList.add('med-boble');
-    setTimeout(() => document.body.classList.remove('med-boble'), 7000);
-    RO.boble('Blokkert', 'Angre', async () => {
+    if (ny.venter) RO.feilbanner('Ro', 'ikke lagret i appen ennå (' + ny.venter + ')');
+    const boble = RO.boble('Blokkert', 'Angre', async () => {
       const svar = await RO.send({ ro: 'avblokker', side }).catch((e) => ({ feil: String(e && e.message || e) }));
       if (svar && svar.feil) { RO.feilbanner('Ro', 'ikke angret (' + svar.feil + ')'); return; }
+      if (svar && svar.venter) RO.loggFeil('Ro: ikke angret i appen ennå (' + svar.venter + ')');
       if (/^https?:/.test(adresse)) location.replace(adresse);
+    });
+    // Boblen skal ikke dekke knappene: siden får plass til den nederst, og ved stor skrift rulles knappene fri
+    requestAnimationFrame(() => {
+      const plass = boble.boks.offsetHeight + 28;
+      document.body.style.paddingBottom = `calc(${plass}px + env(safe-area-inset-bottom))`;
+      const rullet = document.documentElement.scrollHeight > innerHeight;
+      if (rullet) scrollTo(0, document.documentElement.scrollHeight);
+      setTimeout(() => { if (!rullet) document.body.style.paddingBottom = ''; }, 7000); // rullet: ikke hopp under fingeren
     });
   }
 
