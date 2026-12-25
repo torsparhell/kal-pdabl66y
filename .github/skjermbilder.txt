@@ -1,11 +1,3 @@
 forside-1
 strekning
-ajour-til
-maal-nadd
 sidensist
-tom
-oppgave-gjort
-oppgave-avtale-1
-oppgave-avtale-2
-apen-uke-1
-apen-uke-2
