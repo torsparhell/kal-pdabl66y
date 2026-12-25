@@ -78,9 +78,8 @@ struct MoteView: View {
         }
         #endif
         if let m = mote, !erMagasin {
-            #if os(iOS)
+            // Også på Mac: der står bare «Møte» i vinduslinja når tittelen er lang (kontroll 25.12.2026)
             if langTittel.erLang { HelTittel(tittel: m.tittel) }
-            #endif
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(toppLinje(m)).font(.subheadline)

@@ -79,9 +79,7 @@ struct OpptakView: View {
     @ViewBuilder private var bodyKjerne: some View {
         ScrollViewReader { proxy in
         List {
-            #if os(iOS)
             if langTittel.erLang { HelTittel(tittel: langTittel.tittel) }
-            #endif
             Section {
                 HStack(alignment: .firstTextBaseline) {
                     OpptakStorKlokke()
@@ -89,7 +87,7 @@ struct OpptakView: View {
                     Text(status).foregroundStyle(.secondary)
                 }
                 if visMoteId == nil, let a = opptak {
-                    TextField("Navn på opptaket", text: Binding(get: { a.title }, set: { o.settTittel($0.replacingOccurrences(of: "\n", with: "")) }),
+                    TextField("Navn på opptaket", text: Binding(get: { a.title }, set: { o.settTittel(UtenLinjeskift.enLinje($0, foer: a.title)) }),
                               axis: .vertical)
                         .submitLabel(.done)
                 }

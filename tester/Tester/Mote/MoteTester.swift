@@ -206,3 +206,14 @@ final class NummererteForslagTester: XCTestCase {
                        ["Møtet starter kl. 18.", "Deretter er det middag."])
     }
 }
+
+/// 2026-12-25-c-mote-lim-inn-klistret: tekst limt inn over flere linjer ble klistret sammen.
+final class EnLinjeTester: XCTestCase {
+    func testReturSetterIkkeInnNoe() {
+        XCTAssertEqual(UtenLinjeskift.enLinje("Styremøte\n", foer: "Styremøte"), "Styremøte")
+        XCTAssertEqual(UtenLinjeskift.enLinje("Styre\nmøte", foer: "Styremøte"), "Styremøte", "Retur midt i ordet")
+    }
+    func testLimtInnFaarMellomrom() {
+        XCTAssertEqual(UtenLinjeskift.enLinje("Styremøte\nOslo\r\n2027", foer: ""), "Styremøte Oslo 2027")
+    }
+}

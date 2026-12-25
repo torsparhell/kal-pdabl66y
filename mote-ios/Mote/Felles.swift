@@ -311,16 +311,24 @@ extension View {
     func utenLinjeskift(_ tekst: Binding<String>) -> some View { modifier(UtenLinjeskift(tekst: tekst)) }
 }
 
-private struct UtenLinjeskift: ViewModifier {
+struct UtenLinjeskift: ViewModifier {
     @Binding var tekst: String
     @FocusState private var skriver: Bool
     func body(content: Content) -> some View {
         content.focused($skriver).submitLabel(.done)
-            .onChange(of: tekst) { _, ny in
-                guard ny.contains("\n") else { return }
-                tekst = ny.replacingOccurrences(of: "\n", with: "")
-                skriver = false
+            .onChange(of: tekst) { gammel, ny in
+                guard ny.contains(where: \.isNewline) else { return }
+                tekst = Self.enLinje(ny, foer: gammel)
+                // Bare Retur lukker tastaturet, ikke en tekst som limes inn
+                if tekst == gammel { skriver = false }
             }
+    }
+
+    /// Teksten på én linje. Retur setter ikke inn noe, men i en tekst som limes inn over flere linjer, blir linjeskiftene
+    /// til mellomrom – før ble ordene klistret sammen («Styremøte\nOslo» → «StyremøteOslo», kontroll 25.12.2026)
+    static func enLinje(_ ny: String, foer: String) -> String {
+        let uten = ny.filter { !$0.isNewline }
+        return uten == foer ? uten : ny.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 }
 
