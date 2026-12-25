@@ -2,7 +2,6 @@ import CoreSpotlight
 import Felles
 import SwiftUI
 
-@main
 struct MoteApp: App {
     @State private var store = Store()
     @State private var innlogget = API.shared.isLoggedIn

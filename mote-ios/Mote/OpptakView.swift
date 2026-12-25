@@ -44,7 +44,7 @@ struct OpptakView: View {
     #if os(macOS)
     @Environment(\.openSettings) private var openSettings
     #endif
-    @State private var visSaker = false
+    @State private var visSaker = SBStart.er("opptak-pagar")
     @Environment(\.dynamicTypeSize) private var skriftstorrelse
     @FocusState private var skriver: Bool
     /// Opptaket velges bare første gang skjermen vises – etter fanebytte står valget Tor har gjort

@@ -10,10 +10,10 @@ struct MoterView: View {
     @State private var nyttMote = false
     @State private var visInnstillinger = false
     @State private var filter = "alle"
-    @State private var visning = Visning.kommende
+    @State private var visning: Visning = SBStart.er("moteliste-tidligere") ? .tidligere : SBStart.er("moteliste-arkiverte") ? .arkiverte : .kommende
 
     /// Søkefeltet i møtelista: filtrerer på tittel og organ (skisse 12, 12.12.2026)
-    @State private var sokTekst = ""
+    @State private var sokTekst = SBStart.er("moteliste-sok") ? "styre" : ""
     @FocusState private var sokFokus: Bool
 
     enum Visning: String { case kommende, tidligere, arkiverte }
