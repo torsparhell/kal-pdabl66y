@@ -4,7 +4,7 @@ import SwiftUI
 
 struct FokusSkjerm: View {
     @EnvironmentObject var lager: Lager
-    @State private var ny = false
+    @State private var ny = Skjermbilde.navn.hasPrefix("blokk-ny")
 
     var body: some View {
         RoListe {
@@ -40,12 +40,22 @@ struct FokusSkjerm: View {
         .navigationDestination(for: String.self) { side in BlokkeringSkjerm(side: side) }
         .refreshable { lager.hentPaaNytt() }
         .toolbar {
-            ToolbarItemGroup(placement: leggTilPlass) {
-#if os(iOS)
-                Spacer()    // nederst i søylen, der tommelen hviler
-#endif
-                Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") } // sjekk-ok: verktøylinja i søylen viser symbolet
-                    .buttonStyle(.borderedProminent)
+            let k = Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") }.buttonStyle(.borderedProminent)
+            if Skjermbilde.navn == "fokus-v1" {
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) { k }
+            } else if Skjermbilde.navn == "fokus-v2" {
+                ToolbarItem(placement: .topBarTrailing) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .bottomBar) { k }
+            } else if Skjermbilde.navn == "fokus-v3" {
+                ToolbarItem(placement: .bottomBar) { Spacer() }
+                ToolbarItem(placement: .bottomBar) { k }
+            } else if Skjermbilde.navn == "fokus-v4" {
+                ToolbarItem(placement: .topBarTrailing) { EmptyView() }
+                ToolbarItem(placement: .bottomBar) { k }
+            } else {
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                ToolbarItem(placement: .bottomBar) { k }
             }
         }
         .sheet(isPresented: $ny) {
@@ -76,8 +86,8 @@ struct BlokkeringSkjerm: View {
     @Environment(\.dynamicTypeSize) private var skrift
     @Environment(\.colorScheme) private var fargevalg
     let side: String?
-    @State private var adresse = ""
-    @State private var utkast = Blokkering(side: "")
+    @State private var adresse = Skjermbilde.adresse
+    @State private var utkast = Skjermbilde.utkast
     @FocusState private var iFelt: Bool
 
     private var indeks: Int? { lager.innst.blokkert.firstIndex { $0.side == side } }
@@ -151,7 +161,11 @@ struct BlokkeringSkjerm: View {
                 }
             }
         }
+<<<<<<< ours
         .roSkjema()
+=======
+        .defaultScrollAnchor(Skjermbilde.anker)
+>>>>>>> theirs
         .medFeilbanner()
         .navigationTitle(side.map(LangtNavn.tittel) ?? "Nytt nettsted")
 #if os(iOS)

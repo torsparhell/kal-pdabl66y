@@ -5,7 +5,11 @@ import SwiftUI
 #if os(iOS)
 @main
 struct RoApp: App {
-    @StateObject private var lager = Lager()
+    @StateObject private var lager: Lager
+    init() {
+        Skjermbilde.klargjor()
+        _lager = StateObject(wrappedValue: Lager())
+    }
     @Environment(\.scenePhase) private var fase
     @Environment(\.accessibilityReduceMotion) private var reduserBevegelse
     @AppStorage("fane") private var fane = Fane.verktoy
@@ -15,17 +19,18 @@ struct RoApp: App {
 
     var body: some Scene {
         WindowGroup {
+            if let side = Skjermbilde.nettside { ProveNettside(side: side).ignoresSafeArea().task { await Skjermbilde.tegn() } } else {
             TabView(selection: $fane) {
                 Tab("Verktøy", systemImage: "slider.horizontal.3", value: Fane.verktoy) {
                     NavigationStack {
-                        if lager.utvidelsenErPaa || forbiForsteStart { VerktoySkjerm() } else { ForsteStart() }
+                        if lager.utvidelsenErPaa || forbiForsteStart { VerktoySkjerm().modifier(ProveIndre()).defaultScrollAnchor(Skjermbilde.anker) } else { ForsteStart() }
                     }
                 }
                 Tab("Fokus", systemImage: "scope", value: Fane.fokus) {
-                    NavigationStack { FokusSkjerm() }
+                    NavigationStack(path: .constant(Skjermbilde.stiFokus)) { FokusSkjerm() }
                 }
                 Tab("Nettsteder", systemImage: "globe", value: Fane.nettsteder) {
-                    NavigationStack { NettstederSkjerm() }
+                    NavigationStack(path: .constant(Skjermbilde.stiNett)) { NettstederSkjerm() }
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
@@ -33,9 +38,12 @@ struct RoApp: App {
             .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.angre?.id)
             .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.feil)
             .environmentObject(lager)
+            .iIndreMaal(Skjermbilde.indreMaal)
+            .task { Skjermbilde.etter(lager); await Skjermbilde.rull(); await Skjermbilde.tegn() }
             .onChange(of: fase) { _, ny in if ny == .active { lager.hentPaaNytt() } }
             // «Åpne appen» i menyen i Safari åpner ro://
             .onOpenURL { url in if let f = Fane(rawValue: url.host ?? "") { fane = f } }
+            }
         }
     }
 }

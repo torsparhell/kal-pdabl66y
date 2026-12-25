@@ -215,6 +215,9 @@ struct RoInnstillinger: Codable, Equatable {
 enum RoLager {
     static let gruppe = "58JTXHRBED.no.sparhell.ro"
     static let tjeneste = "no.sparhell.ro"
+    /// Skjermbilderunden (bare grenen skjermbilder/ro): oppdiktede data i minnet i stedet for nøkkelringen.
+    nonisolated(unsafe) static var prove: RoInnstillinger?
+    nonisolated(unsafe) static var proveSett = true
 
     static func les(_ konto: String) -> Data? {
         let q: [String: Any] = [
@@ -255,6 +258,7 @@ enum RoLager {
     /// Leser innstillingene og sier fra når det feiler. «Finnes ikke» er ingen feil (første start); alt annet er det,
     /// og da skal appen IKKE skrive standardverdier over blokkeringslista (kodegjennomgang 21.12.2026, ro-2).
     static func lesInnstillinger() -> (innst: RoInnstillinger?, feil: String?) {
+        if let prove { return (prove, nil) }
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: tjeneste,
@@ -275,6 +279,7 @@ enum RoLager {
     /// Lagrer og gir en kort feiltekst når nøkkelringen sa nei (nil = lagret).
     @discardableResult
     static func lagre(_ i: RoInnstillinger) -> String? {
+        if prove != nil { prove = i; return nil }
         guard let d = try? JSONEncoder().encode(i) else { return "kunne ikke gjøre om innstillingene" }
         let s = skriv("innstillinger", d)
         return s == errSecSuccess ? nil : "lagring feilet (\(s))"
@@ -282,6 +287,7 @@ enum RoLager {
 
     /// Når utvidelsen sist var i bruk (settes hver gang Safari spør). Brukes av appen til å se at den er slått på.
     static func sistSett() -> Date? {
+        if prove != nil { return proveSett ? .now : nil }
         guard let d = les("sist-sett"), let s = String(data: d, encoding: .utf8), let t = Double(s) else { return nil }
         return Date(timeIntervalSince1970: t)
     }
