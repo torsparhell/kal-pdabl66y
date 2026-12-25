@@ -8,6 +8,8 @@ Leser bilder, skannede PDF-er og det Edge-funksjonen `arkiv-indekser` ikke klare
 3. `.github/workflows/arkiv-ocr.yml` prøver hver time om kvelden og annenhver time om natten på MacBooken. Er den av, tas det når den er på igjen. Leser også på batteri så lenge det er over 20 % (Tor 25.12.2026); ellers, eller når nettet er borte, prøver den igjen etter 40 minutter. GitHubs plan er ofte mange timer forsinket, så den kan også gå på dagtid (én runde, lav prioritet). 20 minutter om gangen med lav prioritet; er det mer igjen, starter den en ny (ikke av seg selv på hverdager 07–17).
 4. Står det stille i flere dager, melder `public.arkiv_vakt()` det i `feiljakt_funn` (aldri varsel på telefonen).
 
+**Når noe feiler (25.12.2026):** forbigående feil hos Google eller på nettet prøves igjen neste natt, høyst åtte ganger (`arkiv.forbigaaende`). Faller nettet ut mens MacBooken leser en fil, teller det ikke som et forsøk på fila, men etter fem slike gis den opp. Alt som gis opp, går gjennom `arkiv.mac_gi_opp`, merkes «feilet» og står i `arkiv.les_paa_nytt`.
+
 **Personvern:** filene går aldri til GitHubs maskiner, og loggen har bare antall. Workflowen har ingen nøkkel: Edge-funksjonen kontrollerer GitHubs OIDC-token (repo, main, denne workflowen, plan/manuelt, selvdrevet maskin) og gir bare én engangsbillett per fil – aldri fil-ID, navn eller Google-tokenet. Midlertidige filer slettes alltid.
 
 **Trafikktaket:** alt som sendes til MacBooken teller på Supabase-kvoten (gratisplanen: 5 GB ut i måneden for alle appene; brukes den opp, kan alle appene bli stengt ute). Derfor høyst `trafikk_mb_dogn` og `trafikk_mb_30d` i `arkiv.oppsett`, små filer først, og bilder hentes nedskalert fra Google.
