@@ -29,6 +29,7 @@ jobs:
           ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Contents/Info.plist")
           case "$ID" in *.skjermprove) ;; *) echo "feil bundle-ID $ID" > ut/feil.txt; exit 1;; esac
           BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$APP/Contents/Info.plist")"
+          sandbox-exec -p '(version 1)(allow default)' /usr/bin/true && echo "sandbox-exec virker" >> ut/logg.txt || echo "sandbox-exec virker ikke" >> ut/logg.txt
           HJEM=$(mktemp -d); mkdir -p "$HJEM/Library/Application Support" "$HJEM/Library/Caches" "$HJEM/Library/Preferences"
           SPERRE='(version 1)(allow default)(deny network*)'
           for m in "Application Support" "Group Containers" Containers Keychains; do SPERRE+="(deny file-write* (subpath \"$HOME/Library/$m\"))"; done
@@ -37,9 +38,11 @@ jobs:
             while read -r s; do
               [ -z "$s" ] && continue
               if [ "$mork" = YES ]; then STIL=(-AppleInterfaceStyle Dark); else STIL=(); fi
-              CFFIXED_USER_HOME="$HJEM" SKJERM_UT="$PWD/ut/$s-$navn" sandbox-exec -p "$SPERRE" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > /dev/null 2>&1 &
+              CFFIXED_USER_HOME="$HJEM" SKJERM_UT="$PWD/ut/$s-$navn" sandbox-exec -p "$SPERRE" "$BIN" -skjermbilde "$s" -AppleLanguages "(nb)" -AppleLocale nb_NO -ApplePersistenceIgnoreState YES "${STIL[@]}" > app.log 2>&1 &
               P=$!; for i in $(seq 1 30); do kill -0 $P 2>/dev/null || break; sleep 1; done
               kill $P 2>/dev/null && echo "hang: $s $navn" >> ut/feil.txt || true
+              KODE=0; wait $P 2>/dev/null || KODE=$?
+              [ "$s" = maned ] && { echo "$s $navn: avslutningskode $KODE"; grep -iE "fatal|error|sandbox|skjerm|assert|exception" app.log | head -15 | sed "s#$HOME#~#g; s#$USER#bruker#g"; } >> ut/logg.txt || true
               ls ut/"$s-$navn"-*.png > /dev/null 2>&1 || echo "intet bilde: $s $navn" >> ut/feil.txt
             done < .github/skjermbilder-mac.txt
           done

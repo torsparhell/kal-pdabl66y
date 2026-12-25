@@ -245,11 +245,13 @@ import AppKit
 @MainActor
 enum SkjermProve {
     static func tegn(etter sekunder: Double = 3) {
+        fputs("skjerm: tegn kalt\n", stderr)
         NSApp.setActivationPolicy(.accessory)
         for v in NSApp.windows { v.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
         DispatchQueue.main.asyncAfter(deadline: .now() + sekunder) {
             let ut = ProcessInfo.processInfo.environment["SKJERM_UT"] ?? NSTemporaryDirectory() + "skjerm"
             var nr = 0
+            fputs("skjerm: vinduer \(NSApp.windows.map { "\(type(of: $0)) synlig=\($0.isVisible)" }) ut=\(ut)\n", stderr)
             for v in NSApp.windows where v.isVisible {
                 guard let flate = v.contentView?.superview ?? v.contentView,
                       let bilde = flate.bitmapImageRepForCachingDisplay(in: flate.bounds) else { continue }
