@@ -29,7 +29,7 @@ struct RoApp: App {
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
-            .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, 64) }
+            .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, fane == .fokus ? 132 : 64) }   // over «Nytt nettsted»
             .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.angre?.id)
             .animation(reduserBevegelse ? .easeInOut(duration: 0.2) : .spring, value: lager.feil)
             .environmentObject(lager)
