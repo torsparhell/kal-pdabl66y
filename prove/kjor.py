@@ -51,18 +51,27 @@ steg('06-pdf',lambda: trykk(v().ButtonControl(searchDepth=25,Name='Vedlegg Faktu
 def sok():
     w=v('Faktura.pdf'); w.SetActive(); e=w.EditControl(searchDepth=12); trykk(e); e.SendKeys('blåbær')
 steg('07-pdfsok',sok)
-def dra():
-    w=v('Faktura.pdf'); r=w.BoundingRectangle; w.SendKeys('{Ctrl}{Home}'); a.SendKeys('{Ctrl}a{Ctrl}c'); time.sleep(1); si('utklipp',repr(a.GetClipboardText())[:200]); a.SendKeys('{Ctrl}{+}')
-steg('08-pdfkopi',dra)
-def smal():
-    w=v('Faktura.pdf'); w.SendKeys('{Esc}{Esc}'); time.sleep(1); w=v(); w.SetActive(); w.MoveWindow(0,0,760,860)
-steg('09-smal',smal)
-def mork_skriv():
-    w=v(); w.MoveWindow(0,0,1180,860); trykk(w.ButtonControl(searchDepth=25,Name='Ny e-post')); time.sleep(3)
-steg('10-skriv-lys',mork_skriv)
-def arkiv():
-    a.SendKeys('{Alt}{F4}'); time.sleep(2); w=v(); w.SetActive(); trykk(w.ButtonControl(searchDepth=25,Name='Mørk modus')); trykk(w.ButtonControl(searchDepth=25,Name='Velg postkasse')); trykk(a.MenuItemControl(searchDepth=12,Name='Innboks')); time.sleep(3); trykk(w.ListItemControl(searchDepth=25,foundIndex=2)); time.sleep(3)
-steg('11-mork-faktura',arkiv)
-steg('12-esc',lambda: a.SendKeys('{Esc}'))
+def pdfvalg(navn):
+    w=v('Faktura.pdf'); r=w.BoundingRectangle; a.RightClick(r.left+500,r.top+300); time.sleep(1); trykk(a.MenuItemControl(searchDepth=12,Name=navn)); time.sleep(1)
+def kopi():
+    pdfvalg('Merk alt'); pdfvalg('Kopier'); si('utklipp',repr(a.GetClipboardText())[:200])
+steg('08-pdfkopi',kopi)
+def under():
+    w=v('Faktura.pdf'); w.SendKeys('{Esc}'); time.sleep(1); w.SendKeys('{Esc}'); time.sleep(1); si('pdf lukket',not v('Faktura.pdf').Exists(1))
+    w=v(); w.SetActive(); trykk(w.ButtonControl(searchDepth=25,Name='Velg postkasse')); time.sleep(1); k=a.MenuItemControl(searchDepth=12,Name='Eksempel'); r=k.BoundingRectangle; a.MoveTo(r.left+30,r.top+10)
+steg('09-undermeny-lys',under)
+def innboks():
+    a.SendKeys('{Esc}{Esc}'); time.sleep(1); w=v(); trykk(w.ButtonControl(searchDepth=25,Name='Velg postkasse')); time.sleep(1); a.MenuItemControl(searchDepth=12,Name='Innboks').GetInvokePattern().Invoke(); time.sleep(2); trykk(w.ListItemControl(searchDepth=25)); time.sleep(8)
+steg('10-innboks-lys',innboks)
+def slett():
+    trykk(v().ButtonControl(searchDepth=25,Name='Slett')); time.sleep(1); bilde('11-slettet')
+steg('12-etter',slett)
+def inn():
+    trykk(v().ButtonControl(searchDepth=25,Name='Innstillinger'))
+steg('13-innst',inn)
+p.kill(); time.sleep(3)
+x=json.load(open(A+r'\innstillinger.json',encoding='utf-8')); si('LysModus lagret',x.get('LysModus')); x['Design']='Klassisk'; json.dump(x,open(A+r'\innstillinger.json','w'))
+p=subprocess.Popen([sys.argv[1]]); time.sleep(15); steg('14-klassisk-lys',lambda:(forst(),trykk(v().ListItemControl(searchDepth=25)),time.sleep(6)))
+steg('15-klassisk-mork',lambda: trykk(v().ButtonControl(searchDepth=25,Name='Mørk modus')))
 logger()
 p.kill()
