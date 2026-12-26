@@ -59,13 +59,11 @@ final class Ramme {
     /// Det som ble delt fra en annen app, blir et utkast og sendes med en gang når det har en instruks
     func hentDeling() {
         guard let p = DelPakke.hent() else { return }
-        hjem()
         Task {
             var u = Utkast(tekst: [p.instruks, p.tekst].filter { !$0.isEmpty }.joined(separator: "\n\n"))
             for f in p.filer { if let v = try? Vedleggsleser.les(f.data, navn: f.navn) { u.vedlegg.append(v) } else { boble = Boble(tekst: "«\(f.navn)» lot seg ikke lese.") } }
-            // Et utkast som sto der fra før, skal ikke bli borte
-            if !motor.utkast.tomt { motor.valg.ny = UUID().uuidString.lowercased() }
-            motor.utkast = u
+            motor.nySamtale(p.filer.first?.navn ?? (p.tekst.isEmpty ? "Delt" : p.tekst), u)
+            sti = [.samtale]
             if !p.instruks.isEmpty { send() }
         }
     }

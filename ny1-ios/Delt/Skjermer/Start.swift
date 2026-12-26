@@ -197,10 +197,10 @@ struct JobbArk: View {
         do { try ramme.motor.skrivUt(u, navn: "Opptak", maal: .utkast); try? FileManager.default.removeItem(at: u); lukk() } catch { feil = "Opptaket lot seg ikke lagre." }
     }
     private func klargjor() {
-        ramme.hjem()
-        if !ramme.motor.utkast.tomt { ramme.motor.lagreAlt() }
         let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
-        ramme.motor.utkast = Utkast(tekst: jobb.instruks + (t.isEmpty ? "\n\n" : "\n\n" + t), vedlegg: vedlegg)
+        ramme.motor.nySamtale([jobb.navn, t.isEmpty ? vedlegg.first?.navn ?? "" : t].filter { !$0.isEmpty }.joined(separator: ": "),
+                              Utkast(tekst: jobb.instruks + (t.isEmpty ? "\n\n" : "\n\n" + t), vedlegg: vedlegg))
+        ramme.sti = [.samtale]
     }
     private func start() { klargjor(); lukk(); ramme.send() }
 }

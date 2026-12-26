@@ -20,13 +20,13 @@ struct SamtaleSide: View {
                 Toppmeldinger(motor: motor)
                 if let s {
                     ForEach(s.meldinger.indices, id: \.self) { i in
-                        MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 640) { viser = $0 }.id(i)
+                        MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.id(i)
                     }
                 }
             }
             .scrollTargetLayout()
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .frame(maxWidth: bredde > 640 ? 1100 : .infinity).frame(maxWidth: .infinity)
+            .frame(maxWidth: bredde > 560 ? 1100 : .infinity).frame(maxWidth: .infinity)
         }
         .scrollPosition($pos, anchor: .top)
         .scrollDismissesKeyboard(.interactively)

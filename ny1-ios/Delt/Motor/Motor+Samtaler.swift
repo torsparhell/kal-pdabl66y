@@ -94,6 +94,14 @@ extension Motor {
         lagreSamtale(s.id)
     }
 
+    /// En ny samtale med innholdet klart i skrivefeltet. Det som sto på startsiden, blir stående der.
+    func nySamtale(_ tittel: String, _ u: Utkast) {
+        var s = Samtale()
+        s.tittel = Samtale.lagTittel(tittel)
+        leggInn(s)
+        aapne(s.id)
+        settUtkast(u, i: s.id)
+    }
     func giNavn(_ id: String, _ tittel: String) {
         let t = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
