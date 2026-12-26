@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Prove.Proveside"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:felles="using:Felles.App">
+    <UserControl.KeyboardAccelerators>
+        <KeyboardAccelerator Key="M" Modifiers="Control" Invoked="Snakk_Invoked" />
+        <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="Angre_Invoked" />
+    </UserControl.KeyboardAccelerators>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <felles:MagasinTopp x:Name="Topp" Tittel="I dag" LoggInn="LoggInn_Click" />
+        <ScrollViewer x:Name="Rull" Grid.Row="1" Padding="28,20,24,80">
+            <Grid ColumnSpacing="48">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Feilbanner og angreboble" FontFamily="Georgia" FontSize="22" />
+                    <felles:Flytpanel>
+                        <Button Content="Vis feil med Prøv igjen" Click="Feil_Click" />
+                        <Button Content="Fullfør med Angre" Click="Fullfor_Click" Style="{StaticResource AccentButtonStyle}" />
+                        <Button Content="Uventet feil" Click="Uventet_Click" />
+                        <Button Content="Bilde av vinduet" Click="Bilde_Click" />
+                    </felles:Flytpanel>
+                    <TextBlock x:Name="Svar" TextWrapping="Wrap" Opacity="0.7" Text="Her står det siste som skjedde." />
+                    <TextBlock Text="Merker som brytes" FontFamily="Georgia" FontSize="22" Margin="0,12,0,0" />
+                    <felles:Flytpanel x:Name="Merker" />
+                    <CheckBox Content="Vanne plantene" IsChecked="True" />
+                    <ToggleSwitch Header="Bryter i appens farge" IsOn="True" OnContent="På" OffContent="Av" />
+                    <HyperlinkButton Content="Lenke i appens farge" Padding="0" />
+                    <TextBlock Text="Innlogging" FontFamily="Georgia" FontSize="22" Margin="0,12,0,0" />
+                    <felles:Innlogging x:Name="Skjema" HorizontalAlignment="Left" />
+                </StackPanel>
+                <!-- Lytter er av, så prøven ikke åpner mikrofonen av seg selv -->
+                <felles:Stemmepanel Grid.Column="1" Lytter="False" />
+            </Grid>
+        </ScrollViewer>
+        <felles:AngreBoble x:Name="Boble" Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,20" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Feilbanneret øverst i hovedvinduet (Tor 13.12.2026: feilmeldinger er ikke bokser, men et banner
+    øverst som sier hvilken tjeneste som feilet, feilkoden og har «Prøv igjen»). Høyst tre feil
+    stables, nyeste øverst. Radene lages i Feilbanner.xaml.cs. Rolig farge (mørk grå med rav-gult
+    merke), aldri rødt.
+-->
+<UserControl
+    x:Class="Felles.App.Feilbanner"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+
+    <StackPanel x:Name="Liste" Spacing="6" Padding="12,6,12,6" />
+</UserControl>

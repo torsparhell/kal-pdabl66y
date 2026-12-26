@@ -17,6 +17,9 @@
     "knappe-pille": 0,
     "kutter tekst": 0
   },
+  "almanakk-windows": {
+    "kutter tekst (Windows)": 0
+  },
   "brev-ios": {
     ".monospaced()": 0,
     "ToolbarSpacer(.fixed)": 1,
@@ -56,6 +59,9 @@
     "knappe-pille": 0,
     "kutter tekst": 0
   },
+  "budsjett-windows": {
+    "kutter tekst (Windows)": 0
+  },
   "felles": {
     ".monospaced()": 0,
     "ToolbarSpacer(.fixed)": 0,
@@ -87,6 +93,9 @@
   "gjoreliste-mac": {
     "knappe-pille": 0,
     "kutter tekst": 0
+  },
+  "gjoreliste-windows": {
+    "kutter tekst (Windows)": 0
   },
   "handle-mac": {
     "knappe-pille": 0,

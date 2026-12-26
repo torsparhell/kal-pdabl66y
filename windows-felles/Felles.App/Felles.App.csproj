@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Felles byggeklosser for Gjøremål og Budsjett for Windows (WinUI 3), laget etter Brev for Windows.
+    Samme pakkeversjoner som brev-windows/Brev.App/Brev.App.csproj. Pakkene følger med til appen som bruker biblioteket.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Felles.App</RootNamespace>
+    <AssemblyName>Felles.App</AssemblyName>
+    <Platforms>x64</Platforms>
+    <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseWinUI>true</UseWinUI>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <!-- Samme versjon av Velopack her og av «vpk» i workflowen (VPK_VERSJON). -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Felles.Core\Felles.Core.csproj" />
+    <!-- Prøveappen viser oppgraderingsknappen uten å være installert -->
+    <InternalsVisibleTo Include="Prove" />
+  </ItemGroup>
+
+</Project>

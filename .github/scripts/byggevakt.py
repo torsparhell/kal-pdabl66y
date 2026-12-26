@@ -14,7 +14,7 @@ HER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HER)
 REPO = "torsparhell/kal-pdabl66y"
 MERKE = re.compile(r"^Bygg-vakt: code\s*$", re.M | re.I)     # linja Code setter i commit-meldingen
-ANDRE = ("brev-windows", "chrome", "edge-utlegg")
+ANDRE = ("brev-windows", "gjoreliste-windows", "budsjett-windows", "almanakk-windows", "chrome", "edge-utlegg")
 # Elisabeths og venners apper har egne vakter, og prøvebygg er ikke utgaver
 IKKE = re.compile(r"^(vaner|loft-android|hard75|e\d+-|mat-android|marit|symptomer|hjem-android-prove|skjermbilder-)")
 APPLE_TAK = re.compile(r"upload limit reached", re.I)

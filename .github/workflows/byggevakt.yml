@@ -18,6 +18,9 @@ on:
       - Budsjett Mac → TestFlight
       - Chrome → Web Store
       - Edge-funksjoner → Supabase
+      - Gjøremål Windows
+      - Budsjett Windows
+      - Almanakk Windows
       - Gjøreliste iOS → TestFlight
       - Gjøreliste Mac → TestFlight
       - Handle Android → APK

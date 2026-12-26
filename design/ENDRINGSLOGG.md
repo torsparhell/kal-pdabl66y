@@ -1520,3 +1520,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 26.12.2026 – Gjøreliste iOS 1.6.39 / Mac 1.2.31 og nettsiden: plakaten (Tor: «14: ja gjør det»)
 - På plakaten krysser sirkelen av, og trykk på teksten åpner oppgaven: på iPhone og Mac i arket som en lenke alt åpnet, på nettsiden som det vanlige kortet. Før krysset hele raden av. Utseendet er ellers likt. Widgeten virket slik fra før. Angres: `git revert` av commiten.
+
+## 26.12.2026 – Gjøremål, Budsjett og Almanakk for Windows (nye apper)
+- Magasin-stilen fra Brev for Windows: ingen sidemeny, tittelen er menyen, og det som åpnes, fyller vinduet. Gjøremål er mørkegrønn, Budsjett mørkeblå og Almanakk mørk lilla. Skissene er godkjent av Tor 26.12.2026. Appene er frosset etter lansering.
