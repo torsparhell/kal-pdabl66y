@@ -186,8 +186,10 @@ final class Store {
     // Notater, standpunkt, status og program lagres på enheten med en gang. Uten nett legges endringen i en kø
     // som sendes før neste henting, så det Tor skrev på toget ikke forsvinner.
 
-    private struct Ventende: Codable { var tabell: String; var id: String; var felt: Data; var forsok: Int? = nil }
+    /// `basis`: for fritekstfelt (notater) teksten endringen bygger på, så serveren kan flette i stedet for å skrive over
+    private struct Ventende: Codable { var tabell: String; var id: String; var felt: Data; var forsok: Int? = nil; var basis: [String: String]? = nil }
     private static let venteNokkel = "mote-ventende-endringer"
+    static func fletteNokkel(_ tabell: String, _ id: String, _ felt: String) -> String { "\(tabell):\(id):\(felt)" }
     @ObservationIgnored private var ventende: [Ventende] = {
         guard let d = UserDefaults.standard.data(forKey: Store.venteNokkel) else { return [] }
         return (try? JSONDecoder().decode([Ventende].self, from: d)) ?? []
@@ -204,7 +206,7 @@ final class Store {
     }
 
     /// Lagrer lokalt med en gang og sender til serveren. Feiler det på grunn av nettet, legges endringen i køen.
-    private func skriv(_ tabell: String, _ id: String, _ felt: [String: Any]) {
+    private func skriv(_ tabell: String, _ id: String, _ felt: [String: Any], basis: [String: String] = [:]) {
         lokaleSkriv[id] = Date()
         lagre()
         // Alt går gjennom køen, så rekkefølgen er fast: to raske endringer på samme felt kunne ellers ende med den
@@ -214,15 +216,38 @@ final class Store {
         // som sendes akkurat nå (først i køen), røres ikke.
         if let i = ventende.lastIndex(where: { $0.tabell == tabell && $0.id == id }), !(i == 0 && senderVentende),
            var gamle = (try? JSONSerialization.jsonObject(with: ventende[i].felt)) as? [String: Any] {
+            // Venter feltet alt usendt, gjelder basisen fra første endring – den nye bygger på tekst serveren aldri har sett
+            var b = ventende[i].basis ?? [:]
+            for (k, v) in basis where gamle[k] == nil { b[k] = v }
             gamle.merge(felt) { _, ny in ny }
             guard let data = try? JSONSerialization.data(withJSONObject: gamle) else { return }
             ventende[i].felt = data
+            ventende[i].basis = b.isEmpty ? nil : b
         } else {
             guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
-            ventende.append(Ventende(tabell: tabell, id: id, felt: data))
+            ventende.append(Ventende(tabell: tabell, id: id, felt: data, basis: basis.isEmpty ? nil : basis))
         }
         lagreVentende()
         Task { await sendVentende() }
+    }
+
+    /// Serveren flettet notatet med noe som var skrevet på en annen enhet: vis den flettede teksten, men bare når
+    /// ingenting nyere er skrevet her (da flettes det ved neste sending).
+    private func taImotFlettet(_ e: Ventende, _ felt: String, sendt: String, svar: String) {
+        guard svar != sendt, felt == "mine_notater" else { return }
+        let nyere = ventende.dropFirst().contains { v in
+            v.tabell == e.tabell && v.id == e.id && ((try? JSONSerialization.jsonObject(with: v.felt)) as? [String: Any])?[felt] != nil
+        }
+        guard !nyere else { return }
+        if e.tabell == "mote_moter", let i = moter.firstIndex(where: { $0.id == e.id }), moter[i].mine_notater == sendt {
+            moter[i].mine_notater = svar; lagre()
+        } else if e.tabell == "mote_saker" {
+            for (m, liste) in saker {
+                guard let i = liste.firstIndex(where: { $0.id == e.id }) else { continue }
+                if liste[i].mine_notater == sendt { saker[m]?[i].mine_notater = svar; lagre() }
+                break
+            }
+        }
     }
 
     /// Sender køen i rekkefølge. Stopper ved første nettfeil.
@@ -231,11 +256,21 @@ final class Store {
         senderVentende = true
         defer { senderVentende = false }
         while let e = ventende.first {
-            let felt = (try? JSONSerialization.jsonObject(with: e.felt) as? [String: Any]) ?? [:]
+            var felt = (try? JSONSerialization.jsonObject(with: e.felt) as? [String: Any]) ?? [:]
             // Endringen kastes bare når serveren avviser selve endringen (4xx). Alt annet – nett, avbrutt kall,
             // innlogging, serverfeil – beholder den og prøver senere (gjennomgang 12.12.2026)
             do {
-                try await api.update(e.tabell, id: e.id, felt, stamp: false)
+                // Notater flettes på serveren mot teksten de bygde på (26.12.2026). Et nytt forsøk gir samme svar.
+                var flettet: [(felt: String, sendt: String, svar: String)] = []
+                for (k, b) in (e.basis ?? [:]).sorted(by: { $0.key < $1.key }) {
+                    guard let ny = felt[k] as? String else { continue }
+                    do {
+                        if let svar = try await api.flett(e.tabell, id: e.id, felt: k, basis: b, ny: ny) { flettet.append((k, ny, svar)) }
+                        felt[k] = nil
+                    } catch APIError.http(404, _) {}   // funksjonen finnes ikke i databasen: lagres som før
+                }
+                if !felt.isEmpty { try await api.update(e.tabell, id: e.id, felt, stamp: false) }
+                for f in flettet { taImotFlettet(e, f.felt, sendt: f.sendt, svar: f.svar) }
                 lokaleSkriv[e.id] = Date()   // 30 s regnes fra endringen er på serveren, ikke fra tastetrykket
             } catch where Self.erAvvist(error) { feil = "En endring kunne ikke lagres: \(Feiltekst.norsk(error))" }
             catch {
@@ -254,6 +289,10 @@ final class Store {
                 if let j = ventende.firstIndex(where: { $0.tabell == e.tabell && $0.id == e.id }),
                    var samlet = (try? JSONSerialization.jsonObject(with: e.felt)) as? [String: Any],
                    let nyere = (try? JSONSerialization.jsonObject(with: ventende[j].felt)) as? [String: Any] {
+                    // Basisen følger den eldste usendte teksten: den nyere bygde på tekst serveren aldri fikk
+                    var b = ventende[j].basis ?? [:]
+                    for k in samlet.keys where samlet[k] is String { b[k] = e.basis?[k] }
+                    ventende[j].basis = b.isEmpty ? nil : b
                     samlet.merge(nyere) { _, ny in ny }
                     if let data = try? JSONSerialization.data(withJSONObject: samlet) { ventende[j].felt = data }
                 } else {
@@ -577,8 +616,13 @@ final class Store {
     }
 
     func oppdaterMote(_ id: String, _ felt: [String: Any]) {
+        var basis: [String: String] = [:]
         if let i = moter.firstIndex(where: { $0.id == id }) {
-            if let v = felt["mine_notater"] as? String { moter[i].mine_notater = v }
+            if let v = felt["mine_notater"] as? String {
+                let for_ = moter[i].mine_notater
+                basis["mine_notater"] = Flettegrunnlag.ta(Self.fletteNokkel("mote_moter", id, "mine_notater"), appenHar: for_) ?? for_
+                moter[i].mine_notater = v
+            }
             if let v = felt["forberedt"] as? Bool { moter[i].forberedt = v }
             if let v = felt["status"] as? String { moter[i].status = v }
             // «Endre møtet» (skisse 7, 12.12.2026)
@@ -598,7 +642,7 @@ final class Store {
             if let v = felt["heldag"] as? Bool { moter[i].heldag = v }
             if felt.keys.contains("arkivert") { moter[i].arkivert = felt["arkivert"] as? String }
         }
-        skriv("mote_moter", id, felt)
+        skriv("mote_moter", id, felt, basis: basis)
     }
 
     /// Arkiverer møtet (skisse 7, Tor 12.12.2026: arkiver i stedet for å slette). Møtet går ut av møtelista, men
@@ -652,14 +696,19 @@ final class Store {
     // MARK: Saker
 
     func oppdaterSak(_ sak: Sak, _ felt: [String: Any]) {
+        var basis: [String: String] = [:]
         if var liste = saker[sak.mote_id], let i = liste.firstIndex(where: { $0.id == sak.id }) {
             if felt.keys.contains("mitt_standpunkt") { liste[i].mitt_standpunkt = felt["mitt_standpunkt"] as? String }
-            if let v = felt["mine_notater"] as? String { liste[i].mine_notater = v }
+            if let v = felt["mine_notater"] as? String {
+                let for_ = liste[i].mine_notater
+                basis["mine_notater"] = Flettegrunnlag.ta(Self.fletteNokkel("mote_saker", sak.id, "mine_notater"), appenHar: for_) ?? for_
+                liste[i].mine_notater = v
+            }
             if let v = felt["lest"] as? Bool { liste[i].lest = v }
             if let v = felt["status"] as? String { liste[i].status = v }
             saker[sak.mote_id] = liste
         }
-        skriv("mote_saker", sak.id, felt)
+        skriv("mote_saker", sak.id, felt, basis: basis)
     }
 
     func settStandpunkt(_ sak: Sak, _ s: Standpunkt?) {

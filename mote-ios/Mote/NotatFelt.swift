@@ -565,6 +565,7 @@ private struct NotatRedigerer: UIViewRepresentable {
 
         func last(_ md: String, i v: NotatUITextView) {
             let valg = v.selectedRange
+            let gammel = v.textStorage.string
             if md.isEmpty {
                 v.text = ""
                 v.font = NotatTekst.grunnFont
@@ -574,7 +575,7 @@ private struct NotatRedigerer: UIViewRepresentable {
             }
             v.typingAttributes = NotatTekst.attributter([])
             if v.isFirstResponder {
-                v.selectedRange = NSRange(location: min(valg.location, v.textStorage.length), length: 0)
+                v.selectedRange = NSRange(location: Flettegrunnlag.markor(valg.location, gammel: gammel, ny: v.textStorage.string), length: 0)
             }
             sistMd = md
             v.invalidateIntrinsicContentSize()
@@ -687,11 +688,11 @@ private struct NotatRedigerer: NSViewRepresentable {
 
         func last(_ md: String, i v: NotatNSTextView) {
             let valg = v.selectedRange()
+            let gammel = v.string
             v.textStorage?.setAttributedString(NotatTekst.bygg(md))
             v.typingAttributes = NotatTekst.attributter([])
             if v.window?.firstResponder === v {
-                let lengde = v.textStorage?.length ?? 0
-                v.setSelectedRange(NSRange(location: min(valg.location, lengde), length: 0))
+                v.setSelectedRange(NSRange(location: Flettegrunnlag.markor(valg.location, gammel: gammel, ny: v.string), length: 0))
             }
             sistMd = md
             v.invalidateIntrinsicContentSize()

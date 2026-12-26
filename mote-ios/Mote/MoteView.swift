@@ -207,7 +207,7 @@ struct MoteView: View {
         #endif
         .refreshable { await store.lastMote(moteId); await OpptakStore.shared.hent() }
         .scrollDismissesKeyboard(.interactively)
-        .folgServer(mote?.mine_notater ?? "", tekst: $notater)
+        .folgServer(mote?.mine_notater ?? "", tekst: $notater, nokkel: Store.fletteNokkel("mote_moter", moteId, "mine_notater"))
         .task(id: moteId) {
             // Det som ligger på enheten vises med en gang; nytt fra serveren kommer inn via .folgServer. Før sto feltet
             // tomt til nettkallene var ferdige, og det Tor skrev imens, erstattet hele notatet (gjennomgang 12.12.2026)

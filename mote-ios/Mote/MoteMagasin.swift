@@ -778,7 +778,7 @@ struct AapenSak: View {
             store.lagreNa("sak-\(sak.id)")
             notater = store.sak(sak.id)?.mine_notater ?? sak.mine_notater
         }
-        .folgServer(sak.mine_notater, tekst: $notater)
+        .folgServer(sak.mine_notater, tekst: $notater, nokkel: Store.fletteNokkel("mote_saker", sak.id, "mine_notater"))
         .onChange(of: notater) { _, ny in
             let s = sak
             store.lagreSnart("sak-\(s.id)") { [store] in

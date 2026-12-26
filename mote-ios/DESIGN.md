@@ -256,3 +256,11 @@ Bygget etter den faste regelen om at alle utgaver av en app skal ha de samme fun
 
 ## Appen åpner der han sto i møtet (22.12.2026, iPhone 0.8.62 / Mac 0.4.59, feiljakt yt-mote-3)
 Regelen er Tors: «aldri bytt hvor på en side jeg ser når appen åpner» (13.12.2026). Har iOS kastet appen ut av minnet, åpnes møtet han sto i, på det samme stedet i lista (`Rullested.swift`). Stedet settes før lista tegnes første gang; går ikke det, åpner møtet på toppen – lista flyttes aldri mens han ser på. Gjelder den første åpningen etter oppstart; åpner han et møte selv, begynner det på toppen som før. Mac: Magasin. Ikke Klassisk liste på Mac, og ikke artefakten (den åpner på møtelista). Var han inne i en sak, åpnes møtet der saken står i lista.
+
+## Notater flettes mellom enhetene (Tor 26.12.2026)
+Tor: «Møter skal synke. Ny tekst skal begge legges til, sletting eller endring av tekst skal synke.» Ingenting synlig er endret.
+- Hver lagring av et fritekstfelt (notat på sak og møte, «Din linje», «Mine ord» og notater på en kilde) sender teksten den bygde på sammen med den nye, og databasen fletter linje for linje (`mote_flett_tekst`, `supabase/migrasjoner/2026-12-26-mote-flett-tekst*.sql`). Likt i iPhone, Mac og artefakten, fordi flettingen gjøres ett sted.
+- Ny tekst på begge enhetene blir med. Slettet eller endret på den ene og urørt på den andre: slettingen eller endringen gjelder, og slettet tekst kommer aldri tilbake. Samme linje endret ulikt på begge: begge linjene står under hverandre. Ingen dialogboks.
+- Det flettede svaret vises bare når han ikke har skrevet mer imens. Skriver han, står teksten og markøren i ro; det nye kommer inn ved neste lagring eller henting. Artefakten bytter aldri teksten i feltet markøren står i.
+- Eldre appversjoner lagrer som før (siste vinner) til de er oppdatert.
+- Prøver: `supabase/tester/mote/flett_test.sql`, `tester/nett/mote_flett_test.mjs`, `MoteKoTester` i `tester/Tester/Mote/MoteTester.swift`.

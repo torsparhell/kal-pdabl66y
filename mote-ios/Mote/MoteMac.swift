@@ -167,7 +167,7 @@ struct SakUtvidet: View {
         .textSelection(.enabled)
         .padding(.vertical, 8)
         .padding(.leading, 38)
-        .folgServer(sak.mine_notater, tekst: $notater)
+        .folgServer(sak.mine_notater, tekst: $notater, nokkel: Store.fletteNokkel("mote_saker", sak.id, "mine_notater"))
         .onAppear {
             // Det som venter på lagring, lagres før feltet fylles – ellers kom den forrige teksten tilbake (ko-mote-21)
             store.lagreNa("sak-\(sak.id)")

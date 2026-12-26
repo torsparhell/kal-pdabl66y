@@ -809,10 +809,32 @@ function huskServer(tabell,rader){for(const x of rader||[]){if(!x||!x.id)continu
   if(tabell==='mote_moter'){serverV['mote_moter:'+x.id+':mine_notater']=x.notater??null;continue}
   if('notater' in x)serverV['mote_saker:'+x.id+':mine_notater']=x.notater??null;
   if('standpunkt' in x)serverV['mote_saker:'+x.id+':mitt_standpunkt']=x.standpunkt??null}}
+/* Fletting av notater (Tor 26.12.2026: «Ny tekst skal begge legges til, sletting eller endring av tekst skal synke»):
+   notatene lagres med databasefunksjonen mote_flett_tekst, som appene. Den får teksten feltet bygde på (base) og den nye,
+   og fletter linje for linje med det som står der – ingenting skrives rett over, og et usendt utkast forkastes ikke lenger.
+   feltBasis er teksten feltet viste da han begynte å skrive (eller det som sist ble sendt herfra). */
+const feltBasis={};
+function fletteFelt(el){if(!el||!el.closest)return null;
+  const s=el.closest('[data-notat]');if(s){const k=finnSak(s.dataset.notat);return k?{el:s,n:'mote_saker:'+k.id+':mine_notater',md:k.notater||''}:null}
+  const m=el.closest('#moteNotat');return m&&curMote?{el:m,n:'mote_moter:'+curMote.id+':mine_notater',md:curMote.notater||''}:null}
+document.addEventListener('focusin',e=>{const f=fletteFelt(e.target);if(!f||skrivKo[f.n])return;
+  // Viser feltet det appen har, er basisen akkurat den teksten; ellers det feltet faktisk viser
+  const dom=notatMd(f.el),t=document.createElement('div');notatSett(t,f.md);feltBasis[f.n]=dom===notatMd(t)?f.md:dom});
 function koSett(tabell,id,felt,verdi){const n=tabell+':'+id+':'+felt,f=skrivKo[n];
   const j={tabell,id,felt,verdi,okt:f?f.okt:OKT};
-  if(f&&'base' in f)j.base=f.base;else if(!f&&n in serverV)j.base=serverV[n];
+  if(f&&'base' in f)j.base=f.base;else if(!f&&felt==='mine_notater'&&n in feltBasis)j.base=feltBasis[n];else if(!f&&n in serverV)j.base=serverV[n];
   skrivKo[n]=j;lagreSkrivKo();return n}
+/* Svaret fra flettingen. Har han ikke skrevet mer, og serveren la til noe fra en annen enhet, vises det – men ikke i
+   et felt markøren står i (da hopper den): der kommer det inn ved neste henting, og neste lagring fletter uansett riktig. */
+function koFlettet(n,j,svar){
+  if(skrivKo[n]!==j){if(skrivKo[n]){skrivKo[n].base=j.verdi;skrivKo[n].okt=OKT;lagreSkrivKo()}feltBasis[n]=j.verdi;serverV[n]=svar;return}
+  delete skrivKo[n];lagreSkrivKo();serverV[n]=svar;feltBasis[n]=j.verdi;
+  if(svar===j.verdi)return;
+  const el=j.tabell==='mote_moter'?(curMote&&curMote.id===j.id?$('moteNotat'):null):document.querySelector(`[data-notat="${CSS.escape(j.id)}"]`);
+  if(el&&(document.activeElement===el||el.contains(document.activeElement)))return;
+  if(j.tabell==='mote_moter'){const m=moter.find(x=>x.id===j.id);if(m)m.notater=svar;if(curMote&&curMote.id===j.id)curMote.notater=svar}
+  else for(const c of Object.values(sakerCache))for(const x of c||[])if(x.id===j.id)x.notater=svar;
+  if(el)notatSett(el,svar);feltBasis[n]=svar}
 let koPagar=null,koMelding='';
 function koSend(){
   if(!koPagar)koPagar=(async()=>{
@@ -820,8 +842,14 @@ function koSend(){
     for(const [n,j] of Object.entries(skrivKo)){
       if(!mcp)break;
       if(!(KO_LOV[j.tabell]||[]).includes(j.felt)||!UUID.test(j.id)){delete skrivKo[n];lagreSkrivKo();continue}
-      const vilkar=j.okt!==OKT&&'base' in j;   // fra en tidligere åpning: bare hvis ingen har endret feltet siden
-      try{const ut=await sql(`update ${j.tabell} set ${j.felt}=${koVerdiSql(j.felt,j.verdi)} where id='${j.id}'${vilkar?` and ${koVilkarSql(j.felt,j.base)}`:''} returning id`);
+      const flett=j.felt==='mine_notater'&&'base' in j;   // notater flettes i databasen, også utkast fra en tidligere åpning
+      const vilkar=!flett&&j.okt!==OKT&&'base' in j;   // fra en tidligere åpning: bare hvis ingen har endret feltet siden
+      try{
+        if(flett){
+          const svar=await hentJson(`select to_json(public.mote_flett_tekst('${j.tabell}','${j.id}','mine_notater',${tekstSql(j.base??'')},${tekstSql(j.verdi??'')}))`);
+          if(typeof svar!=='string'){const f=new Error('Ingen rad oppdatert');f.ingenRad=true;throw f}
+          koFlettet(n,j,svar);continue}
+        const ut=await sql(`update ${j.tabell} set ${j.felt}=${koVerdiSql(j.felt,j.verdi)} where id='${j.id}'${vilkar?` and ${koVilkarSql(j.felt,j.base)}`:''} returning id`);
         if(!vilkar&&!String(ut).includes(j.id)){const f=new Error('Ingen rad oppdatert: '+String(ut).slice(0,300));f.ingenRad=!/\bERROR\b|SQLSTATE/.test(String(ut));throw f}
         const avvist=vilkar&&!String(ut).includes(j.id);
         if(skrivKo[n]===j){delete skrivKo[n];lagreSkrivKo()}
@@ -1907,7 +1935,12 @@ let polTemaer=[],polKilder=[],polVis={},polSaker=[],polFeil='',polTimer={},polLe
    neste henting og legges over serverens utgave så lenge de venter – ellers var teksten du skrev borte. Nyeste per felt vinner. */
 const POLKO='mote-politikk-ko';let polKo={};try{polKo=JSON.parse(localStorage.getItem(POLKO)||'{}')||{}}catch(e){polKo={}}
 const lagrePolKo=()=>{try{localStorage.setItem(POLKO,JSON.stringify(polKo))}catch(e){}};
-async function polSendKo(){for(const [n,j] of Object.entries(polKo)){try{await sql(j.q);if(polKo[n]===j){delete polKo[n];lagrePolKo()}}catch(e){return false}}return true}
+function polFlettQ(j){return `select public.mote_flett_tekst('${j.tab}',${tekstSql(j.id)},'${j.felt}',${tekstSql(j.base)},${tekstSql(j.verdi??'')})${j.etter||''}`}
+/* En køpost er lagret. Er det skrevet mer imens, bygger den nye posten på det som nettopp ble lagret (fletting 26.12.2026). */
+function polSendt(n,j){const flett='base' in j;if(flett)polBasis[n]=j.verdi;
+  if(polKo[n]===j){delete polKo[n];lagrePolKo()}
+  else if(flett&&polKo[n]&&'base' in polKo[n]){polKo[n].base=j.verdi;polKo[n].q=polFlettQ(polKo[n]);lagrePolKo()}}
+async function polSendKo(){for(const [n,j] of Object.entries(polKo)){try{await sql(j.q);polSendt(n,j)}catch(e){return false}}return true}
 function polLeggOverKo(){for(const j of Object.values(polKo)){const r=j.tab==='politikk_kilder'?polKilder.find(x=>x.id===j.id):polTemaer.find(x=>x.tema===j.id);if(r)r[j.felt]=j.verdi}}
 const holdAv=t=>{t=(t||'').toLowerCase();return (HOLD.find(h=>t.startsWith(h[0]))||[])[0]||null};
 async function hentPolitikk(stille){
@@ -1996,9 +2029,25 @@ $('polInnhold').addEventListener('change',e=>{const s=e.target.closest('[data-po
   polSql(`update politikk_kilder set punkter=${tekstSql(JSON.stringify(k.punkter))}::jsonb where id='${k.id}'`,{tab:'politikk_kilder',id:k.id,felt:'punkter',verdi:k.punkter})});
 $('polInnhold').addEventListener('input',e=>{const t=e.target;
   if(t.matches('[data-pollinje]')){const tm=polTemaer.find(x=>x.tema===polVis.tema);if(!tm)return;tm.min_linje=t.value;clearTimeout(polTimer.l);
-    polTimer.l=setTimeout(()=>polSql(`update politikk_standpunkter set min_linje=${tekstSql(tm.min_linje)}, oppdatert=now() where tema=${tekstSql(tm.tema)}`,{tab:'politikk_standpunkter',id:tm.tema,felt:'min_linje',verdi:tm.min_linje}),1000);return}
+    polTimer.l=setTimeout(()=>polFlett('politikk_standpunkter',tm.tema,'min_linje',tm.min_linje,`; update politikk_standpunkter set oppdatert=now() where tema=${tekstSql(tm.tema)}`,`update politikk_standpunkter set min_linje=${tekstSql(tm.min_linje)}, oppdatert=now() where tema=${tekstSql(tm.tema)}`),1000);return}
   if(t.matches('[data-polfelt]')){const k=polKilde();if(!k)return;const f=t.dataset.polfelt;if(f!=='mine_ord'&&f!=='mine_notater')return;k[f]=t.value;clearTimeout(polTimer[f]);
-    polTimer[f]=setTimeout(()=>polSql(`update politikk_kilder set ${f}=${tekstSql(k[f])} where id='${k.id}'`,{tab:'politikk_kilder',id:k.id,felt:f,verdi:k[f]}),1000)}});
+    polTimer[f]=setTimeout(()=>polFlett('politikk_kilder',k.id,f,k[f],'',`update politikk_kilder set ${f}=${tekstSql(k[f])} where id='${k.id}'`),1000)}});
+/* Fritekst i Politikk flettes som notatene (mote_flett_tekst, 26.12.2026). Basisen er teksten feltet viste da han begynte å
+   skrive, og etter hver vellykket lagring det som ble sendt. Køen sender samme setning på nytt – flettingen tåler det. */
+const polBasis={};
+const polFeltNavn=t=>t.matches('[data-pollinje]')?(polVis.tema?'politikk_standpunkter:'+polVis.tema+':min_linje':null):t.matches('[data-polfelt]')&&polVis.kilde?'politikk_kilder:'+polVis.kilde+':'+t.dataset.polfelt:null;
+$('polInnhold').addEventListener('focusin',e=>{const t=e.target;if(!t.matches||!t.matches('[data-pollinje],[data-polfelt]'))return;const n=polFeltNavn(t);if(n&&!polKo[n])polBasis[n]=t.value});
+const polTur={};
+function polFlett(tab,id,felt,verdi,etter,ellers){const n=tab+':'+id+':'+felt,f=polKo[n];
+  // Venter feltet alt usendt, gjelder basisen fra den første endringen. Er basisen ukjent, lagres det som før.
+  const base=f?('base' in f?f.base:null):(n in polBasis?polBasis[n]:null);
+  if(base==null)return polSql(ellers,{tab,id,felt,verdi});
+  const j={tab,id,felt,verdi,base,etter};j.q=polFlettQ(j);polKo[n]=j;lagrePolKo();   // ligger trygt i nettleseren med en gang
+  // Én sending om gangen per felt: den neste skal bygge på det som nettopp ble lagret
+  return polTur[n]=(polTur[n]||Promise.resolve()).then(async()=>{
+    if(polKo[n]!==j)return;
+    try{await sql(j.q);polSendt(n,j)}
+    catch(e){polFeil='Supabase (politikk): ikke lagret ennå – sendes på nytt ved neste henting';visPolitikk()}})}
 // «Din politikk» i saken: temaene saken handler om (samme søkeord som politikk_for_sak i databasen)
 function polTreff(tekst,t){return [...(t.sokeord||[]),t.tema].some(o=>o&&o.length>1&&new RegExp('(^|[^\\p{L}\\p{N}])'+o.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^\\p{L}\\p{N}])','iu').test(tekst))}
 const polSakHusk=new Map();

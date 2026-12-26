@@ -195,7 +195,8 @@ final class Politikk {
     // Går gjennom en kø på enheten, som Store.skriv (feiljakt 16.12.2026): uten nett blir endringen liggende og sendes
     // før neste henting. Den fjernes bare når den er lagret, eller når serveren avviser selve endringen (4xx).
 
-    private struct Ventende: Codable { var tabell: String; var kolonne: String; var nokkel: String; var felt: Data }
+    /// `basis`: teksten et fritekstfelt bygde på, så serveren fletter i stedet for å skrive over (som Store, 26.12.2026)
+    private struct Ventende: Codable { var tabell: String; var kolonne: String; var nokkel: String; var felt: Data; var basis: [String: String]? = nil }
     private static let venteNokkel = "mote-politikk-ventende"
     @ObservationIgnored private var ventende: [Ventende] = {
         guard let d = UserDefaults.standard.data(forKey: Politikk.venteNokkel) else { return [] }
@@ -208,15 +209,18 @@ final class Politikk {
     }
 
     /// Legger endringen i køen (slått sammen med siste ventende endring for samme rad) og sender køen
-    private func skriv(_ tabell: String, kolonne: String, _ nokkel: String, _ felt: [String: Any]) {
+    private func skriv(_ tabell: String, kolonne: String, _ nokkel: String, _ felt: [String: Any], basis: [String: String] = [:]) {
         if let i = ventende.lastIndex(where: { $0.tabell == tabell && $0.nokkel == nokkel }), !(i == 0 && senderVentende),
            var gamle = (try? JSONSerialization.jsonObject(with: ventende[i].felt)) as? [String: Any] {
+            var b = ventende[i].basis ?? [:]
+            for (k, v) in basis where gamle[k] == nil { b[k] = v }   // venter feltet alt usendt, gjelder den første basisen
             gamle.merge(felt) { _, ny in ny }
             guard let data = try? JSONSerialization.data(withJSONObject: gamle) else { return }
             ventende[i].felt = data
+            ventende[i].basis = b.isEmpty ? nil : b
         } else {
             guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
-            ventende.append(Ventende(tabell: tabell, kolonne: kolonne, nokkel: nokkel, felt: data))
+            ventende.append(Ventende(tabell: tabell, kolonne: kolonne, nokkel: nokkel, felt: data, basis: basis.isEmpty ? nil : basis))
         }
         lagreVentende()
         Task { await sendVentende() }
@@ -229,8 +233,24 @@ final class Politikk {
         defer { senderVentende = false }
         while let e = ventende.first {
             do {
-                _ = try await api.rest("PATCH", e.tabell, query: [URLQueryItem(name: e.kolonne, value: "eq.\(e.nokkel)")],
-                                       body: e.felt, prefer: "return=minimal")
+                // Fritekst flettes på serveren mot teksten den bygde på (mote_flett_tekst); resten lagres som før
+                var felt = ((try? JSONSerialization.jsonObject(with: e.felt)) as? [String: Any]) ?? [:]
+                var flettet: [(felt: String, sendt: String, svar: String)] = []
+                for (k, b) in (e.basis ?? [:]).sorted(by: { $0.key < $1.key }) {
+                    guard let ny = felt[k] as? String else { continue }
+                    do {
+                        if let svar = try await api.flett(e.tabell, id: e.nokkel, felt: k, basis: b, ny: ny) { flettet.append((k, ny, svar)) }
+                        felt[k] = nil
+                    } catch APIError.http(404, _) {}   // funksjonen finnes ikke i databasen: lagres som før
+                }
+                if e.basis == nil {
+                    _ = try await api.rest("PATCH", e.tabell, query: [URLQueryItem(name: e.kolonne, value: "eq.\(e.nokkel)")],
+                                           body: e.felt, prefer: "return=minimal")
+                } else if !felt.isEmpty {
+                    _ = try await api.rest("PATCH", e.tabell, query: [URLQueryItem(name: e.kolonne, value: "eq.\(e.nokkel)")],
+                                           body: try JSONSerialization.data(withJSONObject: felt), prefer: "return=minimal")
+                }
+                for f in flettet { taImotFlettet(e, f.felt, sendt: f.sendt, svar: f.svar) }
             } catch where Self.erAvvist(error) {
                 feil = "Supabase (politikk): en endring ble ikke lagret – \(Feiltekst.norsk(error))"
             } catch { return }
@@ -241,6 +261,21 @@ final class Politikk {
     private static func erAvvist(_ e: Error) -> Bool {
         if case APIError.http(let kode, _) = e { return (400..<500).contains(kode) && ![401, 408, 429].contains(kode) }
         return false
+    }
+
+    /// Serveren flettet teksten med noe fra en annen enhet: vis den, men bare når ingenting nyere er skrevet her
+    private func taImotFlettet(_ e: Ventende, _ felt: String, sendt: String, svar: String) {
+        guard svar != sendt else { return }
+        let nyere = ventende.dropFirst().contains { v in
+            v.tabell == e.tabell && v.nokkel == e.nokkel && ((try? JSONSerialization.jsonObject(with: v.felt)) as? [String: Any])?[felt] != nil
+        }
+        guard !nyere else { return }
+        if e.tabell == "politikk_standpunkter", let i = temaer.firstIndex(where: { $0.tema == e.nokkel }) {
+            if felt == "min_linje", (temaer[i].min_linje ?? "") == sendt { temaer[i].min_linje = svar }
+        } else if e.tabell == "politikk_kilder", let i = kilder.firstIndex(where: { $0.id == e.nokkel }) {
+            if felt == "mine_ord", (kilder[i].mine_ord ?? "") == sendt { kilder[i].mine_ord = svar }
+            if felt == "mine_notater", (kilder[i].mine_notater ?? "") == sendt { kilder[i].mine_notater = svar }
+        }
     }
 
     /// Raden fra serveren med feltene som fortsatt venter i køen lagt over
@@ -257,13 +292,27 @@ final class Politikk {
     }
 
     func oppdaterKilde(_ id: String, _ felt: [String: Any], lokalt: (inout PolitikkKilde) -> Void) {
-        if let i = kilder.firstIndex(where: { $0.id == id }) { lokalt(&kilder[i]) }
-        skriv("politikk_kilder", kolonne: "id", id, felt)
+        var basis: [String: String] = [:]
+        if let i = kilder.firstIndex(where: { $0.id == id }) {
+            for k in ["mine_ord", "mine_notater"] where felt[k] is String {
+                let for_ = (k == "mine_ord" ? kilder[i].mine_ord : kilder[i].mine_notater) ?? ""
+                basis[k] = Flettegrunnlag.ta(Store.fletteNokkel("politikk_kilder", id, k), appenHar: for_) ?? for_
+            }
+            lokalt(&kilder[i])
+        }
+        skriv("politikk_kilder", kolonne: "id", id, felt, basis: basis)
     }
 
     func oppdaterTema(_ navn: String, _ felt: [String: Any], lokalt: (inout PolitikkTema) -> Void) {
-        if let i = temaer.firstIndex(where: { $0.tema == navn }) { lokalt(&temaer[i]) }
-        skriv("politikk_standpunkter", kolonne: "tema", navn, felt)
+        var basis: [String: String] = [:]
+        if let i = temaer.firstIndex(where: { $0.tema == navn }) {
+            if felt["min_linje"] is String {
+                let for_ = temaer[i].min_linje ?? ""
+                basis["min_linje"] = Flettegrunnlag.ta(Store.fletteNokkel("politikk_standpunkter", navn, "min_linje"), appenHar: for_) ?? for_
+            }
+            lokalt(&temaer[i])
+        }
+        skriv("politikk_standpunkter", kolonne: "tema", navn, felt, basis: basis)
     }
 
     func settHoldning(_ k: PolitikkKilde, _ h: Holdning?) {
@@ -589,7 +638,7 @@ struct TemaView: View {
         .navigationTitle(temaNavn)
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
-        .folgServer(tema?.min_linje ?? "", tekst: $linje)
+        .folgServer(tema?.min_linje ?? "", tekst: $linje, nokkel: Store.fletteNokkel("politikk_standpunkter", temaNavn, "min_linje"))
         .task {
             // Åpnet fra «Din politikk» i en sak uten at Politikk-fanen har vært åpen: temaene er ikke hentet. Før sto linja tom,
             // og skrev Tor noe der, erstattet det hele linja hans (kontroll 2026-12-22-ko-mote-20).
@@ -747,8 +796,8 @@ struct KildeView: View {
         .navigationTitle("Kilde")
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
-        .folgServer(k?.mine_ord ?? "", tekst: $mineOrd)
-        .folgServer(k?.mine_notater ?? "", tekst: $notater)
+        .folgServer(k?.mine_ord ?? "", tekst: $mineOrd, nokkel: Store.fletteNokkel("politikk_kilder", kildeId, "mine_ord"))
+        .folgServer(k?.mine_notater ?? "", tekst: $notater, nokkel: Store.fletteNokkel("politikk_kilder", kildeId, "mine_notater"))
         .task {
             mineOrd = k?.mine_ord ?? ""
             notater = k?.mine_notater ?? ""

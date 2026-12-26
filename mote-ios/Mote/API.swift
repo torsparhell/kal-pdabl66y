@@ -261,6 +261,14 @@ final class API {
                            body: try JSONSerialization.data(withJSONObject: f), prefer: "return=minimal")
     }
 
+    /// Lagrer et fritekstfelt flettet med det som står på serveren (mote_flett_tekst, 26.12.2026): `basis` er teksten
+    /// enheten bygde på. Gir teksten som står i databasen etterpå (nil når raden er borte eller svaret ikke kan leses).
+    func flett(_ tabell: String, id: String, felt: String, basis: String, ny: String) async throws -> String? {
+        let body = try JSONSerialization.data(withJSONObject: ["p_tabell": tabell, "p_id": id, "p_felt": felt, "p_basis": basis, "p_ny": ny])
+        let d = try await rest("POST", "rpc/mote_flett_tekst", body: body)
+        return try? JSONDecoder().decode(String.self, from: d)
+    }
+
     func delete(_ table: String, id: String) async throws {
         _ = try await rest("DELETE", table, query: [URLQueryItem(name: "id", value: "eq.\(id)")], prefer: "return=minimal")
     }

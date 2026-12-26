@@ -227,20 +227,63 @@ final class Live {
 private struct FolgServer: ViewModifier {
     let server: String
     @Binding var tekst: String
+    var nokkel: String? = nil
     @State private var sist: String?
 
     func body(content: Content) -> some View {
         content
             .onAppear { if sist == nil { sist = server } }
             .onChange(of: server) { gammel, ny in
-                if tekst == (sist ?? gammel) { tekst = ny }
+                let forrige = sist ?? gammel
+                if tekst == forrige {
+                    tekst = ny
+                    if let nokkel { Flettegrunnlag.glem(nokkel) }
+                } else if tekst != ny, let nokkel {
+                    // Han skriver, og teksten kom endret fra serveren imens: det han har i feltet bygger fortsatt på
+                    // den forrige teksten. Lagringen fletter mot den, så det nye fra den andre enheten ikke blir slettet.
+                    Flettegrunnlag.husk(nokkel, byggerPa: forrige, serverNa: ny)
+                }
                 sist = ny
             }
     }
 }
 
 extension View {
-    func folgServer(_ server: String, tekst: Binding<String>) -> some View {
-        modifier(FolgServer(server: server, tekst: tekst))
+    /// `nokkel` er «tabell:id:felt» for felt som flettes på serveren (Store.fletteNokkel)
+    func folgServer(_ server: String, tekst: Binding<String>, nokkel: String? = nil) -> some View {
+        modifier(FolgServer(server: server, tekst: tekst, nokkel: nokkel))
+    }
+}
+
+/// Fletting av notater (Tor 26.12.2026: «Ny tekst skal begge legges til, sletting eller endring av tekst skal synke»).
+/// Hver lagring sender teksten den bygde på (basis) sammen med den nye, og databasen fletter (mote_flett_tekst).
+/// Vanligvis er basis det som sto i appen rett før endringen. Unntaket huskes her: et felt han skriver i mens
+/// teksten endres fra serveren, bygger på den forrige teksten til det er lagret.
+@MainActor
+enum Flettegrunnlag {
+    private static var apne: [String: (byggerPa: String, serverNa: String)] = [:]
+
+    static func husk(_ nokkel: String, byggerPa: String, serverNa: String) {
+        apne[nokkel] = (apne[nokkel]?.byggerPa ?? byggerPa, serverNa)
+    }
+    static func glem(_ nokkel: String) { apne[nokkel] = nil }
+    /// Teksten feltet bygger på – bare når appen fortsatt har den teksten feltet lot være å ta imot
+    static func ta(_ nokkel: String, appenHar: String) -> String? {
+        guard let g = apne.removeValue(forKey: nokkel), g.serverNa == appenHar else { return nil }
+        return g.byggerPa
+    }
+
+    /// Hvor markøren skal stå når teksten i et felt byttes ut: samme sted i det han ser. Er det kommet tekst foran
+    /// markøren, flytter den seg like langt, så den ikke hopper inn i en annen linje (lengder i UTF-16, som feltene).
+    nonisolated static func markor(_ plass: Int, gammel: String, ny: String) -> Int {
+        let g = Array(gammel.utf16), n = Array(ny.utf16)
+        let plass = max(0, min(plass, g.count))
+        var foran = 0
+        while foran < g.count, foran < n.count, g[foran] == n[foran] { foran += 1 }
+        if plass <= foran { return min(plass, n.count) }
+        var bak = 0
+        while bak < g.count - foran, bak < n.count - foran, g[g.count - 1 - bak] == n[n.count - 1 - bak] { bak += 1 }
+        if plass >= g.count - bak { return n.count - (g.count - plass) }
+        return min(plass, n.count)
     }
 }

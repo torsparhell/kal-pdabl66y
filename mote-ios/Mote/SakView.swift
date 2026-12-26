@@ -209,7 +209,7 @@ struct SakView: View {
         .navigationTitle(sak.map { $0.nr.map { "Sak \($0)" } ?? "Sak" } ?? "Sak")
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
-        .folgServer(sak?.mine_notater ?? "", tekst: $notater)
+        .folgServer(sak?.mine_notater ?? "", tekst: $notater, nokkel: Store.fletteNokkel("mote_saker", sakId, "mine_notater"))
         .task {
             if sak == nil, let m = store.saker.first(where: { $0.value.contains { $0.id == sakId } })?.key { await store.lastMote(m) }
             // Det som venter på lagring, lagres før feltet fylles – ellers kom den forrige teksten tilbake (ko-mote-21)

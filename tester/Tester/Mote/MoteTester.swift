@@ -11,6 +11,9 @@ private func sak(_ id: String, nr: String? = nil, mote: String = "m") -> Sak {
     Sak(id: id, mote_id: mote, nr: nr, rekkefolge: 1, tittel: id, type: "vedtak", tekst_md: "", status: "apen", endringer: [], mine_notater: "", lest: false)
 }
 
+/// Teksten slik databasen svarer med den (JSON)
+private func jsonTekst(_ t: String) -> String { String(data: try! JSONEncoder().encode(t), encoding: .utf8)! }
+
 final class MotetidTester: XCTestCase {
     func testPagaar() {
         let m = mote("2026-12-31 22:00", slutt: "2027-01-01 01:00")
@@ -82,7 +85,7 @@ final class MoteKoTester: XCTestCase {
         await s.sendVentende()
         XCTAssertEqual(s.antallVentende, 0)
         let a = FalsktNett.kall.filter { $0.sporsmal("id") == "eq.a" }
-        XCTAssertEqual(a.last?.json["mine_notater"] as? String, "Hei"); XCTAssertEqual(a.last?.json["mitt_standpunkt"] as? String, "mot")
+        XCTAssertEqual(flettinger("a").last?["p_ny"], "Hei"); XCTAssertEqual(a.last?.json["mitt_standpunkt"] as? String, "mot")
     }
     func testUtloptInnloggingOgServerfeilBeholder() async {
         notat("a", "Hei"); await rolig()
@@ -95,16 +98,109 @@ final class MoteKoTester: XCTestCase {
     }
     func testRadMedServerfeilHolderIkkeResten() async {
         notat("a", "Hei"); notat("b", "Du"); await rolig()
-        FalsktNett.sett { k in k.sporsmal("id") == "eq.a" ? (500, "") : (200, "[]") }
+        FalsktNett.sett { k in k.sporsmal("id") == "eq.a" || k.json["p_id"] as? String == "a" ? (500, "") : (200, "[]") }
         for _ in 0..<4 { await s.sendVentende() }
         XCTAssertEqual(s.antallVentende, 1)
-        XCTAssertTrue(FalsktNett.kall.contains { $0.sporsmal("id") == "eq.b" })
+        XCTAssertFalse(flettinger("b").isEmpty)
     }
     func testTegnMensForrigeSendesGaarIkkeTapt() async {
         FalsktNett.sett { _ in Thread.sleep(forTimeInterval: 0.2); return (200, "[]") }
         notat("a", "Hei"); try? await Task.sleep(for: .milliseconds(60)); notat("a", "Hei du")
         await vent { self.s.antallVentende == 0 }
-        XCTAssertEqual(FalsktNett.kall.compactMap { $0.json["mine_notater"] as? String }, ["Hei", "Hei du"])
+        XCTAssertEqual(flettinger("a").map { $0["p_ny"] }, ["Hei", "Hei du"])
+        XCTAssertEqual(flettinger("a").map { $0["p_basis"] }, ["", "Hei"], "den andre bygger på det som ble sendt først")
+    }
+
+    // MARK: Fletting (Tor 26.12.2026: «Ny tekst skal begge legges til, sletting eller endring av tekst skal synke»,
+    // funn 2026-12-26-kontroll-synk-2). Selve flettingen gjøres i databasen (supabase/tester/mote/flett_test.sql).
+
+    /// Kallene til mote_flett_tekst for én rad
+    func flettinger(_ id: String) -> [[String: String]] {
+        FalsktNett.kall.filter { $0.sti.hasSuffix("/rpc/mote_flett_tekst") }.compactMap { $0.json as? [String: String] }.filter { $0["p_id"] == id }
+    }
+    func medNotat(_ id: String, _ t: String) { var l = s.saker["m"]!; l[l.firstIndex { $0.id == id }!].mine_notater = t; s.saker["m"] = l }
+
+    func testNotatUtenNettSkriverIkkeOverMenSendesMedTekstenDetByggerPaa() async {
+        medNotat("a", "Felles")
+        notat("a", "Felles\nSkrevet på toget æøå"); await rolig(); notat("a", "Felles\nSkrevet på toget æøå\n- punkt"); await rolig()
+        FalsktNett.sett { _ in (200, jsonTekst("Felles\nFra Mac\nSkrevet på toget æøå\n- punkt")) }
+        await s.sendVentende()
+        XCTAssertEqual(s.antallVentende, 0)
+        XCTAssertEqual(flettinger("a").count, 1)
+        XCTAssertEqual(flettinger("a").first?["p_basis"], "Felles", "basisen er teksten før han begynte, ikke forrige autolagring")
+        XCTAssertEqual(flettinger("a").first?["p_ny"], "Felles\nSkrevet på toget æøå\n- punkt")
+        XCTAssertEqual(flettinger("a").first?["p_tabell"], "mote_saker"); XCTAssertEqual(flettinger("a").first?["p_felt"], "mine_notater")
+        XCTAssertFalse(FalsktNett.kall.contains { $0.metode == "PATCH" && $0.json["mine_notater"] != nil }, "notatet skrives aldri rett over")
+        XCTAssertEqual(s.sak("a")?.mine_notater, "Felles\nFra Mac\nSkrevet på toget æøå\n- punkt", "det flettede svaret vises")
+    }
+    func testMotenotatetFlettesOgsaa() async {
+        s.moter = [mote("2026-12-31 10:00")]
+        s.oppdaterMote("m", ["mine_notater": "Mitt"]); await rolig()
+        FalsktNett.sett { _ in (200, jsonTekst("Ditt\nMitt")) }
+        await s.sendVentende()
+        XCTAssertEqual(flettinger("m").first?["p_tabell"], "mote_moter"); XCTAssertEqual(flettinger("m").first?["p_basis"], "")
+        XCTAssertEqual(s.mote("m")?.mine_notater, "Ditt\nMitt")
+    }
+    func testFlettetSvarByttesIkkeInnMensHanSkriverVidere() async {
+        medNotat("a", "A")
+        FalsktNett.sett { k in Thread.sleep(forTimeInterval: 0.2); return (200, jsonTekst((k.json["p_ny"] as? String ?? "") + "\nFra Mac")) }
+        notat("a", "A\nMin"); try? await Task.sleep(for: .milliseconds(60)); notat("a", "A\nMin og mer")
+        XCTAssertEqual(s.sak("a")?.mine_notater, "A\nMin og mer")
+        await vent { self.flettinger("a").count == 1 }; try? await Task.sleep(for: .milliseconds(250))
+        XCTAssertNotEqual(s.sak("a")?.mine_notater, "A\nMin\nFra Mac", "det han skrev imens, er ikke byttet ut")
+        await vent { self.s.antallVentende == 0 }
+        XCTAssertEqual(flettinger("a").map { $0["p_basis"] }, ["A", "A\nMin"])
+        XCTAssertEqual(s.sak("a")?.mine_notater, "A\nMin og mer\nFra Mac")
+    }
+    func testFeltSomIkkeTokImotServerensTekstFletterMotDenForrige() async {
+        // Han skriver i feltet («A» + noe), og «A\nFra Mac» kommer inn imens: feltet beholder det han skriver (FolgServer)
+        let n = Store.fletteNokkel("mote_saker", "a", "mine_notater")
+        medNotat("a", "A\nFra Mac"); Flettegrunnlag.husk(n, byggerPa: "A", serverNa: "A\nFra Mac")
+        notat("a", "A\nMin"); await rolig()
+        FalsktNett.sett { _ in (200, "null") }; await s.sendVentende()
+        XCTAssertEqual(flettinger("a").first?["p_basis"], "A", "ellers hadde lagringen slettet «Fra Mac»")
+        // Neste gang er det glemt, og er appens tekst en annen enn den feltet lot være, brukes det ikke
+        Flettegrunnlag.husk(n, byggerPa: "gammelt", serverNa: "noe annet")
+        notat("a", "A\nMin\nMer"); await rolig(); await s.sendVentende()
+        XCTAssertEqual(flettinger("a").last?["p_basis"], "A\nMin")
+    }
+    func testNyttForsokSenderSammeBasisOgTekst() async {
+        medNotat("a", "A"); notat("a", "A\nMin"); await rolig()
+        FalsktNett.sett { _ in (500, "") }; await s.sendVentende()
+        FalsktNett.sett { _ in throw URLError(.networkConnectionLost) }; await s.sendVentende()
+        XCTAssertEqual(Store().antallVentende, 1, "ligger trygt til nettet er tilbake")
+        FalsktNett.sett { _ in (200, jsonTekst("A\nMin")) }; await s.sendVentende()
+        XCTAssertEqual(flettinger("a").map { [$0["p_basis"], $0["p_ny"]] }, [["A", "A\nMin"]])
+        XCTAssertEqual(s.antallVentende, 0); XCTAssertEqual(s.sak("a")?.mine_notater, "A\nMin")
+    }
+    func testDatabaseUtenFlettingLagrerSomFor() async {
+        medNotat("a", "A"); notat("a", "A\nMin"); await rolig()
+        FalsktNett.sett { k in k.sti.contains("/rpc/") ? (404, #"{"code":"PGRST202"}"#) : (200, "[]") }
+        await s.sendVentende()
+        XCTAssertEqual(s.antallVentende, 0); XCTAssertNil(s.feil)
+        XCTAssertEqual(FalsktNett.kall.last { $0.metode == "PATCH" }?.json["mine_notater"] as? String, "A\nMin")
+    }
+    func testKoFraEldreVersjonUtenBasisSendesSomFor() async {
+        struct Gammel: Codable { var tabell: String; var id: String; var felt: Data }
+        let d = try! JSONEncoder().encode([Gammel(tabell: "mote_saker", id: "a", felt: Data(#"{"mine_notater":"Fra gammel versjon"}"#.utf8))])
+        UserDefaults.standard.set(d, forKey: "mote-ventende-endringer")
+        let ny = Store(); XCTAssertEqual(ny.antallVentende, 1)
+        FalsktNett.sett { _ in (200, "[]") }; await ny.sendVentende()
+        XCTAssertEqual(ny.antallVentende, 0)
+        XCTAssertEqual(FalsktNett.kall.last { $0.metode == "PATCH" }?.json["mine_notater"] as? String, "Fra gammel versjon")
+        XCTAssertTrue(flettinger("a").isEmpty)
+    }
+    func testMarkorenStaarISammeTekstNaarDetKommerNoeInn() {
+        let g = "Første linje\nHer skriver jeg æøå"
+        // noe lagt til foran: markøren flytter seg like langt
+        XCTAssertEqual(Flettegrunnlag.markor(20, gammel: g, ny: "Fra Mac\n" + g), 28)
+        // noe lagt til etter markøren: den står stille
+        XCTAssertEqual(Flettegrunnlag.markor(20, gammel: g, ny: g + "\nFra Mac"), 20)
+        // markøren helt til slutt, noe lagt til foran: fortsatt til slutt i linja han skriver på
+        XCTAssertEqual(Flettegrunnlag.markor(g.utf16.count, gammel: g, ny: "Ny\n" + g), g.utf16.count + 3)
+        // alt byttet ut: aldri utenfor teksten
+        XCTAssertEqual(Flettegrunnlag.markor(30, gammel: g, ny: "kort"), 4)
+        XCTAssertEqual(Flettegrunnlag.markor(3, gammel: g, ny: g), 3)
     }
 }
 
