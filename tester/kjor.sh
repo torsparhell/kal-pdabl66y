@@ -58,7 +58,10 @@ for m in ${TESTER_MODULER:-Budsjett Gjoreliste Kalender Regnskap Brev Jobb}; do
     Kalender) kopi $m almanakk-mac/AlmanakkMac/AlmanakkMacApp.swift;;
     Regnskap) kopi $m regnskap-ios/Regnskap/RegnskapApp.swift;;
     Brev) kopi $m brev-mac/BrevMac/BrevMacApp.swift;;
-    Jobb) J=../jobb-ios/Jobb; python3 Hjelp/uten-skjermer.py Kilder/Jobb/Kopi $J/TPO.swift $J/Dagsverk.swift $J/Kalender.swift $J/JobbEksport.swift;;
+    Jobb) J=../jobb-ios/Jobb; python3 Hjelp/uten-skjermer.py Kilder/Jobb/Kopi $J/TPO.swift $J/Dagsverk.swift $J/Kalender.swift $J/JobbEksport.swift
+      # Bare i testkopien: filene skrives uten «lås når telefonen er låst». På en låst MacBook kunne testen ellers ikke lese
+      # fila den nettopp skrev («Operation not permitted»), og Jobb-testen var rød fra 25.12 kveld uten feil i appen (26.12.2026).
+      perl -pi -e 's/, \.completeFileProtectionUnlessOpen\]/]/' Kilder/Jobb/Kopi/*.swift;;
   esac
 done
 echo "Tester: ${TESTER_MODULER:-alle}"
