@@ -1,0 +1,37 @@
+# Midlertidig, bare på grenen brev-windows-prove: starter appen med oppdiktede data på GitHubs maskin og viser
+# skjermbildene som merknader (base64). Ingen hemmeligheter, ingen release, og Supabase er sperret.
+name: Brev Windows skjermprøve
+on:
+  push:
+    branches: [brev-windows-prove]
+permissions:
+  contents: read
+jobs:
+  skjerm:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet publish brev-windows/Brev.App/Brev.App.csproj -c Release -p:Version=0.1.9999 -o "$env:RUNNER_TEMP/app"
+      - run: |
+          Add-Content "$env:windir\System32\drivers\etc\hosts" "`n127.0.0.1 oqdjxiokzjepznvhbvkn.supabase.co"
+          pip install uiautomation pillow
+          Set-DisplayResolution -Width 1280 -Height 960 -Force -ErrorAction SilentlyContinue
+          python prove/kjor.py "$env:RUNNER_TEMP\app\Brev.exe" "$env:RUNNER_TEMP\ut"
+      - name: Logg
+        if: always()
+        run: |
+          python -c "import glob,os,base64;d=os.environ['RUNNER_TEMP']+'/ut/';t=open(d+'logg.txt',encoding='utf-8').read();print('::notice title=logg::'+t.replace('%','%25').replace('\n','%0A')[:40000])"
+      - if: always()
+        run: python prove/vis.py 0
+      - if: always()
+        run: python prove/vis.py 1
+      - if: always()
+        run: python prove/vis.py 2
+      - if: always()
+        run: python prove/vis.py 3
+      - if: always()
+        run: python prove/vis.py 4
