@@ -251,7 +251,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Kjør Edge-testene
         run: |
-          npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2
+          npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2.9.10   # samme faste versjon som edge-utlegg.yml
           DENO="$RUNNER_TEMP/deno/node_modules/.bin/deno" tester/edge/kjor.sh
 
   rydd:

@@ -128,6 +128,18 @@ Deno.test("Workflows: workflow_run godtas bare med sperre for fremmede repo", ()
   krev(workflowRunTrygt(wf(sperre, sperre, "      - run: echo ${{ github.event.workflow_run.head_branch }}\n")), "fremmed grennavn kan settes inn i skallet");
 });
 
+Deno.test("Utleggingen av Edge-funksjonene: ingenting hentes fra nettet på maskinen som har nøkkelen", () => {
+  const s = kilde(".github/workflows/edge-utlegg.yml").replace(/\r/g, ""), kode = s.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const jobber = (kode.split(/^jobs:\s*$/m)[1] ?? "").split(/^  (?=[\w-]+:\s*$)/m).filter((j) => j.trim());
+  const med = jobber.filter((j) => j.includes("secrets.")), uten = jobber.filter((j) => !j.includes("secrets."));
+  krev(med.length === 1 && med[0].startsWith("edge:"), "ventet én jobb med nøkkel (edge)");
+  krev(!/\b(npm|npx|pip3?|pipx|brew|curl|wget|deno)\b/.test(med[0]), "jobben med nøkkelen til Supabase henter eller kjører noe fra nettet");
+  krev(/^    needs: tester\b/m.test(med[0]), "utleggingen venter ikke på testene");
+  for (const u of med[0].match(/uses: (?!actions\/)\S+/g) ?? []) krev(/@[0-9a-f]{40}$/.test(u), `${u} er ikke festet til en commit`);
+  const t = uten.find((j) => j.startsWith("tester:")) ?? "";
+  krev(/deno@\d+\.\d+\.\d+\s/.test(t) && /tester\/edge\/kjor\.sh/.test(t), "testene kjøres ikke, eller Deno er ikke festet til én versjon");
+});
+
 Deno.test("Kreditt-jobben med Bash går på en maskin uten hemmeligheter", () => {
   const s = kilde(".github/workflows/planlagt-claude.yml").replace(/\r/g, "");
   const jobb = (navn: string) => s.split(`\n  ${navn}:\n`)[1]?.split(/\n  (?:#|[a-z_-]+:\n)/)[0] ?? "";

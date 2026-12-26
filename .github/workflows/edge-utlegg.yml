@@ -39,7 +39,27 @@ permissions:
   actions: read   # finner commiten som sist ble lagt ut
 
 jobs:
+  # Testene går i en egen jobb UTEN nøkler (26.12.2026, funn gj-oppsett-edge-tester-samme-maskin-som-nokkel): før ble testverktøyet
+  # hentet fra nettet og kjørt på samme maskin som etterpå fikk nøkkelen til Supabase. Hver jobb er en ny maskin, så ingenting herfra
+  # (PATH, filer) følger med til utleggingen. Deno er festet til én versjon; bytter du den, kjør testene i et prøvebygg først.
+  tester:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Testene først: er de røde, legges ingenting ut (25.12.2026). Bare ved utlegging, ikke ved «kontroll».
+      - name: Kjør Edge-testene (tester/edge)
+        if: github.event_name == 'push' || inputs.funksjoner != ''
+        run: |
+          npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2.9.10
+          DENO="$RUNNER_TEMP/deno/node_modules/.bin/deno" tester/edge/kjor.sh
+
   edge:
+    needs: tester   # røde tester = ingen utlegging
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # SUPABASE_ACCESS_TOKEN står på hvert steg som bruker den, ikke på hele jobben (sikkerhetsfunn sik-oppsett-3, 22.12.2026):
@@ -54,12 +74,6 @@ jobs:
         with:
           version: 2.122.1
           github-token: ${{ github.token }}
-      # Testene først: er de røde, legges ingenting ut (25.12.2026). Bare ved utlegging, ikke ved «kontroll».
-      - name: Kjør Edge-testene (tester/edge)
-        if: github.event_name == 'push' || inputs.funksjoner != ''
-        run: |
-          npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2
-          DENO="$RUNNER_TEMP/deno/node_modules/.bin/deno" tester/edge/kjor.sh
       - name: Legg ut endrede funksjoner
         if: github.event_name == 'push'
         env:
