@@ -1,5 +1,7 @@
-"""Bruker Tors verktøy et chrome-API som manifestet ikke har bedt om? (26.12.2026, funn gj-oppsett-chrome-alarms)
-Uten tillatelsen er API-et udefinert, og koden stopper der uten et ord: utviklerkopien oppdaterte seg ikke selv fordi «alarms» manglet.
+"""Bruker Tors verktøy et chrome-API som manifestet ikke har bedt om? Uten tillatelsen er API-et udefinert, og koden stopper uten et ord.
+OG: «alarms» skal ALDRI stå i butikkens manifest (chrome/BUTIKK.md, 15.12.2026: den stoppet publiseringen av 0.6.4–0.6.8). Den trengs bare
+i utviklerkopien, og utviklerkopi.py legger den til der. Funnet gj-oppsett-chrome-alarms (25.12.2026) var derfor feil; 26.12.2026 ble
+tillatelsen lagt inn ved en feil og tatt ut igjen før noe ble lastet opp. Denne prøven stopper begge feilene.
 python3 tester/chrome/tillatelser.py – leser bare filene, trenger verken Chrome eller nett."""
 import json, pathlib, re, sys
 
@@ -10,8 +12,11 @@ KREVER = {'alarms', 'storage', 'scripting', 'offscreen', 'notifications', 'conte
           'nativeMessaging', 'clipboardRead', 'debugger', 'pageCapture', 'tabCapture', 'power', 'proxy', 'privacy', 'search', 'readingList'}
 
 
-def mangler(manifest, kilder):
-    har = set(manifest.get('permissions') or []) | set(manifest.get('optional_permissions') or [])
+BARE_UTVIKLERKOPI = {'alarms'}   # legges til av chrome/utviklerkopi.py, aldri i butikkens manifest
+
+
+def mangler(manifest, kilder, ekstra=()):
+    har = set(manifest.get('permissions') or []) | set(manifest.get('optional_permissions') or []) | set(ekstra)
     ut = {}
     for navn, tekst in kilder.items():
         tekst = re.sub(r'^\s*//[^\n]*', '', tekst, flags=re.M)
@@ -30,6 +35,13 @@ if __name__ == '__main__':
     sjekk('kjenner igjen et API uten tillatelse', mangler({'permissions': ['storage']}, {'a.js': 'chrome.alarms.create("x"); chrome.storage.local.get()'}), {'alarms': ['a.js']})
     sjekk('kommentarer teller ikke', mangler({'permissions': []}, {'a.js': '  // chrome.alarms brukes ikke\nchrome.tabs.query({})'}), {})
     kilder = {str(f.relative_to(UTV).as_posix()): f.read_text(encoding='utf-8', errors='replace') for f in UTV.rglob('*.js') if 'vendor' not in f.parts}
-    sjekk('Tors verktøy: alle API-ene koden bruker, står i manifestet', mangler(json.loads((UTV / 'manifest.json').read_text(encoding='utf-8')), kilder), {})
+    manifest = json.loads((UTV / 'manifest.json').read_text(encoding='utf-8'))
+    kopi = (UTV / 'utviklerkopi.py').read_text(encoding='utf-8')
+    lagt_til = {a for a in BARE_UTVIKLERKOPI if f'm["permissions"].append("{a}")' in kopi}
+    sjekk('Tors verktøy: alle API-ene koden bruker, står i manifestet eller legges til i utviklerkopien', mangler(manifest, kilder, lagt_til), {})
+    sjekk('butikkens manifest har ikke alarms (stopper publiseringen)', sorted(BARE_UTVIKLERKOPI & set(manifest.get('permissions') or [])), [])
+    bak = re.sub(r'^\s*//[^\n]*', '', kilder['bakgrunn.js'], flags=re.M)
+    sjekk('chrome.alarms brukes bare i utviklerkopien (etter sjekken av installType)',
+          'chrome.alarms' not in bak.split("installType !== 'development'")[0] and {n for n, t in kilder.items() if 'chrome.alarms' in t} == {'bakgrunn.js'}, True)
     print(f'{feil} feil')
     sys.exit(1 if feil else 0)
