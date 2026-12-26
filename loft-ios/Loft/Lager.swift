@@ -1072,6 +1072,10 @@ final class Lager: ObservableObject {
     }
 
     func slett(_ o: Okt) {
+        // En retting som venter på å bli lastet opp (1,5 s etter siste endring), sendes ikke etter slettingen: da lå økta
+        // i skyen igjen og kom tilbake i Fremgang ved neste henting (kontroll 26.12.2026, slett3-1). Angre laster opp selv.
+        opplasting[o.id]?.cancel()
+        opplasting[o.id] = nil
         okter.removeAll { $0.id == o.id }
         venter.okter.remove(o.id)
         venter.deling.remove(o.id)

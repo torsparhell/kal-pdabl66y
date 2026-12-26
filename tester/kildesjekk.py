@@ -26,6 +26,9 @@ REGLER = [
     ("hjem-android/app/src/main/java/no/sparhell/hjem/Skjermer.kt",
      r"DisposableEffect\(b\.id\) \{ m\.beskjedSynes\(b\.id, true\); onDispose \{ m\.beskjedSynes\(b\.id, false\) \} \}",
      "Hjem Android: bare beskjeder på skjermen merkes «Sett»"),
+    ("loft-ios/Loft/Lager.swift",
+     r"func slett\(_ o: Okt\) \{[\s\S]{0,900}?opplasting\[o\.id\]\?\.cancel\(\)[\s\S]{0,400}?slettISkyen\(o\.id\)",
+     "Løft: en slettet økt kommer ikke tilbake (den utsatte opplastingen stoppes før økta slettes i skyen)"),
 ]
 feil = 0
 for fil, monster, hva in REGLER:
