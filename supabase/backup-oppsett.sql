@@ -128,7 +128,7 @@ begin
   if v is null then raise exception 'Fant ikke noe bilde av % før %', p_tabell, p_tid; end if;
   perform backup.ta_oyeblikk('før gjenoppretting', p_tabell);
   execute format('delete from %I.%I', d.s, d.t);
-  execute format('insert into %I.%I select * from jsonb_populate_recordset(null::%I.%I, $1)', d.s, d.t, d.s, d.t) using v;
+  execute format('insert into %I.%I overriding system value select * from jsonb_populate_recordset(null::%I.%I, $1)', d.s, d.t, d.s, d.t) using v;
   get diagnostics n = row_count;
   return n;
 end $$;
@@ -141,7 +141,7 @@ begin
   for r in select endret from public.endringslogg
             where tabell = p_tabell and handling = 'DELETE' and at >= p_etter order by id
   loop
-    execute format('insert into %I.%I select * from jsonb_populate_record(null::%I.%I, $1) on conflict do nothing', d.s, d.t, d.s, d.t) using r.endret;
+    execute format('insert into %I.%I overriding system value select * from jsonb_populate_record(null::%I.%I, $1) on conflict do nothing', d.s, d.t, d.s, d.t) using r.endret;
     n := n + 1;
   end loop;
   return n;
