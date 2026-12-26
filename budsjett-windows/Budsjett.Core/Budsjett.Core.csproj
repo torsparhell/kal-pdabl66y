@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Budsjett.Core: motoren til Budsjett for Windows (ingen skjermbilder, ingen Windows-API-er). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Budsjett.Core</RootNamespace>
+    <AssemblyName>Budsjett.Core</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\windows-felles\Felles.Core\Felles.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Budsjett.Core.Tests" />
+  </ItemGroup>
+
+</Project>
