@@ -29,6 +29,7 @@ modul("Mote", uten: ["Mote/MoteApp.swift"])
 modul("Regnskap", mail: true, uten: ["Regnskap/RegnskapApp.swift"], valg: [.define("REGNSKAP")])
 modul("Brev", mail: true, uten: ["BrevMac/BrevMacApp.swift"])
 modul("Jobb")
+modul("Hjem")
 
 let package = Package(
     name: "Tester",

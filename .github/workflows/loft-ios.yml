@@ -176,6 +176,10 @@ jobs:
           key: loft-ios-xc${{ env.XCODE_VERSION }}-${{ hashFiles('loft-ios/**/Package.resolved') }}-${{ github.sha }}
           restore-keys: |
             loft-ios-xc${{ env.XCODE_VERSION }}-${{ hashFiles('loft-ios/**/Package.resolved') }}-
+      # Som i mat-ios.yml. Sett grønne på MacBooken 26.12.2026 (388 prøver) før steget ble lagt inn.
+      - name: Regnereglene (loft-ios/tester) – sperre
+        run: loft-ios/tester/kjor.sh 2>&1 | tee "$RUNNER_TEMP/build.log"; test "${PIPESTATUS[0]}" = 0
+
       - name: Kompiler uten signering (fanger kodefeil før signeringen)
         run: |
           set -o pipefail
