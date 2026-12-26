@@ -93,8 +93,8 @@ namespace Brev.Win.Views
         private readonly AngreBoble _boble = new AngreBoble { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 24) };
         private readonly DispatcherQueueTimer _tegneklokke;
         private readonly DispatcherQueueTimer _sokeklokke;
-        private readonly SolidColorBrush _gul = new SolidColorBrush(ColorHelper.FromArgb(0x80, 0xFF, 0xDD, 0x33));
-        private readonly SolidColorBrush _gulValgt = new SolidColorBrush(ColorHelper.FromArgb(0xA0, 0xFF, 0x9F, 0x1A));
+        private readonly SolidColorBrush _gul = new SolidColorBrush(ColorHelper.FromArgb(0x60, 0xFF, 0xE2, 0x4A));
+        private readonly SolidColorBrush _gulValgt = new SolidColorBrush(ColorHelper.FromArgb(0xA8, 0xFF, 0xC8, 0x00));
         private readonly SolidColorBrush _markert = new SolidColorBrush(ColorHelper.FromArgb(0x55, 0x21, 0x72, 0xF2));
 
         private PdfDokument? _pdf;
@@ -929,7 +929,7 @@ namespace Brev.Win.Views
             e.Handled = true;
         }
 
-        /// <summary>Tegner søketreffene (gult, det valgte i oransje) og det markerte (blått) over sidene.</summary>
+        /// <summary>Tegner søketreffene (lyst gult, det valgte i sterkere gult) og det markerte (blått) over sidene.</summary>
         private void TegnMerker()
         {
             foreach (Sideflate side in _flater)

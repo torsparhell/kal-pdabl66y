@@ -27,6 +27,7 @@ namespace Brev.Win.Services
             ["TemaSkriv"] = (0xFF1A1A1B, 0xFFFFFFFF),
             ["TemaKort"] = (0xFF222224, 0xFFF1F1F4),
             ["TemaPanel"] = (0xFF262628, 0xFFFFFFFF),
+            ["TemaMeny"] = (0xFF2C2C2C, 0xFFFAFAFB),
             ["TemaBoble"] = (0xFF2C2C2E, 0xFFE9E9ED),
             ["TemaAngreboble"] = (0xFF2C2C2E, 0xFFFFFFFF),
             ["TemaNavn"] = (0xFF1E3A6B, 0xFFD3E3FD),
@@ -161,6 +162,7 @@ namespace Brev.Win.Services
                     if (apen.Child is MenuFlyoutPresenter flate)
                     {
                         flate.RequestedTheme = Element;
+                        flate.Background = Pensel("TemaMeny"); // Bakgrunnen er alt laget i den mørke modusen
                     }
                 }
             };
