@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Brev.Core;
 
@@ -192,23 +193,30 @@ public sealed class PdfDokument : IDisposable
         }
     }
 
-    /// <summary>Treffene på én side (store og små bokstaver er like).</summary>
+    /// <summary>
+    /// Treffene på én side. Store og små bokstaver er like, og mellomrom i søket passer også til linjeskift. Letes her og
+    /// ikke med PDFiums eget søk: på Windows skiller det mellom «Å» og «å».
+    /// </summary>
     public IReadOnlyList<PdfTreff> Sok(int side, string sokt)
     {
-        if (string.IsNullOrWhiteSpace(sokt)) return Array.Empty<PdfTreff>();
+        var ord = (sokt ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (ord.Length == 0) return Array.Empty<PdfTreff>();
+        string tekst;
         lock (Laas)
         {
             if (Finn(side) is not ApenSide s) return Array.Empty<PdfTreff>();
-            var ord = new ushort[sokt.Length + 1];
-            for (var i = 0; i < sokt.Length; i++) ord[i] = sokt[i];
-            var ut = new List<PdfTreff>();
-            var sok = FPDFText_FindStart(s.Tekst, ord, 0, 0);
-            if (sok == IntPtr.Zero) return ut;
-            while (ut.Count < 5000 && FPDFText_FindNext(sok) != 0)
-                ut.Add(new PdfTreff(side, FPDFText_GetSchResultIndex(sok), FPDFText_GetSchCount(sok)));
-            FPDFText_FindClose(sok);
-            return ut;
+            // Ett tegn her per tegn i PDFium, så plassene stemmer
+            tekst = string.Create(Math.Max(0, FPDFText_CountChars(s.Tekst)), s.Tekst, (ut, t) =>
+            {
+                for (var i = 0; i < ut.Length; i++)
+                {
+                    var c = FPDFText_GetUnicode(t, i);
+                    ut[i] = c is 0 or > char.MaxValue ? '\uFFFD' : (char)c;
+                }
+            });
         }
+        return Regex.Matches(tekst, string.Join(@"\s+", ord.Select(Regex.Escape)), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            .Take(5000).Select(m => new PdfTreff(side, m.Index, m.Length)).ToList();
     }
 
     public void Dispose()
@@ -293,11 +301,7 @@ public sealed class PdfDokument : IDisposable
     [DllImport(Bibliotek)] private static extern int FPDFText_CountChars(IntPtr tekst);
     [DllImport(Bibliotek)] private static extern int FPDFText_GetCharIndexAtPos(IntPtr tekst, double x, double y, double sx, double sy);
     [DllImport(Bibliotek)] private static extern int FPDFText_GetText(IntPtr tekst, int start, int antall, [Out] ushort[] ut);
+    [DllImport(Bibliotek)] private static extern uint FPDFText_GetUnicode(IntPtr tekst, int nr);
     [DllImport(Bibliotek)] private static extern int FPDFText_CountRects(IntPtr tekst, int start, int antall);
     [DllImport(Bibliotek)] private static extern int FPDFText_GetRect(IntPtr tekst, int nr, out double v, out double o, out double h, out double u);
-    [DllImport(Bibliotek)] private static extern IntPtr FPDFText_FindStart(IntPtr tekst, ushort[] sokt, uint flagg, int start);
-    [DllImport(Bibliotek)] private static extern int FPDFText_FindNext(IntPtr sok);
-    [DllImport(Bibliotek)] private static extern int FPDFText_GetSchResultIndex(IntPtr sok);
-    [DllImport(Bibliotek)] private static extern int FPDFText_GetSchCount(IntPtr sok);
-    [DllImport(Bibliotek)] private static extern void FPDFText_FindClose(IntPtr sok);
 }
