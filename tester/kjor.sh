@@ -16,7 +16,7 @@ if [ "${1:-}" = "--endret" ]; then
   FILER=$(cat)
   V=()
   berort() { grep -qE "$1" <<<"$FILER"; }
-  if berort '^(felles/(Sources|Package)|tester/(Package|kjor|Hjelp|Tester/Felles))'; then V=(Felles Kalender Gjoreliste Budsjett Mote Regnskap Brev Jobb Hjem)
+  if berort '^(felles/(Sources|Package)|tester/(Package|kjor|Hjelp|Tester/Felles))'; then V=(Felles Kalender Gjoreliste Budsjett Mote Regnskap Brev Jobb Hjem LokalKI)
   else
     berort '^(felles/Kalender|almanakk-(ios|mac)/|tester/.*Kalender)' && V+=(Kalender)
     berort '^(felles/(Handle|Pausespill)/|gjoreliste-(ios|mac)/|tester/.*Gjoreliste)' && V+=(Gjoreliste)
@@ -26,6 +26,7 @@ if [ "${1:-}" = "--endret" ]; then
     berort '^(brev-(ios|mac)/|felles/(Kalender|Regnskap|Epost)|tester/.*Brev)' && V+=(Brev)
     berort '^(jobb-ios/|tester/.*Jobb)' && V+=(Jobb)
     berort '^(hjem-(ios|mac)/|tester/.*Hjem)' && V+=(Hjem)
+    berort '^(ny1-(ios|mac)/|tester/.*LokalKI)' && V+=(LokalKI)
   fi
   [ ${#V[@]} -gt 0 ] || { echo "Ingen tester berøres."; exit 0; }
   set -- "${V[@]}"

@@ -1,0 +1,155 @@
+import Foundation
+import XCTest
+@testable import LokalKIKjerne
+
+/// Motoren mot liksom-tjenesten: brudd, søvn, stopp, venting og synk
+@MainActor
+final class MotorTester: XCTestCase {
+    var mappe: URL!
+    override func setUp() async throws {
+        mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        LiksomTjeneste.nullstill()
+    }
+    func lag(_ endre: (inout Motor.Tider) -> Void = { _ in }) -> Motor {
+        var t = Motor.Tider(); t.pauser = [0.03, 0.05]; t.nettvakt = false; t.tegning = 0
+        endre(&t)
+        return Motor(lager: Lager(mappe: mappe), nett: LiksomTjeneste.nett, tider: t, adresse: { LiksomTjeneste.adresse })
+    }
+    func koblet(_ endre: (inout Motor.Tider) -> Void = { _ in }) async -> Motor { let m = lag(endre); m.start(); await vent("kontakt") { m.koblet }; return m }
+
+    func testSvarStrommesOgLagresPaaPCen() async throws {
+        let m = await koblet()
+        m.utkast.tekst = "Hei du"
+        XCTAssertEqual(m.send(), .sendt); XCTAssertEqual(m.utkast, Utkast())
+        await vent("svar") { m.svarer == nil && m.ferdige == 1 }
+        let v = try XCTUnwrap(m.apen?.meldinger.last?.varianter.first)
+        XCTAssertEqual(v.tekst, "Hei! Jeg kjører på PC-en din."); XCTAssertEqual(v.tanker, "Brukeren hilser."); XCTAssertEqual(v.status, .ferdig); XCTAssertEqual(v.fart, 41.3)
+        XCTAssertEqual(m.apen?.tittel, "Hei du"); XCTAssertEqual(m.svarIDag, 1)
+        await vent("lagret") { LiksomTjeneste.lagrede.count == 1 && m.lokale.values.allSatisfy { !$0.skitten } }
+        let sendt = try XCTUnwrap(LiksomTjeneste.kall.first { $0.sti == "chat" }?.kropp), k = try XCTUnwrap(JSONSerialization.jsonObject(with: sendt) as? [String: Any])
+        XCTAssertEqual(k["modell"] as? String, "gemma-4-12b"); XCTAssertNil(k["bytt"], "ingen bytte når modellen er lastet")
+        // Ny start av appen, uten nett: samtalen er der
+        m.pause(); LiksomTjeneste.oppsett.feil = .timedOut
+        let n = lag(); XCTAssertEqual(n.apen?.meldinger.last?.varianter.first?.tekst, v.tekst)
+        await vent("lista") { n.liste.count == 1 }
+    }
+    func testStoppLukkerForbindelsen() async {
+        LiksomTjeneste.oppsett.svar = Array(repeating: "ord ", count: 500); LiksomTjeneste.oppsett.pause = 0.01
+        let m = await koblet(); m.utkast.tekst = "skriv langt"; m.send()
+        await vent("noe tekst") { m.apen?.meldinger.last?.varianter.first?.tekst.isEmpty == false }
+        m.stopp()
+        await vent("stoppet") { m.svarer == nil }
+        XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.status, .stoppet); XCTAssertEqual(m.ferdige, 0)
+        await vent("PC-en fikk vite det") { LiksomTjeneste.avbrutte == 1 }
+    }
+    func testBruddMidtISvaretBeholderTekstenOgKanProvesIgjen() async {
+        LiksomTjeneste.oppsett.bruddEtter = 3
+        let m = await koblet(); m.utkast.tekst = "hei"; m.send()
+        await vent("brudd") { m.svarer == nil }
+        XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.status, .feil); XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.tekst, "Hei! ")
+        LiksomTjeneste.oppsett.bruddEtter = nil
+        await vent("kontakt igjen") { m.koblet }
+        m.svarIgjen()
+        await vent("nytt svar") { m.ferdige == 1 }
+        XCTAssertEqual(m.apen?.meldinger.count, 2)
+    }
+    func testEnDodForbindelseOppdages() async {
+        LiksomTjeneste.oppsett.stilleEtter = 3
+        let m = await koblet { $0.stillhet = 0.3 }; m.utkast.tekst = "hei"; m.send()
+        await vent("oppdaget") { m.svarer == nil }
+        XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.feilkode, "BRUDD")
+    }
+    func testPCenSoverOgVaakner() async {
+        LiksomTjeneste.oppsett.feil = .timedOut
+        let m = lag(); m.utkast.tekst = "vent på meg"; m.start()
+        await vent("borte") { m.kontakt == .borte(.pcSvarerIkke) }
+        XCTAssertEqual(m.send(), .venterPaaKontakt); XCTAssertEqual(m.utkast.tekst, "vent på meg", "teksten blir stående")
+        LiksomTjeneste.oppsett.feil = nil
+        await vent("sendt av seg selv") { m.ferdige == 1 }
+        XCTAssertTrue(m.utkast.tomt)
+        LiksomTjeneste.brytStrommer()
+        await vent("kontakt igjen") { m.koblet }
+    }
+    func testVekkingBareNaarPCenErBorte() async {
+        LiksomTjeneste.oppsett.feil = .cannotFindHost
+        let m = lag { $0.vekk = 0.3 }; m.vekkekall = { LiksomTjeneste.oppsett.feil = nil }; m.start()
+        await vent("tailscale") { m.kontakt == .borte(.tailscaleAv) }; XCTAssertFalse(m.kanVekke)
+        LiksomTjeneste.oppsett.feil = .timedOut
+        await vent("pc") { m.kontakt == .borte(.pcSvarerIkke) }; XCTAssertTrue(m.kanVekke)
+        m.vekk(); XCTAssertTrue(m.vekker)
+        await vent("våknet") { m.koblet }; XCTAssertEqual(m.vekking, .ingen); XCTAssertFalse(m.kanVekke)
+    }
+    func testVaaknetIkke() async {
+        LiksomTjeneste.oppsett.feil = .timedOut
+        let m = lag { $0.vekk = 0.2 }; m.vekkekall = {}; m.start()
+        await vent("borte") { m.kanVekke }; m.vekk()
+        await vent("gitt opp") { m.vekking == .vaaknetIkke }
+    }
+    func testUtenModellForeslaasEnOgTekstenVenter() async {
+        LiksomTjeneste.nullstill(lastet: [])
+        let m = await koblet(); m.utkast.tekst = "hei"
+        XCTAssertEqual(m.send(), .trengerModell); XCTAssertTrue(m.trengerModell)
+        XCTAssertEqual(m.forslag(bilder: false).first?.id, "gemma-4-12b"); XCTAssertEqual(m.forslag(bilder: true).map(\.id), ["gemma-4-12b"])
+        m.lastInnOgSend("gemma-4-12b"); XCTAssertEqual(m.utkast.tekst, "hei"); XCTAssertFalse(m.trengerModell)
+        await vent("svar") { m.ferdige == 1 }
+    }
+    func testBytteSierHvaSomLastesUt() async throws {
+        let m = await koblet()
+        XCTAssertEqual(m.plan(try XCTUnwrap(m.tilstand?.modell("qwen4-35b"))), .bytt(["gemma-4-12b"]))
+        m.lastInn("qwen4-35b")
+        await vent("byttet") { m.tilstand?.lastet.map(\.id) == ["qwen4-35b"] && m.tilstand?.lastet[0].status == .klar }
+        LiksomTjeneste.endreModell("gemma-4-12b", ["passer": "nei", "mangler": 2.5])
+        await vent("nei") { m.tilstand?.modell("gemma-4-12b")?.passer == .nei }
+        XCTAssertEqual(m.plan(try XCTUnwrap(m.tilstand?.modell("gemma-4-12b"))), .nei("Mangler 2,5 GB nå."))
+    }
+    func testToModellerSvarerPaaDetSamme() async {
+        let m = await koblet(); m.utkast.tekst = "hei"; m.send(); await vent("ett") { m.ferdige == 1 }
+        m.prov("qwen4-35b", paa: 1); await vent("to") { m.ferdige == 2 }
+        XCTAssertEqual(m.apen?.meldinger[1].varianter.map(\.modell), ["gemma-4-12b", "qwen4-35b"])
+        m.nyGren(fra: 1); XCTAssertEqual(m.liste.count, 2); XCTAssertEqual(m.apen?.meldinger.count, 2)
+    }
+    func testUtkastOverleverOgHorerTilSamtalen() async {
+        let m = lag(); m.utkast.tekst = "halvferdig"; m.pause()
+        let n = lag(); XCTAssertEqual(n.utkast.tekst, "halvferdig")
+        n.leggInn(Samtale(id: "b")); n.aapne("b"); XCTAssertTrue(n.utkast.tomt)
+        n.utkast.tekst = "i b"; n.aapne(nil); XCTAssertEqual(n.utkast.tekst, "halvferdig"); n.aapne("b"); XCTAssertEqual(n.utkast.tekst, "i b")
+    }
+    func testSynkBeggeVeier() async {
+        var fjern = Samtale(id: "fra-pc"); fjern.tittel = "Fra PC-en"; fjern.endret = Tid.naa(); fjern.meldinger = [Melding(bruker: "x")]
+        LiksomTjeneste.leggSamtale(fjern)
+        let m = await koblet()
+        await vent("hentet") { m.lokale["fra-pc"] != nil }
+        // Begge har skrevet videre: ingenting går tapt
+        m.aapne("fra-pc"); m.pause()
+        m.endre("fra-pc") { $0.meldinger.append(Melding(bruker: "her")) }
+        fjern.meldinger.append(Melding(bruker: "der")); fjern.endret = Tid.naa(Date().addingTimeInterval(5)); LiksomTjeneste.leggSamtale(fjern)
+        await m.synk()
+        XCTAssertEqual(m.liste.count, 2); XCTAssertEqual(LiksomTjeneste.lagrede.count, 2); XCTAssertEqual(m.apen?.meldinger.last?.tekst, "der")
+        // Slettet på PC-en
+        m.aapne(nil); LiksomTjeneste.slettSamtale("fra-pc"); await m.synk(); XCTAssertEqual(m.liste.count, 1)
+        // Slettet her, og angret
+        let id = m.liste[0].id; let s = m.slett(id); await vent("slettet") { LiksomTjeneste.lagrede.isEmpty && m.valg.slettet.isEmpty }
+        m.angreSlett(s!); await vent("tilbake") { LiksomTjeneste.lagrede[id] != nil }; XCTAssertEqual(m.liste.map(\.id), [id])
+    }
+    func testLydVenterTrygtTilPCenKanTaDen() async throws {
+        let fil = mappe.appendingPathComponent("o.wav"); try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true); try Data("RIFF".utf8).write(to: fil)
+        let m = lag(); m.utkast.tekst = "Notat:"; try m.skrivUt(fil, navn: "Opptak", maal: .utkast); m.pause()
+        let n = lag(); XCTAssertEqual(n.ventelyd.count, 1)
+        LiksomTjeneste.oppsett.talefeil = (409, #"{"feil":{"tjeneste":"Lokal KI","kode":"KREVER_BYTTE","tekst":"x","bytt":["gemma-4-12b"]}}"#)
+        n.start(); await vent("spør") { n.lydTrengerBytte == ["gemma-4-12b"] }
+        LiksomTjeneste.oppsett.talefeil = nil; n.byttForLyd()
+        await vent("tekst") { n.ventelyd.isEmpty }; XCTAssertEqual(n.utkast.tekst, "Notat: Husk å bestille time til torsdag.")
+    }
+    func testFeilFraTjenestenKanProvesIgjen() async {
+        let m = await koblet()
+        LiksomTjeneste.settEkstra(["feil": ["tjeneste": "Språkmotoren", "kode": "STOPPET_1", "tekst": "x", "handling": ["navn": "Prøv igjen", "sti": "/api/slett-alt", "kropp": ["id": "gemma-4-12b"]]]])
+        await vent("feil") { m.feil?.kode == "STOPPET_1" }; XCTAssertEqual(m.feil?.kanProves, false, "ukjente handlinger kjøres aldri")
+        LiksomTjeneste.oppsett.chatfeil = "OPPTATT"; m.utkast.tekst = "hei"; m.send(); await vent("ferdig") { m.svarer == nil }
+        XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.feilkode, "OPPTATT")
+    }
+}
+
+@MainActor func vent(_ hva: String, fil: StaticString = #filePath, linje: UInt = #line, til: @MainActor () -> Bool) async {
+    for _ in 0..<300 { if til() { return }; try? await Task.sleep(for: .milliseconds(20)) }
+    XCTFail("Ventet for lenge: \(hva)", file: fil, line: linje)
+}

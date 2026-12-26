@@ -30,6 +30,7 @@ modul("Regnskap", mail: true, uten: ["Regnskap/RegnskapApp.swift"], valg: [.defi
 modul("Brev", mail: true, uten: ["BrevMac/BrevMacApp.swift"])
 modul("Jobb")
 modul("Hjem")
+modul("LokalKI")
 
 let package = Package(
     name: "Tester",
