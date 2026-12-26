@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Brev.Core;
 using Microsoft.UI.Dispatching;
@@ -401,7 +400,7 @@ namespace Brev.Win.Services
                     if (sjekk == Sjekk.FantDen)
                     {
                         Logg.Info("Usikker sending fantes i Sendt – regnes som sendt.");
-                        await FerdigAsync(kladd, konto, kladd.Til.Concat(kladd.Kopi).Concat(kladd.Blindkopi), "Sendt – fant den i Sendt", lyd: false);
+                        await FerdigAsync(kladd, konto, kladd.Til.Concat(kladd.Kopi).Concat(kladd.Blindkopi), "Sendt – fant den i Sendt");
                         return;
                     }
                     if (sjekk == Sjekk.VetIkke && stille)
@@ -432,7 +431,7 @@ namespace Brev.Win.Services
                 await FerdigAsync(kladd, konto, melding.To.Concat(melding.Cc).Concat(melding.Bcc),
                     !string.IsNullOrEmpty(svar.SentCopyWarning) ? svar.SentCopyWarning!
                         : foer == KladdStatus.Utboks ? "Sendt fra Utboks" : "Sendt",
-                    lyd: true, sekunder: !string.IsNullOrEmpty(svar.SentCopyWarning) ? 12 : 6);
+                    sekunder: !string.IsNullOrEmpty(svar.SentCopyWarning) ? 12 : 6);
             }
             catch (MailException feil) when (feil.Kind == MailErrorKind.MaybeSent)
             {
@@ -505,8 +504,8 @@ namespace Brev.Win.Services
                 });
         }
 
-        /// <summary>E-posten er sendt (eller funnet i Sendt): kladden slettes, mottakerne huskes, og bobla sier fra.</summary>
-        private static async Task FerdigAsync(Kladd kladd, Account konto, IEnumerable<EmailAddress> mottakere, string tekst, bool lyd, int sekunder = 6)
+        /// <summary>E-posten er sendt (eller funnet i Sendt): kladden slettes, mottakerne huskes, og bobla sier fra – uten lyd (Tor 26.12.2026).</summary>
+        private static async Task FerdigAsync(Kladd kladd, Account konto, IEnumerable<EmailAddress> mottakere, string tekst, int sekunder = 6)
         {
             KladdLager.Slett(kladd);
             if (UsikkerMeldt.Remove(kladd.Id))
@@ -516,10 +515,6 @@ namespace Brev.Win.Services
             foreach (EmailAddress a in mottakere)
             {
                 Adressebok.LeggSendt(a.Name, a.Address, DateTimeOffset.Now);
-            }
-            if (lyd)
-            {
-                SpillSendtLyd();
             }
             // «Påminn hvis ingen svarer» fra arket Sending: lagres først nå, så en e-post som aldri gikk, ikke gir påminnelse
             // (har du alt valgt «Følg opp» i bobla, gjelder den)
@@ -743,32 +738,9 @@ namespace Brev.Win.Services
                 MessageId = kladd.SendId,
                 Important = kladd.Viktig,
                 ReadReceipt = kladd.Lesekvittering,
-                ExtraHeaders = kladd.Hoder,
+                // Nøkkelen og revisjonen gjelder bare kladden i Kladd (se Serverkladd) og skal aldri ut til mottakeren
+                ExtraHeaders = Kladdnokkel.TilSending(kladd.Hoder),
             };
-        }
-
-        // =====================================================================
-        // Lyd
-        // =====================================================================
-
-        private const uint SND_ASYNC = 0x0001;
-        private const uint SND_NODEFAULT = 0x0002;
-        private const uint SND_ALIAS = 0x00010000;
-
-        [DllImport("winmm.dll", CharSet = CharSet.Unicode, SetLastError = false)]
-        private static extern bool PlaySound(string? pszSound, IntPtr hmod, uint fdwSound);
-
-        /// <summary>Windows' egen varsellyd når e-posten faktisk er sendt (som Brev på iPhone og Mac).</summary>
-        private static void SpillSendtLyd()
-        {
-            try
-            {
-                PlaySound("Notification.Default", IntPtr.Zero, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
-            }
-            catch (Exception feil)
-            {
-                Logg.Feil("Lyd ved sending", feil);
-            }
         }
     }
 }

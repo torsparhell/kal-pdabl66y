@@ -357,13 +357,33 @@ namespace Brev.Win.Views
         {
             Account? konto = Epost.Finn(kladd.KontoId);
             string tjeneste = "Sending" + (konto == null ? "" : " fra " + Epost.Navn(konto));
+            _sendingFeilet[kladd.Id] = tjeneste;
             Feilbanner.Vis(tjeneste, feil, () =>
             {
                 Skrivevindu.LukkOgLagre(kladd.Id);
-                Kladd? lagret = KladdLager.Finn(kladd.Id) ?? kladd;
-                Utsending.Send(lagret);
+                // Sendt, planlagt eller forkastet siden: da er det ingenting å prøve igjen
+                if (KladdLager.Finn(kladd.Id) is Kladd lagret && lagret.Status == KladdStatus.Skriver)
+                {
+                    Utsending.Send(lagret);
+                }
                 return Task.CompletedTask;
             });
+        }
+
+        /// <summary>Kladdene som ikke lot seg sende, og banneret hver av dem står i.</summary>
+        private readonly Dictionary<Guid, string> _sendingFeilet = new Dictionary<Guid, string>();
+
+        /// <summary>Banneret går bort når e-posten er sendt på nytt, planlagt eller forkastet – ellers kunne «Prøv igjen» sende den to ganger.</summary>
+        private void RyddSendingsbannere()
+        {
+            foreach (Guid id in _sendingFeilet.Keys.Where(id => KladdLager.Finn(id)?.Status != KladdStatus.Skriver).ToList())
+            {
+                _sendingFeilet.Remove(id, out string? tjeneste);
+                if (tjeneste != null && !_sendingFeilet.ContainsValue(tjeneste)) // En annen e-post kan ha tatt over raden
+                {
+                    Feilbanner.Skjul(tjeneste);
+                }
+            }
         }
     }
 }

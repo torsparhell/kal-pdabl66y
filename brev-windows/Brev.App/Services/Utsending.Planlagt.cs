@@ -202,7 +202,7 @@ namespace Brev.Win.Services
                     if (rad.Status == "sendt" && Epost.Finn(kladd.KontoId) is Account konto)
                     {
                         kladd.PaaminnDager = 0; // Påminnelsen ble lagret da e-posten ble planlagt
-                        await FerdigAsync(kladd, konto, kladd.Til.Concat(kladd.Kopi).Concat(kladd.Blindkopi), "Sendt som planlagt", lyd: false);
+                        await FerdigAsync(kladd, konto, kladd.Til.Concat(kladd.Kopi).Concat(kladd.Blindkopi), "Sendt som planlagt");
                     }
                     else if (rad.Status == "feil")
                     {
