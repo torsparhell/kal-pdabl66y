@@ -498,6 +498,7 @@ namespace Budsjett.Win.Prove
                     belop = endret ? ny : belop;
                     ut += belop;
                     var p = new JsonObject { ["id"] = k.Id, ["navn"] = k.Navn, ["gruppe"] = _grupper.First(g => g.Id == k.Gruppe).Navn, ["belop"] = belop, ["kilde"] = endret ? "endret" : k.MalType == "manedlig" ? "mal" : "snitt", ["kan_angres"] = false };
+                    p["grunn"] = endret ? "Satt av deg 26.12.2026." : k.Id == "k-strom" ? "Regnet av strømregningene fra i fjor." : k.MalType == "manedlig" ? "Månedsmålet du har satt." : "Snittet av de siste tolv månedene.";
                     if (k.Id == "k-ferie")
                     {
                         p["mal_belop"] = 30000;
@@ -508,7 +509,8 @@ namespace Budsjett.Win.Prove
                 samlet += inn - ut;
                 maneder.Add(new JsonObject { ["maned"] = m, ["inn"] = inn, ["inn_endret"] = innEndret, ["inn_videre"] = false, ["inn_kan_angres"] = false, ["ut"] = ut, ["til_overs"] = inn - ut, ["samlet"] = samlet, ["poster"] = poster });
             }
-            return new JsonObject { ["maneder"] = maneder };
+            var strom = new JsonArray(Enumerable.Range(1, 12).Select(n => (JsonNode?)new JsonObject { ["maned"] = $"2027-{n:00}-01", ["belop"] = n is >= 5 and <= 9 ? 780 : _kat.First(k => k.Id == "k-strom").Snitt ?? 0 }).ToArray());
+            return new JsonObject { ["maneder"] = maneder, ["egne"] = new JsonObject { ["k-strom"] = strom } };
         }
 
         private JsonNode Prognosehistorikk(string? kat)

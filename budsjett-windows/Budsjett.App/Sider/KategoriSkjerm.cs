@@ -140,6 +140,10 @@ namespace Budsjett.Win.Sider
             {
                 Innhold.Children.Add(Ui.Tekst(mal, 13, Ui.Farge(k.MalFremdrift >= 1 ? Fargetone.Gronn : Fargetone.Gul)).Marg(Ui.Kant, 0, Ui.Kant, 8));
             }
+            if (_side.Anslag is Anslag anslag)
+            {
+                Innhold.Children.Add(Prognosevisning.Forklaring("Anslag " + Fmt.Belop(anslag.Belop), anslag.Grunn).Marg(Ui.Kant, 0, Ui.Kant, 10));
+            }
             if (!string.IsNullOrWhiteSpace(k.Notat))
             {
                 Innhold.Children.Add(Ui.Tekst(k.Notat, 13, Ui.Graa).Marg(Ui.Kant, 0, Ui.Kant, 8));

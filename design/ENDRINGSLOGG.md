@@ -1527,3 +1527,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 ## 26.12.2026 – Budsjett, «Framover»: lista under Inntekt (Tor: «ja endre listen under lønn til å vise det»)
 - Lista viser bare lønn, med navn som «Lønn CargoNet». Før viste den alt ført som inntekt. Ligger på serveren, så alle utgavene får det uten nytt bygg. Angres: `git revert` av commiten.
 - Under en kategori står måneden vi er i øverst, «Desember 2026, hittil», og den teller i snittet når den trekker det opp (Tor: «Ta med de i Fremover også»). Angres: `git revert` av commiten.
+
+## 26.12.2026 – Budsjett iOS 0.4.29 / Mac 1.0.35 / Windows: forklaringer i «Framover» (Tor: «Ja lag skissene du viste»)
+- En åpen rad viser «Derfor …» og hvorfor beløpet er slik. Kategorier med egne beløp måned for måned spør om endringen gjelder bare måneden eller også de neste, med rutenett over månedene og angreboble. Støtte til en kategori samler seg på raden. Gjeld som betales tilbake, er en egen linje under Inntekt. Angres: `git revert` av commiten.

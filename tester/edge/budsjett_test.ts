@@ -143,8 +143,9 @@ Deno.test("Framover: «forslag» lagrer en rad uten beløp, tomt beløp sletter 
   const { handling } = await last(b.sql, ["handling"]);
   await handling("prognose_sett", { maned: "2027-02-01", kategori_id: "a", belop: null, forslag: true }, req);
   await handling("prognose_sett", { maned: "2027-02-01", kategori_id: "a", belop: null }, req);
-  assert(b.kall[0].q.includes("values (?, ?, null)") && b.kall[0].q.includes("do update set belop = null"));
-  assert(b.kall[1].q.startsWith("delete from budsjett.prognose"));
+  const skriv = b.kall.map((k) => k.q).filter((q) => /^(insert|update|delete)/.test(q));
+  assert(skriv[0].includes("values (?, ?, null)") && skriv[0].includes("do update set belop = null"));
+  assert(skriv[1].startsWith("update budsjett.prognose set belop = forslag_belop") && skriv[2].startsWith("delete from budsjett.prognose"));
 });
 
 // Kontroll 26.12.2026 (2026-12-25-gj-budsjett-betal-tilbake-feil-maned): appen må vite fra hvilken måned en fordeling
@@ -177,4 +178,50 @@ Deno.test("Framover: måneden vi er i teller i snittet når den trekker det opp,
   lik(maneder[0].poster.map((p: any) => p.belop), [842, 22156]);
   const { rader } = await m.prognoseHistorikk("00000000-0000-0000-0000-000000000001");
   assert(/^[A-ZÆØÅ].*, hittil$/.test(rader[0].navn) && rader[0].dato === "");
+});
+
+// Tor 26.12.2026: forklaring på hvert beløp, egne beløp per måned, støtte som samler seg og gjeld som kommer inn igjen.
+Deno.test("Framover: strøm har egne beløp med forklaring, støtten samler seg, og gjelden er inntekt til den er borte", async () => {
+  const kat = [["strom", 0], ["trening", 1000], ["laan", 0]].map(([id, t]) => ({ id, navn: id, fordelt: 0, aktivitet: 0, tilgjengelig: t, snitt12: 0 }));
+  let dato: string[] = [];
+  const b = base((q) => {
+    if (q.includes("budsjett.oversikt")) return [{ o: { klar_til_fordeling: 0, grupper: [{ navn: "Alt", kategorier: kat }] } }];
+    if (q.includes("klar_til_fordeling")) return [{ klar: 0 }];
+    const [n1, n2] = dato;
+    const rader = [{ m: n1, id: "laan", belop: -2500, grunn: "g", forslag: -2500 }, { m: n1, id: "strom", belop: 3000, grunn: "januar", forslag: 3000 },
+      { m: n2, id: "strom", belop: 2000, grunn: null, forslag: 1800, dag: "26.12.2026" }];
+    if (q.includes("forslag_belop::float8 forslag")) return rader;
+    if (q.startsWith("select maned::text m, kategori_id, belop") && q.includes("budsjett.prognose")) return rader.map((r) => ({ m: r.m, kategori_id: r.id, belop: r.belop }));
+    if (q.includes("inntektsnavn' navn")) return [{ id: "laan", navn: "Tilbakebetaling", rest: 4000 }];
+    if (q.includes("percentile_disc")) return [{ id: "trening", inn: 1500 }];
+    return [];
+  });
+  const m = await last(b.sql, ["prognose", "osloMnd"]);
+  const md = (n: number) => { const d = new Date(`${m.osloMnd()}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+  dato = [md(1), md(2)];
+  const { maneder, egne } = await m.prognose(md(3));
+  const p = (id: string) => maneder.map((x: any) => x.poster.find((y: any) => y.id === id));
+  lik(p("strom").map((x: any) => [x.belop, x.kilde, x.grunn]), [[3000, "beregnet", "januar"], [2000, "endret", "Satt av deg 26.12.2026."], [2000, "videre", "Satt av deg 26.12.2026."]]);
+  lik(egne, { strom: [{ maned: md(1), belop: 3000 }, { maned: md(2), belop: 2000 }] });
+  lik(p("trening").map((x: any) => [x.belop, x.kilde, x.fast_inn, x.spart]), [[0, "inn", 1500, 2500], [0, "inn", 1500, 4000], [0, "inn", 1500, 5500]]);
+  lik(p("laan").map((x: any) => [x.navn, x.belop, x.gjeld_rest, x.som_inntekt]), [["Tilbakebetaling", -2500, 1500, true], ["Tilbakebetaling", -1500, 0, true], ["laan", 0, null, false]]);
+  lik(maneder.map((x: any) => x.ut), [500, 500, 2000]);
+});
+
+Deno.test("Framover: «bare denne måneden» lar neste måned beholde sitt, «framover» fjerner de senere, og Angre legger tilbake", async () => {
+  const forrige = [{ maned: "2027-07-01", belop: 2250, grunn: "g", forslag_belop: 2250, forslag_grunn: "g" }];
+  const b = base((q) => q.startsWith("select maned::text maned") ? forrige : []);
+  const { handling } = await last(b.sql, ["handling"]);
+  const skriv = () => b.kall.splice(0).map((k) => k.q).filter((q) => /^(insert|update|delete)/.test(q));
+  const r = await handling("prognose_sett", { maned: "2027-07-01", kategori_id: "a", belop: 2600, gjelder: "bare" }, req);
+  lik(r.forrige, forrige);
+  let s = skriv();
+  assert(s.length === 2 && s[0].includes("on conflict (maned, kategori_id) do nothing"));
+  await handling("prognose_sett", { maned: "2027-07-01", kategori_id: "a", belop: 2600, gjelder: "framover" }, req);
+  s = skriv();
+  assert(s.length === 2 && s[0].startsWith("delete from budsjett.prognose") && s[0].includes("maned > ?"));
+  await handling("prognose_tilbake", { maned: "2027-07-01", kategori_id: "a", rader: [...forrige, { maned: "2027-06-01", belop: 1 }] }, req);
+  s = skriv();
+  assert(s.length === 2 && s[0].includes("maned >= ?") && s[1].startsWith("insert"));
+  await assert.rejects(handling("prognose_sett", { maned: "2027-07-01", kategori_id: "a", belop: -5 }, req));
 });

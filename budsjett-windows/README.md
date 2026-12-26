@@ -1,7 +1,7 @@
 # Budsjett for Windows
 
 Windows-utgaven av Budsjett (C#, WinUI 3). Den kan det samme som Mac-appen og ser ut som Brev for Windows.
-**Appen er frosset etter lansering:** ikke endre den uten at Tor ber om det.
+**Appen er frosset etter lansering:** ikke endre den uten at Tor ber om det. **Unntak (Tor 26.12.2026):** til og med 3.1.2027 er den med i alt som endres i Budsjett på iPhone og Mac.
 
 - `DESIGN.md`: Tors valg. Les «GJELDER NÅ» først.
 - `PARITET.md`: alt appen skal kunne, hurtigtastene, talekommandoene og avvikene fra Mac.

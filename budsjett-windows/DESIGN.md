@@ -44,3 +44,4 @@ grønn og utgift lilla. Én person eller kategori beholder fargen når en annen 
 ## Historikk
 
 - 26.12.2026: Første utgave, etter Tors godkjente skisse.
+- 26.12.2026: Forklaring på beløpene i Framover, og boks med månedene når en kategori har egne beløp (se `budsjett-ios/DESIGN.md`).

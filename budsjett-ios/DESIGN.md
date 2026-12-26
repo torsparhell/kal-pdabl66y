@@ -13,6 +13,7 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - **Kategorisiden:** posteringene er siden. Over lista bare tall og den delte Fordel-knappen (beløpet = ett trykk, pila = snitt, skriv beløp, flytt, nullstill). Forslag som brikke på raden; trykk på raden velger kategori. Mål og undergrupper bak «…». (Kategori- og inntektssiden 23.12.2026)
 - **Inntekter:** linja «Klar til fordeling» viser om lønna har kommet og åpner inntektssiden (banksaldoer, faste, ikke tatt med, andre). Pengealder står der. (Kategori- og inntektssiden 23.12.2026)
 - **Framtidige måneder:** forventede tall i grått (mål, sparemål, snitt), trykk på et tall for å endre, «Vanlig budsjett» slår på den ekte fordelingen. Trykk på raden ruller ned historikken under den: Inntekt = 20 siste lønninger, bare lønn (26.12.2026), kategori = forbruk per måned i snittperioden (24.12.2026), med måneden vi er i øverst som «hittil»; den teller i snittet når den trekker det opp (26.12.2026). «Framover» viser ett år med til overs og til rådighet. Anslagene tar aldri av pengene som kan fordeles nå. (Framtidige måneder 23.12.2026)
+- **Forklaring og egne beløp i «Framover» (26.12.2026):** en åpen rad har «Derfor 2 250 kr» og hvorfor øverst. Endres en kategori med egne beløp måned for måned, spør et ark (rutenett med månedene) om det gjelder bare måneden eller også de neste; andre kategorier spør aldri. Støtte til en kategori samler seg der og er ikke «til overs». Gjeld som betales tilbake, er en egen linje under Inntekt til den er borte. Likt på Mac og Windows.
 - **Angrepila i «Framover» (25.12.2026):** i måneden beløpet ble satt; er den passert, i den første måneden framover. Videreført beløp på et sparemål stopper når målet er nådd.
 - **Indre skjerm:** kategorien åpnes i `.inspector` til høyre, ikke som ark. (Vedtatt)
 - **Skjulte kontoer:** «Skjul» virker med en gang med angreboble («Sparekonto skjult  Angre», 6 s). Innstillinger → «Skjulte kontoer  N ›» under Kategorier åpner lista med «Vis igjen»; Mac har knappen «Skjulte kontoer  N» i Kontoer-fanen. (Skjulte kontoer)
@@ -128,3 +129,7 @@ Skisse av Plan godkjent; Tor ville også ha linja på forsiden. Dra-ned skal ikk
 ## Graf, stor skrift og navnelengde (Tor 25.12.2026)
 - «1 A+B med toggles»: både én samlet linje og de fem største med resten samlet, med bryter mellom dem. Samlet er standard.
 - «2b – da får vi heller ha kortere navn og makslengde»: tallkolonnene blir ved siden av navnet med mindre skrift, og kategorinavn har makslengde.
+
+## Hvorfor beløpet er som det er, og egne beløp per måned (Tor 26.12.2026)
+- Tor: «Jeg kommer til å glemme ut alt vi har gjort» og «Ja lag skissene du viste». Grunnen ligger i `budsjett.prognose.grunn`; «Satt av deg» med dato når han selv har endret. Når måneden er kommet, står «Anslag» og grunnen på kategorisiden.
+- Valget: «Endre bare juli til 2 600» (hovedknapp), «Sett 2 600 fra juli og framover», «Behold 2 250». Angreboble etterpå. Forlates siden mens han skriver, gjelder endringen bare måneden.

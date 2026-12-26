@@ -83,6 +83,7 @@ Alt i Framover 1-311. Bygget: `FramoverSide` (12 måneder) og `PrognoseSide` (é
 
 - Oversikt: til overs og til rådighet per måned.
 - En framtidig måned viser anslaget i stedet for budsjettet, med bryteren «Vanlig budsjett» (MacBudsjett 60-103). Bygget: `BudsjettSide.VisPrognose`.
+- Forklaring på hvert beløp, og spørsmålet «bare måneden eller også de neste» for kategorier med egne beløp (26.12.2026).
 - Endre inntekt eller en post, tilbake til forslaget, historikk under raden, turer på Ferie.
 - «Legg til eller skjul poster» åpner kategorilista (samme side som i Innstillinger).
 
@@ -207,6 +208,7 @@ Alle kalles med POST til `functions/v1/budsjett/<handling>`. Linjene er i `budsj
 | planlagt_slett | 1243 | **skriver** | ja |
 | planlagte_kjor | 1244 | **skriver** (fører det som har forfalt) | ja |
 | prognose_sett | 1118 | **skriver** | ja |
+| prognose_tilbake | – | **skriver** (Angre etter prognose_sett) | ja |
 | fordel_belop | 1113 | leser | nei, heller ikke av Mac eller iPhone |
 | motparter | 1192 | leser | nei, heller ikke av Mac eller iPhone |
 | oppdater_kontoer | 1127 | **skriver** | nei, ingen skjerm bruker den |

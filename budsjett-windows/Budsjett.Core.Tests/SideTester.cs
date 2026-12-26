@@ -362,6 +362,56 @@ public class SideTester
 
     // ---- Framover, inntekter og bank ----
 
+    /// <summary>Tor 26.12.2026: forklaring på beløpet, og spørsmål når kategorien har egne beløp måned for måned.</summary>
+    [Fact]
+    public async Task EgneBelopPerManedSporrOgKanAngres()
+    {
+        using var r = new Rigg();
+        r.Nett.Svar["prognose"] = _ => """
+            {"maneder":[{"maned":"2027-07-01","inn":1000,"inn_grunn":"Lønn","ut":-250,"til_overs":0,"samlet":0,"poster":[
+              {"id":"s","navn":"Strøm","gruppe":"G","belop":2250,"kilde":"beregnet","grunn":"Regnet av regningene."},
+              {"id":"t","navn":"Trening","gruppe":"G","belop":0,"kilde":"inn","fast_inn":1500,"spart":14828},
+              {"id":"g","navn":"Tilbake","gruppe":"G","belop":-2500,"kilde":"videre","som_inntekt":true,"gjeld_rest":10892}]}],
+             "egne":{"s":[{"maned":"2027-06-01","belop":2650},{"maned":"2027-07-01","belop":2250},{"maned":"2028-01-01","belop":1}]}}
+            """;
+        r.Nett.Svar["prognose_historikk"] = _ => """{"rader":[]}""";
+        r.Nett.Svar["prognose_sett"] = _ => """{"ok":true,"forrige":[{"maned":"2027-07-01","belop":2250,"grunn":"g"}]}""";
+        r.Nett.Svar["prognose_tilbake"] = _ => """{"ok":true}""";
+        var l = await r.StartOgLast();
+        var s = new PrognoseSide(l, D("2027-07-01"));
+        await s.LastAsync();
+        static string M(string? t) => t!.Replace('\u00a0', ' ');
+        Assert.Equal(("eget beløp i juli", "Regnet av regningene."), (s.Grupper[0].Rader[0].Undertekst, s.Grupper[0].Rader[0].Grunn));
+        Assert.Equal("1 500 inn i måneden · 14 828 spart", M(s.Grupper[0].Rader[1].Undertekst));
+        Assert.Equal(("2 500", "10 892 igjen av gjelden etterpå"), (M(s.AndreInn.Single().BelopTekst), M(s.AndreInn.Single().Undertekst)));
+        Assert.Equal((2, "2 250"), (s.Grupper[0].Rader.Count, M(s.Utgifter)));
+
+        async Task Skriv(string belop)
+        {
+            await s.RedigerAsync(s.Grupper[0].Rader[0]);
+            s.Tekst = belop;
+            await s.LagreAsync();
+        }
+        await Skriv("2600");
+        Assert.Empty(r.Nett.Av("prognose_sett"));
+        Assert.Equal(("Endre bare juli til 2 600", "Behold 2 250"), (M(s.Venter!.BareTekst), M(s.Venter.BeholdTekst)));
+        Assert.Equal(new[] { ("jun", "2 650", false), ("jul", "2 600", true) }, s.Venter.Maneder.Select(m => (m.Maned, M(m.Belop), m.Denne)));
+        await s.VelgAsync(null);
+        Assert.Empty(r.Nett.Av("prognose_sett"));
+        await Skriv("2600");
+        await s.VelgAsync("framover");
+        Assert.Equal("framover", (string?)r.Nett.Av("prognose_sett").Single().Body["gjelder"]);
+        await l.AngreAsync();
+        var t = Assert.Single(r.Nett.Av("prognose_tilbake")).Body;
+        Assert.Equal(("s", 1), ((string?)t["kategori_id"], t["rader"]!.AsArray().Count));
+
+        await s.RedigerAsync(s.Grupper[0].Rader[0]);
+        s.Tekst = "2700";
+        s.Dispose();   // siden lukkes mens han skriver: gjelder bare måneden
+        await Rigg.Ro(l);
+        Assert.Equal("bare", (string?)r.Nett.Av("prognose_sett")[^1].Body["gjelder"]);
+    }
+
     [Fact]
     public async Task PrognosenEndresOgSettesTilbake()
     {
