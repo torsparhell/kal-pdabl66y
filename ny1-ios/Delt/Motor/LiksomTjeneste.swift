@@ -1,0 +1,187 @@
+#if DEBUG
+import Foundation
+
+/// En oppdiktet tjeneste i minnet, til testene, forhåndsvisningene og skjermbildene. Svarer som app/API.md, også med strøm i
+/// biter. Er ikke med i appen Tor får (bare i Debug), og ingenting går ut på nettet.
+final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
+    struct Oppsett {
+        /// Alle kall feiler slik (PC-en sover, telefonen er uten nett …)
+        var feil: URLError.Code?
+        /// Alle kall får dette svaret (Tailscale svarer for en tjeneste som er nede, feil konto …)
+        var status: (Int, String)?
+        var svar = ["Hei! ", "Jeg kjører ", "på PC-en din."]
+        var tanker = ["Brukeren ", "hilser."]
+        /// Sekunder mellom hver bit
+        var pause = 0.002
+        /// Strømmen dør etter så mange biter
+        var bruddEtter: Int?
+        /// Strømmen blir stille etter så mange biter
+        var stilleEtter: Int?
+        var chatfeil: String?
+        var talefeil: (Int, String)?
+        var tale = "Husk å bestille time til torsdag."
+        var lastetid = 0.05
+    }
+    nonisolated(unsafe) static var oppsett = Oppsett()
+    nonisolated(unsafe) private static var modeller: [[String: Any]] = []
+    nonisolated(unsafe) private static var lastet: [[String: Any]] = []
+    nonisolated(unsafe) private static var samtaler: [String: [String: Any]] = [:]
+    nonisolated(unsafe) private static var kalt: [(String, String, Data)] = []
+    nonisolated(unsafe) private static var brutt = 0
+    nonisolated(unsafe) private static var ekstra: [String: Any] = [:]
+    nonisolated(unsafe) private static var strommer: [ObjectIdentifier: LiksomTjeneste] = [:]
+    private static let las = NSRecursiveLock()
+
+    static let adresse = URL(string: "https://liksom.prove.ts.net:9942")!
+    static var nett: URLSession {
+        let k = URLSessionConfiguration.ephemeral
+        k.protocolClasses = [LiksomTjeneste.self]
+        return URLSession(configuration: k)
+    }
+    static var kall: [(sti: String, metode: String, kropp: Data)] { las.withLock { kalt.map { (sti: $0.0, metode: $0.1, kropp: $0.2) } } }
+    /// Svar som ble avbrutt av den som spurte
+    static var avbrutte: Int { las.withLock { brutt } }
+    static var lagrede: [String: [String: Any]] { las.withLock { samtaler } }
+
+    static func nullstill(lastet ider: [String] = ["gemma-4-12b"], _ e: [String: Any] = [:]) {
+        las.withLock {
+            oppsett = Oppsett(); samtaler = [:]; kalt = []; brutt = 0; strommer = [:]; ekstra = e
+            modeller = [
+                modell("gemma-4-12b", "Gemma 4 12B", "Norsk tekst og bilder", 7.3, bilder: true, "Bør få plass helt på skjermkortet. Ellers går den tregt."),
+                modell("qwen4-35b", "Qwen 4 35B", "Vanskelige spørsmål", 14.2, bytt: ["gemma-4-12b"], "Tåler å ligge delvis i RAM. Mer ledig skjermkort gir høyere fart."),
+                modell("qwen-liten", "Qwen 3.5 4B", "Raske småjobber", 3.1, "Får plass ved siden av en større modell."),
+                modell("glimmer-liten", "Muse Glimmer 1.5 liten", "Lange, grundige svar", 11.8, status: "ikke-lastet-ned", "Bør få plass helt på skjermkortet. Ellers går den tregt."),
+                modell("nb-whisper", "NB-Whisper", "Norsk tale til tekst", 1.6, type: "tale", "Får plass ved siden av de andre."),
+            ]
+            lastet = []
+            for i in ider { leggInn(i, "klar") }
+        }
+    }
+    static func modell(_ id: String, _ navn: String, _ kort: String, _ gb: Double, type: String = "tekst", bilder: Bool = false, status: String = "nedlastet", bytt: [String] = [], _ plass: String) -> [String: Any] {
+        ["id": id, "navn": navn, "type": type, "kort": kort, "anbefaling": kort + ".", "plass": plass, "gb": gb, "bilder": bilder, "manglerBilder": false, "status": status,
+         "kontekstvalg": [["id": "kort", "tokens": 8192, "gb": 0.5], ["id": "vanlig", "tokens": 32768, "gb": 1.5], ["id": "lang", "tokens": 65536, "gb": 3]],
+         "passer": "ja", "bytt": bytt, "byttOpptatt": false, "mangler": 0, "prosentPaaKort": 100, "lastetidSek": 24]
+    }
+    private static func leggInn(_ id: String, _ status: String, _ framdrift: Double? = nil) {
+        guard let m = modeller.first(where: { $0["id"] as? String == id }) else { return }
+        lastet.removeAll { $0["id"] as? String == id }
+        lastet.append(["id": id, "navn": m["navn"]!, "type": m["type"]!, "status": status, "framdrift": framdrift as Any? ?? NSNull(), "gpuGb": (m["gb"] as! Double) + 1.4, "ramGb": 0,
+                       "prosentPaaKort": 100, "trappetNed": false, "holdLastet": false, "kontekst": 32768, "fart": 41.3, "kanFaaMer": 0, "lastetidSek": 24, "bilder": m["bilder"]!])
+    }
+    static func sett(_ id: String, _ status: String, framdrift: Double? = nil) { las.withLock { leggInn(id, status, framdrift) }; meld() }
+    static func settEkstra(_ e: [String: Any]) { las.withLock { ekstra = e }; meld() }
+    static func endreModell(_ id: String, _ f: [String: Any]) {
+        las.withLock { modeller = modeller.map { $0["id"] as? String == id ? $0.merging(f) { $1 } : $0 } }
+        meld()
+    }
+    static func taUt(_ id: String) { las.withLock { lastet.removeAll { $0["id"] as? String == id } }; meld() }
+    static func leggSamtale(_ s: Samtale) {
+        let o = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(s.json)) as? [String: Any]
+        las.withLock { samtaler[s.id] = o }
+    }
+    static func slettSamtale(_ id: String) { las.withLock { samtaler[id] = nil } }
+    /// Alle hendelsesstrømmene brytes, som når PC-en legger seg til å sove
+    static func brytStrommer(_ kode: URLError.Code = .networkConnectionLost) {
+        for s in las.withLock({ Array(strommer.values) }) { s.client?.urlProtocol(s, didFailWithError: URLError(kode)); las.withLock { strommer[ObjectIdentifier(s)] = nil } }
+    }
+
+    static func tilstand() -> Data {
+        las.withLock {
+            var gpu: [[String: Any]] = lastet.map { ["type": "modell", "id": $0["id"]!, "navn": $0["navn"]!, "gb": $0["gpuGb"]!] }
+            gpu += [["type": "annet", "navn": "Nettleser", "gb": 0.6, "kanLukkes": true], ["type": "annet", "navn": "Et spill", "gb": 1.2, "kanLukkes": true], ["type": "windows", "navn": "Windows", "gb": 0.4]]
+            let brukt = gpu.reduce(0) { $0 + ($1["gb"] as! Double) }
+            let t: [String: Any] = ["tid": Tid.naa(), "gpu": ["totalt": 15.9, "ledig": max(0, 15.9 - brukt), "deler": gpu],
+                                    "ram": ["totalt": 63.9, "ledig": 38.9, "deler": [["type": "annet", "navn": "Nettleser", "gb": 3.1, "kanLukkes": true], ["type": "windows", "navn": "Windows", "gb": 2.9]]],
+                                    "lastet": lastet, "modeller": modeller, "ko": [], "feil": NSNull(), "innstillinger": ["utlastMin": 15, "tilpass": true],
+                                    "logg": [["tid": Tid.naa(Date().addingTimeInterval(-900)), "hvem": "auto", "tekst": "Tjenesten startet. Ingen modell er lastet."],
+                                             ["tid": Tid.naa(Date().addingTimeInterval(-600)), "hvem": "du", "tekst": "Gemma 4 12B er klar"]]]
+            return try! JSONSerialization.data(withJSONObject: t.merging(ekstra) { $1 })
+        }
+    }
+    static func meld() {
+        let d = Data("data: ".utf8) + tilstand() + Data("\n\n".utf8)
+        for s in las.withLock({ Array(strommer.values) }) { s.client?.urlProtocol(s, didLoad: d) }
+    }
+
+    override class func canInit(with r: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
+    private var stoppet = false
+    private var chatter = false
+    override func stopLoading() {
+        Self.las.withLock {
+            stoppet = true
+            if chatter { Self.brutt += 1 }
+            Self.strommer[ObjectIdentifier(self)] = nil
+        }
+    }
+    override func startLoading() {
+        var kropp = request.httpBody ?? Data()
+        if let s = request.httpBodyStream {
+            s.open()
+            var b = [UInt8](repeating: 0, count: 65536)
+            while case let n = s.read(&b, maxLength: b.count), n > 0 { kropp.append(b, count: n) }
+            s.close()
+        }
+        let sti = String(request.url!.path.dropFirst(5)), metode = request.httpMethod ?? "GET"
+        Self.las.withLock { Self.kalt.append((sti, metode, kropp)) }
+        DispatchQueue.global().async { [self] in svar(sti, metode, kropp) }
+    }
+
+    private func start(_ kode: Int, _ type: String) {
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: kode, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type])!, cacheStoragePolicy: .notAllowed)
+    }
+    private func json(_ d: Data, _ kode: Int = 200) { start(kode, "application/json"); client?.urlProtocol(self, didLoad: d); client?.urlProtocolDidFinishLoading(self) }
+    private func ok() { json(Data(#"{"ok":true}"#.utf8)) }
+    private func feil(_ kode: Int, _ k: String) { json(Data(#"{"feil":{"tjeneste":"Lokal KI","kode":"\#(k)","tekst":"Oppdiktet feil."}}"#.utf8), kode) }
+
+    private func svar(_ sti: String, _ metode: String, _ kropp: Data) {
+        let o = Self.las.withLock { Self.oppsett }
+        if let f = o.feil { client?.urlProtocol(self, didFailWithError: URLError(f)); return }
+        if let (kode, tekst) = o.status { json(Data(tekst.utf8), kode); return }
+        if metode != "GET", request.value(forHTTPHeaderField: "X-LokalKI") != "1" { return feil(403, "MANGLER_HODE") }
+        let k = (try? JSONSerialization.jsonObject(with: kropp)) as? [String: Any] ?? [:]
+        let id = k["id"] as? String ?? ""
+        switch sti {
+        case "tilstand": json(Self.tilstand())
+        case "hendelser":
+            start(200, "text/event-stream")
+            Self.las.withLock { if !stoppet { Self.strommer[ObjectIdentifier(self)] = self } }
+            client?.urlProtocol(self, didLoad: Data("retry: 2000\ndata: ".utf8) + Self.tilstand() + Data("\n\n: her\n\n".utf8))
+        case "chat": chat(k, o)
+        case "tale":
+            if let (kode, tekst) = o.talefeil { json(Data(tekst.utf8), kode) } else { json(try! JSONSerialization.data(withJSONObject: ["tekst": o.tale, "biter": [] as [Any], "sprak": "no", "lydSek": 4])) }
+        case "last":
+            for b in k["bytt"] as? [String] ?? [] { Self.taUt(b) }
+            Self.sett(id, "laster", framdrift: 0.4)
+            ok()
+            Thread.sleep(forTimeInterval: o.lastetid)
+            Self.sett(id, "klar")
+        case "last-ut": Self.taUt(id); ok()
+        case "samtaler": json(try! JSONSerialization.data(withJSONObject: Self.lagrede.values.map { ["id": $0["id"]!, "tittel": $0["tittel"] ?? "", "endret": $0["endret"] ?? ""] }))
+        case _ where sti.hasPrefix("samtaler/"):
+            let sid = String(sti.dropFirst(9))
+            if metode == "PUT" { Self.las.withLock { Self.samtaler[sid] = k }; ok() }
+            else if metode == "DELETE" { Self.slettSamtale(sid); ok() }
+            else if let s = Self.lagrede[sid] { json(try! JSONSerialization.data(withJSONObject: s)) } else { feil(404, "FINNES_IKKE") }
+        default: ok()
+        }
+    }
+    private func chat(_ k: [String: Any], _ o: Oppsett) {
+        if let f = o.chatfeil { return feil(409, f) }
+        start(200, "text/event-stream")
+        Self.las.withLock { chatter = true }
+        var biter = o.tanker.map { ["choices": [["delta": ["reasoning_content": $0]]]] as [String: Any] } + o.svar.map { ["choices": [["delta": ["content": $0]]]] as [String: Any] }
+        biter.append(["choices": [["delta": [:] as [String: Any], "finish_reason": "stop"] as [String: Any]], "timings": ["predicted_per_second": 41.27]])
+        for (i, b) in biter.enumerated() {
+            if Self.las.withLock({ stoppet }) { return }
+            if i == o.bruddEtter { Self.las.withLock { chatter = false }; client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
+            if i == o.stilleEtter { return }
+            client?.urlProtocol(self, didLoad: Data("data: ".utf8) + (try! JSONSerialization.data(withJSONObject: b)) + Data("\n\n".utf8))
+            Thread.sleep(forTimeInterval: o.pause)
+        }
+        Self.las.withLock { chatter = false }
+        client?.urlProtocol(self, didLoad: Data("data: [DONE]\n\n".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+#endif

@@ -1,0 +1,292 @@
+import Felles
+import Foundation
+import Network
+import Observation
+
+struct Visningsfeil: Equatable, Sendable {
+    var tjeneste: String, kode: String, tekst: String
+    var kanProves: Bool
+}
+
+/// Hele appen bak skjermene: kontakten med PC-en, modellene, samtalene og det som venter. Skjermene leser feltene og kaller
+/// funksjonene, og vet ikke noe om nett eller filer.
+///   Motor.swift            kontakt, modeller og feil
+///   Motor+Samtaler.swift   samtaler, utkast, synk og søk
+///   Motor+Svar.swift       sende, svare, stoppe og lyd
+@MainActor @Observable
+final class Motor {
+    enum Kontakt: Equatable { case ikkeKoblet, kobler, koblet, borte(Borte) }
+    enum Vekking: Equatable { case ingen, vekker(Date), vaaknetIkke }
+    struct Tider: Sendable {
+        /// Sekunder før nytt forsøk på kontakt. Den siste gjentas.
+        var pauser = [0.8, 1.5, 3, 5, 10, 20]
+        var stillhet = 45.0
+        var tegning = 0.06
+        var ventendeMaks = 900.0
+        var vekk = 180.0
+        var nettvakt = true
+    }
+
+    // Kontakt og modeller
+    var kontakt = Kontakt.kobler
+    var tilstand: Tilstand?
+    private(set) var adresse: URL?
+    /// Appens egen feil. Skjermene viser `feil`, som også har den fra tjenesten.
+    var lokalFeil: Visningsfeil?
+    private(set) var vekking = Vekking.ingen
+
+    // Samtaler
+    var liste: [Samtalehode] = []
+    var apen: Samtale?
+    /// Det som står i skrivefeltet. Lagres mens det skrives.
+    var utkast = Utkast() { didSet { if utkast != oldValue { utkastEndret() } } }
+    /// Samtalen som får svar nå
+    var svarer: String?
+    /// Øker når et svar er ferdig, til animasjonen
+    var ferdige = 0
+    var valg = Skjermvalg() { didSet { if valg != oldValue { lager.lagre(valg, som: "valg") } } }
+
+    // Lyd
+    var ventelyd: [Ventelyd] = []
+    var skriverUtLyd = false
+    /// Modellene som må lastes ut før lyden kan bli tekst. Tom = ingenting å spørre om
+    var lydTrengerBytte: [String] = []
+
+    @ObservationIgnored let lager: Lager
+    @ObservationIgnored let tider: Tider
+    @ObservationIgnored let nett: URLSession
+    @ObservationIgnored let utsatt = UtsattLagring(sekunder: 1)
+    @ObservationIgnored private let lagretAdresse: () -> URL?
+    /// Vekker PC-en. nil til vekkingen er satt opp
+    @ObservationIgnored var vekkekall: (@Sendable () async throws -> Void)?
+    /// Kalles når tilstanden, kontakten eller et svar endrer seg (widget og låseskjerm)
+    @ObservationIgnored var vedEndring: ((Motor) -> Void)?
+
+    @ObservationIgnored var poster: [String: Lagret] = [:]
+    @ObservationIgnored var lokale: [String: Lokalt] = [:]
+    @ObservationIgnored var fjerne: [String: Samtalehode] = [:]
+    @ObservationIgnored var synker = false
+    @ObservationIgnored var synkIgjen = false
+    @ObservationIgnored var bytterUtkast = false
+    @ObservationIgnored var jobb: Task<Void, Never>?
+    @ObservationIgnored var stoppgrunn: Motorfeil?
+
+    @ObservationIgnored private var lokke: Task<Void, Never>?
+    @ObservationIgnored private var vekkejobb: Task<Void, Never>?
+    @ObservationIgnored private var vakt: NWPathMonitor?
+    @ObservationIgnored private var igjen: (() -> Void)?
+    @ObservationIgnored private var forsok = 0
+
+    init(lager: Lager = Lager(), nett: URLSession = Tjeneste.nyttNett(), tider: Tider = Tider(), adresse: @escaping () -> URL? = Tilkobling.lagret) {
+        self.lager = lager; self.nett = nett; self.tider = tider
+        lagretAdresse = adresse
+        valg = lager.les("valg") ?? Skjermvalg()
+        self.adresse = adresse()
+        if self.adresse == nil { kontakt = .ikkeKoblet }
+        startSamtaler()
+    }
+
+    var tjeneste: Tjeneste? { adresse.map { Tjeneste(grunn: $0, nett: nett, stillhet: tider.stillhet) } }
+    var koblet: Bool { kontakt == .koblet }
+
+    // MARK: Kontakt
+
+    /// Appen er framme
+    func start() {
+        guard lokke == nil else { return }
+        adresse = lagretAdresse()
+        if tider.nettvakt, vakt == nil {
+            let v = NWPathMonitor()
+            v.pathUpdateHandler = { [weak self] p in
+                let paa = p.status == .satisfied
+                Task { @MainActor [weak self] in if paa, let self, !self.koblet { self.nyttForsok() } }
+            }
+            v.start(queue: .global(qos: .utility))
+            vakt = v
+        }
+        forsok = 0
+        lokke = Task { [weak self] in await self?.holdKontakt() }
+    }
+    /// Appen er lagt bort. Et svar som er i gang, holdes av skallet rundt (Bakgrunnstid).
+    func pause() {
+        lagreAlt()
+        lokke?.cancel(); lokke = nil
+        vakt?.cancel(); vakt = nil
+    }
+    func nyttForsok() {
+        guard lokke != nil else { return start() }
+        lokke?.cancel(); lokke = nil
+        start()
+    }
+    func kobleTil(_ u: URL?) {
+        adresse = u
+        tilstand = nil
+        kontakt = u == nil ? .ikkeKoblet : .kobler
+        nyttForsok()
+    }
+
+    private func holdKontakt() async {
+        while !Task.isCancelled {
+            guard let t = tjeneste else {
+                kontakt = .ikkeKoblet
+                try? await Task.sleep(for: .seconds(15))
+                if Task.isCancelled { return }
+                adresse = lagretAdresse()   // kan ha kommet fra den andre enheten
+                continue
+            }
+            do {
+                // Et kort spørsmål først: en PC som sover, skal ikke holde oss i 45 sekunder
+                let forste = try await t.tilstand()
+                if Task.isCancelled { return }
+                motta(forste)
+                for try await ny in t.hendelser() { motta(ny) }
+                if Task.isCancelled { return }
+                mistet(.brudd)
+            } catch {
+                if Task.isCancelled { return }
+                mistet(Motorfeil.av(error))
+            }
+            let p = vekker ? min(3, tider.pauser.last ?? 3) : tider.pauser[min(forsok, tider.pauser.count - 1)]
+            forsok += 1
+            try? await Task.sleep(for: .seconds(p))
+        }
+    }
+
+    private func motta(_ ny: Tilstand) {
+        let varBorte = !koblet
+        if tilstand != ny { tilstand = ny }
+        if varBorte {
+            forsok = 0
+            kontakt = .koblet
+            vekking = .ingen
+            Task { await synk() }
+        }
+        sjekkVentende()
+        sjekkLyd()
+        vedEndring?(self)
+    }
+    /// Et kort brudd vises som «kobler til», ikke som at PC-en er borte
+    func mistet(_ f: Motorfeil) {
+        let ny: Kontakt = koblet ? .kobler : .borte(f.borte ?? .tjenestenNede)
+        if kontakt != ny { kontakt = ny; vedEndring?(self) }
+    }
+
+    // MARK: Vekking
+
+    var vekker: Bool { if case .vekker = vekking { true } else { false } }
+    /// Bare når det er PC-en som er borte, aldri når det er telefonen som mangler nett eller Tailscale
+    var kanVekke: Bool { vekkekall != nil && kontakt == .borte(.pcSvarerIkke) }
+
+    func vekk() {
+        guard let vekkekall, !vekker, !koblet else { return }
+        vekking = .vekker(Date())
+        vekkejobb?.cancel()
+        vekkejobb = Task { [weak self, tider] in
+            do { try await vekkekall() } catch {
+                guard let self, !Task.isCancelled else { return }
+                let f = Motorfeil.av(error)
+                self.vekking = .vaaknetIkke
+                self.vis(f, .vekking) { [weak self] in self?.vekk() }
+                return
+            }
+            self?.nyttForsok()
+            try? await Task.sleep(for: .seconds(tider.vekk))
+            guard let self, !Task.isCancelled, self.vekker else { return }
+            self.vekking = .vaaknetIkke
+        }
+    }
+
+    // MARK: Feil
+
+    var feil: Visningsfeil? {
+        lokalFeil ?? tilstand?.feil.map { Visningsfeil(tjeneste: $0.tjeneste, kode: $0.kode, tekst: $0.tekst, kanProves: handling($0) != nil) }
+    }
+    func vis(_ f: Motorfeil, _ sted: Feilsted, igjen: (() -> Void)? = nil) {
+        if f.borte != nil, !koblet, sted != .vekking { return }   // linja om kontakten sier det alt
+        f.logg(sted)
+        self.igjen = igjen
+        lokalFeil = Visningsfeil(tjeneste: f.tjeneste, kode: f.kode, tekst: f.tekst, kanProves: igjen != nil)
+    }
+    func provIgjen() {
+        if lokalFeil != nil {
+            let i = igjen
+            lokalFeil = nil; igjen = nil
+            i?()
+        } else if let f = tilstand?.feil, let h = handling(f) { lukkFeil(); h() }
+    }
+    func lukkFeil() {
+        if lokalFeil != nil { lokalFeil = nil; igjen = nil; return }
+        tilstand?.feil = nil
+        gjor("feil-lukk", [:], .modeller)
+    }
+    /// Bare handlingene appen kjenner, og bare med en modell som står i lista
+    private func handling(_ f: Tjenestefeil) -> (() -> Void)? {
+        guard let h = f.handling, let id = h.kropp?.id, tilstand?.modell(id) != nil else { return nil }
+        switch h.sti {
+        case "/api/last": return { [weak self] in self?.lastInn(id, kontekst: h.kropp?.kontekst) }
+        case "/api/last-ned": return { [weak self] in self?.lastNed(id) }
+        default: return nil
+        }
+    }
+
+    // MARK: Modeller
+
+    enum Plan: Equatable { case inn, bytt([String]), nei(String) }
+    /// Hva «Last inn» vil gjøre med de andre modellene. Tjenesten har regnet det ut.
+    func plan(_ m: Modell) -> Plan {
+        if m.byttOpptatt { return .nei("Venter til \(navn(m.bytt)) er ferdig med svaret.") }
+        if m.passer != .nei { return m.bytt.isEmpty ? .inn : .bytt(m.bytt) }
+        let l = tilstand?.lastet ?? []
+        let holdt = l.filter(\.holdLastet).map(\.navn)
+        if !holdt.isEmpty { return .nei("\(Norsk.liste(holdt)) holdes lastet.") }
+        return .nei("Mangler \(Norsk.tall(m.mangler)) GB nå.")
+    }
+    func navn(_ ider: [String]) -> String { Norsk.liste(ider.map { tilstand?.navn($0) ?? $0 }) }
+
+    var lastetTekst: [LastetModell] { (tilstand?.lastet ?? []).filter { $0.type == .tekst } }
+    /// Modellen neste melding går til: den Tor har valgt, ellers den første som er klar
+    var mottaker: LastetModell? { lastetTekst.first { $0.id == valg.skrivTil } ?? lastetTekst.first(where: \.erKlar) ?? lastetTekst.first }
+    func serBilder(_ id: String) -> Bool { tilstand?.modell(id)?.kanSeBilder ?? false }
+
+    func forslag(bilder: Bool) -> [Modell] {
+        guard let t = tilstand else { return [] }
+        func vekt(_ m: Modell) -> Int { (m.bytt.isEmpty ? 0 : 2) + (m.passer == .ja ? 0 : 1) }
+        return t.modeller.filter { $0.type == .tekst && $0.status == .nedlastet && t.lastet($0.id) == nil && (!bilder || $0.kanSeBilder) }
+            .filter { if case .nei = plan($0) { false } else { true } }
+            .enumerated().sorted { (vekt($0.element), $0.offset) < (vekt($1.element), $1.offset) }.map(\.element)
+    }
+
+    func lastInn(_ id: String, kontekst: Int? = nil) {
+        guard let m = tilstand?.modell(id) else { return }
+        var k: [String: JSONVerdi] = ["id": .tekst(id)]
+        if let n = kontekst ?? valg.kontekst[id] { k["kontekst"] = .tall(Double(n)) }
+        if !m.bytt.isEmpty { k["bytt"] = .liste(m.bytt.map(JSONVerdi.tekst)) }
+        if m.type == .tekst { valg.skrivTil = id }
+        gjor("last", k, .modeller)
+    }
+    func lastUt(_ id: String) { gjor("last-ut", ["id": .tekst(id)], .modeller) }
+    func hold(_ id: String, _ paa: Bool) { gjor("hold", ["id": .tekst(id), "paa": .bool(paa)], .modeller) }
+    func tilpass(_ id: String) { gjor("tilpass", ["id": .tekst(id)], .modeller) }
+    func lastNed(_ id: String) { gjor("last-ned", ["id": .tekst(id)], .modeller) }
+    func avbrytNedlasting(_ id: String) { gjor("avbryt-nedlasting", ["id": .tekst(id)], .modeller) }
+    func slettModell(_ id: String) { gjor("slett-modell", ["id": .tekst(id)], .modeller) }
+    func angreSlettModell(_ id: String) { gjor("angre-slett", ["id": .tekst(id)], .modeller) }
+    func sett(utlastMin: Int? = nil, tilpass: Bool? = nil) {
+        var k: [String: JSONVerdi] = [:]
+        if let utlastMin { k["utlastMin"] = .tall(Double(utlastMin)); tilstand?.innstillinger.utlastMin = utlastMin }
+        if let tilpass { k["tilpass"] = .bool(tilpass); tilstand?.innstillinger.tilpass = tilpass }
+        gjor("innstillinger", k, .innstillinger)
+    }
+    /// Lukker programmet vennlig. Å tvinge det går bare på selve PC-en.
+    func lukkProgram(_ navn: String) { gjor("lukk-program", ["navn": .tekst(navn)], .program, frist: 30) }
+    func aapneProgram(_ navn: String) { gjor("apne-program", ["navn": .tekst(navn)], .program) }
+
+    private func gjor(_ sti: String, _ k: [String: JSONVerdi], _ sted: Feilsted, frist: Double = 20) {
+        guard let t = tjeneste else { return }
+        Task { [weak self] in
+            do { try await t.post(sti, JSONVerdi.objekt(k), frist: frist) } catch {
+                self?.vis(Motorfeil.av(error), sted) { [weak self] in self?.gjor(sti, k, sted, frist: frist) }
+            }
+        }
+    }
+}

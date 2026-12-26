@@ -1,27 +1,33 @@
+#if os(iOS)
 import AVFoundation
 import SwiftUI
 import VisionKit
 
-/// Systemets kodeskanner, brukt til QR-koden fra e-postkopien (Tor 22.12.2026). `mottatt` svarer om koden er godtatt;
-/// en annen kode gir en kort beskjed, og skanningen fortsetter.
-struct KodeSkanner: View {
+/// Systemets kodeskanner, brukt til QR-koden fra tjenestene på PC-en (Tor 22.12.2026, flyttet hit fra Brev 26.12.2026).
+/// `mottatt` svarer om koden er godtatt; en annen kode gir en kort beskjed, og skanningen fortsetter.
+public struct KodeSkanner: View {
+    let app: String
     let mottatt: (String) -> Bool
+    @Environment(\.openURL) private var aapne
     @Environment(\.dismiss) private var dismiss
     @State private var tilgang: Bool?
     @State private var feilKode = false
     @State private var ferdig = false
 
-    var body: some View {
+    /// `app`: navnet i «… får ikke bruke kameraet»
+    public init(app: String, mottatt: @escaping (String) -> Bool) { self.app = app; self.mottatt = mottatt }
+
+    public var body: some View {
         NavigationStack {
             Group {
                 if !DataScannerViewController.isSupported {
-                    ContentUnavailableView("Kan ikke skanne her", systemImage: "qrcode.viewfinder", description: Text("Skann koden med Brev på iPhone."))
+                    ContentUnavailableView("Kan ikke skanne her", systemImage: "qrcode.viewfinder", description: Text("Skann koden med \(app) på iPhone."))
                 } else if tilgang == false {
                     ContentUnavailableView {
-                        Label("Brev får ikke bruke kameraet", systemImage: "camera")
+                        Label("\(app) får ikke bruke kameraet", systemImage: "camera")
                     } actions: {
                         Button("Gi tilgang", systemImage: "gear") {
-                            if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                            if let u = URL(string: UIApplication.openSettingsURLString) { aapne(u) }
                         }
                     }
                 } else if tilgang == true {
@@ -76,3 +82,4 @@ private struct Kamera: UIViewControllerRepresentable {
         }
     }
 }
+#endif

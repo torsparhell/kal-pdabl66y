@@ -1,0 +1,247 @@
+import Foundation
+
+enum Sendeutfall: Equatable { case tomt, opptatt, sendt, venterPaaKontakt, venterPaaModell(String), trengerModell }
+
+extension Motor {
+    // MARK: Sende
+
+    /// Sender det som står i skrivefeltet. Kan det ikke sendes nå, blir teksten stående og sendes av seg selv når det går.
+    @discardableResult
+    func send() -> Sendeutfall {
+        guard !utkast.tomt else { return .tomt }
+        guard svarer == nil else { return .opptatt }
+        let bilder = utkast.vedlegg.contains { $0.type == .bilde }
+        guard koblet else {
+            valg.ventende = .init(samtale: utkastId, modell: nil, tid: Date())
+            nyttForsok()
+            return .venterPaaKontakt
+        }
+        if let m = mottaker, !bilder || serBilder(m.id) {
+            if m.erKlar { sendNaa(utkastId, utkast, m.id); return .sendt }
+            if m.status == .laster || m.status == .trapper {
+                valg.ventende = .init(samtale: utkastId, modell: m.id, tid: Date())
+                return .venterPaaModell(m.id)
+            }
+        }
+        valg.ventende = .init(samtale: utkastId, modell: nil, tid: Date())
+        return .trengerModell
+    }
+    /// «Last inn Gemma»: teksten sendes når den er klar
+    func lastInnOgSend(_ id: String) {
+        valg.ventende = .init(samtale: utkastId, modell: id, tid: Date())
+        lastInn(id)
+    }
+    func ikkeSendLikevel() { valg.ventende = nil }
+
+    /// Teksten venter, og ingen modell er klar eller på vei
+    var trengerModell: Bool {
+        guard koblet, let v = valg.ventende, v.modell == nil else { return false }
+        let bilder = venteutkast(v).vedlegg.contains { $0.type == .bilde }
+        return !lastetTekst.contains { ($0.erKlar || $0.status == .laster || $0.status == .trapper) && (!bilder || serBilder($0.id)) }
+    }
+    private func venteutkast(_ v: Skjermvalg.Ventende) -> Utkast { v.samtale == utkastId ? utkast : lager.utkast(v.samtale) }
+
+    func sjekkVentende() {
+        guard let v = valg.ventende, svarer == nil else { return }
+        let alder = Date().timeIntervalSince(v.tid)
+        guard alder < tider.ventendeMaks else { valg.ventende = nil; return }
+        let u = venteutkast(v)
+        guard !u.tomt else { valg.ventende = nil; return }
+        if let id = v.modell {
+            guard let m = tilstand?.lastet(id) else {
+                // Innlastingen gikk ikke. La Tor velge på nytt.
+                if alder > 8 { valg.ventende?.modell = nil }
+                return
+            }
+            if m.erKlar { sendNaa(v.samtale, u, id) }
+        } else if let m = mottaker, m.erKlar, !u.vedlegg.contains(where: { $0.type == .bilde }) || serBilder(m.id) {
+            sendNaa(v.samtale, u, m.id)
+        }
+    }
+
+    private func sendNaa(_ id: String, _ u: Utkast, _ modell: String) {
+        valg.ventende = nil
+        let ny = post(id) == nil
+        if ny { leggInn(Samtale(id: id)) }
+        endre(id) { s in
+            s.meldinger.append(Melding(bruker: u.tekst.trimmingCharacters(in: .whitespacesAndNewlines), vedlegg: u.vedlegg))
+            if s.tittel.isEmpty { s.tittel = Samtale.lagTittel(u.tekst.allSatisfy(\.isWhitespace) ? u.vedlegg.first?.navn ?? "Ny samtale" : u.tekst) }
+        }
+        settUtkast(Utkast(), i: id)
+        if id == valg.ny {
+            valg.ny = UUID().uuidString.lowercased()
+            if valg.samtale == nil { valg.samtale = id; apen = post(id)?.samtale }
+        }
+        valg.rull[id] = .init(melding: 0, bunn: true)
+        nyttSvar(id, modell)
+    }
+
+    private func nyttSvar(_ id: String, _ modell: String) {
+        let navn = tilstand?.navn(modell) ?? modell
+        endre(id) { $0.meldinger.append(Melding(svar: modell, navn: navn)) }
+        guard let n = post(id)?.samtale.meldinger.count else { return }
+        kjor(id, n - 1, 0, modell)
+    }
+
+    /// Samme spørsmål til en annen modell. Svarene blir liggende ved siden av hverandre.
+    func prov(_ modell: String, paa melding: Int) {
+        guard svarer == nil, let a = apen, a.meldinger.indices.contains(melding), a.meldinger[melding].rolle == .svar else { return }
+        let navn = tilstand?.navn(modell) ?? modell
+        endre(a.id) { s in
+            s.meldinger[melding].varianter.removeAll { $0.modell == modell }
+            s.meldinger[melding].varianter.append(Variant(modell: modell, navn: navn))
+        }
+        guard let n = post(a.id)?.samtale.meldinger[melding].varianter.count else { return }
+        kjor(a.id, melding, n - 1, modell)
+    }
+
+    /// Prøver det siste svaret om igjen, etter en feil eller et brudd
+    func svarIgjen() {
+        guard svarer == nil, let a = apen, let siste = a.meldinger.last, siste.rolle == .svar, let v = siste.varianter.last else { return }
+        if siste.varianter.count > 1 { return prov(v.modell, paa: a.meldinger.count - 1) }
+        let klar = tilstand?.lastet(v.modell)?.erKlar == true ? v.modell : mottaker.flatMap { $0.erKlar ? $0.id : nil }
+        if koblet, let klar {
+            endre(a.id) { $0.meldinger.removeLast() }
+            return nyttSvar(a.id, klar)
+        }
+        // Ingen å spørre nå: spørsmålet går tilbake i skrivefeltet og sendes når det går
+        guard a.meldinger.count > 1, a.meldinger[a.meldinger.count - 2].rolle == .bruker else { return }
+        let m = a.meldinger[a.meldinger.count - 2]
+        endre(a.id) { $0.meldinger.removeLast(2) }
+        utkast = Utkast(tekst: [m.tekst, utkast.tekst].filter { !$0.isEmpty }.joined(separator: "\n"), vedlegg: m.vedlegg + utkast.vedlegg)
+        send()
+    }
+
+    func stopp() { jobb?.cancel() }
+    /// iOS gir ikke mer tid i bakgrunnen
+    func stoppIBakgrunnen() { stoppgrunn = .bakgrunn; jobb?.cancel(); lagreAlt() }
+
+    private func kjor(_ id: String, _ nr: Int, _ vnr: Int, _ modell: String) {
+        guard let t = tjeneste, let s = post(id)?.samtale else { return }
+        let lastet = tilstand?.lastet(modell)
+        let bytt = tilstand?.modell(modell)?.bytt ?? []
+        let k = Chatkall(modell: modell, meldinger: s.historikk(til: nr, modell: modell, serBilder: serBilder(modell)),
+                         kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil)
+        svarer = id
+        stoppgrunn = nil
+        vedEndring?(self)
+        @MainActor func endreSvar(_ f: (inout Variant) -> Void) {
+            endre(id, lagre: false) { s in
+                guard s.meldinger.indices.contains(nr), s.meldinger[nr].varianter.indices.contains(vnr) else { return }
+                f(&s.meldinger[nr].varianter[vnr])
+            }
+        }
+        endreSvar { $0.status = .skriver }
+        jobb = Task { [tider] in
+            var tekst = "", tanke = "", tegnet = Date.distantPast, ferdig = false, feil: Motorfeil?
+            var lagret = Date()
+            @MainActor func tegn() {
+                guard !tekst.isEmpty || !tanke.isEmpty else { return }
+                endreSvar { $0.tekst += tekst; $0.tanker += tanke; $0.hvorfor = nil }
+                tekst = ""; tanke = ""; tegnet = Date()
+                if tegnet.timeIntervalSince(lagret) > 1.5 { lagret = tegnet; self.lagreSamtale(id) }
+            }
+            do {
+                for try await b in try t.chat(k) {
+                    switch b {
+                    case .venter(let hvorfor, _): endreSvar { $0.hvorfor = hvorfor }
+                    case .tekst(let x): tekst += x
+                    case .tanke(let x): tanke += x
+                    case .ferdig(let grunn, let fart):
+                        ferdig = true
+                        endreSvar { $0.fart = fart.map { ($0 * 10).rounded() / 10 }; $0.fullt = grunn == "length" }
+                    }
+                    if Date().timeIntervalSince(tegnet) > tider.tegning { tegn() }
+                }
+                if !ferdig, !Task.isCancelled { feil = .brudd }
+            } catch { feil = Motorfeil.av(error) }
+            tegn()
+            let avbrutt = Task.isCancelled
+            if avbrutt { feil = stoppgrunn }
+            endreSvar { v in
+                v.hvorfor = nil
+                if let feil { v.status = .feil; v.feilkode = feil.kode; v.feiltekst = feil.tekst }
+                else if avbrutt { v.status = .stoppet }
+                else if v.tekst.isEmpty { v.status = .feil; v.feilkode = "TOMT_SVAR"; v.feiltekst = "Modellen svarte uten tekst." }
+                else { v.status = .ferdig }
+            }
+            self.svarFerdig(id, feil, avbrutt: avbrutt)
+        }
+    }
+
+    private func svarFerdig(_ id: String, _ feil: Motorfeil?, avbrutt: Bool) {
+        lagreSamtale(id)
+        svarer = nil; jobb = nil
+        if let feil { feil.logg(.chat); if feil.borte != nil { mistet(feil) } }
+        else if !avbrutt {
+            let d = Self.dag()
+            if valg.svarDag != d { valg.svarDag = d; valg.svarAntall = 0 }
+            valg.svarAntall += 1
+            ferdige += 1
+        }
+        vedEndring?(self)
+        sjekkVentende()
+        Task { await synk() }
+    }
+    static func dag(_ d: Date = Date()) -> String { d.formatted(.iso8601.year().month().day().dateSeparator(.dash)) }
+    var svarIDag: Int { valg.svarDag == Self.dag() ? valg.svarAntall : 0 }
+
+    // MARK: Lyd til tekst
+
+    /// Lyden legges trygt på enheten først, og blir tekst når PC-en kan ta den
+    func skrivUt(_ fil: URL, navn: String, maal: Ventelyd.Maal) throws {
+        let l = Ventelyd(id: UUID().uuidString.lowercased(), samtale: utkastId, navn: navn, maal: maal)
+        let ut = lydfil(l)
+        if fil.pathExtension.lowercased() == "wav" { try FileManager.default.copyItem(at: fil, to: ut) } else { try Lydfil.tilWav(fil, ut: ut) }
+        ventelyd.append(l)
+        lager.lagre(ventelyd, som: "lyd")
+        sjekkLyd()
+    }
+    private func lydfil(_ l: Ventelyd) -> URL { lager.lydmappe.appendingPathComponent(l.id + ".wav") }
+    func fjernLyd(_ id: String) {
+        guard let l = ventelyd.first(where: { $0.id == id }) else { return }
+        try? FileManager.default.removeItem(at: lydfil(l))
+        ventelyd.removeAll { $0.id == id }
+        lydTrengerBytte = []
+        lager.lagre(ventelyd, som: "lyd")
+    }
+    func byttForLyd() { let b = lydTrengerBytte; lydTrengerBytte = []; sjekkLyd(bytt: b) }
+
+    func sjekkLyd(bytt: [String] = []) {
+        guard koblet, !skriverUtLyd, lydTrengerBytte.isEmpty, let l = ventelyd.first, let t = tjeneste, lokalFeil == nil else { return }
+        skriverUtLyd = true
+        Task {
+            do {
+                let tekst = try await t.tale(lydfil(l), bytt: bytt).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+                skriverUtLyd = false
+                guard ventelyd.contains(where: { $0.id == l.id }) else { return sjekkLyd() }   // fjernet imens
+                fjernLyd(l.id)
+                taImot(tekst, l)
+                sjekkLyd()
+            } catch {
+                skriverUtLyd = false
+                let f = Motorfeil.av(error)
+                if f.kode == "KREVER_BYTTE", !f.bytt.isEmpty { lydTrengerBytte = f.bytt; return }
+                if f.borte != nil { return mistet(f) }
+                vis(f, .tale) { [weak self] in self?.sjekkLyd() }
+            }
+        }
+    }
+    private func taImot(_ tekst: String, _ l: Ventelyd) {
+        switch l.maal {
+        case .utkast:
+            guard !tekst.isEmpty else { return }
+            var u = l.samtale == utkastId ? utkast : lager.utkast(l.samtale)
+            u.tekst = u.tekst.isEmpty ? tekst : u.tekst + (u.tekst.last?.isWhitespace == true ? "" : " ") + tekst
+            settUtkast(u, i: l.samtale)
+        case .melding:
+            if post(l.samtale) == nil { leggInn(Samtale(id: l.samtale)) }
+            endre(l.samtale) { s in
+                s.meldinger.append(Melding(lyd: l.navn, tekst: tekst.isEmpty ? "Fant ikke noe tale i opptaket." : tekst))
+                if s.tittel.isEmpty { s.tittel = Samtale.lagTittel(l.navn) }
+            }
+            if l.samtale == valg.ny { lagreUtkast(); valg.ny = UUID().uuidString.lowercased(); if valg.samtale == nil { aapne(l.samtale) } }
+            Task { await synk() }
+        }
+    }
+}

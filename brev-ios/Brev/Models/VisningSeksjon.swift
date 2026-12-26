@@ -48,7 +48,7 @@ struct VisningSeksjon: View {
         #if os(iOS)
         Button("Skann kode", systemImage: "qrcode.viewfinder") { skanner = true }
             .sheet(isPresented: $skanner, onDismiss: { Task { await oppdater() } }) {
-                KodeSkanner { tekst in
+                KodeSkanner(app: "Brev") { tekst in
                     guard let nytt = VisningSok.tolkKode(tekst) else { return false }
                     VisningSok.lagre(nytt)
                     return true

@@ -1,0 +1,102 @@
+import Foundation
+
+/// En samtale på enheten, med det som trengs for å holde den lik den på PC-en
+struct Lagret: Equatable, Sendable {
+    var samtale: Samtale
+    /// Tiden samtalen hadde på PC-en sist de var like. nil = har aldri vært der
+    var grunnlag: String?
+    /// Endret her siden sist
+    var skitten: Bool
+}
+
+/// Det appen husker mellom hver gang (ikke innhold)
+struct Skjermvalg: Codable, Equatable, Sendable {
+    struct Rull: Codable, Equatable, Sendable { var melding: Int; var bunn: Bool }
+    struct Ventende: Codable, Equatable, Sendable { var samtale: String; var modell: String?; var tid: Date }
+    /// Samtalen som er åpen. nil = startsiden
+    var samtale: String?
+    /// Utkastet på startsiden hører til denne samtalen, som ikke finnes ennå
+    var ny: String = UUID().uuidString.lowercased()
+    var skrivTil: String?
+    var kontekst: [String: Int] = [:]
+    var rull: [String: Rull] = [:]
+    var ventende: Ventende?
+    /// Samtaler som er slettet her, men ikke ennå på PC-en
+    var slettet: [String] = []
+    /// Dag (2026-12-26) og antall svar den dagen
+    var svarDag = ""
+    var svarAntall = 0
+    var startside = 0
+
+    init() {}
+    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: N.self)
+        samtale = c.valgfri(.samtale); ny = c.verdi(.ny, ny); skrivTil = c.valgfri(.skrivTil); kontekst = c.verdi(.kontekst, [:]); rull = c.verdi(.rull, [:])
+        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0)
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: N.self)
+        try c.encodeIfPresent(samtale, forKey: .samtale); try c.encode(ny, forKey: .ny); try c.encodeIfPresent(skrivTil, forKey: .skrivTil)
+        try c.encode(kontekst, forKey: .kontekst); try c.encode(rull, forKey: .rull); try c.encodeIfPresent(ventende, forKey: .ventende)
+        try c.encode(slettet, forKey: .slettet); try c.encode(svarDag, forKey: .svarDag); try c.encode(svarAntall, forKey: .svarAntall); try c.encode(startside, forKey: .startside)
+    }
+}
+
+/// Filene på enheten. Skriving skjer i rekkefølge på en egen kø, så skjermen aldri venter på den. Ligger ikke i
+/// sikkerhetskopien: samtalene finnes på PC-en.
+final class Lager: @unchecked Sendable {
+    let mappe: URL
+    private let ko = DispatchQueue(label: "no.sparhell.ny1.lager", qos: .utility)
+
+    init(mappe: URL? = nil) {
+        var m = mappe ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("lokal-ki", isDirectory: true)
+        for u in ["samtaler", "utkast", "lyd"] { try? FileManager.default.createDirectory(at: m.appendingPathComponent(u), withIntermediateDirectories: true) }
+        var v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        try? m.setResourceValues(v)
+        self.mappe = m
+    }
+
+    private func fil(_ m: String, _ id: String) -> URL { mappe.appendingPathComponent(m).appendingPathComponent(id + ".json") }
+    private func skriv(_ u: URL, _ j: @escaping @Sendable () -> Data?) {
+        ko.async { if let d = j() { try? d.write(to: u, options: .atomic) } }
+    }
+    private func les(_ u: URL) -> JSONVerdi? { (try? Data(contentsOf: u)).flatMap { try? JSONDecoder().decode(JSONVerdi.self, from: $0) } }
+    /// Venter til alt er skrevet (appen legges bort)
+    func ferdig() { ko.sync {} }
+
+    func lagre(_ l: Lagret) {
+        guard Samtale.gyldig(l.samtale.id) else { return }
+        skriv(fil("samtaler", l.samtale.id)) {
+            try? JSONEncoder().encode(JSONVerdi.objekt(["samtale": l.samtale.json, "grunnlag": .av(l.grunnlag), "skitten": .bool(l.skitten)]))
+        }
+    }
+    func hent(_ id: String) -> Lagret? { ko.sync { lagret(id) } }
+    private func lagret(_ id: String) -> Lagret? {
+        guard Samtale.gyldig(id), let o = les(fil("samtaler", id))?.somObjekt, let j = o["samtale"], let s = Samtale(j, id: id) else { return nil }
+        return Lagret(samtale: s, grunnlag: o["grunnlag"]?.somTekst, skitten: o["skitten"]?.somBool ?? true)
+    }
+    func slett(_ id: String) { ko.async { [self] in for m in ["samtaler", "utkast"] { try? FileManager.default.removeItem(at: fil(m, id)) } } }
+    func alle() async -> [Lagret] {
+        await withCheckedContinuation { k in
+            ko.async { [self] in
+                let navn = (try? FileManager.default.contentsOfDirectory(atPath: mappe.appendingPathComponent("samtaler").path)) ?? []
+                k.resume(returning: navn.filter { $0.hasSuffix(".json") }.compactMap { lagret(String($0.dropLast(5))) })
+            }
+        }
+    }
+
+    func lagreUtkast(_ u: Utkast, _ id: String) {
+        guard Samtale.gyldig(id) else { return }
+        let f = fil("utkast", id)
+        if u.tomt { ko.async { try? FileManager.default.removeItem(at: f) } } else { skriv(f) { try? JSONEncoder().encode(u.json) } }
+    }
+    func utkast(_ id: String) -> Utkast { ko.sync { Samtale.gyldig(id) ? les(fil("utkast", id)).map(Utkast.init) ?? Utkast() : Utkast() } }
+
+    func lagre<T: Encodable & Sendable>(_ v: T, som navn: String) { skriv(mappe.appendingPathComponent(navn + ".json")) { try? JSONEncoder().encode(v) } }
+    func les<T: Decodable>(_ navn: String, _ type: T.Type = T.self) -> T? {
+        ko.sync { (try? Data(contentsOf: mappe.appendingPathComponent(navn + ".json"))).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    }
+    var lydmappe: URL { mappe.appendingPathComponent("lyd", isDirectory: true) }
+}

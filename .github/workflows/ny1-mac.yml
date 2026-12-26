@@ -14,8 +14,14 @@ on:
       - "ny1-mac/**"
       - "ny1-ios/Delt/**"
       - "ny1-ios/App.xcconfig"
-      # Tar appen i bruk mer fra felles/: legg stiene her, som i de andre appene. Reserven bygges ikke når felles/ endres.
+      - "felles/Sources/Felles/Autolagring.swift"
+      - "felles/Sources/Felles/Feillogg.swift"
+      - "felles/Sources/Felles/KnappEtikett.swift"
+      - "felles/Sources/Felles/KodeSkanner.swift"
+      - "felles/Sources/Felles/Komprimering.swift"
       - "felles/Sources/Felles/Krasjrapport.swift"
+      - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Sources/Felles/Tailnett.swift"
       - ".github/workflows/ny1-mac.yml"
       - "!**/*.md"
   workflow_dispatch:

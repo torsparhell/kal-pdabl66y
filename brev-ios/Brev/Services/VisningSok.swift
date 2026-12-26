@@ -1,3 +1,4 @@
+import Felles
 import Foundation
 
 /// Søketjenesten på PC-en Visning (epostkopi/README.md): treff fra den lokale kopien, også inne i PDF, Word og Excel.
@@ -20,12 +21,8 @@ actor VisningSok: Søkekilde {
         var url: URL? { på && !nøkkel.isEmpty ? VisningSok.godkjent(adresse) : nil }
     }
 
-    /// Bare https rett til en maskin i et Tailscale-nett. Hele teksten må passe, så verken brukernavn, sti, spørring eller et
-    /// domene som bare inneholder «ts.net» slipper gjennom. Samme regel som ADRESSE i epostkopi/tailnett.py.
-    static func godkjent(_ adresse: String) -> URL? {
-        guard adresse.wholeMatch(of: #/https://[a-z0-9\-]{1,63}\.[a-z0-9\-]{1,63}\.ts\.net(:[0-9]{1,5})?/#) != nil else { return nil }
-        return URL(string: adresse)
-    }
+    /// Bare https rett til en maskin i et Tailscale-nett (regelen er felles: Tailnett i felles/)
+    static func godkjent(_ adresse: String) -> URL? { Tailnett.godkjent(adresse) }
 
     /// QR-koden fra PC-en, eller nil når det er en annen eller ødelagt kode
     static func tolkKode(_ tekst: String) -> Oppsett? {
@@ -52,12 +49,6 @@ actor VisningSok: Søkekilde {
     static func lagre(_ o: Oppsett?) {
         if let o, let d = try? JSONEncoder().encode(o) { Keychain.setData(d, for: nøkkelringnavn) } else { Keychain.delete(nøkkelringnavn) }
         Task { await delt.glem() }
-    }
-
-    /// Nøkkelen følger aldri med til en annen adresse
-    private final class IngenVideresending: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
     }
 
     nonisolated let navn = "e-postkopien"
@@ -96,7 +87,7 @@ actor VisningSok: Søkekilde {
         var kall = URLRequest(url: adresse)
         if let kropp { kall.httpMethod = "POST"; kall.httpBody = kropp; kall.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         kall.setValue("Bearer " + nøkkel, forHTTPHeaderField: "Authorization")
-        let (data, svar) = try await nett.data(for: kall, delegate: IngenVideresending())
+        let (data, svar) = try await nett.data(for: kall, delegate: Tailnett.IngenVideresending()   /* nøkkelen følger aldri med til en annen adresse */)
         let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
         guard kode == 200 else { throw Feil.svar(kode) }
         return data
