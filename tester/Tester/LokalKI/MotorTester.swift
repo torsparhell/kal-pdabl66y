@@ -119,6 +119,16 @@ final class MotorTester: XCTestCase {
         await vent("lastet") { m.tilstand?.lastet.map(\.id) == ["qwen-liten"] && m.tilstand?.lastet[0].status == .klar && m.lasterFlere == nil }
         XCTAssertTrue(m.huk.tomt); XCTAssertEqual(m.mottaker?.id, "qwen-liten")
     }
+    func testLedigErLedig() async throws {
+        let m = await koblet(); m.serModeller = true
+        await vent("radene") { m.radplass.count == 5 }
+        for (id, p) in m.radplass {
+            let g = p.samlet.gpu; XCTAssertEqual(p.samlet.passer == .ja, g.krever <= g.ledig, id); XCTAssertEqual(g.mangler, max(0, g.krever - g.ledig), accuracy: 0.01, id)
+            let x = try XCTUnwrap(m.tilstand?.modell(id)); XCTAssertEqual(m.plassord(x) == .ja, g.krever <= g.ledig, id); XCTAssertEqual(m.kreverPaaKortet(id), g.krever)
+        }
+        m.hukAv("qwen-liten"); await vent("svar") { m.plassen != nil }
+        XCTAssertEqual(m.kreverPaaKortet("qwen-liten") ?? 0, 4.5, accuracy: 0.01); XCTAssertFalse(m.plasslinje.advarsel); XCTAssertTrue(m.plasslinje.tekst.hasPrefix("Får plass."))
+    }
     func testEldreTjenesteFaarKnappene() async {
         LiksomTjeneste.oppsett.gammel = true
         let m = await koblet(); XCTAssertFalse(m.kanVelgeFlere)

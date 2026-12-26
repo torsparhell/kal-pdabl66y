@@ -30,6 +30,7 @@ struct ModellerSide: View {
         .overlay { if motor.tilstand == nil { ContentUnavailableView("Modellene er på PC-en", systemImage: "desktopcomputer", description: Text("De vises her når appen har kontakt.")) } }
         .refreshable { motor.nyttForsok() }
         .safeAreaBar(edge: .bottom) { if motor.kanVelgeFlere { Valglinje(motor: motor) } }
+        .scrollEdgeEffectHidden(true, for: .bottom)
         .fastTopp(gruppert: true)
         .animation(.snappy, value: motor.huk)
         .sensoryFeedback(.selection, trigger: motor.huk)
@@ -229,9 +230,7 @@ private struct Valglinje: View {
         }
     }
     private func ramme<V: View>(@ViewBuilder _ v: () -> V) -> some View {
-        v().frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .padding(.horizontal, 16).padding(.bottom, 8).frame(maxWidth: 720)
+        v().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: 720).modifier(FastBunn())
     }
 }
 
@@ -311,7 +310,8 @@ struct Modellrad: View {
             VStack(alignment: .trailing, spacing: 1) {
                 HStack(spacing: 4) {
                     if modell.status == .ikkeNedlastet { Image(systemName: "arrow.down.circle").accessibilityLabel("Må lastes ned") }
-                    Text("\(Norsk.tall(lastet?.gpuGb ?? modell.gb)) GB").monospacedDigit()
+                    // Det den tar på skjermkortet, samme tall som i stolpen. Filstørrelsen står bak trykk på navnet.
+                    if let n = lastet?.gpuGb ?? motor.kreverPaaKortet(modell.id) { Text("\(Norsk.tall(n)) GB").monospacedDigit() }
                 }
                 .font(.subheadline)
                 ord.font(.footnote.weight(.medium))
@@ -344,7 +344,7 @@ struct Modellrad: View {
     /// Én linje: hva den er god til, eller hva som skjer med den akkurat nå
     private var under: String {
         if let l = lastet, !l.erKlar { return Modellstatus.tekst(l).replacingOccurrences(of: l.navn + " ", with: "").sentenceCased }
-        if let n = modell.nedlasting { return "Laster ned, \(Int(n.prosent)) %" }
+        if let n = modell.nedlasting { return "Laster ned, \(Int(n.prosent)) % av \(Norsk.tall(modell.gb)) GB" }
         return modell.kort
     }
     @ViewBuilder private var handling: some View {

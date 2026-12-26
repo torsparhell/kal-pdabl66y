@@ -72,11 +72,24 @@ struct FastTopp: ViewModifier {
         content
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 2 } action: { _, n in rullet = n }
             .overlay(alignment: .top) {
-                farge.frame(height: 1).overlay(alignment: .bottom) { if rullet { Divider() } }
-                    .background(farge, ignoresSafeAreaEdges: .top).allowsHitTesting(false).accessibilityHidden(true)
+                // Helt ut til kanten, også over søylen til høyre
+                Color.clear.frame(height: 1).background(farge, ignoresSafeAreaEdges: [.top, .horizontal])
+                    .overlay(alignment: .bottom) { if rullet { Divider().ignoresSafeArea(edges: .horizontal) } }
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         #else
         content
+        #endif
+    }
+}
+/// Panel nederst i sidens egen farge, helt ut til kantene. Ingen glass eller uskarp tekst under.
+struct FastBunn: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.frame(maxWidth: .infinity).background(Color(uiColor: .systemGroupedBackground), ignoresSafeAreaEdges: [.bottom, .horizontal])
+            .overlay(alignment: .top) { Divider().ignoresSafeArea(edges: .horizontal) }
+        #else
+        content.frame(maxWidth: .infinity).background(Color(nsColor: .windowBackgroundColor)).overlay(alignment: .top) { Divider() }
         #endif
     }
 }

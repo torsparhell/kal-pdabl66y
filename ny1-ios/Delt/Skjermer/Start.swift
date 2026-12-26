@@ -34,13 +34,14 @@ struct StartSide: View {
     private var topp: some View {
         // Tittelen er systemets egen. Linja under har modellen til venstre og svarene i dag til høyre.
         ViewThatFits(in: .horizontal) {
-            HStack { modell; Spacer(minLength: 12); antall }
-            VStack(alignment: .leading, spacing: 2) { modell; antall }
+            HStack { modell(true); Spacer(minLength: 12); antall.fixedSize() }
+            VStack(alignment: .leading, spacing: 2) { modell(true); antall }
+            VStack(alignment: .leading, spacing: 2) { modell(false); antall }
         }
     }
-    @ViewBuilder private var modell: some View {
+    @ViewBuilder private func modell(_ enLinje: Bool) -> some View {
         if motor.koblet {
-            Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor).frame(minHeight: 32).contentShape(Rectangle()) }.buttonStyle(.plain)
+            Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor, enLinje: enLinje).frame(minHeight: 32).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
     }
     @ViewBuilder private var antall: some View {
@@ -93,6 +94,8 @@ struct StartSide: View {
 /// «Gemma 4 12B er klar» med ring mens noe skjer
 struct Modellstatus: View {
     let motor: Motor
+    /// Krever hele bredden på én linje, så naboen må vike
+    var enLinje = false
     var body: some View {
         HStack(spacing: 8) {
             if let m = motor.mottaker {
@@ -108,6 +111,7 @@ struct Modellstatus: View {
             Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .font(.subheadline)
+        .fixedSize(horizontal: enLinje, vertical: true)
     }
     static func tekst(_ m: LastetModell) -> String {
         switch m.status {

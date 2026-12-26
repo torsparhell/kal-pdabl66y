@@ -47,7 +47,7 @@ final class TolkeTester: XCTestCase {
     }
     func testKlokkaErNorskOg24Timer() throws {
         let d = try XCTUnwrap(Tid.tolk("2026-12-26T21:09:00.000Z")), s = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))
-        XCTAssertEqual(Klokke.tid(d, sone: s), "22.09"); XCTAssertEqual(Klokke.datoTid(d, sone: s), "26. des. 22.09"); XCTAssertEqual(Klokke.ukedagTid(d, sone: s), "lør. 22.09")
+        XCTAssertEqual(Klokke.tid(d.addingTimeInterval(6 * 3600), sone: s), "04.09"); XCTAssertEqual(Klokke.tid(d, sone: s), "22.09"); XCTAssertEqual(Klokke.datoTid(d, sone: s), "26. des. 22.09"); XCTAssertEqual(Klokke.ukedagTid(d, sone: s), "lør. 22.09")
     }
     func testStrommenSettesSammen() {
         var l = SSELeser(), ut: [String] = []

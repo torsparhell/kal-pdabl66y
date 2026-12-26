@@ -123,13 +123,13 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
             for id in valgt {
                 guard let m = modeller.first(where: { $0["id"] as? String == id }) else { continue }
                 if let l = lastet.first(where: { $0["id"] as? String == id }) { rader.append(["id": id, "passer": "ja", "gpu": ["krever": l["gpuGb"]!, "bruker": l["gpuGb"]!, "ledig": NSNull(), "mangler": 0], "ram": ["krever": 1, "bruker": 0, "ledig": NSNull(), "mangler": 0]]); continue }
-                let full = (m["gb"] as! Double) + 1.4, p = g >= full + 1.2 ? "ja" : g >= 4 ? "delvis" : "nei", b = p == "ja" ? full : p == "delvis" ? g - 1.2 : 0, iMinnet = p == "ja" ? 1 : p == "delvis" ? full - b + 1 : 0
-                rader.append(["id": id, "passer": p, "gpu": ["krever": full, "bruker": b, "ledig": g, "mangler": p == "ja" ? 0 : full + 1.2 - g], "ram": ["krever": 9, "bruker": iMinnet, "ledig": r, "mangler": 0]])
+                let full = (m["gb"] as! Double) + 1.4, p = g >= full - 0.001 ? "ja" : g >= 4 ? "delvis" : "nei", b = p == "ja" ? full : p == "delvis" ? g : 0, iMinnet = p == "ja" ? 1 : p == "delvis" ? full - b + 1 : 0
+                rader.append(["id": id, "passer": p, "gpu": ["krever": full, "bruker": b, "ledig": g, "mangler": p == "ja" ? 0 : full - g], "ram": ["krever": 9, "bruker": iMinnet, "ledig": r, "mangler": 0]])
                 g -= b; r -= iMinnet; krever += full; bruker += b; minnebruk += iMinnet
                 if p != "ja", passer != "nei" { passer = p }
             }
             return ["modeller": rader, "lastesUt": uten, "rekkefolge": [] as [String], "hindringer": [] as [Any], "kanLastes": passer != "nei",
-                    "samlet": ["passer": passer, "gpu": ["krever": krever, "bruker": bruker, "ledig": g0, "mangler": passer == "ja" ? 0 : max(0, krever + 1.2 - g0), "igjen": max(0, g)], "ram": ["krever": 9, "bruker": minnebruk, "ledig": 38.9, "mangler": 0, "igjen": r]]]
+                    "samlet": ["passer": passer, "gpu": ["krever": krever, "bruker": bruker, "ledig": g0, "mangler": passer == "ja" ? 0 : max(0, krever - g0), "igjen": max(0, g)], "ram": ["krever": 9, "bruker": minnebruk, "ledig": 38.9, "mangler": 0, "igjen": r]]]
         }
     }
     private func lastFlere(_ k: [String: Any], _ o: Oppsett) {

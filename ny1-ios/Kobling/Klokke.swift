@@ -10,10 +10,11 @@ enum Klokke {
         k.timeZone = sone
         return k.dateComponents([.month, .day, .weekday, .hour, .minute], from: d)
     }
-    /// «22.49»
+    /// «22.49», «04.15»
     static func tid(_ d: Date, sone: TimeZone = .current) -> String {
         let c = deler(d, sone), m = c.minute ?? 0
-        return "\(c.hour ?? 0).\(m < 10 ? "0" : "")\(m)"
+        let t = c.hour ?? 0
+        return "\(t < 10 ? "0" : "")\(t).\(m < 10 ? "0" : "")\(m)"
     }
     /// «26. des. 22.49»
     static func datoTid(_ d: Date, sone: TimeZone = .current) -> String {

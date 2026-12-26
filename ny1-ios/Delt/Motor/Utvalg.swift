@@ -19,11 +19,11 @@ struct Proev: Decodable, Equatable, Sendable {
         }
     }
     struct Plass: Decodable, Equatable, Sendable {
-        var id: String, passer: Modell.Passer, gpu: Tall, ram: Tall
-        enum N: String, CodingKey { case id, passer, gpu, ram }
+        var id: String, passer: Modell.Passer, gpu: Tall, ram: Tall, nedlastingGb: Double
+        enum N: String, CodingKey { case id, passer, gpu, ram, nedlastingGb }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: N.self)
-            id = c.verdi(.id, ""); passer = c.verdi(.passer, .nei); gpu = c.verdi(.gpu, Tall()); ram = c.verdi(.ram, Tall())
+            id = c.verdi(.id, ""); passer = c.verdi(.passer, .nei); gpu = c.verdi(.gpu, Tall()); ram = c.verdi(.ram, Tall()); nedlastingGb = c.verdi(.nedlastingGb, 0)
         }
     }
     struct Hindring: Decodable, Equatable, Sendable { var id: String; var kode: String; var tekst: String }
@@ -126,9 +126,12 @@ extension Motor {
             }
             guard let self else { return }
             self.sjekkerRader = false
-            if self.utvalg() == u { self.radplass = ny } else { self.sjekkUtvalg() }
+            if self.utvalg() == u { self.radplass.merge(ny) { $1 } } else { self.sjekkUtvalg() }
         }
     }
+
+    /// Det modellen krever på skjermkortet, etter tjenestens regning. nil til den har svart.
+    func kreverPaaKortet(_ id: String) -> Double? { (plassen?.plass(id) ?? radplass[id]?.plass(id))?.gpu.krever }
 
     enum Plassord: Equatable { case ja, delvis, lite, fullt, nei, mangler(Double) }
     /// Får den plass? Ett ord eller tall til raden.
@@ -151,7 +154,7 @@ extension Motor {
         if !p.hindringer.isEmpty { return (p.hindringer.map { $0.tekst + ($0.kode == "HOLDT" ? " Trykk på navnet og slå av «Hold lastet»." : " Vent til den er ferdig.") }.joined(separator: " "), true) }
         if huk.inn.isEmpty { return ("Da blir \(Norsk.tall(g.igjen > 0 ? g.igjen : g.ledig)) GB ledig på skjermkortet.", false) }
         if r.mangler > 0 { return ("Mangler \(Norsk.tall(r.mangler)) GB minne. \(slutt)", true) }
-        if p.samlet.passer == .ja { return ("Får plass. \(Norsk.tall(g.igjen)) GB blir igjen.", false) }
+        if p.samlet.passer == .ja { return ("Får plass. \(Norsk.tall(g.igjen)) GB blir igjen." + (p.samlet.nedlastingGb > 0 ? " Henter \(Norsk.tall(p.samlet.nedlastingGb)) GB først." : ""), false) }
         return ("Mangler \(Norsk.tall(g.mangler)) GB på skjermkortet. \(slutt)", true)
     }
     /// Knappen sier hele handlingen

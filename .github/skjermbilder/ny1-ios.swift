@@ -64,7 +64,7 @@ enum SBLokalKI {
             SBScene("modeller-eldre-tjeneste", sider: 1, for_: { ny(sti: [.modeller]) { LiksomTjeneste.oppsett.gammel = true } }) { rot() },
             SBScene("modeller-usensurert", sider: 3, for_: { ny(lastet: ["gemma-4-12b-usensurert"], sti: [.modeller]) }) { rot() },
             SBScene("logg", sider: 1, for_: { ny(sti: [.modeller, .logg]) }) { rot() },
-            SBScene("snakk", sider: 1, for_: { ny(sti: [.snakk]) }) { rot() },
+            // «Snakk sammen» er ikke med: spørsmålet om mikrofon blir stående over alle bildene etterpå
             SBScene("innstillinger", sider: 1, for_: { ny(sti: [.innstillinger]) }) { rot() },
             SBScene("jobb", sider: 1, for_: { ny() }) { AnyView(SBArk { JobbArk(jobb: Jobb.ferdige[0], ramme: ramme) }) },
         ]
