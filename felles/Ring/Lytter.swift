@@ -111,8 +111,10 @@ final class Lytter {
         oppgave = nil
     }
 
+    /// Samtalen er slutt. Legger han på rett etter at han har svart, gjelder det som alt er hørt – før ble svaret
+    /// kastet når han la på før de knapt to sekundene med stillhet var gått (kontroll 26.12.2026).
     func stopp() {
-        if venter != nil { svar(nil, runde: runde) } else if forespoersel != nil { rydd() }
+        if venter != nil { svar(hortTil.isEmpty ? nil : hortTil, runde: runde) } else if forespoersel != nil { rydd() }
     }
 }
 #endif

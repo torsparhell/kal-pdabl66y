@@ -23,6 +23,7 @@ enum Ringtekster {
         "gjort": "Krysset av.",
         "ikke_naa": "Lagt bort.",
         "uten_svar": "Den blir stående.",
+        "vent": "Et øyeblikk.",
         "avslutning": "God tur.",
         "prove": "Dette er et prøveanrop fra Gjøreliste.",
         "prove_gjort": "Jeg hørte gjort. Alt virker.",

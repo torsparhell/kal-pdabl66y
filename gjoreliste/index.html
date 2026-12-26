@@ -810,9 +810,13 @@ function plakatDagen(){const v=plakatValg(),md=TODAY.slice(5),d=PLAKATDAGER.find
   return d?{tittel:d[3],symbol:d[4]}:v.feriemodus?{tittel:"God ferie!",symbol:"🏖️"}:null}
 function plakaten(){return plakatValg().nede===TODAY?null:plakatDagen()}
 function settPlakat(valg){const o=SET();o.plakat=Object.assign(plakatValg(),valg);saveSet(o)}
+/* «Ring meg»-oppgavene på plakaten: hele dagen, også før «Ikke før kl.» – som Store.plakatOppgaver i appene (kontroll 26.12.2026) */
+function plakatOppgaver(){return allTasks().filter(t=>isOpenRaw(t)&&ringer(t)).sort(sorter)}
+/* Plakaten som er tatt ned i dag (da vises knappen som setter den opp igjen), ellers null */
+function plakatTattNed(){return !plakaten()&&plakatValg().nede===TODAY?plakatDagen():null}
 function vPlakat(root,p){
   const d=document.createElement("div");d.className="plakat";d.innerHTML='<div class="ps" aria-hidden="true">'+p.symbol+'</div><h1>'+esc(p.tittel)+'</h1><p>Gjøremålene har fri</p>';
-  openList().filter(ringer).forEach(t=>{const b=document.createElement("button");b.className="po";b.textContent="○  "+t.t;b.setAttribute("aria-label","Merk «"+t.t+"» som gjort");b.onclick=()=>complete(t,null);d.appendChild(b)});
+  plakatOppgaver().forEach(t=>{const b=document.createElement("button");b.className="po";b.textContent="○  "+t.t;b.setAttribute("aria-label","Merk «"+t.t+"» som gjort");b.onclick=()=>complete(t,null);d.appendChild(b)});
   const n=document.createElement("button");n.className="pn";n.textContent="Ta ned plakaten";n.onclick=()=>settPlakat({nede:TODAY});d.appendChild(n);root.appendChild(d);
   /* Ny oppgave og Innstillinger er her også mens plakaten er oppe, som på iPhone (feriemodus slås av i Innstillinger) */
   const {a,ax,nb}=nyOppgaveFelt();root.append(nb,a,ax);settingsBox(root)}
@@ -1765,7 +1769,9 @@ function hjemmeMal(d){let c=null;try{c=JSON.parse((CONFIG["hjemme-mal"]||{}).tek
 /* Hjemme-ringen teller bare husarbeid krysset av i lista – ikke hurtigknappene for oppvask, klesvask og søppel,
    og ikke Tody-oppgavene et kjedesteg krysser av (Tor 19.12.2026). Dagsmålet og poengene er som før. */
 const KJEDE_TODY=new Set(["tody-kitchen-do-the-dishes","tody-kitchen-wipe-counters","tody-kitchen-take-out-garbage"]);
-function hjemmeGjort(d){let n=0;allTasks().forEach(t=>{if(!isChore(t)||String(t.id).startsWith("kjede-")||KJEDE_TODY.has(t.id))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if(s.done&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});return n}
+/* Fontene-oppgavene teller i ringen (Tor 25.12.2026). De heter ikke «tody-…», så de tas med ved navn (kontroll 26.12.2026). */
+const FONTENE=new Set(["fontvann","fontrens","fontfilter"]);
+function hjemmeGjort(d){let n=0;allTasks().forEach(t=>{if(!FONTENE.has(t.id)&&(!isChore(t)||String(t.id).startsWith("kjede-")||KJEDE_TODY.has(t.id)))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if(s.done&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});return n}
 function hjemmeStatus(){return{gjort:hjemmeGjort(TODAY),mal:hjemmeMal(TODAY)}}
 let HJEMOFF=0;/* «Vis N andre» blar videre på samme sted (Tor 18.12.2026: ser aldri sidelistene) */
 function dagensHjemmeting(){if(SET().tody_samlet)return[];const s=hjemmeStatus(),igjen=s.mal-s.gjort;if(igjen<=0)return[];const a=choreList(),k=Math.min(a.length,Math.min(3,Math.max(2,igjen)));if(!k)return[];const st0=(HJEMOFF*k)%a.length,r=[];for(let i=0;i<k;i++){const t=a[(st0+i)%a.length];if(!r.includes(t))r.push(t)}return r}
@@ -2143,6 +2149,9 @@ function vNettbrett(root){
   const hode=document.createElement("div");hode.className="nbhode";hode.innerHTML="<h1>I dag</h1>";
   const vanlig=document.createElement("button");vanlig.className="btn";vanlig.textContent="Vanlig visning";vanlig.onclick=()=>settNettbrett(false);
   hode.appendChild(vanlig);
+  /* Fanelinja med «Sett opp plakaten» er skjult i nettbrettvisningen, så knappen står her også (kontroll 26.12.2026) */
+  const tatt=plakatTattNed();
+  if(tatt){const pb=document.createElement("button");pb.className="btn";pb.textContent=tatt.symbol+" Sett opp plakaten";pb.onclick=()=>settPlakat({nede:""});hode.appendChild(pb)}
   const nSort=aktiv("sortering")?sorteringsListe().length:0;
   if(nSort){const s=document.createElement("button");s.className="btn";s.innerHTML='Sorter nye <span class="n">'+Math.min(RUNDE,nSort)+'</span>';s.onclick=sorteringsRunde;hode.appendChild(s)}
   const ny=document.createElement("button");ny.className="btn primary";ny.textContent="+ Ny oppgave";ny.onclick=()=>{NBADD=true;render();const i=document.getElementById("nbinp");if(i)i.focus()};
@@ -2182,7 +2191,7 @@ function renderNa(){
   header();try{oppdaterMerke()}catch(e){}
   document.querySelectorAll('#tabs button[role="tab"]').forEach(b=>b.setAttribute("aria-selected",b.dataset.v===view));
   const root=document.getElementById("view");root.innerHTML="";root.className="";root.style.display="flex";root.style.flexDirection="column";root.style.gap="10px";
-  const pl=plakaten(),tatt=!pl&&plakatValg().nede===TODAY?plakatDagen():null,pk=document.getElementById("plknapp");
+  const pl=plakaten(),tatt=plakatTattNed(),pk=document.getElementById("plknapp");
   document.getElementById("app").classList.toggle("plakatpaa",!!pl);pk.hidden=!tatt;if(tatt)pk.textContent=tatt.symbol+" Sett opp plakaten";
   if(pl){document.body.classList.remove("nb");vPlakat(root,pl);return}
   if(NETTBRETT){vNettbrett(root);return}
