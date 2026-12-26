@@ -1,0 +1,401 @@
+# Bygger Almanakk for Windows (WinUI 3) og legger ut installasjonsprogram og oppdateringer
+# på den faste GitHub-releasen «almanakk-windows». Kjører når noe i almanakk-windows/ endres på main,
+# eller manuelt (Actions → «Almanakk Windows» → Run workflow).
+#
+# Fast nedlastingslenke (første installasjon):
+#   https://github.com/torsparhell/kal-pdabl66y/releases/download/almanakk-windows/Almanakk-win-Setup.exe
+#
+# Oppdatering (Velopack): appen leser releases.win.json fra samme release og laster ned pakkene
+# (Almanakk-<versjon>-full.nupkg / -delta.nupkg) i det stille. Derfor: ÉN fast release som fylles på,
+# aldri «siste release» (repoet har releaser for andre apper), og aldri merket som «latest».
+#
+# Appen er FROSSEN etter lansering (Tor 26.12.2026): den endres og bygges bare når Tor sier det uttrykkelig.
+# Derfor står ikke windows-felles/ i «paths»: en endring der skal ikke gi de frosne appene en ny versjon.
+#
+# Kodesignering finnes ikke ennå (SmartScreen spør én gang ved første installasjon).
+# Kommer det et sertifikat: se kommentaren i steget «Pakk».
+
+name: Almanakk Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "almanakk-windows/**"
+      - ".github/workflows/almanakk-windows.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: almanakk-windows
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Samme versjon som NuGet-pakken «Velopack» i windows-felles/Felles.App/Felles.App.csproj.
+  VPK_VERSJON: "1.2.161"
+  VERSJON: "0.1.${{ github.run_number }}"
+  RELEASE: almanakk-windows
+  # Hvor mange versjoner som blir liggende i releasen (eldre pakker ryddes bort).
+  BEHOLD_VERSJONER: "5"
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  # Velger byggemaskin: Tors Windows-PC (runneren «torspc») når den er på og ledig, ellers GitHub.
+  # Skriv [ikke-pc] i commit-meldingen for å tvinge GitHub. Feiler sjekken, brukes GitHub.
+  velg-maskin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      runs_on: ${{ steps.velg.outputs.runs_on }}
+    steps:
+      - id: velg
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          MELDING: ${{ github.event.head_commit.message }}
+        run: |
+          valg='"windows-latest"'; hvor='GitHub (windows-latest)'; grunn='PC-en er av eller opptatt'
+          if printf '%s' "$MELDING" | grep -q '\[ikke-pc\]'; then
+            grunn='[ikke-pc] i commit-meldingen'
+          elif [ -z "$GH_TOKEN" ]; then
+            grunn='RUNNER_TOKEN mangler'
+          else
+            svar=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runners?per_page=100")
+            kode=$(printf '%s' "$svar" | tail -n1); data=$(printf '%s' "$svar" | sed '$d')
+            echo "Runner-lista: HTTP $kode"
+            printf '%s' "$data" | jq -r '.runners[]? | "  \(.name): \(.status), opptatt=\(.busy), etiketter=\([.labels[].name]|join(","))"' || true
+            ledig=$(printf '%s' "$data" | jq '[.runners[]? | select((.name|ascii_downcase)=="torspc" and .status=="online" and .busy==false)] | length' 2>/dev/null || echo 0)
+            [ "$kode" = "200" ] || grunn="fikk ikke lest runner-lista (HTTP $kode)"
+            if [ "${ledig:-0}" -ge 1 ]; then
+              valg='["self-hosted","Windows","X64"]'; hvor='Windows-PC-en (torspc)'; grunn='på og ledig'
+            fi
+          fi
+          echo "runs_on=$valg" >> "$GITHUB_OUTPUT"
+          echo "Byggemaskin: $hvor – $grunn" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Designsjekken (20.12.2026: aldri ellipser, som i Brev). Egen Linux-jobb, så den ikke trenger
+  # Python på Windows-PC-en. Stopper bygget hvis tekst som kuttes med «…» øker (design/sjekk-grunnlinje.json).
+  designsjekk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            design
+            almanakk-windows
+      - name: Designsjekk (aldri ellipser – almanakk-windows/DESIGN.md)
+        run: python3 .github/scripts/design-sjekk.py almanakk-windows
+
+  bygg:
+    needs: [velg-maskin, designsjekk]
+    runs-on: ${{ fromJSON(needs.velg-maskin.outputs.runs_on) }}
+    timeout-minutes: 30
+    permissions:
+      contents: write # legger ut filene på releasen «almanakk-windows»
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Mellomlager for NuGet-pakker
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: almanakk-windows-nuget-${{ hashFiles('almanakk-windows/**/*.csproj', 'windows-felles/**/*.csproj') }}
+          restore-keys: |
+            almanakk-windows-nuget-
+
+      - name: Tester (Felles.Core og Almanakk.Core)
+        run: |
+          dotnet test windows-felles/Felles.Core.Tests/Felles.Core.Tests.csproj -c Release 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/test.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test almanakk-windows/Almanakk.Core.Tests/Almanakk.Core.Tests.csproj -c Release 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/test.log" -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Bygg (dotnet publish)
+        run: |
+          $ut = "$env:RUNNER_TEMP/publish"
+          # win-x64, selvforsynt og upakket er satt i Almanakk.App.csproj.
+          dotnet publish almanakk-windows/Almanakk.App/Almanakk.App.csproj -c Release "-p:Version=$env:VERSJON" -o $ut 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/build.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "$ut/Almanakk.exe")) {
+            Write-Host "::error::dotnet publish ble ferdig, men Almanakk.exe mangler i publish-mappa."
+            exit 1
+          }
+          if (-not (Test-Path "$ut/Almanakk.pri")) {
+            Write-Host "::error::Almanakk.pri mangler i publish-mappa. Uten den finner ikke WinUI skjermbildene (XAML) når appen starter."
+            exit 1
+          }
+          $filer = Get-ChildItem $ut -Recurse -File
+          Write-Host ("Publish-mappa: {0} filer, {1:N0} MB" -f $filer.Count, (($filer | Measure-Object Length -Sum).Sum / 1MB))
+          Get-ChildItem $ut -File | Where-Object { $_.Name -like "Almanakk*" } | ForEach-Object { Write-Host "  $($_.Name)" }
+
+      - name: Installer vpk (Velopack)
+        run: |
+          dotnet tool install --global vpk --version $env:VPK_VERSJON 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/pakke.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Hent forrige versjon (for små delta-oppdateringer)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $vpk = Join-Path $env:USERPROFILE ".dotnet\tools\vpk.exe"
+          $ut = "$env:RUNNER_TEMP/Releases"
+          New-Item -ItemType Directory -Force $ut | Out-Null
+          $navn = @(gh release view $env:RELEASE --json assets --jq ".assets[].name" 2>$null)
+          if ($LASTEXITCODE -ne 0 -or $navn -notcontains "releases.win.json") {
+            Write-Host "Ingen tidligere versjon i releasen «$env:RELEASE» – første utlegging, uten delta."
+          } else {
+            # Henter releases.win.json og siste hele pakke, så «vpk pack» kan lage en delta mot den.
+            & $vpk download http --url "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE/" --outputDir $ut 2>&1 |
+              Tee-Object -FilePath "$env:RUNNER_TEMP/pakke.log" -Append
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::warning::Fikk ikke hentet forrige versjon. Denne versjonen legges ut uten delta (appen laster da ned hele pakken)."
+              Get-ChildItem $ut | Remove-Item -Recurse -Force
+            }
+          }
+          $global:LASTEXITCODE = 0
+
+      - name: Pakk (installasjonsprogram og oppdateringspakker)
+        run: |
+          $vpk = Join-Path $env:USERPROFILE ".dotnet\tools\vpk.exe"
+          $ut = "$env:RUNNER_TEMP/Releases"
+          # Kodesignering senere: legg sertifikatet i en hemmelighet og legg til
+          #   --signParams "/a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f <sertifikat.pfx> /p <passord>"
+          # (eller --signTemplate / --azureTrustedSignFile) i kommandoen under. vpk signerer da både
+          # Almanakk.exe, DLL-ene og Almanakk-win-Setup.exe. Ingenting annet i workflowen trenger å endres.
+          # --skipVeloAppCheck: vpk leter etter VelopackApp i appens egen Main, men den ligger i windows-felles (Oppstart.Kjor).
+          & $vpk pack `
+            --packId Almanakk `
+            --packVersion $env:VERSJON `
+            --packDir "$env:RUNNER_TEMP/publish" `
+            --mainExe Almanakk.exe `
+            --packTitle Almanakk `
+            --icon almanakk-windows/Almanakk.App/Assets/Almanakk.ico `
+            --outputDir $ut `
+            --skipVeloAppCheck `
+            --noPortable 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/pakke.log" -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Installasjonsprogrammet skal alltid hete Almanakk-win-Setup.exe (fast nedlastingslenke).
+          $setup = @(Get-ChildItem $ut -Filter "*Setup.exe")
+          if ($setup.Count -ne 1) {
+            Write-Host "::error::Ventet ett installasjonsprogram (*Setup.exe) fra vpk, fant $($setup.Count)."
+            Get-ChildItem $ut | ForEach-Object { Write-Host "  $($_.Name)" }
+            exit 1
+          }
+          if ($setup[0].Name -ne "Almanakk-win-Setup.exe") {
+            Write-Host "vpk kalte installasjonsprogrammet $($setup[0].Name) – gir det navnet Almanakk-win-Setup.exe."
+            Move-Item $setup[0].FullName (Join-Path $ut "Almanakk-win-Setup.exe") -Force
+          }
+          foreach ($fil in @("releases.win.json", "Almanakk-$env:VERSJON-full.nupkg")) {
+            if (-not (Test-Path (Join-Path $ut $fil))) {
+              Write-Host "::error::vpk laget ikke $fil – uten den virker ikke oppdateringen."
+              Get-ChildItem $ut | ForEach-Object { Write-Host "  $($_.Name)" }
+              exit 1
+            }
+          }
+          Get-ChildItem $ut | ForEach-Object { Write-Host ("  {0}  ({1:N1} MB)" -f $_.Name, ($_.Length / 1MB)) }
+
+      - name: Behold bare de siste versjonene i oppdateringslista
+        shell: pwsh
+        run: |
+          # Fjerner eldre versjoner enn de BEHOLD_VERSJONER siste fra releases.win.json, så releasen
+          # ikke vokser for hvert bygg. Er formatet et annet enn ventet, røres ingenting.
+          # PowerShell, ikke Python (18.12.2026): Tors PC bygger som SYSTEM, og der finnes ikke Python.
+          $sti = Join-Path $env:RUNNER_TEMP "Releases/releases.win.json"
+          $behold = [int]($env:BEHOLD_VERSJONER ?? "5")
+          $feed = Get-Content -Raw -Encoding utf8 $sti | ConvertFrom-Json -AsHashtable
+          $pakker = $feed["Assets"]
+          $ok = $pakker -is [System.Collections.IList] -and @($pakker | Where-Object {
+              -not ($_ -is [System.Collections.IDictionary] -and $_["Version"] -is [string] -and $_["FileName"] -is [string]) }).Count -eq 0
+          if (-not $ok) { Write-Host "Ukjent format på releases.win.json – lar den stå urørt."; exit 0 }
+          function Nokkel([string]$v) {
+            $tall = [regex]::Matches(($v -split '[-+]')[0], '\d+') | Select-Object -First 3 | ForEach-Object { [int]$_.Value }
+            while (@($tall).Count -lt 3) { $tall = @($tall) + 0 }
+            '{0:D6}.{1:D6}.{2:D6}' -f $tall[0], $tall[1], $tall[2]
+          }
+          $versjoner = @($pakker | ForEach-Object { $_["Version"] } | Sort-Object -Unique | Sort-Object { Nokkel $_ })
+          $beholdes = @($versjoner | Select-Object -Last $behold)
+          $nye = @($pakker | Where-Object { $beholdes -contains $_["Version"] })
+          Write-Host ("Versjoner i lista: " + ($versjoner -join ", ") + ". Beholder: " + ($beholdes -join ", ") + ".")
+          if ($nye.Count -ne @($pakker).Count) {
+            $feed["Assets"] = $nye
+            $json = $feed | ConvertTo-Json -Depth 20 -Compress
+            [System.IO.File]::WriteAllText($sti, $json, (New-Object System.Text.UTF8Encoding($false)))
+          }
+
+      - name: Legg ut på releasen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ut = "$env:RUNNER_TEMP/Releases"
+          $tittel = "Almanakk for Windows $env:VERSJON"
+
+          function Sjekk($hva) {
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::$hva feilet (gh avsluttet med $LASTEXITCODE)."
+              exit 1
+            }
+          }
+
+          gh release view $env:RELEASE --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            # --latest=false: releasen skal aldri bli repoets «siste release».
+            gh release create $env:RELEASE --title $tittel --latest=false `
+              --notes "Almanakk for Windows. Last ned Almanakk-win-Setup.exe og åpne den for å installere. Appen oppdaterer seg selv etterpå. De andre filene her er oppdateringspakker som appen henter selv."
+            Sjekk "Oppretting av releasen"
+          }
+
+          $finnes = @(gh release view $env:RELEASE --json assets --jq ".assets[].name")
+          Sjekk "Lesing av releasen"
+
+          # Rekkefølgen er viktig: pakkene først og releases.win.json helt til slutt, så appen aldri
+          # får en liste som peker på filer som ikke er lastet opp ennå.
+          foreach ($pakke in Get-ChildItem $ut -Filter "*.nupkg") {
+            if ($finnes -contains $pakke.Name) { continue } # ligger der fra før (forrige versjon)
+            gh release upload $env:RELEASE $pakke.FullName --clobber
+            Sjekk "Opplasting av $($pakke.Name)"
+          }
+          gh release upload $env:RELEASE (Join-Path $ut "Almanakk-win-Setup.exe") --clobber
+          Sjekk "Opplasting av Almanakk-win-Setup.exe"
+          foreach ($navn in @("assets.win.json", "RELEASES")) {
+            $fil = Join-Path $ut $navn
+            if (Test-Path $fil) {
+              gh release upload $env:RELEASE $fil --clobber
+              Sjekk "Opplasting av $navn"
+            }
+          }
+          gh release upload $env:RELEASE (Join-Path $ut "releases.win.json") --clobber
+          Sjekk "Opplasting av releases.win.json"
+
+          gh release edit $env:RELEASE --title $tittel | Out-Null
+          $global:LASTEXITCODE = 0
+
+          $lenke = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE/Almanakk-win-Setup.exe"
+          "### Almanakk for Windows $env:VERSJON er lagt ut" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "Installasjonsprogram: $lenke" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "Almanakk som alt er installert, henter versjonen selv og viser knappen «Start på nytt for å oppgradere»." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Rydd bort gamle pakker fra releasen
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Sletter .nupkg-filer i releasen som ikke lenger står i releases.win.json.
+          $feed = Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/Releases/releases.win.json" | ConvertFrom-Json
+          $iBruk = @($feed.Assets | ForEach-Object { $_.FileName } | Where-Object { $_ })
+          if ($iBruk.Count -eq 0) {
+            Write-Host "Fant ingen pakker i releases.win.json – rydder ikke."
+            exit 0
+          }
+          $finnes = @(gh release view $env:RELEASE --json assets --jq ".assets[].name")
+          foreach ($navn in $finnes) {
+            if ($navn -like "*.nupkg" -and $iBruk -notcontains $navn) {
+              Write-Host "Sletter $navn"
+              gh release delete-asset $env:RELEASE $navn --yes
+            }
+          }
+          $global:LASTEXITCODE = 0
+
+      # feilsammendrag.py (som de andre workflowene bruker) kjenner bare Swift- og Kotlin-feil.
+      # Dette steget gjør det samme for C#/MSBuild/XAML og tester: én annotasjon per feil med fil
+      # og linje, som kan leses fra https://api.github.com/repos/<repo>/check-runs/<job-id>/annotations
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: |
+          $rot = ($env:GITHUB_WORKSPACE -replace '\\', '/').TrimEnd('/') + '/'
+          function Rens([string]$t) { $t.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A') }
+          $filfeil = [System.Collections.Generic.List[object]]::new()
+          $andre = [System.Collections.Generic.List[string]]::new()
+          $sett = @{}
+          $sisteLogg = $null
+          foreach ($logg in @("$env:RUNNER_TEMP/test.log", "$env:RUNNER_TEMP/build.log", "$env:RUNNER_TEMP/pakke.log")) {
+            if (-not (Test-Path -LiteralPath $logg)) { continue }
+            $sisteLogg = $logg
+            foreach ($linje in Get-Content -LiteralPath $logg) {
+              $rad = "$linje"
+              if ($filfeil.Count + $andre.Count -ge 25) { break }
+              # D:\a\repo\repo\almanakk-windows\Almanakk.App\Fil.cs(12,34): error CS1002: melding [D:\...\Almanakk.App.csproj]
+              # ...\MainWindow.xaml(12,5): XamlCompiler error WMC0011: melding [...]
+              if ($rad -match '^\s*(?:\d+>)?(?<fil>[^(]+?)\((?<lin>\d+)(?:,(?<kol>\d+))?(?:,\d+,\d+)?\):\s+(?:[A-Za-z]+ )?error\s+(?<kode>[A-Za-z]+\d+)\s*:\s*(?<msg>.*)$') {
+                $fil = ($Matches.fil.Trim() -replace '\\', '/')
+                if ($fil.StartsWith($rot, [System.StringComparison]::OrdinalIgnoreCase)) { $fil = $fil.Substring($rot.Length) }
+                $msg = $Matches.kode + ': ' + ($Matches.msg -replace '\s*\[[^\[\]]+proj\]\s*$', '')
+                $kol = if ($Matches.kol) { $Matches.kol } else { '1' }
+                $nokkel = "$fil|$($Matches.lin)|$msg"
+                if (-not $sett.ContainsKey($nokkel)) {
+                  $sett[$nokkel] = $true
+                  $filfeil.Add([pscustomobject]@{ Fil = $fil; Linje = $Matches.lin; Kol = $kol; Melding = $msg })
+                }
+              }
+              elseif ($rad -match '(?:^|[\s:])error\s+[A-Za-z]+\d+\s*:' -or $rad -match '\[FAIL\]\s*$' -or $rad -match '^\s*Failed\s+\S' -or $rad -cmatch '\b(ERR|FTL)\]' -or $rad -match '^::error::') {
+                $msg = ($rad.Trim() -replace '\s*\[[^\[\]]+proj\]\s*$', '')
+                if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) }
+                if (-not $sett.ContainsKey($msg)) {
+                  $sett[$msg] = $true
+                  $andre.Add($msg)
+                }
+              }
+            }
+          }
+
+          if ($filfeil.Count + $andre.Count -eq 0) {
+            Write-Host "::error::Ingen kompilator-, test- eller pakkefeil i loggene. Feilen ligger i et annet steg – se hvilket steg som feilet (jobs-API-et: steps[].conclusion)."
+          }
+          foreach ($f in $filfeil) {
+            Write-Host "::error file=$($f.Fil),line=$($f.Linje),col=$($f.Kol)::$(Rens $f.Melding)"
+          }
+          foreach ($m in $andre) {
+            Write-Host "::error::$(Rens $m)"
+          }
+
+          $s = [System.Collections.Generic.List[string]]::new()
+          $s.Add("### Byggefeil – kort utdrag")
+          $s.Add("")
+          foreach ($f in $filfeil) { $s.Add("- ``$($f.Fil):$($f.Linje)`` $($f.Melding)") }
+          foreach ($m in $andre) { $s.Add("- $m") }
+          if ($filfeil.Count + $andre.Count -eq 0) { $s.Add("Ingen feillinjer i loggene – se steget som feilet.") }
+          if ($sisteLogg) {
+            $hale = @(Get-Content -LiteralPath $sisteLogg -Tail 30)
+            $s.Add("")
+            $s.Add("<details><summary>Siste $($hale.Count) linjer av $(Split-Path $sisteLogg -Leaf)</summary>")
+            $s.Add("")
+            $s.Add('```')
+            foreach ($h in $hale) { $s.Add(("$h").Replace('```', "'''")) }
+            $s.Add('```')
+            $s.Add("</details>")
+          }
+          $s | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $global:LASTEXITCODE = 0
+
+      - name: Lagre logger ved feil
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: almanakk-windows-logger
+          path: |
+            ${{ runner.temp }}/test.log
+            ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/pakke.log
+          if-no-files-found: ignore
+          retention-days: 7

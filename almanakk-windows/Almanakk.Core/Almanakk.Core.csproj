@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Motoren til Almanakk for Windows: kalender, kø, tolker, synk og layout. Ingen skjermer og ingen Windows-API-er. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Almanakk.Core</RootNamespace>
+    <AssemblyName>Almanakk.Core</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\windows-felles\Felles.Core\Felles.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Almanakk.Core.Tests" />
+  </ItemGroup>
+
+</Project>
