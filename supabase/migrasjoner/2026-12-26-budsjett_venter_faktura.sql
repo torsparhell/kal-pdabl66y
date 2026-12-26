@@ -5,8 +5,6 @@
 -- forelopig_faktura(), og har overføringene etter reglene. Hele teksten under er hentet med pg_get_functiondef 26.12.2026.
 -- Eneste endring: en lås øverst i begge, så to samtidige kall går etter hverandre. Den andre ser da delene den første laget.
 -- Prøve: bash supabase/tester/budsjett/kjor.sh (lokal, tom Postgres, oppdiktede tall; to kall samtidig).
--- IKKE KJØRT i databasen av kontrollrunden: automatikken stoppet endringen 26.12.2026. Hovedchatten kjører den (apply_migration,
--- navn budsjett_venter_faktura) og tar bort denne linja. Til da er funksjonene i databasen uten låsen.
 insert into backup.config_arkiv (id, tekst, oppdatert, version, arkivert)
 select 'budsjett-' || p.proname || '-20261226', pg_get_functiondef(p.oid), now(), 1, now()
   from pg_proc p where p.pronamespace = 'budsjett'::regnamespace and p.proname in ('autokategoriser', 'forelopig_faktura');

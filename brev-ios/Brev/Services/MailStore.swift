@@ -3019,7 +3019,7 @@ final class MailStore: ObservableObject {
         }
         utboksVenterSletting[a.id]?.stoppet = stoppet
         if !stoppet {
-            actionError = "«\(a.emne.isEmpty ? "(uten emne)" : a.emne)» var alt sendt da du slettet den fra Utboks."
+            actionError = "«\(a.emne.isEmpty ? "(uten emne)" : a.emne)» ble ikke slettet: den var alt sendt, eller åpnet på den andre enheten."
         }
     }
 

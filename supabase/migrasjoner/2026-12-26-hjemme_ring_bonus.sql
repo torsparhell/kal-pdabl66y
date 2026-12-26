@@ -1,5 +1,3 @@
--- IKKE KJØRT ENNÅ (26.12.2026): sperren i auto-modus stoppet apply_migration for kontrolløren. Hovedchatten kjører fila
--- med apply_migration (navn 2026-12-26-hjemme_ring_bonus) og tar bort disse to linjene. Prøve: bash supabase/tester/hjemmering/kjor.sh
 -- Hjemme-ringen og +25 «Hjemme-målet nådd» teller likt (kontrollrunden 26.12.2026, funn
 -- 2026-12-25-gj-gjoreliste-fontene-hjemme-ring og 2026-12-26-kontroll-synk-1).
 --
