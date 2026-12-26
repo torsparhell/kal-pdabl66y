@@ -13,6 +13,8 @@ Bruk:
   git fetch --depth=300 origin main
 """
 import collections, pathlib, subprocess, sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 KODE = (".swift", ".kt", ".kts", ".ts", ".js", ".html", ".py", ".sh", ".yml", ".yaml", ".sql")

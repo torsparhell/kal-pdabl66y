@@ -10,6 +10,8 @@ Appene står i .github/skjermbilder/apper.json. Hver app har <app>.swift i samme
 @main fra den ekte appen, så skjermbilde-appen starter i stedet. Ingenting av dette ligger i appmappene i repoet.
 """
 import json, os, re, shutil, subprocess, sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 ROT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MAPPE = os.path.join(ROT, ".github", "skjermbilder")

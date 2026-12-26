@@ -30,6 +30,8 @@ egen vei der: bestillingen må være «feil: …» eller «planlagt: …», og e
 SPERRE_BASIS=<commit> sammenligner mot den commiten i stedet for origin/main (etterkontrollen i planlagt-claude.py, etter push).
 """
 import json, os, pathlib, re, subprocess, sys, urllib.request
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 REPO = "torsparhell/kal-pdabl66y"
@@ -410,7 +412,7 @@ def sjekk(bestilt, skisse, bare_kode=False, punkter=None, monster=None, krev_pun
     if privat.returncode == 1 and privat.stdout.strip():
         stopp.append(privat.stdout.strip())
     # Bygges Elisabeths apper fra det private repoet (22.12.2026), når en endring her aldri fram til henne.
-    if json.loads((ROT / "supabase/edge-kart.json").read_text()).get("elisabeth_flyttet"):
+    if json.loads((ROT / "supabase/edge-kart.json").read_text(encoding="utf-8")).get("elisabeth_flyttet"):
         hennes = [f for f in filer if re.match(r"e\d+-android/", f) or f.startswith(("vaner-android/", "loft-android/", "hard75-android/", "symptomer-android/", "mat-android/", "elisabeth-felles/", "trening/supabase/", "trening/agent/", "supabase/functions/elisabeth-vakt/"))]
         if hennes:
             stopp.append(f"Elisabeths apper er flyttet til det private repoet torsparhell/elisabeth-apper. Gjør endringen der (add_repo). Gjelder: {', '.join(sorted(hennes)[:3])}")

@@ -11,6 +11,8 @@ ferdig, sier det hvor mange minutter den ene nye påminnelsen skal settes til.
 Repoet er offentlig, så det virker uten nøkkel; har maskinen en (GH_TOKEN eller «gh auth token»), brukes den.
 """
 import json, os, sys, urllib.error, urllib.request
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

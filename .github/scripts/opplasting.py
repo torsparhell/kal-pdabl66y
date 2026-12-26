@@ -21,6 +21,8 @@ apple-stoppet-- (Apple sa nei), apple-ko-- (venter på Apple) eller apple-samles
 Alt regnes ut fra dem. Bryteren er fila .github/samling.json på main (når den går ut). Ingen database og ingen egne nøkler.
 """
 import base64, datetime as dt, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import workflow_stier

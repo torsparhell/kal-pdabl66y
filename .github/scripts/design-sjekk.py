@@ -38,6 +38,8 @@ byggetid, aldri vente på bygg). Samme flagg som feil-sjekk.py: --bestilt "<Tors
 I GitHub Actions gjør den ingenting.
 """
 import json, pathlib, re, sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
@@ -201,7 +203,7 @@ def tell(app):
         else:
             r = re.compile(rx)
             alle = [(p, t, m) for p, t in tekst.items() for m in r.finditer(t)]
-        return len(alle), [f"{p.relative_to(ROT)}:{t.count(chr(10), 0, m.start()) + 1}" for p, t, m in alle]
+        return len(alle), [f"{p.relative_to(ROT).as_posix()}:{t.count(chr(10), 0, m.start()) + 1}" for p, t, m in alle]
     return antall
 
 
@@ -246,7 +248,7 @@ def main(argv):
     apper = APPER if "--alle" in argv else [a for a in argv if not a.startswith("--")]
     if not apper:
         print(__doc__); return 2
-    grunn = json.loads(GRUNNLINJE.read_text()) if GRUNNLINJE.exists() else {}
+    grunn = json.loads(GRUNNLINJE.read_text(encoding="utf-8")) if GRUNNLINJE.exists() else {}
     status = 0
     for app in apper:
         feil, merknader = sjekk(app, grunn, senk)
@@ -284,7 +286,7 @@ def main(argv):
         elif feil:
             print("felles: over grunnlinja, men ikke fra denne pushen – stopper ikke. Den som endrer felles/ neste gang, må rette det.")
     if senk:
-        GRUNNLINJE.write_text(json.dumps(grunn, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+        GRUNNLINJE.write_text(json.dumps(grunn, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"Grunnlinja skrevet: {GRUNNLINJE.relative_to(ROT)}")
     elif "--alle" not in argv and for_push.sjekk(bestilt, skisse):
         status = 1

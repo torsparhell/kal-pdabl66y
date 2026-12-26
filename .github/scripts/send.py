@@ -9,6 +9,8 @@
 Får prøvebygget ikke noe svar (kø, GitHub nede), pushes det likevel, som før (BYGG.md «Prøvebygg før push»).
 """
 import os, pathlib, subprocess, sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 HER = pathlib.Path(__file__).resolve().parent
 ROT = HER.parents[1]

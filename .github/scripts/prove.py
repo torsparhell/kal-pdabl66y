@@ -16,6 +16,8 @@
 Grønt: push til main som vanlig (git push origin HEAD:main). Repoet er offentlig, så lesing trenger ingen nøkkel.
 """
 import json, os, re, subprocess, sys, time, urllib.error, urllib.request
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import byggevakt

@@ -15,6 +15,8 @@ Regler:
 - Små ting uten egen app samles i «diverse».
 """
 import os, subprocess, sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 TAK = 150_000          # tokens per bit – nok til at Sonnet har plass til regler, kode og funn i samme samtale
 TEGN_PER_TOKEN = 3.5

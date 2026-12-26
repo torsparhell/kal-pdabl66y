@@ -11,6 +11,8 @@ Skriver bare fil, linje eller commit – aldri teksten, for byggeloggen er også
 Kalles av for_push.py (chattene) og kontroll.py (byggejobbene til appene hennes).
 """
 import pathlib, re, subprocess, sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 SITAT = [

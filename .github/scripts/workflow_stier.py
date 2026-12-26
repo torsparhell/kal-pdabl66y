@@ -9,6 +9,8 @@ paths-ignore starter workflowen når minst én fil ikke er utelatt.
   python3 .github/scripts/workflow_stier.py <fil> [<fil> …]     hvilke workflows filene starter
 """
 import functools, pathlib, re, sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 MAPPE = pathlib.Path(__file__).resolve().parents[1] / "workflows"
 
@@ -42,10 +44,65 @@ def treffer(filer, stier):
     return any(med(f, stier) for f in filer)
 
 
+def _verdi(s):
+    s = s.split(" #")[0].strip()
+    return s[1:-1] if len(s) > 1 and s[0] == s[-1] and s[0] in "\"'" else s
+
+
+def _liste(s):
+    """«[a, "b"]» eller «a» → liste."""
+    s = s.split(" #")[0].strip()
+    return [_verdi(x) for x in s[1:-1].split(",") if x.strip()] if s.startswith("[") else [_verdi(s)]
+
+
+def les_enkelt(tekst):
+    """Det samme som les(), lest uten PyYAML (Windows-PC-en har den ikke, 26.12.2026). Bare «on:» forstås: hendelsene, og
+    branches, tags, paths og paths-ignore under push. Selvtesten sammenligner med PyYAML for alle workflowene våre."""
+    on, push, hendelse, felt = {}, None, None, None
+    inne = False
+    for linje in tekst.splitlines():
+        s = linje.strip()
+        if not s or s.startswith("#"):
+            continue
+        inn = len(linje) - len(linje.lstrip())
+        if inn == 0:
+            if inne:
+                break
+            m = re.match(r"""^["']?on["']?:\s*(.*)$""", linje)
+            if m:
+                inne = True
+                for h in (_liste(m.group(1)) if _verdi(m.group(1)) else []):
+                    on[h] = None
+            continue
+        if not inne:
+            continue
+        m = re.match(r"^([\w-]+):\s*(.*)$", s)
+        if m and (hendelse is None or inn <= hendelse[1]):
+            hendelse, felt = (m.group(1), inn), None
+            on[m.group(1)] = None
+            if m.group(1) == "push":
+                push = {}
+        elif hendelse and hendelse[0] == "push":
+            if m and m.group(1) in ("branches", "branches-ignore", "tags", "tags-ignore", "paths", "paths-ignore"):
+                felt = m.group(1)
+                push[felt] = _liste(m.group(2)) if _verdi(m.group(2)) else []
+            elif s.startswith("- ") and felt:
+                push[felt].append(_verdi(s[2:]))
+            elif m:
+                felt = None
+    if "push" in on and push is None:
+        push = {}
+    return {"jobs": bool(re.search(r"^jobs:", tekst, re.M))}, push, "workflow_dispatch" in on
+
+
 def les(fil):
     """(hele workflowen, push-delen, har workflow_dispatch). push er None når den ikke starter ved push."""
-    import yaml   # her, så mønsterreglene kan brukes uten PyYAML (opplasting.py på byggemaskinene)
-    d = yaml.safe_load(pathlib.Path(fil).read_text(encoding="utf-8")) or {}
+    tekst = pathlib.Path(fil).read_text(encoding="utf-8")
+    try:
+        import yaml   # her, så mønsterreglene kan brukes uten PyYAML (opplasting.py på byggemaskinene)
+    except ImportError:
+        return les_enkelt(tekst)
+    d = yaml.safe_load(tekst) or {}
     on = d.get("on", d.get(True)) or {}   # YAML leser nøkkelen «on» som True
     if isinstance(on, str):
         on = {on: None}
@@ -73,12 +130,11 @@ def starter(push, filer):
 def workflows_for(filer, mappe=MAPPE, bare_med_stier=False, bare_startbare=False):
     """Navnene på workflowene en push av filene starter.
     bare_med_stier: hopp over dem som går ved hver push. bare_startbare: bare dem som kan startes med workflow_dispatch."""
-    import yaml
     ut = []
     for wf in sorted(pathlib.Path(mappe).glob("*.yml")):
         try:
             _, push, startbar = les(wf)
-        except yaml.YAMLError as e:
+        except Exception as e:  # noqa: BLE001 – yaml.YAMLError når PyYAML finnes; uten den skal en uleselig fil heller ikke stoppe resten
             print(f"(fikk ikke lest {wf.name}: {type(e).__name__})", file=sys.stderr)
             continue
         if bare_med_stier and not (push and (push.get("paths") or push.get("paths-ignore"))):
@@ -164,6 +220,18 @@ def selvtest():
     apple = [*MAPPE.glob("*-ios.yml"), *MAPPE.glob("*-mac.yml")]     # bare de leses uten PyYAML
     sjekk("paths uten PyYAML er lik paths med", [w.name for w in sorted(apple)
           if stier_i_tekst(w.read_text(encoding="utf-8")) != ((les(w)[1] or {}).get("paths") or [])], [])
+    felt = ("branches", "branches-ignore", "tags", "tags-ignore", "paths", "paths-ignore")
+    kort = lambda x: (bool(x[0].get("jobs")), None if x[1] is None else {k: x[1][k] for k in felt if x[1].get(k) is not None}, x[2])
+    sjekk("uten PyYAML leses alle workflowene likt (Windows-PC-en)", [w.name for w in sorted(MAPPE.glob("*.yml"))
+          if kort(les_enkelt(w.read_text(encoding="utf-8"))) != kort(les(w))], [])
+    sjekk("uten PyYAML: korte former", [les_enkelt(x)[1:] for x in ("on: push\njobs:", "on: [push, workflow_dispatch]\njobs:",
+          "on:\n  workflow_dispatch:\n  push:\n    branches: [main, 'x/**']  # merk\n    paths:\n      - \"a/**\"\n      - '!**/*.md'\njobs:")],
+          [({}, False), ({}, True), ({"branches": ["main", "x/**"], "paths": ["a/**", "!**/*.md"]}, True)])
+    import subprocess
+    uten = subprocess.run([sys.executable, "-c", "import sys; sys.modules['yaml'] = None; sys.path.insert(0, sys.argv[1]); import workflow_stier as w; "
+                           "print(','.join(w.workflows_for(['brev-ios/Brev/Services/IMAP.swift'], bare_med_stier=True)))", str(pathlib.Path(__file__).parent)],
+                          capture_output=True, text=True, encoding="utf-8")
+    sjekk("uten PyYAML: workflows_for gir samme svar og krasjer ikke", (uten.returncode, uten.stdout.strip().split(",")), (0, ekte))
     sjekk("ingen Apple-app bruker kode den ikke bygges av", glemte_stier(), [])
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{feil} FEIL"))
     return 1 if feil else 0

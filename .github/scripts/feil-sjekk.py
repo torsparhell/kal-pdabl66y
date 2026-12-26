@@ -37,6 +37,8 @@ tar, og at du aldri skal vente på det:
 """
 import subprocess
 import json, pathlib, re, sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "feil-grunnlinje.json"
@@ -89,7 +91,7 @@ def filer(mappe):
     for p in sorted(mappe.rglob("*")):
         if not p.is_file() or p.suffix not in (".swift", ".kt", ".js", ".html", ".ts"):
             continue
-        rel = str(p.relative_to(ROT))
+        rel = p.relative_to(ROT).as_posix()   # skråstrek også på Windows, ellers ser gamle treff nye ut (26.12.2026)
         if any(h in rel for h in HOPP_OVER) or rel.startswith(".github/"):
             continue
         yield p, rel
@@ -563,33 +565,33 @@ def main():
         # Begrenset kjøring (mapper eller --siden): behold grunnlinja for alt utenfor det som ble sjekket,
         # ellers melder neste --nye alle gamle treff i de andre appene som nye (feiljakt 2026-12-07-gj-b01-07).
         if (args or siden) and GRUNNLINJE.exists():
-            prefikser = tuple(str((ROT / a).resolve().relative_to(ROT.resolve())).rstrip("/") + "/" for a in args)
+            prefikser = tuple((ROT / a).resolve().relative_to(ROT.resolve()).as_posix().rstrip("/") + "/" for a in args)
 
             def i_omfang(k):
                 rel = k.split("|", 2)[1] if k.count("|") >= 2 else ""
                 if siden and rel not in endret:
                     return False
                 return not prefikser or rel.startswith(prefikser)
-            nye_nokler |= {k for k in json.loads(GRUNNLINJE.read_text()) if not i_omfang(k)}
+            nye_nokler |= {k for k in json.loads(GRUNNLINJE.read_text(encoding="utf-8")) if not i_omfang(k)}
         # Grunnlinja kan bare SYNKE (Tor 21.12.2026). Den vokste fra 263 til 678 på 16 dager fordi hver feiljakt lagret alt
         # som var pushet siden sist som «kjent». Treff som ikke sto der fra før, legges ikke inn uten Tors ja.
         nektet = 0
         if GRUNNLINJE.exists():
-            gammel = set(json.loads(GRUNNLINJE.read_text()))
+            gammel = set(json.loads(GRUNNLINJE.read_text(encoding="utf-8")))
             if tors_ja and tors_ja.strip():
                 print(f"Tors ja: «{tors_ja.strip()[:160]}» – {len(nye_nokler - gammel)} nye treff legges inn i grunnlinja.")
             else:
                 nektet = len(nye_nokler - gammel)
                 nye_nokler &= gammel
             print(f"Grunnlinje: {len(gammel)} → {len(nye_nokler)} treff ({GRUNNLINJE.relative_to(ROT)})")
-        GRUNNLINJE.write_text(json.dumps(sorted(nye_nokler), ensure_ascii=False, indent=1) + "\n")
+        GRUNNLINJE.write_text(json.dumps(sorted(nye_nokler), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         if nektet:
             print(f"{nektet} treff sto ikke i grunnlinja fra før og er IKKE lagt inn – den kan bare synke.\n"
                   "   De vises fortsatt med --nye til de er rettet. Ikke spør Tor om dette for å få en kjøring gjennom.\n"
                   "   Bare hvis Tor selv har sagt at de skal godtas: --lagre --tors-ja \"<det Tor skrev, ordrett>\".")
         return
     if "--nye" in sys.argv and GRUNNLINJE.exists():
-        kjent = set(json.loads(GRUNNLINJE.read_text()))
+        kjent = set(json.loads(GRUNNLINJE.read_text(encoding="utf-8")))
         treff = [t for t in treff if nokkel(t) not in kjent]
     navn = {k: (n, f) for k, n, f in kategorier()}
     print(f"# Feilsjekk – {len(treff)} treff\n")
