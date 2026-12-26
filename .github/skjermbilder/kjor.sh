@@ -62,7 +62,8 @@ en_runde() {
     if ! kill -0 "$PID" 2>/dev/null; then echo "::error::$APP ($SKJERM): appen stoppet før den var ferdig – se $APP-$SKJERM-feil.txt i artefakten"; break; fi
     sleep 0.15
   done
-  [ -f "$DATA/ferdig.txt" ] || echo "::warning::$APP ($SKJERM): ble ikke ferdig"
+  # Ikke ferdig = rødt til slutt (26.12.2026): før ble jobben grønn bare ett bilde var tatt, så chatten trodde alle skjermene var sett
+  [ -f "$DATA/ferdig.txt" ] || { echo "::error::$APP ($SKJERM): ble ikke ferdig – bildene som ble tatt, ligger i artefakten, men skjermer mangler"; UFERDIG="$UFERDIG $SKJERM"; }
   echo "$N skjermbilder fra simulatoren"
   cat "$DATA/info.txt" 2>/dev/null | head -100
   tail -5 "$UT/$APP-$SKJERM-feil.txt" 2>/dev/null
@@ -75,6 +76,7 @@ en_runde() {
 
 # Bare den ytre skjermen (466 × 678 pt): simulatoren starter sammenbrettet, og simctl har ingen kommando for å brette
 # ut til den indre skjermen (sjekket 22.12.2026 mot Xcode 27.3). Finnes det en vei senere: legg «indre» i SKJERMER.
+UFERDIG=""
 for S in ${SKJERMER:-ytre}; do en_runde "$S"; done
 
 # Mindre filer: simulatorens bilder er 3x. 1,5x holder for å lese teksten.
@@ -87,3 +89,7 @@ ls "$UT"/* | head -400
 ANTALL=$(ls "$UT"/*/*.png 2>/dev/null | wc -l | tr -d ' ')
 echo "$ANTALL bilder ($(ls "$UT"/*/*-sim.png 2>/dev/null | wc -l | tr -d ' ') fra simulatoren, resten appens egen tegning)" | tee -a "$GITHUB_STEP_SUMMARY"
 if [ "$ANTALL" = 0 ]; then echo "::error::$APP: ingen bilder ble laget"; exit 1; fi
+if [ -n "$UFERDIG" ]; then
+  echo "IKKE FERDIG ($UFERDIG): appen stoppet eller rakk ikke alle skjermene. Bildene over er lastet opp, men IKKE alle skjermene er med." | tee -a "$GITHUB_STEP_SUMMARY"
+  exit 1
+fi
