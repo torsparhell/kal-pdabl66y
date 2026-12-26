@@ -14,7 +14,7 @@ import workflow_stier
 UTELAT = {"voidlink-ios"}
 # Filene testene i tester/ kan berøres av (tester/kjor.sh --endret velger hvilke moduler). Endres bare tester/, kjøres de også.
 TESTER = re.compile(r"^(felles/(Sources|Package|Kalender/|KalenderSkjermerMac/|Handle/|Regnskap/|Epost/|Pausespill/)"
-                    r"|(almanakk|gjoreliste|budsjett|mote|regnskap|brev|jobb)-(ios|mac)/.*\.swift$|tester/(?!edge/))")
+                    r"|(almanakk|gjoreliste|budsjett|mote|regnskap|brev|jobb|hjem)-(ios|mac)/.*\.swift$|tester/(?!edge/))")
 EDGE = re.compile(r"^((regnskap|budsjett)-ios/supabase/|supabase/functions/|tester/edge/)")
 
 

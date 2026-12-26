@@ -87,7 +87,7 @@ if [ $feil = 0 ]; then
   case " ${TESTER_MODULER:-Budsjett} " in *" Budsjett "*) TZ=Asia/Tokyo kjor --filter MaanedTester;; esac
   kjor
   rm -rf "$HJEM" "$HOME"/Library/Preferences/no.sparhell.tester.*.plist
-  grep -A1 "^Test Suite 'All tests'\|^Test Suite 'Selected tests'" "$LOGG" | awk '/Executed/ { n += $2; f += $5 } END { print n " tester, " f " feil" }'
+  grep -A1 "^Test Suite 'All tests'\|^Test Suite 'Selected tests'" "$LOGG" | awk '/Executed/ { n += $2; for (i = 3; i < NF; i++) { if ($(i+1) ~ /^failure/) f += $i; if ($(i+1) ~ /^tests?$/ && $(i+2) == "skipped") h += $i } } END { print n+0 " tester, " f+0 " feil, " h+0 " hoppet over" }'
   echo "Kjørt på $(( $(date +%s) - start )) s"
 fi
 if [ $feil != 0 ]; then
