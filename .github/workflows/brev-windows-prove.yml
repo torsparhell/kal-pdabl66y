@@ -1,0 +1,80 @@
+# Prøvebygg av Brev for Windows på Tors PC (runneren «torspc»), uten å legge ut noe.
+# Kjører bare når noe pushes til grenen «brev-windows-prove». Resultatet legges i
+# C:\Users\Tor\Claude-prosjekter\brev-prove\ (app\Brev.exe, bygg.log, status.txt), så en
+# Claude-chat kan starte appen derfra og prøve den før endringen går til main.
+# Ingen release, ingen oppdatering til den installerte appen.
+
+name: Brev Windows prøvebygg
+
+on:
+  push:
+    branches: [brev-windows-prove]
+
+concurrency:
+  group: brev-windows-prove
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  UT: 'C:\Users\Tor\Claude-prosjekter\brev-prove'
+
+jobs:
+  prove:
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Start
+        run: |
+          New-Item -ItemType Directory -Force $env:UT | Out-Null
+          "bygger $env:GITHUB_SHA $(Get-Date -Format o)" | Out-File "$env:UT\status.txt" -Encoding utf8
+
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Tester (Brev.Core)
+        run: |
+          dotnet test brev-windows/Brev.Core.Tests/Brev.Core.Tests.csproj -c Release 2>&1 |
+            Tee-Object -FilePath "$env:UT\test.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Bygg (dotnet publish) til prøvemappa
+        env:
+          BREV_GOOGLE_CLIENT_ID: ${{ secrets.BREV_GOOGLE_CLIENT_ID }}
+          BREV_GOOGLE_CLIENT_SECRET: ${{ secrets.BREV_GOOGLE_CLIENT_SECRET }}
+        run: |
+          # Stopper bare prøveutgaven (den som kjører fra prøvemappa), aldri den installerte Brev.
+          Get-Process Brev -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -and $_.Path.StartsWith($env:UT, [System.StringComparison]::OrdinalIgnoreCase) } |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 1
+          dotnet publish brev-windows/Brev.App/Brev.App.csproj -c Release "-p:Version=0.1.9999" -o "$env:UT\app" 2>&1 |
+            Tee-Object -FilePath "$env:UT\bygg.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "$env:UT\app\Brev.exe")) { Write-Host "::error::Brev.exe mangler"; exit 1 }
+
+      - name: Snarvei «Brev prøve» i Start-menyen (så prøveutgaven kan startes som en vanlig app)
+        run: |
+          $lnk = 'C:\Users\Tor\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Brev prøve.lnk'
+          $skall = New-Object -ComObject WScript.Shell
+          $s = $skall.CreateShortcut($lnk)
+          $s.TargetPath = "$env:UT\app\Brev.exe"
+          $s.WorkingDirectory = "$env:UT\app"
+          $s.Description = "Prøveutgave av Brev (fra grenen brev-windows-prove)"
+          $s.Save()
+
+      - name: Ferdig
+        if: always()
+        run: |
+          "${{ job.status }} $env:GITHUB_SHA $(Get-Date -Format o)" | Out-File "$env:UT\status.txt" -Encoding utf8
