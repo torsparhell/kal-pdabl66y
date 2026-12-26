@@ -55,7 +55,7 @@ public class PdfDokumentTests
         var bilde = pdf.Tegn(0, 298, 421)!;
         Assert.Equal(298 * 421 * 4, bilde.Length);
         Assert.Equal(255, (int)bilde[0]);
-        Assert.True(bilde.Where((_, i) => i % 4 == 0).Any(b => b < 60));
+        Assert.Contains(bilde.Where((_, i) => i % 4 == 0), b => b < 60);
         Assert.Null(pdf.Tegn(7, 10, 10));
     }
 
@@ -69,6 +69,7 @@ public class PdfDokumentTests
         Assert.Single(pdf.Sok(0, "side"));
         Assert.Empty(pdf.Sok(0, "finnes ikke"));
         Assert.Empty(pdf.Sok(0, " "));
+        Assert.Single(pdf.Sok(0, "  fra   SIDE "));
     }
 
     [Fact]
