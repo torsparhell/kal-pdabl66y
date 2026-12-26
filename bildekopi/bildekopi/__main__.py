@@ -72,7 +72,7 @@ class Kjoring:
         o, lager, logg = self.o, self.lager, self.logg
         godkjent = lager.info("godkjent") == "1"
         if lager.reddet:
-            logg("Lista var ødelagt. Bruker reserven")
+            logg("Lista var ødelagt eller borte. Bruker reserven")
         if n := lager.ta_opp_ukjente():
             logg(f"{n} filer i kopien manglet i lista og er tatt inn")
         if time.time() - float(lager.info("kontrollert") or 0) > 20 * 3600 or godkjent:
@@ -226,7 +226,10 @@ class Kjoring:
         try:
             if hasattr(self, "mappe"):
                 self._frigjor_ventende()
-            self.lager.skriv_liste()
+            if not self.lager.skriv_liste():      # ellers er reserven gammel den dagen den trengs, uten at noen vet det
+                self.logg("Fikk ikke skrevet reserven av lista")
+                if self.status["kode"] == "ok":
+                    self.status["kode"] = "disk"
         except (Feil, OSError) as e:
             self.logg(f"Fikk ikke avsluttet rent ({type(e).__name__})")
         self.status |= self.lager.tall() | {"nye": self.nye}

@@ -208,6 +208,75 @@ class Kopi(Grunn):
         self.assertEqual(self.kjor("hent"), 0)
         self.assertEqual(self.db("select count(*) from melding"), [(27,)])
 
+    def test_status_og_indeks_lager_ikke_en_tom_oversikt(self):
+        """Kontrollrunden 26.12.2026: ellers ble reserven ikke brukt, og så skrevet over med en tom."""
+        self.kjor("hent")
+        del self.gmail.poster["g6"]
+        (self.rot / "data/kopi.sqlite").unlink()
+        with mock.patch.object(sys, "stderr", None):
+            self.assertEqual((self.kjor("status"), self.kjor("indeks")), (2, 2))
+        self.assertFalse((self.rot / "data/kopi.sqlite").exists())
+        Lager(self.rot / "data").lukk()        # og er det likevel blitt en tom oversikt: reserven brukes
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual(self.db("select count(*) from melding"), [(27,)])
+        self.assertEqual(self.db("select count(*) from kilde where borte is not null"), [(1,)])
+        reserve = sqlite3.connect(self.rot / "data/kopi-forrige.sqlite")
+        self.addCleanup(reserve.close)
+        self.assertEqual(reserve.execute("select count(*) from melding").fetchall(), [(27,)])
+
+    def test_laast_fil_er_ikke_skadet(self):
+        """Virusprogrammet holder en hel fil et øyeblikk. Den skal stå i fred, også når e-posten er slettet i postkassen."""
+        self.kjor("hent")
+        for m in self.imap.mapper.values():
+            m.clear()
+        ekte = open
+
+        def laast(fil, *a, **k):
+            if str(fil).endswith(".eml") and "sparhell" in str(fil):
+                raise PermissionError(13, "holdt av et annet program")
+            return ekte(fil, *a, **k)
+        with mock.patch("epostkopi.lager.open", laast, create=True):
+            self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual((len(self.filer("sparhell")), len(list((self.rot / "data/sparhell").rglob("*.skadet")))), (5, 0))
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertNotIn("skadet", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+    def test_skadet_fil_som_ikke_kan_flyttes_stopper_ikke_resten(self):
+        self.kjor("hent")
+        f = self.filer("sparhell")[0]
+        f.write_bytes(b"X" + f.read_bytes()[1:])
+        self.gmail.poster["ny"] = (ps.epost(77, "Kom samme dag"), ["INBOX"])
+        ekte = os.replace
+
+        def laast(fra, til):
+            if str(til).endswith(".skadet"):
+                raise PermissionError(13, "holdt av et annet program")
+            return ekte(fra, til)
+        with mock.patch("epostkopi.lager.os.replace", laast):
+            self.kjor("hent")
+        self.assertEqual(len(self.filer("gmail")), 23, "den andre kontoen hentes likevel")
+        self.assertNotIn("Uventet feil", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+    def test_hel_fil_som_ble_lagt_til_side_settes_tilbake(self):
+        """Det som alt er rammet: e-posten er slettet i postkassen, og den hele fila heter .skadet."""
+        self.kjor("hent")
+        for m in self.imap.mapper.values():
+            m.clear()
+        self.kjor("hent")
+        for f in self.filer("sparhell"):
+            f.rename(f.with_suffix(".skadet"))
+        self.assertEqual(self.kjor("hent"), 0)
+        self.assertEqual((len(self.filer("sparhell")), len(list((self.rot / "data/sparhell").rglob("*.skadet")))), (5, 0))
+
+    def test_reserve_som_ikke_lar_seg_skrive_meldes(self):
+        sendt = []
+        self.skriv_oppsett(vakt={"adresse": "http://x", "offentligNokkel": "p"})
+        Nokler(self.rot / "nokler").lagre("vakt", "v" * 43)
+        with mock.patch("epostkopi.vakt._rpc", lambda v, n, d: sendt.append(d["p_status"]) or True), \
+                mock.patch.object(Lager, "ta_reserve", side_effect=felles.Feil("disk", "Fikk ikke skrevet reserven av oversikten (PermissionError)")):
+            self.assertEqual(self.kjor("hent"), 1)
+        self.assertEqual({r["kode"] for r in sendt[0]}, {"disk"})
+
     def test_rar_html_henger_ikke(self):
         for s in ("<a " * 300_000, "<title " * 200_000, "<style " * 200_000):
             start = time.monotonic()

@@ -92,7 +92,13 @@ def _hent(o, logg, nokler, resultater):
         igjen = lager.fortsatt_skadet(skadde)
         for r in resultater:
             r["skadet"] = igjen
-        lager.ta_reserve()
+        try:
+            lager.ta_reserve()
+        except Feil as e:       # ellers får bare loggen vite at reserven er gammel den dagen den trengs
+            logg(str(e))
+            for r in resultater:
+                if r["kode"] == "ok":
+                    r["kode"] = e.kode
     finally:
         lager.lukk()
 
@@ -246,6 +252,8 @@ def main(argv=None):
             vakt.registrer(o, Nokler(o.nokkelmappe))
             print("Vakta er koblet til.")
         elif v.kommando == "status":
+            if not (o.datamappe / "kopi.sqlite").exists():      # Lager() ville laget en tom oversikt, og den skal reserven få lage
+                raise Feil("feil", "Ingen oversikt over kopien. Den lages ved neste henting")
             lager = Lager(o.datamappe)
             for k in o.kontoer:
                 n, st = lager.antall(k["navn"])

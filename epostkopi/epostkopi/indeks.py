@@ -86,7 +86,10 @@ def _slett(fil):
 
 def _fra_kopien(datamappe):
     """(kopi-id, id-ene, forbindelsen). En feil her er i oversikten over kopien, ikke i indeksen: da skal indeksen ikke slettes."""
-    kopi = sqlite3.connect(datamappe / "kopi.sqlite", timeout=60)
+    try:        # mode=rw: lager aldri en tom oversikt når den er borte. Da ville ikke reserven blitt brukt
+        kopi = sqlite3.connect((datamappe / "kopi.sqlite").resolve().as_uri() + "?mode=rw", uri=True, timeout=60)
+    except sqlite3.Error as e:
+        raise Feil("disk", f"Oversikten over kopien lot seg ikke åpne ({type(e).__name__})")
     try:
         return kopi.execute("select verdi from info where id='kopi-id'").fetchone()[0], \
             [i for i, in kopi.execute("select id from melding order by dato desc, id")], kopi

@@ -79,5 +79,6 @@ Ny PC eller mistet nøkkel: `select public.bildekopi_apne()`. Avinstallert for g
 - **Ikke prøvd:** ekte iCloud for Windows, og PC-en Visning. Usikkert til da: hvor raskt iCloud frigjør plass, og om tidsstemplene står stille.
 - Ny versjon: øk `VERSJON`, kjør `python bildekopi/bygg_pakke.py ut.zip`, skriv ny adresse og kontrollsum i `windows/installer.ps1`, og push.
   Workflowen legger ut pakken fra main når testene er grønne.
+- **1.0.2 (26.12.2026):** er lista borte (eller tom ved siden av en reserve med bilder), brukes reserven. Er både lista og reserven ødelagt, lages en ny av filene i stedet for at programmet stopper. Lar reserven seg ikke skrive, står det i loggen, og vakta får koden `disk`.
 - **1.0.1 (25.12.2026):** en fil som er kuttet til noen få byte, eller som ikke lar seg kopiere, stopper ikke de andre.
 - Logg: `logg\logg.txt` (antall og feiltyper, aldri filnavn).

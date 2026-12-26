@@ -274,13 +274,92 @@ class Henting(Grunn):
         self.endre("update info set verdi=verdi-15*86400000 where id='nytt/mac'")
         self.assertEqual(macfeil(), ("ok", 3))
 
-    def test_odelagt_kopi_logges(self):
+    def test_kopi_som_ikke_kan_aapnes_logges(self):
         self.kjor()
-        for f in (self.rot / "data/meldinger").glob("meldinger.sqlite-*"):
-            f.unlink()
-        (self.rot / "data/meldinger/meldinger.sqlite").write_bytes(b"tull" * 5000)
-        self.assertEqual(self.kjor(), 1)
+        with mock.patch.object(meldinger.Meldinger, "_apne", side_effect=sqlite3.OperationalError("unable to open database file")):
+            self.assertEqual(self.kjor(), 1)
         self.assertIn("fikk ikke åpnet kopien", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+
+class Redning(Grunn):
+    """Databasen forsvinner eller blir ødelagt. Ingenting av det som alt er med, skal bli borte (kontrollrunden 26.12.2026)."""
+
+    def setUp(self):
+        super().setUp()
+        self.mappe = self.rot / "data/meldinger"
+        self.assertEqual(self.kjor(), 0)
+        self.foer = self.linjer()
+        self.b.poster[A] = self.b.poster[A][-3:]        # Beeper har mistet nesten hele historikken i mellomtiden
+
+    def linjer(self):
+        return sorted(l for f in self.mappe.rglob("*.jsonl") for l in f.read_text("utf-8").splitlines())
+
+    def slett_databasen(self, reserven_ogsaa):
+        for f in self.mappe.glob("meldinger.sqlite*"):
+            f.unlink()
+        if reserven_ogsaa:
+            (self.mappe / "meldinger-forrige.sqlite").unlink()
+
+    def test_borte_uten_reserve_leses_inn_fra_tekstfilene(self):
+        self.slett_databasen(True)
+        self.assertEqual(self.kjor(), 0)
+        self.assertEqual(len(self.linjer()), len(self.foer), "tekstfilene skal ikke bli kortere")
+        self.assertEqual([json.loads(l).get("tekst") for l in self.linjer()], [json.loads(l).get("tekst") for l in self.foer])
+        self.assertEqual(self.antall(A), 25)
+        self.assertEqual(len(self.tekster("nummer 7")), 2, "det som bare finnes i filene, kan søkes i igjen")
+        self.assertIn("laget på nytt", (self.rot / "logg/logg.txt").read_text("utf-8"))
+        self.igjen()
+        self.assertEqual((self.antall(A), len(self.linjer())), (25, len(self.foer)), "og blir ikke doblet neste gang")
+
+    def test_borte_med_reserve(self):
+        self.slett_databasen(False)
+        self.assertEqual(self.kjor(), 0)
+        self.assertEqual((self.antall(A), self.tilstand(A), self.linjer()), (25, "bunn", self.foer))
+
+    def test_odelagt_legges_til_side(self):
+        for reserven_ogsaa in (False, True):
+            self.slett_databasen(False)
+            (self.mappe / "meldinger.sqlite").write_bytes(b"tull" * 5000)
+            if reserven_ogsaa:
+                (self.mappe / "meldinger-forrige.sqlite").write_bytes(b"tull" * 5000)
+            self.assertEqual(self.kjor(), 0)
+            self.assertEqual((self.antall(A), len(self.linjer())), (25, len(self.foer)))
+        self.assertGreaterEqual(len(list(self.mappe.glob("meldinger-odelagt-*"))), 3)
+
+    def test_reserven_er_eldre_enn_tekstfilene(self):
+        reserve = (self.mappe / "meldinger-forrige.sqlite").read_bytes()
+        self.b.poster[B].append(fb.m(40, "Kom etter reserven", fb.NAA - 600, "Per Prøve"))
+        self.b.aktiv(B)
+        self.igjen()
+        foer = self.linjer()
+        self.assertIn("Kom etter reserven", "".join(foer))
+        self.b.poster[B] = self.b.poster[B][:3]          # og så mister Beeper den
+        self.slett_databasen(False)
+        (self.mappe / "meldinger-forrige.sqlite").write_bytes(reserve)
+        self.assertEqual(self.kjor(), 0)
+        self.assertEqual(self.linjer(), foer)
+        self.assertEqual(self.tekster("reserven"), ["Kom etter reserven"])
+
+    def test_slettet_av_avsenderen_kommer_ikke_tilbake(self):
+        self.b.poster[A][-2] |= {"isDeleted": True}      # «middag»
+        self.igjen()
+        self.assertNotIn(b"middag", self.alt_paa_disk(), "heller ikke i reserven")
+        self.slett_databasen(False)
+        self.assertEqual(self.kjor(), 0)
+        self.assertNotIn(b"middag", self.alt_paa_disk())
+        self.assertEqual(self.antall(A), 24)
+
+    def test_reserve_som_ikke_lar_seg_skrive_meldes(self):
+        sendt = []
+        self.skriv_oppsett(vakt={"adresse": "http://x", "offentligNokkel": "p"})
+        Nokler(self.rot / "nokler").lagre("vakt", "v" * 43)
+        self.endre("delete from info where id like 'meldt%'")
+        os.utime(self.mappe / "meldinger-forrige.sqlite", (fb.NAA - 2 * fb.DAG,) * 2)
+        (self.mappe / "meldinger-forrige.ny").mkdir()      # står i veien, så reserven ikke lar seg skrive
+        with mock.patch("epostkopi.vakt._rpc", lambda v, n, d: sendt.append(d["p_status"]) or True):
+            self.assertEqual(self.kjor(), 1)
+        self.assertEqual(sendt[-1]["kode"], "disk")
+        self.assertIn("reserven", (self.rot / "logg/logg.txt").read_text("utf-8"))
 
 
 class Forsvinner(Grunn):

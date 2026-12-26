@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .felles import Feil
+from .felles import Feil, taalmodig
 from .indeks import finn_ord, ledd, normaliser, utdrag
 from .tekst import fra_html
 
@@ -74,18 +74,94 @@ class Meldinger:
         self.mappe = Path(datamappe) / "meldinger"
         self.mappe.mkdir(parents=True, exist_ok=True)
         self.minste = minste_ledig_gb * 1e9
-        self.db = sqlite3.connect(self.mappe / "meldinger.sqlite", timeout=60)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("pragma journal_mode=wal")
-        self.db.execute("pragma secure_delete=on")      # slettet tekst overskrives i fila, ikke bare glemmes
-        self.db.executescript(SKJEMA)
-        har = [r["name"] for r in self.db.execute("pragma table_info(samtale)")]
-        for felt in ("feil", "lest_til"):       # fra 1.4.1 og 1.5.0. lest_til: siste aktivitet i samtalen da den sist ble lest
-            if felt not in har:
-                self.db.execute(f"alter table samtale add column {felt} integer not null default 0")
-        if self.info("utgave") != UTGAVE:
-            self._bygg_indeks()
+        self.fil, self.reserve, self.reddet = self.mappe / "meldinger.sqlite", self.mappe / "meldinger-forrige.sqlite", False
+        ny = not self.fil.exists()
+        if ny and self.reserve.exists():
+            self._fra_reserven()
+        try:
+            self._apne()
+        except sqlite3.DatabaseError as e:
+            if type(e) is not sqlite3.DatabaseError and "malformed" not in str(e):      # låst eller ingen tilgang: ikke ødelagt
+                raise
+            self._legg_til_side()
+            self._fra_reserven()
+            try:
+                self._apne()
+            except sqlite3.DatabaseError:       # reserven også
+                self._legg_til_side()
+                self._apne()
+            ny = True
+        if ny:
+            # Databasen var borte eller ødelagt. Tekstfilene har alt som var med: de leses inn igjen før noen av dem skrives på nytt
+            self.reddet = self._merk_alle_filer() > 0 or self.reddet
         self.db.commit()
+
+    def _apne(self):
+        self.db = sqlite3.connect(self.fil, timeout=60)
+        try:
+            self.db.row_factory = sqlite3.Row
+            self.db.execute("pragma journal_mode=wal")
+            self.db.execute("pragma secure_delete=on")      # slettet tekst overskrives i fila, ikke bare glemmes
+            self.db.executescript(SKJEMA)
+            har = [r["name"] for r in self.db.execute("pragma table_info(samtale)")]
+            for felt in ("feil", "lest_til"):       # fra 1.4.1 og 1.5.0. lest_til: siste aktivitet i samtalen da den sist ble lest
+                if felt not in har:
+                    self.db.execute(f"alter table samtale add column {felt} integer not null default 0")
+            if self.info("utgave") != UTGAVE:
+                self._bygg_indeks()
+            self.db.commit()
+        except Exception:
+            self.db.close()
+            raise
+
+    def _legg_til_side(self):
+        """En database som ikke lar seg lese, slettes aldri: den får et nytt navn."""
+        stempel = time.strftime("%Y%m%d-%H%M%S")
+        for e in ("", "-wal", "-shm", "-journal"):
+            f = Path(str(self.fil) + e)
+            if f.exists():
+                n = 0
+                while (til := self.mappe / f"meldinger-odelagt-{stempel}{'-' + str(n) if n else ''}.sqlite{e}").exists():
+                    n += 1
+                taalmodig(os.replace, f, til)
+
+    def _fra_reserven(self):
+        if self.reserve.exists():
+            shutil.copyfile(self.reserve, self.fil)
+            self.reddet = True
+
+    def _merk_alle_filer(self):
+        """Alle årsfilene som ligger i mappene til samtalene vi kjenner, skal ses over ved neste skriving."""
+        n = 0
+        for s in self.db.execute("select * from samtale").fetchall():
+            n += self._merk_filer(s)
+        return n
+
+    def _merk_filer(self, s):
+        n = 0
+        for f in (self.mappe / self.undermappe(s)).glob("[0-9][0-9][0-9][0-9].jsonl"):
+            self.db.execute("insert or ignore into skitten values (?,?)", (s["id"], int(f.stem)))
+            n += 1
+        return n
+
+    def ta_reserve(self, naa=False):
+        """Kopi av hele databasen: én gang i døgnet, og med en gang når noe er fjernet, så teksten ikke blir liggende i reserven.
+        Hele reserven eller den gamle. False når den ikke lot seg skrive."""
+        try:
+            if not naa and self.reserve.exists() and time.time() - self.reserve.stat().st_mtime < 20 * 3600:
+                return True
+            ny = self.mappe / "meldinger-forrige.ny"
+            ny.unlink(missing_ok=True)
+            ut = sqlite3.connect(ny)
+            try:
+                self.db.commit()
+                self.db.backup(ut)
+            finally:
+                ut.close()
+            taalmodig(os.replace, ny, self.reserve)
+            return True
+        except (OSError, sqlite3.Error):
+            return False
 
     def lukk(self):
         self.db.commit()
@@ -105,7 +181,7 @@ class Meldinger:
 
     # ---- samtaler ----
     def samtale(self, kilde, chat_id, konto, nettverk, navn, gruppe, aktiv):
-        self.db.execute("insert or ignore into samtale (kilde, chat_id) values (?,?)", (kilde, chat_id))
+        fersk = self.db.execute("insert or ignore into samtale (kilde, chat_id) values (?,?)", (kilde, chat_id)).rowcount
         s = dict(self.db.execute("select * from samtale where kilde=? and chat_id=?", (kilde, chat_id)).fetchone())
         navn = _luft(navn)[:300]
         if navn != (s["navn"] or ""):       # navnet er med i søket på hver melding
@@ -117,6 +193,9 @@ class Meldinger:
         if s["tilstand"] == "borte":        # tilbake i lista
             ny |= {"tilstand": "venter", "plass": None, "neste_full": 0}
         self.sett(s, **ny)
+        if fersk and self._merk_filer(s):      # samtalen er ny for databasen, men har tekstfiler: databasen har vært borte
+            self.reddet = True
+            self.db.commit()
         return s
 
     def sett(self, s, **felt):
@@ -269,6 +348,12 @@ class Meldinger:
             s = self.db.execute("select * from samtale where id=?", (samtale,)).fetchone()
             fra, til = (int(datetime(a, 1, 1, tzinfo=timezone.utc).timestamp() * 1000) for a in (aar, aar + 1))
             fil = self.mappe / self.undermappe(s) / f"{aar}.jsonl"
+            try:
+                self._les_inn(s, fil)
+            except PermissionError:     # åpen i et annet program: står igjen i lista til neste gang
+                continue
+            except OSError as e:
+                raise Feil("disk", f"Fikk ikke lest tekstfilene i datamappa ({type(e).__name__} {e.errno})")
             linjer = [json.dumps({k: v for k, v in {
                 "tid": datetime.fromtimestamp(r["tid"] / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "fra": r["fra"], "fraMeg": bool(r["fra_meg"]),
                 "tekst": r["tekst"], "vedlegg": json.loads(r["vedlegg"] or "null"), "svarPaa": r["svar_paa"], "type": r["type"], "id": r["mid"]}.items()
@@ -289,7 +374,36 @@ class Meldinger:
             self.db.execute("delete from skitten where samtale=? and aar=?", (samtale, aar))
         self.db.commit()
 
+    def _les_inn(self, s, fil):
+        """Meldinger som står i årsfila, men som databasen aldri har hørt om: databasen har vært borte eller er hentet fra en eldre reserve.
+        De tas inn, så fila aldri skrives på nytt med færre meldinger. Det som er fjernet med vilje, er kjent (slettet) og kommer ikke tilbake."""
+        if not fil.exists():
+            return 0
+        kjente = {m for m, in self.db.execute("select mid from melding where samtale=?", (s["id"],))}
+        inn = 0
+        for linje in fil.read_text("utf-8").splitlines():
+            try:
+                d = json.loads(linje)
+                mid, tid = str(d["id"]), int(datetime.strptime(d["tid"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp() * 1000)
+            except (ValueError, KeyError, TypeError):
+                continue        # en halv linje etter et strømbrudd
+            if mid in kjente:
+                continue
+            kjente.add(mid)
+            rad = tid // 1000 << 20
+            while self.db.execute("select 1 from melding where rad=?", (rad,)).fetchone():
+                rad += 1
+            self.db.execute("insert into melding (rad, samtale, mid, tid, type, fra, fra_meg, tekst, vedlegg, svar_paa, hentet) values (?,?,?,?,?,?,?,?,?,?,?)",
+                            (rad, s["id"], mid, tid, d.get("type"), d.get("fra"), int(bool(d.get("fraMeg"))), d.get("tekst"),
+                             json.dumps(d["vedlegg"], ensure_ascii=False) if d.get("vedlegg") else None, d.get("svarPaa"), int(time.time() * 1000)))
+            self._i_indeks(self.db.execute("select * from melding where rad=?", (rad,)).fetchone(), s["navn"])
+            inn += 1
+        if inn and (nyeste := self.db.execute("select max(tid) from melding where samtale=?", (s["id"],)).fetchone()[0]) > (s["nyeste"] or 0):
+            self.db.execute("update samtale set nyeste=? where id=?", (nyeste, s["id"]))
+        return inn
+
     def avslutt(self, fjernet):
+        """False når reserven av databasen ikke lot seg skrive."""
         self.skriv_filer()
         if fjernet:     # slår sammen indeksen, så ordene fra det som er fjernet, ikke ligger igjen i den
             self.db.execute("insert into sok (sok) values ('optimize')")
@@ -297,6 +411,7 @@ class Meldinger:
         self.db.commit()
         self.db.execute("pragma wal_checkpoint(truncate)")
         self._oversikt()
+        return self.ta_reserve(naa=bool(fjernet))
 
     def _oversikt(self):
         def trygg(s):       # Excel skal ikke tolke et navn som en formel
