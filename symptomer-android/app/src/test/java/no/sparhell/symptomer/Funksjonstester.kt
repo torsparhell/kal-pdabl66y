@@ -358,6 +358,29 @@ class Funksjonstester {
     }
 
     @Test
+    fun monstre_bruker_rettet_mensstart() {
+        val dager = (0 until 30).map { idag.minusDays(it.toLong()) }
+        val ekte = idag.minusDays(15)
+        val hode = (-2L..2L).map { ekte.plusDays(it) }
+        val logget = hode.mapIndexed { i, d -> Hendelse("s$i", "h", d.atTime(10, 0).atZone(Klokke.sone).toInstant(), 5, endret = 1) }
+        val gode = (dager.toSet() - hode.toSet()).associateWith { GodDag(true, 1) }
+        Vaner.perDag.value = emptyMap()
+        // Først lagt inn med feil dato: ingen sammenheng med mensstart.
+        startMed(klar.copy(inn = klar.inn.copy(syklusPa = true), hendelser = logget, godeDager = gode))
+        assertNull(Handling.leggInnMens(ctx, idag.minusDays(25), idag.minusDays(21)))
+        val m = data().aktiveMens().single()
+        fun syklusFunn() = Analyse.funn(data(), idag).filterIsInstance<Analyse.Funn.Sammenheng>().filter { it.ikon == "syklus" }
+        assertTrue(syklusFunn().isEmpty())
+        // Rettet til riktig start: mønstrene, kalenderen og siste mensstart følger de nye datoene.
+        assertNull(Handling.settMens(ctx, m.id, ekte, ekte.plusDays(4)))
+        val f = syklusFunn().single()
+        assertEquals(5, f.med); assertEquals(5, f.antallMed)
+        assertEquals(1, data().mensDag(ekte))
+        assertNull(data().mensDag(idag.minusDays(25)))
+        assertEquals(ekte, data().aktiveMens().last().start)
+    }
+
+    @Test
     fun mens_rettes_fra_kalenderen() {
         startMed(klar.copy(inn = klar.inn.copy(syklusPa = true), mens = listOf(Mens("m1", idag.minusDays(20), idag.minusDays(16), endret = 1))))
         start()
