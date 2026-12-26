@@ -12,9 +12,10 @@ namespace Brev.Win.Services
     /// Lager siden som vises i leseren (WebView2) av innholdet i en e-post:
     ///  – HTML-e-post vises som den er; ren tekst blir HTML med klikkbare lenker.
     ///  – Bilder i teksten («cid:») byttes med selve bildet, så de vises uten nett.
-    ///  – Har e-posten ingen egen bakgrunn, får den mørk bakgrunn og lys tekst (som resten av Brev).
-    ///    Har den egen bakgrunn (nyhetsbrev o.l.), snus fargene så den også blir mørk, og bildene snus tilbake
-    ///    (som Brev på iPhone og Mac, 16.12.2026 – før ble den vist på hvitt).
+    ///  – Ren tekst får mørk bakgrunn og lys tekst (som resten av Brev).
+    ///  – HTML-e-post er laget for hvit bakgrunn: den settes opp lys, og så snus alle fargene, så svart og mørkeblå
+    ///    skrift blir lys uansett hvor fargen er satt (font color, rgb, stilark, arvet). Bildene snus tilbake. Som Brev
+    ///    på iPhone og Mac. Er e-posten selv mørk, snus den ikke (<see cref="EgenMorkJs"/>).
     ///  – Skript kjøres aldri (slås også av i WebView2). Bilder fra nett vises, som i Spark.
     /// </summary>
     public static class EpostHtml
@@ -23,9 +24,6 @@ namespace Brev.Win.Services
         private static readonly Regex Html = new Regex(@"<html(\s[^>]*)?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex Kropp = new Regex(@"<body(\s[^>]*)?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex Cid = new Regex(@"cid:([^""'\s)>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex EgenBakgrunn = new Regex(
-            @"bgcolor\s*=|background(-color)?\s*:|background\s*=",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex Lenke = new Regex(
             @"\b(https?://[^\s<>""]+[^\s<>"".,;:!?)\]])",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -45,12 +43,48 @@ namespace Brev.Win.Services
             "blockquote{border-left:3px solid #3a3a3c;margin-left:0;padding-left:12px;color:#b4b4b8}" +
             "hr{border:none;border-top:1px solid #3a3a3c}";
 
-        // Mørk modus også for e-post med egen (lys) bakgrunn (Tor 16.12.2026: «og ikke dark mode»): hele siden snus,
-        // så hvitt blir Brevs mørke bakgrunn (#161617), og bildene snus tilbake. Samme metode som Brev på iPhone og Mac
-        // (HTMLView.invertLevel): p = 1 − lysheten til bakgrunnen (0,914), kontrast 1/(2p − 1) for bildene.
-        private const string LysStil =
-            "html{background:#ffffff;color:#1a1a1a;filter:invert(0.914) hue-rotate(180deg)}" +
-            "img,video,picture img,[style*=\"background-image\"],[background]{filter:invert(1) contrast(1.208) hue-rotate(180deg)}";
+        // Mørk modus for HTML-e-post (Tor 16.12.2026: «og ikke dark mode», 26.12.2026: «må takle svart skrift»): hele siden
+        // snus, så hvitt blir Brevs mørke bakgrunn (#161617), og bildene snus tilbake. Samme metode som Brev på iPhone og Mac
+        // (HTMLView.invertLevel): p = 1 − lysheten til bakgrunnen (0,914), kontrast 1/(2p − 1) for bildene. Før gjaldt det
+        // bare e-post med egen bakgrunn; uten den ble bare standardfargen lys, og svart skrift i signaturer ble usynlig.
+        // På papir og i PDF snus ingenting.
+        private const string Bakgrunnsbilde =
+            "[style*=\"background-image\"]:not([style*=\"background-image:none\"]):not([style*=\"background-image: none\"])";
+
+        private const string HtmlStil =
+            "html{background:#ffffff;color:#000000;scrollbar-color:#5c5c5e #161617}" + // rullefeltet snus ikke med siden
+            "a{color:#0b57d0}" +
+            "blockquote{border-left:3px solid #ccccdd;margin-left:0;padding-left:12px;color:#555566}" +
+            "html." + EgenMork + "{background:#161617;color:#e6e6e8}" +
+            "@media screen{" +
+            "html:not(." + EgenMork + "){filter:invert(0.914) hue-rotate(180deg)}" +
+            "html:not(." + EgenMork + ") :is(img:not(" + Bakgrunnsbilde + " img),video," + Bakgrunnsbilde + ",[background])" +
+            "{filter:invert(1) contrast(1.208) hue-rotate(180deg)}}";
+
+        private const string EgenMork = "brev-egenmork";
+
+        /// <summary>
+        /// Kjøres når siden er lastet, før den vises: står det meste av teksten på mørk bakgrunn fra før, er e-posten selv
+        /// mørk og snus ikke. Tekst uten egen farge får da lys eller mørk skrift etter flata den står på.
+        /// </summary>
+        public const string EgenMorkJs = @"(function(){
+  var d=document.documentElement,b=document.body; if(!b||!d) return 0;
+  function lys(c){var m=(c||'').match(/[\d.]+/g); if(!m||m.length<3||(m.length>3&&+m[3]<0.5)) return -1;
+    return (0.299*m[0]+0.587*m[1]+0.114*m[2])/255;}
+  var flater=new Map();
+  function flate(el){ if(!el||el===d) return -1; if(flater.has(el)) return flater.get(el);
+    var l=lys(getComputedStyle(el).backgroundColor); if(l<0) l=flate(el.parentElement); flater.set(el,l); return l;}
+  var gaa=document.createTreeWalker(b,NodeFilter.SHOW_TEXT),n,mork=0,alt=0,sett=[];
+  while((n=gaa.nextNode())&&sett.length<4000){
+    var t=n.data.trim().length,el=n.parentElement; if(!t||!el||/^(STYLE|SCRIPT|TITLE)$/.test(el.nodeName)||!el.getClientRects().length) continue;
+    var l=flate(el); alt+=t; if(l>=0&&l<0.35) mork+=t; sett.push(el);
+  }
+  if(!alt||mork<alt*0.6) return 0;
+  var for_=getComputedStyle(d).color; d.classList.add('" + EgenMork + @"');
+  var standard=getComputedStyle(d).color;
+  sett.forEach(function(el){ if(flate(el)>=0.5&&getComputedStyle(el).color===standard) el.style.setProperty('color',for_); });
+  return 1;
+})()";
 
         /// <summary>
         /// Hele HTML-siden som skal vises. Siden blir aldri tom: er e-posten en møteinvitasjon eller et møtesvar,
@@ -84,10 +118,9 @@ namespace Brev.Win.Services
                 html = infoHtml + (harTekst ? "<pre class=\"brev-tekst\">" + TekstTilHtml(innhold.Text!.Trim('\r', '\n')) + "</pre>" : "");
             }
 
-            bool lys = EgenBakgrunn.IsMatch(html);
             string stil = "<meta charset=\"utf-8\">" +
-                "<meta name=\"color-scheme\" content=\"" + (lys ? "light" : "dark") + "\">" +
-                "<style>" + Grunnstil + (lys ? LysStil : MorkStil) + "</style>";
+                "<meta name=\"color-scheme\" content=\"" + (harHtml ? "light" : "dark") + "\">" +
+                "<style>" + Grunnstil + (harHtml ? HtmlStil : MorkStil) + "</style>";
 
             return MedSperrer(MedStil(html, stil));
         }
