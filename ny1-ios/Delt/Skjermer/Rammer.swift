@@ -15,8 +15,8 @@ final class Ramme {
     /// Mac: modellene i feltet til høyre
     var visModeller = true
 
-    init(motor: Motor, jobber: Jobber = Jobber()) {
-        self.motor = motor; self.jobber = jobber
+    init(motor: Motor) {
+        self.motor = motor; jobber = Jobber()
         if motor.apen != nil { sti = [.samtale] }
     }
 
