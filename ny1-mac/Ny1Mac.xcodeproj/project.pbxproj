@@ -5,6 +5,9 @@
 	};
 	objectVersion = 77;
 	objects = {
+		5B0000000000000000000091 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = Kobling; path = "../ny1-ios/Kobling"; sourceTree = "<group>";
+		};
 		1871823CA7201B36F04AC17A = {
 			isa = PBXFileSystemSynchronizedRootGroup; path = Ny1Mac; sourceTree = "<group>";
 		};
@@ -12,7 +15,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup; name = Delt; path = "../ny1-ios/Delt"; sourceTree = "<group>";
 		};
 		967932B9B731A63A585A200D = {
-			isa = PBXGroup; children = ( 1871823CA7201B36F04AC17A, A78A02ABC69051D7C5FEA0E2, 5B00000000000000000000C0, D2897B4B148D46AA23D018EF, ); sourceTree = "<group>";
+			isa = PBXGroup; children = ( 1871823CA7201B36F04AC17A, A78A02ABC69051D7C5FEA0E2, 5B0000000000000000000091, 5B00000000000000000000C0, D2897B4B148D46AA23D018EF, ); sourceTree = "<group>";
 		};
 		D2897B4B148D46AA23D018EF = {
 			isa = PBXGroup; children = ( 965829196DFB8CDD4431FA2A, ); name = Products; sourceTree = "<group>";
@@ -33,7 +36,7 @@
 			isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
 		};
 		EF1A9D9A5CC77B992FDD7A18 = {
-			isa = PBXNativeTarget; buildConfigurationList = F46453497AF1BC56B97D862D; buildPhases = ( B4A2A3C052787BD7C6608B3D, AE17A80F3D4904D743B1E2FF, 3916D77D0C66C66A2D9A6054, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( 1871823CA7201B36F04AC17A, A78A02ABC69051D7C5FEA0E2, ); name = Ny1Mac;
+			isa = PBXNativeTarget; buildConfigurationList = F46453497AF1BC56B97D862D; buildPhases = ( B4A2A3C052787BD7C6608B3D, AE17A80F3D4904D743B1E2FF, 3916D77D0C66C66A2D9A6054, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( 1871823CA7201B36F04AC17A, A78A02ABC69051D7C5FEA0E2, 5B0000000000000000000091, ); name = Ny1Mac;
 			packageProductDependencies = ( FE0000000000000000000002, ); productName = Ny1; productReference = 965829196DFB8CDD4431FA2A; productType = "com.apple.product-type.application";
 		};
 		0599CDBBB79FEBE01AA518F5 = {
@@ -109,6 +112,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Brukes når du snakker inn tekst eller snakker med modellen. Lyden går bare til din egen PC.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -143,6 +147,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Brukes når du snakker inn tekst eller snakker med modellen. Lyden går bare til din egen PC.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

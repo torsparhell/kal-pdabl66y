@@ -3,14 +3,29 @@ import SwiftUI
 
 @main
 struct Ny1MacApp: App {
-    init() { Krasjrapport.start(app: "ny1") }
+    @State private var ramme: Ramme
+
+    init() {
+        Krasjrapport.start(app: "ny1")
+        Feillogg.tilgang = { await Konto.innlogging.tilgang() }
+        let m = Motor()
+        m.vekkekall = { try await Vekkesignal.send() }
+        _ramme = State(initialValue: Ramme(motor: m))
+    }
 
     var body: some Scene {
         // Window (ikke WindowGroup): ett vindu, og macOS husker størrelsen og plassen til neste gang.
-        Window(Start.navn, id: "hoved") {
-            Start().frame(minWidth: 480, minHeight: 360)
+        Window("Lokal KI", id: "hoved") {
+            Rot(ramme: ramme).frame(minWidth: 760, minHeight: 520)
+                .onAppear { ramme.motor.start() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ramme.jobber.les(); if !ramme.motor.koblet { ramme.motor.nyttForsok() } }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in ramme.motor.lagreAlt() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in ramme.motor.lagreAlt() }
         }
-        .defaultSize(width: 820, height: 600)
+        .defaultSize(width: 1180, height: 780)
         .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(replacing: .newItem) { Button("Ny samtale") { ramme.hjem() }.keyboardShortcut("n") }
+        }
     }
 }

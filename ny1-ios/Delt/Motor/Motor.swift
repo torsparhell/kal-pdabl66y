@@ -166,9 +166,16 @@ final class Motor {
         vedEndring?(self)
     }
     /// Et kort brudd vises som «kobler til», ikke som at PC-en er borte
-    func mistet(_ f: Motorfeil) {
+    private func mistet(_ f: Motorfeil) {
         let ny: Kontakt = koblet ? .kobler : .borte(f.borte ?? .tjenestenNede)
         if kontakt != ny { kontakt = ny; vedEndring?(self) }
+    }
+
+    /// Et kall fikk ikke kontakt. Spør på nytt med en gang, i stedet for å vente på at strømmen av hendelser merker det.
+    func sjekkKontakt() {
+        guard koblet, lokke != nil else { return }
+        kontakt = .kobler
+        nyttForsok()
     }
 
     // MARK: Vekking
@@ -206,6 +213,7 @@ final class Motor {
         f.logg(sted)
         self.igjen = igjen
         lokalFeil = Visningsfeil(tjeneste: f.tjeneste, kode: f.kode, tekst: f.tekst, kanProves: igjen != nil)
+        if f.borte != nil { sjekkKontakt() }
     }
     func provIgjen() {
         if lokalFeil != nil {

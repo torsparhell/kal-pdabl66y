@@ -1,12 +1,19 @@
-# Ny1 – tom app som ligger klar (iPhone)
+# Lokal KI (iPhone og Mac)
 
-Reserve til Tors neste app (Tor 23.12.2026). Bundle-ID `no.sparhell.ny1`, workflow `.github/workflows/ny1-ios.yml`. Mac-utgaven ligger i `ny1-mac/` og er samme app i App Store Connect.
+Tors egen chat mot språkmodellene på Windows-PC-en hans. Ingenting går til en skytjeneste: appen snakker med tjenesten på PC-en gjennom Tailscale. Tatt i bruk av reserven ny1 26.12.2026, så mappene, workflowene (`ny1-ios.yml`, `ny1-mac.yml`) og bundle-ID-en (`no.sparhell.ny1`) heter fortsatt ny1. Navnet Tor ser, står i `App.xcconfig`.
 
-**Ta den i bruk**
-1. Navnet under ikonet og på Mac: `APP_NAVN` i `App.xcconfig`. Navnet i TestFlight: App Store Connect → appen → App Information → Name.
-2. Bytt `Delt/Start.swift` med den første ekte skjermen. `Delt/` er med i både iPhone og Mac.
-3. Ikon (`Ny1/Assets.xcassets` og `ny1-mac/Ny1Mac/Assets.xcassets`), farge (`AccentColor` begge steder), navnet i `Krasjrapport.start` og `DESIGN.md`.
-4. Bruker appen mer fra `felles/`: legg stiene i begge workflowene.
-5. Lag neste reserve: `python3 .github/scripts/reserve.py lag`.
+| Mappe | Innhold |
+|---|---|
+| `Delt/Motor/` | Alt bak skjermene: kontakt, modeller, samtaler, svar, lyd. Testes i `tester/Tester/LokalKI` |
+| `Delt/Skjermer/` | Skjermene, felles for iPhone og Mac. `Rot.swift` har navigasjonen og Siri |
+| `Kobling/` | Det appen, widgetene og delingen har felles |
+| `Ny1/` | iPhone: oppstart, bakgrunnstid, låst skjerm og widgetdata |
+| `Ny1Widgets/`, `Ny1Del/` | Widget, låst skjerm og Kontrollsenter (`no.sparhell.ny1.widgets`), «Send til Lokal KI» (`no.sparhell.ny1.del`) |
+| `../ny1-mac/` | Mac-appens oppstart og ikon |
 
-**Bytt aldri** mappenavnene, filnavnene på workflowene eller bundle-ID-en. Byggenummeret følger workflowens filnavn, og ID-en kan ikke endres hos Apple. Ingen av dem synes i appen.
+**Regler**
+- Adressen kommer bare fra koden Tor skanner eller adressen han selv skriver, og må være https på `*.ts.net` (`Tailnett.godkjent` i felles). Lenken `lokalki://` åpner bare skjermer.
+- Ingen nøkkel til PC-en: Tailscale sier hvem som spør. Innloggingen (Gjøreliste-kontoen) brukes bare til å vekke PC-en (`vekk-visning`) og til feilloggen.
+- `app_feil` får bare tjeneste og feilkode, aldri tekst fra samtaler, filer eller programnavn (`Motorfeil.logg`).
+- Samtalene har samme form som nettsiden på PC-en (`Samtale.swift`), og ukjente felt følger med tilbake.
+- Mac har ikke widget, låst skjerm eller deling. Der brukes dra og slipp og menylinja.

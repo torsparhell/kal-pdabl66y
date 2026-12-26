@@ -4,5 +4,26 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Brukes når du snakker inn tekst eller snakker med modellen. Lyden går bare til din egen PC.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Brukes til å skanne koden fra PC-en og til å ta bilder du vil spørre om. Bildene går bare til din egen PC.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tailscale</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>no.sparhell.ny1</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>lokalki</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
