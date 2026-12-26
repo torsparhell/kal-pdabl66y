@@ -59,11 +59,24 @@ namespace Brev.Win.Services
             {
                 kladd.EndretSidenServer = false; // skriver du videre mens den lastes opp, settes den igjen
                 OutgoingMessage melding = await Utsending.ByggAsync(kladd, konto);
+                // Startet kladden på iPhone eller Mac: samme nøkkel, men ny revisjon, så de ser at PC-en har skrevet videre
+                melding = melding with { ExtraHeaders = Kladdnokkel.TilKladd(kladd.Hoder) };
                 MessageSummary? ny = await Epost.Tjeneste.SaveDraftAsync(konto, melding, kladd.ServerKladd);
                 // Er kladden sendt eller forkastet mens den ble lastet opp, skal kopien bort igjen
                 Kladd? naa = KladdLager.Finn(kladd.Id);
                 if (naa == null || naa.Status != KladdStatus.Skriver)
                 {
+                    if (naa != null && ny != null)
+                    {
+                        // Send ble trykket imens. Angrer du, ligger kladden bare på PC-en: da må den opp igjen når
+                        // skrivevinduet lukkes. Den forrige kopien er alt byttet ut med den som slettes her.
+                        naa.EndretSidenServer = true;
+                        if (forrige == null || forrige.AccountId == konto.Id)
+                        {
+                            naa.ServerKladd = null;
+                        }
+                        KladdLager.Lagre(naa, varsle: false);
+                    }
                     if (ny != null)
                     {
                         await Epost.Tjeneste.DeleteAsync(konto, ny);
