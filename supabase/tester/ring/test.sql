@@ -11,7 +11,11 @@ insert into tasks (id, t, w, src) values
   ('melding-uten','Svar Kari om lørdag', '', '[{"k":"melding","who":"Kari Test","q":"Passer lørdag?"}]'),
   ('egen',        'Husk å vanne', '', '[{"k":"egen oppgave"}]'),
   ('uten-kilde',  'Husk å vanne mer', '', null),
-  ('pakke',       'Hent pakken på butikken', '', '[{"k":"egen oppgave"}]');
+  ('pakke',       'Hent pakken på butikken', '', '[{"k":"egen oppgave"}]'),
+  ('pakke-uten',  'Hent pakke hos Kari', '', null),
+  ('pakke-melding','Pakken er kommet, hent den', '', '[{"k":"melding","who":"Kari Test"}]'),
+  ('pakke-epost', 'Hent pakken på hentestedet', '', '[{"k":"e-post","who":"Pakkebud Test","q":"Pakken din venter","t":"Pakken din venter","mid":"<p1@eksempel.test>"}]'),
+  ('pakke-to',    'Hent pakken i dag', 'Husk kvittering', '[{"k":"e-post","who":"Pakkebud Test"},{"k":"melding","who":"Ukjent"}]');
 insert into tasks (id, t, w, src, ring) values
   ('valgt-nei',   'Husk nøklene', '', '[{"k":"melding"}]', false);
 
@@ -25,3 +29,12 @@ select pg_temp.krev((select ring is null from tasks where id = 'egen'), 'egen op
 select pg_temp.krev((select ring is null from tasks where id = 'uten-kilde'), 'oppgave uten kilde ringer ikke');
 select pg_temp.krev((select ring from tasks where id = 'pakke'), 'hent pakke ringer som før');
 select pg_temp.krev((select ring = false from tasks where id = 'valgt-nei'), 'et valg som er tatt, røres ikke');
+-- Tor 26.12.2026: en e-post slår aldri på ringing av seg selv, heller ikke om å hente pakke
+select pg_temp.krev((select ring is null from tasks where id = 'pakke-epost'), 'hent pakke fra en e-post skal ikke ringe av seg selv');
+select pg_temp.krev((select ring is null from tasks where id = 'pakke-to'), 'er en av kildene e-post, ringer det ikke av seg selv');
+select pg_temp.krev((select ring from tasks where id = 'pakke-uten'), 'hent pakke uten kilde (Tor skrev den) ringer som før');
+select pg_temp.krev((select ring from tasks where id = 'pakke-melding'), 'hent pakke fra en melding ringer som før');
+-- Ringing Tor slår på selv, virker også på et gjøremål fra e-post
+insert into tasks (id, t, w, src, ring) values ('epost-valgt', 'Svar Kari', '', '[{"k":"e-post"}]', true);
+update tasks set ring = true where id = 'pakke-epost';
+select pg_temp.krev((select bool_and(ring) from tasks where id in ('epost-valgt','pakke-epost')), 'ringing Tor slår på selv, står');

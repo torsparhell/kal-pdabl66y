@@ -2,7 +2,7 @@
 # Prøver når «Ring meg» slår seg på av seg selv, mot en tom, midlertidig Postgres. Rører aldri databasen til Tor.
 # Kjør: bash supabase/tester/ring/kjor.sh   (med en eldre migrasjon som første argument for å se at prøven fanger feilen)
 set -u
-her=$(cd "$(dirname "$0")" && pwd); mig="${1:-$her/../../migrasjoner/2026-12-26-gjoreliste-ring-bare-meldinger.sql}"
+her=$(cd "$(dirname "$0")" && pwd); mig="${1:-$her/../../migrasjoner/2026-12-26-gjoreliste-ring-aldri-fra-epost.sql}"
 mig=$(cd "$(dirname "$mig")" && pwd)/$(basename "$mig")
 bin=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | tail -1); dir=$(mktemp -d /tmp/ring-test.XXXXXX); som=""
 if [ "$(id -u)" = 0 ]; then chown postgres "$dir"; som="runuser -u postgres --"; fi
