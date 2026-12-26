@@ -352,6 +352,9 @@ struct BeskjedBoks: View {
                 Text("Fra \(b.fra ?? "?") · \(Dato.naar(b.created_at))").font(.caption).foregroundStyle(.secondary)
                     .onAppear { store.beskjedSynes(b.id, true) }
                     .onDisappear { store.beskjedSynes(b.id, false) }
+                    // Ny beskjed øverst mens siden står åpen: uten egen identitet ble onAppear aldri kalt for den nye,
+                    // så den ble ikke merket «Sett» før Tor byttet side (kontroll 26.12.2026)
+                    .id(b.id)
                 if let t = b.tekst, !t.isEmpty { Text(t).font(.title2.weight(.semibold)) }
                 if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable().frame(maxHeight: 220) }
             } else {

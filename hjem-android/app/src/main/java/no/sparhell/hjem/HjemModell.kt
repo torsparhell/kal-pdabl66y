@@ -281,16 +281,32 @@ class HjemModell : ViewModel() {
     fun erTilMeg(b: Beskjed): Boolean =
         !erVegg && (b.til == hvem || (b.til == "Alle" && b.fra != hvem))
 
+    /** Beskjedene som er på skjermen nå. Bare de merkes som sett – ikke de som ligger lenger ned (som iPhone og Mac).
+     *  Før ble alle uleste merket fire sekunder etter henting, også de som aldri hadde vært på skjermen (kontroll 26.12.2026). */
+    private val synlige = mutableSetOf<String>()
+    private val merketSett = mutableSetOf<String>()
+    private var merker = false
+
+    fun beskjedSynes(id: String, synes: Boolean) {
+        if (!synes) { synlige.remove(id); return }
+        if (synlige.add(id) && innlogget) viewModelScope.launch { markerSett() }
+    }
+
+    /** Merker beskjeder til meg som sett etter noen sekunder på skjermen. */
     private suspend fun markerSett() {
-        val ids = beskjeder.filter { it.settAt == null && erTilMeg(it) }.map { it.id }
-        if (ids.isEmpty()) return
-        delay(4000)
-        val naa = Dato.iso()
-        // Ett kall for alle (yt-hjem-6)
-        runCatching {
-            Api.rest("PATCH", "hjem_beskjed", Api.q("id" to ids.joinToString(",", "in.(", ")") { "\"$it\"" }),
-                JSONObject().put("sett_at", naa).put("updated_at", naa).toString(), "return=minimal")
-        }
+        if (merker || skalMerkesSett(beskjeder, synlige, merketSett, ::erTilMeg).isEmpty()) return
+        merker = true
+        try {
+            delay(4000)
+            val ids = skalMerkesSett(beskjeder, synlige, merketSett, ::erTilMeg)
+            if (ids.isEmpty()) return
+            val naa = Dato.iso()
+            // Ett kall for alle (yt-hjem-6)
+            runCatching {
+                Api.rest("PATCH", "hjem_beskjed", Api.q("id" to ids.joinToString(",", "in.(", ")") { "\"$it\"" }),
+                    JSONObject().put("sett_at", naa).put("updated_at", naa).toString(), "return=minimal")
+            }.onSuccess { merketSett.addAll(ids) }
+        } finally { merker = false }
     }
 
     fun loggInn(epost: String, passord: String, ferdig: (String?) -> Unit) = viewModelScope.launch {
@@ -330,6 +346,7 @@ class HjemModell : ViewModel() {
         kalender.oppdater()   // tømmer hendelsene i minnet
         angreJobb?.cancel(); angre = null
         liste = emptyList(); beskjeder = emptyList()
+        synlige.clear(); merketSett.clear()
         no.sparhell.handlefelles.HandleLager.tomAlt()
         hjemme.tomAlt()
         Api.prefs.edit().remove("cache-liste").remove("cache-beskjed").remove("cache-sted").remove("cache-tid").remove("ventende").apply()
@@ -421,3 +438,7 @@ class HjemModell : ViewModel() {
 
 /** Det som står i angre-boblen nederst. */
 class HjemAngre(val id: String, val tekst: String, val utfor: () -> Unit, val tilbake: () -> Unit)
+
+/** Uleste beskjeder til meg som står på skjermen og ikke alt er merket. Egen funksjon, så regelen kan prøves. */
+fun skalMerkesSett(beskjeder: List<Beskjed>, synlige: Set<String>, merket: Set<String>, tilMeg: (Beskjed) -> Boolean): List<String> =
+    beskjeder.filter { it.settAt == null && tilMeg(it) && it.id in synlige && it.id !in merket }.map { it.id }

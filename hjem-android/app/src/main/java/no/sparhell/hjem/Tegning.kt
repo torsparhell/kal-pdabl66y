@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,8 +35,15 @@ fun farge(hex: String): Color = try {
     Color(0xFFFF2D55)
 }
 
-/** Tegner strekene i en tegning (samme beregning som iPhone-appen og nettsiden). */
-fun DrawScope.tegnStreker(streker: List<Strek>, eink: Boolean) {
+/** Fargen en strek tegnes med. Svart på mørk flate syntes nesten ikke: i mørk modus vises den hvit, som på iPhone, Mac og
+ *  nettsiden (kontroll 26.12.2026). Det som er lagret, endres ikke. */
+fun strekFarge(hex: String, mork: Boolean): Color {
+    val c = farge(hex)
+    return if (mork && maxOf(c.red, c.green, c.blue) < 0x50 / 255f) Color.White else c
+}
+
+/** Tegner strekene i en tegning (samme beregning som iPhone-appen og nettsiden). `mork`: flaten bak er mørk. */
+fun DrawScope.tegnStreker(streker: List<Strek>, eink: Boolean, mork: Boolean = false) {
     val w = size.width
     val h = size.height
     for (s in streker) {
@@ -52,19 +60,20 @@ fun DrawScope.tegnStreker(streker: List<Strek>, eink: Boolean) {
         if (pts.size > 1) path.lineTo(pts.last().x, pts.last().y)
         val snitt = s.p.sumOf { it[2] } / s.p.size
         val bredde = (s.w * (0.6 + snitt) * 1.6 * w / 1000).toFloat()
-        drawPath(path, if (eink) Color.Black else farge(s.c), style = Stroke(width = bredde, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, if (eink) Color.Black else strekFarge(s.c, mork), style = Stroke(width = bredde, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 @Composable
 fun TegningVisning(t: Tegning, eink: Boolean, modifier: Modifier = Modifier) {
+    val mork = MaterialTheme.colorScheme.surfaceVariant.luminance() < 0.5f
     Canvas(
         modifier
             .fillMaxWidth()
             .aspectRatio((t.w / maxOf(t.h, 0.1)).toFloat())
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-    ) { tegnStreker(t.strokes, eink) }
+    ) { tegnStreker(t.strokes, eink, mork) }
 }
 
 /** Tegneflate med finger eller penn (trykkfølsom med penn). */
@@ -74,6 +83,7 @@ fun Tegneflate(streker: SnapshotStateList<Strek>, valgtFarge: () -> String, eink
     val tikk = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Streken under fingeren ligger i et eget lag, så de ferdige strekene ikke tegnes på nytt for hver bevegelse (yt-hjem-6)
     val aktiv = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Strek?>(null) }
+    val mork = MaterialTheme.colorScheme.surfaceVariant.luminance() < 0.5f
     Box(
         modifier
             .fillMaxWidth()
@@ -113,11 +123,11 @@ fun Tegneflate(streker: SnapshotStateList<Strek>, valgtFarge: () -> String, eink
     ) {
         Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             val naa = aktiv.value
-            tegnStreker(streker.filter { it !== naa }, eink)
+            tegnStreker(streker.filter { it !== naa }, eink, mork)
         }
         Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             tikk.intValue
-            aktiv.value?.let { tegnStreker(listOf(it), eink) }
+            aktiv.value?.let { tegnStreker(listOf(it), eink, mork) }
         }
     }
 }
