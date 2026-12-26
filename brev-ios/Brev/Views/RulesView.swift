@@ -282,6 +282,7 @@ struct FilterEditView: View {
     @State private var filter: SmartFilter
     @State private var treff = 0
     @State private var talt = false
+    @FocusState private var navnFokus: Bool
     let isNew: Bool
 
     init(filter: SmartFilter, isNew: Bool) {
@@ -301,6 +302,15 @@ struct FilterEditView: View {
         Form {
             Section {
                 TextField("Navn (f.eks. Foreningen)", text: $filter.name, axis: .vertical)
+                    // Feltet brytes for lange navn, men linjeskift-tasten skal ikke bli en del av navnet: det ble lagret,
+                    // synket til Mac og ga en tom linje i menyen (2026-12-25-gj-brev-filternavn-linjeskift)
+                    .submitLabel(.done)
+                    .focused($navnFokus)
+                    .onChange(of: filter.name) { forrige, navn in
+                        guard navn.contains(where: \.isNewline) else { return }
+                        filter.name = Emne.paaEnLinje(navn, forrige: forrige)
+                        navnFokus = false
+                    }
                 Picker("Ikon", selection: $filter.icon) {
                     ForEach(SmartFilter.icons, id: \.self) { Image(systemName: $0).tag($0) }
                 }

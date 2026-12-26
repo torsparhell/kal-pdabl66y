@@ -3999,6 +3999,17 @@ final class MailStore: ObservableObject {
         }
     }
 
+    /// Henter e-posten og åpner skrivevinduet med den (kladd, utkast fra Claude, svar, videresend). Feiler hentingen,
+    /// gjør «Prøv igjen» i feilbanneret det samme en gang til – før hentet knappen bare innboksen på nytt, og
+    /// skrivevinduet kom aldri (2026-12-25-gj-brev-prov-igjen-kladd-og-mac). Alle som åpner skrivevinduet fra en
+    /// e-post som kanskje ikke er hentet, går gjennom denne.
+    func hentOgSkriv(_ item: MailItem, feiltekst: String, _ apne: @escaping @MainActor (Message) -> Void) async {
+        guard let hentet = await hentForSkriving(item, feiltekst: feiltekst, provIgjen: { [weak self] in
+            await self?.hentOgSkriv(item, feiltekst: feiltekst, apne)
+        }) else { return }
+        apne(hentet)
+    }
+
     /// Hele e-poster som hentes fra serveren akkurat nå
     private var henter: [String: Task<Message, Error>] = [:]
 

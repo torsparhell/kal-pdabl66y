@@ -19,6 +19,25 @@ final class EmneTester: XCTestCase {
         XCTAssertEqual(Emne.svar("***SPAM*** Re: [SPAM] Hei"), "Sv: Hei")
         XCTAssertEqual([Emne.svar(""), Emne.ryddet("Resultat: bra"), Emne.ryddet("FW: a"), Emne.rent("Svarfrist: i dag")], ["Sv:", "Resultat: bra", "Vs: a", "Svarfrist: i dag"])
     }
+
+    /// «Neste» midt i emnet ga et mellomrom midt i ordet (2026-12-25-gj-brev-emne-neste-midt-i-ord)
+    func testNesteMidtIEmnetGirIkkeMellomrom() {
+        XCTAssertEqual(Emne.paaEnLinje("konti\nngent 2027", forrige: "kontingent 2027"), "kontingent 2027")
+        XCTAssertEqual(Emne.paaEnLinje("Kontingent 2027\n", forrige: "Kontingent 2027"), "Kontingent 2027")
+        XCTAssertEqual(Emne.paaEnLinje("Referat\nfra møtet", forrige: ""), "Referat fra møtet", "innlimt over flere linjer")
+        XCTAssertEqual(Emne.paaEnLinje("Hei på deg", forrige: "Hei på de"), "Hei på deg")
+    }
+
+    /// Linjeskift i navnet på et filter ble lagret og synket (2026-12-25-gj-brev-filternavn-linjeskift)
+    @MainActor func testFilternavnLagresPaaEnLinje() {
+        let s = SettingsStore()
+        var f = SmartFilter()
+        f.name = "Foreningen\n"
+        s.upsert(f)
+        f.name = "Styret\nog FU"
+        s.upsert(f)
+        XCTAssertEqual(s.filters.filter { $0.id == f.id }.map(\.name), ["Styret og FU"])
+    }
 }
 
 /// Sendefeil: varig feil prøves aldri igjen, midlertidig feil gis aldri opp
@@ -226,5 +245,28 @@ final class FeilbannerProvTester: XCTestCase {
         XCTAssertNil(m.actionError)
         m.meldFeil("Kladden ble ikke lagret på telefonen.")
         XCTAssertFalse(m.kanProveIgjen)
+    }
+
+    /// Kladd, utkast fra Claude, Svar og Videresend fra lista (og alt på Mac): «Prøv igjen» hentet bare innboksen, og
+    /// skrivevinduet kom aldri (2026-12-25-gj-brev-prov-igjen-kladd-og-mac)
+    func testProvIgjenHenterOgAapnerSkrivevinduet() async throws {
+        let info = MessageInfo(sequenceNumber: SequenceNumber(1), uid: UID(4711), subject: "Hei", from: "Kari <kari@test.no>", to: ["meg@test.no"],
+                               date: Date(timeIntervalSince1970: 1_000_000), messageId: MessageID("<prov-igjen@test.no>"), flags: [], parts: [])
+        let item = try XCTUnwrap(MailItem(accountID: UUID(), info: info))
+        final class Svar { var apnet: [Message] = [] }
+        let svar = Svar(), m = lager()
+        // Ikke lagret på enheten, og kontoen kan ikke nås: hentingen feiler
+        await m.hentOgSkriv(item, feiltekst: "Fikk ikke hentet kladden") { svar.apnet.append($0) }
+        XCTAssertTrue(svar.apnet.isEmpty)
+        XCTAssertEqual(m.actionError?.hasPrefix("Fikk ikke hentet kladden"), true)
+        XCTAssertTrue(m.kanProveIgjen)
+        // Nå lar den seg hente
+        BodyDisk.save(Message(header: info, parts: []), id: item.id)
+        await vent("lagret e-post") { BodyDisk.load(item.id) != nil }
+        await m.provIgjenEtterFeil()
+        XCTAssertEqual(svar.apnet.count, 1, "«Prøv igjen» skal åpne skrivevinduet, ikke bare hente innboksen")
+        XCTAssertNil(m.actionError)
+        // Feilen over huskes som «siste feil» i to sekunder (feilKilde): vent, så neste test ikke arver tjenesten
+        try? await Task.sleep(for: .seconds(2.1))
     }
 }

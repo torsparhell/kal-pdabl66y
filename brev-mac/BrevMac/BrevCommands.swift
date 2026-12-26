@@ -136,16 +136,18 @@ struct BrevCommands: Commands {
     private func reply(all: Bool) {
         guard let item = single else { return }
         Task {
-            guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
-            state.svarInline(.reply(item, message, all: all), itemID: item.id, openWindow: openWindow, mail: mail)
+            await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet e-posten") { message in
+                state.svarInline(.reply(item, message, all: all), itemID: item.id, openWindow: openWindow, mail: mail)
+            }
         }
     }
 
     private func forward() {
         guard let item = single else { return }
         Task {
-            guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
-            state.svarInline(.forward(item, message), itemID: item.id, openWindow: openWindow, mail: mail)
+            await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet e-posten") { message in
+                state.svarInline(.forward(item, message), itemID: item.id, openWindow: openWindow, mail: mail)
+            }
         }
     }
 }

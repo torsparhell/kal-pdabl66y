@@ -20,9 +20,10 @@ struct MainView: View {
         case .svar, .svarAlle, .videresend:
             guard let item = én else { return }
             Task {
-                guard let m = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
-                let c: ComposeContext = h == .videresend ? .forward(item, m) : .reply(item, m, all: h == .svarAlle && !item.andreMottakere.isEmpty)
-                openWindow(id: "compose", value: state.newCompose(c))
+                await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet e-posten") { m in
+                    let c: ComposeContext = h == .videresend ? .forward(item, m) : .reply(item, m, all: h == .svarAlle && !item.andreMottakere.isEmpty)
+                    openWindow(id: "compose", value: state.newCompose(c))
+                }
             }
         case .utsett:
             state.snoozing = én
@@ -177,8 +178,9 @@ struct MainView: View {
                 FraClaudeView { t in
                     state.visFraClaude = false
                     Task {
-                        guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                        openWindow(id: "compose", value: state.newCompose(mail.kladdKontekst(t.item, message, claudeRad: t.id, gjoremal: t.rad.gjoremal)))
+                        await mail.hentOgSkriv(t.item, feiltekst: "Fikk ikke hentet kladden") { message in
+                            openWindow(id: "compose", value: state.newCompose(mail.kladdKontekst(t.item, message, claudeRad: t.id, gjoremal: t.rad.gjoremal)))
+                        }
                     }
                 }
                 .navigationTitle("Fra Claude")

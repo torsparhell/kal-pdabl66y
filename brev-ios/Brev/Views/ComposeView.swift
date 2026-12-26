@@ -249,9 +249,10 @@ struct ComposeView: View {
                         .focused($focus, equals: .subject)
                         .submitLabel(.next)
                         // Loddrett felt brytes, og «Neste» blir et linjeskift: det tas bort og markøren går til teksten
-                        .onChange(of: context.subject) { _, emne in
+                        // (uten mellomrom der markøren sto, se Emne.paaEnLinje)
+                        .onChange(of: context.subject) { forrige, emne in
                             guard emne.contains(where: \.isNewline) else { return }
-                            context.subject = emne.split(whereSeparator: \.isNewline).joined(separator: " ")
+                            context.subject = Emne.paaEnLinje(emne, forrige: forrige)
                             focus = nil; bodyFocused = true
                         }
                         .padding(.horizontal, 16)

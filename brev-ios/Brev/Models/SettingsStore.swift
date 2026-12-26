@@ -218,6 +218,10 @@ final class SettingsStore: ObservableObject {
     }
 
     func upsert(_ filter: SmartFilter) {
+        // Navnet står på én linje i menyen og øverst i innboksen: et linjeskift fra tastaturet lagres aldri
+        // (2026-12-25-gj-brev-filternavn-linjeskift)
+        var filter = filter
+        filter.name = Emne.paaEnLinje(filter.name, forrige: "")
         if let i = filters.firstIndex(where: { $0.id == filter.id }) { filters[i] = filter } else { filters.append(filter) }
     }
 
