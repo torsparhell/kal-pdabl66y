@@ -19,7 +19,6 @@ namespace Brev.Win
         public App()
         {
             InitializeComponent();
-            Tema.Start();
             UnhandledException += UventetFeil;
             TaskScheduler.UnobservedTaskException += (_, e) =>
             {
@@ -66,6 +65,7 @@ namespace Brev.Win
         {
             try
             {
+                Tema.Start(); // Ikke i konstruktøren: ressursene i App.xaml er ikke klare før nå, og Brev stopper
                 MainWindow vindu = new MainWindow();
                 _vindu = vindu;
                 // Startet på nytt etter en oppdatering mens Brev lå skjult i systemkurven: bli liggende der.
