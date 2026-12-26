@@ -42,6 +42,10 @@ struct GjorelisteMacApp: App {
                 if inne { GjoreLive.shared.start(store) } else { GjoreLive.shared.stopp() }
             }
             .onOpenURL { store.handle($0) }
+            // ⌘Q: lista og køen skrives til disk før appen lukkes (kontroll 26.12.2026, tekst-1)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                store.skrivForAvslutning()
+            }
         }
         .defaultSize(width: 1180, height: 760)
         .commands { GjorelisteCommands(store: store, ui: ui) }

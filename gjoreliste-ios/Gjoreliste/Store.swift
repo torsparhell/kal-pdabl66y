@@ -1312,6 +1312,29 @@ final class Store: ObservableObject {
         var n = cur; n.t = ny; n.w = w.isEmpty ? nil : w
         await apply(n, undoText: angre ? "Teksten er endret." : nil, prev: cur)
     }
+    /// Som `endreTekst`, men ferdig når den svarer: teksten står i lista, endringen ligger i køen, og køen er skrevet til disk.
+    /// Brukes når Mac-appen avsluttes (⌘Q) mens Tor skriver i tittelen eller notatet: en `Task` rekker aldri å kjøre da,
+    /// så det han skrev ble borte (kontroll 26.12.2026, tekst-1; samme mønster som Budsjett, ff-budsjett-1).
+    /// Endringen sendes ved neste start, som alt annet i køen. Ingen angre-boble – appen lukkes.
+    func endreTekstStraks(_ t: TaskRow, tittel: String, notat: String) {
+        guard let idx = tasks.firstIndex(where: { $0.id == t.id }) else { return }
+        let cur = tasks[idx]
+        let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let w = notat.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ny.isEmpty, ny != cur.t || w != (cur.w ?? "") else { return }
+        var n = cur; n.t = ny; n.w = w.isEmpty ? nil : w
+        tasks[idx] = n
+        let nyeFelt = stateFields(n), gamle = stateFields(cur)
+        let endret = nyeFelt.filter { k, v in !Self.lik(v, gamle[k]) }
+        if !endret.isEmpty {
+            egneEndringer[n.id] = Date()
+            Lagringsko.leggTil(.oppdater("tasks", n.id, endret), i: &ko, sender: sender)
+        }
+        skrivForAvslutning()
+    }
+    /// Appen avsluttes: lista og køen skrives til disk, og vi venter til det er gjort. Ellers skrives kopien i bakgrunnen,
+    /// og det aller siste Tor gjorde før ⌘Q kunne mangle i køen neste gang (kontroll 26.12.2026, tekst-1).
+    func skrivForAvslutning() { saveCache(); LocalCache.flush() }
     /// Søk i alle oppgavene (tittel og notat): åpne først, så gjort og stroket (2.12.2026, likt på nettsiden)
     func sok(_ q: String) -> [TaskRow] {
         let q = q.trimmingCharacters(in: .whitespacesAndNewlines)

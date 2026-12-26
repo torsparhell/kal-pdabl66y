@@ -1163,6 +1163,11 @@ struct MacDetailView: View {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
                     if let n = gjeldende { lagreTekst(n) }
                 }
+                // ⌘Q mens du skriver: en Task rekker aldri å kjøre, så teksten legges rett i køen på disk
+                // (kontroll 26.12.2026, tekst-1 – som i Budsjett)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    if let n = gjeldende { lagreTekst(n, straks: true) }
+                }
         } else {
             ContentUnavailableView("Oppgaven finnes ikke lenger", systemImage: "questionmark.circle")
         }
@@ -1178,11 +1183,12 @@ struct MacDetailView: View {
         grunnTittel = t.t; grunnNotat = t.w ?? ""
     }
 
-    private func lagreTekst(_ t: TaskRow, angre: Bool = true) {
+    private func lagreTekst(_ t: TaskRow, angre: Bool = true, straks: Bool = false) {
         func ren(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
         if ren(tittel).isEmpty { tittel = t.t; grunnTittel = t.t }   // tom tittel lagres ikke, men notatet gjør det
         let a = tittel == grunnTittel ? t.t : tittel, b = notat == grunnNotat ? (t.w ?? "") : notat
         guard ren(a) != ren(t.t) || ren(b) != ren(t.w ?? "") else { return }
+        if straks { store.endreTekstStraks(t, tittel: a, notat: b); return }
         Task { await store.endreTekst(t, tittel: a, notat: b, angre: angre) }
     }
 

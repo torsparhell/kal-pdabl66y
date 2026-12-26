@@ -267,6 +267,30 @@ final class GjorelisteKoTester: ListeTest {
         XCTAssertEqual(ny.tasks.map(\.t), ["Kjøp melk"])
     }
 
+    /// ⌘Q på Mac mens Tor skriver i notatet (kontroll 26.12.2026, tekst-1): teksten og køen skal være på disk idet
+    /// funksjonen svarer. Testen venter ikke på noe – slik er det når appen lukkes.
+    func testTekstenVedAvslutningErPaaDiskMedEnGang() {
+        s.tasks = [oppgave("a", "Ring banken") { $0.w = "gammelt notat" }, oppgave("b")]
+        s.endreTekstStraks(s.tasks[0], tittel: "Ring banken", notat: "  Spør om kortet\n")
+        let ny = Store()
+        XCTAssertEqual(ny.tasks.first { $0.id == "a" }?.w, "Spør om kortet")
+        XCTAssertEqual(ny.ko.map(\.radId), ["a"])
+        XCTAssertEqual(Set(ny.ko[0].dict.keys), ["w"], "bare notatet er endret")
+        // Uendret tekst og tom tittel gir ingen ny endring i køen
+        s.endreTekstStraks(hent("a"), tittel: "Ring banken", notat: "Spør om kortet")
+        s.endreTekstStraks(hent("b"), tittel: "  ", notat: "x")
+        XCTAssertEqual(s.ko.count, 1)
+        XCTAssertEqual(hent("b").t, "Test")
+    }
+
+    /// Det siste Tor gjorde før ⌘Q: kopien skrives ellers i bakgrunnen, så her ventes det til den er på disk
+    func testSkrivForAvslutningTarMedKoen() {
+        s.tasks = [oppgave("a")]
+        s.ko = [.oppdater("tasks", "a", ["done": true])]
+        s.skrivForAvslutning()
+        XCTAssertEqual(Store().ko.map(\.radId), ["a"])
+    }
+
     /// Kopien leses før første skjerm, så gamle ferdige oppgaver skal ikke med i den (yt-gjoreliste-13)
     func testGamleFerdigeErUteAvKopienSomLesesVedStart() {
         s.tasks = [oppgave("apen"), oppgave("nylig") { $0.done = true; $0.done_at = Day.add(self.idag, -59) + "T10:00:00Z" },
