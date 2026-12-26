@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $repo = "https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main"
 $sb = "https://oqdjxiokzjepznvhbvkn.supabase.co"
 $pub = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
-$klokka = "04:30"
+$klokka = "12:30"
 
 Write-Host "`n== Banklinjer fra Fiken (døgnjobb) ==" -ForegroundColor Cyan
 
@@ -62,12 +62,12 @@ $lnk.TargetPath = (Join-Path $mappe "logg-inn.cmd")
 $lnk.WorkingDirectory = $mappe
 $lnk.Save()
 
-# 4. Planlagt oppgave: hver natt kl. $klokka, vekker PC-en fra hvile, og kjører så snart den kan hvis PC-en var av
+# 4. Planlagt oppgave: hver dag kl. $klokka, vekker PC-en fra hvile, og kjører så snart den kan hvis PC-en var av
 $a = New-ScheduledTaskAction -Execute "conhost.exe" -Argument "--headless cmd /c `"$(Join-Path $mappe 'start.cmd')`""
 $tr = New-ScheduledTaskTrigger -Daily -At $klokka
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
 Register-ScheduledTask -TaskName "Banklinjer fra Fiken" -Action $a -Trigger $tr -Settings $s -Force | Out-Null
-Write-Host "Planlagt oppgave «Banklinjer fra Fiken» hver natt kl. $klokka."
+Write-Host "Planlagt oppgave «Banklinjer fra Fiken» hver dag kl. $klokka."
 
 # 5. Første innlogging i Fiken (egen Edge-profil, bare for denne jobben)
 Write-Host "`nNå åpnes Fiken i et eget Edge-vindu. Logg inn og kryss av for «Husk meg». Vinduet lukkes selv når du er inne." -ForegroundColor Yellow

@@ -31,13 +31,28 @@ På PC-en: `%USERPROFILE%\regnskap-banklinjer\logg.txt`.
    irm https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/visning/banklinjer/installer.ps1 | iex
    ```
    og lim inn koden. Skriptet installerer det som trengs og lager den planlagte oppgaven «Banklinjer fra Fiken»
-   (hver natt kl. 04:30; vekker PC-en fra hvile, og kjører når PC-en er på igjen hvis den var av).
+   (hver dag kl. 12:30 – endret fra 04:30 den 26.12.2026, se «Klokkeslettet» under; vekker PC-en fra hvile, og kjører når PC-en er på igjen hvis den var av).
 3. Et Edge-vindu åpner seg på Fikens innloggingsside. **Logg inn med din vanlige Fiken-bruker og kryss av for
    «Husk meg».** Godkjenn eventuell kode på telefonen. Vinduet lukkes av seg selv når du er inne.
 4. Skriptet prøvekjører med en gang. Raden i `regnskap_hent_logg` skal da ha `innlogget = true`.
 
 **Logget ut senere?** (loggen viser `innlogget = false`): dobbeltklikk «Logg inn i Fiken (banklinjer)» på
 skrivebordet til PC-en og gjør punkt 3 igjen.
+
+## Klokkeslettet (Tor 26.12.2026)
+Jobben gikk først kl. 04:30. Evalueringen av prøveuka 19.–26.12 viste at Fiken ikke har de nye linjene
+så tidlig: de 36 nye linjene i uka kom da Tor åpnet appen 22.12 kl. 10:53 UTC (11:53 norsk tid), mens både
+døgnjobben kl. 04:30 og appens bakgrunnshenting kl. 05–08 hadde funnet 0 samme morgen. JBF leverer altså
+en gang på formiddagen, og klokkeslettet er flyttet til **12:30**.
+
+Er jobben alt installert, holder det å endre klokkeslettet på den (ingen engangskode, ingen ny innlogging).
+I PowerShell på PC-en Visning:
+```
+Set-ScheduledTask -TaskName "Banklinjer fra Fiken" -Trigger (New-ScheduledTaskTrigger -Daily -At "12:30")
+```
+Innstillingene (vekk PC-en, kjør når den er på igjen) ligger i oppgavens Settings og røres ikke av dette.
+Sjekk etterpå med `select * from regnskap_hent_status where kilde = 'visning-pc' order by dag desc;` –
+`forste` skal vise 11:30 (UTC, altså 12:30 norsk tid).
 
 PC-en må stå på (eller i hvile) med Tor pålogget Windows – oppgaven kjører i hans Windows-økt, som lytterne.
 
