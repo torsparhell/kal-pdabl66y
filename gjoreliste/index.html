@@ -461,8 +461,11 @@ li.card>.flerevalg{grid-column:1/-1;margin:0 10px 10px auto}
 #app.plakatpaa>header,#app.plakatpaa>nav{display:none}
 .plakat{background:#0f6e57;color:#fff;border-radius:22px;min-height:80vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center}
 .plakat .ps{font-size:3.5rem}.plakat h1{font-size:2.4rem;margin:0}.plakat p{margin:0}
-.plakat button{font:inherit;color:#fff;cursor:pointer}
-.plakat .po{width:min(100%,460px);text-align:left;background:rgba(255,255,255,.18);border:0;border-radius:14px;padding:14px;font-weight:600}
+.plakat>button,.plakat .po button{font:inherit;color:#fff;cursor:pointer}
+.plakat .po{width:min(100%,460px);display:flex;align-items:flex-start;background:rgba(255,255,255,.18);border-radius:14px}
+.plakat .po button{background:none;border:0;text-align:left;font-weight:600}
+.plakat .po .pc{min-width:44px;min-height:44px;padding:14px 4px 14px 14px}.plakat .po .pt{flex:1;padding:14px 14px 14px 6px}
+.plakat .pk{width:min(100%,460px);color:var(--fg);text-align:left}
 .plakat .pn{background:none;border:1px solid #fff;border-radius:99px;padding:8px 18px;margin-top:10px}
 .tabs .plknapp{margin-left:auto;font:700 .95rem var(--body);border:1px solid var(--accent);color:var(--accent);background:none;border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer}
 .tabs .plknapp[hidden]{display:none}
@@ -816,7 +819,13 @@ function plakatOppgaver(){return allTasks().filter(t=>isOpenRaw(t)&&ringer(t)).s
 function plakatTattNed(){return !plakaten()&&plakatValg().nede===TODAY?plakatDagen():null}
 function vPlakat(root,p){
   const d=document.createElement("div");d.className="plakat";d.innerHTML='<div class="ps" aria-hidden="true">'+p.symbol+'</div><h1>'+esc(p.tittel)+'</h1><p>Gjøremålene har fri</p>';
-  plakatOppgaver().forEach(t=>{const b=document.createElement("button");b.className="po";b.textContent="○  "+t.t;b.setAttribute("aria-label","Merk «"+t.t+"» som gjort");b.onclick=()=>complete(t,null);d.appendChild(b)});
+  /* Sirkelen krysser av, teksten åpner oppgaven i det vanlige kortet, som ellers på siden og i widgeten (Tor 26.12.2026). Kortet lukkes med et trykk på tittelen, og plakaten står. */
+  plakatOppgaver().forEach(t=>{
+    if(openId===t.id){const u=document.createElement("ul");u.className="list pk";u.appendChild(card(t));d.appendChild(u);return}
+    const r=document.createElement("div");r.className="po";
+    const c=document.createElement("button");c.className="pc";c.textContent="○";c.setAttribute("aria-label","Merk «"+t.t+"» som gjort");c.onclick=()=>complete(t,null);
+    const a=document.createElement("button");a.className="pt";a.textContent=t.t;a.setAttribute("aria-expanded","false");a.title="Åpne oppgaven";a.onclick=()=>{openId=t.id;render()};
+    r.append(c,a);d.appendChild(r)});
   const n=document.createElement("button");n.className="pn";n.textContent="Ta ned plakaten";n.onclick=()=>settPlakat({nede:TODAY});d.appendChild(n);root.appendChild(d);
   /* Ny oppgave og Innstillinger er her også mens plakaten er oppe, som på iPhone (feriemodus slås av i Innstillinger) */
   const {a,ax,nb}=nyOppgaveFelt();root.append(nb,a,ax);settingsBox(root)}

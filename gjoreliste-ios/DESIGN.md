@@ -7,7 +7,7 @@
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
 Dekker til og med: «Runde 21.12.2026» (høyre rute, Venter, Gi til, Pausespill) (les også Runde 2 og 3 og «Ønskene fra 19.12.2026» – mye er endret der)
-- **Plakaten (24.12.2026, skisse A):** fridag eller feriemodus dekker hele appen, widgetene og klokka med en grønn plakat; bare «Ring meg»-oppgaver synes på den. Se seksjonen «Plakaten» nederst.
+- **Plakaten (24.12.2026, skisse A):** fridag eller feriemodus dekker hele appen, widgetene og klokka med en grønn plakat; bare «Ring meg»-oppgaver synes på den: sirkelen krysser av, teksten åpner (26.12). Se seksjonen «Plakaten» nederst.
 - **Hva appen er for:** leken og gamified – det store tallet skal gå opp. Hyggelig å åpne, aldri stressende. Fjern ikke poengtallet og gjør det ikke mindre uten Tors OK. (Hva appen er for, Ikke gjør)
 - **Aldri rødt og aldri dårlig samvittighet:** ikke rødt på datoer eller frister (dagens dato grønn og fet, frister grå), aldri «forsinket i X dager», aldri hele bunken eller antall åpne. Rødt bare på «Stryk» og ekte feilmeldinger. «Viktig» er grønn. Annet oransje er ikke endret – Tor avgjør. (Tor 12.12.2026, Designvalg fra feiljakten)
 - **Like utgaver:** iPhone, Mac og nettsiden `gjoreliste/` skal være like i funksjon og design. Bestilte unntak: Nettbrettmodus finnes bare på nettsiden; «Del til Gjøreliste» bare på iPhone og Mac; husarbeid-kjedeknappene finnes ikke på nettsiden; «Forslag fra Claude» med Godkjenn/Avvis er et prøveprosjekt på nettsiden; appene har ikke Datoer, Notater, Bakgrunn og Prosjekter-fanen. (Nettbrettmodus, Forslag fra Claude, Del til Gjøreliste, Venter, Gjort og «Gi til»)
@@ -390,6 +390,7 @@ Stemmen begynner med ofreordet «Hei,», fordi starten kuttes mens headsettet by
 - Ellers stille: ingen varsler med tekst, ingen morgenhilsen, ikke noe tall på ikonet.
 - Innstillinger: «Feriemodus» og «Fridager med plakat» (av/på per dag og bursdagsdato). Bursdagsdatoen ligger bare i databasen (repoet er offentlig).
 - «Ny oppgave» finnes på plakaten i alle tre utgavene, Innstillinger på iPhone og nettsiden (Mac: ⌘,). En oppgave åpnet med lenke mens plakaten er oppe, vises i et ark over den (iPhone og Mac).
+- Trykk på en oppgave på plakaten (Tor 26.12.2026: «ja gjør det»): sirkelen krysser av, resten av raden åpner oppgaven, som i widgeten. iPhone og Mac: det samme arket som en lenke åpner, og plakaten står når arket lukkes. Nettsiden: raden blir det vanlige kortet, åpent; trykk på tittelen lukker det. VoiceOver: «Merk … som gjort» på sirkelen, tittelen med hintet «Åpner oppgaven» på resten.
 - Dagene står tre steder som må være like: `PlakatDag` (Shared/WidgetShared.swift), `PLAKATDAGER` (nettsiden), `gjoreliste_plakat_oppe()`.
 
 ## Fontene-knappen (Tor 25.12.2026)

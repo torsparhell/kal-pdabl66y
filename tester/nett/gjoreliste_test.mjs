@@ -48,3 +48,34 @@ test("Nettbrettvisningen har knappen som setter plakaten opp igjen", () => {
   const nb = side.match(/^function vNettbrett[\s\S]*?\n(?=function [a-zA-Z]+\()/m)[0];
   assert.match(nb, /plakatTattNed\(\)[\s\S]*Sett opp plakaten[\s\S]*settPlakat\(\{nede:""\}\)/);
 });
+
+test("Plakaten: sirkelen krysser av, teksten åpner oppgaven i det vanlige kortet", () => {
+  const kilde = side.match(/^function vPlakat[\s\S]*?\n(?=function |const |\/\*)/m)[0];
+  const el = tag => ({
+    tag, barn: [], attr: {}, className: "",
+    appendChild(b) { this.barn.push(b); return b; }, append(...b) { this.barn.push(...b); },
+    setAttribute(k, v) { this.attr[k] = String(v); },
+  });
+  const alle = n => [n, ...(n.barn || []).flatMap(alle)];
+  const logg = [];
+  const c = vm.createContext({
+    document: { createElement: el }, esc: s => s, TODAY: IDAG, settPlakat() {}, settingsBox() {},
+    nyOppgaveFelt: () => ({ a: el("a"), ax: el("a"), nb: el("a") }),
+    plakatOppgaver: () => [{ id: "a", t: "Ring verkstedet" }],
+    complete: t => logg.push("gjort " + t.id), render: () => logg.push("tegn"),
+    card: t => { logg.push("kort " + t.id); return el("li"); },
+  });
+  vm.runInContext("var openId=null;" + kilde, c);
+  const tegn = () => { const rot = el("div"); vm.runInContext("vPlakat", c)(rot, { symbol: "x", tittel: "God jul!" }); return alle(rot); };
+  const knapper = tegn().filter(n => n.tag === "button" && n.className !== "pn");
+  const sirkel = knapper.find(k => /som gjort/.test(k.attr["aria-label"] || ""));
+  const tekst = knapper.find(k => k.textContent === "Ring verkstedet");
+  assert.ok(sirkel && tekst && sirkel !== tekst, "sirkelen og teksten er to knapper");
+  tekst.onclick();
+  assert.deepEqual(logg, ["tegn"], "teksten krysser ikke av");
+  assert.equal(vm.runInContext("openId", c), "a", "teksten åpner oppgaven");
+  tegn();
+  assert.ok(logg.includes("kort a"), "åpen oppgave vises i det vanlige kortet");
+  sirkel.onclick();
+  assert.ok(logg.includes("gjort a"), "sirkelen krysser av");
+});

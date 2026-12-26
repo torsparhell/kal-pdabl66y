@@ -91,6 +91,7 @@ struct MacMainView: View {
             if let p = store.plakat {
                 PlakatView(plakat: p, oppgaver: store.plakatOppgaver.map { ($0.id, $0.t) },
                            gjort: { id in if let t = store.tasks.first(where: { $0.id == id }) { Task { await store.complete(t) } } },
+                           apne: { id in plakatOppgave = PlakatOppgave(id: id) },
                            taNed: { withAnimation(.snappy) { store.settPlakat(nede: true) } })
                     .sheet(item: $plakatOppgave) { o in plakatArk(o.id) }
                     .toolbar {

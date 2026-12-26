@@ -1515,3 +1515,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 26.12.2026 – Regnskap iOS 2.53 / Mac 1.1.107, Brev iOS 0.270 / Mac 0.226 (kontrollrunden)
 - Brev, «Betal i Fiken»: banneret etter registreringen har ikke «Prøv igjen» når det ikke finnes noe appen kan prøve på nytt («Uvisst … Sjekk i Fiken»). Da står meldingen til den lukkes med krysset. Angres: `git revert` av commiten.
+
+## 26.12.2026 – Gjøreliste iOS 1.6.39 / Mac 1.2.31 og nettsiden: plakaten (Tor: «14: ja gjør det»)
+- På plakaten krysser sirkelen av, og trykk på teksten åpner oppgaven: på iPhone og Mac i arket som en lenke alt åpnet, på nettsiden som det vanlige kortet. Før krysset hele raden av. Utseendet er ellers likt. Widgeten virket slik fra før. Angres: `git revert` av commiten.
