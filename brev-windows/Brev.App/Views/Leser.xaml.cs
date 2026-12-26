@@ -84,6 +84,8 @@ namespace Brev.Win.Views
         private readonly FontFamily _emneSkrift;
         private bool _magasin;
 
+        private static SolidColorBrush LysGronn => new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x34, 0xC7, 0x59));
+
         public Leser()
         {
             InitializeComponent();
@@ -122,6 +124,8 @@ namespace Brev.Win.Views
                 _magasin = value;
                 Knapperad.RequestedTheme = value ? ElementTheme.Dark : ElementTheme.Default; // lyse knapper på blått i begge modusene
                 Knapperad.Background = value ? new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x04, 0x2C, 0x53)) : null;
+                IkkeSpamIkon.Foreground = IkkeSpamTekst.Foreground = value ? LysGronn : Tema.Gronn;
+                OppdaterGjoremalKnapp();
                 Knapperad.Padding = value ? new Thickness(16, 10, 16, 10) : new Thickness(12, 8, 12, 8);
                 LeserEmne.FontFamily = value ? new FontFamily("Georgia") : _emneSkrift;
                 LeserEmne.FontSize = value ? 24 : 20;
@@ -1374,10 +1378,10 @@ namespace Brev.Win.Views
         {
             bool finnes = _gjoremal.Count > 0;
             bool forslag = !finnes && _forslag != null;
-            GjoremalIkon.Foreground = finnes
-                ? Tema.Pensel("TemaGronn")
-                : forslag ? new SolidColorBrush(Farger.Blaa)
-                : Tema.Tekst;
+            // På den mørkeblå raden i Magasin er fargene lyse i begge modusene
+            GjoremalIkon.Foreground = finnes ? (_magasin ? LysGronn : Tema.Gronn)
+                : forslag ? new SolidColorBrush(_magasin ? Microsoft.UI.ColorHelper.FromArgb(255, 0x7F, 0xB0, 0xFF) : Farger.Blaa)
+                : _magasin ? new SolidColorBrush(Microsoft.UI.Colors.White) : Tema.Tekst;
             string hjelp = finnes ? "Ligger i Gjøreliste" : forslag ? "Claude har forslag" : "Lag gjøremål";
             ToolTipService.SetToolTip(GjoremalKnapp, hjelp);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(GjoremalKnapp, hjelp);
