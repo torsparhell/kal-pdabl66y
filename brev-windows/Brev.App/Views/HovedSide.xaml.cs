@@ -149,6 +149,8 @@ namespace Brev.Win.Views
                     rad.HytteEndret();
                 }
             });
+            // VIP-lista er endret på iPhone eller Mac
+            VipListe.Endret += (_, _) => DispatcherQueue.TryEnqueue(VipEndret);
             // Egen rekkefølge på postkassene (Innstillinger → Generelt): menyen bygges på nytt med en gang
             Menyrekkefolgen.Endret += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
@@ -544,7 +546,6 @@ namespace Brev.Win.Views
         /// </summary>
         private IEnumerable<MessageSummary> SlaSammenMotesvar(IEnumerable<MessageSummary> kilde)
         {
-            _svarGrupper.Clear();
             List<MessageSummary> alle = kilde.ToList();
             var grupper = alle.Where(Motesvarrad.ErSvar)
                 .GroupBy(m => (m.FromAddress.ToLowerInvariant(), m.Date.ToLocalTime().Date))
@@ -642,6 +643,7 @@ namespace Brev.Win.Views
         private void KladderEndret()
         {
             OppdaterUtboksPunkt();
+            RyddSendingsbannere();
             if (_postkasse.Type is PostkasseType.Kladd or PostkasseType.Utboks)
             {
                 VisListe();
@@ -985,12 +987,26 @@ namespace Brev.Win.Views
             {
                 kilde = kilde.Where(m => !SkjultAvSendOgArkiver(m));
             }
-            kilde = _postkasse.ErFraInnboksen && !soker ? SlaSammenMotesvar(kilde) : kilde;
+            _svarGrupper.Clear();
+            _samtaler.Clear();
+            if (_postkasse.ErFraInnboksen && !soker)
+            {
+                kilde = SlaSammenMotesvar(kilde);
+            }
+            if (SamlerSamtaler && !soker)
+            {
+                kilde = SamleSamtaler(kilde);
+            }
 
             _liste.Sett(kilde.ToList(), Epost.Finn);
+            foreach (EpostRad rad in _liste.Rader)
+            {
+                rad.Antall = AntallIRaden(rad.Id);
+            }
 
-            // Var den åpne e-posten borte fra lista (flyttet et annet sted), står leseren tom
-            if (_apen != null && _liste.Finn(_apen.Id) == null && !soker)
+            // Var den åpne e-posten borte fra lista (flyttet et annet sted), står leseren tom. Står den i en samtale
+            // som har fått et nytt svar, blir den stående – raden vises som ulest til du åpner den.
+            if (_apen != null && ApenRad() == null && !soker)
             {
                 VisIngenEpost();
             }
@@ -1336,6 +1352,7 @@ namespace Brev.Win.Views
                 _ = HentSendtAsync();
                 _ = HentClaudeUtkastAsync();
                 _ = Hyttemerker.HentAsync();
+                _ = VipListe.SynkAsync();
                 _ = HentOppfolgingAsync();
             }
 
@@ -1409,7 +1426,12 @@ namespace Brev.Win.Views
                     }
                 }).ToList();
                 IReadOnlyList<MessageSummary>[] lister = await Task.WhenAll(oppgaver);
+                var kjente = new HashSet<string>(_sendt.Select(m => m.Id));
                 _sendt = lister.SelectMany(l => l).ToList();
+                if (SamlerSamtaler && _sendt.Any(m => !kjente.Contains(m.Id)))
+                {
+                    VisListe(); // Dine egne svar kan binde sammen e-poster som sto på hver sin rad
+                }
                 Adressebok.Legg(_sendt);
                 Soklager.Legg(_sendt);
                 _ = OppdaterPostkasserStilleAsync();
@@ -1714,6 +1736,7 @@ namespace Brev.Win.Views
         private async Task VisEpostAsync(EpostRad rad)
         {
             _apen = rad;
+            _apnetFra = rad.Id;
             Kladd? kladd = KladdLager.FraRad(rad.Epost);
             if (kladd != null)
             {
@@ -1723,29 +1746,6 @@ namespace Brev.Win.Views
             }
             StartLesKlokke(rad);
             await Leseren.VisAsync(rad, Samtale(rad.Epost), serverKladd: _postkasse.Type is PostkasseType.Kladd or PostkasseType.FraClaude);
-        }
-
-        /// <summary>
-        /// E-postene i samme samtale som er hentet (innboksen, postkassen som vises og Sendt når den er hentet),
-        /// med denne. Bare én: ingen kort.
-        /// </summary>
-        private IReadOnlyList<MessageSummary> Samtale(MessageSummary epost)
-        {
-            if (string.IsNullOrEmpty(epost.ThreadKey) || KladdLager.ErLokal(epost))
-            {
-                return new[] { epost };
-            }
-            var alle = new Dictionary<string, MessageSummary>();
-            foreach (MessageSummary m in _innboks.Concat(_eposter).Concat(_sendt))
-            {
-                // Kladder (også dem i Gmails «All Mail») er aldri kort i samtalen (som iPhone/Mac 21.12.2026)
-                if (m.ThreadKey == epost.ThreadKey && !m.IsDraft && !_skjult.ContainsKey(m.Id) && !alle.ContainsKey(m.Id))
-                {
-                    alle[m.Id] = m;
-                }
-            }
-            alle[epost.Id] = epost;
-            return alle.Values.OrderBy(m => m.Date).ToList();
         }
 
         /// <summary>Raden i lista for e-posten, eller en ny rad når den ikke står der (f.eks. et kort fra Sendt).</summary>
@@ -1790,7 +1790,9 @@ namespace Brev.Win.Views
         // =====================================================================
 
         /// <summary>Knappene i leseren (hovedvinduet og e-post i eget vindu).</summary>
-        private void Leseren_Handling(object? sender, LeserHandlingArgs e) => Utfor(e.Handling, e.Rad, e.Mappe, e.Tid);
+        private void Leseren_Handling(object? sender, LeserHandlingArgs e) =>
+            Utfor(e.Handling, e.Handling is LeserHandling.Arkiver or LeserHandling.Slett or LeserHandling.Flytt or LeserHandling.IkkeSpam or LeserHandling.Utsett
+                && ApenRad() is EpostRad hele ? hele : e.Rad, e.Mappe, e.Tid); // gjelder hele samtalen, uansett hvilket kort som er åpent
 
         /// <summary>Gjør handlingen på e-posten. Brukes av leseren her, e-post i eget vindu og Ctrl+K.</summary>
         internal void Utfor(LeserHandling handling, EpostRad rad, FolderInfo? mappe = null, DateTimeOffset? tid = null)
@@ -1967,24 +1969,32 @@ namespace Brev.Win.Views
         private void ByttVip(EpostRad rad, bool boble = true)
         {
             bool erVip = VipListe.Bytt(rad.Epost.FromAddress);
-            foreach (EpostRad r in _liste.Rader.ToList())
-            {
-                r.VipEndret();
-            }
-            ByggMeny();
-            if (_postkasse.Type == PostkasseType.Vip)
-            {
-                VisListe();
-            }
+            VipEndret();
             if (boble)
             {
                 Boble.Vis(erVip ? rad.Avsender + " er lagt til VIP" : rad.Avsender + " er fjernet fra VIP", () => ByttVip(rad, boble: false), 6);
             }
         }
 
+        private void VipEndret()
+        {
+            foreach (EpostRad r in _liste.Rader.ToList())
+            {
+                r.VipEndret();
+            }
+            if (Epost.Alle.Count > 0)
+            {
+                ByggMeny();
+            }
+            if (_postkasse.Type == PostkasseType.Vip)
+            {
+                VisListe();
+            }
+        }
+
         /// <summary>
         /// Arkiver, slett eller flytt: raden glir ut med en gang og neste e-post velges, serveren gjør jobben
-        /// i bakgrunnen, og angre-bobla vises. Går det galt, kommer raden tilbake og feilen står i bobla.
+        /// i bakgrunnen, og angre-bobla vises. Arkiveres e-posten som er åpen, lukkes den i stedet for at neste åpnes. Går det galt, kommer raden tilbake og feilen står i bobla.
         /// </summary>
         private async Task FlyttAsync(EpostRad rad, MoveKind type, string? mappe = null, string? mappeNavn = null,
             string? boble = null, Func<Task>? etterAngre = null)
@@ -1994,6 +2004,7 @@ namespace Brev.Win.Views
                 ForkastKladd(lokal);
                 return;
             }
+            rad = RadMed(rad.Id) ?? rad; // Et kort i en samtale: hele samtalen, som på iPhone og Mac
             Account? konto = Epost.Finn(rad.Epost.AccountId);
             if (konto == null || _skjult.ContainsKey(rad.Id))
             {
@@ -2013,7 +2024,7 @@ namespace Brev.Win.Views
                 return;
             }
 
-            bool varValgt = ReferenceEquals(_apen, rad) || ReferenceEquals(Liste.SelectedItem, rad);
+            bool varValgt = ReferenceEquals(_apen, rad) || ReferenceEquals(Liste.SelectedItem, rad) || ReferenceEquals(ApenRad(), rad);
             EpostRad? neste = _liste.Nabo(rad);
             _skjult[rad.Id] = null;
 
@@ -2025,6 +2036,7 @@ namespace Brev.Win.Views
             };
             var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen && !festetIArkiv)
             {
+                Epost = Raa(rad.Epost),
                 EtterAngre = etterAngre,
                 SokVersjon = _sokTreff.Any(m => m.Id == rad.Id) ? _sokVersjon : null,
             };
@@ -2033,24 +2045,10 @@ namespace Brev.Win.Views
             if (type is (MoveKind.Archive or MoveKind.Delete) && angring.FraInnboks)
             {
                 angring.Kopier.AddRange(FlyttKopier(rad.Epost, type));
-                // Raden står for flere møtesvar: de andre svarene følger med (og kommer tilbake med Angre)
-                if (_svarGrupper.TryGetValue(rad.Id, out List<MessageSummary>? andreSvar))
-                {
-                    foreach (MessageSummary m in andreSvar)
-                    {
-                        if (Epost.Finn(m.AccountId) is not Account mKonto || _skjult.ContainsKey(m.Id))
-                        {
-                            continue;
-                        }
-                        _skjult[m.Id] = null;
-                        Task<MoveResult> mOppgave = type == MoveKind.Delete
-                            ? Epost.Tjeneste.DeleteAsync(mKonto, m)
-                            : Epost.Tjeneste.ArchiveAsync(mKonto, m);
-                        angring.Kopier.Add((mKonto, m.Id, mOppgave));
-                        _ = FulgteKopienAsync(m.Id, mOppgave);
-                    }
-                }
             }
+            // Raden står for flere e-poster: resten av samtalen (eller møtesvarene) følger med, og kommer tilbake med Angre
+            FlyttResten(angring, type, mappe);
+            int antall = angring.Medlemmer.Count + 1;
             _angring = angring;
 
             try
@@ -2068,7 +2066,13 @@ namespace Brev.Win.Views
             _liste.Fjern(rad);
             if (varValgt)
             {
-                if (neste != null && _liste.Finn(neste.Id) != null)
+                if (type == MoveKind.Archive && _leserApen)
+                {
+                    // Arkiver på en åpen e-post: tilbake til innboksen, ikke videre til neste e-post (Tor 26.12.2026)
+                    Liste.SelectedItem = null;
+                    VisIngenEpost();
+                }
+                else if (neste != null && _liste.Finn(neste.Id) != null)
                 {
                     Liste.SelectedItem = neste;
                     if (!_leserApen)
@@ -2087,8 +2091,8 @@ namespace Brev.Win.Views
 
             VisBoble(boble ?? type switch
             {
-                MoveKind.Archive => "Arkivert",
-                MoveKind.Delete => "Slettet",
+                MoveKind.Archive => antall > 1 ? "Arkivert (" + antall + ")" : "Arkivert",
+                MoveKind.Delete => antall > 1 ? "Slettet (" + antall + ")" : "Slettet",
                 _ => "Flyttet til «" + (mappeNavn ?? mappe) + "»",
             }, angre: true);
 
@@ -2115,6 +2119,10 @@ namespace Brev.Win.Views
                     foreach ((Account kKonto, string kId, Task<MoveResult> kOppgave) in angring.Kopier)
                     {
                         _ = AngreKopiAsync(kKonto, kId, kOppgave);
+                    }
+                    foreach (Medlem medlem in angring.Medlemmer)
+                    {
+                        _ = AngreMedlemAsync(medlem);
                     }
                 }
                 VisListe();
@@ -2145,6 +2153,10 @@ namespace Brev.Win.Views
             {
                 _ = AngreKopiAsync(kKonto, kId, kOppgave);
             }
+            foreach (Medlem medlem in angring.Medlemmer)
+            {
+                _ = AngreMedlemAsync(medlem);
+            }
 
             MoveResult resultat;
             try
@@ -2157,7 +2169,7 @@ namespace Brev.Win.Views
             }
 
             // Tilbake i lista med en gang; serveren følger etter
-            MessageSummary epost = angring.Rad.Epost;
+            MessageSummary epost = angring.Epost;
             _skjult.Remove(epost.Id);
             LeggTilKilde(epost, angring.FraInnboks);
             LeggTilbakeISoket(epost, angring);
@@ -2221,23 +2233,25 @@ namespace Brev.Win.Views
             MessageSummary foer = rad.Epost;
             HuskEndret(rad.Id, lest: lest);
             rad.SettLest(lest);
-            ErstattIKilde(rad.Epost);
+            ErstattIKilde(rad.Id, lest: lest);
             OppdaterTellere();
             if (ReferenceEquals(rad, _apen))
             {
                 OppdaterVerktoy();
             }
             SammeForKopiene(foer, (k, m) => Epost.Tjeneste.SetReadAsync(k, m, lest));
-            // Raden står for flere møtesvar: alle merkes, ellers ble tallet på uleste stående
-            if (_svarGrupper.TryGetValue(rad.Id, out List<MessageSummary>? andreSvar))
+            // Raden står for flere e-poster (samtale eller møtesvar): alle merkes, ellers ble tallet på uleste stående
+            foreach (MessageSummary m in AndreIRaden(rad.Id).ToList())
             {
-                foreach (MessageSummary m in andreSvar.ToList())
+                MessageSummary naa = Raa(m);
+                if (naa.IsRead != lest)
                 {
-                    if (_innboks.FirstOrDefault(i => i.Id == m.Id) is MessageSummary svar && svar.IsRead != lest)
-                    {
-                        _ = SettSvarLestAsync(svar, lest);
-                    }
+                    _ = SettSvarLestAsync(naa, lest);
                 }
+            }
+            if (_liste.Finn(rad.Id) == null && RadMed(rad.Id) != null)
+            {
+                VisListe(); // Et kort i en samtale: raden er lest når alle er det
             }
             try
             {
@@ -2247,7 +2261,7 @@ namespace Brev.Win.Views
             {
                 HuskEndret(rad.Id, lest: !lest);
                 rad.SettLest(!lest);
-                ErstattIKilde(rad.Epost);
+                ErstattIKilde(rad.Id, lest: !lest);
                 OppdaterTellere();
                 if (ReferenceEquals(rad, _apen))
                 {
@@ -2257,7 +2271,7 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>Et av de andre møtesvarene bak raden merkes sammen med den.</summary>
+        /// <summary>En av de andre e-postene bak raden (samtale eller møtesvar) merkes sammen med den.</summary>
         private async Task SettSvarLestAsync(MessageSummary svar, bool lest)
         {
             if (Epost.Finn(svar.AccountId) is not Account konto)
@@ -2265,7 +2279,7 @@ namespace Brev.Win.Views
                 return;
             }
             HuskEndret(svar.Id, lest: lest);
-            ErstattIKilde(svar with { IsRead = lest });
+            ErstattIKilde(svar.Id, lest: lest);
             OppdaterTellere();
             SammeForKopiene(svar, (k, m) => Epost.Tjeneste.SetReadAsync(k, m, lest));
             try
@@ -2275,7 +2289,7 @@ namespace Brev.Win.Views
             catch (Exception feil)
             {
                 HuskEndret(svar.Id, lest: !lest);
-                ErstattIKilde(svar);
+                ErstattIKilde(svar.Id, lest: !lest);
                 OppdaterTellere();
                 VisHandlingsfeil("Merke som " + (lest ? "lest" : "ulest"), feil);
             }
@@ -2301,10 +2315,18 @@ namespace Brev.Win.Views
             MessageSummary foer = rad.Epost;
             HuskEndret(rad.Id, festet: festet);
             rad.SettFestet(festet);
-            ErstattIKilde(rad.Epost);
+            ErstattIKilde(rad.Id, festet: festet);
             if (ReferenceEquals(rad, _apen))
             {
                 OppdaterVerktoy();
+            }
+            // Raden er festet når noe i samtalen er det: da løsnes alt som er festet
+            if (!festet)
+            {
+                foreach (MessageSummary m in AndreIRaden(rad.Id).Select(Raa).Where(m => m.IsFlagged).ToList())
+                {
+                    _ = LosneMedlemAsync(m);
+                }
             }
             SammeForKopiene(foer, (k, m) => Epost.Tjeneste.SetFlaggedAsync(k, m, festet));
             try
@@ -2315,12 +2337,35 @@ namespace Brev.Win.Views
             {
                 HuskEndret(rad.Id, festet: !festet);
                 rad.SettFestet(!festet);
-                ErstattIKilde(rad.Epost);
+                ErstattIKilde(rad.Id, festet: !festet);
                 if (ReferenceEquals(rad, _apen))
                 {
                     OppdaterVerktoy();
                 }
                 VisHandlingsfeil(festet ? "Feste" : "Løsne", feil);
+            }
+        }
+
+        /// <summary>En av de andre e-postene i samtalen løsnes sammen med raden.</summary>
+        private async Task LosneMedlemAsync(MessageSummary epost)
+        {
+            if (Epost.Finn(epost.AccountId) is not Account konto)
+            {
+                return;
+            }
+            HuskEndret(epost.Id, festet: false);
+            ErstattIKilde(epost.Id, festet: false);
+            SammeForKopiene(epost, (k, m) => Epost.Tjeneste.SetFlaggedAsync(k, m, false));
+            try
+            {
+                await Epost.Tjeneste.SetFlaggedAsync(konto, epost, false);
+            }
+            catch (Exception feil)
+            {
+                HuskEndret(epost.Id, festet: true);
+                ErstattIKilde(epost.Id, festet: true);
+                VisListe();
+                VisHandlingsfeil("Løsne", feil);
             }
         }
 
@@ -2330,30 +2375,19 @@ namespace Brev.Win.Views
         // ---- Kildelistene (det som er hentet fra serveren) ----
 
         /// <summary>
-        /// Lest og festet fra raden inn i listene. Bare flaggene: raden kan ha et annet emne enn e-posten
-        /// («Kanskje på 6 møter» står for flere).
+        /// Lest eller festet inn i listene. Bare det som ble endret: raden kan stå for flere e-poster, og er da ulest eller
+        /// festet uten at den øverste e-posten er det.
         /// </summary>
-        private void ErstattIKilde(MessageSummary ny)
+        private void ErstattIKilde(string id, bool? lest = null, bool? festet = null)
         {
-            for (int i = 0; i < _innboks.Count; i++)
+            foreach (List<MessageSummary> liste in new[] { _innboks, _eposter, _festetArkiv })
             {
-                if (_innboks[i].Id == ny.Id)
+                for (int i = 0; i < liste.Count; i++)
                 {
-                    _innboks[i] = _innboks[i] with { IsRead = ny.IsRead, IsFlagged = ny.IsFlagged };
-                }
-            }
-            for (int i = 0; i < _eposter.Count; i++)
-            {
-                if (_eposter[i].Id == ny.Id)
-                {
-                    _eposter[i] = _eposter[i] with { IsRead = ny.IsRead, IsFlagged = ny.IsFlagged };
-                }
-            }
-            for (int i = 0; i < _festetArkiv.Count; i++)
-            {
-                if (_festetArkiv[i].Id == ny.Id)
-                {
-                    _festetArkiv[i] = _festetArkiv[i] with { IsRead = ny.IsRead, IsFlagged = ny.IsFlagged };
+                    if (liste[i].Id == id)
+                    {
+                        liste[i] = liste[i] with { IsRead = lest ?? liste[i].IsRead, IsFlagged = festet ?? liste[i].IsFlagged };
+                    }
                 }
             }
         }
@@ -2433,6 +2467,7 @@ namespace Brev.Win.Views
             public Angring(EpostRad rad, Account konto, Task<MoveResult> oppgave, bool fraInnboks)
             {
                 Rad = rad;
+                Epost = rad.Epost;
                 Konto = konto;
                 Oppgave = oppgave;
                 FraInnboks = fraInnboks;
@@ -2442,6 +2477,10 @@ namespace Brev.Win.Views
             public DateTime Tid { get; } = DateTime.UtcNow;
 
             public EpostRad Rad { get; }
+            /// <summary>E-posten slik den ble hentet (raden kan vise emnet og flaggene for flere).</summary>
+            public MessageSummary Epost { get; init; }
+            /// <summary>Resten av samtalen, flyttet sammen med raden.</summary>
+            public List<Medlem> Medlemmer { get; } = new List<Medlem>();
             public Account Konto { get; }
             public Task<MoveResult> Oppgave { get; }
             public bool FraInnboks { get; }

@@ -100,6 +100,12 @@ namespace Brev.Win.Services
         /// <summary>VIP-avsendere (adresser med små bokstaver). Endres fra høyreklikkmenyen på en e-post, se <see cref="VipListe"/>.</summary>
         public System.Collections.Generic.List<string> Vip { get; set; } = new System.Collections.Generic.List<string>();
 
+        /// <summary>VIP-endringer som ikke er sendt til serveren ennå (se <see cref="VipListe.SynkAsync"/>).</summary>
+        public System.Collections.Generic.List<Brev.Core.VipEndring>? VipKo { get; set; }
+
+        /// <summary>VIP-lista fra før synken er lagt i køen (gjøres én gang).</summary>
+        public bool VipSynket { get; set; }
+
         /// <summary>Utsatt e-post: Message-ID → når den skal tilbake i innboksen (se <see cref="Brev.Win.Services.Utsatt"/>).</summary>
         public System.Collections.Generic.Dictionary<string, DateTimeOffset>? UtsattEpost { get; set; }
 

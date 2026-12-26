@@ -161,9 +161,10 @@ Feil skrives også til tekstfiler her:
 | `Brev.App/Views/Lesevindu.cs` | E-post i eget vindu (dobbeltklikk). |
 | `Brev.App/Views/Skrivevindu.xaml` | Skrivevinduet. `Adressefelt.cs` er Til/Kopi/Blindkopi med bobler og forslag. |
 | `Brev.App/Views/HovedSide.*.cs` | Hovedsiden delt i biter: `Skriving` (svar, kladder), `Kommandoer` (Ctrl+K), `Rulling` (plassen i lista). |
+| `Brev.App/Views/HovedSide.Samtaler.cs` | Én rad per samtale i lista. Reglene for hva som hører sammen, står i `Brev.Core/Samtaler.cs`. |
 | `Brev.App/Views/AngreBoble.cs` | Bobla nederst med «Angre». |
 | `Brev.App/Services/Kladder.cs` | Kladdene på disken (`KladdLager`). |
-| `Brev.App/Services/Utsending.cs` | Sending med angre, Utboks og sendt-lyden. |
+| `Brev.App/Services/Utsending.cs` | Sending med angre og Utboks. |
 | `Brev.App/Services/RikTekst.cs` | Gjør teksten i skrivevinduet om til HTML (fet, kursiv, lister, lenker) og ren tekst. |
 | `Brev.App/Services/Adressebok.cs` | Adresseforslagene (fra e-posten som er hentet). |
 | `Brev.App/Views/SveipFlate.cs` | Sveip for å arkivere (styreflate og berøring). |
@@ -174,7 +175,7 @@ Feil skrives også til tekstfiler her:
 | `Brev.App/ViewModels/` | Radene i lista og datogruppene (endrer bare det som er endret, så lista ikke hopper). |
 | `Brev.App/Services/Epost.cs` | Kontoene, hemmelighetene, Google og e-postmotoren samlet ett sted. |
 | `Brev.App/Services/WindowsHemmeligheter.cs` | Passord i Windows' Legitimasjonsbehandling. |
-| `Brev.App/Services/EpostHtml.cs` | Gjør e-posten om til siden som vises (mørk når e-posten ikke har egen bakgrunn). |
+| `Brev.App/Services/EpostHtml.cs` | Gjør e-posten om til siden som vises (fargene snus i mørk modus, som på iPhone og Mac). |
 | `Brev.App/Services/UpdateService.cs` | Oppdateringen (sjekk, nedlasting, omstart). |
 | `Brev.App/Views/OppdateringsKnapp.xaml` | Den blå knappen. Kan flyttes hvor som helst; den styrer seg selv. |
 | `Brev.App/Services/Logg.cs` | Loggfilene. |

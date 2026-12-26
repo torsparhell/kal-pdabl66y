@@ -55,7 +55,7 @@ namespace Brev.Win.Views
             Fot.Children.Remove(Oppdatering);
             MagasinClaude.Child = null;
             MagasinLinjer.Children.Remove(InnloggingMangler);
-            MagasinLinjer.Children.Remove(Oppdatering);
+            MagasinOppdatering.Child = null;
             ListeFlate.Children.Remove(SokFelt);
             MagasinSok.Children.Remove(SokFelt);
 
@@ -68,7 +68,8 @@ namespace Brev.Win.Views
                 ClaudeKnappen.HorizontalAlignment = HorizontalAlignment.Left;
                 MagasinClaude.Child = ClaudeKnappen;
                 MagasinLinjer.Children.Insert(0, InnloggingMangler);
-                MagasinLinjer.Children.Add(Oppdatering);
+                Oppdatering.Kompakt = true;
+                MagasinOppdatering.Child = Oppdatering;
                 Grid.SetRow(SokFelt, 0);
                 SokFelt.Margin = new Thickness(0, 6, 0, 0);
                 MagasinSok.Children.Add(SokFelt);
@@ -84,6 +85,7 @@ namespace Brev.Win.Views
                 ClaudeKnappen.HorizontalAlignment = HorizontalAlignment.Stretch;
                 Fot.Children.Insert(0, InnloggingMangler);
                 Fot.Children.Insert(1, ClaudeKnappen);
+                Oppdatering.Kompakt = false;
                 Fot.Children.Insert(2, Oppdatering);
                 Grid.SetRow(SokFelt, 1);
                 SokFelt.Margin = new Thickness(12, 4, 12, 8);

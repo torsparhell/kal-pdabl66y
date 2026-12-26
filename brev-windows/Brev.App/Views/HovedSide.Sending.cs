@@ -16,11 +16,11 @@ namespace Brev.Win.Views
     /// </summary>
     public sealed partial class HovedSide
     {
-        /// <summary>«Send og arkiver» på vei ut: kladdens id → samtalen (ThreadKey) og e-posten det ble svart på.</summary>
-        private readonly Dictionary<Guid, (string Traad, string OriginalId)> _sendOgArkiver = new Dictionary<Guid, (string Traad, string OriginalId)>();
+        /// <summary>«Send og arkiver» på vei ut: kladdens id → samtalen (ThreadKey, for svar som kommer imens) og e-postene i den.</summary>
+        private readonly Dictionary<Guid, (string Traad, HashSet<string> Ider)> _sendOgArkiver = new Dictionary<Guid, (string Traad, HashSet<string> Ider)>();
 
         private bool SkjultAvSendOgArkiver(MessageSummary epost) =>
-            _sendOgArkiver.Values.Any(v => v.OriginalId == epost.Id || (v.Traad.Length > 0 && v.Traad == epost.ThreadKey));
+            _sendOgArkiver.Values.Any(v => v.Ider.Contains(epost.Id) || (v.Traad.Length > 0 && v.Traad == epost.ThreadKey));
 
         private void SendOgArkiverStartet(Kladd kladd)
         {
@@ -28,9 +28,12 @@ namespace Brev.Win.Views
             {
                 return;
             }
-            _sendOgArkiver[kladd.Id] = (original.ThreadKey ?? "", original.Id);
+            _sendOgArkiver[kladd.Id] = (original.ThreadKey ?? "", SamtaleIder(original));
             VisListe();
         }
+
+        private HashSet<string> SamtaleIder(MessageSummary original) =>
+            new HashSet<string>(Samtale(original).Select(m => m.Id), StringComparer.Ordinal) { original.Id };
 
         /// <summary>Angre eller feil: samtalen kommer tilbake i lista.</summary>
         private void SendOgArkiverAngret(Kladd kladd)
@@ -54,8 +57,9 @@ namespace Brev.Win.Views
         private async Task ArkiverSamtaleAsync(MessageSummary original)
         {
             string traad = original.ThreadKey ?? "";
+            HashSet<string> ider = SamtaleIder(original);
             List<MessageSummary> samtale = _innboks
-                .Where(m => !_skjult.ContainsKey(m.Id) && (m.Id == original.Id || (traad.Length > 0 && m.ThreadKey == traad)))
+                .Where(m => !_skjult.ContainsKey(m.Id) && (ider.Contains(m.Id) || (traad.Length > 0 && m.ThreadKey == traad)))
                 .ToList();
             var arkivert = new List<(Account Konto, MessageSummary Epost, MoveResult Flytt)>();
             foreach (MessageSummary m in samtale)

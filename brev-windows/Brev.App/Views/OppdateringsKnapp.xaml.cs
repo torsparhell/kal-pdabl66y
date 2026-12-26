@@ -28,6 +28,19 @@ namespace Brev.Win.Views
             Unloaded += (_, _) => UpdateService.Felles.PropertyChanged -= TjenestenEndret;
         }
 
+        private bool _kompakt;
+
+        /// <summary>I toppen av Magasin: kort tekst på den grå knappen, så den får plass ved siden av «Hent».</summary>
+        public bool Kompakt
+        {
+            get => _kompakt;
+            set
+            {
+                _kompakt = value;
+                Vis();
+            }
+        }
+
         private void TjenestenEndret(object? sender, PropertyChangedEventArgs e) => Vis();
 
         private void Knapp_Click(object sender, RoutedEventArgs e) =>
@@ -43,7 +56,7 @@ namespace Brev.Win.Views
             SeKnapp.Visibility = blaa ? Visibility.Collapsed : Visibility.Visible;
             bool ser = t == OppdateringsTilstand.Ser;
             SeIkon.Visibility = ser ? Visibility.Collapsed : Visibility.Visible;
-            SeIkon.Glyph = t == OppdateringsTilstand.Nyeste ? "\uE73E" : "\uE72C";
+            SeIkon.Glyph = t == OppdateringsTilstand.Nyeste ? "\uE73E" : _kompakt ? "\uE896" : "\uE72C"; // «Hent» ved siden av har alt pila i ring
             SeRing.IsActive = ser;
             SeRing.Visibility = ser ? Visibility.Visible : Visibility.Collapsed;
             SeTekst.Text = t switch
@@ -53,6 +66,17 @@ namespace Brev.Win.Views
                 OppdateringsTilstand.Feilet => "Fikk ikke sjekket – prøv igjen",
                 _ => "Se etter ny versjon",
             };
+            ToolTipService.SetToolTip(SeKnapp, _kompakt ? SeTekst.Text : null);
+            if (_kompakt)
+            {
+                SeTekst.Text = t switch
+                {
+                    OppdateringsTilstand.Ser => "Ser etter",
+                    OppdateringsTilstand.Nyeste => "Har nyeste",
+                    OppdateringsTilstand.Feilet => "Prøv igjen",
+                    _ => "Sjekk versjon",
+                };
+            }
 
             switch (t)
             {

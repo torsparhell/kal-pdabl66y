@@ -39,6 +39,12 @@ public static class Emne
     /// <summary>Emnet uten noen Sv:/Re:/Vs:-forstavelser.</summary>
     public static string Rent(string? emne) => Splitt(emne).Resten;
 
+    /// <summary>Er den ytterste forstavelsen et svar («Sv:», «Re:» …)?</summary>
+    public static bool ErSvar(string? emne) => Splitt(emne).Første is string f && SvarOrd.Contains(f);
+
+    /// <summary>Er den ytterste forstavelsen en videresending («Vs:», «Fwd:» …)?</summary>
+    public static bool ErVideresending(string? emne) => Splitt(emne).Første is string f && VideresendOrd.Contains(f);
+
     /// <summary>Til visning: «Sv: » eller «Vs: » én gang foran, avhengig av den ytterste forstavelsen.</summary>
     public static string Ryddet(string? emne)
     {

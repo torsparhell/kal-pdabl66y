@@ -95,31 +95,41 @@ namespace Brev.Win.Views
         /// <summary>Utsetter e-posten til <paramref name="tid"/>, eller tar bort utsettelsen når den er null. Angre i bobla.</summary>
         internal void Utsett(EpostRad rad, DateTimeOffset? tid)
         {
-            MessageSummary epost = rad.Epost;
+            rad = RadMed(rad.Id) ?? rad;
+            MessageSummary epost = Raa(rad.Epost);
             if (KladdLager.ErLokal(epost))
             {
                 return;
             }
-            DateTimeOffset? foer = Utsatt.Til(epost);
-            if (tid is DateTimeOffset ny)
+            // Hele samtalen utsettes (som iPhone/Mac 11.12.2026), ellers sto den forrige e-posten igjen i innboksen.
+            // I «Utsatt» står e-postene hver for seg: da tas de andre i samtalen som sover, med tilbake.
+            List<MessageSummary> gruppe = _postkasse.Type == PostkasseType.Utsatt
+                ? Samtale(epost).Where(m => m.Id != epost.Id && Utsatt.Er(m)).ToList()
+                : AndreIRaden(rad.Id).Select(Raa).ToList();
+            gruppe.Insert(0, epost);
+            List<(MessageSummary Epost, DateTimeOffset? Til)> foer = gruppe.Select(m => (m, Utsatt.Til(m))).ToList();
+            void Bruk(MessageSummary m, DateTimeOffset? til)
             {
-                Utsatt.Sett(epost, ny);
+                if (til is DateTimeOffset naar)
+                {
+                    Utsatt.Sett(m, naar);
+                }
+                else
+                {
+                    Utsatt.Fjern(m);
+                }
             }
-            else
+            foreach (MessageSummary m in gruppe)
             {
-                Utsatt.Fjern(epost);
+                Bruk(m, tid);
             }
             VisListe();
             _liste.Finn(epost.Id)?.UtsattEndret();
             Boble.Vis(tid is DateTimeOffset t ? "Utsatt til " + Utsatt.Beskriv(t) : "Tilbake i innboksen", () =>
             {
-                if (foer is DateTimeOffset gammel)
+                foreach ((MessageSummary m, DateTimeOffset? til) in foer)
                 {
-                    Utsatt.Sett(epost, gammel);
-                }
-                else
-                {
-                    Utsatt.Fjern(epost);
+                    Bruk(m, til);
                 }
                 VisListe();
                 _liste.Finn(epost.Id)?.UtsattEndret();
