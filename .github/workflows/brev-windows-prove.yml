@@ -74,6 +74,26 @@ jobs:
           $s.Description = "Prøveutgave av Brev (fra grenen brev-windows-prove)"
           $s.Save()
 
+      - name: Feilene som korte merknader (kan leses uten innlogging)
+        if: failure()
+        run: |
+          foreach ($logg in "$env:UT\test.log", "$env:UT\bygg.log") {
+            if (-not (Test-Path $logg) -or (Get-Item $logg).LastWriteTime -lt (Get-Date).AddMinutes(-15)) { continue }
+            $linjer = @(Get-Content $logg)
+            $n = 0
+            for ($i = 0; $i -lt $linjer.Count -and $n -lt 9; $i++) {
+              if ($linjer[$i] -match '^\s*Failed\s+\S' ) {
+                $slutt = [Math]::Min($i + 9, $linjer.Count - 1)
+                Write-Host ("::error::" + (($linjer[$i..$slutt] | ForEach-Object { $_.Trim() }) -join '%0A')); $n++
+              }
+            }
+            $linjer | Where-Object { $_ -match 'error\s+[A-Za-z]+\d+\s*:' } | Sort-Object -Unique | Select-Object -First 60 |
+              ForEach-Object -Begin { $b = @() } -Process { $b += ($_ -replace '\s*\[[^\[\]]+proj\]\s*$', '' -replace '^.*brev-windows\\', '') } -End {
+                for ($k = 0; $k -lt $b.Count; $k += 10) { Write-Host ("::error::" + ($b[$k..([Math]::Min($k + 9, $b.Count - 1))] -join '%0A')) }
+              }
+          }
+          $global:LASTEXITCODE = 0
+
       - name: Ferdig
         if: always()
         run: |
