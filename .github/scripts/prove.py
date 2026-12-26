@@ -31,22 +31,47 @@ _husket = {}
 
 def api(sti):
     """Uendrede svar hentes med ETag, så ventingen ikke bruker opp Tors API-grense (22.12.2026)."""
-    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}{sti}")
-    # Innlogget når maskinen har en nøkkel (GH_TOKEN eller «gh auth token»), så mange oppslag ikke går tomme (25.12.2026)
-    if byggevakt.token():
-        req.add_unredirected_header("Authorization", "Bearer " + byggevakt.token())
-    if sti in _husket:
-        req.add_header("If-None-Match", _husket[sti][0])
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            svar = json.load(r)
-            if r.headers.get("ETag"):
-                _husket[sti] = (r.headers["ETag"], svar)
-            return svar
-    except urllib.error.HTTPError as e:
-        if e.code == 304 and sti in _husket:
-            return _husket[sti][1]
-        raise
+    def hent(med_nokkel):
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}{sti}")
+        # Innlogget når maskinen har en nøkkel (GH_TOKEN eller «gh auth token»), så mange oppslag ikke går tomme (25.12.2026)
+        if med_nokkel:
+            req.add_unredirected_header("Authorization", "Bearer " + byggevakt.token())
+        if sti in _husket:
+            req.add_header("If-None-Match", _husket[sti][0])
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                svar = json.load(r)
+                if r.headers.get("ETag"):
+                    _husket[sti] = (r.headers["ETag"], svar)
+                return svar
+        except urllib.error.HTTPError as e:
+            if e.code == 304 and sti in _husket:
+                return _husket[sti][1]
+            raise
+    if byggevakt.token() and not _avvist:
+        try:
+            return hent(True)
+        except urllib.error.HTTPError as e:
+            if e.code not in (401, 403):
+                raise
+            # Utløpt innlogging (26.12.2026, funn gj-oppsett-prove-ugyldig-nokkel): før ble hvert oppslag avvist i 25 minutter, og
+            # send.py pushet uprøvd kode. Repoet er offentlig, så resten leses uten nøkkel, slik bygg-status.py gjør.
+            _avvist.append(sti)
+            print("(GitHub avviste nøkkelen på maskinen – leser uten. Logg inn på nytt med: gh auth login)", flush=True)
+    return hent(False)
+
+
+_avvist = []
+
+
+def fra_forrige(nye, forrige):
+    """Flyttet prøvebygg (mac-vakt.py): (jobbene som alt var grønne i den forrige kjøringen, navnene som verken ble grønne der eller
+    er med i den nye). De siste har ingen prøvd – de skal aldri bli borte uten et ord (26.12.2026, funn
+    gj-oppsett-provebygg-flytt-mister-android: Android ble ikke med på flyttingen, og svaret ble likevel grønt)."""
+    har = {j["name"] for j in nye}
+    gamle = [j for j in forrige if j["name"].startswith("kompiler ") and j["name"] not in har]
+    return ([j for j in gamle if j.get("conclusion") == "success"],
+            sorted({j["name"].replace("kompiler ", "") for j in gamle if j.get("conclusion") not in ("success", "skipped")}))
 
 
 def uten_skip_ci(sha):
@@ -64,9 +89,51 @@ def uten_skip_ci(sha):
              "GIT_AUTHOR_DATE": ad, "GIT_COMMITTER_NAME": cn, "GIT_COMMITTER_EMAIL": ce, "GIT_COMMITTER_DATE": cd}).strip()
 
 
+def selvtest():
+    """Uten nett: python3 .github/scripts/prove.py --selvtest"""
+    import io
+    feil = []
+
+    def sjekk(navn, fikk, ventet):
+        print(f"{'✓' if fikk == ventet else '✗'} {navn}" + ("" if fikk == ventet else f": fikk {fikk}, ventet {ventet}"))
+        feil.extend([navn] if fikk != ventet else [])
+    j = lambda navn, k: {"name": navn, "conclusion": k}
+    forrige = [j("plan", "success"), j("kompiler brev-ios", "success"), j("kompiler brev-mac", "cancelled"), j("kompiler handle-android", "cancelled"),
+               j("kompiler ${{ matrix.app.app }}", "skipped"), j("kompiler edge-tester", "success")]
+    gronne, borte = fra_forrige([j("kompiler brev-mac", "success")], forrige)
+    sjekk("flyttet: de grønne fra forrige kjøring blir med", [x["name"] for x in gronne], ["kompiler brev-ios", "kompiler edge-tester"])
+    sjekk("flyttet: Android som ble avbrutt og ikke er med videre, meldes", borte, ["handle-android"])
+    sjekk("flyttet: alt som gjensto er med i den nye kjøringen", fra_forrige([j("kompiler brev-mac", "success"), j("kompiler handle-android", "success")], forrige)[1], [])
+    ekte, ekte_token, sett = urllib.request.urlopen, byggevakt._token, []
+
+    def aapne(req, timeout=0):
+        sett.append(req.get_header("Authorization"))
+        if req.get_header("Authorization"):
+            raise urllib.error.HTTPError(req.full_url, 401, "Bad credentials", {}, io.BytesIO(b""))
+        svar = io.BytesIO(b'{"workflow_runs": []}')
+        svar.headers = {}
+        return svar
+    try:
+        byggevakt._token, urllib.request.urlopen = "oppdiktet", aapne
+        try:
+            forste = api("/a")
+        except urllib.error.HTTPError as e:
+            forste = f"HTTP {e.code}"
+        sjekk("utløpt nøkkel: svaret hentes uten nøkkel", forste, {"workflow_runs": []})
+        api("/b")
+        sjekk("utløpt nøkkel: prøves bare én gang", sett, ["Bearer oppdiktet", None, None])
+    finally:
+        urllib.request.urlopen, byggevakt._token = ekte, ekte_token
+        _avvist.clear()
+    print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
+    return 1 if feil else 0
+
+
 def main():
     global MAKS
     argv = sys.argv[1:]
+    if "--selvtest" in argv:   # før noe pushes
+        sys.exit(selvtest())
     if "--vent" in argv:
         MAKS = int(float(argv[argv.index("--vent") + 1]) * 60)
     bare_svar = "--svar" in argv
@@ -109,13 +176,13 @@ def main():
     # Berører endringen ingen Apple-app, hopper GitHub over kompileringen og viser jobben med malnavnet
     # («kompiler ${{ matrix.app.app }}», conclusion skipped). Det er ikke en feil (22.12.2026: prove.py meldte rødt og «ikke push»).
     komp = [j for j in jobber if j["name"].startswith("kompiler") and j.get("conclusion") != "skipped"]
+    borte = []
     minutter = round((time.time() - start) / 60, 1)
     if komp and run.get("event") == "workflow_dispatch":
         # Flyttet til en annen maskin (mac-vakt.py): appene som alt var grønne, står i den forrige kjøringen
-        nye = {j["name"] for j in komp}
         for r in runs[1:]:
-            komp += [j for j in api(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"] if j["name"].startswith("kompiler ")
-                     and j.get("conclusion") == "success" and j["name"] not in nye]
+            gronne, borte = fra_forrige(komp, api(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"])
+            komp += gronne
             break
     if not komp:
         plan = next((j for j in jobber if j["name"] == "plan"), None)
@@ -130,7 +197,9 @@ def main():
         print("✓ Grønt: ingen iPhone- eller Mac-app berøres av endringen, så det var ingenting å kompilere. → Push til main.")
         sys.exit(0)
     feil = False
-    uten_svar = []
+    uten_svar = list(borte)
+    for navn in borte:
+        print(f"– {navn}: ble avbrutt da prøvebygget ble flyttet til en annen maskin, og er ikke prøvd – ikke en feil i koden")
     for j in komp:
         navn = j["name"].replace("kompiler ", "")
         maskin = j.get("runner_name") or "?"

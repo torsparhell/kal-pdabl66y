@@ -9,7 +9,7 @@ ikke er grønne ennå. Høyst én flytting: vakta går bare når velg-maskin.py 
 bygg, om [ikke-mac] eller om bygg køen har startet. Er opplastingen til TestFlight i gang, flyttes ingenting.
 
 Miljø: ACTIONS_TOKEN (github.token, actions: write), RUNNER_TOKEN (runnerstatus), REPO, RUN_ID, WORKFLOW, REF,
-ANSLAG_MAC og ANSLAG_GITHUB (minutter til siste jobb bør ha startet), APPER (JSON, bare prøvebygg).
+ANSLAG_MAC og ANSLAG_GITHUB (minutter til siste jobb bør ha startet), APPER og ANDROID (JSON, bare prøvebygg).
 Skriptet feiler aldri: går noe galt, skrives en advarsel.   Selvtest: python3 .github/scripts/mac-vakt.py --selvtest
 """
 import json, os, sys, time, urllib.request
@@ -129,18 +129,23 @@ def github_raskere(jobber):
     return bare_gh + 3 < M.ledig_fra(t["mac_gaar"], t["mac_ko"], max(1, len(M.macer())))[-1]
 
 
-def edge_uferdig():
-    """Edge-testene går på Linux og avbrytes med resten når kjøringen flyttes. Var de ikke grønne, må de kjøres på nytt."""
-    return any(j["name"].endswith("edge-tester") and j.get("conclusion") not in ("success", "skipped")
-               for j in M.hent(f"/actions/runs/{os.environ['RUN_ID']}/jobs?per_page=100")["jobs"])
+def flytt_inndata(til, apper, android, alle):
+    """Det den nye kjøringen av prøvebygget skal ta: alt som ikke er grønt ennå – Apple-appene (med maskin), Android-appene og
+    Edge-testene. alle: jobbene i denne kjøringen. Android og Edge går på Linux og avbrytes med resten når kjøringen flyttes
+    (26.12.2026, funn gj-oppsett-provebygg-flytt-mister-android: Android ble ikke med, og prøvebygget ble likevel grønt)."""
+    gronne = {j["name"].replace("kompiler ", "") for j in alle if j.get("conclusion") == "success"}
+    merke = ["self-hosted", "macOS", "ARM64"] if til == "mac" else "xcode-27"
+    edge = any(j["name"].endswith("edge-tester") and j.get("conclusion") not in ("success", "skipped") for j in alle)
+    return {"edge": "true" if edge else "false",
+            "apper": json.dumps([{**a, "runs_on": merke} for a in apper if a["app"] not in gronne]),
+            "android": json.dumps([a for a in android if a["app"] not in gronne])}
 
 
 def flytt(til, jobber):
     data = {"ref": os.environ.get("REF") or "main"}
     if os.environ.get("APPER"):
-        gronne = {j["navn"].replace("kompiler ", "") for j in jobber if j["konklusjon"] == "success"}
-        merke = ["self-hosted", "macOS", "ARM64"] if til == "mac" else "xcode-27"
-        data["inputs"] = {"edge": "true" if edge_uferdig() else "false", "apper": json.dumps([{**a, "runs_on": merke} for a in json.loads(os.environ["APPER"]) if a["app"] not in gronne])}
+        data["inputs"] = flytt_inndata(til, json.loads(os.environ["APPER"]), json.loads(os.environ.get("ANDROID") or "[]"),
+                                       M.hent(f"/actions/runs/{os.environ['RUN_ID']}/jobs?per_page=100")["jobs"])
     urllib.request.urlopen(urllib.request.Request(
         f"{M.API}/actions/workflows/{os.environ['WORKFLOW']}/dispatches", data=json.dumps(data).encode(), method="POST",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "mac-vakt", "Authorization": "Bearer " + os.environ["ACTIONS_TOKEN"]}), timeout=20)
@@ -222,6 +227,17 @@ def selvtest():
     sjekk("flyttet bygg, lang kø på Macen: la det stå", f([j("mac", "queued", 40)]), None)
     sjekk("flyttet bygg som går lenge: la det gå", f([j("mac", "in_progress", 40)]), None)
     sjekk("alt ferdig", v([j("mac", "completed"), j("github", "completed")]), "ferdig")
+    k = lambda navn, konklusjon: {"name": navn, "conclusion": konklusjon}
+    alle = [k("plan", "success"), k("kompiler brev-ios", "success"), k("kompiler brev-mac", None), k("kompiler handle-android", "cancelled"),
+            k("kompiler jobb-android", "success"), k("kompiler edge-tester", None)]
+    inn = flytt_inndata("mac", [{"app": "brev-ios"}, {"app": "brev-mac"}], [{"app": "handle-android", "gradle": "8.9"}, {"app": "jobb-android", "gradle": "8.9"}], alle)
+    sjekk("flytting: Android som ikke er grønn, blir med", json.loads(inn["android"]), [{"app": "handle-android", "gradle": "8.9"}])
+    sjekk("flytting: bare Apple-appene som gjenstår, med maskin", json.loads(inn["apper"]), [{"app": "brev-mac", "runs_on": ["self-hosted", "macOS", "ARM64"]}])
+    sjekk("flytting: Edge-testene som ikke var ferdige, blir med", inn["edge"], "true")
+    sjekk("flytting uten Android: tom liste", flytt_inndata("github", [{"app": "brev-mac"}], [], alle[:3])["android"], "[]")
+    yml = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "workflows", "provebygg.yml"), encoding="utf-8").read()
+    sjekk("provebygg.yml tar imot Android ved flytting", ["      android:\n" in yml, "android: ${{ inputs.android || steps.p.outputs.android || '[]' }}" in yml,
+                                                         "ANDROID: ${{ needs.plan.outputs.android }}" in yml], [True] * 3)
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
     return 1 if feil else 0
 

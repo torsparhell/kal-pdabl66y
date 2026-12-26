@@ -66,12 +66,27 @@ def kl(t):
 
 def api(sti, metode="GET", data=None):
     h = {"Accept": "application/vnd.github+json", "User-Agent": "opplasting"}
-    if os.environ.get("GITHUB_ACTIONS") and os.environ.get("GH_TOKEN"):
+    i_jobb = bool(os.environ.get("GITHUB_ACTIONS") and os.environ.get("GH_TOKEN"))
+    if i_jobb:
         h["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
-    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}{sti}", method=metode, headers=h,
-                                 data=json.dumps(data).encode() if data is not None else None)
-    with urllib.request.urlopen(req, timeout=20) as r:
-        svar = r.read()
+    elif metode == "GET":
+        # Fra en chat: LESING går innlogget når maskinen har en nøkkel, ellers stopper GitHub «status» med 403 etter 60 oppslag
+        # i timen (26.12.2026, funn gj-oppsett-opplasting-status-403). Alt som endrer noe, går fortsatt bare fra jobbene.
+        import byggevakt
+        if byggevakt.token():
+            h["Authorization"] = "Bearer " + byggevakt.token()
+
+    def hent(hoder):
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}{sti}", method=metode, headers=hoder,
+                                     data=json.dumps(data).encode() if data is not None else None)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read()
+    try:
+        svar = hent(h)
+    except urllib.error.HTTPError as e:
+        if i_jobb or "Authorization" not in h or e.code not in (401, 403):
+            raise
+        svar = hent({k: v for k, v in h.items() if k != "Authorization"})   # utløpt nøkkel: repoet er offentlig
     return json.loads(svar) if svar else None
 
 
@@ -515,6 +530,38 @@ def selvtest():
             sjekk(f"{f} har sperren, svaret og kvitteringen", [x in y for x in (
                 "opplasting.py port", "steps.sperre.outputs.vent == ''", "opplasting.py svar",
                 "steps.opplasting.outputs.merke || steps.sperre.outputs.merke")], [True] * 4)
+    print("— Oppslag hos GitHub fra en chat")
+    import byggevakt, io
+    ekte, ekte_token, miljo = urllib.request.urlopen, byggevakt._token, {k: os.environ.pop(k, None) for k in ("GITHUB_ACTIONS", "GH_TOKEN")}
+    sett = []
+
+    def later_som(avvis):
+        def aapne(req, timeout=0):
+            sett.append((req.get_method(), req.get_header("Authorization")))
+            if req.get_header("Authorization") and avvis:
+                raise urllib.error.HTTPError(req.full_url, 401, "Bad credentials", {}, io.BytesIO(b""))
+            return io.BytesIO(b'{"ok": 1}')
+        return aapne
+    try:
+        byggevakt._token, urllib.request.urlopen = "oppdiktet", later_som(False)
+        sjekk("status fra en chat leser innlogget", (api("/x"), sett[-1]), ({"ok": 1}, ("GET", "Bearer oppdiktet")))
+        urllib.request.urlopen = later_som(True)
+        sjekk("utløpt nøkkel: leser uten", (api("/x"), sett[-1]), ({"ok": 1}, ("GET", None)))
+        urllib.request.urlopen = later_som(False)
+        api("/x", "POST", {})
+        sjekk("fra en chat startes ingenting med nøkkelen", sett[-1], ("POST", None))
+        byggevakt._token = ""
+        api("/x")
+        sjekk("uten nøkkel på maskinen: som før", sett[-1], ("GET", None))
+        os.environ.update(GITHUB_ACTIONS="true", GH_TOKEN="jobbens")
+        api("/x", "POST", {})
+        sjekk("i jobbene: jobbens egen nøkkel, som før", sett[-1], ("POST", "Bearer jobbens"))
+    finally:
+        urllib.request.urlopen, byggevakt._token = ekte, ekte_token
+        for k, v in miljo.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
     return 1 if feil else 0
 

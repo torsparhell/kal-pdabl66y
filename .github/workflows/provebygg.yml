@@ -17,6 +17,9 @@ on:
       edge:
         description: "true når Edge-testene ikke var grønne ennå"
         default: "false"
+      android:
+        description: "Android-appene som gjenstår (JSON fra mac-vakt.py, 26.12.2026)"
+        default: "[]"
 
 concurrency:
   group: provebygg-${{ github.ref }}
@@ -36,7 +39,7 @@ jobs:
       apper: ${{ inputs.apper || steps.v.outputs.apper || '[]' }}
       antall: ${{ steps.p.outputs.antall || '1' }}
       edge: ${{ inputs.edge || steps.p.outputs.edge }}
-      android: ${{ steps.p.outputs.android || '[]' }}
+      android: ${{ inputs.android || steps.p.outputs.android || '[]' }}
       flytt: ${{ steps.v.outputs.flytt }}
       anslag_mac: ${{ steps.v.outputs.anslag_mac }}
       anslag_github: ${{ steps.v.outputs.anslag_github }}
@@ -87,6 +90,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           REF: ${{ github.ref_name }}
           APPER: ${{ needs.plan.outputs.apper }}
+          ANDROID: ${{ needs.plan.outputs.android }}
           ANSLAG_MAC: ${{ needs.plan.outputs.anslag_mac }}
           ANSLAG_GITHUB: ${{ needs.plan.outputs.anslag_github }}
         run: python3 .github/scripts/mac-vakt.py
