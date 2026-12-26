@@ -99,6 +99,8 @@ final class Lager: ObservableObject {
         let kode: Int
         let tekst: String
         let prov: (@MainActor () -> Void)?
+        /// Hvor feilen oppsto («hent» tas bort igjen når en senere henting går bra)
+        var sted = ""
         static func == (a: Feilbanner, b: Feilbanner) -> Bool { a.id == b.id }
     }
 
@@ -222,7 +224,7 @@ final class Lager: ObservableObject {
         let kode = f?.kode ?? (e as NSError).code
         // Banneret får en norsk setning; råteksten fra serveren går bare til app_feil.
         let tekst = f?.norsk ?? (e is URLError ? e.localizedDescription : Regn.bannertekst(kode: f?.kode))
-        feil = Feilbanner(tjeneste: tjeneste, kode: kode, tekst: tekst, prov: prov)
+        feil = Feilbanner(tjeneste: tjeneste, kode: kode, tekst: tekst, prov: prov, sted: sted)
         Feillogg.logg(sted, "\(tjeneste) \(kode): \(tekst)", detaljer: ["feil": String(describing: e)])
     }
 
@@ -335,9 +337,14 @@ final class Lager: ObservableObject {
                 UserDefaults.standard.set(k, forKey: "spotifyKlient")
             }
             sistHentet = Date()
+            // Hentingen gikk bra: banneret om at den feilet, skal ikke bli stående (kontroll 26.12.2026, synk2-1)
+            if feil?.sted == "hent" { feil = nil }
             lagreLokalt()
             await hentVenner()
         } catch {
+            // Tatt fram uten dekning: ikke banner, alt virker fra telefonen (Regn.visHentefeil). Ekte feil og det han
+            // selv ba om (dra for å oppdatere, «Prøv igjen», første start) vises som før.
+            guard Regn.visHentefeil(automatisk: !tving, urlKode: (error as? URLError)?.errorCode) else { return }
             visFeil(error, sted: "hent") { Task { await self.hent() } }
         }
     }

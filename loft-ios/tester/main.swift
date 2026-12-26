@@ -81,6 +81,15 @@ f = Regn.flett(lokale: [x], sky: [y, z], venter: [], slettes: [], kjent: [], gre
 lik(f.okter.count, 3, "eldre enn det skyen sendte beholdes"); lik(f.lastOpp, [], "uten ny opplasting")
 
 // Banneret viser norsk, aldri råteksten; entall skrives som entall (kodegjennomgang 25.12.2026)
+// Banneret ved henting: uten dekning på senteret er ikke en feil når appen henter av seg selv (synk2-1)
+lik(Regn.visHentefeil(automatisk: true, urlKode: -1009), false, "tatt fram uten nett: ikke banner")
+lik(Regn.visHentefeil(automatisk: true, urlKode: -1001), false, "tatt fram, tidsavbrudd: ikke banner")
+lik(Regn.visHentefeil(automatisk: true, urlKode: -1005), false, "tatt fram, mistet forbindelsen: ikke banner")
+lik(Regn.visHentefeil(automatisk: false, urlKode: -1009), true, "dro for å oppdatere uten nett: banner")
+lik(Regn.visHentefeil(automatisk: true, urlKode: nil), true, "serveren svarte med feil: banner")
+lik(Regn.visHentefeil(automatisk: true, urlKode: -1202), true, "sertifikatfeil er en ekte feil: banner")
+lik(Regn.visHentefeil(automatisk: false, urlKode: nil), true, "feil ved noe han trykket på: banner")
+
 lik(Regn.bannertekst(kode: 500), "Tjenesten har en feil akkurat nå. Prøv igjen om litt.", "serverfeil")
 lik(Regn.bannertekst(kode: 401), "Innloggingen virket ikke. Logg inn på nytt.", "innlogging")
 lik(Regn.bannertekst(kode: nil), "Det gikk ikke. Prøv igjen om litt.", "ukjent feil")

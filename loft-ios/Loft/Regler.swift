@@ -13,6 +13,16 @@ enum Regn {
         }
     }
 
+    /// Om en feil ved henting fra skyen skal vises i banneret. Tas appen fram uten dekning (på senteret), hentes det av
+    /// seg selv, og da er «uten nett» ikke en feil: alt ligger på telefonen og sendes senere. Ekte feil vises alltid, og
+    /// uten nett vises når han selv ba om hentingen (dra for å oppdatere, «Prøv igjen», første start).
+    /// `urlKode`: koden når feilen er en URLError (nettet), ellers nil (kontroll 26.12.2026, synk2-1).
+    static func visHentefeil(automatisk: Bool, urlKode: Int?) -> Bool {
+        guard automatisk, let k = urlKode else { return true }
+        // Ikke tilkoblet, mistet forbindelsen, tidsavbrudd, finner/når ikke tjeneren, DNS, mobildata av, roaming av
+        return ![-1009, -1005, -1001, -1003, -1004, -1006, -1020, -1018].contains(k)
+    }
+
     static func e1rm(_ s: Sett) -> Double { s.reps <= 1 ? s.kg : s.kg * (1 + Double(s.reps) / 30) }
 
     /// Færrest reps på denne vekta som slår den beste estimerte 1RM-en – samme regel som når settet hakes av.

@@ -29,6 +29,12 @@ REGLER = [
     ("loft-ios/Loft/Lager.swift",
      r"func slett\(_ o: Okt\) \{[\s\S]{0,900}?opplasting\[o\.id\]\?\.cancel\(\)[\s\S]{0,400}?slettISkyen\(o\.id\)",
      "Løft: en slettet økt kommer ikke tilbake (den utsatte opplastingen stoppes før økta slettes i skyen)"),
+    ("loft-ios/Loft/Lager.swift",
+     r"guard Regn\.visHentefeil\(automatisk: !tving, urlKode: \(error as\? URLError\)\?\.errorCode\) else \{ return \}\s*visFeil\(error, sted: \"hent\"\)",
+     "Løft: tatt fram uten dekning gir ikke feilbanner (Regn.visHentefeil avgjør, prøvd i loft-ios/tester)"),
+    ("loft-ios/Loft/Lager.swift",
+     r"sistHentet = Date\(\)\s*(//[^\n]*\s*)*if feil\?\.sted == \"hent\" \{ feil = nil \}",
+     "Løft: banneret om at hentingen feilet, tas bort når neste henting går bra"),
 ]
 feil = 0
 for fil, monster, hva in REGLER:

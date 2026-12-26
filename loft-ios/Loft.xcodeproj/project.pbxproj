@@ -306,7 +306,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.18;
+				MARKETING_VERSION = 0.4.19;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -333,7 +333,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.18;
+				MARKETING_VERSION = 0.4.19;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -363,7 +363,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.18;
+				MARKETING_VERSION = 0.4.19;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -394,7 +394,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.18;
+				MARKETING_VERSION = 0.4.19;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -474,7 +474,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.18;
+				MARKETING_VERSION = 0.4.19;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -512,7 +512,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.18;
+				MARKETING_VERSION = 0.4.19;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
