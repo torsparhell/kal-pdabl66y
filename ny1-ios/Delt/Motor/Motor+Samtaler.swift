@@ -168,8 +168,12 @@ extension Motor {
             // Angret mens vi slettet: da ligger den i `lokale` igjen og sendes under
             valg.slettet.removeAll { $0 == id }
         }
-        let paaPC = Dictionary(try await t.samtaler().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for (id, l) in lokale where l.skitten && id != svarer { try await send(id, t, paaPC[id]) }
+        var paaPC = Dictionary(try await t.samtaler().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for (id, l) in lokale where l.skitten && id != svarer {
+            try await send(id, t, paaPC[id])
+            // Lista ble hentet før denne ble sendt. Uten dette så den ut som slettet på PC-en, og forsvant her.
+            if let n = lokale[id], !n.skitten { paaPC[id] = n.hode }
+        }
         for (id, l) in lokale where !l.skitten && l.grunnlag != nil && paaPC[id] == nil && id != valg.samtale && !valg.slettet.contains(id) {
             lokale[id] = nil; poster[id] = nil; lager.slett(id)   // slettet på PC-en
         }
