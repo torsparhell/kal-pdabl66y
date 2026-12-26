@@ -16,17 +16,17 @@ struct SamtaleSide: View {
 
     var body: some View {
         ScrollView {
+            // Margen ligger i hver rad, ikke rundt lista: rullingen legger raden helt inntil kanten når den hopper til en melding
             LazyVStack(alignment: .leading, spacing: 18) {
-                Toppmeldinger(motor: motor)
+                Toppmeldinger(motor: motor).modifier(Radmarg(bred: bredde > 560))
                 if let s {
                     ForEach(s.meldinger.indices, id: \.self) { i in
-                        MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.id(i)
+                        MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.modifier(Radmarg(bred: bredde > 560)).id(i)
                     }
                 }
             }
             .scrollTargetLayout()
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .frame(maxWidth: bredde > 560 ? 1100 : .infinity).frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
         }
         .scrollPosition($pos, anchor: .top)
         .scrollDismissesKeyboard(.interactively)
@@ -39,10 +39,19 @@ struct SamtaleSide: View {
         .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.05) { ider in
             if satt, !vedBunn, let f = ider.min() { motor.rullet(f, bunn: false) }
         }
+        // Innholdet eller skrivefeltet endret høyde: bli stående helt nederst, uten tomrom under svaret
+        .onScrollGeometryChange(for: CGFloat.self) { ($0.contentSize.height + $0.contentInsets.bottom + $0.contentInsets.top).rounded() } action: { _, _ in if vedBunn { pos.scrollTo(edge: .bottom) } }
         .onChange(of: s?.id, initial: true) { rullTilbake() }
         .onChange(of: s?.meldinger) { if vedBunn { pos.scrollTo(edge: .bottom) } }
-        .safeAreaBar(edge: .bottom) { Skrivefelt(ramme: ramme, fokus: $fokus).frame(maxWidth: 1100) }
         .overlay(alignment: .bottomTrailing) { if !vedBunn { ned } }
+        .safeAreaBar(edge: .bottom) {
+            VStack(spacing: 0) {
+                if let s, s.erPrivat { Privatmerke(nett: motor.tilstand?.harNett == true && !s.nettAv) }
+                Skrivefelt(ramme: ramme, fokus: $fokus)
+            }
+            .frame(maxWidth: 1100)
+        }
+        .fastTopp()
         .navigationTitle(s?.tittel ?? "Samtale").tittelInline()
         .navigationSubtitle(motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "")
         .toolbar { verktoy }
@@ -74,6 +83,26 @@ struct SamtaleSide: View {
     }
 }
 
+private struct Radmarg: ViewModifier {
+    let bred: Bool
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(maxWidth: bred ? 1132 : .infinity).frame(maxWidth: .infinity)
+    }
+}
+
+/// Samtalen har lest noe privat. Tjenesten setter merket, og det går aldri av.
+private struct Privatmerke: View {
+    let nett: Bool
+    var body: some View {
+        Flyt(mellom: 12) {
+            Label("Privat, blir på PC-en", systemImage: "lock.fill")
+            if nett { Label("Bare trygge sider", systemImage: "globe") }
+        }
+        .font(.caption.weight(.medium)).foregroundStyle(.tint).padding(.horizontal, 20).padding(.top, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct SnakkKnapp: ToolbarContent {
     let ramme: Ramme
     var body: some ToolbarContent {
@@ -102,6 +131,7 @@ extension Samtale {
             switch m.rolle {
             case .svar: m.varianter.map { "\($0.navn):\n\($0.tekst)" }.joined(separator: "\n\n")
             case .lyd: "Lydopptak:\n" + m.tekst
+            case .hentet: "Fra «\(m.tema)»:\n" + m.tekst
             default: "Jeg:\n" + ([m.tekst] + m.vedlegg.map { "[\($0.navn)]" }).filter { !$0.isEmpty }.joined(separator: "\n")
             }
         }).joined(separator: "\n\n")
@@ -124,7 +154,7 @@ struct MeldingVisning: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label(melding.navn ?? "Lydopptak", systemImage: "waveform").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
                 Text(melding.tekst).textSelection(.enabled)
-                Liten("Kopier", "doc.on.doc") { Utklipp.kopier(melding.tekst); ramme.boble = Boble(tekst: "Kopiert") }
+                Symbolknapp("Kopier", "doc.on.doc") { Utklipp.kopier(melding.tekst); ramme.boble = Boble(tekst: "Kopiert") }.padding(.vertical, -7).padding(.leading, -12)
             }
         case .svar:
             if bred, melding.varianter.count > 1 {
@@ -132,6 +162,11 @@ struct MeldingVisning: View {
             } else {
                 VStack(alignment: .leading, spacing: 20) { ForEach(melding.varianter.indices, id: \.self) { i in svar(i) } }.frame(maxWidth: 760, alignment: .leading)
             }
+        case .hentet:
+            DisclosureGroup { Text(melding.tekst).font(.subheadline).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6) } label: {
+                Label("Hentet fra «\(melding.tema)»", systemImage: "tray.and.arrow.down").font(.subheadline.weight(.semibold))
+            }
+            .padding(12).background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         case .ukjent: EmptyView()
         }
     }
@@ -178,6 +213,7 @@ struct SvarVisning: View {
                 DisclosureGroup("Slik tenkte den", isExpanded: $tanker) { Text(variant.tanker).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.font(.footnote)
             }
             if !variant.tekst.isEmpty { Markdown(tekst: variant.tekst).equatable() }
+            if variant.kuttet > 0 { Text("Starten er ikke med i dette svaret. " + (variant.kuttet == 1 ? "Den eldste meldingen fikk ikke plass." : "De \(variant.kuttet) eldste meldingene fikk ikke plass.")).font(.footnote).foregroundStyle(.orange) }
             if variant.fullt { Text("Svaret stoppet fordi modellen ikke husker mer. Velg lengre tekst under Modeller.").font(.footnote).foregroundStyle(.orange) }
             if variant.status == .stoppet { Text("Stoppet").font(.footnote).foregroundStyle(.secondary) }
             if variant.status == .feil { feil }
@@ -197,19 +233,23 @@ struct SvarVisning: View {
         let l = motor.lastetTekst.filter { $0.erKlar && !brukt.contains($0.id) }.map { (id: $0.id, navn: $0.navn) }
         return l + motor.forslag(bilder: false).filter { !brukt.contains($0.id) }.map { (id: $0.id, navn: $0.navn) }
     }
+    /// Én lav rad med symboler. Svaret er det viktige.
     private var knapper: some View {
-        Flyt {
+        VStack(alignment: .leading, spacing: 6) {
             if siste, variant.status == .feil || variant.status == .stoppet { Liten("Prøv igjen", "arrow.clockwise") { motor.svarIgjen() } }
-            if motor.koblet, motor.svarer == nil, let a = andre.first {
-                Liten("Prøv \(a.navn)", "arrow.triangle.branch") { motor.prov(a.id, paa: nr) }
-                    .contextMenu { ForEach(andre, id: \.id) { m in Button("Prøv \(m.navn)") { motor.prov(m.id, paa: nr) } } }
+            HStack(spacing: 0) {
+                if !variant.tekst.isEmpty {
+                    Symbolknapp("Kopier", "doc.on.doc") { Utklipp.kopier(variant.tekst); ramme.boble = Boble(tekst: "Kopiert") }
+                    if ramme.opplesing.leser == nokkel { Symbolknapp("Stopp opplesingen", "speaker.slash") { ramme.opplesing.stopp() } }
+                    else { Symbolknapp("Les opp", "speaker.wave.2") { ramme.opplesing.les(variant.tekst, som: nokkel) } }
+                }
+                Symbolknapp("Ny gren", "arrow.triangle.branch") { motor.nyGren(fra: nr); ramme.boble = Boble(tekst: "Ny samtale herfra. Den gamle er som før.") }
+                if motor.koblet, motor.svarer == nil, !andre.isEmpty {
+                    Menu { ForEach(andre, id: \.id) { m in Button("Prøv \(m.navn)") { motor.prov(m.id, paa: nr) } } } label: { SymbolEtikett(navn: "Prøv en annen modell", symbol: "arrow.left.arrow.right") }
+                        .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).help("Prøv en annen modell")
+                }
             }
-            if !variant.tekst.isEmpty {
-                if ramme.opplesing.leser == nokkel { Liten("Stopp", "speaker.slash") { ramme.opplesing.stopp() } }
-                else { Liten("Les opp", "speaker.wave.2") { ramme.opplesing.les(variant.tekst, som: nokkel) } }
-                Liten("Kopier", "doc.on.doc") { Utklipp.kopier(variant.tekst); ramme.boble = Boble(tekst: "Kopiert") }
-            }
-            Liten("Ny gren", "arrow.branch") { motor.nyGren(fra: nr); ramme.boble = Boble(tekst: "Ny samtale herfra. Den gamle er som før.") }
+            .padding(.vertical, -7).padding(.leading, -12)   // symbolene står på linje med teksten
         }
     }
 }

@@ -23,8 +23,8 @@ struct StartSide: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .bottom) { Skrivefelt(ramme: ramme, fokus: $fokus).frame(maxWidth: 744) }
+        .fastTopp()
         .navigationTitle("Lokal KI")
-        .toolbar(removing: .title)
         .refreshable { motor.nyttForsok(); await motor.synk() }
         .sheet(item: $valgt) { JobbArk(jobb: $0, ramme: ramme) }
         .sheet(item: $endrer) { JobbSkjema(jobb: $0, ramme: ramme) }
@@ -32,17 +32,17 @@ struct StartSide: View {
     }
 
     private var topp: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) { tittel; Spacer(minLength: 12); antall }
-                VStack(alignment: .leading) { tittel; antall }
-            }
-            if motor.koblet {
-                Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor).frame(minHeight: 32).contentShape(Rectangle()) }.buttonStyle(.plain)
-            }
+        // Tittelen er systemets egen. Linja under har modellen til venstre og svarene i dag til høyre.
+        ViewThatFits(in: .horizontal) {
+            HStack { modell; Spacer(minLength: 12); antall }
+            VStack(alignment: .leading, spacing: 2) { modell; antall }
         }
     }
-    private var tittel: some View { Text("Lokal KI").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader) }
+    @ViewBuilder private var modell: some View {
+        if motor.koblet {
+            Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor).frame(minHeight: 32).contentShape(Rectangle()) }.buttonStyle(.plain)
+        }
+    }
     @ViewBuilder private var antall: some View {
         let n = motor.svarIDag
         if n > 0 { Text("\(n) svar hjemme i dag").font(.subheadline).foregroundStyle(.tint).contentTransition(.numericText()) }

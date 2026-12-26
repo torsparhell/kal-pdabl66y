@@ -46,6 +46,21 @@ final class Motor {
     var ferdige = 0
     var valg = Skjermvalg() { didSet { if valg != oldValue { lager.lagre(valg, som: "valg") } } }
 
+    // Modellene som er huket av (Utvalg.swift)
+    var huk = Huk()
+    var proevet: (utvalg: Utvalg, svar: Proev)?
+    var proevfeil: Motorfeil?
+    var radplass: [String: Proev] = [:]
+    var senderUtvalg = false
+    var gammelTjeneste = false
+    /// Siden Modeller er framme
+    @ObservationIgnored var serModeller = false { didSet { if serModeller, !oldValue { radsjekk = nil; sjekkUtvalg() } } }
+    @ObservationIgnored var proevd: (utvalg: Utvalg, minnet: String)?
+    @ObservationIgnored var radsjekk: (utvalg: Utvalg, minnet: String, tid: Date)?
+    @ObservationIgnored var sjekkerRader = false
+    @ObservationIgnored var proevnr = 0
+    @ObservationIgnored var proevTatt = 0
+
     // Lyd
     var ventelyd: [Ventelyd] = []
     var skriverUtLyd = false
@@ -159,8 +174,10 @@ final class Motor {
             forsok = 0
             kontakt = .koblet
             vekking = .ingen
+            gammelTjeneste = false   // tjenesten kan være oppdatert mens vi var borte
             Task { await synk() }
         }
+        sjekkUtvalg()
         sjekkVentende()
         sjekkLyd()
         vedEndring?(self)
@@ -229,6 +246,11 @@ final class Motor {
     }
     /// Bare handlingene appen kjenner, og bare med en modell som står i lista
     private func handling(_ f: Tjenestefeil) -> (() -> Void)? {
+        if let h = f.handling, h.sti == "/api/last-flere", let u = h.kropp?.utvalg, let t = tilstand {
+            let ider = u.modeller.map(\.id) + u.uten
+            guard !ider.isEmpty, ider.allSatisfy({ t.modell($0) != nil }) else { return nil }
+            return { [weak self] in self?.lastFlere(u) }
+        }
         guard let h = f.handling, let id = h.kropp?.id, tilstand?.modell(id) != nil else { return nil }
         switch h.sti {
         case "/api/last": return { [weak self] in self?.lastInn(id, kontekst: h.kropp?.kontekst) }
@@ -289,7 +311,7 @@ final class Motor {
     func lukkProgram(_ navn: String) { gjor("lukk-program", ["navn": .tekst(navn)], .program, frist: 30) }
     func aapneProgram(_ navn: String) { gjor("apne-program", ["navn": .tekst(navn)], .program) }
 
-    private func gjor(_ sti: String, _ k: [String: JSONVerdi], _ sted: Feilsted, frist: Double = 20) {
+    func gjor(_ sti: String, _ k: [String: JSONVerdi], _ sted: Feilsted, frist: Double = 20) {
         guard let t = tjeneste else { return }
         Task { [weak self] in
             do { try await t.post(sti, JSONVerdi.objekt(k), frist: frist) } catch {

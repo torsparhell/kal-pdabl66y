@@ -37,6 +37,18 @@ final class TolkeTester: XCTestCase {
         XCTAssertEqual(t.modeller.map(\.id), ["a"]); XCTAssertEqual(t.modeller[0].status, .ikkeNedlastet); XCTAssertEqual(t.lastet[0].status, .ukjent)
         XCTAssertThrowsError(try JSONDecoder().decode(Tilstand.self, from: Data("{}".utf8)), "noe annet enn Lokal KI svarte")
     }
+    func testNyttITilstanden() throws {
+        func t(_ x: String) throws -> Tilstand { try JSONDecoder().decode(Tilstand.self, from: Data(#"{"modeller":[{"id":"a"}]\#(x)}"#.utf8)) }
+        XCTAssertFalse(try t("").kanFlere); XCTAssertFalse(try t("").harNett)
+        XCTAssertTrue(try t(#","flere":null,"nett":null"#).kanFlere); XCTAssertFalse(try t(#","nett":null"#).harNett); XCTAssertTrue(try t(#","nett":{"apen":false}"#).harNett)
+        XCTAssertEqual(try t(#","flere":{"gaar":true,"steg":"laster-inn","id":"a","igjen":["a"]}"#).flere?.igjen, ["a"])
+        let f = try t(#","feil":{"kode":"X","tekst":"y","handling":{"navn":"Prøv igjen","sti":"/api/last-flere","kropp":{"modeller":[{"id":"a","kontekst":8192}],"uten":[]}}}"#).feil
+        XCTAssertEqual(f?.handling?.kropp?.utvalg, Utvalg(modeller: [.init(id: "a", kontekst: 8192)]))
+    }
+    func testKlokkaErNorskOg24Timer() throws {
+        let d = try XCTUnwrap(Tid.tolk("2026-12-26T21:09:00.000Z")), s = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))
+        XCTAssertEqual(Klokke.tid(d, sone: s), "22.09"); XCTAssertEqual(Klokke.datoTid(d, sone: s), "26. des. 22.09"); XCTAssertEqual(Klokke.ukedagTid(d, sone: s), "lør. 22.09")
+    }
     func testStrommenSettesSammen() {
         var l = SSELeser(), ut: [String] = []
         for b in Array(": her\n\nretry: 2000\ndata: {\"a\":1}\r\n\r\ndata: æ\ndata:ø\n\ndata: siste".utf8) { if let s = l.ta(b) { ut.append(s) } }
@@ -45,6 +57,8 @@ final class TolkeTester: XCTestCase {
     func testChatbiter() throws {
         XCTAssertEqual(try Chatbit.tolk(#"{"choices":[{"delta":{"reasoning_content":"hm","content":"Hei"}}]}"#), [.tanke("hm"), .tekst("Hei")])
         XCTAssertEqual(try Chatbit.tolk(#"{"choices":[{"delta":{},"finish_reason":"length"}],"timings":{"predicted_per_second":12.5,"prompt_n":null}}"#), [.ferdig(grunn: "length", fart: 12.5)])
+        XCTAssertEqual(try Chatbit.tolk(#"{"kuttet":{"meldinger":3},"venter":"ny form","choices":[{"delta":{"content":"a"}}]}"#), [.kuttet(3), .tekst("a")], "et felt i ny form tar ikke med seg teksten")
+        XCTAssertEqual(try Chatbit.tolk(#"{"verktoy":{"id":"kall_1","status":"leser","privat":true,"tekst":"Leser"}}"#), [.privat, .leser("Leser")])
         XCTAssertEqual(try Chatbit.tolk("[DONE]"), []); XCTAssertEqual(try Chatbit.tolk("tull"), [])
         XCTAssertThrowsError(try Chatbit.tolk(#"{"feil":{"tjeneste":"Språkmotoren","kode":"FOR_LANG_TEKST","tekst":"x"}}"#)) { XCTAssertEqual(($0 as? Motorfeil)?.kode, "FOR_LANG_TEKST") }
     }
@@ -83,6 +97,13 @@ final class SamtaleTester: XCTestCase {
         XCTAssertTrue(t.contains("lyd") && t.contains("innhold") && t.contains("«a.txt»"))
         guard case .tekst(let u) = s.historikk(til: 2, modell: "m2", serBilder: false)[0].deler[0] else { return XCTFail() }
         XCTAssertTrue(u.contains("kan ikke se bilder"))
+    }
+    func testHentetNotatNaarModellen() throws {
+        let j = #"{"meldinger":[{"rolle":"hentet","tema":"Hytta","tekst":"Taket lekker","privat":true},{"rolle":"bruker","tekst":"Hva nå?"}]}"#
+        let s = try XCTUnwrap(Samtale(JSONDecoder().decode(JSONVerdi.self, from: Data(j.utf8)), id: "x")), h = s.historikk(til: 2, modell: "m", serBilder: false)
+        guard h.count == 1, case .tekst(let t) = h[0].deler[0] else { return XCTFail() }
+        XCTAssertTrue(t.contains("«Hytta»") && t.contains("Taket lekker") && t.hasSuffix("Hva nå?")); XCTAssertTrue(s.erPrivat)
+        XCTAssertEqual(s.meldinger[0].json.somObjekt?["tema"], .tekst("Hytta"))
     }
     func testFletting() {
         var a = Samtale(id: "a"); a.meldinger = [Melding(bruker: "1")]; a.endret = "2026-01-01"

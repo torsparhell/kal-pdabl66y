@@ -28,6 +28,12 @@ struct SSELeser {
 enum Chatbit: Equatable, Sendable {
     case venter(tekst: String, sekunder: Double?)
     case tekst(String), tanke(String)
+    /// Så mange av de eldste meldingene fikk ikke plass i dette svaret
+    case kuttet(Int)
+    /// Samtalen er nå merket privat, for godt
+    case privat
+    /// Det modellen leser akkurat nå
+    case leser(String)
     case ferdig(grunn: String, fart: Double?)
 
     static func tolk(_ s: String) throws -> [Chatbit] {
@@ -35,13 +41,27 @@ enum Chatbit: Equatable, Sendable {
             struct Valg: Decodable { struct Delta: Decodable { var content: String?; var reasoning_content: String? }; var delta: Delta?; var finish_reason: String? }
             struct Venter: Decodable { var tekst: String?; var lastetidSek: Double? }
             struct Tider: Decodable { var predicted_per_second: Double? }
-            var choices: [Valg]?; var venter: Venter?; var timings: Tider?; var feil: Tjenestefeil?
+            struct Verktoy: Decodable { var status: String?; var tekst: String?; var privat: Bool? }
+            struct Antall: Decodable { var meldinger: Int? }
+            enum N: String, CodingKey { case choices, venter, timings, feil, kuttet, privat, verktoy }
+            var choices: [Valg]; var venter: Venter?; var timings: Tider?; var feil: Tjenestefeil?
+            var kuttet: Int?; var privat: Bool; var verktoy: Verktoy?
+            /// Hvert felt for seg: et felt i en ny form skal ikke ta med seg teksten
+            init(from d: Decoder) throws {
+                let c = try d.container(keyedBy: N.self)
+                choices = c.verdi(.choices, []); venter = c.valgfri(.venter); timings = c.valgfri(.timings); feil = c.valgfri(.feil)
+                kuttet = c.valgfri(.kuttet) ?? c.valgfri(.kuttet, Antall.self)?.meldinger
+                verktoy = c.valgfri(.verktoy); privat = c.verdi(.privat, false) || verktoy?.privat == true
+            }
         }
         guard s != "[DONE]", let r = try? JSONDecoder().decode(Ramme.self, from: Data(s.utf8)) else { return [] }
         if let f = r.feil { throw Motorfeil(tjeneste: f.tjeneste, kode: f.kode, tekst: f.tekst, bytt: f.bytt) }
         var ut: [Chatbit] = []
         if let v = r.venter { ut.append(.venter(tekst: v.tekst ?? "Venter på modellen.", sekunder: v.lastetidSek)) }
-        if let c = r.choices?.first {
+        if let n = r.kuttet, n > 0 { ut.append(.kuttet(n)) }
+        if r.privat { ut.append(.privat) }
+        if let v = r.verktoy, v.status == "leser", let t = v.tekst, !t.isEmpty { ut.append(.leser(t)) }
+        if let c = r.choices.first {
             if let t = c.delta?.reasoning_content, !t.isEmpty { ut.append(.tanke(t)) }
             if let t = c.delta?.content, !t.isEmpty { ut.append(.tekst(t)) }
             if let g = c.finish_reason { ut.append(.ferdig(grunn: g, fart: r.timings?.predicted_per_second)) }
@@ -72,7 +92,16 @@ struct Chatmelding: Encodable, Equatable, Sendable {
         if deler.count == 1, case .tekst(let t) = deler[0] { try c.encode(t, forKey: .content) } else { try c.encode(deler, forKey: .content) }
     }
 }
-struct Chatkall: Encodable, Sendable { var modell: String; var meldinger: [Chatmelding]; var kontekst: Int?; var bytt: [String]? }
+struct Chatkall: Encodable, Sendable {
+    var modell: String; var meldinger: [Chatmelding]; var kontekst: Int?; var bytt: [String]?
+    var samtale: String?
+    /// Bare det Tor selv har skrevet, aldri vedlegg
+    var torsTekst: [String]?
+    /// true når samtalen er privat, ellers utelatt
+    var privat: Bool?
+    /// false når nettet er slått av for samtalen, ellers utelatt
+    var nett: Bool?
+}
 
 struct Talesvar: Decodable, Equatable, Sendable { var tekst: String }
 struct Samtalehode: Codable, Equatable, Sendable, Identifiable { var id: String; var tittel: String; var endret: String
@@ -128,6 +157,8 @@ struct Tjeneste: Sendable {
     func tilstand(frist: Double = 8) async throws -> Tilstand {
         try JSONDecoder().decode(Tilstand.self, from: await kall("GET", "tilstand", frist: frist))
     }
+    /// «Hva skjer hvis disse lastes sammen?» Endrer ingenting på PC-en.
+    func proev(_ u: Utvalg) async throws -> Proev { try JSONDecoder().decode(Proev.self, from: await post("proev", u, frist: 10)) }
     func hendelser() -> AsyncThrowingStream<Tilstand, Error> {
         strom(foresporsel("GET", "hendelser", frist: stillhet)) { s in
             (try? JSONDecoder().decode(Tilstand.self, from: Data(s.utf8))).map { [$0] } ?? []

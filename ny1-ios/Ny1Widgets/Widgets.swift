@@ -38,7 +38,7 @@ struct KortVisning: View {
                 .frame(height: 14)
                 HStack {
                     Text("\(Int(d.ledig)) GB ledig")
-                    if storrelse != .systemSmall { Spacer(); Text(d.tid, format: .dateTime.hour().minute().locale(Locale(identifier: "nb_NO"))) }
+                    if storrelse != .systemSmall { Spacer(); Text(Klokke.tid(d.tid)) }
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }

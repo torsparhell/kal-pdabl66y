@@ -1,7 +1,7 @@
 import Felles
 import SwiftUI
 
-/// Skjermkortet, modellene og det som skjer på PC-en
+/// Skjermkortet, minnet, modellene og det som skjer på PC-en. Huk av én eller flere, se om de får plass, og last dem inn med én knapp.
 struct ModellerSide: View {
     @Bindable var ramme: Ramme
     private var motor: Motor { ramme.motor }
@@ -10,9 +10,12 @@ struct ModellerSide: View {
 
     var body: some View {
         List {
+            if !motor.koblet || motor.feil != nil { Section { Toppmeldinger(motor: motor).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
             if let t = motor.tilstand {
                 Section { kort(t) }
-                Section("Modeller") { ForEach(rekkefolge(t)) { m in Modellrad(ramme: ramme, modell: m, lastet: t.lastet(m.id), apen: apen == m.id) { withAnimation(.snappy) { apen = apen == m.id ? nil : m.id } } } }
+                Section {
+                    ForEach(rekkefolge(t)) { m in Modellrad(ramme: ramme, modell: m, lastet: t.lastet(m.id), apen: apen == m.id) { withAnimation(.snappy) { apen = apen == m.id ? nil : m.id } } }
+                } header: { Text("Modeller") } footer: { if motor.kanVelgeFlere { Text("Huk av for å se om den får plass. Ta bort haken for å laste ut.") } }
                 if !t.ko.isEmpty { Section("Claude venter på tur") { ForEach(t.ko) { korad($0) } } }
                 if let l = t.logg.last {
                     Section("Det som skjer") {
@@ -22,29 +25,34 @@ struct ModellerSide: View {
             }
         }
         .listeGruppert()
-        .safeAreaBar(edge: .top) { if !motor.koblet || motor.feil != nil { Toppmeldinger(motor: motor).padding(.horizontal, 16) } }
         .overlay { if motor.tilstand == nil { ContentUnavailableView("Modellene er på PC-en", systemImage: "desktopcomputer", description: Text("De vises her når appen har kontakt.")) } }
         .refreshable { motor.nyttForsok() }
+        .safeAreaBar(edge: .bottom) { if motor.kanVelgeFlere { Valglinje(motor: motor) } }
+        .fastTopp(gruppert: true)
+        .animation(.snappy, value: motor.huk)
+        .sensoryFeedback(.selection, trigger: motor.huk)
+        .onAppear { motor.serModeller = true }
+        .onDisappear { motor.serModeller = false }
         .navigationTitle("Modeller").tittelInline()
         .toolbar { ToolbarItem(placement: .soyleTopp) { Button("Innstillinger", systemImage: "gearshape") { ramme.gaaTil(.innstillinger) } } }
     }
 
-    /// Lastet først, så de som er her, så de som kan hentes
+    /// De som er på PC-en først. Når man huker av, står radene i ro også når noe er lastet inn.
     private func rekkefolge(_ t: Tilstand) -> [Modell] {
-        func vekt(_ m: Modell) -> Int { t.lastet(m.id) != nil ? 0 : m.status == .nedlastet ? 1 : m.status == .lasterNed ? 2 : 3 }
+        func vekt(_ m: Modell) -> Int { t.lastet(m.id) != nil ? (motor.kanVelgeFlere ? 1 : 0) : m.status == .nedlastet ? 1 : m.status == .lasterNed ? 2 : 3 }
         return t.modeller.enumerated().sorted { (vekt($0.element), $0.offset) < (vekt($1.element), $1.offset) }.map(\.element)
     }
 
     @ViewBuilder private func kort(_ t: Tilstand) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack { Text("Skjermkortet").font(.headline); Spacer(); Text("\(Norsk.tall(t.gpu.ledig)) av \(Norsk.tall(t.gpu.totalt)) GB ledig").font(.subheadline).foregroundStyle(.secondary) }
-            Kortlinje(minne: t.gpu)
-            Text("RAM: \(Norsk.tall(t.ram.ledig)) av \(Norsk.tall(t.ram.totalt)) GB ledig").font(.footnote).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            Stolpe(motor: motor, navn: "Skjermkort", minne: t.gpu, felt: \.gpu)
+            Stolpe(motor: motor, navn: "Minne", minne: t.ram, felt: \.ram)
         }
         .padding(.vertical, 4)
-        DisclosureGroup("Hva som bruker plass", isExpanded: $programmer) {
+        DisclosureGroup("Programmer som bruker plass", isExpanded: $programmer) {
             ForEach(programliste(t)) { p in Programrad(motor: motor, p: p) { ramme.boble = Boble(tekst: "\(p.navn) lukkes på PC-en", knapp: "Åpne igjen", angre: { [motor] in motor.aapneProgram(p.navn) }) } }
         }
+        .font(.subheadline)
     }
     struct Program: Identifiable { var id: String { navn }; var navn: String; var gpu = 0.0; var ram = 0.0; var kanLukkes = false; var lukking: String?; var merknad: String? }
     private func programliste(_ t: Tilstand) -> [Program] {
@@ -67,32 +75,137 @@ struct ModellerSide: View {
     }
 }
 
-/// Skjermkortet som én linje med navngitte deler. Det ledige er en stiplet ramme.
-struct Kortlinje: View {
+/// Skjermkortet eller minnet som én stolpe. Det som er lastet, er helfarget. Det som er huket av, er stripet, og det som skal ut, er borte.
+struct Stolpe: View {
+    let motor: Motor
+    let navn: String
     let minne: Minne
-    private var deler: [(navn: String, gb: Double, farge: Color)] {
-        let gronne: [Double] = [1, 0.7, 0.45]
-        let m = minne.deler.filter { $0.type == .modell }.enumerated().map { (navn: $0.element.navn, gb: $0.element.gb, farge: Color.accentColor.opacity(gronne[min($0.offset, 2)])) }
+    let felt: KeyPath<Proev.Plass, Proev.Tall>
+
+    private enum Slag { case lastet, plan, annet, ledig }
+    private struct Del: Identifiable { var id: String; var navn: String; var gb: Double; var slag: Slag; var styrke = 1.0 }
+
+    private var plan: Proev? { motor.plassen }
+    private var mangler: Bool { (plan?.samlet[keyPath: felt].mangler ?? 0) > 0 && !motor.huk.inn.isEmpty }
+    private var deler: [Del] {
+        let styrker = [1, 0.75, 0.55]
+        var ut = minne.deler.filter { $0.type == .modell && !(plan != nil && motor.huk.ut.contains($0.modell ?? "")) }.enumerated()
+            .map { Del(id: $0.element.id, navn: $0.element.navn, gb: $0.element.gb, slag: .lastet, styrke: styrker[min($0.offset, 2)]) }
         let andre = minne.deler.filter { $0.type != .modell }.reduce(0) { $0 + $1.gb }
-        return m + [(navn: "Andre programmer", gb: andre, farge: Color.secondary.opacity(0.5))]
+        if andre > 0.04 { ut.append(Del(id: "andre", navn: "Andre", gb: andre, slag: .annet)) }
+        let ledig = plan.map { max(0, $0.samlet[keyPath: felt].ledig) } ?? minne.ledig
+        let inn = motor.huk.inn.compactMap { id in plan?.plass(id).map { Del(id: "plan" + id, navn: motor.navn([id]), gb: $0[keyPath: felt].bruker, slag: .plan) } }.filter { $0.gb > 0.04 }
+        ut += inn
+        let rest = ledig - inn.reduce(0) { $0 + $1.gb }
+        if rest > 0.04 { ut.append(Del(id: "ledig", navn: "Ledig", gb: rest, slag: .ledig)) }
+        return ut
     }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            GeometryReader { g in
-                HStack(spacing: 2) {
-                    ForEach(deler.indices, id: \.self) { i in RoundedRectangle(cornerRadius: 4).fill(deler[i].farge).frame(width: max(3, (g.size.width - 8) * deler[i].gb / max(1, minne.totalt))) }
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(navn).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 8)
+                hoyre.font(.footnote)
             }
-            .frame(height: 18)
-            Flyt(mellom: 10) {
-                ForEach(deler.indices, id: \.self) { i in
-                    HStack(spacing: 5) { Circle().fill(deler[i].farge).frame(width: 8, height: 8); Text("\(deler[i].navn) \(Norsk.tall(deler[i].gb)) GB") }.font(.caption)
-                }
-                HStack(spacing: 5) { Circle().strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [2, 2])).frame(width: 8, height: 8); Text("Ledig \(Norsk.tall(minne.ledig)) GB") }.font(.caption)
+            GeometryReader { g in
+                let d = deler, sum = max(0.1, d.reduce(0) { $0 + $1.gb }), plass = g.size.width - CGFloat(max(0, d.count - 1)) * 2
+                HStack(spacing: 2) { ForEach(d) { x in felt(x).frame(width: max(2, plass * x.gb / sum)) } }
+            }
+            .frame(height: 26)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(navn + ". " + deler.map { "\($0.navn) \(Norsk.tall($0.gb)) GB\($0.slag == .plan ? ", huket av" : "")" }.joined(separator: ". "))
+    }
+    @ViewBuilder private var hoyre: some View {
+        if let p = plan, !motor.huk.inn.isEmpty {
+            let x = p.samlet[keyPath: felt]
+            HStack(spacing: 5) {
+                if mangler { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                Text("krever **\(Norsk.tall(x.krever))**, ledig **\(Norsk.tall(x.ledig))** GB")
+            }
+        } else {
+            Text("\(Norsk.tall(plan.map { $0.samlet[keyPath: felt].ledig } ?? minne.ledig)) av \(Norsk.tall(minne.totalt)) GB ledig").foregroundStyle(.secondary)
+        }
+    }
+    private func felt(_ x: Del) -> some View {
+        let form = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return ZStack {
+            switch x.slag {
+            case .lastet: form.fill(Color.accentColor.opacity(x.styrke))
+            case .plan: Striper(farge: mangler ? .orange : .accentColor).clipShape(form); form.strokeBorder(mangler ? Color.orange : Color.accentColor, lineWidth: 1.5)
+            case .annet: form.fill(Color.secondary.opacity(0.3))
+            case .ledig: form.strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+            // Navn og tall når det er plass, ellers bare tallet, ellers ingenting
+            ViewThatFits(in: .horizontal) {
+                merke("\(x.navn) \(Norsk.tall(x.gb))", x.slag)
+                merke(Norsk.tall(x.gb), x.slag)
+                Color.clear.frame(width: 0, height: 0)
             }
         }
-        .accessibilityElement(children: .combine)
+    }
+    private func merke(_ t: String, _ s: Slag) -> some View {
+        Text(t).font(.caption.weight(.semibold)).monospacedDigit().fixedSize().padding(.horizontal, 5).padding(.vertical, 1)
+            .foregroundStyle(s == .lastet ? AnyShapeStyle(.white) : s == .ledig ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+            .background { if s == .plan { Capsule().fill(.background) } }
+            .padding(.horizontal, 2)
+    }
+}
+
+private struct Striper: View {
+    let farge: Color
+    var body: some View {
+        Canvas { c, s in
+            c.fill(Path(CGRect(origin: .zero, size: s)), with: .color(farge.opacity(0.15)))
+            var p = Path()
+            for x in stride(from: -s.height, to: s.width, by: 9) { p.move(to: CGPoint(x: x, y: s.height)); p.addLine(to: CGPoint(x: x + s.height, y: 0)) }
+            c.stroke(p, with: .color(farge.opacity(0.7)), lineWidth: 3.5)
+        }
+    }
+}
+
+/// Nederst når noe er huket av: om det får plass, og én knapp som sier hele handlingen
+private struct Valglinje: View {
+    let motor: Motor
+    var body: some View {
+        if let f = motor.lasterFlere {
+            ramme {
+                HStack(spacing: 12) {
+                    Ring(framdrift: f.id.flatMap { id in f.steg == "laster-ned" ? motor.tilstand?.modell(id)?.nedlasting.map { $0.prosent / 100 } : motor.tilstand?.lastet(id)?.framdrift }).frame(width: 22, height: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text((["laster-ned": "Laster ned", "laster-ut": "Laster ut", "laster-inn": "Laster inn"][f.steg] ?? "Gjør klar") + (f.id.map { " " + motor.navn([$0]) } ?? "")).font(.subheadline.weight(.semibold))
+                        if f.ferdig.count + f.igjen.count > 1 { Text("\(f.ferdig.count) av \(f.ferdig.count + f.igjen.count) er klare").font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
+                    Liten("Stopp", "stop.fill") { motor.avbrytFlere() }
+                }
+            }
+        } else if !motor.huk.tomt {
+            let l = motor.plasslinje
+            ramme {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if motor.plassen != nil || l.advarsel { Image(systemName: l.advarsel ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(l.advarsel ? AnyShapeStyle(.orange) : AnyShapeStyle(.tint)) }
+                        Text(l.tekst).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.subheadline)
+                    Button { motor.lastValgte() } label: {
+                        HStack(spacing: 8) {
+                            if motor.senderUtvalg { Ring().frame(width: 18, height: 18) }
+                            Text(motor.utvalgsknapp).font(.headline).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .buttonStyle(.borderedProminent).disabled(motor.plassen?.kanLastes != true || motor.senderUtvalg || !motor.koblet)
+                }
+            }
+        }
+    }
+    private func ramme<V: View>(@ViewBuilder _ v: () -> V) -> some View {
+        v().frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.horizontal, 16).padding(.bottom, 8).frame(maxWidth: 720)
     }
 }
 
@@ -104,7 +217,7 @@ private struct Programrad: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(p.navn)
-                Text("Skjermkort \(Norsk.tall(p.gpu)) GB, RAM \(Norsk.tall(p.ram)) GB").font(.footnote).foregroundStyle(.secondary)
+                Text("Skjermkort \(Norsk.tall(p.gpu)) GB, minne \(Norsk.tall(p.ram)) GB").font(.footnote).foregroundStyle(.secondary)
                 if p.lukking == "lukket-seg-ikke" { Text("Lukket seg ikke. Må lukkes på PC-en.").font(.footnote).foregroundStyle(.orange) }
                 else if let m = p.merknad { Text(m).font(.footnote).foregroundStyle(.secondary) }
             }
@@ -126,30 +239,74 @@ struct Modellrad: View {
     let trykk: () -> Void
     private var motor: Motor { ramme.motor }
 
+    /// Eldre tjeneste på PC-en: knappene per modell i stedet for avhuking
+    private var hukes: Bool { motor.kanVelgeFlere }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                if hukes { avhuking } else { tegn.frame(width: 18, height: 18).padding(.trailing, 6) }
                 Button(action: trykk) {
-                    HStack(spacing: 10) {
-                        tegn.frame(width: 18, height: 18)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(modell.navn).font(.headline)
-                            Text(under).font(.footnote).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(modell.navn).font(.headline).fixedSize(horizontal: false, vertical: true)
+                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(apen ? 180 : 0))
                         }
-                        Spacer(minLength: 0)
+                        Text(under).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                handling.disabled(!motor.koblet)
+                .buttonStyle(.plain).accessibilityHint("Viser mer om modellen")
+                if hukes { plass } else { handling.disabled(!motor.koblet) }
             }
             if let l = lastet, l.kanFaaMer > 0 {
                 HStack { Text("\(Norsk.tall(l.kanFaaMer)) GB er blitt ledig").font(.footnote); Spacer(); Liten("Gi mer plass", "arrow.up.left.and.arrow.down.right") { motor.tilpass(l.id) } }
             }
-            if !modell.plass.isEmpty { Text(modell.plass).font(.footnote).foregroundStyle(.secondary) }
             if apen { detaljer }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, hukes ? 0 : 2)
+    }
+    private var avhuking: some View {
+        let paa = motor.huket(modell.id), jobber = lastet.map { !$0.erKlar } ?? false
+        return Button { motor.hukAv(modell.id) } label: {
+            Group {
+                if jobber || modell.nedlasting != nil { tegn.frame(width: 22, height: 22) }
+                else { Image(systemName: paa ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(paa ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)) }
+            }
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!motor.kanHukes(modell)).padding(.leading, -10)
+        .accessibilityLabel(modell.navn).accessibilityValue(paa ? "Huket av" : "Ikke huket av").accessibilityAddTraits(paa ? .isSelected : [])
+    }
+    /// Størrelsen, og ett ord om plassen
+    @ViewBuilder private var plass: some View {
+        if modell.status == .lasterNed { Liten("Stopp") { motor.avbrytNedlasting(modell.id) } } else {
+            VStack(alignment: .trailing, spacing: 1) {
+                HStack(spacing: 4) {
+                    if modell.status == .ikkeNedlastet { Image(systemName: "arrow.down.circle").accessibilityLabel("Må lastes ned") }
+                    Text("\(Norsk.tall(lastet?.gpuGb ?? modell.gb)) GB").monospacedDigit()
+                }
+                .font(.subheadline)
+                ord.font(.footnote.weight(.medium))
+            }
+            .fixedSize()
+        }
+    }
+    @ViewBuilder private var ord: some View {
+        if let l = lastet {
+            if motor.huk.ut.contains(l.id) { Text("Skal ut").foregroundStyle(.secondary) }
+            else { Text(["Lastet", "Svarer"][l.status == .svarer ? 1 : 0]).foregroundStyle(.tint).opacity(l.erKlar ? 1 : 0) }
+        } else if motor.staarPaaTur(modell.id) { Text("På tur").foregroundStyle(.tint) }
+        else {
+            switch motor.plassord(modell) {
+            case .ja: Text("Får plass").foregroundStyle(.tint)
+            case .mangler(let n): Text("Mangler \(Norsk.tall(n))").foregroundStyle(.secondary).accessibilityLabel("Mangler \(Norsk.tall(n)) GB på skjermkortet")
+            case .delvis: Text("Delvis").foregroundStyle(.secondary)
+            case .lite: Text("Lite minne").foregroundStyle(.secondary)
+            case .fullt: Text("Fullt").foregroundStyle(.secondary)
+            case .nei: Text("Ikke plass").foregroundStyle(.secondary)
+            }
+        }
     }
     @ViewBuilder private var tegn: some View {
         if let l = lastet, !l.erKlar { Ring(framdrift: l.framdrift) }
@@ -157,13 +314,11 @@ struct Modellrad: View {
         else if let n = modell.nedlasting { Ring(framdrift: n.prosent / 100) }
         else { Image(systemName: modell.type == .tale ? "waveform" : "circle").foregroundStyle(.tertiary) }
     }
+    /// Én linje: hva den er god til, eller hva som skjer med den akkurat nå
     private var under: String {
-        if let l = lastet {
-            if !l.erKlar { return Modellstatus.tekst(l).replacingOccurrences(of: l.navn + " ", with: "").sentenceCased }
-            return [modell.kort, l.ramGb > 0.1 ? "\(Int(l.prosentPaaKort)) % på kortet" : nil, l.holdLastet ? "holdes lastet" : nil].compactMap { $0 }.joined(separator: ", ")
-        }
-        if let n = modell.nedlasting { return "Laster ned, \(Int(n.prosent)) %" + (n.mbs > 0 ? ", \(Norsk.tall(n.mbs)) MB/s" : "") }
-        return "\(modell.kort), \(Norsk.tall(modell.gb)) GB"
+        if let l = lastet, !l.erKlar { return Modellstatus.tekst(l).replacingOccurrences(of: l.navn + " ", with: "").sentenceCased }
+        if let n = modell.nedlasting { return "Laster ned, \(Int(n.prosent)) %" }
+        return modell.kort
     }
     @ViewBuilder private var handling: some View {
         if let l = lastet { Liten("Last ut") { motor.lastUt(l.id) }.disabled(!l.erKlar || l.status == .svarer) }
@@ -181,10 +336,16 @@ struct Modellrad: View {
     /// «Gemma» av «Gemma 4 12B»
     private func kortnavn(_ id: String) -> String { motor.navn([id]).split(separator: " ").first.map(String.init) ?? id }
 
+    private var fakta: String {
+        if let l = lastet, l.erKlar { return "\(Norsk.tall(l.gpuGb)) GB på skjermkortet" + (l.ramGb > 0.05 ? ", \(Norsk.tall(l.ramGb)) GB i minnet" : "") + (l.fart.map { ", \(Norsk.tall($0)) ordbiter/sek" } ?? "") }
+        return "Fila er på \(Norsk.tall(modell.gb)) GB" + (modell.nedlasting.flatMap { $0.mbs > 0 ? ", og kommer med \(Norsk.tall($0.mbs)) MB/s" : nil } ?? "")
+    }
     @ViewBuilder private var detaljer: some View {
-        Text(modell.anbefaling).font(.subheadline)
+        Text(modell.anbefaling).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+        if !modell.plass.isEmpty { Text(modell.plass).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        Text(fakta).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if !modell.kontekstvalg.isEmpty {
-            Picker("Hvor lang tekst den husker", selection: Binding(get: { motor.valg.kontekst[modell.id] ?? lastet?.kontekst ?? modell.kontekstvalg.first { $0.id == "vanlig" }?.tokens ?? modell.kontekstvalg[0].tokens }, set: { motor.valg.kontekst[modell.id] = $0 })) {
+            Picker("Hvor lang tekst den husker", selection: Binding(get: { motor.valg.kontekst[modell.id] ?? lastet?.kontekst ?? modell.kontekstvalg.first { $0.id == "vanlig" }?.tokens ?? modell.kontekstvalg[0].tokens }, set: { motor.valg.kontekst[modell.id] = $0; motor.sjekkUtvalg() })) {
                 ForEach(modell.kontekstvalg) { k in Text("\(k.id.sentenceCased), \(Norsk.tall(k.gb)) GB").tag(k.tokens) }
             }
             .font(.subheadline)
@@ -198,6 +359,9 @@ struct Modellrad: View {
                 motor.slettModell(modell.id)
                 ramme.boble = Boble(tekst: "\(modell.navn) er slettet fra PC-en", angre: { [motor, id = modell.id] in motor.angreSlettModell(id) })
             }
+        } else if hukes, modell.status == .ikkeNedlastet {
+            if modell.iPapirkurv { Liten("Hent tilbake", "arrow.uturn.backward") { motor.angreSlettModell(modell.id) } }
+            else { Liten(modell.delvisNedlastet ? "Last ned resten" : "Bare last ned", "arrow.down") { motor.lastNed(modell.id) } }
         }
     }
 }
@@ -212,7 +376,7 @@ struct Loggrad: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(l.tekst).font(.subheadline)
             HStack(spacing: 6) {
-                if let d = l.dato { Text(d, format: .dateTime.weekday().hour().minute().locale(Locale(identifier: "nb_NO"))) }
+                if let d = l.dato { Text(Klokke.ukedagTid(d)) }
                 Text(["du": "Du", "claude": "Claude"][l.hvem] ?? "Av seg selv")
             }
             .font(.footnote).foregroundStyle(.secondary)
@@ -224,7 +388,7 @@ struct LoggSide: View {
     let motor: Motor
     var body: some View {
         List(Array((motor.tilstand?.logg ?? []).reversed().enumerated()), id: \.offset) { _, l in Loggrad(l: l) }
-            .listeGruppert().refreshable { motor.nyttForsok() }
+            .listeGruppert().refreshable { motor.nyttForsok() }.fastTopp(gruppert: true)
             .navigationTitle("Det som skjer").tittelInline()
     }
 }
@@ -261,6 +425,7 @@ struct InnstillingerSide: View {
             } header: { Text("Vekking") } footer: { Text("Innloggingen brukes til å vekke PC-en når den sover.") }
         }
         .formStyle(.grouped)
+        .fastTopp(gruppert: true)
         .navigationTitle("Innstillinger").tittelInline()
         .sheet(isPresented: $loggInn) { LoggInnArk { konto = Konto.innlogging.innloggetSom } }
     }

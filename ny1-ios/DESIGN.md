@@ -4,12 +4,13 @@
 
 ## GJELDER NÅ
 - **Farge:** grønn, `#0F6E56` (lys) og `#1D9E75` (mørk). Oransje for det som ikke virker. Aldri rødt.
-- **Start:** «Lokal KI» med antall svar i dag til høyre, linja om modellen, tre likestilte ferdige jobber, «Vis 3 andre» og «Lag egen», og skrivefeltet nederst.
+- **Start:** systemets store tittel «Lokal KI» (bare én), så én linje med modellen til venstre og antall svar i dag til høyre, tre likestilte ferdige jobber, «Vis 3 andre» og «Lag egen», og skrivefeltet nederst.
 - **Søylen på start:** søk, tidligere samtaler, modeller. Nederst uthevet: «Snakk sammen».
-- **Samtale:** svaret i full bredde, spørsmålet i grønn boble til høyre. Under svaret: «Prøv <modell>», «Les opp», «Kopier», «Ny gren». Stopp øverst i søylen mens den svarer. To svar står side om side på den indre skjermen og på Mac.
+- **Samtale:** svaret i full bredde, spørsmålet i grønn boble til høyre. Under svaret: én lav rad med symboler (Kopier, Les opp, Ny gren, Prøv en annen modell). Samme marg som resten av appen. Fast bakgrunn bak tittelen (`fastTopp`), på alle sidene som ruller. Privat samtale: «Privat, blir på PC-en» og eventuelt «Bare trygge sider» rett over skrivefeltet. Stopp øverst i søylen mens den svarer. To svar står side om side på den indre skjermen og på Mac.
 - **Uten modell:** én modell foreslås med én knapp. Teksten venter og sendes av seg selv.
 - **Venting er en grønn ring** som fylles, aldri en grå spinner. Lite glimt og et kort dunk når svaret er klart.
-- **Modeller:** skjermkortlinja øverst, så modellene med forklaringen om plass, så siste hendelse. Knappen sier hvem som må ut («Bytt med Gemma»). Tvangslukking av programmer finnes ikke her.
+- **Modeller:** som PC-siden (Tor 26.12.2026 kl. 23.56): skjermkort og minne som to tynne stolper, så modellene med avhuking, én linje om hva den er god til, størrelse og «Får plass» / «Mangler 2,9». Resten bak trykk på navnet. Det som er huket av, er stripet i stolpene (oransje når det mangler plass). Nederst, bare når noe er huket av: hvordan det går, og én knapp med hele handlingen («Last inn 2 modeller, og ta ut Gemma 4 12B»). Tallene er tjenestens (`/api/proev`), aldri appens egne. Eldre tjeneste uten dette: knappene per modell («Bytt med Gemma»). Tvangslukking av programmer finnes ikke her.
+- **Klokkeslett:** alltid `Klokke` («22.49», «26. des. 22.49»). Systemets formater følger 12-timersvalget på enheten.
 - **Kontakt:** linja øverst sier hva som er galt: uten nett, Tailscale av eller PC-en svarer ikke. «Vekk PC-en» vises bare i det siste tilfellet.
 - **Innstillinger** bak tannhjulet på siden Modeller.
 - **Mac:** samme sider, ingen venstremeny. Modellene i et felt til høyre som kan skjules.

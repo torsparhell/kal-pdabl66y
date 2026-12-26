@@ -11,6 +11,8 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
         var status: (Int, String)?
         var svar = ["Hei! ", "Jeg kjører ", "på PC-en din."]
         var tanker = ["Brukeren ", "hilser."]
+        /// Biter som kommer før teksten (kuttet, privat, verktoy)
+        var forst: [[String: Any]] = []
         /// Sekunder mellom hver bit
         var pause = 0.002
         /// Strømmen dør etter så mange biter
@@ -21,6 +23,8 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
         var talefeil: (Int, String)?
         var tale = "Husk å bestille time til torsdag."
         var lastetid = 0.05
+        /// En eldre tjeneste kjenner ikke proev og last-flere
+        var gammel = false
     }
     nonisolated(unsafe) static var oppsett = Oppsett()
     nonisolated(unsafe) private static var modeller: [[String: Any]] = []
@@ -45,7 +49,7 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
 
     static func nullstill(lastet ider: [String] = ["gemma-4-12b"], _ e: [String: Any] = [:]) {
         las.withLock {
-            oppsett = Oppsett(); samtaler = [:]; kalt = []; brutt = 0; strommer = [:]; ekstra = e
+            oppsett = Oppsett(); samtaler = [:]; kalt = []; brutt = 0; strommer = [:]; ekstra = e; flere = nil
             modeller = [
                 modell("gemma-4-12b", "Gemma 4 12B", "Norsk tekst og bilder", 7.3, bilder: true, "Bør få plass helt på skjermkortet. Ellers går den tregt."),
                 modell("qwen4-35b", "Qwen 4 35B", "Vanskelige spørsmål", 14.2, bytt: ["gemma-4-12b"], "Tåler å ligge delvis i RAM. Mer ledig skjermkort gir høyere fart."),
@@ -95,8 +99,43 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
                                     "lastet": lastet, "modeller": modeller, "ko": [], "feil": NSNull(), "innstillinger": ["utlastMin": 15, "tilpass": true],
                                     "logg": [["tid": Tid.naa(Date().addingTimeInterval(-900)), "hvem": "auto", "tekst": "Tjenesten startet. Ingen modell er lastet."],
                                              ["tid": Tid.naa(Date().addingTimeInterval(-600)), "hvem": "du", "tekst": "Gemma 4 12B er klar"]]]
-            return try! JSONSerialization.data(withJSONObject: t.merging(ekstra) { $1 })
+            return try! JSONSerialization.data(withJSONObject: t.merging(oppsett.gammel ? [:] : ["flere": flere ?? NSNull()]) { $1 }.merging(ekstra) { $1 })
         }
+    }
+    nonisolated(unsafe) private static var flere: Any?
+    private static func settFlere(_ f: [String: Any]?) { las.withLock { flere = f }; meld() }
+    /// Forenklet utgave av regningen i tjenesten: helt på kortet, delvis når 4 GB er ledig, ellers nei
+    static func proev(_ k: [String: Any]) -> [String: Any] {
+        las.withLock {
+            let uten = k["uten"] as? [String] ?? [], valgt = (k["modeller"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
+            var r = 38.9
+            var g = 15.9 - 2.2 - lastet.filter { !uten.contains($0["id"] as! String) }.reduce(0) { $0 + ($1["gpuGb"] as! Double) }
+            let g0 = g
+            var rader: [[String: Any]] = [], passer = "ja", krever = 0.0, bruker = 0.0, minnebruk = 0.0
+            for id in valgt {
+                guard let m = modeller.first(where: { $0["id"] as? String == id }) else { continue }
+                if let l = lastet.first(where: { $0["id"] as? String == id }) { rader.append(["id": id, "passer": "ja", "gpu": ["krever": l["gpuGb"]!, "bruker": l["gpuGb"]!, "ledig": NSNull(), "mangler": 0], "ram": ["krever": 1, "bruker": 0, "ledig": NSNull(), "mangler": 0]]); continue }
+                let full = (m["gb"] as! Double) + 1.4, p = g >= full + 1.2 ? "ja" : g >= 4 ? "delvis" : "nei", b = p == "ja" ? full : p == "delvis" ? g - 1.2 : 0, iMinnet = p == "ja" ? 1 : p == "delvis" ? full - b + 1 : 0
+                rader.append(["id": id, "passer": p, "gpu": ["krever": full, "bruker": b, "ledig": g, "mangler": p == "ja" ? 0 : full + 1.2 - g], "ram": ["krever": 9, "bruker": iMinnet, "ledig": r, "mangler": 0]])
+                g -= b; r -= iMinnet; krever += full; bruker += b; minnebruk += iMinnet
+                if p != "ja", passer != "nei" { passer = p }
+            }
+            return ["modeller": rader, "lastesUt": uten, "rekkefolge": [] as [String], "hindringer": [] as [Any], "kanLastes": passer != "nei",
+                    "samlet": ["passer": passer, "gpu": ["krever": krever, "bruker": bruker, "ledig": g0, "mangler": passer == "ja" ? 0 : max(0, krever + 1.2 - g0), "igjen": max(0, g)], "ram": ["krever": 9, "bruker": minnebruk, "ledig": 38.9, "mangler": 0, "igjen": r]]]
+        }
+    }
+    private func lastFlere(_ k: [String: Any], _ o: Oppsett) {
+        for u in k["uten"] as? [String] ?? [] { Self.taUt(u) }
+        var igjen = (k["modeller"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }.filter { id in Self.las.withLock { !Self.lastet.contains { $0["id"] as? String == id } } }
+        var ferdig: [String] = []
+        while let id = igjen.first {
+            Self.settFlere(["gaar": true, "steg": "laster-inn", "id": id, "ferdig": ferdig, "igjen": igjen, "feil": NSNull()])
+            Self.sett(id, "laster", framdrift: 0.4)
+            Thread.sleep(forTimeInterval: o.lastetid)
+            Self.sett(id, "klar")
+            igjen.removeFirst(); ferdig.append(id)
+        }
+        Self.settFlere(["gaar": false, "steg": "ferdig", "id": NSNull(), "ferdig": ferdig, "igjen": igjen, "feil": NSNull()])
     }
     static func meld() {
         let d = Data("data: ".utf8) + tilstand() + Data("\n\n".utf8)
@@ -157,6 +196,10 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
             Thread.sleep(forTimeInterval: o.lastetid)
             Self.sett(id, "klar")
         case "last-ut": Self.taUt(id); ok()
+        case "proev", "last-flere", "avbryt-flere":
+            if o.gammel { json(Data(#"{"feil":{"tjeneste":"Lokal KI","kode":"UKJENT","tekst":"Ukjent adresse."}}"#.utf8), 404) }
+            else if sti == "proev" { json(try! JSONSerialization.data(withJSONObject: Self.proev(k))) }
+            else { ok(); if sti == "last-flere" { lastFlere(k, o) } }
         case "samtaler": json(try! JSONSerialization.data(withJSONObject: Self.lagrede.values.map { ["id": $0["id"]!, "tittel": $0["tittel"] ?? "", "endret": $0["endret"] ?? ""] }))
         case _ where sti.hasPrefix("samtaler/"):
             let sid = String(sti.dropFirst(9))
@@ -170,7 +213,7 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
         if let f = o.chatfeil { return feil(409, f) }
         start(200, "text/event-stream")
         Self.las.withLock { chatter = true }
-        var biter = o.tanker.map { ["choices": [["delta": ["reasoning_content": $0]]]] as [String: Any] } + o.svar.map { ["choices": [["delta": ["content": $0]]]] as [String: Any] }
+        var biter = o.forst + o.tanker.map { ["choices": [["delta": ["reasoning_content": $0]]]] as [String: Any] } + o.svar.map { ["choices": [["delta": ["content": $0]]]] as [String: Any] }
         biter.append(["choices": [["delta": [:] as [String: Any], "finish_reason": "stop"] as [String: Any]], "timings": ["predicted_per_second": 41.27]])
         for (i, b) in biter.enumerated() {
             if Self.las.withLock({ stoppet }) { return }

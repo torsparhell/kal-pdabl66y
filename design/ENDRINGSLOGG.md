@@ -1533,4 +1533,5 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 26.12.2026 – Lokal KI iOS 0.1.0 / Mac 0.1.0 (ny app i reserven ny1)
 - Chat mot modellene på Tors egen PC: ferdige jobber, samtaler, «Snakk sammen», modeller, deling, widget, låst skjerm, Kontrollsenter og Siri, og «Vekk PC-en» (Tor: «Ja bruk det skallet og sett i gang å konvertere det til en llm chatbot mot denne tjenesten», skisse v2). Den tomme startskjermen og det stiplede ikonet er borte. Angres: `git revert` av commitene «Lokal KI».
+- Etter skjermbildene (27.12.2026, før første opplasting): én tittel på start, vanlig marg i samtalen, symbolrad under svaret, fast bakgrunn bak titlene, norsk 24-timers klokke, og Modeller som PC-siden med avhuking, stripet plass og én knapp (Tors godkjente «Kompakt side» 26.12 kl. 23.56). Angres: `git revert` av commiten «Lokal KI (ny1): skjermene rettet».
 - Brev: kodeskanneren og regelen for adressen er flyttet til felles kode. Ingen endring i utseendet.

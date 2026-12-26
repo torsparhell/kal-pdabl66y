@@ -122,7 +122,7 @@ struct KontaktLinje: View {
             if motor.vekking == .vaaknetIkke, b == .pcSvarerIkke {
                 linje("Våknet ikke", "Signalet er sendt hjem, og PC-en er prøvd i tre minutter.") { Liten("Prøv igjen", "power", vekk) }
             } else if b == .pcSvarerIkke {
-                linje("PC-en svarer ikke", "Den sover kanskje. Samtalene kan leses likevel.") { if motor.vekkekall != nil { Liten("Vekk PC-en", "power", vekk) } }
+                linje("PC-en svarer ikke", "Den sover kanskje.") { if motor.vekkekall != nil { Liten("Vekk PC-en", "power", vekk) } }
             } else if b == .tailscaleAv {
                 linje("Tailscale er av", "Slå det på, så finner appen PC-en.") {
                     #if os(iOS)

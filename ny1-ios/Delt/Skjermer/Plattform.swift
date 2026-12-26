@@ -61,6 +61,26 @@ extension View {
     }
 }
 
+/// Fast bakgrunn bak tittelen øverst, så det som ruller forbi, ikke skinner gjennom teksten. Mac har det fra vinduet selv.
+struct FastTopp: ViewModifier {
+    let gruppert: Bool
+    @State private var rullet = false
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        let farge = Color(uiColor: gruppert ? .systemGroupedBackground : .systemBackground)
+        content
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 2 } action: { _, n in rullet = n }
+            .overlay(alignment: .top) {
+                farge.frame(height: 1).overlay(alignment: .bottom) { if rullet { Divider() } }
+                    .background(farge, ignoresSafeAreaEdges: .top).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        #else
+        content
+        #endif
+    }
+}
+extension View { func fastTopp(gruppert: Bool = false) -> some View { modifier(FastTopp(gruppert: gruppert)) } }
+
 extension Image {
     init(plattform b: PlattformBilde) {
         #if os(iOS)
@@ -139,6 +159,19 @@ struct Liten: View {
         Button(action: gjor) { KnappEtikett(tekst: tekst, symbol: symbol, hoyde: 28).font(.subheadline) }
             .buttonStyle(.bordered).buttonBorderShape(.capsule)
     }
+}
+
+/// Bare symbolet, til lave rader med flere like viktige valg. Navnet leses opp og vises når musa hviler over.
+/// Trykkflata er 44 punkt høy, men raden tar bare 30.
+struct SymbolEtikett: View {
+    let navn: String, symbol: String
+    var body: some View { Label(navn, systemImage: symbol).labelStyle(.iconOnly).font(.callout).frame(width: 44, height: 44).contentShape(Rectangle()) }
+}
+struct Symbolknapp: View {
+    let navn: String, symbol: String
+    let gjor: () -> Void
+    init(_ navn: String, _ symbol: String, _ gjor: @escaping () -> Void) { self.navn = navn; self.symbol = symbol; self.gjor = gjor }
+    var body: some View { Button(action: gjor) { SymbolEtikett(navn: navn, symbol: symbol) }.buttonStyle(.borderless).help(navn) }
 }
 
 /// Angre-boblen nederst, som i Mail

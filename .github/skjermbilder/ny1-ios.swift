@@ -28,14 +28,16 @@ enum SBLokalKI {
         LiksomTjeneste.oppsett.feil = feil
         m.start()
     }
-    static func samtale(toSvar: Bool = false) -> Samtale {
+    static func samtale(toSvar: Bool = false, privat: Bool = false) -> Samtale {
         var s = Samtale(id: "tog"); s.tittel = "Kort om nattog"
         s.meldinger = [Melding(bruker: "Lag et kort sammendrag", vedlegg: [Vedlegg(type: .pdf, navn: "Nattog i Norden.pdf", tekst: "x", sider: 12)]), Melding(svar: "gemma-4-12b", navn: "Gemma 4 12B")]
         s.meldinger[1].varianter[0].tekst = "## Det viktigste\n\nNattog er **roligere**, men krever mer planlegging.\n\n1. Sjekk ruta kvelden før\n2. Ta med vann og noe varmt\n3. Sov når du kan\n\n| Strekning | Tid |\n|---|---|\n| Nord til sør | 9 t 40 min |\n| Øst til vest | 6 t 50 min |"
         s.meldinger[1].varianter[0].status = .ferdig; s.meldinger[1].varianter[0].fart = 41.3
+        if privat { s.merkPrivat(); s.meldinger[1].varianter[0].kuttet = 4 }
         if toSvar { var v = Variant(modell: "qwen4-35b", navn: "Qwen 4 35B"); v.tekst = "Nattog sparer en dag og en hotellnatt. **Bestill tidlig**, for kupeene blir fort borte."; v.status = .ferdig; v.fart = 24.5; s.meldinger[1].varianter.append(v) }
         return s
     }
+    static func stille() async { try? await Task.sleep(for: .seconds(0.8)) }
     static func rot() -> AnyView { AnyView(Rot(ramme: ramme).id(ObjectIdentifier(ramme)).tint(.accentColor)) }
 
     static var scener: [SBScene] {
@@ -47,8 +49,15 @@ enum SBLokalKI {
             SBScene("tailscale-av", sider: 1, for_: { ny(feil: .cannotFindHost) }) { rot() },
             SBScene("samtale", sider: 2, for_: { ny(samtale: samtale(), sti: [.samtale]) }) { rot() },
             SBScene("samtale-to-svar", sider: 2, for_: { ny(samtale: samtale(toSvar: true), sti: [.samtale]) }) { rot() },
+            SBScene("samtale-privat", sider: 1, for_: { ny(samtale: samtale(privat: true), sti: [.samtale]) { LiksomTjeneste.settEkstra(["nett": ["apen": false]]) } }) { rot() },
             SBScene("samtaler", sider: 1, for_: { ny(sti: [.samtaler]) }) { rot() },
             SBScene("modeller", sider: 3, for_: { ny(sti: [.modeller]) }) { rot() },
+            SBScene("modeller-valgt", sider: 2, for_: { ny(sti: [.modeller]) }, etter: { ramme.motor.hukAv("qwen-liten"); await stille() }) { rot() },
+            SBScene("modeller-mangler", sider: 1, for_: { ny(sti: [.modeller]) }, etter: { ramme.motor.hukAv("qwen4-35b"); await stille() }) { rot() },
+            SBScene("modeller-bytte", sider: 1, for_: { ny(sti: [.modeller]) }, etter: { for i in ["gemma-4-12b", "qwen-liten", "nb-whisper"] { ramme.motor.hukAv(i) }; await stille() }) { rot() },
+            SBScene("modeller-laster", sider: 1, for_: { ny(lastet: ["gemma-4-12b"], sti: [.modeller]) }, etter: { LiksomTjeneste.oppsett.lastetid = 20; ramme.motor.hukAv("qwen-liten"); await stille(); ramme.motor.lastValgte(); await stille() }) { rot() },
+            SBScene("modeller-eldre-tjeneste", sider: 1, for_: { ny(sti: [.modeller]) { LiksomTjeneste.oppsett.gammel = true } }) { rot() },
+            SBScene("logg", sider: 1, for_: { ny(sti: [.modeller, .logg]) }) { rot() },
             SBScene("snakk", sider: 1, for_: { ny(sti: [.snakk]) }) { rot() },
             SBScene("innstillinger", sider: 1, for_: { ny(sti: [.innstillinger]) }) { rot() },
             SBScene("jobb", sider: 1, for_: { ny() }) { AnyView(SBArk { JobbArk(jobb: Jobb.ferdige[0], ramme: ramme) }) },

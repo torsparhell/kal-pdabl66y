@@ -131,7 +131,8 @@ extension Motor {
         let bytt = tilstand?.modell(modell)?.bytt ?? []
         let muntligSvar = muntlig ? [Chatmelding("system", "Svaret leses høyt. Svar kort og muntlig på norsk, uten lister, overskrifter og tegn.")] : []
         let k = Chatkall(modell: modell, meldinger: muntligSvar + s.historikk(til: nr, modell: modell, serBilder: serBilder(modell)),
-                         kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil)
+                         kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil,
+                         samtale: id, torsTekst: s.meldinger.filter { $0.rolle == .bruker && !$0.tekst.isEmpty }.map(\.tekst), privat: s.erPrivat ? true : nil, nett: s.nettAv ? false : nil)
         svarer = id
         stoppgrunn = nil
         vedEndring?(self)
@@ -155,6 +156,9 @@ extension Motor {
                 for try await b in try t.chat(k) {
                     switch b {
                     case .venter(let hvorfor, _): endreSvar { $0.hvorfor = hvorfor }
+                    case .leser(let hva): endreSvar { $0.hvorfor = hva }
+                    case .kuttet(let n): endreSvar { $0.kuttet = n }
+                    case .privat: self.endre(id, lagre: false) { $0.merkPrivat() }
                     case .tekst(let x): tekst += x
                     case .tanke(let x): tanke += x
                     case .ferdig(let grunn, let fart):

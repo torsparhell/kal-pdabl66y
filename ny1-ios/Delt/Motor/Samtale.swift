@@ -60,6 +60,10 @@ struct Samtale: Equatable, Sendable, Identifiable {
         o["meldinger"] = .liste(meldinger.map(\.json))
         return .objekt(o)
     }
+    /// Merket av tjenesten når samtalen har lest noe privat, eller bygger på et privat notat. Går aldri av.
+    var erPrivat: Bool { ekstra["privat"]?.somBool == true || meldinger.contains { $0.rolle == .hentet && $0.ekstra["privat"]?.somBool == true } }
+    mutating func merkPrivat() { ekstra["privat"] = .bool(true) }
+    var nettAv: Bool { ekstra["nett"]?.somBool == false }
     var hode: Samtalehode { Samtalehode(id: id, tittel: tittel, endret: endret) }
 
     /// Id-en blir filnavn både her og på PC-en
@@ -77,7 +81,10 @@ struct Samtale: Equatable, Sendable, Identifiable {
 
     /// Meldingene slik modellen skal få dem, fram til (ikke med) melding nummer `til`
     func historikk(til: Int, modell: String, serBilder: Bool) -> [Chatmelding] {
-        var ut: [Chatmelding] = [], foran = ""
+        var ut: [Chatmelding] = []
+        // Notatet fra en tidligere samtale står foran den første meldingen. Tjenesten bruker feltet `hentet` bare for nettsiden,
+        // så her må det ligge i selve meldingen for at modellen skal få det.
+        var foran = meldinger.prefix(til).filter { $0.rolle == .hentet }.map { "Dette er det viktigste fra en tidligere samtale om «\($0.tema)»:\n\"\"\"\n\($0.tekst)\n\"\"\"\n\n" }.joined()
         for m in meldinger.prefix(til) {
             switch m.rolle {
             case .lyd: foran += "Lydopptaket «\(m.navn ?? "opptak")», skrevet ut som tekst:\n\"\"\"\n\(m.tekst)\n\"\"\"\n\n"
@@ -94,7 +101,7 @@ struct Samtale: Equatable, Sendable, Identifiable {
                 }
                 t = t.trimmingCharacters(in: .whitespacesAndNewlines)
                 ut.append(Chatmelding("user", t.isEmpty && !bilder.isEmpty ? "Hva viser bildet?" : t, bilder: bilder))
-            case .ukjent: break
+            case .hentet, .ukjent: break
             }
         }
         return ut
@@ -105,6 +112,7 @@ struct Samtale: Equatable, Sendable, Identifiable {
         var s = Samtale()
         s.tittel = tittel
         s.meldinger = Array(meldinger.prefix(til + 1))
+        for n in ["privat", "nett"] { s.ekstra[n] = ekstra[n] }
         return s
     }
 
@@ -121,9 +129,9 @@ struct Samtale: Equatable, Sendable, Identifiable {
 }
 
 struct Melding: Equatable, Sendable {
-    enum Rolle: Equatable, Sendable { case bruker, svar, lyd, ukjent(String)
-        init(_ s: String) { self = switch s { case "bruker": .bruker; case "svar": .svar; case "lyd": .lyd; default: .ukjent(s) } }
-        var tekst: String { switch self { case .bruker: "bruker"; case .svar: "svar"; case .lyd: "lyd"; case .ukjent(let s): s } }
+    enum Rolle: Equatable, Sendable { case bruker, svar, lyd, hentet, ukjent(String)
+        init(_ s: String) { self = switch s { case "bruker": .bruker; case "svar": .svar; case "lyd": .lyd; case "hentet": .hentet; default: .ukjent(s) } }
+        var tekst: String { switch self { case .bruker: "bruker"; case .svar: "svar"; case .lyd: "lyd"; case .hentet: "hentet"; case .ukjent(let s): s } }
     }
     var rolle: Rolle
     var tekst = ""
@@ -156,6 +164,8 @@ struct Melding: Equatable, Sendable {
         if let modell { o["modell"] = .tekst(modell) }
         return .objekt(o)
     }
+    /// Hva et hentet notat handler om
+    var tema: String { ekstra["tema"]?.somTekst ?? "tidligere samtale" }
     /// Det som skiller to meldinger ved fletting
     var innhold: [String] { [rolle.tekst, tid, tekst] + varianter.map { $0.modell + "|" + $0.tekst } }
 }
@@ -172,6 +182,8 @@ struct Variant: Equatable, Sendable {
     var fart: Double?
     /// Svaret ble kuttet fordi modellen ikke har plass til mer
     var fullt = false
+    /// Så mange av de eldste meldingene var ikke med da den svarte
+    var kuttet = 0
     /// Hvorfor svaret lar vente på seg. Lagres ikke.
     var hvorfor: String?
     var ekstra: [String: JSONVerdi] = [:]
@@ -186,6 +198,7 @@ struct Variant: Equatable, Sendable {
         let f = o.ut("feil")?.somObjekt
         feilkode = f?["kode"]?.somTekst; feiltekst = f?["tekst"]?.somTekst
         fart = o.ut("fart")?.somTall; fullt = o.ut("fullt")?.somBool ?? false
+        kuttet = o.ut("kuttet")?.somTall.map { Int($0) } ?? 0
         _ = o.ut("hvorfor")
         ekstra = o
     }
@@ -195,6 +208,7 @@ struct Variant: Equatable, Sendable {
         if let feilkode { o["feil"] = .objekt(["kode": .tekst(feilkode), "tekst": .av(feiltekst)]) }
         if let fart { o["fart"] = .tall(fart) }
         if fullt { o["fullt"] = .bool(true) }
+        if kuttet > 0 { o["kuttet"] = .tall(Double(kuttet)) }
         return .objekt(o)
     }
     var pagaar: Bool { status == .venter || status == .skriver }

@@ -102,6 +102,40 @@ final class MotorTester: XCTestCase {
         await vent("nei") { m.tilstand?.modell("gemma-4-12b")?.passer == .nei }
         XCTAssertEqual(m.plan(try XCTUnwrap(m.tilstand?.modell("gemma-4-12b"))), .nei("Mangler 2,5 GB nå."))
     }
+    func testHukAvSeOgLastInnFlere() async {
+        let m = await koblet(); m.serModeller = true
+        XCTAssertTrue(m.kanVelgeFlere); XCTAssertTrue(m.huket("gemma-4-12b"))
+        await vent("radene") { m.radplass["qwen-liten"] != nil }
+        m.hukAv("qwen4-35b"); XCTAssertNil(m.plassen, "gamle tall vises aldri for et nytt valg"); XCTAssertEqual(m.plasslinje.tekst, "Regner ut plassen")
+        await vent("svar") { m.plassen != nil }
+        XCTAssertEqual(m.plassen?.samlet.passer, .delvis); XCTAssertTrue(m.plasslinje.advarsel); XCTAssertEqual(m.utvalgsknapp, "Last inn Qwen 4 35B")
+        XCTAssertEqual(m.plassord(m.tilstand!.modell("qwen-liten")!), .fullt)
+        XCTAssertFalse(LiksomTjeneste.kall.contains { $0.sti == "last-flere" }, "ingenting skjer på PC-en før knappen")
+        m.hukAv("qwen4-35b"); XCTAssertTrue(m.huk.tomt)
+        m.hukAv("gemma-4-12b"); XCTAssertEqual(m.utvalgsknapp, "Last ut Gemma 4 12B")
+        m.hukAv("qwen-liten"); m.hukAv("glimmer-liten"); XCTAssertEqual(m.utvalgsknapp, "Last ned og inn 2 modeller, og ta ut Gemma 4 12B")
+        m.hukAv("glimmer-liten"); await vent("svar 2") { m.plassen?.kanLastes == true }
+        m.lastValgte()
+        await vent("lastet") { m.tilstand?.lastet.map(\.id) == ["qwen-liten"] && m.tilstand?.lastet[0].status == .klar && m.lasterFlere == nil }
+        XCTAssertTrue(m.huk.tomt); XCTAssertEqual(m.mottaker?.id, "qwen-liten")
+    }
+    func testEldreTjenesteFaarKnappene() async {
+        LiksomTjeneste.oppsett.gammel = true
+        let m = await koblet(); XCTAssertFalse(m.kanVelgeFlere)
+        // Sier at den kan, men svarer 404
+        LiksomTjeneste.settEkstra(["flere": NSNull()]); await vent("kan") { m.kanVelgeFlere }
+        m.hukAv("qwen-liten"); await vent("tilbake til knappene") { !m.kanVelgeFlere }; XCTAssertTrue(m.huk.tomt); XCTAssertNil(m.feil)
+    }
+    func testKuttetOgPrivatFolgerSamtalen() async throws {
+        LiksomTjeneste.oppsett.forst = [["privat": true], ["verktoy": ["id": "kall_1", "status": "leser", "tekst": "Leser"]], ["hukommelse": ["brukt": 1]], ["kuttet": 4]]
+        let m = await koblet(); m.utkast.tekst = "hei"; m.send(); await vent("svar") { m.ferdige == 1 }
+        let v = try XCTUnwrap(m.apen?.meldinger.last?.varianter.first)
+        XCTAssertEqual(v.kuttet, 4); XCTAssertNil(v.hvorfor); XCTAssertEqual(m.apen?.erPrivat, true)
+        m.nyGren(fra: 1); XCTAssertEqual(m.apen?.erPrivat, true, "en gren av en privat samtale er også privat")
+        m.utkast.tekst = "mer"; m.send(); await vent("svar 2") { m.ferdige == 2 }
+        let k = try XCTUnwrap(LiksomTjeneste.kall.last { $0.sti == "chat" }?.kropp), o = try XCTUnwrap(JSONSerialization.jsonObject(with: k) as? [String: Any])
+        XCTAssertEqual(o["privat"] as? Bool, true); XCTAssertEqual(o["torsTekst"] as? [String], ["hei", "mer"]); XCTAssertNil(o["nett"]); XCTAssertEqual(o["samtale"] as? String, m.apen?.id)
+    }
     func testToModellerSvarerPaaDetSamme() async {
         let m = await koblet(); m.utkast.tekst = "hei"; m.send(); await vent("ett") { m.ferdige == 1 }
         m.prov("qwen4-35b", paa: 1); await vent("to") { m.ferdige == 2 }

@@ -40,6 +40,7 @@ struct SamtalerSide: View {
             treff = await motor.sok(sok); soker = false
         }
         .refreshable { await motor.synk() }
+        .fastTopp(gruppert: true)
         .navigationTitle("Samtaler").tittelInline()
         .toolbar { ToolbarItem(placement: .soyleBunn) { Button("Ny samtale", systemImage: "square.and.pencil") { ramme.hjem() }.buttonStyle(.borderedProminent) } }
         .onAppear { if ramme.sokStraks { ramme.sokStraks = false; aktiv = true } }
@@ -51,7 +52,7 @@ struct SamtalerSide: View {
             Button { ramme.aapne(h.id) } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(h.tittel.isEmpty ? "Uten navn" : h.tittel).fixedSize(horizontal: false, vertical: true)
-                    if let d = Tid.tolk(h.endret) { Text(d, format: .dateTime.day().month().hour().minute().locale(Locale(identifier: "nb_NO"))).font(.footnote).foregroundStyle(.secondary) }
+                    if let d = Tid.tolk(h.endret) { Text(Klokke.datoTid(d)).font(.footnote).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }

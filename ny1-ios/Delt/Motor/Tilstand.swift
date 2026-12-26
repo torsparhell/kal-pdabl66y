@@ -30,8 +30,14 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var logg: [Logglinje] = []
     var feil: Tjenestefeil?
     var innstillinger = Innstillinger()
+    /// Flere modeller som lastes etter tur
+    var flere: Flere?
+    /// Tjenesten kan prøve og laste flere sammen. Eldre utgaver sender ikke feltet `flere`.
+    var kanFlere = false
+    /// Tjenesten kan søke på nettet
+    var harNett = false
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -40,11 +46,22 @@ struct Tilstand: Decodable, Equatable, Sendable {
         gpu = c.verdi(.gpu, Minne()); ram = c.verdi(.ram, Minne())
         lastet = c.liste(.lastet); modeller = c.liste(.modeller); ko = c.liste(.ko); logg = c.liste(.logg)
         feil = c.valgfri(.feil); innstillinger = c.verdi(.innstillinger, Innstillinger())
+        kanFlere = c.contains(.flere); flere = c.valgfri(.flere)
+        harNett = c.contains(.nett) && (try? c.decodeNil(forKey: .nett)) == false
     }
 
     func modell(_ id: String) -> Modell? { modeller.first { $0.id == id } }
     func lastet(_ id: String) -> LastetModell? { lastet.first { $0.id == id } }
     func navn(_ id: String) -> String { modell(id)?.navn ?? lastet(id)?.navn ?? id }
+}
+
+struct Flere: Decodable, Equatable, Sendable {
+    var gaar: Bool, steg: String, id: String?, ferdig: [String], igjen: [String]
+    enum N: String, CodingKey { case gaar, steg, id, ferdig, igjen }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: N.self)
+        gaar = c.verdi(.gaar, false); steg = c.verdi(.steg, ""); id = c.valgfri(.id); ferdig = c.verdi(.ferdig, []); igjen = c.verdi(.igjen, [])
+    }
 }
 
 struct Minne: Decodable, Equatable, Sendable {
@@ -181,9 +198,13 @@ struct Innstillinger: Decodable, Equatable, Sendable {
 /// Feilen tjenesten selv viser. Handlingen brukes bare når det er en av de to appen kjenner (Motor.provIgjen).
 struct Tjenestefeil: Decodable, Equatable, Sendable {
     struct Handling: Decodable, Equatable, Sendable {
-        struct Kropp: Decodable, Equatable, Sendable { var id: String?; var kontekst: Int?
-            enum N: String, CodingKey { case id, kontekst }
-            init(from d: Decoder) throws { let c = try d.container(keyedBy: N.self); id = c.valgfri(.id); kontekst = c.valgfri(.kontekst) } }
+        struct Kropp: Decodable, Equatable, Sendable { var id: String?; var kontekst: Int?; var utvalg: Utvalg?
+            enum N: String, CodingKey { case id, kontekst, modeller, uten }
+            init(from d: Decoder) throws {
+                let c = try d.container(keyedBy: N.self)
+                id = c.valgfri(.id); kontekst = c.valgfri(.kontekst)
+                if c.contains(.modeller) || c.contains(.uten) { utvalg = Utvalg(modeller: c.liste(.modeller), uten: c.verdi(.uten, [])) }
+            } }
         var navn: String, sti: String, kropp: Kropp?
     }
     var tjeneste: String, kode: String, tekst: String
