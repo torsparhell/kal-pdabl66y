@@ -157,3 +157,11 @@ Deno.test("Oversikt: «skylder Buffer» sier fra hvilken måned tilbakebetaling 
   const r = await handling("oversikt", { maned: "2026-11-01" }, req);
   lik(r.skylder_buffer?.fra, "2026-12-01");
 });
+
+// Tor 26.12.2026: «Skal ikke den være bare lønn?» Lista under Inntekt i «Framover» viste Vipps og refusjoner også.
+Deno.test("Framover: lista under Inntekt henter bare lønn", async () => {
+  const b = base();
+  const { prognoseHistorikk } = await last(b.sql, ["prognoseHistorikk"]);
+  await prognoseHistorikk(null);
+  assert(b.kall.length === 1 && b.kall[0].q.includes("l.navn like 'Lønn%'"));
+});

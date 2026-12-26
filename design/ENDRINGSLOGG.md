@@ -1523,3 +1523,6 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 26.12.2026 – Gjøremål, Budsjett og Almanakk for Windows (nye apper)
 - Magasin-stilen fra Brev for Windows: ingen sidemeny, tittelen er menyen, og det som åpnes, fyller vinduet. Gjøremål er mørkegrønn, Budsjett mørkeblå og Almanakk mørk lilla. Skissene er godkjent av Tor 26.12.2026. Appene er frosset etter lansering.
+
+## 26.12.2026 – Budsjett, «Framover»: lista under Inntekt (Tor: «ja endre listen under lønn til å vise det»)
+- Lista viser bare lønn, med navn som «Lønn CargoNet». Før viste den alt ført som inntekt. Ligger på serveren, så alle utgavene får det uten nytt bygg. Angres: `git revert` av commiten.

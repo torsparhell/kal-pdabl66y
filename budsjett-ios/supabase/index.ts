@@ -704,16 +704,19 @@ async function prognoseSett(m: string, kategoriId: string | null, belop: unknown
   return { ok: true };
 }
 
-// Grunnlaget under en rad i «Framover» (Tor 24.12.2026): uten kategori de 20 siste inntektene, med kategori
+// Grunnlaget under en rad i «Framover» (Tor 24.12.2026): uten kategori de 20 siste lønningene, med kategori
 // forbruket måned for måned i de samme månedene som «snitt 12 md» regnes av (budsjett.snitt12)
 async function prognoseHistorikk(kategoriId: string | null) {
   if (!kategoriId) {
+    // Bare lønn, som er det beløpet framover bygger på (Tor 26.12.2026; før: alt ført som inntekt, også Vipps og refusjoner).
+    // Undergruppa («Lønn …») er navnet på raden. Mangler den på en ny innbetaling, brukes den samme avsender sist hadde.
     const rader = await sql`
-      select row_number() over (order by p.dato desc, t.id)::text id, p.dato::text dato, p.belop::float8 belop,
-             coalesce(t.motpart, t.tekst, 'Uten navn') navn
+      select row_number() over (order by p.dato desc, t.id)::text id, p.dato::text dato, p.belop::float8 belop, l.navn
       from budsjett.posteringer p join budsjett.transaksjoner t on t.id = p.transaksjon_id
       join budsjett.kategorier c on c.id = p.kategori_id
-      where c.spesial = 'inntekt' and not p.intern_overforing
+      cross join lateral (select coalesce(t.detalj, (select f.detalj from budsjett.transaksjoner f
+        where f.motpart = t.motpart and f.detalj is not null order by f.dato desc limit 1)) navn) l
+      where c.spesial = 'inntekt' and not p.intern_overforing and l.navn like 'Lønn%'
       order by p.dato desc, t.id limit 20`;
     return { rader };
   }
