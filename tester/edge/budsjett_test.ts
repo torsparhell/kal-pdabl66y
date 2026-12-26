@@ -165,3 +165,16 @@ Deno.test("Framover: lista under Inntekt henter bare lønn", async () => {
   await prognoseHistorikk(null);
   assert(b.kall.length === 1 && b.kall[0].q.includes("l.navn like 'Lønn%'"));
 });
+
+// Tor 26.12.2026: julegavene i desember manglet i snittet framover, fordi måneden vi er i ikke ble regnet med.
+Deno.test("Framover: måneden vi er i teller i snittet når den trekker det opp, aldri når den trekker det ned", async () => {
+  const kat = ["gaver", "hus"].map((id) => ({ id, navn: id, fordelt: 0, aktivitet: 0, tilgjengelig: 0, snitt12: id === "gaver" ? 126 : 22156 }));
+  const b = base((q) => q.includes("budsjett.oversikt") ? [{ o: { klar_til_fordeling: 0, grupper: [{ navn: "Alt", kategorier: kat }] } }]
+    : q.includes("klar_til_fordeling") ? [{ klar: 0 }]
+    : q.includes("mnd - 1") ? [{ id: "gaver", snitt: 842 }, { id: "hus", snitt: 20328 }] : []);
+  const m = await last(b.sql, ["prognose", "prognoseHistorikk"]);
+  const { maneder } = await m.prognose("2099-01-01");
+  lik(maneder[0].poster.map((p: any) => p.belop), [842, 22156]);
+  const { rader } = await m.prognoseHistorikk("00000000-0000-0000-0000-000000000001");
+  assert(/^[A-ZÆØÅ].*, hittil$/.test(rader[0].navn) && rader[0].dato === "");
+});

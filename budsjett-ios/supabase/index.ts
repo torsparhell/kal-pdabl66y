@@ -627,7 +627,18 @@ async function prognose(til: string) {
   const settSist = (id: string, belop: number | null) => { if (belop === null) sist.delete(id); else sist.set(id, belop); };
   const fordelt = new Map((await sql`select maned::text m, kategori_id, belop::float8 belop from budsjett.fordeling
     where maned > ${na} and maned <= ${til} and belop <> 0`).map((r: any) => [`${r.m}|${r.kategori_id}`, r.belop as number]));
-  const kategorier = g.rader.filter((k: any) => !k.spesial);
+  // Snittet tar med måneden vi er i når den trekker det opp (Tor 26.12.2026: julegavene i desember manglet i snittet).
+  // Trekker den det ned, venter vi til den er ferdig: regninger som ikke har kommet ennå, skal ikke gjøre framtiden billigere.
+  const medNa = new Map<string, number>((await sql`
+    with g as (select greatest(1, least(12, (extract(year from age(${na}::date, date_trunc('month', min(dato)))) * 12
+                 + extract(month from age(${na}::date, date_trunc('month', min(dato)))))::int)) mnd from budsjett.transaksjoner)
+    select p.kategori_id::text id, round(greatest(0, -sum(p.belop)) / max(g.mnd))::float8 snitt
+    from budsjett.posteringer p, g
+    where p.kategori_id is not null and not p.intern_overforing
+      and p.dato >= (${na}::date - make_interval(months => g.mnd - 1))::date and p.dato < ${na}::date + interval '1 month'
+    group by p.kategori_id`).map((r: any) => [r.id, r.snitt as number]));
+  const kategorier = g.rader.filter((k: any) => !k.spesial)
+    .map((k: any) => ({ ...k, snitt12: Math.max(Number(k.snitt12 ?? 0), medNa.get(k.id) ?? 0) }));
   const spart = new Map<string, number>(kategorier.map((k: any) => [k.id, Math.max(0, k.overfort + k.aktivitet + k.fordelt)]));
   // Det som gjenstår av denne måneden: mål som ikke er fylt, og faste inntekter som ikke har kommet
   const ufylt = kategorier.reduce((sum: number, k: any) => sum + Math.max(0, g.kategorier.find((x: any) => x.id === k.id)!.mal_behov - k.fordelt), 0);
@@ -740,7 +751,12 @@ async function prognoseHistorikk(kategoriId: string | null) {
     from m left join budsjett.posteringer p on p.dato >= m.maned and p.dato < m.maned + interval '1 month'
       and p.kategori_id = ${kategoriId}::uuid and not p.intern_overforing
     group by m.maned order by m.maned desc`;
-  return { rader };
+  // Måneden vi er i, står øverst med det som er brukt til nå (Tor 26.12.2026)
+  const [hittil] = await sql`select coalesce(-sum(p.belop), 0)::float8 belop from budsjett.posteringer p
+    where p.kategori_id = ${kategoriId}::uuid and not p.intern_overforing
+      and p.dato >= ${na}::date and p.dato < ${na}::date + interval '1 month'`;
+  const mnd = new Intl.DateTimeFormat("nb-NO", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${na}T12:00:00Z`));
+  return { rader: [{ id: "hittil", dato: "", belop: hittil?.belop ?? 0, navn: `${mnd[0].toUpperCase()}${mnd.slice(1)}, hittil` }, ...rader] };
 }
 
 // ---------- handlinger fra appen ----------
