@@ -7,6 +7,7 @@ struct ModellerSide: View {
     private var motor: Motor { ramme.motor }
     @State private var apen: String?
     @State private var programmer = false
+    @State private var visUsensurerte = false
 
     var body: some View {
         List {
@@ -14,8 +15,9 @@ struct ModellerSide: View {
             if let t = motor.tilstand {
                 Section { kort(t) }
                 Section {
-                    ForEach(rekkefolge(t)) { m in Modellrad(ramme: ramme, modell: m, lastet: t.lastet(m.id), apen: apen == m.id) { withAnimation(.snappy) { apen = apen == m.id ? nil : m.id } } }
+                    ForEach(rekkefolge(t).filter { !$0.bareInkognito }) { rad($0, t) }
                 } header: { Text("Modeller") } footer: { if motor.kanVelgeFlere { Text("Huk av for å se om den får plass. Ta bort haken for å laste ut.") } }
+                usensurerte(t)
                 if !t.ko.isEmpty { Section("Claude venter på tur") { ForEach(t.ko) { korad($0) } } }
                 if let l = t.logg.last {
                     Section("Det som skjer") {
@@ -35,6 +37,30 @@ struct ModellerSide: View {
         .onDisappear { motor.serModeller = false }
         .navigationTitle("Modeller").tittelInline()
         .toolbar { ToolbarItem(placement: .soyleTopp) { Button("Innstillinger", systemImage: "gearshape") { ramme.gaaTil(.innstillinger) } } }
+    }
+
+    private func rad(_ m: Modell, _ t: Tilstand) -> some View {
+        Modellrad(ramme: ramme, modell: m, lastet: t.lastet(m.id), apen: apen == m.id) { withAnimation(.snappy) { apen = apen == m.id ? nil : m.id } }
+    }
+    /// Egen gruppe nederst, lukket til han åpner den. Kan ikke PC-en inkognito, finnes de ikke her.
+    @ViewBuilder private func usensurerte(_ t: Tilstand) -> some View {
+        let alle = motor.harInkognito ? rekkefolge(t).filter(\.bareInkognito) : []
+        if !alle.isEmpty {
+            Section {
+                Button { withAnimation(.snappy) { visUsensurerte.toggle() } } label: {
+                    HStack {
+                        Label("Usensurerte", systemImage: "eyeglasses").font(.headline)
+                        Spacer()
+                        Text("\(alle.count)").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(visUsensurerte ? 180 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // En som er i bruk eller huket av, synes alltid
+                ForEach(alle.filter { visUsensurerte || t.lastet($0.id) != nil || motor.huket($0.id) || $0.status == .lasterNed }) { rad($0, t) }
+            } footer: { Text("Svarer bare i inkognito, uten nett, filer og andre samtaler.") }
+        }
     }
 
     /// De som er på PC-en først. Når man huker av, står radene i ro også når noe er lastet inn.
@@ -262,6 +288,7 @@ struct Modellrad: View {
             if let l = lastet, l.kanFaaMer > 0 {
                 HStack { Text("\(Norsk.tall(l.kanFaaMer)) GB er blitt ledig").font(.footnote); Spacer(); Liten("Gi mer plass", "arrow.up.left.and.arrow.down.right") { motor.tilpass(l.id) } }
             }
+            if modell.bareInkognito, lastet?.erKlar == true { Liten("Ny inkognito", "eyeglasses") { ramme.nyInkognito() }.disabled(!motor.koblet) }
             if apen { detaljer }
         }
         .padding(.vertical, hukes ? 0 : 2)
@@ -353,7 +380,7 @@ struct Modellrad: View {
         }
         if let l = lastet {
             Toggle("Hold lastet", isOn: Binding(get: { l.holdLastet }, set: { motor.hold(l.id, $0) })).font(.subheadline)
-            if l.type == .tekst { Toggle("Skriv til denne", isOn: Binding(get: { motor.mottaker?.id == l.id }, set: { motor.valg.skrivTil = $0 ? l.id : nil })).font(.subheadline) }
+            if l.type == .tekst, !modell.bareInkognito { Toggle("Skriv til denne", isOn: Binding(get: { motor.mottaker?.id == l.id }, set: { motor.valg.skrivTil = $0 ? l.id : nil })).font(.subheadline) }
         } else if modell.status == .nedlastet {
             Liten("Slett fra PC-en", "trash") {
                 motor.slettModell(modell.id)
@@ -404,6 +431,11 @@ struct InnstillingerSide: View {
                 Section("På PC-en") {
                     Picker("Last ut uten bruk", selection: Binding(get: { i.utlastMin }, set: { motor.sett(utlastMin: $0) })) {
                         Text("Etter 5 minutter").tag(5); Text("Etter 15 minutter").tag(15); Text("Etter 1 time").tag(60); Text("Aldri").tag(0)
+                    }
+                    if let timer = i.inkognitoTimer {
+                        Picker("Slett inkognito", selection: Binding(get: { timer }, set: { motor.sett(inkognitoTimer: $0) })) {
+                            Text("Etter 1 time").tag(1); Text("Etter 4 timer").tag(4); Text("Etter 12 timer").tag(12); Text("Etter 24 timer").tag(24)
+                        }
                     }
                     Toggle("Tilpass modellene av seg selv", isOn: Binding(get: { i.tilpass }, set: { motor.sett(tilpass: $0) }))
                 }

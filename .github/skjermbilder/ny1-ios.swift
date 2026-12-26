@@ -50,6 +50,11 @@ enum SBLokalKI {
             SBScene("samtale", sider: 2, for_: { ny(samtale: samtale(), sti: [.samtale]) }) { rot() },
             SBScene("samtale-to-svar", sider: 2, for_: { ny(samtale: samtale(toSvar: true), sti: [.samtale]) }) { rot() },
             SBScene("samtale-privat", sider: 1, for_: { ny(samtale: samtale(privat: true), sti: [.samtale]) { LiksomTjeneste.settEkstra(["nett": ["apen": false]]) } }) { rot() },
+            SBScene("inkognito", sider: 1, for_: { ny(lastet: ["gemma-4-12b-usensurert"]) }, etter: {
+                await stille(); guard await ramme.motor.nyInk() else { return }
+                ramme.sti = [.samtale]; LiksomTjeneste.oppsett.svar = ["Her er et **kort** svar.\n\n- Ett\n- To"]; LiksomTjeneste.oppsett.tanker = []
+                ramme.motor.utkast.tekst = "Gi meg to punkter"; ramme.motor.send(); await stille()
+            }) { rot() },
             SBScene("samtaler", sider: 1, for_: { ny(sti: [.samtaler]) }) { rot() },
             SBScene("modeller", sider: 3, for_: { ny(sti: [.modeller]) }) { rot() },
             SBScene("modeller-valgt", sider: 2, for_: { ny(sti: [.modeller]) }, etter: { ramme.motor.hukAv("qwen-liten"); await stille() }) { rot() },
@@ -57,6 +62,7 @@ enum SBLokalKI {
             SBScene("modeller-bytte", sider: 1, for_: { ny(sti: [.modeller]) }, etter: { for i in ["gemma-4-12b", "qwen-liten", "nb-whisper"] { ramme.motor.hukAv(i) }; await stille() }) { rot() },
             SBScene("modeller-laster", sider: 1, for_: { ny(lastet: ["gemma-4-12b"], sti: [.modeller]) }, etter: { LiksomTjeneste.oppsett.lastetid = 20; ramme.motor.hukAv("qwen-liten"); await stille(); ramme.motor.lastValgte(); await stille() }) { rot() },
             SBScene("modeller-eldre-tjeneste", sider: 1, for_: { ny(sti: [.modeller]) { LiksomTjeneste.oppsett.gammel = true } }) { rot() },
+            SBScene("modeller-usensurert", sider: 3, for_: { ny(lastet: ["gemma-4-12b-usensurert"], sti: [.modeller]) }) { rot() },
             SBScene("logg", sider: 1, for_: { ny(sti: [.modeller, .logg]) }) { rot() },
             SBScene("snakk", sider: 1, for_: { ny(sti: [.snakk]) }) { rot() },
             SBScene("innstillinger", sider: 1, for_: { ny(sti: [.innstillinger]) }) { rot() },

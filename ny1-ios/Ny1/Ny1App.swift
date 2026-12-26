@@ -22,7 +22,7 @@ struct Ny1App: App {
             Rot(ramme: ramme)
                 .onChange(of: fase, initial: true) { _, ny in
                     switch ny {
-                    case .active: Bakgrunnstid.slutt(); ramme.motor.start(); ramme.jobber.les(); Task { await Feillogg.sendLagrede() }
+                    case .active: Bakgrunnstid.slutt(); ramme.motor.start(); ramme.motor.sjekkInk(); ramme.jobber.les(); Task { await Feillogg.sendLagrede() }
                     case .background: tilBakgrunnen()
                     default: ramme.motor.lagreAlt()
                     }
@@ -67,14 +67,16 @@ enum Utenfor {
     private static var startet = Date()
     private static var widget = Widgetdata()
 
-    static func laster(_ m: Motor) -> LastetModell? { m.tilstand?.lastet.first { $0.status == .laster } }
+    static func laster(_ m: Motor) -> LastetModell? { m.tilstand?.lastet.first { $0.status == .laster && !m.usensurert($0.id) } }
 
     static func oppdater(_ m: Motor) {
         aktivitet(m)
         guard m.koblet, let t = m.tilstand else { return }
-        var w = Widgetdata(totalt: t.gpu.totalt, ledig: t.gpu.ledig.rounded(), linje: m.mottaker.map(Modellstatus.tekst) ?? "Ingen modell er lastet", tid: widget.tid)
-        w.deler = t.gpu.deler.filter { $0.type == .modell }.map { .init(navn: $0.navn, gb: $0.gb.rounded(), modell: true) }
-        w.deler.append(.init(navn: "Andre programmer", gb: t.gpu.deler.filter { $0.type != .modell }.reduce(0) { $0 + $1.gb }.rounded(), modell: false))
+        var w = Widgetdata(totalt: t.gpu.totalt, ledig: t.gpu.ledig.rounded(), linje: m.mottaker(ink: false).map(Modellstatus.tekst) ?? "Ingen modell er lastet", tid: widget.tid)
+        // Usensurerte modeller står aldri i widgeten eller på låst skjerm. De teller med i «Andre programmer».
+        let vises = { (d: Minnedel) in d.type == .modell && !m.usensurert(d.modell ?? "") }
+        w.deler = t.gpu.deler.filter(vises).map { .init(navn: $0.navn, gb: $0.gb.rounded(), modell: true) }
+        w.deler.append(.init(navn: "Andre programmer", gb: t.gpu.deler.filter { !vises($0) }.reduce(0) { $0 + $1.gb }.rounded(), modell: false))
         if w != widget, laster(m) == nil || widget.linje.isEmpty { w.tid = Date(); widget = w; w.skriv(); WidgetCenter.shared.reloadAllTimelines() }
     }
 

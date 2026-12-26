@@ -49,12 +49,13 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
 
     static func nullstill(lastet ider: [String] = ["gemma-4-12b"], _ e: [String: Any] = [:]) {
         las.withLock {
-            oppsett = Oppsett(); samtaler = [:]; kalt = []; brutt = 0; strommer = [:]; ekstra = e; flere = nil
+            oppsett = Oppsett(); samtaler = [:]; kalt = []; brutt = 0; strommer = [:]; ekstra = e; flere = nil; ink = [:]; inkLagret = [:]
             modeller = [
                 modell("gemma-4-12b", "Gemma 4 12B", "Norsk tekst og bilder", 7.3, bilder: true, "Bør få plass helt på skjermkortet. Ellers går den tregt."),
                 modell("qwen4-35b", "Qwen 4 35B", "Vanskelige spørsmål", 14.2, bytt: ["gemma-4-12b"], "Tåler å ligge delvis i RAM. Mer ledig skjermkort gir høyere fart."),
                 modell("qwen-liten", "Qwen 3.5 4B", "Raske småjobber", 3.1, "Får plass ved siden av en større modell."),
                 modell("glimmer-liten", "Muse Glimmer 1.5 liten", "Lange, grundige svar", 11.8, status: "ikke-lastet-ned", "Bør få plass helt på skjermkortet. Ellers går den tregt."),
+                modell("gemma-4-12b-usensurert", "Gemma 4 12B usensurert", "Norsk tekst og bilder", 7.4, bilder: true, bytt: ["gemma-4-12b"], "Bør få plass helt på skjermkortet. Ellers går den tregt.").merging(["kategori": "usensurert", "bareInkognito": true]) { $1 },
                 modell("nb-whisper", "NB-Whisper", "Norsk tale til tekst", 1.6, type: "tale", "Får plass ved siden av de andre."),
             ]
             lastet = []
@@ -96,11 +97,18 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
             let brukt = gpu.reduce(0) { $0 + ($1["gb"] as! Double) }
             let t: [String: Any] = ["tid": Tid.naa(), "gpu": ["totalt": 15.9, "ledig": max(0, 15.9 - brukt), "deler": gpu],
                                     "ram": ["totalt": 63.9, "ledig": 38.9, "deler": [["type": "annet", "navn": "Nettleser", "gb": 3.1, "kanLukkes": true], ["type": "windows", "navn": "Windows", "gb": 2.9]]],
-                                    "lastet": lastet, "modeller": modeller, "ko": [], "feil": NSNull(), "innstillinger": ["utlastMin": 15, "tilpass": true],
+                                    "lastet": lastet, "modeller": modeller, "ko": [], "feil": NSNull(), "innstillinger": oppsett.gammel ? ["utlastMin": 15, "tilpass": true] : ["utlastMin": 15, "tilpass": true, "inkognitoTimer": 4],
                                     "logg": [["tid": Tid.naa(Date().addingTimeInterval(-900)), "hvem": "auto", "tekst": "Tjenesten startet. Ingen modell er lastet."],
                                              ["tid": Tid.naa(Date().addingTimeInterval(-600)), "hvem": "du", "tekst": "Gemma 4 12B er klar"]]]
             return try! JSONSerialization.data(withJSONObject: t.merging(oppsett.gammel ? [:] : ["flere": flere ?? NSNull()]) { $1 }.merging(ekstra) { $1 })
         }
+    }
+    /// Inkognito-samtalene «i minnet på PC-en», og de som er lagret der
+    nonisolated(unsafe) static var ink: [String: [String: Any]] = [:]
+    nonisolated(unsafe) static var inkLagret: [String: [String: Any]] = [:]
+    static func slettInk(_ id: String) { las.withLock { ink[id] = nil } }
+    private static func inkhode(_ id: String) -> Data {
+        las.withLock { try! JSONSerialization.data(withJSONObject: ["id": id, "tittel": ink[id]?["tittel"] ?? "", "endret": Tid.naa(), "slettes": Tid.naa(Date().addingTimeInterval(4 * 3600)), "lagret": inkLagret[id] != nil] as [String: Any]) }
     }
     nonisolated(unsafe) private static var flere: Any?
     private static func settFlere(_ f: [String: Any]?) { las.withLock { flere = f }; meld() }
@@ -200,6 +208,16 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
             if o.gammel { json(Data(#"{"feil":{"tjeneste":"Lokal KI","kode":"UKJENT","tekst":"Ukjent adresse."}}"#.utf8), 404) }
             else if sti == "proev" { json(try! JSONSerialization.data(withJSONObject: Self.proev(k))) }
             else { ok(); if sti == "last-flere" { lastFlere(k, o) } }
+        case "inkognito":
+            if metode == "POST" { let n = k["fra"] as? String ?? ("ink-" + String(UUID().uuidString.lowercased().filter { $0 != "-" }.prefix(24))); Self.las.withLock { if Self.ink[n] == nil { Self.ink[n] = Self.inkLagret[n] ?? [:] } }; json(Self.inkhode(n)) }
+            else { json(try! JSONSerialization.data(withJSONObject: Self.las.withLock { Self.ink.keys.sorted() }.map { try! JSONSerialization.jsonObject(with: Self.inkhode($0)) })) }
+        case "inkognito-lagre": Self.las.withLock { Self.inkLagret[id] = Self.ink[id] }; json(Self.inkhode(id))
+        case "inkognito-lagret": json(try! JSONSerialization.data(withJSONObject: Self.las.withLock { Self.inkLagret.map { ["id": $0.key, "tittel": $0.value["tittel"] ?? "", "lagret": Tid.naa()] } }))
+        case _ where sti.hasPrefix("inkognito/"):
+            let n = String(sti.dropFirst(10))
+            guard Self.las.withLock({ Self.ink[n] != nil }) else { return feil(404, "INKOGNITO_BORTE") }
+            if metode == "DELETE" { Self.slettInk(n); ok() } else if metode == "PUT" { Self.las.withLock { Self.ink[n] = k }; json(Self.inkhode(n)) }
+            else { let h = try! JSONSerialization.jsonObject(with: Self.inkhode(n)) as! [String: Any]; json(try! JSONSerialization.data(withJSONObject: Self.las.withLock { Self.ink[n] ?? [:] }.merging(h) { $1 })) }
         case "samtaler": json(try! JSONSerialization.data(withJSONObject: Self.lagrede.values.map { ["id": $0["id"]!, "tittel": $0["tittel"] ?? "", "endret": $0["endret"] ?? ""] }))
         case _ where sti.hasPrefix("samtaler/"):
             let sid = String(sti.dropFirst(9))

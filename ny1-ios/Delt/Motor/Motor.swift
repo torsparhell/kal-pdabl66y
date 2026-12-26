@@ -61,6 +61,20 @@ final class Motor {
     @ObservationIgnored var proevnr = 0
     @ObservationIgnored var proevTatt = 0
 
+    // Inkognito (Inkognito.swift). Bare i minnet, aldri i `valg` eller `lager`
+    var ink: Inkhode?
+    var inkliste: [Inkhode] = []
+    var inklagret: [Inkhode] = []
+    /// Teksten i inkognito venter på en modell
+    var inkVenter = false
+    var inkModell: String?
+    var inkLagretAntall = 0
+    /// Øker når samtalen som var framme, er slettet
+    var inkBorte = 0
+    @ObservationIgnored var inkutkast: [String: Utkast] = [:]
+    @ObservationIgnored var inkko: Task<Void, Never>?
+    @ObservationIgnored var inkslett: Task<Void, Never>?
+
     // Lyd
     var ventelyd: [Ventelyd] = []
     var skriverUtLyd = false
@@ -176,6 +190,7 @@ final class Motor {
             vekking = .ingen
             gammelTjeneste = false   // tjenesten kan være oppdatert mens vi var borte
             Task { await synk() }
+            sjekkInk()
         }
         sjekkUtvalg()
         sjekkVentende()
@@ -275,13 +290,19 @@ final class Motor {
 
     var lastetTekst: [LastetModell] { (tilstand?.lastet ?? []).filter { $0.type == .tekst } }
     /// Modellen neste melding går til: den Tor har valgt, ellers den første som er klar
-    var mottaker: LastetModell? { lastetTekst.first { $0.id == valg.skrivTil } ?? lastetTekst.first(where: \.erKlar) ?? lastetTekst.first }
+    var mottaker: LastetModell? { mottaker(ink: ink != nil) }
+    /// En usensurert modell er aldri mottaker utenfor inkognito. I inkognito går den foran de vanlige.
+    func mottaker(ink: Bool) -> LastetModell? {
+        let l = ink ? lastetTekst.filter { usensurert($0.id) } + lastetTekst.filter { !usensurert($0.id) } : lastetTekst.filter { !usensurert($0.id) }
+        return l.first { $0.id == (ink ? inkModell : valg.skrivTil) } ?? l.first(where: \.erKlar) ?? l.first
+    }
     func serBilder(_ id: String) -> Bool { tilstand?.modell(id)?.kanSeBilder ?? false }
 
     func forslag(bilder: Bool) -> [Modell] {
         guard let t = tilstand else { return [] }
-        func vekt(_ m: Modell) -> Int { (m.bytt.isEmpty ? 0 : 2) + (m.passer == .ja ? 0 : 1) }
-        return t.modeller.filter { $0.type == .tekst && $0.status == .nedlastet && t.lastet($0.id) == nil && (!bilder || $0.kanSeBilder) }
+        let iInk = ink != nil
+        func vekt(_ m: Modell) -> Int { (iInk && !m.bareInkognito ? 4 : 0) + (m.bytt.isEmpty ? 0 : 2) + (m.passer == .ja ? 0 : 1) }
+        return t.modeller.filter { (iInk || !$0.bareInkognito) && $0.type == .tekst && $0.status == .nedlastet && t.lastet($0.id) == nil && (!bilder || $0.kanSeBilder) }
             .filter { if case .nei = plan($0) { false } else { true } }
             .enumerated().sorted { (vekt($0.element), $0.offset) < (vekt($1.element), $1.offset) }.map(\.element)
     }
@@ -291,7 +312,7 @@ final class Motor {
         var k: [String: JSONVerdi] = ["id": .tekst(id)]
         if let n = kontekst ?? valg.kontekst[id] { k["kontekst"] = .tall(Double(n)) }
         if !m.bytt.isEmpty { k["bytt"] = .liste(m.bytt.map(JSONVerdi.tekst)) }
-        if m.type == .tekst { valg.skrivTil = id }
+        if m.type == .tekst { if ink != nil || m.bareInkognito { inkModell = id } else { valg.skrivTil = id } }
         gjor("last", k, .modeller)
     }
     func lastUt(_ id: String) { gjor("last-ut", ["id": .tekst(id)], .modeller) }
@@ -301,10 +322,11 @@ final class Motor {
     func avbrytNedlasting(_ id: String) { gjor("avbryt-nedlasting", ["id": .tekst(id)], .modeller) }
     func slettModell(_ id: String) { gjor("slett-modell", ["id": .tekst(id)], .modeller) }
     func angreSlettModell(_ id: String) { gjor("angre-slett", ["id": .tekst(id)], .modeller) }
-    func sett(utlastMin: Int? = nil, tilpass: Bool? = nil) {
+    func sett(utlastMin: Int? = nil, tilpass: Bool? = nil, inkognitoTimer: Int? = nil) {
         var k: [String: JSONVerdi] = [:]
         if let utlastMin { k["utlastMin"] = .tall(Double(utlastMin)); tilstand?.innstillinger.utlastMin = utlastMin }
         if let tilpass { k["tilpass"] = .bool(tilpass); tilstand?.innstillinger.tilpass = tilpass }
+        if let inkognitoTimer { k["inkognitoTimer"] = .tall(Double(inkognitoTimer)); tilstand?.innstillinger.inkognitoTimer = inkognitoTimer }
         gjor("innstillinger", k, .innstillinger)
     }
     /// Lukker programmet vennlig. Å tvinge det går bare på selve PC-en.

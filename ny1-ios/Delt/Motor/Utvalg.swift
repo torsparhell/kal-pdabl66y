@@ -164,7 +164,8 @@ extension Motor {
 
     func lastValgte() {
         guard !huk.tomt, lasterFlere == nil, !senderUtvalg else { return }
-        if let f = huk.inn.first(where: { tilstand?.modell($0)?.type == .tekst }) { valg.skrivTil = f }
+        if let f = huk.inn.first(where: { tilstand?.modell($0)?.type == .tekst && !usensurert($0) }) { valg.skrivTil = f }
+        if let f = huk.inn.first(where: usensurert) { inkModell = f }
         lastFlere(utvalg())
     }
     func lastFlere(_ u: Utvalg) {

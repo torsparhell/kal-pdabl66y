@@ -12,6 +12,7 @@ Tors egen chat mot språkmodellene på Windows-PC-en hans. Ingenting går til en
 | `../ny1-mac/` | Mac-appens oppstart og ikon |
 
 **Regler**
+- **Inkognito ligger aldri på enheten** (`Inkognito.swift`): ikke i `Lager`, `valg`, iCloud, widget, låst skjerm, Siri, søk eller feillogg, heller ikke når Tor trykker Lagre. Ny kode i Motor som skriver noe til disk, må spørre `Motor.erInk` først. `testInkognitoLiggerAldriPaaEnheten` vokter det.
 - Adressen kommer bare fra koden Tor skanner eller adressen han selv skriver, og må være https på `*.ts.net` (`Tailnett.godkjent` i felles). Lenken `lokalki://` åpner bare skjermer.
 - Ingen nøkkel til PC-en: Tailscale sier hvem som spør. Innloggingen (Gjøreliste-kontoen) brukes bare til å vekke PC-en (`vekk-visning`) og til feilloggen.
 - `app_feil` får bare tjeneste og feilkode, aldri tekst fra samtaler, filer eller programnavn (`Motorfeil.logg`).

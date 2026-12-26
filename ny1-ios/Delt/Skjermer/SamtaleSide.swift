@@ -51,8 +51,9 @@ struct SamtaleSide: View {
             }
             .frame(maxWidth: 1100)
         }
+        .safeAreaBar(edge: .top) { if let i = motor.ink { Inklinje(ramme: ramme, ink: i) } }
         .fastTopp()
-        .navigationTitle(s?.tittel ?? "Samtale").tittelInline()
+        .navigationTitle(motor.ink != nil ? "Inkognito" : s?.tittel ?? "Samtale").tittelInline()
         .navigationSubtitle(motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "")
         .toolbar { verktoy }
         .sheet(isPresented: Binding(get: { viser != nil }, set: { if !$0 { viser = nil } })) { if let v = viser { VedleggArk(vedlegg: v) } }
@@ -76,10 +77,32 @@ struct SamtaleSide: View {
             ToolbarItem(placement: .soyleTopp) { Button("Stopp svaret", systemImage: "stop.fill") { motor.stopp() }.keyboardShortcut(.escape, modifiers: []) }
         }
         ToolbarItemGroup(placement: .soyleTopp) {
-            if let s, !s.meldinger.isEmpty { ShareLink(item: s.somTekst) { Label("Del", systemImage: "square.and.arrow.up") } }
+            if motor.ink == nil, let s, !s.meldinger.isEmpty { ShareLink(item: s.somTekst) { Label("Del", systemImage: "square.and.arrow.up") } }
             Button("Modeller", systemImage: "square.stack.3d.up") { ramme.trykkModeller() }
         }
-        SnakkKnapp(ramme: ramme)
+        if motor.ink == nil { SnakkKnapp(ramme: ramme) }
+    }
+}
+
+/// Øverst i en inkognito-samtale: når den slettes, og de to valgene
+private struct Inklinje: View {
+    let ramme: Ramme
+    let ink: Inkhode
+    @State private var spor = false
+    private var motor: Motor { ramme.motor }
+    var body: some View {
+        HStack(spacing: 8) {
+            Label {
+                Text(motor.inkErLagret ? "Lagret på PC-en" : ink.slettes.map { "Slettes kl. \(Klokke.tid($0))" } ?? "Lagres ikke").fixedSize(horizontal: false, vertical: true)
+            } icon: { Image(systemName: "eyeglasses") }
+                .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+            if motor.apen?.meldinger.isEmpty == false, !motor.inkErLagret { Liten("Lagre", "square.and.arrow.down") { motor.lagreInk() }.disabled(motor.svarer != nil || !motor.koblet) }
+            Liten("Slett nå", "trash") { spor = true }
+                .confirmationDialog("", isPresented: $spor, titleVisibility: .hidden) {
+                    Button(ink.lagret ? "Slett samtalen her, behold den lagrede" : "Slett inkognito-samtalen for godt", role: .destructive) { motor.slettInk(ink.id) }
+                }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6).frame(maxWidth: .infinity).background(.background)
     }
 }
 
@@ -176,7 +199,7 @@ struct MeldingVisning: View {
             if !melding.tekst.isEmpty {
                 Text(melding.tekst).textSelection(.enabled).padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .contextMenu { Button("Kopier", systemImage: "doc.on.doc") { Utklipp.kopier(melding.tekst) } }
+                    .contextMenu { Button("Kopier", systemImage: "doc.on.doc") { Utklipp.kopier(melding.tekst, bareHer: ramme.motor.ink != nil) } }
             }
         }
         .padding(.leading, 36).frame(maxWidth: .infinity, alignment: .trailing)
@@ -230,7 +253,7 @@ struct SvarVisning: View {
     }
     /// Modellene som kan svare på det samme: de som er lastet først, så de som får plass
     private var andre: [(id: String, navn: String)] {
-        let l = motor.lastetTekst.filter { $0.erKlar && !brukt.contains($0.id) }.map { (id: $0.id, navn: $0.navn) }
+        let l = motor.lastetTekst.filter { $0.erKlar && (motor.ink != nil || !motor.usensurert($0.id)) && !brukt.contains($0.id) }.map { (id: $0.id, navn: $0.navn) }
         return l + motor.forslag(bilder: false).filter { !brukt.contains($0.id) }.map { (id: $0.id, navn: $0.navn) }
     }
     /// Én lav rad med symboler. Svaret er det viktige.
@@ -239,11 +262,11 @@ struct SvarVisning: View {
             if siste, variant.status == .feil || variant.status == .stoppet { Liten("Prøv igjen", "arrow.clockwise") { motor.svarIgjen() } }
             HStack(spacing: 0) {
                 if !variant.tekst.isEmpty {
-                    Symbolknapp("Kopier", "doc.on.doc") { Utklipp.kopier(variant.tekst); ramme.boble = Boble(tekst: "Kopiert") }
+                    Symbolknapp("Kopier", "doc.on.doc") { Utklipp.kopier(variant.tekst, bareHer: motor.ink != nil); ramme.boble = Boble(tekst: "Kopiert") }
                     if ramme.opplesing.leser == nokkel { Symbolknapp("Stopp opplesingen", "speaker.slash") { ramme.opplesing.stopp() } }
                     else { Symbolknapp("Les opp", "speaker.wave.2") { ramme.opplesing.les(variant.tekst, som: nokkel) } }
                 }
-                Symbolknapp("Ny gren", "arrow.triangle.branch") { motor.nyGren(fra: nr); ramme.boble = Boble(tekst: "Ny samtale herfra. Den gamle er som før.") }
+                if motor.ink == nil { Symbolknapp("Ny gren", "arrow.triangle.branch") { motor.nyGren(fra: nr); ramme.boble = Boble(tekst: "Ny samtale herfra. Den gamle er som før.") } }
                 if motor.koblet, motor.svarer == nil, !andre.isEmpty {
                     Menu { ForEach(andre, id: \.id) { m in Button("Prøv \(m.navn)") { motor.prov(m.id, paa: nr) } } } label: { SymbolEtikett(navn: "Prøv en annen modell", symbol: "arrow.left.arrow.right") }
                         .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).help("Prøv en annen modell")

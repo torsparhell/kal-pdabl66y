@@ -136,6 +136,38 @@ final class MotorTester: XCTestCase {
         let k = try XCTUnwrap(LiksomTjeneste.kall.last { $0.sti == "chat" }?.kropp), o = try XCTUnwrap(JSONSerialization.jsonObject(with: k) as? [String: Any])
         XCTAssertEqual(o["privat"] as? Bool, true); XCTAssertEqual(o["torsTekst"] as? [String], ["hei", "mer"]); XCTAssertNil(o["nett"]); XCTAssertEqual(o["samtale"] as? String, m.apen?.id)
     }
+    func testInkognitoLiggerAldriPaaEnheten() async throws {
+        LiksomTjeneste.nullstill(lastet: ["gemma-4-12b-usensurert"])
+        let m = await koblet(); m.utkast.tekst = "vanlig utkast"
+        XCTAssertNil(m.mottaker, "en usensurert modell svarer aldri i en vanlig samtale"); XCTAssertFalse(m.forslag(bilder: false).contains { $0.bareInkognito })
+        let ny = await m.nyInk(); XCTAssertTrue(ny); let id = try XCTUnwrap(m.ink?.id)
+        XCTAssertEqual(m.mottaker?.id, "gemma-4-12b-usensurert"); XCTAssertTrue(m.utkast.tomt, "starter tom")
+        m.utkast = Utkast(tekst: "HEMMELIGORD", vedlegg: [Vedlegg(type: .tekst, navn: "HEMMELIGFIL", tekst: "HEMMELIGFIL")]); m.lagreAlt()
+        LiksomTjeneste.oppsett.svar = ["HEMMELIGSVAR"]
+        XCTAssertEqual(m.send(), .sendt); await vent("svar") { m.ferdige == 1 }; await m.inkko?.value
+        let k = try XCTUnwrap(LiksomTjeneste.kall.last { $0.sti == "chat" }?.kropp), o = try XCTUnwrap(JSONSerialization.jsonObject(with: k) as? [String: Any])
+        XCTAssertEqual(o["inkognito"] as? String, id); for f in ["samtale", "torsTekst", "privat", "nett", "hentet"] { XCTAssertNil(o[f], f) }
+        XCTAssertNotNil(LiksomTjeneste.ink[id]?["meldinger"]); m.nyGren(fra: 1); m.rullet(0, bunn: false)
+        m.utkast.tekst = "HEMMELIGKLADD"
+        m.lagreInk(); await vent("lagret på PC-en") { m.inkErLagret }; XCTAssertNotNil(LiksomTjeneste.inkLagret[id])
+        await m.synk(); m.lagreAlt()
+        XCTAssertTrue(m.liste.isEmpty); XCTAssertNil(m.valg.samtale); XCTAssertTrue(LiksomTjeneste.lagrede.isEmpty)
+        for u in FileManager.default.enumerator(at: mappe, includingPropertiesForKeys: nil)!.compactMap({ $0 as? URL }) {
+            XCTAssertFalse(u.path.contains("ink-"), u.path)
+            if let t = try? String(contentsOf: u, encoding: .utf8) { XCTAssertFalse(t.contains("HEMMELIG") || t.contains("ink-") || t.contains("usensurert"), u.lastPathComponent) }
+        }
+        let treff = await m.sok("HEMMELIGORD"); XCTAssertTrue(treff.isEmpty)
+        // Ut og inn igjen: hentes fra PC-en, og det vanlige utkastet står der fortsatt
+        m.aapne(nil); XCTAssertNil(m.ink); XCTAssertEqual(m.utkast.tekst, "vanlig utkast"); XCTAssertNil(m.poster[id])
+        let igjen = await m.aapneInk(id); XCTAssertTrue(igjen); XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.tekst, "HEMMELIGSVAR"); XCTAssertEqual(m.utkast.tekst, "HEMMELIGKLADD")
+        // PC-en er startet på nytt: borte her også
+        LiksomTjeneste.slettInk(id); m.sjekkInk(); await vent("borte") { m.ink == nil && m.inkBorte == 1 }; XCTAssertNil(m.apen); XCTAssertEqual(m.utkast.tekst, "vanlig utkast")
+    }
+    func testUsensurerteVisesIkkeUtenInkognito() async {
+        LiksomTjeneste.oppsett.gammel = true
+        let m = await koblet(); XCTAssertFalse(m.harInkognito)
+        XCTAssertFalse(m.forslag(bilder: false).contains { $0.bareInkognito })
+    }
     func testToModellerSvarerPaaDetSamme() async {
         let m = await koblet(); m.utkast.tekst = "hei"; m.send(); await vent("ett") { m.ferdige == 1 }
         m.prov("qwen4-35b", paa: 1); await vent("to") { m.ferdige == 2 }

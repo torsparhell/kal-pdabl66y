@@ -9,10 +9,12 @@ struct SamtalerSide: View {
     @State private var soker = false
     @State private var aktiv = false
     @State private var nyttNavn: Samtalehode?
+    @State private var sletter: Inkhode?
 
     var body: some View {
         List {
             if sok.allSatisfy(\.isWhitespace) {
+                if motor.harInkognito { inkognito }
                 ForEach(grupper, id: \.0) { g in Section(g.0) { ForEach(g.1) { rad($0) } } }
             } else {
                 ForEach(treff) { t in
@@ -29,7 +31,7 @@ struct SamtalerSide: View {
         }
         .listeGruppert()
         .overlay {
-            if sok.isEmpty, motor.liste.isEmpty { ContentUnavailableView("Ingen samtaler ennå", systemImage: "bubble.left.and.bubble.right", description: Text("De kommer hit når du har spurt om noe.")) }
+            if sok.isEmpty, motor.liste.isEmpty, !motor.harInkognito { ContentUnavailableView("Ingen samtaler ennå", systemImage: "bubble.left.and.bubble.right", description: Text("De kommer hit når du har spurt om noe.")) }
             else if !sok.isEmpty, treff.isEmpty, !soker { ContentUnavailableView.search(text: sok) }
         }
         .searchable(text: $sok, isPresented: $aktiv, prompt: "Søk i alle samtaler")
@@ -39,12 +41,40 @@ struct SamtalerSide: View {
             if Task.isCancelled { return }
             treff = await motor.sok(sok); soker = false
         }
-        .refreshable { await motor.synk() }
+        .refreshable { await motor.synk(); await motor.hentInkliste() }
+        .task(id: motor.koblet) { await motor.hentInkliste() }
+        .confirmationDialog("", isPresented: Binding(get: { sletter != nil }, set: { if !$0 { sletter = nil } }), titleVisibility: .hidden, presenting: sletter) { h in
+            Button("Slett den lagrede samtalen for godt", role: .destructive) { motor.slettInkLagret(h.id) }
+        }
         .fastTopp(gruppert: true)
         .navigationTitle("Samtaler").tittelInline()
         .toolbar { ToolbarItem(placement: .soyleBunn) { Button("Ny samtale", systemImage: "square.and.pencil") { ramme.hjem() }.buttonStyle(.borderedProminent) } }
         .onAppear { if ramme.sokStraks { ramme.sokStraks = false; aktiv = true } }
         .sheet(item: $nyttNavn) { h in NavneArk(navn: h.tittel) { motor.giNavn(h.id, $0) } }
+    }
+
+    /// Hentes fra PC-en hver gang, og ligger aldri på enheten. Er ikke med i søket.
+    @ViewBuilder private var inkognito: some View {
+        Section {
+            Button { ramme.nyInkognito() } label: { Label("Ny inkognito", systemImage: "eyeglasses") }.disabled(!motor.koblet)
+            ForEach(motor.inkliste) { h in inkrad(h, h.slettes.map { "Slettes kl. \(Klokke.tid($0))" } ?? "") { ramme.aapneInkognito(h.id) } slett: { motor.slettInk(h.id) } }
+        } header: { Text("Inkognito") } footer: { Text("Uten nett, filer og andre samtaler. Slettes av seg selv.") }
+        if !motor.inklagret.isEmpty {
+            Section("Lagret fra inkognito, på PC-en") { ForEach(motor.inklagret) { h in inkrad(h, nil) { ramme.nyInkognito(fra: h.id) } slett: { sletter = h } } }
+        }
+    }
+    private func inkrad(_ h: Inkhode, _ under: String?, aapne: @escaping () -> Void, slett: @escaping () -> Void) -> some View {
+        HStack(spacing: 4) {
+            Button(action: aapne) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(h.tittel.isEmpty ? "Uten navn" : h.tittel).fixedSize(horizontal: false, vertical: true)
+                    if let under { Text(under).font(.footnote).foregroundStyle(.secondary) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(!motor.koblet)
+            Symbolknapp("Slett \(h.tittel)", "trash", slett).disabled(!motor.koblet)
+        }
     }
 
     private func rad(_ h: Samtalehode) -> some View {

@@ -141,6 +141,8 @@ struct Modell: Decodable, Equatable, Sendable, Identifiable {
     var id: String, navn: String
     var type: Modelltype
     var kort: String, anbefaling: String, plass: String
+    /// Usensurerte modeller svarer bare i inkognito (Inkognito.swift)
+    var bareInkognito: Bool
     var gb: Double
     /// Kan lese bilder nå (støtten er lastet ned)
     var kanSeBilder: Bool
@@ -156,9 +158,10 @@ struct Modell: Decodable, Equatable, Sendable, Identifiable {
     var prosentPaaKort: Double
     var lastetidSek: Double?
 
-    enum N: String, CodingKey { case id, navn, type, kort, anbefaling, plass, gb, bilder, manglerBilder, kontekstvalg, status, nedlasting, delvisNedlastet, iPapirkurv, passer, bytt, byttOpptatt, mangler, prosentPaaKort, lastetidSek }
+    enum N: String, CodingKey { case id, navn, type, kort, anbefaling, plass, gb, bilder, manglerBilder, kontekstvalg, status, nedlasting, delvisNedlastet, iPapirkurv, passer, bytt, byttOpptatt, mangler, prosentPaaKort, lastetidSek, kategori, bareInkognito }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
+        bareInkognito = c.verdi(.bareInkognito, false) || c.valgfri(.kategori, String.self) == "usensurert"
         id = try c.decode(String.self, forKey: .id); navn = c.verdi(.navn, id); type = c.verdi(.type, .tekst)
         kort = c.verdi(.kort, ""); anbefaling = c.verdi(.anbefaling, ""); plass = c.verdi(.plass, ""); gb = c.verdi(.gb, 0)
         kanSeBilder = c.verdi(.bilder, false) && !c.verdi(.manglerBilder, false)
@@ -190,9 +193,11 @@ struct Innstillinger: Decodable, Equatable, Sendable {
     /// Minutter uten bruk før modellen lastes ut. 0 = aldri
     var utlastMin = 15
     var tilpass = true
-    enum N: String, CodingKey { case utlastMin, tilpass }
+    /// Timer etter siste melding før en inkognito-samtale slettes. nil = tjenesten har ikke inkognito
+    var inkognitoTimer: Int?
+    enum N: String, CodingKey { case utlastMin, tilpass, inkognitoTimer }
     init() {}
-    init(from d: Decoder) throws { let c = try d.container(keyedBy: N.self); utlastMin = c.verdi(.utlastMin, 15); tilpass = c.verdi(.tilpass, true) }
+    init(from d: Decoder) throws { let c = try d.container(keyedBy: N.self); utlastMin = c.verdi(.utlastMin, 15); tilpass = c.verdi(.tilpass, true); inkognitoTimer = c.valgfri(.inkognitoTimer) }
 }
 
 /// Feilen tjenesten selv viser. Handlingen brukes bare når det er en av de to appen kjenner (Motor.provIgjen).

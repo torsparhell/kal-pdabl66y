@@ -1,5 +1,6 @@
 import Felles
 import SwiftUI
+import UniformTypeIdentifiers
 #if os(iOS)
 import UIKit
 typealias PlattformBilde = UIImage
@@ -92,11 +93,13 @@ extension Image {
 }
 
 enum Utklipp {
-    static func kopier(_ s: String) {
+    /// `bareHer`: følger ikke med til de andre enhetene (delt utklippstavle går gjennom iCloud), og er borte etter ti minutter
+    static func kopier(_ s: String, bareHer: Bool = false) {
         #if os(iOS)
+        if bareHer { return UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: s]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(600)]) }
         UIPasteboard.general.string = s
         #else
-        NSPasteboard.general.clearContents()
+        if bareHer { NSPasteboard.general.prepareForNewContents(with: .currentHostOnly) } else { NSPasteboard.general.clearContents() }
         NSPasteboard.general.setString(s, forType: .string)
         #endif
     }

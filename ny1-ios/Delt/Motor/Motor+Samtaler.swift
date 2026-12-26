@@ -7,7 +7,7 @@ struct Soketreff: Identifiable, Equatable, Sendable { var id: String; var tittel
 
 extension Motor {
     /// Samtalen skrivefeltet hører til: den åpne, eller den nye som ikke finnes ennå
-    var utkastId: String { valg.samtale ?? valg.ny }
+    var utkastId: String { ink?.id ?? valg.samtale ?? valg.ny }
 
     func startSamtaler() {
         if let id = valg.samtale { apen = post(id)?.samtale; if apen == nil { valg.samtale = nil } }
@@ -24,7 +24,7 @@ extension Motor {
 
     func post(_ id: String) -> Lagret? {
         if let p = poster[id] { return p }
-        guard let p = lager.hent(id) else { return nil }
+        guard !Self.erInk(id), let p = lager.hent(id) else { return nil }
         poster[id] = p
         return p
     }
@@ -41,8 +41,8 @@ extension Motor {
 
     /// nil = startsiden med en ny samtale
     func aapne(_ id: String?) {
-        guard id != valg.samtale else { return }
-        lagreUtkast()
+        guard id != valg.samtale || ink != nil else { return }
+        if ink != nil { lukkInk() } else { lagreUtkast() }
         for i in poster.keys where i != svarer && i != id { poster[i] = nil }
         valg.samtale = id
         apen = id.flatMap { post($0)?.samtale }
@@ -75,20 +75,22 @@ extension Motor {
         f(&p.samtale)
         p.skitten = true
         poster[id] = p
-        if valg.samtale == id { apen = p.samtale }
+        if apenId == id { apen = p.samtale }
         if lagre { lagreSamtale(id) }
     }
     func lagreSamtale(_ id: String) {
         guard var p = poster[id], p.skitten else { return }
         p.samtale.endret = Tid.naa()
         poster[id] = p
-        if valg.samtale == id { apen?.endret = p.samtale.endret }
+        if apenId == id { apen?.endret = p.samtale.endret }
+        if Self.erInk(id) { return }
         lokale[id] = Lokalt(hode: p.samtale.hode, grunnlag: p.grunnlag, skitten: true)
         lager.lagre(p)
         nyListe()
     }
     /// Setter inn en samtale som ikke finnes fra før (ny, gren, angret sletting)
     func leggInn(_ s: Samtale) {
+        guard !Self.erInk(s.id) else { return }
         poster[s.id] = Lagret(samtale: s, grunnlag: nil, skitten: true)
         valg.slettet.removeAll { $0 == s.id }
         lagreSamtale(s.id)
@@ -125,7 +127,7 @@ extension Motor {
 
     /// Ny samtale med alt til og med denne meldingen
     func nyGren(fra melding: Int) {
-        guard let a = apen, a.meldinger.indices.contains(melding) else { return }
+        guard ink == nil, let a = apen, a.meldinger.indices.contains(melding) else { return }
         let g = a.gren(til: melding)
         leggInn(g)
         aapne(g.id)
@@ -135,16 +137,17 @@ extension Motor {
     // MARK: Utkast og rulling
 
     func utkastEndret() {
-        guard !bytterUtkast else { return }
+        guard !bytterUtkast, ink == nil else { return }
         let id = utkastId
         utsatt.snart("u-" + id) { [weak self] in guard let self, self.utkastId == id else { return }; self.lager.lagreUtkast(self.utkast, id) }
     }
-    func lagreUtkast() { utsatt.avbryt("u-" + utkastId); lager.lagreUtkast(utkast, utkastId) }
+    func lagreUtkast() { guard ink == nil else { return }; utsatt.avbryt("u-" + utkastId); lager.lagreUtkast(utkast, utkastId) }
     func settUtkast(_ u: Utkast, i id: String) {
+        if Self.erInk(id) { if id == ink?.id { utkast = u } else { inkutkast[id] = u.tomt ? nil : u }; return }
         if id == utkastId { utkast = u; lagreUtkast() } else { lager.lagreUtkast(u, id) }
     }
     func rullet(_ melding: Int, bunn: Bool) {
-        guard let id = valg.samtale else { return }
+        guard ink == nil, let id = valg.samtale else { return }
         valg.rull[id] = .init(melding: melding, bunn: bunn)
     }
     func lagreAlt() { utsatt.altNa(); lagreUtkast(); if let svarer { lagreSamtale(svarer) }; lager.ferdig() }

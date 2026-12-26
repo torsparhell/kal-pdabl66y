@@ -11,6 +11,13 @@ extension Motor {
         guard !utkast.tomt else { return .tomt }
         guard svarer == nil else { return .opptatt }
         let bilder = utkast.vedlegg.contains { $0.type == .bilde }
+        if let ink {
+            guard koblet else { inkVenter = true; nyttForsok(); return .venterPaaKontakt }
+            let m = mottaker.flatMap { !bilder || serBilder($0.id) ? $0 : nil }
+            if let m, m.erKlar { sendNaa(ink.id, utkast, m.id); return .sendt }
+            inkVenter = true   // bare i minnet
+            return m.map { .venterPaaModell($0.id) } ?? .trengerModell
+        }
         guard koblet else {
             valg.ventende = .init(samtale: utkastId, modell: nil, tid: Date())
             nyttForsok()
@@ -28,20 +35,27 @@ extension Motor {
     }
     /// «Last inn Gemma»: teksten sendes når den er klar
     func lastInnOgSend(_ id: String) {
+        if ink != nil { inkVenter = true; return lastInn(id) }
         valg.ventende = .init(samtale: utkastId, modell: id, tid: Date())
         lastInn(id)
     }
-    func ikkeSendLikevel() { valg.ventende = nil }
+    func ikkeSendLikevel() { if ink != nil { inkVenter = false } else { valg.ventende = nil } }
 
     /// Teksten venter, og ingen modell er klar eller på vei
     var trengerModell: Bool {
-        guard koblet, let v = valg.ventende, v.modell == nil else { return false }
-        let bilder = venteutkast(v).vedlegg.contains { $0.type == .bilde }
-        return !lastetTekst.contains { ($0.erKlar || $0.status == .laster || $0.status == .trapper) && (!bilder || serBilder($0.id)) }
+        guard koblet else { return false }
+        let bilder: Bool
+        if ink != nil { guard inkVenter else { return false }; bilder = utkast.vedlegg.contains { $0.type == .bilde } }
+        else { guard let v = valg.ventende, v.modell == nil else { return false }; bilder = venteutkast(v).vedlegg.contains { $0.type == .bilde } }
+        return !lastetTekst.contains { (ink != nil || !usensurert($0.id)) && ($0.erKlar || $0.status == .laster || $0.status == .trapper) && (!bilder || serBilder($0.id)) }
     }
     private func venteutkast(_ v: Skjermvalg.Ventende) -> Utkast { v.samtale == utkastId ? utkast : lager.utkast(v.samtale) }
 
     func sjekkVentende() {
+        if let ink, inkVenter, svarer == nil {
+            if utkast.tomt { inkVenter = false }
+            else if let m = mottaker, m.erKlar, !utkast.vedlegg.contains(where: { $0.type == .bilde }) || serBilder(m.id) { sendNaa(ink.id, utkast, m.id) }
+        }
         guard let v = valg.ventende, svarer == nil else { return }
         let alder = Date().timeIntervalSince(v.tid)
         guard alder < tider.ventendeMaks else { valg.ventende = nil; return }
@@ -54,14 +68,14 @@ extension Motor {
                 return
             }
             if m.erKlar { sendNaa(v.samtale, u, id) }
-        } else if let m = mottaker, m.erKlar, !u.vedlegg.contains(where: { $0.type == .bilde }) || serBilder(m.id) {
+        } else if let m = mottaker(ink: false), m.erKlar, !u.vedlegg.contains(where: { $0.type == .bilde }) || serBilder(m.id) {
             sendNaa(v.samtale, u, m.id)
         }
     }
 
     /// Fra «Snakk sammen»: rett til modellen, uten å røre det som står i skrivefeltet. false når ingen modell er klar.
     func siHoyt(_ tekst: String, bilde: Vedlegg?) -> Bool {
-        guard svarer == nil, let m = mottaker, m.erKlar else { return false }
+        guard ink == nil, svarer == nil, let m = mottaker, m.erKlar else { return false }
         let mitt = utkast
         sendNaa(utkastId, Utkast(tekst: tekst, vedlegg: bilde.map { [$0] } ?? []), m.id, muntlig: true)
         utkast = mitt
@@ -69,7 +83,7 @@ extension Motor {
     }
 
     private func sendNaa(_ id: String, _ u: Utkast, _ modell: String, muntlig: Bool = false) {
-        valg.ventende = nil
+        if Self.erInk(id) { inkVenter = false } else { valg.ventende = nil }
         let ny = post(id) == nil
         if ny { leggInn(Samtale(id: id)) }
         endre(id) { s in
@@ -81,7 +95,7 @@ extension Motor {
             valg.ny = UUID().uuidString.lowercased()
             if valg.samtale == nil { valg.samtale = id; apen = post(id)?.samtale }
         }
-        valg.rull[id] = .init(melding: 0, bunn: true)
+        if Self.erInk(id) { sendInk(id) } else { valg.rull[id] = .init(melding: 0, bunn: true) }
         nyttSvar(id, modell, muntlig: muntlig)
     }
 
@@ -130,9 +144,10 @@ extension Motor {
         let lastet = tilstand?.lastet(modell)
         let bytt = tilstand?.modell(modell)?.bytt ?? []
         let muntligSvar = muntlig ? [Chatmelding("system", "Svaret leses høyt. Svar kort og muntlig på norsk, uten lister, overskrifter og tegn.")] : []
-        let k = Chatkall(modell: modell, meldinger: muntligSvar + s.historikk(til: nr, modell: modell, serBilder: serBilder(modell)),
+        var k = Chatkall(modell: modell, meldinger: muntligSvar + s.historikk(til: nr, modell: modell, serBilder: serBilder(modell)),
                          kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil,
                          samtale: id, torsTekst: s.meldinger.filter { $0.rolle == .bruker && !$0.tekst.isEmpty }.map(\.tekst), privat: s.erPrivat ? true : nil, nett: s.nettAv ? false : nil)
+        if Self.erInk(id) { k.inkognito = id; k.samtale = nil; k.torsTekst = nil; k.privat = nil; k.nett = nil }
         svarer = id
         stoppgrunn = nil
         vedEndring?(self)
@@ -186,6 +201,7 @@ extension Motor {
     private func svarFerdig(_ id: String, _ feil: Motorfeil?, avbrutt: Bool) {
         lagreSamtale(id)
         svarer = nil; jobb = nil
+        if Self.erInk(id) { if feil?.kode == "INKOGNITO_BORTE" { sjekkInk() } else { sendInk(id) } }
         if let feil { feil.logg(.chat); if feil.borte != nil { sjekkKontakt() } }
         else if !avbrutt {
             let d = Self.dag()
@@ -204,6 +220,7 @@ extension Motor {
 
     /// Lyden legges trygt på enheten først, og blir tekst når PC-en kan ta den
     func skrivUt(_ fil: URL, navn: String, maal: Ventelyd.Maal) throws {
+        if ink != nil { return try skrivUtInk(fil) }
         let l = Ventelyd(id: UUID().uuidString.lowercased(), samtale: utkastId, navn: navn, maal: maal)
         let ut = lydfil(l)
         if fil.pathExtension.lowercased() == "wav" { try FileManager.default.copyItem(at: fil, to: ut) } else { try Lydfil.tilWav(fil, ut: ut) }

@@ -72,9 +72,9 @@ struct Motorfeil: Error, Equatable, Sendable {
     }
     var loggtekst: (melding: String, tjeneste: String, kode: String) {
         let k = kode.wholeMatch(of: #/[A-Z0-9_ ]{1,40}/#) != nil ? kode : "UKJENT"
-        let t = ["Lokal KI", "Språkmotoren", "Tale til tekst", "Nedlasting", "Køen", "Programmer", "Modellserveren", "Vekking"].contains(tjeneste) ? tjeneste : "Annet"
+        let t = ["Lokal KI", "Språkmotoren", "Tale til tekst", "Nedlasting", "Køen", "Programmer", "Modellserveren", "Vekking", "Inkognito"].contains(tjeneste) ? tjeneste : "Annet"
         return ("\(t): \(k)", t, k)
     }
 }
 /// Hvor i appen feilen kom. Faste ord, så ingenting fra samtalene kan havne her.
-enum Feilsted: String { case modeller, chat, samtaler, tale, vedlegg, program, vekking, innstillinger }
+enum Feilsted: String { case modeller, chat, samtaler, tale, vedlegg, program, vekking, innstillinger, inkognito }

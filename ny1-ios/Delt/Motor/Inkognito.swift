@@ -1,0 +1,190 @@
+import Foundation
+
+/// En inkognito-samtale på PC-en
+struct Inkhode: Decodable, Equatable, Sendable, Identifiable {
+    var id: String, tittel: String
+    var slettes: Date?
+    var lagret: Bool
+    enum N: String, CodingKey { case id, tittel, slettes, lagret }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: N.self)
+        id = try c.decode(String.self, forKey: .id); tittel = c.verdi(.tittel, ""); slettes = c.valgfri(.slettes, String.self).flatMap(Tid.tolk)
+        // true/false for de åpne, tidspunktet i lista over lagrede
+        lagret = c.valgfri(.lagret, Bool.self) ?? (c.valgfri(.lagret, String.self) != nil)
+    }
+}
+
+/// Inkognito (Tor 27.12.2026): samtalen finnes bare i minnet, her og på PC-en. Den går ALDRI gjennom `Lager`, `valg`, widgeten, låst
+/// skjerm, Siri, søket eller feilloggen, heller ikke tittel, utkast, vedlegg og lyd. «Lagre» lagrer på PC-en, aldri her.
+/// Alt som skriver til enheten i Motor, spør `Motor.erInk` først.
+extension Motor {
+    nonisolated static func erInk(_ id: String) -> Bool { id.hasPrefix("ink-") }
+    /// Samtalen som er framme, også i inkognito
+    var apenId: String? { ink?.id ?? valg.samtale }
+    /// Uten dette i tjenesten vises ikke de usensurerte modellene i det hele tatt
+    var harInkognito: Bool { tilstand?.innstillinger.inkognitoTimer != nil }
+    func usensurert(_ id: String) -> Bool { tilstand?.modell(id)?.bareInkognito ?? false }
+
+    func hentInkliste() async {
+        guard harInkognito, koblet, let t = tjeneste else { return }
+        do {
+            inkliste = try await t.inkognito()
+            inklagret = try await t.inkognitoLagret()
+        } catch { vis(Motorfeil.av(error), .inkognito) }
+    }
+
+    /// Ny og tom, eller en lagret som åpnes videre. true når den er framme.
+    func nyInk(fra: String? = nil) async -> Bool {
+        guard let t = tjeneste else { return false }
+        do {
+            let h = try await t.nyInkognito(fra: fra)
+            return fra == nil ? visInk(h, Samtale(id: h.id)) : await aapneInk(h.id)
+        } catch { vis(Motorfeil.av(error), .inkognito); return false }
+    }
+    func aapneInk(_ id: String) async -> Bool {
+        guard Self.erInk(id), let t = tjeneste else { return false }
+        if id == svarer, let s = poster[id]?.samtale, let h = inkliste.first(where: { $0.id == id }) { return visInk(h, s) }
+        do {
+            let (h, s) = try await t.lesInkognito(id)
+            return visInk(h, s)
+        } catch {
+            let f = Motorfeil.av(error)
+            vis(f, .inkognito)
+            if f.kode == "INKOGNITO_BORTE" { await hentInkliste() }
+            return false
+        }
+    }
+    private func visInk(_ h: Inkhode, _ s: Samtale) -> Bool {
+        aapne(nil)
+        lagreUtkast()   // det vanlige, før inkognito tar over skrivefeltet
+        for i in poster.keys where Self.erInk(i) && i != svarer { poster[i] = nil }
+        ink = h
+        inkLagretAntall = h.lagret ? s.meldinger.count : 0
+        poster[h.id] = Lagret(samtale: s, grunnlag: nil, skitten: false)
+        apen = s
+        utkast = inkutkast[h.id] ?? Utkast()
+        ventPaaSletting()
+        return true
+    }
+    /// Går ut av samtalen. Den ligger på PC-en til tiden er ute.
+    func lukkInk() {
+        guard let i = ink else { return }
+        inkutkast[i.id] = utkast.tomt ? nil : utkast
+        ink = nil; inkVenter = false; apen = nil
+        inkslett?.cancel(); inkslett = nil
+        if svarer != i.id { poster[i.id] = nil }
+    }
+    private func glemInk(_ id: String) {
+        inkutkast[id] = nil
+        inkliste.removeAll { $0.id == id }
+        if svarer == id { stopp() }
+        if ink?.id == id { utkast = Utkast(); aapne(nil); inkBorte += 1 }   // aapne(nil) henter det vanlige utkastet tilbake
+        poster[id] = nil
+    }
+    func slettInk(_ id: String) {
+        guard let t = tjeneste else { return }
+        glemInk(id)
+        Task { [weak self] in
+            do { try await t.kall("DELETE", "inkognito/" + id) } catch { self?.vis(Motorfeil.av(error), .inkognito) { [weak self] in self?.slettInk(id) } }
+            await self?.hentInkliste()
+        }
+    }
+    func slettInkLagret(_ id: String) {
+        guard let t = tjeneste else { return }
+        inklagret.removeAll { $0.id == id }
+        if ink?.id == id { ink?.lagret = false; inkLagretAntall = 0 }
+        Task { [weak self] in
+            do { try await t.kall("DELETE", "inkognito-lagret/" + id) } catch { self?.vis(Motorfeil.av(error), .inkognito) { [weak self] in self?.slettInkLagret(id) } }
+        }
+    }
+    var inkErLagret: Bool { ink?.lagret == true && inkLagretAntall == apen?.meldinger.count }
+    /// Hele samtalen lagres på PC-en
+    func lagreInk() {
+        guard let i = ink, let t = tjeneste, svarer != i.id, let n = apen?.meldinger.count, n > 0 else { return }
+        let forrige = sendInk(i.id)
+        Task { [weak self] in
+            await forrige?.value
+            do {
+                let h = try await t.lagreInkognito(i.id)
+                guard let self, self.ink?.id == i.id else { return }
+                self.ink = h; self.inkLagretAntall = n
+            } catch { self?.vis(Motorfeil.av(error), .inkognito) { [weak self] in self?.lagreInk() } }
+        }
+    }
+
+    /// Samtalen slik den er nå, til minnet på PC-en. I rekkefølge, så en gammel utgave aldri kommer sist.
+    @discardableResult
+    func sendInk(_ id: String) -> Task<Void, Never>? {
+        guard let t = tjeneste, let s = poster[id]?.samtale else { return nil }
+        let forrige = inkko
+        let ny = Task { [weak self] in
+            await forrige?.value
+            do {
+                let h = try await t.skrivInkognito(s)
+                guard let self else { return }
+                if self.ink?.id == id { self.ink = h; self.ventPaaSletting() }
+                else if self.svarer != id { self.poster[id] = nil }
+            } catch {
+                let f = Motorfeil.av(error)
+                if f.kode == "INKOGNITO_BORTE" { self?.glemInk(id) } else { self?.vis(f, .inkognito) }
+            }
+        }
+        inkko = ny
+        return ny
+    }
+    /// Når tiden er ute, er den borte her også
+    private func ventPaaSletting() {
+        inkslett?.cancel()
+        guard let i = ink, let d = i.slettes else { return }
+        inkslett = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(1, d.timeIntervalSinceNow + 1)))
+            guard let self, !Task.isCancelled, self.ink?.id == i.id, self.svarer != i.id else { return }
+            self.glemInk(i.id)
+        }
+    }
+    /// Etter et brudd eller når appen kommer fram: er den slettet imens (PC-en er startet på nytt), forsvinner den her
+    func sjekkInk() {
+        guard let i = ink, svarer != i.id, let t = tjeneste else { return }
+        if let d = i.slettes, d < Date() { return glemInk(i.id) }
+        Task { [weak self] in
+            do { let h = try await t.lesInkognito(i.id).0; if self?.ink?.id == i.id { self?.ink = h; self?.ventPaaSletting() } }
+            catch { if Motorfeil.av(error).kode == "INKOGNITO_BORTE" { self?.glemInk(i.id) } }
+        }
+    }
+
+    /// Lyden legges ikke i køen på enheten, men blir tekst med en gang. Fila er midlertidig og slettes uansett.
+    func skrivUtInk(_ fil: URL) throws {
+        guard let t = tjeneste, koblet, let i = ink else { throw Motorfeil.kontakt(.pcSvarerIkke) }
+        let ut = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        do { if fil.pathExtension.lowercased() == "wav" { try FileManager.default.copyItem(at: fil, to: ut) } else { try Lydfil.tilWav(fil, ut: ut) } } catch { try? FileManager.default.removeItem(at: ut); throw error }
+        skriverUtLyd = true
+        Task { [weak self] in
+            defer { try? FileManager.default.removeItem(at: ut) }
+            do {
+                let tekst = try await t.tale(ut, bytt: []).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let self, self.ink?.id == i.id, !tekst.isEmpty { self.utkast.tekst += (self.utkast.tekst.isEmpty ? "" : " ") + tekst }
+            } catch { self?.vis(Motorfeil.av(error), .tale) }
+            self?.skriverUtLyd = false
+        }
+    }
+}
+
+extension Tjeneste {
+    private struct Fra: Encodable { var fra: String? }
+    private struct Id: Encodable { var id: String }
+    private func hode(_ d: Data) throws -> Inkhode {
+        let h = try JSONDecoder().decode(Inkhode.self, from: d)
+        guard Motor.erInk(h.id), Samtale.gyldig(h.id) else { throw Motorfeil.forstodIkke }   // en annen id kunne blitt lagret som en vanlig samtale
+        return h
+    }
+    func inkognito() async throws -> [Inkhode] { try JSONDecoder().decode([Inkhode].self, from: await kall("GET", "inkognito")).filter { Motor.erInk($0.id) } }
+    func inkognitoLagret() async throws -> [Inkhode] { try JSONDecoder().decode([Inkhode].self, from: await kall("GET", "inkognito-lagret")).filter { Motor.erInk($0.id) } }
+    func nyInkognito(fra: String?) async throws -> Inkhode { try hode(await post("inkognito", Fra(fra: fra))) }
+    func lesInkognito(_ id: String) async throws -> (Inkhode, Samtale) {
+        let d = try await kall("GET", "inkognito/" + id, frist: 60)
+        guard let s = Samtale(try JSONDecoder().decode(JSONVerdi.self, from: d), id: id) else { throw Motorfeil.forstodIkke }
+        return (try hode(d), s)
+    }
+    func skrivInkognito(_ s: Samtale) async throws -> Inkhode { try hode(await kall("PUT", "inkognito/" + s.id, kropp: try JSONEncoder().encode(s.json), frist: 60)) }
+    func lagreInkognito(_ id: String) async throws -> Inkhode { try hode(await post("inkognito-lagre", Id(id: id))) }
+}

@@ -17,6 +17,8 @@ struct Rot: View {
         .inspector(isPresented: $ramme.visModeller) { NavigationStack { ModellerSide(ramme: ramme) }.inspectorColumnWidth(min: 320, ideal: 380, max: 480) }
         #endif
         .modifier(Boblelag(boble: $ramme.boble))
+        .modifier(Inkdeksel(paa: motor.ink != nil))
+        .onChange(of: motor.inkBorte) { ramme.sti.removeAll { $0 == .samtale }; ramme.opplesing.stopp(); ramme.boble = Boble(tekst: "Inkognito-samtalen er slettet") }
         .onReceive(NotificationCenter.default.publisher(for: Inngang.ny)) { _ in inn() }
         .onOpenURL { u in if let i = Inngang.fra(u) { ramme.gaa(i) } }
         .onAppear { inn() }
@@ -25,6 +27,18 @@ struct Rot: View {
             if gammel.contains(.samtale), !ny.contains(.samtale), !ny.contains(.snakk) { motor.aapne(nil) }
             // Samtalen fra «Snakk sammen» ligger klar når han går tilbake
             else if gammel.last == .snakk, ny.isEmpty, motor.apen != nil { ramme.sti = [.samtale] }
+        }
+    }
+    private struct Inkdeksel: ViewModifier {
+        let paa: Bool
+        @Environment(\.scenePhase) private var fase
+        func body(content: Content) -> some View {
+            #if os(iOS)
+            // iOS tar et bilde av appen til appveksleren og lagrer det. Inkognito skal ikke være med på det.
+            content.overlay { if paa, fase != .active { ZStack { Color(uiColor: .systemBackground); Label("Inkognito", systemImage: "eyeglasses").font(.headline).foregroundStyle(.secondary) }.ignoresSafeArea() } }
+            #else
+            content
+            #endif
         }
     }
     private func inn() { if let i = Inngang.venter { Inngang.venter = nil; ramme.gaa(i) } }
@@ -62,7 +76,7 @@ struct SporIntent: AppIntent {
         let t = Tjeneste(grunn: u, nett: Tjeneste.nyttNett())
         do {
             let s = try await t.tilstand()
-            guard let m = s.lastet.first(where: { $0.type == .tekst && $0.erKlar }) else { throw Snarveifeil("Ingen modell er lastet. Si «Last inn modell med Lokal KI».") }
+            guard let m = s.lastet.first(where: { l in l.type == .tekst && l.erKlar && s.modell(l.id)?.bareInkognito != true }) else { throw Snarveifeil("Ingen modell er lastet. Si «Last inn modell med Lokal KI».") }
             var svar = ""
             for try await b in try t.chat(Chatkall(modell: m.id, meldinger: [Chatmelding("system", "Svar kort på norsk. Svaret leses høyt."), Chatmelding("user", sporsmaal)])) { if case .tekst(let x) = b { svar += x } }
             let ren = Opplesing.renTekst(svar)
@@ -96,7 +110,7 @@ struct ModellValg: AppEntity {
         func entities(for ider: [String]) async throws -> [ModellValg] { try await suggestedEntities().filter { ider.contains($0.id) } }
         func suggestedEntities() async throws -> [ModellValg] {
             guard let u = Tilkobling.lagret() else { return [] }
-            return try await Tjeneste(grunn: u, nett: Tjeneste.nyttNett()).tilstand().modeller.filter { $0.status == .nedlastet }.map { ModellValg(id: $0.id, navn: $0.navn) }
+            return try await Tjeneste(grunn: u, nett: Tjeneste.nyttNett()).tilstand().modeller.filter { $0.status == .nedlastet && !$0.bareInkognito }.map { ModellValg(id: $0.id, navn: $0.navn) }
         }
     }
 }

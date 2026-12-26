@@ -71,7 +71,10 @@ final class Ramme {
         let r = motor.send()
         if r == .sendt { sti = [.samtale] }
     }
+    func nyInkognito(fra: String? = nil) { Task { if await motor.nyInk(fra: fra) { sti = [.samtale] } } }
+    func aapneInkognito(_ id: String) { Task { if await motor.aapneInk(id) { sti = [.samtale] } } }
     func gaa(_ i: Inngang) {
+        if motor.ink != nil { hjem() }   // widget, Siri og Kontrollsenter går aldri inn i inkognito
         switch i {
         case .skriv: hjem()
         case .snakk: if sti.last != .snakk { gaaTil(.snakk) }

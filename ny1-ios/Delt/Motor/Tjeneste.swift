@@ -101,6 +101,8 @@ struct Chatkall: Encodable, Sendable {
     var privat: Bool?
     /// false når nettet er slått av for samtalen, ellers utelatt
     var nett: Bool?
+    /// Id-en til inkognito-samtalen. Da skal ingen av de fire over være med.
+    var inkognito: String?
 }
 
 struct Talesvar: Decodable, Equatable, Sendable { var tekst: String }

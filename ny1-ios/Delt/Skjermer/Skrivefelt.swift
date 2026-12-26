@@ -113,10 +113,13 @@ struct Venterad: View {
     private var motor: Motor { ramme.motor }
     var body: some View {
         if motor.trengerModell { velgModell }
-        else if let v = motor.valg.ventende {
+        else if motor.ink != nil {
+            if motor.inkVenter { rad(ring: motor.mottaker, motor.koblet ? "Sendes når modellen er klar" : "Sendes når PC-en svarer") { Liten("Ikke send") { motor.ikkeSendLikevel() } } }
+            else if motor.skriverUtLyd { HStack(spacing: 10) { Ring().frame(width: 20, height: 20); Text("Gjør lyden om til tekst").font(.subheadline) }.padding(.horizontal, 12) }
+        } else if let v = motor.valg.ventende {
             rad(ring: v.modell.flatMap { motor.tilstand?.lastet($0) }, v.modell.map { "Sendes når \(motor.navn([$0])) er klar" } ?? "Sendes når PC-en svarer") { Liten("Ikke send") { motor.ikkeSendLikevel() } }
         }
-        if !motor.lydTrengerBytte.isEmpty {
+        if motor.ink != nil { EmptyView() } else if !motor.lydTrengerBytte.isEmpty {
             rad(ring: nil, "Talen trenger plassen til \(motor.navn(motor.lydTrengerBytte))") { Liten("Bytt") { motor.byttForLyd() } }
         } else if let l = motor.ventelyd.first {
             rad(ring: nil, motor.skriverUtLyd ? "Gjør lyden om til tekst" : "Lyden blir tekst når PC-en svarer") { Liten("Ta bort") { motor.fjernLyd(l.id) } }

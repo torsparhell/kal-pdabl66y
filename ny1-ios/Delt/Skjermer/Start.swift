@@ -103,7 +103,7 @@ struct Modellstatus: View {
                 Text(Self.tekst(m))
             } else {
                 Circle().stroke(.secondary, lineWidth: 1.5).frame(width: 9, height: 9)
-                Text("Ingen modell er lastet")
+                Text(motor.lastetTekst.first.map { "\($0.navn) er lastet, bare for inkognito" } ?? "Ingen modell er lastet")
             }
             Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
         }
