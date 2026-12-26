@@ -152,8 +152,8 @@ struct MagasinVindu: View {
         velg(.vip, "VIP", "star")
         velg(.snoozed, "Utsatt (\(mail.tallValgt(i: .snoozed, bareUleste: false)))", "clock")
         velg(.oppfolging, "Venter på svar (\(OppfolgingStore.shared.all.count))", "bell")
-        if !mail.outbox.isEmpty {
-            velg(.outbox, "Utboks", "tray.and.arrow.up", antall: mail.outbox.filter { $0.delivered != true }.count)
+        if !mail.utboksliste.isEmpty {
+            velg(.outbox, "Utboks", "tray.and.arrow.up", antall: mail.utboksliste.filter { $0.delivered != true }.count)
         }
         if !claudeUtkastListe.treff.isEmpty {
             Button { state.visFraClaude = true } label: {

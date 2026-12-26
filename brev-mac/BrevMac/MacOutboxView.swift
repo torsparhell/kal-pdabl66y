@@ -12,7 +12,7 @@ struct MacOutboxView: View {
 
     var body: some View {
         List {
-            ForEach(mail.outbox) { entry in
+            ForEach(mail.utboksliste) { entry in
                 row(entry)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { if entry.delivered != true { mail.editOutbox(entry.id) } }
@@ -29,18 +29,18 @@ struct MacOutboxView: View {
         }
         .listStyle(.inset)
         .overlay {
-            if mail.outbox.isEmpty {
+            if mail.utboksliste.isEmpty {
                 ContentUnavailableView("Utboksen er tom", systemImage: "tray",
                                        description: Text("Alt du har sendt, er kommet fram."))
             }
         }
-        .task { await mail.syncScheduled() }
+        .task { await mail.syncScheduled(); await mail.syncPlanlagtAndre() }
         .navigationTitle("Utboks")
         // Som på iPhone: «3 i utboksen» ved «Send alle nå» øverst til høyre (Tor 12.12.2026)
-        .navigationSubtitle(mail.outbox.contains(where: { $0.delivered != true })
-                            ? "\(mail.outbox.filter { $0.delivered != true }.count) i utboksen" : "")
+        .navigationSubtitle(mail.utboksliste.contains(where: { $0.delivered != true })
+                            ? "\(mail.utboksliste.filter { $0.delivered != true }.count) i utboksen" : "")
         .toolbar {
-            if mail.outbox.contains(where: { $0.delivered != true }) {
+            if mail.utboksliste.contains(where: { $0.delivered != true }) {
                 ToolbarItem {
                     Button { Task { await mail.flushOutbox() } } label: {
                         Label("Send alle nå", systemImage: "paperplane")

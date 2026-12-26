@@ -231,6 +231,52 @@ extension OutboxEntry {
     }
 }
 
+/// «Send senere» på tvers av enhetene (Tor 26.12.2026)
+extension OutboxEntry {
+    /// E-posten slik den legges ved raden på serveren, med vedleggene inni, så den andre enheten kan rette den.
+    /// Det som bare gjelder sendingen fra denne enheten, er ikke med.
+    var planlagtPakke: String? {
+        var kopi = self
+        kopi.attachments = email.attachments
+        kopi.attachmentFiles = nil
+        kopi.serverID = nil; kopi.lastError = nil; kopi.startet = nil; kopi.usikker = nil
+        kopi.attempts = 0; kopi.holdt = nil; kopi.delivered = nil; kopi.arkiverEtter = nil
+        guard let data = try? JSONEncoder().encode(kopi) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Pakken fra serveren blir en vanlig e-post i utboksen på denne enheten: ny id, og vedleggene skrevet som filer her.
+    /// Message-ID, kladden den kom fra og gjøremålet følger med.
+    static func fraPakke(_ pakke: String) -> OutboxEntry? {
+        guard let p = try? JSONDecoder().decode(OutboxEntry.self, from: Data(pakke.utf8)) else { return nil }
+        var e = OutboxEntry(p.email, accountID: p.accountID, draft: nil)
+        e.draftUID = p.draftUID; e.draftFolder = p.draftFolder
+        e.completesTaskID = p.completesTaskID
+        e.fraClaude = p.fraClaude
+        e.liveKladd = p.liveKladd
+        e.created = p.created
+        return e
+    }
+
+    /// En e-post som er planlagt på en annen enhet og bare ligger på serveren: vises i Utboks, men innholdet er ikke her.
+    /// Ligger aldri i `MailStore.outbox`, så ingenting på denne enheten kan sende den.
+    init(planlagt r: PlanlagtAPI.Rad, konto: UUID, tid: Date) {
+        accountID = konto
+        sender = EmailAddress(address: r.fra ?? "")
+        recipients = (r.mottakere ?? []).map { EmailAddress(address: $0) }
+        cc = []; bcc = []
+        subject = r.emne ?? ""
+        textBody = ""
+        id = r.id
+        messageID = r.message_id
+        serverID = r.id
+        sendAfter = tid
+        scheduled = true
+        startet = true
+        if let o = PlanlagtAPI.dato(r.opprettet) { created = o }
+    }
+}
+
 /// En e-post i utboksen: lagret på telefonen til den er sendt (overlever at appen lukkes).
 struct OutboxEntry: Codable, Identifiable, Sendable {
     var id = UUID()

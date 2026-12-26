@@ -468,7 +468,7 @@ struct SidebarView: View {
     private var synligeRader: [SideRad] {
         rekkefølge.filter { rad in
             switch rad {
-            case .utboks: return !mail.outbox.isEmpty
+            case .utboks: return !mail.utboksliste.isEmpty
             case .fraClaude: return !claudeUtkastListe.treff.isEmpty
             default: return true
             }
@@ -503,7 +503,7 @@ struct SidebarView: View {
             .buttonStyle(.plain)
             .help("Åpne månedskalenderen (⌥⌘K)")
         case .utboks:
-            row(.outbox, "Utboks", "tray.and.arrow.up", count: mail.outbox.filter { $0.delivered != true }.count)
+            row(.outbox, "Utboks", "tray.and.arrow.up", count: mail.utboksliste.filter { $0.delivered != true }.count)
         case .fraClaude:
             Button { state.visFraClaude = true } label: {
                 Label { Text("Fra Claude (\(claudeUtkastListe.treff.count))") } icon: {

@@ -1359,7 +1359,7 @@ struct InboxView: View {
                     mappeValg(.folder(folder), folder.title, folder.icon)
                 }
                 Button { showOutbox = true } label: {
-                    let waiting = mail.outbox.filter { $0.delivered != true }.count
+                    let waiting = mail.utboksliste.filter { $0.delivered != true }.count
                     Label(waiting > 0 ? "Utboks (\(waiting))" : "Utboks", systemImage: "tray.and.arrow.up")
                 }
                 if !claudeUtkast.treff.isEmpty {
@@ -1553,7 +1553,7 @@ struct InboxView: View {
             }
             // Utboks: det som venter på å bli sendt (Tor 1.12.2026)
             Button { showOutbox = true } label: {
-                let waiting = mail.outbox.filter { $0.delivered != true }.count
+                let waiting = mail.utboksliste.filter { $0.delivered != true }.count
                 Label(waiting > 0 ? "Utboks (\(waiting))" : "Utboks", systemImage: "tray.and.arrow.up")
             }
             if !claudeUtkast.treff.isEmpty {
