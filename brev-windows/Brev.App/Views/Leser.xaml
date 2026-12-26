@@ -11,48 +11,32 @@
         Flere e-poster i samme samtale vises som kort (Spark-punkt 11): eldst øverst, den valgte utfoldet,
         de andre som én linje (navn · første linje · dato) som foldes ut med et klikk.
     -->
-    <Grid x:Name="Flate" Background="#FF161617">
+    <Grid x:Name="Flate" Background="{StaticResource TemaLeser}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Knapperaden (i Magasin: mørkeblå, med «← Innboks» først) -->
-        <Grid x:Name="Knapperad" Padding="12,8,12,8" ColumnSpacing="8">
+        <!-- Knapperaden (i Magasin: mørkeblå, som toppen) -->
+        <Grid x:Name="Knapperad" SizeChanged="Knapperad_SizeChanged" Padding="12,8,12,8" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <!-- Magasin (Tor 20.12.2026): tilbake til lista, Esc gjør det samme -->
-            <Button
-                x:Name="TilbakeKnapp"
-                Click="Lukk_Click"
-                Visibility="Collapsed"
-                Background="Transparent"
-                BorderThickness="0"
-                Padding="6,4,10,4"
-                Foreground="#FFB5D4F4"
-                ToolTipService.ToolTip="Tilbake til lista (Esc)">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE72B;" FontSize="14" />
-                    <TextBlock x:Name="TilbakeTekst" Text="Innboks" TextWrapping="Wrap" />
-                </StackPanel>
-            </Button>
-
             <StackPanel x:Name="Handlinger" Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                <Button x:Name="ArkiverKnapp" Click="Arkiver_Click" ToolTipService.ToolTip="Arkiver (E)">
+                <Button x:Name="ArkiverKnapp" AutomationProperties.Name="Arkiver" Click="Arkiver_Click" ToolTipService.ToolTip="Arkiver (E)">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE7B8;" FontSize="14" />
-                        <TextBlock Text="Arkiver" />
+                        <TextBlock x:Name="ArkiverTekst" Text="Arkiver" />
                     </StackPanel>
                 </Button>
                 <!-- Åpnet fra Søppelpost: «Ikke spam» i stedet for Arkiver (som iPhone/Mac 21.12.2026) -->
                 <Button x:Name="IkkeSpamKnapp" Click="IkkeSpam_Click" Visibility="Collapsed" ToolTipService.ToolTip="Ikke spam: flytt til innboksen og husk avsenderen">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="#FF34C759" />
-                        <TextBlock Text="Ikke spam" Foreground="#FF34C759" />
+                        <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{StaticResource TemaGronn}" />
+                        <TextBlock Text="Ikke spam" Foreground="{StaticResource TemaGronn}" />
                     </StackPanel>
                 </Button>
                 <StackPanel Orientation="Horizontal" Spacing="2">
@@ -90,16 +74,16 @@
                         </Button.Flyout>
                     </Button>
                 </StackPanel>
-                <Button x:Name="VideresendKnapp" Click="Videresend_Click" ToolTipService.ToolTip="Videresend (F)">
+                <Button x:Name="VideresendKnapp" AutomationProperties.Name="Videresend" Click="Videresend_Click" ToolTipService.ToolTip="Videresend (F)">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE89C;" FontSize="14" />
-                        <TextBlock Text="Videresend" />
+                        <TextBlock x:Name="VideresendTekst" Text="Videresend" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="SlettKnapp" Click="Slett_Click" ToolTipService.ToolTip="Slett (Delete)">
+                <Button x:Name="SlettKnapp" AutomationProperties.Name="Slett" Click="Slett_Click" ToolTipService.ToolTip="Slett (Delete)">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                        <TextBlock Text="Slett" />
+                        <TextBlock x:Name="SlettTekst" Text="Slett" />
                     </StackPanel>
                 </Button>
                 <Button
@@ -179,6 +163,7 @@
                     <FontIcon Glyph="&#xE720;" FontSize="14" />
                 </Button>
                 <Button
+                    x:Name="MikrofonKnapp"
                     Width="18"
                     Height="34"
                     Padding="0"
@@ -456,6 +441,6 @@
             </StackPanel>
         </Grid>
         <!-- Bildevisning: bildet fyller hele leseren, med Lagre, Kopier og Lukk (bygges i Leser.Bilde.cs) -->
-        <Grid x:Name="Bildeflate" Grid.RowSpan="2" Visibility="Collapsed" Background="#F5101011" />
+        <Grid x:Name="Bildeflate" Grid.RowSpan="2" Visibility="Collapsed" RequestedTheme="Dark" Background="#F5101011" />
     </Grid>
 </UserControl>

@@ -137,9 +137,27 @@ namespace Brev.Win.Views
                 Logg.Feil("Koble til lukking av skrivevinduet", feil);
             }
 
+            EmneFelt.Resources["TextControlBorderBrush"] = Tema.Pensel("TemaSkille");
+            EmneFelt.Resources["TextControlBorderBrushPointerOver"] = Tema.Pensel("TemaSkille");
+            Tema.Endret += FargTeksten;
+            Closed += (_, _) => Tema.Endret -= FargTeksten;
+
             FyllUt();
             _laster = false;
             SettGrunnlag();
+        }
+
+        /// <summary>Lys eller mørk modus er byttet mens vinduet står åpent: skriften i teksten følger med.</summary>
+        private void FargTeksten(object? sender, EventArgs e)
+        {
+            try
+            {
+                Tekstfelt.Document.GetRange(0, TextConstants.MaxUnitCount).CharacterFormat.ForegroundColor = Tema.Pensel("TemaTekst").Color;
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Bytte skriftfarge i skrivevinduet", feil);
+            }
         }
 
         // =====================================================================
@@ -317,11 +335,7 @@ namespace Brev.Win.Views
                 {
                     vindu.SetIcon(ikon);
                 }
-                AppWindowTitleBar linje = vindu.TitleBar;
-                linje.ButtonBackgroundColor = Colors.Transparent;
-                linje.ButtonInactiveBackgroundColor = Colors.Transparent;
-                linje.ButtonForegroundColor = Colors.White;
-                linje.ButtonInactiveForegroundColor = Colors.Gray;
+                Tema.Folg(this, Rot);
                 Vindusplass.Bruk(this, "skrivevindu", 820, 760);
             }
             catch (Exception feil)
@@ -375,7 +389,7 @@ namespace Brev.Win.Views
             {
                 if (!string.IsNullOrEmpty(_kladd.Rtf))
                 {
-                    Tekstfelt.Document.SetText(TextSetOptions.FormatRtf, _kladd.Rtf);
+                    Tekstfelt.Document.SetText(TextSetOptions.FormatRtf, Tema.Rtf(_kladd.Rtf));
                 }
                 else
                 {

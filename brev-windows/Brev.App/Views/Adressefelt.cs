@@ -24,7 +24,6 @@ namespace Brev.Win.Views
         private IReadOnlyList<EmailAddress> _forslag = Array.Empty<EmailAddress>();
         private readonly Dictionary<EmailAddress, Border> _bobleFor = new Dictionary<EmailAddress, Border>();
         private EmailAddress? _markert;
-        private static readonly Windows.UI.Color BobleFarge = Microsoft.UI.ColorHelper.FromArgb(255, 0x1E, 0x3A, 0x6B);
         private static readonly Windows.UI.Color MarkertFarge = Microsoft.UI.ColorHelper.FromArgb(255, 0x21, 0x72, 0xF2);
 
         /// <summary>
@@ -255,12 +254,14 @@ namespace Brev.Win.Views
         {
             if (_markert != null && _bobleFor.TryGetValue(_markert, out Border? gammel))
             {
-                gammel.Background = new SolidColorBrush(BobleFarge);
+                gammel.Background = Tema.Pensel("TemaNavn");
+                gammel.RequestedTheme = ElementTheme.Default;
             }
             _markert = adresse;
             if (adresse != null && _bobleFor.TryGetValue(adresse, out Border? ny))
             {
                 ny.Background = new SolidColorBrush(MarkertFarge);
+                ny.RequestedTheme = ElementTheme.Dark; // hvit tekst på blått også i lys modus
             }
         }
 
@@ -310,7 +311,7 @@ namespace Brev.Win.Views
             {
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(10, 2, 3, 2),
-                Background = new SolidColorBrush(BobleFarge),
+                Background = Tema.Pensel("TemaNavn"),
                 Child = innhold,
                 VerticalAlignment = VerticalAlignment.Center,
             };

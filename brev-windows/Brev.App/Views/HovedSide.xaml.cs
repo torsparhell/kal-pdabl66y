@@ -92,7 +92,7 @@ namespace Brev.Win.Views
             InitializeComponent();
             // Claude-knappen får vite hvor i Brev Tor er (postkasse, og om en e-post er åpen ved siden av lista)
             ClaudeKnappen.Skjerm = () => "Hovedvinduet, postkasse " + _postkasse
-                + (LeserKolonne.Width.Value > 0 ? ", e-post åpen i leseren" : ", lista fyller vinduet");
+                + (_apen != null && _leserApen ? ", e-post åpen i leseren" : ", ingen e-post åpen");
 
             DispatcherQueue traad = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             _hentKlokke = traad.CreateTimer();
@@ -167,6 +167,14 @@ namespace Brev.Win.Views
                     ByggMeny();
                 }
             });
+
+            // Brevs egne flater i kontrollene (følger mørk og lys modus, se Services/Tema)
+            Meny.Resources["NavigationViewDefaultPaneBackground"] = Tema.Pensel("TemaVindu");
+            Meny.Resources["NavigationViewExpandedPaneBackground"] = Tema.Pensel("TemaVindu");
+            Liste.Resources["ListViewItemBackgroundSelected"] = Tema.Pensel("TemaValgt");
+            Liste.Resources["ListViewItemBackgroundSelectedPointerOver"] = Tema.Pensel("TemaValgtOver");
+            Liste.Resources["ListViewItemBackgroundSelectedPressed"] = Tema.Pensel("TemaValgtOver");
+            Tema.FolgMeny(MagasinMeny);
 
             GruppeKilde.Source = _liste.Grupper;
             Liste.ItemsSource = GruppeKilde.View;
@@ -697,7 +705,7 @@ namespace Brev.Win.Views
                 Text = versjon,
                 Margin = new Thickness(8, 0, 12, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = Tema.Graa,
             };
             Grid.SetColumn(tall, 1);
             rad.Children.Add(tall);
@@ -1684,14 +1692,7 @@ namespace Brev.Win.Views
         private void AapneLeser(EpostRad rad)
         {
             _leserApen = true;
-            if (_magasin)
-            {
-                AapneMagasinLeser(); // Magasin: e-posten fyller vinduet (HovedSide.Magasin.cs)
-            }
-            else
-            {
-                VisKlassiskLeser();
-            }
+            VisListeOgLeser();
             Liste.SelectedItem = rad;
             if (!ReferenceEquals(rad, _apen))
             {
@@ -1703,17 +1704,21 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>X eller Esc: lista fyller hele bredden, én linje per e-post.</summary>
+        /// <summary>
+        /// X eller Esc. Magasin: e-posten lukkes, og høyre side er tom – lista står alltid til venstre (Tor 26.12.2026).
+        /// Klassisk: lista fyller hele bredden, én linje per e-post.
+        /// </summary>
         private void LukkLeser()
         {
-            _leserApen = false;
-            _lesKlokke.Stop();
             if (_magasin)
             {
-                LukkMagasinLeser(); // Magasin: lista over hele bredden, samme sted som før
+                Liste.SelectedItem = null;
+                VisIngenEpost();
                 Liste.Focus(FocusState.Programmatic);
                 return;
             }
+            _leserApen = false;
+            _lesKlokke.Stop();
             Leseren.Visibility = Visibility.Collapsed;
             LeserKolonne.Width = new GridLength(0);
             ListeKolonne.Width = new GridLength(1, GridUnitType.Star);
@@ -1727,10 +1732,6 @@ namespace Brev.Win.Views
             _apen = null;
             _lesKlokke.Stop();
             Leseren.VisIngen();
-            if (_magasin && _leserApen)
-            {
-                LukkLeser(); // Magasin: en tom leser skal ikke fylle vinduet – tilbake til lista
-            }
         }
 
         private async Task VisEpostAsync(EpostRad rad)
@@ -1994,7 +1995,7 @@ namespace Brev.Win.Views
 
         /// <summary>
         /// Arkiver, slett eller flytt: raden glir ut med en gang og neste e-post velges, serveren gjør jobben
-        /// i bakgrunnen, og angre-bobla vises. Arkiveres e-posten som er åpen, lukkes den i stedet for at neste åpnes. Går det galt, kommer raden tilbake og feilen står i bobla.
+        /// i bakgrunnen, og angre-bobla vises. Gjelder det e-posten som er åpen, blir leseren tom – neste e-post åpnes ikke. Går det galt, kommer raden tilbake og feilen står i bobla.
         /// </summary>
         private async Task FlyttAsync(EpostRad rad, MoveKind type, string? mappe = null, string? mappeNavn = null,
             string? boble = null, Func<Task>? etterAngre = null)
@@ -2066,19 +2067,16 @@ namespace Brev.Win.Views
             _liste.Fjern(rad);
             if (varValgt)
             {
-                if (type == MoveKind.Archive && _leserApen)
+                if (_leserApen)
                 {
-                    // Arkiver på en åpen e-post: tilbake til innboksen, ikke videre til neste e-post (Tor 26.12.2026)
+                    // Arkiver, Slett og Flytt på en åpen e-post: tilbake til lista, ingen ny e-post åpnes (Tor 26.12.2026)
                     Liste.SelectedItem = null;
                     VisIngenEpost();
                 }
                 else if (neste != null && _liste.Finn(neste.Id) != null)
                 {
                     Liste.SelectedItem = neste;
-                    if (!_leserApen)
-                    {
-                        _apen = neste;
-                    }
+                    _apen = neste;
                 }
                 else
                 {
@@ -2682,7 +2680,7 @@ namespace Brev.Win.Views
 
             switch (e.Key)
             {
-                case VirtualKey.P when ctrl && _leserApen:
+                case VirtualKey.P when ctrl && _leserApen && _apen != null:
                     _ = Leseren.SkrivUtAsync();
                     e.Handled = true;
                     break;

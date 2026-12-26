@@ -41,7 +41,9 @@ namespace Brev.Win.Services
             "html{background:#161617;color:#e6e6e8}" +
             "a{color:#6ea2ff}" +
             "blockquote{border-left:3px solid #3a3a3c;margin-left:0;padding-left:12px;color:#b4b4b8}" +
-            "hr{border:none;border-top:1px solid #3a3a3c}";
+            "hr{border:none;border-top:1px solid #3a3a3c}" +
+            "html." + LysSide + "{background:#ffffff;color:#1a1a1a}html." + LysSide + " a{color:#0b57d0}" +
+            "@media print{html{background:#ffffff;color:#000000}}";
 
         // Mørk modus for HTML-e-post (Tor 16.12.2026: «og ikke dark mode», 26.12.2026: «må takle svart skrift»): hele siden
         // snus, så hvitt blir Brevs mørke bakgrunn (#161617), og bildene snus tilbake. Samme metode som Brev på iPhone og Mac
@@ -55,13 +57,20 @@ namespace Brev.Win.Services
             "html{background:#ffffff;color:#000000;scrollbar-color:#5c5c5e #161617}" + // rullefeltet snus ikke med siden
             "a{color:#0b57d0}" +
             "blockquote{border-left:3px solid #ccccdd;margin-left:0;padding-left:12px;color:#555566}" +
-            "html." + EgenMork + "{background:#161617;color:#e6e6e8}" +
+            "html." + EgenMork + ":not(." + LysSide + "){background:#161617;color:#e6e6e8}" +
+            "html." + LysSide + "{scrollbar-color:#b4b4ba #ffffff}" +
             "@media screen{" +
-            "html:not(." + EgenMork + "){filter:invert(0.914) hue-rotate(180deg)}" +
-            "html:not(." + EgenMork + ") :is(img:not(" + Bakgrunnsbilde + " img),video," + Bakgrunnsbilde + ",[background])" +
+            "html:not(." + EgenMork + "):not(." + LysSide + "){filter:invert(0.914) hue-rotate(180deg)}" +
+            "html:not(." + EgenMork + "):not(." + LysSide + ") :is(img:not(" + Bakgrunnsbilde + " img),video," + Bakgrunnsbilde + ",[background])" +
             "{filter:invert(1) contrast(1.208) hue-rotate(180deg)}}";
 
         private const string EgenMork = "brev-egenmork";
+
+        // Lys modus (26.12.2026): siden vises som den er laget, uten å snus
+        private const string LysSide = "brev-lys";
+
+        /// <summary>Setter siden i lys eller mørk modus. Kjøres før siden vises og når modusen byttes, så plassen i teksten beholdes.</summary>
+        public static string TemaJs(bool lys) => "document.documentElement.classList.toggle('" + LysSide + "'," + (lys ? "true" : "false") + ")";
 
         /// <summary>
         /// Kjøres når siden er lastet, før den vises: står det meste av teksten på mørk bakgrunn fra før, er e-posten selv

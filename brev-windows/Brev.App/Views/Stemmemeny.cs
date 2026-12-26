@@ -54,7 +54,7 @@ namespace Brev.Win.Views
         public static void Arbeider(Button knapp, bool jobber)
         {
             knapp.Content = jobber
-                ? new ProgressRing { IsActive = true, Width = 16, Height = 16, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) }
+                ? new ProgressRing { IsActive = true, Width = 16, Height = 16, Foreground = Tema.Tekst }
                 : new FontIcon { Glyph = "\uE720", FontSize = 14 };
         }
 

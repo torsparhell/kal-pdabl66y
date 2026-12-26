@@ -50,7 +50,7 @@ namespace Brev.Win.Views
 
             var hode = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             hode.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Du", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            hode.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " · Utkast", Foreground = new SolidColorBrush(Farger.Fest) });
+            hode.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " · Utkast", Foreground = Tema.Oransje });
             Grid.SetColumnSpan(hode, 2);
             flate.Children.Add(hode);
 
@@ -92,7 +92,7 @@ namespace Brev.Win.Views
                 Child = flate,
                 Padding = new Thickness(12, 8, 12, 10),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x22, 0x22, 0x24)),
+                Background = Tema.Pensel("TemaKort"),
                 BorderBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0x66, 0xFF, 0x95, 0x00)),
                 BorderThickness = new Thickness(1),
             };

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Brev.Core;
+using Brev.Win.Services;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -58,7 +59,7 @@ namespace Brev.Win.Views
 
         private static Brush Grense => new SolidColorBrush(Windows.UI.Color.FromArgb(0x55, 0x21, 0x72, 0xF2));
 
-        private static Brush Gra => new SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF));
+        private static Brush Gra => Tema.Pensel("TemaDempet");
 
         // ---- Tilstandene ----
 
@@ -240,7 +241,7 @@ namespace Brev.Win.Views
                         CornerRadius = new CornerRadius(6),
                         Padding = new Thickness(7, 2, 7, 3),
                         BorderThickness = new Thickness(1),
-                        BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+                        BorderBrush = Tema.Pensel("TemaKant"),
                         Child = new TextBlock { Text = g, FontSize = 12, Foreground = Gra, TextWrapping = TextWrapping.Wrap },
                     });
                 }

@@ -77,6 +77,7 @@ namespace Brev.Win.Views
                     {
                         Skrivevindu.LukkAlle();
                         Lesevindu.LukkAlle();
+                        PdfVindu.LukkAlle();
                     }
                     else
                     {

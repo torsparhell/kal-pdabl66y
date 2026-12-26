@@ -95,16 +95,23 @@ namespace Brev.Win.Views
                 KladdLager.Endret += KladderEndret;
                 BilagEndret -= VisBilagstatus;
                 BilagEndret += VisBilagstatus;
+                Tema.Endret -= TemaEndret;
+                Tema.Endret += TemaEndret;
             };
             Unloaded += (_, _) =>
             {
                 KladdLager.Endret -= KladderEndret;
                 BilagEndret -= VisBilagstatus;
+                Tema.Endret -= TemaEndret;
             };
+            foreach (Button knapp in new[] { SvarAllePil, UtsettKnapp, GjoremalKnapp, FlereKnapp, MikrofonKnapp })
+            {
+                Tema.FolgMeny(knapp.Flyout);
+            }
         }
 
         /// <summary>
-        /// Magasin (Tor 20.12.2026): mørkeblå knapperad med «← postkasse» først, emnet i serif og mer luft.
+        /// Magasin (Tor 20.12.2026): mørkeblå knapperad, emnet i serif og mer luft.
         /// Knappene og logikken er de samme som i Klassisk.
         /// </summary>
         public bool Magasin
@@ -113,21 +120,23 @@ namespace Brev.Win.Views
             set
             {
                 _magasin = value;
-                TilbakeKnapp.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                Knapperad.RequestedTheme = value ? ElementTheme.Dark : ElementTheme.Default; // lyse knapper på blått i begge modusene
                 Knapperad.Background = value ? new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x04, 0x2C, 0x53)) : null;
                 Knapperad.Padding = value ? new Thickness(16, 10, 16, 10) : new Thickness(12, 8, 12, 8);
                 LeserEmne.FontFamily = value ? new FontFamily("Georgia") : _emneSkrift;
-                LeserEmne.FontSize = value ? 28 : 20;
+                LeserEmne.FontSize = value ? 24 : 20;
                 LeserEmne.FontWeight = value ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.SemiBold;
-                LeserEmne.Margin = value ? new Thickness(32, 20, 32, 10) : new Thickness(24, 4, 24, 8);
+                LeserEmne.Margin = value ? new Thickness(24, 14, 24, 8) : new Thickness(24, 4, 24, 8);
             }
         }
 
-        /// <summary>Navnet på postkassen i «← Innboks» (Magasin).</summary>
-        public string Tilbake
+        /// <summary>Knapperaden i en smal leser: Arkiver, Videresend og Slett blir bare symboler, så ingen knapp havner utenfor.</summary>
+        private void Knapperad_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            get => TilbakeTekst.Text;
-            set => TilbakeTekst.Text = value;
+            Visibility tekst = e.NewSize.Width < 740 ? Visibility.Collapsed : Visibility.Visible;
+            ArkiverTekst.Visibility = tekst;
+            VideresendTekst.Visibility = tekst;
+            SlettTekst.Visibility = tekst;
         }
 
         /// <summary>Leseren ber verten gjøre noe med e-posten.</summary>
@@ -557,7 +566,7 @@ namespace Brev.Win.Views
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Padding = new Thickness(10, 6, 12, 6),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x22, 0x22, 0x24)),
+                Background = Tema.Pensel("TemaKort"),
             };
             ToolTipService.SetToolTip(kort, "Vis e-posten fra " + navn);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(kort, "E-post fra " + navn + ", " + Datotekst.Lang(epost.Date));
@@ -632,9 +641,7 @@ namespace Brev.Win.Views
             {
                 CornerRadius = new CornerRadius(11),
                 Padding = new Thickness(9, 3, 9, 3),
-                Background = new SolidColorBrush(avsender
-                    ? Microsoft.UI.ColorHelper.FromArgb(255, 0x1E, 0x3A, 0x6B)
-                    : Microsoft.UI.ColorHelper.FromArgb(255, 0x2C, 0x2C, 0x2E)),
+                Background = Tema.Pensel(avsender ? "TemaNavn" : "TemaBoble"),
                 Child = new TextBlock
                 {
                     Text = string.IsNullOrWhiteSpace(navn) ? adresse : navn,
@@ -779,7 +786,7 @@ namespace Brev.Win.Views
                     Text = "Programfil · åpnes ikke, vises i mappa",
                     FontSize = 12,
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = new SolidColorBrush(Farger.Fest),
+                    Foreground = Tema.Oransje,
                 });
             }
             innhold.Children.Add(tekster);
@@ -802,6 +809,7 @@ namespace Brev.Win.Views
             bool program = Vedleggsvern.ErFarlig(navn);
             ToolTipService.SetToolTip(kort, program
                 ? "Programfil: lagres i Nedlastinger og vises i mappa, men åpnes ikke. Høyreklikk for Lagre som."
+                : PdfVindu.ErPdf(navn, vedlegg.ContentType) ? "Åpne " + navn + ". Høyreklikk for Lagre som."
                 : "Åpne " + navn + " (lagres i Nedlastinger). Høyreklikk for Lagre som.");
             // Bilder vises i hele leseren med Lagre og Kopier (som iPhone/Mac); alt annet åpnes i programmet Windows bruker
             kort.Click += (_, _) => _ = ErBilde(vedlegg) ? VisBildeAsync(rad, konto, vedlegg) : AapneVedleggAsync(kort, rad, konto, vedlegg, navn);
@@ -837,13 +845,19 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>Lagrer vedlegget i Nedlastinger og åpner det med programmet Windows bruker for filtypen.</summary>
+        /// <summary>PDF: i Brevs eget vindu. Ellers lagres vedlegget i Nedlastinger og åpnes med programmet Windows bruker for filtypen.</summary>
         private async Task AapneVedleggAsync(Button kort, EpostRad rad, Account konto, AttachmentInfo vedlegg, string navn)
         {
             kort.IsEnabled = false;
             try
             {
                 byte[] data = await Epost.Tjeneste.DownloadAttachmentAsync(konto, rad.Epost, vedlegg.PartId);
+                // PDF-er åpnes i Brevs eget vindu (Lagre står der), aldri i nettleseren (Tor 26.12.2026)
+                if (!Vedleggsvern.ErFarlig(navn) && PdfVindu.ErPdf(navn, vedlegg.ContentType, data))
+                {
+                    PdfVindu.Aapne(navn, data);
+                    return;
+                }
                 string sti = LedigFilnavn(Appmapper.Nedlastinger, KladdLager.TryggtFilnavn(navn));
                 await File.WriteAllBytesAsync(sti, data);
                 Vedleggsvern.MerkFraInternett(sti);
@@ -1137,7 +1151,25 @@ namespace Brev.Win.Views
             _ = RyddInvitasjonAsync(); // Googles gjentatte invitasjonstekst (bare når invitasjonskortet står over)
         }
 
-        private async Task SjekkEgenMorkAsync() => await Visning.CoreWebView2.ExecuteScriptAsync(EpostHtml.EgenMorkJs);
+        private async Task SjekkEgenMorkAsync() =>
+            await Visning.CoreWebView2.ExecuteScriptAsync(EpostHtml.EgenMorkJs + ";" + EpostHtml.TemaJs(Tema.Lys));
+
+        /// <summary>Lys eller mørk modus er byttet: e-posten som vises, følger med uten å lastes på nytt.</summary>
+        private async void TemaEndret(object? sender, EventArgs e)
+        {
+            if (!_visningKlar)
+            {
+                return;
+            }
+            try
+            {
+                await Visning.CoreWebView2.ExecuteScriptAsync(EpostHtml.TemaJs(Tema.Lys));
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Bytte modus i e-posten", feil);
+            }
+        }
 
         private async Task VisHtmlAsync(string html, int versjon)
         {
@@ -1343,9 +1375,9 @@ namespace Brev.Win.Views
             bool finnes = _gjoremal.Count > 0;
             bool forslag = !finnes && _forslag != null;
             GjoremalIkon.Foreground = finnes
-                ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x34, 0xC7, 0x59))
+                ? Tema.Pensel("TemaGronn")
                 : forslag ? new SolidColorBrush(Farger.Blaa)
-                : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+                : Tema.Tekst;
             string hjelp = finnes ? "Ligger i Gjøreliste" : forslag ? "Claude har forslag" : "Lag gjøremål";
             ToolTipService.SetToolTip(GjoremalKnapp, hjelp);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(GjoremalKnapp, hjelp);

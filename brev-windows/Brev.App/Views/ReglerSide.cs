@@ -21,7 +21,7 @@ namespace Brev.Win.Views
     /// </summary>
     public sealed class ReglerSide : UserControl
     {
-        private static readonly SolidColorBrush RadBakgrunn = new SolidColorBrush(ColorHelper.FromArgb(255, 0x26, 0x26, 0x28));
+        private static readonly SolidColorBrush RadBakgrunn = Tema.Pensel("TemaPanel");
 
         private readonly StackPanel _liste = new StackPanel { Spacing = 6 };
         private readonly TextBlock _status = new TextBlock { Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };

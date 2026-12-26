@@ -15,9 +15,9 @@
           – øverst tittellinja (der vinduet dras, og vindusknappene står til høyre),
           – under den feilbanneret (Views/Feilbanner), som bare synes når noe har feilet,
           – nederst «Innhold», som viser hovedsiden (Views/HovedSide: tre kolonner).
-        Oppdateringsknappen (Views/OppdateringsKnapp) står nederst i venstre kolonne på hovedsiden.
+        Fargene følger mørk og lys modus (Services/Tema).
     -->
-    <Grid x:Name="Rot" RequestedTheme="Dark" Background="#FF1A1A1B">
+    <Grid x:Name="Rot" Background="{StaticResource TemaVindu}">
         <Grid.RowDefinitions>
             <RowDefinition Height="32" />
             <RowDefinition Height="Auto" />

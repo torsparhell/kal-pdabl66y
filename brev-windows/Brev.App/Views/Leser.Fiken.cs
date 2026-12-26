@@ -263,7 +263,7 @@ namespace Brev.Win.Views
             hode.Children.Add(tekster);
             flate.Children.Add(hode);
 
-            var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x34, 0xC7, 0x59)), Visibility = Visibility.Collapsed };
+            var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Tema.Pensel("TemaGronn"), Visibility = Visibility.Collapsed };
             string hyttenokkel = Hyttenokkel(nokkel);
             Button? fikenKnapp = null, hytteKnapp = null;
             void VisStatus()

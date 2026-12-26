@@ -1,4 +1,5 @@
 using System;
+using Brev.Win.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -98,8 +99,8 @@ namespace Brev.Win.Views
             {
                 Padding = new Thickness(16, 6, 6, 6),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x2C, 0x2C, 0x2E)),
-                BorderBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+                Background = Tema.Pensel("TemaAngreboble"),
+                BorderBrush = Tema.Pensel("TemaKant"),
                 BorderThickness = new Thickness(1),
                 Child = rad,
             };

@@ -19,6 +19,7 @@ namespace Brev.Win
         public App()
         {
             InitializeComponent();
+            Tema.Start();
             UnhandledException += UventetFeil;
             TaskScheduler.UnobservedTaskException += (_, e) =>
             {
@@ -159,7 +160,7 @@ namespace Brev.Win
         /// </summary>
         public static bool LiggerIKurven =>
             _vindu != null && !_vindu.AppWindow.IsVisible
-            && !Skrivevindu.NoeApent && !Lesevindu.NoeApent && !ClaudeVindu.ErApent && !InnstillingerVindu.ErApent
+            && !Skrivevindu.NoeApent && !Lesevindu.NoeApent && !PdfVindu.NoeApent && !ClaudeVindu.ErApent && !InnstillingerVindu.ErApent
             && !Utsending.HarArbeid;
 
         public static void HentFramVinduet()

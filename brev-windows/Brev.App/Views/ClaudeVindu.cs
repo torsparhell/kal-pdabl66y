@@ -59,6 +59,7 @@ namespace Brev.Win.Views
             ExtendsContentIntoTitleBar = false;
             Vindusplass.Bruk(this, "claude", 640, 780);
             Content = Bygg();
+            Tema.Folg(this, (FrameworkElement)Content, tittelknapper: false);
             Closed += (_, _) =>
             {
                 _lytter?.Cancel();
@@ -152,8 +153,8 @@ namespace Brev.Win.Views
 
             return new Grid
             {
-                RequestedTheme = ElementTheme.Dark,
-                Background = new SolidColorBrush(ColorHelper.FromArgb(255, 0x20, 0x20, 0x21)),
+                RequestedTheme = Tema.Element,
+                Background = Tema.Pensel("TemaListe"),
                 Children = { new ScrollViewer { Content = side, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } },
             };
         }
@@ -180,7 +181,7 @@ namespace Brev.Win.Views
                 {
                     Width = r * 2,
                     Height = r * 2,
-                    Stroke = new SolidColorBrush(ColorHelper.FromArgb(255, 0x5A, 0x9C, 0xF8)),
+                    Stroke = Tema.Pensel("TemaMalerAktiv"),
                     StrokeThickness = Math.Max(3, r / 6),
                 };
                 Canvas.SetLeft(ring, p.X - r);
@@ -192,7 +193,7 @@ namespace Brev.Win.Views
             {
                 CornerRadius = new CornerRadius(6),
                 BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(ColorHelper.FromArgb(255, 0x44, 0x44, 0x46)),
+                BorderBrush = Tema.Pensel("TemaStrek"),
                 Child = new Viewbox { Child = flate, Stretch = Stretch.Uniform, MaxHeight = 320 },
             };
         }
@@ -216,7 +217,7 @@ namespace Brev.Win.Views
                     return;
                 }
                 _status.Text = "Tolker";
-                _mer.Content = new ProgressRing { IsActive = true, Width = 16, Height = 16, Foreground = new SolidColorBrush(Colors.White) };
+                _mer.Content = new ProgressRing { IsActive = true, Width = 16, Height = 16, Foreground = Tema.Tekst };
                 string mer = await Stemme.GjenkjennAsync(lyd, avbryt.Token);
                 if (string.IsNullOrWhiteSpace(mer))
                 {
@@ -329,7 +330,7 @@ namespace Brev.Win.Views
             {
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(8, 1, 8, 2),
-                Background = new SolidColorBrush(ColorHelper.FromArgb(255, 0x3A, 0x3A, 0x3D)),
+                Background = Tema.Pensel("TemaMerke"),
                 VerticalAlignment = VerticalAlignment.Top,
                 Child = new TextBlock { Text = navn, FontSize = 11 },
             };

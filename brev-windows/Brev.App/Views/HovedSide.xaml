@@ -17,11 +17,7 @@
         Uten kontoer vises «Legg til e-postkonto» midt i vinduet.
     -->
     <Page.Resources>
-        <SolidColorBrush x:Key="ListeBakgrunn" Color="#FF202021" />
-        <SolidColorBrush x:Key="SideBakgrunn" Color="#FF1A1A1B" />
-        <SolidColorBrush x:Key="Skillelinje" Color="#FF2C2C2E" />
         <SolidColorBrush x:Key="ArkiverPensel" Color="#FF33B366" />
-        <SolidColorBrush x:Key="FestPensel" Color="#FFFF9500" />
 
         <CollectionViewSource x:Name="GruppeKilde" IsSourceGrouped="True" />
 
@@ -112,15 +108,28 @@
                                     <ToolTip Content="{x:Bind KontoNavn}" />
                                 </ToolTipService.ToolTip>
                             </Rectangle>
-                            <TextBlock
-                                Grid.Column="1"
-                                FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
-                                TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="#FF7FB0FF" FontSize="12" /></TextBlock>
+                            <Grid Grid.Column="1" ColumnSpacing="6" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}" TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="{StaticResource TemaVip}" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="{StaticResource TemaBlaaTekst}" FontSize="12" /></TextBlock>
+                                <!-- Antallet i samtalen, som på iPhone og Mac -->
+                                <Border
+                                    Grid.Column="1"
+                                    Padding="6,0,6,1"
+                                    CornerRadius="8"
+                                    VerticalAlignment="Center"
+                                    Background="{StaticResource TemaMerke}"
+                                    Visibility="{x:Bind AntallSynlig, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind AntallTekst, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Opacity="0.8" />
+                                </Border>
+                            </Grid>
                             <FontIcon
                                 Grid.Column="2"
                                 Glyph="&#xE840;"
                                 FontSize="12"
-                                Foreground="{StaticResource FestPensel}"
+                                Foreground="{StaticResource TemaOransje}"
                                 Visibility="{x:Bind FestetSynlig, Mode=OneWay}" />
                             <FontIcon
                                 Grid.Column="3"
@@ -128,18 +137,7 @@
                                 FontSize="12"
                                 Opacity="0.7"
                                 Visibility="{x:Bind VedleggSynlig}" />
-                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <!-- Antallet i samtalen, som på iPhone og Mac -->
-                                <Border
-                                    Padding="6,0,6,1"
-                                    CornerRadius="8"
-                                    VerticalAlignment="Center"
-                                    Background="{ThemeResource ControlFillColorSecondaryBrush}"
-                                    Visibility="{x:Bind AntallSynlig, Mode=OneWay}">
-                                    <TextBlock Text="{x:Bind AntallTekst, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
-                                </Border>
-                                <TextBlock Text="{x:Bind Tid, Mode=OneWay}" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
-                            </StackPanel>
+                            <TextBlock Grid.Column="4" Text="{x:Bind Tid, Mode=OneWay}" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
                         </Grid>
 
                         <TextBlock
@@ -211,11 +209,23 @@
                         RadiusY="1.5"
                         VerticalAlignment="Center"
                         Fill="{x:Bind KontoPensel}" />
-                    <TextBlock
-                        Grid.Column="2"
-                        FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
-                        TextWrapping="Wrap"
-                        VerticalAlignment="Center"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="#FF7FB0FF" FontSize="12" /></TextBlock>
+                    <Grid Grid.Column="2" ColumnSpacing="6" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}" TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="{StaticResource TemaVip}" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="{StaticResource TemaBlaaTekst}" FontSize="12" /></TextBlock>
+                        <!-- Antallet i samtalen, som på iPhone og Mac -->
+                        <Border
+                            Grid.Column="1"
+                            Padding="6,0,6,1"
+                            CornerRadius="8"
+                            VerticalAlignment="Center"
+                            Background="{StaticResource TemaMerke}"
+                            Visibility="{x:Bind AntallSynlig, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind AntallTekst, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Opacity="0.8" />
+                        </Border>
+                    </Grid>
                     <TextBlock
                         Grid.Column="3"
                         MaxWidth="420"
@@ -236,7 +246,7 @@
                         Grid.Column="5"
                         Glyph="&#xE840;"
                         FontSize="12"
-                        Foreground="{StaticResource FestPensel}"
+                        Foreground="{StaticResource TemaOransje}"
                         Visibility="{x:Bind FestetSynlig, Mode=OneWay}" />
                     <FontIcon
                         Grid.Column="6"
@@ -244,57 +254,43 @@
                         FontSize="12"
                         Opacity="0.7"
                         Visibility="{x:Bind VedleggSynlig}" />
-                    <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <!-- Antallet i samtalen, som på iPhone og Mac -->
-                        <Border
-                            Padding="6,0,6,1"
-                            CornerRadius="8"
-                            VerticalAlignment="Center"
-                            Background="{ThemeResource ControlFillColorSecondaryBrush}"
-                            Visibility="{x:Bind AntallSynlig, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind AntallTekst, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
-                        </Border>
-                        <TextBlock Text="{x:Bind Tid, Mode=OneWay}" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <TextBlock Grid.Column="7" Text="{x:Bind Tid, Mode=OneWay}" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
                 </Grid>
             </views:SveipFlate>
         </DataTemplate>
         <!--
-            Magasin (Tor 20.12.2026, skisse godkjent): samme rad som i Klassisk – blå prikk, kontofarge-strek,
-            avatar, navn, forhåndsvisning, tid og Arkiver – bare med emnet i serif og mer luft.
+            Magasin (Tor 20.12.2026, tettere 26.12.2026): samme rad som i Klassisk – blå prikk, kontofarge-strek,
+            avatar, navn, antall, forhåndsvisning, tid, Utsett og Arkiver – med emnet i serif.
         -->
         <DataTemplate x:Key="MagasinRadMal" x:DataType="vm:EpostRad">
             <views:SveipFlate AutomationProperties.Name="{x:Bind Beskrivelse, Mode=OneWay}">
                 <views:ArkiverFlate Background="{StaticResource ArkiverPensel}" Opacity="0" />
 
-                <Grid Background="Transparent" Padding="12,12,12,12" ColumnSpacing="12">
+                <Grid Background="Transparent" Padding="4,8,6,8" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="38" />
+                        <ColumnDefinition Width="34" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <views:RadKnapper Grid.Column="3" Utsett="RadUtsett_Click" Arkiver="RadArkiver_Click" />
-
                     <Ellipse
                         Width="8"
                         Height="8"
-                        Margin="1,8,0,0"
+                        Margin="1,6,0,0"
                         VerticalAlignment="Top"
                         Fill="{StaticResource BrevBlaa}"
                         Visibility="{x:Bind UlestSynlig, Mode=OneWay}" />
 
                     <Border
                         Grid.Column="1"
-                        Width="38"
-                        Height="38"
-                        CornerRadius="19"
+                        Width="34"
+                        Height="34"
+                        CornerRadius="17"
                         VerticalAlignment="Top"
                         Background="{x:Bind AvatarPensel}">
                         <TextBlock
                             Text="{x:Bind Initialer}"
                             Foreground="White"
-                            FontSize="14"
+                            FontSize="13"
                             FontWeight="SemiBold"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center" />
@@ -314,14 +310,20 @@
                         <FontIcon Glyph="&#xE73E;" FontSize="14" />
                     </Button>
 
-                    <Grid Grid.Column="2" RowSpacing="3">
+                    <Grid Grid.Column="2" RowSpacing="1" ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
+                        <!-- Knappene står ved emnet, så navnet får hele bredden i den smale lista -->
+                        <views:RadKnapper Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Utsett="RadUtsett_Click" Arkiver="RadArkiver_Click" />
 
-                        <Grid ColumnSpacing="6">
+                        <Grid Grid.ColumnSpan="2" ColumnSpacing="6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -340,15 +342,28 @@
                                     <ToolTip Content="{x:Bind KontoNavn}" />
                                 </ToolTipService.ToolTip>
                             </Rectangle>
-                            <TextBlock
-                                Grid.Column="1"
-                                FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
-                                TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="#FFFFCC00" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="#FF7FB0FF" FontSize="12" /></TextBlock>
+                            <Grid Grid.Column="1" ColumnSpacing="6" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}" TextWrapping="Wrap"><Run Text="{x:Bind VipStjerne, Mode=OneWay}" Foreground="{StaticResource TemaVip}" /><Run Text="{x:Bind Avsender}" /><Run Text="{x:Bind Hyttemerke, Mode=OneWay}" Foreground="{StaticResource TemaBlaaTekst}" FontSize="12" /></TextBlock>
+                                <!-- Antallet i samtalen, som på iPhone og Mac -->
+                                <Border
+                                    Grid.Column="1"
+                                    Padding="6,0,6,1"
+                                    CornerRadius="8"
+                                    VerticalAlignment="Center"
+                                    Background="{StaticResource TemaMerke}"
+                                    Visibility="{x:Bind AntallSynlig, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind AntallTekst, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Opacity="0.8" />
+                                </Border>
+                            </Grid>
                             <FontIcon
                                 Grid.Column="2"
                                 Glyph="&#xE840;"
                                 FontSize="12"
-                                Foreground="{StaticResource FestPensel}"
+                                Foreground="{StaticResource TemaOransje}"
                                 Visibility="{x:Bind FestetSynlig, Mode=OneWay}" />
                             <FontIcon
                                 Grid.Column="3"
@@ -356,25 +371,14 @@
                                 FontSize="12"
                                 Opacity="0.7"
                                 Visibility="{x:Bind VedleggSynlig}" />
-                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <!-- Antallet i samtalen, som på iPhone og Mac -->
-                                <Border
-                                    Padding="6,0,6,1"
-                                    CornerRadius="8"
-                                    VerticalAlignment="Center"
-                                    Background="{ThemeResource ControlFillColorSecondaryBrush}"
-                                    Visibility="{x:Bind AntallSynlig, Mode=OneWay}">
-                                    <TextBlock Text="{x:Bind AntallTekst, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Opacity="0.7" />
-                                </Border>
-                                <TextBlock Text="{x:Bind Tid, Mode=OneWay}" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
-                            </StackPanel>
+                            <TextBlock Grid.Column="4" Text="{x:Bind Tid, Mode=OneWay}" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
                         </Grid>
 
                         <TextBlock
                             Grid.Row="1"
                             Text="{x:Bind Emne, Mode=OneWay}"
                             FontFamily="Georgia"
-                            FontSize="18"
+                            FontSize="15"
                             TextWrapping="Wrap" />
 
                         <!-- kutt-ok: forhåndsvisning av e-posten, som i Mail -->
@@ -395,7 +399,7 @@
     <Grid x:Name="Rot">
 
         <!-- ============ Første oppstart: ingen kontoer ============ -->
-        <Grid x:Name="Velkommen" Visibility="Collapsed" Background="{StaticResource ListeBakgrunn}">
+        <Grid x:Name="Velkommen" Visibility="Collapsed" Background="{StaticResource TemaListe}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel
                     HorizontalAlignment="Center"
@@ -445,8 +449,6 @@
             PaneClosed="Meny_PaneClosed">
 
             <NavigationView.Resources>
-                <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#FF1A1A1B" />
-                <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#FF1A1A1B" />
                 <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                 <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
                 <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
@@ -461,6 +463,8 @@
                     <!-- Claude-knappen (16.12.2026): snakk om Brev – feil, ønsker, design. Lagres, bygges senere. Ctrl+Shift+M -->
                     <views:ClaudeKnapp x:Name="ClaudeKnappen" HorizontalAlignment="Stretch" />
                     <views:OppdateringsKnapp x:Name="Oppdatering" HorizontalAlignment="Left" />
+                    <!-- Sol og måne: lys eller mørk modus (Tor 26.12.2026) -->
+                    <views:TemaKnapp x:Name="TemaKnappen" HorizontalAlignment="Left" />
                 </StackPanel>
             </NavigationView.PaneFooter>
 
@@ -483,15 +487,21 @@
                     x:Name="MagasinTopp"
                     Grid.ColumnSpan="2"
                     Visibility="Collapsed"
+                    RequestedTheme="Dark"
+                    SizeChanged="MagasinTopp_SizeChanged"
                     Background="#FF042C53"
-                    Padding="28,6,24,14"
+                    Padding="20,6,16,12"
                     RowSpacing="6">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Grid ColumnSpacing="16">
+                    <Grid ColumnSpacing="16" RowSpacing="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -533,10 +543,14 @@
                             </Button>
                         </StackPanel>
                         <StackPanel
+                            x:Name="MagasinKnapper"
                             Grid.Column="1"
                             Orientation="Horizontal"
                             Spacing="8"
                             VerticalAlignment="Center">
+                            <!-- Sol/måne, og ny versjon: bare symbol, eller blå «Start på nytt for å oppgradere» (Tor 26.12.2026) -->
+                            <Border x:Name="MagasinTema" VerticalAlignment="Center" />
+                            <Border x:Name="MagasinOppdatering" VerticalAlignment="Center" />
                             <Button
                                 x:Name="MagasinInnstillinger"
                                 Click="MagasinInnstillinger_Click"
@@ -550,15 +564,14 @@
                                 AutomationProperties.Name="Innstillinger">
                                 <FontIcon Glyph="&#xE713;" FontSize="16" />
                             </Button>
-                            <!-- «Sjekk versjon» / «Start på nytt for å oppgradere» (Tor 26.12.2026: her, ikke på egen linje) -->
-                            <Border x:Name="MagasinOppdatering" VerticalAlignment="Center" />
                             <Button
                                 Click="MagasinHent_Click"
                                 Foreground="#FFB5D4F4"
+                                AutomationProperties.Name="Hent ny e-post"
                                 ToolTipService.ToolTip="Hent ny e-post (F5)">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE72C;" FontSize="14" />
-                                    <TextBlock Text="Hent" />
+                                    <TextBlock x:Name="MagasinHentTekst" Text="Hent" />
                                 </StackPanel>
                             </Button>
                             <Border x:Name="MagasinClaude" VerticalAlignment="Center" />
@@ -567,10 +580,11 @@
                                 Style="{StaticResource AccentButtonStyle}"
                                 Background="{StaticResource BrevBlaa}"
                                 Foreground="White"
+                                AutomationProperties.Name="Ny e-post"
                                 ToolTipService.ToolTip="Ny e-post (C eller Ctrl+N)">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE70F;" FontSize="14" />
-                                    <TextBlock Text="Ny e-post" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="MagasinNyTekst" Text="Ny e-post" FontWeight="SemiBold" />
                                 </StackPanel>
                             </Button>
                         </StackPanel>
@@ -598,8 +612,8 @@
                 <Grid
                     x:Name="ListeFlate"
                     Grid.Row="1"
-                    Background="{StaticResource ListeBakgrunn}"
-                    BorderBrush="{StaticResource Skillelinje}"
+                    Background="{StaticResource TemaListe}"
+                    BorderBrush="{StaticResource TemaSkille}"
                     BorderThickness="0,0,1,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -765,8 +779,8 @@
                 MaxHeight="520"
                 Padding="8"
                 CornerRadius="10"
-                Background="#FF262628"
-                BorderBrush="#33FFFFFF"
+                Background="{StaticResource TemaPanel}"
+                BorderBrush="{StaticResource TemaKant}"
                 BorderThickness="1">
                 <Grid RowSpacing="6">
                     <Grid.RowDefinitions>

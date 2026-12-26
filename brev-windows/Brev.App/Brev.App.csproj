@@ -63,6 +63,12 @@
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
     <!-- Ikonet ligger ved siden av Brev.exe, så vinduet kan bruke det. -->
+    <!-- Lisensene til PDFium (PDF-vinduet) følger med appen -->
+    <None Remove="Lisenser\PDFium.txt" />
+    <Content Remove="Lisenser\PDFium.txt" />
+    <Content Include="Lisenser\PDFium.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <None Remove="Assets\Brev.ico" />
     <Content Remove="Assets\Brev.ico" />
     <Content Include="Assets\Brev.ico">

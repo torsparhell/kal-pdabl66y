@@ -10,8 +10,8 @@ namespace Brev.Win.Views
 {
     /// <summary>
     /// Magasin – designet Tor godkjente 20.12.2026 (forbilde: Brev Mac, MacMagasin.swift). Ingen venstremeny:
-    /// mørkeblå topp med postkassen i serif som meny («Innboks ⌄»), lista over hele bredden, og åpnet e-post fyller
-    /// vinduet med «← Innboks» (Esc). Alt annet er Klassisk: samme liste, leser, knapper og logikk – her byttes bare
+    /// mørkeblå topp over hele vinduet med postkassen i serif som meny («Innboks ⌄»), lista til venstre og e-posten til
+    /// høyre (Tor 26.12.2026, skisse godkjent; før fylte e-posten vinduet). Alt annet er Klassisk: samme liste, leser, knapper og logikk – her byttes bare
     /// ramme, skrift og luft. Bryteren står i Innstillinger → Generelt («Design»), og valget huskes.
     /// </summary>
     public sealed partial class HovedSide
@@ -53,9 +53,11 @@ namespace Brev.Win.Views
             Fot.Children.Remove(InnloggingMangler);
             Fot.Children.Remove(ClaudeKnappen);
             Fot.Children.Remove(Oppdatering);
+            Fot.Children.Remove(TemaKnappen);
             MagasinClaude.Child = null;
             MagasinLinjer.Children.Remove(InnloggingMangler);
             MagasinOppdatering.Child = null;
+            MagasinTema.Child = null;
             ListeFlate.Children.Remove(SokFelt);
             MagasinSok.Children.Remove(SokFelt);
 
@@ -70,6 +72,8 @@ namespace Brev.Win.Views
                 MagasinLinjer.Children.Insert(0, InnloggingMangler);
                 Oppdatering.Kompakt = true;
                 MagasinOppdatering.Child = Oppdatering;
+                TemaKnappen.Kompakt = true;
+                MagasinTema.Child = TemaKnappen;
                 Grid.SetRow(SokFelt, 0);
                 SokFelt.Margin = new Thickness(0, 6, 0, 0);
                 MagasinSok.Children.Add(SokFelt);
@@ -87,6 +91,8 @@ namespace Brev.Win.Views
                 Fot.Children.Insert(1, ClaudeKnappen);
                 Oppdatering.Kompakt = false;
                 Fot.Children.Insert(2, Oppdatering);
+                TemaKnappen.Kompakt = false;
+                Fot.Children.Insert(3, TemaKnappen);
                 Grid.SetRow(SokFelt, 1);
                 SokFelt.Margin = new Thickness(12, 4, 12, 8);
                 ListeFlate.Children.Add(SokFelt);
@@ -101,25 +107,24 @@ namespace Brev.Win.Views
             TittelEndret();
             OppdaterMagasinLinjer();
 
-            // Magasin: e-posten som er åpen, fyller vinduet – ellers lista. Klassisk: som før byttet.
+            // Lista til venstre og leseren til høyre i begge designene. I Klassisk kan lista også fylle vinduet (X eller Esc).
             if (magasin)
             {
-                if (_leserApen && _apen != null)
-                {
-                    AapneMagasinLeser();
-                }
-                else
-                {
-                    LukkLeser();
-                }
+                _leserApen = true;
             }
-            else if (_leserApen)
+            if (_leserApen)
             {
-                VisKlassiskLeser();
+                VisListeOgLeser();
             }
             else
             {
                 LukkLeser();
+            }
+            // Radene får ny høyde: tilbake til e-posten som sto øverst
+            if (_liste.Antall > 0 && _toppPerPostkasse.ContainsKey(_postkasse))
+            {
+                _maaRulle = true;
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RullTilHusketTopp);
             }
         }
 
@@ -134,7 +139,6 @@ namespace Brev.Win.Views
         private void TittelEndret()
         {
             MagasinTittel.Text = PostkasseTittel.Text;
-            Leseren.Tilbake = PostkasseTittel.Text;
             OppdaterMagasinDato();
         }
 
@@ -146,46 +150,33 @@ namespace Brev.Win.Views
                 + PostkasseTittel.Text.ToLower(Norsk);
         }
 
-        /// <summary>Magasin: e-posten fyller vinduet. Plassen i lista huskes først.</summary>
-        private void AapneMagasinLeser()
+        /// <summary>
+        /// Lista til venstre (340 punkter i Magasin som på Mac, 400 i Klassisk) og leseren til høyre. Lista blir stående der den er.
+        /// </summary>
+        private void VisListeOgLeser()
         {
-            HuskTopp();
-            MagasinTopp.Visibility = Visibility.Collapsed;
-            ListeFlate.Visibility = Visibility.Collapsed;
-            ListeKolonne.Width = new GridLength(0);
-            LeserKolonne.Width = new GridLength(1, GridUnitType.Star);
-            Leseren.Visibility = Visibility.Visible;
-            Animasjon.TonInn(Leseren, 0, 160); // tones inn i stedet for å hoppe (gjennomgang 21.12.2026)
-        }
-
-        /// <summary>Klassisk med leseren åpen: lista i midten (400 pt) og leseren til høyre.</summary>
-        private void VisKlassiskLeser()
-        {
-            ListeFlate.Visibility = Visibility.Visible;
-            ListeKolonne.Width = new GridLength(400);
+            ListeKolonne.Width = new GridLength(_magasin ? 340 : 400);
             LeserKolonne.Width = new GridLength(1, GridUnitType.Star);
             Leseren.Visibility = Visibility.Visible;
             ListeFlate.BorderThickness = new Thickness(0, 0, 1, 0);
-            Liste.ItemTemplate = (DataTemplate)Resources["RadMal"];
+            Liste.ItemTemplate = (DataTemplate)Resources[_magasin ? "MagasinRadMal" : "RadMal"];
         }
 
-        /// <summary>Magasin: tilbake til lista over hele bredden, på samme sted som før e-posten ble åpnet.</summary>
-        private void LukkMagasinLeser()
+        /// <summary>
+        /// Toppen i et smalt vindu: først blir «Hent» og «Ny e-post» bare symboler, så går knappene ned på egen linje.
+        /// Ingen tekst kuttes.
+        /// </summary>
+        private void MagasinTopp_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            Leseren.Visibility = Visibility.Collapsed;
-            LeserKolonne.Width = new GridLength(0);
-            ListeKolonne.Width = new GridLength(1, GridUnitType.Star);
-            ListeFlate.BorderThickness = new Thickness(0);
-            ListeFlate.Visibility = Visibility.Visible;
-            MagasinTopp.Visibility = Visibility.Visible;
-            Liste.ItemTemplate = (DataTemplate)Resources["MagasinRadMal"];
-            Animasjon.TonInn(ListeFlate, 0, 160);
-            OppdaterMagasinDato();
-            if (_toppPerPostkasse.ContainsKey(_postkasse))
-            {
-                _maaRulle = true;
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RullTilHusketTopp);
-            }
+            double bredde = e.NewSize.Width - MagasinTopp.Padding.Left - MagasinTopp.Padding.Right;
+            Visibility tekst = bredde < 860 ? Visibility.Collapsed : Visibility.Visible;
+            MagasinHentTekst.Visibility = tekst;
+            MagasinNyTekst.Visibility = tekst;
+            bool egenLinje = bredde < 640;
+            Grid.SetRow(MagasinKnapper, egenLinje ? 1 : 0);
+            Grid.SetColumn(MagasinKnapper, egenLinje ? 0 : 1);
+            Grid.SetColumnSpan(MagasinKnapper, egenLinje ? 2 : 1);
+            MagasinSok.Width = Math.Max(120, Math.Min(560, bredde));
         }
 
         private void MagasinInnstillinger_Click(object sender, RoutedEventArgs e) => InnstillingerVindu.Vis(InnstillingerDel.Generelt);

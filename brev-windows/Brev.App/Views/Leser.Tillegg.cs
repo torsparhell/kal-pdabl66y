@@ -36,7 +36,7 @@ namespace Brev.Win.Views
                 Child = innhold,
                 Padding = new Thickness(14, 10, 14, 12),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x22, 0x22, 0x24)),
+                Background = Tema.Pensel("TemaKort"),
             };
 
         /// <summary>En kort knapp med symbol og ett eller to ord (knapper på skjermen skal være korte).</summary>
