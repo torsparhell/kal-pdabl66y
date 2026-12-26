@@ -1,3 +1,4 @@
+// balanse-ok: klammene står i regulære uttrykk for markdown-lenker
 import AVFoundation
 import Foundation
 

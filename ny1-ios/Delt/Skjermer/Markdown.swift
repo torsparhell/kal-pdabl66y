@@ -1,3 +1,4 @@
+// balanse-ok: parentesen står i et regulært uttrykk ([.)])
 import SwiftUI
 
 /// Enkel og trygg visning av det modellen skriver. Teksten kjøres aldri, og bare vanlige nettadresser kan åpnes.
