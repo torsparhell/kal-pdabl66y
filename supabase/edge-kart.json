@@ -92,6 +92,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "sakspapirer",
+   "mappe": "supabase/functions/sakspapirer",
+   "verify_jwt": false
+  },
+  {
    "slug": "teller-innboks",
    "mappe": "supabase/functions/teller-innboks",
    "verify_jwt": false
