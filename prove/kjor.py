@@ -25,12 +25,16 @@ logg=[]
 def si(*x):
     open(os.path.join(UT,'logg.txt'),'a',encoding='utf-8').write(' '.join(map(str,x))+'\n')
 def bilde(n):
-    i=ImageGrab.grab(); i.thumbnail((1180,900)); b=io.BytesIO(); i.convert('RGB').save(b,'JPEG',quality=50); open(os.path.join(UT,n+'.jpg'),'wb').write(b.getvalue()); si('bilde',n,len(b.getvalue()),'lever' if p.poll() is None else 'AVSLUTTET %s'%p.returncode)
+    i=ImageGrab.grab(); i=i.crop((0,0,1190,870)); i.thumbnail((1000,740)); b=io.BytesIO(); i.convert('RGB').save(b,'JPEG',quality=40); open(os.path.join(UT,n+'.jpg'),'wb').write(b.getvalue()); si('bilde',n,len(b.getvalue()),'lever' if p.poll() is None else 'AVSLUTTET %s'%p.returncode)
 def steg(n,f):
     try: f()
     except Exception as e: si('FEIL',n,type(e).__name__,str(e)[:200])
     time.sleep(3); bilde(n)
 si('kjører' if p.poll() is None else 'AVSLUTTET %s'%p.returncode)
+def logger():
+    for f in glob.glob(os.path.join(L,'logg','*.log')): si(open(f,encoding='utf-8',errors='replace').read()[-9000:])
+if p.poll() is not None:
+    logger(); si(subprocess.run(['powershell','-c','Get-WinEvent -FilterHashtable @{LogName="Application";Level=2} -MaxEvents 4 | ForEach-Object Message'],capture_output=True,text=True).stdout[:6000]); bilde('00'); sys.exit()
 v=lambda navn='Brev': a.WindowControl(searchDepth=1,Name=navn)
 def trykk(c): 
     assert c.Exists(6),'fant ikke '+str(c); c.Click(simulateMove=False)
@@ -60,5 +64,5 @@ def arkiv():
     a.SendKeys('{Alt}{F4}'); time.sleep(2); w=v(); w.SetActive(); trykk(w.ButtonControl(searchDepth=25,Name='Mørk modus')); trykk(w.ButtonControl(searchDepth=25,Name='Velg postkasse')); trykk(a.MenuItemControl(searchDepth=12,Name='Innboks')); time.sleep(3); trykk(w.ListItemControl(searchDepth=25,foundIndex=2)); time.sleep(3)
 steg('11-mork-faktura',arkiv)
 steg('12-esc',lambda: a.SendKeys('{Esc}'))
-for f in glob.glob(os.path.join(L,'logg','*.log')): si(open(f,encoding='utf-8',errors='replace').read()[-9000:])
+logger()
 p.kill()
