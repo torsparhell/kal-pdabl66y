@@ -323,8 +323,9 @@ class Skade(Grunn):
             self.assertEqual(self.f.read_bytes(), jpg(fyll=b"2"))
             self.assertIn("Bruker reserven", (self.rot / "logg/logg.txt").read_text("utf-8"))
             k = sqlite3.connect(self.rot / "liste/bildekopi.sqlite")
-            self.addCleanup(k.close)
-            self.assertEqual(k.execute("select count(*) from kilde").fetchone()[0], 4)
+            antall = k.execute("select count(*) from kilde").fetchone()[0]
+            k.close()       # Windows lar ikke neste runde slette en åpen fil
+            self.assertEqual(antall, 4)
 
     def test_liste_og_reserve_odelagt_stopper_ikke(self):
         (self.rot / "liste/bildekopi.sqlite").write_bytes(os.urandom(20000))
