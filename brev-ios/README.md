@@ -22,6 +22,7 @@ En enkel og ryddig e-postapp for iPhone, inspirert av Airmail, men med eget navn
 - Kjøres hver gang innboksen oppdateres, og kan kjøres med en gang fra regelen
 - NB: reglene kjører i appen, ikke på serveren – de virker når appen åpnes eller oppdateres
 - E-post du selv henter tilbake til innboksen («Til innboks», «Flytt til → Innboks», «Ikke spam»), lar reglene ligge – på både iPhone og Mac. «Kjør nå» tar den likevel (26.12.2026)
+- Angrer du «Kjør nå» eller en ny regel i boblen nederst, blir de e-postene liggende i innboksen: regelen tar dem ikke igjen av seg selv, bare ny e-post (26.12.2026)
 
 **Ellers**
 - Felles innboks for tor@sparhell.no og torsparhell@gmail.com

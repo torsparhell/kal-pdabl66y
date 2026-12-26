@@ -4975,6 +4975,12 @@ final class MailStore: ObservableObject {
                 await remove(h, undoable: true, kind: .archive, poengGis: false) { try await $0.archive(h.uid, in: h.folder) }
             }
         }
+        // Angres kjøringen, skal regelen ikke ta de samme e-postene igjen av seg selv ved neste oppdatering
+        if var boble = undoBubble {
+            let tatt = Set(hits.map(\.id))
+            for i in boble.entries.indices where tatt.contains(boble.entries[i].item.id) { boble.entries[i].fraRegel = true }
+            undoBubble = boble
+        }
         let e = hits.count == 1 ? "1 e-post" : "\(hits.count) e-poster"
         switch fjerner {
         case .trash: navngiAngreBoble("\(e) slettet")
@@ -5420,6 +5426,8 @@ final class MailStore: ObservableObject {
             var utsatt: Date?
             /// Sto også i søketreffene: Angre legger den tilbake der
             var iSøket = false
+            /// Tatt ut av «Kjør regelen nå» eller en ny regel: etter Angre lar regelen den ligge (kontroll 26.12.2026)
+            var fraRegel = false
         }
         let id = UUID()
         var text: String
@@ -5552,6 +5560,15 @@ final class MailStore: ObservableObject {
         PendingAction.saveAll(pendingActions)
         for entry in bubble.entries.reversed() {
             tilbakeIIndeks(entry.item)
+            // Angret en regelkjøring: e-posten blir i innboksen til Tor selv gjør noe med den. Før tok regelen den ut igjen
+            // ved neste oppdatering, uten angreboble (kontroll 26.12.2026). Merket på serveren gjelder den andre enheten.
+            if entry.fraRegel {
+                merkHentetTilbake(entry.item.info.messageId?.description)
+                let item = entry.item
+                Task {
+                    try? await service(item.accountID)?.settNøkkelord(item.uid, på: [MailService.hentetTilbakeMerke], av: [], in: item.folder)
+                }
+            }
             // Utsatt e-post skal fortsatt være utsatt etter Angre – før la den seg i innboksen (kontroll 22.12.2026)
             if let til = entry.utsatt, til > Date() {
                 snoozed[entry.item.id] = til

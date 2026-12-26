@@ -630,14 +630,17 @@ final class HentetTilbakeTester: XCTestCase {
                                messageId: MessageID("<b\(uid)@test.no>"), flags: merker, parts: [])
         return MailItem(accountID: gmail, info: info)!
     }
-    private func lager() -> (MailStore, SettingsStore) {
-        FalsktNett.utenNett()
-        let innst = SettingsStore()
+    private func butikkregel() -> MailRule {
         var regel = MailRule()
         regel.name = "Butikker"
         regel.conditions = [RuleCondition(field: .from, op: .contains, value: "butikk@test.no")]
         regel.action = .archive
-        innst.rules = [regel]
+        return regel
+    }
+    private func lager() -> (MailStore, SettingsStore) {
+        FalsktNett.utenNett()
+        let innst = SettingsStore()
+        innst.rules = [butikkregel()]
         return (MailStore(accounts: AccountStore(), settings: innst), innst)
     }
 
@@ -682,6 +685,39 @@ final class HentetTilbakeTester: XCTestCase {
         XCTAssertEqual(s.pendingActions.map(\.itemID), [tilbake.id], "arkiveres, med angreboble")
         s.undoRemoval()
         XCTAssertEqual(s.items.map(\.id), [tilbake.id])
+    }
+
+    /// «Angre» etter «Kjør regelen nå» varer: regelen tar ikke de samme e-postene igjen ved neste oppdatering (slett2-2)
+    func testAngreEtterKjorNaaVarerTilNesteOppdatering() async throws {
+        FalsktNett.utenNett()
+        let innst = SettingsStore()
+        innst.rules = []   // regelen lages etterpå: finnes den når appen starter, er e-postene alt tatt ut av lista
+        defer { innst.rules = []; PendingAction.saveAll([]); UserDefaults.standard.removeObject(forKey: "brev.hentetTilbake") }
+        PendingAction.saveAll([])
+        let mapper = [FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0],
+                      FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]]
+        let a = butikk(41), b = butikk(42)
+        for m in mapper {
+            try FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+            try JSONEncoder().encode([a, b]).write(to: m.appendingPathComponent("brev-epostliste-innboks.json"))
+        }
+        defer { for m in mapper { try? FileManager.default.removeItem(at: m.appendingPathComponent("brev-epostliste-innboks.json")) } }
+        let s = MailStore(accounts: AccountStore(), settings: innst)
+        innst.rules = [butikkregel()]
+        XCTAssertTrue(s.hiddenByRule.isEmpty)
+        let antall = await s.runNow(innst.rules[0])
+        XCTAssertEqual(antall, 2)
+        XCTAssertTrue(s.items.isEmpty)
+        XCTAssertEqual(s.undoBubble?.entries.map(\.fraRegel), [true, true], "boblen vet at det var en regel som tok dem")
+        s.undoRemoval()
+        XCTAssertEqual(Set(s.items.map(\.id)), [a.id, b.id])
+        XCTAssertTrue(s.erHentetTilbake(a) && s.erHentetTilbake(b), "huskes som hentet tilbake")
+        _ = await s.applyRulesInBackground(s.items)   // det samme som skjer av seg selv etter neste henting
+        XCTAssertTrue(s.hiddenByRule.isEmpty, "regelen tar ikke det Tor nettopp angret")
+        XCTAssertTrue(s.pendingActions.isEmpty)
+        let ny = butikk(43)
+        _ = await s.applyRulesInBackground([ny])
+        XCTAssertEqual(s.hiddenByRule, [ny.id], "ny e-post fra samme avsender tas som før")
     }
 }
 
