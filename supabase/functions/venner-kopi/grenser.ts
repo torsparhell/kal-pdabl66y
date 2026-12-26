@@ -24,6 +24,6 @@ export async function lesMedTak(strom: ReadableStream<Uint8Array> | null, tak: n
 
 /** Pakker ut gzip til tekst, men gir opp (null) straks det utpakkede er større enn taket. */
 export async function pakkUt(pakket: ArrayBuffer | Uint8Array, tak: number): Promise<string | null> {
-  const ut = await lesMedTak(new Blob([pakket]).stream().pipeThrough(new DecompressionStream("gzip")), tak);
+  const ut = await lesMedTak(new Blob([pakket as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip")), tak);
   return ut === null ? null : new TextDecoder().decode(ut);
 }
