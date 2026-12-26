@@ -355,6 +355,7 @@ struct MacKategoriInspektor: View {
                     .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                 FordelKnapp(kategori: kategori, flyttPenger: { visMer = true })
                 BetalTilbake(kategori: kategori)
+                AnslagForklaring(kategoriId: kategori.id)
                 if let n = kategori.notat, !n.isEmpty { Text(n).font(.callout).foregroundStyle(.secondary) }
             }
         }

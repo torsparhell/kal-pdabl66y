@@ -199,6 +199,8 @@ public sealed class KategoriSide : Side
     public bool HenterManeden => Lager.Oversikt != null && !Lager.TallForManeden;
     public string Navn => Kategori?.Navn ?? Lager.KategoriNavn(KategoriId) ?? "Kategori";
     public string? Undertekst => Kategori is { } k ? $"{Fmt.Belop(-k.Aktivitet)} brukt · {Fmt.Belop(k.Tilgjengelig)} igjen" : null;
+    /// <summary>Det «Framover» regnet med for måneden, og hvorfor.</summary>
+    public Anslag? Anslag => Lager.Oversikt?.Anslag.FirstOrDefault(a => a.KategoriId == KategoriId);
     public string? Snitt12Tekst => Kategori?.Snitt12 is { } s ? Fmt.Belop(s) : null;
     public bool HarUndergrupper => Kategori?.Navn == "Diverse";
 

@@ -637,6 +637,24 @@ async function prognose(til: string) {
     where p.kategori_id is not null and not p.intern_overforing
       and p.dato >= (${na}::date - make_interval(months => g.mnd - 1))::date and p.dato < ${na}::date + interval '1 month'
     group by p.kategori_id`).map((r: any) => [r.id, r.snitt as number]));
+  // Hvorfor beløpet er som det er (Tor 26.12.2026: «jeg kommer til å glemme alt vi har gjort»). Teksten ligger på raden.
+  const satt = await sql`select maned::text m, kategori_id::text id, belop::float8 belop, grunn, forslag_belop::float8 forslag,
+      to_char(endret at time zone 'Europe/Oslo', 'DD.MM.YYYY') dag from budsjett.prognose order by kategori_id, maned`;
+  const satte = new Map<string, any[]>();
+  for (const r of satt) satte.set(r.id, [...(satte.get(r.id) ?? []), r]);
+  const gjelder = (id: string, m: string) => (satte.get(id) ?? []).filter((r) => r.m <= m).at(-1);
+  const hvorfor = (r: any) => r?.grunn ?? `Satt av deg ${r?.dag ?? ""}`.trim() + ".";
+  // Gjelden til felles kommer inn igjen: vises som egen linje under Inntekt, og stopper når den er betalt (Tor 26.12.2026)
+  const [gjeld] = await sql`select i.verdi->>'kategori' id, i.verdi->>'inntektsnavn' navn, greatest(0, -coalesce(sum(p.belop), 0))::float8 rest
+    from budsjett.innstillinger i left join budsjett.posteringer p on p.kategori_id = (i.verdi->>'kategori')::uuid
+    where i.id = 'tilgode' group by 1, 2`;
+  let rest = Number(gjeld?.rest ?? 0);
+  // Penger som kommer fast inn på en kategori (støtte til trening): samme bilde i hver av de tre siste hele månedene
+  const fastInn = new Map<string, number>((await sql`select id, percentile_disc(0.5) within group (order by sum)::float8 inn from (
+      select p.kategori_id::text id, date_trunc('month', p.dato) m, sum(p.belop) sum from budsjett.posteringer p
+      join budsjett.kategorier k on k.id = p.kategori_id and k.spesial is null and not k.skjult
+      where not p.intern_overforing and p.dato >= ${na}::date - interval '3 months' and p.dato < ${na}::date group by 1, 2) x
+    where sum > 0 group by id having count(*) = 3`).map((r: any) => [r.id, r.inn as number]));
   const kategorier = g.rader.filter((k: any) => !k.spesial)
     .map((k: any) => ({ ...k, snitt12: Math.max(Number(k.snitt12 ?? 0), medNa.get(k.id) ?? 0) }));
   const spart = new Map<string, number>(kategorier.map((k: any) => [k.id, Math.max(0, k.overfort + k.aktivitet + k.fordelt)]));
@@ -676,14 +694,32 @@ async function prognose(til: string) {
           if (igjen >= 1) belop = Math.max(0, mal - har) / igjen;
         }
       } else belop = Number(k.snitt12 ?? 0);
+      const somInntekt = k.id === gjeld?.id && belop < 0 && rest >= 0.5;
+      if (k.id === gjeld?.id && belop < 0 && !somInntekt) belop = 0;   // betalt
+      if (somInntekt) { belop = -Math.min(-belop, rest); rest += belop; }
       belop = Math.round(belop);
+      // Støtten samler seg på kategorien, og det som brukes der, tas av den først. Bare resten er en utgift for måneden.
+      const inn = sparing || kilde === "fordelt" ? 0 : Math.round(fastInn.get(k.id) ?? 0);
+      const dekket = inn ? Math.min(belop, har + inn) : 0;
+      if (inn) spart.set(k.id, har + inn - dekket);
+      if (inn && kilde === "snitt") { kilde = "inn"; belop = 0; }
+      const rad = kilde === "endret" || kilde === "videre" ? gjelder(k.id, m) : null;
+      // Et beløp Claude har regnet ut, er ikke «endret av deg». Da er det heller ikke noe å sette tilbake.
+      if (kilde === "endret" && rad?.grunn && rad.forslag === rad.belop) kilde = "beregnet";
+      const grunn = rad ? hvorfor(rad)
+        : kilde === "snitt" ? (belop > 0 ? `Snittet av de siste tolv månedene${(medNa.get(k.id) ?? 0) >= belop && medNa.get(k.id) ? ", med denne måneden hittil" : ""}.` : null)
+        : kilde === "inn" ? `${kr(inn)} kr kommer inn hver måned og blir her. Pengene teller ikke som til overs.`
+        : kilde === "mal" ? (sparing ? "Det som trengs for å nå målet i tide." : "Månedsmålet du har satt.")
+        : kilde === "fordelt" ? "Pengene er alt fordelt til denne måneden."
+        : kilde === "regel" ? "Regnes ikke med framover. Den var en engangstur." : null;
       // Sparemål bygger seg opp; det andre regnes som brukt i måneden
       if (sparing) spart.set(k.id, har + belop);
-      ut += belop;
+      ut += belop - dekket;
       // Ekte fordeling framover er allerede trukket fra «Klar til fordeling»
-      alt += fordelt.has(n) ? 0 : belop;
-      return { id: k.id, navn: k.navn, gruppe: k.gruppe, belop, kilde,
-        mal_belop: sparing ? Number(k.mal_belop) : null, spart: sparing ? Math.round(har + belop) : null,
+      alt += fordelt.has(n) ? 0 : belop - dekket;
+      return { id: k.id, navn: somInntekt ? gjeld.navn ?? k.navn : k.navn, gruppe: k.gruppe, belop, kilde, grunn,
+        fast_inn: inn || null, som_inntekt: somInntekt, gjeld_rest: somInntekt ? Math.round(rest) : null,
+        mal_belop: sparing ? Number(k.mal_belop) : null, spart: sparing ? Math.round(har + belop) : inn ? Math.round(spart.get(k.id)!) : null,
         // Har måneden en ekte fordeling, viser raden den, men pila må likevel stå der beløpet under den gjelder videre
         kan_angres: (kilde === "videre" && i === 0) || (kilde === "fordelt" && sist.has(k.id) && (i === 0 || endret.get(n) != null)) };
     });
@@ -691,27 +727,84 @@ async function prognose(til: string) {
     if (egen !== undefined) settSist(INNTEKT_ID, egen);
     const inntekt = Math.round(sist.get(INNTEKT_ID) ?? inn.faste_sum);
     samlet += inntekt - alt;
-    maneder.push({ maned: m, inn: inntekt, inn_endret: egen !== undefined && egen !== null,
+    const innrad = sist.has(INNTEKT_ID) ? gjelder(INNTEKT_ID, m) : null;
+    maneder.push({ maned: m, inn: inntekt, inn_grunn: innrad ? hvorfor(innrad) : "Lønningene slik de pleier å komme.",
+      inn_endret: egen !== undefined && egen !== null && !(innrad?.grunn && innrad.forslag === innrad.belop),
       inn_videre: egen === undefined && sist.has(INNTEKT_ID),
       // Måneden beløpet ble satt i, er passert: angrepila står i den første måneden framover (feiljakt 25.12.2026)
       inn_kan_angres: i === 0 && egen === undefined && sist.has(INNTEKT_ID), ut: Math.round(ut),
       til_overs: Math.round(inntekt - ut), samlet: Math.round(samlet), poster });
   }
-  return { maneder };
+  // Kategorier med egne beløp i flere måneder: appen viser dem og spør hva en endring skal gjelde (Tor 26.12.2026)
+  const egne: Record<string, { maned: string; belop: number }[]> = {};
+  for (const [id, l] of satte) {
+    if (new Set(l.filter((r) => r.belop !== null).map((r) => r.belop)).size < 2 || id === gjeld?.id) continue;
+    const siste = l.at(-1)!.m, rader: { maned: string; belop: number }[] = [];
+    const x = new Date(`${na}T12:00:00Z`);
+    for (let i = 0; i < 36; i++) {
+      x.setUTCMonth(x.getUTCMonth() + 1);
+      const m = x.toISOString().slice(0, 10), b = gjelder(id, m)?.belop;
+      if (m > siste) break;
+      if (b !== null && b !== undefined) rader.push({ maned: m, belop: Math.round(b) });
+    }
+    if (new Set(rader.map((r) => r.belop)).size > 1) egne[id === INNTEKT_ID ? "inntekt" : id] = rader;
+  }
+  return { maneder, egne };
 }
 
+const kr = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, " ");
+
 // Uten beløp: raden for måneden slettes. Med «forslag»: appens forslag gjelder igjen fra måneden (rad uten beløp).
-async function prognoseSett(m: string, kategoriId: string | null, belop: unknown, forslag = false) {
+// «gjelder»: "bare" = bare denne måneden (de neste beholder det de har), "framover" = også alle etter. Uten: som før.
+// Svaret har radene slik de var fra måneden og utover, så «Angre» kan legge dem tilbake (prognose_tilbake).
+async function prognoseSett(m: string, kategoriId: string | null, belop: unknown, forslag = false, gjelder?: string) {
   const id = kategoriId ?? INNTEKT_ID;
-  if (forslag) await sql`insert into budsjett.prognose (maned, kategori_id, belop) values (${m}, ${id}, null)
-      on conflict (maned, kategori_id) do update set belop = null, endret = now()`;
-  else if (belop === null || belop === undefined) await sql`delete from budsjett.prognose where maned = ${m} and kategori_id = ${id}`;
-  else {
-    const v = Number(belop);
-    if (!Number.isFinite(v) || v < 0 || v > 1e8) throw new Feil("Ugyldig beløp", 400);
-    await sql`insert into budsjett.prognose (maned, kategori_id, belop) values (${m}, ${id}, ${v})
-      on conflict (maned, kategori_id) do update set belop = excluded.belop, endret = now()`;
+  const tom = belop === null || belop === undefined;
+  let v = tom ? 0 : Number(belop);
+  if (!tom) {
+    // Tilbakebetaling av gjeld er penger inn: beløpet skrives som vanlig, men lagres som inntekt
+    const [g] = await sql`select 1 ja from budsjett.innstillinger where id = 'tilgode' and verdi->>'kategori' = ${id} and verdi ? 'inntektsnavn'`;
+    if (!Number.isFinite(v) || (v < 0 && !g) || Math.abs(v) > 1e8) throw new Feil("Ugyldig beløp", 400);
+    if (g) v = -Math.abs(v);
   }
+  return await sql.begin(async (tx: any) => {
+    const forrige = await tx`select maned::text maned, belop::float8 belop, grunn, forslag_belop::float8 forslag_belop, forslag_grunn
+      from budsjett.prognose where kategori_id = ${id} and maned >= ${m} order by maned`;
+    if (gjelder === "bare" && !tom) {
+      // Neste måned får det som gjaldt der fra før, ellers ville endringen fulgt med videre
+      await tx`insert into budsjett.prognose (maned, kategori_id, belop, grunn, forslag_belop, forslag_grunn)
+        select (${m}::date + interval '1 month')::date, ${id}::uuid, x.belop, x.grunn, x.forslag_belop, x.forslag_grunn
+        from (select 1) e left join lateral (select * from budsjett.prognose where kategori_id = ${id} and maned <= ${m} order by maned desc limit 1) x on true
+        on conflict (maned, kategori_id) do nothing`;
+    }
+    if (gjelder === "framover") await tx`delete from budsjett.prognose where kategori_id = ${id} and maned > ${m}`;
+    if (forslag) await tx`insert into budsjett.prognose (maned, kategori_id, belop) values (${m}, ${id}, null)
+      on conflict (maned, kategori_id) do update set belop = null, endret = now()`;
+    else if (tom) {
+      // Er beløpet regnet ut av Claude og så endret, går det tilbake til det utregnede
+      const [r] = await tx`update budsjett.prognose set belop = forslag_belop, grunn = forslag_grunn, endret = now()
+        where maned = ${m} and kategori_id = ${id} and forslag_belop is not null and belop is distinct from forslag_belop returning 1 ja`;
+      if (!r) await tx`delete from budsjett.prognose where maned = ${m} and kategori_id = ${id}`;
+    } else await tx`insert into budsjett.prognose (maned, kategori_id, belop) values (${m}, ${id}, ${v})
+      on conflict (maned, kategori_id) do update set belop = excluded.belop,
+        grunn = case when excluded.belop = budsjett.prognose.forslag_belop then budsjett.prognose.forslag_grunn end, endret = now()`;
+    return { ok: true, forrige };
+  });
+}
+
+// «Angre»: radene fra måneden og utover blir som de var
+async function prognoseTilbake(m: string, kategoriId: string | null, rader: any[]) {
+  const id = kategoriId ?? INNTEKT_ID;
+  if (!Array.isArray(rader) || rader.length > 60) throw new Feil("Ugyldig angring", 400);
+  await sql.begin(async (tx: any) => {
+    await tx`delete from budsjett.prognose where kategori_id = ${id} and maned >= ${m}`;
+    for (const r of rader) {
+      const maned = forsteIMnd(r.maned);
+      if (maned < m) continue;
+      await tx`insert into budsjett.prognose (maned, kategori_id, belop, grunn, forslag_belop, forslag_grunn)
+        values (${maned}, ${id}, ${r.belop ?? null}, ${r.grunn ?? null}, ${r.forslag_belop ?? null}, ${r.forslag_grunn ?? null})`;
+    }
+  });
   return { ok: true };
 }
 
@@ -816,7 +909,10 @@ async function handling(navn: string, b: any, req: Request) {
         from budsjett.innstillinger i left join budsjett.fordeling f
           on f.kategori_id = (i.verdi->>'kategori')::uuid and f.maned >= (i.verdi->>'fra')::date
         where i.id = 'skylder_buffer' group by i.id, i.verdi`;
-      return { ...r.o, pengealder: r.a, koblinger, til_gode: tg && tg.belop >= 0.5 ? tg : null,
+      // Forklaringen på anslaget følger med når måneden er kommet, og vises på kategorisiden (Tor 26.12.2026)
+      const anslag = await sql`select distinct on (kategori_id) kategori_id::text id, belop::float8 belop, grunn from budsjett.prognose
+        where maned <= ${m} order by kategori_id, maned desc`;
+      return { ...r.o, anslag: anslag.filter((x: any) => x.belop > 0 && x.grunn), pengealder: r.a, koblinger, til_gode: tg && tg.belop >= 0.5 ? tg : null,
         skylder_buffer: sk && sk.belop >= 0.5 ? sk : null };
     }
     case "transaksjoner": {
@@ -1136,7 +1232,8 @@ async function handling(navn: string, b: any, req: Request) {
     case "inntekter": return await inntekter(forsteIMnd(b.maned));
     case "prognose": return await prognose(forsteIMnd(b.til));
     case "prognose_historikk": return await prognoseHistorikk(gyldigId(b.kategori_id));
-    case "prognose_sett": return await prognoseSett(forsteIMnd(b.maned), b.kategori_id ?? null, b.belop, b.forslag === true);
+    case "prognose_sett": return await prognoseSett(forsteIMnd(b.maned), b.kategori_id ?? null, b.belop, b.forslag === true, b.gjelder);
+    case "prognose_tilbake": return await prognoseTilbake(forsteIMnd(b.maned), b.kategori_id ?? null, b.rader);
     case "synk": {
       const denne = osloMnd();
       if (b.bare_forslag) { const f = await fordelForslag(denne); return { ok: true, nytt: f.nytt, antall: Object.keys(f.belop).length }; }

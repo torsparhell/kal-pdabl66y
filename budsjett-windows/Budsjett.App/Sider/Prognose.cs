@@ -22,12 +22,81 @@ namespace Budsjett.Win.Sider
 
         private void Endret(object? s, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(PrognoseSide.Venter))
+            {
+                if (Side.Venter is Endringsvalg v)
+                {
+                    _ = SporAsync(v);
+                }
+                return;
+            }
             // Mens han skriver, er feltet fasit
             if (e.PropertyName != nameof(PrognoseSide.Tekst))
             {
                 _tegn();
             }
         }
+
+        /// <summary>«Bare juli, eller fra juli og framover?» med oversikt over månedene (Tor 26.12.2026).</summary>
+        private async Task SporAsync(Endringsvalg v)
+        {
+            string? svar = null;
+            var boks = new ContentDialog { XamlRoot = _h.XamlRoot, RequestedTheme = ElementTheme.Dark };
+            var ruter = new Grid { ColumnSpacing = 6, RowSpacing = 6 };
+            for (int i = 0; i < 4; i++)
+            {
+                ruter.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+            int n = 0;
+            foreach ((string maned, string belop, bool denne) in v.Maneder)
+            {
+                if (n % 4 == 0)
+                {
+                    ruter.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                }
+                var rute = new Border
+                {
+                    Background = Ui.Flate,
+                    BorderBrush = denne ? Ui.Lenke : Ui.Pensel(0x38383B),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(6, 4, 6, 5),
+                    Child = Ui.Stabel(0, Ui.Liten(maned).Med(t => t.HorizontalAlignment = HorizontalAlignment.Center),
+                        Ui.Tall(belop, denne ? Ui.Lenke : null).Med(t => t.HorizontalAlignment = HorizontalAlignment.Center)),
+                };
+                Grid.SetColumn(rute, n % 4);
+                Grid.SetRow(rute, n / 4);
+                ruter.Children.Add(rute);
+                n++;
+            }
+            Button Valg(Button b, string? verdi)
+            {
+                b.HorizontalAlignment = HorizontalAlignment.Stretch;
+                b.HorizontalContentAlignment = HorizontalAlignment.Center;
+                b.Click += (_, _) =>
+                {
+                    svar = verdi;
+                    boks.Hide();
+                };
+                return b;
+            }
+            boks.Content = Ui.Stabel(12, Ui.Tekst(v.Tittel, 16), ruter, Ui.Stabel(8,
+                Valg(Ui.Hovedknapp(v.BareTekst), "bare"), Valg(Ui.Knapp(v.FramoverTekst), "framover"), Valg(Ui.Knapp(v.BeholdTekst), null))).Med(s => s.Width = 380);
+            try
+            {
+                await boks.ShowAsync();
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                // En annen boks står åpen: da endres ingenting
+            }
+            _h.Lager.Kjor(() => Side.VelgAsync(svar));
+        }
+
+        /// <summary>Hvorfor beløpet er som det er.</summary>
+        internal static Grid Forklaring(string tittel, string grunn) => Ui.Kolonner(10, new double[] { 18, -1 },
+            new FontIcon { Glyph = "\uE946", FontSize = 14, Foreground = Ui.Lenke, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) },
+            Ui.Stabel(1, Ui.Tekst(tittel, 13), Ui.Tekst(grunn, 13)));
 
         public void Rydd()
         {
@@ -51,6 +120,10 @@ namespace Budsjett.Win.Sider
             if (Side.Inntekt is Prognoserad inntekt)
             {
                 Rad(ut, inntekt);
+            }
+            foreach (Prognoserad inn in Side.AndreInn)
+            {
+                Rad(ut, inn);
             }
             ut.Children.Add(Ui.Listerad(Ui.Kolonner(12, new double[] { -1, 0 }, Ui.Tekst("Utgifter"), Ui.Tall(Side.Utgifter))));
             foreach (Prognosegruppe g in Side.Grupper)
@@ -128,6 +201,10 @@ namespace Budsjett.Win.Sider
                 return;
             }
             var under = new StackPanel { Padding = new Thickness(Ui.Kant + 22, 6, Ui.Kant, 10), Background = Ui.Flate };
+            if (r.Grunn != null)
+            {
+                under.Children.Add(Forklaring(r.GrunnTittel, r.Grunn).Marg(0, 4, 0, 8));
+            }
             if (Side.Linjer is not IReadOnlyList<Historikklinje> linjer)
             {
                 under.Children.Add(Ui.Liten("Henter"));

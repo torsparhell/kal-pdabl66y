@@ -122,6 +122,14 @@ enum SBBudsjett {
         SBTabeller.objekter["planlagte"] = ["planlagte": [
             ["id": "p1", "konto_id": "a1", "belop": -11111.0, "motpart": "Eksempelvik Borettslag", "kategori_id": "k1", "neste": dag(12), "gjentakelse": "manedlig"],
             ["id": "p2", "konto_id": "a1", "belop": -9999.0, "motpart": "Oppdiktet Forsikring – årlig premie for hus, bil og reise samlet", "kategori_id": "k3", "notat": "Sjekk prisen før fornyelse", "neste": dag(150), "gjentakelse": "arlig"]]]
+        // «Framover»: egne beløp for strøm, støtte som samler seg, og gjeld som betales tilbake
+        SBTabeller.objekter["prognose"] = [
+            "maneder": [["maned": mnd(2), "inn": 45678.0, "inn_endret": false, "ut": 21500.0, "til_overs": 24178.0, "samlet": 31000.0, "inn_grunn": "Snittet av de siste lønningene.",
+                         "poster": [["id": "k2", "navn": "Strøm", "gruppe": "Faste utgifter", "belop": 2250.0, "kilde": "beregnet", "grunn": "Regnet av strømregningene for samme måned i fjor, med dagens pris."],
+                                    ["id": "k1", "navn": "Husleie og felleskostnader til borettslaget", "gruppe": "Faste utgifter", "belop": 21750.0, "kilde": "mal", "grunn": "Månedsmålet du har satt."],
+                                    ["id": "k8", "navn": "Klær", "gruppe": "Hverdag", "belop": 0.0, "kilde": "inn", "fast_inn": 1500.0, "spart": 14828.0],
+                                    ["id": "k10", "navn": "Tilbakebetaling", "gruppe": "Sparing og gjeld", "belop": -2500.0, "kilde": "videre", "som_inntekt": true, "gjeld_rest": 10892.0]]] as [String: Any]],
+            "egne": ["k2": (0..<12).map { ["maned": mnd($0), "belop": Double(2000 + ($0 * 731) % 2700)] as [String: Any] }]] as [String: Any]
         SBTabeller.objekter["planlagte_kjor"] = ["fort": 0, "planlagte": [[String: Any]]()] as [String: Any]
         SBTabeller.objekter["undergrupper"] = ["undergrupper": [["detalj": "Mat", "antall": 41, "sum": -7650.0, "snitt_mnd": 7650.0], ["detalj": "Husholdningsartikler og vaskemidler", "antall": 6, "sum": -543.0]]]
         SBTabeller.objekter["regler"] = ["regler": [["id": "r1", "monster": "EKSEMPELBUTIKKEN", "kategori": "Dagligvarer"], ["id": "r2", "monster": "OPPDIKTET KAFFEBAR OG BAKERI AVDELING JERNBANETORGET", "kategori": "Ute og kafé"]]]
@@ -151,6 +159,8 @@ enum SBBudsjett {
             SBScene("kategori-overtrukket", sider: 3) { side { KategoriDetalj(kategoriId: "k5") } },
             SBScene("flytt-penger", sider: 2) { ark { if let k = kategorier.first(where: { $0.id == "k5" }) { FlyttPenger(kategori: k) } } },
             SBScene("mal", sider: 2) { ark { MalEditor(kategoriId: "k3") } },
+            SBScene("framover-maned", sider: 2) { side { PrognoseListe(maned: Fmt.dag(mnd(2)) ?? Date()) { EmptyView() } } },
+            SBScene("framover-valg", sider: 1) { ark { EndringsvalgArk(valg: Endringsvalg(nokkel: "k2", navn: "Strøm", gammel: 2250, ny: 2600, egne: (0..<12).map { EgetBelop(maned: String(format: "2027-%02d-01", $0 + 1), belop: Double(2000 + ($0 * 731) % 2700)) }), maned: Fmt.dag("2027-07-01") ?? Date()) { _ in } } },
             SBScene("innboks", sider: 3) { side { InnboksView() } },
             SBScene("kontoer", sider: 3) { fane { KontoerView() } },
             SBScene("konto", sider: 4) { side { if let k = konto { KontoView(konto: k) } } },

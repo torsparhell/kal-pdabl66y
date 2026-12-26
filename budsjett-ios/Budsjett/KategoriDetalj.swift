@@ -94,6 +94,7 @@ struct KategoriDetalj: View {
                         .onSubmit { fokus = false }
                 }
             }
+            AnslagForklaring(kategoriId: k.id)
             if let notat = k.notat, !notat.isEmpty { Text(notat).font(.subheadline).foregroundStyle(.secondary) }
         }
     }

@@ -25,6 +25,8 @@ public sealed record Oversikt
     public TilGode? TilGode { get; init; }
     /// <summary>Det felles skylder bufferen.</summary>
     public TilGode? SkylderBuffer { get; init; }
+    /// <summary>Anslagene fra «Framover» som gjelder måneden, med forklaring (Tor 26.12.2026).</summary>
+    public IReadOnlyList<Anslag> Anslag { get; init; } = Array.Empty<Anslag>();
 
     /// <summary>Tallet på innboksen.</summary>
     public int TilGjennomgang => TilGjennomgangTall ?? (IkkeGodkjent ?? 0) + (Ukategorisert ?? 0);
@@ -46,12 +48,18 @@ public sealed record Oversikt
         Kontoer = e.Liste("kontoer", Konto.Les),
         Pengealder = e.Heltall("pengealder"),
         Koblinger = e.Liste("koblinger", Kobling.Les),
+        Anslag = e.Liste("anslag", Core.Anslag.Les),
         TilGode = e.Felt("til_gode") is { } t ? Core.TilGode.Les(t) : null,
         SkylderBuffer = e.Felt("skylder_buffer") is { } s ? Core.TilGode.Les(s) : null,
     };
 }
 
 /// <summary>«Til gode for felles» eller «Felles skylder Buffer». Navnet og kategorien kommer fra serveren.</summary>
+public sealed record Anslag(string KategoriId, long Belop, string Grunn)
+{
+    internal static Anslag? Les(JsonElement e) => e.Tekst("id") is { } id && e.Tekst("grunn") is { } g ? new(id, e.Ore("belop") ?? 0, g) : null;
+}
+
 public sealed record TilGode(string Navn, string KategoriId, long Belop, long Betalt, long? Fast)
 {
     public string Tekst => Navn + " " + Fmt.Belop(Belop);

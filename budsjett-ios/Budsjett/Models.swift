@@ -20,6 +20,9 @@ struct Oversikt: Decodable {
     /// Penger noen i husholdningen skylder felles (vises på forsiden og i Plan)
     var til_gode: TilGode?
     var skylder_buffer: TilGode?
+    /// Anslagene fra «Framover» som gjelder måneden, med forklaring (Tor 26.12.2026)
+    var anslag: [Anslag]?
+    struct Anslag: Codable, Hashable { var id: String; var belop: Double; var grunn: String }
     /// Det felles skylder Buffer, bare når det er noe igjen å betale. Feltet over står også når det er betalt ned uten
     /// nett, så «Angre» kan legge beløpet tilbake (kontroll 26.12.2026).
     var skylder: TilGode? { skylder_buffer.flatMap { $0.belop >= 0.5 ? $0 : nil } }
