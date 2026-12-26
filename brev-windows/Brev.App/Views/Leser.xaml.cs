@@ -1079,7 +1079,9 @@ namespace Brev.Win.Views
                 valg.IsPasswordAutosaveEnabled = false;
                 try
                 {
-                    kjerne.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
+                    // Lys, selv om Brev er mørk: e-posten skal bruke de lyse fargene sine, og så snus de (EpostHtml). Ellers
+                    // slo e-poster med egne mørke farger dem på, og ble snudd til lyse.
+                    kjerne.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Light;
                 }
                 catch (Exception feil)
                 {
@@ -1109,17 +1111,33 @@ namespace Brev.Win.Views
         /// Viser siden når den er klar – bare når den hører til e-posten som er åpen. Blar du raskt, kommer beskjeden om den
         /// forrige etter at du har gått videre, og da stod gammel tekst under nytt navn og emne.
         /// </summary>
-        private void VisSiden(ulong side)
+        private async void VisSiden(ulong side)
         {
             if (side == 0 || side != _side || _sideVersjon != _versjon)
             {
                 return;
             }
             _side = 0; // én gang per side
+            int versjon = _versjon;
+            try
+            {
+                // Er e-posten selv mørk? Avgjøres før den vises, så den ikke blinker. Høyst et halvt sekund.
+                await Task.WhenAny(SjekkEgenMorkAsync(), Task.Delay(500));
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Sjekke fargene i e-posten", feil);
+            }
+            if (versjon != _versjon)
+            {
+                return;
+            }
             LasterRing.IsActive = false;
             Visning.Opacity = 1;
             _ = RyddInvitasjonAsync(); // Googles gjentatte invitasjonstekst (bare når invitasjonskortet står over)
         }
+
+        private async Task SjekkEgenMorkAsync() => await Visning.CoreWebView2.ExecuteScriptAsync(EpostHtml.EgenMorkJs);
 
         private async Task VisHtmlAsync(string html, int versjon)
         {
