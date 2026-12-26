@@ -47,6 +47,9 @@ REGLER = [
     ("loft-ios/Loft/Lager.swift",
      r"sistHentet = Date\(\)\s*(//[^\n]*\s*)*if feil\?\.sted == \"hent\" \{ feil = nil \}",
      "Løft: banneret om at hentingen feilet, tas bort når neste henting går bra"),
+    ("hjem-mac/HjemMac/ListerOgBeskjeder.swift",
+     r"private func slettValgte\(\) \{[\s\S]{0,400}?let rader = store\.liste\.filter \{ valgt\.contains\(\$0\.id\) \}[\s\S]{0,120}?await store\.slett\(rader\)",
+     "Hjem Mac: flere valgte rader slettes samlet, så Angre henter alle tilbake (Angrebunke, prøvd i tester/Tester/Hjem)"),
 ]
 feil = 0
 for fil, monster, hva in REGLER:

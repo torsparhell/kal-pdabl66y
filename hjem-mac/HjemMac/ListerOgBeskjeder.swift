@@ -83,8 +83,10 @@ struct ListeView: View {
     }
 
     private func slettValgte() {
-        for id in valgt { if let r = store.liste.first(where: { $0.id == id }) { Task { await store.slett(r) } } }
+        // Alle valgte i ett angre-vindu: Angre henter alle tilbake, ikke bare den siste (kontroll 26.12.2026, slett3-2)
+        let rader = store.liste.filter { valgt.contains($0.id) }
         valgt = []
+        Task { await store.slett(rader) }
     }
 }
 

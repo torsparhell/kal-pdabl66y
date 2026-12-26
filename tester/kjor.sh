@@ -11,7 +11,6 @@ cd "$(dirname "$0")"
 
 # Kildesjekken (tester/kildesjekk.py): koblinger i skjermene som ikke kan kjøres som test. Kjøres alltid. Rød = rødt prøvebygg (26.12.2026).
 python3 kildesjekk.py || { echo "::error file=tester/kildesjekk.py::Kildesjekken er rød: se linjene med ✗ i loggen"; exit 1; }
-../loft-ios/tester/kjor.sh   # BARE PÅ PRØVEGRENEN: se Løft-prøvene på Mac én gang
 
 if [ "${1:-}" = "--endret" ]; then
   FILER=$(cat)

@@ -76,10 +76,15 @@ final class Store: ObservableObject {
     /// datakoden (`HandleLager`): radene med liste = "handle" i `liste` er et speil av den, og endringer går dit.
     /// Ingenting er endret på skjermen (Tor 21.12.2026: samme liste i Hjem).
     func handleFraFelles() {
-        let ny = liste.filter { $0.liste != "handle" } + Self.handleRader()
+        let ny = liste.filter { $0.liste != "handle" } + handleRaderNaa()
         guard ny != liste else { return }
         withAnimation(.snappy) { liste = ny }
         lagreCache()   // widgeten leser lista herfra
+    }
+
+    /// Handleradene som skal vises: de som står i en samlet sletting (angre-vinduet), er tatt ut.
+    private func handleRaderNaa() -> [ListeRad] {
+        angreBunke.isEmpty ? Self.handleRader() : Self.handleRader().filter { r in !angreBunke.contains { $0.rad.id == r.id } }
     }
 
     private static func handleRader() -> [ListeRad] {
@@ -240,7 +245,7 @@ final class Store: ObservableObject {
             guard nr == endringsNr, innlogget else { return }   // logget ut mens hentingen gikk: svaret brukes ikke
             // Det som fortsatt venter på å bli sendt, skal ikke forsvinne fra skjermen.
             let (nyL1, nyB) = medVentende(nyL0, nyB0)
-            let nyL = nyL1.filter { $0.liste != "handle" } + Self.handleRader()   // handlelista kommer fra den felles koden
+            let nyL = nyL1.filter { $0.liste != "handle" } + handleRaderNaa()   // handlelista kommer fra den felles koden
             // Skriv og tegn bare når noe faktisk er endret. Før ble fila skrevet og alt tegnet på nytt hver runde.
             var endret = false
             if nyL != liste { withAnimation(.snappy) { liste = nyL }; endret = true }
@@ -284,6 +289,7 @@ final class Store: ObservableObject {
         }
         // Raden som står i angre-vinduet, skal ikke komme tilbake når appen henter på nytt (gj-b22-01).
         if let a = angreRad { l.removeAll { $0.id == a.id } }
+        for s in angreBunke { l.removeAll { $0.id == s.rad.id } }   // flere slettet samlet (slett3-2)
         // Det samme for beskjeden som nettopp er fjernet (fe-hjem-01): den spratt tilbake hvis appen hentet mens
         // angre-boblen sto. Android gjør det slik fra før.
         if let a = angreBeskjed { b.removeAll { $0.id == a.id } }
@@ -356,7 +362,56 @@ final class Store: ObservableObject {
     /// Raden som nettopp ble slettet; angre-boblen vises mens den står her (Tor 1.12.2026: angre-boble, ikke risting)
     @Published var angreRad: ListeRad?
 
+    /// Radene i angre-vinduet når flere ble slettet samlet (flere valgt på Mac), med plassen hver sto på. Tom når én rad
+    /// slettes: da gjelder `angreRad` alene, som før. Med en bunke er `angreRad` den siste raden i den (boblen vises).
+    @Published private(set) var angreBunke: [Angrebunke.Slettet<ListeRad>] = []
+    private var bunkeNr = 0
+
+    /// Sletter flere rader samlet (kontroll 26.12.2026, slett3-2). Alle står i samme angre-vindu, og ett trykk på Angre
+    /// henter alle tilbake der de sto. Før tok hver rad over boblen fra den forrige, og Angre hentet bare den siste.
+    /// Ingenting sendes før fristen er ute, appen legges bort eller en ny sletting tar over.
+    func slett(_ rader: [ListeRad]) async {
+        let ut = Angrebunke.taUt(rader.map(\.id), fra: liste)
+        guard let siste = ut.slettet.last?.rad else { return }
+        if ut.slettet.count == 1 { await slett(siste); return }   // én rad: akkurat som før
+        fullforForrigeSletting()
+        bunkeNr += 1
+        let nr = bunkeNr
+        withAnimation(.snappy) { liste = ut.igjen; angreBunke = ut.slettet; angreRad = siste }
+        try? await Task.sleep(for: .seconds(6))
+        guard bunkeNr == nr, !angreBunke.isEmpty else { return }   // angret, eller en ny sletting har tatt over
+        await fullforSletting()
+    }
+
+    /// En ny sletting tar over angre-boblen: det som sto der, legges i køen nå og sendes i bakgrunnen.
+    private func fullforForrigeSletting() {
+        if leggBunkeIKo() { Task { await sendVentende() }; return }
+        guard let forrige = angreRad else { return }
+        angreRad = nil
+        if forrige.liste == "handle" { HandleLager.felles.fullforAngre() }
+        else { iKoIBakgrunnen(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: forrige.id)) }
+    }
+
+    /// Legger en samlet sletting i køen på disk uten å vente på nett. Sier om det sto en bunke i angre-vinduet.
+    private func leggBunkeIKo() -> Bool {
+        guard !angreBunke.isEmpty else { return false }
+        let bunke = angreBunke
+        withAnimation(.snappy) { angreBunke = []; angreRad = nil }
+        endringsNr += 1
+        for s in bunke {
+            if s.rad.liste == "handle" {
+                // Varene står urørt i den felles handlelista til nå: slettes der, og legges rett i dens egen kø
+                if let v = HandleLager.felles.varer.first(where: { $0.id == s.rad.id }) { HandleLager.felles.slett(v); HandleLager.felles.fullforAngre() }
+            } else {
+                ventende.append(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: s.rad.id))
+            }
+        }
+        lagreCache()
+        return true
+    }
+
     func slett(_ r: ListeRad) async {
+        if leggBunkeIKo() { Task { await sendVentende() } }   // en samlet sletting i angre-vinduet fullføres først
         let forrige = angreRad
         // En ny sletting tar over angre-boblen: den forrige slettingen legges i køen nå, så den ikke går tapt (gj-b22-01).
         // (En vare fra handlelista fullføres av den felles koden.)
@@ -384,6 +439,7 @@ final class Store: ObservableObject {
     @discardableResult
     func leggSlettingIKo() -> Bool {
         if let b = angreBeskjed { angreBeskjed = nil; leggFjerningIKo(b) }   // fjernet beskjed i angre-vinduet også (gk-hjem-10)
+        if leggBunkeIKo() { return true }   // flere slettet samlet
         guard let r = angreRad else { return false }
         withAnimation(.snappy) { angreRad = nil }
         if r.liste == "handle" {
@@ -396,6 +452,12 @@ final class Store: ObservableObject {
     }
 
     func angreSletting() {
+        if !angreBunke.isEmpty {
+            // Flere slettet samlet: alle tilbake der de sto. Ingenting er sendt, så det trengs ikke noe nettkall.
+            let bunke = angreBunke
+            withAnimation(.snappy) { angreBunke = []; angreRad = nil; liste = Angrebunke.settTilbake(bunke, i: liste) }
+            return
+        }
         guard let r = angreRad else { return }
         if r.liste == "handle" {
             withAnimation(.snappy) { angreRad = nil }
@@ -490,7 +552,7 @@ final class Store: ObservableObject {
         innlogget = false
         endringsNr += 1   // en henting som er underveis, skal ikke legge lista tilbake etterpå
         synlige = []; merketSett = []
-        liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBeskjed = nil
+        liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBunke = []; angreBeskjed = nil
         HandleLager.felles.tomAlt()
         MacData.shared.tom()   // gjøremål, sparing og avkryssingen i angre-boblen hører til kontoen (kontroll 22.12.2026)
         HjemCache.slett()

@@ -64,7 +64,7 @@ struct AngreBobler: View {
         } else if let b = store.angreBeskjed {
             boble("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet") { store.angreFjern() }
         } else if let r = store.angreRad {
-            boble("«\(r.tekst)» er slettet") { store.angreSletting() }
+            boble(Angrebunke.tekst(antall: store.angreBunke.count, siste: r.tekst)) { store.angreSletting() }
         } else if let a = data.angreSparemal {
             // Slettet sparemål, som på Mac (kontroll 22.12.2026)
             boble("Sparemålet «\(a.mal.navn.isEmpty ? "Mål" : a.mal.navn)» er slettet") { Task { await data.angreSlettSparemal() } }
