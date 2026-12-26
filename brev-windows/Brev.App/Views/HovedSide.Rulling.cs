@@ -136,7 +136,7 @@ namespace Brev.Win.Views
                 }
                 return;
             }
-            EpostRad? rad = _liste.Finn(id);
+            EpostRad? rad = RadMed(id);
             if (rad == null)
             {
                 if (ferdig)

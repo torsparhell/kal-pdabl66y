@@ -57,6 +57,28 @@ namespace Brev.Win.ViewModels
         /// <summary>E-posten er utsatt (eller ikke lenger utsatt): tiden på raden vises på nytt.</summary>
         public void UtsattEndret() => Endret(nameof(Tid));
 
+        private int _antall = 1;
+
+        /// <summary>Hvor mange e-poster raden står for (samtalen). Tallet vises ved tiden når det er flere enn én.</summary>
+        public int Antall
+        {
+            get => _antall;
+            set
+            {
+                if (_antall != value)
+                {
+                    _antall = value;
+                    Endret(nameof(AntallTekst));
+                    Endret(nameof(AntallSynlig));
+                    Endret(nameof(Beskrivelse));
+                }
+            }
+        }
+
+        public string AntallTekst => _antall.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public Visibility AntallSynlig => _antall > 1 ? Visibility.Visible : Visibility.Collapsed;
+
         public string Initialer => Farger.Initialer(Avsender);
 
         public SolidColorBrush AvatarPensel { get; }
@@ -84,7 +106,8 @@ namespace Brev.Win.ViewModels
 
         /// <summary>Teksten skjermleseren leser for raden.</summary>
         public string Beskrivelse =>
-            (ErLest ? "" : "Ulest. ") + (ErFestet ? "Festet. " : "") + Avsender + ". " + Emne + ". " + Tid;
+            (ErLest ? "" : "Ulest. ") + (ErFestet ? "Festet. " : "") + Avsender + ". " + Emne + ". "
+            + (_antall > 1 ? _antall + " e-poster i samtalen. " : "") + Tid;
 
         /// <summary>Bytter til nyere opplysninger om samme e-post (lest, festet, ny forhåndsvisning).</summary>
         public void Oppdater(MessageSummary ny)
