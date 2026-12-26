@@ -171,7 +171,7 @@ namespace Brev.Win.Views
             SendingLinje.Visibility = deler.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             SendingIkon.Foreground = deler.Count > 0
                 ? new SolidColorBrush(Farger.Blaa)
-                : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+                : Tema.Tekst;
         }
 
         private static TextBlock Overskrift(string tekst) =>
@@ -181,7 +181,7 @@ namespace Brev.Win.Views
             new TextBlock { Text = tekst, Opacity = 0.75, TextWrapping = TextWrapping.Wrap };
 
         private static Border Skille() =>
-            new Border { Height = 1, Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x3A, 0x3A, 0x3C)) };
+            new Border { Height = 1, Background = Tema.Pensel("TemaStrek") };
 
         /// <summary>En knapp over hele bredden: symbol, navn og en dempet tilleggstekst til høyre.</summary>
         private static Button Radknapp(string glyf, string tekst, string tillegg)

@@ -11,7 +11,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <ResourceDictionary.ThemeDictionaries>
-                <!-- Mørkt (Brev bruker alltid mørkt) -->
+                <!-- Mørkt (standard) -->
                 <ResourceDictionary x:Key="Default">
                     <Color x:Key="SystemAccentColor">#FF2172F2</Color>
                     <Color x:Key="SystemAccentColorLight1">#FF3D85F4</Color>
@@ -64,7 +64,7 @@
                     <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#FF86B4F8" />
                 </ResourceDictionary>
 
-                <!-- Lyst (brukes ikke i dag, men samme blå om det kommer) -->
+                <!-- Lyst (sol- og måneknappen, Tor 26.12.2026) -->
                 <ResourceDictionary x:Key="Light">
                     <Color x:Key="SystemAccentColor">#FF2172F2</Color>
                     <Color x:Key="SystemAccentColorLight1">#FF3D85F4</Color>
@@ -117,6 +117,39 @@
             <!-- Brevs blå, som på iPhone og Mac. -->
             <Color x:Key="BrevBlaaFarge">#FF2172F2</Color>
             <SolidColorBrush x:Key="BrevBlaa" Color="{StaticResource BrevBlaaFarge}" />
+
+            <!--
+                Brevs egne farger i mørk og lys modus. Fargene her er de mørke; Services/Tema.cs bytter dem når modusen
+                byttes. Hent dem med StaticResource (eller Tema.Pensel i koden), aldri faste gråfarger.
+            -->
+            <SolidColorBrush x:Key="TemaVindu" Color="#FF1A1A1B" />
+            <SolidColorBrush x:Key="TemaListe" Color="#FF202021" />
+            <SolidColorBrush x:Key="TemaLeser" Color="#FF161617" />
+            <SolidColorBrush x:Key="TemaSkriv" Color="#FF1A1A1B" />
+            <SolidColorBrush x:Key="TemaKort" Color="#FF222224" />
+            <SolidColorBrush x:Key="TemaPanel" Color="#FF262628" />
+            <SolidColorBrush x:Key="TemaBoble" Color="#FF2C2C2E" />
+            <SolidColorBrush x:Key="TemaAngreboble" Color="#FF2C2C2E" />
+            <SolidColorBrush x:Key="TemaNavn" Color="#FF1E3A6B" />
+            <SolidColorBrush x:Key="TemaMerke" Color="#FF343437" />
+            <SolidColorBrush x:Key="TemaSkille" Color="#FF2C2C2E" />
+            <SolidColorBrush x:Key="TemaStrek" Color="#FF3A3A3C" />
+            <SolidColorBrush x:Key="TemaKant" Color="#33FFFFFF" />
+            <SolidColorBrush x:Key="TemaTekst" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="TemaDempet" Color="#99FFFFFF" />
+            <SolidColorBrush x:Key="TemaBlaaTekst" Color="#FF7FB0FF" />
+            <SolidColorBrush x:Key="TemaVip" Color="#FFFFCC00" />
+            <SolidColorBrush x:Key="TemaGronn" Color="#FF34C759" />
+            <SolidColorBrush x:Key="TemaOransje" Color="#FFFF9500" />
+            <SolidColorBrush x:Key="TemaGraa" Color="#FFA8A8AD" />
+            <SolidColorBrush x:Key="TemaValgt" Color="#FF2A3B55" />
+            <SolidColorBrush x:Key="TemaValgtOver" Color="#FF314563" />
+            <SolidColorBrush x:Key="TemaMaler" Color="#FF6E6E73" />
+            <SolidColorBrush x:Key="TemaMalerAktiv" Color="#FF5A9CF8" />
+            <SolidColorBrush x:Key="TemaFeil" Color="#FF2B2925" />
+            <SolidColorBrush x:Key="TemaFeilKant" Color="#66E0A030" />
+            <SolidColorBrush x:Key="TemaFeilMerke" Color="#FFE8A33D" />
+            <SolidColorBrush x:Key="TemaVarsel" Color="#FF3A3220" />
 
             <!--
                 Brevs blå i stedet for aksentfargen i Windows (Tor 13.12.2026: den var oransje på PC-en hans –

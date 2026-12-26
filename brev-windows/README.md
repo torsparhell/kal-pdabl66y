@@ -34,8 +34,8 @@ og står under Innstillinger → Generelt.
   Til da kan Gmail legges til som IMAP med et app-passord fra Google.
 - **Tre kolonner:** postkassene til venstre (Innboks med antall uleste, Festet, Sendt, Kladd, Arkiv, kontoene med mappene
   sine), lista i midten, e-posten til høyre. Venstre kolonne foldes til en smal stripe med knappen øverst eller `/`.
-- **E-posten** vises som i Spark, med bilder. Lenker åpnes i nettleseren. Vedlegg er kort under hodet: klikk lagrer i
-  Nedlastinger og åpner fila, høyreklikk gir «Lagre som».
+- **E-posten** vises som i Spark, med bilder. Lenker åpnes i nettleseren. Vedlegg er kort under hodet: PDF-er åpnes i
+  Brevs eget vindu, andre filer lagres i Nedlastinger og åpnes. Høyreklikk gir «Lagre som».
 - **Møtesvar og invitasjoner** (16.12.2026): øverst i e-posten står en linje om møtet, f.eks. «Kari har godtatt:
   Styremøte · ons. 3. feb. 2027 kl. 09:00». Har en e-post ingen tekst i det hele tatt, står det hva den inneholder
   (f.eks. bare vedlegg) – leseren er aldri helt tom.
@@ -162,6 +162,8 @@ Feil skrives også til tekstfiler her:
 | `Brev.App/Views/Skrivevindu.xaml` | Skrivevinduet. `Adressefelt.cs` er Til/Kopi/Blindkopi med bobler og forslag. |
 | `Brev.App/Views/HovedSide.*.cs` | Hovedsiden delt i biter: `Skriving` (svar, kladder), `Kommandoer` (Ctrl+K), `Rulling` (plassen i lista). |
 | `Brev.App/Views/HovedSide.Samtaler.cs` | Én rad per samtale i lista. Reglene for hva som hører sammen, står i `Brev.Core/Samtaler.cs`. |
+| `Brev.App/Views/PdfVindu.cs` | PDF i eget vindu. PDF-motoren er `Brev.Core/PdfDokument.cs` (PDFium), utskriften `Services/PdfUtskrift.cs`, lisensene `Lisenser/PDFium.txt`. |
+| `Brev.App/Services/Tema.cs` | Lys og mørk modus: alle Brevs egne farger. |
 | `Brev.App/Views/AngreBoble.cs` | Bobla nederst med «Angre». |
 | `Brev.App/Services/Kladder.cs` | Kladdene på disken (`KladdLager`). |
 | `Brev.App/Services/Utsending.cs` | Sending med angre og Utboks. |

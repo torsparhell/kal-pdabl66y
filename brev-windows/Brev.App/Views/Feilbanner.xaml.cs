@@ -36,10 +36,10 @@ namespace Brev.Win.Views
         private const int MaksAntall = 3;
 
         // Rolige farger: mørk grå flate, rav-gult merke (aldri rødt – Tor 12.12.2026)
-        private static readonly Color Flate = ColorHelper.FromArgb(255, 0x2B, 0x29, 0x25);
-        private static readonly Color Kant = ColorHelper.FromArgb(0x66, 0xE0, 0xA0, 0x30);
-        private static readonly Color Merke = ColorHelper.FromArgb(255, 0xE8, 0xA3, 0x3D);
-        private static readonly Color Graa = ColorHelper.FromArgb(255, 0xA8, 0xA8, 0xAD);
+        private static Brush Flate => Tema.Pensel("TemaFeil");
+        private static Brush Kant => Tema.Pensel("TemaFeilKant");
+        private static Brush Merke => Tema.Pensel("TemaFeilMerke");
+        private static Brush Graa => Tema.Graa;
 
         private static readonly object Laas = new object();
         private static readonly List<Melding> Ventende = new List<Melding>();
@@ -295,7 +295,7 @@ namespace Brev.Win.Views
             {
                 Glyph = "", // Advarsel
                 FontSize = 16,
-                Foreground = new SolidColorBrush(Merke),
+                Foreground = Merke,
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 2, 0, 0),
             };
@@ -307,7 +307,7 @@ namespace Brev.Win.Views
 
             var tittel = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             tittel.Inlines.Add(new Run { Text = m.Tjeneste, FontWeight = FontWeights.SemiBold });
-            tittel.Inlines.Add(new Run { Text = "   " + m.Kode, Foreground = new SolidColorBrush(Graa), FontSize = 12 });
+            tittel.Inlines.Add(new Run { Text = "   " + m.Kode, Foreground = Graa, FontSize = 12 });
             midten.Children.Add(tittel);
 
             midten.Children.Add(new TextBlock
@@ -354,8 +354,8 @@ namespace Brev.Win.Views
 
             return new Border
             {
-                Background = new SolidColorBrush(Flate),
-                BorderBrush = new SolidColorBrush(Kant),
+                Background = Flate,
+                BorderBrush = Kant,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(14, 10, 6, 10),

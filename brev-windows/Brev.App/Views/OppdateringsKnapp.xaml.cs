@@ -30,7 +30,7 @@ namespace Brev.Win.Views
 
         private bool _kompakt;
 
-        /// <summary>I toppen av Magasin: kort tekst på den grå knappen, så den får plass ved siden av «Hent».</summary>
+        /// <summary>I toppen av Magasin: den grå knappen er bare et symbol med hjelpetekst (Tor 26.12.2026). Den blå er lik begge steder.</summary>
         public bool Kompakt
         {
             get => _kompakt;
@@ -56,7 +56,12 @@ namespace Brev.Win.Views
             SeKnapp.Visibility = blaa ? Visibility.Collapsed : Visibility.Visible;
             bool ser = t == OppdateringsTilstand.Ser;
             SeIkon.Visibility = ser ? Visibility.Collapsed : Visibility.Visible;
-            SeIkon.Glyph = t == OppdateringsTilstand.Nyeste ? "\uE73E" : _kompakt ? "\uE896" : "\uE72C"; // «Hent» ved siden av har alt pila i ring
+            SeIkon.Glyph = t switch
+            {
+                OppdateringsTilstand.Nyeste => "\uE73E",
+                OppdateringsTilstand.Feilet when _kompakt => "\uE7BA",
+                _ => _kompakt ? "\uE896" : "\uE72C", // «Hent» ved siden av har alt pila i ring
+            };
             SeRing.IsActive = ser;
             SeRing.Visibility = ser ? Visibility.Visible : Visibility.Collapsed;
             SeTekst.Text = t switch
@@ -67,16 +72,11 @@ namespace Brev.Win.Views
                 _ => "Se etter ny versjon",
             };
             ToolTipService.SetToolTip(SeKnapp, _kompakt ? SeTekst.Text : null);
-            if (_kompakt)
-            {
-                SeTekst.Text = t switch
-                {
-                    OppdateringsTilstand.Ser => "Ser etter",
-                    OppdateringsTilstand.Nyeste => "Har nyeste",
-                    OppdateringsTilstand.Feilet => "Prøv igjen",
-                    _ => "Sjekk versjon",
-                };
-            }
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SeKnapp, SeTekst.Text);
+            SeTekst.Visibility = _kompakt ? Visibility.Collapsed : Visibility.Visible;
+            SeKnapp.Width = _kompakt ? 36 : double.NaN;
+            SeKnapp.Height = _kompakt ? 34 : double.NaN;
+            SeKnapp.Padding = _kompakt ? new Thickness(0) : new Thickness(12, 7, 14, 8);
 
             switch (t)
             {

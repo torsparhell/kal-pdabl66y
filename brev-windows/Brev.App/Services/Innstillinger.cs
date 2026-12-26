@@ -21,7 +21,7 @@ namespace Brev.Win.Services
     /// <summary>Designet på hovedvinduet (Tor 20.12.2026, skisse godkjent). Magasin er standard; byttes i Innstillinger → Generelt.</summary>
     public enum BrevDesign
     {
-        /// <summary>Ingen venstremeny, mørkeblå topp med postkassen i serif, lista over hele bredden, åpnet e-post fyller vinduet.</summary>
+        /// <summary>Ingen venstremeny, mørkeblå topp med postkassen i serif, lista til venstre og e-posten til høyre.</summary>
         Magasin,
 
         /// <summary>Tre kolonner: postkasser · liste · e-post.</summary>
@@ -85,6 +85,9 @@ namespace Brev.Win.Services
 
         /// <summary>Magasin (standard fra 20.12.2026) eller Klassisk. Byttes med en gang i Innstillinger → Generelt.</summary>
         public BrevDesign Design { get; set; } = BrevDesign.Magasin;
+
+        /// <summary>Lys modus (sol- og måneknappen). Mørk er standard. Se <see cref="Tema"/>.</summary>
+        public bool LysModus { get; set; }
 
         /// <summary>Venstre kolonne er bare en smal stripe med ikoner.</summary>
         public bool SmalVenstrekolonne { get; set; }

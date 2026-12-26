@@ -93,17 +93,17 @@ namespace Brev.Win.Views
                 {
                     continue;
                 }
-                (string glyf, Windows.UI.Color farge, string ord) = lest.Value.Svar switch
+                (string glyf, Brush farge, string ord) = lest.Value.Svar switch
                 {
-                    Moteinnsvar.Ja => ("\uE73E", Microsoft.UI.ColorHelper.FromArgb(255, 0x34, 0xC7, 0x59), "Ja"),
-                    Moteinnsvar.Kanskje => ("\uE897", Farger.Fest, "Kanskje"),
-                    _ => ("\uE711", Microsoft.UI.ColorHelper.FromArgb(255, 0x8E, 0x8E, 0x93), "Nei"),
+                    Moteinnsvar.Ja => ("\uE73E", Tema.Gronn, "Ja"),
+                    Moteinnsvar.Kanskje => ("\uE897", Tema.Oransje, "Kanskje"),
+                    _ => ("\uE711", Tema.Graa, "Nei"),
                 };
                 var linje = new Grid { ColumnSpacing = 10 };
                 linje.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 linje.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 linje.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                linje.Children.Add(new FontIcon { Glyph = glyf, FontSize = 13, Foreground = new SolidColorBrush(farge), VerticalAlignment = VerticalAlignment.Center });
+                linje.Children.Add(new FontIcon { Glyph = glyf, FontSize = 13, Foreground = farge, VerticalAlignment = VerticalAlignment.Center });
                 // Møtetittelen, og under den når møtet er («ons. 3. feb. 2027 kl. 09:00») – hentes fra kalenderdelen i svaret
                 var tekster = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 tekster.Children.Add(new TextBlock { Text = lest.Value.Tittel, TextWrapping = TextWrapping.Wrap });
@@ -231,15 +231,15 @@ namespace Brev.Win.Views
             var svarLinje = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
             void VisSvar(string? partstat)
             {
-                (string tekst, Windows.UI.Color farge) = partstat switch
+                (string tekst, Brush farge) = partstat switch
                 {
-                    "ACCEPTED" => ("Du har svart ja", Microsoft.UI.ColorHelper.FromArgb(255, 0x34, 0xC7, 0x59)),
-                    "TENTATIVE" => ("Du har svart kanskje", Farger.Fest),
-                    "DECLINED" => ("Du har svart nei", Microsoft.UI.ColorHelper.FromArgb(255, 0x8E, 0x8E, 0x93)),
-                    _ => ("", Microsoft.UI.Colors.Transparent),
+                    "ACCEPTED" => ("Du har svart ja", Tema.Gronn),
+                    "TENTATIVE" => ("Du har svart kanskje", Tema.Oransje),
+                    "DECLINED" => ("Du har svart nei", Tema.Graa),
+                    _ => ("", Tema.Tekst),
                 };
                 svarLinje.Text = tekst;
-                svarLinje.Foreground = new SolidColorBrush(farge);
+                svarLinje.Foreground = farge;
                 svarLinje.Visibility = tekst.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
 
@@ -431,7 +431,7 @@ namespace Brev.Win.Views
         private async Task SeEtterMoterAsync(EpostRad rad, string tekst, string nokkel, int versjon)
         {
             // Grønn ring mens KI-en leser (Views/Animasjon.cs)
-            UIElement venter = Animasjon.Venter("Ser etter møter i e-posten", new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x34, 0xC7, 0x59)));
+            UIElement venter = Animasjon.Venter("Ser etter møter i e-posten", Tema.Pensel("TemaGronn"));
             Tillegg.Children.Add(venter);
             Moteforslag? funnet = null;
             bool svarte = false;

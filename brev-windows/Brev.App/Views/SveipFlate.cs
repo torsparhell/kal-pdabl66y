@@ -28,7 +28,7 @@ namespace Brev.Win.Views
 
         // Raden er gjennomsiktig (så valgt rad og musepeker vises som vanlig i lista), men må dekke den grønne
         // bakgrunnen mens den flyttes. Samme grå som lista (#202021).
-        private readonly SolidColorBrush _dekke = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x20, 0x20, 0x21));
+        private readonly SolidColorBrush _dekke = Tema.Pensel("TemaListe");
         private readonly SolidColorBrush _gjennomsiktig = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         private double _avstand;
         private bool _ferdig;

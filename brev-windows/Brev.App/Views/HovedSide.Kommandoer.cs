@@ -164,7 +164,7 @@ namespace Brev.Win.Views
                 {
                     Padding = new Thickness(8, 2, 8, 3),
                     CornerRadius = new CornerRadius(4),
-                    Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x34, 0x34, 0x37)),
+                    Background = Tema.Pensel("TemaMerke"),
                     VerticalAlignment = VerticalAlignment.Center,
                     Child = new TextBlock { Text = k.Tast, FontSize = 12, Opacity = 0.8 },
                 };

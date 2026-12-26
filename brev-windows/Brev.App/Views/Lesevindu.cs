@@ -63,8 +63,8 @@ namespace Brev.Win.Views
 
             var rot = new Grid
             {
-                RequestedTheme = ElementTheme.Dark,
-                Background = new SolidColorBrush(ColorHelper.FromArgb(255, 0x16, 0x16, 0x17)),
+                RequestedTheme = Tema.Element,
+                Background = Tema.Pensel("TemaLeser"),
             };
             rot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
             rot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -237,11 +237,7 @@ namespace Brev.Win.Views
                 {
                     vindu.SetIcon(ikon);
                 }
-                AppWindowTitleBar linje = vindu.TitleBar;
-                linje.ButtonBackgroundColor = Colors.Transparent;
-                linje.ButtonInactiveBackgroundColor = Colors.Transparent;
-                linje.ButtonForegroundColor = Colors.White;
-                linje.ButtonInactiveForegroundColor = Colors.Gray;
+                Tema.Folg(this, (FrameworkElement)Content);
                 Vindusplass.Bruk(this, "lesevindu", 960, 820);
             }
             catch (Exception feil)

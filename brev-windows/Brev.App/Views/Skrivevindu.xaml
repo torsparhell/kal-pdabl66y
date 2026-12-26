@@ -19,8 +19,7 @@
     -->
     <Grid
         x:Name="Rot"
-        RequestedTheme="Dark"
-        Background="#FF1A1A1B"
+        Background="{StaticResource TemaSkriv}"
         AllowDrop="True"
         DragOver="Rot_DragOver"
         Drop="Rot_Drop">
@@ -89,7 +88,7 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <Border Width="1" Margin="4,6,4,6" Background="#FF3A3A3C" />
+                <Border Width="1" Margin="4,6,4,6" Background="{StaticResource TemaStrek}" />
                 <Button
                     Click="Fet_Click"
                     Width="34"
@@ -229,8 +228,8 @@
             Margin="12,0,12,8"
             Padding="12,6,6,6"
             CornerRadius="6"
-            Background="#FF3A3220"
-            BorderBrush="#99E8A33D"
+            Background="{StaticResource TemaVarsel}"
+            BorderBrush="{StaticResource TemaFeilKant}"
             BorderThickness="1">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -239,7 +238,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <FontIcon Glyph="&#xE723;" FontSize="14" Foreground="#FFE8A33D" VerticalAlignment="Center" />
+                <FontIcon Glyph="&#xE723;" FontSize="14" Foreground="{StaticResource TemaFeilMerke}" VerticalAlignment="Center" />
                 <TextBlock
                     Grid.Column="1"
                     Text="Du skriver om et vedlegg, men ingenting er lagt ved."
@@ -274,8 +273,8 @@
             Margin="12,0,12,8"
             Padding="12,6,6,6"
             CornerRadius="6"
-            Background="#FF2B2925"
-            BorderBrush="#66E0A030"
+            Background="{StaticResource TemaFeil}"
+            BorderBrush="{StaticResource TemaFeilKant}"
             BorderThickness="1">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -283,7 +282,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="#FFE8A33D" VerticalAlignment="Center" />
+                <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{StaticResource TemaFeilMerke}" VerticalAlignment="Center" />
                 <TextBlock
                     x:Name="FeilTekst"
                     Grid.Column="1"
@@ -307,7 +306,7 @@
 
         <!-- Fra, Til, Kopi, Blindkopi, Emne: lave linjer som i Spark -->
         <StackPanel x:Name="Felter" Grid.Row="4" Padding="16,0,16,0">
-            <Grid x:Name="FraRad" ColumnSpacing="8" Padding="0,4,0,4" BorderBrush="#FF2C2C2E" BorderThickness="0,0,0,1">
+            <Grid x:Name="FraRad" ColumnSpacing="8" Padding="0,4,0,4" BorderBrush="{StaticResource TemaSkille}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="80" />
                     <ColumnDefinition Width="*" />
@@ -322,7 +321,7 @@
                     SelectionChanged="FraBoks_SelectionChanged"
                     AutomationProperties.Name="Fra" />
             </Grid>
-            <Grid ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="#FF2C2C2E" BorderThickness="0,0,0,1">
+            <Grid ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="{StaticResource TemaSkille}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="80" />
                     <ColumnDefinition Width="*" />
@@ -337,7 +336,7 @@
                     Click="KopiLenke_Click"
                     VerticalAlignment="Center" />
             </Grid>
-            <Grid x:Name="KopiRad" Visibility="Collapsed" ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="#FF2C2C2E" BorderThickness="0,0,0,1">
+            <Grid x:Name="KopiRad" Visibility="Collapsed" ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="{StaticResource TemaSkille}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="80" />
                     <ColumnDefinition Width="*" />
@@ -345,7 +344,7 @@
                 <TextBlock Text="Kopi" Opacity="0.6" VerticalAlignment="Center" />
                 <views:Adressefelt x:Name="KopiFelt" Grid.Column="1" VerticalAlignment="Center" />
             </Grid>
-            <Grid x:Name="BlindkopiRad" Visibility="Collapsed" ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="#FF2C2C2E" BorderThickness="0,0,0,1">
+            <Grid x:Name="BlindkopiRad" Visibility="Collapsed" ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="{StaticResource TemaSkille}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="80" />
                     <ColumnDefinition Width="*" />
@@ -366,8 +365,6 @@
                 <TextBox.Resources>
                     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
                     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#FF2C2C2E" />
-                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#FF2C2C2E" />
                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FF2172F2" />
                 </TextBox.Resources>
             </TextBox>
@@ -377,7 +374,7 @@
                 Visibility="Collapsed"
                 Margin="0,6,0,0"
                 FontSize="12"
-                Foreground="#FF7FB0FF"
+                Foreground="{StaticResource TemaBlaaTekst}"
                 TextWrapping="Wrap" />
         </StackPanel>
 
@@ -409,7 +406,6 @@
                 <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
                 <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
                 <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
-                <SolidColorBrush x:Key="TextControlForegroundFocused" Color="White" />
             </RichEditBox.Resources>
         </RichEditBox>
 
@@ -420,7 +416,7 @@
             Visibility="Collapsed"
             Padding="16,6,16,12"
             Spacing="6"
-            BorderBrush="#FF2C2C2E"
+            BorderBrush="{StaticResource TemaSkille}"
             BorderThickness="0,1,0,0">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -454,7 +450,7 @@
                 </HyperlinkButton>
             </Grid>
             <ScrollViewer x:Name="SitatInnhold" Visibility="Collapsed" MaxHeight="260" VerticalScrollBarVisibility="Auto">
-                <Border BorderBrush="#FF34C759" BorderThickness="3,0,0,0" Padding="12,2,8,2">
+                <Border BorderBrush="{StaticResource TemaGronn}" BorderThickness="3,0,0,0" Padding="12,2,8,2">
                     <TextBlock x:Name="SitatTekst" TextWrapping="Wrap" Opacity="0.75" IsTextSelectionEnabled="True" />
                 </Border>
             </ScrollViewer>
@@ -467,7 +463,7 @@
             Visibility="Collapsed"
             Padding="16,6,16,12"
             ColumnSpacing="8"
-            BorderBrush="#FF2C2C2E"
+            BorderBrush="{StaticResource TemaSkille}"
             BorderThickness="0,1,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />

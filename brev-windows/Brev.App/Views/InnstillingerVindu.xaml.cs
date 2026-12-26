@@ -60,7 +60,8 @@ namespace Brev.Win.Views
             ("S", "Fest eller løsne"),
             ("↑ og ↓", "Forrige eller neste e-post"),
             ("Enter", "Åpne e-posten (når lista fyller hele vinduet)"),
-            ("Esc", "Lukk e-posten – lista fyller hele vinduet"),
+            ("Esc", "Lukk e-posten"),
+            ("Ctrl+F, Ctrl+P, Ctrl+S", "Søk, skriv ut og lagre i PDF-vinduet"),
             ("F5", "Hent ny e-post"),
             ("Ctrl+Z", "Angre arkivering, sletting, flytting, sending eller forkastet kladd"),
             ("/", "Smal eller bred venstrekolonne"),
@@ -156,11 +157,7 @@ namespace Brev.Win.Views
                 {
                     vindu.SetIcon(ikon);
                 }
-                AppWindowTitleBar linje = vindu.TitleBar;
-                linje.ButtonBackgroundColor = Colors.Transparent;
-                linje.ButtonInactiveBackgroundColor = Colors.Transparent;
-                linje.ButtonForegroundColor = Colors.White;
-                linje.ButtonInactiveForegroundColor = Colors.Gray;
+                Tema.Folg(this, Rot);
                 Vindusplass.Bruk(this, "innstillinger", 900, 680);
             }
             catch (Exception feil)
@@ -360,9 +357,9 @@ namespace Brev.Win.Views
             double bredde = Maler.ActualWidth;
             MalerFyll.Width = bredde * Plass(niva);
             MalerGrense.Margin = new Thickness(bredde * Plass(Stemme.Terskel(_stoy)) - 1, -3, 0, -3);
-            MalerFyll.Background = new SolidColorBrush(niva > Stemme.Terskel(_stoy)
-                ? ColorHelper.FromArgb(255, 0x5A, 0x9C, 0xF8)
-                : ColorHelper.FromArgb(255, 0x6E, 0x6E, 0x73));
+            MalerFyll.Background = Tema.Pensel(niva > Stemme.Terskel(_stoy)
+                ? "TemaMalerAktiv"
+                : "TemaMaler");
         }
 
         private void Mikrofon_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -434,7 +431,7 @@ namespace Brev.Win.Views
                 {
                     Padding = new Thickness(8, 2, 8, 3),
                     CornerRadius = new CornerRadius(4),
-                    Background = new SolidColorBrush(ColorHelper.FromArgb(255, 0x34, 0x34, 0x37)),
+                    Background = Tema.Pensel("TemaMerke"),
                     HorizontalAlignment = HorizontalAlignment.Left,
                     Child = new TextBlock { Text = Taster[i].Tast, FontFamily = new FontFamily("Consolas") },
                 };
@@ -478,7 +475,7 @@ namespace Brev.Win.Views
                 Padding = new Thickness(14, 10, 10, 10),
                 ColumnSpacing = 12,
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(ColorHelper.FromArgb(255, 0x26, 0x26, 0x28)),
+                Background = Tema.Pensel("TemaPanel"),
             };
             rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

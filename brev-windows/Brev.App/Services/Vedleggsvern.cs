@@ -55,7 +55,7 @@ namespace Brev.Win.Services
         }
 
         /// <summary>
-        /// Åpner et vedlegg trygt: programfiler vises bare i mappa, alt annet åpnes med programmet Windows
+        /// Åpner et vedlegg trygt: programfiler vises bare i mappa, PDF-er i Brevs eget vindu, alt annet åpnes med programmet Windows
         /// bruker for filtypen. Returnerer true når fila bare ble vist i mappa.
         /// </summary>
         public static bool AapneTrygt(string sti)
@@ -64,6 +64,12 @@ namespace Brev.Win.Services
             {
                 VisIMappe(sti);
                 return true;
+            }
+            // PDF-er åpnes i Brevs eget vindu, aldri i nettleseren (Tor 26.12.2026)
+            if (Views.PdfVindu.ErPdf(sti, null))
+            {
+                Views.PdfVindu.Aapne(Path.GetFileName(sti), File.ReadAllBytes(sti));
+                return false;
             }
             Process.Start(new ProcessStartInfo(sti) { UseShellExecute = true });
             return false;

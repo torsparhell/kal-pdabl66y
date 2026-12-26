@@ -237,7 +237,7 @@ namespace Brev.Win.Views
                 rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                rad.Children.Add(new FontIcon { Glyph = "\uEA8F", FontSize = 14, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Farger.Fest), VerticalAlignment = VerticalAlignment.Center });
+                rad.Children.Add(new FontIcon { Glyph = "\uEA8F", FontSize = 14, Foreground = Tema.Oransje, VerticalAlignment = VerticalAlignment.Center });
                 var tekst = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
                 tekst.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Ingen svar fra " });
                 tekst.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = o.Til.Length > 0 ? o.Til : "mottakeren", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });

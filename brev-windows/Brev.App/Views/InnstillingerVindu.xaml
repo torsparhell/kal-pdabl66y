@@ -14,7 +14,7 @@
         Innstillinger som eget vindu (Spark-punkt 12): kategoriene i en liste til venstre med fargede ikoner.
         Alle innstillingene ligger her i appen, aldri i Windows' egne innstillinger.
     -->
-    <Grid x:Name="Rot" RequestedTheme="Dark" Background="#FF1A1A1B">
+    <Grid x:Name="Rot" Background="{StaticResource TemaVindu}">
         <Grid.RowDefinitions>
             <RowDefinition Height="32" />
             <RowDefinition Height="*" />
@@ -40,7 +40,7 @@
                 SelectionMode="Single"
                 SelectionChanged="Kategorier_SelectionChanged" />
 
-            <ScrollViewer Grid.Column="1" Background="#FF202021" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Column="1" Background="{StaticResource TemaListe}" VerticalScrollBarVisibility="Auto">
                 <Grid Padding="28,20,28,28" MaxWidth="680" HorizontalAlignment="Left">
 
                     <!-- Generelt -->
@@ -56,7 +56,7 @@
                             <ComboBoxItem Content="Klassisk" Tag="Klassisk" />
                         </ComboBox>
                         <TextBlock
-                            Text="Magasin: lista over hele vinduet. Klassisk: tre kolonner."
+                            Text="Magasin: blå topp, lista til venstre og e-posten til høyre. Klassisk: tre kolonner."
                             TextWrapping="Wrap"
                             Opacity="0.7"
                             Margin="0,0,0,12" />
@@ -119,7 +119,7 @@
                             Visibility="Collapsed"
                             Padding="20"
                             CornerRadius="8"
-                            Background="#FF262628">
+                            Background="{StaticResource TemaPanel}">
                             <views:LeggTilKonto x:Name="NyKonto" />
                         </Border>
                     </StackPanel>
@@ -143,9 +143,9 @@
 
                         <TextBlock Text="Test – snakk nå" Margin="0,8,0,0" />
                         <Grid x:Name="Maler" Height="10" MaxWidth="420" HorizontalAlignment="Stretch">
-                            <Border CornerRadius="5" Background="#FF333336" />
-                            <Border x:Name="MalerFyll" CornerRadius="5" Background="#FF5A9CF8" HorizontalAlignment="Left" Width="0" />
-                            <Border x:Name="MalerGrense" Width="2" Background="#FFFFFFFF" HorizontalAlignment="Left" Margin="0,-3,0,-3" />
+                            <Border CornerRadius="5" Background="{StaticResource TemaMerke}" />
+                            <Border x:Name="MalerFyll" CornerRadius="5" Background="{StaticResource TemaMalerAktiv}" HorizontalAlignment="Left" Width="0" />
+                            <Border x:Name="MalerGrense" Width="2" Background="{StaticResource TemaTekst}" HorizontalAlignment="Left" Margin="0,-3,0,-3" />
                         </Grid>
                         <TextBlock
                             x:Name="MalerTekst"

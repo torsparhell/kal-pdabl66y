@@ -19,6 +19,9 @@ namespace Brev.Win
         /// <summary>Siden som vises i vinduet.</summary>
         private static readonly Type Hovedside = typeof(HovedSide);
 
+        /// <summary>Setter fargene på vindusknappene på nytt (når designet byttes).</summary>
+        private Action? _settTema;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -110,8 +113,10 @@ namespace Brev.Win
             bool magasin = Innstillinger.Felles.Design == BrevDesign.Magasin;
             Tittellinje.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(
                 magasin ? ColorHelper.FromArgb(255, 0x04, 0x2C, 0x53) : Colors.Transparent);
-            TittelTekst.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                magasin ? ColorHelper.FromArgb(255, 0xB5, 0xD4, 0xF4) : Colors.White);
+            TittelTekst.Foreground = magasin
+                ? new Microsoft.UI.Xaml.Media.SolidColorBrush(ColorHelper.FromArgb(255, 0xB5, 0xD4, 0xF4))
+                : Tema.Tekst;
+            _settTema?.Invoke();
         }
 
         private void SettOppVinduet()
@@ -127,12 +132,8 @@ namespace Brev.Win
                     vindu.SetIcon(ikon);
                 }
 
-                // Mørkt vindu: lyse vindusknapper på gjennomsiktig bakgrunn.
-                AppWindowTitleBar linje = vindu.TitleBar;
-                linje.ButtonBackgroundColor = Colors.Transparent;
-                linje.ButtonInactiveBackgroundColor = Colors.Transparent;
-                linje.ButtonForegroundColor = Colors.White;
-                linje.ButtonInactiveForegroundColor = Colors.Gray;
+                // Mørk eller lys modus. I Magasin er tittellinja mørkeblå i begge.
+                _settTema = Tema.Folg(this, Rot, () => Innstillinger.Felles.Design == BrevDesign.Magasin);
 
                 // Passe stort og midt på skjermen første gang (ganget med skaleringen), så der du lot det være.
                 Vindusplass.Bruk(this, "hoved", 1400, 880);
