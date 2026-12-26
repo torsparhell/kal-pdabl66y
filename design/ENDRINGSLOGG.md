@@ -1504,3 +1504,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Møter iOS 0.8.65 / Mac 0.4.62 + artefakten
 - Åtte funn fra etterkontrollen: teksten tilbake på «Legg til», «Skann papir» og brikkene i Magasin, grå søppelbøtte, Ferdig-tasten i opptaksnavnet, kortere hjelpetekster og brytning med stor skrift, hele forslaget til vedtak på Mac. Angres: `git revert` av commiten.
+
+## 26.12.2026 – kontrollrunden (synk)
+- Gjøreliste nettsiden, nettbrettvisningen: knappen «Sett opp plakaten» står ved «Vanlig visning» når plakaten er tatt ned (fanelinja med knappen er skjult der). Angre: ta ut `plakatTattNed()`-knappen i `vNettbrett`.
+- Gjøreliste iPhone, «Ring meg»: stemmen sier «Et øyeblikk» når tolkingen av svaret tar over to sekunder (teksten `vent` i `Ringtekster`, kan endres i config `ring_tekster`). Svaret sies før endringen er sendt.
+- Gjøreliste Mac: tittelen på en oppgave står i sin helhet mens du skriver i notatet, og «Velg dato» virker i oppgavearket over plakaten. Ingen endring i utseendet ellers.
