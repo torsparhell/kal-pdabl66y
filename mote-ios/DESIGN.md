@@ -18,17 +18,19 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Program og saker:** ingen Avbryt/Lagre – lagres av seg selv, arket har bare «Ferdig»; synlig søppelbøtte på hvert punkt; saker uten nummer kan velges i «Velg saker» (lagres som sak-id).
 - **Opptak:** «Stopp» øverst med bekreftelse, «Ta opp» nederst. Live-tekst fra Apple mens opptaket går, ferdig tekst fra valgt tjeneste; seksjonen «Tekst» øverst viser og velger tjenesten. Slett opptak (12.12): sveip «Slett» (fullt sveip kan stå) sletter med en gang med «Angre» i boblen i 6 s – ingen valgboks; i skyen og lydfilene først når boblen er borte eller appen går i bakgrunnen. Artefakten: knappen «Slett» under transkripsjonen, samme angre-boble. Fra 21.12: se seksjonen «Kodegjennomgangen 21.12» nederst.
 - **Mac Magasin** (10.12, bevisst unntak fra systemlister): fokus på ett møte, mørk indigo topp, store kort for vedtakssaker, saken folder seg ut på møtesiden i to kolonner, opptaket som rød stripe under verktøylinja, notater blir hovedpunkter. Verktøylinja har «Legg til dokument» og «Flere valg». Designvelgeren har bare Magasin og Klassisk liste.
-- **Søk** (12.12): seksjonene Møter, Saker, Mine notater, Dokumenter, Opptak og referat. Arkiverte gir treff.
 - **Utsatte møter:** status `utsatt`, seksjonen «Venter på ny dato». Gi aldri møtet nytt navn som «(Flyttet)».
 - **Import:** «Del → Møter»; lenkene `moter://mote/<id>` og `moter://dokument/<id>`. Skann papir blir PDF med tekst lest på telefonen.
 - **Feil og innstillinger (20.12):** feil vises som oransje banner øverst (tjeneste, feilkode, Prøv igjen, ×) og lagres i `app_feil` – aldri popup (`Feilbanner` i `Dokumentopplasting.swift`; artefakten `visFeil`). «Legg til dokument» er én felles funksjon (`.leggTilDokument`, `Dokumentopplasting`) i møtet, saken og Magasin. Dokumentrader har synlig søppelbøtte (angre-boble). iPhone: Innstillinger bak tannhjul i møtelista – samme side som ⌘, på Mac (`Innstillinger.swift`: konto og Logg ut, OpenAI-nøkkel); Logg ut ligger ikke lenger i filtermenyen. Fra 21.12: alle feil til banneret, Logg ut med valg, KI-venting – se «Kodegjennomgangen 21.12» nederst.
 - **Varsler, widget, Snarveier, Spotlight, markering (Tor ja 20.12):** se seksjonen nederst. Mac mangler widget.
 - **Like utgaver (22.12, se nederst):** Mac: blyant på PDF-radene for markering. Artefakten: Ferdig forberedt, nytt sammendrag, Spør om møtet, Merk som lest, organfilter. Flere opptak av samme sak: referatet fra hvert vises, siste først.
-- **Mangler (sjekket 20.12):** artefakten har ikke widget, varsler eller markering (nettleser). Artefakten har hovedpunkter, «Skriv sakslista selv», autolagret programark og sletting av dokumenter.
 
-**Erstattet – les ikke som gjeldende:** lista står først i «Historikk» under.
+**Erstattet, søk og det artefakten mangler:** står først i «Historikk» under.
 
 # Historikk – beslutningene slik de ble tatt
+
+## Flyttet ordrett fra «GJELDER NÅ» 26.12.2026 (gjelder fortsatt)
+- **Søk** (12.12): seksjonene Møter, Saker, Mine notater, Dokumenter, Opptak og referat. Arkiverte gir treff.
+- **Mangler (sjekket 20.12):** artefakten har ikke widget, varsler eller markering (nettleser). Artefakten har hovedpunkter, «Skriv sakslista selv», autolagret programark og sletting av dokumenter.
 
 **Erstattet – les ikke som gjeldende:** «Mer»-menyen som navn (→ «Flere valg») · standpunkt som meny i saken (→ knapper 12.12) · møtesiden med tid/sted, ta stilling, sammendrag og notater OVER sakslista (→ sakslista først 12.12) · sakstittelen som undertittel i navigasjonslinja · «Nylig» øverst i møtelista og utsatte øverst (→ dagen øverst 10.12) · programmet som egen liste over sakslista (→ flettet inn 3.12) · prøveordningen Tidslinje / Kalenderdag / Nå-fokus på Mac (→ Magasin 10.12) · Mac: saken i eget ark i Magasin (→ folder seg ut) · taletjenesten valgt i «Mer» (→ seksjonen «Tekst») · Avbryt/Lagre i «Program og saker» (→ autolagring).
 
