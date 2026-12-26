@@ -20,7 +20,9 @@ jobs:
           Add-Content "$env:windir\System32\drivers\etc\hosts" "`n127.0.0.1 oqdjxiokzjepznvhbvkn.supabase.co"
           pip install uiautomation pillow
           Set-DisplayResolution -Width 1280 -Height 960 -Force -ErrorAction SilentlyContinue
-          python prove/kjor.py "$env:RUNNER_TEMP\app\Brev.exe" "$env:RUNNER_TEMP\ut"
+          $p = Start-Process python -ArgumentList "prove/kjor.py","$env:RUNNER_TEMP\app\Brev.exe","$env:RUNNER_TEMP\ut" -PassThru -RedirectStandardError "$env:RUNNER_TEMP\feil.txt" -WindowStyle Minimized
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); Get-Process Brev -ErrorAction SilentlyContinue | Stop-Process -Force }
+          Get-Content "$env:RUNNER_TEMP\feil.txt" | Select-Object -Last 12 | ForEach-Object { "::notice title=stderr::$_" }
       - name: Logg
         if: always()
         run: |

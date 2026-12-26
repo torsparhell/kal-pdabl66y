@@ -11,7 +11,7 @@ def ny(n,navn,emne,timer,lest=True,ref=None,html=None,til='ola@example.invalid',
     mid=f'm{n}@example.invalid'; d=(naa-datetime.timedelta(hours=timer)).isoformat()
     m=dict(AccountId=K,Folder='INBOX',Uid=n,UidValidity=1,MessageId=mid,InReplyTo=ref,References=[ref] if ref else [],ThreadKey=ref or mid,FromName=navn,FromAddress=fra or navn.split()[0].lower()+'@example.invalid',To=[dict(Name='',Address=til)],Cc=[],ReplyTo=[],Subject=emne,RawSubject=emne,Preview='Hei! Her kommer litt tekst som forhåndsvisning av e-posten.',Date=d,IsRead=lest,IsFlagged=n==3,HasAttachments=n==2)
     rader[mid]=m; tider[mid]=d
-    db.execute('insert or replace into epost values(?,?,?,?,?,?,?)',(K,mid,int(time.time()),json.dumps(m),emne.lower(),'Hei',html))
+    db.execute('insert or replace into epost values(?,?,?,?,?,?,?)',(K.replace('-',''),mid,int(time.time()),json.dumps(m),emne.lower(),'Hei',html))
 sig='<html><body><p>Se vedlegg.</p><p style="color:#000">Svart signatur</p><p style="color:#1F3864"><b>Marineblå linje</b> <a href="https://example.org" style="color:#000080">lenke</a></p></body></html>'
 ny(1,'Kari Nordmann','Sv: Deltakerliste',2,False,'rot@example.invalid',sig); ny(2,'Per Hansen','Sv: Deltakerliste',3,True,'rot@example.invalid',sig); ny(3,'Anne Lise Kristoffersen','Sv: Deltakerliste',200,True,'rot@example.invalid',sig)
 ny(4,'Eksempel AS','Faktura',5,True,None,sig); ny(5,'Annet firma','Faktura',30,True,None,sig); ny(6,'Nora Eksempel','Et ganske langt emne som må gå over to linjer i den smale lista',50,False,None,sig)
@@ -22,7 +22,8 @@ subprocess.check_call([sys.executable,os.path.join(H,'lagpdf.py'),os.path.join(m
 json.dump(dict(Id=kid,KontoId=K,Type='Ny',Status='Skriver',Til=[dict(Name='Kari',Address='kari@example.invalid')],Emne='Kladd med PDF',Tekst='Hei på deg',Signatur='',Vedlegg=[dict(Navn='Faktura.pdf',Fil='Faktura.pdf',Type='application/pdf',Storrelse=1200)]),open(os.path.join(A,'kladder',kid+'.json'),'w'))
 p=subprocess.Popen([sys.argv[1]]); time.sleep(25)
 logg=[]
-def si(*x): logg.append(' '.join(map(str,x))); print(*x,flush=True)
+def si(*x):
+    open(os.path.join(UT,'logg.txt'),'a',encoding='utf-8').write(' '.join(map(str,x))+'\n')
 def bilde(n):
     i=ImageGrab.grab(); i.thumbnail((1180,900)); b=io.BytesIO(); i.convert('RGB').save(b,'JPEG',quality=50); open(os.path.join(UT,n+'.jpg'),'wb').write(b.getvalue()); si('bilde',n,len(b.getvalue()),'lever' if p.poll() is None else 'AVSLUTTET %s'%p.returncode)
 def steg(n,f):
@@ -60,5 +61,4 @@ def arkiv():
 steg('11-mork-faktura',arkiv)
 steg('12-esc',lambda: a.SendKeys('{Esc}'))
 for f in glob.glob(os.path.join(L,'logg','*.log')): si(open(f,encoding='utf-8',errors='replace').read()[-9000:])
-open(os.path.join(UT,'logg.txt'),'w',encoding='utf-8').write('\n'.join(logg))
 p.kill()
