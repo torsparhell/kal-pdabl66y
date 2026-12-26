@@ -16,8 +16,11 @@ REPO = "torsparhell/kal-pdabl66y"
 MERKE = re.compile(r"^Bygg-vakt: code\s*$", re.M | re.I)     # linja Code setter i commit-meldingen
 ANDRE = ("brev-windows", "chrome", "edge-utlegg")
 # Elisabeths og venners apper har egne vakter, og prøvebygg er ikke utgaver
-IKKE = re.compile(r"^(vaner|loft-android|hard75|e\d+-|mat-android|marit|symptomer|hjem-android-prove)")
+IKKE = re.compile(r"^(vaner|loft-android|hard75|e\d+-|mat-android|marit|symptomer|hjem-android-prove|skjermbilder-)")
 APPLE_TAK = re.compile(r"upload limit reached", re.I)
+# GitHub gir «cancelled» også når en jobb går over timeout-minutes. Da har ingen nyere push tatt over: bygget hang, og versjonen
+# kom aldri ut (26.12.2026, funn gj-oppsett-tidsgrense-leses-som-avbrutt). Merknaden på jobben er det eneste som skiller dem.
+TIDSGRENSE = re.compile(r"exceeded the maximum execution time", re.I)
 MAKS_FORSOK = 3   # som bygg-igjen.py
 _token = None
 
@@ -55,13 +58,13 @@ def eget(run):
     return run.get("head_branch") == "main" and (run.get("head_repository") or {}).get("full_name") == REPO
 
 
-def status_av(konklusjon, uten_maskin, utdrag):
+def status_av(konklusjon, uten_maskin, utdrag, over_tid=False):
     if konklusjon in ("success", "skipped", "neutral"):
         return "gront"
     if uten_maskin:
         return "uten_maskin"
     if konklusjon == "cancelled":
-        return "avbrutt"
+        return "rodt" if over_tid else "avbrutt"
     return "apple" if APPLE_TAK.search(utdrag or "") else "rodt"
 
 
@@ -88,9 +91,24 @@ def merknader(jobb_id):
     return api(f"/check-runs/{jobb_id}/annotations")
 
 
+def over_tid(jobb, merknader):
+    """Navnene på jobbene som ble stoppet av tidsgrensen (timeout-minutes). Tom liste = ingen. Kan merknadene ikke leses, er svaret
+    «ingen», som før."""
+    ut = []
+    for j in jobb:
+        if j.get("conclusion") not in ("cancelled", "timed_out"):
+            continue
+        try:
+            if j.get("conclusion") == "timed_out" or any(TIDSGRENSE.search(a.get("message") or "") for a in merknader(j["id"])):
+                ut.append(j["name"])
+        except Exception:  # noqa: BLE001
+            pass
+    return ut
+
+
 def feilutdrag(run_id, jobb):
     """Stegene som feilet og feillinjene. Loggen er offentlig fra før; dette er bare et utdrag av den."""
-    linjer = []
+    linjer = [f"Jobb {n} – STOPPET AV TIDSGRENSEN (bygget hang; ingen nyere push tok over)" for n in over_tid(jobb, merknader)]
     for j in jobb:
         if j.get("conclusion") not in ("failure", "timed_out"):
             continue
@@ -119,8 +137,9 @@ def rad(run):
         return dict(r, status="gront")
     jobb = jobber(run["id"])
     uten = importlib.import_module("bygg-igjen").uten_maskin(jobb, merknader)
-    utdrag = "" if uten or run["conclusion"] == "cancelled" else feilutdrag(run["id"], jobb)
-    return dict(r, status=status_av(run["conclusion"], uten, utdrag), utdrag=utdrag or None, fra_code=any(c for _, _, c in nytt_siden_gront(run)))
+    hang = bool(not uten and run["conclusion"] == "cancelled" and over_tid(jobb, merknader))
+    utdrag = "" if uten or (run["conclusion"] == "cancelled" and not hang) else feilutdrag(run["id"], jobb)
+    return dict(r, status=status_av(run["conclusion"], uten, utdrag, hang), utdrag=utdrag or None, fra_code=any(c for _, _, c in nytt_siden_gront(run)))
 
 
 def meld(run_id=None):
@@ -185,15 +204,16 @@ def alder(run, felt="created_at"):
     return (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(run[felt].replace("Z", "+00:00"))).total_seconds()
 
 
-def ferdig(run, uten_maskin):
-    """venter | gront | rodt | avbrutt. Uten maskin startes av bygg-igjen.yml, så da ventes det videre til forsøkene er brukt."""
+def ferdig(run, uten_maskin, hang=False):
+    """venter | gront | rodt | avbrutt. Uten maskin startes av bygg-igjen.yml, så da ventes det videre til forsøkene er brukt.
+    hang: avbrutt av tidsgrensen, ikke av en nyere push – det er rødt."""
     if run["status"] != "completed":
         return "venter"
     if run["conclusion"] in ("success", "skipped", "neutral"):
         return "gront"
     if uten_maskin:   # bygg-igjen.yml går hver halve time; har den ikke startet bygget på 90 minutter, kommer den ikke
         return "venter" if (run.get("run_attempt") or 1) < MAKS_FORSOK and alder(run, "updated_at") < 90 * 60 else "rodt"
-    return "avbrutt" if run["conclusion"] == "cancelled" else "rodt"
+    return "avbrutt" if run["conclusion"] == "cancelled" and not hang else "rodt"
 
 
 def folg(sha):
@@ -204,7 +224,7 @@ def folg(sha):
     status = importlib.import_module("bygg-status")
     status.api = api   # med innlogging: 5000 oppslag i timen, ikke 60
     igjen = importlib.import_module("bygg-igjen")
-    start, sist, sett = time.monotonic(), "", {}
+    start, sist, sett, hengt = time.monotonic(), "", {}, {}
     while True:
         try:
             runs = api(f"/actions/runs?head_sha={sha}&per_page=100")["workflow_runs"]
@@ -218,7 +238,13 @@ def folg(sha):
                     if r["id"] in borte or r["conclusion"] == "cancelled":
                         runs += api(f"/actions/workflows/{r['workflow_id']}/runs?branch=main&per_page=30")["workflow_runs"]
                 valgt = velg(list({r["id"]: r for r in runs}.values()), sha, borte)
-            ut = {app: ferdig(r, r["id"] in borte or uten_maskin(r)) for app, r in valgt.items()}
+            def hang(r):   # bare avbrutte bygg ingen nyere har tatt over for; svaret endrer seg ikke, så det hentes én gang
+                if r["status"] != "completed" or r["conclusion"] != "cancelled":
+                    return False
+                if r["id"] not in hengt:
+                    hengt[r["id"]] = bool(over_tid(jobber(r["id"]), merknader))
+                return hengt[r["id"]]
+            ut = {app: ferdig(r, r["id"] in borte or uten_maskin(r), hang(r)) for app, r in valgt.items()}
             sett, sist = {a: (valgt[a], s) for a, s in ut.items()}, ""
         except Exception as e:  # noqa: BLE001 – nettet kan falle ut mens Macen sover
             ut, sist = {}, f"{type(e).__name__}: {e}"
@@ -295,6 +321,11 @@ def selvtest():
           [True, True, False, False])
     sjekk("status", [status_av(*x) for x in (("success", False, ""), ("failure", True, ""), ("cancelled", False, ""), ("failure", False, "error: Upload limit reached"),
                                             ("failure", False, "error: x"), ("timed_out", False, ""))], ["gront", "uten_maskin", "avbrutt", "apple", "rodt", "rodt"])
+    mk = lambda i: [{"message": "The job running on runner X has exceeded the maximum execution time of 40 minutes."}] if i == 7 else [{"message": "The operation was canceled."}]
+    jb = lambda i, k: {"id": i, "name": f"bygg{i}", "conclusion": k}
+    sjekk("tidsgrensen: kjennes igjen på merknaden", [over_tid([jb(7, "cancelled"), jb(8, "cancelled"), jb(9, "success")], mk), over_tid([jb(8, "cancelled")], mk)], [["bygg7"], []])
+    sjekk("tidsgrensen: avbrutt av tidsgrensen er rødt, avbrutt av en nyere push er ikke", [status_av("cancelled", False, "", True), status_av("cancelled", False, "", False)], ["rodt", "avbrutt"])
+    sjekk("tidsgrensen: uten maskin går fortsatt foran", status_av("cancelled", True, "", True), "uten_maskin")
     r = lambda i, sha="a", s="completed", k="success", app="handle-ios", gren="main", eier=REPO, n=1, gammel=0: {
         "id": i, "head_sha": sha, "status": s, "conclusion": k, "path": f".github/workflows/{app}.yml", "head_branch": gren, "run_attempt": n, "head_repository": {"full_name": eier},
         "updated_at": (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=gammel)).isoformat()}
@@ -307,6 +338,7 @@ def selvtest():
     sjekk("rødt følges ikke over i neste", ider(r(1, k="failure"), r(2, sha="b")), [1])
     sjekk("ferdig", [ferdig(*x) for x in ((r(1, s="queued", k=None), False), (r(1), False), (r(1, k="failure"), False), (r(1, k="cancelled"), False),
                                          (r(1, k="failure"), True), (r(1, k="failure", n=3), True))], ["venter", "gront", "rodt", "avbrutt", "venter", "rodt"])
+    sjekk("ferdig: bygget hang til tidsgrensen", [ferdig(r(1, k="cancelled"), False, True), ferdig(r(1, k="cancelled"), False, False)], ["rodt", "avbrutt"])
     return 1 if feil else 0
 
 

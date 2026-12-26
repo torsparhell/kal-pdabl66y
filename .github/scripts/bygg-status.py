@@ -110,6 +110,33 @@ def uten_maskin(jobber):
         return False
 
 
+_hang = {}
+
+
+def hang(jobber):
+    """Jobbene som ble stoppet av tidsgrensen (GitHub kaller også det «cancelled»). Hentes én gang."""
+    n = tuple(j["id"] for j in jobber)
+    if n not in _hang:
+        _hang[n] = byggevakt.over_tid(jobber, lambda i: api(f"/check-runs/{i}/annotations"))
+    return _hang[n]
+
+
+def avbrutt_linjer(konklusjon, uten, hengt):
+    """Det som sies om et bygg som ikke ble grønt og kanskje ikke er en kodefeil. Rekkefølgen: uten maskin, tidsgrensen, avbrutt.
+    en() ser alltid på det NYESTE bygget av appen, så «et nyere push tok over» sies aldri her (26.12.2026: det ble sagt uten å
+    være sjekket, også når bygget hadde hengt til tidsgrensen, og da kom versjonen aldri ut)."""
+    if uten:
+        return ["GitHub fant ingen maskin, ikke feil i koden. bygg-igjen.yml starter det selv (hver halve time, høyst to ganger).",
+                "→ Ikke rett, ikke push. Sett ÉN ny send_later om 45 min med samme kommando. Si ingenting nå."]
+    if hengt:
+        return [f"STOPPET AV TIDSGRENSEN (jobben {', '.join(hengt)} hang) – regnes som FEILET: versjonen er IKKE ute, og ingen nyere push har tatt over.",
+                "→ Sjelden en feil i koden. Si kort til Tor at bygget hang og ikke er ute. Les loggen før du starter det på nytt."]
+    if konklusjon == "cancelled":
+        return ["AVBRUTT – og dette er det nyeste bygget av appen, så ingen nyere push har tatt over (stoppet for hånd, eller flyttet mellom maskinene).",
+                "→ Sett ÉN ny send_later om 8 min med samme kommando. Står det likt da: si kort til Tor at bygget ble avbrutt og ikke er ute."]
+    return []
+
+
 def chrome_linje(jobber):
     """Grønt Chrome-bygg er ikke det samme som lastet opp: merknaden fra chrome.yml sier hva som skjedde."""
     tekst = ""
@@ -172,13 +199,9 @@ def en(app):
         print(f"FERDIG OG GRØNT etter {round((tid(r['updated_at']) - tid(r['run_started_at'])).total_seconds() / 60)} min.")
         print("→ Var siste push din: si kort til Tor: versjon i TestFlight + linja «Byggemaskin: …» over. Var den en annen chats: si ingenting. Ingen flere påminnelser.")
         return
-    if r["conclusion"] == "cancelled":
-        print("AVBRUTT – et nyere push av samme app tok over (ikke en feil).")
-        print("→ Det nyere bygget har med commiten din. Sett ÉN ny send_later om 8 min med samme kommando. Si ingenting nå.")
-        return
-    if uten_maskin(jobber):
-        print("GitHub fant ingen maskin, ikke feil i koden. bygg-igjen.yml starter det selv (hver halve time, høyst to ganger).")
-        print("→ Ikke rett, ikke push. Sett ÉN ny send_later om 45 min med samme kommando. Si ingenting nå.")
+    for linje in avbrutt_linjer(r["conclusion"], uten_maskin(jobber), hang(jobber)):
+        print(linje)
+    if r["conclusion"] == "cancelled" and (uten_maskin(jobber) or not hang(jobber)) or uten_maskin(jobber):
         return
     print(f"FEILET ({r['conclusion']}).")
     for j in jobber:
@@ -197,7 +220,24 @@ def en(app):
     print("  Tredje mislykkede forsøk på samme feil: stopp og si fra til Tor.")
 
 
+def selvtest():
+    feil = []
+
+    def sjekk(navn, fikk, ventet):
+        print(f"{'✓' if fikk == ventet else '✗'} {navn}" + ("" if fikk == ventet else f": fikk {fikk}, ventet {ventet}"))
+        feil.extend([navn] if fikk != ventet else [])
+    forste = lambda *a: (avbrutt_linjer(*a) or [""])[0].split(" –")[0].split(",")[0].split(" (")[0]
+    sjekk("hang til tidsgrensen: feilet, ikke «nyere push»", forste("cancelled", False, ["bygg"]), "STOPPET AV TIDSGRENSEN")
+    sjekk("uten maskin går foran", forste("cancelled", True, ["bygg"]), "GitHub fant ingen maskin")
+    sjekk("avbrutt: sier ikke at et nyere push tok over", (forste("cancelled", False, []), "tok over (ikke en feil)" in " ".join(avbrutt_linjer("cancelled", False, []))), ("AVBRUTT", False))
+    sjekk("vanlig rødt bygg: ingen ekstra linjer", avbrutt_linjer("failure", False, []), [])
+    print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
+    return 1 if feil else 0
+
+
 if __name__ == "__main__":
+    if "--selvtest" in sys.argv:
+        sys.exit(selvtest())
     apper = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not apper:
         print(__doc__)
