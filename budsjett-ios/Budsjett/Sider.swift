@@ -33,7 +33,8 @@ struct BetalTilbake: View {
     @State private var del = ""
 
     var body: some View {
-        if let t = store.oversikt?.skylder_buffer, t.kategori_id == kategori.id {
+        // Ikke i en måned før gjelden oppsto: der ble pengene lagt av, men gjelden sto som før (kontroll 26.12.2026)
+        if let ov = store.oversikt, let t = ov.skylder, t.kategori_id == kategori.id, t.gjelder(ov.maned) {
             VStack(alignment: .leading, spacing: 8) {
                 Button("Betal tilbake \(Fmt.belop(t.belop))", systemImage: "arrow.uturn.backward.circle") { betal(t.belop, t) }
                     .buttonStyle(.bordered)
@@ -56,7 +57,10 @@ struct BetalTilbake: View {
     }
 
     /// Den faste sparingen teller ikke som tilbakebetaling. Er den ikke fordelt ennå i måneden, legges den med.
-    private func mangler(_ t: Oversikt.TilGode) -> Double { max(0, (t.fast ?? 0) - kategori.fordelt) }
+    private func mangler(_ t: Oversikt.TilGode) -> Double { Self.mangler(t, fordelt: kategori.fordelt) }
+    static func mangler(_ t: Oversikt.TilGode, fordelt: Double) -> Double { max(0, (t.fast ?? 0) - fordelt) }
+    /// Det kategorien skal stå med etter at `belop` er betalt tilbake
+    static func nyttFordelt(_ t: Oversikt.TilGode, fordelt: Double, betal belop: Double) -> Double { fordelt + mangler(t, fordelt: fordelt) + belop }
 
     private func betalDel(_ t: Oversikt.TilGode) {
         guard let v = tolkBelop(del), v > 0 else { return }
@@ -65,8 +69,12 @@ struct BetalTilbake: View {
     }
 
     private func betal(_ belop: Double, _ t: Oversikt.TilGode) {
-        let s = store, k = kategori, maned = store.manedIso, ny = kategori.fordelt + mangler(t) + belop
-        Task { await s.fordel(k.id, ny, maned: maned) }
+        let s = store, k = kategori, maned = store.manedIso, for_ = kategori.fordelt
+        let ny = Self.nyttFordelt(t, fordelt: for_, betal: belop)
+        Task {
+            await s.fordel(k.id, ny, maned: maned)
+            s.tilbyAngre("Betalt tilbake \(Fmt.belop(belop))", angre: { await s.fordel(k.id, for_, maned: maned) })
+        }
     }
 }
 

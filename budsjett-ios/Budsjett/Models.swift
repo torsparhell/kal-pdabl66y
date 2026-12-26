@@ -20,7 +20,23 @@ struct Oversikt: Decodable {
     /// Penger noen i husholdningen skylder felles (vises på forsiden og i Plan)
     var til_gode: TilGode?
     var skylder_buffer: TilGode?
-    struct TilGode: Codable, Hashable { var navn: String; var kategori_id: String; var belop: Double; var betalt: Double; var fast: Double? }
+    /// Det felles skylder Buffer, bare når det er noe igjen å betale. Feltet over står også når det er betalt ned uten
+    /// nett, så «Angre» kan legge beløpet tilbake (kontroll 26.12.2026).
+    var skylder: TilGode? { skylder_buffer.flatMap { $0.belop >= 0.5 ? $0 : nil } }
+    struct TilGode: Codable, Hashable {
+        var navn: String; var kategori_id: String; var belop: Double; var betalt: Double; var fast: Double?
+        /// Første måned som teller som tilbakebetaling (bare «skylder Buffer»). nil fra en eldre server: alle måneder.
+        var fra: String?
+        /// Fordeling i måneden `maned` (ISO) regnes med av serveren
+        func gjelder(_ maned: String) -> Bool { fra.map { maned.prefix(7) >= $0.prefix(7) } ?? true }
+        /// Det som er igjen når kategorien går fra `gammel` til `ny` fordelt i en måned: bare det utover den faste sparingen teller
+        func etter(fordelt gammel: Double, blir ny: Double) -> TilGode {
+            var s = self
+            let endring = max(0, ny - (fast ?? 0)) - max(0, gammel - (fast ?? 0))
+            s.belop = max(0, belop - endring); s.betalt += endring
+            return s
+        }
+    }
 
     /// Banker der tilgangen er gått ut eller går ut innen sju dager (varselet på iPhone og Mac)
     var bankerSomMaFornyes: [Kobling] { (koblinger ?? []).filter(\.maFornyes) }

@@ -146,3 +146,14 @@ Deno.test("Framover: «forslag» lagrer en rad uten beløp, tomt beløp sletter 
   assert(b.kall[0].q.includes("values (?, ?, null)") && b.kall[0].q.includes("do update set belop = null"));
   assert(b.kall[1].q.startsWith("delete from budsjett.prognose"));
 });
+
+// Kontroll 26.12.2026 (2026-12-25-gj-budsjett-betal-tilbake-feil-maned): appen må vite fra hvilken måned en fordeling
+// teller som tilbakebetaling, ellers legges penger av i en eldre måned uten at gjelden går ned.
+Deno.test("Oversikt: «skylder Buffer» sier fra hvilken måned tilbakebetaling teller", async () => {
+  const b = base((q) => q.includes("budsjett.oversikt") ? [{ o: { maned: "2026-11-01" }, a: 0 }]
+    : q.includes("i.id = 'skylder_buffer'") ? (q.includes("'fra' fra") ? [{ navn: "Felles skylder Buffer", kategori_id: "k", belop: 3000, betalt: 0, fast: 500, fra: "2026-12-01" }]
+      : [{ navn: "Felles skylder Buffer", kategori_id: "k", belop: 3000, betalt: 0, fast: 500 }]) : []);
+  const { handling } = await last(b.sql, ["handling"]);
+  const r = await handling("oversikt", { maned: "2026-11-01" }, req);
+  lik(r.skylder_buffer?.fra, "2026-12-01");
+});

@@ -9,11 +9,11 @@ create function public.is_owner() returns boolean language sql stable as $$ sele
 create table budsjett.kontoer (id uuid primary key default gen_random_uuid(), navn text, type text, bank text, iban text);
 create table budsjett.kategorier (id uuid primary key default gen_random_uuid(), navn text, skjult boolean default false);
 create table budsjett.regler (monster text, kategori_id uuid, nytt_motpartnavn text, prioritet int default 100);
-create table budsjett.transaksjon_deler (transaksjon_id uuid, kategori_id uuid, belop numeric);
+create table budsjett.transaksjon_deler (id uuid primary key default gen_random_uuid(), transaksjon_id uuid, kategori_id uuid, belop numeric, notat text);
 create table budsjett.prognose (maned date not null, kategori_id uuid not null, belop numeric not null, endret timestamptz not null default now(), primary key (maned, kategori_id));
 create table budsjett.transaksjoner (id uuid primary key default gen_random_uuid(), konto_id uuid, dato date, belop numeric, motpart text, tekst text,
   kategori_id uuid, overforing_konto_id uuid, overforing_par_id uuid, godkjent boolean default false, kilde text default 'bank',
-  endret timestamptz default now(), forslag jsonb, detalj text, merke text);
+  endret timestamptz default now(), forslag jsonb, detalj text, merke text, notat text);
 create function budsjett.foresla(boolean default false) returns int language sql as $$ select 0 $$;
 create function budsjett.kortregler() returns void language sql as $$ $$;
 create function budsjett.autokategoriser() returns jsonb language sql as $$ select '{}'::jsonb $$;

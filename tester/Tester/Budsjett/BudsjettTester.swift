@@ -60,6 +60,42 @@ final class FordelingTester: XCTestCase {
         XCTAssertEqual(sum(o), for_, accuracy: 0.001)
     }
 
+    /// Oversikt der det felles skylder Buffer 3000, med 500 i fast sparing hver måned (oppdiktede tall)
+    private func medSkylder(maned: String = "2026-12-01", fordelt: Double) throws -> Oversikt {
+        var json = try JSONSerialization.jsonObject(with: oversiktJSON(maned: maned, klar: 9000, [kategori("buffer", fordelt: fordelt), kategori("a", fordelt: 2000)])) as! [String: Any]
+        json["skylder_buffer"] = ["navn": "Felles skylder Buffer", "kategori_id": "buffer", "belop": 3000.0, "betalt": 0.0, "fast": 500.0, "fra": "2026-12-01"]
+        return try JSONDecoder().decode(Oversikt.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+    /// Det knappen «Betal tilbake» sender: fordelt + det som mangler av den faste sparingen + det som står igjen
+    private func trykkBetalTilbake(_ o: inout Oversikt) {
+        guard let t = o.skylder_buffer, t.belop >= 0.5 else { return }   // knappen står bare når noe gjenstår
+        let f = k(o, "buffer").fordelt
+        BudsjettKo.anvend(op("fordel", ["kategori_id": "buffer", "belop": f + max(0, (t.fast ?? 0) - f) + t.belop], maned: String(o.maned.prefix(10))), pa: &o)
+    }
+
+    /// Kontroll 26.12.2026 (2026-12-25-gj-budsjett-betal-tilbake-dobbelt): to trykk før serveren har svart, eller uten
+    /// nett, fordelte hele beløpet to ganger, fordi gjelden på knappen sto urørt.
+    func testBetalTilbakeToTrykkBetalerEnGang() throws {
+        var o = try medSkylder(fordelt: 200)
+        trykkBetalTilbake(&o); trykkBetalTilbake(&o)
+        XCTAssertEqual(k(o, "buffer").fordelt, 3500, "fast 500 + gjelden 3000, én gang")
+        XCTAssertEqual(o.skylder_buffer?.belop ?? 0, 0)
+        // «Angre» legger gjelden tilbake, også uten nett
+        BudsjettKo.anvend(op("fordel", ["kategori_id": "buffer", "belop": 200.0]), pa: &o)
+        XCTAssertEqual(o.skylder_buffer?.belop, 3000)
+        // Bare det utover den faste sparingen teller, og en flytting dit teller som en fordeling
+        BudsjettKo.anvend(op("fordel", ["kategori_id": "buffer", "belop": 500.0]), pa: &o)
+        XCTAssertEqual(o.skylder_buffer?.belop, 3000)
+        BudsjettKo.anvend(op("flytt", ["fra_kategori_id": "a", "til_kategori_id": "buffer", "belop": 1000.0]), pa: &o)
+        XCTAssertEqual(o.skylder_buffer?.belop, 2000)
+        // Samme kø lagt oppå ferske tall fra serveren gir samme svar (ny lasting uten nett)
+        var fersk = try medSkylder(fordelt: 200)
+        for e in [op("fordel", ["kategori_id": "buffer", "belop": 500.0]), op("flytt", ["fra_kategori_id": "a", "til_kategori_id": "buffer", "belop": 1000.0])] {
+            BudsjettKo.anvend(e, pa: &fersk)
+        }
+        XCTAssertEqual(fersk.skylder_buffer?.belop, 2000)
+    }
+
     func testEndringIAnnenMaanedRorerIkkeDenneMaaneden() {
         var o = oversikt(maned: "2027-01-01", kategori("a", fordelt: 100))
         BudsjettKo.anvend(op("fordel", ["kategori_id": "a", "belop": 900.0], maned: "2026-12-01"), pa: &o)
@@ -218,6 +254,16 @@ final class BudsjettKoTester: XCTestCase {
         XCTAssertTrue(Store.kanIkkeGjentas("flytt", [:]))
         XCTAssertTrue(Store.kanIkkeGjentas("transaksjon_lagre", [:]))
         XCTAssertFalse(Store.kanIkkeGjentas("transaksjon_lagre", ["ny_id": "x"]))
+    }
+
+    /// Hurtigvalget for hele måneden øker bare (Tor 25.12.2026, funn 2026-12-25-gj-budsjett-snitt12-tar-bort): en kategori
+    /// med mer enn snittet står, og et nedbetalt lån (negativt fordelt) får ikke pengene lagt tilbake.
+    func testSnitt12TarAldriBortPenger() async throws {
+        func kat(_ id: String, _ fordelt: Double, snitt: Double) -> [String: Any] { var d = kategori(id, fordelt: fordelt); d["snitt12"] = snitt; return d }
+        s.oversikt = try JSONDecoder().decode(Oversikt.self, from: oversiktJSON([kat("lav", 100, snitt: 500), kat("hoy", 900, snitt: 500), kat("laan", -400, snitt: 500), kat("lik", 500, snitt: 500)]))
+        await s.fordelSnitt12()
+        XCTAssertEqual(s.ko.map(\.handling), ["fordel_flere"])
+        XCTAssertEqual(s.ko.first?.dict["belop"] as? [String: Double], ["lav": 500])
     }
 
     func testNyTransaksjonHarSammeIdVedNyttForsok() async {
