@@ -123,6 +123,32 @@ final class TolkerTester: XCTestCase {
             XCTAssertFalse(Tolker.forslag(tekst: t, data: data).kreditnota, t)
         }
     }
+    /// Kontroll 26.12.2026 (2026-12-25-gj-felles-kredittnota-to-t): «kredittnota» med to t-er er like vanlig
+    func testKredittnotaMedToTer() {
+        for t in ["Firma AS\nKREDITTNOTA\n1 250,00", "Emne: SV: Kredittnota 12", "Kredittnotanr: 7", "Vår kredittnota-nr 5", "Kredittfaktura 9", "  Kredittnota\nTil gode 400,00"] {
+            XCTAssertTrue(Tolker.forslag(tekst: t, data: data).kreditnota, t)
+        }
+        for t in ["Ved feil sender vi kredittnota innen 14 dager", "Faktura 12\nKredittid 14 dager\nÅ betale 100,00", "Kredittkort belastet 100,00"] {
+            XCTAssertFalse(Tolker.forslag(tekst: t, data: data).kreditnota, t)
+        }
+    }
+    /// Kontroll 26.12.2026 (2026-12-25-gj-felles-forfallsdato-som-belop): dag og måned i en dato er ikke et beløp.
+    /// «Å betale innen 12.12.2026: 1 250,00» ga 12,12 kr.
+    func testDatoErIkkeEtBelop() {
+        let par: [(String, Double)] = [("Å betale innen 12.12.2026: 1 250,00", 1250), ("Å betale innen 12.12.26 1250,00", 1250), ("Til betaling 05/01/2027 kr 980,00", 980),
+                                       ("Forfall 31.12.2026\nÅ betale 31.12.2026 kr 1 250,00", 1250), ("Å betale innen 1.2.2027: 99,00", 99),
+                                       ("Fakturadato 12.12.2026\nLevert 12.12.2026\nVare 4300,00", 4300), ("Fakturadato 12.12.26\nLevert 12.12.26\nVare 4300,00", 4300),
+                                       ("Dato 12.12.2026\n750,00", 750), ("Kr.250,00", 250), ("Beløp 99,50.\n2 stk", 99.5), ("Å betale\n1 250,00", 1250)]
+        for (t, b) in par { XCTAssertEqual(Tolker.finnBelop(t, typisk: nil), b, t) }
+    }
+    /// Kontroll 26.12.2026 (2026-12-25-gj-regnskap-klare-bilag-kreditnota): en kreditnota er aldri «klar» på en utbetaling
+    func testKreditnotaErIkkeKlarPaaEnUtbetaling() {
+        let nota = Tolker.forslag(tekst: "Firma AS\nKREDITNOTA\n640,00", data: data)
+        let regning = Tolker.forslag(tekst: "Firma AS\nFaktura 12\nÅ betale 640,00", data: data)
+        XCTAssertTrue(KlareBilagModell.kreditnotaPaUtbetaling(nota, linje(1, "2026-12-21", -640)))
+        XCTAssertFalse(KlareBilagModell.kreditnotaPaUtbetaling(nota, linje(2, "2026-12-21", 640)), "pengene tilbake skal virke som før")
+        XCTAssertFalse(KlareBilagModell.kreditnotaPaUtbetaling(regning, linje(1, "2026-12-21", -640)))
+    }
     /// IBAN-ene er de offentlige eksemplene fra standarden
     func testUtenlandskKonto() {
         XCTAssertEqual(Tolker.utenlandskIBAN("IBAN: DE89 3704 0044 0532 0130 00 BIC COBADEFF"), "DE89370400440532013000")
@@ -350,6 +376,12 @@ final class LaeringTester: XCTestCase {
         XCTAssertTrue(FikenWeb.uklart(URLError(.timedOut)))
         XCTAssertTrue(FikenWeb.uklart(FikenWeb.Feil(errorDescription: "x", kode: 502)))
         XCTAssertFalse(FikenWeb.uklart(FikenWeb.Feil(errorDescription: "x", kode: 400)))
+    }
+    /// Kontroll 26.12.2026 (2026-12-25-gj-brev-betal-prov-igjen-uten-handling): er alt som feilet uvisst, finnes det ikke noe å
+    /// prøve på nytt, og banneret i Brev skal ikke ha «Prøv igjen» (den tok bare bort beskjeden)
+    func testUvisstHarIkkeNoeAaProveIgjen() {
+        XCTAssertFalse(BrevEtterarbeid(melding: "Uvisst om PDF-en ble lagt ved kjøpet. Sjekk i Fiken.").kanProvesIgjen)
+        XCTAssertTrue(BrevEtterarbeid(melding: "PDF-en ble ikke lagt ved kjøpet.", provIgjen: { (nil, nil) }).kanProvesIgjen)
     }
 }
 

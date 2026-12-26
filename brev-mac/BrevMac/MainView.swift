@@ -20,9 +20,10 @@ struct MainView: View {
         case .svar, .svarAlle, .videresend:
             guard let item = én else { return }
             Task {
-                guard let m = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
-                let c: ComposeContext = h == .videresend ? .forward(item, m) : .reply(item, m, all: h == .svarAlle && !item.andreMottakere.isEmpty)
-                openWindow(id: "compose", value: state.newCompose(c))
+                await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet e-posten") { m in
+                    let c: ComposeContext = h == .videresend ? .forward(item, m) : .reply(item, m, all: h == .svarAlle && !item.andreMottakere.isEmpty)
+                    openWindow(id: "compose", value: state.newCompose(c))
+                }
             }
         case .utsett:
             state.snoozing = én
@@ -177,8 +178,9 @@ struct MainView: View {
                 FraClaudeView { t in
                     state.visFraClaude = false
                     Task {
-                        guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                        openWindow(id: "compose", value: state.newCompose(mail.kladdKontekst(t.item, message, claudeRad: t.id, gjoremal: t.rad.gjoremal)))
+                        await mail.hentOgSkriv(t.item, feiltekst: "Fikk ikke hentet kladden") { message in
+                            openWindow(id: "compose", value: state.newCompose(mail.kladdKontekst(t.item, message, claudeRad: t.id, gjoremal: t.rad.gjoremal)))
+                        }
                     }
                 }
                 .navigationTitle("Fra Claude")
@@ -466,7 +468,7 @@ struct SidebarView: View {
     private var synligeRader: [SideRad] {
         rekkefølge.filter { rad in
             switch rad {
-            case .utboks: return !mail.outbox.isEmpty
+            case .utboks: return !mail.utboksliste.isEmpty
             case .fraClaude: return !claudeUtkastListe.treff.isEmpty
             default: return true
             }
@@ -501,7 +503,7 @@ struct SidebarView: View {
             .buttonStyle(.plain)
             .help("Åpne månedskalenderen (⌥⌘K)")
         case .utboks:
-            row(.outbox, "Utboks", "tray.and.arrow.up", count: mail.outbox.filter { $0.delivered != true }.count)
+            row(.outbox, "Utboks", "tray.and.arrow.up", count: mail.utboksliste.filter { $0.delivered != true }.count)
         case .fraClaude:
             Button { state.visFraClaude = true } label: {
                 Label { Text("Fra Claude (\(claudeUtkastListe.treff.count))") } icon: {

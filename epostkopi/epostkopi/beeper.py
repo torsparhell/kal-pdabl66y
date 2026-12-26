@@ -453,7 +453,11 @@ def hent(oppsett, logg):
                     except Exception as e:
                         feil(k.navn, e)
                         aktive.remove(k)
-            lager.avslutt(any(k.fjernet for k in alle))
+            if not lager.avslutt(any(k.fjernet for k in alle)):
+                logg("Meldinger: fikk ikke skrevet reserven av databasen")
+                kode = "disk" if kode == "ok" else kode
+            if lager.reddet:
+                logg("Meldinger: databasen var borte eller ødelagt. Den er laget på nytt av reserven og tekstfilene")
             _meld(oppsett, nokler, lager, kode, macfeil, alle, logg)
             t = lager.tall()
             nye, fjernet = sum(k.nye for k in alle), sum(k.fjernet for k in alle)

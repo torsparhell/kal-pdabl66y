@@ -485,15 +485,21 @@ final class Store: ObservableObject {
         } catch { vis(error) }
     }
 
+    /// Hurtigvalget for hele måneden øker bare (Tor 25.12.2026): en kategori som alt har mer enn snittet, står, og et
+    /// nedbetalt lån (negativt fordelt) får ikke pengene lagt tilbake. Samme regel som «auto_fordel» på serveren.
+    nonisolated static func snitt12Belop(_ kat: [BudsjettKategori]) -> [String: Double] {
+        var belop: [String: Double] = [:]
+        for k in kat {
+            guard let s = k.snitt12, s > 0.5, s - k.fordelt > 0.5, k.fordelt >= 0 else { continue }
+            belop[k.id] = s
+        }
+        return belop
+    }
+
     /// Fordeler snittet av de siste 12 månedene til alle kategorier som har et snitt.
     func fordelSnitt12() async {
         guard await riktigManed() else { return }
-        let kat = (oversikt?.grupper ?? []).flatMap { $0.kategorier ?? [] }
-        var belop: [String: Double] = [:]
-        for k in kat {
-            guard let s = k.snitt12, s > 0.5, abs(s - k.fordelt) > 0.5 else { continue }
-            belop[k.id] = s
-        }
+        let belop = Self.snitt12Belop((oversikt?.grupper ?? []).flatMap { $0.kategorier ?? [] })
         // Én forespørsel for alle kategoriene, ikke én per kategori (gk-budsjett-35)
         guard !belop.isEmpty else { return }
         if await skriv("fordel_flere", ["maned": manedIso, "belop": belop]), ko.isEmpty { await last() }

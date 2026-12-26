@@ -158,7 +158,7 @@ enum Fiken {
         // Skannet PDF der tekstgjenkjenningen på enheten fant faktura-ord (Tor 8.12.2026)
         if erSkannetFaktura(item) { return true }
         let text = (item.subject + " " + (item.preview ?? "")).lowercased()
-        if ["faktura", "invoice", "regning", "forfall", "betalingsfrist", "kreditnota"].contains(where: text.contains) {
+        if ["faktura", "invoice", "regning", "forfall", "betalingsfrist", "kreditnota", "kredittnota"].contains(where: text.contains) {
             return true
         }
         // «kid» bare som helt ord – ikke «Skidagen» o.l. (feiljakt 2026-12-07-gj-b05-07)
@@ -192,7 +192,7 @@ enum Fiken {
         let emne = item.subject.lowercased()
         let filer = item.info.parts.compactMap(\.filename).joined(separator: " ").lowercased()
         let tekst = emne + " " + filer
-        if ["faktura", "invoice", "kreditnota", "regning", "kvittering", "kvitering", "utlegg", "kontingentfordeling"]
+        if ["faktura", "invoice", "kreditnota", "kredittnota", "regning", "kvittering", "kvitering", "utlegg", "kontingentfordeling"]
             .contains(where: tekst.contains) { return false }
         let dokumentord = ["protokoll", "referat", "saksliste", "sakspapir", "innkalling", "vedtekt",
                            "årsberetning", "årsmelding", "styremøte", "forretningsutvalg", "signert", "signed",
@@ -280,7 +280,7 @@ enum Fiken {
     static func harFakturaord(_ tekst: String) -> Bool {
         // Både et faktura-ord og et betalingsord – ett ord alene traff møtedokumenter som nevner fakturaer (Tor 10.12.2026)
         let t = tekst.lowercased()
-        let fakturaord = ["faktura", "invoice", "kreditnota", "regning"].contains(where: t.contains)
+        let fakturaord = ["faktura", "invoice", "kreditnota", "kredittnota", "regning"].contains(where: t.contains)
         let betalingsord = ["forfallsdato", "forfall", "betalingsfrist", "å betale", "kontonummer", "beløp"]
             .contains(where: t.contains) || t.range(of: #"\bkid\b"#, options: .regularExpression) != nil
         return fakturaord && betalingsord

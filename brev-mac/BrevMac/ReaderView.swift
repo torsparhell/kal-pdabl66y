@@ -897,8 +897,7 @@ struct ReaderView: View {
     private func skriv(_ make: @escaping (Message) -> ComposeContext) {
         if let message { åpneSvar(make(message), for: item); return }
         Task {
-            guard let m = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
-            åpneSvar(make(m), for: item)
+            await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet e-posten") { m in åpneSvar(make(m), for: item) }
         }
     }
 
@@ -914,19 +913,15 @@ struct ReaderView: View {
     /// Svar på en annen e-post i samme tråd (henter innholdet først, så sitatet blir riktig)
     private func svarPå(_ del: MailItem, alle: Bool) {
         Task {
-            var m = del.id == item.id ? message : nil
-            if m == nil { m = await mail.hentForSkriving(del, feiltekst: "Fikk ikke hentet e-posten") }
-            guard let m else { return }
-            åpneSvar(.reply(del, m, all: alle), for: del)
+            if del.id == item.id, let message { åpneSvar(.reply(del, message, all: alle), for: del); return }
+            await mail.hentOgSkriv(del, feiltekst: "Fikk ikke hentet e-posten") { m in åpneSvar(.reply(del, m, all: alle), for: del) }
         }
     }
 
     private func videresend(_ del: MailItem) {
         Task {
-            var m = del.id == item.id ? message : nil
-            if m == nil { m = await mail.hentForSkriving(del, feiltekst: "Fikk ikke hentet e-posten") }
-            guard let m else { return }
-            åpneSvar(.forward(del, m), for: del)
+            if del.id == item.id, let message { åpneSvar(.forward(del, message), for: del); return }
+            await mail.hentOgSkriv(del, feiltekst: "Fikk ikke hentet e-posten") { m in åpneSvar(.forward(del, m), for: del) }
         }
     }
 

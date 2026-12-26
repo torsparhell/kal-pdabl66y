@@ -2429,6 +2429,7 @@ final class MailStore: ObservableObject {
             await uploadScheduled(entry.id)
         }
         await syncScheduled()
+        await syncPlanlagtAndre()
         // Planlagte som ble klare mens resten pågikk (send hopper over det som alt sendes eller er sendt)
         for entry in outbox where entry.isReady && entry.id != pendingSend?.entryID && entry.serverID == nil && entry.holdt != true {
             guard await ikkeHosServeren(entry) else { continue }
@@ -2509,7 +2510,8 @@ final class MailStore: ObservableObject {
             let serverID = try await PlanlagtAPI.lastOpp(
                 konto: account.id, sendAt: at, smtpHost: account.smtpHost, smtpPort: account.smtpPort,
                 fra: entry.sender.address, mottakere: envelope, raw: email.constructContent(),
-                messageID: entry.messageID, emne: entry.subject, lagreSendt: !account.serverSavesSent)
+                messageID: entry.messageID, emne: entry.subject, lagreSendt: !account.serverSavesSent,
+                pakke: entry.planlagtPakke)
             if let i = outbox.firstIndex(where: { $0.id == id }) {
                 outbox[i].serverID = serverID
                 outbox[i].lastError = nil
@@ -2562,6 +2564,174 @@ final class MailStore: ObservableObject {
         }
     }
 
+    // MARK: Planlagt på en annen enhet (Tor 26.12.2026: «Send senere» i Utboks på både iPhone og Mac)
+    //
+    // Raden i brev_planlagt er det ene stedet e-posten ligger. E-poster som er planlagt på den andre enheten, vises her fra
+    // serverens liste og ligger ALDRI i `outbox`, så ingenting på denne enheten kan sende dem. «Send nå» ber serveren
+    // sende, «Slett» stopper raden, og «Rediger» tar raden (én setning i databasen) og får e-posten med vedlegg tilbake.
+    // Tar serveren eller den andre enheten raden først, får Tor vite det. Uten svar fra serveren sies det som det er.
+
+    /// Planlagt på en annen enhet, slik serveren har dem nå
+    @Published private(set) var planlagtAndre: [OutboxEntry] = []
+    /// Det Utboks viser: det som ligger på denne enheten, og det som er planlagt på den andre
+    var utboksliste: [OutboxEntry] { outbox + planlagtAndre }
+    /// Stoppet herfra i denne økta: vises ikke mens serveren spørres og angrefristen går
+    private var planlagtSkjult: Set<UUID> = []
+    /// Én handling om gangen per e-post (dobbelttrykk)
+    private var planlagtJobber: Set<UUID> = []
+    /// Rader denne enheten har tatt og fått inn i utboksen. Raden står som «tatt» på serveren i 14 dager.
+    private static let tattNokkel = "brev.planlagt.tatt"
+
+    /// Henter serverens liste. Uten nett blir det som vises, stående.
+    func syncPlanlagtAndre() async {
+        guard let rader = try? await PlanlagtAPI.liste() else { return }
+        let meg = BrevEnhet.id
+        // Mine egne som den andre enheten har stoppet eller åpnet for retting: ut av Utboks her, uten å sende.
+        // Stoppet: først når angrefristen der er ute.
+        for r in rader where (r.status == "stoppet" || r.status == "tatt") && r.tatt_av != meg {
+            guard let e = outbox.first(where: { $0.serverID == r.id }), e.delivered != true, !sending.contains(e.id) else { continue }
+            if r.status == "stoppet", let t = PlanlagtAPI.dato(r.tatt), Date().timeIntervalSince(t) < 20 { continue }
+            removeFromOutbox(e.id, cancelServer: false)
+        }
+        let egne = Set(outbox.compactMap(\.serverID) + utboksAvbrytes.compactMap(\.serverID))
+        let egneMid = Set(outbox.compactMap(\.messageID) + utboksAvbrytes.compactMap(\.messageID)
+                          + utboksVenterSletting.values.compactMap(\.entry.messageID))
+        let ferdigTatt = Set(UserDefaults.standard.stringArray(forKey: Self.tattNokkel) ?? [])
+        var nye: [OutboxEntry] = []
+        for r in rader {
+            // Tatt herfra uten at e-posten kom fram (svaret forsvant): den står i Utboks til den er hentet
+            let halvveis = r.status == "tatt" && r.tatt_av == meg && !ferdigTatt.contains(r.id.uuidString)
+            guard ["venter", "sender", "feil"].contains(r.status) || halvveis,
+                  !egne.contains(r.id), !(r.message_id.map(egneMid.contains) ?? false),
+                  !planlagtSkjult.contains(r.id), !planlagtJobber.contains(r.id),
+                  let konto = r.konto_id.flatMap({ accounts.account($0) })
+                    ?? accounts.accounts.first(where: { $0.email.lowercased() == (r.fra ?? "").lowercased() }) else { continue }
+            var e = OutboxEntry(planlagt: r, konto: konto.id, tid: PlanlagtAPI.dato(r.send_at) ?? Date())
+            if halvveis {
+                e.scheduled = nil; e.sendAfter = nil; e.holdt = true
+                e.lastError = "E-posten ble tatt ut av køen, men kom ikke fram hit. Den blir ikke sendt før du har rettet eller sendt den"
+            } else if r.status == "feil" {
+                e.scheduled = nil; e.sendAfter = nil
+                e.lastError = r.feil ?? "Serveren fikk ikke sendt e-posten"
+            }
+            nye.append(e)
+        }
+        planlagtAndre = nye
+    }
+
+    /// Hva som har skjedd med e-posten når serveren sier nei
+    nonisolated static func planlagtSvar(_ status: String, emne: String) -> String {
+        let hva = "«" + (emne.isEmpty ? "(uten emne)" : emne) + "»"
+        switch status {
+        case "sender", "sendt": return hva + " er allerede sendt (eller sendes akkurat nå)."
+        case "tatt": return hva + " er åpnet for retting på en annen enhet, og blir ikke sendt før den sendes derfra."
+        case "stoppet": return hva + " er slettet fra Utboks på en annen enhet, og blir ikke sendt."
+        case "feil": return "Serveren fikk ikke sendt " + hva + ". Trykk på den i Utboks for å rette den, eller slett den."
+        case "uten_pakke": return hva + " ble planlagt med en eldre versjon av Brev. Rett den på enheten den ble planlagt på."
+        default: return hva + " ligger ikke lenger på serveren: den er sendt, rettet eller slettet fra en annen enhet."
+        }
+    }
+
+    /// «Send nå» på en e-post planlagt på en annen enhet: serveren sender den i løpet av et minutt
+    private func sendNaaPaaServeren(_ s: OutboxEntry) async {
+        guard let rad = s.serverID, planlagtJobber.insert(rad).inserted else { return }
+        defer { planlagtJobber.remove(rad) }
+        do {
+            let svar = try await PlanlagtAPI.sendNaa(rad)
+            if svar == "ok" {
+                if let i = planlagtAndre.firstIndex(where: { $0.id == s.id }) {
+                    planlagtAndre[i].sendAfter = Date(); planlagtAndre[i].scheduled = nil
+                }
+                return
+            }
+            actionError = Self.planlagtSvar(svar, emne: s.subject)
+        } catch {
+            actionError = "Fikk ikke svar fra serveren, så «Send nå» er kanskje ikke registrert. Se i Utboks når du har nett. " + Self.describe(error)
+        }
+        planlagtJobber.remove(rad)
+        await syncPlanlagtAndre()
+    }
+
+    /// «Slett» på en e-post planlagt på en annen enhet: stoppes på serveren. Angre setter den tilbake i køen.
+    private func stoppPaaServeren(_ s: OutboxEntry) -> Angring? {
+        guard let rad = s.serverID, !planlagtJobber.contains(rad) else { return nil }
+        planlagtSkjult.insert(rad)
+        planlagtAndre.removeAll { $0.id == s.id }
+        let stopp = Task { @MainActor [weak self] () -> Bool in
+            guard let self else { return false }
+            do {
+                let svar = try await PlanlagtAPI.stopp(rad)
+                if svar == "ok" { return true }
+                self.actionError = Self.planlagtSvar(svar, emne: s.subject)
+            } catch {
+                self.actionError = "Fikk ikke svar fra serveren da «\(s.subject.isEmpty ? "(uten emne)" : s.subject)» skulle slettes. "
+                    + "Står den fortsatt i Utboks, er den ikke stoppet og sendes som planlagt. " + Self.describe(error)
+            }
+            // Ikke stoppet (eller uvisst): den skal synes igjen
+            self.planlagtSkjult.remove(rad)
+            if !self.planlagtAndre.contains(where: { $0.id == s.id }) { self.planlagtAndre.append(s) }
+            await self.syncPlanlagtAndre()
+            return false
+        }
+        return Angring(tekst: "Slettet uten å sende", fjernet: [], tilbake: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard await stopp.value else { return }   // ble aldri stoppet: den står der som før
+                await self?.angreStopp(rad, s)
+            }
+        })
+    }
+
+    private func angreStopp(_ rad: UUID, _ s: OutboxEntry) async {
+        let navn = "«" + (s.subject.isEmpty ? "(uten emne)" : s.subject) + "»"
+        do {
+            let svar = try await PlanlagtAPI.angreStopp(rad)
+            guard svar == "ok" else {
+                actionError = "Fikk ikke angret: " + Self.planlagtSvar(svar, emne: s.subject)
+                return
+            }
+            planlagtSkjult.remove(rad)
+            await syncPlanlagtAndre()
+            if !planlagtAndre.contains(where: { $0.id == s.id }) { planlagtAndre.append(s) }
+        } catch {
+            // Ikke lat som: den er fortsatt stoppet. «Prøv igjen» i banneret angrer en gang til.
+            meldFeil("Fikk ikke angret slettingen av " + navn + ". Den er fortsatt stoppet og blir ikke sendt. " + Self.describe(error)) { [weak self] in
+                await self?.angreStopp(rad, s)
+            }
+        }
+    }
+
+    /// «Rediger» (eller «Send nå» på en som alt er tatt herfra): e-posten tas ut av køen på serveren og legges i utboksen
+    /// her, holdt, før noe annet skjer. Forsvinner appen midt i, står den i Utboks og sendes ikke av seg selv.
+    private func taFraServeren(_ s: OutboxEntry, sendNaa: Bool = false) async {
+        guard let rad = s.serverID, planlagtJobber.insert(rad).inserted else { return }
+        defer { planlagtJobber.remove(rad) }
+        let svar: PlanlagtAPI.Tatt
+        do { svar = try await PlanlagtAPI.ta(rad) } catch {
+            actionError = "Fikk ikke svar fra serveren, så e-posten er ikke åpnet. Se i Utboks når du har nett. " + Self.describe(error)
+            return
+        }
+        guard svar.tatt else {
+            actionError = Self.planlagtSvar(svar.status ?? "borte", emne: s.subject)
+            planlagtJobber.remove(rad)
+            await syncPlanlagtAndre()
+            return
+        }
+        guard let pakke = svar.pakke, var e = OutboxEntry.fraPakke(pakke) else {
+            actionError = "E-posten kom tilbake fra serveren i en form Brev ikke kunne lese. Den er ikke sendt, og står i Utboks."
+            return
+        }
+        e.accountID = s.accountID
+        e.holdt = true
+        e.lastError = "Hentet fra serveren for å rettes, og blir ikke sendt før du sender den"
+        outbox.append(e)
+        OutboxEntry.saveAll(outbox)
+        var tatt = UserDefaults.standard.stringArray(forKey: Self.tattNokkel) ?? []
+        tatt.append(rad.uuidString)
+        UserDefaults.standard.set(Array(tatt.suffix(200)), forKey: Self.tattNokkel)
+        planlagtAndre.removeAll { $0.id == s.id }
+        if sendNaa { retryOutbox(e.id) } else { openOutboxForEditing(e.id) }
+    }
+
     /// Tar e-posten tilbake fra serveren før telefonen gjør noe med den. false = allerede sendt (eller sendes nå)
     private func reclaimFromServer(_ id: UUID) async -> Bool {
         guard let entry = outbox.first(where: { $0.id == id }) else { return false }
@@ -2589,6 +2759,14 @@ final class MailStore: ObservableObject {
             return false
         }
         if !ok {
+            // Stoppet eller åpnet for retting på den andre enheten: da skal den ikke sendes herfra, og den står ikke i
+            // Utboks her lenger (Tor 26.12.2026)
+            if let st = (try? await PlanlagtAPI.status([serverID]))?.first?.status, st == "tatt" || st == "stoppet",
+               let e = outbox.first(where: { $0.id == id }) {
+                removeFromOutbox(id, cancelServer: false)
+                actionError = Self.planlagtSvar(st, emne: e.subject)
+                return false
+            }
             // «Ikke tatt bort» betyr også at raden alt er borte: den ble tatt bort ved et tidligere forsøk der svaret
             // forsvant (dårlig dekning). Da er den IKKE sendt, og serveren sender den aldri – før sto den i Utboks for
             // alltid med «allerede sendt» (kontroll 22.12.2026). Serveren rydder sendte rader først etter 14 dager,
@@ -2613,6 +2791,11 @@ final class MailStore: ObservableObject {
 
     /// «Send nå» i Utboks: hopp over angrefristen og ventetiden og prøv med en gang
     func retryOutbox(_ id: UUID) {
+        // Planlagt på en annen enhet: serveren sender, aldri denne enheten
+        if let s = planlagtAndre.first(where: { $0.id == id }) {
+            Task { if s.holdt == true { await taFraServeren(s, sendNaa: true) } else { await sendNaaPaaServeren(s) } }
+            return
+        }
         if pendingSend?.entryID == id { pendingSend = nil }
         Task {
             guard await reclaimFromServer(id) else { return }
@@ -2628,6 +2811,10 @@ final class MailStore: ObservableObject {
 
     /// «Rediger» i Utboks: ta e-posten ut av utboksen og åpne den i skrivevinduet igjen
     func editOutbox(_ id: UUID) {
+        if let s = planlagtAndre.first(where: { $0.id == id }) {
+            Task { await taFraServeren(s) }
+            return
+        }
         Task {
             guard await reclaimFromServer(id), await ikkeAltSendt(id) else { return }
             openOutboxForEditing(id)
@@ -2725,6 +2912,7 @@ final class MailStore: ObservableObject {
     /// i en oppgave som dør når appen legges ned (fe-brev-01). Filene ryddes når angrefristen er ute.
     /// Angre legger den tilbake der den var, og laster den opp igjen hvis serveren alt har tatt den bort.
     func slettFraUtboksMedAngre(_ id: UUID) -> Angring? {
+        if let s = planlagtAndre.first(where: { $0.id == id }) { return stoppPaaServeren(s) }
         guard !sending.contains(id) else {
             actionError = "E-posten sendes akkurat nå og kan ikke slettes."
             return nil
@@ -2831,7 +3019,7 @@ final class MailStore: ObservableObject {
         }
         utboksVenterSletting[a.id]?.stoppet = stoppet
         if !stoppet {
-            actionError = "«\(a.emne.isEmpty ? "(uten emne)" : a.emne)» var alt sendt da du slettet den fra Utboks."
+            actionError = "«\(a.emne.isEmpty ? "(uten emne)" : a.emne)» ble ikke slettet: den var alt sendt, eller åpnet på den andre enheten."
         }
     }
 
@@ -3997,6 +4185,17 @@ final class MailStore: ObservableObject {
             if let provIgjen { feilProv = .egen(provIgjen) }
             return nil
         }
+    }
+
+    /// Henter e-posten og åpner skrivevinduet med den (kladd, utkast fra Claude, svar, videresend). Feiler hentingen,
+    /// gjør «Prøv igjen» i feilbanneret det samme en gang til – før hentet knappen bare innboksen på nytt, og
+    /// skrivevinduet kom aldri (2026-12-25-gj-brev-prov-igjen-kladd-og-mac). Alle som åpner skrivevinduet fra en
+    /// e-post som kanskje ikke er hentet, går gjennom denne.
+    func hentOgSkriv(_ item: MailItem, feiltekst: String, _ apne: @escaping @MainActor (Message) -> Void) async {
+        guard let hentet = await hentForSkriving(item, feiltekst: feiltekst, provIgjen: { [weak self] in
+            await self?.hentOgSkriv(item, feiltekst: feiltekst, apne)
+        }) else { return }
+        apne(hentet)
     }
 
     /// Hele e-poster som hentes fra serveren akkurat nå

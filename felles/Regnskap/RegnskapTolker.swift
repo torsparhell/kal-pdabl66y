@@ -218,8 +218,9 @@ enum Tolker {
     /// stå først på en linje, som overskrift eller emne, eller foran nummeret eller datoen.
     static func erKreditnota(_ tekst: String) -> Bool {
         for m in [#"<(?:\w+:)?CreditNote[\s>]"#, #"<cbc:InvoiceTypeCode[^>]*>\s*381\s*<"#,
-                  #"(?im)^[^\S\n]*(?:(?:emne|vs|sv|fw|fwd|re):[^\S\n]*)*(?:kredit(?:nota|faktura)|credit (?:note|memo))(?!\p{L})"#,
-                  #"(?i)(?<!\p{L})kreditnota[- ]?(?:nr|nummer|dato)(?!\p{L})"#] where forste(m, i: tekst) != nil { return true }
+                  // Mange skriver «kredittnota» med to t-er: da gikk den som en vanlig regning (kontroll 26.12.2026)
+                  #"(?im)^[^\S\n]*(?:(?:emne|vs|sv|fw|fwd|re):[^\S\n]*)*(?:kreditt?(?:nota|faktura)|credit (?:note|memo))(?!\p{L})"#,
+                  #"(?i)(?<!\p{L})kreditt?nota[- ]?(?:nr|nummer|dato)(?!\p{L})"#] where forste(m, i: tekst) != nil { return true }
         return false
     }
 
@@ -230,14 +231,19 @@ enum Tolker {
     static func finnBelop(_ tekst: String, typisk: Leverandormonster?) -> Double? {
         // «1,250.00» (engelsk skrivemåte) prøves først, og det skal aldri stå et siffer etter ørene: før ble det 1,25 kr (feiljakt 25.12.2026)
         let engelsk = #"-?\d{1,3}(?:,\d{3})+\.\d{2}(?!\d)"#
-        let belop = "(" + engelsk + #"|-?\d{1,3}(?:[.\u00a0]\d{3})+(?:,\d{2})(?!\d)|-?\d+(?:[.,]\d{2})(?!\d))"#
-        let nokkel = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|totalbeløp|total|totalt|delsum|sum inkl\.? mva|amount due|beløp)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
+        // Et tall med to desimaler er ikke et beløp når det er dag og måned i en dato: «12.12.2026» ble lest som 12,12 kr, og
+        // sto forfallsdatoen mellom «Å betale» og beløpet, ble det forslaget (kontroll 26.12.2026)
+        let enkelt = #"(?<!\d)(?<!\d[./])-?\d+(?:[.,]\d{2})(?![./]?\d)"#
+        let belop = "(" + engelsk + #"|-?\d{1,3}(?:[.\u00a0]\d{3})+(?:,\d{2})(?!\d)|"# + enkelt + ")"
+        // Etter nøkkelordet kan det stå en dato før beløpet («Å betale innen 12.12.2026: 1 250,00»)
+        let hale = #"[^0-9\n]{0,30}(?:\d{1,2}[./]\d{1,2}[./](?:\d{4}|\d{2})(?!\d)[^0-9\n]{0,12})?(?:\n[^0-9\n]{0,12})?"#
+        let nokkel = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|totalbeløp|total|totalt|delsum|sum inkl\.? mva|amount due|beløp)"# + hale
         // Etter et nøkkelord er vanlig mellomrom som tusenskille trygt («Å betale 1 250,00»)
         // … også med punktum foran ørene («Total 1 250.00», før lest som 250)
-        let medNokkel = "(" + engelsk + #"|-?\d{1,3}(?:[ \u00a0]\d{3})+\.\d{2}(?!\d)|-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})(?!\d)|-?\d+(?:[.,]\d{2})(?!\d))"#
+        let medNokkel = "(" + engelsk + #"|-?\d{1,3}(?:[ \u00a0]\d{3})+\.\d{2}(?!\d)|-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})(?!\d)|"# + enkelt + ")"
         let kandidater = finnAlle(nokkel + medNokkel, i: tekst).compactMap { tall($0) }.filter { $0 > 0 }
         // De sikre ordene først – ellers vant «Herav mva-beløp 250,00» over «Totalt 1250,00» når det sto sist
-        let sterk = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|amount due)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
+        let sterk = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|amount due)"# + hale
         if let k = finnAlle(sterk + medNokkel, i: tekst).compactMap({ tall($0) }).filter({ $0 > 0 }).last { return k }
         if let k = kandidater.last { return k }
         // Vanlig mellomrom som tusenskille bare når tallet står alene på linja («1 250,00»), aldri etter en annen kolonne.

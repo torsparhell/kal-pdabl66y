@@ -200,8 +200,9 @@ struct MessageListView: View {
             guard let id = ids.first, let item = mail.item(id) else { return }
             if isDrafts {
                 Task {
-                    guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                    openWindow(id: "compose", value: state.newCompose(mail.kladdKontekst(item, message)))
+                    await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet kladden") { message in
+                        openWindow(id: "compose", value: state.newCompose(mail.kladdKontekst(item, message)))
+                    }
                 }
             } else {
                 openWindow(id: "reader", value: item.id)
@@ -660,8 +661,9 @@ struct MessageListView: View {
     /// Innholdet hentes for e-posten du høyreklikket – før ble sitat og vedlegg tatt fra den som var markert
     private func compose(_ item: MailItem, _ make: @escaping (Message?) -> ComposeContext) {
         Task {
-            guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
-            openWindow(id: "compose", value: state.newCompose(make(message)))
+            await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet e-posten") { message in
+                openWindow(id: "compose", value: state.newCompose(make(message)))
+            }
         }
     }
 }

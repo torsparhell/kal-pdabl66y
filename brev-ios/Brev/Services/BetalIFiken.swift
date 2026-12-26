@@ -238,7 +238,9 @@ struct BetalIFikenArk: View {
                         #endif
                 }
             }
-            .feilBanner($gjenstaarFeil, sted: "brev-betal") { Task { await provResten() } }
+            // Uten noe å prøve på nytt står meldingen («Sjekk i Fiken») til Tor lukker den. Før sto «Prøv igjen» der også, og et
+            // trykk tok bare bort beskjeden, som om det ble ordnet (funn 2026-12-25-gj-brev-betal-prov-igjen-uten-handling)
+            .feilBanner($gjenstaarFeil, sted: "brev-betal", visProvIgjen: gjenstaar?.kanProvesIgjen ?? false) { Task { await provResten() } }
             .toolbar {
                 if kjop == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }

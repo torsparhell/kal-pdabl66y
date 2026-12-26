@@ -220,6 +220,7 @@ struct MainView: View {
         NavigationStack {
             PlakatView(plakat: p, oppgaver: store.plakatOppgaver.map { ($0.id, $0.t) },
                        gjort: { id in if let t = store.tasks.first(where: { $0.id == id }) { Task { await store.complete(t) } } },
+                       apne: { id in selected = store.tasks.first { $0.id == id } },
                        taNed: { withAnimation(.snappy) { store.settPlakat(nede: true) } })
                 .refreshable { await store.load() }
                 .task { await ticker() }

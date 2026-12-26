@@ -52,12 +52,19 @@ enum BudsjettKo {
             ov.grupper.flatMap { $0.kategorier ?? [] }.first { $0.id == id }
         }
         let gjelder = (op.maned ?? b["maned"] as? String).map { $0.prefix(7) == ov.maned.prefix(7) } ?? true
+        // «Det felles skylder Buffer» følger med når det fordeles til kategorien. Før sto hele beløpet på «Betal tilbake»
+        // til serveren hadde svart (uten nett: hele tiden), og et trykk til fordelte alt en gang til (kontroll 26.12.2026).
+        func skylder(_ id: String, _ gammel: Double, _ ny: Double) {
+            guard let s = ov.skylder_buffer, s.kategori_id == id, s.gjelder(ov.maned) else { return }
+            ov.skylder_buffer = s.etter(fordelt: gammel, blir: ny)
+        }
         switch op.handling {
         case "fordel":
             guard gjelder, let id = b["kategori_id"] as? String, let belop = b["belop"] as? Double, let k = kategori(id) else { return }
             let delta = belop - k.fordelt
             endreKategori(id) { $0.fordelt = belop; $0.tilgjengelig += delta }
             ov.klar_til_fordeling -= delta
+            skylder(id, k.fordelt, belop)
         case "fordel_flere":
             guard gjelder, let liste = b["belop"] as? [String: Double] else { return }
             for (id, belop) in liste {
@@ -65,10 +72,13 @@ enum BudsjettKo {
                 let delta = belop - k.fordelt
                 endreKategori(id) { $0.fordelt = belop; $0.tilgjengelig += delta }
                 ov.klar_til_fordeling -= delta
+                skylder(id, k.fordelt, belop)
             }
         case "flytt":
             guard gjelder, let belop = b["belop"] as? Double else { return }
             let fra = b["fra_kategori_id"] as? String, til = b["til_kategori_id"] as? String
+            if let fra, let k = kategori(fra) { skylder(fra, k.fordelt, k.fordelt - belop) }
+            if let til, let k = kategori(til) { skylder(til, k.fordelt, k.fordelt + belop) }
             if let fra { endreKategori(fra) { $0.fordelt -= belop; $0.tilgjengelig -= belop } } else { ov.klar_til_fordeling -= belop }
             if let til { endreKategori(til) { $0.fordelt += belop; $0.tilgjengelig += belop } } else { ov.klar_til_fordeling += belop }
         case "sett_kategori":

@@ -81,6 +81,25 @@ class Lager:
             if not redd or type(e) is not sqlite3.DatabaseError and "malformed" not in str(e):
                 raise Feil("disk", f"Fikk ikke åpnet oversikten over kopien ({type(e).__name__})")
             self._redd()
+            return
+        # Tom oversikt, men reserven har e-poster: noe har laget en ny fil der oversikten var borte. Bruk reserven, ikke begynn på nytt
+        if redd and not self.db.execute("select 1 from melding limit 1").fetchone() and self._i_reserven():
+            self.db.close()
+            self._redd()
+
+    def _i_reserven(self):
+        """Antall e-poster i reserven. 0 når den mangler eller ikke lar seg lese."""
+        reserve = self.mappe / "kopi-forrige.sqlite"
+        if not reserve.exists():
+            return 0
+        try:
+            db = sqlite3.connect(reserve.resolve().as_uri() + "?mode=ro", uri=True)
+            try:
+                return db.execute("select count(*) from melding").fetchone()[0]
+            finally:
+                db.close()
+        except sqlite3.Error:
+            return 0
 
     def _apne(self):
         self.db = sqlite3.connect(self.fil, timeout=60)
@@ -228,8 +247,8 @@ class Lager:
         """Alle filene skal finnes med riktig størrelse, og de som er lengst siden sist, leses og kontrolleres mot avtrykket.
         En skadet e-post glemmes i oversikten, så den hentes på nytt hvis den fortsatt finnes hos leverandøren."""
         skadet = []
-        for mid, sti, st in self.db.execute("select id, sti, storrelse from melding"):
-            if not self._hel(sti, st):
+        for mid, sti, st, sha in self.db.execute("select id, sti, storrelse, sha from melding").fetchall():
+            if not self._hel(sti, st) and not self._sett_tilbake(sti, sha):
                 skadet.append(mid)
         naa = int(time.time())
         rader = self.db.execute("select id, sti, sha from melding order by sjekket limit ?", (antall,)).fetchall()
@@ -238,19 +257,42 @@ class Lager:
             try:
                 with open(self.mappe / sti, "rb") as f:
                     lik = hashlib.file_digest(f, "sha256").hexdigest() == sha
+            except PermissionError:
+                continue        # holdt av et annet program (virusprogrammet) akkurat nå: ikke skadet. Tas neste gang
             except OSError:
                 lik = False
             (gode if lik else skadet).append(mid)
         self.db.executemany("update melding set sjekket=? where id=?", [(naa, m) for m in gode])
-        skadet = sorted(set(skadet))
-        self.db.executemany("delete from kilde where melding=? and borte is null", [(m,) for m in skadet])
         # Skadde filer legges til side, så hentingen skriver en ny. De slettes aldri.
-        for m in skadet:
+        lagt_bort = []
+        for m in sorted(set(skadet)):
             sti = self.mappe / self.db.execute("select sti from melding where id=?", (m,)).fetchone()[0]
-            if sti.exists():
-                os.replace(sti, sti.with_suffix(".skadet"))
+            try:
+                if sti.exists():
+                    os.replace(sti, sti.with_suffix(".skadet"))
+            except PermissionError:
+                continue        # lar seg ikke flytte nå: står urørt til neste kjøring, og stopper ikke de andre kontoene
+            except OSError as e:
+                raise Feil("disk", f"Fikk ikke lagt en skadet fil til side ({type(e).__name__} {e.errno})")
+            lagt_bort.append(m)
+        self.db.executemany("delete from kilde where melding=? and borte is null", [(m,) for m in lagt_bort])
         self.db.commit()
-        return skadet
+        return lagt_bort
+
+    def _sett_tilbake(self, sti, sha):
+        """En fil som ble lagt til side som skadet, men som stemmer med avtrykket (den var bare holdt av et annet program da), er hel."""
+        fil = self.mappe / sti
+        lagt_bort = fil.with_suffix(".skadet")
+        try:
+            if fil.exists() or not lagt_bort.exists():
+                return False
+            with open(lagt_bort, "rb") as f:
+                if hashlib.file_digest(f, "sha256").hexdigest() != sha:
+                    return False
+            os.replace(lagt_bort, fil)
+            return True
+        except OSError:
+            return False
 
     def fortsatt_skadet(self, ider):
         """Hvor mange av de skadde som ikke lot seg hente på nytt."""

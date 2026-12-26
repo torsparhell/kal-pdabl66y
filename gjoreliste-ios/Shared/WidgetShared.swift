@@ -316,6 +316,8 @@ struct PlakatView: View {
     let plakat: Plakat
     let oppgaver: [(id: String, tittel: String)]
     let gjort: (String) -> Void
+    /// Trykk på teksten: åpner oppgaven i arket over plakaten (samme ark som en lenke åpner)
+    let apne: (String) -> Void
     let taNed: () -> Void
 
     var body: some View {
@@ -325,19 +327,32 @@ struct PlakatView: View {
                     Image(systemName: plakat.symbol).font(.largeTitle).imageScale(.large).accessibilityHidden(true)
                     Text(plakat.tittel).font(.system(.largeTitle, design: .rounded).weight(.heavy)).multilineTextAlignment(.center)
                     Text("Gjøremålene har fri").font(.subheadline)
+                    // Sirkelen krysser av, resten av raden åpner oppgaven, som i widgeten og ellers i appen (Tor 26.12.2026)
                     ForEach(oppgaver, id: \.id) { o in
-                        Button { gjort(o.id) } label: {
-                            HStack(alignment: .top, spacing: 10) {
+                        HStack(alignment: .top, spacing: 0) {
+                            Button { gjort(o.id) } label: {
                                 Image(systemName: "circle").font(.title3)
-                                Text(o.tittel).font(.headline).multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
+                                    .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 12)
+                                    .frame(minWidth: 44, minHeight: 44, alignment: .top)
+                                    .contentShape(Rectangle())
                             }
-                            .padding(12)
-                            .background(.white.opacity(0.18), in: .rect(cornerRadius: 14))
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Merk «\(o.tittel)» som gjort")
+                            Button { apne(o.id) } label: {
+                                HStack(spacing: 0) {
+                                    Text(o.tittel).font(.headline).multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.trailing, 12).padding(.vertical, 12)
+                                .frame(minHeight: 44, alignment: .top)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(o.tittel)
+                            .accessibilityHint("Åpner oppgaven")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Merk «\(o.tittel)» som gjort")
+                        .background(.white.opacity(0.18), in: .rect(cornerRadius: 14))
                     }
                     .padding(.top, 6)
                     Button(action: taNed) {

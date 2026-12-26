@@ -15,7 +15,7 @@ struct OutboxView: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(mail.outbox) { entry in
+                ForEach(mail.utboksliste) { entry in
                     // Trykk på e-posten for å rette den (Tor 2.12.2026: trykk gjorde ingenting)
                     HStack(spacing: 4) {
                         Button { if entry.delivered != true { edit(entry) } } label: { row(entry) }
@@ -54,13 +54,13 @@ struct OutboxView: View {
             }
             .listStyle(.insetGrouped)
             .overlay {
-                if mail.outbox.isEmpty {
+                if mail.utboksliste.isEmpty {
                     ContentUnavailableView("Utboksen er tom", systemImage: "tray",
                                            description: Text("Alt du har sendt, er kommet fram."))
                 }
             }
             .refreshable { await mail.flushOutbox() }
-            .task { await mail.syncScheduled() }
+            .task { await mail.syncScheduled(); await mail.syncPlanlagtAndre() }
             .navigationTitle("Utboks")
             .navigationSubtitle(venter > 0 ? "\(venter) i utboksen" : "")
             .navigationBarTitleDisplayMode(.inline)
@@ -118,7 +118,7 @@ struct OutboxView: View {
     }
 
     /// Det som ikke er sendt ennå
-    private var venter: Int { mail.outbox.filter { $0.delivered != true }.count }
+    private var venter: Int { mail.utboksliste.filter { $0.delivered != true }.count }
 
     private func edit(_ entry: OutboxEntry) {
         dismiss()

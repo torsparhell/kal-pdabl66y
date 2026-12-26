@@ -887,8 +887,9 @@ struct InboxView: View {
             // Kladd åpnes i skrivevinduet (gjelder bare i Kladd-mappen)
             .simultaneousGesture(TapGesture().onEnded {
                 Task {
-                    guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                    compose = mail.kladdKontekst(item, message)
+                    await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet kladden") { message in
+                        compose = mail.kladdKontekst(item, message)
+                    }
                 }
             }, including: mail.scope == .folder(.drafts) ? .all : .subviews)
         .modifier(DirectSwipe(enabled: settings.directSwipe,
@@ -932,8 +933,9 @@ struct InboxView: View {
             FraClaudeView { t in
                 showFraClaude = false
                 Task {
-                    guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                    compose = mail.kladdKontekst(t.item, message, claudeRad: t.id, gjoremal: t.rad.gjoremal)
+                    await mail.hentOgSkriv(t.item, feiltekst: "Fikk ikke hentet kladden") { message in
+                        compose = mail.kladdKontekst(t.item, message, claudeRad: t.id, gjoremal: t.rad.gjoremal)
+                    }
                 }
             }
             .navigationTitle("Fra Claude")
@@ -1357,7 +1359,7 @@ struct InboxView: View {
                     mappeValg(.folder(folder), folder.title, folder.icon)
                 }
                 Button { showOutbox = true } label: {
-                    let waiting = mail.outbox.filter { $0.delivered != true }.count
+                    let waiting = mail.utboksliste.filter { $0.delivered != true }.count
                     Label(waiting > 0 ? "Utboks (\(waiting))" : "Utboks", systemImage: "tray.and.arrow.up")
                 }
                 if !claudeUtkast.treff.isEmpty {
@@ -1551,7 +1553,7 @@ struct InboxView: View {
             }
             // Utboks: det som venter på å bli sendt (Tor 1.12.2026)
             Button { showOutbox = true } label: {
-                let waiting = mail.outbox.filter { $0.delivered != true }.count
+                let waiting = mail.utboksliste.filter { $0.delivered != true }.count
                 Label(waiting > 0 ? "Utboks (\(waiting))" : "Utboks", systemImage: "tray.and.arrow.up")
             }
             if !claudeUtkast.treff.isEmpty {
@@ -1617,14 +1619,16 @@ struct MessageActions: View {
     var body: some View {
         Button {
             Task {
-                guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
-                compose = .reply(item, message, all: false)
+                await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet e-posten") { message in
+                    compose = .reply(item, message, all: false)
+                }
             }
         } label: { Label("Svar", systemImage: "arrowshape.turn.up.left") }
         Button {
             Task {
-                guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
-                compose = .forward(item, message)
+                await mail.hentOgSkriv(item, feiltekst: "Fikk ikke hentet e-posten") { message in
+                    compose = .forward(item, message)
+                }
             }
         } label: { Label("Videresend", systemImage: "arrow.right") }
         Divider()

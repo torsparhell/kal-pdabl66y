@@ -167,7 +167,7 @@ struct BudsjettView: View {
                             NavigationLink { FramoverView() } label: { Label("Framover", systemImage: "calendar.badge.clock").font(.subheadline) }
                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
                                 .listRowSeparator(.hidden)
-                            ForEach([store.oversikt?.til_gode, store.oversikt?.skylder_buffer].compactMap { $0 }, id: \.kategori_id) { t in
+                            ForEach([store.oversikt?.til_gode, store.oversikt?.skylder].compactMap { $0 }, id: \.kategori_id) { t in
                                 if let k = store.alleKategorierIBudsjett.first(where: { $0.id == t.kategori_id }) {
                                     Button { valgt = k } label: {
                                         HStack {

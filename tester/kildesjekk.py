@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Vern mot at koblinger i skjermene faller ut igjen (kontrollrunden 26.12.2026). Skjermene kan ikke kjøres i testene,
+så her sjekkes selve kildekoden: hver regel er en feil Tor har hatt, og linja som retter den.
+
+    python3 tester/kildesjekk.py            (rot: repoet)      python3 tester/kildesjekk.py <annen rot>
+Avslutter med 1 og sier hva som mangler."""
+import pathlib, re, sys
+
+ROT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parents[1])
+REGLER = [
+    ("hjem-mac/HjemMac/HovedVindu.swift",
+     r"\.onDisappear \{ store\.beskjedSynes\(b\.id, false\) \}\s*(//[^\n]*\s*)*\.id\(b\.id\)",
+     "Hjem Mac, Oversikt: ny beskjed mens siden står åpen merkes «Sett» (.id(b.id) etter onDisappear)"),
+    ("hjem-mac/HjemMac/MenylinjeOgInnstillinger.swift",
+     r"\.onDisappear \{ store\.beskjedSynes\(b\.id, false\) \}\s*(//[^\n]*\s*)*\.id\(b\.id\)",
+     "Hjem Mac, menylinja: ny beskjed mens vinduet står åpent merkes «Sett» (.id(b.id) etter onDisappear)"),
+    ("gjoreliste-mac/GjorelisteMac/MacViews.swift",
+     r"private func plakatArk\(_ id: String\) -> some View \{[\s\S]{0,1200}?\.modifier\(LeggBortDatoArk\(\)\)",
+     "Gjøreliste Mac: «Velg dato» virker i oppgavearket over plakaten (LeggBortDatoArk på arket)"),
+    ("gjoreliste-mac/GjorelisteMac/MacViews.swift",
+     r"\.modifier\(LeggBortDatoArk\(aktiv: plakatOppgave == nil\)\)",
+     "Gjøreliste Mac: hovedvinduet viser ikke datovelgeren mens oppgavearket over plakaten er åpent"),
+    ("gjoreliste-mac/GjorelisteMac/MacViews.swift",
+     r"\.opacity\(felt == \.tittel \? 0 : 1\)[\s\S]{0,900}?\.focused\(\$felt, equals: \.tittel\)[\s\S]{0,6000}?\.focused\(\$felt, equals: \.notat\)",
+     "Gjøreliste Mac: hele tittelen står mens Tor skriver i notatet (tittel og notat har hvert sitt fokus)"),
+    ("hjem-android/app/src/main/java/no/sparhell/hjem/Skjermer.kt",
+     r"DisposableEffect\(b\.id\) \{ m\.beskjedSynes\(b\.id, true\); onDispose \{ m\.beskjedSynes\(b\.id, false\) \} \}",
+     "Hjem Android: bare beskjeder på skjermen merkes «Sett»"),
+]
+feil = 0
+for fil, monster, hva in REGLER:
+    sti = ROT / fil
+    tekst = sti.read_text(encoding="utf-8") if sti.exists() else ""
+    if re.search(monster, tekst):
+        print("✓", hva)
+    else:
+        print("✗", hva, f"({fil})")
+        feil = 1
+sys.exit(feil)

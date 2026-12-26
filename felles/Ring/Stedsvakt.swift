@@ -3,15 +3,6 @@ import CoreLocation
 import Felles
 import MapKit
 
-/// Et sted appen vil vite om: ringen rundt det, og om den skal si fra når Tor kommer eller drar.
-struct Ringsted: Equatable {
-    var id: String
-    var lat: Double
-    var lon: Double
-    var radius: Double = 200
-    var vedAnkomst: Bool
-}
-
 /// Stedsvakta: iOS vekker appen når Tor går inn i eller ut av en ring, også når den er lukket.
 @MainActor
 final class Stedsvakt: NSObject {
@@ -87,11 +78,11 @@ final class Stedsvakt: NSObject {
         for r in p.monitoredRegions where !onsket.contains(where: { $0.id == r.identifier }) { p.stopMonitoring(for: r) }
         for s in onsket {
             let r = CLCircularRegion(center: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon),
-                                     radius: max(s.radius, 100), identifier: s.id)
+                                     radius: s.brukbarRadius, identifier: s.id)
             r.notifyOnEntry = s.vedAnkomst
             r.notifyOnExit = !s.vedAnkomst
             if let gammel = p.monitoredRegions.first(where: { $0.identifier == s.id }) as? CLCircularRegion,
-               gammel.center.latitude == s.lat, gammel.center.longitude == s.lon { continue }
+               s.erSammeRing(lat: gammel.center.latitude, lon: gammel.center.longitude, radius: gammel.radius) { continue }
             p.startMonitoring(for: r)
         }
     }

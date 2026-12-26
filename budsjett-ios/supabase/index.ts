@@ -791,7 +791,9 @@ async function handling(navn: string, b: any, req: Request) {
       const [sk] = await sql`
         select i.verdi->>'navn' navn, i.verdi->>'kategori' kategori_id,
                greatest(0, (i.verdi->>'belop')::numeric - coalesce(sum(greatest(0, f.belop - (i.verdi->>'fast')::numeric)), 0))::float8 belop,
-               coalesce(sum(greatest(0, f.belop - (i.verdi->>'fast')::numeric)), 0)::float8 betalt, (i.verdi->>'fast')::float8 fast
+               coalesce(sum(greatest(0, f.belop - (i.verdi->>'fast')::numeric)), 0)::float8 betalt, (i.verdi->>'fast')::float8 fast,
+               -- Appen viser «Betal tilbake» bare fra denne måneden: fordeling i en eldre måned teller ikke her (kontroll 26.12.2026)
+               i.verdi->>'fra' fra
         from budsjett.innstillinger i left join budsjett.fordeling f
           on f.kategori_id = (i.verdi->>'kategori')::uuid and f.maned >= (i.verdi->>'fra')::date
         where i.id = 'skylder_buffer' group by i.id, i.verdi`;

@@ -471,6 +471,8 @@ private fun LazyListScope.beskjeder(m: HjemModell) = seksjon("Beskjeder", m) {
     GliRader(m.beskjeder, { it.id }, rolig = m.erEink) { forst, b ->
         if (!forst) HorizontalDivider(Modifier.padding(start = 16.dp))
         val ny = b.settAt == null && (m.erTilMeg(b) || m.erVegg)
+        // Bare beskjeder som faktisk er på skjermen, merkes som sett
+        DisposableEffect(b.id) { m.beskjedSynes(b.id, true); onDispose { m.beskjedSynes(b.id, false) } }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ny) Icon(Icons.Filled.Favorite, "Ny", Modifier.size(14.dp), tint = if (m.erEink) Color.Black else Color(0xFFE91E63))

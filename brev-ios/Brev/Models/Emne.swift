@@ -49,6 +49,16 @@ enum Emne {
         return (videresendOrd.contains(første) ? "Vs: " : "Sv: ") + rest
     }
 
+    /// Emnefeltet og andre felt på én linje som brytes (axis: .vertical): «Neste» og linjeskift-tasten setter inn et
+    /// linjeskift der markøren står. Er linjeskift det eneste som er nytt, tas det bort uten noe i stedet – før ble det et
+    /// mellomrom midt i ordet («kontingent» ble «konti ngent», og mottakeren fikk emnet slik). Innlimt tekst over flere
+    /// linjer får fortsatt mellomrom mellom linjene (2026-12-25-gj-brev-emne-neste-midt-i-ord).
+    static func paaEnLinje(_ ny: String, forrige: String) -> String {
+        guard ny.contains(where: \.isNewline) else { return ny }
+        if ny.filter({ !$0.isNewline }) == forrige { return forrige }
+        return ny.split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+
     static func svar(_ emne: String) -> String {
         let r = rent(emne)
         return r.isEmpty ? "Sv:" : "Sv: " + r

@@ -247,6 +247,7 @@ final class KlareBilagModell: ObservableObject {
         let f = ferdig ?? Tolker.forslag(tekst: tekst, data: store.data)
         // Serveren har funnet banklinja (regnskap_kobling, én kobling for hele appen – 0.83): den vinner
         if let lid = b.bank_linje, let t = linjer.first(where: { $0.0.id == lid }) {
+            if kreditnotaPaUtbetaling(f, t.0) { return nil }
             return forslag(b, f: f, tekst: tekst, linje: t.0, bankkonto: t.1, belop: abs(t.0.kroner), kjopt: nil, store: store,
                            kurs: kurs, mottatt: dag(b.opprettet))
         }
@@ -277,9 +278,14 @@ final class KlareBilagModell: ObservableObject {
             return false
         }
         // Uten serverens kobling: bare utbetalinger (som før)
-        guard treff.count == 1, let t = treff.first, t.0.belop < 0 else { return nil }
+        guard treff.count == 1, let t = treff.first, t.0.belop < 0, !kreditnotaPaUtbetaling(f, t.0) else { return nil }
         return forslag(b, f: f, tekst: tekst, linje: t.0, bankkonto: t.1, belop: belop, kjopt: kjopt, store: store, kurs: kurs, mottatt: mottatt)
     }
+
+    /// En kreditnota er penger tilbake. Har den samme beløp som en utbetaling fra dagene rundt, ble den foreslått ført på den
+    /// betalingen som et vanlig kjøp, uten at det sto at det var en kreditnota (kontroll 26.12.2026). Da er bilaget ikke klart:
+    /// det blir liggende i innboksen, og siden for å bokføre det har advarselen. Penger inn (retur) virker som før.
+    nonisolated static func kreditnotaPaUtbetaling(_ f: Forslag, _ linje: Banklinje) -> Bool { f.kreditnota && linje.belop < 0 }
 
     /// Hva bilaget skal føres som, når banklinja er funnet. Returer (penger inn) føres på samme kostnadskonto
     /// som kjøpet, så den blir kreditert (Tor 10.12.2026: Kjell & Co retur 599).

@@ -117,26 +117,67 @@ class Lager:
                 _kast(f)
         except OSError as e:
             raise diskfeil(e)
-        self.fil = self.liste / "bildekopi.sqlite"
+        self.fil, self.reserve = self.liste / "bildekopi.sqlite", self.liste / "bildekopi-forrige.sqlite"
         self.reddet = False
+        try:
+            if not self.fil.exists() and self.reserve.exists():      # lista er borte: bruk reserven, ikke en tom liste
+                self._redd()
+                return
+            try:
+                self._apne()
+            except sqlite3.DatabaseError as e:
+                if isinstance(e, sqlite3.OperationalError) and "malformed" not in str(e):
+                    raise Feil("disk", "Fikk ikke åpnet lista over kopien")
+                # Lista er ødelagt: legg den til side og bruk gårsdagens. Det som mangler i den, finnes igjen av ta_opp_ukjente
+                self._redd()
+                return
+            # Tom liste, men reserven har bilder: noe har laget en ny fil der lista var borte
+            if not self.db.execute("select 1 from fil limit 1").fetchone() and self._i_reserven():
+                self.db.close()
+                self._redd()
+        except OSError as e:
+            raise diskfeil(e)
+
+    def _redd(self):
+        """Legger lista til side (den slettes aldri) og bruker reserven. Er reserven også ødelagt, lages en ny liste av filene i bilder/."""
+        stempel = time.time_ns()
+        for e in ("", "-journal", "-wal", "-shm"):
+            f = Path(str(self.fil) + e)
+            if f.exists():
+                os.rename(f, self.skadet / f"bildekopi-{stempel}.sqlite{e}")
+        if self.reserve.exists():
+            shutil.copyfile(self.reserve, self.fil)
         try:
             self._apne()
         except sqlite3.DatabaseError as e:
             if isinstance(e, sqlite3.OperationalError) and "malformed" not in str(e):
                 raise Feil("disk", "Fikk ikke åpnet lista over kopien")
-            # Lista er ødelagt: legg den til side og bruk gårsdagens. Det som mangler i den, finnes igjen av ta_opp_ukjente
-            self.db.close()
-            os.rename(self.fil, self.skadet / f"bildekopi-{time.time_ns()}.sqlite")
-            if (g := self.liste / "bildekopi-forrige.sqlite").exists():
-                shutil.copyfile(g, self.fil)
+            os.rename(self.fil, self.skadet / f"bildekopi-{stempel}-reserve.sqlite")
             self._apne()
-            self.reddet = True
+        self.reddet = True
+
+    def _i_reserven(self):
+        """Antall filer i reserven. 0 når den mangler eller ikke lar seg lese."""
+        if not self.reserve.exists():
+            return 0
+        try:
+            db = sqlite3.connect(self.reserve.resolve().as_uri() + "?mode=ro", uri=True)
+            try:
+                return db.execute("select count(*) from fil").fetchone()[0]
+            finally:
+                db.close()
+        except sqlite3.Error:
+            return 0
 
     def _apne(self):
         self.db = sqlite3.connect(self.fil, timeout=60)
-        if self.db.execute("pragma quick_check").fetchone()[0] != "ok":
-            raise sqlite3.DatabaseError("malformed")
-        self.db.executescript(SKJEMA)
+        try:
+            if self.db.execute("pragma quick_check").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError("malformed")
+            self.db.executescript(SKJEMA)
+        except Exception:
+            self.db.close()
+            raise
 
     def lukk(self):
         self.db.commit()
@@ -316,7 +357,7 @@ class Lager:
         }
 
     def skriv_liste(self):
-        """liste.csv til Excel, og gårsdagens liste som reserve."""
+        """liste.csv til Excel, og gårsdagens liste som reserve. False når reserven ikke lot seg skrive."""
         ny = self.arbeid / "liste.ny"
         try:
             with open(ny, "w", encoding="utf-8-sig", newline="") as f:
@@ -339,6 +380,7 @@ class Lager:
             with sqlite3.connect(kopi) as k:
                 self.db.backup(k)
             k.close()
-            os.replace(kopi, self.liste / "bildekopi-forrige.sqlite")
+            os.replace(kopi, self.reserve)
+            return True
         except (OSError, sqlite3.Error):
-            pass
+            return False

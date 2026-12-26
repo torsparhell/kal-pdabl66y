@@ -305,6 +305,42 @@ class Skade(Grunn):
         self.assertEqual((s["kode"], s["kopi"], len(self.kopier())), ("ok", 4, 4))
 
 
+    def test_liste_som_er_borte_bruker_reserven(self):
+        """Kontrollrunden 26.12.2026: en skadet kopi skal oppdages, og navnene fra iCloud og historikken skal stå."""
+        import sqlite3
+        for tom_fil in (False, True):
+            os.remove(self.rot / "liste/bildekopi.sqlite")
+            if tom_fil:
+                sqlite3.connect(self.rot / "liste/bildekopi.sqlite").close()
+                (self.rot / "liste/bildekopi.sqlite").write_bytes(b"")
+            self.odelegg()
+            r = sqlite3.connect(self.rot / "liste/bildekopi-forrige.sqlite")       # kontrollen går én gang i døgnet: la den gå nå
+            r.execute("delete from info where id='kontrollert'")
+            r.commit()
+            r.close()
+            s = self.kjor()
+            self.assertEqual((s["kode"], s["nye"], s["tapt"]), ("ok", 1, 0), "skaden ble funnet, og bildet hentet på nytt")
+            self.assertEqual(self.f.read_bytes(), jpg(fyll=b"2"))
+            self.assertIn("Bruker reserven", (self.rot / "logg/logg.txt").read_text("utf-8"))
+            k = sqlite3.connect(self.rot / "liste/bildekopi.sqlite")
+            antall = k.execute("select count(*) from kilde").fetchone()[0]
+            k.close()       # Windows lar ikke neste runde slette en åpen fil
+            self.assertEqual(antall, 4)
+
+    def test_liste_og_reserve_odelagt_stopper_ikke(self):
+        (self.rot / "liste/bildekopi.sqlite").write_bytes(os.urandom(20000))
+        (self.rot / "liste/bildekopi-forrige.sqlite").write_bytes(os.urandom(20000))
+        s = self.kjor()
+        self.assertEqual((s["kode"], s["kopi"], len(self.kopier())), ("ok", 4, 4))
+
+    def test_reserve_som_ikke_lar_seg_skrive_meldes(self):
+        (self.rot / "liste/bildekopi-forrige.sqlite").unlink()
+        (self.rot / "liste/bildekopi-forrige.sqlite").mkdir()        # står i veien
+        s = self.kjor()
+        self.assertEqual((s["kode"], self.kode), ("disk", 1))
+        self.assertIn("reserven", (self.rot / "logg/logg.txt").read_text("utf-8"))
+
+
 class Massesperre(Grunn):
     SPERRE = {"endret": 10, "borte": 20, "ukjentType": 10, "uleselig": 10, "kopiSkadet": 10}
 

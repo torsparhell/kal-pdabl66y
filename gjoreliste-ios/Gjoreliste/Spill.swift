@@ -722,11 +722,16 @@ extension Store {
     /// Hjemme-ringen teller bare husarbeid krysset av i lista – ikke hurtigknappene for oppvask, klesvask og søppel
     /// (Tor 19.12.2026: «å ta ut søpla betyr ikke at jeg ikke skal miste fokus på å bytte sengetøy»). Tody-oppgaver
     /// som et kjedesteg krysser av (oppvask, benken, restavfallet), teller heller ikke. Dagsmålet og poengene er som før.
+    /// Oppgavene fontene-knappen krysser av (fontvann, fontrens, fontfilter). Samme tre står i nettsiden (FONTENE) og i
+    /// databasen (hjemme_ring_gjort).
+    static let fonteneOppgaver = Set(Chains.chains(in: "fontene").flatMap { $0.steps.compactMap(\.tody) })
     func hjemmeGjort(on dag: String) -> Int {
-        // Fontene-oppgavene teller fortsatt: de er vanlige husarbeid med egen hurtigknapp (25.12.2026)
+        // Fontene-oppgavene teller fortsatt: de er vanlige husarbeid med egen hurtigknapp (25.12.2026). De heter ikke
+        // «tody-…», så de må tas med ved navn – før sto ringen stille når de ble krysset av (kontroll 26.12.2026)
         let kjede = Set(Chains.all.filter { $0.group != "fontene" }.flatMap { $0.steps.compactMap(\.tody) })
+        let fontene = Self.fonteneOppgaver
         var n = 0
-        for t in tasks where isChore(t) && !t.id.hasPrefix("kjede-") && !kjede.contains(t.id) {
+        for t in tasks where fontene.contains(t.id) || (isChore(t) && !t.id.hasPrefix("kjede-") && !kjede.contains(t.id)) {
             let log = t.log ?? []
             n += log.filter { $0 == dag }.count
             if t.done == true, lokalDag(t.done_at) == dag, !log.contains(dag) { n += 1 }

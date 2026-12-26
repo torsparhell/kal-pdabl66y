@@ -91,6 +91,7 @@ struct MacMainView: View {
             if let p = store.plakat {
                 PlakatView(plakat: p, oppgaver: store.plakatOppgaver.map { ($0.id, $0.t) },
                            gjort: { id in if let t = store.tasks.first(where: { $0.id == id }) { Task { await store.complete(t) } } },
+                           apne: { id in plakatOppgave = PlakatOppgave(id: id) },
                            taNed: { withAnimation(.snappy) { store.settPlakat(nede: true) } })
                     .sheet(item: $plakatOppgave) { o in plakatArk(o.id) }
                     .toolbar {
@@ -102,7 +103,8 @@ struct MacMainView: View {
                 delt
             }
         }
-        .modifier(LeggBortDatoArk())
+        // Et vindu viser ett ark om gangen: står oppgaven i arket over plakaten, viser det arket datovelgeren selv
+        .modifier(LeggBortDatoArk(aktiv: plakatOppgave == nil))
         .sheet(isPresented: $ui.showNew) { MacNewTaskSheet().environmentObject(store) }
         .sheet(isPresented: $ui.showSort) { SorteringView().environmentObject(store) }
         .overlay(alignment: .bottom) {
@@ -129,6 +131,9 @@ struct MacMainView: View {
         .environmentObject(store)
         .environmentObject(ui)
         .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 640)
+        // «Ikke nå» → «Velg dato» i arket: før hang datovelgeren bare på hovedvinduet, som alt viste dette arket, så
+        // ingenting skjedde (kontroll 26.12.2026). iPhone har det samme i oppgavearket.
+        .modifier(LeggBortDatoArk())
         .onChange(of: t?.done == true || t?.dropped == true) { _, ferdig in if ferdig { plakatOppgave = nil } }
     }
 
@@ -1131,7 +1136,11 @@ struct MacDetailView: View {
     /// Teksten slik oppgaven hadde den sist feltene ble fylt: bare det Tor selv har endret, lagres (som på iPhone)
     @State private var grunnTittel = ""
     @State private var grunnNotat = ""
-    @FocusState private var skriver: Bool
+    /// Tittelen og notatet har hvert sitt fokus. Før delte de ett, så tittelfeltet (som bare tegner første linje) tok over
+    /// for den lesbare tittelen også når Tor skrev i notatet (kontroll 26.12.2026).
+    private enum Felt: Hashable { case tittel, notat }
+    @FocusState private var felt: Felt?
+    private var skriver: Bool { felt != nil }
 
     var body: some View {
         if let t = store.tasks.first(where: { $0.id == taskId }) {
@@ -1140,7 +1149,7 @@ struct MacDetailView: View {
                 .onChange(of: taskId) { gammel, _ in
                     // Lagre det som ble skrevet i forrige oppgave før den nye vises
                     if let o = store.tasks.first(where: { $0.id == gammel }) { lagreTekst(o) }
-                    skriver = false
+                    felt = nil
                     if let n = gjeldende { hentTekst(n, alt: true) }
                 }
                 .onChange(of: t.t) { _, _ in if let n = gjeldende { hentTekst(n) } }
@@ -1199,21 +1208,21 @@ struct MacDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 4)
-                    .opacity(skriver ? 0 : 1)
+                    .opacity(felt == .tittel ? 0 : 1)
                     .accessibilityHidden(true)
                     .overlay(alignment: .topLeading) {
                         TextField("", text: $tittel, prompt: Text("Oppgave"), axis: .vertical)
                             .labelsHidden()
                             .font(.title2.weight(.semibold))
-                            .foregroundStyle(skriver ? Color.primary : Color.clear)
+                            .foregroundStyle(felt == .tittel ? Color.primary : Color.clear)
                             .textFieldStyle(.plain)
                             .multilineTextAlignment(.leading)
-                            .focused($skriver)
+                            .focused($felt, equals: .tittel)
                             .onSubmit { lagreTekst(t) }
                     }
                     .padding(.trailing, 24)
                     .overlay(alignment: .topTrailing) {
-                        if !skriver {
+                        if felt != .tittel {
                             Image(systemName: "pencil").foregroundStyle(.tertiary).padding(.top, 4)
                                 .allowsHitTesting(false).accessibilityHidden(true)
                         }
@@ -1265,7 +1274,7 @@ struct MacDetailView: View {
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.leading)
                     .lineSpacing(2)
-                    .focused($skriver)
+                    .focused($felt, equals: .notat)
                 // Lenkene i notatet som egne rader mens det ikke redigeres, som på iPhone (Tor 12.12.2026)
                 if !skriver { NotatLenker(tekst: notat) }
                 // Vedlegg (bilde eller PDF) med «Legg ved» (Tor 12.12.2026, designvalg punkt 7)
@@ -1316,7 +1325,7 @@ struct MacDetailView: View {
         }
         .formStyle(.grouped)
         // Esc fjerner valget, så ruten blir tom (Tor 21.12.2026)
-        .onExitCommand { if !skriver { MacUI.shared.selectedId = nil } else { skriver = false } }
+        .onExitCommand { if !skriver { MacUI.shared.selectedId = nil } else { felt = nil } }
     }
 
     static func num(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(d).replacingOccurrences(of: ".", with: ",") }

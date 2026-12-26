@@ -1506,3 +1506,17 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 25.12.2026 – Møter iOS 0.8.65 / Mac 0.4.62 + artefakten
 - Åtte funn fra etterkontrollen: teksten tilbake på «Legg til», «Skann papir» og brikkene i Magasin, grå søppelbøtte, Ferdig-tasten i opptaksnavnet, kortere hjelpetekster og brytning med stor skrift, hele forslaget til vedtak på Mac. Angres: `git revert` av commiten.
+
+## 26.12.2026 – kontrollrunden (synk)
+- Gjøreliste nettsiden, nettbrettvisningen: knappen «Sett opp plakaten» står ved «Vanlig visning» når plakaten er tatt ned (fanelinja med knappen er skjult der). Angre: ta ut `plakatTattNed()`-knappen i `vNettbrett`.
+- Gjøreliste iPhone, «Ring meg»: stemmen sier «Et øyeblikk» når tolkingen av svaret tar over to sekunder (teksten `vent` i `Ringtekster`, kan endres i config `ring_tekster`). Svaret sies før endringen er sendt.
+- Gjøreliste Mac: tittelen på en oppgave står i sin helhet mens du skriver i notatet, og «Velg dato» virker i oppgavearket over plakaten. Ingen endring i utseendet ellers.
+
+## 26.12.2026 – Budsjett iOS 0.4.28 / Mac 1.0.34 (kontrollrunden)
+- «Betal tilbake» på Buffer: beløpet på knappen går ned med en gang (også uten nett), og «Angre» kommer i boblen nederst som på Fordel-knappen. Knappene vises ikke i måneder før gjelden oppsto. Angres: `git revert` av commiten.
+
+## 26.12.2026 – Regnskap iOS 2.53 / Mac 1.1.107, Brev iOS 0.270 / Mac 0.226 (kontrollrunden)
+- Brev, «Betal i Fiken»: banneret etter registreringen har ikke «Prøv igjen» når det ikke finnes noe appen kan prøve på nytt («Uvisst … Sjekk i Fiken»). Da står meldingen til den lukkes med krysset. Angres: `git revert` av commiten.
+
+## 26.12.2026 – Gjøreliste iOS 1.6.39 / Mac 1.2.31 og nettsiden: plakaten (Tor: «14: ja gjør det»)
+- På plakaten krysser sirkelen av, og trykk på teksten åpner oppgaven: på iPhone og Mac i arket som en lenke alt åpnet, på nettsiden som det vanlige kortet. Før krysset hele raden av. Utseendet er ellers likt. Widgeten virket slik fra før. Angres: `git revert` av commiten.

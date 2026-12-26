@@ -83,7 +83,7 @@ struct MacBudsjett: View {
                 if let t = store.oversikt?.til_gode {
                     Button("\(t.navn) \(Fmt.belop(t.belop))", systemImage: "person") { valgt = t.kategori_id; visInspektor = true }
                 }
-                if let t = store.oversikt?.skylder_buffer {
+                if let t = store.oversikt?.skylder {
                     Button("\(t.navn) \(Fmt.belop(t.belop))", systemImage: "arrow.uturn.backward.circle") { valgt = t.kategori_id; visInspektor = true }
                 }
                 Spacer()
