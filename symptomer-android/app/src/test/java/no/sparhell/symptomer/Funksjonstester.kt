@@ -381,6 +381,22 @@ class Funksjonstester {
     }
 
     @Test
+    fun pdf_til_legen_bruker_rettet_mensstart() {
+        startMed(klar.copy(inn = klar.inn.copy(syklusPa = true)))
+        assertNull(Handling.leggInnMens(ctx, idag.minusDays(60), idag.minusDays(56)))
+        val m = data().aktiveMens().single()
+        val fra = idag.minusDays(20)
+        // Mensen ligger utenfor perioden: ingen mensstart i rapporten.
+        assertTrue(Rapport.mensstarter(data(), fra, idag).isEmpty())
+        // Rettet til en start innenfor perioden: rapporten får den rettede datoen.
+        assertNull(Handling.settMens(ctx, m.id, idag.minusDays(10), idag.minusDays(6)))
+        assertEquals(listOf(idag.minusDays(10)), Rapport.mensstarter(data(), fra, idag).map { it.start })
+        // Slettet: borte fra rapporten.
+        Handling.slettMens(ctx, m.id)
+        assertTrue(Rapport.mensstarter(data(), fra, idag).isEmpty())
+    }
+
+    @Test
     fun mens_rettes_fra_kalenderen() {
         startMed(klar.copy(inn = klar.inn.copy(syklusPa = true), mens = listOf(Mens("m1", idag.minusDays(20), idag.minusDays(16), endret = 1))))
         start()

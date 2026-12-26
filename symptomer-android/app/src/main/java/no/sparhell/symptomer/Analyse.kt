@@ -109,6 +109,9 @@ object Rapport {
     private val dato = DateTimeFormatter.ofPattern("d. MMM yyyy", Norsk)
     private val tid = DateTimeFormatter.ofPattern("d.M. HH:mm", Norsk)
 
+    /** Mensstartene som står i PDF-en: de rettede datoene, innenfor perioden. */
+    fun mensstarter(d: Data, fra: LocalDate, til: LocalDate) = d.aktiveMens().filter { !it.start.isBefore(fra) && !it.start.isAfter(til) }
+
     fun lag(ctx: Context, d: Data, fra: LocalDate, til: LocalDate): File {
         val doc = PdfDocument()
         val tittel = Paint().apply { textSize = 18f; isFakeBoldText = true }
@@ -152,7 +155,7 @@ object Rapport {
             y += 8f
         }
         if (d.inn.syklusPa) {
-            val m = d.aktiveMens().filter { !it.start.isBefore(fra) && !it.start.isAfter(til) }
+            val m = mensstarter(d, fra, til)
             if (m.isNotEmpty()) { linje("Mensstart", over, 18f); linje(m.joinToString(", ") { it.start.format(dato) }); y += 8f }
         }
         linje("Alle logginger", over, 18f)
