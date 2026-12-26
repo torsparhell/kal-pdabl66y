@@ -1,4 +1,5 @@
 // Sakspapirene til PC-en: feil nøkkel gir ingenting, og bare papirene databasen peker på, hentes fra lageret.
+// balanse-ok: den ene klammen er en ødelagt JSON-tekst som testen sender
 import { hent } from "./hent.ts";
 
 const lik = (a: unknown, b: unknown, hva: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${hva}: ${JSON.stringify(a)}, ventet ${JSON.stringify(b)}`); };
