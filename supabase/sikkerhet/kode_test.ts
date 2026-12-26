@@ -94,12 +94,38 @@ Deno.test("Kjøringene som leser e-post har verken skall, filer eller nettsider"
   krev(/from app_feil where behandlet is null and fra_eier/.test(s) && /Les bare app_feil-rader med fra_eier = true/.test(s), "retting av feilmeldinger leser også anonyme rader");
 });
 
+// workflow_run starter også når en fremmed kopi av repoet har bygget (26.12.2026, byggevakt.yml). Det godtas bare når HVER jobb
+// stopper for andre repo enn vårt eget, fila ikke bruker en eneste hemmelighet, og det eneste den leser fra bygget, er nummeret.
+function workflowRunTrygt(kode: string): string | null {
+  const jobber = (kode.split(/^jobs:\s*$/m)[1] ?? "").split(/^  (?=[\w-]+:\s*$)/m).filter((j) => j.trim());
+  if (!jobber.length) return "fant ingen jobber";
+  for (const j of jobber) {
+    if (!/^    if:[^\n]*github\.event\.workflow_run\.head_repository\.full_name == github\.repository/m.test(j)) return `jobben ${j.split(":")[0]} sjekker ikke at bygget kom fra vårt eget repo`;
+  }
+  if (/secrets\./.test(kode)) return "bruker en hemmelighet";
+  const lest = (kode.match(/github\.event\.workflow_run\.[\w.]+/g) ?? []).filter((x) => !["github.event.workflow_run.head_repository.full_name", "github.event.workflow_run.id"].includes(x));
+  return lest.length ? `leser ${lest[0]} fra det fremmede bygget` : null;
+}
+
 Deno.test("Workflows: ingen fremmede kan starte dem, og hemmeligheter skrives ikke ut", () => {
   for (const f of Deno.readDirSync(new URL(".github/workflows", ROT))) {
     const s = kilde(".github/workflows/" + f.name), kode = s.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
-    krev(!/^\s*(pull_request|pull_request_target|issue_comment|issues|discussion|discussion_comment|fork|workflow_run)\s*:/m.test(kode) && !/^on:.*(pull_request|issue|fork)/m.test(kode), `${f.name} kan startes av fremmede`);
+    krev(!/^\s*(pull_request|pull_request_target|issue_comment|issues|discussion|discussion_comment|fork)\s*:/m.test(kode) && !/^on:.*(pull_request|issue|fork|workflow_run)/m.test(kode), `${f.name} kan startes av fremmede`);
+    if (/^\s*workflow_run\s*:/m.test(kode)) krev(!workflowRunTrygt(kode), `${f.name} kan startes av fremmede (workflow_run): ${workflowRunTrygt(kode)}`);
     krev(!/echo[^\n|]*\$\{\{\s*secrets\./.test(kode) && !/set -x/.test(kode), `${f.name} kan skrive ut en hemmelighet`);
   }
+});
+
+Deno.test("Workflows: workflow_run godtas bare med sperre for fremmede repo", () => {
+  const sperre = "    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository\n";
+  const wf = (a: string, b: string, steg = "      - run: python3 x.py ${{ github.event.workflow_run.id }}\n") =>
+    `on:\n  workflow_run:\n    workflows: [X]\njobs:\n  a:\n${a}    runs-on: ubuntu-latest\n    steps:\n${steg}  b:\n${b}    runs-on: ubuntu-latest\n    steps:\n      - run: echo hei\n`;
+  krev(workflowRunTrygt(wf(sperre, sperre)) === null, "en trygg workflow ble stoppet");
+  krev(workflowRunTrygt(wf(sperre, "")), "en jobb uten sperre slapp gjennom");
+  krev(workflowRunTrygt(wf("", "")), "uten sperre slapp gjennom");
+  krev(workflowRunTrygt(wf(sperre, sperre, "      - run: x\n        env:\n          T: ${{ secrets.NOE }}\n")), "hemmelighet slapp gjennom");
+  krev(workflowRunTrygt(wf(sperre, sperre, "      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.workflow_run.head_sha }}\n")), "fremmed kode kan hentes ut");
+  krev(workflowRunTrygt(wf(sperre, sperre, "      - run: echo ${{ github.event.workflow_run.head_branch }}\n")), "fremmed grennavn kan settes inn i skallet");
 });
 
 Deno.test("Kreditt-jobben med Bash går på en maskin uten hemmeligheter", () => {
