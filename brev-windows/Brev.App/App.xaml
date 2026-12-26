@@ -128,6 +128,7 @@
             <SolidColorBrush x:Key="TemaSkriv" Color="#FF1A1A1B" />
             <SolidColorBrush x:Key="TemaKort" Color="#FF222224" />
             <SolidColorBrush x:Key="TemaPanel" Color="#FF262628" />
+            <SolidColorBrush x:Key="TemaMeny" Color="#FF2C2C2C" />
             <SolidColorBrush x:Key="TemaBoble" Color="#FF2C2C2E" />
             <SolidColorBrush x:Key="TemaAngreboble" Color="#FF2C2C2E" />
             <SolidColorBrush x:Key="TemaNavn" Color="#FF1E3A6B" />
