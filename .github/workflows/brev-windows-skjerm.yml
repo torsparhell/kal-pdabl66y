@@ -23,17 +23,20 @@ jobs:
           $p = Start-Process python -ArgumentList "prove/kjor.py","$env:RUNNER_TEMP\app\Brev.exe","$env:RUNNER_TEMP\ut" -PassThru -RedirectStandardError "$env:RUNNER_TEMP\feil.txt" -WindowStyle Minimized
           if (-not $p.WaitForExit(420000)) { $p.Kill(); Get-Process Brev -ErrorAction SilentlyContinue | Stop-Process -Force }
           Get-Content "$env:RUNNER_TEMP\feil.txt" | Select-Object -Last 12 | ForEach-Object { "::notice title=stderr::$_" }
-      - name: Logg
-        if: always()
-        run: |
-          python -c "import glob,os,base64;d=os.environ['RUNNER_TEMP']+'/ut/';t=open(d+'logg.txt',encoding='utf-8').read();print('::notice title=logg::'+t.replace('%','%25').replace('\n','%0A')[:40000])"
       - if: always()
-        run: python prove/vis.py 0
-      - if: always()
-        run: python prove/vis.py 1
-      - if: always()
-        run: python prove/vis.py 2
-      - if: always()
-        run: python prove/vis.py 3
-      - if: always()
-        run: python prove/vis.py 4
+        uses: actions/upload-artifact@v4
+        with: { name: skjerm, path: "${{ runner.temp }}/ut", retention-days: 1 }
+  vis:
+    needs: skjerm
+    if: always()
+    runs-on: ubuntu-latest
+    strategy: { matrix: { del: [0, 1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: skjerm, path: ut }
+      - run: python3 prove/vis.py ${{ matrix.del }} 0
+      - run: python3 prove/vis.py ${{ matrix.del }} 1
+      - run: python3 prove/vis.py ${{ matrix.del }} 2
+      - run: python3 prove/vis.py ${{ matrix.del }} 3
+      - run: python3 prove/vis.py ${{ matrix.del }} 4

@@ -25,7 +25,7 @@ logg=[]
 def si(*x):
     open(os.path.join(UT,'logg.txt'),'a',encoding='utf-8').write(' '.join(map(str,x))+'\n')
 def bilde(n):
-    i=ImageGrab.grab(); i=i.crop((0,0,1190,870)); i.thumbnail((1000,740)); b=io.BytesIO(); i.convert('RGB').save(b,'JPEG',quality=40); open(os.path.join(UT,n+'.jpg'),'wb').write(b.getvalue()); si('bilde',n,len(b.getvalue()),'lever' if p.poll() is None else 'AVSLUTTET %s'%p.returncode)
+    i=ImageGrab.grab(); i=i.crop((0,0,1190,870)); i.thumbnail((1000,740)); b=io.BytesIO(); i.convert('RGB').save(b,'WEBP',quality=38,method=6); open(os.path.join(UT,n+'.webp'),'wb').write(b.getvalue()); si('bilde',n,len(b.getvalue()),'lever' if p.poll() is None else 'AVSLUTTET %s'%p.returncode)
 def steg(n,f):
     try: f()
     except Exception as e: si('FEIL',n,type(e).__name__,str(e)[:200])
