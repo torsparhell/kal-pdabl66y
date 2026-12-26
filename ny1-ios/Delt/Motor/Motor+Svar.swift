@@ -59,7 +59,16 @@ extension Motor {
         }
     }
 
-    private func sendNaa(_ id: String, _ u: Utkast, _ modell: String) {
+    /// Fra «Snakk sammen»: rett til modellen, uten å røre det som står i skrivefeltet. false når ingen modell er klar.
+    func siHoyt(_ tekst: String, bilde: Vedlegg?) -> Bool {
+        guard svarer == nil, let m = mottaker, m.erKlar else { return false }
+        let mitt = utkast
+        sendNaa(utkastId, Utkast(tekst: tekst, vedlegg: bilde.map { [$0] } ?? []), m.id, muntlig: true)
+        utkast = mitt
+        return true
+    }
+
+    private func sendNaa(_ id: String, _ u: Utkast, _ modell: String, muntlig: Bool = false) {
         valg.ventende = nil
         let ny = post(id) == nil
         if ny { leggInn(Samtale(id: id)) }
@@ -73,14 +82,14 @@ extension Motor {
             if valg.samtale == nil { valg.samtale = id; apen = post(id)?.samtale }
         }
         valg.rull[id] = .init(melding: 0, bunn: true)
-        nyttSvar(id, modell)
+        nyttSvar(id, modell, muntlig: muntlig)
     }
 
-    private func nyttSvar(_ id: String, _ modell: String) {
+    private func nyttSvar(_ id: String, _ modell: String, muntlig: Bool = false) {
         let navn = tilstand?.navn(modell) ?? modell
         endre(id) { $0.meldinger.append(Melding(svar: modell, navn: navn)) }
         guard let n = post(id)?.samtale.meldinger.count else { return }
-        kjor(id, n - 1, 0, modell)
+        kjor(id, n - 1, 0, modell, muntlig: muntlig)
     }
 
     /// Samme spørsmål til en annen modell. Svarene blir liggende ved siden av hverandre.
@@ -116,11 +125,12 @@ extension Motor {
     /// iOS gir ikke mer tid i bakgrunnen
     func stoppIBakgrunnen() { stoppgrunn = .bakgrunn; jobb?.cancel(); lagreAlt() }
 
-    private func kjor(_ id: String, _ nr: Int, _ vnr: Int, _ modell: String) {
+    private func kjor(_ id: String, _ nr: Int, _ vnr: Int, _ modell: String, muntlig: Bool = false) {
         guard let t = tjeneste, let s = post(id)?.samtale else { return }
         let lastet = tilstand?.lastet(modell)
         let bytt = tilstand?.modell(modell)?.bytt ?? []
-        let k = Chatkall(modell: modell, meldinger: s.historikk(til: nr, modell: modell, serBilder: serBilder(modell)),
+        let muntligSvar = muntlig ? [Chatmelding("system", "Svaret leses høyt. Svar kort og muntlig på norsk, uten lister, overskrifter og tegn.")] : []
+        let k = Chatkall(modell: modell, meldinger: muntligSvar + s.historikk(til: nr, modell: modell, serBilder: serBilder(modell)),
                          kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil)
         svarer = id
         stoppgrunn = nil
@@ -172,7 +182,7 @@ extension Motor {
     private func svarFerdig(_ id: String, _ feil: Motorfeil?, avbrutt: Bool) {
         lagreSamtale(id)
         svarer = nil; jobb = nil
-        if let feil { feil.logg(.chat); if feil.borte != nil { mistet(feil) } }
+        if let feil { feil.logg(.chat); if feil.borte != nil { sjekkKontakt() } }
         else if !avbrutt {
             let d = Self.dag()
             if valg.svarDag != d { valg.svarDag = d; valg.svarAntall = 0 }
@@ -222,7 +232,7 @@ extension Motor {
                 skriverUtLyd = false
                 let f = Motorfeil.av(error)
                 if f.kode == "KREVER_BYTTE", !f.bytt.isEmpty { lydTrengerBytte = f.bytt; return }
-                if f.borte != nil { return mistet(f) }
+                if f.borte != nil { return sjekkKontakt() }
                 vis(f, .tale) { [weak self] in self?.sjekkLyd() }
             }
         }

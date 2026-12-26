@@ -13,6 +13,7 @@ on:
     paths:
       - "ny1-mac/**"
       - "ny1-ios/Delt/**"
+      - "ny1-ios/Kobling/**"
       - "ny1-ios/App.xcconfig"
       - "felles/Sources/Felles/Autolagring.swift"
       - "felles/Sources/Felles/Feillogg.swift"
@@ -215,7 +216,7 @@ jobs:
       # Arkivet bygges uten signering, og signeres ved opplasting med det skyadministrerte
       # distribusjonssertifikatet. Da lages det ikke et nytt utviklersertifikat for hvert bygg
       # (Apple har et tak, og hvert bygg på en ny maskin laget et nytt).
-      - name: Legg rettighetene (sandkasse, nett til krasjrapporter) inn i arkivet
+      - name: Legg rettighetene (sandkasse, nett, mikrofon, valgte filer) inn i arkivet
         run: |
           APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)   # navnet står i App.xcconfig
           codesign --force --deep --sign - --options runtime \

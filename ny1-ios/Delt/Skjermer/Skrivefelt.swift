@@ -1,0 +1,228 @@
+import Felles
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Skrivefeltet nederst på startsiden og i samtalen. Teksten lagres mens den skrives.
+struct Skrivefelt: View {
+    @Bindable var ramme: Ramme
+    @Bindable var motor: Motor
+    @FocusState.Binding var fokus: Bool
+    @State private var velgFil = false
+    @State private var velgBilde = false
+    @State private var kamera = false
+    @State private var bilder: [PhotosPickerItem] = []
+    @State private var viser: Vedlegg?
+
+    init(ramme: Ramme, fokus: FocusState<Bool>.Binding) { self.ramme = ramme; motor = ramme.motor; _fokus = fokus }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Venterad(ramme: ramme)
+            if !motor.utkast.vedlegg.isEmpty { vedlegg }
+            rad
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .photosPicker(isPresented: $velgBilde, selection: $bilder, maxSelectionCount: 5, matching: .images)
+        .onChange(of: bilder) { _, ny in hent(ny) }
+        .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .text, .image, .audio, .json, .sourceCode, .commaSeparatedText], allowsMultipleSelection: true) { r in if case .success(let u) = r { ramme.leggVed(u) } }
+        .sheet(isPresented: Binding(get: { viser != nil }, set: { if !$0 { viser = nil } })) { if let v = viser { VedleggArk(vedlegg: v) } }
+        #if os(iOS)
+        .fullScreenCover(isPresented: $kamera) { Kameraark { d in Task { await ramme.leggVed(d, "Bilde") } }.ignoresSafeArea() }
+        #endif
+    }
+
+    private var vedlegg: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(motor.utkast.vedlegg.indices, id: \.self) { i in
+                    let v = motor.utkast.vedlegg[i]
+                    HStack(spacing: 4) {
+                        Button { viser = v } label: { Vedleggsbrikke(vedlegg: v) }.buttonStyle(.plain)
+                        Button { fjern(i) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 30, height: 36) }.buttonStyle(.plain).accessibilityLabel("Ta bort \(v.navn)")
+                    }
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+    private func fjern(_ i: Int) {
+        let v = motor.utkast.vedlegg.remove(at: i)
+        ramme.boble = Boble(tekst: "\(v.navn) er tatt bort", angre: { [motor] in motor.utkast.vedlegg.insert(v, at: min(i, motor.utkast.vedlegg.count)) })
+    }
+
+    private var rad: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            Menu {
+                #if os(iOS)
+                Button("Ta bilde", systemImage: "camera") { kamera = true }
+                #endif
+                Button("Velg bilde", systemImage: "photo") { velgBilde = true }
+                Button("Velg fil", systemImage: "doc") { velgFil = true }
+            } label: { Image(systemName: "plus").font(.title3).frame(width: 40, height: 40).contentShape(Rectangle()) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Legg ved")
+            if ramme.tale.tilstand == .tarOpp { opptak } else {
+                TextField("Skriv til modellen", text: $motor.utkast.tekst, axis: .vertical)
+                    .textFieldStyle(.plain).lineLimit(1...6).focused($fokus).padding(.vertical, 9)
+                    #if os(macOS)
+                    .onSubmit { ramme.send() }
+                    #endif
+            }
+            hoyre
+        }
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.quaternary) }
+    }
+    private var opptak: some View {
+        HStack(spacing: 10) {
+            Bolge(nivaa: ramme.tale.nivaa).frame(height: 28)
+            if let s = ramme.tale.startet { Text(s, style: .timer).monospacedDigit().font(.subheadline) }
+            Button("Avbryt") { ramme.tale.avbryt() }.font(.subheadline)
+        }
+        .frame(maxWidth: .infinity, minHeight: 40)
+    }
+    @ViewBuilder private var hoyre: some View {
+        if ramme.tale.tilstand == .tarOpp {
+            rund("checkmark", "Gjør om til tekst", fylt: true) {
+                if let u = ramme.tale.stopp() { do { try motor.skrivUt(u, navn: "Opptak", maal: .utkast); try? FileManager.default.removeItem(at: u) } catch { ramme.boble = Boble(tekst: "Opptaket lot seg ikke lagre.") } }
+            }
+        } else if motor.utkast.tomt {
+            rund("mic", "Snakk inn tekst", fylt: false) { Task { await ramme.tale.start(); if ramme.tale.tilstand == .ingenTilgang { ramme.boble = Boble(tekst: "Lokal KI får ikke bruke mikrofonen.") } } }
+        } else {
+            rund("arrow.up", "Send", fylt: true) { ramme.send() }.disabled(motor.svarer != nil).keyboardShortcut(.return, modifiers: .command)
+        }
+    }
+    private func rund(_ s: String, _ navn: String, fylt: Bool, _ g: @escaping () -> Void) -> some View {
+        Button(action: g) {
+            Image(systemName: s).font(.body.weight(.semibold)).foregroundStyle(fylt ? AnyShapeStyle(.white) : AnyShapeStyle(.tint))
+                .frame(width: 34, height: 34).background(fylt ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: Circle()).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(navn).help(navn)
+    }
+    private func hent(_ ny: [PhotosPickerItem]) {
+        guard !ny.isEmpty else { return }
+        bilder = []
+        Task { for (i, b) in ny.enumerated() { if let d = try? await b.loadTransferable(type: Data.self) { await ramme.leggVed(d, ny.count > 1 ? "Bilde \(i + 1)" : "Bilde") } } }
+    }
+}
+
+/// Det som venter: på PC-en, på en modell eller på at lyd skal bli tekst
+struct Venterad: View {
+    let ramme: Ramme
+    private var motor: Motor { ramme.motor }
+    var body: some View {
+        if motor.trengerModell { velgModell }
+        else if let v = motor.valg.ventende {
+            rad(ring: v.modell.flatMap { motor.tilstand?.lastet($0) }, v.modell.map { "Sendes når \(motor.navn([$0])) er klar" } ?? "Sendes når PC-en svarer") { Liten("Ikke send") { motor.ikkeSendLikevel() } }
+        }
+        if !motor.lydTrengerBytte.isEmpty {
+            rad(ring: nil, "Talen trenger plassen til \(motor.navn(motor.lydTrengerBytte))") { Liten("Bytt") { motor.byttForLyd() } }
+        } else if let l = motor.ventelyd.first {
+            rad(ring: nil, motor.skriverUtLyd ? "Gjør lyden om til tekst" : "Lyden blir tekst når PC-en svarer") { Liten("Ta bort") { motor.fjernLyd(l.id) } }
+        }
+    }
+    private var velgModell: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let f = motor.forslag(bilder: motor.utkast.vedlegg.contains { $0.type == .bilde })
+            if let m = f.first {
+                Text("Ingen modell er lastet. Teksten venter.").font(.subheadline)
+                Button { motor.lastInnOgSend(m.id) } label: { KnappEtikett(tekst: "Last inn \(m.navn)", symbol: "arrow.down.circle.fill") }.buttonStyle(.borderedProminent)
+                if case .bytt(let b) = motor.plan(m) { Text("\(motor.navn(b)) lastes ut.").font(.footnote).foregroundStyle(.secondary) }
+            } else {
+                Text("Ingen av modellene får plass nå.").font(.subheadline)
+                Liten("Se modellene", "square.stack.3d.up") { ramme.gaaTil(.modeller) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    private func rad<K: View>(ring: LastetModell?, _ t: String, @ViewBuilder knapp: () -> K) -> some View {
+        HStack(spacing: 10) {
+            Ring(framdrift: ring?.framdrift).frame(width: 20, height: 20)
+            Text(t).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+            knapp()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+struct Vedleggsbrikke: View {
+    let vedlegg: Vedlegg
+    var body: some View {
+        HStack(spacing: 8) {
+            if vedlegg.type == .bilde, let b = vedlegg.bildedata.flatMap(PlattformBilde.init(data:)) {
+                Image(plattform: b).resizable().scaledToFill().frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
+            } else { Image(systemName: vedlegg.type == .pdf ? "doc.richtext" : "doc.text").foregroundStyle(.tint) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(vedlegg.navn).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                if let s = vedlegg.sider { Text(s == 1 ? "1 side" : "\(s) sider").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
+    }
+}
+
+struct VedleggArk: View {
+    let vedlegg: Vedlegg
+    @Environment(\.dismiss) private var lukk
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let b = vedlegg.bildedata.flatMap(PlattformBilde.init(data:)) { Image(plattform: b).resizable().scaledToFit() }
+                else { Text(vedlegg.tekst).textSelection(.enabled).padding().frame(maxWidth: .infinity, alignment: .leading) }
+            }
+            .navigationTitle(vedlegg.navn).tittelInline()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { lukk() } } }
+        }
+        .arkstorrelse()
+    }
+}
+
+/// Bølgen som følger stemmen
+struct Bolge: View {
+    var nivaa: Double
+    var stolper = 24
+    @State private var siste: [Double] = []
+    var body: some View {
+        GeometryReader { g in
+            HStack(alignment: .center, spacing: 3) {
+                ForEach(0..<stolper, id: \.self) { i in
+                    let v = siste.indices.contains(i) ? siste[i] : 0
+                    Capsule().fill(.tint).frame(height: max(3, g.size.height * v))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onAppear { siste = Array(repeating: 0, count: stolper) }
+        .onChange(of: nivaa) { _, n in siste = Array((siste + [n]).suffix(stolper)) }
+        .accessibilityHidden(true)
+    }
+}
+
+#if os(iOS)
+struct Kameraark: UIViewControllerRepresentable {
+    let ferdig: (Data) -> Void
+    @Environment(\.dismiss) private var lukk
+    func makeCoordinator() -> C { C(self) }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let v = UIImagePickerController()
+        if UIImagePickerController.isSourceTypeAvailable(.camera) { v.sourceType = .camera }
+        v.delegate = context.coordinator
+        return v
+    }
+    func updateUIViewController(_ v: UIImagePickerController, context: Context) {}
+    @MainActor final class C: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let ark: Kameraark
+        init(_ a: Kameraark) { ark = a }
+        func imagePickerController(_ p: UIImagePickerController, didFinishPickingMediaWithInfo i: [UIImagePickerController.InfoKey: Any]) {
+            if let b = i[.originalImage] as? UIImage, let d = b.jpegData(compressionQuality: 0.9) { ark.ferdig(d) }
+            ark.lukk()
+        }
+        func imagePickerControllerDidCancel(_ p: UIImagePickerController) { ark.lukk() }
+    }
+}
+#endif

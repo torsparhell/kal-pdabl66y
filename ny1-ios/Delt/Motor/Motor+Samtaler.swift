@@ -145,16 +145,18 @@ extension Motor {
 
     /// Sender det som er endret her, og henter det som er endret på PC-en. Én om gangen.
     func synk() async {
-        if synker { synkIgjen = true; return }
+        if synker {
+            synkIgjen = true
+            while synker { try? await Task.sleep(for: .milliseconds(30)) }
+            return
+        }
         guard let t = tjeneste else { return }
         synker = true
         defer { synker = false }
         repeat {
             synkIgjen = false
             do { try await enSynk(t) } catch {
-                let f = Motorfeil.av(error)
-                f.logg(.samtaler)
-                if f.borte != nil { mistet(f) }
+                Motorfeil.av(error).logg(.samtaler)   // prøves igjen ved neste kontakt
                 return
             }
         } while synkIgjen

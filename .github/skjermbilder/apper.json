@@ -26,5 +26,12 @@
     "kildemappe": "budsjett-ios/Budsjett",
     "hovedfil": "budsjett-ios/Budsjett/BudsjettApp.swift",
     "bundle": "no.sparhell.budsjett"
+  },
+  "ny1-ios": {
+    "prosjekt": "ny1-ios/Ny1.xcodeproj",
+    "skjema": "Ny1",
+    "kildemappe": "ny1-ios/Ny1",
+    "hovedfil": "ny1-ios/Ny1/Ny1App.swift",
+    "bundle": "no.sparhell.ny1"
   }
 }

@@ -192,7 +192,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          python3 .github/scripts/reserve.py registrer no.sparhell.ny1
+          for b in no.sparhell.ny1 no.sparhell.ny1.widgets no.sparhell.ny1.del; do python3 .github/scripts/reserve.py registrer $b; done
 
       - name: Bygg arkiv (usignert – signeres med Apples skysertifikat ved opplasting)
         env:
@@ -224,14 +224,16 @@ jobs:
           done
           test -d "$ARCHIVE" || { echo "::error::Arkivet ble ikke laget. Se loggen over (og archive.log i artefaktene)."; exit 1; }
 
-      # Usignert arkiv (2.12.2026): da trengs ikke utviklersertifikat på byggemaskinen (heller ikke på MacBooken).
-      # Ad hoc-signatur før skysigneringen ved opplasting, som i de andre appene. Appen har ingen rettigheter (entitlements).
-      - name: Ad hoc-signer arkivet før skysigneringen
+      # Usignert arkiv: ingen utviklersertifikat på byggemaskinen. Widgetene, delingen og appen deler data gjennom nøkkelringen,
+      # så rettighetene må ligge i arkivet før skysigneringen (som i Brev).
+      - name: Legg rettighetene (delt nøkkelring) inn i arkivet
         run: |
           APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)
-          for x in "$APP"/PlugIns/*.appex; do [ -d "$x" ] && codesign --force --sign - --generate-entitlement-der "$x"; done
-          codesign --force --sign - --generate-entitlement-der "$APP"
-          codesign -dv "$APP" 2>&1 | grep -E "Identifier|Signature"
+          for x in Ny1Widgets Ny1Del; do
+            codesign --force --sign - --generate-entitlement-der --entitlements "ny1-ios/$x.entitlements" "$APP/PlugIns/$x.appex"
+          done
+          codesign --force --sign - --generate-entitlement-der --entitlements ny1-ios/Ny1.entitlements "$APP"
+          codesign -d --entitlements - "$APP" 2>&1 | grep -A3 keychain-access-groups
 
       # Reserven kan ligge klar før appen er laget i App Store Connect: da bygges den, men lastes ikke opp, og kjøringen er grønn.
       - name: Finnes appen i App Store Connect?

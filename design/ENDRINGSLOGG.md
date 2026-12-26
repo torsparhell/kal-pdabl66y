@@ -1530,3 +1530,7 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 26.12.2026 – Budsjett iOS 0.4.29 / Mac 1.0.35 / Windows: forklaringer i «Framover» (Tor: «Ja lag skissene du viste»)
 - En åpen rad viser «Derfor …» og hvorfor beløpet er slik. Kategorier med egne beløp måned for måned spør om endringen gjelder bare måneden eller også de neste, med rutenett over månedene og angreboble. Støtte til en kategori samler seg på raden. Gjeld som betales tilbake, er en egen linje under Inntekt. Angres: `git revert` av commiten.
+
+## 26.12.2026 – Lokal KI iOS 0.1.0 / Mac 0.1.0 (ny app i reserven ny1)
+- Chat mot modellene på Tors egen PC: ferdige jobber, samtaler, «Snakk sammen», modeller, deling, widget, låst skjerm, Kontrollsenter og Siri, og «Vekk PC-en» (Tor: «Ja bruk det skallet og sett i gang å konvertere det til en llm chatbot mot denne tjenesten», skisse v2). Den tomme startskjermen og det stiplede ikonet er borte. Angres: `git revert` av commitene «Lokal KI».
+- Brev: kodeskanneren og regelen for adressen er flyttet til felles kode. Ingen endring i utseendet.
