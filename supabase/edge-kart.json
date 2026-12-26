@@ -353,6 +353,11 @@
    "slug": "venner-kopi",
    "mappe": "supabase/functions/venner-kopi",
    "verify_jwt": false
+  },
+  {
+   "slug": "vekk-visning",
+   "mappe": "supabase/functions/vekk-visning",
+   "verify_jwt": true
   }
  ]
 }
