@@ -322,6 +322,61 @@ class Funksjonstester {
     }
 
     @Test
+    fun mens_kan_legges_inn_rettes_og_slettes_i_ettertid() {
+        startMed(klar.copy(inn = klar.inn.copy(syklusPa = true)))
+        val a = idag.minusDays(40); val b = a.plusDays(4)
+        // Legges inn på tidligere datoer, med start og slutt.
+        assertNull(Handling.leggInnMens(ctx, a, b))
+        val m = data().aktiveMens().single()
+        assertEquals(a, m.start); assertEquals(b, m.slutt)
+        assertEquals(3, data().mensDag(a.plusDays(2)))
+        // Avvises uten at noe endres: slutt før start, fram i tid, og overlapp.
+        assertEquals("Slutten kan ikke være før starten.", Handling.leggInnMens(ctx, idag.minusDays(10), idag.minusDays(11)))
+        assertEquals("Starten kan ikke være fram i tid.", Handling.leggInnMens(ctx, idag.plusDays(1), null))
+        assertEquals("Slutten kan ikke være fram i tid.", Handling.leggInnMens(ctx, idag.minusDays(1), idag.plusDays(1)))
+        assertEquals("Det er allerede lagt inn en mens i denne perioden.", Handling.leggInnMens(ctx, a.plusDays(2), a.plusDays(8)))
+        assertEquals(1, data().aktiveMens().size)
+        // Rettes: ny start og slutt. Kalenderen (mensDag) og mønstrene bruker de rettede datoene.
+        assertNull(Handling.settMens(ctx, m.id, a.plusDays(1), b.plusDays(1)))
+        assertEquals(a.plusDays(1), data().aktiveMens().single().start)
+        assertNull("Gammel startdag er ikke lenger mens", data().mensDag(a))
+        assertEquals(1, data().mensDag(a.plusDays(1)))
+        assertEquals("Slutten kan ikke være før starten.", Handling.settMens(ctx, m.id, a.plusDays(1), a))
+        assertEquals(b.plusDays(1), data().aktiveMens().single().slutt)
+        // Angre setter tilbake.
+        assertNull(Handling.settMens(ctx, m.id, a, b))
+        angreBoble.value?.angre?.invoke()
+        assertEquals(a.plusDays(1), data().aktiveMens().single().start)
+        // Slettes, og angre henter den tilbake.
+        Handling.slettMens(ctx, m.id)
+        assertTrue(data().aktiveMens().isEmpty()); assertNull(data().mensDag(a.plusDays(2)))
+        angreBoble.value?.angre?.invoke()
+        assertEquals(1, data().aktiveMens().size)
+        // Lagret på fila.
+        Lager.skrivNaa(ctx); Lager.nullstill()
+        assertEquals(a.plusDays(1), Lager.last(ctx).aktiveMens().single().start)
+    }
+
+    @Test
+    fun mens_rettes_fra_kalenderen() {
+        startMed(klar.copy(inn = klar.inn.copy(syklusPa = true), mens = listOf(Mens("m1", idag.minusDays(20), idag.minusDays(16), endret = 1))))
+        start()
+        trykk("Kalender")
+        assertTrue("Mens vises med Rett-knapp", finnes("Mens") && finnes("Rett"))
+        trykk("Legg inn mens")
+        assertTrue(finnes("Legg inn slutt") && finnes("Endre start"))
+        trykk("Endre start")
+        assertTrue(finnes("Når startet mensen?", substring = true))
+        trykk("Avbryt")
+        assertEquals(1, data().aktiveMens().size)
+        trykk("Lagre")
+        assertEquals("Ny periode fra valgt dag", 2, data().aktiveMens().size)
+        trykk("Rett")
+        trykk("Slett mens")
+        assertEquals(1, data().aktiveMens().size)
+    }
+
+    @Test
     fun logg_for_en_tidligere_dag() {
         startMed(Data(symptomer = listOf(hodepine), inn = Innstillinger(oppsettFerdig = true, endret = 1)))
         val igaar = idag.minusDays(1)

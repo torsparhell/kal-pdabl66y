@@ -176,6 +176,47 @@ object Handling {
         visAngre("Mens ferdig", angreTil(ctx, foer))
     }
 
+    /** Siste dag en mensperiode dekker (uten sluttdato regnes den som i `mensDag`: sju dager). */
+    private fun Mens.sisteDag(): LocalDate = slutt ?: start.plusDays(6)
+
+    private fun mensFeil(d: Data, id: String?, start: LocalDate, slutt: LocalDate?): String? {
+        val idag = Klokke.idag()
+        if (start.isAfter(idag)) return "Starten kan ikke være fram i tid."
+        if (slutt != null && slutt.isAfter(idag)) return "Slutten kan ikke være fram i tid."
+        if (slutt != null && slutt.isBefore(start)) return "Slutten kan ikke være før starten."
+        val nySlutt = slutt ?: start
+        if (d.aktiveMens().any { it.id != id && !start.isAfter(it.sisteDag()) && !nySlutt.isBefore(it.start) })
+            return "Det er allerede lagt inn en mens i denne perioden."
+        return null
+    }
+
+    /** Legger inn en mensperiode på tidligere datoer. Gir null når den er lagret, ellers en kort forklaring og ingenting er endret. */
+    fun leggInnMens(ctx: Context, start: LocalDate, slutt: LocalDate?): String? {
+        val foer = Lager.last(ctx)
+        mensFeil(foer, null, start, slutt)?.let { return it }
+        Lager.endre(ctx) { it.copy(mens = it.mens + Mens(nyId(), start, slutt, endret = stempel())) }
+        visAngre("Mens lagt inn", angreTil(ctx, foer))
+        return null
+    }
+
+    /** Retter start og/eller slutt på en mens som er logget. Slutt kan fjernes (null). */
+    fun settMens(ctx: Context, id: String, start: LocalDate, slutt: LocalDate?): String? {
+        val foer = Lager.last(ctx)
+        val m = foer.aktiveMens().firstOrNull { it.id == id } ?: return "Fant ikke mensen."
+        mensFeil(foer, id, start, slutt)?.let { return it }
+        if (m.start == start && m.slutt == slutt) return null
+        Lager.endre(ctx) { d -> d.copy(mens = d.mens.map { if (it.id == id) it.copy(start = start, slutt = slutt, endret = stempel()) else it }) }
+        visAngre("Mens er endret", angreTil(ctx, foer))
+        return null
+    }
+
+    fun slettMens(ctx: Context, id: String) {
+        val foer = Lager.last(ctx)
+        if (foer.aktiveMens().none { it.id == id }) return
+        Lager.endre(ctx) { d -> d.copy(mens = d.mens.map { if (it.id == id) it.copy(slettet = true, endret = stempel()) else it }) }
+        visAngre("Mens er slettet", angreTil(ctx, foer))
+    }
+
     fun nyttSymptom(ctx: Context, navn: String, type: Type): Symptom {
         val d = Lager.last(ctx)
         d.aktive.firstOrNull { it.navn.equals(navn.trim(), true) }?.let { return it }

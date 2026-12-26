@@ -112,6 +112,7 @@ fun KalenderSkjerm(d: Data, idag: LocalDate, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
+        if (d.inn.syklusPa) MensKort(d, valgtDag, idag)
         // Logg i ettertid (gk 21.12.2026): en plage eller «Bra dag» for dagen hun har valgt.
         val ctx = LocalContext.current.applicationContext
         FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

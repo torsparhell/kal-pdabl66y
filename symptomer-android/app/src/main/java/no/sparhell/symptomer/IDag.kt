@@ -382,7 +382,7 @@ private fun TidDetalj(h: Hendelse) {
 }
 
 @Composable
-private fun TidRad(navn: String, verdi: String, knapp: String, onTrykk: () -> Unit) {
+internal fun TidRad(navn: String, verdi: String, knapp: String, onTrykk: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(navn, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(56.dp))
         Text(verdi, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))

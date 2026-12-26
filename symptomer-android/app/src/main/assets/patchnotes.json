@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.1.5",
+    "dato": "26.12.2026",
+    "punkter": [
+      "Glemte du å logge mensen? Under Kalender kan du legge inn en mens på tidligere datoer, med start og slutt.",
+      "Trykk på «Rett» for å endre start eller slutt på en mens, eller slette en som er feil. Kalender, mønstre og PDF-en til legen bruker de rettede datoene."
+    ]
+  },
+  {
     "versjon": "0.1.4",
     "dato": "25.12.2026",
     "punkter": [
