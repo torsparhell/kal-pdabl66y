@@ -367,6 +367,11 @@ struct MacComposeView: View {
         .task(id: "live|\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
             await synkKladdLive()
         }
+        // ⌘Q innen 1,5 s etter siste tastetrykk: kladden skrives her og nå. Lagringen i .onDisappear kjøres ikke alltid
+        // når appen avsluttes, og da manglet de siste ordene neste gang (kontroll 26.12.2026, tekst-3)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            if !ferdig, !borte, hasContent { LocalDrafts.save(LocalDraft(context)) }
+        }
         .onAppear {
             if !context.accountResolved {
                 context.accountID = accounts.sendingAccount(for: context.accountID)?.id

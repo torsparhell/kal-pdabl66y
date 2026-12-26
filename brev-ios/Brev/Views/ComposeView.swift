@@ -10,6 +10,7 @@ struct ComposeView: View {
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var tasks: TaskStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var fase
 
     @State private var context: ComposeContext
     @State private var showCc = false
@@ -458,6 +459,12 @@ struct ComposeView: View {
             await synkKladdLive()
         }
         .onAppear { borte = false }
+        // Appbytte rett etter siste tastetrykk: kladden skrives med en gang, ikke først om 1,5 s. iOS kan fryse appen før
+        // ventetiden er ute og senere rydde den bort – da manglet de siste ordene (kontroll 26.12.2026, tekst-2).
+        // BrevApp venter på skrivingen når appen går i bakgrunnen (LocalDrafts.ventTilSkrevet).
+        .onChange(of: fase) { _, ny in
+            if ny != .active, hasContent, !sendt, !borte, !lukketMedKnapp { LocalDrafts.lagreIBakgrunnen(context) }
+        }
     }
 
     /// Se `.task(id: "live|…")` over
