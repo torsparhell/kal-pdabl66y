@@ -621,6 +621,70 @@ final class SlettSamtaleTester: XCTestCase {
     }
 }
 
+/// Det Tor selv har hentet tilbake til innboksen, tar ikke reglene ut igjen (kontroll 26.12.2026). Alt er oppdiktet
+@MainActor
+final class HentetTilbakeTester: XCTestCase {
+    private func butikk(_ uid: UInt32, merker: [Flag] = []) -> MailItem {
+        let info = MessageInfo(sequenceNumber: SequenceNumber(1), uid: UID(uid), subject: "Tilbud", from: "Butikken <butikk@test.no>",
+                               to: ["meg@privat.test"], date: Date(timeIntervalSince1970: 1_000_000),
+                               messageId: MessageID("<b\(uid)@test.no>"), flags: merker, parts: [])
+        return MailItem(accountID: gmail, info: info)!
+    }
+    private func lager() -> (MailStore, SettingsStore) {
+        FalsktNett.utenNett()
+        let innst = SettingsStore()
+        var regel = MailRule()
+        regel.name = "Butikker"
+        regel.conditions = [RuleCondition(field: .from, op: .contains, value: "butikk@test.no")]
+        regel.action = .archive
+        innst.rules = [regel]
+        return (MailStore(accounts: AccountStore(), settings: innst), innst)
+    }
+
+    /// Merket følger e-posten på serveren, så den andre enheten også lar den ligge
+    func testRegelenTarIkkeEpostMedMerketFraServeren() async {
+        let (s, innst) = lager()
+        defer { innst.rules = [] }
+        let ny = butikk(11), tilbake = butikk(12, merker: [.seen, .custom("$BrevTilInnboks")])
+        _ = await s.applyRulesInBackground([ny, tilbake])
+        XCTAssertEqual(s.hiddenByRule, [ny.id], "ny e-post arkiveres som før, den som er hentet tilbake blir liggende")
+    }
+
+    /// Enheten som flyttet den, husker det selv – også når serveren ikke tar imot egne merker, og etter omstart
+    func testHuskesPaaEnhetenOgOverleverOmstart() async {
+        let (s, innst) = lager()
+        defer { innst.rules = []; UserDefaults.standard.removeObject(forKey: "brev.hentetTilbake") }
+        let ny = butikk(21), tilbake = butikk(22)
+        s.merkHentetTilbake(tilbake.info.messageId?.description)
+        XCTAssertTrue(s.erHentetTilbake(tilbake)); XCTAssertFalse(s.erHentetTilbake(ny))
+        let etterOmstart = MailStore(accounts: AccountStore(), settings: innst)
+        _ = await etterOmstart.applyRulesInBackground([ny, tilbake])
+        XCTAssertEqual(etterOmstart.hiddenByRule, [ny.id])
+    }
+
+    /// «Kjør regelen nå» er Tors eget valg og tar også det som er hentet tilbake
+    func testKjorNaaTarDenLikevel() async throws {
+        let (_, innst) = lager()
+        defer { innst.rules = []; PendingAction.saveAll([]) }
+        PendingAction.saveAll([])
+        let mapper = [FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0],
+                      FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]]
+        let tilbake = butikk(31, merker: [.custom("$BrevTilInnboks")])
+        for m in mapper {
+            try FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+            try JSONEncoder().encode([tilbake]).write(to: m.appendingPathComponent("brev-epostliste-innboks.json"))
+        }
+        defer { for m in mapper { try? FileManager.default.removeItem(at: m.appendingPathComponent("brev-epostliste-innboks.json")) } }
+        let s = MailStore(accounts: AccountStore(), settings: innst)
+        XCTAssertEqual(s.items.map(\.id), [tilbake.id])
+        let antall = await s.runNow(innst.rules[0])
+        XCTAssertEqual(antall, 1)
+        XCTAssertEqual(s.pendingActions.map(\.itemID), [tilbake.id], "arkiveres, med angreboble")
+        s.undoRemoval()
+        XCTAssertEqual(s.items.map(\.id), [tilbake.id])
+    }
+}
+
 /// Avbrutt henting er ikke en feil, men en avbrutt lagring sies fra om (Tor 22.12.2026)
 @MainActor
 final class AvbruddTester: XCTestCase {

@@ -84,7 +84,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.272;
+				MARKETING_VERSION = 0.273;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -113,7 +113,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.272;
+				MARKETING_VERSION = 0.273;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -223,7 +223,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.272;
+				MARKETING_VERSION = 0.273;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -251,7 +251,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.272;
+				MARKETING_VERSION = 0.273;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -444,7 +444,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.272;
+				MARKETING_VERSION = 0.273;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -510,7 +510,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.272;
+				MARKETING_VERSION = 0.273;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

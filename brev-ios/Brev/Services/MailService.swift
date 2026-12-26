@@ -390,12 +390,19 @@ actor MailService {
         }
     }
 
+    /// Merket på e-post Tor selv har hentet tilbake til innboksen (kontroll 26.12.2026). Egne merker følger e-posten når den
+    /// flyttes, og synes ikke i andre e-postprogrammer.
+    static let hentetTilbakeMerke = "$BrevTilInnboks"
+
     /// Tilbake til innboksen fra arkivet. I Gmails «Alle e-poster» er arkiv bare en manglende
     /// innboks-etikett, så der kopieres e-posten til INBOX (gir etiketten tilbake); ellers flyttes den.
     func unarchive(_ uid: UInt32, in mailbox: String) async throws {
         let lower = mailbox.lowercased()
         let gmailAll = lower.contains("all mail") || lower.contains("alle e-poster") || lower.contains("all e-post")
         try await inMailbox(mailbox) { server, _ in
+            // Merket følger e-posten til innboksen, så reglene på iPhone og Mac lar den ligge (se `MailStore.erHentetTilbake`).
+            // Tar ikke serveren imot egne merker, huskes det bare på enheten som flyttet den.
+            try? await server.store(flags: [.custom(Self.hentetTilbakeMerke)], on: self.set(uid), operation: .add)
             if gmailAll {
                 _ = try await server.copy(messages: self.set(uid), to: "INBOX")
             } else {

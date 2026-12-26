@@ -4363,6 +4363,7 @@ final class MailStore: ObservableObject {
 
     /// Arkivert e-post tilbake til innboksen
     func moveToInbox(_ item: MailItem) async {
+        merkHentetTilbake(item.info.messageId?.description)
         await remove(item, quiet: false, undoable: false, kind: .move, target: "INBOX") {
             try await $0.unarchive(item.uid, in: item.folder)
         }
@@ -4746,8 +4747,40 @@ final class MailStore: ObservableObject {
         // En regel som har gitt opp en e-post (mappa finnes ikke o.l.), prøver ikke igjen på den før regelen endres
         // eller «Kjør nå» trykkes – ellers ble e-posten skjult på nytt ved hver oppdatering (gk-brev-23)
         await runRules(items.compactMap { item in
-            rules.first { $0.applies(to: item) }.flatMap { regelHarGittOpp($0, item) ? nil : ($0, item) }
+            regelAvSegSelv(item, rules).flatMap { regelHarGittOpp($0, item) ? nil : ($0, item) }
         })
+    }
+
+    // MARK: Hentet tilbake til innboksen (kontroll 26.12.2026)
+    // Før tok reglene e-posten ut igjen ved neste oppdatering: «Til innboks» på en e-post en regel hadde arkivert,
+    // gjorde ingenting Tor kunne se, og en e-post han reddet fra papirkurven, ble slettet på nytt. Nå merkes den på
+    // serveren (`MailService.hentetTilbakeMerke`, så den andre enheten også lar den ligge) og huskes her. «Kjør nå» og en ny regel tar den fortsatt.
+
+    private static let hentetTilbakeNøkkel = "brev.hentetTilbake"
+    /// Message-ID-ene til det som er hentet tilbake herfra (de nyeste 500) – for servere uten egne merker, og til merket er lest
+    private var hentetTilbake: [String] = UserDefaults.standard.stringArray(forKey: MailStore.hentetTilbakeNøkkel) ?? []
+
+    func merkHentetTilbake(_ messageID: String?) {
+        guard let mid = messageID, !mid.isEmpty, !hentetTilbake.contains(mid) else { return }
+        hentetTilbake = Array((hentetTilbake + [mid]).suffix(500))
+        UserDefaults.standard.set(hentetTilbake, forKey: Self.hentetTilbakeNøkkel)
+    }
+
+    func erHentetTilbake(_ item: MailItem) -> Bool {
+        if item.info.flags.contains(where: { f in
+            if case .custom(let navn) = f { return navn.caseInsensitiveCompare(MailService.hentetTilbakeMerke) == .orderedSame }
+            return false
+        }) { return true }
+        guard let mid = item.info.messageId?.description, !mid.isEmpty else { return false }
+        return hentetTilbake.contains(mid)
+    }
+
+    /// Regelen som skal kjøres av seg selv på e-posten: den første som passer. En regel som tar e-posten ut av innboksen,
+    /// kjøres ikke på det Tor selv har hentet tilbake dit.
+    private func regelAvSegSelv(_ item: MailItem, _ rules: [MailRule]) -> MailRule? {
+        guard let regel = rules.first(where: { $0.applies(to: item) }) else { return nil }
+        if regel.effectiveActions.contains(where: \.removesFromInbox), erHentetTilbake(item) { return nil }
+        return regel
     }
 
     /// ID-ene til e-post som første regel som passer, tar ut av innboksen
@@ -4756,7 +4789,7 @@ final class MailStore: ObservableObject {
         guard !rules.isEmpty else { return [] }
         var out = Set<String>()
         for item in list {
-            if let rule = rules.first(where: { $0.applies(to: item) }), !regelHarGittOpp(rule, item),
+            if let rule = regelAvSegSelv(item, rules), !regelHarGittOpp(rule, item),
                rule.effectiveActions.contains(where: { $0.removesFromInbox }) {
                 out.insert(item.id)
             }
@@ -4783,7 +4816,7 @@ final class MailStore: ObservableObject {
         var quiet = Set<String>()
         var hits: [(MailRule, MailItem)] = []
         for item in fresh {
-            guard let rule = rules.first(where: { $0.applies(to: item) }) else { continue }
+            guard let rule = regelAvSegSelv(item, rules) else { continue }
             if rule.silences { quiet.insert(item.id) }
             hits.append((rule, item))
         }
@@ -5598,7 +5631,9 @@ final class MailStore: ObservableObject {
                 case .trash: try await svc.trash(action.uid, in: action.folder)
                 // Til innboksen: `unarchive`, ellers ble en arkivert Gmail-e-post tatt ut av «Alle e-poster» når flyttingen
                 // måtte vente på nett (kontroll 22.12.2026). For andre mapper er det en vanlig flytting.
-                case .move where action.target == nil || action.target == "INBOX": try await svc.unarchive(action.uid, in: action.folder)
+                case .move where action.target == nil || action.target == "INBOX":
+                    merkHentetTilbake(action.messageID)   // «Flytt til → Innboks» og «Ikke spam»: reglene lar den ligge
+                    try await svc.unarchive(action.uid, in: action.folder)
                 case .move: try await svc.move(action.uid, to: action.target ?? "INBOX", in: action.folder)
                 }
                 pendingActions.removeAll { $0.id == action.id }
