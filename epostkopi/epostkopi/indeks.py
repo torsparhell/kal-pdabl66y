@@ -286,6 +286,23 @@ class Sok:
     def lukk(self):
         self.db.close()
 
+    def _sted(self, melding, konto):
+        her = self.db.execute("select mappe from kopi.kilde where melding=? and borte is null", (melding,)).fetchall()
+        mapper = [m for m, in her if m != "*"] or [n for n, in self.db.execute("select navn from kopi.etikett where melding=?", (melding,))]
+        return {"konto": konto, "mapper": mapper, "iPostkassen": bool(her)}
+
+    def les(self, nr=None, message_id=None):
+        """Én e-post med hele teksten, slik den ligger i indeksen. None når den ikke finnes."""
+        felt, verdi = ("melding", nr) if nr is not None else ("message_id", message_id)
+        p = verdi is not None and self.db.execute(f"select melding, konto, message_id, dato, fra, emne, tekst from post where {felt}=? order by rad limit 1", (verdi,)).fetchone()
+        if not p:
+            return None
+        tekst, filer = json.loads(zlib.decompress(p[6]))
+        til, = self.db.execute("select til from kopi.melding where id=?", (p[0],)).fetchone() or ("",)
+        like = self.db.execute("select melding, konto from post where message_id=?", (p[2],)).fetchall() if p[2] else [(p[0], p[1])]
+        return {"nr": p[0], "messageId": p[2], "konto": p[1], "dato": p[3], "fra": p[4], "til": til, "emne": p[5], "tekst": tekst,
+                "vedlegg": [{"navn": n, "tekst": t} for n, t in filer], "steder": [self._sted(*x) for x in like]}
+
     def finn(self, q, maks=50, for_rad=None, kontoer=None, tid=3.0, vedlegg=True, ikke="", etter=None, foer=None, har=False):
         """Nyeste først. `kontoer`: bare disse (navnene i oppsettet). `etter` og `foer`: sekunder (fra og med, og før). `har`: bare e-poster med vedlegg.
         Går tiden ut, gis det som er funnet, med «ufullstendig»."""
@@ -313,16 +330,14 @@ class Sok:
                 if nokkel not in treff and len(treff) == maks:
                     ut["neste"] = str(forrige)
                     break
-                her = self.db.execute("select mappe from kopi.kilde where melding=? and borte is null", (p[0],)).fetchall()
-                mapper = [m for m, in her if m != "*"] or [n for n, in self.db.execute("select navn from kopi.etikett where melding=?", (p[0],))]
-                sted = {"konto": p[1], "mapper": mapper, "iPostkassen": bool(her)}
+                sted = self._sted(p[0], p[1])
                 forrige = rad
                 if nokkel in treff:     # samme e-post i en konto til: ett treff, to steder
                     treff[nokkel]["steder"].append(sted)
                     continue
                 til, = self.db.execute("select til from kopi.melding where id=?", (p[0],)).fetchone() or ("",)
                 stykke, fil = hvor(p[7], normaliser(" ".join(x or "" for x in (p[5], p[4], til))), soketeksten)
-                treff[nokkel] = {"messageId": p[2], "konto": p[1], "dato": p[3], "fra": p[4], "emne": p[5], "utdrag": stykke, "iVedlegg": fil,
+                treff[nokkel] = {"nr": p[0], "messageId": p[2], "konto": p[1], "dato": p[3], "fra": p[4], "emne": p[5], "utdrag": stykke, "iVedlegg": fil,
                                  "vedlegg": json.loads(p[6]) if p[6] else [], "steder": [sted]}
         except sqlite3.OperationalError as e:
             if "interrupt" not in str(e):

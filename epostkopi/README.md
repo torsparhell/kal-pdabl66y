@@ -134,7 +134,8 @@ Signal, iMessage og Beeper, rundt fire sekunder for de andre, og høyst 3000 sid
 ### Filene
 `data/meldinger/meldinger.sqlite` (alt, med søkeindeks), de samme meldingene som tekst i `data/meldinger/<kilde>/<samtale>/<år>.jsonl`, og `oversikt.csv` til Excel med
 navnet på hver samtale, eldste dato og hvor langt den går. **Ikke kryptert**, som e-posten (under «Hvem kan lese kopien»): meldinger fra andre
-gjør BitLocker enda mer verdt. Innholdet går aldri til databasen, GitHub eller en språkmodell. (Beeper-lytteren er noe annet: den legger nye
+gjør BitLocker enda mer verdt. Innholdet går aldri til databasen, GitHub eller en språkmodell i skyen. En lokal modell på samme PC
+kan søke i meldingene og e-posten gjennom søketjenesten (Tor 26.12.2026). (Beeper-lytteren er noe annet: den legger nye
 meldinger i databasen, for gjøremålene.)
 
 ### Søket
@@ -210,11 +211,12 @@ er egne bokstaver. `tester/tegn.json` prøver begge.
 ```
 GET /helse                          {"ok":true,"utgave":2,"antall":… i indeksen,"skal":… i kopien,"sist":…}
 POST /sok {"q":…,"maks":50}         {"treff":[…],"neste":"…","ms":12,"ufullstendig":false}    neste side: "for":<neste>
+POST /les {"nr":…}                  hele e-posten (fra 1.6.0): som et treff, og til, tekst og vedlegg [{navn, tekst}]. {"messageId":…} virker også. 404 når den ikke finnes
 GET /sok?q=…&maks=50                det samme. Brev bruker GET til /helse har sagt utgave 2
 felt: vedlegg (0 = ikke inne i vedleggene; filnavn søkes alltid), ikke (det som ikke skal finnes), etter og foer (sekunder), har (1 = har vedlegg),
       kontoer (e-postadresser med komma mellom: bare disse; fra 1.3.0. Kjenner ikke kopien alle, søkes det i alt)
 Authorization: Bearer <nøkkel>      vises med kommandoen  tjeneste-nokkel
-treff: messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekunder, UTC), fra, emne, utdrag, iVedlegg (filnavnet når ordet bare
+treff: nr (til /les, fra 1.6.0), messageId (uten < >, null hvis e-posten mangler den), konto, dato (sekunder, UTC), fra, emne, utdrag, iVedlegg (filnavnet når ordet bare
        står inne i det, ellers null), vedlegg [navn],
        steder [{konto, mapper, iPostkassen}]
 ```
@@ -284,6 +286,8 @@ Derfor velprøvde deler: IMAPClient (IMAP), Googles eget API, SQLite FTS5 (søk)
 `krav.txt` og `krav-krypto.txt`. Python til Windows hentes fra python.org med festet kontrollsum. Pakken bygges av `epostkopi.yml` på GitHub.
 
 ## For Claude
+- **1.6.0 (26.12.2026):** `POST /les` gir hele teksten i én e-post, og treffene har `nr`. Bare lesing, samme nøkkel. Til Lokal KI på samme PC. Brev er uendret,
+  og indeksen bygges ikke på nytt.
 - **1.5.3 (26.12.2026):** meldingene har fått reserve (`meldinger-forrige.sqlite`, én gang i døgnet og straks når noe er fjernet). Er databasen med meldingene borte eller ødelagt, lages den av reserven og tekstfilene, og en tekstfil skrives aldri på nytt med færre meldinger. En e-postfil som bare er holdt av et annet program, regnes ikke som skadet, og en hel fil som er lagt til side som `.skadet`, settes tilbake. «status» og «indeks» lager ikke lenger en tom oversikt, og en tom oversikt ved siden av en reserve med e-poster byttes med reserven. Lar reserven seg ikke skrive, får vakta koden `disk`.
 - **1.5.2 (25.12.2026):** søkedelen av indeksen kontrolleres for skader én gang i døgnet, og bygges på nytt når noe er galt. Før merket bare søket det.
 - **1.5.1 (25.12.2026):** pausene i en Beeper huskes hver for seg (`pauser/`), så en MacBook som er av hver natt ikke gir mer å lese for hver dag. Mangler

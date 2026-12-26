@@ -678,6 +678,15 @@ class Soket(Grunn):
         self.assertEqual(post({"q": "lynvingen", "kontoer": "Ola@gmail.example"})[1]["treff"], [])
         self.assertEqual(len(post({"q": "lynvingen", "kontoer": "ola@gmail.example,annen@example.com"})[1]["treff"]), 1)
         self.assertEqual(post({"q": "x"}, nokkel="feil")[0], 401)
+        t = post({"q": "lynvingen"})[1]["treff"][0]
+        e = post({"nr": t["nr"]}, "/les")[1]
+        self.assertEqual((e["messageId"], e["emne"], e["dato"], e["steder"]), (t["messageId"], t["emne"], t["dato"], t["steder"]))
+        self.assertIn("lynvingen", next(v["tekst"] for v in e["vedlegg"] if v["navn"] == "regning.pdf").lower())
+        self.assertEqual(post({"messageId": t["messageId"]}, "/les")[1], e)
+        for d, kode in (({"nr": 999999}, 404), ({"messageId": "finnes-ikke"}, 404), ({}, 404), ({"nr": "tull"}, 400)):
+            self.assertEqual(post(d, "/les")[0], kode, d)
+        self.assertEqual(post({"nr": t["nr"]}, "/les", nokkel="feil")[0], 401)
+        self.assertEqual(hent("/les?nr=1")[0], 404)
         for tull in (b"", b"[]", b"{", b'{"q":"x","maks":"tull"}', b'{"q":"x","etter":"inf"}', b'{"q":"' + b"x" * 9000 + b'"}'):
             self.assertEqual(post(tull)[0], 400, tull[:20])
         self.assertEqual(post({"q": "x"}, "/helse")[0], 404)

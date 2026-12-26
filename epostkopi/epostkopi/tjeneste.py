@@ -2,6 +2,7 @@
 
 GET /helse                 {"ok": true, "utgave": 2, "sist": <tid>, "antall": n i indeksen, "skal": n i kopien}
 POST /sok  {"q": …, …}      {"treff": [...], "neste": …, "ms": n, "ufullstendig": false}
+POST /les {"nr": …}         hele e-posten og teksten i vedleggene. nr står i treffene. {"messageId": …} virker også
 GET /sok?q=…&maks=50       det samme, for eldre utgaver av Brev
 Felt til søket: q, maks, kontoer (e-postadresser med komma mellom: bare disse), for (= neste), vedlegg (0: ikke inne i vedleggene), ikke, etter, foer (sekunder), har (1: har vedlegg).
 
@@ -91,6 +92,10 @@ def lag(oppsett, nokkel):
                     return self.svar(200, sok.finn(q.get("q", ""), int(q.get("maks", 50)), q.get("for"), velg_kontoer(oppsett, q.get("kontoer", "")),
                                                    vedlegg=q.get("vedlegg") != "0", ikke=q.get("ikke", ""), etter=q.get("etter"),
                                                    foer=q.get("foer"), har=q.get("har") == "1"))
+                if u.path == "/les" and kropp:
+                    sok = Sok(oppsett.datamappe)
+                    svar = sok.les(int(q["nr"]) if q.get("nr") else None, q.get("messageId"))
+                    return self.svar(200, svar) if svar else self.svar(404, {"feil": "Finnes ikke"})
                 if u.path.startswith("/meldinger/") and u.path[11:] in ("helse", "sok", "samtale"):
                     sok = MeldingsSok(oppsett.datamappe)
                     svar = self.meldinger(sok, u.path[11:], q)
