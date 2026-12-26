@@ -60,6 +60,9 @@ struct BrevEtterarbeid {
     let melding: String
     /// «Prøv igjen» gjør bare det som feilet på nytt. nil = Tor må gjøre det selv.
     var provIgjen: (@MainActor () async -> (regningId: String?, gjenstaar: BrevEtterarbeid?))? = nil
+    /// Finnes det noe appen kan prøve på nytt? Usant når alt som feilet er uvisst, eller Fiken ikke ga nummeret på kjøpet: da må
+    /// Tor sjekke i Fiken selv, og banneret skal ikke ha en «Prøv igjen» som bare tar bort beskjeden (kontroll 26.12.2026)
+    var kanProvesIgjen: Bool { provIgjen != nil }
 }
 
 /// Det som er fylt ut på føringssiden – sendes fra Brev til Regnskap («Fortsett i Regnskap»), regnskap://bokfor?d=…

@@ -11,6 +11,8 @@ struct FeilBanner: View {
     let tekst: String
     /// En knapp til ved siden av «Prøv igjen», når Tor kan velge å gå videre likevel (22.12.2026)
     var ekstra: BannerKnapp? = nil
+    /// Usant når det ikke finnes noe appen kan prøve på nytt (Tor må sjekke selv): da står bare krysset (kontroll 26.12.2026)
+    var visProvIgjen = true
     let provIgjen: () -> Void
     let lukk: () -> Void
 
@@ -20,14 +22,16 @@ struct FeilBanner: View {
             VStack(alignment: .leading, spacing: 6) {
                 // Markdown, så lenker i feiltekstene (f.eks. «Slå på Google Disk-tilgang») kan trykkes
                 Text((try? AttributedString(markdown: tekst)) ?? AttributedString(tekst)).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 20) {
-                    Button { provIgjen() } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
-                    if let ekstra {
-                        Button { ekstra.handling() } label: { Label(ekstra.tekst, systemImage: ekstra.symbol) }
+                if visProvIgjen || ekstra != nil {
+                    HStack(spacing: 20) {
+                        if visProvIgjen { Button { provIgjen() } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") } }
+                        if let ekstra {
+                            Button { ekstra.handling() } label: { Label(ekstra.tekst, systemImage: ekstra.symbol) }
+                        }
                     }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderless)
                 }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.borderless)
             }
             Spacer(minLength: 0)
             Button { lukk() } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
@@ -49,13 +53,14 @@ private struct LokalFeilBanner: ViewModifier {
     @Binding var feil: String?
     let sted: String
     let ekstra: BannerKnapp?
+    let visProvIgjen: Bool
     let provIgjen: (() -> Void)?
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .top) {
                 if let f = feil, f != avbruttTekst {
-                    FeilBanner(tekst: f, ekstra: ekstra) {
+                    FeilBanner(tekst: f, ekstra: ekstra, visProvIgjen: visProvIgjen) {
                         feil = nil
                         provIgjen?()
                     } lukk: { feil = nil }
@@ -74,7 +79,8 @@ private struct LokalFeilBanner: ViewModifier {
 extension View {
     /// Viser `feil` som banner øverst med «Prøv igjen» og lagrer den i app_feil. Bruk denne i stedet for
     /// `Text(feil).foregroundStyle(.red)` i lister og skjemaer.
-    func feilBanner(_ feil: Binding<String?>, sted: String = "regnskap", ekstra: BannerKnapp? = nil, provIgjen: (() -> Void)? = nil) -> some View {
-        modifier(LokalFeilBanner(feil: feil, sted: sted, ekstra: ekstra, provIgjen: provIgjen))
+    /// `visProvIgjen: false` når ingenting kan prøves på nytt: da står meldingen til Tor lukker den selv.
+    func feilBanner(_ feil: Binding<String?>, sted: String = "regnskap", ekstra: BannerKnapp? = nil, visProvIgjen: Bool = true, provIgjen: (() -> Void)? = nil) -> some View {
+        modifier(LokalFeilBanner(feil: feil, sted: sted, ekstra: ekstra, visProvIgjen: visProvIgjen, provIgjen: provIgjen))
     }
 }

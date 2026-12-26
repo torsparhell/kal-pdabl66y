@@ -39,7 +39,9 @@ returns jsonb language sql stable security definer set search_path to 'public', 
     select 'innboks:' || i.document_id nokkel, 'innboks'::text kilde, i.document_id id, i.opprettet kom_inn,
            coalesce(f.tekst,'') || ' ' || (case when i.navn ~ '^\d{1,2}\.\d{1,2}\.\d{4}-\d{1,2}:\d{2}$' then '' else coalesce(i.navn,'') end) || ' ' || coalesce(i.beskrivelse,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'') tekst,
            case when f.belop is not null then array[abs(f.belop)]
-                else regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,'')) end belop,
+                -- Totalen Haiku leste vinner over tall plukket fra teksten, som i koblingen og «Bilag uten betaling» (kontroll 26.12.2026:
+                -- raden sa «Finner ikke beløpet» om bilag med flere tall i teksten, selv om totalen var lest og koblingen brukte den)
+                else coalesce(regnskap_ai_belop(s.ai), regnskap_belop_i(coalesce(f.tekst,'') || ' ' || coalesce(s.tekst,'') || ' ' || coalesce(f.tlf_tekst,''))) end belop,
            f.belop is not null belop_sjekket,
            (f.fest_kjop_id is not null or f.fest_bilag_id is not null) fest,
            case when regnskap_dato_i(f.tekst, i.opprettet::date) is null then regnskap_ai_dato(s.ai, i.opprettet::date) end aidato
@@ -51,7 +53,7 @@ returns jsonb language sql stable security definer set search_path to 'public', 
   epost as (
     select 'epost:' || v.id, 'epost'::text, v.id, p.dato,
            coalesce(p.emne,'') || ' ' || coalesce(v.filnavn,'') || ' ' || coalesce(v.tekst,''),
-           regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,'')), false, g.fort_postering is not null,
+           coalesce(regnskap_ai_belop(v.tekst), regnskap_belop_i(coalesce(v.tekst,'') || ' ' || coalesce(p.emne,''))), false, g.fort_postering is not null,
            regnskap_ai_dato(v.tekst, p.dato::date)
       from innsamling.epost p join innsamling.vedlegg v on v.epost_id = p.id
       join regnskap_vedlegg_vurdering g on g.vedlegg_id = v.id and g.hjemme
