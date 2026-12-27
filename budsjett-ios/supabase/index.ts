@@ -701,6 +701,8 @@ async function prognose(til: string) {
       // Støtten samler seg på kategorien, og det som brukes der, tas av den først. Bare resten er en utgift for måneden.
       const inn = sparing || kilde === "fordelt" ? 0 : Math.round(fastInn.get(k.id) ?? 0);
       const dekket = inn ? Math.min(belop, har + inn) : 0;
+      // Det som ikke dekkes av støtten, er månedens utgift – regnet før beløpet på raden settes til 0 under
+      const utgift = belop - dekket;
       if (inn) spart.set(k.id, har + inn - dekket);
       if (inn && kilde === "snitt") { kilde = "inn"; belop = 0; }
       const rad = kilde === "endret" || kilde === "videre" ? gjelder(k.id, m) : null;
@@ -714,9 +716,9 @@ async function prognose(til: string) {
         : kilde === "regel" ? "Regnes ikke med framover. Den var en engangstur." : null;
       // Sparemål bygger seg opp; det andre regnes som brukt i måneden
       if (sparing) spart.set(k.id, har + belop);
-      ut += belop - dekket;
+      ut += utgift;
       // Ekte fordeling framover er allerede trukket fra «Klar til fordeling»
-      alt += fordelt.has(n) ? 0 : belop - dekket;
+      alt += fordelt.has(n) ? 0 : utgift;
       return { id: k.id, navn: somInntekt ? gjeld.navn ?? k.navn : k.navn, gruppe: k.gruppe, belop, kilde, grunn,
         fast_inn: inn || null, som_inntekt: somInntekt, gjeld_rest: somInntekt ? Math.round(rest) : null,
         mal_belop: sparing ? Number(k.mal_belop) : null, spart: sparing ? Math.round(har + belop) : inn ? Math.round(spart.get(k.id)!) : null,

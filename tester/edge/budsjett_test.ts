@@ -208,6 +208,17 @@ Deno.test("Framover: strøm har egne beløp med forklaring, støtten samler seg,
   lik(maneder.map((x: any) => x.ut), [500, 500, 2000]);
 });
 
+// Feiljakten 27.12.2026: med snitt på en kategori som får fast støtte ble månedens utgifter trukket ned med hele snittet.
+Deno.test("Framover: støtte som dekker snittet gjør ikke utgiftene lavere enn null", async () => {
+  const kat = [{ id: "trening", navn: "trening", fordelt: 0, aktivitet: 0, tilgjengelig: 0, snitt12: 1200 }];
+  const b = base((q) => q.includes("budsjett.oversikt") ? [{ o: { klar_til_fordeling: 0, grupper: [{ navn: "Alt", kategorier: kat }] } }]
+    : q.includes("klar_til_fordeling") ? [{ klar: 0 }]
+    : q.includes("percentile_disc") ? [{ id: "trening", inn: 1500 }] : []);
+  const m = await last(b.sql, ["prognose"]);
+  const { maneder } = await m.prognose("2099-01-01");
+  lik([maneder[0].poster[0].kilde, maneder[0].poster[0].belop, maneder[0].ut], ["inn", 0, 0]);
+});
+
 Deno.test("Framover: «bare denne måneden» lar neste måned beholde sitt, «framover» fjerner de senere, og Angre legger tilbake", async () => {
   const forrige = [{ maned: "2027-07-01", belop: 2250, grunn: "g", forslag_belop: 2250, forslag_grunn: "g" }];
   const b = base((q) => q.startsWith("select maned::text maned") ? forrige : []);
