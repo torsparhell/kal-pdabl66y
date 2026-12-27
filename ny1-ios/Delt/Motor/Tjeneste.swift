@@ -139,6 +139,12 @@ struct Tjeneste: Sendable {
         var r = URLRequest(url: adresse(sti, felt), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: frist)
         r.httpMethod = metode
         if metode != "GET" { r.setValue("1", forHTTPHeaderField: "X-LokalKI") }
+        // PC-en gir verktøy og private samtaler bare når appen sier hvem den er (sammen med Tors Tailscale-konto)
+        #if os(macOS)
+        r.setValue("mac", forHTTPHeaderField: "X-LokalKI-App")
+        #else
+        r.setValue("iphone", forHTTPHeaderField: "X-LokalKI-App")
+        #endif
         if let kropp { r.httpBody = kropp; r.setValue(type, forHTTPHeaderField: "Content-Type") }
         return r
     }
