@@ -92,6 +92,10 @@ class MainActivity : ComponentActivity() {
         Varsler.planlegg(applicationContext)
         // Henter nytt mens appen er synlig: veggen hvert 30. s, ellers hvert minutt (gk-hjem-08: før hvert 20. s).
         // Grønn helskjerm når noen trykker på en knapp hjemme (Tor 21.12.2026)
+        // «Album til veggen»: synkes hver gang appen kommer fram (ellers i bakgrunnen, VeggBilder.kt)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { VeggBilder.planlegg(applicationContext) }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { modell.kalender.folg() }
         }

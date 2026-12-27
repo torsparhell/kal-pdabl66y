@@ -108,6 +108,14 @@ fun HjemApp(m: HjemModell) {
         view.keepScreenOn = m.erVegg
         onDispose { }
     }
+    // Feil fra «Album til veggen». Uten nett står det bare i Innstillinger.
+    val vegg = VeggBilder.status
+    LaunchedEffect(vegg.feil, vegg.kode) {
+        val tekst = vegg.feil
+        if (tekst != null && vegg.kode != "uten nett" && m.innlogget) {
+            m.feil = HjemFeil("Bilder til veggen", vegg.kode ?: "", tekst) { VeggBilder.planlegg(view.context.applicationContext) }
+        }
+    }
     // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (gk-hjem-09).
     Box(Modifier.fillMaxSize()) {
         if (m.innlogget) {
@@ -591,6 +599,11 @@ fun InnstillingerDialog(m: HjemModell, slaPaKalender: () -> Unit, lukk: () -> Un
                 Text("Hvem bruker denne enheten", style = MaterialTheme.typography.titleSmall)
                 listOf("Tor", "Elisabeth").forEach { n -> ValgRad(n, m.hvem == n) { m.settHvem(n) } }
                 Spacer(Modifier.heightIn(min = 12.dp))
+                // Øverst, så den synes uten å rulle. Android-veggskjermen har ikke valget.
+                if (!m.erVegg) {
+                    VeggValg(m.hvem)
+                    Spacer(Modifier.heightIn(min = 12.dp))
+                }
                 Text("Visning", style = MaterialTheme.typography.titleSmall)
                 listOf("auto" to "Vanlig", "vegg" to "Veggskjerm", "eink" to "E-ink-skjerm").forEach { (k, n) ->
                     ValgRad(n, m.visning == k) { m.settVisning(k); Varsler.planlegg(ctx) }

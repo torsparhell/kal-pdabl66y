@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- «Kalenderen» på forsiden: bare lesing, og alt blir på telefonen. Spørres først når noen trykker «Vis kalenderen». -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- «Album til veggen»: bare bildene i albumet som velges, sendes. Spørres først når noen trykker på valget. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

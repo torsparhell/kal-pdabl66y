@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -186,6 +187,25 @@ object Api {
                 val t = r.body?.string() ?: ""
                 if (r.isSuccessful) return@withContext t
                 if (r.code != 401 || forsok > 0) throw ApiFeil(r.code, runCatching { JSONObject(t).getString("feil") }.getOrElse { feiltekst(t, r.code) })
+            }
+            forny(avvist = brukt)
+        }
+        throw ApiFeil(401, "Du er ikke logget inn.")
+    }
+
+    /** Kall mot Supabase Storage (bildene til veggen, VeggBilder.kt). `erstatt`: skriv over en fil med samme navn. */
+    suspend fun lagring(metode: String, sti: String, body: RequestBody, erstatt: Boolean = false): String = withContext(Dispatchers.IO) {
+        if (hemmelig.getLong("utloper", 0) - 60 < System.currentTimeMillis() / 1000) forny()
+        val klient = http.newBuilder().callTimeout(90, TimeUnit.SECONDS).build()
+        for (forsok in 0..1) {
+            val brukt = hemmelig.getString("access", "") ?: ""
+            val req = Request.Builder().url("$URL/storage/v1/$sti")
+                .header("apikey", KEY).header("Authorization", "Bearer $brukt")
+            if (erstatt) req.header("x-upsert", "true")
+            klient.newCall(req.method(metode, body).build()).execute().use { r ->
+                val t = r.body?.string() ?: ""
+                if (r.isSuccessful) return@withContext t
+                if (r.code != 401 || forsok > 0) throw ApiFeil(r.code, feiltekst(t, r.code))
             }
             forny(avvist = brukt)
         }

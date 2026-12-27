@@ -219,7 +219,7 @@ class Kalender(
 
 // ---------- mot Android ----------
 
-private tailrec fun Context.aktivitet(): Activity? = when (this) {
+internal tailrec fun Context.aktivitet(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.aktivitet()
     else -> null

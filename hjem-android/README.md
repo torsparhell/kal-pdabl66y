@@ -42,6 +42,12 @@ Samme data og strekformat for tegninger som iPhone-appen og nettsiden.
 - Gjelder alle som bruker telefonen («Tor» og «Elisabeth»), bare «Vanlig» i én kolonne. Veggskjerm og e-ink leser og spør aldri, også når tilgangen er gitt.
 - Leses når appen åpnes, når kalenderen endres, ved midnatt og ved dra for å oppdatere. Det som er over, forsvinner innen et minutt.
 
+## Album til veggen (0.3.21, 27.12.2026)
+- Innstillinger → «Album til veggen». Bildene i albumet vises på iPaden når bildeflisa står på kilden «Telefonen». Kode: `VeggBilder.kt` og `VeggValg.kt`.
+- Synker ved valg, når appen åpnes, når bildene på telefonen endres, og ellers hver time. Det som tas ut av albumet, fjernes fra veggen. Høyst de 500 nyeste.
+- Høyst 2048 × 1536 JPEG uten EXIF. Privat Storage-bøtte `hjem-veggbilder`, bare eier-innloggingen (`is_owner()`), én mappe per person.
+- Med «Velg bilder» (Android 14) synkes ingenting; appen ber om «Tillat alle».
+
 ## Tester
 `src/test` har bare oppdiktede data; ingen test styrer noe i huset. Prøv uten å gi ut noe: `git push origin HEAD:refs/heads/hjem-android-prove/<navn>` (workflow `hjem-android-prove.yml`: bygg, tester, skjermbilder).
 
