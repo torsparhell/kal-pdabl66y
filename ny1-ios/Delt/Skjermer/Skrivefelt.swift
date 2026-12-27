@@ -54,10 +54,11 @@ struct Skrivefelt: View {
     private var rad: some View {
         HStack(alignment: .bottom, spacing: 6) {
             Menu {
-                #if os(iOS)
                 if let m = motor.mottaker, !motor.serBilder(m.id) {
+                    // Plass til bildehjelperen: en bildemodell leser bildet for modeller som ikke kan (se DESIGN.md «Senere»)
                     Button("\(m.navn) kan ikke se bilder", systemImage: "eye.slash") {}.disabled(true)
                 } else {
+                    #if os(iOS)
                     Button("Ta bilde", systemImage: "camera") { kamera = true }
                     #endif
                     Button("Velg bilde", systemImage: "photo") { velgBilde = true }
