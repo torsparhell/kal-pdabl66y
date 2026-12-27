@@ -1,3 +1,4 @@
+import Felles
 import Photos
 import SwiftUI
 
@@ -21,6 +22,20 @@ enum Album {
         var ut: [PHAsset] = []
         PHAsset.fetchAssets(in: samling, options: valg).enumerateObjects { b, _, _ in ut.append(b) }
         return ut
+    }
+
+    /// Hvorfor flisa er tom. Loggen får bare antall, aldri noe fra bildene.
+    static func hvorforTomt(_ id: String, status: PHAuthorizationStatus) -> String {
+        let alt = PHAsset.fetchAssets(with: .image, options: nil).count
+        Feillogg.logg("vegg.bilder", "Tom flis: tilgang \(status == .limited ? "utvalgte" : "full"), \(id.isEmpty ? "Favoritter" : "album"), \(alt) bilder synlige")
+        if status == .limited {
+            return "Hjemme får bare se utvalgte bilder. Gi full tilgang i iPadens Innstillinger, under Hjemme og Bilder."
+        }
+        if alt == 0 { return "Det ligger ingen bilder på denne iPaden. Slå på iCloud-bilder i iPadens Innstillinger." }
+        if id.isEmpty {
+            return "Ingen favoritter på denne iPaden (\(alt) bilder totalt). Merk bilder med hjertet, eller hold på flisa og velg et album."
+        }
+        return "Albumet er tomt. Hold på flisa og velg et annet."
     }
 
     /// Ett ferdig bilde (ikke den uskarpe forhåndsvisningen). Henter fra iCloud ved behov.
@@ -73,7 +88,7 @@ struct BilderInnhold: View {
             if flis.tilfeldig ?? true { liste.shuffle() }
             if liste.isEmpty {
                 bilde = nil
-                melding = "Ingen bilder i albumet. Hold på flisa for å velge et annet."
+                melding = Album.hvorforTomt(flis.album ?? "", status: status)
                 try? await Task.sleep(for: .seconds(60))
                 continue
             }
