@@ -3,32 +3,31 @@ import Felles
 import LocalAuthentication
 import SwiftUI
 
-/// Nærhet (Tor 27.12.2026): veggskjermen lytter etter Apples egne Bluetooth-pakker. Et sterkt signal betyr at et
-/// Apple-produkt (klokke, iPhone, Mac) er helt inntil, og da vises e-posten. Elisabeth har Android, og ved besøk
-/// står e-postflisa ikke framme. Ingen app på klokka, og ingenting lagres.
+/// Nærhet (Tor 27.12.2026): et svært sterkt Bluetooth-signal betyr at noe er helt inntil veggskjermen, og da vises
+/// e-posten. Test 27.12: klokka merkes, men ikke som Apple-enhet, så alle typer teller. Alt Bluetooth som legges helt
+/// inntil åpner derfor. Kan slås av, og grensene stilles i Innstillinger. Ingen app på klokka, og ingenting lagres.
 @MainActor
 final class Naerhet: NSObject, ObservableObject {
     static let shared = Naerhet()
-    /// dBm. Åpner ved sterkere enn «inn»; holder åpent så lenge noe er sterkere enn «ut».
-    private static let inn = -55.0, ut = -68.0
+    /// Valgene i Innstillinger. dBm: åpner ved sterkere enn «inn», holder åpent så lenge noe er sterkere enn «ut».
+    /// Målt 27.12: klokka rett på skjermen gir -30 til -45, en halv meter unna rundt -50.
+    static let btNøkkel = "naer.bt", innNøkkel = "naer.inn", utNøkkel = "naer.ut", minuttNøkkel = "naer.minutter"
+    static let innStandard = -47, utStandard = -58, minuttStandard = 2
+    private static func tall(_ nøkkel: String, _ standard: Int) -> Int { UserDefaults.standard.object(forKey: nøkkel) as? Int ?? standard }
     /// Uten signal så lenge: lås igjen
     private static let glemEtter: TimeInterval = 12
 
     @Published private(set) var nær = false
     /// Sterkeste signal akkurat nå, vises i Innstillinger så grensene kan stilles inn
     @Published private(set) var signal: Int?
-    /// Alle Bluetooth-enheter skjermen har hørt siden sist, vises i Innstillinger som test
+    /// Bluetooth-enheter skjermen hører nå, vises i Innstillinger
     @Published private(set) var seteller = 0
-    /// Test (Tor 27.12.2026): sterkeste signal fra hva som helst de siste sekundene – merkes klokka uten navn?
-    @Published private(set) var signalAlle: Int?
-    private var nylig: [UUID: (rssi: Double, tid: Date)] = [:]
     /// Hvorfor det ikke lyttes (tom når alt virker)
     @Published private(set) var hindring = ""
 
     private var lytter: CBCentralManager?
-    /// Reserve når klokka ikke merkes (Tor 27.12.2026): fingeren på hjemknappen åpner i to minutter
+    /// Reserve når klokka ikke merkes (Tor 27.12.2026): fingeren på hjemknappen åpner i de valgte minuttene
     private var fingerTil = Date.distantPast
-    private static let fingerTid: TimeInterval = 120
 
     func medFinger() {
         guard !nær, lytter != nil else { return }
@@ -38,7 +37,7 @@ final class Naerhet: NSObject, ObservableObject {
             do {
                 let ok = try await lås.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Vis e-posten og pengene på veggen")
                 if ok {
-                    fingerTil = Date().addingTimeInterval(Self.fingerTid)
+                    fingerTil = Date().addingTimeInterval(TimeInterval(Self.tall(Self.minuttNøkkel, Self.minuttStandard) * 60))
                     vurder()
                 }
             } catch let feil as LAError where [.userCancel, .systemCancel, .appCancel].contains(feil.code) {
@@ -52,29 +51,12 @@ final class Naerhet: NSObject, ObservableObject {
     private var sett: [UUID: (snitt: Double, tid: Date)] = [:]
     private var rydder: Task<Void, Never>?
 
-    /// Måling (Tor 27.12.2026): kommer Apples data fram til appen? Skrives til feilloggen tre ganger etter oppstart.
-    private var alle: [UUID: Double] = [:]
-    private var maling: Task<Void, Never>?
-
-    private func mal() {
-        maling?.cancel()
-        maling = Task {
-            for _ in 0..<3 {
-                try? await Task.sleep(for: .seconds(40))
-                if Task.isCancelled { return }
-                Feillogg.logg("vegg.naerhet.maling", "enheter \(alle.count), sterkest \(alle.values.max().map { Int($0) } ?? 0), Apple \(sett.count), Apple sterkest \(signal ?? 0)")
-                alle = [:]
-            }
-        }
-    }
-
     func start(vegg: Bool) {
         if !vegg {
             rydder?.cancel(); lytter?.stopScan(); lytter = nil
-            sett = [:]; nylig = [:]; signal = nil; signalAlle = nil; nær = false; fingerTil = .distantPast
+            sett = [:]; signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
         } else if lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
-            mal()
             rydder = Task {
                 while !Task.isCancelled {
                     vurder()
@@ -87,14 +69,14 @@ final class Naerhet: NSObject, ObservableObject {
     private func vurder() {
         let grense = Date().addingTimeInterval(-Self.glemEtter)
         sett = sett.filter { $0.value.tid > grense }
-        nylig = nylig.filter { $0.value.tid > grense }
-        let alt = nylig.values.map(\.rssi).max().map { Int($0.rounded()) }
-        if alt != signalAlle { signalAlle = alt }
         let sterkest = sett.values.map(\.snitt).max()
         let s = sterkest.map { Int($0.rounded()) }
         if s != signal { signal = s }
-        let ny = Date() < fingerTil || (sterkest ?? -999) > (nær ? Self.ut : Self.inn)
-        if seteller != alle.count { seteller = alle.count }
+        let inn = Self.tall(Self.innNøkkel, Self.innStandard)
+        let grenseNå = nær ? min(inn, Self.tall(Self.utNøkkel, Self.utStandard)) : inn
+        let bt = UserDefaults.standard.object(forKey: Self.btNøkkel) as? Bool ?? true
+        let ny = Date() < fingerTil || (bt && (sterkest ?? -999) > Double(grenseNå))
+        if seteller != sett.count { seteller = sett.count }
         if ny != nær { nær = ny }
     }
 }
@@ -114,16 +96,11 @@ extension Naerhet: @preconcurrency CBCentralManagerDelegate {
 
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral,
                         advertisementData: [String: Any], rssi: NSNumber) {
-        if rssi.doubleValue < 0 {
-            alle[p.identifier] = max(rssi.doubleValue, alle[p.identifier] ?? -999)
-            nylig[p.identifier] = (rssi.doubleValue, Date())
-        }
-        // Bare Apple (produsent-ID 0x004C); 127 betyr ukjent styrke
-        guard let d = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
-              d.starts(with: [0x4C, 0x00]), rssi.doubleValue < 0 else { return }
+        // 127 betyr ukjent styrke
+        guard rssi.doubleValue < 0 else { return }
         let gammel = sett[p.identifier]?.snitt
-        let snitt = gammel.map { $0 * 0.7 + rssi.doubleValue * 0.3 } ?? rssi.doubleValue
+        let snitt = gammel.map { ($0 + rssi.doubleValue) / 2 } ?? rssi.doubleValue
         sett[p.identifier] = (snitt, Date())
-        if !nær, snitt > Self.inn, gammel != nil { vurder() }
+        if !nær, snitt > Double(Self.tall(Self.innNøkkel, Self.innStandard)), gammel != nil { vurder() }
     }
 }

@@ -142,16 +142,27 @@ struct KalenderValg: View {
 
 private struct NaerhetRad: View {
     @ObservedObject private var naerhet = Naerhet.shared
+    @AppStorage(Naerhet.btNøkkel) private var bt = true
+    @AppStorage(Naerhet.innNøkkel) private var inn = Naerhet.innStandard
+    @AppStorage(Naerhet.utNøkkel) private var ut = Naerhet.utStandard
+    @AppStorage(Naerhet.minuttNøkkel) private var minutter = Naerhet.minuttStandard
+
     var body: some View {
         Section {
+            Picker("Fingeren holder åpent i", selection: $minutter) {
+                ForEach([1, 2, 5, 10, 30], id: \.self) { Text("\($0) min").tag($0) }
+            }
+            Toggle("Åpne også med Bluetooth", isOn: $bt)
+            if bt {
+                Stepper("Åpner ved \(inn)", value: $inn, in: -90 ... -25)
+                Stepper("Låser under \(min(ut, inn))", value: Binding(get: { min(ut, inn) }, set: { ut = min($0, inn) }), in: -95 ... -25)
+            }
             if !naerhet.hindring.isEmpty { Text(naerhet.hindring).foregroundStyle(.orange) }
-            LabeledContent("Enheter hørt", value: "\(naerhet.seteller)")
-            LabeledContent("Sterkeste signal, alle typer", value: naerhet.signalAlle.map { "\($0)" } ?? "ingen")
-            LabeledContent("Sterkeste Apple-signal", value: naerhet.signal.map { "\($0), \(naerhet.nær ? "åpent" : "låst")" } ?? "ingen")
+            LabeledContent("Sterkeste signal nå", value: naerhet.signal.map { "\($0), \(naerhet.nær ? "åpent" : "låst")" } ?? "ingen")
         } header: {
             Text("Nærhet")
         } footer: {
-            Text("Test: hold klokka helt inntil og se om tallet for alle typer stiger. Nærmere null er sterkere. E-posten åpnes med fingeren på Brev-flisa.")
+            Text("Nærmere null er sterkere. Alt med Bluetooth som er sterkere enn grensen, åpner e-posten og pengene.")
         }
     }
 }

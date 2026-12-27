@@ -55,14 +55,14 @@
 
 ## Brev-flis og nærhet (Tor godkjente skissen 27.12)
 - Låst: antall nye, lås og grå streker. Åpen: avsender, emne, tid (3), «og N til».
-- Åpnes når ET APPLE-PRODUKT er helt nær (Naerhet.swift, passiv lytting). Mac/iPhone nær er greit: Elisabeth har Android, og ved besøk står bilde-modus fremme (ikke bygget ennå).
+- Åpnes når noe med Bluetooth er helt inntil (Naerhet.swift, passiv lytting, alle typer). Andres enheter helt inntil åpner også; godtatt av Tor 27.12. Kan slås av, og grensene og fingerens minutter stilles i Innstillinger.
 
 ## Rutenettet (Tor godkjente 27.12)
 - 3 × 4. Liten 1×1, Medium 1×2, Lang 1×3, Bred 2×2, Stor 2×4, Full 3×4 (dekker over de andre).
 - Hold på en flis: dra, størrelse, innstillinger, legg til og ta bort (Rutenett.swift). Bilder.swift: album fra Bilder, tid per bilde, tilfeldig.
 
 ## To oppsett på veggen, og flisene Jobb og penger (Tor godkjente skissen 27.12.2026)
-- To oppsett: «Nær» (Apple-enhet helt nær, Naerhet.swift) og «Borte». Bytter av seg selv, aldri midt i redigering. Under redigering velges «Nær / Borte» nederst.
+- To oppsett: «Nær» (Bluetooth helt inntil eller fingeren, Naerhet.swift) og «Borte». Bytter av seg selv, aldri midt i redigering. Under redigering velges «Nær / Borte» nederst.
 - Sparemål, Formue og Budsjett finnes bare i «Nær»-oppsettet, og tallene tegnes bare når noe er nær.
 - Budsjett: velg poster, og «Igjen», «Brukt av budsjett» eller «Prosent». Sparemål: hvilke, prosent eller beløp. Formue: 6, 12 eller 24 måneder.
 - Jobb: pågående eller neste vakt fra jobbkalenderen, med «Fra Jobb»-linjene. Større flis viser mer.

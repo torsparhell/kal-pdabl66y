@@ -4,7 +4,7 @@ import SwiftUI
 import WebKit
 
 /// Flisene Jobb, Sparemål, Formue og Budsjett (Tor godkjente skissen 27.12.2026).
-/// Pengene tegnes bare når en Apple-enhet er helt nær, også under redigering.
+/// Pengene tegnes bare når noe er helt nær, også under redigering.
 
 // MARK: Budsjettdata (bare i minnet)
 
