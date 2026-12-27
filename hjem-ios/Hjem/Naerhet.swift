@@ -23,12 +23,29 @@ final class Naerhet: NSObject, ObservableObject {
     private var sett: [UUID: (snitt: Double, tid: Date)] = [:]
     private var rydder: Task<Void, Never>?
 
+    /// Måling (Tor 27.12.2026): kommer Apples data fram til appen? Skrives til feilloggen tre ganger etter oppstart.
+    private var alle: [UUID: Double] = [:]
+    private var maling: Task<Void, Never>?
+
+    private func mal() {
+        maling?.cancel()
+        maling = Task {
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .seconds(40))
+                if Task.isCancelled { return }
+                Feillogg.logg("vegg.naerhet.maling", "enheter \(alle.count), sterkest \(alle.values.max().map { Int($0) } ?? 0), Apple \(sett.count), Apple sterkest \(signal ?? 0)")
+                alle = [:]
+            }
+        }
+    }
+
     func start(vegg: Bool) {
         if !vegg {
             rydder?.cancel(); lytter?.stopScan(); lytter = nil
             sett = [:]; signal = nil; nær = false
         } else if lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
+            mal()
             rydder = Task {
                 while !Task.isCancelled {
                     vurder()
@@ -64,6 +81,7 @@ extension Naerhet: @preconcurrency CBCentralManagerDelegate {
 
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral,
                         advertisementData: [String: Any], rssi: NSNumber) {
+        if rssi.doubleValue < 0 { alle[p.identifier] = max(rssi.doubleValue, alle[p.identifier] ?? -999) }
         // Bare Apple (produsent-ID 0x004C); 127 betyr ukjent styrke
         guard let d = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
               d.starts(with: [0x4C, 0x00]), rssi.doubleValue < 0 else { return }
