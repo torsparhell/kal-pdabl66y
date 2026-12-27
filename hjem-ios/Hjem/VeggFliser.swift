@@ -411,11 +411,12 @@ struct VeggJobbInnhold: View {
         let linjer = (jobb.isEmpty ? JobbNotat.egneLinjer(egne).filter(JobbNotat.erStrekningEllerTog) : jobb)
             .filter { !$0.isEmpty && !$0.hasPrefix("TPO-") && !$0.hasPrefix("⚠️") }
         // Dagsverkets egne klokkeslett («04:10 ALB – 11:09 ALB») går foran tiden på kalenderhendelsen
-        let tider = linjer.compactMap { l -> (String, String)? in
-            guard let m = l.firstMatch(of: /^(\d{1,2}:\d{2})\b.*[–-]\s*(\d{1,2}:\d{2})/) else { return nil }
-            return (String(m.1), String(m.2))
+        let tider = linjer.compactMap { linje -> [String]? in
+            let ord = linje.split(separator: " ").map(String.init)
+            let klokkeslett = ord.filter { $0.count == 5 && $0.dropFirst(2).first == ":" && Int($0.prefix(2)) != nil && Int($0.suffix(2)) != nil }
+            return ord.first == klokkeslett.first && klokkeslett.count == 2 ? klokkeslett : nil
         }.first
-        topp(e.start, nå, "\(e.title) · til \(tider?.1 ?? e.end.formatted(date: .omitted, time: .shortened))", klokke: tider?.0)
+        topp(e.start, nå, "\(e.title) · til \(tider?.last ?? e.end.formatted(date: .omitted, time: .shortened))", klokke: tider?.first)
         if (e.notes ?? "").contains("ENDRET I TPO") {
             Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
         }

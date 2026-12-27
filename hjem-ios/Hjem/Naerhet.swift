@@ -22,7 +22,7 @@ final class Naerhet: NSObject, ObservableObject {
     @Published private(set) var signal: Int?
     /// Bluetooth-enheter skjermen hører nå, vises i Innstillinger
     @Published private(set) var seteller = 0
-    /// En synlig Bluetooth-enhet, til lista i Innstillinger (Tor 27.12.2026). Lagres bare på skjermen, og bare de sperrede.
+    /// En synlig Bluetooth-enhet, til lista i Innstillinger (Tor 27.12.2026). Lagres bare på skjermen.
     struct Enhet: Identifiable, Equatable, Codable {
         let id: UUID
         var navn: String?
