@@ -1,6 +1,7 @@
 // Leseren til arkivet (23.12.2026): får ÉN fil, skriver teksten side for side som JSON. Alt skjer på MacBooken med Apples egne
 // rammeverk (Vision, PDFKit, textutil) – gratis, uten nett. Skriver aldri tekst, filnavn eller stier til loggen.
-//   les <fil> <type> <ut.json>      type: pdf | bilde | doc | docx | rtf | pptx | xlsx
+//   les <fil> <type> <ut.json> [fra] [sekunder]      type: pdf | bilde | doc | docx | rtf | pptx | xlsx
+//        PDF: begynner på side «fra» og gir seg etter «sekunder» (alltid minst én side). «totalt» i svaret = antall sider i fila.
 //   les selvtest <mappe>            prøver med oppdiktede sider
 // Sluttkoder: 0 ok, 3 låst med passord, 4 kan ikke åpnes.
 import AppKit
@@ -88,11 +89,17 @@ func tegnSide(_ s: PDFPage) -> CGImage? {
     return bilde.cgImage(forProposedRect: nil, context: nil, hints: nil)
 }
 
-func lesPDF(_ fil: URL) -> [Side] {
+/// Sidene fra og med `fra`, til `sekunder` er brukt. Store PDF-er leses i flere omganger, så minnet frigjøres og ingenting går tapt ved avbrudd.
+var pdfSider = 0
+func lesPDF(_ fil: URL, fra: Int = 1, sekunder: Double = .infinity) -> [Side] {
     guard let d = PDFDocument(url: fil) else { exit(4) }
     if d.isLocked { exit(3) }
+    pdfSider = d.pageCount
+    if fra < 1 || fra > d.pageCount { exit(4) }
     var ut: [Side] = []
-    for i in 0..<d.pageCount {
+    let start = Date()
+    for i in (fra - 1)..<d.pageCount {
+        if !ut.isEmpty && -start.timeIntervalSinceNow > sekunder { break }
         autoreleasepool {
             guard let s = d.page(at: i) else { ut.append(Side(t: "", ocr: true, maal: ["feil": 1])); return }
             let lag = s.string ?? "", n = tegnI(lag)
@@ -191,13 +198,13 @@ final class Strenger: NSObject, XMLParserDelegate {
     func parser(_ p: XMLParser, didEndElement e: String, namespaceURI: String?, qualifiedName: String?) { if e == "t" { inne = false } else if e == "si" { alle.append(naa) } }
 }
 
-func les(_ fil: URL, _ type: String) -> [Side] {
+func les(_ fil: URL, _ type: String, fra: Int = 1, sekunder: Double = .infinity) -> [Side] {
     // Mange gamle filer har feil endelse: innholdet avgjør
     let hode = (try? FileHandle(forReadingFrom: fil))?.readData(ofLength: 8) ?? Data()
     if hode.isEmpty { exit(4) }
-    if hode.starts(with: Array("%PDF".utf8)) { return lesPDF(fil) }
+    if hode.starts(with: Array("%PDF".utf8)) { return lesPDF(fil, fra: fra, sekunder: sekunder) }
     switch type {
-    case "pdf": return lesPDF(fil)
+    case "pdf": return lesPDF(fil, fra: fra, sekunder: sekunder)
     case "bilde": return lesBilde(fil)
     case "pptx": return lesPptx(fil)
     case "xlsx": return lesXlsx(fil)
@@ -207,7 +214,7 @@ func les(_ fil: URL, _ type: String) -> [Side] {
 }
 
 func skriv(_ sider: [Side], _ medSidetall: Bool, _ ut: URL) throws {
-    let o: [String: Any] = ["medSidetall": medSidetall, "sider": sider.map { s -> [String: Any] in
+    let o: [String: Any] = ["medSidetall": medSidetall, "totalt": max(pdfSider, sider.count), "sider": sider.map { s -> [String: Any] in
         var d: [String: Any] = ["t": s.t, "ocr": s.ocr]; if let m = s.maal { d["maal"] = m.mapValues { ($0 * 1000).rounded() / 1000 } }; return d }]
     try JSONSerialization.data(withJSONObject: o).write(to: ut)
 }
@@ -253,6 +260,8 @@ func selvtest(_ mappe: URL) -> Int32 {
         sjekk("PDF: tekstlaget brukes når det finnes", !s[1].ocr && s[1].t.contains("årsmøtet"))
         sjekk("PDF: snudd side", s[2].ocr && s[2].t.contains("Lokomotivførerne"))
     }
+    let del = lesPDF(pdf, fra: 2, sekunder: 0)
+    sjekk("PDF: fortsetter fra side 2 og gir seg når tiden er ute", del.count == 1 && !del[0].ocr && pdfSider == 3)
     let heic = mappe.appendingPathComponent("prove.heic")
     if let m = CGImageDestinationCreateWithURL(heic as CFURL, "public.heic" as CFString, 1, nil) {
         CGImageDestinationAddImage(m, side(2000, 1500, 0, tekst), [kCGImagePropertyOrientation: 1] as CFDictionary); CGImageDestinationFinalize(m)
@@ -266,6 +275,7 @@ func selvtest(_ mappe: URL) -> Int32 {
 
 let arg = CommandLine.arguments
 if arg.count == 3, arg[1] == "selvtest" { exit(selvtest(URL(fileURLWithPath: arg[2]))) }
-guard arg.count == 4 else { print("bruk: les <fil> <type> <ut.json>"); exit(2) }
-do { try skriv(les(URL(fileURLWithPath: arg[1]), arg[2]), ["pdf", "pptx"].contains(arg[2]), URL(fileURLWithPath: arg[3])) } catch { exit(4) }
+guard arg.count == 4 || arg.count == 6 else { print("bruk: les <fil> <type> <ut.json> [fra] [sekunder]"); exit(2) }
+let fraSide = arg.count == 6 ? Int(arg[4]) ?? 0 : 1, sekunder = arg.count == 6 ? Double(arg[5]) ?? 0 : Double.infinity
+do { try skriv(les(URL(fileURLWithPath: arg[1]), arg[2], fra: fraSide, sekunder: sekunder), ["pdf", "pptx"].contains(arg[2]), URL(fileURLWithPath: arg[3])) } catch { exit(4) }
 // balanse-ok: «{\rtf» i tekststrenger er åpnet uten makker med vilje (23.12.2026)

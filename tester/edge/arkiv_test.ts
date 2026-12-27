@@ -58,4 +58,16 @@ Deno.test("Fra MacBooken: egne biter per side, OCR merkes, og rart innhold nekte
   assert.equal(stiAv(m, "b", "disk"), "Møter / 2020");
   assert.equal(stiAv(m, "disk", "disk"), "");
 });
+
+Deno.test("Rett fra Google: bare et gyldig oppsett brukes, og kontrollen må stemme helt", async () => {
+  const { lesDirekte, tilgangOk } = await hent(FIL, []);
+  const o = { direkte_tilbyder: "projects/1/locations/global/workloadIdentityPools/arkiv-github/providers/github", direkte_konto: "arkiv-leser@prove-1.iam.gserviceaccount.com" };
+  assert.deepEqual(lesDirekte(o), { tilbyder: o.direkte_tilbyder, konto: o.direkte_konto, paa: false });
+  assert.equal(lesDirekte({ ...o, direkte: "paa" }).paa, true);
+  for (const f of [{}, { direkte: "paa" }, { ...o, direkte_konto: "noen@ond.example" }, { ...o, direkte_tilbyder: "https://ond.example" }]) assert.equal(lesDirekte(f), null);
+  const ok = { vare: 2, lesbare: 2, andre: 0, losefiler: 0, skrive: 0 };
+  assert.equal(tilgangOk(ok, 2), true);
+  for (const f of [{ vare: 1 }, { lesbare: 1 }, { andre: 1 }, { losefiler: 1 }, { skrive: 1 }, { andre: undefined }]) assert.equal(tilgangOk({ ...ok, ...f }, 2), false);
+  assert.equal(tilgangOk({}, 0), false);
+});
 // balanse-ok: «{\rtf» i tekststrenger er åpnet uten makker med vilje (23.12.2026)

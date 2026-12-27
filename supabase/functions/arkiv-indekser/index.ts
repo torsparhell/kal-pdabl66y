@@ -23,8 +23,12 @@
 //
 // DØRA TIL MACBOOKEN (23.12.2026, «Disk-arkivet … skal også lagre en OCR av bildene og pdfer»): workflowen arkiv-ocr.yml viser
 // GitHubs OIDC-token (Authorization) i stedet for x-arkiv, og får BARE: neste fil fra køen, innholdet i den ene fila, og levere
-// teksten. Den får en engangsbillett per fil – aldri fil-ID-en, navnet, Google-tokenet eller noe annet. Se arkiv-ocr/README.md.
+// teksten. Den får en engangsbillett per fil – aldri navnet, Google-tokenet eller noe annet. Se arkiv-ocr/README.md.
 //   {handling:"mac_neste", start:bool} · {handling:"mac_fil", billett, fra} · {handling:"mac_tekst", billett, sider} · {handling:"mac_feil", billett, kode}
+// RETT FRA GOOGLE (27.12.2026, arkiv.oppsett «direkte» = paa): MacBooken henter fila selv med sin egen lesetilgang til de to diskene. Da
+// (og bare da) får den fil-ID-en, og mac_fil er stengt, så filene aldri går gjennom Supabase i det stille.
+//   {handling:"mac_del", billett, fra, sider}  sidene som er lest så langt i en stor fil · {handling:"mac_tilbake", billett}  legg fila tilbake
+//   {handling:"mac_stopp", kode}  hvorfor den ga seg · {handling:"mac_tilgang"} og {handling:"mac_tilgang_svar", …}  kontroll av tilgangen
 
 import postgres from "npm:postgres@3.4.5";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
@@ -364,6 +368,7 @@ async function lagreDokument(id: string, meta: Meta, r: Resultat, biter: Bit[] |
   await sql.begin(async (t: any) => {
     await t`delete from arkiv.bit where dokument = ${id}`;
     await t`delete from arkiv.side where dokument = ${id}`;
+    await t`delete from arkiv.mac_del where dokument = ${id}`;
     for (let i = 0; i < (biter?.length ?? 0); i += 100) {
       const rader = biter!.slice(i, i + 100).map((b, j) => ({ dokument: id, nr: b.nr ?? i + j + 1, tekst: b.tekst, side: b.side, ocr: b.ocr === true }));
       await t`insert into arkiv.bit (dokument, nr, tekst, side, ocr, tsv)
@@ -591,21 +596,61 @@ export function macSider(inn: any): { biter: Bit[]; sider: Side[]; delvis?: stri
   return { biter, sider, delvis };
 }
 
+/** Hvordan MacBooken får sin egen lesetilgang hos Google (ingen hemmeligheter). null = ikke satt opp. */
+type Direkte = { tilbyder: string; konto: string; paa: boolean };
+export function lesDirekte(o: Record<string, string | undefined>): Direkte | null {
+  const tilbyder = o.direkte_tilbyder ?? "", konto = o.direkte_konto ?? "";
+  if (!/^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(tilbyder) || !/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(konto)) return null;
+  return { tilbyder, konto, paa: o.direkte === "paa" };
+}
+async function hentDirekte(): Promise<Direkte | null> {
+  const r = await sql`select nokkel, verdi from arkiv.oppsett where nokkel in ('direkte', 'direkte_tilbyder', 'direkte_konto')`;
+  const o = Object.fromEntries([...r].map((x: any) => [x.nokkel, x.verdi])), d = lesDirekte(o);
+  if (o.direkte === "paa" && !d) throw new Error("direkte er på, men oppsettet mangler");   // aldri tilbake til den gamle veien i det stille
+  return d;
+}
+/** Kontrollen er bestått når MacBooken ser og kan lese nøyaktig diskene våre, ingen andre filer, og ikke kan skrive. */
+export function tilgangOk(s: any, antall: number): boolean {
+  return antall > 0 && s?.vare === antall && s?.lesbare === antall && s?.andre === 0 && s?.losefiler === 0 && s?.skrive === 0;
+}
+const STOPP: Record<string, string> = { tilgang: "Google ga ikke lesetilgang", disk: "en fil lå utenfor de to diskene", plass_mac: "for lite ledig plass på MacBooken" };
+
 async function macDor(inn: any): Promise<Response> {
   if (inn.handling === "mac_neste") {
     if (inn.start === true) await sql`insert into arkiv.kjoringslogg (handling, status) values ('mac_start', 'ok')`;
-    const token = await googleTilgang(), disker = await hentDisker();
+    const token = await googleTilgang(), disker = await hentDisker(), direkte = await hentDirekte();
     for (let i = 0; i < 20; i++) {   // hopper over filer som er slettet siden fillista ble laget
       const [d] = await sql`select * from arkiv.mac_neste()`;
       if (!d?.drive_id) return svar({ stopp: d?.stopp ?? "tom", igjen: d?.igjen ?? 0 });
-      const mr = await drive(token, `files/${d.drive_id}?supportsAllDrives=true&fields=driveId,trashed,size`);
+      const mr = await drive(token, `files/${d.drive_id}?supportsAllDrives=true&fields=driveId,trashed,size,md5Checksum`);
       const f = mr.ok ? await mr.json() : null;
       if (f && (!disker[f.driveId ?? ""] || f.trashed)) { await sql`delete from arkiv.dokument where drive_id = ${d.drive_id}`; continue; }   // SKOTTET
       if (!f) { await sql`select arkiv.mac_feil(${d.billett}::uuid, 'metadata')`; continue; }
       const type = filtype(d.mime, d.tittel);
+      if (direkte?.paa) {
+        // Sider fra en eldre utgave av fila kan ikke brukes
+        await sql`delete from arkiv.mac_del where dokument = ${d.drive_id} and md5 is distinct from ${f.md5Checksum ?? null}::text`;
+        const [l] = await sql`select coalesce(sum(antall), 0)::int as n from arkiv.mac_del where dokument = ${d.drive_id}`;
+        return svar({ billett: d.billett, type, bytes: Number(f.size ?? 0), igjen: d.igjen, fra_side: l.n + 1,
+          direkte: { tilbyder: direkte.tilbyder, konto: direkte.konto, fil: d.drive_id, disk: f.driveId, disker: Object.keys(disker), md5: f.md5Checksum ?? null } });
+      }
       return svar({ billett: d.billett, type, bytes: Number(f.size ?? 0), nedskalert: nedskaleres(type, d.mime), igjen: d.igjen });
     }
     return svar({ stopp: "tom", igjen: 0 });
+  }
+  if (inn.handling === "mac_stopp") {
+    await sql`insert into arkiv.kjoringslogg (handling, status, feil) values ('mac_stopp', 'feil', ${STOPP[String(inn.kode ?? "")] ?? "ukjent grunn"})`;
+    return svar({ ok: true });
+  }
+  if (inn.handling === "mac_tilgang") {
+    const direkte = await hentDirekte();
+    return direkte ? svar({ tilbyder: direkte.tilbyder, konto: direkte.konto, disker: Object.keys(await hentDisker()) }) : svar({ feil: "ikke satt opp" }, 409);
+  }
+  if (inn.handling === "mac_tilgang_svar") {
+    const ok = tilgangOk(inn, Object.keys(await hentDisker()).length);
+    if (ok) await sql`select arkiv.oppsett_sett('direkte_provd', now()::text)`;
+    else await sql`delete from arkiv.oppsett where nokkel = 'direkte_provd'`;
+    return svar({ ok });
   }
   if (!UUID.test(String(inn.billett))) return svar({ feil: "nei" }, 400);
   const [d] = await sql`select drive_id, disk, tittel, mime, mappesti, endret, storrelse, lenke, status from arkiv.dokument
@@ -614,6 +659,7 @@ async function macDor(inn: any): Promise<Response> {
   const type = filtype(d.mime, d.tittel);
 
   if (inn.handling === "mac_fil") {
+    if ((await hentDirekte())?.paa) return svar({ feil: "stengt: filene hentes rett fra Google" }, 409);
     const token = await googleTilgang();
     if (nedskaleres(type, d.mime)) {
       const m = await (await drive(token, `files/${d.drive_id}?supportsAllDrives=true&fields=thumbnailLink,size`)).json();
@@ -641,13 +687,38 @@ async function macDor(inn: any): Promise<Response> {
     await sql`select arkiv.mac_feil(${inn.billett}::uuid, ${MAC_FEIL[String(inn.kode ?? "")] ?? "ukjent feil"})`;
     return svar({ ok: true });
   }
+  if (inn.handling === "mac_tilbake") {
+    await sql`select arkiv.mac_tilbake(${inn.billett}::uuid)`;
+    return svar({ ok: true });
+  }
+  if (inn.handling === "mac_del") {   // en stor fil: ta vare på det som er lest, og forny billetten
+    const fra = Number(inn.fra), md5 = String(inn.md5 ?? "");
+    if (!macSider(inn) || !/^[0-9a-f]{32}$/.test(md5)) return svar({ feil: "ugyldig" }, 400);
+    const sider = inn.sider.map((s: any) => ({ t: s.t.replaceAll("\u0000", ""), ocr: s.ocr === true, maal: s.maal ?? null }));   // Postgres tar ikke tegnet 0
+    const ok = await sql.begin(async (t: any) => {
+      const [l] = await t`select coalesce(sum(antall), 0)::int as n from arkiv.mac_del where dokument = ${d.drive_id}`;
+      if (fra <= l.n) return true;     // kom fram sist, men svaret ble borte
+      if (fra !== l.n + 1) return false;
+      await t`insert into arkiv.mac_del (dokument, fra_side, antall, md5, sider) values (${d.drive_id}, ${fra}, ${inn.sider.length}, ${md5}, ${t.json(sider)}::jsonb)`;
+      await t`update arkiv.dokument set mac_tid = now() where drive_id = ${d.drive_id}`;
+      return true;
+    });
+    return ok ? svar({ ok: true }) : svar({ feil: "hull i sidene" }, 409);
+  }
   if (inn.handling === "mac_tekst") {
+    if (Number(inn.fra ?? 1) > 1) {   // slutten på en stor fil: sett sammen med det som er levert før
+      const deler = await sql`select sider from arkiv.mac_del where dokument = ${d.drive_id} order by fra_side`;
+      const for_ = [...deler].flatMap((x: any) => x.sider);
+      if (for_.length !== Number(inn.fra) - 1) { await sql`delete from arkiv.mac_del where dokument = ${d.drive_id}`; return svar({ feil: "hull i sidene" }, 409); }
+      inn = { ...inn, sider: [...for_, ...(Array.isArray(inn.sider) ? inn.sider : [])] };
+    }
     const u = macSider(inn);
     if (!u) return svar({ feil: "ugyldig" }, 400);
     const lest = u.biter.reduce((n, b) => n + b.tekst.replace(/\s/g, "").length, 0);
     // Fikk ikke Macen ut noe av et dokument som alt er lest, beholdes det som finnes
     if (lest < 20 && d.status === "ok") {
       await sql`update arkiv.dokument set mac = 'ferdig', mac_billett = null, tomme_sider = '{}' where drive_id = ${d.drive_id}`;
+      await sql`delete from arkiv.mac_del where dokument = ${d.drive_id}`;
       return svar({ status: "uendret" });
     }
     const meta = { ...d, storrelse: d.storrelse === null ? null : Number(d.storrelse) } as unknown as Meta;

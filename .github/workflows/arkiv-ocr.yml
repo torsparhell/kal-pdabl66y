@@ -2,6 +2,8 @@
 #
 # ALDRI på GitHubs maskiner: filene har personopplysninger. Repoet og loggen er offentlige: bare antall skrives ut.
 # Ingen nøkkel: jobben viser GitHubs OIDC-token til Edge-funksjonen arkiv-indekser, som bare gir den neste fil fra køen og tar imot teksten.
+# Er «direkte» på (27.12.2026), hentes filene rett fra Google: samme bevis byttes mot en lesetilgang til de to diskene som varer en time.
+# Google-siden er låst til DENNE fila på main. Bytter den navn eller sted, må arkiv-ocr/oppsett-google.sh endres og kjøres på nytt.
 #
 # Går om natten (og tar igjen det som venter når Macen har vært av). Hver kjøring starter ikke nye filer etter 20 minutter; er det mer i køen,
 # starter jobben «videre» en ny, så appbyggene slipper til imellom. På hverdager 07–17 startes ikke den neste av seg selv.
@@ -15,6 +17,10 @@ on:
     - cron: "11 17-23,1,3,5 * * *"   # hver time om kvelden (Macen kan ha gått på batteri), annenhver om natten
   workflow_dispatch:
     inputs:
+      prov_tilgang:
+        description: "Bare kontroller tilgangen til Google og leseren – leser ingenting fra køen"
+        type: boolean
+        default: false
       maks_filer:
         description: "Høyst så mange filer (tomt = til tiden er ute)"
         default: ""
@@ -62,11 +68,14 @@ jobs:
           if [ ! -x "$L" ]; then rm -f "$B"/les-*; nice -n 15 xcrun swiftc -O -o "$L.ny" arkiv-ocr/les.swift 2>&1 | grep -E "error:" || true; mv "$L.ny" "$L"; fi
           echo "LESER=$L" >> "$GITHUB_ENV"
       - name: Selvtest (oppdiktede sider)
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.prov_tilgang
         run: mkdir "$ARKIV_TMP/prove" && "$LESER" selvtest "$ARKIV_TMP/prove"
+      - name: Kontroller tilgangen (bare antall i loggen)
+        if: github.event_name != 'push' && inputs.prov_tilgang
+        run: /usr/bin/python3 arkiv-ocr/kjor.py prov-tilgang
       - name: Les køen
         id: les
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && !inputs.prov_tilgang
         env:
           MAKS_FILER: ${{ inputs.maks_filer }}
         run: |
@@ -79,7 +88,7 @@ jobs:
   # Starter neste kjøring når tiden var ute og det er mer i køen. Går på GitHub: rører ingen filer og har ingen tilgang til arkivet.
   videre:
     needs: les
-    if: inputs.maks_filer == '' && ((needs.les.outputs.stopp == 'tid' && needs.les.outputs.igjen != '0') || ((needs.les.outputs.stopp == 'batteri' || needs.les.outputs.stopp == 'nett') && inputs.batteri != '4'))
+    if: inputs.maks_filer == '' && !inputs.prov_tilgang && ((needs.les.outputs.stopp == 'tid' && needs.les.outputs.igjen != '0') || ((needs.les.outputs.stopp == 'batteri' || needs.les.outputs.stopp == 'nett') && inputs.batteri != '4'))
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
