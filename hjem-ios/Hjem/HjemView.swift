@@ -18,7 +18,7 @@ struct HjemView: View {
                 if store.erVegg {
                     // Veggskjerm: store fliser som leses med et blikk (Tor 30.11.2026, se hjem-ios/DESIGN.md).
                     // Bare når «Visning: Veggskjerm» er valgt, ikke etter skjermbredden (Tor 12.12.2026, valg A).
-                    VeggView()
+                    VeggView(tegn: { visTegn = true })
                 } else {
                     List {
                         FrakobletSeksjon()
@@ -51,9 +51,6 @@ struct HjemView: View {
             }
             // Veggen: én tynn linje med klokke, profil, lås og tegning i stedet for egne rader (Tor 27.12.2026)
             .toolbar(klokkelinje ? .hidden : .automatic, for: .navigationBar)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if klokkelinje { Klokkelinje(tegn: { visTegn = true }) }
-            }
             .statusBarHidden(klokkelinje)
             .overlay(alignment: .bottom) { AngreBobler() }
             .sheet(isPresented: $visTegn) { TegneView().environmentObject(store) }
@@ -507,12 +504,16 @@ private func storSkrift(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Fo
 }
 
 struct VeggView: View {
+    var tegn: () -> Void
+    @Environment(\.horizontalSizeClass) private var klasse
     @EnvironmentObject var store: Store
     @ObservedObject private var kalender = MacData.shared
 
     var body: some View {
         GeometryReader { g in
             VStack(spacing: 10) {
+                // Første rad i veggen: klokke, profil, lås og tegning (Tor 27.12.2026)
+                if klasse == .regular { Klokkelinje(tegn: tegn).padding(.horizontal, -10) }
                 if let grunn = store.frakoblet {
                     Label(grunn, systemImage: "wifi.slash")
                         .font(.headline)
