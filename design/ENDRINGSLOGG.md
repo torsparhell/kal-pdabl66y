@@ -1562,3 +1562,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - 27.12: Jobb-flisa og Husarbeid-flisa justert, spilleautomat på «Vis tre andre». Angre: revert commiten «Hjem iPad: fem jobbrader og spilleautomat».
 - 27.12: fullskjermikonet fjernet, Jobb-toppen på én linje, skjev flis etter vugging rettet. Angre: revert commiten «Hjem iPad: uten fullskjermikon».
 - 27.12: Jobb-flisa har innstillingen «Sluttid» (Nederst, Skjul, På samme linje). Angre: revert commiten «Hjem iPad: valg for sluttid».
+
+## 27.12.2026 – Gjøreliste: husarbeid i Historikk, hjemmeting blir stående (Tor kl. 21.13)
+- Hva: Historikk viser også husarbeid krysset av i lista, med «Angre». «Dagens hjemmeting» står 20 sekunder etter krysset som fylte ringen. iPhone, Mac og nettsiden. Se gjoreliste-ios/DESIGN.md nederst.
+- Hvorfor: Tor rakk ikke Angre etter et feiltrykk, lista forsvant, og han fant ikke avkryssingene.
+- Angre: revert commiten «Gjøreliste: husarbeid i Historikk med Angre …».

@@ -410,6 +410,8 @@ final class Store: ObservableObject {
     @Published var hendelser: [Hendelse] = []
     /// Hvor langt «Vis N andre» har bladd i «Dagens hjemmeting» (nullstilles ikke – lista roterer)
     @Published var hjemmeForskyv = 0
+    /// «Dagens hjemmeting» står til dette tidspunktet etter at ringen ble full (Tor 27.12.2026)
+    @Published var hjemmeHoldTil: Date?
     /// Mål for husarbeid per dag (config «hjemme-mal», Tor 18.12.2026)
     @Published var hjemmeMalCfg: HjemmeMal? = (UserDefaults.standard.data(forKey: "hjemmeMal")).flatMap { try? JSONDecoder().decode(HjemmeMal.self, from: $0) }
     /// Når dagsmålet ble nådd, per dag (config «dagsmal-nadd», Tor 17.12.2026). Nye oppgaver etter det teller som morgendagens.
@@ -1437,6 +1439,7 @@ final class Store: ObservableObject {
         if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid, oppgave: t.id); return }
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         if cur.done == true || cur.dropped == true { return }   // alt lukket (meny/dra på en rad i «Lagt bort»)
+        let ringFor = hjemmeStatus()
         var n = cur
         let tid = nar.flatMap { $0 < Date() ? $0 : nil }
         let dag = tid.map { Day.iso($0) } ?? today
@@ -1456,6 +1459,9 @@ final class Store: ObservableObject {
         await apply(n, undoText: fromReminders ? nil : tekst, prev: cur)
         if let w = spill.winId, undoItem != nil { undoItem?.bonusWin = w }
         if undoItem != nil { undoItem?.kombo = kombo }
+        // Dette krysset fylte Hjemme-ringen: «Dagens hjemmeting» blir stående litt, så lista ikke forsvinner
+        // idet du krysser av (Tor 27.12.2026)
+        if !fromReminders, ringFor.gjort < ringFor.mal, hjemmeStatus().gjort >= ringFor.mal { holdHjemmeting() }
     }
     func snooze(_ t: TaskRow, to: String) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }

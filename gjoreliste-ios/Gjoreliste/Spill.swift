@@ -738,12 +738,22 @@ extension Store {
         }
         return n
     }
+    /// Holder «Dagens hjemmeting» oppe i 20 sekunder etter at ringen ble full, og tar den så bort.
+    func holdHjemmeting() {
+        let til = Date().addingTimeInterval(20)
+        hjemmeHoldTil = til
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 20_200_000_000)
+            if self?.hjemmeHoldTil == til { self?.hjemmeHoldTil = nil }
+        }
+    }
     /// 2–3 husarbeid øverst i lista til ringen er full – aldri hele bunken.
     func dagensHjemmeting() -> [TaskRow] {
         guard !settings.tody_samlet else { return [] }
         let s = hjemmeStatus()
         let igjen = s.mal - s.gjort
-        guard igjen > 0 else { return [] }
+        // Full ring: borte, men ikke før 20 sekunder etter krysset som fylte den (Tor 27.12.2026)
+        guard igjen > 0 || (hjemmeHoldTil ?? .distantPast) > Date() else { return [] }
         let alle = choreList()
         let k = min(alle.count, min(3, max(2, igjen)))
         guard k > 0 else { return [] }

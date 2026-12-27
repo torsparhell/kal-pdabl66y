@@ -1140,6 +1140,8 @@ struct HistRad: Identifiable {
     var symbol: String
     var chore: ChoreEntry?
     var hendelse: Hendelse? = nil
+    /// Husarbeid krysset av i lista: «Angre» åpner oppgaven igjen (Tor 27.12.2026)
+    var oppgave: TaskRow? = nil
 }
 
 extension Store {
@@ -1155,7 +1157,16 @@ extension Store {
             guard let d = HistRad.les(e.tid) else { return nil }
             return HistRad(id: "h-" + e.id, dato: d, tekst: e.tekst, symbol: e.symbol ?? "sparkles", chore: nil, hendelse: e)
         }
-        return (c + h).sorted { $0.dato > $1.dato }
+        // Husarbeid krysset av i lista de siste 30 dagene (Tor 27.12.2026: fant dem ikke her etter et feiltrykk).
+        // Kjedestegene står alt som trykk over.
+        let grense = Date().addingTimeInterval(-30 * 86400)
+        let o = tasks.compactMap { t -> HistRad? in
+            guard t.done == true, t.e == nil, isChore(t) || Self.fonteneOppgaver.contains(t.id),
+                  Chains.stepId(fromTask: t.id) == nil,
+                  let iso = t.done_at, let d = HistRad.les(iso), d > grense else { return nil }
+            return HistRad(id: "o-" + t.id, dato: d, tekst: Store.todyTittel(t.t).0, symbol: "house", chore: nil, oppgave: t)
+        }
+        return (c + h + o).sorted { $0.dato > $1.dato }
     }
 }
 
@@ -1204,6 +1215,14 @@ struct HistRadView: View {
                     .buttonStyle(.bordered)
                     .tint(accent)
                 }
+            }
+            // Angre et husarbeid krysset av i lista: oppgaven blir åpen igjen (Tor 27.12.2026)
+            if let t = rad.oppgave {
+                Button { Task { await store.settTilbake(t) } } label: {
+                    KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 28).font(.subheadline)
+                }
+                .buttonStyle(.bordered)
+                .tint(accent)
             }
         }
     }
