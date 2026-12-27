@@ -1,6 +1,14 @@
 import SwiftUI
 import Felles
 
+/// Almanakks vær gir beskjed til widgetene sine; Hjemme har ingen av dem, så her gjør det ingenting
+@MainActor
+final class WidgetBridge {
+    static let shared = WidgetBridge()
+    var weather: [Date: DayWeather] = [:]
+    func scheduleWrite() {}
+}
+
 /// Kalenderflisa ER Almanakk (Tor 27.12.2026): den felles månedsskjermen, med dagsliste, hendelseskort og ny hendelse.
 struct VeggAlmanakk: View {
     var skjulte: Set<String> = []
