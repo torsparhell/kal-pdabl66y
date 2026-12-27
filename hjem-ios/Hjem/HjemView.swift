@@ -510,7 +510,7 @@ struct VeggView: View {
                         VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); GjoremalFlis(data: kalender); BeskjedFlis(); KalenderFlis(); BrevFlis(); HandleFlis() }
                     }
                 } else {
-                    VeggRutenett { flis in vegginnhold(flis).environment(\.flisHoyde, flis.h) }
+                    VeggRutenett { flis in vegginnhold(flis).environment(\.flisHoyde, flis.h).environment(\.flisBredde, flis.b) }
                 }
             }
             .padding(.horizontal, 20)
@@ -544,6 +544,10 @@ struct VeggView: View {
         case .handle: HandleFlis()
         case .beskjed: BeskjedFlis()
         case .bilder: BilderInnhold(flis: f)
+        case .jobb: Flis(tittel: "Jobb", ikon: "tram.fill") { VeggJobbInnhold() }
+        case .sparemal: Flis(tittel: "Sparemål", ikon: "target") { VeggSparemalInnhold(flis: f) }
+        case .formue: Flis(tittel: "Formue", ikon: "chart.line.uptrend.xyaxis") { VeggFormueInnhold(maneder: f.maneder ?? 12) }
+        case .budsjett: Flis(tittel: "Budsjett", ikon: "creditcard") { VeggBudsjettInnhold(flis: f) }
         }
     }
 }
@@ -766,6 +770,15 @@ private struct KalenderFlis: View {
         Flis(tittel: "Kalender", ikon: "calendar", farge: .red) {
             VeggKalenderInnhold(skjulte: skjulte)
         }
+    }
+}
+
+private struct FlisBreddeKey: EnvironmentKey { static let defaultValue = 1 }
+extension EnvironmentValues {
+    /// Flisas bredde i rutenettet (1–3)
+    var flisBredde: Int {
+        get { self[FlisBreddeKey.self] }
+        set { self[FlisBreddeKey.self] = newValue }
     }
 }
 

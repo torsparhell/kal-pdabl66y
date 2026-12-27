@@ -60,3 +60,9 @@
 ## Rutenettet (Tor godkjente 27.12)
 - 3 × 4. Liten 1×1, Medium 1×2, Lang 1×3, Bred 2×2, Stor 2×4, Full 3×4 (dekker over de andre).
 - Hold på en flis: dra, størrelse, innstillinger, legg til og ta bort (Rutenett.swift). Bilder.swift: album fra Bilder, tid per bilde, tilfeldig.
+
+## To oppsett på veggen, og flisene Jobb og penger (Tor godkjente skissen 27.12.2026)
+- To oppsett: «Nær» (Apple-enhet helt nær, Naerhet.swift) og «Borte». Bytter av seg selv, aldri midt i redigering. Under redigering velges «Nær / Borte» nederst.
+- Sparemål, Formue og Budsjett finnes bare i «Nær»-oppsettet, og tallene tegnes bare når noe er nær.
+- Budsjett: velg poster, og «Igjen», «Brukt av budsjett» eller «Prosent». Sparemål: hvilke, prosent eller beløp. Formue: 6, 12 eller 24 måneder.
+- Jobb: pågående eller neste vakt fra jobbkalenderen, med «Fra Jobb»-linjene. Større flis viser mer.

@@ -3,7 +3,7 @@ import SwiftUI
 /// Veggen som rutenett, 3 kolonner × 4 rader (Tor godkjente skissen 27.12.2026). Seks faste størrelser.
 /// Hold på en flis: flytt (dra), endre størrelse, legg til og ta bort. Alt lagres med en gang.
 enum FlisType: String, Codable, CaseIterable, Identifiable {
-    case klokke, vaer, gjoremal, kalender, brev, handle, beskjed, bilder
+    case klokke, vaer, gjoremal, kalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett
     var id: String { rawValue }
     var navn: String {
         switch self {
@@ -15,8 +15,14 @@ enum FlisType: String, Codable, CaseIterable, Identifiable {
         case .handle: "Handleliste"
         case .beskjed: "Beskjeder"
         case .bilder: "Bilder"
+        case .jobb: "Jobb"
+        case .sparemal: "Sparemål"
+        case .formue: "Formue"
+        case .budsjett: "Budsjett"
         }
     }
+    /// Penger finnes bare i oppsettet for når Tor er nær (Tor 27.12.2026)
+    var kunNær: Bool { self == .sparemal || self == .formue || self == .budsjett }
 }
 
 enum FlisStr: String, CaseIterable, Identifiable {
@@ -43,17 +49,34 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var album: String?
     var sekunder: Int?
     var tilfeldig: Bool?
+    var poster: [String]?
+    var visning: String?
+    var maneder: Int?
 
     var id: FlisType { type }
     var full: Bool { b == 3 && h == 4 }
     func overlapper(_ o: VeggFlis) -> Bool { x < o.x + o.b && o.x < x + b && y < o.y + o.h && o.y < y + h }
 }
 
+/// To oppsett (Tor 27.12.2026): ett for når han er nær, ett ellers
+enum VeggOppsett: String, CaseIterable, Identifiable {
+    case nær = "Nær", borte = "Borte"
+    var id: String { rawValue }
+}
+
 @MainActor
 final class Vegg: ObservableObject {
     static let shared = Vegg()
-    private static let nøkkel = "hjem.vegg.fliser"
-    @Published var fliser: [VeggFlis] { didSet { UserDefaults.standard.set(try? JSONEncoder().encode(fliser), forKey: Self.nøkkel) } }
+    /// «Borte» beholder nøkkelen fra før, så veggen han alt har satt opp står
+    private static let nøkkel = "hjem.vegg.fliser", nærNøkkel = "hjem.vegg.fliser.naer"
+    @Published private var borte: [VeggFlis] { didSet { Self.lagre(borte, Self.nøkkel) } }
+    @Published private var nære: [VeggFlis] { didSet { Self.lagre(nære, Self.nærNøkkel) } }
+    /// Oppsettet som vises (og redigeres) nå
+    @Published var oppsett: VeggOppsett = .borte { didSet { if oppsett != oldValue { angre = nil } } }
+    var fliser: [VeggFlis] {
+        get { oppsett == .nær ? nære : borte }
+        set { if oppsett == .nær { nære = newValue } else { borte = newValue } }
+    }
     /// Oppsettet før siste endring som tok bort en flis: angre-boblen
     @Published var angre: [VeggFlis]?
 
@@ -62,9 +85,22 @@ final class Vegg: ObservableObject {
         VeggFlis(type: .gjoremal, x: 1, y: 0, b: 1, h: 3), VeggFlis(type: .beskjed, x: 1, y: 3, b: 1, h: 1),
         VeggFlis(type: .kalender, x: 2, y: 0, b: 1, h: 2), VeggFlis(type: .brev, x: 2, y: 2, b: 1, h: 2),
     ]
+    private static let nærStart = [
+        VeggFlis(type: .jobb, x: 0, y: 0, b: 1, h: 2), VeggFlis(type: .sparemal, x: 1, y: 0, b: 1, h: 2),
+        VeggFlis(type: .formue, x: 2, y: 0, b: 1, h: 2), VeggFlis(type: .budsjett, x: 0, y: 2, b: 2, h: 2),
+        VeggFlis(type: .brev, x: 2, y: 2, b: 1, h: 2),
+    ]
+
+    private static func les(_ nøkkel: String) -> [VeggFlis]? {
+        UserDefaults.standard.data(forKey: nøkkel).flatMap { try? JSONDecoder().decode([VeggFlis].self, from: $0) }
+    }
+    private static func lagre(_ f: [VeggFlis], _ nøkkel: String) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(f), forKey: nøkkel)
+    }
 
     private init() {
-        fliser = UserDefaults.standard.data(forKey: Self.nøkkel).flatMap { try? JSONDecoder().decode([VeggFlis].self, from: $0) } ?? Self.start
+        borte = Self.les(Self.nøkkel) ?? Self.start
+        nære = Self.les(Self.nærNøkkel) ?? Self.nærStart
     }
 
     /// Setter flisa på plass. De den havner oppå flyttes til første ledige sted; får de ikke plass, tas de bort (kan angres).
@@ -78,12 +114,12 @@ final class Vegg: ObservableObject {
         let truffet = andre.filter { $0.overlapper(f) }.sorted { $0.b * $0.h > $1.b * $1.h }
         andre.removeAll { $0.overlapper(f) }
         andre.append(f)
-        var borte = false
+        var tapt = false
         for t in truffet {
-            if let plass = ledig(t, andre) { andre.append(plass) } else { borte = true }
+            if let plass = ledig(t, andre) { andre.append(plass) } else { tapt = true }
         }
         fliser = andre
-        angre = borte ? før : nil
+        angre = tapt ? før : nil
     }
 
     func ledig(_ flis: VeggFlis, _ andre: [VeggFlis]) -> VeggFlis? {
@@ -117,6 +153,8 @@ struct VeggRutenett<Innhold: View>: View {
     @State private var valgt: FlisType?
     @State private var dra: (type: FlisType, hvor: CGSize)?
     @ViewBuilder var innhold: (VeggFlis) -> Innhold
+    @ObservedObject private var nærhet = Naerhet.shared
+    @Environment(\.accessibilityReduceMotion) private var roligere
 
     private let luft: CGFloat = 14
 
@@ -147,6 +185,14 @@ struct VeggRutenett<Innhold: View>: View {
             if rediger { linje }
         }
         .sheet(item: $valgt) { FlisInnstillinger(type: $0) }
+        .animation(roligere ? .easeInOut : .spring, value: vegg.oppsett)
+        // Oppsettet bytter av seg selv, men aldri midt i en redigering
+        .onChange(of: nærhet.nær, initial: true) { følgNærhet() }
+        .onChange(of: rediger) { følgNærhet() }
+    }
+
+    private func følgNærhet() {
+        if !rediger && valgt == nil { vegg.oppsett = nærhet.nær ? .nær : .borte }
     }
 
     private func redigerLag(_ f: VeggFlis, cb: CGFloat, ch: CGFloat) -> some View {
@@ -176,8 +222,13 @@ struct VeggRutenett<Innhold: View>: View {
 
     private var linje: some View {
         HStack(spacing: 14) {
+            Picker("Oppsett", selection: $vegg.oppsett) {
+                ForEach(VeggOppsett.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
             Menu {
-                ForEach(FlisType.allCases.filter { t in !vegg.fliser.contains { $0.type == t } }) { t in
+                ForEach(FlisType.allCases.filter { t in (vegg.oppsett == .nær || !t.kunNær) && !vegg.fliser.contains { $0.type == t } }) { t in
                     if let plass = vegg.plassFor(t) {
                         Button(t.navn) { vegg.fliser.append(plass) }
                     } else {
@@ -236,6 +287,15 @@ private struct FlisInnstillinger: View {
                     Section { Toggle("Bare husarbeid og hjemmeoppgaver", isOn: felt(\.bareHus, false)) }
                 case .bilder:
                     BilderValg(album: felt(\.album, ""), sekunder: felt(\.sekunder, 20), tilfeldig: felt(\.tilfeldig, true))
+                case .sparemal: SparemalValg(skjulte: felt(\.skjulte, []), visning: felt(\.visning, "prosent"))
+                case .formue:
+                    Section("Periode") {
+                        Picker("Periode", selection: felt(\.maneder, 12)) {
+                            ForEach([6, 12, 24], id: \.self) { Text("\($0) måneder").tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                case .budsjett: BudsjettValg(poster: felt(\.poster, VeggBudsjett.standard), visning: felt(\.visning, "igjen"))
                 default: EmptyView()
                 }
                 Section {

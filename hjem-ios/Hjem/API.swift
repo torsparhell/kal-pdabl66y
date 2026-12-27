@@ -167,6 +167,27 @@ final class API: @unchecked Sendable {
         throw APIError.notLoggedIn
     }
 
+    /// Lesekall til Edge-funksjonen «budsjett» (flisene på veggen). Ingenting lagres på disken.
+    func budsjett(_ handling: String, _ body: [String: Any] = [:]) async throws -> Data {
+        var alt = body
+        alt["handling"] = handling
+        for forsøk in 0..<2 {
+            var req = URLRequest(url: Config.url.appendingPathComponent("functions/v1/budsjett"))
+            req.httpMethod = "POST"
+            req.timeoutInterval = 40
+            req.setValue(Config.key, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: alt)
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let kode = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if kode == 401 && forsøk == 0 { try await refresh(); continue }
+            guard (200..<300).contains(kode) else { throw APIError.http(kode, String(data: data, encoding: .utf8) ?? "") }
+            return data
+        }
+        throw APIError.notLoggedIn
+    }
+
     func hent<T: Decodable>(_ type: T.Type, _ table: String, query: [URLQueryItem]) async throws -> T {
         let data = try await rest("GET", table, query: query)
         return try JSONDecoder().decode(T.self, from: data)
