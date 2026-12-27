@@ -404,12 +404,23 @@ struct VeggJobbInnhold: View {
         }
     }
 
-    /// «I morgen» stort, og hele vakta på én linje (Tor 27.12.2026). Ingen boble bak og ikke dagsverknummer.
-    @ViewBuilder private func topp(_ start: Date, _ nå: Date, klokke: String) -> some View {
-        Text(når(start, nå)).font(.system(.title, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
-        Text(klokke).font(storSkriftJobb).monospacedDigit()
-            .lineLimit(1) // kutt-ok: «04:10 – 11:09» krymper med minimumScaleFactor i stedet for å kuttes
-            .minimumScaleFactor(0.5)
+    /// «I morgen 04:10 – 11:09» på én linje der det får plass (Tor 27.12.2026). Ingen boble bak og ikke dagsverknummer.
+    private func topp(_ start: Date, _ nå: Date, klokke: String) -> some View {
+        let dag = når(start, nå)
+        return ViewThatFits(in: .horizontal) {
+            Text("\(dag) \(klokke)").font(.system(.title, weight: .heavy)).monospacedDigit().fixedSize()
+            Text("\(dag) \(klokke)").font(.system(.title2, weight: .heavy)).monospacedDigit().fixedSize()
+            VStack(alignment: .leading, spacing: 4) {
+                Text(dag).font(.system(.title, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+                Text(klokke).font(storSkriftJobb).monospacedDigit()
+                    .lineLimit(1) // kutt-ok: «04:10 – 11:09» krymper med minimumScaleFactor i stedet for å kuttes
+                    .minimumScaleFactor(0.5)
+            }
+        }
+    }
+
+    private func klokkeslett(_ d: Date) -> String {
+        d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
     }
 
     private var storSkriftJobb: Font { .system(.largeTitle, design: .rounded, weight: .heavy) }
@@ -425,7 +436,7 @@ struct VeggJobbInnhold: View {
             let klokkeslett = ord.filter { $0.count == 5 && $0.dropFirst(2).first == ":" && Int($0.prefix(2)) != nil && Int($0.suffix(2)) != nil }
             return ord.first == klokkeslett.first && klokkeslett.count == 2 ? klokkeslett : nil
         }.first
-        topp(e.start, nå, klokke: "\(tider?.first ?? e.start.formatted(date: .omitted, time: .shortened)) – \(tider?.last ?? e.end.formatted(date: .omitted, time: .shortened))")
+        topp(e.start, nå, klokke: "\(tider?.first ?? klokkeslett(e.start)) – \(tider?.last ?? klokkeslett(e.end))")
         if (e.notes ?? "").contains("ENDRET I TPO") {
             Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
         }
@@ -434,7 +445,7 @@ struct VeggJobbInnhold: View {
 
     /// Vakta slik Jobb har den: hele Dagsverk-skjermen på store fliser, ellers oppgavene fra TPO
     @ViewBuilder private func fraJobb(_ v: JobbDeling.Vakt, _ d: JobbDeling, _ nå: Date) -> some View {
-        topp(v.start, nå, klokke: "\(v.start.formatted(date: .omitted, time: .shortened)) – \(v.slutt.formatted(date: .omitted, time: .shortened))")
+        topp(v.start, nå, klokke: "\(klokkeslett(v.start)) – \(klokkeslett(v.slutt))")
         if let html = d.skjermer[v.dato], høyde >= 3, bredde >= 2 {
             DagsverkSkjerm(html: html)
         } else {

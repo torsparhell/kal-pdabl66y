@@ -253,7 +253,6 @@ struct VeggRutenett<Innhold: View>: View {
                             .frame(width: b, height: h, alignment: .top)
                             // Innholdet holdes inne i ruta, så flis og redigeringsmerker alltid treffer
                             .clipShape(.rect(cornerRadius: 28))
-                            .overlay(alignment: .topTrailing) { if !vegg.rediger && !f.full { fullKnapp(f) } }
                             .overlay { if vegg.rediger { redigerLag(f, cb: cb, ch: ch) } }
                             .modifier(ApneFlis(stil: Apning(rawValue: åpning) ?? .vend, runde: runde,
                                                plass: f.y * 3 + f.x,
@@ -295,7 +294,7 @@ struct VeggRutenett<Innhold: View>: View {
         if !vegg.rediger && valgt == nil { vegg.oppsett = nærhet.nær && vegg.profil == "Tor" ? .nær : .borte }
     }
 
-    /// Alltid synlig: flisa i fullskjerm (Tor 27.12.2026)
+    /// Flisa i fullskjerm. Ikke vist nå (Tor 27.12.2026 kl. 20.37: «bare fjern ikonet for nå»)
     private func fullKnapp(_ f: VeggFlis) -> some View {
         Button {
             var stor = f; stor.x = 0; stor.y = 0; stor.b = 3; stor.h = 4
@@ -400,7 +399,8 @@ struct Vugging: ViewModifier {
 
     func body(content: Content) -> some View {
         content.keyframeAnimator(initialValue: 0.0, repeating: på) { flis, vinkel in
-            flis.rotationEffect(.degrees(vinkel))
+            // Stoppes vuggingen midt i en runde, ble flisa stående skjevt
+            flis.rotationEffect(.degrees(på ? vinkel : 0))
         } keyframes: { _ in
             CubicKeyframe(grader, duration: 0.07)
             CubicKeyframe(-grader, duration: 0.14)
