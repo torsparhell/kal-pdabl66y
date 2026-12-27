@@ -1557,3 +1557,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: se hjem-ios/DESIGN.md, «Låst fullskjerm, Google Foto og justeringer». Nye filer Laas.swift, Galleri.swift, Selfie.swift, GoogleFoto.swift.
 - Hvorfor: Tors liste og bilde fra veggen 27.12 kveld, og tidligere godkjent skisse for låst fullskjerm.
 - Angre: revert commitene «Hjem iPad: …» og «Jobb iOS: …» fra 27.12 kveld.
+- Også: «Album til veggen» i Hjem for Android og kilden «Telefonen» i bildeflisa (kl. 19.39). Angre: revert commitene «Hjem Android: …» og «Hjem iPad: «Telefonen» …».
