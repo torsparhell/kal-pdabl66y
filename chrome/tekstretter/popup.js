@@ -1,7 +1,7 @@
 const DEFAULTS = {
   enabled: true,
   engine: 'local',
-  localUrl: 'http://localhost:11434',
+  localUrl: 'http://localhost:9932',
   localModel: '',
   claudeKey: '',
   claudeModel: 'claude-sonnet-5-5',

@@ -1,8 +1,15 @@
 // Tekstretter 1.0.7 (Tors egen kode), lagt inn i Tors verktøy 12.12.2026. Lastes av ../bakgrunn.js.
 import { SYSTEM, SCHEMA, buildUserPrompt, parseJson, DEFAULTS, NANO_LANGS } from './prompt.js';
 
+// Ollama var standard før Lokal KI (27.12.2026): den gamle standardadressen og Ollama-modellnavnet byttes ut.
+const GAMMEL_URL = 'http://localhost:11434';
+
 async function getSettings() {
   const s = await chrome.storage.local.get(Object.keys(DEFAULTS));
+  if (s.localUrl === GAMMEL_URL) {
+    Object.assign(s, { localUrl: DEFAULTS.localUrl, localModel: '' });
+    await chrome.storage.local.set({ localUrl: s.localUrl, localModel: '' });
+  }
   return { ...DEFAULTS, ...s };
 }
 
@@ -41,10 +48,52 @@ async function httpFeil(tjeneste, r) {
 
 const baseUrl = (u) => String(u || '').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
 
-// ---------- Lokal KI (Ollama / LM Studio, begge snakker «OpenAI-språket») ----------
+// ---------- Lokal KI-tjenesten på denne PC-en (localhost:9932) ----------
+// Tjenesten har en egen dør for denne utvidelsen (/api/utvidelse/). Den laster modellen ved behov, bruker 8192 i
+// tekstminne, har «tenking» av og tvinger svaret inn i SCHEMA.
+
+const erLokalKI = (base) => /^https?:\/\/(localhost|127\.0\.0\.1):9932$/.test(base);
+
+async function lokalKI(base, sti, kropp, signal) {
+  let r;
+  try {
+    r = await fetch(base + '/api/utvidelse/' + sti, {
+      method: kropp ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', 'X-LokalKI': '1', 'X-Utvidelse': chrome.runtime.id },
+      body: kropp ? JSON.stringify(kropp) : undefined,
+      signal,
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new LocalError('down', 'Fikk ikke kontakt med Lokal KI. Er den startet?');
+  }
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) return j;
+  const kode = j.feil?.kode || r.status;
+  logError('Lokal KI', `Lokal KI svarte med feil ${r.status} (${kode})`, { raa: String(j.feil?.tekst || '') });
+  // Opptatt eller fullt skjermkort: som «for treg», så Claude kan ta over. Vi laster aldri ut det Tor bruker.
+  if (['KREVER_BYTTE', 'FAAR_IKKE_PLASS', 'OPPTATT'].includes(kode)) throw new LocalError('slow', j.feil.tekst);
+  // 403/404 på adressen: tjenesten har ikke fått døra for utvidelsen, eller kjenner den ikke igjen.
+  if (r.status === 403 || kode === 'UKJENT') throw new LocalError('down', `Lokal KI slipper ikke inn utvidelsen (${kode}).`);
+  throw new Error(j.feil?.tekst || `Lokal KI svarte med feil ${r.status}.`);
+}
+
+async function correctLokalKI(base, msg, s) {
+  const j = await lokalKI(base, 'retting', {
+    modell: s.localModel || undefined,
+    system: SYSTEM,
+    bruker: buildUserPrompt(msg, 600),
+    skjema: SCHEMA,
+  }, msg.__signal);
+  warmed.add(base);
+  return parseJson(j.tekst || '');
+}
+
+// ---------- Andre lokale tjenere (Ollama / LM Studio, begge snakker «OpenAI-språket») ----------
 
 async function listLocalModels(url) {
   const base = baseUrl(url);
+  if (erLokalKI(base)) return (await lokalKI(base, 'modeller')).modeller.map((m) => m.id);
   let r;
   try {
     r = await fetch(base + '/v1/models');
@@ -64,6 +113,7 @@ async function unloadLocal() {
   if (!lastLocal) return;
   warmed.clear();
   const { base, model } = lastLocal;
+  if (erLokalKI(base)) return lokalKI(base, 'slipp', {}).catch(() => {});
   try {
     await fetch(base + '/api/generate', {
       method: 'POST',
@@ -143,18 +193,22 @@ async function pickModel(base, s) {
 
 async function correctLocal(msg, s) {
   const base0 = baseUrl(s.localUrl);
-  const model0 = await pickModel(base0, s);
+  const lk = erLokalKI(base0); // velger og laster modellen selv
+  if (lk) lastLocal = { base: base0, model: s.localModel };
+  const model0 = lk ? '' : await pickModel(base0, s);
   if (model0) {
     s = { ...s, localModel: model0 };
     await warmUp(base0, model0);
   }
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), LOCAL_TIMEOUT_MS);
+  // Lokal KI laster modellen i samme kall, så den første biten får lengre tid.
+  const tidMs = lk && !warmed.has(base0) ? 2 * LOCAL_TIMEOUT_MS : LOCAL_TIMEOUT_MS;
+  const timer = setTimeout(() => ctrl.abort(), tidMs);
   try {
     return await correctLocalInner({ ...msg, __signal: ctrl.signal }, s);
   } catch (e) {
     if (ctrl.signal.aborted) {
-      throw new LocalError('slow', `Den lokale KI-en brukte over ${LOCAL_TIMEOUT_MS / 1000} sekunder. Skjermkortet er kanskje opptatt (f.eks. av et spill).`);
+      throw new LocalError('slow', `Den lokale KI-en brukte over ${tidMs / 1000} sekunder. Skjermkortet er kanskje opptatt (f.eks. av et spill).`);
     }
     if (e instanceof LocalError) throw e;
     if (/Fikk ikke kontakt/.test(e?.message || '')) throw new LocalError('down', e.message);
@@ -166,6 +220,7 @@ async function correctLocal(msg, s) {
 
 async function correctLocalInner(msg, s) {
   const base = baseUrl(s.localUrl);
+  if (erLokalKI(base)) return correctLokalKI(base, msg, s);
   // Modellen er alt valgt av pickModel i correctLocal (den minste, skåner skjermkortet). Finnes ingen der,
   // spør vi OpenAI-veien (LM Studio).
   let model = s.localModel;

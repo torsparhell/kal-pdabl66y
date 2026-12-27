@@ -104,7 +104,7 @@ export const NANO_LANGS = ['en', 'es', 'ja', 'de', 'fr'];
 export const DEFAULTS = {
   enabled: true,
   engine: 'local', // 'local' | 'nano' | 'claude'
-  localUrl: 'http://localhost:11434',
+  localUrl: 'http://localhost:9932',
   localModel: '',
   claudeKey: '',
   claudeModel: 'claude-sonnet-5-5',
