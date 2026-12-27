@@ -60,6 +60,8 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var poster: [String]?
     var visning: String?
     var maneder: Int?
+    /// Brev-flisa: antall e-poster, nil = 5
+    var antall: Int?
     /// Utseendet på pengeflisene: nil = stort (den første skissen), «kompakt»
     var stil: String?
     /// Profilflisa: flisa som ga fra seg en rad for å gi den plass
@@ -438,6 +440,13 @@ private struct FlisInnstillinger: View {
                                     felt(\.skjulte, []).wrappedValue = Array(s)
                                 }))
                         }
+                    }
+                case .brev:
+                    Section("Antall e-poster") {
+                        Picker("Antall e-poster", selection: felt(\.antall, 5)) {
+                            ForEach([3, 4, 5, 6, 8, 10], id: \.self) { Text("\($0)").tag($0) }
+                        }
+                        .pickerStyle(.segmented)
                     }
                 case .smarthus: SmarthusRekkefolge(poster: felt(\.poster, SmarthusFlisInnhold.standard))
                 case .gjoremal:

@@ -74,6 +74,8 @@ private struct Innhold: View {
     @State private var nyTekst = ""
     @State private var skriver = false
     @FocusState private var iFeltet: Bool
+    /// Hvor langt «Vis N andre» har bladd i husarbeidslista
+    @State private var bla = 0
 
     var body: some View {
         if let p = store.plakat {
@@ -84,20 +86,22 @@ private struct Innhold: View {
                        taNed: { store.settPlakat(nede: true) })
                 .clipShape(.rect(cornerRadius: 28))
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: husarbeid ? 8 : 10) {
                 if !tradisjonell, h > 1 {
-                    topp
+                    if husarbeid { husTopp } else { topp }
                 } else {
                     Label(husarbeid ? "HUSARBEID" : "GJØRELISTE", systemImage: husarbeid ? "house.fill" : "checklist")
                         .font(.footnote.weight(.bold)).foregroundStyle(.secondary)
                 }
                 if h == 1 { liten } else if husarbeid { hus } else { stor }
             }
-            .padding(16)
+            .padding(husarbeid && h == 2 ? 12 : 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // Grønn når dagens mål er nådd (Tor 27.12.2026)
             .background {
                 RoundedRectangle(cornerRadius: 28).fill(Color(.secondarySystemGroupedBackground))
+                // Svakt grønt under husarbeidet, så de hvite hurtigknappene synes
+                if husarbeid, !tradisjonell { RoundedRectangle(cornerRadius: 28).fill(accent.opacity(0.10)) }
                 if store.malStatus().nadd { RoundedRectangle(cornerRadius: 28).fill(Color.green.opacity(0.28)) }
             }
             .clipShape(.rect(cornerRadius: 28))
@@ -119,10 +123,10 @@ private struct Innhold: View {
         let st = store.todayStats()
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("\(husarbeid ? hjemmePoeng : st.p)").font(.system(.largeTitle, design: .rounded).weight(.heavy)).monospacedDigit()
+                Text("\(st.p)").font(.system(.largeTitle, design: .rounded).weight(.heavy)).monospacedDigit()
                     .contentTransition(.numericText())
-                Text(husarbeid ? "poeng hjemme i dag" : "poeng i dag").font(.headline)
-                if !husarbeid { Text("\(st.n) gjort").font(.subheadline) }
+                Text("poeng i dag").font(.headline)
+                Text("\(st.n) gjort").font(.subheadline)
             }
             Spacer(minLength: 4)
             HjemmeRing(farge: .white)
@@ -133,38 +137,98 @@ private struct Innhold: View {
                     in: .rect(cornerRadius: 18))
     }
 
-    /// Husarbeidsflisa: hurtigknappene fra appen store, så dagens hjemmeting
+    private static let ringForklaring = "Med hurtigknappene. Ringen teller bare lista."
+
+    /// Husarbeidets grønne topp: stort poengtall og ringen. Poengene teller også hurtigknappene, ringen ikke.
+    private var husTopp: some View {
+        let lav = h == 2
+        return HStack(spacing: 10) {
+            Text("\(hjemmePoeng)").font(.system(.largeTitle, design: .rounded).weight(.heavy)).monospacedDigit()
+                // Ekstra stort poengtall: tekststilen forstørres i stedet for fast punktstørrelse
+                .dynamicTypeSize(lav ? .accessibility1 : .accessibility5)
+                .contentTransition(.numericText())
+                .fixedSize()
+            VStack(alignment: .leading, spacing: 1) {
+                Text("poeng hjemme i dag").font(lav ? .subheadline.weight(.bold) : .headline)
+                Text(Self.ringForklaring).font(.caption)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            HjemmeRing(farge: .white)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, lav ? 10 : 16)
+        .padding(.vertical, lav ? 8 : 18)
+        .background(LinearGradient(colors: [accentFyll, Color(red: 0.16, green: 0.58, blue: 0.40)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: .rect(cornerRadius: 18))
+    }
+
+    /// Husarbeidsflisa: hvite hurtigknapper med navn, så så mange hjemmeting som flisa faktisk rommer
     private var hus: some View {
         let dagens = store.dagensHjemmeting()
-        let alle = store.choreList()
-        let plass = h >= 4 ? 7 : (h == 3 ? 3 : 1)
-        let vis = Array((dagens + alle.filter { t in !dagens.contains { $0.id == t.id } }).prefix(b > 1 ? plass * 2 : plass))
-        return VStack(alignment: .leading, spacing: 10) {
+        let alle = dagens + store.choreList().filter { t in !dagens.contains { $0.id == t.id } }
+        let start = alle.isEmpty ? 0 : bla % alle.count
+        let rekke = Array(alle[start...] + alle[..<start])
+        let spalter = b > 1 ? 2 : 1
+        let maksRader = min((rekke.count + spalter - 1) / spalter, 16)
+        return VStack(alignment: .leading, spacing: 8) {
             if tradisjonell {
-                HStack { Text("\(hjemmePoeng) poeng i dag").font(.title3.weight(.bold)); Spacer(); HjemmeRing() }
-            }
-            HStack(spacing: 8) {
-                ForEach(Chains.groups, id: \.id) { g in
-                    kjedeKnapp(g) {
-                        Image(systemName: g.symbol).font(.title2)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(accent.opacity(0.14), in: .rect(cornerRadius: 14))
-                            .overlay(alignment: .topTrailing) {
-                                let n = store.openList().filter { Chains.stepId(fromTask: $0.id).flatMap(Chains.chain(of:))?.group == g.id }.count
-                                if n > 0 {
-                                    Text("\(n)").font(.caption.weight(.bold)).foregroundStyle(.white)
-                                        .frame(minWidth: 20, minHeight: 20).background(accentFyll, in: .circle).offset(x: 4, y: -4)
-                                }
-                            }
+                HStack {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("\(hjemmePoeng) poeng hjemme i dag").font(.title3.weight(.bold))
+                        Text(Self.ringForklaring).font(.caption).foregroundStyle(.secondary)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    HjemmeRing()
                 }
             }
-            ForEach(vis) { rad($0) }
-            if alle.count > vis.count {
-                Button("Vis \(min(plass, alle.count - vis.count)) andre") { store.hjemmeForskyv += 1 }
-                    .font(.subheadline.weight(.semibold))
+            HStack(spacing: 6) {
+                ForEach(Chains.groups, id: \.id) { g in
+                    kjedeKnapp(g) { hurtigknapp(g) }
+                }
             }
-            Spacer(minLength: 0)
+            if rekke.isEmpty {
+                Text("Ikke noe husarbeid nå.").font(.subheadline).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            } else {
+                // Hele rader så langt høyden rekker; resten bak «Vis N andre»
+                ViewThatFits(in: .vertical) {
+                    ForEach((0...maksRader).reversed(), id: \.self) { n in
+                        let vist = min(n * spalter, rekke.count)
+                        VStack(alignment: .leading, spacing: 6) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: spalter), spacing: 6) {
+                                ForEach(rekke.prefix(vist)) { rad($0) }
+                            }
+                            if vist < rekke.count {
+                                Button("Vis \(rekke.count - vist) andre") { bla = start + max(1, vist) }
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    private func hurtigknapp(_ g: ChainGroup) -> some View {
+        let antall = store.openList().filter { Chains.stepId(fromTask: $0.id).flatMap(Chains.chain(of:))?.group == g.id }.count
+        return VStack(spacing: 2) {
+            Image(systemName: g.symbol).font(.title3)
+            Text(g.id == "klesvask" ? "Klær" : g.name).font(.caption2.weight(.semibold))
+                .fixedSize()
+        }
+        .foregroundStyle(accentFyll)
+        .frame(maxWidth: .infinity, minHeight: h == 2 ? 48 : 64)
+        .background(Color.white, in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(accentFyll.opacity(0.25), lineWidth: 1) }
+        .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
+        .overlay(alignment: .topTrailing) {
+            if antall > 0 {
+                Text("\(antall)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                    .frame(minWidth: 20, minHeight: 20).background(Color.orange, in: .circle).offset(x: 4, y: -4)
+            }
         }
     }
 

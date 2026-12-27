@@ -55,6 +55,8 @@ struct InnstillingerView: View {
 
                 KalenderValg()
 
+                if store.hvem == "Tor" { JobbStatusRad() }
+
                 if store.erVegg { ApningValg(); NaerhetRad(); NaerhetEnheter() }
 
                 Section {

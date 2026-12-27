@@ -34,6 +34,7 @@ struct VeggAlmanakk: View {
             .dynamicTypeSize(.large)
             // Låst: bare til å se på. Hendelseskortet og ny hendelse fører videre til e-post, vedlegg og kalendere
             .allowsHitTesting(!laast)
+            .environment(\.visKalendernavn, false)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .onAppear { vegg.bareEgne(skjulte) }
             .onChange(of: skjulte) { _, s in vegg.bareEgne(s) }

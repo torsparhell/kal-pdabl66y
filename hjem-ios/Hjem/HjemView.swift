@@ -844,7 +844,7 @@ enum VeggFarge {
     static let smarthus = [Color(red: 0.55, green: 0.30, blue: 0.04), Color(red: 0.80, green: 0.50, blue: 0.08)]
 }
 
-/// Toppmenyen på veggen: klokke til venstre; profil, lås, tegning, rediger, innstillinger og batteri til høyre.
+/// Toppmenyen på veggen: klokke til venstre; profil, lås, rediger, innstillinger og besøk til høyre.
 /// Mens flisene redigeres står «Legg til» og Nær/Borte her også (Tor 27.12.2026: alt i toppmenyen).
 private struct Klokkelinje: View {
     var innstillinger: () -> Void
@@ -881,11 +881,6 @@ private struct Klokkelinje: View {
             }
             Spacer(minLength: 8)
             ProfilVelger(kort: kort)
-            // Besøk: bare bryteren, uten tekst og ramme (Tor 27.12.2026). På = veggen står låst
-            if !vegg.rediger {
-                Divider().frame(height: 24)
-                Toggle("Besøk", isOn: $nærhet.besøk).labelsHidden().tint(.orange)
-            }
             if !vegg.rediger {
                 if vegg.profil == "Tor" && !nærhet.besøk {
                     Button { if nærhet.nær { nærhet.lås() } else { nærhet.medFinger() } } label: {
@@ -900,7 +895,11 @@ private struct Klokkelinje: View {
             }
             Button(action: innstillinger) { Image(systemName: "gearshape").frame(width: 28, height: 36) }
                 .accessibilityLabel("Innstillinger")
-            if !vegg.rediger && !kort { TimelineView(.everyMinute) { _ in Batteri() } }
+            // Besøk helt til høyre: bare bryteren, uten tekst og ramme (Tor 27.12.2026). På = veggen står låst
+            if !vegg.rediger {
+                Divider().frame(height: 24)
+                Toggle("Besøk", isOn: $nærhet.besøk).labelsHidden().tint(.orange)
+            }
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
@@ -908,20 +907,5 @@ private struct Klokkelinje: View {
 
     private var leggTil: some View {
         Button { vegg.visLeggTil = true } label: { KnappEtikett(tekst: "Legg til", symbol: "plus") }
-    }
-}
-
-private struct Batteri: View {
-    var body: some View {
-        let e = UIDevice.current
-        e.isBatteryMonitoringEnabled = true
-        let p = Int((e.batteryLevel * 100).rounded())
-        return Group {
-            if p >= 0 {
-                Label("\(p) %", systemImage: e.batteryState == .charging || e.batteryState == .full ? "battery.100percent.bolt"
-                      : (p > 60 ? "battery.75percent" : (p > 30 ? "battery.50percent" : "battery.25percent")))
-                    .monospacedDigit()
-            }
-        }
     }
 }

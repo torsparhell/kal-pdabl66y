@@ -1,5 +1,6 @@
 import Charts
 import Felles
+import Security
 import SwiftUI
 import WebKit
 
@@ -364,7 +365,7 @@ struct VeggJobbInnhold: View {
         TimelineView(.everyMinute) { ctx in
             VStack(alignment: .leading, spacing: 4) {
                 // Nøkkelringen leses hvert minutt; iCloud henter endringene av seg selv
-                if let d = JobbDeling.les(), let v = d.vakter.first(where: { $0.slutt > ctx.date }) {
+                if let d = JobbFraTelefon.les(), let v = d.vakter.first(where: { $0.slutt > ctx.date }) {
                     fraJobb(v, d, ctx.date)
                 } else if let e = neste(ctx.date) {
                     vakt(e, ctx.date)
@@ -427,7 +428,7 @@ struct VeggJobbInnhold: View {
         if (e.notes ?? "").contains("ENDRET I TPO") {
             Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
         }
-        tidslinje(linjer.map { Punkt(tid: "", tittel: String($0.drop { $0 == "•" || $0 == " " }), under: "") })
+        tidslinje(linjer.compactMap(Self.dagslinje).map { Punkt(tid: "", tittel: $0, under: "") })
     }
 
     /// Vakta slik Jobb har den: hele Dagsverk-skjermen på store fliser, ellers oppgavene fra TPO
@@ -436,8 +437,9 @@ struct VeggJobbInnhold: View {
         if let html = d.skjermer[v.dato], høyde >= 3, bredde >= 2 {
             DagsverkSkjerm(html: html)
         } else {
-            tidslinje(v.oppgaver.map {
-                Punkt(tid: "", tittel: $0.tekst.isEmpty ? $0.strekning : $0.tekst, under: $0.tekst.isEmpty ? "" : $0.strekning)
+            tidslinje(v.oppgaver.compactMap { o -> Punkt? in
+                if o.tekst.isEmpty { return Self.dagslinje(o.strekning).map { Punkt(tid: "", tittel: $0, under: "") } }
+                return Self.dagslinje(o.tekst).map { Punkt(tid: "", tittel: $0, under: o.strekning) }
             })
         }
         if let h = d.hentet {
@@ -447,6 +449,21 @@ struct VeggJobbInnhold: View {
     }
 
     private struct Punkt { let tid, tittel, under: String }
+
+    /// Dagslista (Tor 27.12.2026): ikke «Dagsverk N», ikke linja som gjentar vakttiden, ikke «Varighet»,
+    /// og ingen klokkeslett. nil = linja vises ikke.
+    nonisolated static func dagslinje(_ linje: String) -> String? {
+        var l = linje.trimmingCharacters(in: CharacterSet(charactersIn: "• \t"))
+        let vekk = [#"^dagsverk\s+\S+$"#, #"^varighet\b"#]
+        if vekk.contains(where: { l.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }) { return nil }
+        // «04:10 ALB – 11:09 ALB» (stasjonskodene står med store bokstaver)
+        if l.range(of: #"^\d{1,2}:\d{2}(\s+[A-ZÆØÅ]+)?\s*[–-]\s*\d{1,2}:\d{2}(\s+[A-ZÆØÅ]+)?$"#, options: .regularExpression) != nil { return nil }
+        l = l.replacingOccurrences(of: #"\(?(\bkl\.?\s*)?\b\d{1,2}:\d{2}(\s*[–-]\s*\d{1,2}:\d{2})?\b\)?"#, with: "",
+                                   options: [.regularExpression, .caseInsensitive])
+        l = l.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ,·:–-"))
+        return l.isEmpty ? nil : l
+    }
 
     private func tidslinje(_ punkter: [Punkt]) -> some View {
         SomFårPlass(antall: punkter.count) { n in
@@ -471,6 +488,45 @@ struct VeggJobbInnhold: View {
             }
         }
         .padding(.top, 4)
+    }
+}
+
+/// Det Jobb har delt gjennom iCloud-nøkkelringen. Feiler lesingen, logges bare statuskoden (aldri innhold),
+/// én gang per kode mens appen går.
+@MainActor
+enum JobbFraTelefon {
+    private static var logget: OSStatus?
+
+    static func les() -> JobbDeling? {
+        let svar = JobbDeling.lesMedStatus()
+        if svar.status == errSecSuccess {
+            logget = nil
+        } else if svar.status != logget {
+            logget = svar.status
+            Feillogg.logg("vegg.jobbdeling", "Ingenting fra Jobb (kode \(svar.status))")
+        }
+        return svar.deling
+    }
+}
+
+/// Raden i Innstillinger som sier om noe har kommet fram fra Jobb
+struct JobbStatusRad: View {
+    var body: some View {
+        let svar = JobbDeling.lesMedStatus()
+        Section {
+            if let d = svar.deling {
+                Text(d.hentet.map { "Fra Jobb: hentet \($0.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Dato.norsk)))" }
+                     ?? "Fra Jobb: mottatt uten tidspunkt")
+            } else {
+                Text("Ingenting fra Jobb (kode \(String(svar.status)))")
+            }
+        } header: {
+            Text("Jobb")
+        } footer: {
+            if svar.deling == nil {
+                Text("iCloud-nøkkelring må være på, med samme Apple-konto som telefonen med Jobb.")
+            }
+        }
     }
 }
 

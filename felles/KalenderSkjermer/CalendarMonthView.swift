@@ -1020,6 +1020,11 @@ struct DayEventsView: View {
 
 }
 
+extension EnvironmentValues {
+    /// Av i Hjemmes kalenderfliser (Tor 27.12.2026). Almanakk og Brev viser kalendernavnet som før.
+    @Entry var visKalendernavn: Bool = true
+}
+
 /// Én hendelse i dagslista (arket og panelet på den indre skjermen)
 struct DayEventRow: View {
     let event: CalEvent
@@ -1027,6 +1032,7 @@ struct DayEventRow: View {
     var dag: Date? = nil
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.visKalendernavn) private var visKalendernavn
 
     var body: some View {
         let cal = calendar.calendar(event.calendarKey)
@@ -1044,7 +1050,7 @@ struct DayEventRow: View {
                 if event.erForslag {
                     Label("Åpne i Gjøreliste", systemImage: "arrow.up.forward.app").font(.caption).foregroundStyle(.orange)
                 }
-                if let cal {
+                if visKalendernavn, let cal {
                     Text(cal.name).font(.caption2).foregroundStyle(cal.text(for: scheme))
                 }
             }

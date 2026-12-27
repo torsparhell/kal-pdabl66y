@@ -112,57 +112,88 @@ struct VeggKalenderInnhold: View {
     @Environment(\.veggLaast) private var laast
     private struct Valgt: Identifiable { let id: String }
 
+    private struct Rad: Identifiable {
+        let dag: Date
+        let hendelse: CalEvent
+        /// Første på dagen får dagens navn over seg
+        let forst: Bool
+        var id: String { "\(dag.timeIntervalSince1970) \(hendelse.id)" }
+    }
+
+    /// Bare dager med innhold (Tor 27.12.2026): aldri «Ingenting». Lave fliser viser den neste, høyere de tre neste.
+    private var rader: [Rad] {
+        let kal = Calendar.current
+        let idag = kal.startOfDay(for: Date())
+        var ut: [Rad] = []
+        var dager = 0
+        for i in 0..<30 {
+            guard dager < (høyde > 1 ? 3 : 1), let d = kal.date(byAdding: .day, value: i, to: idag) else { break }
+            let h = vegg.hendelser(d, skjulte: skjulte)
+            if h.isEmpty { continue }
+            dager += 1
+            ut += h.enumerated().map { Rad(dag: d, hendelse: $0.element, forst: $0.offset == 0) }
+        }
+        return ut
+    }
+
     var body: some View {
-        let morgen = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-        dag("I dag", Date())
-        if høyde > 1 { dag("I morgen", morgen) }
+        let alle = rader
+        Group {
+            if alle.isEmpty {
+                Text("Ingen hendelser de neste 30 dagene").font(.title3).foregroundStyle(.secondary)
+            } else {
+                SomFårPlass(antall: alle.count) { n in
+                    ForEach(alle.prefix(n)) { rad($0) }
+                }
+            }
+        }
+        .sheet(item: $valgt) { v in
+            NavigationStack { EventDetailView(eventID: v.id, fitsSheet: true) }
+                .environmentObject(lager)
+        }
         if let f = vegg.feil ?? lager.error {
             Text(f).font(.callout).foregroundStyle(.orange)
         }
-        Color.clear.frame(height: 0)
-            .sheet(item: $valgt) { v in
-                NavigationStack { EventDetailView(eventID: v.id, fitsSheet: true) }
-                    .environmentObject(lager)
-            }
     }
 
-    @ViewBuilder private func dag(_ navn: String, _ dato: Date) -> some View {
-        let h = vegg.hendelser(dato, skjulte: skjulte)
-        let maks = høyde >= 3 ? 5 : (høyde == 2 ? 3 : 1)
-        Text(navn).font(.title3.weight(.bold))
-        if h.isEmpty {
-            Text("Ingenting").font(.title3).foregroundStyle(.secondary)
+    private func dagnavn(_ d: Date) -> String {
+        if Calendar.current.isDateInToday(d) { return "I dag" }
+        if Calendar.current.isDateInTomorrow(d) { return "I morgen" }
+        let t = d.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Dato.norsk))
+        return t.prefix(1).uppercased() + t.dropFirst()
+    }
+
+    @ViewBuilder private func rad(_ r: Rad) -> some View {
+        let e = r.hendelse
+        if r.forst {
+            Text(dagnavn(r.dag)).font(.title3.weight(.bold))
         }
-        ForEach(h.prefix(maks)) { e in
-            Button { if !laast { valgt = Valgt(id: e.id) } } label: {
+        Button { if !laast { valgt = Valgt(id: e.id) } } label: {
             if almanakk {
-                DayEventRow(event: e, dag: dato)
+                DayEventRow(event: e, dag: r.dag)
+                    .environment(\.visKalendernavn, false)
                     .environmentObject(lager).environmentObject(lager.settings).environmentObject(vegg.vær)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             } else {
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(lager.calendar(e.calendarKey)?.color ?? .red)
-                    .frame(width: 5)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(e.title).font(.title2.weight(.medium))
-                    if !e.allDay {
-                        Text(e.start.formatted(date: .omitted, time: .shortened) + "–" + e.end.formatted(date: .omitted, time: .shortened))
-                            .font(.callout).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(lager.calendar(e.calendarKey)?.color ?? .red)
+                        .frame(width: 5)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(e.title).font(.title2.weight(.medium))
+                        if !e.allDay {
+                            Text(e.start.formatted(date: .omitted, time: .shortened) + "–" + e.end.formatted(date: .omitted, time: .shortened))
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            }
-            }
-            .buttonStyle(.plain)
         }
-        if h.count > maks {
-            Text("og \(h.count - maks) til").font(.callout).foregroundStyle(.secondary)
-        }
+        .buttonStyle(.plain)
     }
 }

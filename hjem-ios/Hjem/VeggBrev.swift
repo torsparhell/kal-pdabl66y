@@ -5,7 +5,7 @@ import SwiftUI
 final class VeggBrev: ObservableObject {
     static let shared = VeggBrev()
 
-    struct Brev: Identifiable { let id: String; let fra: String; let emne: String; let tid: Date }
+    struct Brev: Identifiable { let id: String; let fra: String; let emne: String; let tid: Date; let utdrag: String }
 
     @Published private(set) var brev: [Brev] = []
     @Published private(set) var antall = 0
@@ -15,6 +15,7 @@ final class VeggBrev: ObservableObject {
     private struct Melding: Decodable {
         struct Del: Decodable { struct H: Decodable { let name: String; let value: String }; let headers: [H]? }
         let internalDate: String?
+        let snippet: String?
         let payload: Del?
     }
 
@@ -28,12 +29,13 @@ final class VeggBrev: ObservableObject {
                 let token = try await GoogleAuth.shared.accessToken(for: konto.id)
                 let l: Liste = try await get("messages?labelIds=INBOX&labelIds=UNREAD&maxResults=50", token)
                 sum += l.messages?.count ?? 0
-                for m in (l.messages ?? []).prefix(8) {
+                for m in (l.messages ?? []).prefix(10) {
                     let d: Melding = try await get("messages/\(m.id)?format=metadata&metadataHeaders=From&metadataHeaders=Subject", token)
                     let hode = { (n: String) in d.payload?.headers?.first { $0.name.lowercased() == n }?.value ?? "" }
                     let fra = hode("from").components(separatedBy: " <").first?.replacingOccurrences(of: "\"", with: "") ?? ""
                     alle.append(Brev(id: m.id, fra: fra, emne: hode("subject"),
-                                     tid: Date(timeIntervalSince1970: (Double(d.internalDate ?? "") ?? 0) / 1000)))
+                                     tid: Date(timeIntervalSince1970: (Double(d.internalDate ?? "") ?? 0) / 1000),
+                                     utdrag: Self.lesbar(d.snippet ?? "")))
                 }
             } catch {
                 ny = "\(konto.label): \(ErrorText.describe(error))"
@@ -43,6 +45,37 @@ final class VeggBrev: ObservableObject {
         antall = sum
         feil = ny
         if let ny { Feillogg.logg("vegg.brev", ny) }
+    }
+
+    /// Gmails utdrag har HTML-tegnkoder («&#39;», «&amp;») og usynlige fylltegn fra nyhetsbrev
+    static func lesbar(_ tekst: String) -> String {
+        let navn: [String: String] = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " "]
+        var ut = ""
+        var rest = Substring(tekst)
+        while let start = rest.firstIndex(of: "&") {
+            ut += rest[..<start]
+            let etter = rest[rest.index(after: start)...]
+            if let slutt = etter.prefix(10).firstIndex(of: ";") {
+                let kode = String(etter[..<slutt])
+                var tegn = navn[kode]
+                if tegn == nil, kode.hasPrefix("#") {
+                    let tall = kode.dropFirst()
+                    let verdi = tall.lowercased().hasPrefix("x") ? UInt32(tall.dropFirst(), radix: 16) : UInt32(tall)
+                    tegn = verdi.flatMap(Unicode.Scalar.init).map { String(Character($0)) }
+                }
+                if let tegn {
+                    ut += tegn
+                    rest = etter[etter.index(after: slutt)...]
+                    continue
+                }
+            }
+            ut += "&"
+            rest = etter
+        }
+        ut += rest
+        let usynlige: Set<Unicode.Scalar> = ["\u{034F}", "\u{00AD}", "\u{200B}", "\u{200C}", "\u{FEFF}"]
+        let renset = String(String.UnicodeScalarView(ut.unicodeScalars.filter { !usynlige.contains($0) }))
+        return renset.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
     private func get<T: Decodable>(_ sti: String, _ token: String) async throws -> T {
@@ -60,13 +93,14 @@ final class VeggBrev: ObservableObject {
 struct VeggBrevInnhold: View {
     @ObservedObject private var vegg = VeggBrev.shared
     @ObservedObject private var naerhet = Naerhet.shared
+    @ObservedObject private var oppsett = Vegg.shared
+
+    /// Valget i flisas innstillinger
+    private var ønsket: Int { oppsett.fliser.first { $0.type == .brev }?.antall ?? 5 }
 
     var body: some View {
         if naerhet.nær {
-            SomFårPlass(antall: vegg.brev.count) { n in
-                ForEach(vegg.brev.prefix(n)) { rad($0) }
-            }
-            .dynamicTypeSize(.large)
+            liste.dynamicTypeSize(.large)
         } else {
             Button { naerhet.medFinger() } label: {
                 VStack(alignment: .leading, spacing: 10) {
@@ -90,7 +124,25 @@ struct VeggBrevInnhold: View {
         if let f = vegg.feil { Text(f).font(.callout).foregroundStyle(.orange) }
     }
 
-    private func rad(_ b: VeggBrev.Brev) -> some View {
+    /// Så mange som valgt og som får plass, aldri halve rader. Vises 3–4 (eller færre), får de inntil to linjer
+    /// fra innholdet; blir det trangt, kortes utdraget før en e-post tas bort.
+    private var liste: some View {
+        let alle = min(vegg.brev.count, ønsket)
+        let valg: [(n: Int, linjer: Int)] = (0...alle).reversed().flatMap { n -> [(n: Int, linjer: Int)] in
+            n <= 4 && n > 0 ? [(n, 2), (n, 1), (n, 0)] : [(n, 0)]
+        }
+        return ViewThatFits(in: .vertical) {
+            ForEach(Array(valg.enumerated()), id: \.offset) { _, v in
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(vegg.brev.prefix(v.n)) { rad($0, utdrag: v.linjer) }
+                    if v.n < vegg.brev.count { Text("og \(vegg.brev.count - v.n) til").font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func rad(_ b: VeggBrev.Brev, utdrag: Int) -> some View {
         let farger: [Color] = [.blue, .pink, .green, .purple, .orange, .teal]
         let nr = b.fra.unicodeScalars.reduce(0) { $0 + Int($1.value) }
         return HStack(alignment: .top, spacing: 10) {
@@ -107,6 +159,10 @@ struct VeggBrevInnhold: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Text(b.emne).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) // kutt-ok: forhåndsvisning av e-post
+                if utdrag > 0, !b.utdrag.isEmpty {
+                    Text(b.utdrag).font(.footnote).foregroundStyle(.secondary).opacity(0.85)
+                        .lineLimit(utdrag) // kutt-ok: forhåndsvisning av e-post, som i Mail
+                }
             }
         }
     }
