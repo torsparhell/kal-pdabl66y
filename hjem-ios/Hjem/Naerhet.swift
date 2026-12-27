@@ -23,6 +23,54 @@ final class Naerhet: NSObject, ObservableObject {
     @Published private(set) var signal: Int?
     /// Bluetooth-enheter skjermen hører nå, vises i Innstillinger
     @Published private(set) var seteller = 0
+    /// En synlig Bluetooth-enhet, til lista i Innstillinger (Tor 27.12.2026). Lagres bare på skjermen, og bare de sperrede.
+    struct Enhet: Identifiable, Equatable, Codable {
+        let id: UUID
+        var navn: String?
+        var merke: String?
+        var styrke = 0
+
+        var tittel: String { navn ?? merke ?? "Ukjent \(id.uuidString.prefix(4))" }
+
+        /// Sperret på samme adresse eller navn. Uten navn sperres hele merket (ikke Apple, da ville Tors klokke ryke).
+        func treffer(_ e: Enhet) -> Bool {
+            if id == e.id { return true }
+            if let navn { return navn == e.navn }
+            if let merke, merke != "Apple" { return merke == e.merke }
+            return false
+        }
+    }
+    private static let sperretNøkkel = "naer.sperrede"
+    @Published private(set) var sperrede: [Enhet] = UserDefaults.standard.data(forKey: sperretNøkkel)
+        .flatMap { try? JSONDecoder().decode([Enhet].self, from: $0) } ?? []
+    @Published private(set) var enheter: [Enhet] = []
+
+    func erSperret(_ e: Enhet) -> Bool { sperrede.contains { $0.treffer(e) } }
+    func sperr(_ e: Enhet) { lagreSperrede(sperrede + [e]) }
+    func tillat(_ e: Enhet) { lagreSperrede(sperrede.filter { $0.id != e.id }) }
+
+    private func lagreSperrede(_ nye: [Enhet]) {
+        sperrede = nye
+        UserDefaults.standard.set(try? JSONEncoder().encode(nye), forKey: Self.sperretNøkkel)
+        vurder()
+    }
+
+    private static let merker: [UInt16: String] = [
+        0x004C: "Apple", 0x0087: "Garmin", 0x0075: "Samsung", 0x00E0: "Google", 0x0006: "Microsoft", 0x012D: "Sony",
+        0x027D: "Huawei", 0x038F: "Xiaomi", 0x0157: "Amazfit", 0x006B: "Polar", 0x009F: "Suunto", 0x009E: "Bose",
+    ]
+
+    private static func merke(_ data: [String: Any]) -> String? {
+        if let m = data[CBAdvertisementDataManufacturerDataKey] as? Data, m.count >= 2 {
+            let nr = UInt16(m[m.startIndex]) | UInt16(m[m.startIndex + 1]) << 8
+            return merker[nr] ?? String(format: "Produsent %04X", nr)
+        }
+        let tjenester = (data[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []).map(\.uuidString)
+        if tjenester.contains("FE1F") { return "Garmin" }
+        if tjenester.contains(where: { $0.hasPrefix("ADABFB") }) { return "Fitbit" }
+        return nil
+    }
+
     private var klokke: Task<Void, Never>?
     /// «Lås nå» holder også Bluetooth ute en stund, ellers åpner klokka på armen straks igjen
     private var sperretTil = Date.distantPast
@@ -80,13 +128,13 @@ final class Naerhet: NSObject, ObservableObject {
             }
         }
     }
-    private var sett: [UUID: (snitt: Double, tid: Date)] = [:]
+    private var sett: [UUID: (snitt: Double, tid: Date, enhet: Enhet)] = [:]
     private var rydder: Task<Void, Never>?
 
     func start(vegg: Bool) {
         if !vegg {
             rydder?.cancel(); klokke?.cancel(); lytter?.stopScan(); lytter = nil
-            sett = [:]; signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
+            sett = [:]; enheter = []; signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
         } else if lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
             klokke = Task {
@@ -107,7 +155,18 @@ final class Naerhet: NSObject, ObservableObject {
     private func vurder() {
         let grense = Date().addingTimeInterval(-Self.glemEtter)
         sett = sett.filter { $0.value.tid > grense }
-        let sterkest = sett.values.map(\.snitt).max()
+        let alle = sett.values.map { v in
+            var e = v.enhet
+            e.styrke = Int(v.snitt.rounded())
+            return e
+        }
+        // Sortert i trinn, så radene ikke hopper for hvert lille utslag mens man skal trykke
+        let sortert = alle.sorted { a, b in
+            let x = a.styrke / 8, y = b.styrke / 8
+            return x != y ? x > y : a.id.uuidString < b.id.uuidString
+        }
+        if sortert != enheter { enheter = sortert }
+        let sterkest = sett.values.filter { !erSperret($0.enhet) }.map(\.snitt).max()
         let s = sterkest.map { Int($0.rounded()) }
         if s != signal { signal = s }
         let inn = Self.tall(Self.innNøkkel, Self.innStandard)
@@ -137,8 +196,12 @@ extension Naerhet: @preconcurrency CBCentralManagerDelegate {
         // 127 betyr ukjent styrke
         guard rssi.doubleValue < 0 else { return }
         let gammel = sett[p.identifier]?.snitt
+        // Ikke alle pakker har navn og merke, så det vi har sett før beholdes
+        var enhet = sett[p.identifier]?.enhet ?? Enhet(id: p.identifier)
+        if let navn = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? p.name, !navn.isEmpty { enhet.navn = navn }
+        if let merke = Self.merke(advertisementData) { enhet.merke = merke }
         let snitt = gammel.map { ($0 + rssi.doubleValue) / 2 } ?? rssi.doubleValue
-        sett[p.identifier] = (snitt, Date())
+        sett[p.identifier] = (snitt, Date(), enhet)
         if !nær, snitt > Double(Self.tall(Self.innNøkkel, Self.innStandard)), gammel != nil { vurder() }
     }
 }

@@ -68,7 +68,7 @@ struct InnstillingerView: View {
 
                 KalenderValg()
 
-                if store.erVegg { NaerhetRad() }
+                if store.erVegg { NaerhetRad(); NaerhetEnheter() }
 
                 Section {
                     LabeledContent("Logget inn som", value: API.shared.email ?? "")
@@ -163,6 +163,55 @@ private struct NaerhetRad: View {
             Text("Nærhet")
         } footer: {
             Text("Nærmere null er sterkere. Alt med Bluetooth som er sterkere enn grensen, åpner e-posten og pengene.")
+        }
+    }
+}
+
+/// Alle synlige Bluetooth-enheter, levende. De man sperrer åpner ikke skjermen (Tor 27.12.2026).
+private struct NaerhetEnheter: View {
+    @ObservedObject private var naerhet = Naerhet.shared
+    @AppStorage(Naerhet.btNøkkel) private var bt = true
+    @State private var alle = false
+
+    var body: some View {
+        if bt {
+            if !naerhet.sperrede.isEmpty {
+                Section("Åpner ikke skjermen") {
+                    ForEach(naerhet.sperrede) { e in
+                        // Styrken nå, hvis enheten høres
+                        rad(e, styrke: naerhet.enheter.first { e.treffer($0) }?.styrke) {
+                            Button("Tillat", systemImage: "arrow.uturn.backward") { naerhet.tillat(e) }
+                        }
+                    }
+                }
+            }
+            Section {
+                let åpne = naerhet.enheter.filter { !naerhet.erSperret($0) }
+                ForEach(alle ? åpne : Array(åpne.prefix(6))) { e in
+                    rad(e, styrke: e.styrke) {
+                        Button("Ikke åpne", systemImage: "nosign") { naerhet.sperr(e) }
+                    }
+                }
+                if åpne.count > 6 {
+                    Button(alle ? "Se færre" : "Se alle \(åpne.count)", systemImage: alle ? "chevron.up" : "chevron.down") { alle.toggle() }
+                }
+            } header: {
+                Text("Enheter i nærheten")
+            } footer: {
+                Text("Sterkeste øverst. Enheter med navn sperres på navnet, uten navn sperres hele merket. Helt ukjente og Apple-enheter uten navn kan bytte adresse og dukke opp igjen.")
+            }
+        }
+    }
+
+    private func rad(_ e: Naerhet.Enhet, styrke: Int?, @ViewBuilder knapp: () -> some View) -> some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(e.tittel)
+                Text([e.navn == nil ? nil : e.merke, styrke.map { "\($0)" } ?? "ikke i nærheten"].compactMap { $0 }.joined(separator: " · "))
+                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer()
+            knapp().buttonStyle(.bordered)
         }
     }
 }
