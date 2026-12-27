@@ -162,6 +162,9 @@ final class Store: ObservableObject {
             } catch APIError.http(let code, _) where code == 408 || code == 429 || code >= 500 {
                 // Supabase nede et øyeblikk: behold endringen og prøv igjen (gjennomgangen 7.12.2026)
                 frakoblet = "Får ikke kontakt med serveren. Endringene sendes når den svarer igjen."; return
+            } catch APIError.http(let code, _) where code == 401 {
+                // Innloggingen gikk ut også etter fornying: behold endringen, den sendes når Tor er logget inn igjen (feiljakten 27.12.2026)
+                frakoblet = "Innloggingen har gått ut. Endringene sendes når du er logget inn igjen."; return
             } catch is SupabaseFeil {
                 frakoblet = "Får ikke kontakt med serveren. Endringene sendes når den svarer igjen."; return
             } catch {

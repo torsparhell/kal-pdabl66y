@@ -42,11 +42,12 @@ final class VeggBudsjett: ObservableObject {
             formue = try JSONDecoder().decode(Historikk.self, from: await API.shared.budsjett("historikk", ["maneder": 24])).nettoformue
             feil = nil
         } catch {
-            hentet = .distantPast
-            if erAvbrutt(error) { return }
+            if erAvbrutt(error) { hentet = .distantPast; return }
+            // Nytt forsøk om ca. 30 s, ikke ved hver runde i løkka (hvert 5. s), og logg bare når feilen endrer seg (feiljakten 27.12.2026)
+            hentet = Date().addingTimeInterval(-60)
             let tekst = "\(hjemFeiltekst(error)) (\(hjemFeilkode(error)))"
+            if feil != tekst { Feillogg.logg("vegg.budsjett", "Budsjett: \(tekst)", feil: error) }
             feil = tekst
-            Feillogg.logg("vegg.budsjett", "Budsjett: \(tekst)", feil: error)
         }
     }
 }
