@@ -55,7 +55,7 @@ struct InnstillingerView: View {
 
                 KalenderValg()
 
-                if store.erVegg { NaerhetRad(); NaerhetEnheter() }
+                if store.erVegg { ApningValg(); NaerhetRad(); NaerhetEnheter() }
 
                 Section {
                     LabeledContent("Logget inn som", value: API.shared.email ?? "")

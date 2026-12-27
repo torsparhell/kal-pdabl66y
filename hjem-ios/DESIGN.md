@@ -103,3 +103,18 @@
 - Alltid i toppmenyen: klokke, Tor/Elisabeth, Lås, Ny beskjed, Rediger (blir Ferdig), tannhjulet og batteri. Under redigering også «Legg til» og Nær/Borte.
 - Valget «Knapp/Linje/Flis» for profilbytte og profilflisa er tatt bort.
 - Lås, Ny beskjed og tannhjulet er bare symboler (Tor 27.12.2026 kl 16.25).
+
+## Veggen: redigering, stiler, fullskjerm, besøk og profiler (Tor 27.12.2026 kl. 18.27, godkjente skisser: «Ellers alt bra, bygg»)
+- Redigering: minus oppe til venstre, blyant oppe til høyre (rett til innstillingssiden – ingen meny og ingen størrelsesliste), stil-knapp nede til venstre (Livlig/Tradisjonell), dra-hjørne nede til høyre.
+- Hver flis har alltid en fullskjermknapp. Fullskjerm har «Lukk» og lukker seg etter 15 minutter.
+- «Legg til» som widgetgalleriet: først app, så størrelse med forhåndsvisning.
+- To stiler: Tradisjonell (hvit/svart) og Livlig (farger). Almanakk, Kalender og Bilder har bare sin egen stil.
+- Jobb: «I morgen» stort uten boble, «04:10 – 11:09» på én linje, ikke dagsverknummer, ingen klokkeslett i dagslista.
+- Husarbeid (egen flis) og Gjøreliste: som Gjøreliste-appen (rom i grått, hus i stedet for «(Tody)», poeng på hver rad).
+- Kalender (før «Liten måned»): Apples tradisjonelle stil. Almanakk-lista bruker Almanakks egne dagsrader.
+- Ny flis «Hjemmet»: lys, støvsuger, bil og musikk; rekkefølgen velges i flisas innstillinger.
+- Besøk: BARE en av/på-bryter i toppmenyen, uten tekst og uten ramme (Tor: det blir rart overfor gjester å vise hvor tydelig vi skjuler noe). På = verken Bluetooth, fingeren eller klokka åpner.
+- Profilknappene har egne farger og ikoner; i Rediger åpner de «Profil». Elisabeth starter i søt goth.
+- Åpninger: Vend (standard), Gli opp, Bølge, Gardin, Kortstokk, Fokus – velges i Innstillinger.
+- Knappen for å tegne/skrive beskjeder er tatt bort (TegneView slettet).
+- Parkert av Tor: «Hey Claude» og Elisabeths Bluetooth-signal.

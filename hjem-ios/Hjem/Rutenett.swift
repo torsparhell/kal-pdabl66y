@@ -3,15 +3,15 @@ import SwiftUI
 /// Veggen som rutenett, 3 kolonner × 4 rader (Tor godkjente skissen 27.12.2026). Seks faste størrelser.
 /// Hold på en flis: flytt (dra), endre størrelse, legg til og ta bort. Alt lagres med en gang.
 enum FlisType: String, Codable, CaseIterable, Identifiable {
-    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett, profil
+    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett, profil, husarbeid, smarthus
     var id: String { rawValue }
     var navn: String {
         switch self {
         case .klokke: "Klokke"
         case .vaer: "Vær"
-        case .gjoremal: "Gjøremål"
+        case .gjoremal: "Gjøreliste"
         case .kalender: "Almanakk"
-        case .prikkalender: "Liten måned"
+        case .prikkalender: "Kalender"
         case .brev: "Brev"
         case .handle: "Handleliste"
         case .beskjed: "Beskjeder"
@@ -21,10 +21,12 @@ enum FlisType: String, Codable, CaseIterable, Identifiable {
         case .formue: "Formue"
         case .budsjett: "Budsjett"
         case .profil: "Profil"
+        case .husarbeid: "Husarbeid"
+        case .smarthus: "Hjemmet"
         }
     }
     /// Viser Tors egne ting. Elisabeths profil får dem ikke før hennes egen innhenting er satt opp (Tor 27.12.2026)
-    var kunTor: Bool { [.gjoremal, .kalender, .prikkalender, .brev, .jobb, .sparemal, .formue, .budsjett].contains(self) }
+    var kunTor: Bool { [.gjoremal, .husarbeid, .kalender, .prikkalender, .brev, .jobb, .sparemal, .formue, .budsjett].contains(self) }
     /// Penger finnes bare i oppsettet for når Tor er nær (Tor 27.12.2026)
     var kunNær: Bool { self == .sparemal || self == .formue || self == .budsjett }
 }
@@ -60,6 +62,11 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var stil: String?
     /// Profilflisa: flisa som ga fra seg en rad for å gi den plass
     var lånt: FlisType?
+    /// «livlig» eller «tradisjonell» (Tor 27.12.2026). nil = flisas vanlige utseende
+    var utseende: String?
+
+    var harStiler: Bool { ![.bilder, .kalender, .prikkalender, .profil].contains(type) }
+    var tradisjonell: Bool { (utseende ?? ([.vaer, .jobb, .sparemal, .formue, .gjoremal, .husarbeid].contains(type) ? "livlig" : "tradisjonell")) == "tradisjonell" }
 
     var id: FlisType { type }
     var full: Bool { b == 3 && h == 4 }
@@ -105,6 +112,7 @@ final class Vegg: ObservableObject {
     @Published var angre: [VeggFlis]?
     /// Flisene rister og kan flyttes. Slås av og på fra toppmenyen eller ved å holde på en flis.
     @Published var rediger = false
+    @Published var visLeggTil = false
 
     private static func startFor(_ profil: String) -> [VeggFlis] {
         profil == "Tor" ? [
@@ -200,6 +208,9 @@ final class Vegg: ObservableObject {
         return nil
     }
 
+    /// Bildeflisene i begge oppsettene, til forhåndslasting
+    var alleBildefliser: [VeggFlis] { (borte + nære).filter { $0.type == .bilder } }
+
     func taBort(_ type: FlisType) {
         angre = fliser
         fliser.removeAll { $0.type == type }
@@ -209,7 +220,11 @@ final class Vegg: ObservableObject {
 struct VeggRutenett<Innhold: View>: View {
     @ObservedObject private var vegg = Vegg.shared
     @State private var valgt: FlisType?
-    @State private var meny: FlisType?
+    @State private var full: VeggFlis?
+    /// Teller opp når oppsettet bytter: da spiller åpningen
+    @State private var runde = 0
+    @AppStorage(Apning.nøkkel) private var åpning = Apning.vend.rawValue
+    @EnvironmentObject private var store: Store
     @State private var dra: (type: FlisType, hvor: CGSize)?
     /// Hjørnet som dras: bare omrisset følger fingeren, så innholdet ikke tegnes på nytt underveis
     @State private var strekk: (type: FlisType, str: FlisStr)?
@@ -234,7 +249,12 @@ struct VeggRutenett<Innhold: View>: View {
                             .frame(width: b, height: h, alignment: .top)
                             // Innholdet holdes inne i ruta, så flis og redigeringsmerker alltid treffer
                             .clipShape(.rect(cornerRadius: 28))
+                            .overlay(alignment: .topTrailing) { if !vegg.rediger && !f.full { fullKnapp(f) } }
                             .overlay { if vegg.rediger { redigerLag(f, cb: cb, ch: ch) } }
+                            .modifier(ApneFlis(stil: Apning(rawValue: åpning) ?? .vend, runde: runde,
+                                               plass: f.y * 3 + f.x,
+                                               midt: CGSize(width: g.size.width / 2 - (CGFloat(f.x) * (cb + luft) + b / 2),
+                                                            height: g.size.height / 2 - (CGFloat(f.y) * (ch + luft) + h / 2))))
                             .contentShape(.rect)
                             .onLongPressGesture(minimumDuration: 0.6) { vegg.rediger = true }
                             .modifier(Vugging(på: vegg.rediger && !roligere && dra?.type != f.type, grader: f.b * f.h > 2 ? 0.35 : 0.8))
@@ -252,6 +272,13 @@ struct VeggRutenett<Innhold: View>: View {
             }
         }
         .sheet(item: $valgt) { FlisInnstillinger(type: $0) }
+        .sheet(isPresented: $vegg.visLeggTil) { LeggTilArk(innhold: innhold).environmentObject(store).environmentObject(MacData.shared) }
+        .fullScreenCover(item: $full) { f in
+            FullFlis { innhold(f) }.environmentObject(store).environmentObject(MacData.shared)
+        }
+        .onChange(of: vegg.oppsett) { runde += 1; full = nil }
+        .onChange(of: nærhet.besøk) { full = nil }
+        .task { await BildeForrad.hent(vegg.alleBildefliser) }
         .animation(roligere ? .easeInOut : .spring, value: vegg.oppsett)
         // Oppsettet bytter av seg selv, men aldri midt i en redigering
         .onChange(of: nærhet.nær, initial: true) { følgNærhet() }
@@ -264,9 +291,41 @@ struct VeggRutenett<Innhold: View>: View {
         if !vegg.rediger && valgt == nil { vegg.oppsett = nærhet.nær && vegg.profil == "Tor" ? .nær : .borte }
     }
 
-    /// Som hjemskjermen (Tor 27.12.2026): minus øverst til venstre, dra-hjørne nede til høyre, trykk gir meny
+    /// Alltid synlig: flisa i fullskjerm (Tor 27.12.2026)
+    private func fullKnapp(_ f: VeggFlis) -> some View {
+        Button {
+            var stor = f; stor.x = 0; stor.y = 0; stor.b = 3; stor.h = 4
+            full = stor
+        } label: {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.caption.weight(.bold))
+                .frame(width: 28, height: 28)
+                .background(.thinMaterial, in: .circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Vis \(f.type.navn) i fullskjerm")
+    }
+
+    private func rundKnapp(_ symbol: String, _ navn: String, _ gjør: @escaping () -> Void) -> some View {
+        Button(action: gjør) {
+            Image(systemName: symbol)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.primary)
+                .frame(width: 34, height: 34)
+                .background(.regularMaterial, in: .circle)
+                .shadow(radius: 2)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(navn)
+    }
+
+    /// Minus oppe til venstre, rediger oppe til høyre, stil nede til venstre, dra-hjørne nede til høyre (Tor 27.12.2026)
     private func redigerLag(_ f: VeggFlis, cb: CGFloat, ch: CGFloat) -> some View {
-        Button { meny = f.type } label: { Color.clear.contentShape(.rect) }
+        Button { valgt = f.type } label: { Color.clear.contentShape(.rect) }
             .buttonStyle(.plain)
             .accessibilityLabel(f.type.navn)
             .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
@@ -279,20 +338,18 @@ struct VeggRutenett<Innhold: View>: View {
                     ny.y += Int((v.translation.height / (ch + luft)).rounded())
                     vegg.sett(ny)
                 })
-            .popover(isPresented: Binding(get: { meny == f.type }, set: { if !$0 { meny = nil } })) { flisMeny(f) }
-            .overlay(alignment: .topLeading) {
-                Button { vegg.taBort(f.type) } label: {
-                    Image(systemName: "minus")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 30, height: 30)
-                        .background(.regularMaterial, in: .circle)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
+            .overlay(alignment: .topLeading) { rundKnapp("minus", "Fjern \(f.type.navn)") { vegg.taBort(f.type) }.padding(4) }
+            .overlay(alignment: .topTrailing) { rundKnapp("pencil", "Rediger \(f.type.navn)") { valgt = f.type }.padding(4) }
+            .overlay(alignment: .bottomLeading) {
+                if f.harStiler {
+                    rundKnapp(f.tradisjonell ? "paintpalette" : "paintpalette.fill",
+                              f.tradisjonell ? "Bytt til livlig" : "Bytt til tradisjonell") {
+                        if let i = vegg.fliser.firstIndex(where: { $0.type == f.type }) {
+                            vegg.fliser[i].utseende = f.tradisjonell ? "livlig" : "tradisjonell"
+                        }
+                    }
+                    .padding(4)
                 }
-                .buttonStyle(.plain)
-                .offset(x: -14, y: -14)
-                .accessibilityLabel("Fjern \(f.type.navn)")
             }
             .overlay(alignment: .bottomTrailing) {
                 UnevenRoundedRectangle(bottomTrailingRadius: 22)
@@ -329,85 +386,11 @@ struct VeggRutenett<Innhold: View>: View {
             .allowsHitTesting(false)
     }
 
-    private func flisMeny(_ f: VeggFlis) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            menyRad("Rediger flisen", "info.circle") { valgt = f.type }
-            Divider()
-            ForEach(FlisStr.allCases) { s in
-                menyRad(s.rawValue, s.mål.b == f.b && s.mål.h == f.h ? "checkmark" : nil) {
-                    var ny = f; (ny.b, ny.h) = s.mål; vegg.sett(ny)
-                }
-            }
-            Divider()
-            menyRad("Fjern flisen", "minus.circle") { vegg.taBort(f.type) }
-        }
-        .frame(width: 240)
-        .padding(.vertical, 6)
-        .presentationCompactAdaptation(.popover)
-    }
-
-    private func menyRad(_ tekst: String, _ symbol: String?, _ gjør: @escaping () -> Void) -> some View {
-        Button { meny = nil; gjør() } label: {
-            HStack {
-                Text(tekst)
-                Spacer()
-                if let symbol { Image(systemName: symbol) }
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// Forbokstaven i en sirkel; fylt med farge for den aktive profilen.
-struct ProfilMerke: View {
-    let navn: String
-    var aktiv: Bool
-    @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 32
-
-    var body: some View {
-        Text(String(navn.prefix(1)))
-            .font(.headline)
-            .foregroundStyle(aktiv ? Color.white : Color.secondary)
-            .frame(width: side, height: side)
-            .background(aktiv ? Color.accentColor : Color.secondary.opacity(0.18), in: .circle)
-    }
-}
-
-/// Begge profilene i toppmenyen, den aktive markert. «kort» er bare forbokstavene, når plassen er trang.
-struct ProfilVelger: View {
-    var kort = false
-    @ObservedObject private var vegg = Vegg.shared
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Vegg.profiler, id: \.self) { navn in
-                let aktiv = vegg.profil == navn
-                Button { vegg.profil = navn } label: {
-                    HStack(spacing: 8) {
-                        ProfilMerke(navn: navn, aktiv: aktiv)
-                        if !kort { Text(navn).font(.headline).fixedSize() }
-                    }
-                    .padding(.horizontal, kort ? 0 : 6)
-                    .frame(minHeight: 36)
-                    .background(aktiv ? Color(.secondarySystemGroupedBackground) : .clear, in: .capsule)
-                    .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(navn)
-                .accessibilityAddTraits(aktiv ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Color.secondary.opacity(0.12), in: .capsule)
-    }
 }
 
 /// Vuggingen fra hjemskjermen. Bare den ferdige flisa vris; innholdet tegnes ikke på nytt.
 /// Gjentas bare mens `på` er sann – en «repeatForever»-animasjon stoppet aldri (feil 27.12.2026).
-private struct Vugging: ViewModifier {
+struct Vugging: ViewModifier {
     var på: Bool
     var grader: Double
 
@@ -441,14 +424,6 @@ private struct FlisInnstillinger: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Størrelse") {
-                    Picker("Størrelse", selection: Binding(
-                        get: { FlisStr.allCases.first { $0.mål.b == flis?.b && $0.mål.h == flis?.h } ?? .medium },
-                        set: { s in if var f = flis { f.b = s.mål.b; f.h = s.mål.h; vegg.sett(f) } })) {
-                        ForEach(FlisStr.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                }
                 switch type {
                 case .kalender, .prikkalender:
                     Section("Kalendere") {
@@ -462,6 +437,7 @@ private struct FlisInnstillinger: View {
                                 }))
                         }
                     }
+                case .smarthus: SmarthusRekkefolge(poster: felt(\.poster, SmarthusFlisInnhold.standard))
                 case .gjoremal:
                     Section { Toggle("Bare husarbeid og hjemmeoppgaver", isOn: felt(\.bareHus, false)) }
                 case .bilder:

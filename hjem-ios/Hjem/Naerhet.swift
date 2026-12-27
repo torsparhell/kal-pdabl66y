@@ -18,6 +18,14 @@ final class Naerhet: NSObject, ObservableObject {
     private static let glemEtter: TimeInterval = 12
 
     @Published private(set) var nær = false
+    /// Besøk (Tor 27.12.2026): veggen står låst, verken Bluetooth, fingeren eller klokka åpner
+    @Published var besøk = UserDefaults.standard.bool(forKey: "naer.besok") {
+        didSet {
+            UserDefaults.standard.set(besøk, forKey: "naer.besok")
+            if besøk { fingerTil = .distantPast }
+            vurder()
+        }
+    }
     /// Sterkeste signal akkurat nå, vises i Innstillinger så grensene kan stilles inn
     @Published private(set) var signal: Int?
     /// Bluetooth-enheter skjermen hører nå, vises i Innstillinger
@@ -170,7 +178,7 @@ final class Naerhet: NSObject, ObservableObject {
     private var fingerTil = Date.distantPast
 
     func medFinger() {
-        guard !nær, lytter != nil else { return }
+        guard !nær, !besøk, lytter != nil else { return }
         let lås = LAContext()
         lås.localizedFallbackTitle = ""
         Task {
@@ -239,7 +247,7 @@ final class Naerhet: NSObject, ObservableObject {
         let inn = Self.tall(Self.innNøkkel, Self.innStandard)
         let grenseNå = nær ? min(inn, Self.tall(Self.utNøkkel, Self.utStandard)) : inn
         let bt = UserDefaults.standard.object(forKey: Self.btNøkkel) as? Bool ?? true
-        let ny = Date() < fingerTil || (bt && Date() > sperretTil && (sterkest ?? -999) > Double(grenseNå))
+        let ny = !besøk && (Date() < fingerTil || (bt && Date() > sperretTil && (sterkest ?? -999) > Double(grenseNå)))
         if seteller != sett.count { seteller = sett.count }
         if ny != nær { nær = ny }
     }

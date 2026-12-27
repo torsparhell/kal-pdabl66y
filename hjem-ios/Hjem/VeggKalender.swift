@@ -101,6 +101,8 @@ final class VeggKalender: ObservableObject {
 
 struct VeggKalenderInnhold: View {
     var skjulte: Set<String> = []
+    /// Almanakks egne dagsrader i stedet for den enkle lista
+    var almanakk = false
     @Environment(\.flisHoyde) private var høyde
     @ObservedObject private var vegg = VeggKalender.shared
     @ObservedObject private var lager = VeggKalender.shared.lager
@@ -132,6 +134,13 @@ struct VeggKalenderInnhold: View {
         }
         ForEach(h.prefix(maks)) { e in
             Button { valgt = Valgt(id: e.id) } label: {
+            if almanakk {
+                DayEventRow(event: e, dag: dato)
+                    .environmentObject(lager).environmentObject(lager.settings).environmentObject(vegg.vær)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            } else {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(lager.calendar(e.calendarKey)?.color ?? .red)
@@ -147,6 +156,7 @@ struct VeggKalenderInnhold: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
+            }
             }
             .buttonStyle(.plain)
         }

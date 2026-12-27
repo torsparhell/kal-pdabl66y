@@ -38,7 +38,7 @@ struct VeggAlmanakk: View {
     }
 }
 
-/// Liten månedskalender med bare prikker, til å prøve (Tor 27.12.2026). Under: i dag og i morgen.
+/// Kalender-flisa i Apples tradisjonelle stil: ukedag og dato stort, måneden med prikker, i dag og i morgen (Tor 27.12.2026).
 struct VeggPrikkKalender: View {
     var skjulte: Set<String> = []
     @ObservedObject private var vegg = VeggKalender.shared
@@ -51,7 +51,12 @@ struct VeggPrikkKalender: View {
         let start = CalendarMath.monday(of: maned)
         let slutt = CalendarMath.add(.month, 1, to: maned)
         VStack(alignment: .leading, spacing: 6) {
-            Text(idag.formatted(.dateTime.month(.wide).year().locale(Dato.norsk))).font(.title2.weight(.bold))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(idag.formatted(.dateTime.weekday(.wide).locale(Dato.norsk)).uppercased())
+                    .font(.footnote.weight(.bold)).foregroundStyle(.red)
+                Text("\(cal.component(.day, from: idag))").font(.system(.largeTitle, weight: .light))
+            }
+            Text(idag.formatted(.dateTime.month(.wide).year().locale(Dato.norsk))).font(.headline).foregroundStyle(.red)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 4) {
                 ForEach(Array(["M", "T", "O", "T", "F", "L", "S"].enumerated()), id: \.offset) {
                     Text($0.element).font(.caption).foregroundStyle(.secondary)
@@ -73,7 +78,7 @@ struct VeggPrikkKalender: View {
                 .font(.callout.weight(idag ? .bold : .regular))
                 .foregroundStyle(idag ? .white : (utenfor ? Color.secondary : Color.primary))
                 .frame(width: 26, height: 26)
-                .background(idag ? Theme.accent : .clear, in: Circle())
+                .background(idag ? Color.red : .clear, in: Circle())
             HStack(spacing: 2) {
                 ForEach(vegg.egne(d, skjulte: skjulte).prefix(3)) { e in
                     Circle().fill(lager.calendar(e.calendarKey)?.color ?? Theme.accent).frame(width: 5, height: 5)

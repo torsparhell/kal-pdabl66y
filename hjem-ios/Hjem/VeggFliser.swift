@@ -211,6 +211,7 @@ struct BudsjettValg: View {
 // MARK: Formue
 
 struct VeggFormueInnhold: View {
+    @Environment(\.flisBlekk) private var blekk
     let maneder: Int
     var kompakt = false
     @ObservedObject private var data = VeggBudsjett.shared
@@ -228,16 +229,16 @@ struct VeggFormueInnhold: View {
                 } else {
                     Text(tekst).font(.subheadline.weight(.bold))
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(.white.opacity(0.22), in: .capsule)
+                        .background(blekk.opacity(0.18), in: .capsule)
                 }
                 let bunn = punkter.map(\.sum).min() ?? 0, topp = punkter.map(\.sum).max() ?? 1
                 Chart(punkter) {
                     if !kompakt {
                         AreaMark(x: .value("Måned", $0.dag), yStart: .value("Bunn", bunn), yEnd: .value("Formue", $0.sum))
-                            .foregroundStyle(.white.opacity(0.22))
+                            .foregroundStyle(blekk.opacity(0.18))
                     }
                     LineMark(x: .value("Måned", $0.dag), y: .value("Formue", $0.sum))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(blekk)
                         .lineStyle(StrokeStyle(lineWidth: kompakt ? 2 : 3, lineJoin: .round))
                 }
                 .chartYScale(domain: bunn...max(topp, bunn + 1))
@@ -261,6 +262,7 @@ struct VeggSparemalInnhold: View {
     @ObservedObject private var data = MacData.shared
     @Environment(\.flisBredde) private var bredde
     @State private var visSparing = false
+    @Environment(\.flisBlekk) private var blekk
 
     var body: some View {
         BareNær {
@@ -269,7 +271,7 @@ struct VeggSparemalInnhold: View {
             if mål.isEmpty, case .klar = data.sparing {
                 Text("Ingen sparemål ennå.").font(.headline)
                 Button("Lag sparemål", systemImage: "plus") { visSparing = true }
-                    .buttonStyle(.bordered).tint(.white)
+                    .buttonStyle(.bordered).tint(blekk)
             }
             if case .feil(let f) = data.sparing { Text(f).font(.callout) }
             if case .klar = data.sparing, !mål.isEmpty {
@@ -312,9 +314,9 @@ struct VeggSparemalInnhold: View {
                 VStack(alignment: .leading, spacing: 0) { Label(navn, systemImage: symbol); Text(tekst).monospacedDigit() }
             }
             .font(kompakt ? .footnote.weight(.semibold) : .headline)
-            Capsule().fill(.white.opacity(0.3))
+            Capsule().fill(blekk.opacity(0.25))
                 .overlay(alignment: .leading) {
-                    GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * min(1, andel)) }
+                    GeometryReader { g in Capsule().fill(blekk).frame(width: g.size.width * min(1, andel)) }
                 }
                 .frame(height: kompakt ? 5 : 12)
                 .padding(.bottom, kompakt ? 0 : 6)
@@ -397,10 +399,12 @@ struct VeggJobbInnhold: View {
         }
     }
 
-    @ViewBuilder private func topp(_ start: Date, _ nå: Date, _ under: String, klokke: String? = nil) -> some View {
-        Text(når(start, nå).uppercased()).font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-        Text(klokke ?? start.formatted(date: .omitted, time: .shortened)).font(storSkriftJobb).monospacedDigit()
-        Text(under).font(.subheadline.weight(.semibold))
+    /// «I morgen» stort, og hele vakta på én linje (Tor 27.12.2026). Ingen boble bak og ikke dagsverknummer.
+    @ViewBuilder private func topp(_ start: Date, _ nå: Date, klokke: String) -> some View {
+        Text(når(start, nå)).font(.system(.title, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+        Text(klokke).font(storSkriftJobb).monospacedDigit()
+            .lineLimit(1) // kutt-ok: «04:10 – 11:09» krymper med minimumScaleFactor i stedet for å kuttes
+            .minimumScaleFactor(0.5)
     }
 
     private var storSkriftJobb: Font { .system(.largeTitle, design: .rounded, weight: .heavy) }
@@ -416,7 +420,7 @@ struct VeggJobbInnhold: View {
             let klokkeslett = ord.filter { $0.count == 5 && $0.dropFirst(2).first == ":" && Int($0.prefix(2)) != nil && Int($0.suffix(2)) != nil }
             return ord.first == klokkeslett.first && klokkeslett.count == 2 ? klokkeslett : nil
         }.first
-        topp(e.start, nå, "\(e.title) · til \(tider?.last ?? e.end.formatted(date: .omitted, time: .shortened))", klokke: tider?.first)
+        topp(e.start, nå, klokke: "\(tider?.first ?? e.start.formatted(date: .omitted, time: .shortened)) – \(tider?.last ?? e.end.formatted(date: .omitted, time: .shortened))")
         if (e.notes ?? "").contains("ENDRET I TPO") {
             Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
         }
@@ -425,13 +429,12 @@ struct VeggJobbInnhold: View {
 
     /// Vakta slik Jobb har den: hele Dagsverk-skjermen på store fliser, ellers oppgavene fra TPO
     @ViewBuilder private func fraJobb(_ v: JobbDeling.Vakt, _ d: JobbDeling, _ nå: Date) -> some View {
-        topp(v.start, nå, "Dagsverk \(v.nummer) · til \(v.slutt.formatted(date: .omitted, time: .shortened))")
+        topp(v.start, nå, klokke: "\(v.start.formatted(date: .omitted, time: .shortened)) – \(v.slutt.formatted(date: .omitted, time: .shortened))")
         if let html = d.skjermer[v.dato], høyde >= 3, bredde >= 2 {
             DagsverkSkjerm(html: html)
         } else {
-            Text("\(v.fra) – \(v.til)").font(.footnote).foregroundStyle(.secondary)
             tidslinje(v.oppgaver.map {
-                Punkt(tid: $0.tid, tittel: $0.tekst.isEmpty ? $0.strekning : $0.tekst, under: $0.tekst.isEmpty ? "" : $0.strekning)
+                Punkt(tid: "", tittel: $0.tekst.isEmpty ? $0.strekning : $0.tekst, under: $0.tekst.isEmpty ? "" : $0.strekning)
             })
         }
         if let h = d.hentet {

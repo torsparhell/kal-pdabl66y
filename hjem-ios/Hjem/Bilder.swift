@@ -52,6 +52,22 @@ enum Album {
     }
 }
 
+/// Ett bilde ligger klart per bildeflis, så «Borte» ikke venter når den kommer fram (Tor 27.12.2026)
+@MainActor
+enum BildeForrad {
+    static var siste: [String: UIImage] = [:]
+    static func hent(_ fliser: [VeggFlis]) async {
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { return }
+        for f in fliser {
+            let id = f.album ?? ""
+            guard siste[id] == nil else { continue }
+            let liste = Album.bilder(id)
+            guard let b = (f.tilfeldig ?? true) ? liste.randomElement() : liste.first else { continue }
+            siste[id] = await Album.last(b, side: 2000)
+        }
+    }
+}
+
 struct BilderInnhold: View {
     let flis: VeggFlis
     @State private var bilde: UIImage?
@@ -62,7 +78,7 @@ struct BilderInnhold: View {
         GeometryReader { g in
             ZStack {
                 (flis.full ? Color.black : Color(.secondarySystemGroupedBackground))
-                if let bilde {
+                if let bilde = bilde ?? BildeForrad.siste[flis.album ?? ""] {
                     Image(uiImage: bilde).resizable()
                         .aspectRatio(contentMode: flis.full ? .fit : .fill)
                         .frame(width: g.size.width, height: g.size.height)
@@ -96,6 +112,7 @@ struct BilderInnhold: View {
             for b in liste {
                 guard !Task.isCancelled else { return }
                 guard let ny = await Album.last(b, side: 2000) else { continue }
+                BildeForrad.siste[flis.album ?? ""] = ny
                 withAnimation(.easeInOut(duration: 1)) { bilde = ny }
                 try? await Task.sleep(for: .seconds(flis.sekunder ?? 20))
             }

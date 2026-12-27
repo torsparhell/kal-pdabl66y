@@ -1547,3 +1547,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 | 27.12.2026 | Hjem iPad-vegg: to oppsett (nær og borte) og flisene Jobb, Sparemål, Formue og Budsjett. Angres: git revert av commiten «Hjem iOS: to oppsett og fliser for Jobb og Budsjett» | Tor, skisse |
 | 27.12.2026 | Jobb → Hjemme: vaktene og Dagsverk-skjermen synkes gjennom iCloud-nøkkelringen til Jobb-flisa. Angres: git revert av commiten «Jobb: dagsverk til Hjemme gjennom iCloud» | Tor |
 | 27.12.2026 | Hjem iPad-vegg: Gjøreliste-flisa (Gjørelistas egen kode), Almanakk-flisa (Almanakks månedsskjerm), Liten måned, måling av nærhet, redigeringsrammene treffer flisene. Angres: git revert av commitene «Hjem iOS: …» fra 27.12 ettermiddag | Tor, «Lag B» |
+
+## 27.12.2026 – Hjem: ny runde på veggen (skisser godkjent av Tor kl. 18.27)
+- Hva: se hjem-ios/DESIGN.md, «Veggen: redigering, stiler, fullskjerm, besøk og profiler». Ny fil VeggNytt.swift, TegneView.swift slettet.
+- Hvorfor: Tors liste 27.12 kveld.
+- Angre: revert commiten «Hjem iPad: stiler, fullskjerm, Legg til som galleri …».
