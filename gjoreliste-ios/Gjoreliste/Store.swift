@@ -2046,7 +2046,9 @@ extension Store {
             content.title = step.task
             content.body = "Neste steg i kjeden."
             content.sound = .default
+            #if !FLIS
             content.categoryIdentifier = VarselKnapper.oppgave
+            #endif
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(60, at.timeIntervalSinceNow), repeats: false)
             #if !FLIS
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: tid, content: content, trigger: trigger))
