@@ -205,8 +205,11 @@ private struct Innhold: View {
                             .overlay { if let spinn { hjulene(spinn, spalter: spalter) } }
                             if vist > 0, vist < rekke.count {
                                 Button { snurr(rekke, vist: vist, start: start) } label: {
-                                    Label("Vis \(Self.tallord(vist)) andre", systemImage: "dice.fill")
-                                        .font(.subheadline.weight(.bold))
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "dice.fill")
+                                        Text("Vis \(Self.tallord(vist)) andre")
+                                    }
+                                    .font(.subheadline.weight(.bold)).fixedSize()
                                 }
                                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(accentFyll)
                                 .frame(maxWidth: .infinity)
