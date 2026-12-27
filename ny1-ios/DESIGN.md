@@ -26,5 +26,7 @@
 
 - **Tale til tekst (Tor 27.12.2026):** mikrofonen bruker Apples diktering på enheten. PC-ens talemodell velges under +. Boksen «Talen trenger plassen» har «Ta bort» og ingen spinner.
 
+- **To knapper under opptak (Tor 27.12.2026):** ✓ stopper så han kan rette, ↑ stopper og sender.
+
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.

@@ -78,6 +78,8 @@ final class Motor {
     // Lyd
     var ventelyd: [Ventelyd] = []
     var skriverUtLyd = false
+    /// Øker når tale til PC-en er skrevet ut og skal sendes
+    var sendTale = 0
     /// Modellene som må lastes ut før lyden kan bli tekst. Tom = ingenting å spørre om
     var lydTrengerBytte: [String] = []
 

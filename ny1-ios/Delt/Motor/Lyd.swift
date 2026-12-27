@@ -4,7 +4,7 @@ import Speech
 
 /// Et opptak som venter på å bli tekst. Beholdes til det er gjort, også om PC-en sover eller appen lukkes.
 struct Ventelyd: Codable, Equatable, Sendable, Identifiable {
-    enum Maal: String, Codable, Sendable { case utkast, melding }
+    enum Maal: String, Codable, Sendable { case utkast, melding, send }
     var id: String
     var samtale: String
     var navn: String

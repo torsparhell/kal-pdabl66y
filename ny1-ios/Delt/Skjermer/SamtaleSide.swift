@@ -72,28 +72,7 @@ struct SamtaleSide: View {
         }
         .safeAreaBar(edge: .top) { if let i = motor.ink { Inklinje(ramme: ramme, ink: i) } }
         .fastTopp()
-        .navigationTitle(tittel).tittelInline()
-        #if os(macOS)
-        .navigationSubtitle(undertittel)
-        .toolbar { ToolbarItem(placement: .primaryAction) { if motor.mottaker != nil { Statusikoner(motor: motor) { visStatus = true } } } }
-        #else
-        // Egen tittellinje, så ikonene får plass til høyre for tittelen
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ViewThatFits(in: .horizontal) { Text(tittel).font(.headline).fixedSize(); Text(tittel).font(.footnote.weight(.semibold)) }
-                        if let m = motor.mottaker {
-                            ViewThatFits(in: .horizontal) { Text(undertittel).fixedSize(); Text(m.navn).fixedSize(); Text(m.navn) }.font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    if motor.mottaker != nil { Statusikoner(motor: motor) { visStatus = true } }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        #endif
+        .modifier(Samtaletittel(motor: motor, tittel: tittel, undertittel: undertittel) { visStatus = true })
         .toolbar { verktoy }
         .sheet(isPresented: $visStatus) { Statusark(motor: motor) }
         .sheet(isPresented: Binding(get: { viser != nil }, set: { if !$0 { viser = nil } })) { if let v = viser { VedleggArk(vedlegg: v) } }
@@ -125,6 +104,50 @@ struct SamtaleSide: View {
             Button("Modeller", systemImage: "square.stack.3d.up") { ramme.trykkModeller() }
         }
         if motor.ink == nil { SnakkKnapp(ramme: ramme) }
+    }
+}
+
+/// Tittelen med de to statusikonene til høyre. Egen del, så Swift klarer å lese skjermen.
+private struct Samtaletittel: ViewModifier {
+    let motor: Motor
+    let tittel: String
+    let undertittel: String
+    let vis: () -> Void
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.navigationTitle(tittel).navigationSubtitle(undertittel)
+            .toolbar { ToolbarItem(placement: .primaryAction) { if motor.mottaker != nil { Statusikoner(motor: motor, vis: vis) } } }
+        #else
+        // Egen tittellinje, så ikonene får plass til høyre for tittelen
+        content.navigationTitle(tittel).tittelInline()
+            .toolbar { ToolbarItem(placement: .principal) { linje } }
+        #endif
+    }
+    private var linje: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                overskrift
+                if let m = motor.mottaker { under(m.navn) }
+            }
+            Spacer(minLength: 0)
+            if motor.mottaker != nil { Statusikoner(motor: motor, vis: vis) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+    private var overskrift: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(tittel).font(.headline).fixedSize()
+            Text(tittel).font(.footnote.weight(.semibold))
+        }
+    }
+    private func under(_ navn: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(undertittel).fixedSize()
+            Text(navn).fixedSize()
+            Text(navn)
+        }
+        .font(.caption).foregroundStyle(.secondary)
     }
 }
 

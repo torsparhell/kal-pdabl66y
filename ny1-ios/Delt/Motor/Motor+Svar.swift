@@ -281,11 +281,12 @@ extension Motor {
     }
     private func taImot(_ tekst: String, _ l: Ventelyd) {
         switch l.maal {
-        case .utkast:
+        case .utkast, .send:
             guard !tekst.isEmpty else { return }
             var u = l.samtale == utkastId ? utkast : lager.utkast(l.samtale)
             u.tekst = u.tekst.isEmpty ? tekst : u.tekst + (u.tekst.last?.isWhitespace == true ? "" : " ") + tekst
             settUtkast(u, i: l.samtale)
+            if l.maal == .send, l.samtale == utkastId { sendTale += 1 }
         case .melding:
             if post(l.samtale) == nil { leggInn(Samtale(id: l.samtale)) }
             endre(l.samtale) { s in

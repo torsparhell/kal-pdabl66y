@@ -73,6 +73,7 @@ struct Skrivefelt: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .onChange(of: motor.sendTale) { ramme.send() }
         .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.quaternary) }
     }
     private var opptak: some View {
@@ -85,14 +86,9 @@ struct Skrivefelt: View {
     }
     @ViewBuilder private var hoyre: some View {
         if ramme.tale.tilstand == .tarOpp {
-            rund("checkmark", "Gjør om til tekst", fylt: true) {
-                if !ramme.tale.tilPC {
-                    Task {
-                        let t = await ramme.tale.stoppDiktat()
-                        if t.isEmpty { ramme.boble = Boble(tekst: "Hørte ingen ord.") }
-                        else { motor.utkast.tekst += (motor.utkast.tekst.isEmpty ? "" : " ") + t }
-                    }
-                } else if let u = ramme.tale.stopp() { do { try motor.skrivUt(u, navn: "Opptak", maal: .utkast); try? FileManager.default.removeItem(at: u) } catch { ramme.boble = Boble(tekst: "Opptaket lot seg ikke lagre.") } }
+            HStack(spacing: 0) {
+                rund("checkmark", "Stopp og se over teksten", fylt: false) { ferdigSnakket(send: false) }
+                rund("arrow.up", "Stopp og send", fylt: true) { ferdigSnakket(send: true) }.disabled(motor.svarer != nil)
             }
         } else if motor.utkast.tomt {
             rund("mic", "Snakk inn tekst", fylt: false) { taOpp(tilPC: false) }
@@ -103,6 +99,19 @@ struct Skrivefelt: View {
                 #endif
                 ramme.send()
             }.disabled(motor.svarer != nil).keyboardShortcut(.return, modifiers: .command)
+        }
+    }
+    private func ferdigSnakket(send: Bool) {
+        if !ramme.tale.tilPC {
+            Task {
+                let t = await ramme.tale.stoppDiktat()
+                guard !t.isEmpty else { ramme.boble = Boble(tekst: "Hørte ingen ord."); return }
+                motor.utkast.tekst += (motor.utkast.tekst.isEmpty ? "" : " ") + t
+                if send { ramme.send() }
+            }
+        } else if let u = ramme.tale.stopp() {
+            do { try motor.skrivUt(u, navn: "Opptak", maal: send ? .send : .utkast); try? FileManager.default.removeItem(at: u) }
+            catch { ramme.boble = Boble(tekst: "Opptaket lot seg ikke lagre.") }
         }
     }
     private func taOpp(tilPC: Bool) {
