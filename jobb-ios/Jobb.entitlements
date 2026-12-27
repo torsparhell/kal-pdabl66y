@@ -5,6 +5,7 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>58JTXHRBED.no.sparhell.almanakk.shared</string>
+		<string>58JTXHRBED.no.sparhell.jobb.deling</string>
 	</array>
 </dict>
 </plist>

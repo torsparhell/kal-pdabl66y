@@ -1542,3 +1542,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 | 27.12.2026 | Hjem iPad-vegg: Gjøremål-flis og kalender rett fra Google (samme kode som Almanakk). Angres: git revert av commiten «Hjem iOS: veggen henter kalenderne fra Google» | Tor, skisse |
 | 27.12.2026 | Hjem iPad-vegg: rutenett med seks flisstørrelser, hold for å redigere, bilde-flis og Brev-flis. Angres: git revert av commiten «Hjem: veggen som rutenett» | Tor, skisse |
 | 27.12.2026 | Hjem iPad-vegg: to oppsett (nær og borte) og flisene Jobb, Sparemål, Formue og Budsjett. Angres: git revert av commiten «Hjem iOS: to oppsett og fliser for Jobb og Budsjett» | Tor, skisse |
+| 27.12.2026 | Jobb → Hjemme: vaktene og Dagsverk-skjermen synkes gjennom iCloud-nøkkelringen til Jobb-flisa. Angres: git revert av commiten «Jobb: dagsverk til Hjemme gjennom iCloud» | Tor |

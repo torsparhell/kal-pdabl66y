@@ -66,3 +66,7 @@
 - Sparemål, Formue og Budsjett finnes bare i «Nær»-oppsettet, og tallene tegnes bare når noe er nær.
 - Budsjett: velg poster, og «Igjen», «Brukt av budsjett» eller «Prosent». Sparemål: hvilke, prosent eller beløp. Formue: 6, 12 eller 24 måneder.
 - Jobb: pågående eller neste vakt fra jobbkalenderen, med «Fra Jobb»-linjene. Større flis viser mer.
+
+## Jobb-flisa får dagsverket fra Jobb (Tor 27.12.2026: «Ja synk via iCloud»)
+
+- Jobb legger de neste vaktene og Dagsverk-skjermen i Tors iCloud-nøkkelring; flisa viser skjermen på store fliser, oppgavene på mindre. Uten dette brukes jobbkalenderen. Ingenting via Supabase.

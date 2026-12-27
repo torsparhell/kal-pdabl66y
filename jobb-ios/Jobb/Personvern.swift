@@ -1,3 +1,4 @@
+import Felles
 import Foundation
 import WebKit
 import WidgetKit
@@ -9,6 +10,8 @@ import WidgetKit
 /// - Innlogginger ligger i nøkkelringen med «bare denne enheten» (synkes ikke med iCloud-nøkkelringen).
 /// - Widgetene og live-aktiviteten får tognummer, tider, stasjoner, oppgavene i økta og lok via den delte
 ///   nøkkelringen (bare denne enheten). Apple Watch får det samme direkte fra telefonen (WatchConnectivity).
+/// - Unntak (Tor 27.12.2026): de neste vaktene og Dagsverk-skjermen går gjennom brukerens egen iCloud-nøkkelring
+///   til Hjemme (`JobbDeling`). Fortsatt ingenting til noen server.
 /// - Ingenting sendes til Tors server eller andre steder enn jobbsidene selv. Krasjrapportene er slått av (Tor 22.12.2026) –
 ///   Jobb kaller ikke Krasjrapport eller Feillogg fra felles/, og skal aldri gjøre det.
 /// - Har brukeren også Almanakk, får den vaktene og TPO-endringene via den delte nøkkelringen (JobbEksport, JobbSvar) og
@@ -33,6 +36,7 @@ enum Personvern {
         TPOStore.clear()
         JobbEksport.slett()
         DagsverkCache.clear()
+        JobbDeling.slett()                      // det Hjemme har fått gjennom iCloud
         TogVarsel.shared.stopp()                // togfølging og ventende togvarsler (gjennomgang 12.12.2026)
         WebStore.slettNedlastinger()            // filer åpnet i forhåndsvisningen
         DagsverkCache.topasDager = [:]

@@ -261,7 +261,7 @@ struct InnstillingerPage: View {
             // Skal være sann og fullstendig (feiljakt 22.12.2026): alt som forlater telefonen står her, én kort linje hver.
             // Krasjrapportene er slått av (Tor 22.12.2026). Endrer du hva appen sender (JobbEksport/JobbSvar til Almanakk,
             // Lokhjelp), rett teksten.
-            Text("Alt Jobb lagrer, ligger bare på denne telefonen.\nIngenting sendes til han som har laget appen.\n\nTo ting går ut:\n• **Lokhjelp:** «Spør» sender spørsmålet, bildet og håndboksidene som passer, til Anthropic.\n• **Almanakk:** har du den appen, får den vaktene og endringene i TPO og legger dem i kalenderen din.")
+            Text("Alt Jobb lagrer, ligger bare på denne telefonen.\nIngenting sendes til han som har laget appen.\n\nDette går ut:\n• **Lokhjelp:** «Spør» sender spørsmålet, bildet og håndboksidene som passer, til Anthropic.\n• **Almanakk:** har du den appen, får den vaktene og endringene i TPO og legger dem i kalenderen din.\n• **Hjemme:** har du den appen, får dine egne enheter dagsverket og vaktene gjennom iCloud-nøkkelringen din.")
         }
     }
 

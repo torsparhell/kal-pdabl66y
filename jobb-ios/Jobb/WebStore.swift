@@ -523,7 +523,9 @@ final class WebStore: NSObject, ObservableObject {
                 case .success(let value):
                     do {
                         guard let json = value as? String else { throw NSError(domain: "Jobb", code: 2) }
-                        self.tpo = try TPOStore.save(json: json)
+                        let ny = try TPOStore.save(json: json)
+                        self.tpo = ny
+                        HjemmeDeling.vakter(ny)
                         self.tpoStatus = "Lagret fra TPO \(TPOFormat.ago(Date()))"
                         self.tpoFetchedAt = Date()
                         self.varsleTPOEndringer()
@@ -963,7 +965,11 @@ final class WebStore: NSObject, ObservableObject {
             if let n = (k["antall"] as? NSNumber)?.intValue { kvitterEndret(max(0, n)) }
             return
         }
-        if let html = msg["dagCache"] as? String { DagsverkCache.save(html); return }
+        if let html = msg["dagCache"] as? String {
+            DagsverkCache.save(html)
+            if let dato = msg["dato"] as? String, !dato.isEmpty { HjemmeDeling.skjerm(html, dato: dato) }
+            return
+        }
         // Kartknappene i søylen og Apples valgark (13.12.2026)
         if let on = msg["gtpsMobil"] as? Bool { if on != gtpsMobil { gtpsMobil = on }; return }
         if let on = msg["fidoDrakt"] as? Bool { if on != fidoDrakt { fidoDrakt = on }; return }

@@ -1,6 +1,7 @@
 import Charts
 import Felles
 import SwiftUI
+import WebKit
 
 /// Flisene Jobb, Sparemål, Formue og Budsjett (Tor godkjente skissen 27.12.2026).
 /// Pengene tegnes bare når en Apple-enhet er helt nær, også under redigering.
@@ -249,17 +250,21 @@ struct SparemalValg: View {
     }
 }
 
-// MARK: Jobb (neste vakt fra jobbkalenderen – ingenting hentes fra Jobb-appen)
+// MARK: Jobb (Dagsverk og TPO fra Jobb-appen gjennom iCloud-nøkkelringen, ellers jobbkalenderen)
 
 struct VeggJobbInnhold: View {
     @ObservedObject private var vegg = VeggKalender.shared
     @ObservedObject private var lager = VeggKalender.shared.lager
     @Environment(\.flisHoyde) private var høyde
+    @Environment(\.flisBredde) private var bredde
 
     var body: some View {
         TimelineView(.everyMinute) { ctx in
             VStack(alignment: .leading, spacing: 8) {
-                if let e = neste(ctx.date) {
+                // Nøkkelringen leses hvert minutt; iCloud henter endringene av seg selv
+                if let d = JobbDeling.les(), let v = d.vakter.first(where: { $0.slutt > ctx.date }) {
+                    fraJobb(v, d, ctx.date)
+                } else if let e = neste(ctx.date) {
                     vakt(e, ctx.date)
                 } else {
                     Text("Fant ingen vakt i jobbkalenderen.").font(.title3).foregroundStyle(.secondary)
@@ -311,5 +316,59 @@ struct VeggJobbInnhold: View {
             Text(l).font(.title3)
         }
         if maks > 0, linjer.count > maks { Text("og \(linjer.count - maks) til").font(.callout).foregroundStyle(.secondary) }
+    }
+
+    /// Vakta slik Jobb har den: hele Dagsverk-skjermen på store fliser, ellers oppgavene fra TPO
+    @ViewBuilder private func fraJobb(_ v: JobbDeling.Vakt, _ d: JobbDeling, _ nå: Date) -> some View {
+        let tid = v.start.formatted(date: .omitted, time: .shortened)
+        Text("\(når(v.start, nå)) \(tid)").font(.title.weight(.bold)).monospacedDigit()
+        Text("Dagsverk \(v.nummer) · \(v.fra)–\(v.til) · ferdig \(v.slutt.formatted(date: .omitted, time: .shortened))")
+            .font(.title3).foregroundStyle(.secondary)
+        if let html = d.skjermer[v.dato], høyde >= 3, bredde >= 2 {
+            DagsverkSkjerm(html: html)
+        } else {
+            let maks = høyde >= 4 ? 12 : (høyde == 3 ? 8 : (høyde == 2 ? 4 : 0))
+            ForEach(Array(v.oppgaver.prefix(maks).enumerated()), id: \.offset) { _, o in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    if !o.tid.isEmpty { Text(o.tid).font(.headline).monospacedDigit() }
+                    Text([o.strekning, o.tekst].filter { !$0.isEmpty }.joined(separator: " · ")).font(.title3)
+                }
+            }
+            if maks > 0, v.oppgaver.count > maks { Text("og \(v.oppgaver.count - maks) til").font(.callout).foregroundStyle(.secondary) }
+        }
+        if let h = d.hentet {
+            Text("Fra Jobb \(h.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Dato.norsk)))")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Dagsverk-skjermen fra Jobb (ferdig HTML). Ingen skript kjøres og ingen lenker åpnes.
+struct DagsverkSkjerm: UIViewRepresentable {
+    let html: String
+
+    func makeCoordinator() -> Sist { Sist() }
+    final class Sist { var html = "" }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .nonPersistent()
+        cfg.defaultWebpagePreferences.allowsContentJavaScript = false
+        cfg.dataDetectorTypes = []
+        let v = WKWebView(frame: .zero, configuration: cfg)
+        v.isOpaque = false
+        v.backgroundColor = .clear
+        v.scrollView.backgroundColor = .clear
+        return v
+    }
+
+    func updateUIView(_ v: WKWebView, context: Context) {
+        guard context.coordinator.html != html else { return }
+        context.coordinator.html = html
+        v.loadHTMLString("""
+            <!doctype html><html lang="nb"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>a,button{pointer-events:none}</style></head><body style="margin:0">\(html)</body></html>
+            """, baseURL: nil)
     }
 }

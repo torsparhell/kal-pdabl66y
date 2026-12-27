@@ -11,6 +11,7 @@ struct JobbApp: App {
             try? FileManager.default.removeItem(at: stotte.appendingPathComponent("krasj-ventende", isDirectory: true))
         }
         JobbVarsler.registrer()
+        if let tpo = TPOStore.load() { HjemmeDeling.vakter(tpo) }   // det Hjemme på iPaden viser
         JobbKlokkeSynk.shared.start()   // Jobb på Apple Watch (Tor 7.12.2026)
         Task { @MainActor in TogVarsel.shared.gjenoppta() }   // fortsett å følge toget etter omstart
         // Filer lagret av eldre versjoner: ta dem ut av iCloud-sikkerhetskopien og krypter dem

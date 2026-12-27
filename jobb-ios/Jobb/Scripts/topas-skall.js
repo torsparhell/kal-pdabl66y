@@ -1600,7 +1600,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const html = root.innerHTML;
       if (html === lastSnap) return;
       lastSnap = html;
-      toApp({ dagCache: html, scroll: mainEl ? mainEl.scrollTop : 0 });
+      const p = S.plan && S.plan[S.day];
+      toApp({ dagCache: html, dato: p && p.date ? isoDate(p.date) : '', scroll: mainEl ? mainEl.scrollTop : 0 });
     }, 800);
   }
 

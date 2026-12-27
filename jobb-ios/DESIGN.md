@@ -140,3 +140,7 @@ Skissene «Kartknappene flyttes til søylen» (2026-12-07-gj-b25-09) og «Langt 
 - Appfargen er oransje (AccentColor): knapper, valgt fane og lenker. Kalenderens blå dagsmarkering er uendret.
 - Sidene bak «Mer» på ytre skjerm har synlig tilbakepil øverst i søylen (valg 3A – unntak fra «ingen egne tilbake-knapper»). I nettsider går pilen først tilbake i nettsiden, ellers til lista.
 - Widgeter, live-aktivitet og klokke kutter aldri med prikker: lange stedsnavn forkortes («gt.»), så bare stedsnavnet, så linjebryting (`HelTekst`).
+
+## Dagsverk og vakter til Hjemme gjennom iCloud (Tor 27.12.2026: «Ja synk via iCloud»)
+
+Unntaket fra «alt ligger på telefonen»: de neste vaktene og Dagsverk-skjermen legges i Tors iCloud-nøkkelring, som bare Jobb og Hjem leser (`felles/Sources/Felles/JobbDeling.swift`). Fortsatt ingenting til noen server.
