@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Kalenderen på veggen: hentet rett fra Google med samme kode som Almanakk (felles/Kalender).
-/// Hjem ber bare om lesetilgang – veggen endrer aldri noe.
+/// Ingen egen Google-innlogging: serveren har nøklene (samme vei som Brev for Windows), og Hjem er alt logget inn.
 @MainActor
 final class VeggKalender: ObservableObject {
     static let shared = VeggKalender()
@@ -9,42 +9,64 @@ final class VeggKalender: ObservableObject {
     let kontoer: AccountStore
     let lager: CalendarStore
     @Published var feil: String?
+    private var utløper: [UUID: Date] = [:]
 
     private init() {
         GoogleAuth.oppsett = GoogleOppsett(
-            scopes: "https://www.googleapis.com/auth/calendar.readonly openid email",
-            utgattTekst: "Google-innloggingen har gått ut. Trykk «Logg inn med Google».",
-            refreshToken: { Keychain.password(for: $0) })
+            scopes: "openid email",
+            utgattTekst: "Google-innloggingen har gått ut. Logg inn på nytt i Brev på iPhone.",
+            refreshToken: { _ in nil })
         let a = AccountStore()
         kontoer = a
         lager = CalendarStore(accounts: a, settings: SettingsStore())
     }
 
+    private struct Konto: Decodable { let konto_id: UUID; let etikett: String; let epost: String; let type: String }
+    private struct Nøkkel: Decodable { let access_token: String; let expires_in: Double }
+
     func hent() async {
-        guard !kontoer.accounts.isEmpty else { return }
-        await lager.reload(around: Date())
+        do {
+            let data = try await API.shared.rest("POST", "rpc/brev_kontoer_synk", body: Data("{}".utf8))
+            var ny: String?
+            for k in try JSONDecoder().decode([Konto].self, from: data) where k.type == "gmail" {
+                var konto = Account(displayName: "", label: k.etikett, email: k.epost)
+                konto.id = k.konto_id
+                konto.kind = .gmail
+                kontoer.upsert(konto)
+                if (utløper[k.konto_id] ?? .distantPast) > Date().addingTimeInterval(300) { continue }
+                do {
+                    let n = try await nøkkel(k.konto_id)
+                    await GoogleAuth.shared.husk(n.access_token, varer: n.expires_in, for: k.konto_id)
+                    utløper[k.konto_id] = Date().addingTimeInterval(n.expires_in)
+                } catch {
+                    ny = "\(k.etikett): \(ErrorText.describe(error))"
+                }
+            }
+            feil = ny
+            await lager.reload(around: Date())
+        } catch {
+            feil = ErrorText.describe(error)
+        }
+        if let feil { Feillogg.logg("vegg.google", feil) }
         objectWillChange.send()
     }
 
-    func loggInn() async {
-        do {
-            let r = try await GoogleAuth.signIn(hint: nil)
-            var konto = kontoer.accounts.first { $0.email.lowercased() == r.email.lowercased() }
-                ?? Account(displayName: "", label: r.email, email: r.email)
-            konto.kind = .gmail
-            guard Keychain.setPassword(r.refreshToken, for: konto.id) else {
-                feil = "Innloggingen kunne ikke lagres. Prøv igjen."
-                return
-            }
-            await GoogleAuth.shared.remember(r, for: konto.id)
-            kontoer.upsert(konto)
-            feil = nil
-            await hent()
-        } catch GoogleAuthError.cancelled {
-        } catch {
-            feil = ErrorText.describe(error)
-            Feillogg.logg("vegg.google", feil ?? "")
+    /// Kort Google-nøkkel (1 time) fra Edge-funksjonen brev-google-tilgang.
+    private func nøkkel(_ konto: UUID) async throws -> Nøkkel {
+        var req = URLRequest(url: Config.url.appendingPathComponent("functions/v1/brev-google-tilgang"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 30
+        req.setValue(Config.key, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(try await API.shared.token())", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["konto_id": konto.uuidString.lowercased()])
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let kode = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard kode == 200 else {
+            let melding = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["melding"] as? String
+            throw APIError.http(kode, melding ?? "")
         }
+        return try JSONDecoder().decode(Nøkkel.self, from: data)
     }
 
     /// Bare Tors egne kalendere (ikke de andre har delt med ham)
@@ -60,19 +82,9 @@ struct VeggKalenderInnhold: View {
     @ObservedObject private var lager = VeggKalender.shared.lager
 
     var body: some View {
-        if vegg.kontoer.accounts.isEmpty {
-            Button { Task { await vegg.loggInn() } } label: { KnappEtikett(tekst: "Logg inn med Google", symbol: "person.crop.circle") }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-        } else {
-            let morgen = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-            dag("I dag", Date())
-            dag("I morgen", morgen)
-            if !lager.needsAccess.isEmpty || lager.error != nil {
-                Button { Task { await vegg.loggInn() } } label: { KnappEtikett(tekst: "Logg inn på nytt", symbol: "arrow.clockwise") }
-                    .buttonStyle(.bordered)
-            }
-        }
+        let morgen = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        dag("I dag", Date())
+        dag("I morgen", morgen)
         if let f = vegg.feil ?? lager.error {
             Text(f).font(.callout).foregroundStyle(.orange)
         }

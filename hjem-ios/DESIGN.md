@@ -47,5 +47,6 @@
 ## Veggen: Gjøremål og Kalender fra felleskoden (Tor 27.12.2026, skisse «Skissene ser bra ut lag det sånn»)
 - «Husk i dag» heter «Gjøremål»: huskelista og alle gjøremål med frist i dag eller før.
 - Kalenderen hentes fra Google med felles/Kalender (som Almanakk), bare lesing, bare Tors egne kalendere.
+- Ingen egen Google-innlogging på veggen (Tor 27.12): nøklene hentes fra serveren (brev_kontoer_synk + brev-google-tilgang), alle Gmail-kontoene.
 - Neste steg (skissen): hold inne på en flis for å flytte, fjerne, legge til og stille inn. Brev og Budsjett viser bare antall til man trykker.
 - Ikke gjort ennå på Mac og Android.

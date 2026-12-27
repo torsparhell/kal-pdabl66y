@@ -120,6 +120,11 @@ public actor GoogleAuth {
         cache[id] = (result.accessToken, Date().addingTimeInterval(result.expiresIn))
     }
 
+    /// Tilgangsnøkkel hentet et annet sted (f.eks. fra serveren på veggskjermen): brukes til den går ut.
+    public func husk(_ token: String, varer sekunder: Double, for id: UUID) {
+        cache[id] = (token, Date().addingTimeInterval(sekunder))
+    }
+
     public func forget(_ id: UUID) { cache[id] = nil }
 
     // MARK: Tilgangsnøkkel (fornyes automatisk)
