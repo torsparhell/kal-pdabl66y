@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		96B4BD57AB688D4C7468E7F5 /* HjemWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E1A2C1AA56AC991FB76031FC /* HjemWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AB2700000000000000000011 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000001 /* Support.swift */; };
+		AB2700000000000000000012 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000002 /* Theme.swift */; };
+		AB2700000000000000000013 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000003 /* Keychain.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -48,6 +51,9 @@
 		E1A2C1AA56AC991FB76031FC /* HjemWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HjemWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		78F3F26F8D9B6A5E7E82452E /* HjemWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "HjemWidgets-Info.plist"; sourceTree = "<group>"; };
 		D6DDCE4FFF1695F890BEF3C0 /* HjemWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HjemWidgets.entitlements; sourceTree = "<group>"; };
+		AB2700000000000000000001 /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Support.swift; path = "../almanakk-ios/Almanakk/Support.swift"; sourceTree = "<group>"; };
+		AB2700000000000000000002 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Theme.swift; path = "../almanakk-ios/Almanakk/Theme.swift"; sourceTree = "<group>"; };
+		AB2700000000000000000003 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Keychain.swift; path = "../almanakk-ios/Almanakk/Services/Keychain.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -55,6 +61,8 @@
 		FCA18FA509D0106841E00F83 /* HjemWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = HjemWidgets; sourceTree = "<group>"; };
 		DE1700000000000000000001 /* Delt */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Delt; sourceTree = "<group>"; };
 		DE1700000000000000000002 /* FellesHandle */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesHandle; path = ../felles/Handle; sourceTree = "<group>"; };
+		AB2700000000000000000004 /* FellesKalender */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesKalender; path = ../felles/Kalender; sourceTree = "<group>"; };
+		AB2700000000000000000005 /* KalenderModeller */ = {isa = PBXFileSystemSynchronizedRootGroup; name = KalenderModeller; path = ../almanakk-ios/Almanakk/Models; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -70,6 +78,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AB2700000000000000000011 /* Support.swift in Sources */,
+				AB2700000000000000000012 /* Theme.swift in Sources */,
+				AB2700000000000000000013 /* Keychain.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -86,6 +97,11 @@
 				DE1700000000000000000002 /* FellesHandle */,
 				DE1700000000000000000001 /* Delt */,
 				CC0000000000000000000012 /* Hjem-Info.plist */,
+				AB2700000000000000000001 /* Support.swift */,
+				AB2700000000000000000002 /* Theme.swift */,
+				AB2700000000000000000003 /* Keychain.swift */,
+				AB2700000000000000000004 /* FellesKalender */,
+				AB2700000000000000000005 /* KalenderModeller */,
 				CC0000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -120,6 +136,8 @@
 				CC0000000000000000000002 /* Hjem */,
 				DE1700000000000000000001 /* Delt */,
 				DE1700000000000000000002 /* FellesHandle */,
+				AB2700000000000000000004 /* FellesKalender */,
+				AB2700000000000000000005 /* KalenderModeller */,
 			);
 			name = Hjem;
 			packageProductDependencies = (

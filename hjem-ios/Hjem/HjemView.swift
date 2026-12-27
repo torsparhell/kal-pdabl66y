@@ -508,18 +508,18 @@ struct VeggView: View {
                 if g.size.width < 600 {
                     // Smal skjerm (telefon): én kolonne som kan rulles – to kolonner ble uleselige
                     ScrollView {
-                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); HuskFlis(); BeskjedFlis(); KalenderFlis(data: kalender); HandleFlis() }
+                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); GjoremalFlis(data: kalender); BeskjedFlis(); KalenderFlis(); HandleFlis() }
                     }
                 } else if liggende {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(spacing: 16) { KlokkeFlis(); VaerFlis() }
-                        VStack(spacing: 16) { HuskFlis(); BeskjedFlis() }
-                        VStack(spacing: 16) { KalenderFlis(data: kalender); HandleFlis() }
+                        VStack(spacing: 16) { GjoremalFlis(data: kalender); BeskjedFlis() }
+                        VStack(spacing: 16) { KalenderFlis(); HandleFlis() }
                     }
                 } else {
                     HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); KalenderFlis(data: kalender) }
-                        VStack(spacing: 16) { HuskFlis(); BeskjedFlis(); HandleFlis() }
+                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); KalenderFlis() }
+                        VStack(spacing: 16) { GjoremalFlis(data: kalender); BeskjedFlis(); HandleFlis() }
                     }
                 }
             }
@@ -531,14 +531,16 @@ struct VeggView: View {
         .task {
             // Hent på nytt hvert femte minutt, så ferdige avtaler forsvinner og «i morgen» følger med over midnatt
             while !Task.isCancelled {
-                await kalender.lastKalender()
-                try? await Task.sleep(for: .seconds(300))
+                kalender.alleIDag = true
+                await kalender.lastOppgaver()
+                await VeggKalender.shared.hent()
+                try? await Task.sleep(for: .seconds(120))
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)
-            // iOS sender ofte flere på rad når en konto synker: hent én gang når det er ro (yt-hjem-3)
-            .debounce(for: .seconds(1), scheduler: RunLoop.main)) { _ in Task { await kalender.lastKalender() } }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in Task { await kalender.lastKalender() } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            Task { await kalender.lastOppgaver(); await VeggKalender.shared.hent() }
+        }
+        .onDisappear { kalender.alleIDag = false }
     }
 }
 
@@ -672,21 +674,29 @@ private struct VaerFlis: View {
     }
 }
 
-private struct HuskFlis: View {
+private struct GjoremalFlis: View {
     @EnvironmentObject var store: Store
+    @ObservedObject var data: MacData
     var body: some View {
-        let huske = store.liste.filter { $0.liste == "huske" && ($0.frist ?? "9") <= Dato.idag && (!$0.done || ($0.done_at.flatMap(Dato.tidspunkt).map(Calendar.current.isDateInToday) ?? false)) }   // done_at er UTC: rett etter midnatt forsvant avkryssede
-            .sorted { a, b in a.done == b.done ? a.created_at < b.created_at : !a.done }
-        Flis(tittel: "Husk i dag", ikon: "checklist") {
-            if huske.isEmpty {
-                Text("Ingenting å huske i dag.").font(.title2).foregroundStyle(.secondary)
+        let huske = store.liste.filter { $0.liste == "huske" && ($0.frist ?? "9") <= Dato.idag && !$0.done }
+            .sorted { $0.created_at < $1.created_at }
+        let oppgaver = data.oppgaver
+        let plass = max(0, 7 - huske.prefix(3).count)
+        let flere = huske.count + oppgaver.count - huske.prefix(3).count - oppgaver.prefix(plass).count
+        Flis(tittel: "Gjøremål", ikon: "checklist") {
+            if huske.isEmpty && oppgaver.isEmpty {
+                Text("Ingenting å gjøre i dag.").font(.title2).foregroundStyle(.secondary)
             }
-            ForEach(huske.prefix(8)) { r in
+            ForEach(huske.prefix(3)) { r in
                 ListeRadView(rad: r, visFrist: false).font(.title2.weight(.medium))
-                if r.id != huske.prefix(8).last?.id { Divider() }
+                Divider()
             }
-            if huske.count > 8 {
-                Text("og \(huske.count - 8) til").font(.title3).foregroundStyle(.secondary)
+            ForEach(oppgaver.prefix(plass)) { o in
+                OppgaveRad(o: o).environmentObject(data).font(.title2.weight(.medium))
+                Divider()
+            }
+            if flere > 0 {
+                Text("og \(flere) til").font(.title3).foregroundStyle(.secondary)
             }
         }
     }
@@ -740,51 +750,9 @@ private struct HandleFlis: View {
 // fra 21.12.2026 (før en egen kopi, KalenderKilde – gk-hjem-27).
 
 private struct KalenderFlis: View {
-    @ObservedObject var data: MacData
-
     var body: some View {
-        let cal = Calendar.current
-        let morgen = cal.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-        let idag = data.hendelser.filter { $0.gjelder(Date()) }
-        let imorgen = data.hendelser.filter { $0.gjelder(morgen) }
         Flis(tittel: "Kalender", ikon: "calendar", farge: .red) {
-            if data.kalenderTilgang == false {
-                Text("Hjem trenger tilgang til kalenderen.").font(.title3).foregroundStyle(.secondary)
-                Button("Åpne Innstillinger") {
-                    if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
-                }
-                .buttonStyle(.bordered)
-            } else {
-                dag("I dag", Date(), idag, tom: "Ingenting mer i dag.")
-                dag("I morgen", morgen, imorgen, tom: "Ingenting i morgen.")
-            }
-        }
-    }
-
-    @ViewBuilder private func dag(_ navn: String, _ dato: Date, _ h: [Hendelse], tom: String) -> some View {
-        Text(navn).font(.title3.weight(.bold)).padding(.top, 4)
-        if h.isEmpty {
-            Text(tom).font(.title3).foregroundStyle(.secondary)
-        }
-        ForEach(h.prefix(5)) { e in
-            HStack(alignment: .top, spacing: 12) {
-                Text(e.heleDagen(dato) ? "Hele" : e.starterFor(dato) ? "Til" : e.start.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk)))
-                    .font(.title3.weight(.semibold)).monospacedDigit()
-                    .frame(width: 80, alignment: .trailing)
-                RoundedRectangle(cornerRadius: 2).fill(e.farge).frame(width: 5)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(e.tittel).font(.title3.weight(.medium))
-                    if !e.heleDagen(dato) {
-                        Text((e.starterFor(dato) ? "kl. " : "til ") + e.slutt.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk)))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-        }
-        if h.count > 5 {
-            Text("og \(h.count - 5) til").font(.subheadline).foregroundStyle(.secondary)
+            VeggKalenderInnhold()
         }
     }
 }

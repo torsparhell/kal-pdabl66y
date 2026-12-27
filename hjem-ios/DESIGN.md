@@ -43,3 +43,9 @@
 
 ## Android og nettsiden: radene glir (22.12.2026, Android 0.3.17)
 - Krysses noe av, slettes eller legges til, glir radene til den nye plassen, som på iPhone. E-ink og «fjern animasjoner»/«reduser bevegelse»: ingen bevegelse. Kode: `Rader.kt` (Android), `glirRader` i `hjem/index.html`.
+
+## Veggen: Gjøremål og Kalender fra felleskoden (Tor 27.12.2026, skisse «Skissene ser bra ut lag det sånn»)
+- «Husk i dag» heter «Gjøremål»: huskelista og alle gjøremål med frist i dag eller før.
+- Kalenderen hentes fra Google med felles/Kalender (som Almanakk), bare lesing, bare Tors egne kalendere.
+- Neste steg (skissen): hold inne på en flis for å flytte, fjerne, legge til og stille inn. Brev og Budsjett viser bare antall til man trykker.
+- Ikke gjort ennå på Mac og Android.

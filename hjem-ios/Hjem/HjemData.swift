@@ -140,6 +140,8 @@ final class MacData: ObservableObject {
     func tom() { angreOppgave = nil; ventendeFullfor = []; oppgaver = []; sparing = .henter; jul = .henter; ha = .henter; sparemal = []; festede = Festede() }
 
     @Published var oppgaver: [Oppgave] = []
+    /// iPad-veggen viser alle gjøremål med frist i dag eller før, ikke bare prosjektet hjem (Tor 27.12.2026)
+    var alleIDag = false
     @Published var festede = Festede()
     @Published var sparing: Kobling<SparingData> = .henter
     @Published var sparemal: [Sparemal] = []
@@ -208,7 +210,9 @@ final class MacData: ObservableObject {
         if !festede.ids.isEmpty {
             deler.append("id.in.(" + festede.ids.map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\"" }.joined(separator: ",") + ")")
         }
-        if festede.hjem != false {
+        if alleIDag {
+            deler.append("and(d.lte.\(Dato.idag),or(e.is.null,next.is.null,next.lte.\(Dato.idag)))")
+        } else if festede.hjem != false {
             // Et gjentakende gjøremål står ferdig til neste dato (`next`), som i Gjøreliste. Uten den sjekken kom det tilbake
             // ved neste henting etter avkryssing og kunne føres to ganger (kontroll 22.12.2026)
             deler.append("and(p.eq.hjem,d.lte.\(Dato.idag),or(e.is.null,next.is.null,next.lte.\(Dato.idag)))")
