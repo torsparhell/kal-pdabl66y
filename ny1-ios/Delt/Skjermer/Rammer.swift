@@ -54,7 +54,9 @@ final class Ramme {
     func leggVed(_ d: Data, _ navn: String) async {
         let r = await Task.detached { Result { try Vedleggsleser.les(d, navn: navn) } }.value
         switch r {
-        case .success(let v): motor.utkast.vedlegg.append(v)
+        case .success(let v):
+            motor.utkast.vedlegg.append(v)
+            if v.type == .bilde, let m = motor.mottaker, !motor.serBilder(m.id) { boble = Boble(tekst: "\(m.navn) kan ikke se bilder") }
         case .failure(let f): boble = Boble(tekst: (f as? Vedleggsleser.Feil)?.tekst ?? "«\(navn)» lot seg ikke lese.")
         }
     }
@@ -71,7 +73,7 @@ final class Ramme {
     }
     func send() {
         let r = motor.send()
-        if r == .sendt { visSamtale() }
+        if r == .sendt { boble = nil; visSamtale() }
     }
     func nyInkognito(fra: String? = nil) { Task { if await motor.nyInk(fra: fra) { visSamtale() } } }
     func aapneInkognito(_ id: String) { Task { if await motor.aapneInk(id) { visSamtale() } } }

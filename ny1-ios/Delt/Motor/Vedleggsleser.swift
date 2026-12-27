@@ -13,10 +13,16 @@ enum Vedleggsleser {
     static func erLyd(_ navn: String, _ type: UTType? = nil) -> Bool { slag(navn, type)?.conforms(to: .audio) ?? false }
     private static func slag(_ navn: String, _ type: UTType?) -> UTType? { type ?? UTType(filenameExtension: (navn as NSString).pathExtension.lowercased()) }
 
+    /// Bilder fra Bilder-appen og kameraet kommer uten filetternavn: se på innholdet
+    private static func erBilde(_ data: Data) -> Bool {
+        guard let k = CGImageSourceCreateWithData(data as CFData, nil), let t = CGImageSourceGetType(k) else { return false }
+        return UTType(t as String)?.conforms(to: .image) == true
+    }
+
     static func les(_ data: Data, navn: String, type: UTType? = nil) throws -> Vedlegg {
         let t = slag(navn, type)
         if t?.conforms(to: .pdf) == true || data.starts(with: Data("%PDF-".utf8)) { return try pdf(data, navn: navn) }
-        if t?.conforms(to: .image) == true { return try bilde(data, navn: navn) }
+        if t?.conforms(to: .image) == true || (t == nil && erBilde(data)) { return try bilde(data, navn: navn) }
         guard data.count <= 8_000_000 else { throw Feil(tekst: "«\(navn)» er for stor. Tekstfiler kan være opptil 8 MB.") }
         guard let s = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252), !s.contains("\0") else {
             throw Feil(tekst: "«\(navn)» kan ikke leses her. Bruk PDF, tekst, bilde eller lyd.")

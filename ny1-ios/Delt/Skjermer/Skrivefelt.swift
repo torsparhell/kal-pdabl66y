@@ -55,9 +55,13 @@ struct Skrivefelt: View {
         HStack(alignment: .bottom, spacing: 6) {
             Menu {
                 #if os(iOS)
-                Button("Ta bilde", systemImage: "camera") { kamera = true }
-                #endif
-                Button("Velg bilde", systemImage: "photo") { velgBilde = true }
+                if let m = motor.mottaker, !motor.serBilder(m.id) {
+                    Button("\(m.navn) kan ikke se bilder", systemImage: "eye.slash") {}.disabled(true)
+                } else {
+                    Button("Ta bilde", systemImage: "camera") { kamera = true }
+                    #endif
+                    Button("Velg bilde", systemImage: "photo") { velgBilde = true }
+                }
                 Button("Velg fil", systemImage: "doc") { velgFil = true }
                 Button("Ta opp til PC-ens talemodell", systemImage: "waveform.badge.mic") { taOpp(tilPC: true) }
             } label: { Image(systemName: "plus").font(.title3).frame(width: 40, height: 40).contentShape(Rectangle()) }

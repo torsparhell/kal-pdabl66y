@@ -128,7 +128,9 @@ extension Motor {
     /// Ny samtale med alt til og med denne meldingen
     func nyGren(fra melding: Int) {
         guard ink == nil, let a = apen, a.meldinger.indices.contains(melding) else { return }
-        let g = a.gren(til: melding)
+        var g = a.gren(til: melding)
+        // Så han ser at han står i en kopi
+        if !g.tittel.isEmpty, !g.tittel.hasPrefix("Kopi: ") { g.tittel = "Kopi: " + g.tittel }
         leggInn(g)
         aapne(g.id)
         Task { await synk() }

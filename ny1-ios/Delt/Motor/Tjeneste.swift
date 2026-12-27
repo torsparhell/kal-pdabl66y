@@ -198,7 +198,10 @@ struct Tjeneste: Sendable {
         var r = foresporsel("POST", "tale", felt: f, frist: 900)
         r.setValue("audio/wav", forHTTPHeaderField: "Content-Type")
         let (d, s) = try await nett.upload(for: r, fromFile: fil, delegate: Tailnett.IngenVideresending())
-        return try JSONDecoder().decode(Talesvar.self, from: sjekk(d, s))
+        var svar = try JSONDecoder().decode(Talesvar.self, from: sjekk(d, s))
+        // Hører Whisper bare stillhet, skriver den merkelapper som <|nocaptions|>
+        svar.tekst = svar.tekst.replacingOccurrences(of: "<\\|[^>]*\\|>", with: "", options: .regularExpression)
+        return svar
     }
 
     private final class Livstegn: @unchecked Sendable {

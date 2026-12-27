@@ -50,16 +50,16 @@ struct SamtaleSide: View {
         // endres: rullingen endrer høyden igjen, og appen ble stående i ring til iOS stoppet den (krasj 27.12.2026).
         .defaultScrollAnchor(vedBunn ? .bottom : .top, for: .sizeChanges)
         // Tastaturet eller feltet nederst tok plass: hold siste linje synlig. Rulling endrer aldri disse tallene, så dette går ikke i ring.
-        .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, _ in if vedBunn { pos.scrollTo(edge: .bottom) } }
-        .onChange(of: fase) { _, ny in if ny == .active, vedBunn { pos.scrollTo(edge: .bottom) } }
+        .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, _ in if vedBunn { tilBunnen() } }
+        .onChange(of: fase) { _, ny in if ny == .active, vedBunn { tilBunnen() } }
         .onChange(of: s?.id, initial: true) { rullTilbake() }
         // Ny melding (hans spørsmål og svaret) skal alltid synes, over tastaturet
         .onChange(of: s?.meldinger.count ?? 0) { gammel, ny in
             if satt, ny > gammel { vedBunn = true }
-            if vedBunn { pos.scrollTo(edge: .bottom) }
+            if vedBunn { tilBunnen() }
         }
         // Svaret vokser mens det skrives. Teksten styrer rullingen, ikke høyden (se over).
-        .onChange(of: s?.meldinger.last.map { m in m.varianter.reduce(m.tekst.utf8.count) { $0 + $1.tekst.utf8.count } } ?? 0) { if vedBunn, svarer { pos.scrollTo(edge: .bottom) } }
+        .onChange(of: svarlengde) { if vedBunn, svarer { tilBunnen() } }
         // Trykk utenfor tastaturet legger det ned. Står før skrivefeltet, så trykk der ikke teller.
         .simultaneousGesture(TapGesture().onEnded { fokus = false })
         .overlay(alignment: .bottomTrailing) { if !vedBunn { ned } }
@@ -84,14 +84,26 @@ struct SamtaleSide: View {
     private var tittel: String { motor.ink != nil ? "Inkognito" : s.map { Samtale.lagTittel($0.tittel, maks: 24) } ?? "Samtale" }
     private var undertittel: String { motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "" }
 
+    private var svarlengde: Int {
+        guard let m = s?.meldinger.last else { return 0 }
+        var n = m.tekst.utf8.count
+        for v in m.varianter { n += v.tekst.utf8.count }
+        return n
+    }
+    /// Til siste melding, ikke til «kanten»: kanten kunne havne forbi teksten når tastaturet kom opp, og skjermen ble tom
+    private func tilBunnen() {
+        guard let n = s?.meldinger.count, n > 0 else { return }
+        pos.scrollTo(id: n - 1, anchor: .bottom)
+    }
+
     private func rullTilbake() {
         satt = false
         let r = s.flatMap { motor.valg.rull[$0.id] }
-        if let r, !r.bunn { vedBunn = false; pos.scrollTo(id: r.melding, anchor: .top) } else { vedBunn = true; pos.scrollTo(edge: .bottom) }
+        if let r, !r.bunn { vedBunn = false; pos.scrollTo(id: r.melding, anchor: .top) } else { vedBunn = true; tilBunnen() }
         Task { try? await Task.sleep(for: .milliseconds(400)); satt = true }
     }
     private var ned: some View {
-        Button { vedBunn = true; withAnimation { pos.scrollTo(edge: .bottom) } } label: { Image(systemName: "arrow.down").frame(width: 40, height: 40).background(.regularMaterial, in: Circle()) }
+        Button { vedBunn = true; withAnimation { tilBunnen() } } label: { Image(systemName: "arrow.down").frame(width: 40, height: 40).background(.regularMaterial, in: Circle()) }
             .buttonStyle(.plain).foregroundStyle(.tint).padding(16).accessibilityLabel("Til bunnen")
     }
 
@@ -333,7 +345,7 @@ struct SvarVisning: View {
                     if ramme.opplesing.leser == nokkel { Symbolknapp("Stopp opplesingen", "speaker.slash") { ramme.opplesing.stopp() } }
                     else { Symbolknapp("Les opp", "speaker.wave.2") { ramme.opplesing.les(variant.tekst, som: nokkel) } }
                 }
-                if motor.ink == nil { Symbolknapp("Ny gren", "arrow.triangle.branch") { motor.nyGren(fra: nr); ramme.boble = Boble(tekst: "Ny samtale herfra. Den gamle er som før.") } }
+                if motor.ink == nil { Symbolknapp("Ny gren", "arrow.triangle.branch") { motor.nyGren(fra: nr); ramme.boble = Boble(tekst: "Dette er en kopi") } }
                 if motor.koblet, motor.svarer == nil, !andre.isEmpty {
                     Menu { ForEach(andre, id: \.id) { m in Button("Prøv \(m.navn)") { motor.prov(m.id, paa: nr) } } } label: { SymbolEtikett(navn: "Prøv en annen modell", symbol: "arrow.left.arrow.right") }
                         .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).help("Prøv en annen modell")
