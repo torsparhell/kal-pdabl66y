@@ -86,4 +86,5 @@
 - Å åpne Hjemme på klokka, også fra urskiven, åpner veggen uten flere trykk. Klokka viser nedtelling og «Lås nå», og sier bare «åpen» når veggskjermen har kvittert.
 - Øverst på veggen: «Lås opp» (fingeren) eller «Lås nå», bare i Tors profil. Minuttene velges i Innstillinger.
 - Innstillinger på veggen har en levende liste over Bluetooth-enheter i nærheten (seks, så «Se alle»). «Ikke åpne» sperrer enheten fra å åpne skjermen; sperrede står øverst med «Tillat».
+- Historikk (bare på skjermen): besøk, først og sist sett, og alt enheten sender; trykk på raden for detaljer. Valg: Bluetooth åpner for alle, eller bare sett over 10 eller 100 ganger.
 - Veien: klokke → iPhone (egen innlogging) → serveren (`hjem_vegg_opplas`) → veggskjermen, som spør hvert 3. sekund.

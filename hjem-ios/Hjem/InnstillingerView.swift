@@ -167,28 +167,41 @@ private struct NaerhetRad: View {
     }
 }
 
-/// Alle synlige Bluetooth-enheter, levende. De man sperrer åpner ikke skjermen (Tor 27.12.2026).
+/// Alle synlige Bluetooth-enheter og historikken. De man sperrer åpner ikke skjermen (Tor 27.12.2026).
 private struct NaerhetEnheter: View {
     @ObservedObject private var naerhet = Naerhet.shared
+    @ObservedObject private var liste = NaerhetListe.shared
     @AppStorage(Naerhet.btNøkkel) private var bt = true
+    @AppStorage(Naerhet.gangerNøkkel) private var minst = 0
     @State private var alle = false
+    @State private var heleHistorikken = false
 
     var body: some View {
         if bt {
+            Section {
+                Picker("Bluetooth åpner for", selection: $minst) {
+                    Text("Alle").tag(0)
+                    Text("Sett over 10 ganger").tag(10)
+                    Text("Sett over 100 ganger").tag(100)
+                }
+            } footer: {
+                Text("Telles på nytt når enheten har vært borte i fem minutter.")
+            }
             if !naerhet.sperrede.isEmpty {
                 Section("Åpner ikke skjermen") {
                     ForEach(naerhet.sperrede) { e in
-                        // Styrken nå, hvis enheten høres
-                        rad(e, styrke: naerhet.enheter.first { e.treffer($0) }?.styrke) {
+                        rad(e, under: liste.enheter.first { e.treffer($0) }.map { "\($0.styrke)" } ?? "ikke i nærheten",
+                            spor: liste.spor.first { $0.id == e.id }) {
                             Button("Tillat", systemImage: "arrow.uturn.backward") { naerhet.tillat(e) }
                         }
                     }
                 }
             }
             Section {
-                let åpne = naerhet.enheter.filter { !naerhet.erSperret($0) }
+                let åpne = liste.enheter.filter { !naerhet.erSperret($0) }
                 ForEach(alle ? åpne : Array(åpne.prefix(6))) { e in
-                    rad(e, styrke: e.styrke) {
+                    let s = liste.spor.first { $0.id == e.id }
+                    rad(e, under: "\(e.styrke) · sett \(s?.ganger ?? 1) ganger", spor: s) {
                         Button("Ikke åpne", systemImage: "nosign") { naerhet.sperr(e) }
                     }
                 }
@@ -198,20 +211,45 @@ private struct NaerhetEnheter: View {
             } header: {
                 Text("Enheter i nærheten")
             } footer: {
-                Text("Sterkeste øverst. Enheter med navn sperres på navnet, uten navn sperres hele merket. Helt ukjente og Apple-enheter uten navn kan bytte adresse og dukke opp igjen.")
+                Text("Sterkeste øverst. Trykk på en enhet for å se alt den sender. Enheter med navn sperres på navnet, uten navn sperres hele merket. Ukjente og Apple-enheter uten navn kan bytte adresse og dukke opp igjen.")
             }
+            Section("Historikk, oftest sett øverst") {
+                ForEach(heleHistorikken ? liste.spor : Array(liste.spor.prefix(6))) { s in
+                    rad(s.enhet, under: "sett \(s.ganger) ganger · sist \(tid(s.sist))", spor: s) { EmptyView() }
+                }
+                if liste.spor.count > 6 {
+                    Button(heleHistorikken ? "Se færre" : "Se alle \(liste.spor.count)", systemImage: heleHistorikken ? "chevron.up" : "chevron.down") { heleHistorikken.toggle() }
+                }
+            }
+            .onAppear { liste.vises = true }
+            .onDisappear { liste.vises = false }
         }
     }
 
-    private func rad(_ e: Naerhet.Enhet, styrke: Int?, @ViewBuilder knapp: () -> some View) -> some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text(e.tittel)
-                Text([e.navn == nil ? nil : e.merke, styrke.map { "\($0)" } ?? "ikke i nærheten"].compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+    private func tid(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
+
+    private func rad(_ e: Naerhet.Enhet, under: String, spor s: Naerhet.Spor?, @ViewBuilder knapp: () -> some View) -> some View {
+        DisclosureGroup {
+            if let s {
+                LabeledContent("Produsent", value: s.merke ?? "sender ikke")
+                LabeledContent("Tjenester", value: s.tjenester.isEmpty ? "sender ingen" : s.tjenester.joined(separator: "\n"))
+                LabeledContent("Sendestyrke", value: s.sendestyrke.map { "\($0)" } ?? "sender ikke")
+                LabeledContent("Kan kobles til", value: s.kanKobles.map { $0 ? "ja" : "nei" } ?? "ukjent")
+                LabeledContent("Rådata", value: s.rådata ?? "ingen")
+                LabeledContent("Sterkeste signal", value: "\(s.sterkest)")
+                LabeledContent("Først sett", value: tid(s.først))
+                LabeledContent("Sist sett", value: tid(s.sist))
+                LabeledContent("Adresse her", value: s.id.uuidString)
             }
-            Spacer()
-            knapp().buttonStyle(.bordered)
+        } label: {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(e.tittel)
+                    Text(under).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+                Spacer()
+                knapp().buttonStyle(.bordered)
+            }
         }
     }
 }

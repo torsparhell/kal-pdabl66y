@@ -43,7 +43,66 @@ final class Naerhet: NSObject, ObservableObject {
     private static let sperretNøkkel = "naer.sperrede"
     @Published private(set) var sperrede: [Enhet] = UserDefaults.standard.data(forKey: sperretNøkkel)
         .flatMap { try? JSONDecoder().decode([Enhet].self, from: $0) } ?? []
-    @Published private(set) var enheter: [Enhet] = []
+
+    /// Alt som er sett, med det enheten selv sender. Bare på denne skjermen.
+    struct Spor: Identifiable, Equatable, Codable {
+        let id: UUID
+        var navn: String?
+        var merke: String?
+        var tjenester: [String] = []
+        var sendestyrke: Int?
+        var kanKobles: Bool?
+        var rådata: String?
+        var først = Date()
+        var sist = Date()
+        /// Besøk: teller på nytt etter fem minutter borte
+        var ganger = 1
+        var sterkest = -127
+
+        var enhet: Enhet { Enhet(id: id, navn: navn, merke: merke) }
+    }
+    static let gangerNøkkel = "naer.ganger"
+    private static let sporNøkkel = "naer.spor"
+    private var spor: [UUID: Spor] = Dictionary(
+        (UserDefaults.standard.data(forKey: sporNøkkel).flatMap { try? JSONDecoder().decode([Spor].self, from: $0) } ?? []).map { ($0.id, $0) },
+        uniquingKeysWith: { a, _ in a })
+    private var lagret = Date()
+
+    private static let tjenesteNavn = [
+        "180A": "enhetsinfo", "180D": "pulsmåler", "180F": "batteri", "1812": "tastatur eller mus", "1816": "sykkelsensor",
+        "1826": "treningsapparat", "FD5A": "Samsung SmartTag", "FE1F": "Garmin", "FE2C": "Google hurtigparing",
+        "FEAA": "Eddystone", "FEED": "Tile", "FEF3": "Google",
+    ]
+
+    private func noter(_ id: UUID, _ data: [String: Any], enhet: Enhet, rssi: Int) {
+        var s = spor[id] ?? Spor(id: id)
+        let nå = Date()
+        if nå.timeIntervalSince(s.sist) > 300 { s.ganger += 1 }
+        s.sist = nå
+        s.navn = enhet.navn ?? s.navn
+        s.merke = enhet.merke ?? s.merke
+        s.sterkest = max(s.sterkest, rssi)
+        if let t = data[CBAdvertisementDataTxPowerLevelKey] as? NSNumber { s.sendestyrke = t.intValue }
+        if let k = data[CBAdvertisementDataIsConnectable] as? NSNumber { s.kanKobles = k.boolValue }
+        if let m = data[CBAdvertisementDataManufacturerDataKey] as? Data { s.rådata = m.map { String(format: "%02X", $0) }.joined() }
+        let uuider = (data[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? [])
+            + Array((data[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data] ?? [:]).keys)
+        for u in uuider.map(\.uuidString) {
+            let tekst = Self.tjenesteNavn[u].map { "\($0) (\(u))" } ?? u
+            if !s.tjenester.contains(tekst) { s.tjenester.append(tekst) }
+        }
+        spor[id] = s
+    }
+
+    /// Holder historikken liten: de som er sett oftest og sist beholdes
+    private func lagreSpor() {
+        if spor.count > 600 {
+            let behold = spor.values.sorted { ($0.ganger, $0.sist) > ($1.ganger, $1.sist) }.prefix(500)
+            spor = Dictionary(uniqueKeysWithValues: behold.map { ($0.id, $0) })
+        }
+        UserDefaults.standard.set(try? JSONEncoder().encode(Array(spor.values)), forKey: Self.sporNøkkel)
+        lagret = Date()
+    }
 
     func erSperret(_ e: Enhet) -> Bool { sperrede.contains { $0.treffer(e) } }
     func sperr(_ e: Enhet) { lagreSperrede(sperrede + [e]) }
@@ -134,7 +193,7 @@ final class Naerhet: NSObject, ObservableObject {
     func start(vegg: Bool) {
         if !vegg {
             rydder?.cancel(); klokke?.cancel(); lytter?.stopScan(); lytter = nil
-            sett = [:]; enheter = []; signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
+            lagreSpor(); sett = [:]; NaerhetListe.shared.tøm(); signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
         } else if lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
             klokke = Task {
@@ -165,8 +224,15 @@ final class Naerhet: NSObject, ObservableObject {
             let x = a.styrke / 8, y = b.styrke / 8
             return x != y ? x > y : a.id.uuidString < b.id.uuidString
         }
-        if sortert != enheter { enheter = sortert }
-        let sterkest = sett.values.filter { !erSperret($0.enhet) }.map(\.snitt).max()
+        let liste = NaerhetListe.shared
+        if liste.vises {
+            if sortert != liste.enheter { liste.enheter = sortert }
+            let historikk = spor.values.sorted { ($0.ganger, $0.sist) > ($1.ganger, $1.sist) }
+            if historikk != liste.spor { liste.spor = historikk }
+        }
+        if Date().timeIntervalSince(lagret) > 60 { lagreSpor() }
+        let minst = UserDefaults.standard.integer(forKey: Self.gangerNøkkel)
+        let sterkest = sett.values.filter { !erSperret($0.enhet) && (spor[$0.enhet.id]?.ganger ?? 1) > minst }.map(\.snitt).max()
         let s = sterkest.map { Int($0.rounded()) }
         if s != signal { signal = s }
         let inn = Self.tall(Self.innNøkkel, Self.innStandard)
@@ -176,6 +242,17 @@ final class Naerhet: NSObject, ObservableObject {
         if seteller != sett.count { seteller = sett.count }
         if ny != nær { nær = ny }
     }
+}
+
+/// Listene til Innstillinger, fylles bare mens de vises
+@MainActor
+final class NaerhetListe: ObservableObject {
+    static let shared = NaerhetListe()
+    var vises = false
+    @Published var enheter: [Naerhet.Enhet] = []
+    @Published var spor: [Naerhet.Spor] = []
+
+    func tøm() { enheter = []; spor = [] }
 }
 
 extension Naerhet: @preconcurrency CBCentralManagerDelegate {
@@ -202,6 +279,7 @@ extension Naerhet: @preconcurrency CBCentralManagerDelegate {
         if let merke = Self.merke(advertisementData) { enhet.merke = merke }
         let snitt = gammel.map { ($0 + rssi.doubleValue) / 2 } ?? rssi.doubleValue
         sett[p.identifier] = (snitt, Date(), enhet)
+        noter(p.identifier, advertisementData, enhet: enhet, rssi: Int(rssi.intValue))
         if !nær, snitt > Double(Self.tall(Self.innNøkkel, Self.innStandard)), gammel != nil { vurder() }
     }
 }
