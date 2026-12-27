@@ -6,7 +6,9 @@ struct SamtaleSide: View {
     private var motor: Motor { ramme.motor }
     @FocusState private var fokus: Bool
     @State private var pos = ScrollPosition(idType: Int.self)
+    /// Vil han følge bunnen? Bare hans egen rulling (og pilknappen) endrer det, aldri tastatur, nytt innhold eller appbytte
     @State private var vedBunn = true
+    @Environment(\.scenePhase) private var fase
     @State private var satt = false
     @State private var viser: Vedlegg?
     @State private var bredde: CGFloat = 0
@@ -17,7 +19,8 @@ struct SamtaleSide: View {
     var body: some View {
         ScrollView {
             // Margen ligger i hver rad, ikke rundt lista: rullingen legger raden helt inntil kanten når den hopper til en melding
-            LazyVStack(alignment: .leading, spacing: 18) {
+            // Ikke Lazy: gjettede høyder fikk lista til å hoppe når han kom tilbake til appen
+            VStack(alignment: .leading, spacing: 18) {
                 Toppmeldinger(motor: motor).modifier(Radmarg(bred: bredde > 560))
                 if let s {
                     ForEach(s.meldinger.indices, id: \.self) { i in
@@ -31,10 +34,13 @@ struct SamtaleSide: View {
         .scrollPosition($pos, anchor: .top)
         .scrollDismissesKeyboard(.interactively)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bredde = $0 }
-        .onScrollGeometryChange(for: Bool.self) { g in g.contentOffset.y + g.containerSize.height >= g.contentSize.height + g.contentInsets.bottom - 40 } action: { _, b in
+        .onScrollPhaseChange { gammel, ny, c in
             guard satt else { return }
-            vedBunn = b
-            if b { motor.rullet(max(0, (s?.meldinger.count ?? 1) - 1), bunn: true) }
+            if ny == .interacting { vedBunn = false }
+            else if ny == .idle, gammel == .interacting || gammel == .decelerating {
+                vedBunn = c.geometry.contentSize.height - c.geometry.visibleRect.maxY < 60
+                if vedBunn { motor.rullet(max(0, (s?.meldinger.count ?? 1) - 1), bunn: true) }
+            }
         }
         .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.05) { ider in
             if satt, !vedBunn, let f = ider.min() { motor.rullet(f, bunn: false) }
@@ -42,6 +48,9 @@ struct SamtaleSide: View {
         // Innholdet eller skrivefeltet endret høyde: systemet holder bunnen (eller stedet han leser). Aldri rull selv når høyden
         // endres: rullingen endrer høyden igjen, og appen ble stående i ring til iOS stoppet den (krasj 27.12.2026).
         .defaultScrollAnchor(vedBunn ? .bottom : .top, for: .sizeChanges)
+        // Tastaturet eller feltet nederst tok plass: hold siste linje synlig. Rulling endrer aldri disse tallene, så dette går ikke i ring.
+        .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, _ in if vedBunn { pos.scrollTo(edge: .bottom) } }
+        .onChange(of: fase) { _, ny in if ny == .active, vedBunn { pos.scrollTo(edge: .bottom) } }
         .onChange(of: s?.id, initial: true) { rullTilbake() }
         .onChange(of: s?.meldinger.count) { if vedBunn { pos.scrollTo(edge: .bottom) } }
         .overlay(alignment: .bottomTrailing) { if !vedBunn { ned } }
@@ -69,7 +78,7 @@ struct SamtaleSide: View {
         Task { try? await Task.sleep(for: .milliseconds(400)); satt = true }
     }
     private var ned: some View {
-        Button { withAnimation { pos.scrollTo(edge: .bottom) } } label: { Image(systemName: "arrow.down").frame(width: 40, height: 40).background(.regularMaterial, in: Circle()) }
+        Button { vedBunn = true; withAnimation { pos.scrollTo(edge: .bottom) } } label: { Image(systemName: "arrow.down").frame(width: 40, height: 40).background(.regularMaterial, in: Circle()) }
             .buttonStyle(.plain).foregroundStyle(.tint).padding(16).accessibilityLabel("Til bunnen")
     }
 
