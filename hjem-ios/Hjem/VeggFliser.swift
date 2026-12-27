@@ -59,9 +59,9 @@ private struct BareNær<Innhold: View>: View {
         if nærhet.nær {
             VStack(alignment: .leading, spacing: 10) { innhold }
         } else {
-            Label("Vises når du er nær, eller trykk for finger", systemImage: "touchid").font(.title3).foregroundStyle(.secondary)
-                .contentShape(.rect)
-                .onTapGesture { nærhet.medFinger() }
+            Button { nærhet.medFinger() } label: { Label("Vises når du er nær, eller trykk for finger", systemImage: "touchid").font(.title3).foregroundStyle(.secondary)
+                .contentShape(.rect) }
+                .buttonStyle(.plain)
         }
     }
 }

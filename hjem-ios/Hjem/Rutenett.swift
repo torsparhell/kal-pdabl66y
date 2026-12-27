@@ -212,10 +212,10 @@ struct VeggRutenett<Innhold: View>: View {
 
     /// Som hjemskjermen (Tor 27.12.2026): minus øverst til venstre, dra-hjørne nede til høyre, trykk gir meny
     private func redigerLag(_ f: VeggFlis, cb: CGFloat, ch: CGFloat) -> some View {
-        Color.clear
-            .contentShape(.rect)
-            .onTapGesture { meny = f.type }
-            .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+        Button { meny = f.type } label: { Color.clear.contentShape(.rect) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(f.type.navn)
+            .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
                 .onChanged { dra = (f.type, $0.translation) }
                 .onEnded { v in
                     dra = nil

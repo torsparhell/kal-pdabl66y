@@ -63,13 +63,13 @@ struct VeggBrevInnhold: View {
     @Environment(\.flisHoyde) private var høyde
 
     var body: some View {
-        HStack {
+        Button { naerhet.medFinger() } label: { HStack {
             Text(vegg.antall == 1 ? "1 ny" : "\(vegg.antall) nye").font(.title2.weight(.medium))
             Spacer()
             if !naerhet.nær { Image(systemName: "touchid").font(.title2).foregroundStyle(.tint).accessibilityLabel("Lås opp med fingeren") }
         }
-        .contentShape(.rect)
-        .onTapGesture { naerhet.medFinger() }
+        .contentShape(.rect) }
+        .buttonStyle(.plain)
         if naerhet.nær {
             ForEach(vegg.brev.prefix(høyde >= 3 ? 3 : (høyde == 2 ? 2 : 0))) { b in
                 VStack(alignment: .leading, spacing: 2) {
@@ -87,14 +87,14 @@ struct VeggBrevInnhold: View {
             if høyde >= 3, vegg.antall > 3 { Text("og \(vegg.antall - 3) til").font(.callout).foregroundStyle(.secondary) }
         } else {
             ForEach(0..<min(vegg.antall, høyde > 1 ? 2 : 0), id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 6) {
+                Button { naerhet.medFinger() } label: { VStack(alignment: .leading, spacing: 6) {
                     Capsule().frame(width: 110, height: 12)
                     Capsule().frame(maxWidth: 260).frame(height: 10)
                 }
                 .foregroundStyle(Color.secondary.opacity(0.25))
+                .contentShape(.rect) }
+                .buttonStyle(.plain)
                 .accessibilityHidden(true)
-                .contentShape(.rect)
-                .onTapGesture { naerhet.medFinger() }
             }
         }
         if let f = vegg.feil { Text(f).font(.callout).foregroundStyle(.orange) }
