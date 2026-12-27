@@ -37,6 +37,8 @@ enum Personvern {
         JobbEksport.slett()
         DagsverkCache.clear()
         JobbDeling.slett()                      // det Hjemme har fått gjennom iCloud
+        UserDefaults.standard.removeObject(forKey: HjemmeDeling.statusNokkel)
+        UserDefaults.standard.removeObject(forKey: HjemmeDeling.skjermDatoNokkel)
         TogVarsel.shared.stopp()                // togfølging og ventende togvarsler (gjennomgang 12.12.2026)
         WebStore.slettNedlastinger()            // filer åpnet i forhåndsvisningen
         DagsverkCache.topasDager = [:]

@@ -64,6 +64,7 @@ struct InnstillingerPage: View {
     /// «Glem» og «Fjern» skjer med en gang, med Angre i boblen nederst (kodegjennomgang 21.12.2026)
     @State private var angre: InnstAngre?
     @AppStorage("kontakter.synk") private var kontakterSynk = false
+    @AppStorage(HjemmeDeling.statusNokkel) private var hjemmeStatus = ""
     @AppStorage("kontakter.harSynket") private var harSynket = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -240,6 +241,13 @@ struct InnstillingerPage: View {
     }
 
     @ViewBuilder private var bodyDel1Del3: some View {
+        Section {
+            Text(hjemmeStatus.isEmpty ? "Ingenting delt ennå. Hent fra TPO først." : hjemmeStatus)
+                .font(.footnote).foregroundStyle(.secondary)
+        } header: {
+            Text("Hjemme på iPaden")
+        }
+
         Section {
             Button("Slett alt på denne telefonen", role: .destructive) { bekreftSlett = true }
                 .confirmationDialog("", isPresented: $bekreftSlett, titleVisibility: .hidden) {

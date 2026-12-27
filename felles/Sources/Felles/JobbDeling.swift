@@ -34,35 +34,92 @@ public struct JobbDeling: Codable, Equatable {
 
     public init() {}
 
-    private static var oppslag: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "no.sparhell.jobb",
-         kSecAttrAccount as String: "deling",
-         kSecAttrAccessGroup as String: "58JTXHRBED.no.sparhell.jobb.deling",
-         kSecAttrSynchronizable as String: true,
-         kSecUseDataProtectionKeychain as String: true]
+    // Delt i flere små elementer (27.12.2026): vaktene i «deling» og hver skjerm i «skjerm-<dato>», så en stor
+    // Dagsverk-skjerm aldri holder igjen vaktene i synken. «skjermer» i hovedelementet står tom, så eldre lesere virker.
+    private static let hovedkonto = "deling"
+    private static let skjermPrefiks = "skjerm-"
+
+    /// nil = alle elementene delingen har
+    private static func oppslag(_ konto: String?) -> [String: Any] {
+        var q: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "no.sparhell.jobb",
+            kSecAttrAccessGroup as String: "58JTXHRBED.no.sparhell.jobb.deling",
+            kSecAttrSynchronizable as String: true,
+            kSecUseDataProtectionKeychain as String: true]
+        if let konto { q[kSecAttrAccount as String] = konto }
+        return q
     }
 
-    public static func les() -> JobbDeling? {
-        var q = oppslag
+    private static func hent(_ konto: String) -> (data: Data?, status: OSStatus) {
+        var q = oppslag(konto)
         q[kSecReturnData as String] = true
         var svar: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &svar) == errSecSuccess, let pakket = svar as? Data,
-              let data = try? (pakket as NSData).decompressed(using: .zlib) as Data else { return nil }
-        return try? JSONDecoder().decode(JobbDeling.self, from: data)
+        let status = SecItemCopyMatching(q as CFDictionary, &svar)
+        guard status == errSecSuccess else { return (nil, status) }
+        guard let pakket = svar as? Data, let data = try? (pakket as NSData).decompressed(using: .zlib) as Data
+        else { return (nil, errSecDecode) }
+        return (data, status)
     }
 
-    public func lagre() {
-        guard let data = try? JSONEncoder().encode(self),
-              let pakket = try? (data as NSData).compressed(using: .zlib) as Data else { return }
-        let ny = [kSecValueData as String: pakket]
-        if SecItemUpdate(Self.oppslag as CFDictionary, ny as CFDictionary) == errSecItemNotFound {
-            var q = Self.oppslag
-            q[kSecValueData as String] = pakket
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            SecItemAdd(q as CFDictionary, nil)
+    private static func skjermdatoer() -> [String] {
+        var q = oppslag(nil)
+        q[kSecReturnAttributes as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitAll
+        var svar: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &svar) == errSecSuccess, let rader = svar as? [[String: Any]] else { return [] }
+        return rader.compactMap { $0[kSecAttrAccount as String] as? String }
+            .filter { $0.hasPrefix(skjermPrefiks) }
+            .map { String($0.dropFirst(skjermPrefiks.count)) }
+    }
+
+    private static func skjerm(_ dato: String) -> String? {
+        hent(skjermPrefiks + dato).data.flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    public static func les() -> JobbDeling? { lesMedStatus().deling }
+
+    /// Delingen og SecItem-statusen for vaktene (errSecSuccess når alt gikk bra), til diagnose. Aldri innholdet.
+    public static func lesMedStatus() -> (deling: JobbDeling?, status: OSStatus) {
+        let (data, status) = hent(hovedkonto)
+        guard let data else { return (nil, status) }
+        guard var d = try? JSONDecoder().decode(JobbDeling.self, from: data) else { return (nil, errSecDecode) }
+        for dato in skjermdatoer() {
+            if let html = skjerm(dato) { d.skjermer[dato] = html }
         }
+        return (d, status)
     }
 
-    public static func slett() { SecItemDelete(oppslag as CFDictionary) }
+    private static func skriv(_ konto: String, _ data: Data) -> OSStatus {
+        guard let pakket = try? (data as NSData).compressed(using: .zlib) as Data else { return errSecParam }
+        let status = SecItemUpdate(oppslag(konto) as CFDictionary, [kSecValueData as String: pakket] as CFDictionary)
+        guard status == errSecItemNotFound else { return status }
+        var q = oppslag(konto)
+        q[kSecValueData as String] = pakket
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(q as CFDictionary, nil)
+    }
+
+    /// Skriver det som er endret. Gir errSecSuccess, eller den første feilkoden.
+    @discardableResult
+    public func lagre() -> OSStatus {
+        var feil = errSecSuccess
+        var hoved = self
+        hoved.skjermer = [:]
+        let gammel = Self.hent(Self.hovedkonto).data.flatMap { try? JSONDecoder().decode(JobbDeling.self, from: $0) }
+        if hoved != gammel {
+            guard let data = try? JSONEncoder().encode(hoved) else { return errSecParam }
+            feil = Self.skriv(Self.hovedkonto, data)
+        }
+        for (dato, html) in skjermer where Self.skjerm(dato) != html {
+            let status = Self.skriv(Self.skjermPrefiks + dato, Data(html.utf8))
+            if feil == errSecSuccess { feil = status }
+        }
+        for dato in Self.skjermdatoer() where skjermer[dato] == nil {
+            SecItemDelete(Self.oppslag(Self.skjermPrefiks + dato) as CFDictionary)
+        }
+        return feil
+    }
+
+    public static func slett() { SecItemDelete(oppslag(nil) as CFDictionary) }
 }

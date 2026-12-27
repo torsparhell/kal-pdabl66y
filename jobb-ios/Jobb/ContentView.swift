@@ -90,6 +90,7 @@ struct ContentView: View {
             if phase == .active {
                 JobbAlarm.ryddEnGang()
                 JobbEksport.skriv(store.tpo)   // jobbkalenderen fra Almanakk kan ha endret seg
+                HjemmeDeling.aktiv(store.tpo)  // det Hjemme på iPaden viser
                 store.pushTPOEndringer()       // banneret på Dagsverk (Godta/Avvis kan være gjort i Almanakk)
                 store.refreshPhonebook()
                 store.refreshTPO()   // henter ferske TPO-data hvis du fortsatt er innlogget
