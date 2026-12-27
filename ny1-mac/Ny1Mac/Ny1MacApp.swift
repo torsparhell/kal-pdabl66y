@@ -18,7 +18,7 @@ struct Ny1MacApp: App {
         Window("Lokal KI", id: "hoved") {
             Rot(ramme: ramme).frame(minWidth: 760, minHeight: 520)
                 .onAppear { ramme.motor.start() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ramme.jobber.les(); if !ramme.motor.koblet { ramme.motor.nyttForsok() } }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in if !ramme.motor.koblet { ramme.motor.nyttForsok() } }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in ramme.motor.lagreAlt() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in ramme.motor.lagreAlt() }
         }

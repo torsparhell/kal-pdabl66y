@@ -26,7 +26,7 @@ struct Rot: View {
             // Tilbake fra samtalen til startsiden: der begynner en ny. Den gamle ligger under Samtaler.
             if gammel.contains(.samtale), !ny.contains(.samtale), !ny.contains(.snakk) { motor.aapne(nil) }
             // Samtalen fra «Snakk sammen» ligger klar når han går tilbake
-            else if gammel.last == .snakk, ny.isEmpty, motor.apen != nil { ramme.sti = [.samtale] }
+            else if gammel.last == .snakk, ny.isEmpty, motor.apen != nil { ramme.visSamtale() }
         }
     }
     private struct Inkdeksel: ViewModifier {

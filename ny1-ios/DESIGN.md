@@ -4,7 +4,7 @@
 
 ## GJELDER NÅ
 - **Farge:** grønn, `#0F6E56` (lys) og `#1D9E75` (mørk). Oransje for det som ikke virker. Aldri rødt.
-- **Start:** systemets store tittel «Lokal KI» (bare én), så én linje med modellen til venstre og antall svar i dag til høyre, tre likestilte ferdige jobber, «Vis 3 andre» og «Lag egen», og skrivefeltet nederst.
+- **Start:** systemets store tittel «Lokal KI» (bare én), så én linje med modellen til venstre og antall svar i dag til høyre, ellers tom flate, og skrivefeltet nederst. Ingen forslag til hva man kan gjøre (Tor 27.12.2026).
 - **Søylen på start:** søk, tidligere samtaler, modeller. Nederst uthevet: «Snakk sammen».
 - **Samtale:** svaret i full bredde, spørsmålet i grønn boble til høyre. Under svaret: én lav rad med symboler (Kopier, Les opp, Ny gren, Prøv en annen modell). Samme marg som resten av appen. Fast bakgrunn bak tittelen (`fastTopp`), på alle sidene som ruller. Privat samtale: «Privat, blir på PC-en» og eventuelt «Bare trygge sider» rett over skrivefeltet. Stopp øverst i søylen mens den svarer. To svar står side om side på den indre skjermen og på Mac.
 - **Uten modell:** én modell foreslås med én knapp. Teksten venter og sendes av seg selv.
@@ -16,6 +16,9 @@
 - **Innstillinger** bak tannhjulet på siden Modeller.
 - **Mac:** samme sider, ingen venstremeny. Modellene i et felt til høyre som kan skjules.
 - **Skrivefeltet** ligger nederst med systemets `safeAreaBar`, som i Meldinger. Det er innholdet på siden, ikke en egen knapperad.
+
+- **Tilbake fra en samtale (Tor 27.12.2026):** går til Samtaler (oversikten), som i Claude-appen. Derfra til start.
+- **Tastaturet (Tor 27.12.2026):** legges ned ved trykk utenfor og når han sender. Nye svar og siste linje ligger alltid over det når han følger bunnen.
 
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.

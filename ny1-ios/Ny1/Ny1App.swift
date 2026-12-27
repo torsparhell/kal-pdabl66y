@@ -22,7 +22,7 @@ struct Ny1App: App {
             Rot(ramme: ramme)
                 .onChange(of: fase, initial: true) { _, ny in
                     switch ny {
-                    case .active: Bakgrunnstid.slutt(); ramme.motor.start(); ramme.motor.sjekkInk(); ramme.jobber.les(); Task { await Feillogg.sendLagrede() }
+                    case .active: Bakgrunnstid.slutt(); ramme.motor.start(); ramme.motor.sjekkInk(); Task { await Feillogg.sendLagrede() }
                     case .background: tilBakgrunnen()
                     default: ramme.motor.lagreAlt()
                     }

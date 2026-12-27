@@ -52,7 +52,15 @@ struct SamtaleSide: View {
         .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, _ in if vedBunn { pos.scrollTo(edge: .bottom) } }
         .onChange(of: fase) { _, ny in if ny == .active, vedBunn { pos.scrollTo(edge: .bottom) } }
         .onChange(of: s?.id, initial: true) { rullTilbake() }
-        .onChange(of: s?.meldinger.count) { if vedBunn { pos.scrollTo(edge: .bottom) } }
+        // Ny melding (hans spørsmål og svaret) skal alltid synes, over tastaturet
+        .onChange(of: s?.meldinger.count ?? 0) { gammel, ny in
+            if satt, ny > gammel { vedBunn = true }
+            if vedBunn { pos.scrollTo(edge: .bottom) }
+        }
+        // Svaret vokser mens det skrives. Teksten styrer rullingen, ikke høyden (se over).
+        .onChange(of: s?.meldinger.last.map { m in m.varianter.reduce(m.tekst.utf8.count) { $0 + $1.tekst.utf8.count } } ?? 0) { if vedBunn, svarer { pos.scrollTo(edge: .bottom) } }
+        // Trykk utenfor tastaturet legger det ned. Står før skrivefeltet, så trykk der ikke teller.
+        .simultaneousGesture(TapGesture().onEnded { fokus = false })
         .overlay(alignment: .bottomTrailing) { if !vedBunn { ned } }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {

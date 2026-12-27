@@ -90,7 +90,12 @@ struct Skrivefelt: View {
         } else if motor.utkast.tomt {
             rund("mic", "Snakk inn tekst", fylt: false) { Task { await ramme.tale.start(); if ramme.tale.tilstand == .ingenTilgang { ramme.boble = Boble(tekst: "Lokal KI får ikke bruke mikrofonen.") } } }
         } else {
-            rund("arrow.up", "Send", fylt: true) { ramme.send() }.disabled(motor.svarer != nil).keyboardShortcut(.return, modifiers: .command)
+            rund("arrow.up", "Send", fylt: true) {
+                #if os(iOS)
+                fokus = false
+                #endif
+                ramme.send()
+            }.disabled(motor.svarer != nil).keyboardShortcut(.return, modifiers: .command)
         }
     }
     private func rund(_ s: String, _ navn: String, fylt: Bool, _ g: @escaping () -> Void) -> some View {

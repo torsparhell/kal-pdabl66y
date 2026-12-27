@@ -1,12 +1,11 @@
 import Felles
 import SwiftUI
 
-/// Det skjermene deler: hvor vi er, boblen og de ferdige jobbene
+/// Det skjermene deler: hvor vi er og boblen
 @MainActor @Observable
 final class Ramme {
     enum Side: Hashable { case samtale, samtaler, modeller, snakk, innstillinger, logg }
     let motor: Motor
-    let jobber: Jobber
     let tale = Taleopptaker()
     let opplesing = Opplesing()
     var sti: [Side] = []
@@ -16,9 +15,12 @@ final class Ramme {
     var visModeller = true
 
     init(motor: Motor) {
-        self.motor = motor; jobber = Jobber()
-        if motor.apen != nil { sti = [.samtale] }
+        self.motor = motor
+        if motor.apen != nil { visSamtale() }
     }
+
+    /// Samtalen ligger alltid oppå oversikten, så Tilbake går dit (Tor 27.12.2026)
+    func visSamtale() { sti = [.samtaler, .samtale] }
 
     func gaaTil(_ s: Side) {
         #if os(macOS)
@@ -28,7 +30,7 @@ final class Ramme {
     }
     func aapne(_ id: String) {
         motor.aapne(id)
-        sti = [.samtale]
+        visSamtale()
     }
     func hjem() { motor.aapne(nil); sti = [] }
     func slett(_ h: Samtalehode) {
@@ -63,16 +65,16 @@ final class Ramme {
             var u = Utkast(tekst: [p.instruks, p.tekst].filter { !$0.isEmpty }.joined(separator: "\n\n"))
             for f in p.filer { if let v = try? Vedleggsleser.les(f.data, navn: f.navn) { u.vedlegg.append(v) } else { boble = Boble(tekst: "«\(f.navn)» lot seg ikke lese.") } }
             motor.nySamtale(p.filer.first?.navn ?? (p.tekst.isEmpty ? "Delt" : p.tekst), u)
-            sti = [.samtale]
+            visSamtale()
             if !p.instruks.isEmpty { send() }
         }
     }
     func send() {
         let r = motor.send()
-        if r == .sendt { sti = [.samtale] }
+        if r == .sendt { visSamtale() }
     }
-    func nyInkognito(fra: String? = nil) { Task { if await motor.nyInk(fra: fra) { sti = [.samtale] } } }
-    func aapneInkognito(_ id: String) { Task { if await motor.aapneInk(id) { sti = [.samtale] } } }
+    func nyInkognito(fra: String? = nil) { Task { if await motor.nyInk(fra: fra) { visSamtale() } } }
+    func aapneInkognito(_ id: String) { Task { if await motor.aapneInk(id) { visSamtale() } } }
     func gaa(_ i: Inngang) {
         if motor.ink != nil { hjem() }   // widget, Siri og Kontrollsenter går aldri inn i inkognito
         switch i {
@@ -82,26 +84,6 @@ final class Ramme {
         case .del: hentDeling()
         }
     }
-}
-
-/// De ferdige jobbene og Tors egne. Egne følger med mellom iPhone og Mac.
-@MainActor @Observable
-final class Jobber {
-    private(set) var egne: [Jobb] = []
-    @ObservationIgnored private let ring = SynketNokkelring(tjeneste: "no.sparhell.ny1.jobber")
-    init() { les() }
-    func les() { egne = ring.les("egne").flatMap { try? JSONDecoder().decode([Jobb].self, from: $0) } ?? egne }
-    /// Egne først, så de ferdige
-    var alle: [Jobb] { egne + Jobb.ferdige.filter { f in !egne.contains { $0.id == f.id } } }
-    func lagre(_ j: Jobb) {
-        var j = j
-        j.egen = true
-        if let i = egne.firstIndex(where: { $0.id == j.id }) { egne[i] = j } else { egne.insert(j, at: 0) }
-        skriv()
-    }
-    /// En endret ferdig jobb går tilbake til slik den var
-    func slett(_ id: String) { egne.removeAll { $0.id == id }; skriv() }
-    private func skriv() { ring.lagre(try? JSONEncoder().encode(egne), "egne") }
 }
 
 /// Linja øverst når PC-en ikke er med. Sier hvorfor, og har én knapp når det finnes noe å gjøre.
