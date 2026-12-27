@@ -88,3 +88,9 @@
 - Innstillinger på veggen har en levende liste over Bluetooth-enheter i nærheten (seks, så «Se alle»). «Ikke åpne» sperrer enheten fra å åpne skjermen; sperrede står øverst med «Tillat».
 - Historikk (bare på skjermen): besøk, først og sist sett, og alt enheten sender; trykk på raden for detaljer. Valg: Bluetooth åpner for alle, eller bare sett over 10 eller 100 ganger.
 - Veien: klokke → iPhone (egen innlogging) → serveren (`hjem_vegg_opplas`) → veggskjermen, som spør hvert 3. sekund.
+
+## Fargerik vegg uten topp- og bunnlinje (Tor 27.12.2026, godkjent skisse)
+- Ingen verktøylinje eller bunnlinje på veggen: én tynn klokkelinje med tid, profil, lås, tegning og batteri. Går foran regelen om systemets verktøylinje, bare på veggskjermen.
+- Jobb: indigo til lilla, stor tid og vakta som tidslinje. Formue: grønn med flate under grafen. Sparemål: korall med hvite søyler. Budsjett: ringer. Brev: forbokstav, navn og emne, uten «N nye».
+- Gjøreliste og Almanakk vises slik de ser ut i appene. Tett: 10 pt mellom og rundt flisene. Aldri halve rader: «og N til».
+- Formue, Budsjett og Sparemål har valget «Utseende»: Stort (den første skissen, standard) eller Kompakt (Tor 27.12.2026).

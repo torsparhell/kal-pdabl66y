@@ -9,9 +9,8 @@ struct HjemView: View {
     @State private var visInnst = false
     @Environment(\.scenePhase) private var fase
     @Environment(\.horizontalSizeClass) private var bredde
-    @ObservedObject private var vegg = Vegg.shared
-    @AppStorage(Profilbytte.nøkkel) private var bytte = Profilbytte.knapp
-    @ObservedObject private var nærhet = Naerhet.shared
+
+    private var klokkelinje: Bool { store.erVegg && bredde == .regular }
 
     var body: some View {
         NavigationStack {
@@ -36,32 +35,26 @@ struct HjemView: View {
             .navigationTitle(store.erVegg ? "" : Dato.overskrift())
             .toolbar {
                 // På veggen ligger tannhjulet i redigeringslinja (Tor 27.12.2026)
-                if !(store.erVegg && bredde == .regular) {
+                if !klokkelinje {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { visInnst = true } label: { Label("Innstillinger", systemImage: "gearshape") }
                     }
                 }
-                // Låsen: fingeren åpner i de valgte minuttene (skisse godkjent 27.12)
-                if store.erVegg && bredde == .regular && vegg.profil == "Tor" {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { if nærhet.nær { nærhet.lås() } else { nærhet.medFinger() } } label: {
-                            Label(nærhet.nær ? "Lås nå" : "Lås opp", systemImage: nærhet.nær ? "lock.open" : "touchid")
-                                .labelStyle(.titleAndIcon)
-                        }
+                // «Ny beskjed» uthevet nederst i søylen, der tommelen hviler (Tor 30.11.2026, se DESIGN.md)
+                if !klokkelinje {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Spacer()
+                        Button { visTegn = true } label: { Label("Ny beskjed", systemImage: "pencil.and.scribble") }
+                            .buttonStyle(.glassProminent)
                     }
                 }
-                // Profilbytte som liten knapp (variant C). Også reserve hvis profilflisa er tatt bort.
-                if store.erVegg && bredde == .regular
-                    && (bytte == .knapp || (bytte == .flis && !vegg.fliser.contains { $0.type == .profil })) {
-                    ToolbarItem(placement: .topBarTrailing) { ProfilKnapp() }
-                }
-                // «Ny beskjed» uthevet nederst i søylen, der tommelen hviler (Tor 30.11.2026, se DESIGN.md)
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Spacer()
-                    Button { visTegn = true } label: { Label("Ny beskjed", systemImage: "pencil.and.scribble") }
-                        .buttonStyle(.glassProminent)
-                }
             }
+            // Veggen: én tynn linje med klokke, profil, lås og tegning i stedet for egne rader (Tor 27.12.2026)
+            .toolbar(klokkelinje ? .hidden : .automatic, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if klokkelinje { Klokkelinje(tegn: { visTegn = true }) }
+            }
+            .statusBarHidden(klokkelinje)
             .overlay(alignment: .bottom) { AngreBobler() }
             .sheet(isPresented: $visTegn) { TegneView().environmentObject(store) }
             .sheet(isPresented: $visInnst) { InnstillingerView().environmentObject(store) }
@@ -519,7 +512,7 @@ struct VeggView: View {
 
     var body: some View {
         GeometryReader { g in
-            VStack(spacing: 14) {
+            VStack(spacing: 10) {
                 if let grunn = store.frakoblet {
                     Label(grunn, systemImage: "wifi.slash")
                         .font(.headline)
@@ -535,8 +528,8 @@ struct VeggView: View {
                     VeggRutenett { flis in vegginnhold(flis).environment(\.flisHoyde, flis.h).environment(\.flisBredde, flis.b) }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
         }
         .background(Color(.systemGroupedBackground))
         .dynamicTypeSize(.xxLarge ... .accessibility3)
@@ -576,10 +569,12 @@ struct VeggView: View {
         case .handle: HandleFlis()
         case .beskjed: BeskjedFlis()
         case .bilder: BilderInnhold(flis: f)
-        case .jobb: Flis(tittel: "Jobb", ikon: "tram.fill") { VeggJobbInnhold() }
-        case .sparemal: Flis(tittel: "Sparemål", ikon: "target") { VeggSparemalInnhold(flis: f) }
-        case .formue: Flis(tittel: "Formue", ikon: "chart.line.uptrend.xyaxis") { VeggFormueInnhold(maneder: f.maneder ?? 12) }
-        case .budsjett: Flis(tittel: "Budsjett", ikon: "creditcard") { VeggBudsjettInnhold(flis: f) }
+        case .jobb:
+            // Brede, høye fliser viser Dagsverk-skjermen fra Jobb, som trenger lys bunn
+            Flis(tittel: "Jobb", ikon: "tram.fill", farger: f.b >= 2 && f.h >= 3 ? nil : VeggFarge.jobb) { VeggJobbInnhold() }
+        case .sparemal: Flis(tittel: "Sparemål", ikon: "target", farger: VeggFarge.sparemal) { VeggSparemalInnhold(flis: f) }
+        case .formue: Flis(tittel: "Formue", ikon: "chart.line.uptrend.xyaxis", farger: VeggFarge.formue) { VeggFormueInnhold(maneder: f.maneder ?? 12, kompakt: f.stil == "kompakt") }
+        case .budsjett: Flis(tittel: (f.visning ?? "igjen") == "igjen" ? "Igjen denne måneden" : "Budsjett denne måneden", ikon: "creditcard") { VeggBudsjettInnhold(flis: f) }
         }
     }
 }
@@ -590,21 +585,26 @@ private struct Flis<Innhold: View>: View {
     var ikon: String?
     var farge: Color = .secondary
     var bakgrunn: AnyShapeStyle = AnyShapeStyle(Color(.secondarySystemGroupedBackground))
+    /// Fargeflis: overgang bak hvit tekst
+    var farger: [Color]? = nil
     @ViewBuilder var innhold: Innhold
+    @Environment(\.colorScheme) var modus
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             if let tittel {
                 Label { Text(tittel.uppercased()) } icon: { if let ikon { Image(systemName: ikon) } }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(farge)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(farger == nil ? farge : .secondary)
             }
             innhold
         }
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(bakgrunn, in: .rect(cornerRadius: 28))
-        .clipped()
+        .environment(\.colorScheme, farger == nil ? modus : .dark)
+        .background(farger.map { AnyShapeStyle(LinearGradient(colors: $0, startPoint: .topLeading, endPoint: .bottomTrailing)) } ?? bakgrunn,
+                    in: .rect(cornerRadius: 28))
+        .clipShape(.rect(cornerRadius: 28))
     }
 }
 
@@ -820,5 +820,65 @@ extension EnvironmentValues {
     var flisHoyde: Int {
         get { self[FlisHoydeKey.self] }
         set { self[FlisHoydeKey.self] = newValue }
+    }
+}
+
+/// Flisfargene fra skissen Tor godkjente 27.12.2026
+enum VeggFarge {
+    static let jobb = [Color(red: 0.17, green: 0.16, blue: 0.47), Color(red: 0.54, green: 0.29, blue: 0.68)]
+    static let formue = [Color(red: 0.04, green: 0.51, blue: 0.47), Color(red: 0.15, green: 0.66, blue: 0.45)]
+    static let sparemal = [Color(red: 0.91, green: 0.33, blue: 0.33), Color(red: 0.95, green: 0.55, blue: 0.20)]
+}
+
+/// Klokkelinja på veggen: tid til venstre, profil i midten, lås, tegning og batteri til høyre.
+private struct Klokkelinje: View {
+    var tegn: () -> Void
+    @ObservedObject var vegg = Vegg.shared
+    @ObservedObject var nærhet = Naerhet.shared
+    @AppStorage(Profilbytte.nøkkel) var bytte = Profilbytte.knapp
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 14) {
+                TimelineView(.everyMinute) { ctx in
+                    Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
+                        .font(.headline).monospacedDigit()
+                }
+                Spacer()
+                if vegg.profil == "Tor" {
+                    Button { if nærhet.nær { nærhet.lås() } else { nærhet.medFinger() } } label: {
+                        Label(nærhet.nær ? "Lås nå" : "Lås opp", systemImage: nærhet.nær ? "lock.open.fill" : "touchid")
+                    }
+                }
+                Button(action: tegn) { Label("Ny beskjed", systemImage: "pencil.and.scribble") }
+                TimelineView(.everyMinute) { _ in Batteri() }
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            // Med profillinje eller profilflis byttes det der; flisa kan være tatt bort, da står velgeren her
+            if bytte == .knapp || (bytte == .flis && !vegg.fliser.contains { $0.type == .profil }) {
+                ProfilLinje(kompakt: true)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .dynamicTypeSize(.large)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(Color(.systemGroupedBackground))
+    }
+}
+
+private struct Batteri: View {
+    var body: some View {
+        let e = UIDevice.current
+        e.isBatteryMonitoringEnabled = true
+        let p = Int((e.batteryLevel * 100).rounded())
+        return Group {
+            if p >= 0 {
+                Label("\(p) %", systemImage: e.batteryState == .charging || e.batteryState == .full ? "battery.100percent.bolt"
+                      : (p > 60 ? "battery.75percent" : (p > 30 ? "battery.50percent" : "battery.25percent")))
+                    .monospacedDigit()
+            }
+        }
     }
 }

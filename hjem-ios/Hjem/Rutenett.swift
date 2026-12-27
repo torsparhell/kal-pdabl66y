@@ -56,6 +56,8 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var poster: [String]?
     var visning: String?
     var maneder: Int?
+    /// Utseendet på pengeflisene: nil = stort (den første skissen), «kompakt»
+    var stil: String?
     /// Profilflisa: flisa som ga fra seg en rad for å gi den plass
     var lånt: FlisType?
 
@@ -99,7 +101,7 @@ final class Vegg: ObservableObject {
             UserDefaults.standard.set(profil, forKey: "sisteFra")
             if profil != "Tor" { oppsett = .borte }
             borte = Self.les(Self.nøkkel(Self.nøkkel, profil)) ?? Self.startFor(profil)
-            nære = Self.les(Self.nøkkel(Self.nærNøkkel, profil)) ?? Self.nærStartFor(profil)
+            nære = Self.lesNære(profil)
             angre = nil
         }
     }
@@ -127,10 +129,21 @@ final class Vegg: ObservableObject {
     }
     private static func nærStartFor(_ profil: String) -> [VeggFlis] {
         profil == "Tor" ? [
-            VeggFlis(type: .jobb, x: 0, y: 0, b: 1, h: 2), VeggFlis(type: .sparemal, x: 1, y: 0, b: 1, h: 2),
-            VeggFlis(type: .formue, x: 2, y: 0, b: 1, h: 2), VeggFlis(type: .budsjett, x: 0, y: 2, b: 2, h: 2),
-            VeggFlis(type: .brev, x: 2, y: 2, b: 1, h: 2),
+            VeggFlis(type: .jobb, x: 0, y: 0, b: 1, h: 2), VeggFlis(type: .formue, x: 0, y: 2, b: 1, h: 1),
+            VeggFlis(type: .sparemal, x: 0, y: 3, b: 1, h: 1), VeggFlis(type: .gjoremal, x: 1, y: 0, b: 1, h: 3),
+            VeggFlis(type: .budsjett, x: 1, y: 3, b: 1, h: 1), VeggFlis(type: .kalender, x: 2, y: 0, b: 1, h: 3),
+            VeggFlis(type: .brev, x: 2, y: 3, b: 1, h: 1),
         ] : startFor(profil)
+    }
+    /// Standarden før 27.12 kl. 16. Står den urørt, byttes den med den nye.
+    private static let forrigeNære = [
+        VeggFlis(type: .jobb, x: 0, y: 0, b: 1, h: 2), VeggFlis(type: .sparemal, x: 1, y: 0, b: 1, h: 2),
+        VeggFlis(type: .formue, x: 2, y: 0, b: 1, h: 2), VeggFlis(type: .budsjett, x: 0, y: 2, b: 2, h: 2),
+        VeggFlis(type: .brev, x: 2, y: 2, b: 1, h: 2),
+    ]
+    private static func lesNære(_ profil: String) -> [VeggFlis] {
+        guard let f = les(nøkkel(nærNøkkel, profil)), f != forrigeNære else { return nærStartFor(profil) }
+        return f
     }
 
     private static func les(_ nøkkel: String) -> [VeggFlis]? {
@@ -144,7 +157,7 @@ final class Vegg: ObservableObject {
         let p = UserDefaults.standard.string(forKey: Self.profilNøkkel) ?? "Tor"
         profil = p
         borte = Self.les(Self.nøkkel(Self.nøkkel, p)) ?? Self.startFor(p)
-        nære = Self.les(Self.nøkkel(Self.nærNøkkel, p)) ?? Self.nærStartFor(p)
+        nære = Self.lesNære(p)
     }
 
     /// Profilflisa finnes bare når bytte skjer med flis. Er veggen full, gir den største flisa fra seg en rad,
@@ -232,7 +245,7 @@ struct VeggRutenett<Innhold: View>: View {
     @Environment(\.accessibilityReduceMotion) private var roligere
     @AppStorage(Profilbytte.nøkkel) private var bytte = Profilbytte.knapp
 
-    private let luft: CGFloat = 14
+    private let luft: CGFloat = 10
 
     var body: some View {
         VStack(spacing: 10) {
@@ -457,8 +470,9 @@ struct ProfilValg: View {
     }
 }
 
-/// Variant B: fast linje over flisene.
+/// Variant B: fast linje over flisene. Kompakt i klokkelinja.
 struct ProfilLinje: View {
+    var kompakt = false
     @ObservedObject private var vegg = Vegg.shared
 
     var body: some View {
@@ -468,9 +482,10 @@ struct ProfilLinje: View {
                 Button { vegg.profil = navn } label: {
                     HStack(spacing: 10) {
                         ProfilMerke(navn: navn, aktiv: aktiv)
-                        Text(navn).font(.title3.weight(aktiv ? .semibold : .regular))
+                        Text(navn).font(kompakt ? .headline : .title3.weight(aktiv ? .semibold : .regular))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .padding(.horizontal, kompakt ? 12 : 0)
+                    .frame(maxWidth: kompakt ? nil : .infinity, minHeight: kompakt ? 36 : 48)
                     .background(aktiv ? Color(.secondarySystemGroupedBackground) : .clear, in: .capsule)
                     .contentShape(.capsule)
                 }
@@ -478,24 +493,8 @@ struct ProfilLinje: View {
                 .accessibilityAddTraits(aktiv ? .isSelected : [])
             }
         }
-        .padding(5)
+        .padding(kompakt ? 3 : 5)
         .background(Color.secondary.opacity(0.12), in: .capsule)
-    }
-}
-
-/// Variant C: liten knapp øverst til høyre som bytter til den andre.
-struct ProfilKnapp: View {
-    @ObservedObject private var vegg = Vegg.shared
-
-    var body: some View {
-        Button { vegg.profil = vegg.profil == "Tor" ? "Elisabeth" : "Tor" } label: {
-            HStack(spacing: 8) {
-                ProfilMerke(navn: vegg.profil, aktiv: true)
-                Text(vegg.profil).font(.headline)
-                Image(systemName: "arrow.left.arrow.right")
-            }
-        }
-        .accessibilityLabel("Profil: \(vegg.profil). Trykk for å bytte")
     }
 }
 
@@ -570,6 +569,15 @@ private struct FlisInnstillinger: View {
                     }
                 case .budsjett: BudsjettValg(poster: felt(\.poster, VeggBudsjett.standard), visning: felt(\.visning, "igjen"))
                 default: EmptyView()
+                }
+                if type == .sparemal || type == .formue || type == .budsjett {
+                    Section("Utseende") {
+                        Picker("Utseende", selection: felt(\.stil, "stor")) {
+                            Text("Stort").tag("stor")
+                            Text("Kompakt").tag("kompakt")
+                        }
+                        .pickerStyle(.segmented)
+                    }
                 }
                 Section {
                     Button("Ta bort fra veggen", role: .destructive) { dismiss(); vegg.taBort(type) }

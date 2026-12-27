@@ -28,7 +28,7 @@ final class VeggBrev: ObservableObject {
                 let token = try await GoogleAuth.shared.accessToken(for: konto.id)
                 let l: Liste = try await get("messages?labelIds=INBOX&labelIds=UNREAD&maxResults=50", token)
                 sum += l.messages?.count ?? 0
-                for m in (l.messages ?? []).prefix(3) {
+                for m in (l.messages ?? []).prefix(8) {
                     let d: Melding = try await get("messages/\(m.id)?format=metadata&metadataHeaders=From&metadataHeaders=Subject", token)
                     let hode = { (n: String) in d.payload?.headers?.first { $0.name.lowercased() == n }?.value ?? "" }
                     let fra = hode("from").components(separatedBy: " <").first?.replacingOccurrences(of: "\"", with: "") ?? ""
@@ -60,43 +60,54 @@ final class VeggBrev: ObservableObject {
 struct VeggBrevInnhold: View {
     @ObservedObject private var vegg = VeggBrev.shared
     @ObservedObject private var naerhet = Naerhet.shared
-    @Environment(\.flisHoyde) private var høyde
 
     var body: some View {
-        Button { naerhet.medFinger() } label: { HStack {
-            Text(vegg.antall == 1 ? "1 ny" : "\(vegg.antall) nye").font(.title2.weight(.medium))
-            Spacer()
-            if !naerhet.nær { Image(systemName: "touchid").font(.title2).foregroundStyle(.tint).accessibilityLabel("Lås opp med fingeren") }
-        }
-        .contentShape(.rect) }
-        .buttonStyle(.plain)
         if naerhet.nær {
-            ForEach(vegg.brev.prefix(høyde >= 3 ? 3 : (høyde == 2 ? 2 : 0))) { b in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(b.fra).font(.title3.weight(.semibold))
-                        Spacer()
-                        Text(Calendar.current.isDateInToday(b.tid) ? b.tid.formatted(date: .omitted, time: .shortened)
-                             : b.tid.formatted(.dateTime.day().month(.abbreviated).locale(Dato.norsk)))
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    Text(b.emne).font(.title3).foregroundStyle(.secondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
+            SomFårPlass(antall: vegg.brev.count) { n in
+                ForEach(vegg.brev.prefix(n)) { rad($0) }
             }
-            if høyde >= 3, vegg.antall > 3 { Text("og \(vegg.antall - 3) til").font(.callout).foregroundStyle(.secondary) }
+            .dynamicTypeSize(.large)
         } else {
-            ForEach(0..<min(vegg.antall, høyde > 1 ? 2 : 0), id: \.self) { _ in
-                Button { naerhet.medFinger() } label: { VStack(alignment: .leading, spacing: 6) {
-                    Capsule().frame(width: 110, height: 12)
-                    Capsule().frame(maxWidth: 260).frame(height: 10)
+            Button { naerhet.medFinger() } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(0..<min(vegg.antall, 3), id: \.self) { _ in
+                        HStack(spacing: 10) {
+                            Circle().frame(width: 30, height: 30)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Capsule().frame(width: 100, height: 10)
+                                Capsule().frame(maxWidth: 220).frame(height: 8)
+                            }
+                        }
+                    }
                 }
                 .foregroundStyle(Color.secondary.opacity(0.25))
-                .contentShape(.rect) }
-                .buttonStyle(.plain)
-                .accessibilityHidden(true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("E-posten er skjult. Lås opp med fingeren")
         }
         if let f = vegg.feil { Text(f).font(.callout).foregroundStyle(.orange) }
+    }
+
+    private func rad(_ b: VeggBrev.Brev) -> some View {
+        let farger: [Color] = [.blue, .pink, .green, .purple, .orange, .teal]
+        let nr = b.fra.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        return HStack(alignment: .top, spacing: 10) {
+            Text(String(b.fra.prefix(1)).uppercased())
+                .font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(farger[nr % farger.count].gradient, in: .circle)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(b.fra).font(.subheadline.weight(.semibold)).lineLimit(1) // kutt-ok: forhåndsvisning av e-post
+                    Spacer(minLength: 4)
+                    Text(Calendar.current.isDateInToday(b.tid) ? b.tid.formatted(date: .omitted, time: .shortened)
+                         : b.tid.formatted(.dateTime.day().month(.abbreviated).locale(Dato.norsk)))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text(b.emne).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) // kutt-ok: forhåndsvisning av e-post
+            }
+        }
     }
 }

@@ -79,6 +79,24 @@ private struct BudsjettFeil: View {
 
 // MARK: Budsjett mot poster
 
+/// Så mange rader som faktisk får plass, ellers «og N til». Aldri halve rader eller kuttet tekst.
+struct SomFårPlass<Rader: View>: View {
+    let antall: Int
+    @ViewBuilder var rader: (Int) -> Rader
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            ForEach((0...min(antall, 14)).reversed(), id: \.self) { n in
+                VStack(alignment: .leading, spacing: 8) {
+                    rader(n)
+                    if n < antall { Text("og \(antall - n) til").font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
 struct VeggBudsjettInnhold: View {
     let flis: VeggFlis
     @ObservedObject private var data = VeggBudsjett.shared
@@ -90,36 +108,74 @@ struct VeggBudsjettInnhold: View {
             let valgt = flis.poster ?? VeggBudsjett.standard
             let alle = data.kategorier.filter { valgt.contains($0.navn) }
                 .sorted { (valgt.firstIndex(of: $0.navn) ?? 0) < (valgt.firstIndex(of: $1.navn) ?? 0) }
-            // Brede fliser får to spalter
-            let spalter = bredde > 1 ? 2 : 1
-            let plass = (høyde >= 4 ? 10 : (høyde == 3 ? 7 : (høyde == 2 ? 3 : 1))) * spalter
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: spalter), spacing: 12) {
-                ForEach(alle.prefix(plass)) { rad($0) }
+            if høyde == 1 || flis.stil == "kompakt" && bredde > 1 {
+                // Lav eller kompakt bred flis: ringene ved siden av hverandre
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(alle.prefix(3 * bredde)) { liten($0) }
+                }
+            } else {
+                // Brede fliser får to spalter
+                let spalter = bredde > 1 ? 2 : 1
+                SomFårPlass(antall: (alle.count + spalter - 1) / spalter) { n in
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: spalter), spacing: 10) {
+                        ForEach(alle.prefix(n * spalter)) { rad($0) }
+                    }
+                }
             }
-            if alle.count > plass { Text("og \(alle.count - plass) til").font(.callout).foregroundStyle(.secondary) }
             BudsjettFeil()
         }
+        .dynamicTypeSize(.large)
         .task { while !Task.isCancelled { if Naerhet.shared.nær { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
     }
 
-    private func rad(_ k: VeggBudsjett.Kategori) -> some View {
+    private func tall(_ k: VeggBudsjett.Kategori) -> (tekst: String, igjen: Double, farge: Color) {
         let brukt = max(0, -k.aktivitet)
         let budsjett = max(0, k.tilgjengelig - k.aktivitet)
         let over = k.tilgjengelig < -0.5
-        let andel = budsjett > 0 ? min(1, brukt / budsjett) : (brukt > 0 ? 1 : 0)
+        let igjen = budsjett > 0 ? min(1, max(0, k.tilgjengelig / budsjett)) : 0
         let tekst: String = switch flis.visning ?? "igjen" {
         case "brukt": "\(Penger.kr(brukt)) av \(Penger.kr(budsjett))"
-        case "prosent": budsjett > 0 ? "\(Int((brukt / budsjett * 100).rounded())) %" : Penger.kr(brukt)
-        default: over ? "\(Penger.kr(-k.tilgjengelig)) over" : "\(Penger.kr(k.tilgjengelig)) igjen"
+        case "prosent": budsjett > 0 ? "\(Int((brukt / budsjett * 100).rounded())) % brukt" : Penger.kr(brukt)
+        default: over ? "\(Penger.kr(-k.tilgjengelig)) over" : Penger.kr(k.tilgjengelig)
         }
-        return VStack(alignment: .leading, spacing: 4) {
-            ViewThatFits(in: .horizontal) {
-                HStack { Text(k.navn).fixedSize(); Spacer(); Text(tekst).monospacedDigit().fixedSize() }
-                VStack(alignment: .leading, spacing: 0) { Text(k.navn); Text(tekst).monospacedDigit() }
+        let farger: [Color] = [.green, .blue, .purple, .teal, .pink]
+        let nr = (flis.poster ?? VeggBudsjett.standard).firstIndex(of: k.navn) ?? 0
+        return (tekst, igjen, over || igjen < 0.1 ? .orange : farger[nr % farger.count])
+    }
+
+    private func ring(_ k: VeggBudsjett.Kategori, _ side: CGFloat = 48) -> some View {
+        let t = tall(k)
+        let symbol = ["Dagligvarer": "cart.fill", "Strøm": "bolt.fill", "Diverse": "sparkles"][k.navn] ?? "creditcard.fill"
+        return ZStack {
+            Circle().stroke(t.farge.opacity(0.18), lineWidth: 6)
+            Circle().trim(from: 0, to: t.igjen).stroke(t.farge, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
+            Image(systemName: symbol).foregroundStyle(t.farge)
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
+    }
+
+    private func liten(_ k: VeggBudsjett.Kategori) -> some View {
+        VStack(spacing: 4) {
+            ring(k, 44)
+            Text(tall(k).tekst).font(.subheadline.weight(.bold)).monospacedDigit().minimumScaleFactor(0.7)
+            Text(k.navn).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.7)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func rad(_ k: VeggBudsjett.Kategori) -> some View {
+        let kompakt = flis.stil == "kompakt"
+        let t = tall(k)
+        return HStack(spacing: kompakt ? 8 : 12) {
+            ring(k, kompakt ? 30 : 48)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(t.tekst).font(kompakt ? .headline : .title2.weight(.heavy)).monospacedDigit().minimumScaleFactor(0.7)
+                Text(k.tilgjengelig < 0.5 && k.tilgjengelig > -0.5 ? "\(k.navn) · brukt opp" : k.navn)
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            .font(.title3.weight(.medium))
-            .foregroundStyle(over ? Color.orange : Color.primary)
-            ProgressView(value: andel).tint(over ? .orange : .blue)
+            Spacer(minLength: 0)
         }
     }
 }
@@ -156,24 +212,41 @@ struct BudsjettValg: View {
 
 struct VeggFormueInnhold: View {
     let maneder: Int
+    var kompakt = false
     @ObservedObject private var data = VeggBudsjett.shared
-    @Environment(\.flisHoyde) private var høyde
 
     var body: some View {
         BareNær {
             let punkter = Array(data.formue.suffix(maneder))
             if let siste = punkter.last, let første = punkter.first {
-                Text(Penger.kr(siste.sum)).font(.title.weight(.bold)).monospacedDigit()
-                if høyde > 1 {
-                    Chart(punkter) { LineMark(x: .value("Måned", $0.dag), y: .value("Formue", $0.sum)) }
-                        .chartYScale(domain: .automatic(includesZero: false))
-                        .chartYAxis(.hidden)
-                        .frame(maxHeight: .infinity)
-                }
                 let endring = siste.sum - første.sum
-                Text("\(endring >= 0 ? "+" : "")\(Penger.kr(endring)) på \(punkter.count) mnd")
-                    .font(.callout)
-                    .foregroundStyle(endring >= 0 ? Color.secondary : Color.orange)
+                let tekst = "\(endring >= 0 ? "▲" : "▼") \(Penger.kr(abs(endring))) på \(punkter.count) mnd"
+                Text(Penger.kr(siste.sum)).font(kompakt ? .title3.weight(.bold) : .largeTitle.weight(.heavy))
+                    .monospacedDigit().minimumScaleFactor(0.6)
+                if kompakt {
+                    Text(tekst).font(.footnote)
+                } else {
+                    Text(tekst).font(.subheadline.weight(.bold))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(.white.opacity(0.22), in: .capsule)
+                }
+                let bunn = punkter.map(\.sum).min() ?? 0, topp = punkter.map(\.sum).max() ?? 1
+                Chart(punkter) {
+                    if !kompakt {
+                        AreaMark(x: .value("Måned", $0.dag), yStart: .value("Bunn", bunn), yEnd: .value("Formue", $0.sum))
+                            .foregroundStyle(.white.opacity(0.22))
+                    }
+                    LineMark(x: .value("Måned", $0.dag), y: .value("Formue", $0.sum))
+                        .foregroundStyle(.white)
+                        .lineStyle(StrokeStyle(lineWidth: kompakt ? 2 : 3, lineJoin: .round))
+                }
+                .chartYScale(domain: bunn...max(topp, bunn + 1))
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
+                .frame(maxHeight: .infinity)
+                // Stort: flaten går helt ut i kantene av flisa, som i skissen
+                .padding(.horizontal, kompakt ? 0 : -16)
+                .padding(.bottom, kompakt ? 0 : -16)
             }
             BudsjettFeil()
         }
@@ -186,22 +259,35 @@ struct VeggFormueInnhold: View {
 struct VeggSparemalInnhold: View {
     let flis: VeggFlis
     @ObservedObject private var data = MacData.shared
-    @Environment(\.flisHoyde) private var høyde
     @Environment(\.flisBredde) private var bredde
+    @State private var visSparing = false
 
     var body: some View {
         BareNær {
             let mål = data.sparemal.filter { !(flis.skjulte ?? []).contains($0.id) }
             let spalter = bredde > 1 ? 2 : 1
-            let plass = (høyde >= 4 ? 10 : (høyde == 3 ? 7 : (høyde == 2 ? 3 : 1))) * spalter
-            if mål.isEmpty { Text("Ingen sparemål.").font(.title3).foregroundStyle(.secondary) }
-            if case .feil(let f) = data.sparing { Text(f).font(.callout).foregroundStyle(.orange) }
-            if case .klar = data.sparing {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: spalter), spacing: 12) {
-                    ForEach(mål.prefix(plass)) { rad($0) }
+            if mål.isEmpty, case .klar = data.sparing {
+                Text("Ingen sparemål ennå.").font(.headline)
+                Button("Lag sparemål", systemImage: "plus") { visSparing = true }
+                    .buttonStyle(.bordered).tint(.white)
+            }
+            if case .feil(let f) = data.sparing { Text(f).font(.callout) }
+            if case .klar = data.sparing, !mål.isEmpty {
+                SomFårPlass(antall: (mål.count + spalter - 1) / spalter) { n in
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: spalter), spacing: 8) {
+                        ForEach(mål.prefix(n * spalter)) { rad($0) }
+                    }
                 }
             }
-            if mål.count > plass { Text("og \(mål.count - plass) til").font(.callout).foregroundStyle(.secondary) }
+        }
+        .dynamicTypeSize(.large)
+        // Samme side som «Sparing» ellers i appen
+        .sheet(isPresented: $visSparing) {
+            NavigationStack {
+                SparingView()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { visSparing = false } } }
+            }
+            .environmentObject(MacData.shared)
         }
         .task {
             while !Task.isCancelled {
@@ -216,13 +302,22 @@ struct VeggSparemalInnhold: View {
         let andel = m.belop > 0 ? max(0, nå / m.belop) : 0
         let tekst = flis.visning == "belop" ? "\(Penger.kort(nå)) av \(Penger.kort(m.belop))" : "\(Int((andel * 100).rounded())) %"
         let navn = m.navn.isEmpty ? "Mål" : m.navn
-        return VStack(alignment: .leading, spacing: 4) {
+        let kompakt = flis.stil == "kompakt"
+        let lite = navn.lowercased()
+        let symbol = [("platting", "hammer.fill"), ("ferie", "airplane"), ("reise", "airplane"), ("buffer", "shield.fill"),
+                      ("bil", "car.fill"), ("hus", "house.fill")].first { lite.contains($0.0) }?.1 ?? "target"
+        return VStack(alignment: .leading, spacing: kompakt ? 2 : 6) {
             ViewThatFits(in: .horizontal) {
-                HStack { Text(navn).fixedSize(); Spacer(); Text(tekst).monospacedDigit().fixedSize() }
-                VStack(alignment: .leading, spacing: 0) { Text(navn); Text(tekst).monospacedDigit() }
+                HStack { Label(navn, systemImage: symbol).fixedSize(); Spacer(); Text(tekst).monospacedDigit().fixedSize() }
+                VStack(alignment: .leading, spacing: 0) { Label(navn, systemImage: symbol); Text(tekst).monospacedDigit() }
             }
-            .font(.title3.weight(.medium))
-            ProgressView(value: min(1, andel)).tint(.green)
+            .font(kompakt ? .footnote.weight(.semibold) : .headline)
+            Capsule().fill(.white.opacity(0.3))
+                .overlay(alignment: .leading) {
+                    GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * min(1, andel)) }
+                }
+                .frame(height: kompakt ? 5 : 12)
+                .padding(.bottom, kompakt ? 0 : 6)
         }
     }
 }
@@ -262,7 +357,7 @@ struct VeggJobbInnhold: View {
 
     var body: some View {
         TimelineView(.everyMinute) { ctx in
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 // Nøkkelringen leses hvert minutt; iCloud henter endringene av seg selv
                 if let d = JobbDeling.les(), let v = d.vakter.first(where: { $0.slutt > ctx.date }) {
                     fraJobb(v, d, ctx.date)
@@ -273,6 +368,7 @@ struct VeggJobbInnhold: View {
                 }
                 if let f = vegg.feil ?? lager.error { Text(f).font(.callout).foregroundStyle(.orange) }
             }
+            .dynamicTypeSize(.large ... .xLarge)
         }
     }
 
@@ -301,47 +397,68 @@ struct VeggJobbInnhold: View {
         }
     }
 
+    @ViewBuilder private func topp(_ start: Date, _ nå: Date, _ under: String) -> some View {
+        Text(når(start, nå).uppercased()).font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+        Text(start.formatted(date: .omitted, time: .shortened)).font(storSkriftJobb).monospacedDigit()
+        Text(under).font(.subheadline.weight(.semibold))
+    }
+
+    private var storSkriftJobb: Font { .system(.largeTitle, design: .rounded, weight: .heavy) }
+
     @ViewBuilder private func vakt(_ e: CalEvent, _ nå: Date) -> some View {
         let (egne, jobb) = JobbNotat.del(e.notes ?? "")
         // Uten «Fra Jobb»-delen (Almanakk har ikke skrevet den ennå) vises strekning og tog fra notatet
         let linjer = (jobb.isEmpty ? JobbNotat.egneLinjer(egne).filter(JobbNotat.erStrekningEllerTog) : jobb)
             .filter { !$0.isEmpty && !$0.hasPrefix("TPO-") && !$0.hasPrefix("⚠️") }
-        let maks = høyde >= 4 ? 18 : (høyde == 3 ? 12 : (høyde == 2 ? 6 : 0))
-        let tid = e.start.formatted(date: .omitted, time: .shortened)
-        Text("\(når(e.start, nå)) \(tid)").font(.title.weight(.bold)).monospacedDigit()
-        Text("\(e.title) · \(e.start.formatted(.dateTime.day().month(.abbreviated).locale(Dato.norsk))) · ferdig \(e.end.formatted(date: .omitted, time: .shortened))")
-            .font(.title3).foregroundStyle(.secondary)
+        topp(e.start, nå, "\(e.title) · til \(e.end.formatted(date: .omitted, time: .shortened))")
         if (e.notes ?? "").contains("ENDRET I TPO") {
-            Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill").font(.title3.weight(.semibold)).foregroundStyle(.orange)
+            Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
         }
-        ForEach(Array(linjer.prefix(maks).enumerated()), id: \.offset) { _, l in
-            Text(l).font(.title3)
-        }
-        if maks > 0, linjer.count > maks { Text("og \(linjer.count - maks) til").font(.callout).foregroundStyle(.secondary) }
+        tidslinje(linjer.map { Punkt(tid: "", tittel: $0, under: "") })
     }
 
     /// Vakta slik Jobb har den: hele Dagsverk-skjermen på store fliser, ellers oppgavene fra TPO
     @ViewBuilder private func fraJobb(_ v: JobbDeling.Vakt, _ d: JobbDeling, _ nå: Date) -> some View {
-        let tid = v.start.formatted(date: .omitted, time: .shortened)
-        Text("\(når(v.start, nå)) \(tid)").font(.title.weight(.bold)).monospacedDigit()
-        Text("Dagsverk \(v.nummer) · \(v.fra)–\(v.til) · ferdig \(v.slutt.formatted(date: .omitted, time: .shortened))")
-            .font(.title3).foregroundStyle(.secondary)
+        topp(v.start, nå, "Dagsverk \(v.nummer) · til \(v.slutt.formatted(date: .omitted, time: .shortened))")
         if let html = d.skjermer[v.dato], høyde >= 3, bredde >= 2 {
             DagsverkSkjerm(html: html)
         } else {
-            let maks = høyde >= 4 ? 12 : (høyde == 3 ? 8 : (høyde == 2 ? 4 : 0))
-            ForEach(Array(v.oppgaver.prefix(maks).enumerated()), id: \.offset) { _, o in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    if !o.tid.isEmpty { Text(o.tid).font(.headline).monospacedDigit() }
-                    Text([o.strekning, o.tekst].filter { !$0.isEmpty }.joined(separator: " · ")).font(.title3)
-                }
-            }
-            if maks > 0, v.oppgaver.count > maks { Text("og \(v.oppgaver.count - maks) til").font(.callout).foregroundStyle(.secondary) }
+            Text("\(v.fra) – \(v.til)").font(.footnote).foregroundStyle(.secondary)
+            tidslinje(v.oppgaver.map {
+                Punkt(tid: $0.tid, tittel: $0.tekst.isEmpty ? $0.strekning : $0.tekst, under: $0.tekst.isEmpty ? "" : $0.strekning)
+            })
         }
         if let h = d.hentet {
             Text("Fra Jobb \(h.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Dato.norsk)))")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption2).foregroundStyle(.secondary)
         }
+    }
+
+    private struct Punkt { let tid, tittel, under: String }
+
+    private func tidslinje(_ punkter: [Punkt]) -> some View {
+        SomFårPlass(antall: punkter.count) { n in
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(punkter.prefix(n).enumerated()), id: \.offset) { i, p in
+                    HStack(alignment: .top, spacing: 8) {
+                        if !p.tid.isEmpty {
+                            Text(p.tid).font(.subheadline.weight(.bold)).monospacedDigit().fixedSize()
+                        }
+                        VStack(spacing: 0) {
+                            Circle().frame(width: 9, height: 9).padding(.top, 5)
+                            Rectangle().frame(width: 2).opacity(i == n - 1 ? 0 : 0.35)
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(p.tittel).font(.subheadline.weight(.semibold))
+                            if !p.under.isEmpty { Text(p.under).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        .padding(.bottom, 8)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.top, 4)
     }
 }
 
