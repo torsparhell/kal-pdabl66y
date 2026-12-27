@@ -357,6 +357,8 @@ struct SparemalValg: View {
 // MARK: Jobb (Dagsverk og TPO fra Jobb-appen gjennom iCloud-nøkkelringen, ellers jobbkalenderen)
 
 struct VeggJobbInnhold: View {
+    /// Flisinnstillingen «Sluttid» (Tor 27.12.2026): «nederst», «skjul» eller «linje»
+    var sluttid = "nederst"
     @ObservedObject private var vegg = VeggKalender.shared
     @ObservedObject private var lager = VeggKalender.shared.lager
     @Environment(\.flisHoyde) private var høyde
@@ -404,9 +406,11 @@ struct VeggJobbInnhold: View {
         }
     }
 
-    /// «I morgen 04:10 – 11:09» på én linje der det får plass (Tor 27.12.2026). Ingen boble bak og ikke dagsverknummer.
-    private func topp(_ start: Date, _ nå: Date, klokke: String) -> some View {
+    /// «I morgen 04:10» på én linje der det får plass, med sluttiden bare når «linje» er valgt (Tor 27.12.2026).
+    /// Ingen boble bak og ikke dagsverknummer.
+    private func topp(_ start: Date, _ nå: Date, fra: String, til: String) -> some View {
         let dag = når(start, nå)
+        let klokke = sluttid == "linje" ? "\(fra) – \(til)" : fra
         return ViewThatFits(in: .horizontal) {
             Text("\(dag) \(klokke)").font(.system(.title, weight: .heavy)).monospacedDigit().fixedSize()
             Text("\(dag) \(klokke)").font(.system(.title2, weight: .heavy)).monospacedDigit().fixedSize()
@@ -416,6 +420,13 @@ struct VeggJobbInnhold: View {
                     .lineLimit(1) // kutt-ok: «04:10 – 11:09» krymper med minimumScaleFactor i stedet for å kuttes
                     .minimumScaleFactor(0.5)
             }
+        }
+    }
+
+    @ViewBuilder private func bunn(_ til: String) -> some View {
+        if sluttid == "nederst" {
+            Spacer(minLength: 0)
+            Text("til \(til)").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
         }
     }
 
@@ -436,16 +447,18 @@ struct VeggJobbInnhold: View {
             let klokkeslett = ord.filter { $0.count == 5 && $0.dropFirst(2).first == ":" && Int($0.prefix(2)) != nil && Int($0.suffix(2)) != nil }
             return ord.first == klokkeslett.first && klokkeslett.count == 2 ? klokkeslett : nil
         }.first
-        topp(e.start, nå, klokke: "\(tider?.first ?? klokkeslett(e.start)) – \(tider?.last ?? klokkeslett(e.end))")
+        let til = tider?.last ?? klokkeslett(e.end)
+        topp(e.start, nå, fra: tider?.first ?? klokkeslett(e.start), til: til)
         if (e.notes ?? "").contains("ENDRET I TPO") {
             Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
         }
         tidslinje(linjer.compactMap(Self.dagslinje).map { Punkt(tid: "", tittel: $0, under: "") })
+        bunn(til)
     }
 
     /// Vakta slik Jobb har den: hele Dagsverk-skjermen på store fliser, ellers oppgavene fra TPO
     @ViewBuilder private func fraJobb(_ v: JobbDeling.Vakt, _ d: JobbDeling, _ nå: Date) -> some View {
-        topp(v.start, nå, klokke: "\(klokkeslett(v.start)) – \(klokkeslett(v.slutt))")
+        topp(v.start, nå, fra: klokkeslett(v.start), til: klokkeslett(v.slutt))
         if let html = d.skjermer[v.dato], høyde >= 3, bredde >= 2 {
             DagsverkSkjerm(html: html)
         } else {
@@ -454,6 +467,7 @@ struct VeggJobbInnhold: View {
                 return Self.dagslinje(o.tekst).map { Punkt(tid: "", tittel: $0, under: o.strekning) }
             })
         }
+        bunn(klokkeslett(v.slutt))
     }
 
     private struct Punkt { let tid, tittel, under: String }

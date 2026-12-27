@@ -62,6 +62,8 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var maneder: Int?
     /// Brev-flisa: antall e-poster, nil = 5
     var antall: Int?
+    /// Jobb-flisa: hvor sluttiden står, nil = «nederst»
+    var sluttid: String?
     /// Utseendet på pengeflisene: nil = stort (den første skissen), «kompakt»
     var stil: String?
     /// Profilflisa: flisa som ga fra seg en rad for å gi den plass
@@ -445,6 +447,15 @@ private struct FlisInnstillinger: View {
                     Section("Antall e-poster") {
                         Picker("Antall e-poster", selection: felt(\.antall, 5)) {
                             ForEach([3, 4, 5, 6, 8, 10], id: \.self) { Text("\($0)").tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                case .jobb:
+                    Section("Sluttid") {
+                        Picker("Sluttid", selection: felt(\.sluttid, "nederst")) {
+                            Text("Nederst").tag("nederst")
+                            Text("Skjul").tag("skjul")
+                            Text("På samme linje").tag("linje")
                         }
                         .pickerStyle(.segmented)
                     }

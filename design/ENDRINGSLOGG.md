@@ -1561,3 +1561,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - 27.12: Hjem viser nattevakter bare på dagen de starter. Angre: revert commiten «Hjem: nattevakt bare på startdagen».
 - 27.12: Jobb-flisa og Husarbeid-flisa justert, spilleautomat på «Vis tre andre». Angre: revert commiten «Hjem iPad: fem jobbrader og spilleautomat».
 - 27.12: fullskjermikonet fjernet, Jobb-toppen på én linje, skjev flis etter vugging rettet. Angre: revert commiten «Hjem iPad: uten fullskjermikon».
+- 27.12: Jobb-flisa har innstillingen «Sluttid» (Nederst, Skjul, På samme linje). Angre: revert commiten «Hjem iPad: valg for sluttid».

@@ -558,7 +558,7 @@ struct VeggView: View {
         case .bilder: BilderInnhold(flis: f)
         case .jobb:
             // Brede, høye fliser viser Dagsverk-skjermen fra Jobb, som trenger lys bunn
-            Flis(tittel: "Jobb", ikon: "tram.fill", farger: f.b >= 2 && f.h >= 3 && JobbDeling.les() != nil ? nil : VeggFarge.jobb) { VeggJobbInnhold() }
+            Flis(tittel: "Jobb", ikon: "tram.fill", farger: f.b >= 2 && f.h >= 3 && JobbDeling.les() != nil ? nil : VeggFarge.jobb) { VeggJobbInnhold(sluttid: f.sluttid ?? "nederst") }
         case .sparemal: Flis(tittel: "Sparemål", ikon: "target", farger: VeggFarge.sparemal) { VeggSparemalInnhold(flis: f) }
         case .formue: Flis(tittel: "Formue", ikon: "chart.line.uptrend.xyaxis", farger: VeggFarge.formue) { VeggFormueInnhold(maneder: f.maneder ?? 12, kompakt: f.stil == "kompakt") }
         case .budsjett: Flis(tittel: (f.visning ?? "igjen") == "igjen" ? "Igjen denne måneden" : "Budsjett denne måneden", ikon: "creditcard", farger: VeggFarge.budsjett) { VeggBudsjettInnhold(flis: f) }

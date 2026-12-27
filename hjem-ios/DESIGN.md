@@ -141,3 +141,7 @@
 ## 27.12 kl. 20.37–20.41 (Tor)
 - Fullskjermikonet på flisene er fjernet «for nå». Fullskjerm og lås har dermed ingen inngang før Tor velger en (forslag: trykk på tittelen).
 - Jobb: «I morgen 04:10 – 11:09» på én linje der det får plass.
+
+## Sluttid i Jobb-flisa (Tor 27.12.2026: «Ja bygg det»)
+
+- Toppen viser «I morgen 04:10». Flisinnstillingen «Sluttid»: Nederst (standard, liten «til 11:09»), Skjul eller På samme linje.
