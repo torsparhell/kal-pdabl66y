@@ -291,7 +291,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Hjem-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Hjem;
+				INFOPLIST_KEY_CFBundleDisplayName = Hjemme;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Hjem viser dagens og morgendagens avtaler fra kalenderne på denne enheten på veggskjermen.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -325,7 +325,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Hjem-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Hjem;
+				INFOPLIST_KEY_CFBundleDisplayName = Hjemme;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Hjem viser dagens og morgendagens avtaler fra kalenderne på denne enheten på veggskjermen.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -356,7 +356,7 @@
 				DEVELOPMENT_TEAM = 58JTXHRBED;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "HjemWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Hjem";
+				INFOPLIST_KEY_CFBundleDisplayName = "Hjemme";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -384,7 +384,7 @@
 				DEVELOPMENT_TEAM = 58JTXHRBED;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "HjemWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Hjem";
+				INFOPLIST_KEY_CFBundleDisplayName = "Hjemme";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (

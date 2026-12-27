@@ -50,3 +50,5 @@
 - Ingen egen Google-innlogging på veggen (Tor 27.12): nøklene hentes fra serveren (brev_kontoer_synk + brev-google-tilgang), alle Gmail-kontoene.
 - Neste steg (skissen): hold inne på en flis for å flytte, fjerne, legge til og stille inn. Brev og Budsjett viser bare antall til man trykker.
 - Ikke gjort ennå på Mac og Android.
+
+- Navnet på ikonet er «Hjemme» (App Store Connect: Hjemmestyring) (Tor 27.12).
