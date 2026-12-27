@@ -100,3 +100,6 @@ create table if not exists public.nettside_utkast (
 alter table public.nettside_utkast enable row level security;
 create policy owner_all on public.nettside_utkast for all to authenticated using (true) with check (true);
 grant select, insert, update on public.nettside_utkast to kjoring;
+
+-- 12. 27.12.2026: byggfeil-kjøringen fikk ikke lese saken sin i bygg_vakt (25.12).
+grant select, update on public.bygg_vakt to kjoring;
