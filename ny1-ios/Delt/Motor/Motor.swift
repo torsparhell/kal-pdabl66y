@@ -99,6 +99,9 @@ final class Motor {
     @ObservationIgnored var bytterUtkast = false
     @ObservationIgnored var jobb: Task<Void, Never>?
     @ObservationIgnored var stoppgrunn: Motorfeil?
+    /// Svaret som kan hentes igjen fra PC-en
+    @ObservationIgnored var svarId: String?
+    @ObservationIgnored var iBakgrunnen = false
 
     @ObservationIgnored private var lokke: Task<Void, Never>?
     @ObservationIgnored private var vekkejobb: Task<Void, Never>?

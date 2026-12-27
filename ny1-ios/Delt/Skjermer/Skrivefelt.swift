@@ -59,6 +59,7 @@ struct Skrivefelt: View {
                 #endif
                 Button("Velg bilde", systemImage: "photo") { velgBilde = true }
                 Button("Velg fil", systemImage: "doc") { velgFil = true }
+                Button("Ta opp til PC-ens talemodell", systemImage: "waveform.badge.mic") { taOpp(tilPC: true) }
             } label: { Image(systemName: "plus").font(.title3).frame(width: 40, height: 40).contentShape(Rectangle()) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Legg ved")
             if ramme.tale.tilstand == .tarOpp { opptak } else {
@@ -85,10 +86,16 @@ struct Skrivefelt: View {
     @ViewBuilder private var hoyre: some View {
         if ramme.tale.tilstand == .tarOpp {
             rund("checkmark", "Gjør om til tekst", fylt: true) {
-                if let u = ramme.tale.stopp() { do { try motor.skrivUt(u, navn: "Opptak", maal: .utkast); try? FileManager.default.removeItem(at: u) } catch { ramme.boble = Boble(tekst: "Opptaket lot seg ikke lagre.") } }
+                if !ramme.tale.tilPC {
+                    Task {
+                        let t = await ramme.tale.stoppDiktat()
+                        if t.isEmpty { ramme.boble = Boble(tekst: "Hørte ingen ord.") }
+                        else { motor.utkast.tekst += (motor.utkast.tekst.isEmpty ? "" : " ") + t }
+                    }
+                } else if let u = ramme.tale.stopp() { do { try motor.skrivUt(u, navn: "Opptak", maal: .utkast); try? FileManager.default.removeItem(at: u) } catch { ramme.boble = Boble(tekst: "Opptaket lot seg ikke lagre.") } }
             }
         } else if motor.utkast.tomt {
-            rund("mic", "Snakk inn tekst", fylt: false) { Task { await ramme.tale.start(); if ramme.tale.tilstand == .ingenTilgang { ramme.boble = Boble(tekst: "Lokal KI får ikke bruke mikrofonen.") } } }
+            rund("mic", "Snakk inn tekst", fylt: false) { taOpp(tilPC: false) }
         } else {
             rund("arrow.up", "Send", fylt: true) {
                 #if os(iOS)
@@ -96,6 +103,12 @@ struct Skrivefelt: View {
                 #endif
                 ramme.send()
             }.disabled(motor.svarer != nil).keyboardShortcut(.return, modifiers: .command)
+        }
+    }
+    private func taOpp(tilPC: Bool) {
+        Task {
+            if let hinder = await ramme.tale.start(tilPC: tilPC) { ramme.boble = Boble(tekst: hinder) }
+            else if ramme.tale.tilstand == .ingenTilgang { ramme.boble = Boble(tekst: "Lokal KI får ikke bruke mikrofonen.") }
         }
     }
     private func rund(_ s: String, _ navn: String, fylt: Bool, _ g: @escaping () -> Void) -> some View {
@@ -125,7 +138,10 @@ struct Venterad: View {
             rad(ring: v.modell.flatMap { motor.tilstand?.lastet($0) }, v.modell.map { "Sendes når \(motor.navn([$0])) er klar" } ?? "Sendes når PC-en svarer") { Liten("Ikke send") { motor.ikkeSendLikevel() } }
         }
         if motor.ink != nil { EmptyView() } else if !motor.lydTrengerBytte.isEmpty {
-            rad(ring: nil, "Talen trenger plassen til \(motor.navn(motor.lydTrengerBytte))") { Liten("Bytt") { motor.byttForLyd() } }
+            rad(ring: nil, venter: false, "Talen trenger plassen til \(motor.navn(motor.lydTrengerBytte))") {
+                Liten("Bytt modell") { motor.byttForLyd() }
+                if let l = motor.ventelyd.first { Liten("Ta bort") { motor.fjernLyd(l.id) } }
+            }
         } else if let l = motor.ventelyd.first {
             rad(ring: nil, motor.skriverUtLyd ? "Gjør lyden om til tekst" : "Lyden blir tekst når PC-en svarer") { Liten("Ta bort") { motor.fjernLyd(l.id) } }
         }
@@ -145,9 +161,9 @@ struct Venterad: View {
         .frame(maxWidth: .infinity, alignment: .leading).padding(12)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
-    private func rad<K: View>(ring: LastetModell?, _ t: String, @ViewBuilder knapp: () -> K) -> some View {
+    private func rad<K: View>(ring: LastetModell?, venter: Bool = true, _ t: String, @ViewBuilder knapp: () -> K) -> some View {
         HStack(spacing: 10) {
-            Ring(framdrift: ring?.framdrift).frame(width: 20, height: 20)
+            if venter { Ring(framdrift: ring?.framdrift).frame(width: 20, height: 20) } else { Image(systemName: "waveform").foregroundStyle(.tint) }
             Text(t).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
             knapp()
         }

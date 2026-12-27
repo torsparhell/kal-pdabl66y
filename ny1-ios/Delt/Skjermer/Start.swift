@@ -58,7 +58,7 @@ struct Modellstatus: View {
     }
     static func tekst(_ m: LastetModell) -> String {
         switch m.status {
-        case .laster: m.framdrift.map { "\(m.navn) lastes inn, \(Int($0 * 100)) %" } ?? "\(m.navn) lastes inn"
+        case .laster: m.framdrift.flatMap { $0 >= 0.01 ? "\(m.navn) lastes inn, \(Int($0 * 100)) %" : nil } ?? "\(m.navn) lastes inn"
         case .klar, .ukjent: "\(m.navn) er klar"
         case .svarer: "\(m.navn) svarer"
         case .trapper: "\(m.navn) tilpasses plassen"

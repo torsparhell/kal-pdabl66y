@@ -11,6 +11,7 @@ struct SamtaleSide: View {
     @Environment(\.scenePhase) private var fase
     @State private var satt = false
     @State private var viser: Vedlegg?
+    @State private var visStatus = false
     @State private var bredde: CGFloat = 0
 
     private var s: Samtale? { motor.apen }
@@ -71,13 +72,37 @@ struct SamtaleSide: View {
         }
         .safeAreaBar(edge: .top) { if let i = motor.ink { Inklinje(ramme: ramme, ink: i) } }
         .fastTopp()
-        .navigationTitle(motor.ink != nil ? "Inkognito" : s.map { Samtale.lagTittel($0.tittel, maks: 24) } ?? "Samtale").tittelInline()   // hele ord, så systemet aldri kutter med prikker
-        .navigationSubtitle(motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "")
+        .navigationTitle(tittel).tittelInline()
+        #if os(macOS)
+        .navigationSubtitle(undertittel)
+        .toolbar { ToolbarItem(placement: .primaryAction) { if motor.mottaker != nil { Statusikoner(motor: motor) { visStatus = true } } } }
+        #else
+        // Egen tittellinje, så ikonene får plass til høyre for tittelen
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(tittel).font(.headline)
+                        if !undertittel.isEmpty { Text(undertittel).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                    if motor.mottaker != nil { Statusikoner(motor: motor) { visStatus = true } }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        #endif
         .toolbar { verktoy }
+        .sheet(isPresented: $visStatus) { Statusark(motor: motor) }
         .sheet(isPresented: Binding(get: { viser != nil }, set: { if !$0 { viser = nil } })) { if let v = viser { VedleggArk(vedlegg: v) } }
         .dropDestination(for: URL.self) { u, _ in ramme.leggVed(u); return true }
         .sensoryFeedback(.success, trigger: motor.ferdige)
     }
+
+    // Hele ord, så systemet aldri kutter med prikker
+    private var tittel: String { motor.ink != nil ? "Inkognito" : s.map { Samtale.lagTittel($0.tittel, maks: 24) } ?? "Samtale" }
+    private var undertittel: String { motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "" }
 
     private func rullTilbake() {
         satt = false

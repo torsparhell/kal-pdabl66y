@@ -109,7 +109,7 @@ struct Stolpe: View {
     let minne: Minne
     let felt: KeyPath<Proev.Plass, Proev.Tall>
 
-    private enum Slag { case lastet, plan, annet, ledig }
+    private enum Slag: Equatable { case lastet, plan, annet, ledig, arbeid(Bool) }
     private struct Del: Identifiable { var id: String; var navn: String; var gb: Double; var slag: Slag; var styrke = 1.0 }
 
     private var plan: Proev? { motor.plassen }
@@ -117,15 +117,26 @@ struct Stolpe: View {
     private var deler: [Del] {
         let styrker = [1, 0.75, 0.55]
         var ut = minne.deler.filter { $0.type == .modell && !(plan != nil && motor.huk.ut.contains($0.modell ?? "")) }.enumerated()
-            .map { Del(id: $0.element.id, navn: $0.element.navn, gb: $0.element.gb, slag: .lastet, styrke: styrker[min($0.offset, 2)]) }
+            .flatMap { nr, d in delt(Del(id: d.id, navn: d.navn, gb: d.gb, slag: .lastet, styrke: styrker[min(nr, 2)]), d.modell) }
         let andre = minne.deler.filter { $0.type != .modell }.reduce(0) { $0 + $1.gb }
         if andre > 0.04 { ut.append(Del(id: "andre", navn: "Andre", gb: andre, slag: .annet)) }
         let ledig = plan.map { max(0, $0.samlet[keyPath: felt].ledig) } ?? minne.ledig
         let inn = motor.huk.inn.compactMap { id in plan?.plass(id).map { Del(id: "plan" + id, navn: motor.navn([id]), gb: $0[keyPath: felt].bruker, slag: .plan) } }.filter { $0.gb > 0.04 }
-        ut += inn
+        ut += inn.flatMap { delt($0, String($0.id.dropFirst(4))) }
         let rest = ledig - inn.reduce(0) { $0 + $1.gb }
         if rest > 0.04 { ut.append(Del(id: "ledig", navn: "Ledig", gb: rest, slag: .ledig)) }
         return ut
+    }
+
+    /// Bare på skjermkortet: det av modellen som er arbeidsområde, får sin egen farge
+    private func delt(_ d: Del, _ modell: String?) -> [Del] {
+        guard felt == \Proev.Plass.gpu, let modell, let a = motor.arbeidsomraade(modell) else { return [d] }
+        let kort = d.slag == .plan && mangler ? (plan?.samlet[keyPath: felt].mangler ?? 0) : 0
+        let gb = min(a.gb, d.gb) - kort
+        var hel = d
+        hel.gb = d.gb - min(a.gb, d.gb)
+        if gb <= 0.04 || hel.gb <= 0.04 { return [d] }
+        return [hel, Del(id: d.id + "a", navn: "Arbeid", gb: gb, slag: .arbeid(a.godt && kort == 0))]
     }
 
     var body: some View {
@@ -140,6 +151,12 @@ struct Stolpe: View {
                 HStack(spacing: 2) { ForEach(d) { x in felt(x).frame(width: max(2, plass * x.gb / sum)) } }
             }
             .frame(height: 26)
+            if felt == \Proev.Plass.gpu, let id = motor.huk.inn.first ?? motor.mottaker?.id, let a = motor.arbeidsomraade(id) {
+                let kort = !motor.huk.inn.isEmpty && mangler
+                Label(kort ? "Arbeidsområdet får ikke plass, mangler \(Norsk.tall(plan?.samlet[keyPath: felt].mangler ?? 0)) GB" : a.tekst,
+                      systemImage: a.godt && !kort ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(a.godt && !kort ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(navn + ". " + deler.map { "\($0.navn) \(Norsk.tall($0.gb)) GB\($0.slag == .plan ? ", huket av" : "")" }.joined(separator: ". "))
@@ -162,6 +179,8 @@ struct Stolpe: View {
             case .lastet: form.fill(Color.accentColor.opacity(x.styrke))
             case .plan: Striper(farge: mangler ? .orange : .accentColor).clipShape(form); form.strokeBorder(mangler ? Color.orange : Color.accentColor, lineWidth: 1.5)
             case .annet: form.fill(Color.secondary.opacity(0.3))
+            case .arbeid(true): form.fill(Color.accentColor.opacity(0.35))
+            case .arbeid(false): Striper(farge: .orange).clipShape(form); form.strokeBorder(Color.orange, lineWidth: 1.5)
             case .ledig: form.strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
             // Navn og tall når det er plass, ellers bare tallet, ellers ingenting

@@ -36,8 +36,10 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var kanFlere = false
     /// Tjenesten kan søke på nettet
     var harNett = false
+    /// Tjenesten skriver svaret ferdig selv om appen legges bort
+    var kanFortsette = false
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -47,6 +49,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
         lastet = c.liste(.lastet); modeller = c.liste(.modeller); ko = c.liste(.ko); logg = c.liste(.logg)
         feil = c.valgfri(.feil); innstillinger = c.verdi(.innstillinger, Innstillinger())
         kanFlere = c.contains(.flere); flere = c.valgfri(.flere)
+        kanFortsette = c.verdi(.kanFortsette, false)
         harNett = c.contains(.nett) && (try? c.decodeNil(forKey: .nett)) == false
     }
 
@@ -66,12 +69,14 @@ struct Flere: Decodable, Equatable, Sendable {
 
 struct Minne: Decodable, Equatable, Sendable {
     var totalt = 0.0, ledig = 0.0
+    /// Hvor opptatt skjermkortet er, i prosent. Bare for skjermkortet, og bare fra ny tjeneste.
+    var last: Double?
     var deler: [Minnedel] = []
-    enum N: String, CodingKey { case totalt, ledig, deler }
+    enum N: String, CodingKey { case totalt, ledig, deler, last }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
-        totalt = c.verdi(.totalt, 0); ledig = c.verdi(.ledig, 0); deler = c.liste(.deler)
+        totalt = c.verdi(.totalt, 0); ledig = c.verdi(.ledig, 0); deler = c.liste(.deler); last = c.valgfri(.last)
     }
 }
 

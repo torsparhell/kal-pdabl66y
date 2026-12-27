@@ -103,6 +103,8 @@ struct Chatkall: Encodable, Sendable {
     var nett: Bool?
     /// Id-en til inkognito-samtalen. Da skal ingen av de fire over være med.
     var inkognito: String?
+    /// Med denne skriver PC-en svaret ferdig selv om forbindelsen brytes, og det kan hentes igjen
+    var svarId: String?
 }
 
 struct Talesvar: Decodable, Equatable, Sendable { var tekst: String }
@@ -171,6 +173,12 @@ struct Tjeneste: Sendable {
     func chat(_ k: Chatkall) throws -> AsyncThrowingStream<Chatbit, Error> {
         strom(foresporsel("POST", "chat", kropp: try JSONEncoder().encode(k), frist: 1200), tolk: Chatbit.tolk)
     }
+
+    /// Alt som er skrevet til nå, og resten etter hvert
+    func svar(_ id: String) -> AsyncThrowingStream<Chatbit, Error> {
+        strom(foresporsel("GET", "svar/" + id, frist: 1200), tolk: Chatbit.tolk)
+    }
+    func stoppSvar(_ id: String) async throws { try await post("stopp", ["id": id]) }
 
     func samtaler() async throws -> [Samtalehode] {
         struct Rad: Decodable { var h: Samtalehode?; init(from d: Decoder) { h = try? Samtalehode(from: d) } }

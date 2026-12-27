@@ -112,7 +112,8 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Brukes når du snakker inn tekst eller snakker med modellen. Lyden går bare til din egen PC.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Brukes når du snakker inn tekst eller snakker med modellen. Lyden blir på enheten eller går til din egen PC.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Gjør det du sier om til tekst her på enheten.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -147,7 +148,8 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Brukes når du snakker inn tekst eller snakker med modellen. Lyden går bare til din egen PC.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Brukes når du snakker inn tekst eller snakker med modellen. Lyden blir på enheten eller går til din egen PC.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Gjør det du sier om til tekst her på enheten.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

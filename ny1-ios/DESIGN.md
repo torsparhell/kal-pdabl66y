@@ -20,5 +20,11 @@
 - **Tilbake fra en samtale (Tor 27.12.2026):** går til Samtaler (oversikten), som i Claude-appen. Derfra til start.
 - **Tastaturet (Tor 27.12.2026):** legges ned ved trykk utenfor og når han sender. Nye svar og siste linje ligger alltid over det når han følger bunnen.
 
+- **Arbeidsområde (Tor 27.12.2026, skisse):** egen lys grønn del i skjermkort-stolpen, oransje skravert når den er for liten, med én linje under.
+- **Statusikoner (valg A):** minne og regnekraft til høyre for tittelen i samtalen, grønne eller oransje. Trykk åpner oversikten (samme stolpe).
+- **Svar i bakgrunnen:** PC-en skriver ferdig, appen henter det igjen.
+
+- **Tale til tekst (Tor 27.12.2026):** mikrofonen bruker Apples diktering på enheten. PC-ens talemodell velges under +. Boksen «Talen trenger plassen» har «Ta bort» og ingen spinner.
+
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.

@@ -135,7 +135,11 @@ extension Motor {
         send()
     }
 
-    func stopp() { jobb?.cancel() }
+    func stopp() {
+        // PC-en skriver videre til den får beskjed
+        if let svarId, let t = tjeneste { Task { try? await t.stoppSvar(svarId) } }
+        jobb?.cancel()
+    }
     /// iOS gir ikke mer tid i bakgrunnen
     func stoppIBakgrunnen() { stoppgrunn = .bakgrunn; jobb?.cancel(); lagreAlt() }
 
@@ -148,7 +152,9 @@ extension Motor {
                          kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil,
                          samtale: id, torsTekst: s.meldinger.filter { $0.rolle == .bruker && !$0.tekst.isEmpty }.map(\.tekst), privat: s.erPrivat ? true : nil, nett: s.nettAv ? false : nil)
         if Self.erInk(id) { k.inkognito = id; k.samtale = nil; k.torsTekst = nil; k.privat = nil; k.nett = nil }
+        if tilstand?.kanFortsette == true, !Self.erInk(id) { k.svarId = UUID().uuidString.lowercased() }
         svarer = id
+        svarId = k.svarId
         stoppgrunn = nil
         vedEndring?(self)
         @MainActor func endreSvar(_ f: (inout Variant) -> Void) {
@@ -168,21 +174,36 @@ extension Motor {
                 if tegnet.timeIntervalSince(lagret) > 1.5 { lagret = tegnet; self.lagreSamtale(id) }
             }
             do {
-                for try await b in try t.chat(k) {
-                    switch b {
-                    case .venter(let hvorfor, _): endreSvar { $0.hvorfor = hvorfor }
-                    case .leser(let hva): endreSvar { $0.hvorfor = hva }
-                    case .kuttet(let n): endreSvar { $0.kuttet = n }
-                    case .privat: self.endre(id, lagre: false) { $0.merkPrivat() }
-                    case .tekst(let x): tekst += x
-                    case .tanke(let x): tanke += x
-                    case .ferdig(let grunn, let fart):
-                        ferdig = true
-                        endreSvar { $0.fart = fart.map { ($0 * 10).rounded() / 10 }; $0.fullt = grunn == "length" }
+                var strom = try t.chat(k), forsok = 0
+                while true {
+                    do {
+                        for try await b in strom {
+                            switch b {
+                            case .venter(let hvorfor, _): endreSvar { $0.hvorfor = hvorfor }
+                            case .leser(let hva): endreSvar { $0.hvorfor = hva }
+                            case .kuttet(let n): endreSvar { $0.kuttet = n }
+                            case .privat: self.endre(id, lagre: false) { $0.merkPrivat() }
+                            case .tekst(let x): tekst += x
+                            case .tanke(let x): tanke += x
+                            case .ferdig(let grunn, let fart):
+                                ferdig = true
+                                endreSvar { $0.fart = fart.map { ($0 * 10).rounded() / 10 }; $0.fullt = grunn == "length" }
+                            }
+                            if Date().timeIntervalSince(tegnet) > tider.tegning { tegn() }
+                        }
+                        if !ferdig, !Task.isCancelled { throw Motorfeil.brudd }
+                        break
+                    } catch {
+                        // Forbindelsen røk, oftest fordi appen lå bak. PC-en har skrevet videre: hent alt på nytt.
+                        guard let sid = k.svarId, !Task.isCancelled, Motorfeil.av(error).borte != nil, forsok < 5 else { throw error }
+                        forsok += 1
+                        while self.iBakgrunnen { try await Task.sleep(for: .milliseconds(300)) }
+                        try await Task.sleep(for: .seconds(forsok - 1))
+                        tekst = ""; tanke = ""
+                        endreSvar { $0.tekst = ""; $0.tanker = "" }
+                        strom = t.svar(sid)
                     }
-                    if Date().timeIntervalSince(tegnet) > tider.tegning { tegn() }
                 }
-                if !ferdig, !Task.isCancelled { feil = .brudd }
             } catch { feil = Motorfeil.av(error) }
             tegn()
             let avbrutt = Task.isCancelled
@@ -200,7 +221,7 @@ extension Motor {
 
     private func svarFerdig(_ id: String, _ feil: Motorfeil?, avbrutt: Bool) {
         lagreSamtale(id)
-        svarer = nil; jobb = nil
+        svarer = nil; jobb = nil; svarId = nil
         if Self.erInk(id) { if feil?.kode == "INKOGNITO_BORTE" { sjekkInk() } else { sendInk(id) } }
         if let feil { feil.logg(.chat); if feil.borte != nil { sjekkKontakt() } }
         else if !avbrutt {
