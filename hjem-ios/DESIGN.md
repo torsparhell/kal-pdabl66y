@@ -132,3 +132,7 @@
 - Bildekilde «Telefonen» (27.12 kl. 19.39): Elisabeth velger et album i Hjem på Android, og veggen viser det. E-ink og Android som veggskjerm er ute for nå.
 
 - Nattevakter over døgnskillet (27.12 kl. 20.31): kalenderlistene viser dem bare på dagen de starter, ikke en gang til dag to. Gjelder ikke måned-skjermen.
+
+## 27.12 kl. 20.32–20.34 (Tor)
+- Jobb-flisa: ingen «Fra Jobb»-linje; opptil fem rader med litt mindre skrift.
+- Husarbeid: teksten under poengtallet (ikke i en smal kolonne), ingen forklaring. «Vis tre andre» er en knapp med spilleautomat og konfetti (i stedet for «Vis N andre»).

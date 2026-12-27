@@ -443,10 +443,6 @@ struct VeggJobbInnhold: View {
                 return Self.dagslinje(o.tekst).map { Punkt(tid: "", tittel: $0, under: o.strekning) }
             })
         }
-        if let h = d.hentet {
-            Text("Fra Jobb \(h.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Dato.norsk)))")
-                .font(.caption2).foregroundStyle(.secondary)
-        }
     }
 
     private struct Punkt { let tid, tittel, under: String }
@@ -467,7 +463,8 @@ struct VeggJobbInnhold: View {
     }
 
     private func tidslinje(_ punkter: [Punkt]) -> some View {
-        SomFårPlass(antall: punkter.count) { n in
+        // Opptil fem rader, uten «og N til» for resten (Tor 27.12.2026)
+        SomFårPlass(antall: min(punkter.count, 5)) { n in
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(punkter.prefix(n).enumerated()), id: \.offset) { i, p in
                     HStack(alignment: .top, spacing: 8) {
@@ -479,10 +476,10 @@ struct VeggJobbInnhold: View {
                             Rectangle().frame(width: 2).opacity(i == n - 1 ? 0 : 0.35)
                         }
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(p.tittel).font(.subheadline.weight(.semibold))
-                            if !p.under.isEmpty { Text(p.under).font(.caption).foregroundStyle(.secondary) }
+                            Text(p.tittel).font(.footnote.weight(.semibold))
+                            if !p.under.isEmpty { Text(p.under).font(.caption2).foregroundStyle(.secondary) }
                         }
-                        .padding(.bottom, 8)
+                        .padding(.bottom, 4)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }

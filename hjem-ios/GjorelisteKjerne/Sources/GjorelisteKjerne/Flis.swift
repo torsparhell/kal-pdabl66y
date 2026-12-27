@@ -76,6 +76,10 @@ private struct Innhold: View {
     @FocusState private var iFeltet: Bool
     /// Hvor langt «Vis N andre» har bladd i husarbeidslista
     @State private var bla = 0
+    /// Hjulene som snurrer etter «Vis tre andre», og konfettien etterpå
+    @State private var spinn: [[TaskRow]]?
+    @State private var konfetti: UUID?
+    @Environment(\.accessibilityReduceMotion) private var rolig
 
     var body: some View {
         if let p = store.plakat {
@@ -137,22 +141,19 @@ private struct Innhold: View {
                     in: .rect(cornerRadius: 18))
     }
 
-    private static let ringForklaring = "Med hurtigknappene. Ringen teller bare lista."
-
     /// Husarbeidets grønne topp: stort poengtall og ringen. Poengene teller også hurtigknappene, ringen ikke.
     private var husTopp: some View {
         let lav = h == 2
         return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
             Text("\(hjemmePoeng)").font(.system(.largeTitle, design: .rounded).weight(.heavy)).monospacedDigit()
                 // Ekstra stort poengtall: tekststilen forstørres i stedet for fast punktstørrelse
                 .dynamicTypeSize(lav ? .accessibility1 : .accessibility5)
                 .contentTransition(.numericText())
                 .fixedSize()
-            VStack(alignment: .leading, spacing: 1) {
                 Text("poeng hjemme i dag").font(lav ? .subheadline.weight(.bold) : .headline)
-                Text(Self.ringForklaring).font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             HjemmeRing(farge: .white)
         }
@@ -176,7 +177,6 @@ private struct Innhold: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(hjemmePoeng) poeng hjemme i dag").font(.title3.weight(.bold))
-                        Text(Self.ringForklaring).font(.caption).foregroundStyle(.secondary)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
@@ -200,16 +200,65 @@ private struct Innhold: View {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: spalter), spacing: 6) {
                                 ForEach(rekke.prefix(vist)) { rad($0) }
                             }
-                            if vist < rekke.count {
-                                Button("Vis \(rekke.count - vist) andre") { bla = start + max(1, vist) }
-                                    .font(.subheadline.weight(.semibold))
+                            .opacity(spinn == nil ? 1 : 0)
+                            .allowsHitTesting(spinn == nil)
+                            .overlay { if let spinn { hjulene(spinn, spalter: spalter) } }
+                            if vist > 0, vist < rekke.count {
+                                Button { snurr(rekke, vist: vist, start: start) } label: {
+                                    Label("Vis \(Self.tallord(vist)) andre", systemImage: "dice.fill")
+                                        .font(.subheadline.weight(.bold))
+                                }
+                                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(accentFyll)
+                                .frame(maxWidth: .infinity)
                             }
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .overlay {
+                    if let konfetti, !rolig {
+                        GeometryReader { g in KonfettiRegn(storrelse: g.size).id(konfetti) }.allowsHitTesting(false)
+                    }
+                }
             }
         }
+    }
+
+    private static func tallord(_ n: Int) -> String {
+        let ord = ["én", "to", "tre", "fire", "fem", "seks"]
+        return n >= 1 && n <= ord.count ? ord[n - 1] : "\(n)"
+    }
+
+    /// Spilleautomaten (Tor 27.12.2026): hver rad snurrer, hjulene stopper etter tur, og så kommer konfettien
+    private func snurr(_ rekke: [TaskRow], vist: Int, start: Int) {
+        guard spinn == nil else { return }
+        guard !rolig else { bla = start + vist; return }
+        konfetti = nil
+        spinn = (0..<vist).map { i in
+            // Først den som lander, så tilfeldige, og sist den som står der nå
+            [rekke[(vist + i) % rekke.count]] + (0..<(8 + i * 4)).compactMap { _ in rekke.randomElement() } + [rekke[i]]
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(1.0 + Double(vist - 1) * 0.35))
+            bla = start + vist
+            spinn = nil
+            let denne = UUID()
+            konfetti = denne
+            try? await Task.sleep(for: .seconds(1.3))
+            if konfetti == denne { konfetti = nil }
+        }
+    }
+
+    private func hjulene(_ strimler: [[TaskRow]], spalter: Int) -> some View {
+        GeometryReader { g in
+            let hoyde = g.size.height / CGFloat(max(1, (strimler.count + spalter - 1) / spalter))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: spalter), spacing: 0) {
+                ForEach(Array(strimler.enumerated()), id: \.offset) { i, strimmel in
+                    Hjul(strimmel: strimmel, hoyde: hoyde, tid: 0.9 + Double(i) * 0.35) { rad($0) }
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private func hurtigknapp(_ g: ChainGroup) -> some View {
@@ -329,5 +378,26 @@ private struct Innhold: View {
         skriver = false
         guard !tekst.isEmpty else { return }
         Task { _ = await store.add(tekst) }
+    }
+}
+
+/// Ett hjul på spilleautomaten: en strimmel med oppgaver som ruller ned og stopper på den første
+private struct Hjul<Rad: View>: View {
+    let strimmel: [TaskRow]
+    let hoyde: CGFloat
+    let tid: Double
+    @ViewBuilder let rad: (TaskRow) -> Rad
+    @State private var nede = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(strimmel.enumerated()), id: \.offset) { _, t in
+                rad(t).frame(height: hoyde, alignment: .top).clipped()
+            }
+        }
+        .offset(y: nede ? 0 : -hoyde * CGFloat(strimmel.count - 1))
+        .frame(height: hoyde, alignment: .top)
+        .clipped()
+        .onAppear { withAnimation(.timingCurve(0.2, 0.7, 0.3, 1.08, duration: tid)) { nede = true } }
     }
 }

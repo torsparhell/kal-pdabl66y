@@ -97,7 +97,7 @@ private struct FeiringVisning: View {
 }
 
 /// Konfetti som spretter ut fra midten og faller. Tegnes i ett lerret, så den er lett også på en gammel iPad.
-private struct KonfettiRegn: View {
+public struct KonfettiRegn: View {
     let storrelse: CGSize
     @State private var start = Date()
     @State private var biter: [Bit] = (0..<70).map { _ in Bit() }
@@ -111,7 +111,9 @@ private struct KonfettiRegn: View {
                      Color(red: 0.94, green: 0.54, blue: 0.36), Color(red: 0.43, green: 0.71, blue: 1)].randomElement()!
     }
 
-    var body: some View {
+    public init(storrelse: CGSize) { self.storrelse = storrelse }
+
+    public var body: some View {
         TimelineView(.animation) { tid in
             Canvas { c, s in
                 let t = min(1.2, tid.date.timeIntervalSince(start))

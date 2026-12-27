@@ -1559,3 +1559,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Angre: revert commitene «Hjem iPad: …» og «Jobb iOS: …» fra 27.12 kveld.
 - Også: «Album til veggen» i Hjem for Android og kilden «Telefonen» i bildeflisa (kl. 19.39). Angre: revert commitene «Hjem Android: …» og «Hjem iPad: «Telefonen» …».
 - 27.12: Hjem viser nattevakter bare på dagen de starter. Angre: revert commiten «Hjem: nattevakt bare på startdagen».
+- 27.12: Jobb-flisa og Husarbeid-flisa justert, spilleautomat på «Vis tre andre». Angre: revert commiten «Hjem iPad: fem jobbrader og spilleautomat».
