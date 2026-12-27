@@ -70,12 +70,12 @@ struct Samtale: Equatable, Sendable, Identifiable {
     static func gyldig(_ id: String) -> Bool { id.wholeMatch(of: #/[a-z0-9\-]{1,40}/#) != nil }
 
     /// De første ordene, uten å dele et ord
-    static func lagTittel(_ t: String) -> String {
+    static func lagTittel(_ t: String, maks: Int = 60) -> String {
         let ren = t.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard ren.count > 60 else { return ren }
-        let k = ren.prefix(60)
+        guard ren.count > maks else { return ren }
+        let k = ren.prefix(maks)
         let i = k.lastIndex(of: " ")
-        let kort = i.map { k.distance(from: k.startIndex, to: $0) > 20 ? k[..<$0] : k } ?? k
+        let kort = i.map { k.distance(from: k.startIndex, to: $0) > maks / 3 ? k[..<$0] : k } ?? k
         return String(kort).trimmingCharacters(in: CharacterSet(charactersIn: " ,;:.–-"))
     }
 

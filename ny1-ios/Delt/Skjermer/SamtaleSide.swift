@@ -39,10 +39,11 @@ struct SamtaleSide: View {
         .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.05) { ider in
             if satt, !vedBunn, let f = ider.min() { motor.rullet(f, bunn: false) }
         }
-        // Innholdet eller skrivefeltet endret høyde: bli stående helt nederst, uten tomrom under svaret
-        .onScrollGeometryChange(for: CGFloat.self) { ($0.contentSize.height + $0.contentInsets.bottom + $0.contentInsets.top).rounded() } action: { _, _ in if vedBunn { pos.scrollTo(edge: .bottom) } }
+        // Innholdet eller skrivefeltet endret høyde: systemet holder bunnen (eller stedet han leser). Aldri rull selv når høyden
+        // endres: rullingen endrer høyden igjen, og appen ble stående i ring til iOS stoppet den (krasj 27.12.2026).
+        .defaultScrollAnchor(vedBunn ? .bottom : .top, for: .sizeChanges)
         .onChange(of: s?.id, initial: true) { rullTilbake() }
-        .onChange(of: s?.meldinger) { if vedBunn { pos.scrollTo(edge: .bottom) } }
+        .onChange(of: s?.meldinger.count) { if vedBunn { pos.scrollTo(edge: .bottom) } }
         .overlay(alignment: .bottomTrailing) { if !vedBunn { ned } }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {
@@ -53,7 +54,7 @@ struct SamtaleSide: View {
         }
         .safeAreaBar(edge: .top) { if let i = motor.ink { Inklinje(ramme: ramme, ink: i) } }
         .fastTopp()
-        .navigationTitle(motor.ink != nil ? "Inkognito" : s?.tittel ?? "Samtale").tittelInline()
+        .navigationTitle(motor.ink != nil ? "Inkognito" : s.map { Samtale.lagTittel($0.tittel, maks: 24) } ?? "Samtale").tittelInline()   // hele ord, så systemet aldri kutter med prikker
         .navigationSubtitle(motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "")
         .toolbar { verktoy }
         .sheet(isPresented: Binding(get: { viser != nil }, set: { if !$0 { viser = nil } })) { if let v = viser { VedleggArk(vedlegg: v) } }
