@@ -124,6 +124,10 @@ struct Hendelse: Identifiable, Equatable {
     }
     /// Startet før denne dagen
     func starterFor(_ dag: Date) -> Bool { start < Calendar.current.startOfDay(for: dag) }
+    /// Nattevakt på dag to som allerede står på dagen den starter (Tor 27.12.2026)
+    func nattRest(_ dag: Date) -> Bool {
+        starterFor(dag) && start >= Calendar.current.startOfDay(for: Date()) && slutt.timeIntervalSince(start) < 86_400
+    }
     /// Heldagshendelse, eller en avtale som dekker hele denne dagen
     func heleDagen(_ dag: Date) -> Bool {
         let fra = Calendar.current.startOfDay(for: dag)

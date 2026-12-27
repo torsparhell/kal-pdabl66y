@@ -1558,3 +1558,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hvorfor: Tors liste og bilde fra veggen 27.12 kveld, og tidligere godkjent skisse for låst fullskjerm.
 - Angre: revert commitene «Hjem iPad: …» og «Jobb iOS: …» fra 27.12 kveld.
 - Også: «Album til veggen» i Hjem for Android og kilden «Telefonen» i bildeflisa (kl. 19.39). Angre: revert commitene «Hjem Android: …» og «Hjem iPad: «Telefonen» …».
+- 27.12: Hjem viser nattevakter bare på dagen de starter. Angre: revert commiten «Hjem: nattevakt bare på startdagen».

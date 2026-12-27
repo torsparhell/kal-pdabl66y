@@ -87,7 +87,12 @@ final class VeggKalender: ObservableObject {
 
     /// Alle hendelsene den dagen i Tors egne kalendere (til prikkene)
     func egne(_ dag: Date, skjulte: Set<String>) -> [CalEvent] {
-        lager.events(on: dag).filter { !skjulte.contains($0.calendarKey) && lager.calendar($0.calendarKey)?.eier == true }
+        lager.events(on: dag).filter { !skjulte.contains($0.calendarKey) && lager.calendar($0.calendarKey)?.eier == true && !nattRest($0, dag) }
+    }
+
+    /// Nattevakt på dag to (Tor 27.12.2026): den står på dagen den starter, ikke en gang til
+    private func nattRest(_ e: CalEvent, _ dag: Date) -> Bool {
+        !e.allDay && e.start < Calendar.current.startOfDay(for: dag) && e.end.timeIntervalSince(e.start) < 86_400
     }
 
     /// Bare Tors egne kalendere (ikke de andre har delt med ham)
@@ -95,6 +100,8 @@ final class VeggKalender: ObservableObject {
         lager.events(on: dag)
             .filter { !skjulte.contains($0.calendarKey) }
             .filter { lager.calendar($0.calendarKey)?.eier == true && ($0.allDay || $0.end > Date()) }
+            // En vakt som startet før i dag og ennå varer, vises fortsatt
+            .filter { !(nattRest($0, dag) && $0.start >= Calendar.current.startOfDay(for: Date())) }
             .sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
     }
 }

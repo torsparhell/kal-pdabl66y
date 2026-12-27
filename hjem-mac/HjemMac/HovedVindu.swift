@@ -369,7 +369,7 @@ struct KalenderBoks: View {
     var body: some View {
         let morgen = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
         let idag = data.hendelser.filter { $0.gjelder(Date()) }
-        let imorgen = data.hendelser.filter { $0.gjelder(morgen) }
+        let imorgen = data.hendelser.filter { $0.gjelder(morgen) && !$0.nattRest(morgen) }
         Boks(tittel: "Kalender", ikon: "calendar", farge: .red, seksjon: .kalender) {
             if data.kalenderTilgang == false {
                 Text("Hjem har ikke tilgang til kalenderen.").foregroundStyle(.secondary)

@@ -130,3 +130,5 @@
 - Toppmenyen: besøksbryteren helt til høyre, ikke batteri.
 - iPaden som henger på veggen: Elisabeth logger også inn på den. E-ink og Android er ute for nå.
 - Bildekilde «Telefonen» (27.12 kl. 19.39): Elisabeth velger et album i Hjem på Android, og veggen viser det. E-ink og Android som veggskjerm er ute for nå.
+
+- Nattevakter over døgnskillet (27.12 kl. 20.31): kalenderlistene viser dem bare på dagen de starter, ikke en gang til dag to. Gjelder ikke måned-skjermen.

@@ -12,7 +12,7 @@ struct KalenderView: View {
         let idag = Calendar.current.startOfDay(for: Date())
         let dager: [Date: [Hendelse]] = Dictionary(uniqueKeysWithValues: (0..<7).compactMap { n -> (Date, [Hendelse])? in
             guard let dag = Calendar.current.date(byAdding: .day, value: n, to: idag) else { return nil }
-            let h = data.hendelser.filter { $0.gjelder(dag) }
+            let h = data.hendelser.filter { $0.gjelder(dag) && !$0.nattRest(dag) }
             return h.isEmpty ? nil : (dag, h)
         })
         List {
