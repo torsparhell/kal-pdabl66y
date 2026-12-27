@@ -58,9 +58,9 @@ async function lokalKI(base, sti, kropp, signal) {
   let r;
   try {
     r = await fetch(base + '/api/utvidelse/' + sti, {
-      method: kropp ? 'POST' : 'GET',
-      headers: { 'Content-Type': 'application/json', 'X-LokalKI': '1', 'X-Utvidelse': chrome.runtime.id },
-      body: kropp ? JSON.stringify(kropp) : undefined,
+      method: 'POST', // alltid POST: da sender Chrome Origin, som er slik tjenesten kjenner igjen utvidelsen
+      headers: { 'Content-Type': 'application/json', 'X-LokalKI': '1' },
+      body: JSON.stringify(kropp || {}),
       signal,
     });
   } catch (e) {
