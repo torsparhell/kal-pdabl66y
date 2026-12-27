@@ -554,7 +554,7 @@ def sjekk(bestilt, skisse, bare_kode=False, punkter=None, monster=None, krev_pun
         opplasting_linje(wfs)
         print(f"""
  a) MØTE? Sjekk kalenderen og mote_moter for i dag FØR push. Sitter Tor i møte: [ikke-mac] i commit-meldingen.
- b) git pull --rebase, øk versjonen ETTER rebase, push – og AVSLUTT svaret.
+ b) git pull --rebase, push med send.py (den øker versjonen) – og AVSLUTT svaret.
  c) ALDRI vent på bygget: ingen sleep, ingen løkke, ingen gjentatte «gh run list» – heller ikke når bygget
     blir avbrutt (cancelled) av en annen chats push. Sett ÉN send_later om {lengst + ekstra} min som kjører:
         python3 .github/scripts/bygg-status.py {apper}

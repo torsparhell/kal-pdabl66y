@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Ett push-skript (Tor 25.12.2026): sjekkene og prøvebygget kan ikke glemmes. Brukes av Chat og Code for appkode.
 
-  Commit først (og øk versjonen etter «git pull --rebase»), så:
+  Commit først, så (versjonsnummeret økes av skriptet for alt pushen bygger; --stor ved noe stort nytt):
   python3 .github/scripts/send.py <app> [<app> …] --bestilt "<det Tor skrev>" --punkter "bygget: …; halvveis: …; mangler: …"
-      [--skisse "<det Tor valgte>"] [--bare-kode] [--ikke-push]
+      [--skisse "<det Tor valgte>"] [--bare-kode] [--stor] [--ikke-push]
 
 <app> er mappa, f.eks. brev-ios brev-mac. Stopper ved første røde sjekk, og pusher ikke til main.
 Får prøvebygget ikke noe svar (kø, GitHub nede), pushes det likevel, som før (BYGG.md «Prøvebygg før push»).
@@ -11,6 +11,8 @@ Får prøvebygget ikke noe svar (kø, GitHub nede), pushes det likevel, som før
 import os, pathlib, subprocess, sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import tegnsett  # noqa: E402,F401 – UTF-8 også på Windows-PC-en (26.12.2026)
+import versjon_synk  # noqa: E402
+import workflow_stier  # noqa: E402
 
 HER = pathlib.Path(__file__).resolve().parent
 ROT = HER.parents[1]
@@ -35,10 +37,24 @@ def hent_main():
         stopp("fikk ikke hentet main (konflikt?). Rydd opp og kjør igjen.")
 
 
+def ok_versjoner(stor):
+    """Hvert bygg får nytt versjonsnummer (Tor 27.12.2026). Gjøres rett før push, etter siste rebase."""
+    filer = git("diff", "--name-only", "origin/main...HEAD").stdout.split()
+    apper = sorted({w.removesuffix(".yml") for w in workflow_stier.workflows_for(filer, bare_med_stier=True)})
+    endret, linjer = versjon_synk.ok(ROT, apper, lambda f: git("show", f"origin/main:{f}").stdout, stor)
+    if not endret:
+        return
+    git("add", *endret)
+    if git("commit", "-q", "-m", "Versjon: " + ", ".join(linjer)).returncode != 0:
+        stopp("fikk ikke committet nytt versjonsnummer.")
+    print("✓ Nytt versjonsnummer: " + ", ".join(linjer))
+
+
 def main():
     argv = sys.argv[1:]
     ikke_push = "--ikke-push" in argv
-    argv = [a for a in argv if a != "--ikke-push"]
+    stor = "--stor" in argv
+    argv = [a for a in argv if a not in ("--ikke-push", "--stor")]
     apper = []
     while argv and not argv[0].startswith("--"):
         apper.append(argv.pop(0).rstrip("/"))
@@ -62,6 +78,7 @@ def main():
         print("✓ Alt sjekket. --ikke-push: ingenting pushet til main.")
         return
     hent_main()
+    ok_versjoner(stor)
     os.environ["KAL_SEND"] = "1"   # forbi sperren i .githooks/pre-push: sjekkene er kjørt
     p = git("push", "origin", "HEAD:main")
     if p.returncode != 0:

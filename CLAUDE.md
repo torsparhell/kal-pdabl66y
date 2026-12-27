@@ -34,7 +34,7 @@ Hjem har også en Mac-app i `hjem-mac/` (workflow `hjem-mac.yml`, samme bundle-I
 Gjøreliste har også en Mac-app i `gjoreliste-mac/` (workflow `gjoreliste-mac.yml`, samme bundle-ID). Den deler `API`, `Ko`, `Score`, `Store` og `Shared/` med iPhone-appen – hold dem plattformnøytrale (`Haptikk` i stedet for UIKit-kall).
 Jobb har også en Android-app i `jobb-android/` (workflow `jobb-android.yml`, APK som GitHub-release `jobb-android`). Den bruker skriptene i `jobb-ios/Jobb/Scripts` direkte.
 
-**Chrome-utvidelsen «Tors verktøy»** (fra 11.12.2026) ligger i `chrome/`: én felles utvidelse med alle Tors Chrome-verktøy som moduler. Push til `chrome/` laster opp til Chrome Web Store via `chrome.yml`. Øk `version` i `chrome/manifest.json` ved hver endring. Se `chrome/README.md`.
+**Chrome-utvidelsen «Tors verktøy»** (fra 11.12.2026) ligger i `chrome/`: én felles utvidelse med alle Tors Chrome-verktøy som moduler. Push til `chrome/` laster opp til Chrome Web Store via `chrome.yml`. `send.py` øker versjonen. Se `chrome/README.md`.
 
 Vaner (habittracker for Elisabeth) er bare Android: `vaner-android/`. **Skal du endre Vaner: les `vaner-android/REGLER.md` først** (patchnotes, kvalitetssjekk, aldri fortelle om nye funksjoner før de er installert).
 
@@ -94,7 +94,7 @@ Alle regler om bygg, TestFlight, Xcode-versjon, maskinvalg, MacBooken som byggem
 python3 .github/scripts/design-sjekk.py <app>-ios
 python3 .github/scripts/feil-sjekk.py --nye <app> --bestilt "<det Tor skrev, ordrett>" [--skisse "<det Tor valgte>"]
 ```
-**Push med ett skript (Tor 25.12.2026):** commit, så `python3 .github/scripts/send.py <app> … --bestilt "<Tors ord>" --punkter "…"`: de to over + prøvebygg, pusher bare når alt er grønt.
+**Push med ett skript (Tor 25.12.2026; det øker versjonen, 27.12):** commit, så `python3 .github/scripts/send.py <app> … --bestilt "<Tors ord>" --punkter "…"`: de to over + prøvebygg, pusher bare når alt er grønt.
 **Synes endringen i en iPhone-app:** se den først (`skjermbilder.py start <app>-ios`, se toppen av `skjermbilder-ios.yml`; Code: simulatoren på Macen).
 **Er Tor i møte** (kalenderen, `mote_moter`): `[ikke-mac]` i commit-meldingen.
 
