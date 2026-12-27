@@ -19,7 +19,7 @@ struct HjemView: View {
                 if store.erVegg {
                     // Veggskjerm: store fliser som leses med et blikk (Tor 30.11.2026, se hjem-ios/DESIGN.md).
                     // Bare når «Visning: Veggskjerm» er valgt, ikke etter skjermbredden (Tor 12.12.2026, valg A).
-                    VeggView(tegn: { visTegn = true })
+                    VeggView(tegn: { visTegn = true }, innstillinger: { visInnst = true })
                 } else {
                     List {
                         FrakobletSeksjon()
@@ -506,6 +506,7 @@ private func storSkrift(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Fo
 
 struct VeggView: View {
     var tegn: () -> Void
+    var innstillinger: () -> Void
     @Environment(\.horizontalSizeClass) private var klasse
     @EnvironmentObject var store: Store
     @ObservedObject private var kalender = MacData.shared
@@ -514,7 +515,7 @@ struct VeggView: View {
         GeometryReader { g in
             VStack(spacing: 10) {
                 // Første rad i veggen: klokke, profil, lås og tegning (Tor 27.12.2026)
-                if klasse == .regular { Klokkelinje(tegn: tegn).padding(.horizontal, -10) }
+                if klasse == .regular { Klokkelinje(tegn: tegn, innstillinger: innstillinger).padding(.horizontal, -10) }
                 if let grunn = store.frakoblet {
                     Label(grunn, systemImage: "wifi.slash")
                         .font(.headline)
@@ -554,7 +555,7 @@ struct VeggView: View {
     @ViewBuilder private func vegginnhold(_ f: VeggFlis) -> some View {
         switch f.type {
         case .klokke: KlokkeFlis()
-        case .profil: Flis(tittel: nil, ikon: nil) { ProfilValg(stor: f.b >= 2 && f.h >= 2) }
+        case .profil: EmptyView()   // bare i gamle oppsett, tas bort av fjernProfilflis
         case .vaer: VaerFlis()
         case .gjoremal:
             // Gjørelistas egen kode (Tor 27.12.2026); innloggingen er Hjems
@@ -832,41 +833,77 @@ enum VeggFarge {
     static let sparemal = [Color(red: 0.91, green: 0.33, blue: 0.33), Color(red: 0.95, green: 0.55, blue: 0.20)]
 }
 
-/// Klokkelinja på veggen: tid til venstre, profil i midten, lås, tegning og batteri til høyre.
+/// Toppmenyen på veggen: klokke til venstre; profil, lås, tegning, rediger, innstillinger og batteri til høyre.
+/// Mens flisene redigeres står «Legg til» og Nær/Borte her også (Tor 27.12.2026: alt i toppmenyen).
 private struct Klokkelinje: View {
     var tegn: () -> Void
+    var innstillinger: () -> Void
     @ObservedObject var vegg = Vegg.shared
     @ObservedObject var nærhet = Naerhet.shared
-    @AppStorage(Profilbytte.nøkkel) var bytte = Profilbytte.knapp
 
     var body: some View {
-        ZStack {
-            HStack(spacing: 14) {
-                TimelineView(.everyMinute) { ctx in
-                    Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
-                        .font(.headline).monospacedDigit()
+        ViewThatFits(in: .horizontal) {
+            rad(kort: false)
+            rad(kort: true)
+        }
+        .font(.subheadline.weight(.semibold))
+        .dynamicTypeSize(.large)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+
+    private func rad(kort: Bool) -> some View {
+        HStack(spacing: 10) {
+            TimelineView(.everyMinute) { ctx in
+                Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
+                    .font(.headline).monospacedDigit().fixedSize()
+            }
+            if vegg.rediger {
+                leggTil
+                // Elisabeth har bare ett oppsett: nærhet gjelder Tors e-post og penger
+                if vegg.profil == "Tor" {
+                    Picker("Oppsett", selection: $vegg.oppsett) {
+                        ForEach(VeggOppsett.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
                 }
-                Spacer()
+            }
+            Spacer(minLength: 8)
+            ProfilVelger(kort: kort)
+            if !vegg.rediger {
                 if vegg.profil == "Tor" {
                     Button { if nærhet.nær { nærhet.lås() } else { nærhet.medFinger() } } label: {
                         KnappEtikett(tekst: nærhet.nær ? "Lås nå" : "Lås opp", symbol: nærhet.nær ? "lock.open.fill" : "touchid")
                     }
                 }
                 Button(action: tegn) { KnappEtikett(tekst: "Ny beskjed", symbol: "pencil.and.scribble") }
-                TimelineView(.everyMinute) { _ in Batteri() }
+                Button { vegg.rediger = true } label: { KnappEtikett(tekst: "Rediger", symbol: "square.grid.2x2") }
+            } else {
+                Button { vegg.rediger = false } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") }
+                    .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            // Med profillinje eller profilflis byttes det der; flisa kan være tatt bort, da står velgeren her
-            if bytte == .knapp || (bytte == .flis && !vegg.fliser.contains { $0.type == .profil }) {
-                ProfilLinje(kompakt: true)
-            }
+            Button(action: innstillinger) { Image(systemName: "gearshape").frame(height: 36) }
+                .accessibilityLabel("Innstillinger")
+            if !vegg.rediger && !kort { TimelineView(.everyMinute) { _ in Batteri() } }
         }
-        .font(.subheadline.weight(.semibold))
-        .dynamicTypeSize(.large)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .background(Color(.systemGroupedBackground))
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+    }
+
+    private var leggTil: some View {
+        Menu {
+            ForEach(FlisType.allCases.filter { t in
+                t != .profil && (vegg.oppsett == .nær || !t.kunNær) && (vegg.profil == "Tor" || !t.kunTor)
+                    && !vegg.fliser.contains { $0.type == t }
+            }) { t in
+                if let plass = vegg.plassFor(t) {
+                    Button(t.navn) { vegg.fliser.append(plass) }
+                } else {
+                    Button("\(t.navn): ta bort en flis først") {}.disabled(true)
+                }
+            }
+        } label: { KnappEtikett(tekst: "Legg til", symbol: "plus") }
     }
 }
 

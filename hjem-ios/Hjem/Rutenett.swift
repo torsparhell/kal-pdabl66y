@@ -66,20 +66,6 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     func overlapper(_ o: VeggFlis) -> Bool { x < o.x + o.b && o.x < x + b && y < o.y + o.h && o.y < y + h }
 }
 
-/// Tre måter å bytte profil på, alle til utprøving (Tor 27.12.2026). Velges i Innstillinger.
-enum Profilbytte: String, CaseIterable, Identifiable {
-    case knapp, linje, flis
-    static let nøkkel = "veggProfilbytte"
-    var id: String { rawValue }
-    var navn: String {
-        switch self {
-        case .knapp: "Knapp"
-        case .linje: "Linje"
-        case .flis: "Flis"
-        }
-    }
-}
-
 /// To oppsett (Tor 27.12.2026): ett for når han er nær, ett ellers
 enum VeggOppsett: String, CaseIterable, Identifiable {
     case nær = "Nær", borte = "Borte"
@@ -117,6 +103,8 @@ final class Vegg: ObservableObject {
     }
     /// Oppsettet før siste endring som tok bort en flis: angre-boblen
     @Published var angre: [VeggFlis]?
+    /// Flisene rister og kan flyttes. Slås av og på fra toppmenyen eller ved å holde på en flis.
+    @Published var rediger = false
 
     private static func startFor(_ profil: String) -> [VeggFlis] {
         profil == "Tor" ? [
@@ -162,30 +150,16 @@ final class Vegg: ObservableObject {
         nære = Self.lesNære(p)
     }
 
-    /// Profilflisa finnes bare når bytte skjer med flis. Er veggen full, gir den største flisa fra seg en rad,
-    /// og får den tilbake når flisa tas bort igjen.
-    func sikreProfilflis(_ med: Bool) {
-        let finnes = fliser.first { $0.type == .profil }
-        if med, finnes == nil {
-            if let f = ledig(VeggFlis(type: .profil, x: 0, y: 0, b: 1, h: 1), fliser.filter { !$0.full }) {
-                fliser.append(f)
-            } else if let i = fliser.indices.filter({ !fliser[$0].full && fliser[$0].h > 1 })
-                        .max(by: { fliser[$0].b * fliser[$0].h < fliser[$1].b * fliser[$1].h }) {
-                var alle = fliser
-                alle[i].h -= 1
-                var f = VeggFlis(type: .profil, x: alle[i].x, y: alle[i].y + alle[i].h, b: 1, h: 1)
-                f.lånt = alle[i].type
-                alle.append(f)
-                fliser = alle
-            }
-        } else if !med, let p = finnes {
-            var alle = fliser.filter { $0.type != .profil }
-            if let i = alle.firstIndex(where: { $0.type == p.lånt }) {
-                var f = alle[i]; f.h += 1
-                if f.y + f.h <= 4, !alle.contains(where: { $0.type != f.type && !$0.full && $0.overlapper(f) }) { alle[i] = f }
-            }
-            fliser = alle
+    /// Profilflisa er borte (bytte skjer i toppmenyen, Tor 27.12.2026). Ligger den i et lagret oppsett,
+    /// tas den bort, og flisa som ga fra seg en rad får den tilbake.
+    func fjernProfilflis() {
+        guard let p = fliser.first(where: { $0.type == .profil }) else { return }
+        var alle = fliser.filter { $0.type != .profil }
+        if let i = alle.firstIndex(where: { $0.type == p.lånt }) {
+            var f = alle[i]; f.h += 1
+            if f.y + f.h <= 4, !alle.contains(where: { $0.type != f.type && !$0.full && $0.overlapper(f) }) { alle[i] = f }
         }
+        fliser = alle
     }
 
     /// Setter flisa på plass. De den havner oppå flyttes til første ledige sted; får de ikke plass, tas de bort (kan angres).
@@ -233,33 +207,26 @@ final class Vegg: ObservableObject {
 }
 
 struct VeggRutenett<Innhold: View>: View {
-    @EnvironmentObject private var store: Store
     @ObservedObject private var vegg = Vegg.shared
-    @State private var rediger = false
     @State private var valgt: FlisType?
     @State private var meny: FlisType?
-    @State private var visInnst = false
     @State private var dra: (type: FlisType, hvor: CGSize)?
     /// Hjørnet som dras: bare omrisset følger fingeren, så innholdet ikke tegnes på nytt underveis
     @State private var strekk: (type: FlisType, str: FlisStr)?
     @ViewBuilder var innhold: (VeggFlis) -> Innhold
     @ObservedObject private var nærhet = Naerhet.shared
     @Environment(\.accessibilityReduceMotion) private var roligere
-    @AppStorage(Profilbytte.nøkkel) private var bytte = Profilbytte.knapp
-
     private let luft: CGFloat = 10
 
     var body: some View {
         VStack(spacing: 10) {
-            if rediger { linje }
-            else if bytte == .linje { ProfilLinje() }
             GeometryReader { g in
                 let cb = (g.size.width - luft * 2) / 3, ch = (g.size.height - luft * 3) / 4
                 let vis = vegg.fliser.first(where: \.full).map { [$0] } ?? vegg.fliser
                 ZStack(alignment: .topLeading) {
                     // Hold på en tom plass virker også, så veggen kan redigeres når alle flisene er borte
                     Color.clear.contentShape(.rect)
-                        .onLongPressGesture(minimumDuration: 0.6) { rediger = true }
+                        .onLongPressGesture(minimumDuration: 0.6) { vegg.rediger = true }
                     ForEach(vis) { f in
                         let dratt = dra?.type == f.type ? (dra?.hvor ?? .zero) : .zero
                         let b = cb * CGFloat(f.b) + luft * CGFloat(f.b - 1), h = ch * CGFloat(f.h) + luft * CGFloat(f.h - 1)
@@ -267,10 +234,10 @@ struct VeggRutenett<Innhold: View>: View {
                             .frame(width: b, height: h, alignment: .top)
                             // Innholdet holdes inne i ruta, så flis og redigeringsmerker alltid treffer
                             .clipShape(.rect(cornerRadius: 28))
-                            .overlay { if rediger { redigerLag(f, cb: cb, ch: ch) } }
+                            .overlay { if vegg.rediger { redigerLag(f, cb: cb, ch: ch) } }
                             .contentShape(.rect)
-                            .onLongPressGesture(minimumDuration: 0.6) { rediger = true }
-                            .modifier(Vugging(på: rediger && !roligere && dra?.type != f.type, grader: f.b * f.h > 2 ? 0.35 : 0.8))
+                            .onLongPressGesture(minimumDuration: 0.6) { vegg.rediger = true }
+                            .modifier(Vugging(på: vegg.rediger && !roligere && dra?.type != f.type, grader: f.b * f.h > 2 ? 0.35 : 0.8))
                             .overlay(alignment: .topLeading) { if let s = strekk, s.type == f.type { omriss(s.str, cb: cb, ch: ch) } }
                             .offset(x: CGFloat(f.x) * (cb + luft) + dratt.width, y: CGFloat(f.y) * (ch + luft) + dratt.height)
                             .zIndex(dra?.type == f.type || strekk?.type == f.type ? 1 : 0)
@@ -285,18 +252,16 @@ struct VeggRutenett<Innhold: View>: View {
             }
         }
         .sheet(item: $valgt) { FlisInnstillinger(type: $0) }
-        .sheet(isPresented: $visInnst) { InnstillingerView().environmentObject(store) }
         .animation(roligere ? .easeInOut : .spring, value: vegg.oppsett)
         // Oppsettet bytter av seg selv, men aldri midt i en redigering
         .onChange(of: nærhet.nær, initial: true) { følgNærhet() }
-        .onChange(of: rediger) { følgNærhet() }
-        .onChange(of: vegg.profil) { følgNærhet(); vegg.sikreProfilflis(bytte == .flis) }
-        .onChange(of: vegg.oppsett) { vegg.sikreProfilflis(bytte == .flis) }
-        .onChange(of: bytte, initial: true) { vegg.sikreProfilflis(bytte == .flis) }
+        .onChange(of: vegg.rediger) { følgNærhet() }
+        .onChange(of: vegg.profil) { følgNærhet() }
+        .onChange(of: vegg.oppsett, initial: true) { vegg.fjernProfilflis() }
     }
 
     private func følgNærhet() {
-        if !rediger && valgt == nil { vegg.oppsett = nærhet.nær && vegg.profil == "Tor" ? .nær : .borte }
+        if !vegg.rediger && valgt == nil { vegg.oppsett = nærhet.nær && vegg.profil == "Tor" ? .nær : .borte }
     }
 
     /// Som hjemskjermen (Tor 27.12.2026): minus øverst til venstre, dra-hjørne nede til høyre, trykk gir meny
@@ -394,108 +359,48 @@ struct VeggRutenett<Innhold: View>: View {
         }
         .buttonStyle(.plain)
     }
-
-    private var linje: some View {
-        ZStack {
-            // Elisabeth har bare ett oppsett: nærhet gjelder Tors e-post og penger
-            if vegg.profil == "Tor" {
-                Picker("Oppsett", selection: $vegg.oppsett) {
-                    ForEach(VeggOppsett.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-            }
-            HStack(spacing: 10) {
-                Menu {
-                    ForEach(FlisType.allCases.filter { t in
-                        (vegg.oppsett == .nær || !t.kunNær) && (vegg.profil == "Tor" || !t.kunTor) && (t != .profil || bytte == .flis)
-                            && !vegg.fliser.contains { $0.type == t }
-                    }) { t in
-                        if let plass = vegg.plassFor(t) {
-                            Button(t.navn) { vegg.fliser.append(plass) }
-                        } else {
-                            Button("\(t.navn): ta bort en flis først") {}.disabled(true)
-                        }
-                    }
-                } label: { KnappEtikett(tekst: "Legg til", symbol: "plus") }
-                Spacer()
-                Button { visInnst = true } label: { Image(systemName: "gearshape") }
-                    .accessibilityLabel("Innstillinger")
-                Button { rediger = false } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") }
-                    .buttonStyle(.borderedProminent)
-            }
-            .buttonStyle(.bordered)
-        }
-        .controlSize(.large)
-    }
 }
 
 /// Forbokstaven i en sirkel; fylt med farge for den aktive profilen.
 struct ProfilMerke: View {
     let navn: String
     var aktiv: Bool
-    var stor = false
-    @ScaledMetric(relativeTo: .headline) private var liten: CGFloat = 32
-    @ScaledMetric(relativeTo: .largeTitle) private var diger: CGFloat = 72
+    @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 32
 
     var body: some View {
         Text(String(navn.prefix(1)))
-            .font(stor ? .largeTitle.weight(.semibold) : .headline)
+            .font(.headline)
             .foregroundStyle(aktiv ? Color.white : Color.secondary)
-            .frame(width: stor ? diger : liten, height: stor ? diger : liten)
+            .frame(width: side, height: side)
             .background(aktiv ? Color.accentColor : Color.secondary.opacity(0.18), in: .circle)
     }
 }
 
-/// Variant A: begge på en flis, den aktive markert.
-struct ProfilValg: View {
-    var stor: Bool
+/// Begge profilene i toppmenyen, den aktive markert. «kort» er bare forbokstavene, når plassen er trang.
+struct ProfilVelger: View {
+    var kort = false
     @ObservedObject private var vegg = Vegg.shared
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             ForEach(Vegg.profiler, id: \.self) { navn in
                 let aktiv = vegg.profil == navn
                 Button { vegg.profil = navn } label: {
-                    VStack(spacing: 8) {
-                        ProfilMerke(navn: navn, aktiv: aktiv, stor: stor)
-                        Text(navn).font(stor ? .title2.weight(aktiv ? .bold : .regular) : .headline)
-                            .foregroundStyle(aktiv ? Color.primary : Color.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(aktiv ? .isSelected : [])
-            }
-        }
-    }
-}
-
-/// Variant B: fast linje over flisene. Kompakt i klokkelinja.
-struct ProfilLinje: View {
-    var kompakt = false
-    @ObservedObject private var vegg = Vegg.shared
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(Vegg.profiler, id: \.self) { navn in
-                let aktiv = vegg.profil == navn
-                Button { vegg.profil = navn } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         ProfilMerke(navn: navn, aktiv: aktiv)
-                        Text(navn).font(kompakt ? .headline : .title3.weight(aktiv ? .semibold : .regular))
+                        if !kort { Text(navn).font(.headline).fixedSize() }
                     }
-                    .padding(.horizontal, kompakt ? 12 : 0)
-                    .frame(maxWidth: kompakt ? nil : .infinity, minHeight: kompakt ? 36 : 48)
+                    .padding(.horizontal, kort ? 0 : 6)
+                    .frame(minHeight: 36)
                     .background(aktiv ? Color(.secondarySystemGroupedBackground) : .clear, in: .capsule)
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(navn)
                 .accessibilityAddTraits(aktiv ? .isSelected : [])
             }
         }
-        .padding(kompakt ? 3 : 5)
+        .padding(3)
         .background(Color.secondary.opacity(0.12), in: .capsule)
     }
 }

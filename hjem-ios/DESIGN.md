@@ -98,3 +98,7 @@
 ## Bare knyttede enheter åpner (Tor 27.12.2026 kl 16.21)
 - Bluetooth åpner bare for enheter knyttet til kontoen som vises (Tors klokke for Tor). Touch ID og klokke-appen virker som før. Går foran sperrelista og «sett over 10/100 ganger», som er tatt bort.
 - Innstillinger: «Åpner skjermen» (knyttede), «Andre enheter i nærheten» med «Knytt», og historikk. Lista oppdateres hele tiden, sterkeste øverst.
+
+## Alt i toppmenyen (Tor 27.12.2026 kl 16.23)
+- Alltid i toppmenyen: klokke, Tor/Elisabeth, Lås, Ny beskjed, Rediger (blir Ferdig), tannhjulet og batteri. Under redigering også «Legg til» og Nær/Borte.
+- Valget «Knapp/Linje/Flis» for profilbytte og profilflisa er tatt bort.
