@@ -23,7 +23,6 @@ on:
       - "felles/Kalender/**"
       - "felles/Sources/Felles/GoogleAuth.swift"
       - "almanakk-ios/Almanakk/Models/**"
-      - "almanakk-ios/Almanakk/Services/Keychain.swift"
       - "almanakk-ios/Almanakk/Support.swift"
       - "almanakk-ios/Almanakk/Theme.swift"
       - "felles/Sources/Felles/Feillogg.swift"

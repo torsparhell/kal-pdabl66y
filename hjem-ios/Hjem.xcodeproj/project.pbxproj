@@ -10,7 +10,6 @@
 		96B4BD57AB688D4C7468E7F5 /* HjemWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E1A2C1AA56AC991FB76031FC /* HjemWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AB2700000000000000000011 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000001 /* Support.swift */; };
 		AB2700000000000000000012 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000002 /* Theme.swift */; };
-		AB2700000000000000000013 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000003 /* Keychain.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -53,7 +52,6 @@
 		D6DDCE4FFF1695F890BEF3C0 /* HjemWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HjemWidgets.entitlements; sourceTree = "<group>"; };
 		AB2700000000000000000001 /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Support.swift; path = "../almanakk-ios/Almanakk/Support.swift"; sourceTree = "<group>"; };
 		AB2700000000000000000002 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Theme.swift; path = "../almanakk-ios/Almanakk/Theme.swift"; sourceTree = "<group>"; };
-		AB2700000000000000000003 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Keychain.swift; path = "../almanakk-ios/Almanakk/Services/Keychain.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -78,9 +76,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AB2700000000000000000011 /* Support.swift in Sources */,
-				AB2700000000000000000012 /* Theme.swift in Sources */,
-				AB2700000000000000000013 /* Keychain.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -99,7 +94,6 @@
 				CC0000000000000000000012 /* Hjem-Info.plist */,
 				AB2700000000000000000001 /* Support.swift */,
 				AB2700000000000000000002 /* Theme.swift */,
-				AB2700000000000000000003 /* Keychain.swift */,
 				AB2700000000000000000004 /* FellesKalender */,
 				AB2700000000000000000005 /* KalenderModeller */,
 				CC0000000000000000000005 /* Products */,
@@ -231,6 +225,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AB2700000000000000000011 /* Support.swift in Sources */,
+				AB2700000000000000000012 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

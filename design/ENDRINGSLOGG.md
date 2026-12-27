@@ -1539,3 +1539,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Brev: kodeskanneren og regelen for adressen er flyttet til felles kode. Ingen endring i utseendet.
 | 27.12.2026 | Lokal KI: arbeidsområde i stolpen, statusikoner i samtalen, svar fortsetter i bakgrunnen, mikrofonen bruker Apples diktering | Tor, skisse A og chat |
 | 27.12.2026 | Lokal KI: samtaleoversikten som i Claude-appen, med festede samtaler | Tor, skisse |
+| 27.12.2026 | Hjem iPad-vegg: Gjøremål-flis og kalender rett fra Google (samme kode som Almanakk). Angres: git revert av commiten «Hjem iOS: veggen henter kalenderne fra Google» | Tor, skisse |
