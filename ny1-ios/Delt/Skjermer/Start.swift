@@ -26,22 +26,11 @@ struct StartSide: View {
         .dropDestination(for: URL.self) { u, _ in ramme.leggVed(u); return true }
     }
 
-    private var topp: some View {
-        // Tittelen er systemets egen. Linja under har modellen til venstre og svarene i dag til høyre.
-        ViewThatFits(in: .horizontal) {
-            HStack { modell(true); Spacer(minLength: 12); antall.fixedSize() }
-            VStack(alignment: .leading, spacing: 2) { modell(true); antall }
-            VStack(alignment: .leading, spacing: 2) { modell(false); antall }
-        }
-    }
-    @ViewBuilder private func modell(_ enLinje: Bool) -> some View {
+    /// Tittelen er systemets egen. Linja under viser modellen, og ingenting annet (Tor 27.12.2026).
+    @ViewBuilder private var topp: some View {
         if motor.koblet {
-            Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor, enLinje: enLinje).frame(minHeight: 32).contentShape(Rectangle()) }.buttonStyle(.plain)
+            Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor).frame(minHeight: 32).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
-    }
-    @ViewBuilder private var antall: some View {
-        let n = motor.svarIDag
-        if n > 0 { Text("\(n) svar hjemme i dag").font(.subheadline).foregroundStyle(.tint).contentTransition(.numericText()) }
     }
 }
 

@@ -4,7 +4,7 @@
 
 ## GJELDER NÅ
 - **Farge:** grønn, `#0F6E56` (lys) og `#1D9E75` (mørk). Oransje for det som ikke virker. Aldri rødt.
-- **Start:** systemets store tittel «Lokal KI» (bare én), så én linje med modellen til venstre og antall svar i dag til høyre, ellers tom flate, og skrivefeltet nederst. Ingen forslag til hva man kan gjøre (Tor 27.12.2026).
+- **Start:** systemets store tittel «Lokal KI» (bare én), så én linje med modellen (ingen teller for svar i dag), ellers tom flate, og skrivefeltet nederst. Ingen forslag til hva man kan gjøre (Tor 27.12.2026).
 - **Søylen på start:** søk, tidligere samtaler, modeller. Nederst uthevet: «Snakk sammen».
 - **Samtale:** svaret i full bredde, spørsmålet i grønn boble til høyre. Under svaret: én lav rad med symboler (Kopier, Les opp, Ny gren, Prøv en annen modell). Samme marg som resten av appen. Fast bakgrunn bak tittelen (`fastTopp`), på alle sidene som ruller. Privat samtale: «Privat, blir på PC-en» og eventuelt «Bare trygge sider» rett over skrivefeltet. Stopp øverst i søylen mens den svarer. To svar står side om side på den indre skjermen og på Mac.
 - **Uten modell:** én modell foreslås med én knapp. Teksten venter og sendes av seg selv.
