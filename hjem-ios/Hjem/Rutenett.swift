@@ -150,17 +150,19 @@ struct VeggRutenett<Innhold: View>: View {
     }
 
     private func redigerLag(_ f: VeggFlis, cb: CGFloat, ch: CGFloat) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 28).fill(Color.accentColor.opacity(0.12))
-            RoundedRectangle(cornerRadius: 28).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [9, 6]))
-            Label(f.type.navn, systemImage: "slider.horizontal.3")
-                .font(.headline)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(.regularMaterial, in: .capsule)
+        Button { valgt = f.type } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 28).fill(Color.accentColor.opacity(0.12))
+                RoundedRectangle(cornerRadius: 28).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [9, 6]))
+                Label(f.type.navn, systemImage: "slider.horizontal.3")
+                    .font(.headline)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(.regularMaterial, in: .capsule)
+            }
+            .contentShape(.rect)
         }
-        .contentShape(.rect)
-        .onTapGesture { valgt = f.type }
-        .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+        .buttonStyle(.plain)
+        .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .onChanged { dra = (f.type, $0.translation) }
             .onEnded { v in
                 dra = nil
