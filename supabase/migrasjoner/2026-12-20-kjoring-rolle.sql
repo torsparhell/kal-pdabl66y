@@ -103,3 +103,6 @@ grant select, insert, update on public.nettside_utkast to kjoring;
 
 -- 12. 27.12.2026: byggfeil-kjøringen fikk ikke lese saken sin i bygg_vakt (25.12).
 grant select, update on public.bygg_vakt to kjoring;
+
+-- 13. Tor 27.12.2026: forbigående feil (nettbrudd, tidsavbrudd) merkes uten Claude, unntatt når de går igjen 3 dager på 7 døgn.
+--     Funksjonene app_feil_er_forbigaende(text) og app_feil_forbigaende_rydd() ble lagt inn med apply_migration samme dag.

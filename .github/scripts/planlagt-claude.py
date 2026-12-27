@@ -31,7 +31,7 @@ PROXY = f"https://{REF}.supabase.co/functions/v1/claude-proxy"
 # ki-sjekk på Sonnet fra 21.12.2026 (alternativ e): skannede filer leses nå av Haiku (innboks-skann) og koblingene
 # foreslås live; den ukentlige reserven trenger ikke Opus. Bytt tilbake her hvis kursdatoene (punkt 5) blir dårligere.
 MODELL = {"time": "claude-sonnet-5-5", "innboks": "claude-sonnet-5-5", "kalender": "claude-sonnet-5-5",
-          "brief": "claude-sonnet-5-5", "ettermiddag": "claude-sonnet-5-5", "avkryss": "claude-opus-5-5",
+          "brief": "claude-sonnet-5-5", "ettermiddag": "claude-sonnet-5-5", "avkryss": "claude-sonnet-5-5",  # Sonnet fra 27.12 (Tor)
           "ukesjekk": "claude-sonnet-5-5", "nettside": "claude-sonnet-5-5", "ki-sjekk": "claude-sonnet-5-5",
           "feilmeldinger": "claude-opus-5-5", "gjennomgang": "claude-sonnet-5-5", "retting": "claude-sonnet-5-5", "byggfeil": "claude-opus-5-5"}
 # Tak per kjøring i USD, så en kjøring som går i ring ikke tømmer kreditten.
@@ -686,6 +686,12 @@ def sql_verktoy(nokkel, jobb):
 def feilmeldinger_trengs():
     """Gratis forsjekk (Tor 20.12.2026: «feilmeldingssjekk hver morgen – fiks dette»): Claude startes bare når det finnes
     ubehandlede feilmeldinger, Elisabeth har ønsker i kø, eller en av byggejobbene hennes har feilet siste døgn."""
+    # Tor 27.12.2026: vanlige nettbrudd og tidsavbrudd merkes forbigående uten Claude – «med mindre den er stadig
+    # tilbakevendende» (samme app og sted 3 ulike dager siste 7 døgn: da går den videre til Claude).
+    try:
+        sql("select public.app_feil_forbigaende_rydd()", trygg=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"Ryddingen av forbigående feil feilet ({type(e).__name__}) – Claude tar dem")
     r = sql("select (select count(*) from app_feil where behandlet is null and fra_eier) feil, "
             "(select count(*) from app_feil where behandlet is null and not fra_eier) anon, public.elisabeth_fast_status() e")[0]
     e = r["e"] if isinstance(r["e"], dict) else json.loads(r["e"] or "{}")
