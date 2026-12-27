@@ -70,3 +70,9 @@
 ## Jobb-flisa får dagsverket fra Jobb (Tor 27.12.2026: «Ja synk via iCloud»)
 
 - Jobb legger de neste vaktene og Dagsverk-skjermen i Tors iCloud-nøkkelring; flisa viser skjermen på store fliser, oppgavene på mindre. Uten dette brukes jobbkalenderen. Ingenting via Supabase.
+
+## Redigering, nærhet med finger og ekte apper i flisene (Tor «ja» 27.12.2026)
+- Redigering som hjemskjermen: hold → flisene vugger, minus øverst til venstre, dra-hjørne nede til høyre, trykk gir meny ved flisen, dra for å flytte. Øverst: Legg til · Nær/Borte · tannhjul · Ferdig. Ingen tannhjul over flisene ellers.
+- Gjøremål-flisa er Gjøreliste (samme kode), Almanakk-flisa er Almanakks månedsskjerm; «Liten måned» er egen flis til å prøve.
+- Nærhet: klokka helt nær; reserve er trykk på Brev-flisa og fingeren på hjemknappen (to minutter). Ikke iPhone som sender.
+

@@ -1,5 +1,6 @@
 import CoreBluetooth
 import Felles
+import LocalAuthentication
 import SwiftUI
 
 /// Nærhet (Tor 27.12.2026): veggskjermen lytter etter Apples egne Bluetooth-pakker. Et sterkt signal betyr at et
@@ -16,10 +17,33 @@ final class Naerhet: NSObject, ObservableObject {
     @Published private(set) var nær = false
     /// Sterkeste signal akkurat nå, vises i Innstillinger så grensene kan stilles inn
     @Published private(set) var signal: Int?
+    /// Alle Bluetooth-enheter skjermen har hørt siden sist, vises i Innstillinger som test
+    @Published private(set) var seteller = 0
     /// Hvorfor det ikke lyttes (tom når alt virker)
     @Published private(set) var hindring = ""
 
     private var lytter: CBCentralManager?
+    /// Reserve når klokka ikke merkes (Tor 27.12.2026): fingeren på hjemknappen åpner i to minutter
+    private var fingerTil = Date.distantPast
+    private static let fingerTid: TimeInterval = 120
+
+    func medFinger() {
+        guard !nær, lytter != nil else { return }
+        let lås = LAContext()
+        lås.localizedFallbackTitle = ""
+        Task {
+            do {
+                if try await lås.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Vis e-posten og pengene på veggen") {
+                    fingerTil = Date().addingTimeInterval(Self.fingerTid)
+                    vurder()
+                }
+            } catch LAError.userCancel, LAError.systemCancel, LAError.appCancel {
+            } catch {
+                hindring = "Fingeravtrykk virket ikke: \(error.localizedDescription)"
+                Feillogg.logg("vegg.naerhet.finger", "\(error)")
+            }
+        }
+    }
     private var sett: [UUID: (snitt: Double, tid: Date)] = [:]
     private var rydder: Task<Void, Never>?
 
@@ -42,7 +66,7 @@ final class Naerhet: NSObject, ObservableObject {
     func start(vegg: Bool) {
         if !vegg {
             rydder?.cancel(); lytter?.stopScan(); lytter = nil
-            sett = [:]; signal = nil; nær = false
+            sett = [:]; signal = nil; nær = false; fingerTil = .distantPast
         } else if lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
             mal()
@@ -61,7 +85,8 @@ final class Naerhet: NSObject, ObservableObject {
         let sterkest = sett.values.map(\.snitt).max()
         let s = sterkest.map { Int($0.rounded()) }
         if s != signal { signal = s }
-        let ny = (sterkest ?? -999) > (nær ? Self.ut : Self.inn)
+        let ny = Date() < fingerTil || (sterkest ?? -999) > (nær ? Self.ut : Self.inn)
+        if seteller != alle.count { seteller = alle.count }
         if ny != nær { nær = ny }
     }
 }

@@ -8,6 +8,7 @@ struct HjemView: View {
     @State private var visTegn = false
     @State private var visInnst = false
     @Environment(\.scenePhase) private var fase
+    @Environment(\.horizontalSizeClass) private var bredde
 
     var body: some View {
         NavigationStack {
@@ -31,8 +32,11 @@ struct HjemView: View {
             .refreshable { await store.last(); await MacData.shared.lastAlt(alt: false) }
             .navigationTitle(store.erVegg ? "" : Dato.overskrift())
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { visInnst = true } label: { Label("Innstillinger", systemImage: "gearshape") }
+                // På veggen ligger tannhjulet i redigeringslinja (Tor 27.12.2026)
+                if !(store.erVegg && bredde == .regular) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { visInnst = true } label: { Label("Innstillinger", systemImage: "gearshape") }
+                    }
                 }
                 // «Ny beskjed» uthevet nederst i søylen, der tommelen hviler (Tor 30.11.2026, se DESIGN.md)
                 ToolbarItemGroup(placement: .bottomBar) {

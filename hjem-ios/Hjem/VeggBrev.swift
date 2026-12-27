@@ -66,8 +66,10 @@ struct VeggBrevInnhold: View {
         HStack {
             Text(vegg.antall == 1 ? "1 ny" : "\(vegg.antall) nye").font(.title2.weight(.medium))
             Spacer()
-            if !naerhet.nær { Image(systemName: "lock.fill").foregroundStyle(.secondary) }
+            if !naerhet.nær { Image(systemName: "touchid").font(.title2).foregroundStyle(.tint).accessibilityLabel("Lås opp med fingeren") }
         }
+        .contentShape(.rect)
+        .onTapGesture { naerhet.medFinger() }
         if naerhet.nær {
             ForEach(vegg.brev.prefix(høyde >= 3 ? 3 : (høyde == 2 ? 2 : 0))) { b in
                 VStack(alignment: .leading, spacing: 2) {
@@ -91,6 +93,8 @@ struct VeggBrevInnhold: View {
                 }
                 .foregroundStyle(Color.secondary.opacity(0.25))
                 .accessibilityHidden(true)
+                .contentShape(.rect)
+                .onTapGesture { naerhet.medFinger() }
             }
         }
         if let f = vegg.feil { Text(f).font(.callout).foregroundStyle(.orange) }

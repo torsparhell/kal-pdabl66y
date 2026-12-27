@@ -149,10 +149,15 @@ final class Vegg: ObservableObject {
 }
 
 struct VeggRutenett<Innhold: View>: View {
+    @EnvironmentObject private var store: Store
     @ObservedObject private var vegg = Vegg.shared
     @State private var rediger = false
     @State private var valgt: FlisType?
+    @State private var meny: FlisType?
+    @State private var visInnst = false
     @State private var dra: (type: FlisType, hvor: CGSize)?
+    /// Hjørnet som dras: bare omrisset følger fingeren, så innholdet ikke tegnes på nytt underveis
+    @State private var strekk: (type: FlisType, str: FlisStr)?
     @ViewBuilder var innhold: (VeggFlis) -> Innhold
     @ObservedObject private var nærhet = Naerhet.shared
     @Environment(\.accessibilityReduceMotion) private var roligere
@@ -161,21 +166,28 @@ struct VeggRutenett<Innhold: View>: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            if rediger { linje }
             GeometryReader { g in
                 let cb = (g.size.width - luft * 2) / 3, ch = (g.size.height - luft * 3) / 4
                 let vis = vegg.fliser.first(where: \.full).map { [$0] } ?? vegg.fliser
                 ZStack(alignment: .topLeading) {
+                    // Hold på en tom plass virker også, så veggen kan redigeres når alle flisene er borte
+                    Color.clear.contentShape(.rect)
+                        .onLongPressGesture(minimumDuration: 0.6) { rediger = true }
                     ForEach(vis) { f in
                         let dratt = dra?.type == f.type ? (dra?.hvor ?? .zero) : .zero
+                        let b = cb * CGFloat(f.b) + luft * CGFloat(f.b - 1), h = ch * CGFloat(f.h) + luft * CGFloat(f.h - 1)
                         innhold(f)
-                            .frame(width: cb * CGFloat(f.b) + luft * CGFloat(f.b - 1), height: ch * CGFloat(f.h) + luft * CGFloat(f.h - 1), alignment: .top)
-                            // Innholdet holdes inne i ruta, så flis og redigeringsramme alltid treffer
+                            .frame(width: b, height: h, alignment: .top)
+                            // Innholdet holdes inne i ruta, så flis og redigeringsmerker alltid treffer
                             .clipShape(.rect(cornerRadius: 28))
                             .overlay { if rediger { redigerLag(f, cb: cb, ch: ch) } }
                             .contentShape(.rect)
                             .onLongPressGesture(minimumDuration: 0.6) { rediger = true }
+                            .modifier(Vugging(på: rediger && !roligere && dra?.type != f.type, grader: f.b * f.h > 2 ? 0.35 : 0.8))
+                            .overlay(alignment: .topLeading) { if let s = strekk, s.type == f.type { omriss(s.str, cb: cb, ch: ch) } }
                             .offset(x: CGFloat(f.x) * (cb + luft) + dratt.width, y: CGFloat(f.y) * (ch + luft) + dratt.height)
-                            .zIndex(dra?.type == f.type ? 1 : 0)
+                            .zIndex(dra?.type == f.type || strekk?.type == f.type ? 1 : 0)
                     }
                 }
                 .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
@@ -185,9 +197,9 @@ struct VeggRutenett<Innhold: View>: View {
                     .buttonStyle(.bordered)
                     .task(id: før.map(\.id)) { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { vegg.angre = nil } }
             }
-            if rediger { linje }
         }
         .sheet(item: $valgt) { FlisInnstillinger(type: $0) }
+        .sheet(isPresented: $visInnst) { InnstillingerView().environmentObject(store) }
         .animation(roligere ? .easeInOut : .spring, value: vegg.oppsett)
         // Oppsettet bytter av seg selv, men aldri midt i en redigering
         .onChange(of: nærhet.nær, initial: true) { følgNærhet() }
@@ -198,51 +210,142 @@ struct VeggRutenett<Innhold: View>: View {
         if !rediger && valgt == nil { vegg.oppsett = nærhet.nær ? .nær : .borte }
     }
 
+    /// Som hjemskjermen (Tor 27.12.2026): minus øverst til venstre, dra-hjørne nede til høyre, trykk gir meny
     private func redigerLag(_ f: VeggFlis, cb: CGFloat, ch: CGFloat) -> some View {
-        Button { valgt = f.type } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 28).fill(Color.accentColor.opacity(0.12))
-                RoundedRectangle(cornerRadius: 28).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [9, 6]))
-                Label(f.type.navn, systemImage: "slider.horizontal.3")
-                    .font(.headline)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(.regularMaterial, in: .capsule)
+        Color.clear
+            .contentShape(.rect)
+            .onTapGesture { meny = f.type }
+            .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                .onChanged { dra = (f.type, $0.translation) }
+                .onEnded { v in
+                    dra = nil
+                    guard !f.full else { return }
+                    var ny = f
+                    ny.x += Int((v.translation.width / (cb + luft)).rounded())
+                    ny.y += Int((v.translation.height / (ch + luft)).rounded())
+                    vegg.sett(ny)
+                })
+            .popover(isPresented: Binding(get: { meny == f.type }, set: { if !$0 { meny = nil } })) { flisMeny(f) }
+            .overlay(alignment: .topLeading) {
+                Button { vegg.taBort(f.type) } label: {
+                    Image(systemName: "minus")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 30, height: 30)
+                        .background(.regularMaterial, in: .circle)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .offset(x: -14, y: -14)
+                .accessibilityLabel("Fjern \(f.type.navn)")
             }
+            .overlay(alignment: .bottomTrailing) {
+                UnevenRoundedRectangle(bottomTrailingRadius: 22)
+                    .trim(from: 0, to: 0.25)
+                    .stroke(Color.secondary, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .frame(width: 44, height: 44)
+                    .padding(6)
+                    .contentShape(.rect)
+                    .highPriorityGesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                        .onChanged { v in
+                            let str = nærmeste(f, v.translation, cb: cb, ch: ch)
+                            if strekk?.str != str { strekk = (f.type, str) }
+                        }
+                        .onEnded { v in
+                            strekk = nil
+                            var ny = f
+                            (ny.b, ny.h) = nærmeste(f, v.translation, cb: cb, ch: ch).mål
+                            vegg.sett(ny)
+                        })
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private func nærmeste(_ f: VeggFlis, _ t: CGSize, cb: CGFloat, ch: CGFloat) -> FlisStr {
+        let b = CGFloat(f.b) + t.width / (cb + luft), h = CGFloat(f.h) + t.height / (ch + luft)
+        func avstand(_ s: FlisStr) -> CGFloat { abs(CGFloat(s.mål.b) - b) + abs(CGFloat(s.mål.h) - h) }
+        return FlisStr.allCases.min { avstand($0) < avstand($1) } ?? .medium
+    }
+
+    private func omriss(_ s: FlisStr, cb: CGFloat, ch: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 28)
+            .strokeBorder(Color.accentColor, lineWidth: 3)
+            .frame(width: cb * CGFloat(s.mål.b) + luft * CGFloat(s.mål.b - 1), height: ch * CGFloat(s.mål.h) + luft * CGFloat(s.mål.h - 1))
+            .allowsHitTesting(false)
+    }
+
+    private func flisMeny(_ f: VeggFlis) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            menyRad("Rediger flisen", "info.circle") { valgt = f.type }
+            Divider()
+            ForEach(FlisStr.allCases) { s in
+                menyRad(s.rawValue, s.mål.b == f.b && s.mål.h == f.h ? "checkmark" : nil) {
+                    var ny = f; (ny.b, ny.h) = s.mål; vegg.sett(ny)
+                }
+            }
+            Divider()
+            menyRad("Fjern flisen", "minus.circle") { vegg.taBort(f.type) }
+        }
+        .frame(width: 240)
+        .padding(.vertical, 6)
+        .presentationCompactAdaptation(.popover)
+    }
+
+    private func menyRad(_ tekst: String, _ symbol: String?, _ gjør: @escaping () -> Void) -> some View {
+        Button { meny = nil; gjør() } label: {
+            HStack {
+                Text(tekst)
+                Spacer()
+                if let symbol { Image(systemName: symbol) }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
-            .onChanged { dra = (f.type, $0.translation) }
-            .onEnded { v in
-                dra = nil
-                guard !f.full else { return }
-                var ny = f
-                ny.x += Int((v.translation.width / (cb + luft)).rounded())
-                ny.y += Int((v.translation.height / (ch + luft)).rounded())
-                vegg.sett(ny)
-            })
     }
 
     private var linje: some View {
-        HStack(spacing: 14) {
+        ZStack {
             Picker("Oppsett", selection: $vegg.oppsett) {
                 ForEach(VeggOppsett.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             .fixedSize()
-            Menu {
-                ForEach(FlisType.allCases.filter { t in (vegg.oppsett == .nær || !t.kunNær) && !vegg.fliser.contains { $0.type == t } }) { t in
-                    if let plass = vegg.plassFor(t) {
-                        Button(t.navn) { vegg.fliser.append(plass) }
-                    } else {
-                        Button("\(t.navn): ta bort en flis først") {}.disabled(true)
+            HStack(spacing: 10) {
+                Menu {
+                    ForEach(FlisType.allCases.filter { t in (vegg.oppsett == .nær || !t.kunNær) && !vegg.fliser.contains { $0.type == t } }) { t in
+                        if let plass = vegg.plassFor(t) {
+                            Button(t.navn) { vegg.fliser.append(plass) }
+                        } else {
+                            Button("\(t.navn): ta bort en flis først") {}.disabled(true)
+                        }
                     }
-                }
-            } label: { KnappEtikett(tekst: "Legg til", symbol: "plus") }
-            Button { rediger = false } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") }
-                .buttonStyle(.borderedProminent)
+                } label: { KnappEtikett(tekst: "Legg til", symbol: "plus") }
+                Spacer()
+                Button { visInnst = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Innstillinger")
+                Button { rediger = false } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") }
+                    .buttonStyle(.borderedProminent)
+            }
+            .buttonStyle(.bordered)
         }
         .controlSize(.large)
+    }
+}
+
+/// Vuggingen fra hjemskjermen. Settes i gang én gang og gjentas av systemet; innholdet i flisa tegnes ikke på nytt.
+private struct Vugging: ViewModifier {
+    var på: Bool
+    var grader: Double
+    @State private var side = false
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(på ? (side ? grader : -grader) : 0))
+            .animation(på ? .easeInOut(duration: 0.14).repeatForever(autoreverses: true) : .easeOut(duration: 0.15), value: side)
+            .onChange(of: på, initial: true) { side = på }
     }
 }
 
