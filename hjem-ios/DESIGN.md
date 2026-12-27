@@ -77,7 +77,7 @@
 - Nærhet: klokka helt nær; reserve er trykk på Brev-flisa og fingeren på hjemknappen (to minutter). Ikke iPhone som sender.
 
 
-## Profiler på veggen: Tor og Elisabeth (Tor 27.12.2026: «Lag alle tre med setting i Innstillinger»)
+## Profiler på veggen (27.12.2026)
 - Tre måter å bytte på, til utprøving: liten knapp øverst til høyre (standard), fast linje over flisene, eller profilflis. Valget står i Innstillinger.
 - Hver profil har egne fliser. Den andre profilen viser bare fellesting (klokke, vær, handleliste, beskjeder, bilder) til egen innhenting er satt opp.
 - Alle kan bytte fritt; sikring vurderes senere. Nærhetsoppsettet gjelder bare Tor.
