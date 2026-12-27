@@ -82,10 +82,11 @@ struct SamtaleSide: View {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(tittel).font(.headline)
-                        if !undertittel.isEmpty { Text(undertittel).font(.caption).foregroundStyle(.secondary) }
+                        ViewThatFits(in: .horizontal) { Text(tittel).font(.headline).fixedSize(); Text(tittel).font(.footnote.weight(.semibold)) }
+                        if let m = motor.mottaker {
+                            ViewThatFits(in: .horizontal) { Text(undertittel).fixedSize(); Text(m.navn).fixedSize(); Text(m.navn) }.font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    .lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
                     if motor.mottaker != nil { Statusikoner(motor: motor) { visStatus = true } }
                 }

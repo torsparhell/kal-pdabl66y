@@ -220,7 +220,7 @@ private struct Valglinje: View {
                 HStack(spacing: 12) {
                     Ring(framdrift: f.id.flatMap { id in f.steg == "laster-ned" ? motor.tilstand?.modell(id)?.nedlasting.map { $0.prosent / 100 } : motor.tilstand?.lastet(id)?.framdrift }).frame(width: 22, height: 22)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text((["laster-ned": "Laster ned", "laster-ut": "Laster ut", "laster-inn": "Laster inn"][f.steg] ?? "Gjør klar") + (f.id.map { " " + motor.navn([$0]) } ?? "")).font(.subheadline.weight(.semibold))
+                        Text(f.id == nil && f.steg == "laster-ut" ? "Venter på tur" : (["laster-ned": "Laster ned", "laster-ut": "Laster ut", "laster-inn": "Laster inn"][f.steg] ?? "Gjør klar") + (f.id.map { " " + motor.navn([$0]) } ?? "")).font(.subheadline.weight(.semibold))
                         if f.ferdig.count + f.igjen.count > 1 { Text("\(f.ferdig.count) av \(f.ferdig.count + f.igjen.count) er klare").font(.footnote).foregroundStyle(.secondary) }
                     }
                     Spacer(minLength: 0)
