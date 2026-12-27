@@ -1,4 +1,5 @@
 import CoreBluetooth
+import Felles
 import SwiftUI
 
 /// Nærhet (Tor 27.12.2026): veggskjermen lytter etter Apples egne Bluetooth-pakker. Et sterkt signal betyr at et
@@ -15,6 +16,8 @@ final class Naerhet: NSObject, ObservableObject {
     @Published private(set) var nær = false
     /// Sterkeste signal akkurat nå, vises i Innstillinger så grensene kan stilles inn
     @Published private(set) var signal: Int?
+    /// Hvorfor det ikke lyttes (tom når alt virker)
+    @Published private(set) var hindring = ""
 
     private var lytter: CBCentralManager?
     private var sett: [UUID: (snitt: Double, tid: Date)] = [:]
@@ -48,6 +51,13 @@ final class Naerhet: NSObject, ObservableObject {
 
 extension Naerhet: @preconcurrency CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
+        let h = switch c.state {
+        case .unauthorized: "Bluetooth er ikke tillatt for Hjemme"
+        case .poweredOff: "Bluetooth er av på denne skjermen"
+        case .unsupported: "Skjermen har ikke Bluetooth"
+        default: ""
+        }
+        if h != hindring { hindring = h; if !h.isEmpty { Feillogg.logg("vegg.naerhet", h) } }
         guard c.state == .poweredOn else { sett = [:]; vurder(); return }
         c.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
     }

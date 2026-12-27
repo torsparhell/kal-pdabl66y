@@ -84,6 +84,10 @@ struct VeggKalenderInnhold: View {
     @ObservedObject private var vegg = VeggKalender.shared
     @ObservedObject private var lager = VeggKalender.shared.lager
 
+    /// Trykk på en hendelse: Almanakks eget hendelseskort (Tor 27.12.2026)
+    @State private var valgt: Valgt?
+    private struct Valgt: Identifiable { let id: String }
+
     var body: some View {
         let morgen = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
         dag("I dag", Date())
@@ -91,6 +95,11 @@ struct VeggKalenderInnhold: View {
         if let f = vegg.feil ?? lager.error {
             Text(f).font(.callout).foregroundStyle(.orange)
         }
+        Color.clear.frame(height: 0)
+            .sheet(item: $valgt) { v in
+                NavigationStack { EventDetailView(eventID: v.id, fitsSheet: true) }
+                    .environmentObject(lager)
+            }
     }
 
     @ViewBuilder private func dag(_ navn: String, _ dato: Date) -> some View {
@@ -101,6 +110,7 @@ struct VeggKalenderInnhold: View {
             Text("Ingenting").font(.title3).foregroundStyle(.secondary)
         }
         ForEach(h.prefix(maks)) { e in
+            Button { valgt = Valgt(id: e.id) } label: {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(lager.calendar(e.calendarKey)?.color ?? .red)
@@ -114,6 +124,10 @@ struct VeggKalenderInnhold: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         if h.count > maks {
             Text("og \(h.count - maks) til").font(.callout).foregroundStyle(.secondary)

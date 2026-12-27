@@ -61,6 +61,7 @@
 		DE1700000000000000000002 /* FellesHandle */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesHandle; path = ../felles/Handle; sourceTree = "<group>"; };
 		AB2700000000000000000004 /* FellesKalender */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesKalender; path = ../felles/Kalender; sourceTree = "<group>"; };
 		AB2700000000000000000005 /* KalenderModeller */ = {isa = PBXFileSystemSynchronizedRootGroup; name = KalenderModeller; path = ../almanakk-ios/Almanakk/Models; sourceTree = "<group>"; };
+		AB2700000000000000000006 /* FellesKalenderSkjermer */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesKalenderSkjermer; path = ../felles/KalenderSkjermer; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -96,6 +97,7 @@
 				AB2700000000000000000002 /* Theme.swift */,
 				AB2700000000000000000004 /* FellesKalender */,
 				AB2700000000000000000005 /* KalenderModeller */,
+				AB2700000000000000000006 /* FellesKalenderSkjermer */,
 				CC0000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -132,6 +134,7 @@
 				DE1700000000000000000002 /* FellesHandle */,
 				AB2700000000000000000004 /* FellesKalender */,
 				AB2700000000000000000005 /* KalenderModeller */,
+				AB2700000000000000000006 /* FellesKalenderSkjermer */,
 			);
 			name = Hjem;
 			packageProductDependencies = (

@@ -130,6 +130,7 @@ private struct NaerhetRad: View {
     @ObservedObject private var naerhet = Naerhet.shared
     var body: some View {
         Section {
+            if !naerhet.hindring.isEmpty { Text(naerhet.hindring).foregroundStyle(.orange) }
             LabeledContent("Sterkeste Apple-signal", value: naerhet.signal.map { "\($0), \(naerhet.nær ? "åpent" : "låst")" } ?? "ingen")
         } header: {
             Text("Nærhet")

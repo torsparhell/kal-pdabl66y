@@ -21,6 +21,7 @@ on:
       - "felles/Sources/Felles/Lagringsko.swift"
       - "felles/Handle/**"
       - "felles/Kalender/**"
+      - "felles/KalenderSkjermer/**"
       - "felles/Sources/Felles/GoogleAuth.swift"
       - "almanakk-ios/Almanakk/Models/**"
       - "almanakk-ios/Almanakk/Support.swift"
