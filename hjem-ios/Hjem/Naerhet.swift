@@ -1,4 +1,5 @@
 import CoreBluetooth
+import UIKit
 import Felles
 import LocalAuthentication
 import SwiftUI
@@ -22,6 +23,38 @@ final class Naerhet: NSObject, ObservableObject {
     @Published private(set) var signal: Int?
     /// Bluetooth-enheter skjermen hører nå, vises i Innstillinger
     @Published private(set) var seteller = 0
+    private var klokke: Task<Void, Never>?
+    /// «Lås nå» holder også Bluetooth ute en stund, ellers åpner klokka på armen straks igjen
+    private var sperretTil = Date.distantPast
+
+    func lås() {
+        fingerTil = .distantPast
+        sperretTil = Date().addingTimeInterval(60)
+        vurder()
+    }
+
+    private func åpneEnStund() {
+        fingerTil = Date().addingTimeInterval(TimeInterval(Self.tall(Self.minuttNøkkel, Self.minuttStandard) * 60))
+        sperretTil = .distantPast
+        vurder()
+    }
+
+    private struct Forespørsel: Decodable { let handling: String?; let bedt: String? }
+
+    /// Henter det klokka har bedt om, og kvitterer så den vet at veggen fikk det
+    private func hørKlokka() async {
+        do {
+            let minutter = Self.tall(Self.minuttNøkkel, Self.minuttStandard)
+            let data = try await API.shared.rest("POST", "rpc/hjem_vegg_opplas_les", body: JSONEncoder().encode(["p_minutter": minutter]))
+            let f = try JSONDecoder().decode(Forespørsel.self, from: data)
+            guard let handling = f.handling, let bedt = f.bedt else { return }
+            if handling == "las" { lås() } else { åpneEnStund() }
+            _ = try await API.shared.rest("POST", "rpc/hjem_vegg_opplas_tatt", body: JSONEncoder().encode(["p_bedt": bedt]))
+        } catch {
+            // Uten nett prøves det igjen om tre sekunder; hovedskjermen viser alt at den er frakoblet
+        }
+    }
+
     /// Hvorfor det ikke lyttes (tom når alt virker)
     @Published private(set) var hindring = ""
 
@@ -37,8 +70,7 @@ final class Naerhet: NSObject, ObservableObject {
             do {
                 let ok = try await lås.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Vis e-posten og pengene på veggen")
                 if ok {
-                    fingerTil = Date().addingTimeInterval(TimeInterval(Self.tall(Self.minuttNøkkel, Self.minuttStandard) * 60))
-                    vurder()
+                    åpneEnStund()
                 }
             } catch let feil as LAError where [.userCancel, .systemCancel, .appCancel].contains(feil.code) {
                 return
@@ -53,10 +85,16 @@ final class Naerhet: NSObject, ObservableObject {
 
     func start(vegg: Bool) {
         if !vegg {
-            rydder?.cancel(); lytter?.stopScan(); lytter = nil
+            rydder?.cancel(); klokke?.cancel(); lytter?.stopScan(); lytter = nil
             sett = [:]; signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
         } else if lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
+            klokke = Task {
+                while !Task.isCancelled {
+                    if UIApplication.shared.applicationState == .active { await hørKlokka() }
+                    try? await Task.sleep(for: .seconds(3))
+                }
+            }
             rydder = Task {
                 while !Task.isCancelled {
                     vurder()
@@ -75,7 +113,7 @@ final class Naerhet: NSObject, ObservableObject {
         let inn = Self.tall(Self.innNøkkel, Self.innStandard)
         let grenseNå = nær ? min(inn, Self.tall(Self.utNøkkel, Self.utStandard)) : inn
         let bt = UserDefaults.standard.object(forKey: Self.btNøkkel) as? Bool ?? true
-        let ny = Date() < fingerTil || (bt && (sterkest ?? -999) > Double(grenseNå))
+        let ny = Date() < fingerTil || (bt && Date() > sperretTil && (sterkest ?? -999) > Double(grenseNå))
         if seteller != sett.count { seteller = sett.count }
         if ny != nær { nær = ny }
     }

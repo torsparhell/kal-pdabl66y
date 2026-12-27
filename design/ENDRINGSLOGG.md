@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-27 | Hjemme iPad, iPhone og klokke | Klokkeapp med komplikasjon som åpner veggen; «Lås opp»/«Lås nå» øverst på veggen | Tor 27.12.2026, skisse A. Angres: `git revert` av commiten «Hjem: klokkeapp» | se git | Til utprøving |
 | 2026-12-27 | Hjemme iPad | Profiler på veggen (Tor og Elisabeth) med egne fliser. Bytte med liten knapp, fast linje eller flis, valgt i Innstillinger | Tor 27.12.2026. Angres: `git revert` av commiten «Hjem iPad: profiler» | se git | Til utprøving |
 | 2026-12-27 | Lokal KI iPhone/Mac | Start er tom (ferdige jobber, «Vis 3 andre» og «Lag egen» borte; Del-arket har dem fortsatt). Tilbake fra en samtale går til oversikten. Tastaturet legges ned ved trykk utenfor og ved sending, og nye svar holder seg over det | Tor 27.12.2026. Angres: `git revert` av commiten «Lokal KI (ny1): tom start …» | se git | Venter på skissesvar |
 | 2026-12-26 | Brev Windows | Magasin: lista alltid til venstre og e-posten til høyre under én blå topp, tettere rader, ingen «← Innboks». Sol/måne-knapp for lys og mørk modus i alle vinduer. Knappen for ny versjon er et symbol i knapperaden øverst til høyre. PDF åpnes i eget vindu med sider, zoom, søk, kopiering, Skriv ut og Lagre – aldri i nettleseren (PDFium) | Tor 26.12.2026, skisse: «bygge det slik skissen viser». Angres: `git revert` av commiten «Brev Windows: lista til venstre …» | brev-windows | Bygges |

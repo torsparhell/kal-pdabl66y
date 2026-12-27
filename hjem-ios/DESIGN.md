@@ -81,3 +81,8 @@
 - Tre måter å bytte på, til utprøving: liten knapp øverst til høyre (standard), fast linje over flisene, eller profilflis. Valget står i Innstillinger.
 - Hver profil har egne fliser. Den andre profilen viser bare fellesting (klokke, vær, handleliste, beskjeder, bilder) til egen innhenting er satt opp.
 - Alle kan bytte fritt; sikring vurderes senere. Nærhetsoppsettet gjelder bare Tor.
+
+## Klokkeappen og låseknappen (Tor 27.12.2026, skisse A)
+- Å åpne Hjemme på klokka, også fra urskiven, åpner veggen uten flere trykk. Klokka viser nedtelling og «Lås nå», og sier bare «åpen» når veggskjermen har kvittert.
+- Øverst på veggen: «Lås opp» (fingeren) eller «Lås nå», bare i Tors profil. Minuttene velges i Innstillinger.
+- Veien: klokke → iPhone (egen innlogging) → serveren (`hjem_vegg_opplas`) → veggskjermen, som spør hvert 3. sekund.

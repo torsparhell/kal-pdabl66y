@@ -220,14 +220,16 @@ jobs:
                                            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
               with urllib.request.urlopen(req, timeout=20) as r:
                   return json.load(r)
-          bid = os.environ["BUNDLE_ID"]
-          funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]
-          if any(b["attributes"]["identifier"] == bid for b in funnet):
-              print("Bundle-ID-en finnes allerede:", bid)
-          else:
+          hoved = os.environ["BUNDLE_ID"]
+          for bid, navn in [(hoved, os.environ["APP_NAVN"]), (hoved + ".watchkitapp", "Hjem Watch"),
+                            (hoved + ".watchkitapp.widgets", "Hjem Watch Widgets")]:
+              funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]
+              if any(b["attributes"]["identifier"] == bid for b in funnet):
+                  print("Bundle-ID-en finnes allerede:", bid)
+                  continue
               try:
                   kall("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {
-                      "identifier": bid, "name": os.environ["APP_NAVN"], "platform": "IOS"}}})
+                      "identifier": bid, "name": navn, "platform": "IOS"}}})
                   print("Registrerte bundle-ID:", bid)
               except urllib.error.HTTPError as e:
                   print("::warning::Klarte ikke å registrere bundle-ID:", e.code, e.read().decode()[:500])
@@ -270,6 +272,11 @@ jobs:
       - name: Legg rettighetene (delt nøkkelring) inn i arkivet
         run: |
           APP="$ARCHIVE/Products/Applications/Hjem.app"
+          # Klokkeappen (27.12.2026): innerst signeres først
+          if [ -d "$APP/Watch/HjemKlokke.app" ]; then
+            codesign --force --sign - --generate-entitlement-der "$APP/Watch/HjemKlokke.app/PlugIns/HjemKlokkeWidgets.appex"
+            codesign --force --sign - --generate-entitlement-der "$APP/Watch/HjemKlokke.app"
+          fi
           if [ -d "$APP/PlugIns/HjemWidgets.appex" ]; then
             codesign --force --sign - --generate-entitlement-der --entitlements hjem-ios/HjemWidgets.entitlements "$APP/PlugIns/HjemWidgets.appex"
           fi

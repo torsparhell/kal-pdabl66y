@@ -11,6 +11,7 @@ struct HjemView: View {
     @Environment(\.horizontalSizeClass) private var bredde
     @ObservedObject private var vegg = Vegg.shared
     @AppStorage(Profilbytte.nøkkel) private var bytte = Profilbytte.knapp
+    @ObservedObject private var nærhet = Naerhet.shared
 
     var body: some View {
         NavigationStack {
@@ -38,6 +39,15 @@ struct HjemView: View {
                 if !(store.erVegg && bredde == .regular) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { visInnst = true } label: { Label("Innstillinger", systemImage: "gearshape") }
+                    }
+                }
+                // Låsen: fingeren åpner i de valgte minuttene (skisse godkjent 27.12)
+                if store.erVegg && bredde == .regular && vegg.profil == "Tor" {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { if nærhet.nær { nærhet.lås() } else { nærhet.medFinger() } } label: {
+                            Label(nærhet.nær ? "Lås nå" : "Lås opp", systemImage: nærhet.nær ? "lock.open" : "touchid")
+                                .labelStyle(.titleAndIcon)
+                        }
                     }
                 }
                 // Profilbytte som liten knapp (variant C). Også reserve hvis profilflisa er tatt bort.
