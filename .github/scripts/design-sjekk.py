@@ -191,6 +191,9 @@ def filer(app):
     d = ROT / app
     endelser = (".cs", ".xaml") if plattform(app) == "windows" else (".swift", ".plist", ".pbxproj")
     for p in d.rglob("*"):
+        # Lenker til en annen apps filer (Hjemmes GjorelisteKjerne) sjekkes der de bor, ikke to ganger (27.12.2026)
+        if p.is_symlink() or any(d_.is_symlink() for d_ in p.parents if d_ != ROT):
+            continue
         deler = set(p.parts)
         if p.suffix in endelser and not any("Tests" in x for x in p.parts) and not deler & {".build", "bin", "obj"}:
             yield p

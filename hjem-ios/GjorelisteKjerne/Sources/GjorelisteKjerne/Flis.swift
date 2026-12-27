@@ -68,6 +68,7 @@ private struct Innhold: View {
     @State private var sok = ""
     @State private var nyTekst = ""
     @State private var skriver = false
+    @FocusState private var iFeltet: Bool
 
     var body: some View {
         if let p = store.plakat {
@@ -91,18 +92,13 @@ private struct Innhold: View {
             }
             .clipShape(.rect(cornerRadius: 28))
             .overlay(alignment: .bottom) { if let u = store.undoItem { UndoBanner(item: u).padding(8) } }
-            .alert("Ny oppgave", isPresented: $skriver) {
-                TextField("Hva skal gjøres?", text: $nyTekst)
-                Button("Legg til oppgaven") { leggTil() }
-                Button("Avbryt", role: .cancel) { nyTekst = "" }
-            }
         }
     }
 
     private var liten: some View {
         let st = store.todayStats(), hjemme = store.hjemmeStatus()
         return VStack(alignment: .leading, spacing: 2) {
-            Text("\(st.p)").font(.system(size: 56, weight: .bold, design: .rounded))
+            Text("\(st.p)").font(.system(.largeTitle, design: .rounded).weight(.bold))
             Text("poeng i dag").font(.headline)
             Label("\(hjemme.gjort) av \(hjemme.mal) hjemme", systemImage: "house.fill").font(.subheadline).foregroundStyle(.secondary)
         }
@@ -121,7 +117,17 @@ private struct Innhold: View {
                 ForEach(liste.prefix(b == 1 ? plass : plass * 2)) { rad($0) }
             }
             Spacer(minLength: 0)
-            if b > 1 || h == 4 { knapper }
+            if b > 1 || h == 4 {
+                if skriver {
+                    // Skrivefelt i flisa, ingen popup
+                    TextField("Hva skal gjøres?", text: $nyTekst)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($iFeltet)
+                        .onSubmit { leggTil() }
+                        .onChange(of: iFeltet) { _, i in if !i { leggTil() } }
+                }
+                knapper
+            }
         }
     }
 
@@ -154,7 +160,7 @@ private struct Innhold: View {
                 }
             }
             Spacer()
-            Button { skriver = true } label: { Image(systemName: "plus.circle.fill").font(.largeTitle) }
+            Button { skriver = true; iFeltet = true } label: { Image(systemName: "plus.circle.fill").font(.largeTitle) }
                 .accessibilityLabel("Ny oppgave")
         }
     }
@@ -164,6 +170,7 @@ private struct Innhold: View {
     private func leggTil() {
         let tekst = nyTekst.trimmingCharacters(in: .whitespacesAndNewlines)
         nyTekst = ""
+        skriver = false
         guard !tekst.isEmpty else { return }
         Task { _ = await store.add(tekst) }
     }

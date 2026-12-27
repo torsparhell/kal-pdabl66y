@@ -168,7 +168,9 @@ struct VeggRutenett<Innhold: View>: View {
                     ForEach(vis) { f in
                         let dratt = dra?.type == f.type ? (dra?.hvor ?? .zero) : .zero
                         innhold(f)
-                            .frame(width: cb * CGFloat(f.b) + luft * CGFloat(f.b - 1), height: ch * CGFloat(f.h) + luft * CGFloat(f.h - 1))
+                            .frame(width: cb * CGFloat(f.b) + luft * CGFloat(f.b - 1), height: ch * CGFloat(f.h) + luft * CGFloat(f.h - 1), alignment: .top)
+                            // Innholdet holdes inne i ruta, så flis og redigeringsramme alltid treffer
+                            .clipShape(.rect(cornerRadius: 28))
                             .overlay { if rediger { redigerLag(f, cb: cb, ch: ch) } }
                             .contentShape(.rect)
                             .onLongPressGesture(minimumDuration: 0.6) { rediger = true }
