@@ -83,7 +83,7 @@ export function lagUtvidelse(d) {
     const k = kandidater();
     if (onsket) { const m = k.find(x => x.id === onsket); if (m) return m; }
     // En som alt ligger inne, ellers den minste (skåner skjermkortet).
-    const m = k.find(x => d.lastet.get(x.id)?.status === 'klar') || [...k].sort((a, b) => gb(a) - gb(b))[0];
+    const m = k.find(x => d.lastet.get(x.id)?.status === 'klar') || [...k].sort((a, b) => !!a.egen - !!b.egen || gb(a) - gb(b))[0];
     if (!m) throw new d.Feil(409, 'IKKE_LASTET_NED', 'Ingen modell er lastet ned i Lokal KI.');
     return m;
   }

@@ -20,12 +20,13 @@ legg('c'.repeat(32), 'Tors verktøy', 'https://ond.example/crx');
 class Feil extends Error { constructor(status, kode, tekst) { super(tekst); this.status = status; this.kode = kode; this.ekstra = {}; } }
 const M = { id: 'liten', navn: 'Liten', type: 'tekst', filer: [{ bytes: 1e9 }], kontekstvalg: [{ id: 'kort', tokens: 8192 }] };
 const lastet = new Map(), ut = [], vent = [];
+const modeller = [M, { ...M, id: 'usensurert', kategori: 'usensurert' }];
 let treg = false, klokke = 1;
 const u = lagUtvidelse({ port: PORT, rot, brukerdata: path.join(rot, 'chrome'), Feil,
   somFeil: e => ({ status: e.status || 500, json: { kode: e.kode || 'FEIL' }, ekstra: {} }), oppstart: Promise.resolve(),
   lesKropp: async req => { const d = []; for await (const c of req) d.push(c); return JSON.parse(Buffer.concat(d).toString() || '{}'); },
   json: (res, o, s = 200) => { res.writeHead(s); res.end(JSON.stringify(o)); },
-  modeller: () => [M, { ...M, id: 'usensurert', kategori: 'usensurert' }], erNedlastet: () => true, bareInkognito: m => m.kategori === 'usensurert', lastet,
+  modeller: () => modeller, erNedlastet: () => true, bareInkognito: m => m.kategori === 'usensurert', lastet,
   medModell: async (id, o, jobb) => {
     let l = lastet.get(id); if (!l) { l = { id, status: 'klar', kontekst: o.kontekst, _aktive: new Set(), _brukt: 0 }; lastet.set(id, l); }
     try { if (treg) await new Promise(ok => vent.push(ok)); return await jobb(l, o.signal); } finally { l._brukt = klokke++; }
@@ -92,4 +93,11 @@ test('høyst tre rettinger samtidig', async () => {
   while (vent.length < 3) await new Promise(ok => setTimeout(ok, 5));
   assert.equal((await retting()).s, 409);
   treg = false; vent.splice(0).forEach(ok => ok()); await Promise.all(p);
+});
+
+test('en egen liten modellfil velges ikke av seg selv foran katalogens', async () => {
+  lastet.clear(); const m = { ...M, id: 'egen-bitteliten', egen: true, filer: [{ bytes: 1e8 }] };
+  modeller.push(m);
+  assert.equal((await retting()).j.modell, 'liten');
+  modeller.pop();
 });
