@@ -139,9 +139,12 @@ private fun Valg(tekst: String, valgt: Boolean, velg: () -> Unit) {
     )
 }
 
+private val KLOKKE = DateTimeFormatter.ofPattern("HH:mm")
+private val DATO = DateTimeFormatter.ofPattern("d.M.")
+
 /** «i dag kl. 14:02» eller «25.12. kl. 09:10» */
 private fun naar(ms: Long): String {
     val t = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
-    val klokke = t.format(DateTimeFormatter.ofPattern("HH:mm"))
-    return if (t.toLocalDate() == LocalDate.now()) "i dag kl. $klokke" else "${t.format(DateTimeFormatter.ofPattern("d.M."))} kl. $klokke"
+    val klokke = t.format(KLOKKE)
+    return if (t.toLocalDate() == LocalDate.now()) "i dag kl. $klokke" else "${t.format(DATO)} kl. $klokke"
 }
