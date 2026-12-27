@@ -9,6 +9,8 @@ struct HjemView: View {
     @State private var visInnst = false
     @Environment(\.scenePhase) private var fase
     @Environment(\.horizontalSizeClass) private var bredde
+    @ObservedObject private var vegg = Vegg.shared
+    @AppStorage(Profilbytte.nøkkel) private var bytte = Profilbytte.knapp
 
     var body: some View {
         NavigationStack {
@@ -37,6 +39,11 @@ struct HjemView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { visInnst = true } label: { Label("Innstillinger", systemImage: "gearshape") }
                     }
+                }
+                // Profilbytte som liten knapp (variant C). Også reserve hvis profilflisa er tatt bort.
+                if store.erVegg && bredde == .regular
+                    && (bytte == .knapp || (bytte == .flis && !vegg.fliser.contains { $0.type == .profil })) {
+                    ToolbarItem(placement: .topBarTrailing) { ProfilKnapp() }
                 }
                 // «Ny beskjed» uthevet nederst i søylen, der tommelen hviler (Tor 30.11.2026, se DESIGN.md)
                 ToolbarItemGroup(placement: .bottomBar) {
@@ -542,6 +549,7 @@ struct VeggView: View {
     @ViewBuilder private func vegginnhold(_ f: VeggFlis) -> some View {
         switch f.type {
         case .klokke: KlokkeFlis()
+        case .profil: Flis(tittel: nil, ikon: nil) { ProfilValg(stor: f.b >= 2 && f.h >= 2) }
         case .vaer: VaerFlis()
         case .gjoremal:
             // Gjørelistas egen kode (Tor 27.12.2026); innloggingen er Hjems

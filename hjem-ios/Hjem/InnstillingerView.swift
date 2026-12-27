@@ -8,6 +8,7 @@ struct InnstillingerView: View {
     @State private var henter = false
     @State private var sporLoggUt = false
     @State private var kontoMelding = ""
+    @AppStorage(Profilbytte.nøkkel) private var bytte = Profilbytte.knapp
 
     var body: some View {
         NavigationStack {
@@ -25,6 +26,19 @@ struct InnstillingerView: View {
                     Text("Denne enheten")
                 } footer: {
                     Text("Veggskjerm holder skjermen på.")
+                }
+
+                if store.erVegg {
+                    Section {
+                        Picker("Bytte profil med", selection: $bytte) {
+                            ForEach(Profilbytte.allCases) { Text($0.navn).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    } header: {
+                        Text("Bytte profil med")
+                    } footer: {
+                        Text("Knapp øverst til høyre, fast linje over flisene, eller en flis med begge. Hver profil har sine egne fliser.")
+                    }
                 }
 
                 Section {
