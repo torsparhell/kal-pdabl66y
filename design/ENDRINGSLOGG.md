@@ -1538,3 +1538,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Inkognito og gruppen «Usensurerte» (27.12.2026, Tor: «de usensorerte modellene skal kune kjøre i incognito modus», «resultatet ikke lagres noe sted med mindre jeg eksplisitt velger å lagre»). Angres: `git revert` av commiten «Lokal KI (ny1): inkognito».
 - Brev: kodeskanneren og regelen for adressen er flyttet til felles kode. Ingen endring i utseendet.
 | 27.12.2026 | Lokal KI: arbeidsområde i stolpen, statusikoner i samtalen, svar fortsetter i bakgrunnen, mikrofonen bruker Apples diktering | Tor, skisse A og chat |
+| 27.12.2026 | Lokal KI: samtaleoversikten som i Claude-appen, med festede samtaler | Tor, skisse |

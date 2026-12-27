@@ -27,19 +27,21 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     var svarDag = ""
     var svarAntall = 0
     var startside = 0
+    /// Samtaler han har festet øverst i oversikten
+    var festet: [String] = []
 
     init() {}
-    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside }
+    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
         samtale = c.valgfri(.samtale); ny = c.verdi(.ny, ny); skrivTil = c.valgfri(.skrivTil); kontekst = c.verdi(.kontekst, [:]); rull = c.verdi(.rull, [:])
-        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0)
+        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, [])
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: N.self)
         try c.encodeIfPresent(samtale, forKey: .samtale); try c.encode(ny, forKey: .ny); try c.encodeIfPresent(skrivTil, forKey: .skrivTil)
         try c.encode(kontekst, forKey: .kontekst); try c.encode(rull, forKey: .rull); try c.encodeIfPresent(ventende, forKey: .ventende)
-        try c.encode(slettet, forKey: .slettet); try c.encode(svarDag, forKey: .svarDag); try c.encode(svarAntall, forKey: .svarAntall); try c.encode(startside, forKey: .startside)
+        try c.encode(slettet, forKey: .slettet); try c.encode(svarDag, forKey: .svarDag); try c.encode(svarAntall, forKey: .svarAntall); try c.encode(startside, forKey: .startside); try c.encode(festet, forKey: .festet)
     }
 }
 

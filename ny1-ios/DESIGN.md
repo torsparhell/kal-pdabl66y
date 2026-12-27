@@ -30,5 +30,7 @@
 
 - **Senere: bilder til alle modeller (Tor 27.12.2026).** Kan ikke modellen se bilder, skal en bildemodell lastes inn, lese bildet og gi teksten videre til den valgte modellen. Ikke bygget. Stedet er plussmenyen i `Skrivefelt` (i dag: «kan ikke se bilder») og `motor.forslag(bilder:)`, som finner bildemodellene.
 
+- **Samtaleoversikten (Tor 27.12.2026, skisse):** som i Claude-appen: «Lokal KI», modellstatus, «Festet» og «Nylige» med bare titler. Søylen: tilbake og Modeller øverst; innstillinger, søk og ny samtale (grønn) nederst. Fest, gi nytt navn og slett: hold på raden.
+
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.
