@@ -124,18 +124,20 @@ struct VeggBrevInnhold: View {
         if let f = vegg.feil { Text(f).font(.callout).foregroundStyle(.orange) }
     }
 
-    /// Så mange som valgt og som får plass, aldri halve rader. Vises 3–4 (eller færre), får de inntil to linjer
-    /// fra innholdet; blir det trangt, kortes utdraget før en e-post tas bort.
+    /// Så mange som valgt og som får plass, aldri halve rader. Det som er til overs går til utdrag fra
+    /// innholdet, øverst først. Ingen «og N til» (Tor 27.12.2026).
     private var liste: some View {
         let alle = min(vegg.brev.count, ønsket)
-        let valg: [(n: Int, linjer: Int)] = (0...alle).reversed().flatMap { n -> [(n: Int, linjer: Int)] in
-            n <= 4 && n > 0 ? [(n, 2), (n, 1), (n, 0)] : [(n, 0)]
+        let valg: [(n: Int, linjer: Int, med: Int)] = (0...alle).reversed().flatMap { n -> [(n: Int, linjer: Int, med: Int)] in
+            let to = n <= 4 && n > 0 ? [(n: n, linjer: 2, med: n)] : []
+            return to + (0...n).reversed().map { (n: n, linjer: 1, med: $0) }
         }
         return ViewThatFits(in: .vertical) {
             ForEach(Array(valg.enumerated()), id: \.offset) { _, v in
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(vegg.brev.prefix(v.n)) { rad($0, utdrag: v.linjer) }
-                    if v.n < vegg.brev.count { Text("og \(vegg.brev.count - v.n) til").font(.footnote).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(vegg.brev.prefix(v.n).enumerated()), id: \.element.id) { i, b in
+                        rad(b, utdrag: i < v.med ? v.linjer : 0)
+                    }
                 }
             }
         }

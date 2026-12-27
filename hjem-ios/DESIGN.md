@@ -136,3 +136,4 @@
 ## 27.12 kl. 20.32–20.34 (Tor)
 - Jobb-flisa: ingen «Fra Jobb»-linje; opptil fem rader med litt mindre skrift.
 - Husarbeid: teksten under poengtallet (ikke i en smal kolonne), ingen forklaring. «Vis tre andre» er en knapp med spilleautomat og konfetti (i stedet for «Vis N andre»).
+- Brev-flisa: ingen «og N til»; plassen går til utdrag fra e-postene, øverst først (27.12 kl. 20.34).
