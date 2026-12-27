@@ -20,6 +20,7 @@ struct HjemApp: App {
                 }
             }
             .environmentObject(store)
+            .onChange(of: store.visning) { _, _ in Naerhet.shared.start(vegg: store.erVegg && store.innlogget) }
             // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (designreglene 7b)
             .overlay(alignment: .top) { Feilbanner().environmentObject(store) }
             // Grønn helskjerm når noen trykker på en knapp hjemme (Tor 21.12.2026)
