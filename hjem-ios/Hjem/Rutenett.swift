@@ -1,0 +1,248 @@
+import SwiftUI
+
+/// Veggen som rutenett, 3 kolonner × 4 rader (Tor godkjente skissen 27.12.2026). Seks faste størrelser.
+/// Hold på en flis: flytt (dra), endre størrelse, legg til og ta bort. Alt lagres med en gang.
+enum FlisType: String, Codable, CaseIterable, Identifiable {
+    case klokke, vaer, gjoremal, kalender, brev, handle, beskjed, bilder
+    var id: String { rawValue }
+    var navn: String {
+        switch self {
+        case .klokke: "Klokke"
+        case .vaer: "Vær"
+        case .gjoremal: "Gjøremål"
+        case .kalender: "Kalender"
+        case .brev: "Brev"
+        case .handle: "Handleliste"
+        case .beskjed: "Beskjeder"
+        case .bilder: "Bilder"
+        }
+    }
+}
+
+enum FlisStr: String, CaseIterable, Identifiable {
+    case liten = "Liten", medium = "Medium", lang = "Lang", bred = "Bred", stor = "Stor", full = "Full"
+    var id: String { rawValue }
+    var mål: (b: Int, h: Int) {
+        switch self {
+        case .liten: (1, 1)
+        case .medium: (1, 2)
+        case .lang: (1, 3)
+        case .bred: (2, 2)
+        case .stor: (2, 4)
+        case .full: (3, 4)
+        }
+    }
+}
+
+struct VeggFlis: Codable, Identifiable, Equatable {
+    var type: FlisType
+    var x: Int, y: Int, b: Int, h: Int
+    // Innstillinger for flisa
+    var skjulte: [String]?
+    var bareHus: Bool?
+    var album: String?
+    var sekunder: Int?
+    var tilfeldig: Bool?
+
+    var id: FlisType { type }
+    var full: Bool { b == 3 && h == 4 }
+    func overlapper(_ o: VeggFlis) -> Bool { x < o.x + o.b && o.x < x + b && y < o.y + o.h && o.y < y + h }
+}
+
+@MainActor
+final class Vegg: ObservableObject {
+    static let shared = Vegg()
+    private static let nøkkel = "hjem.vegg.fliser"
+    @Published var fliser: [VeggFlis] { didSet { UserDefaults.standard.set(try? JSONEncoder().encode(fliser), forKey: Self.nøkkel) } }
+    /// Oppsettet før siste endring som tok bort en flis: angre-boblen
+    @Published var angre: [VeggFlis]?
+
+    private static let start = [
+        VeggFlis(type: .klokke, x: 0, y: 0, b: 1, h: 1), VeggFlis(type: .vaer, x: 0, y: 1, b: 1, h: 3),
+        VeggFlis(type: .gjoremal, x: 1, y: 0, b: 1, h: 3), VeggFlis(type: .beskjed, x: 1, y: 3, b: 1, h: 1),
+        VeggFlis(type: .kalender, x: 2, y: 0, b: 1, h: 2), VeggFlis(type: .brev, x: 2, y: 2, b: 1, h: 2),
+    ]
+
+    private init() {
+        fliser = UserDefaults.standard.data(forKey: Self.nøkkel).flatMap { try? JSONDecoder().decode([VeggFlis].self, from: $0) } ?? Self.start
+    }
+
+    /// Setter flisa på plass. De den havner oppå flyttes til første ledige sted; får de ikke plass, tas de bort (kan angres).
+    func sett(_ flis: VeggFlis) {
+        var f = flis
+        f.x = max(0, min(f.x, 3 - f.b)); f.y = max(0, min(f.y, 4 - f.h))
+        let før = fliser
+        // Fullskjerm dekker bare over: de andre blir stående og kommer tilbake
+        if f.full { fliser = fliser.map { $0.type == f.type ? f : $0 }; return }
+        var andre = fliser.filter { $0.type != f.type && !$0.full }
+        let truffet = andre.filter { $0.overlapper(f) }.sorted { $0.b * $0.h > $1.b * $1.h }
+        andre.removeAll { $0.overlapper(f) }
+        andre.append(f)
+        var borte = false
+        for t in truffet {
+            if let plass = ledig(t, andre) { andre.append(plass) } else { borte = true }
+        }
+        fliser = andre
+        angre = borte ? før : nil
+    }
+
+    func ledig(_ flis: VeggFlis, _ andre: [VeggFlis]) -> VeggFlis? {
+        for y in 0...(4 - flis.h) {
+            for x in 0...(3 - flis.b) {
+                var f = flis; f.x = x; f.y = y
+                if !andre.contains(where: { $0.overlapper(f) }) { return f }
+            }
+        }
+        return nil
+    }
+
+    /// Nye fliser får største ledige av Medium og Liten
+    func plassFor(_ type: FlisType) -> VeggFlis? {
+        let andre = fliser.filter { !$0.full }
+        for s in [FlisStr.medium, .liten] {
+            if let f = ledig(VeggFlis(type: type, x: 0, y: 0, b: s.mål.b, h: s.mål.h), andre) { return f }
+        }
+        return nil
+    }
+
+    func taBort(_ type: FlisType) {
+        angre = fliser
+        fliser.removeAll { $0.type == type }
+    }
+}
+
+struct VeggRutenett<Innhold: View>: View {
+    @ObservedObject private var vegg = Vegg.shared
+    @State private var rediger = false
+    @State private var valgt: FlisType?
+    @State private var dra: (type: FlisType, hvor: CGSize)?
+    @ViewBuilder var innhold: (VeggFlis) -> Innhold
+
+    private let luft: CGFloat = 14
+
+    var body: some View {
+        VStack(spacing: 10) {
+            GeometryReader { g in
+                let cb = (g.size.width - luft * 2) / 3, ch = (g.size.height - luft * 3) / 4
+                let vis = vegg.fliser.first(where: \.full).map { [$0] } ?? vegg.fliser
+                ZStack(alignment: .topLeading) {
+                    ForEach(vis) { f in
+                        let dratt = dra?.type == f.type ? (dra?.hvor ?? .zero) : .zero
+                        innhold(f)
+                            .frame(width: cb * CGFloat(f.b) + luft * CGFloat(f.b - 1), height: ch * CGFloat(f.h) + luft * CGFloat(f.h - 1))
+                            .overlay { if rediger { redigerLag(f, cb: cb, ch: ch) } }
+                            .contentShape(.rect)
+                            .onLongPressGesture(minimumDuration: 0.6) { rediger = true }
+                            .offset(x: CGFloat(f.x) * (cb + luft) + dratt.width, y: CGFloat(f.y) * (ch + luft) + dratt.height)
+                            .zIndex(dra?.type == f.type ? 1 : 0)
+                    }
+                }
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+            }
+            if let før = vegg.angre {
+                Button { vegg.fliser = før; vegg.angre = nil } label: { KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward") }
+                    .buttonStyle(.bordered)
+                    .task(id: før.map(\.id)) { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { vegg.angre = nil } }
+            }
+            if rediger { linje }
+        }
+        .sheet(item: $valgt) { FlisInnstillinger(type: $0) }
+    }
+
+    private func redigerLag(_ f: VeggFlis, cb: CGFloat, ch: CGFloat) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 28).fill(Color.accentColor.opacity(0.12))
+            RoundedRectangle(cornerRadius: 28).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [9, 6]))
+            Label(f.type.navn, systemImage: "slider.horizontal.3")
+                .font(.headline)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.regularMaterial, in: .capsule)
+        }
+        .contentShape(.rect)
+        .onTapGesture { valgt = f.type }
+        .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .onChanged { dra = (f.type, $0.translation) }
+            .onEnded { v in
+                dra = nil
+                guard !f.full else { return }
+                var ny = f
+                ny.x += Int((v.translation.width / (cb + luft)).rounded())
+                ny.y += Int((v.translation.height / (ch + luft)).rounded())
+                vegg.sett(ny)
+            })
+    }
+
+    private var linje: some View {
+        HStack(spacing: 14) {
+            Menu {
+                ForEach(FlisType.allCases.filter { t in !vegg.fliser.contains { $0.type == t } }) { t in
+                    if let plass = vegg.plassFor(t) {
+                        Button(t.navn) { vegg.fliser.append(plass) }
+                    } else {
+                        Button("\(t.navn): ta bort en flis først") {}.disabled(true)
+                    }
+                }
+            } label: { KnappEtikett(tekst: "Legg til", symbol: "plus") }
+            Button { rediger = false } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") }
+                .buttonStyle(.borderedProminent)
+        }
+        .controlSize(.large)
+    }
+}
+
+private struct FlisInnstillinger: View {
+    let type: FlisType
+    @ObservedObject private var vegg = Vegg.shared
+    @ObservedObject private var kalendere = VeggKalender.shared.lager
+    @Environment(\.dismiss) private var dismiss
+
+    private var flis: VeggFlis? { vegg.fliser.first { $0.type == type } }
+
+    private func felt<V>(_ sti: WritableKeyPath<VeggFlis, V?>, _ standard: V) -> Binding<V> {
+        Binding(get: { flis?[keyPath: sti] ?? standard },
+                set: { ny in
+                    guard let i = vegg.fliser.firstIndex(where: { $0.type == type }) else { return }
+                    vegg.fliser[i][keyPath: sti] = ny
+                })
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Størrelse") {
+                    Picker("Størrelse", selection: Binding(
+                        get: { FlisStr.allCases.first { $0.mål.b == flis?.b && $0.mål.h == flis?.h } ?? .medium },
+                        set: { s in if var f = flis { f.b = s.mål.b; f.h = s.mål.h; vegg.sett(f) } })) {
+                        ForEach(FlisStr.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                switch type {
+                case .kalender:
+                    Section("Kalendere") {
+                        ForEach(kalendere.calendars.filter { $0.eier == true }) { k in
+                            Toggle(k.name, isOn: Binding(
+                                get: { !(flis?.skjulte ?? []).contains(k.id) },
+                                set: { på in
+                                    var s = Set(flis?.skjulte ?? [])
+                                    if på { s.remove(k.id) } else { s.insert(k.id) }
+                                    felt(\.skjulte, []).wrappedValue = Array(s)
+                                }))
+                        }
+                    }
+                case .gjoremal:
+                    Section { Toggle("Bare husarbeid og hjemmeoppgaver", isOn: felt(\.bareHus, false)) }
+                case .bilder:
+                    BilderValg(album: felt(\.album, ""), sekunder: felt(\.sekunder, 20), tilfeldig: felt(\.tilfeldig, true))
+                default: EmptyView()
+                }
+                Section {
+                    Button("Ta bort fra veggen", role: .destructive) { dismiss(); vegg.taBort(type) }
+                }
+            }
+            .navigationTitle(type.navn)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } } }
+        }
+    }
+}

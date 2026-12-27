@@ -1,0 +1,116 @@
+import Photos
+import SwiftUI
+
+/// Bilde-flisa: bilder fra et album i Bilder-appen på iPaden, i loop. Tomt valg = Favoritter.
+enum Album {
+    static func alle() -> [PHAssetCollection] {
+        var ut: [PHAssetCollection] = []
+        PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+            .enumerateObjects { a, _, _ in ut.append(a) }
+        return ut.sorted { ($0.localizedTitle ?? "") < ($1.localizedTitle ?? "") }
+    }
+
+    static func bilder(_ id: String) -> [PHAsset] {
+        let samling = id.isEmpty
+            ? PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumFavorites, options: nil).firstObject
+            : PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject
+        guard let samling else { return [] }
+        let valg = PHFetchOptions()
+        valg.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        valg.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        var ut: [PHAsset] = []
+        PHAsset.fetchAssets(in: samling, options: valg).enumerateObjects { b, _, _ in ut.append(b) }
+        return ut
+    }
+
+    /// Ett ferdig bilde (ikke den uskarpe forhåndsvisningen). Henter fra iCloud ved behov.
+    static func last(_ b: PHAsset, side: CGFloat) async -> UIImage? {
+        await withCheckedContinuation { c in
+            let valg = PHImageRequestOptions()
+            valg.deliveryMode = .highQualityFormat
+            valg.isNetworkAccessAllowed = true
+            PHImageManager.default().requestImage(for: b, targetSize: CGSize(width: side, height: side),
+                                                  contentMode: .aspectFill, options: valg) { bilde, _ in
+                c.resume(returning: bilde)
+            }
+        }
+    }
+}
+
+struct BilderInnhold: View {
+    let flis: VeggFlis
+    @State private var bilde: UIImage?
+    @State private var melding: String?
+    @State private var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                (flis.full ? Color.black : Color(.secondarySystemGroupedBackground))
+                if let bilde {
+                    Image(uiImage: bilde).resizable()
+                        .aspectRatio(contentMode: flis.full ? .fit : .fill)
+                        .frame(width: g.size.width, height: g.size.height)
+                        .id(bilde)
+                        .transition(.opacity)
+                } else if let melding {
+                    Text(melding).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                }
+            }
+            .clipShape(.rect(cornerRadius: 28))
+        }
+        .task(id: "\(flis.album ?? "")|\(flis.sekunder ?? 20)|\(flis.tilfeldig ?? true)|\(status.rawValue)") { await loop() }
+    }
+
+    private func loop() async {
+        if status == .notDetermined { status = await PHPhotoLibrary.requestAuthorization(for: .readWrite); return }
+        guard status == .authorized || status == .limited else {
+            melding = "Gi Hjemme tilgang til Bilder i iPadens Innstillinger."
+            return
+        }
+        while !Task.isCancelled {
+            var liste = Album.bilder(flis.album ?? "")
+            if flis.tilfeldig ?? true { liste.shuffle() }
+            if liste.isEmpty {
+                bilde = nil
+                melding = "Ingen bilder i albumet. Hold på flisa for å velge et annet."
+                try? await Task.sleep(for: .seconds(60))
+                continue
+            }
+            melding = nil
+            for b in liste {
+                guard !Task.isCancelled else { return }
+                guard let ny = await Album.last(b, side: 2000) else { continue }
+                withAnimation(.easeInOut(duration: 1)) { bilde = ny }
+                try? await Task.sleep(for: .seconds(flis.sekunder ?? 20))
+            }
+            // Ingen av bildene kunne hentes: ikke spinn
+            if bilde == nil { try? await Task.sleep(for: .seconds(60)) }
+        }
+    }
+}
+
+struct BilderValg: View {
+    @Binding var album: String
+    @Binding var sekunder: Int
+    @Binding var tilfeldig: Bool
+    @State private var albumene: [PHAssetCollection] = []
+
+    var body: some View {
+        Section("Bilder") {
+            Picker("Album", selection: $album) {
+                Text("Favoritter").tag("")
+                ForEach(albumene, id: \.localIdentifier) { Text($0.localizedTitle ?? "Uten navn").tag($0.localIdentifier) }
+            }
+            Picker("Hvert bilde vises", selection: $sekunder) {
+                Text("10 sekunder").tag(10)
+                Text("20 sekunder").tag(20)
+                Text("1 minutt").tag(60)
+                Text("5 minutter").tag(300)
+                Text("1 time").tag(3600)
+            }
+            Toggle("Tilfeldig rekkefølge", isOn: $tilfeldig)
+        }
+        .task { albumene = Album.alle() }
+    }
+}

@@ -60,6 +60,7 @@ final class VeggBrev: ObservableObject {
 struct VeggBrevInnhold: View {
     @ObservedObject private var vegg = VeggBrev.shared
     @ObservedObject private var naerhet = Naerhet.shared
+    @Environment(\.flisHoyde) private var høyde
 
     var body: some View {
         HStack {
@@ -68,7 +69,7 @@ struct VeggBrevInnhold: View {
             if !naerhet.nær { Image(systemName: "lock.fill").foregroundStyle(.secondary) }
         }
         if naerhet.nær {
-            ForEach(vegg.brev.prefix(3)) { b in
+            ForEach(vegg.brev.prefix(høyde >= 3 ? 3 : (høyde == 2 ? 2 : 0))) { b in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(b.fra).font(.title3.weight(.semibold))
@@ -81,9 +82,9 @@ struct VeggBrevInnhold: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            if vegg.antall > 3 { Text("og \(vegg.antall - 3) til").font(.callout).foregroundStyle(.secondary) }
+            if høyde >= 3, vegg.antall > 3 { Text("og \(vegg.antall - 3) til").font(.callout).foregroundStyle(.secondary) }
         } else {
-            ForEach(0..<min(vegg.antall, 2), id: \.self) { _ in
+            ForEach(0..<min(vegg.antall, høyde > 1 ? 2 : 0), id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 6) {
                     Capsule().frame(width: 110, height: 12)
                     Capsule().frame(maxWidth: 260).frame(height: 10)

@@ -56,3 +56,7 @@
 ## Brev-flis og nærhet (Tor godkjente skissen 27.12)
 - Låst: antall nye, lås og grå streker. Åpen: avsender, emne, tid (3), «og N til».
 - Åpnes når ET APPLE-PRODUKT er helt nær (Naerhet.swift, passiv lytting). Mac/iPhone nær er greit: Elisabeth har Android, og ved besøk står bilde-modus fremme (ikke bygget ennå).
+
+## Rutenettet (Tor godkjente 27.12)
+- 3 × 4. Liten 1×1, Medium 1×2, Lang 1×3, Bred 2×2, Stor 2×4, Full 3×4 (dekker over de andre).
+- Hold på en flis: dra, størrelse, innstillinger, legg til og ta bort (Rutenett.swift). Bilder.swift: album fra Bilder, tid per bilde, tilfeldig.

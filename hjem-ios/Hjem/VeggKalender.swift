@@ -70,33 +70,37 @@ final class VeggKalender: ObservableObject {
     }
 
     /// Bare Tors egne kalendere (ikke de andre har delt med ham)
-    func hendelser(_ dag: Date) -> [CalEvent] {
+    func hendelser(_ dag: Date, skjulte: Set<String> = []) -> [CalEvent] {
         lager.events(on: dag)
+            .filter { !skjulte.contains($0.calendarKey) }
             .filter { lager.calendar($0.calendarKey)?.eier == true && ($0.allDay || $0.end > Date()) }
             .sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
     }
 }
 
 struct VeggKalenderInnhold: View {
+    var skjulte: Set<String> = []
+    @Environment(\.flisHoyde) private var høyde
     @ObservedObject private var vegg = VeggKalender.shared
     @ObservedObject private var lager = VeggKalender.shared.lager
 
     var body: some View {
         let morgen = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
         dag("I dag", Date())
-        dag("I morgen", morgen)
+        if høyde > 1 { dag("I morgen", morgen) }
         if let f = vegg.feil ?? lager.error {
             Text(f).font(.callout).foregroundStyle(.orange)
         }
     }
 
     @ViewBuilder private func dag(_ navn: String, _ dato: Date) -> some View {
-        let h = vegg.hendelser(dato)
+        let h = vegg.hendelser(dato, skjulte: skjulte)
+        let maks = høyde >= 3 ? 5 : (høyde == 2 ? 3 : 1)
         Text(navn).font(.title3.weight(.bold))
         if h.isEmpty {
             Text("Ingenting").font(.title3).foregroundStyle(.secondary)
         }
-        ForEach(h.prefix(4)) { e in
+        ForEach(h.prefix(maks)) { e in
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(lager.calendar(e.calendarKey)?.color ?? .red)
@@ -111,8 +115,8 @@ struct VeggKalenderInnhold: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        if h.count > 4 {
-            Text("og \(h.count - 4) til").font(.callout).foregroundStyle(.secondary)
+        if h.count > maks {
+            Text("og \(h.count - maks) til").font(.callout).foregroundStyle(.secondary)
         }
     }
 }

@@ -497,7 +497,6 @@ struct VeggView: View {
 
     var body: some View {
         GeometryReader { g in
-            let liggende = g.size.width > g.size.height
             VStack(spacing: 14) {
                 if let grunn = store.frakoblet {
                     Label(grunn, systemImage: "wifi.slash")
@@ -510,17 +509,8 @@ struct VeggView: View {
                     ScrollView {
                         VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); GjoremalFlis(data: kalender); BeskjedFlis(); KalenderFlis(); BrevFlis(); HandleFlis() }
                     }
-                } else if liggende {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); BrevFlis() }
-                        VStack(spacing: 16) { GjoremalFlis(data: kalender); BeskjedFlis() }
-                        VStack(spacing: 16) { KalenderFlis(); HandleFlis() }
-                    }
                 } else {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); KalenderFlis(); BrevFlis() }
-                        VStack(spacing: 16) { GjoremalFlis(data: kalender); BeskjedFlis(); HandleFlis() }
-                    }
+                    VeggRutenett { flis in vegginnhold(flis).environment(\.flisHoyde, flis.h) }
                 }
             }
             .padding(.horizontal, 20)
@@ -542,6 +532,19 @@ struct VeggView: View {
             Task { await kalender.lastOppgaver(); await VeggKalender.shared.hent() }
         }
         .onDisappear { kalender.alleIDag = false }
+    }
+
+    @ViewBuilder private func vegginnhold(_ f: VeggFlis) -> some View {
+        switch f.type {
+        case .klokke: KlokkeFlis()
+        case .vaer: VaerFlis()
+        case .gjoremal: GjoremalFlis(data: kalender, bareHus: f.bareHus ?? false)
+        case .kalender: KalenderFlis(skjulte: Set(f.skjulte ?? []))
+        case .brev: BrevFlis()
+        case .handle: HandleFlis()
+        case .beskjed: BeskjedFlis()
+        case .bilder: BilderInnhold(flis: f)
+        }
     }
 }
 
@@ -586,12 +589,12 @@ private struct KlokkeFlis: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
 private struct VaerFlis: View {
     @EnvironmentObject var store: Store
+    @Environment(\.flisHoyde) private var høyde
 
     var body: some View {
         let natt = store.vaer.flatMap { VaerHjelp.naa($0) }?.symbol?.hasSuffix("_night") ?? false
@@ -619,7 +622,7 @@ private struct VaerFlis: View {
                 }
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
-                if let varsel = VaerHjelp.varsel(v) {
+                if høyde > 1, let varsel = VaerHjelp.varsel(v) {
                     Label(varsel, systemImage: "umbrella.fill")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.white)
@@ -629,13 +632,13 @@ private struct VaerFlis: View {
                 }
                 Spacer(minLength: 0)
                 // Færre klokkeslett når de ikke får plass, heller enn at tallene deles over to linjer
-                ViewThatFits(in: .horizontal) {
+                if høyde > 1 { ViewThatFits(in: .horizontal) {
                     timerad(VaerHjelp.hvert3(v))
                     timerad(Array(VaerHjelp.hvert3(v).prefix(4)))
                     timerad(Array(VaerHjelp.hvert3(v).prefix(3)))
                     timerad(Array(VaerHjelp.hvert3(v).prefix(2)))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(.white) }
             } else if let kode = store.vaerFeil {
                 Text("Fikk ikke hentet været (\(kode))").font(.title3).foregroundStyle(.white)
                 Button("Prøv igjen", systemImage: "arrow.clockwise") { Task { await store.hentVaer(tving: true) } }
@@ -678,11 +681,14 @@ private struct VaerFlis: View {
 private struct GjoremalFlis: View {
     @EnvironmentObject var store: Store
     @ObservedObject var data: MacData
+    var bareHus = false
+    @Environment(\.flisHoyde) private var høyde
     var body: some View {
         let huske = store.liste.filter { $0.liste == "huske" && ($0.frist ?? "9") <= Dato.idag && !$0.done }
             .sorted { $0.created_at < $1.created_at }
-        let oppgaver = data.oppgaver
-        let plass = max(0, 7 - huske.prefix(3).count)
+        let oppgaver = data.oppgaver.filter { !bareHus || $0.p == "hjem" }
+        let rader = høyde >= 3 ? 9 : (høyde == 2 ? 4 : 1)
+        let plass = max(0, rader - huske.prefix(3).count)
         let flere = huske.count + oppgaver.count - huske.prefix(3).count - oppgaver.prefix(plass).count
         Flis(tittel: "Gjøremål", ikon: "checklist") {
             if huske.isEmpty && oppgaver.isEmpty {
@@ -755,9 +761,19 @@ private struct HandleFlis: View {
 // fra 21.12.2026 (før en egen kopi, KalenderKilde – gk-hjem-27).
 
 private struct KalenderFlis: View {
+    var skjulte: Set<String> = []
     var body: some View {
         Flis(tittel: "Kalender", ikon: "calendar", farge: .red) {
-            VeggKalenderInnhold()
+            VeggKalenderInnhold(skjulte: skjulte)
         }
+    }
+}
+
+private struct FlisHoydeKey: EnvironmentKey { static let defaultValue = 2 }
+extension EnvironmentValues {
+    /// Flisas høyde i rutenettet (1–4): styrer hvor mye som vises
+    var flisHoyde: Int {
+        get { self[FlisHoydeKey.self] }
+        set { self[FlisHoydeKey.self] = newValue }
     }
 }

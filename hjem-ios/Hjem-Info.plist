@@ -4,6 +4,8 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Veggskjermen viser bilder fra albumet du velger.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Veggskjermen merker når et Apple-produkt er helt nær, og viser da e-posten.</string>
 </dict>
