@@ -118,3 +118,14 @@
 - Åpninger: Vend (standard), Gli opp, Bølge, Gardin, Kortstokk, Fokus – velges i Innstillinger.
 - Knappen for å tegne/skrive beskjeder er tatt bort (TegneView slettet).
 - Parkert av Tor: «Hey Claude» og Elisabeths Bluetooth-signal.
+
+## Låst fullskjerm, Google Foto og justeringer (Tor 27.12.2026 kl. 19.31, godkjente skisser)
+- «Lås» i fullskjerm låser flisa: ingen annen vei ut enn «Lås opp» med Touch ID (iPad-koden som reserve). Hold på en flis er fortsatt redigering.
+- Bildeflisa i fullskjerm: sveip, «Album» (rutenett) og «Selfie».
+- Bildekilde per flis: Bilder på iPaden eller Google Foto (bare bildene man selv velger). Samsung Galleri har ingen åpning for iPad.
+- Jobb: dagslista uten «Dagsverk N», uten vakttiden gjentatt og uten «Varighet».
+- Husarbeid: stor grønn topp, hvite hurtigknapper med navn, så mange oppgaver som flisa rommer.
+- Brev: antall e-poster velges (standard 5); ved 3–4 vises to linjer fra innholdet.
+- Almanakk: tomme dager skjules, ikke kalendernavn.
+- Toppmenyen: besøksbryteren helt til høyre, ikke batteri.
+- iPaden som henger på veggen: Elisabeth logger også inn på den. E-ink og Android er ute for nå.

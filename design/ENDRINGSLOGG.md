@@ -1552,3 +1552,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: se hjem-ios/DESIGN.md, «Veggen: redigering, stiler, fullskjerm, besøk og profiler». Ny fil VeggNytt.swift, TegneView.swift slettet.
 - Hvorfor: Tors liste 27.12 kveld.
 - Angre: revert commiten «Hjem iPad: stiler, fullskjerm, Legg til som galleri …».
+
+## 27.12.2026 – Hjem: låst fullskjerm, Google Foto og justeringer (Tor kl. 19.31)
+- Hva: se hjem-ios/DESIGN.md, «Låst fullskjerm, Google Foto og justeringer». Nye filer Laas.swift, Galleri.swift, Selfie.swift, GoogleFoto.swift.
+- Hvorfor: Tors liste og bilde fra veggen 27.12 kveld, og tidligere godkjent skisse for låst fullskjerm.
+- Angre: revert commitene «Hjem iPad: …» og «Jobb iOS: …» fra 27.12 kveld.
