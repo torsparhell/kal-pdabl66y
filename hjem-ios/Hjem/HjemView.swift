@@ -874,16 +874,18 @@ private struct Klokkelinje: View {
             if !vegg.rediger {
                 if vegg.profil == "Tor" {
                     Button { if nærhet.nær { nærhet.lås() } else { nærhet.medFinger() } } label: {
-                        KnappEtikett(tekst: nærhet.nær ? "Lås nå" : "Lås opp", symbol: nærhet.nær ? "lock.open.fill" : "touchid")
+                        Image(systemName: nærhet.nær ? "lock.open.fill" : "touchid").frame(width: 28, height: 36)
                     }
+                    .accessibilityLabel(nærhet.nær ? "Lås nå" : "Lås opp")
                 }
-                Button(action: tegn) { KnappEtikett(tekst: "Ny beskjed", symbol: "pencil.and.scribble") }
+                Button(action: tegn) { Image(systemName: "pencil.and.scribble").frame(width: 28, height: 36) }
+                    .accessibilityLabel("Ny beskjed")
                 Button { vegg.rediger = true } label: { KnappEtikett(tekst: "Rediger", symbol: "square.grid.2x2") }
             } else {
                 Button { vegg.rediger = false } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") }
                     .buttonStyle(.borderedProminent)
             }
-            Button(action: innstillinger) { Image(systemName: "gearshape").frame(height: 36) }
+            Button(action: innstillinger) { Image(systemName: "gearshape").frame(width: 28, height: 36) }
                 .accessibilityLabel("Innstillinger")
             if !vegg.rediger && !kort { TimelineView(.everyMinute) { _ in Batteri() } }
         }

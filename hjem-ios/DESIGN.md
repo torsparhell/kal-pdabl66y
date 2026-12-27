@@ -102,3 +102,4 @@
 ## Alt i toppmenyen (Tor 27.12.2026 kl 16.23)
 - Alltid i toppmenyen: klokke, Tor/Elisabeth, Lås, Ny beskjed, Rediger (blir Ferdig), tannhjulet og batteri. Under redigering også «Legg til» og Nær/Borte.
 - Valget «Knapp/Linje/Flis» for profilbytte og profilflisa er tatt bort.
+- Lås, Ny beskjed og tannhjulet er bare symboler (Tor 27.12.2026 kl 16.25).
