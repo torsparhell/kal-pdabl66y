@@ -19,6 +19,9 @@ final class Naerhet: NSObject, ObservableObject {
     @Published private(set) var signal: Int?
     /// Alle Bluetooth-enheter skjermen har hørt siden sist, vises i Innstillinger som test
     @Published private(set) var seteller = 0
+    /// Test (Tor 27.12.2026): sterkeste signal fra hva som helst de siste sekundene – merkes klokka uten navn?
+    @Published private(set) var signalAlle: Int?
+    private var nylig: [UUID: (rssi: Double, tid: Date)] = [:]
     /// Hvorfor det ikke lyttes (tom når alt virker)
     @Published private(set) var hindring = ""
 
@@ -68,7 +71,7 @@ final class Naerhet: NSObject, ObservableObject {
     func start(vegg: Bool) {
         if !vegg {
             rydder?.cancel(); lytter?.stopScan(); lytter = nil
-            sett = [:]; signal = nil; nær = false; fingerTil = .distantPast
+            sett = [:]; nylig = [:]; signal = nil; signalAlle = nil; nær = false; fingerTil = .distantPast
         } else if lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
             mal()
@@ -84,6 +87,9 @@ final class Naerhet: NSObject, ObservableObject {
     private func vurder() {
         let grense = Date().addingTimeInterval(-Self.glemEtter)
         sett = sett.filter { $0.value.tid > grense }
+        nylig = nylig.filter { $0.value.tid > grense }
+        let alt = nylig.values.map(\.rssi).max().map { Int($0.rounded()) }
+        if alt != signalAlle { signalAlle = alt }
         let sterkest = sett.values.map(\.snitt).max()
         let s = sterkest.map { Int($0.rounded()) }
         if s != signal { signal = s }
@@ -108,7 +114,10 @@ extension Naerhet: @preconcurrency CBCentralManagerDelegate {
 
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral,
                         advertisementData: [String: Any], rssi: NSNumber) {
-        if rssi.doubleValue < 0 { alle[p.identifier] = max(rssi.doubleValue, alle[p.identifier] ?? -999) }
+        if rssi.doubleValue < 0 {
+            alle[p.identifier] = max(rssi.doubleValue, alle[p.identifier] ?? -999)
+            nylig[p.identifier] = (rssi.doubleValue, Date())
+        }
         // Bare Apple (produsent-ID 0x004C); 127 betyr ukjent styrke
         guard let d = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
               d.starts(with: [0x4C, 0x00]), rssi.doubleValue < 0 else { return }

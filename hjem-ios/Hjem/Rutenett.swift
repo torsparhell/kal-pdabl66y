@@ -335,17 +335,20 @@ struct VeggRutenett<Innhold: View>: View {
     }
 }
 
-/// Vuggingen fra hjemskjermen. Settes i gang én gang og gjentas av systemet; innholdet i flisa tegnes ikke på nytt.
+/// Vuggingen fra hjemskjermen. Bare den ferdige flisa vris; innholdet tegnes ikke på nytt.
+/// Gjentas bare mens `på` er sann – en «repeatForever»-animasjon stoppet aldri (feil 27.12.2026).
 private struct Vugging: ViewModifier {
     var på: Bool
     var grader: Double
-    @State private var side = false
 
     func body(content: Content) -> some View {
-        content
-            .rotationEffect(.degrees(på ? (side ? grader : -grader) : 0))
-            .animation(på ? .easeInOut(duration: 0.14).repeatForever(autoreverses: true) : .easeOut(duration: 0.15), value: side)
-            .onChange(of: på, initial: true) { side = på }
+        content.keyframeAnimator(initialValue: 0.0, repeating: på) { flis, vinkel in
+            flis.rotationEffect(.degrees(vinkel))
+        } keyframes: { _ in
+            CubicKeyframe(grader, duration: 0.07)
+            CubicKeyframe(-grader, duration: 0.14)
+            CubicKeyframe(0, duration: 0.07)
+        }
     }
 }
 

@@ -132,11 +132,12 @@ private struct NaerhetRad: View {
         Section {
             if !naerhet.hindring.isEmpty { Text(naerhet.hindring).foregroundStyle(.orange) }
             LabeledContent("Enheter hørt", value: "\(naerhet.seteller)")
+            LabeledContent("Sterkeste signal, alle typer", value: naerhet.signalAlle.map { "\($0)" } ?? "ingen")
             LabeledContent("Sterkeste Apple-signal", value: naerhet.signal.map { "\($0), \(naerhet.nær ? "åpent" : "låst")" } ?? "ingen")
         } header: {
             Text("Nærhet")
         } footer: {
-            Text("E-posten vises når et Apple-produkt, som klokka, er helt nær. Ellers: trykk på Brev-flisa og bruk fingeren.")
+            Text("Test: hold klokka helt inntil og se om tallet for alle typer stiger. Nærmere null er sterkere. E-posten åpnes med fingeren på Brev-flisa.")
         }
     }
 }
