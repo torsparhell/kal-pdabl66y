@@ -22,7 +22,11 @@ iPaden viser store fliser: klokke, vær, husk i dag, siste beskjed, kalender (i 
 ## Google Foto i bildeflisa (27.12.2026)
 - Hold på flisa, blyanten, «Kilde: Google Foto», «Velg bilder i Google Foto». Valget gjøres i Googles egen velger (høyst 500 bilder) og lastes ned til iPaden. Nye bilder i et album kommer ikke av seg selv: velg på nytt.
 - Krever «Google Photos Picker API» slått på i Google Cloud-prosjektet, med tilgangen `photospicker.mediaitems.readonly` på samtykkeskjermen.
-- Samsung Galleri har ikke noe API iPaden kan bruke.
+- Samsung Galleri har ikke noe API iPaden kan bruke. Derfor sender Hjem på Android albumet selv:
+
+## Telefonen i bildeflisa (27.12.2026)
+- Hold på flisa, blyanten, «Kilde: Telefonen». Albumet velges på telefonen (Hjem på Android → Innstillinger → «Album til veggen»).
+- Bildene ligger i den private Storage-bøtta `hjem-veggbilder` og lastes ned til iPaden (hvert 5. minutt mens flisa vises). Det som tas ut av albumet, slettes også på iPaden.
 
 ## Varsler (0.3, 2.12.2026)
 - Innstillinger → Varsler → «Nye beskjeder og ting på listene» (på som standard på iPhone, av på iPad/veggskjerm).

@@ -23,7 +23,11 @@ protocol Gallerikilde {
 
 extension VeggFlis {
     /// Her velges kilden til flisa
-    @MainActor var gallerikilde: any Gallerikilde { fraGoogle ? GoogleKilde() : AlbumKilde(album: album ?? "") }
+    @MainActor var gallerikilde: any Gallerikilde {
+        if fraGoogle { return GoogleKilde() }
+        if fraTelefon { return TelefonKilde() }
+        return AlbumKilde(album: album ?? "")
+    }
 }
 
 /// Bildene Tor eller Elisabeth har valgt i Google Foto, lagret på iPaden.
@@ -37,6 +41,30 @@ struct GoogleKilde: Gallerikilde {
         let fil = try GoogleFoto.leggTil(foto)
         _ = try await skrivBilde(foto, favoritt: false, samling: nil)
         return (Self.galleribilde(fil), "Selfien er lagret i Bilder på iPaden, ikke i Google Foto.")
+    }
+
+    private static func galleribilde(_ fil: URL) -> Galleribilde {
+        Galleribilde(id: fil.lastPathComponent, hent: { side in await VeggBilde.fil(fil).last(side: side) })
+    }
+}
+
+/// Albumet som er valgt på telefonen («Album til veggen»).
+struct TelefonKilde: Gallerikilde {
+    func bilder() async -> [Galleribilde] {
+        // Det som alt er hentet, vises med en gang; er det tomt, ventes det på hentingen
+        if TelefonBilder.bilder().isEmpty { await TelefonBilder.shared.oppdater() }
+        return TelefonBilder.bilder().reversed().map(Self.galleribilde)
+    }
+
+    func hvorforTomt() async -> String {
+        TelefonBilder.shared.feil ?? "Velg «Album til veggen» i Innstillinger i Hjem på telefonen."
+    }
+
+    /// Selfien sendes ikke til telefonen: den lagres i Bilder og som fil her
+    func lagre(_ foto: Data) async throws -> (bilde: Galleribilde, melding: String?) {
+        let fil = try TelefonBilder.leggTil(foto)
+        _ = try await skrivBilde(foto, favoritt: false, samling: nil)
+        return (Self.galleribilde(fil), "Selfien er lagret i Bilder på iPaden, ikke på telefonen.")
     }
 
     private static func galleribilde(_ fil: URL) -> Galleribilde {
@@ -111,6 +139,7 @@ struct BildeGalleri<Knapper: View>: View {
     @State private var selfie = false
     @State private var tomt = ""
     @State private var melding: String?
+    @ObservedObject private var telefon = TelefonBilder.shared
 
     var body: some View {
         VStack(spacing: 8) {
@@ -146,7 +175,14 @@ struct BildeGalleri<Knapper: View>: View {
             }
             .clipShape(.rect(cornerRadius: 28))
         }
-        .task(id: flis.bildeNøkkel) { await last() }
+        .task(id: "\(flis.bildeNøkkel)|\(flis.fraTelefon ? telefon.utgave : 0)") { await last() }
+        // Også en låst skjerm får de nye bildene fra telefonen
+        .task(id: flis.fraTelefon) {
+            while flis.fraTelefon && !Task.isCancelled {
+                await telefon.oppdater(eldreEnn: 60)
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
         // Bildene går videre av seg selv som på veggen; et sveip starter ventetiden på nytt
         .task(id: "\(valgt ?? "")|\(album)|\(selfie)") { await videre() }
     }

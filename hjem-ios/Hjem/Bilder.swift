@@ -2,7 +2,8 @@ import Felles
 import Photos
 import SwiftUI
 
-/// Bilde-flisa: bilder fra et album i Bilder-appen på iPaden (tomt valg = Favoritter) eller fra Google Foto, i loop.
+/// Bilde-flisa: bilder fra et album i Bilder-appen på iPaden (tomt valg = Favoritter), fra Google Foto
+/// eller fra telefonen (TelefonBilder), i loop.
 enum Album {
     static func alle() -> [PHAssetCollection] {
         var ut: [PHAssetCollection] = []
@@ -68,12 +69,16 @@ enum VeggBilde: Hashable {
 
 extension VeggFlis {
     var fraGoogle: Bool { kilde == "google" }
-    var bildeNøkkel: String { fraGoogle ? "google" : album ?? "" }
+    var fraTelefon: Bool { kilde == "telefon" }
+    /// Bare da trengs tilgang til Bilder
+    var fraIpad: Bool { !fraGoogle && !fraTelefon }
+    var bildeNøkkel: String { fraGoogle ? "google" : fraTelefon ? "telefon" : album ?? "" }
 
     /// Alle bildene i flisas kilde, i fast rekkefølge (også til fullskjermgalleriet).
     @MainActor
     func bilder() -> [VeggBilde] {
         if fraGoogle { return GoogleFoto.bilder().map(VeggBilde.fil) }
+        if fraTelefon { return TelefonBilder.bilder().map(VeggBilde.fil) }
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard status == .authorized || status == .limited else { return [] }
         return Album.bilder(album ?? "").map(VeggBilde.ipad)
@@ -87,7 +92,7 @@ enum BildeForrad {
     static func hent(_ fliser: [VeggFlis]) async {
         for f in fliser {
             // Spør aldri om tilgang her; det gjør flisa selv
-            guard f.fraGoogle || PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized,
+            guard !f.fraIpad || PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized,
                   siste[f.bildeNøkkel] == nil else { continue }
             let liste = f.bilder()
             guard let b = (f.tilfeldig ?? true) ? liste.randomElement() : liste.first else { continue }
@@ -102,6 +107,7 @@ struct BilderInnhold: View {
     @State private var melding: String?
     @State private var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     @ObservedObject private var google = GoogleFoto.shared
+    @ObservedObject private var telefon = TelefonBilder.shared
 
     var body: some View {
         GeometryReader { g in
@@ -119,11 +125,26 @@ struct BilderInnhold: View {
             }
             .clipShape(.rect(cornerRadius: 28))
         }
-        .task(id: "\(flis.bildeNøkkel)|\(flis.sekunder ?? 20)|\(flis.tilfeldig ?? true)|\(status.rawValue)|\(google.utgave)|\(flis.fraGoogle ? google.feil ?? "" : "")") { await loop() }
+        .task(id: omstart) { await loop() }
+        // Nye bilder fra telefonen hentes hvert femte minutt
+        .task(id: flis.fraTelefon) {
+            while flis.fraTelefon && !Task.isCancelled {
+                await telefon.oppdater(eldreEnn: 60)
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
+    }
+
+    /// Bildeløkka starter på nytt når noe av dette endres
+    private var omstart: String {
+        var deler = [flis.bildeNøkkel, "\(flis.sekunder ?? 20)", "\(flis.tilfeldig ?? true)", "\(status.rawValue)", "\(google.utgave)"]
+        if flis.fraGoogle { deler.append(google.feil ?? "") }
+        if flis.fraTelefon { deler += ["\(telefon.utgave)", telefon.feil ?? ""] }
+        return deler.joined(separator: "|")
     }
 
     private func loop() async {
-        if !flis.fraGoogle {
+        if flis.fraIpad {
             if status == .notDetermined { status = await PHPhotoLibrary.requestAuthorization(for: .readWrite); return }
             guard status == .authorized || status == .limited else {
                 bilde = nil
@@ -137,9 +158,13 @@ struct BilderInnhold: View {
             if liste.isEmpty {
                 bilde = nil
                 BildeForrad.siste[flis.bildeNøkkel] = nil
-                melding = flis.fraGoogle
-                    ? google.feil ?? "Ingen bilder fra Google Foto ennå. Hold på flisa, trykk blyanten og velg bilder."
-                    : Album.hvorforTomt(flis.album ?? "", status: status)
+                if flis.fraGoogle {
+                    melding = google.feil ?? "Ingen bilder fra Google Foto ennå. Hold på flisa, trykk blyanten og velg bilder."
+                } else if flis.fraTelefon {
+                    melding = telefon.feil ?? "Ingen bilder fra telefonen ennå. Velg «Album til veggen» i Innstillinger i Hjem på telefonen."
+                } else {
+                    melding = Album.hvorforTomt(flis.album ?? "", status: status)
+                }
                 try? await Task.sleep(for: .seconds(60))
                 continue
             }
@@ -168,12 +193,14 @@ struct BilderValg: View {
     var body: some View {
         // Feilen står øverst, der valget tas
         if kilde == "google" { GoogleFotoFeil() }
+        if kilde == "telefon" { TelefonFeil() }
         Section("Bilder") {
             Picker("Kilde", selection: $kilde) {
                 Text("Bilder på iPaden").tag("ipad")
                 Text("Google Foto").tag("google")
+                Text("Telefonen").tag("telefon")
             }
-            if kilde != "google" {
+            if kilde != "google" && kilde != "telefon" {
                 Picker("Album", selection: $album) {
                     Text("Favoritter").tag("")
                     ForEach(albumene, id: \.localIdentifier) { Text($0.localizedTitle ?? "Uten navn").tag($0.localIdentifier) }
@@ -190,5 +217,6 @@ struct BilderValg: View {
         }
         .task { albumene = Album.alle() }
         if kilde == "google" { GoogleFotoValg() }
+        if kilde == "telefon" { TelefonValg() }
     }
 }
