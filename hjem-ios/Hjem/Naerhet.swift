@@ -4,9 +4,8 @@ import Felles
 import LocalAuthentication
 import SwiftUI
 
-/// Nærhet (Tor 27.12.2026): et svært sterkt Bluetooth-signal betyr at noe er helt inntil veggskjermen, og da vises
-/// e-posten. Test 27.12: klokka merkes, men ikke som Apple-enhet, så alle typer teller. Alt Bluetooth som legges helt
-/// inntil åpner derfor. Kan slås av, og grensene stilles i Innstillinger. Ingen app på klokka, og ingenting lagres.
+/// Nærhet (Tor 27.12.2026): veggskjermen åpner når en enhet knyttet til kontoen som vises er helt inntil.
+/// Ingen andre enheter åpner. iPaden ser klokka med navn (sett 27.12). Grensene stilles i Innstillinger.
 @MainActor
 final class Naerhet: NSObject, ObservableObject {
     static let shared = Naerhet()
@@ -32,17 +31,18 @@ final class Naerhet: NSObject, ObservableObject {
 
         var tittel: String { navn ?? merke ?? "Ukjent \(id.uuidString.prefix(4))" }
 
-        /// Sperret på samme adresse eller navn. Uten navn sperres hele merket (ikke Apple, da ville Tors klokke ryke).
-        func treffer(_ e: Enhet) -> Bool {
-            if id == e.id { return true }
-            if let navn { return navn == e.navn }
-            if let merke, merke != "Apple" { return merke == e.merke }
-            return false
-        }
+        /// Samme enhet: lik adresse, eller likt navn (adressen kan skifte)
+        func treffer(_ e: Enhet) -> Bool { id == e.id || (navn != nil && navn == e.navn) }
     }
-    private static let sperretNøkkel = "naer.sperrede"
-    @Published private(set) var sperrede: [Enhet] = UserDefaults.standard.data(forKey: sperretNøkkel)
-        .flatMap { try? JSONDecoder().decode([Enhet].self, from: $0) } ?? []
+    /// En enhet som er knyttet til en konto, og dermed får åpne skjermen når kontoen vises
+    struct Kobling: Codable, Identifiable, Equatable {
+        var enhet: Enhet
+        var konto: String
+        var id: UUID { enhet.id }
+    }
+    private static let knyttetNøkkel = "naer.knyttet"
+    @Published private(set) var knyttet: [Kobling] = UserDefaults.standard.data(forKey: knyttetNøkkel)
+        .flatMap { try? JSONDecoder().decode([Kobling].self, from: $0) } ?? []
 
     /// Alt som er sett, med det enheten selv sender. Bare på denne skjermen.
     struct Spor: Identifiable, Equatable, Codable {
@@ -61,7 +61,6 @@ final class Naerhet: NSObject, ObservableObject {
 
         var enhet: Enhet { Enhet(id: id, navn: navn, merke: merke) }
     }
-    static let gangerNøkkel = "naer.ganger"
     private static let sporNøkkel = "naer.spor"
     private var spor: [UUID: Spor] = Dictionary(
         (UserDefaults.standard.data(forKey: sporNøkkel).flatMap { try? JSONDecoder().decode([Spor].self, from: $0) } ?? []).map { ($0.id, $0) },
@@ -104,13 +103,14 @@ final class Naerhet: NSObject, ObservableObject {
         lagret = Date()
     }
 
-    func erSperret(_ e: Enhet) -> Bool { sperrede.contains { $0.treffer(e) } }
-    func sperr(_ e: Enhet) { lagreSperrede(sperrede + [e]) }
-    func tillat(_ e: Enhet) { lagreSperrede(sperrede.filter { $0.id != e.id }) }
+    func konto(_ e: Enhet) -> String? { knyttet.first { $0.enhet.treffer(e) }?.konto }
 
-    private func lagreSperrede(_ nye: [Enhet]) {
-        sperrede = nye
-        UserDefaults.standard.set(try? JSONEncoder().encode(nye), forKey: Self.sperretNøkkel)
+    /// Knytter enheten til en konto, eller fjerner koblingen
+    func knytt(_ e: Enhet, til konto: String?) {
+        var nye = knyttet.filter { !$0.enhet.treffer(e) }
+        if let konto { nye.append(Kobling(enhet: e, konto: konto)) }
+        knyttet = nye
+        UserDefaults.standard.set(try? JSONEncoder().encode(nye), forKey: Self.knyttetNøkkel)
         vurder()
     }
 
@@ -211,7 +211,7 @@ final class Naerhet: NSObject, ObservableObject {
         }
     }
 
-    private func vurder() {
+    func vurder() {
         let grense = Date().addingTimeInterval(-Self.glemEtter)
         sett = sett.filter { $0.value.tid > grense }
         let alle = sett.values.map { v in
@@ -219,9 +219,9 @@ final class Naerhet: NSObject, ObservableObject {
             e.styrke = Int(v.snitt.rounded())
             return e
         }
-        // Sortert i trinn, så radene ikke hopper for hvert lille utslag mens man skal trykke
+        // Sterkeste øverst, i små trinn så radene ikke hopper for hvert lille utslag
         let sortert = alle.sorted { a, b in
-            let x = a.styrke / 8, y = b.styrke / 8
+            let x = a.styrke / 4, y = b.styrke / 4
             return x != y ? x > y : a.id.uuidString < b.id.uuidString
         }
         let liste = NaerhetListe.shared
@@ -231,8 +231,9 @@ final class Naerhet: NSObject, ObservableObject {
             if historikk != liste.spor { liste.spor = historikk }
         }
         if Date().timeIntervalSince(lagret) > 60 { lagreSpor() }
-        let minst = UserDefaults.standard.integer(forKey: Self.gangerNøkkel)
-        let sterkest = sett.values.filter { !erSperret($0.enhet) && (spor[$0.enhet.id]?.ganger ?? 1) > minst }.map(\.snitt).max()
+        // Bare enheter knyttet til kontoen som vises. Elisabeths fliser har ikke Tors e-post eller penger.
+        let profil = Vegg.shared.profil
+        let sterkest = sett.values.filter { konto($0.enhet) == profil }.map(\.snitt).max()
         let s = sterkest.map { Int($0.rounded()) }
         if s != signal { signal = s }
         let inn = Self.tall(Self.innNøkkel, Self.innStandard)

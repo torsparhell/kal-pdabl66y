@@ -94,3 +94,7 @@
 - Jobb: indigo til lilla, stor tid og vakta som tidslinje. Formue: grønn med flate under grafen. Sparemål: korall med hvite søyler. Budsjett: ringer. Brev: forbokstav, navn og emne, uten «N nye».
 - Gjøreliste og Almanakk vises slik de ser ut i appene. Tett: 10 pt mellom og rundt flisene. Aldri halve rader: «og N til».
 - Formue, Budsjett og Sparemål har valget «Utseende»: Stort (den første skissen, standard) eller Kompakt (Tor 27.12.2026).
+
+## Bare knyttede enheter åpner (Tor 27.12.2026 kl 16.21)
+- Bluetooth åpner bare for enheter knyttet til kontoen som vises (Tors klokke for Tor). Touch ID og klokke-appen virker som før. Går foran sperrelista og «sett over 10/100 ganger», som er tatt bort.
+- Innstillinger: «Åpner skjermen» (knyttede), «Andre enheter i nærheten» med «Knytt», og historikk. Lista oppdateres hele tiden, sterkeste øverst.

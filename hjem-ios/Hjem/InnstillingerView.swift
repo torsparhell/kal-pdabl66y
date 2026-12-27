@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import EventKit
 
 struct InnstillingerView: View {
@@ -99,6 +100,8 @@ struct InnstillingerView: View {
             }
             // Feil fra arket vises i arket, ikke bak det
             .overlay(alignment: .top) { Feilbanner().environmentObject(store) }
+            .onAppear { NaerhetListe.shared.vises = true; Naerhet.shared.vurder() }
+            .onDisappear { NaerhetListe.shared.vises = false }
             .navigationTitle("Innstillinger")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -158,77 +161,66 @@ private struct NaerhetRad: View {
                 Stepper("Låser under \(min(ut, inn))", value: Binding(get: { min(ut, inn) }, set: { ut = min($0, inn) }), in: -95 ... -25)
             }
             if !naerhet.hindring.isEmpty { Text(naerhet.hindring).foregroundStyle(.orange) }
-            LabeledContent("Sterkeste signal nå", value: naerhet.signal.map { "\($0), \(naerhet.nær ? "åpent" : "låst")" } ?? "ingen")
+            LabeledContent("Signal fra knyttet enhet", value: naerhet.signal.map { "\($0), \(naerhet.nær ? "åpent" : "låst")" } ?? "ingen")
         } header: {
             Text("Nærhet")
         } footer: {
-            Text("Nærmere null er sterkere. Alt med Bluetooth som er sterkere enn grensen, åpner e-posten og pengene.")
+            Text("Nærmere null er sterkere. Bare enheter knyttet til kontoen som vises, åpner med Bluetooth. Fingeren virker uansett.")
         }
     }
 }
 
-/// Alle synlige Bluetooth-enheter og historikken. De man sperrer åpner ikke skjermen (Tor 27.12.2026).
+/// Knyttede enheter, alle synlige Bluetooth-enheter og historikken. Bare knyttede åpner skjermen (Tor 27.12.2026).
 private struct NaerhetEnheter: View {
     @ObservedObject private var naerhet = Naerhet.shared
     @ObservedObject private var liste = NaerhetListe.shared
     @AppStorage(Naerhet.btNøkkel) private var bt = true
-    @AppStorage(Naerhet.gangerNøkkel) private var minst = 0
     @State private var alle = false
     @State private var heleHistorikken = false
 
     var body: some View {
         if bt {
             Section {
-                Picker("Bluetooth åpner for", selection: $minst) {
-                    Text("Alle").tag(0)
-                    Text("Sett over 10 ganger").tag(10)
-                    Text("Sett over 100 ganger").tag(100)
+                if naerhet.knyttet.isEmpty {
+                    Text("Ingen ennå. Trykk «Knytt» ved klokka di under.").foregroundStyle(.secondary)
                 }
-            } footer: {
-                Text("Telles på nytt når enheten har vært borte i fem minutter.")
-            }
-            if !naerhet.sperrede.isEmpty {
-                Section("Åpner ikke skjermen") {
-                    ForEach(naerhet.sperrede) { e in
-                        rad(e, under: liste.enheter.first { e.treffer($0) }.map { "\($0.styrke)" } ?? "ikke i nærheten",
-                            spor: liste.spor.first { $0.id == e.id }) {
-                            Button("Tillat", systemImage: "arrow.uturn.backward") { naerhet.tillat(e) }
-                        }
-                    }
-                }
-            }
-            Section {
-                let åpne = liste.enheter.filter { !naerhet.erSperret($0) }
-                ForEach(alle ? åpne : Array(åpne.prefix(6))) { e in
-                    let s = liste.spor.first { $0.id == e.id }
-                    rad(e, under: "\(e.styrke) · sett \(s?.ganger ?? 1) ganger", spor: s) {
-                        Button("Ikke åpne", systemImage: "nosign") { naerhet.sperr(e) }
-                    }
-                }
-                if åpne.count > 6 {
-                    Button(alle ? "Se færre" : "Se alle \(åpne.count)", systemImage: alle ? "chevron.up" : "chevron.down") { alle.toggle() }
+                ForEach(naerhet.knyttet) { k in
+                    rad(k.enhet, under: "\(k.konto) · " + (liste.enheter.first { k.enhet.treffer($0) }.map { "\($0.styrke)" } ?? "ikke i nærheten"),
+                        spor: liste.spor.first { $0.id == k.enhet.id })
                 }
             } header: {
-                Text("Enheter i nærheten")
+                Text("Åpner skjermen")
             } footer: {
-                Text("Sterkeste øverst. Trykk på en enhet for å se alt den sender. Enheter med navn sperres på navnet, uten navn sperres hele merket. Ukjente og Apple-enheter uten navn kan bytte adresse og dukke opp igjen.")
+                Text("Tors enheter åpner e-posten og pengene. Elisabeths huskes til hennes egne fliser får innhold.")
+            }
+            Section {
+                let andre = liste.enheter.filter { naerhet.konto($0) == nil }
+                ForEach(alle ? andre : Array(andre.prefix(6))) { e in
+                    let s = liste.spor.first { $0.id == e.id }
+                    rad(e, under: "\(e.styrke) · sett \(s?.ganger ?? 1) ganger", spor: s)
+                }
+                if andre.count > 6 {
+                    Button(alle ? "Se færre" : "Se alle \(andre.count)", systemImage: alle ? "chevron.up" : "chevron.down") { alle.toggle() }
+                }
+            } header: {
+                Text("Andre enheter i nærheten")
+            } footer: {
+                Text("Sterkeste øverst. Trykk på en enhet for å se alt den sender. Enheter uten navn kan bytte adresse og må da knyttes på nytt.")
             }
             Section("Historikk, oftest sett øverst") {
                 ForEach(heleHistorikken ? liste.spor : Array(liste.spor.prefix(6))) { s in
-                    rad(s.enhet, under: "sett \(s.ganger) ganger · sist \(tid(s.sist))", spor: s) { EmptyView() }
+                    rad(s.enhet, under: "sett \(s.ganger) ganger · sist \(tid(s.sist))", spor: s, velg: false)
                 }
                 if liste.spor.count > 6 {
                     Button(heleHistorikken ? "Se færre" : "Se alle \(liste.spor.count)", systemImage: heleHistorikken ? "chevron.up" : "chevron.down") { heleHistorikken.toggle() }
                 }
             }
-            .onAppear { liste.vises = true }
-            .onDisappear { liste.vises = false }
         }
     }
 
     private func tid(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
 
-    private func rad(_ e: Naerhet.Enhet, under: String, spor s: Naerhet.Spor?, @ViewBuilder knapp: () -> some View) -> some View {
+    private func rad(_ e: Naerhet.Enhet, under: String, spor s: Naerhet.Spor?, velg: Bool = true) -> some View {
         DisclosureGroup {
             if let s {
                 LabeledContent("Produsent", value: s.merke ?? "sender ikke")
@@ -248,7 +240,19 @@ private struct NaerhetEnheter: View {
                     Text(under).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer()
-                knapp().buttonStyle(.bordered)
+                if velg {
+                    Menu {
+                        ForEach(Vegg.profiler, id: \.self) { navn in
+                            Button(navn, systemImage: naerhet.konto(e) == navn ? "checkmark" : "person") { naerhet.knytt(e, til: navn) }
+                        }
+                        if naerhet.konto(e) != nil {
+                            Button("Fjern koblingen", systemImage: "nosign") { naerhet.knytt(e, til: nil) }
+                        }
+                    } label: {
+                        KnappEtikett(tekst: naerhet.konto(e) == nil ? "Knytt" : "Bytt", symbol: "link")
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
         }
     }

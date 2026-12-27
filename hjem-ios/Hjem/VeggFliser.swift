@@ -397,9 +397,9 @@ struct VeggJobbInnhold: View {
         }
     }
 
-    @ViewBuilder private func topp(_ start: Date, _ nå: Date, _ under: String) -> some View {
+    @ViewBuilder private func topp(_ start: Date, _ nå: Date, _ under: String, klokke: String? = nil) -> some View {
         Text(når(start, nå).uppercased()).font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-        Text(start.formatted(date: .omitted, time: .shortened)).font(storSkriftJobb).monospacedDigit()
+        Text(klokke ?? start.formatted(date: .omitted, time: .shortened)).font(storSkriftJobb).monospacedDigit()
         Text(under).font(.subheadline.weight(.semibold))
     }
 
@@ -410,11 +410,16 @@ struct VeggJobbInnhold: View {
         // Uten «Fra Jobb»-delen (Almanakk har ikke skrevet den ennå) vises strekning og tog fra notatet
         let linjer = (jobb.isEmpty ? JobbNotat.egneLinjer(egne).filter(JobbNotat.erStrekningEllerTog) : jobb)
             .filter { !$0.isEmpty && !$0.hasPrefix("TPO-") && !$0.hasPrefix("⚠️") }
-        topp(e.start, nå, "\(e.title) · til \(e.end.formatted(date: .omitted, time: .shortened))")
+        // Dagsverkets egne klokkeslett («04:10 ALB – 11:09 ALB») går foran tiden på kalenderhendelsen
+        let tider = linjer.compactMap { l -> (String, String)? in
+            guard let m = l.firstMatch(of: /^(\d{1,2}:\d{2})\b.*[–-]\s*(\d{1,2}:\d{2})/) else { return nil }
+            return (String(m.1), String(m.2))
+        }.first
+        topp(e.start, nå, "\(e.title) · til \(tider?.1 ?? e.end.formatted(date: .omitted, time: .shortened))", klokke: tider?.0)
         if (e.notes ?? "").contains("ENDRET I TPO") {
             Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
         }
-        tidslinje(linjer.map { Punkt(tid: "", tittel: $0, under: "") })
+        tidslinje(linjer.map { Punkt(tid: "", tittel: String($0.drop { $0 == "•" || $0 == " " }), under: "") })
     }
 
     /// Vakta slik Jobb har den: hele Dagsverk-skjermen på store fliser, ellers oppgavene fra TPO
