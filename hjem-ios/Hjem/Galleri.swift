@@ -23,7 +23,25 @@ protocol Gallerikilde {
 
 extension VeggFlis {
     /// Her velges kilden til flisa
-    @MainActor var gallerikilde: any Gallerikilde { AlbumKilde(album: album ?? "") }
+    @MainActor var gallerikilde: any Gallerikilde { fraGoogle ? GoogleKilde() : AlbumKilde(album: album ?? "") }
+}
+
+/// Bildene Tor eller Elisabeth har valgt i Google Foto, lagret på iPaden.
+struct GoogleKilde: Gallerikilde {
+    func bilder() async -> [Galleribilde] { GoogleFoto.bilder().reversed().map(Self.galleribilde) }
+
+    func hvorforTomt() async -> String { "Velg bilder i Google Foto i flisas innstillinger." }
+
+    /// Google lar ikke appen legge til i utvalget: selfien lagres i Bilder og som fil her
+    func lagre(_ foto: Data) async throws -> (bilde: Galleribilde, melding: String?) {
+        let fil = try GoogleFoto.leggTil(foto)
+        _ = try await skrivBilde(foto, favoritt: false, samling: nil)
+        return (Self.galleribilde(fil), "Selfien er lagret i Bilder på iPaden, ikke i Google Foto.")
+    }
+
+    private static func galleribilde(_ fil: URL) -> Galleribilde {
+        Galleribilde(id: fil.lastPathComponent, hent: { side in await VeggBilde.fil(fil).last(side: side) })
+    }
 }
 
 /// Albumet flisa viser i Bilder på iPaden. Tomt = Favoritter.
@@ -128,7 +146,7 @@ struct BildeGalleri<Knapper: View>: View {
             }
             .clipShape(.rect(cornerRadius: 28))
         }
-        .task(id: flis.album) { await last() }
+        .task(id: flis.bildeNøkkel) { await last() }
         // Bildene går videre av seg selv som på veggen; et sveip starter ventetiden på nytt
         .task(id: "\(valgt ?? "")|\(album)|\(selfie)") { await videre() }
     }

@@ -42,6 +42,14 @@ final class GoogleFoto: NSObject, ObservableObject, ASWebAuthenticationPresentat
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
+    /// En selfie tatt på veggen vises sammen med utvalget (til neste «Velg på nytt»).
+    static func leggTil(_ foto: Data) throws -> URL {
+        try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+        let fil = mappe.appendingPathComponent("selfie-\(Int(Date().timeIntervalSince1970)).jpg")
+        try foto.write(to: fil, options: .atomic)
+        return fil
+    }
+
     // MARK: Velge
 
     /// byttKonto: logg inn på nytt selv om en konto alt er lagret.
