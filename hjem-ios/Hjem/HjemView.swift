@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import Felles
 import GjorelisteKjerne
 import EventKit
 
@@ -848,10 +849,10 @@ private struct Klokkelinje: View {
                 Spacer()
                 if vegg.profil == "Tor" {
                     Button { if nærhet.nær { nærhet.lås() } else { nærhet.medFinger() } } label: {
-                        Label(nærhet.nær ? "Lås nå" : "Lås opp", systemImage: nærhet.nær ? "lock.open.fill" : "touchid")
+                        KnappEtikett(tekst: nærhet.nær ? "Lås nå" : "Lås opp", symbol: nærhet.nær ? "lock.open.fill" : "touchid")
                     }
                 }
-                Button(action: tegn) { Label("Ny beskjed", systemImage: "pencil.and.scribble") }
+                Button(action: tegn) { KnappEtikett(tekst: "Ny beskjed", symbol: "pencil.and.scribble") }
                 TimelineView(.everyMinute) { _ in Batteri() }
             }
             .buttonStyle(.bordered)
