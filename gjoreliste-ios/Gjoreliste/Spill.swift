@@ -400,7 +400,7 @@ extension Store {
     /// Setter tallet på app-ikonet (iPhone) eller i Dock (Mac). Kalles hver gang lista endres.
     func oppdaterMerke() {
         let n = merkeTall
-        #if os(iOS)
+        #if os(iOS) && !FLIS
         let senter = UNUserNotificationCenter.current()
         if n > 0 && !UserDefaults.standard.bool(forKey: "merkeSpurt") {
             UserDefaults.standard.set(true, forKey: "merkeSpurt")

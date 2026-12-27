@@ -980,7 +980,7 @@ final class Store: ObservableObject {
     func logout() {
         // Push-tokenet slettes først, mens innloggingen finnes, så morgenhilsen og stille push ikke når en
         // utlogget telefon (gk-gjoreliste-1-16). Høyst 3 sekunder; uten nett logges det ut likevel.
-        #if os(iOS)
+        #if os(iOS) && !FLIS
         Task { @MainActor in
             await withTaskGroup(of: Void.self) { g in
                 g.addTask { await PushVarsler.shared.fjernEnhet(); await Klokke.shared.fjernNokkelPaServer() }
@@ -1013,7 +1013,7 @@ final class Store: ObservableObject {
         LocalCache.clear()
         Shared.saveSnapshot(.empty)
         WidgetCenter.shared.reloadAllTimelines()
-        #if os(iOS)
+        #if os(iOS) && !FLIS
         Klokke.shared.koblFra()
         #endif
     }
@@ -1069,8 +1069,10 @@ final class Store: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
         // Klokka (4.12.2026): samme øyeblikksbilde til Supabase og rett til klokka.
         if let d = try? JSONEncoder().encode(Shared.loadSnapshot()) {
-            API.shared.lastOppKlokke(d)
-            #if os(iOS)
+            #if !FLIS
+            API.shared.lastOppKlokke(d)   // flisa skriver aldri klokkebildet
+            #endif
+            #if os(iOS) && !FLIS
             Klokke.shared.send(d)
             #endif
         }
@@ -2046,7 +2048,9 @@ extension Store {
             content.sound = .default
             content.categoryIdentifier = VarselKnapper.oppgave
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(60, at.timeIntervalSinceNow), repeats: false)
+            #if !FLIS
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: tid, content: content, trigger: trigger))
+            #endif
         }
     }
 

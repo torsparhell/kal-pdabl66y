@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import GjorelisteKjerne
 import EventKit
 
 struct HjemView: View {
@@ -538,7 +539,12 @@ struct VeggView: View {
         switch f.type {
         case .klokke: KlokkeFlis()
         case .vaer: VaerFlis()
-        case .gjoremal: GjoremalFlis(data: kalender, bareHus: f.bareHus ?? false)
+        case .gjoremal:
+            // Gjørelistas egen kode (Tor 27.12.2026); innloggingen er Hjems
+            GjorelisteFlis(b: f.b, h: f.h, bareHus: f.bareHus ?? false) {
+                let t = try await API.shared.token()
+                return HjemOkt(tilgang: t, utloper: Date().timeIntervalSince1970 + 120, epost: await API.shared.email)
+            }
         case .kalender:
             // Lave fliser har ikke plass til måneden
             if f.h >= 3 || (f.b >= 2 && f.h >= 2) { VeggAlmanakk(skjulte: Set(f.skjulte ?? [])) }

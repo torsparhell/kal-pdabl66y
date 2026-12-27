@@ -80,15 +80,31 @@ final class API {
             if let s = session {
                 if let i = sessions.firstIndex(where: { $0.email == s.email }) { sessions[i] = s } else { sessions.append(s) }
             }
+            #if !FLIS
             Keychain.saveAll(sessions)
             UserDefaults.standard.set(session?.email, forKey: "activeEmail")
+            #endif
         }
     }
+    #if FLIS
+    /// Gjøreliste-flisa i Hjem: innloggingen kommer fra Hjem og lagres aldri her
+    static var vert: (() async throws -> HjemOkt)?
+    func brukVert() async throws {
+        guard let v = API.vert else { throw APIError.notLoggedIn }
+        let o = try await v()
+        session = Session(access_token: o.tilgang, refresh_token: "", expires_at: o.utloper, email: o.epost)
+    }
+    func glemVert() { sessions = []; session = nil }
+    #endif
     init() {
+        #if FLIS
+        return
+        #else
         sessions = Keychain.loadAll()
         if sessions.isEmpty, let old = Keychain.load() { sessions = [old]; Keychain.clear(); Keychain.saveAll(sessions) }
         let active = UserDefaults.standard.string(forKey: "activeEmail")
         session = sessions.first { $0.email == active } ?? sessions.first
+        #endif
     }
     var isLoggedIn: Bool { session != nil }
     var email: String? { session?.email }
@@ -159,6 +175,9 @@ final class API {
     }
 
     private func fornyNa() async throws {
+        #if FLIS
+        try await brukVert()
+        #else
         guard let s = session else { throw APIError.notLoggedIn }
         do {
             replaceActive(try await Supabase.forny(s))
@@ -166,6 +185,7 @@ final class API {
             signOut()
             throw APIError.notLoggedIn
         }
+        #endif
     }
 
 
