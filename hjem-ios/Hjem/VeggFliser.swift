@@ -262,6 +262,7 @@ struct VeggSparemalInnhold: View {
     @ObservedObject private var data = MacData.shared
     @Environment(\.flisBredde) private var bredde
     @State private var visSparing = false
+    @Environment(\.veggLaast) private var laast
     @Environment(\.flisBlekk) private var blekk
 
     var body: some View {
@@ -270,8 +271,10 @@ struct VeggSparemalInnhold: View {
             let spalter = bredde > 1 ? 2 : 1
             if mål.isEmpty, case .klar = data.sparing {
                 Text("Ingen sparemål ennå.").font(.headline)
-                Button("Lag sparemål", systemImage: "plus") { visSparing = true }
-                    .buttonStyle(.bordered).tint(blekk)
+                if !laast {
+                    Button("Lag sparemål", systemImage: "plus") { visSparing = true }
+                        .buttonStyle(.bordered).tint(blekk)
+                }
             }
             if case .feil(let f) = data.sparing { Text(f).font(.callout) }
             if case .klar = data.sparing, !mål.isEmpty {

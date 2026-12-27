@@ -500,6 +500,13 @@ struct VeggView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var kalender = MacData.shared
 
+    fileprivate func flisInnhold(_ f: VeggFlis) -> some View {
+        vegginnhold(f)
+            .environment(\.flisHoyde, f.h).environment(\.flisBredde, f.b)
+            .environment(\.flisTradisjonell, f.tradisjonell)
+            .environment(\.flisBlekk, f.tradisjonell ? Color.primary : .white)
+    }
+
     var body: some View {
         GeometryReader { g in
             VStack(spacing: 10) {
@@ -517,12 +524,7 @@ struct VeggView: View {
                         VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); GjoremalFlis(data: kalender); BeskjedFlis(); KalenderFlis(); BrevFlis(); HandleFlis() }
                     }
                 } else {
-                    VeggRutenett { flis in
-                        vegginnhold(flis)
-                            .environment(\.flisHoyde, flis.h).environment(\.flisBredde, flis.b)
-                            .environment(\.flisTradisjonell, flis.tradisjonell)
-                            .environment(\.flisBlekk, flis.tradisjonell ? Color.primary : .white)
-                    }
+                    VeggRutenett { flisInnhold($0) }
                 }
             }
             .padding(.horizontal, 10)
@@ -530,20 +532,7 @@ struct VeggView: View {
         }
         .background(Color(.systemGroupedBackground))
         .dynamicTypeSize(.xxLarge ... .accessibility3)
-        .task {
-            // Hent på nytt hvert femte minutt, så ferdige avtaler forsvinner og «i morgen» følger med over midnatt
-            while !Task.isCancelled {
-                kalender.alleIDag = true
-                await kalender.lastOppgaver()
-                await VeggKalender.shared.hent()
-                await VeggBrev.shared.hent()
-                try? await Task.sleep(for: .seconds(120))
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-            Task { await kalender.lastOppgaver(); await VeggKalender.shared.hent() }
-        }
-        .onDisappear { kalender.alleIDag = false }
+        .modifier(VeggHenting())
     }
 
     @ViewBuilder private func vegginnhold(_ f: VeggFlis) -> some View {
@@ -575,6 +564,12 @@ struct VeggView: View {
         case .budsjett: Flis(tittel: (f.visning ?? "igjen") == "igjen" ? "Igjen denne måneden" : "Budsjett denne måneden", ikon: "creditcard", farger: VeggFarge.budsjett) { VeggBudsjettInnhold(flis: f) }
         }
     }
+}
+
+/// Innholdet i én flis utenfor rutenettet (den låste fullskjermen)
+struct VeggInnholdAlene: View {
+    let flis: VeggFlis
+    var body: some View { VeggView(innstillinger: {}).flisInnhold(flis) }
 }
 
 /// Felles flis: rolig, uten skygge, som en widget.

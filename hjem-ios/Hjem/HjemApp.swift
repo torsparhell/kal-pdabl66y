@@ -7,13 +7,17 @@ struct HjemApp: App {
     @UIApplicationDelegateAdaptor(HjemAppDelegate.self) private var appDelegate
     @StateObject var store = Store.shared
     @Environment(\.scenePhase) var fase
+    @StateObject private var lås = Laas.shared
 
     init() { Krasjrapport.start(app: "hjem"); Feillogg.tilgang = { try? await API.shared.token() }; Store.koblHandle(); KlokkeBro.shared.start() }
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.innlogget {
+                if store.innlogget, let f = lås.flis {
+                    // Låst: bare flisa finnes. Ingen vegg, ark eller innstillinger bak
+                    LaastVegg(flis: f)
+                } else if store.innlogget {
                     HjemView()
                 } else {
                     LoginView()

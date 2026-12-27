@@ -5,7 +5,9 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Veggskjermen viser bilder fra albumet du velger.</string>
+	<string>Veggskjermen viser bilder fra albumet du velger, og lagrer selfier du tar der.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Brukes til å ta selfier i bildegalleriet på veggskjermen.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Veggskjermen merker når et Apple-produkt er helt nær, og viser da e-posten.</string>
 </dict>

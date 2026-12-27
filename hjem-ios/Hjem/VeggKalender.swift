@@ -109,6 +109,7 @@ struct VeggKalenderInnhold: View {
 
     /// Trykk på en hendelse: Almanakks eget hendelseskort (Tor 27.12.2026)
     @State private var valgt: Valgt?
+    @Environment(\.veggLaast) private var laast
     private struct Valgt: Identifiable { let id: String }
 
     var body: some View {
@@ -133,7 +134,7 @@ struct VeggKalenderInnhold: View {
             Text("Ingenting").font(.title3).foregroundStyle(.secondary)
         }
         ForEach(h.prefix(maks)) { e in
-            Button { valgt = Valgt(id: e.id) } label: {
+            Button { if !laast { valgt = Valgt(id: e.id) } } label: {
             if almanakk {
                 DayEventRow(event: e, dag: dato)
                     .environmentObject(lager).environmentObject(lager.settings).environmentObject(vegg.vær)

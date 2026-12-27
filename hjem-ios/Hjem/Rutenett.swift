@@ -276,7 +276,7 @@ struct VeggRutenett<Innhold: View>: View {
         .sheet(item: $valgt) { FlisInnstillinger(type: $0) }
         .sheet(isPresented: $vegg.visLeggTil) { LeggTilArk(innhold: innhold).environmentObject(store).environmentObject(MacData.shared) }
         .fullScreenCover(item: $full) { f in
-            FullFlis { innhold(f) }.environmentObject(store).environmentObject(MacData.shared)
+            FullFlis(flis: f) { innhold(f) }.environmentObject(store).environmentObject(MacData.shared)
         }
         .onChange(of: vegg.oppsett) { runde += 1; full = nil }
         .onChange(of: nærhet.besøk) { full = nil }

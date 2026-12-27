@@ -453,7 +453,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Hjem-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Hjemme;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Brukes til å vise e-post og penger på veggen.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Brukes til å låse opp veggen og vise e-post og penger.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Hjem viser dagens og morgendagens avtaler fra kalenderne på denne enheten på veggskjermen.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -488,7 +488,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Hjem-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Hjemme;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Brukes til å vise e-post og penger på veggen.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Brukes til å låse opp veggen og vise e-post og penger.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Hjem viser dagens og morgendagens avtaler fra kalenderne på denne enheten på veggskjermen.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

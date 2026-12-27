@@ -72,30 +72,6 @@ struct ApningValg: View {
     }
 }
 
-// MARK: Fullskjerm
-
-/// En flis i fullskjerm, med lukkeknapp. Lukker seg selv etter 15 minutter.
-struct FullFlis<Innhold: View>: View {
-    @ViewBuilder var innhold: Innhold
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            Button { dismiss() } label: { KnappEtikett(tekst: "Lukk", symbol: "xmark") }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-            innhold.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        }
-        .padding(10)
-        .background(Color(.systemGroupedBackground))
-        .dynamicTypeSize(.xxLarge ... .accessibility3)
-        .task {
-            try? await Task.sleep(for: .seconds(15 * 60))
-            if !Task.isCancelled { dismiss() }
-        }
-    }
-}
-
 // MARK: Legg til (som widgetgalleriet: først app, så størrelse)
 
 private struct FlisApp: Identifiable {

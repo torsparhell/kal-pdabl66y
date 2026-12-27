@@ -18,6 +18,7 @@ struct SettingsView: View {
 struct VeggAlmanakk: View {
     var skjulte: Set<String> = []
     @Environment(\.flisBredde) private var bredde
+    @Environment(\.veggLaast) private var laast
     @ObservedObject private var vegg = VeggKalender.shared
     @ObservedObject private var lager = VeggKalender.shared.lager
     @State private var ny: EventDraft?
@@ -31,6 +32,8 @@ struct VeggAlmanakk: View {
             // Full bredde er som den indre skjermen (måned og dag side om side), ellers som den ytre
             .environment(\.horizontalSizeClass, bredde == 3 ? .regular : .compact)
             .dynamicTypeSize(.large)
+            // Låst: bare til å se på. Hendelseskortet og ny hendelse fører videre til e-post, vedlegg og kalendere
+            .allowsHitTesting(!laast)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .onAppear { vegg.bareEgne(skjulte) }
             .onChange(of: skjulte) { _, s in vegg.bareEgne(s) }
