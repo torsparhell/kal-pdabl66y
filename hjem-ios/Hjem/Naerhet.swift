@@ -1,0 +1,65 @@
+import CoreBluetooth
+import SwiftUI
+
+/// Nærhet (Tor 27.12.2026): veggskjermen lytter etter Apples egne Bluetooth-pakker. Et sterkt signal betyr at et
+/// Apple-produkt (klokke, iPhone, Mac) er helt inntil, og da vises e-posten. Elisabeth har Android, og ved besøk
+/// står e-postflisa ikke framme. Ingen app på klokka, og ingenting lagres.
+@MainActor
+final class Naerhet: NSObject, ObservableObject {
+    static let shared = Naerhet()
+    /// dBm. Åpner ved sterkere enn «inn»; holder åpent så lenge noe er sterkere enn «ut».
+    private static let inn = -55.0, ut = -68.0
+    /// Uten signal så lenge: lås igjen
+    private static let glemEtter: TimeInterval = 12
+
+    @Published private(set) var nær = false
+    /// Sterkeste signal akkurat nå, vises i Innstillinger så grensene kan stilles inn
+    @Published private(set) var signal: Int?
+
+    private var lytter: CBCentralManager?
+    private var sett: [UUID: (snitt: Double, tid: Date)] = [:]
+    private var rydder: Task<Void, Never>?
+
+    func start(vegg: Bool) {
+        if !vegg {
+            rydder?.cancel(); lytter?.stopScan(); lytter = nil
+            sett = [:]; signal = nil; nær = false
+        } else if lytter == nil {
+            lytter = CBCentralManager(delegate: self, queue: .main)
+            rydder = Task {
+                while !Task.isCancelled {
+                    vurder()
+                    try? await Task.sleep(for: .seconds(2))
+                }
+            }
+        }
+    }
+
+    private func vurder() {
+        let grense = Date().addingTimeInterval(-Self.glemEtter)
+        sett = sett.filter { $0.value.tid > grense }
+        let sterkest = sett.values.map(\.snitt).max()
+        let s = sterkest.map { Int($0.rounded()) }
+        if s != signal { signal = s }
+        let ny = (sterkest ?? -999) > (nær ? Self.ut : Self.inn)
+        if ny != nær { nær = ny }
+    }
+}
+
+extension Naerhet: @preconcurrency CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ c: CBCentralManager) {
+        guard c.state == .poweredOn else { sett = [:]; vurder(); return }
+        c.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+    }
+
+    func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral,
+                        advertisementData: [String: Any], rssi: NSNumber) {
+        // Bare Apple (produsent-ID 0x004C); 127 betyr ukjent styrke
+        guard let d = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
+              d.starts(with: [0x4C, 0x00]), rssi.doubleValue < 0 else { return }
+        let gammel = sett[p.identifier]?.snitt
+        let snitt = gammel.map { $0 * 0.7 + rssi.doubleValue * 0.3 } ?? rssi.doubleValue
+        sett[p.identifier] = (snitt, Date())
+        if !nær, snitt > Self.inn, gammel != nil { vurder() }
+    }
+}

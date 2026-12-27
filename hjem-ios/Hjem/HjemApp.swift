@@ -33,6 +33,7 @@ struct HjemApp: App {
                 guard fase == .active else { if fase == .background { FeiringLive.shared.stopp() }; return }
                 FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await MacData.shared.lastOppgaver() })
                 store.oppdaterSkjermlas()
+                Naerhet.shared.start(vegg: store.erVegg && store.innlogget)
                 Varsler.shared.start()
                 while !Task.isCancelled {
                     await store.last()

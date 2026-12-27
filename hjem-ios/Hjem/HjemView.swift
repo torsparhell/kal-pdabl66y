@@ -508,17 +508,17 @@ struct VeggView: View {
                 if g.size.width < 600 {
                     // Smal skjerm (telefon): én kolonne som kan rulles – to kolonner ble uleselige
                     ScrollView {
-                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); GjoremalFlis(data: kalender); BeskjedFlis(); KalenderFlis(); HandleFlis() }
+                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); GjoremalFlis(data: kalender); BeskjedFlis(); KalenderFlis(); BrevFlis(); HandleFlis() }
                     }
                 } else if liggende {
                     HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis() }
+                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); BrevFlis() }
                         VStack(spacing: 16) { GjoremalFlis(data: kalender); BeskjedFlis() }
                         VStack(spacing: 16) { KalenderFlis(); HandleFlis() }
                     }
                 } else {
                     HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); KalenderFlis() }
+                        VStack(spacing: 16) { KlokkeFlis(); VaerFlis(); KalenderFlis(); BrevFlis() }
                         VStack(spacing: 16) { GjoremalFlis(data: kalender); BeskjedFlis(); HandleFlis() }
                     }
                 }
@@ -534,6 +534,7 @@ struct VeggView: View {
                 kalender.alleIDag = true
                 await kalender.lastOppgaver()
                 await VeggKalender.shared.hent()
+                await VeggBrev.shared.hent()
                 try? await Task.sleep(for: .seconds(120))
             }
         }
@@ -700,6 +701,10 @@ private struct GjoremalFlis: View {
             }
         }
     }
+}
+
+private struct BrevFlis: View {
+    var body: some View { Flis(tittel: "Brev", ikon: "envelope") { VeggBrevInnhold() } }
 }
 
 private struct BeskjedFlis: View {

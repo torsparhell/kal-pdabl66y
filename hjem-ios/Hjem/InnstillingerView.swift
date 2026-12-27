@@ -54,6 +54,8 @@ struct InnstillingerView: View {
 
                 KalenderValg()
 
+                if store.erVegg { NaerhetRad() }
+
                 Section {
                     LabeledContent("Logget inn som", value: API.shared.email ?? "")
                     Button("Logg ut", role: .destructive) {
@@ -120,6 +122,19 @@ struct KalenderValg: View {
             if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
                 kalendere = EKEventStore().calendars(for: .event).sorted { $0.title < $1.title }
             }
+        }
+    }
+}
+
+private struct NaerhetRad: View {
+    @ObservedObject private var naerhet = Naerhet.shared
+    var body: some View {
+        Section {
+            LabeledContent("Sterkeste Apple-signal", value: naerhet.signal.map { "\($0), \(naerhet.nær ? "åpent" : "låst")" } ?? "ingen")
+        } header: {
+            Text("Nærhet")
+        } footer: {
+            Text("E-posten vises når et Apple-produkt er helt nær.")
         }
     }
 }

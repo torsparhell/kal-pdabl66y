@@ -52,3 +52,7 @@
 - Ikke gjort ennå på Mac og Android.
 
 - Navnet på ikonet er «Hjemme» (App Store Connect: Hjemmestyring) (Tor 27.12).
+
+## Brev-flis og nærhet (Tor godkjente skissen 27.12)
+- Låst: antall nye, lås og grå streker. Åpen: avsender, emne, tid (3), «og N til».
+- Åpnes når ET APPLE-PRODUKT er helt nær (Naerhet.swift, passiv lytting). Mac/iPhone nær er greit: Elisabeth har Android, og ved besøk står bilde-modus fremme (ikke bygget ennå).

@@ -4,5 +4,7 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Veggskjermen merker når et Apple-produkt er helt nær, og viser da e-posten.</string>
 </dict>
 </plist>
