@@ -38,3 +38,11 @@ extension Keychain {
     }
     static func deletePassword(for id: UUID) { SecItemDelete(google(id) as CFDictionary) }
 }
+
+/// Veggen gir ingen kalendervarsler (Almanakk på telefonen gjør det). Den felles kalenderen spør likevel etter denne.
+@MainActor
+final class NotificationManager {
+    static let shared = NotificationManager()
+    let authorized = false
+    func scheduleEventAlerts(_ events: [CalEvent], minutesBefore: Int, enabled: Bool) async {}
+}
