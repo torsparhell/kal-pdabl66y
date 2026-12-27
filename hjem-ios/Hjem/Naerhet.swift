@@ -33,11 +33,13 @@ final class Naerhet: NSObject, ObservableObject {
         lås.localizedFallbackTitle = ""
         Task {
             do {
-                if try await lås.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Vis e-posten og pengene på veggen") {
+                let ok = try await lås.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Vis e-posten og pengene på veggen")
+                if ok {
                     fingerTil = Date().addingTimeInterval(Self.fingerTid)
                     vurder()
                 }
-            } catch LAError.userCancel, LAError.systemCancel, LAError.appCancel {
+            } catch let feil as LAError where [.userCancel, .systemCancel, .appCancel].contains(feil.code) {
+                return
             } catch {
                 hindring = "Fingeravtrykk virket ikke: \(error.localizedDescription)"
                 Feillogg.logg("vegg.naerhet.finger", "\(error)")
