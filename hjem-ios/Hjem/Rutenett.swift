@@ -3,14 +3,15 @@ import SwiftUI
 /// Veggen som rutenett, 3 kolonner × 4 rader (Tor godkjente skissen 27.12.2026). Seks faste størrelser.
 /// Hold på en flis: flytt (dra), endre størrelse, legg til og ta bort. Alt lagres med en gang.
 enum FlisType: String, Codable, CaseIterable, Identifiable {
-    case klokke, vaer, gjoremal, kalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett
+    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett
     var id: String { rawValue }
     var navn: String {
         switch self {
         case .klokke: "Klokke"
         case .vaer: "Vær"
         case .gjoremal: "Gjøremål"
-        case .kalender: "Kalender"
+        case .kalender: "Almanakk"
+        case .prikkalender: "Liten måned"
         case .brev: "Brev"
         case .handle: "Handleliste"
         case .beskjed: "Beskjeder"
@@ -271,7 +272,7 @@ private struct FlisInnstillinger: View {
                     .pickerStyle(.segmented)
                 }
                 switch type {
-                case .kalender:
+                case .kalender, .prikkalender:
                     Section("Kalendere") {
                         ForEach(kalendere.calendars.filter { $0.eier == true }) { k in
                             Toggle(k.name, isOn: Binding(

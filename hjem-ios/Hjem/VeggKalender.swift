@@ -9,6 +9,8 @@ final class VeggKalender: ObservableObject {
     let kontoer: AccountStore
     let lager: CalendarStore
     @Published var feil: String?
+    /// Været i månedsrutene, som i Almanakk
+    private(set) var vær: WeatherStore!
     private var utløper: [UUID: Date] = [:]
 
     private init() {
@@ -18,7 +20,9 @@ final class VeggKalender: ObservableObject {
             refreshToken: { _ in nil })
         let a = AccountStore()
         kontoer = a
-        lager = CalendarStore(accounts: a, settings: SettingsStore())
+        let s = SettingsStore()
+        lager = CalendarStore(accounts: a, settings: s)
+        vær = WeatherStore(settings: s)
     }
 
     private struct Konto: Decodable { let konto_id: UUID; let etikett: String; let epost: String; let type: String }
@@ -67,6 +71,23 @@ final class VeggKalender: ObservableObject {
             throw APIError.http(kode, melding ?? "")
         }
         return try JSONDecoder().decode(Nøkkel.self, from: data)
+    }
+
+    /// Månedsskjermen viser et kalendersett: bare Tors egne kalendere, uten dem han har slått av for flisa
+    func bareEgne(_ skjulte: Set<String>) {
+        let nøkler = lager.calendars.filter { $0.eier == true && !skjulte.contains($0.id) }.map(\.id)
+        guard !nøkler.isEmpty else { return }
+        let id = UUID(uuidString: "00000000-0000-0000-0000-00000000E66E")!
+        var sett = CalendarSet(name: "Mine", calendarKeys: nøkler)
+        sett.id = id
+        if lager.settings.activeCalendarSet == id, lager.settings.calendarSets.first?.calendarKeys == nøkler { return }
+        lager.settings.calendarSets = [sett]
+        lager.settings.activeCalendarSet = id
+    }
+
+    /// Alle hendelsene den dagen i Tors egne kalendere (til prikkene)
+    func egne(_ dag: Date, skjulte: Set<String>) -> [CalEvent] {
+        lager.events(on: dag).filter { !skjulte.contains($0.calendarKey) && lager.calendar($0.calendarKey)?.eier == true }
     }
 
     /// Bare Tors egne kalendere (ikke de andre har delt med ham)

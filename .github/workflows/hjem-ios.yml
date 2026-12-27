@@ -26,6 +26,7 @@ on:
       - "almanakk-ios/Almanakk/Models/**"
       - "almanakk-ios/Almanakk/Support.swift"
       - "almanakk-ios/Almanakk/Theme.swift"
+      - "almanakk-ios/Almanakk/Services/WeatherStore.swift"
       - "felles/Sources/Felles/Feillogg.swift"
       - "felles/Sources/Felles/KnappEtikett.swift"
       - "felles/Sources/Felles/JobbDeling.swift"

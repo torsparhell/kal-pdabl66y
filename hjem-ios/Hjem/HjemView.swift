@@ -539,7 +539,11 @@ struct VeggView: View {
         case .klokke: KlokkeFlis()
         case .vaer: VaerFlis()
         case .gjoremal: GjoremalFlis(data: kalender, bareHus: f.bareHus ?? false)
-        case .kalender: KalenderFlis(skjulte: Set(f.skjulte ?? []))
+        case .kalender:
+            // Lave fliser har ikke plass til måneden
+            if f.h >= 3 || (f.b >= 2 && f.h >= 2) { VeggAlmanakk(skjulte: Set(f.skjulte ?? [])) }
+            else { KalenderFlis(skjulte: Set(f.skjulte ?? [])) }
+        case .prikkalender: Flis(tittel: nil, ikon: nil) { VeggPrikkKalender(skjulte: Set(f.skjulte ?? [])) }
         case .brev: BrevFlis()
         case .handle: HandleFlis()
         case .beskjed: BeskjedFlis()
