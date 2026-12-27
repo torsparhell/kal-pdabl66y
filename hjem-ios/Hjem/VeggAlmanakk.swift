@@ -9,6 +9,11 @@ final class WidgetBridge {
     func scheduleWrite() {}
 }
 
+/// Den felles kalenderlista kan åpne Almanakks innstillinger; Hjemme viser aldri den knappen
+struct SettingsView: View {
+    var body: some View { CalendarSettingsView() }
+}
+
 /// Kalenderflisa ER Almanakk (Tor 27.12.2026): den felles månedsskjermen, med dagsliste, hendelseskort og ny hendelse.
 struct VeggAlmanakk: View {
     var skjulte: Set<String> = []
