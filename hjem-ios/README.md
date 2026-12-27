@@ -19,6 +19,11 @@ Appen er laget i App Store Connect under navnet «bumhjem» (29.11.2026). På hj
 ## Veggskjerm på iPad (30.11.2026)
 iPaden viser store fliser: klokke, vær, husk i dag, siste beskjed, kalender (i dag og i morgen) og handleliste. Kalenderen hentes fra kalenderne som er lagt inn på iPaden selv (Innstillinger → Kalender → Kontoer). Første gang spør appen om tilgang til kalenderen.
 
+## Google Foto i bildeflisa (27.12.2026)
+- Hold på flisa, blyanten, «Kilde: Google Foto», «Velg bilder i Google Foto». Valget gjøres i Googles egen velger (høyst 500 bilder) og lastes ned til iPaden. Nye bilder i et album kommer ikke av seg selv: velg på nytt.
+- Krever «Google Photos Picker API» slått på i Google Cloud-prosjektet, med tilgangen `photospicker.mediaitems.readonly` på samtykkeskjermen.
+- Samsung Galleri har ikke noe API iPaden kan bruke.
+
 ## Varsler (0.3, 2.12.2026)
 - Innstillinger → Varsler → «Nye beskjeder og ting på listene» (på som standard på iPhone, av på iPad/veggskjerm).
 - Telefonen lagrer push-tokenet og hvem som bruker den i `hjem_push_enheter`. Triggerne `hjem_push_beskjed` og `hjem_push_liste` kaller Edge-funksjonen `hjem-push` (kode i `supabase/functions/hjem-push/`), som sender med APNs (samme nøkler som Brev).

@@ -2,7 +2,7 @@ import Felles
 import Photos
 import SwiftUI
 
-/// Bilde-flisa: bilder fra et album i Bilder-appen på iPaden, i loop. Tomt valg = Favoritter.
+/// Bilde-flisa: bilder fra et album i Bilder-appen på iPaden (tomt valg = Favoritter) eller fra Google Foto, i loop.
 enum Album {
     static func alle() -> [PHAssetCollection] {
         var ut: [PHAssetCollection] = []
@@ -52,18 +52,46 @@ enum Album {
     }
 }
 
+/// Ett bilde fra flisas kilde, uansett hvor det ligger.
+enum VeggBilde: Hashable {
+    case ipad(PHAsset)
+    case fil(URL)
+
+    func last(side: CGFloat) async -> UIImage? {
+        switch self {
+        case .ipad(let b): await Album.last(b, side: side)
+        // Filene fra Google er alt skalert ned (høyst 2048 × 1536)
+        case .fil(let url): await Task.detached { UIImage(contentsOfFile: url.path)?.preparingForDisplay() }.value
+        }
+    }
+}
+
+extension VeggFlis {
+    var fraGoogle: Bool { kilde == "google" }
+    var bildeNøkkel: String { fraGoogle ? "google" : album ?? "" }
+
+    /// Alle bildene i flisas kilde, i fast rekkefølge (også til fullskjermgalleriet).
+    @MainActor
+    func bilder() -> [VeggBilde] {
+        if fraGoogle { return GoogleFoto.bilder().map(VeggBilde.fil) }
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard status == .authorized || status == .limited else { return [] }
+        return Album.bilder(album ?? "").map(VeggBilde.ipad)
+    }
+}
+
 /// Ett bilde ligger klart per bildeflis, så «Borte» ikke venter når den kommer fram (Tor 27.12.2026)
 @MainActor
 enum BildeForrad {
     static var siste: [String: UIImage] = [:]
     static func hent(_ fliser: [VeggFlis]) async {
-        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { return }
         for f in fliser {
-            let id = f.album ?? ""
-            guard siste[id] == nil else { continue }
-            let liste = Album.bilder(id)
+            // Spør aldri om tilgang her; det gjør flisa selv
+            guard f.fraGoogle || PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized,
+                  siste[f.bildeNøkkel] == nil else { continue }
+            let liste = f.bilder()
             guard let b = (f.tilfeldig ?? true) ? liste.randomElement() : liste.first else { continue }
-            siste[id] = await Album.last(b, side: 2000)
+            siste[f.bildeNøkkel] = await b.last(side: 2000)
         }
     }
 }
@@ -73,12 +101,13 @@ struct BilderInnhold: View {
     @State private var bilde: UIImage?
     @State private var melding: String?
     @State private var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    @ObservedObject private var google = GoogleFoto.shared
 
     var body: some View {
         GeometryReader { g in
             ZStack {
                 (flis.full ? Color.black : Color(.secondarySystemGroupedBackground))
-                if let bilde = bilde ?? BildeForrad.siste[flis.album ?? ""] {
+                if let bilde = bilde ?? BildeForrad.siste[flis.bildeNøkkel] {
                     Image(uiImage: bilde).resizable()
                         .aspectRatio(contentMode: flis.full ? .fit : .fill)
                         .frame(width: g.size.width, height: g.size.height)
@@ -90,29 +119,36 @@ struct BilderInnhold: View {
             }
             .clipShape(.rect(cornerRadius: 28))
         }
-        .task(id: "\(flis.album ?? "")|\(flis.sekunder ?? 20)|\(flis.tilfeldig ?? true)|\(status.rawValue)") { await loop() }
+        .task(id: "\(flis.bildeNøkkel)|\(flis.sekunder ?? 20)|\(flis.tilfeldig ?? true)|\(status.rawValue)|\(google.utgave)|\(flis.fraGoogle ? google.feil ?? "" : "")") { await loop() }
     }
 
     private func loop() async {
-        if status == .notDetermined { status = await PHPhotoLibrary.requestAuthorization(for: .readWrite); return }
-        guard status == .authorized || status == .limited else {
-            melding = "Gi Hjemme tilgang til Bilder i iPadens Innstillinger."
-            return
+        if !flis.fraGoogle {
+            if status == .notDetermined { status = await PHPhotoLibrary.requestAuthorization(for: .readWrite); return }
+            guard status == .authorized || status == .limited else {
+                bilde = nil
+                melding = "Gi Hjemme tilgang til Bilder i iPadens Innstillinger."
+                return
+            }
         }
         while !Task.isCancelled {
-            var liste = Album.bilder(flis.album ?? "")
+            var liste = flis.bilder()
             if flis.tilfeldig ?? true { liste.shuffle() }
             if liste.isEmpty {
                 bilde = nil
-                melding = Album.hvorforTomt(flis.album ?? "", status: status)
+                BildeForrad.siste[flis.bildeNøkkel] = nil
+                melding = flis.fraGoogle
+                    ? google.feil ?? "Ingen bilder fra Google Foto ennå. Hold på flisa, trykk blyanten og velg bilder."
+                    : Album.hvorforTomt(flis.album ?? "", status: status)
                 try? await Task.sleep(for: .seconds(60))
                 continue
             }
             melding = nil
             for b in liste {
                 guard !Task.isCancelled else { return }
-                guard let ny = await Album.last(b, side: 2000) else { continue }
-                BildeForrad.siste[flis.album ?? ""] = ny
+                guard let ny = await b.last(side: 2000) else { continue }
+                guard !Task.isCancelled else { return }
+                BildeForrad.siste[flis.bildeNøkkel] = ny
                 withAnimation(.easeInOut(duration: 1)) { bilde = ny }
                 try? await Task.sleep(for: .seconds(flis.sekunder ?? 20))
             }
@@ -123,16 +159,25 @@ struct BilderInnhold: View {
 }
 
 struct BilderValg: View {
+    @Binding var kilde: String
     @Binding var album: String
     @Binding var sekunder: Int
     @Binding var tilfeldig: Bool
     @State private var albumene: [PHAssetCollection] = []
 
     var body: some View {
+        // Feilen står øverst, der valget tas
+        if kilde == "google" { GoogleFotoFeil() }
         Section("Bilder") {
-            Picker("Album", selection: $album) {
-                Text("Favoritter").tag("")
-                ForEach(albumene, id: \.localIdentifier) { Text($0.localizedTitle ?? "Uten navn").tag($0.localIdentifier) }
+            Picker("Kilde", selection: $kilde) {
+                Text("Bilder på iPaden").tag("ipad")
+                Text("Google Foto").tag("google")
+            }
+            if kilde != "google" {
+                Picker("Album", selection: $album) {
+                    Text("Favoritter").tag("")
+                    ForEach(albumene, id: \.localIdentifier) { Text($0.localizedTitle ?? "Uten navn").tag($0.localIdentifier) }
+                }
             }
             Picker("Hvert bilde vises", selection: $sekunder) {
                 Text("10 sekunder").tag(10)
@@ -144,5 +189,6 @@ struct BilderValg: View {
             Toggle("Tilfeldig rekkefølge", isOn: $tilfeldig)
         }
         .task { albumene = Album.alle() }
+        if kilde == "google" { GoogleFotoValg() }
     }
 }

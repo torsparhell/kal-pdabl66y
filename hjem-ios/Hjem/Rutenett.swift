@@ -53,6 +53,8 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var skjulte: [String]?
     var bareHus: Bool?
     var album: String?
+    /// Bildeflisas kilde: nil = Bilder på iPaden, «google» = Google Foto
+    var kilde: String?
     var sekunder: Int?
     var tilfeldig: Bool?
     var poster: [String]?
@@ -441,7 +443,7 @@ private struct FlisInnstillinger: View {
                 case .gjoremal:
                     Section { Toggle("Bare husarbeid og hjemmeoppgaver", isOn: felt(\.bareHus, false)) }
                 case .bilder:
-                    BilderValg(album: felt(\.album, ""), sekunder: felt(\.sekunder, 20), tilfeldig: felt(\.tilfeldig, true))
+                    BilderValg(kilde: felt(\.kilde, "ipad"), album: felt(\.album, ""), sekunder: felt(\.sekunder, 20), tilfeldig: felt(\.tilfeldig, true))
                 case .sparemal: SparemalValg(skjulte: felt(\.skjulte, []), visning: felt(\.visning, "prosent"))
                 case .formue:
                     Section("Periode") {

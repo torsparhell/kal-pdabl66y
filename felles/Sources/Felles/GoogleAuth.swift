@@ -73,7 +73,9 @@ public actor GoogleAuth {
 
     @MainActor
     /// kreverKonto: false der Tor velger kontoen selv (kontoinnstillingene i Brev) – da er hint bare forslag (feiljakt 2026-12-16)
-    public static func signIn(hint: String?, kreverKonto: Bool = true) async throws -> SignInResult {
+    /// kunTilgang: egne tilganger for akkurat denne innloggingen (Google Foto på veggen), uten å ta med
+    /// det kontoen har godkjent før. nil = appens vanlige oppsett. Den som bruker den, må be om «openid email» også.
+    public static func signIn(hint: String?, kreverKonto: Bool = true, kunTilgang: String? = nil) async throws -> SignInResult {
         let verifier = randomString(64)
         let challenge = base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
 
@@ -82,11 +84,11 @@ public actor GoogleAuth {
             URLQueryItem(name: "client_id", value: clientID),
             URLQueryItem(name: "redirect_uri", value: redirectURI),
             URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "scope", value: scopes),
+            URLQueryItem(name: "scope", value: kunTilgang ?? scopes),
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "access_type", value: "offline"),
-            URLQueryItem(name: "include_granted_scopes", value: "true"),
+            URLQueryItem(name: "include_granted_scopes", value: kunTilgang == nil ? "true" : "false"),
             URLQueryItem(name: "prompt", value: "consent")
         ]
         if let hint, !hint.isEmpty { c.queryItems?.append(URLQueryItem(name: "login_hint", value: hint)) }
@@ -139,6 +141,17 @@ public actor GoogleAuth {
         ])
         guard let token = tokens.access_token else { throw GoogleAuthError.needsSignIn }
         cache[id] = (token, Date().addingTimeInterval(tokens.expires_in ?? 3000))
+        return token
+    }
+
+    /// Fersk tilgangsnøkkel fra en refresh token appen selv tar vare på (utenom de vanlige kontoene).
+    public static func forny(_ refreshToken: String) async throws -> String {
+        let tokens = try await tokenRequest([
+            "client_id": clientID,
+            "refresh_token": refreshToken,
+            "grant_type": "refresh_token"
+        ])
+        guard let token = tokens.access_token else { throw GoogleAuthError.needsSignIn }
         return token
     }
 
