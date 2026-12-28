@@ -5,7 +5,7 @@
 // Skjemaet er det samme som veggen bruker: hjem-rn/egne/skjema (feltet «delt» i supabase/edge-kart.json).
 // Bare Tor (is_owner()), verify_jwt = true. Dagstaket står i ki_grense («hjem-flis»). Lagrer ingenting.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { type Beskrivelse, forklaring, lesBeskrivelse } from "../skjema/skjema.ts";
+import { type Beskrivelse, forklaring, lesBeskrivelse, ulikeTall } from "../skjema/skjema.ts";
 
 // KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
 // spør databasen (ki_kvote) før hvert Claude-kall. Over grensa per time/døgn (tabellen ki_grense) blir kallet ikke
@@ -76,7 +76,7 @@ ${forklaring()}
 
 Slik blir flisa god:
 - Kort norsk bokmål. «navn» er det flisa handler om, høyst fire ord. Aldri «…», aldri utropstegn.
-- «liten» leses fra to meter: ett stort tall, en ring eller en liste, og høyst én knapp. «stor» viser mer: knappen, en graf og historikken.
+- «liten» leses fra to meter: ett stort tall, en ring eller en liste, og høyst én knapp. «stor» begynner med det samme tallet og den samme enheten, og viser mer: knappen, en graf og historikken.
 - Noe han gjør og vil vite når han gjorde sist («dager siden vi vasket …»): en teller, tall med dagerSiden, en knapp med tell, og historikk.
 - Noe han teller: en teller, antall i en periode, en knapp og en graf. Har han et mål: ring.
 - Finnes det i en kilde, bruk kilden i stedet for en teller. Bare det som er igjen: sil bort det som er gjort eller ferdig.
@@ -138,7 +138,7 @@ export function kontroller(raa: unknown, antall: number, onske = ""): { gode: Be
   for (const f of (Array.isArray(raa) ? raa : []).slice(0, antall)) {
     const l = lesBeskrivelse(f);
     if (!l.ok) { feil.push(l.feil); continue; }
-    const nei = passerIkke(onske, l.b);
+    const nei = ulikeTall(l.b) ?? passerIkke(onske, l.b);
     if (nei) feil.push(nei); else gode.push(l.b);
   }
   if (!gode.length && !feil.length) feil.push("«forslag» er tom");

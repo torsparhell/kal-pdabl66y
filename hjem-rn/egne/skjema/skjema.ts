@@ -235,6 +235,14 @@ const verdier = (b: Beskrivelse): Verdi[] => [
   ...[...b.liten, ...b.stor].flatMap((k) => ('verdi' in k && k.verdi ? [k.verdi] : [])),
   ...[...b.vis, ...b.regler.flatMap((r) => r.naar)].flatMap((v) => ('verdi' in v ? [v.verdi] : [])),
 ];
+/** Det store tallet skal være det samme, med samme enhet, i alle størrelser. Svarer hva som er galt, ellers null. */
+export function ulikeTall(b: Beskrivelse): string | null {
+  const forste = (k: Kloss[]) => k.find((x): x is Extract<Kloss, { kloss: 'tall' | 'ring' | 'framdrift' }> => x.kloss === 'tall' || x.kloss === 'ring' || x.kloss === 'framdrift');
+  const l = forste(b.liten), s = forste(b.stor);
+  if (!l || !s) return null;
+  const dager = l.verdi.slag === 'dato' || (l.verdi.slag === 'teller' && l.verdi.hva === 'dagerSiden');
+  return JSON.stringify(l.verdi) === JSON.stringify(s.verdi) && (dager || (l.enhet ?? '') === (s.enhet ?? '')) ? null : `«${b.navn}» viser ett tall i «liten» og et annet i «stor». Det første tallet skal ha samme verdi og enhet begge steder`;
+}
 /** Navnene i KATALOG som flisa bruker */
 export function kortene(b: Beskrivelse): string[] {
   return [...new Set([...[...b.liten, ...b.stor].flatMap((k) => ('kilde' in k && k.kilde ? [k.kilde] : [])), ...verdier(b).flatMap((v) => (v.slag === 'kilde' ? [v.kilde] : []))])];

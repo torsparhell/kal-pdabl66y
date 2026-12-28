@@ -1,7 +1,7 @@
 // balanse-ok: klammen som mangler makker, står i et mønster (leter etter «object Object» i feilteksten)
 import { MALER } from '../maler';
 import { type Alt, celleTekst, dagerMellom, kurve, type Gang, hentRader, LOGG_TAK, medGang, minnet, naarTekst, radene, regn, soyler, stemmer, tallTekst, utseendet, vises } from '../regn';
-import { type Beskrivelse, erNaer, forklaring, KATALOG, kildene, lesBeskrivelse, SYMBOLER, type Verdi, WIDGET } from '../skjema/skjema';
+import { type Beskrivelse, erNaer, forklaring, KATALOG, kildene, lesBeskrivelse, SYMBOLER, ulikeTall, type Verdi, WIDGET } from '../skjema/skjema';
 declare const require: any, process: any;
 const G = globalThis as any, fs = require('fs');
 
@@ -13,6 +13,8 @@ const kopi = <X,>(x: X): X => JSON.parse(JSON.stringify(x));
 
 // Malene
 for (const m of MALER) { const l = lesBeskrivelse(m); lik(`mal ${m.navn}`, l.ok ? '' : l.feil, ''); if (l.ok) lik(`mal ${m.navn} er uendret`, lesBeskrivelse(l.b), l); }
+for (const m of [...MALER, FONTENE2]) lik(`${m.navn}: samme tall og enhet i alle størrelser`, ulikeTall(m), null);
+lik('annet tall eller annen enhet i stor oppdages', [{ ...MALER[4], stor: [{ kloss: 'tall', verdi: { slag: 'kilde', kilde: 'gjoremal', hva: 'sum', felt: 'poeng' }, enhet: 'poeng' }] }, { ...MALER[2], stor: [{ ...MALER[2].stor[0], enhet: 'liter' }] }].map((b) => !!ulikeTall(b as Beskrivelse)), [true, true]);
 lik('ulike navn', new Set(MALER.map((m) => m.navn)).size, MALER.length);
 
 // Ugyldig: alltid en forklaring, aldri krasj
@@ -116,6 +118,8 @@ if (process.env.SKRIV) fs.writeFileSync(process.env.EKSEMPLER, fil); else lik('e
   lik('andre ønsker slipper gjennom', MALER.every((b) => E.passerIkke('noe fint til gangen', b) === null), true);
   svarene = [[MALER[0], MALER[1]]]; [st, s] = await kall({ onske: O }); lik('bare det som passer', [st, s.forslag.map((f: any) => f.navn)], [200, [MALER[0].navn]]);
   svarene = [[MALER[1], MALER[2]], [MALER[0], FONTENE2]]; [st, s] = await kall({ onske: O }); lik('passer ingen, spør vi én gang til', [st, s.forslag.length, sendt.filter((x) => x.model).length, JSON.stringify(sendt).includes('viser ikke dager siden')], [200, 2, 2, true]);
+  const ulik = { ...MALER[0], stor: [MALER[2].stor[0]], tellere: [...MALER[0].tellere, ...MALER[2].tellere] };
+  svarene = [[ulik], [MALER[0], FONTENE2]]; [st, s] = await kall({ onske: O }); lik('ulike tall i liten og stor avvises', [st, s.forslag.length, sendt.filter((x) => x.model).length], [200, 2, 2]);
   svarene = [[MALER[1]], [MALER[1]]]; lik('passer aldri', (await kall({ onske: O }))[0], 422);
   kvote = false; [st, s] = await kall({ onske: 'x' }); lik('dagstaket', [st, s.feil.includes('i morgen'), sendt.filter((x) => x.model).length], [429, true, 0]);
   lik('meldingen har bare ønsket og dagen', E.melding('ØNSKE', null, '2026-12-28').replace(/ØNSKE|2026-12-28/g, '').length < 200, true);

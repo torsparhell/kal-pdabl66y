@@ -117,13 +117,13 @@ function tekstAv(d: Extract<Kloss, { kloss: 'tekst' }>, a: Alt): string {
 /** Minste høyde, hvor mye den gjerne vil vokse, og det meste den kan bruke */
 function krav(d: Del, b: number, t: Ting): { min: number; vekt: number; maks: number } {
   switch (d.kloss) {
-    case 'tall': return { min: 84 + (d.under ? 20 : 0), vekt: 3, maks: t.stor ? 380 : 330 };
+    case 'tall': return { min: 84 + (d.under ? 20 : 0), vekt: 3, maks: t.tom ? (t.stor ? 240 : 170) : t.stor ? 380 : 330 };
     case 'ring': return { min: 100, vekt: 3, maks: t.stor ? 420 : 340 };
     case 'framdrift': return { min: 58, vekt: 0, maks: 58 };
     case 'symbol': return { min: 48, vekt: 1, maks: 150 };
     case 'bilde': return { min: 90, vekt: 4, maks: 9999 };
     case 'tekst': { const fs = TEKSTSTR[d.str ?? 'vanlig'], h = linjer(tekstAv(d, t.a) || 'Ingen', fs, b) * fs * 1.28; return { min: h, vekt: 0, maks: h }; }
-    case 'knapper': { const r = t.stor || t.tom ? Math.ceil(d.liste.length / storKol(d.liste, b)) : knapperader(d.liste, b); if (t.tom) return { min: r * 44 + (r - 1) * 12, vekt: 3, maks: r * 260 }; return t.stor ? { min: r * STORKNAPP + (r - 1) * 12, vekt: 2, maks: r * 116 + (r - 1) * 12 } : { min: r * 44 + (r - 1) * 8, vekt: d.liste.length > 1 ? 1 : 0, maks: r * 64 + (r - 1) * 8 }; }
+    case 'knapper': { const r = t.stor || t.tom ? Math.ceil(d.liste.length / storKol(d.liste, b)) : knapperader(d.liste, b); if (t.tom) return { min: r * 44 + (r - 1) * 12, vekt: 2, maks: r * tomknapp(t) + (r - 1) * 12 }; return t.stor ? { min: r * STORKNAPP + (r - 1) * 12, vekt: 2, maks: r * 116 + (r - 1) * 12 } : { min: r * 44 + (r - 1) * 8, vekt: d.liste.length > 1 ? 1 : 0, maks: r * 64 + (r - 1) * 8 }; }
     case 'liste': { const m = listemaal(d, b, t, 1), o = d.over ? 24 : 0; return m.length ? { min: m[0].h + o, vekt: 3, maks: t.stor ? 9999 : Math.max(...STR.map((z) => (z > 1.9 ? 0 : sum(listemaal(d, b, t, z)))).filter((x) => x < 9999)) + o + 2 } : { min: RAD + o, vekt: 0, maks: RAD + o }; }
     case 'avkryssing': return { min: Math.min(2, d.punkter.length) * KRYSS, vekt: 3, maks: t.stor ? 9999 : d.punkter.length * KRYSS * 1.9 };
     case 'graf': return { min: 60, vekt: 2, maks: t.stor ? 330 : 230 };
@@ -143,6 +143,8 @@ function listemaal(d: Listekloss, b: number, t: Ting, z: number) {
   });
 }
 function knapperader(k: { tekst: string }[], b: number) { let r = 1, x = 0; for (const e of k) { const w = Math.min(b, knappB(e.tekst)); if (x && x + 8 + w > b) { r++; x = w; } else x += (x ? 8 : 0) + w; } return r; }
+/** Høyeste knapp på en teller som aldri er brukt: som på den store flisa ellers, og lavere på de små */
+const tomknapp = (t: Ting) => (t.stor ? 116 : 72);
 const STORKNAPP = 76, storKol = (k: { tekst: string; symbol?: string }[], b: number) => Math.min(k.length, Math.max(1, Math.floor((b + 12) / (Math.max(...k.map((x) => x.tekst.length * 16 + (x.symbol ? 34 : 0))) + 48))));
 const knappB = (tekst: string) => tekst.length * 10 + 58;
 
@@ -185,6 +187,8 @@ function Flaten({ t, b, h }: { t: Ting; b: number; h: number }) {
     const f = fordel(x, bb, hh, t);
     return <View style={{ width: bb, height: hh, gap: LUFT, justifyContent: midt ? 'center' : 'flex-start' }}>{f.map((e, i) => <View key={i} style={{ height: e.h, width: bb }}><Tegn d={e.d} b={bb} h={e.h} t={t} midt={x.some((y) => y.kloss === 'ring')} /></View>)}</View>;
   };
+  // Teksten får hele bredden når det er høyde til knappen under
+  if (t.tom && helt && h > 200) return kol([helt, ...andre], b, h, true);
   if (!bred || !andre.length) return kol(helt ? [helt, ...andre] : d, b, h, !helt || !andre.length);
   if (helt) {
     const lav = h < 200, gap = b > 500 ? 28 : 14;
@@ -238,9 +242,9 @@ function Tegn({ d, b, h, t, midt }: { d: Del; t: Ting; midt?: boolean } & Boks) 
         {d.liste.map((k, i) => {
           const sk = storKol(d.liste, b), sr = Math.ceil(d.liste.length / sk);
           const hh = (h - (sr - 1) * 12) / sr;
-          const mal = t.stor || t.tom ? { width: (b - (sk - 1) * 12) / sk, minHeight: t.tom ? hh : Math.min(116, hh), borderRadius: Math.min(40, hh / 2) } : { minWidth: Math.min(b, 96), maxWidth: b, minHeight: Math.max(44, Math.min(64, (h + 8) / knapperader(d.liste, b) - 8)), borderRadius: 32 };
+          const mal = t.stor || t.tom ? { width: Math.min(t.tom ? 460 : 9999, (b - (sk - 1) * 12) / sk), minHeight: Math.min(t.tom ? tomknapp(t) : 116, hh), borderRadius: Math.min(40, hh / 2) } : { minWidth: Math.min(b, 96), maxWidth: b, minHeight: Math.max(44, Math.min(64, (h + 8) / knapperader(d.liste, b) - 8)), borderRadius: 32 };
           const n = JSON.stringify(k.handling) + i, angrer = t.angrer === n;
-          return <Knp key={n} liten={b < knappB(k.tekst)} sterk={!angrer} tekst={angrer ? 'Angre' : k.tekst} ikon={angrer ? 'arrow.uturn.backward' : k.symbol ? SYMBOLER[k.symbol] : undefined} trykk={() => (angrer ? t.angre() : t.gjor(k, n))} stil={mal} str={t.tom ? Math.max(17, Math.min(t.stor ? 40 : 26, hh * 0.32, (b / sk - 70) / (k.tekst.length * 0.62))) : t.stor ? 27 : 17} />;
+          return <Knp key={n} liten={b < knappB(k.tekst)} sterk={!angrer} tekst={angrer ? 'Angre' : k.tekst} ikon={angrer ? 'arrow.uturn.backward' : k.symbol ? SYMBOLER[k.symbol] : undefined} trykk={() => (angrer ? t.angre() : t.gjor(k, n))} stil={mal} str={t.tom ? Math.max(17, Math.min(t.stor ? 34 : 24, hh * 0.36, (b / sk - 70) / (k.tekst.length * 0.62))) : t.stor ? 27 : 17} />;
         })}
       </View>
     );
@@ -250,7 +254,7 @@ function Tegn({ d, b, h, t, midt }: { d: Del; t: Ting; midt?: boolean } & Boks) 
 /** En setning i stedet for et tall: like stor skrift i hele, så stor som det er plass til */
 function Setning({ tekst, b, h, stor }: { tekst: string; stor: boolean } & Boks) {
   const lengst = Math.max(...tekst.split(' ').map((o) => o.length));
-  const fs = [84, 68, 56, 46, 38, 32, 28, 24, 21].find((x) => (stor || x < 50) && lengst * x * 0.62 <= b && linjer(tekst, x, b) * x * 1.15 <= h) ?? 19;
+  const fs = [120, 100, 84, 68, 56, 46, 38, 32, 28, 24, 21].find((x) => (stor || x < 60) && lengst * x * 0.62 <= b && linjer(tekst, x, b) * x * 1.15 <= h) ?? 19;
   return <View style={{ flex: 1, justifyContent: 'center' }}><Tx style={{ fontSize: fs, lineHeight: fs * 1.15, fontWeight: '800' }}>{tekst}</Tx></View>;
 }
 

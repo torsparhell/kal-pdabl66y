@@ -550,6 +550,28 @@
       "verdi": {
        "slag": "kilde",
        "kilde": "gjoremal",
+       "hva": "antall",
+       "hvor": [
+        {
+         "felt": "husarbeid",
+         "er": "lik",
+         "verdi": true
+        },
+        {
+         "felt": "gjort",
+         "er": "lik",
+         "verdi": false
+        }
+       ]
+      },
+      "enhet": "igjen"
+     },
+     {
+      "kloss": "tekst",
+      "tekst": "Poeng i dag:",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "gjoremal",
        "hva": "sum",
        "felt": "poeng",
        "hvor": [
@@ -558,8 +580,7 @@
          "er": "idag"
         }
        ]
-      },
-      "enhet": "poeng i dag"
+      }
      },
      {
       "kloss": "liste",
@@ -585,6 +606,30 @@
     "symbol": "vask"
    },
    "verdier": [
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "gjoremal",
+      "hva": "antall",
+      "hvor": [
+       {
+        "felt": "husarbeid",
+        "er": "lik",
+        "verdi": true
+       },
+       {
+        "felt": "gjort",
+        "er": "lik",
+        "verdi": false
+       }
+      ]
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 1,
+      "slag": "tall"
+     }
+    },
     {
      "verdi": {
       "slag": "kilde",

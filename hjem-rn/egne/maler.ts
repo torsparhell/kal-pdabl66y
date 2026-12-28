@@ -28,7 +28,7 @@ export const MALER: Beskrivelse[] = [
   }),
   m('Husarbeid igjen', 'vask', 'grønn', {
     liten: [{ kloss: 'tall', verdi: { slag: 'kilde', kilde: 'gjoremal', hva: 'antall', hvor: [{ felt: 'husarbeid', er: 'lik', verdi: true }, { felt: 'gjort', er: 'lik', verdi: false }] }, enhet: 'igjen' }, { kloss: 'liste', kilde: 'gjoremal', under: 'rom', hvor: [{ felt: 'husarbeid', er: 'lik', verdi: true }, { felt: 'gjort', er: 'lik', verdi: false }] }],
-    stor: [{ kloss: 'tall', verdi: { slag: 'kilde', kilde: 'gjoremal', hva: 'sum', felt: 'poeng', hvor: [{ felt: 'gjortTid', er: 'idag' }] }, enhet: 'poeng i dag' }, { kloss: 'liste', kilde: 'gjoremal', under: 'rom', hvor: [{ felt: 'husarbeid', er: 'lik', verdi: true }, { felt: 'gjort', er: 'lik', verdi: false }] }],
+    stor: [{ kloss: 'tall', verdi: { slag: 'kilde', kilde: 'gjoremal', hva: 'antall', hvor: [{ felt: 'husarbeid', er: 'lik', verdi: true }, { felt: 'gjort', er: 'lik', verdi: false }] }, enhet: 'igjen' }, { kloss: 'tekst', tekst: 'Poeng i dag:', verdi: { slag: 'kilde', kilde: 'gjoremal', hva: 'sum', felt: 'poeng', hvor: [{ felt: 'gjortTid', er: 'idag' }] } }, { kloss: 'liste', kilde: 'gjoremal', under: 'rom', hvor: [{ felt: 'husarbeid', er: 'lik', verdi: true }, { felt: 'gjort', er: 'lik', verdi: false }] }],
   }),
   m('Ute nå', 'termometer', 'blå', {
     liten: [{ kloss: 'tall', verdi: { slag: 'kilde', kilde: 'vaer', hva: 'forste', felt: 'temp' }, enhet: 'grader' }, { kloss: 'graf', kilde: 'vaer', felt: 'temp', antall: 12 }],
