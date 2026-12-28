@@ -107,6 +107,14 @@ function Vegg() {
     if (f) taBort(f);
   }, [t.taBort]);
 
+  /** Livlig eller tradisjonell, som på den vanlige veggen. Bare de ekte flisene som har begge. */
+  const stil = (f: Flis) => {
+    const type = t.typer.find((x) => x.type === f.type);
+    if (erNy(f) || !type?.stiler) return undefined;
+    const livlig = f.utseende ? f.utseende === 'livlig' : !!type.livlig;
+    return { livlig, bytt: () => lagreFliser(fliser().map((a) => (a.id === f.id ? { ...a, utseende: livlig ? 'tradisjonell' : 'livlig' } : a))) };
+  };
+
   const ingenPlass = () => settBoble({ tekst: 'Veggen er full. Ta bort en flis først' });
   const leggPaa = (id: string, i: Innhold): boolean => {
     const { b, h } = STANDARD[i.type];
@@ -128,7 +136,7 @@ function Vegg() {
         return (
           <View key={f.id} pointerEvents={erNy(f) || t.rediger ? 'box-none' : 'none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, zIndex: dra?.id === f.id ? 1 : 0 }}>
             {erNy(f) ? <View style={{ flex: 1 }} pointerEvents={t.rediger ? 'none' : 'auto'}><NyFlis id={f.id} b={r.b} h={r.h} /></View> : null}
-            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={() => (erNy(f) ? settEndre(f.id) : si({ type: 'innstillinger', flis: f }))} /> : null}
+            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={() => (erNy(f) ? settEndre(f.id) : si({ type: 'innstillinger', flis: f }))} stil={stil(f)} /> : null}
           </View>
         );
       }) : null}
@@ -171,8 +179,8 @@ function Vegg() {
   );
 }
 
-/** Minus oppe til venstre, blyant oppe til høyre og dra-hjørne nede til høyre, som på den vanlige veggen */
-function Rediger({ f, settDra, slipp, taBort, endre }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre: () => void }) {
+/** Minus oppe til venstre, blyant oppe til høyre, stil nede til venstre og dra-hjørne nede til høyre, som på den vanlige veggen */
+function Rediger({ f, settDra, slipp, taBort, endre, stil }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre: () => void; stil?: { livlig: boolean; bytt: () => void } }) {
   const naa = useRef({ f, slipp, endre });
   naa.current = { f, slipp, endre };
   const lag = (hjorne: boolean) => PanResponder.create({
@@ -191,6 +199,11 @@ function Rediger({ f, settDra, slipp, taBort, endre }: { f: Flis; settDra: (d: D
       <View {...flytt.panHandlers} style={st.kant} accessibilityLabel="Dra for å flytte" />
       <Pressable onPress={taBort} accessibilityRole="button" accessibilityLabel="Ta bort" style={[st.merke, { left: 6, top: 6 }]}><Ikon navn="minus" /></Pressable>
       <Pressable onPress={endre} accessibilityRole="button" accessibilityLabel="Endre" style={[st.merke, { right: 6, top: 6 }]}><Ikon navn="pencil" /></Pressable>
+      {stil ? (
+        <Pressable onPress={stil.bytt} accessibilityRole="button" accessibilityLabel={stil.livlig ? 'Bytt til tradisjonell' : 'Bytt til livlig'} style={[st.merke, { left: 6, bottom: 6 }]}>
+          <Ikon navn={stil.livlig ? 'paintpalette.fill' : 'paintpalette'} />
+        </Pressable>
+      ) : null}
       <View {...str.panHandlers} accessibilityLabel="Dra for å endre størrelse" style={[st.merke, { right: 6, bottom: 6 }]}><Ikon navn="arrow.up.left.and.arrow.down.right" str={16} /></View>
     </View>
   );

@@ -47,7 +47,11 @@ final class RNBro: ObservableObject {
     private func tilstand() -> [String: Any] {
         let v = Vegg.shared
         let start = (try? JSONEncoder().encode(v.fliser.filter { $0.type != .profil })).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? []
-        let typer = FlisType.allCases.filter { $0 != .profil }.map { ["type": $0.rawValue, "navn": $0.navn, "kunTor": $0.kunTor, "kunNaer": $0.kunNær] as [String: Any] }
+        let typer = FlisType.allCases.filter { $0 != .profil }.map { t in
+            let f = VeggFlis(type: t, x: 0, y: 0, b: 1, h: 1)
+            // stiler: kan bytte mellom livlig og tradisjonell. livlig: slik den er til noe er valgt.
+            return ["type": t.rawValue, "navn": t.navn, "kunTor": t.kunTor, "kunNaer": t.kunNær, "stiler": f.harStiler, "livlig": !f.tradisjonell] as [String: Any]
+        }
         return ["type": "tilstand", "profil": v.profil, "naer": v.oppsett == .nær, "rediger": v.rediger, "start": start, "typer": typer]
     }
 

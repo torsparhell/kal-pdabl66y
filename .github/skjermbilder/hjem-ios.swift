@@ -49,6 +49,9 @@ enum SBHjem {
         await skriv("flisvalg")
         print("RN flisvalg kom tilbake: \(RNBro.shared.rammer.contains { $0.flis.type == .klokke && $0.flis.utseende == "livlig" && $0.flis.b == 2 })")
         fflush(stdout)
+        // Paletten på klokka: lagret i React Native, og flisa får stilen
+        print("RN stiler: \(VeggFlis(type: .klokke, x: 0, y: 0, b: 1, h: 1).harStiler), kalender \(VeggFlis(type: .kalender, x: 0, y: 0, b: 1, h: 1).harStiler)")
+        fflush(stdout)
         Vegg.shared.rediger = false
     }
 
