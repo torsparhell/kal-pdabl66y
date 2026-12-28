@@ -12,7 +12,7 @@ export const SENDES: { felt: string; hva: string }[] = [
   { felt: 'Hva du har likt før', hva: 'Om du ofte trykker på kortet, eller vil se det sjeldnere' },
   { felt: 'Dagen i grove trekk', hva: 'Ukedag, klokkeslett, og om du har vakt i dag eller i morgen' },
 ];
-export const SENDES_ALDRI = ['E-post', 'Beløp og budsjett', 'Noe om Elisabeth eller fra appene hennes', 'Navn på avtaler og steder', 'Beskjeder og bilder', 'Vekter, tider og andre tall'];
+export const SENDES_ALDRI = ['Helsetall fra telefonen og klokka', 'E-post', 'Beløp og budsjett', 'Noe om Elisabeth eller fra appene hennes', 'Navn på avtaler og steder', 'Beskjeder og bilder', 'Kilo, tider og andre tall'];
 /** Flistyper som aldri sendes, uansett hva et kort sier om seg selv. `elisabeth…` stoppes i tillegg på navnet. */
 const ALDRI = new Set(['brev', 'epost', 'sparemal', 'formue', 'budsjett', 'kasserer', 'beskjed', 'folk', 'hvorer', 'hvorertor', 'ossto', 'datenight', 'gjester', 'egen', 'notat', 'liste', 'platting', 'mote', 'kalender', 'prikkalender', 'bilder', 'smart', 'bunke']);
 
@@ -30,7 +30,9 @@ export const TAK = { kort: 24, plan: 12, tider: 8, ekstra: 6, fliser: 12 };
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 /** Kort tekst uten tall, lenker og adresser. Et tall blir borte, ikke byttet ut, så ingenting blir feil. */
 export const utenTall = (s: unknown, maks: number) => (typeof s === 'string' ? s.replace(/\S*(@|https?:|www\.)\S*/gi, ' ').replace(/\S*\d\S*/g, ' ').replace(/[\r\n«»"{}<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maks) : '');
-export const kanSendes = (flis: string) => !ALDRI.has(flis) && !/^e-|elisabeth|gjory|gjøry|vaner|symptom|hard75|75hard/i.test(flis);
+/** Helse, uansett hva flisa eller kilden heter: vekt, skritt, puls, søvn og lignende (Tor 28.12.2026). Går aldri til noen modell. */
+export const erHelse = (navn: string) => /helse|health|^vekt|skritt|puls|s[oø]vn|blodtrykk|oksygen|kalori|aktivitetsring|^hrv/i.test(navn);
+export const kanSendes = (flis: string) => !erHelse(flis) && !ALDRI.has(flis) && !/^e-|elisabeth|gjory|gjøry|vaner|symptom|hard75|75hard/i.test(flis);
 const DELER: Del[] = ['morgen', 'dag', 'kveld', 'natt'];
 
 /** Vasker lista. Kjøres i appen før noe lagres, og på serveren før noe sendes, så en feil ett sted ikke er nok. */
@@ -38,7 +40,7 @@ export function vask(raa: unknown): Sendekort[] {
   const ut: Sendekort[] = [], sett = new Set<string>();
   for (const x of Array.isArray(raa) ? raa : []) {
     const o = obj(x);
-    if (!o || typeof o.id !== 'string' || !/^[\p{L}\p{N}._: -]{1,90}$/u.test(o.id) || sett.has(o.id) || typeof o.flis !== 'string' || !/^[\p{L}\p{N}-]{1,30}$/u.test(o.flis) || !kanSendes(o.flis)) continue;
+    if (!o || typeof o.id !== 'string' || !/^[\p{L}\p{N}._: -]{1,90}$/u.test(o.id) || sett.has(o.id) || typeof o.flis !== 'string' || !/^[\p{L}\p{N}-]{1,30}$/u.test(o.flis) || !kanSendes(o.flis) || erHelse(o.id)) continue;
     const emne = utenTall(o.emne, 50);
     if (!emne) continue;
     const passer = (Array.isArray(o.passer) ? o.passer : []).filter((d): d is Del => DELER.includes(d as Del));

@@ -2,7 +2,7 @@ import { husk, les } from '../bro';
 import type { Kilde } from '../fliser/data';
 import { boble } from '../meny/butikk';
 import { hent, skriv, useLager } from '../meny/lager';
-import { alleGivere, type Kort, samle, type Situasjon } from './kort';
+import { alleGivere, erHelseflis, type Kort, samle, type Situasjon } from './kort';
 import { type Laert, lesLaert, type Minne, sjeldnere, tilRegi, TOMT, trykket } from './motor';
 import { type Dagen, kanSendes, lesKiValg, lesRegi, type Sendekort, vask } from './regi/regi';
 
@@ -38,7 +38,7 @@ let sist = { merke: '', tid: 0 };
 /** Skrives bare når Claude er slått på, og høyst hvert tiende minutt. `straks`: han trykket «Tenk på nytt nå». */
 export function meldKort(d: Record<string, Kilde<unknown>>, s: Situasjon, typer: string[], straks = false): boolean {
   if (!kiValg().paa) return false;
-  const kort = vask(tilRegi(samle(alleGivere().map((g) => g.flis).filter(kanSendes), d, s), laert(), s.naa)), merke = JSON.stringify(kort);
+  const kort = vask(tilRegi(samle(alleGivere().map((g) => g.flis).filter((f) => kanSendes(f) && !erHelseflis(f)), d, s), laert(), s.naa)), merke = JSON.stringify(kort);
   if (!kort.length) return false;
   if (!straks && (s.naa - sist.tid < 600000 || (merke === sist.merke && s.naa - sist.tid < 3 * 3600000))) return true;
   sist = { merke, tid: s.naa };

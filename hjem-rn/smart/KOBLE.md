@@ -8,6 +8,8 @@
 
 **Ny flis med kort:** `meldInn({ flis, navn, farge, ikon, kilder, kort: (data, situasjon) => Kort[] })` fra `smart/kort`. Har flisa kort med `passer` og `Kort`, som `fliser/loft-kort.tsx`, bruk `fraPasser`. Kortene sendes aldri til Claude uten feltet `send`. Post og penger skal ha `naer: true` og aldri `send`.
 
+**Helse går aldri til noen modell.** `erHelse` i `smart/regi/regi.ts` stopper det på flisa, kilden og kort-id-en, både på iPaden og på serveren. Kall kildene noe med `helse` foran (`helse.vekt`, `helse.skritt`), så virker det også for nye fliser. Helse er av i Smartflisa til Tor slår det på bak blyanten, og da velger bare reglene. Ha aldri målte tall i kort-id-en: den lagres i `smart.laert`.
+
 ## Dette må broen ha, én gang for alle
 | Hva | Hvordan |
 |---|---|
