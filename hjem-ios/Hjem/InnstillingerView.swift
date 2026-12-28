@@ -30,6 +30,7 @@ struct InnstillingerView: View {
                 if Vegger.erPad, store.erFastVegg { DenneSkjermen() }
 
                 if store.hvem == "Tor", store.erFastVegg || UIDevice.current.userInterfaceIdiom == .phone { ProveValg() }
+                if store.hvem == "Tor", Naerhet.erTelefon, !store.erFastVegg { FingerRad() }
 
                 Section {
                     if let s = store.sted {
@@ -132,18 +133,43 @@ private struct ProveValg: View {
     }
 }
 
+/// Hvor lenge fingeren holder åpent. Det samme valget på veggskjermen og på telefonen.
+private struct FingerValg: View {
+    var tittel = "Fingeren holder åpent i"
+    @AppStorage(Naerhet.minuttNøkkel) private var minutter = Naerhet.minuttStandard
+
+    var body: some View {
+        Picker(tittel, selection: $minutter) {
+            ForEach(FingerTid.valg(telefon: Naerhet.erTelefon), id: \.self) {
+                Text($0 == FingerTid.tilJegLåser ? "Til jeg låser selv" : "\($0) min").tag($0)
+            }
+        }
+        .onChange(of: minutter) { Naerhet.shared.nyTid() }
+    }
+}
+
+/// Låsen på den indre skjermen (Tor 28.12.2026: «når jeg driver med testing»)
+private struct FingerRad: View {
+    var body: some View {
+        Section {
+            FingerValg(tittel: "Holder veggen åpen i")
+        } header: {
+            Text("Låsen på veggen")
+        } footer: {
+            Text("«Lås nå», Besøk, bytte av profil og utlogging låser med en gang.")
+        }
+    }
+}
+
 private struct NaerhetRad: View {
     @ObservedObject private var naerhet = Naerhet.shared
     @AppStorage(Naerhet.btNøkkel) private var bt = true
     @AppStorage(Naerhet.innNøkkel) private var inn = Naerhet.innStandard
     @AppStorage(Naerhet.utNøkkel) private var ut = Naerhet.utStandard
-    @AppStorage(Naerhet.minuttNøkkel) private var minutter = Naerhet.minuttStandard
 
     var body: some View {
         Section {
-            Picker("Fingeren holder åpent i", selection: $minutter) {
-                ForEach([1, 2, 5, 10, 30], id: \.self) { Text("\($0) min").tag($0) }
-            }
+            FingerValg()
             Toggle("Åpne også med Bluetooth", isOn: $bt)
             if bt {
                 Stepper("Åpner ved \(inn)", value: $inn, in: -90 ... -25)

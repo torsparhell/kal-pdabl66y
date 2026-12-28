@@ -107,8 +107,8 @@ final class Vegg: ObservableObject {
             borte = Self.les(Self.nøkkel(Self.nøkkel, profil)) ?? Self.startFor(profil)
             nære = Self.lesNære(profil)
             angre = nil
-            // Nærheten gjelder enhetene til den nye kontoen, med en gang
-            Naerhet.shared.vurder()
+            // Nærheten gjelder enhetene til den nye kontoen, med en gang, og fingeren må brukes på nytt
+            Naerhet.shared.byttetProfil()
         }
     }
     @Published private var borte: [VeggFlis] { didSet { Self.lagre(borte, Self.nøkkel(Self.nøkkel, profil)) } }

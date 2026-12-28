@@ -12,7 +12,10 @@ final class Naerhet: NSObject, ObservableObject {
     /// Valgene i Innstillinger. dBm: åpner ved sterkere enn «inn», holder åpent så lenge noe er sterkere enn «ut».
     /// Målt 27.12: klokka rett på skjermen gir -30 til -45, en halv meter unna rundt -50.
     static let btNøkkel = "naer.bt", innNøkkel = "naer.inn", utNøkkel = "naer.ut", minuttNøkkel = "naer.minutter"
-    static let innStandard = -47, utStandard = -58, minuttStandard = 2
+    static let innStandard = -47, utStandard = -58
+    /// På telefonen: 15 minutter, eller til han låser selv (Tor 28.12.2026). Veggskjermen: to minutter, og aldri uten grense.
+    static let erTelefon = UIDevice.current.userInterfaceIdiom == .phone
+    static let minuttStandard = FingerTid.standard(telefon: erTelefon)
     private static func tall(_ nøkkel: String, _ standard: Int) -> Int { UserDefaults.standard.object(forKey: nøkkel) as? Int ?? standard }
     /// Uten signal så lenge: lås igjen
     private static let glemEtter: TimeInterval = 12
@@ -23,7 +26,7 @@ final class Naerhet: NSObject, ObservableObject {
         didSet {
             UserDefaults.standard.set(besøk, forKey: "naer.besok")
             VeggSynk.shared.endret()
-            if besøk { fingerTil = .distantPast }
+            if besøk { lukk() }
             vurder()
         }
     }
@@ -149,14 +152,32 @@ final class Naerhet: NSObject, ObservableObject {
     private var sperretTil = Date.distantPast
 
     func lås() {
-        fingerTil = .distantPast
+        lukk()
         sperretTil = Date().addingTimeInterval(60)
         vurder()
     }
 
     private func åpneEnStund() {
-        fingerTil = Date().addingTimeInterval(TimeInterval(Self.tall(Self.minuttNøkkel, Self.minuttStandard) * 60))
+        åpnet = Date()
+        fingerTil = frist(fra: Date())
         sperretTil = .distantPast
+        vurder()
+    }
+
+    private func frist(fra: Date) -> Date {
+        FingerTid.til(minutter: Self.tall(Self.minuttNøkkel, Self.minuttStandard), telefon: Self.erTelefon, fra: fra)
+    }
+
+    /// Fingeren holder ikke åpent lenger. En knyttet Bluetooth-enhet på veggskjermen kan fortsatt åpne.
+    private func lukk() { fingerTil = .distantPast; åpnet = nil }
+
+    /// Den andre profilen er valgt: tilbake til Tor trengs fingeren på nytt
+    func byttetProfil() { lukk(); vurder() }
+
+    /// Tiden er endret i Innstillinger: gjelder også åpningen som er i gang, regnet fra da fingeren åpnet
+    func nyTid() {
+        guard let åpnet, Date() < fingerTil else { return }
+        fingerTil = frist(fra: åpnet)
         vurder()
     }
 
@@ -165,7 +186,19 @@ final class Naerhet: NSObject, ObservableObject {
 
     private var lytter: CBCentralManager?
     /// Reserve når klokka ikke merkes (Tor 27.12.2026): fingeren på hjemknappen åpner i de valgte minuttene
-    private var fingerTil = Date.distantPast
+    /// På telefonen huskes tiden også når systemet stopper appen i bakgrunnen, så den varer når han bytter mellom apper.
+    private var fingerTil = Naerhet.erTelefon ? UserDefaults.standard.object(forKey: "naer.til") as? Date ?? .distantPast : .distantPast {
+        didSet { if Self.erTelefon, fingerTil != oldValue { UserDefaults.standard.set(fingerTil == .distantPast ? nil : fingerTil, forKey: "naer.til") } }
+    }
+    private var åpnet: Date?
+
+    private override init() {
+        super.init()
+        guard Self.erTelefon else { return }
+        // Er tiden ute mens appen lå i bakgrunnen, låses det før noe tegnes
+        NotificationCenter.default.addObserver(self, selector: #selector(framme), name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+    @objc private func framme() { vurder() }
 
     func medFinger() {
         guard !nær, !besøk, rydder != nil else { return }
@@ -187,22 +220,30 @@ final class Naerhet: NSObject, ObservableObject {
     }
     private var sett: [UUID: (snitt: Double, tid: Date, enhet: Enhet)] = [:]
     private var rydder: Task<Void, Never>?
+    /// En vegg er framme på denne skjermen
+    private var vises = false
 
     /// `speil`: veggen vist på iPhone Duo. Da åpner bare låseknappen; Bluetooth er veggskjermens.
-    func start(vegg: Bool, speil: Bool = false) {
+    func start(vegg: Bool, speil: Bool = false, innlogget: Bool = true) {
+        vises = vegg || speil
+        // Telefonen er brettet sammen, eller systemet tar bilde av appen i den ytre størrelsen når han bytter app:
+        // tiden fra fingeren går videre, i stedet for at det låses med en gang (Tor 28.12.2026)
+        if !vises, innlogget, Self.erTelefon, lytter == nil, Date() < fingerTil { return }
         if !vegg, lytter != nil || !speil {
             rydder?.cancel(); rydder = nil; lytter?.stopScan()
             if lytter != nil { lagreSpor() }
             lytter = nil
-            sett = [:]; NaerhetListe.shared.tøm(); signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
+            sett = [:]; NaerhetListe.shared.tøm(); signal = nil; seteller = 0; nær = false; lukk()
         }
         if vegg, lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
         }
-        if vegg || speil, rydder == nil {
+        if vises { vurder() }
+        if vises, rydder == nil {
             rydder = Task {
                 while !Task.isCancelled {
                     vurder()
+                    if !vises, Date() >= fingerTil { rydder = nil; return }
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
