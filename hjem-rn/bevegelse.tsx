@@ -6,9 +6,18 @@ import { AccessibilityInfo, Animated, Easing } from 'react-native';
 
 export type Runde = { nr: number; tid: number };
 
+/** Fart (1 = som i dag), sprett (0–1) og rekkefølge fra «Overganger» i Innstillinger */
+export type Overgangsvalg = { fart?: number; sprett?: number; rekke?: string };
+
 /** Hvor lenge flisa venter, som Apning.venting i VeggNytt.swift */
-function venting(stil: string, plass: number) {
+function venting(stil: string, plass: number, rekke?: string) {
   const x = plass % 3, y = Math.floor(plass / 3);
+  switch (rekke) {
+    case 'samtidig': return 0;
+    case 'midten': return (Math.abs(x - 1) + Math.abs(y - 1.5)) * 110;
+    case 'bunn': return (3 - y) * 130;
+    case 'tilfeldig': return ((plass * 7) % 12) * 45;
+  }
   switch (stil) {
     case 'Gli opp': return plass * 40;
     case 'Bølge': return (x + y) * 110;
@@ -30,7 +39,7 @@ export function useRolig() {
   return rolig;
 }
 
-export function Bevegelse({ stil, runde, plass, midt, vugg, rolig, children }: { stil: string; runde: Runde; plass: number; midt: { x: number; y: number }; vugg: number; rolig: boolean; children: ReactNode }) {
+export function Bevegelse({ stil, runde, plass, midt, vugg, rolig, valg, children }: { valg?: Overgangsvalg; stil: string; runde: Runde; plass: number; midt: { x: number; y: number }; vugg: number; rolig: boolean; children: ReactNode }) {
   // En flis som kommer til i det veggen bytter, skal være skjult fra første bilde
   const p = useRef<Animated.Value>(undefined as never);
   p.current ??= new Animated.Value(runde.nr && !rolig && Date.now() - runde.tid < 500 ? 0 : 1);
@@ -39,7 +48,8 @@ export function Bevegelse({ stil, runde, plass, midt, vugg, rolig, children }: {
     if (!runde.nr || rolig || Date.now() - runde.tid > 500) return;
     p.current.setValue(0);
     // Samme fjær som .smooth over 0,6 sekunder i Swift
-    const a = Animated.sequence([Animated.delay(venting(stil, plass)), Animated.spring(p.current, { toValue: 1, stiffness: 110, damping: 21, mass: 1, useNativeDriver: true })]);
+    const f = valg?.fart ?? 1;
+    const a = Animated.sequence([Animated.delay(venting(stil, plass, valg?.rekke) / f), Animated.spring(p.current, { toValue: 1, stiffness: 110 * f * f, damping: 21 * f * (1 - (valg?.sprett ?? 0) * 0.62), mass: 1, useNativeDriver: true })]);
     a.start();
     return () => { a.stop(); p.current.setValue(1); };
   }, [runde.nr]);
