@@ -76,7 +76,7 @@ export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: 
         {/* Står fast, så han ser flisa komme på plass */}
         {/* Raden ligger inni: lista bytter ut stilen på det som står fast */}
         <View style={{ backgroundColor: f.bak }}><View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', paddingBottom: 8, paddingTop: 4 }}>
-          {uten || soker ? null : <Miniatyr f={paa} b={132} />}
+          {uten || soker || nav.bredde < 560 ? null : <Miniatyr f={paa} b={132} />}
           <View style={{ flex: 1, gap: 10 }}>
             <Sokefelt verdi={sok} sett={(x) => { settSok(x); if (x && !s) ref.current?.scrollTo({ y: 0, animated: false }); }} hint="Søk i flisene" vedFokus={settFokus} />
             {soker ? null : <Segment mulige={[{ v: 'app', navn: 'Apper' }, { v: 'pop', navn: 'Populære' }, { v: 'min', navn: 'Min rekkefølge' }]} valgt={min ? 'min' : iApper ? 'app' : 'pop'} sett={(x) => settListeValg({ sorter: x as 'app' | 'pop' | 'min' })} />}
