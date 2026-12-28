@@ -65,7 +65,7 @@ jobs:
           cp .github/skjermbilder/Motor.swift hjem-ios/Hjem/SkjermbildeMotor.swift
           cp .github/veggprove/Start.swift hjem-ios/Hjem/VeggProve.swift
           cp .github/veggprove/kode-*.txt hjem-ios/Hjem/
-          echo "VP_MOTOR=$(cd hjem-rn && cat package-lock.json app.json skript/*.sh skript/*.py | shasum -a 256 | cut -c1-12)" >> "$GITHUB_ENV"
+          echo "VP_MOTOR=$(python3 hjem-rn/publiser/motor.py)" >> "$GITHUB_ENV"
           echo "VP_KODER=$(cd .github/veggprove && ls kode-*.txt | sed 's/kode-//; s/.txt//' | tr '\n' ' ')" >> "$GITHUB_ENV"
           [ "$(grep -c '^@main' hjem-ios/Hjem/HjemApp.swift)" = 1 ] && sed -i '' '/^@main/d' hjem-ios/Hjem/HjemApp.swift
           # Åpner veggen som fingeren gjør. Bare her; appen har ingen slik vei.

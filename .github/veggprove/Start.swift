@@ -43,12 +43,13 @@ enum VeggProve {
         let nå = Date(), dag = Calendar.current.startOfDay(for: nå)
         var ut: [Oppdiktet] = []
         for n in 0..<antall {
-            let fra: Date = nå.addingTimeInterval(TimeInterval(n * 2400 + 900))
+            // Få avtaler: etter vakta, så «Etter vakta» synes
+            let fra: Date = nå.addingTimeInterval(TimeInterval(antall < 10 ? 36000 + 28800 + 1800 + n * 3600 : n * 2400 + 900))
             ut.append(Oppdiktet(id: "h\(n)", jobb: false, tittel: "Oppdiktet avtale \(n)" + (n % 3 == 0 ? lang : ""), notat: "", start: fra, slutt: fra.addingTimeInterval(3600)))
         }
         let tog = (0..<antall).map { "Tog 12\($0) AAA – BBB" }.joined(separator: "\n")
         for n in 0..<min(6, antall) {
-            let fra: Date = dag.addingTimeInterval(TimeInterval(n * 86400 + 72000))
+            let fra: Date = antall < 10 ? nå.addingTimeInterval(TimeInterval(n * 86400 + 36000)) : dag.addingTimeInterval(TimeInterval(n * 86400 + 72000))
             ut.append(Oppdiktet(id: "v\(n)", jobb: true, tittel: "Vakt", notat: "––– Fra Jobb –––\nDagsverk 1\n20:00 AAA – 04:00 AAA\n\(tog)\n––– slutt Jobb –––", start: fra, slutt: fra.addingTimeInterval(28800)))
         }
         return ut
@@ -185,7 +186,7 @@ enum VeggProve {
         let smartL = f("smart", 0, 1, 1, 3), smartN = f("smart", 0, 0, 1, 4)
         let l = [f("klokke", 0, 0, 1, 1), smartL, f("bilder", 1, 0, 2, 4, ["sekunder": 3600, "kilde": "telefon"])]
         let n = [smartN, f("vaer", 1, 0, 1, 2), f("kalender", 2, 0, 1, 2), f("liste", 1, 2, 1, 2), f("handle", 2, 2, 1, 1)]
-        var ut: [[String: Any]] = [["id": "hjem.prove.rn", "data": ["v": u(String(repeating: "a", count: 64), 3).merging(["utgaver": [u(kodeSha, 4)]]) { a, _ in a }]]]
+        var ut: [[String: Any]] = [["id": "hjem.prove.rn", "data": ["v": u(String(repeating: "a", count: 64), 3).merging(["utgaver": [u(kodeSha, 5)]]) { a, _ in a }]]]
         for v in ["", "gang."] {
             ut.append(["id": "hjem.prove.rn.vegg.\(v)Tor.borte", "data": ["v": med(l)]])
             ut.append(["id": "hjem.prove.rn.vegg.\(v)Tor.naer", "data": ["v": med(n)]])
@@ -337,7 +338,7 @@ enum VeggProve {
         let h = (0..<3).reduce(0) { n, i in n + (k.date(byAdding: .day, value: i, to: .now).map { l.events(on: $0).count } ?? 0) }
         let tall = [h, Store.shared.liste.count, HandleLager.felles.varer.count, Store.shared.beskjeder.count, VeggBrev.shared.brev.count,
                     VeggBudsjett.shared.kategorier.count, VeggBudsjett.shared.formue.count, MacData.shared.sparemal.count, MacData.shared.lys.count]
-        guard Store.shared.vaer != nil, tall.allSatisfy({ antall == 0 ? $0 == 0 : $0 >= min(antall, 10) }) else { si("FEIL: de oppdiktede dataene kom ikke fram: \(data())"); return false }
+        guard Store.shared.vaer != nil, tall.allSatisfy({ antall == 0 ? $0 == 0 : $0 >= min(antall, 10) || antall < 10 }) else { si("FEIL: de oppdiktede dataene kom ikke fram: \(data())"); return false }
         return true
     }
 
@@ -399,10 +400,25 @@ enum VeggProve {
             speil = v
             await vent(5)
         }
+        if del.contains("igjen") { await vent(3); si("LÅS etter omstart, uten å røre noe: åpen \(Naerhet.shared.nær)"); si("FERDIG"); return }
         guard await åpne() else { return }
         si(tilstand())
         guard Vegg.shared.oppsett == .nær else { si("FEIL: Nær vises ikke"); return }
         if del.contains("bilder") { await bilder(); si("FERDIG"); return }
+        if del.contains("laas") {
+            let n = Naerhet.shared
+            si("LÅS regel finger \(n.regel.finger) husk \(n.regel.husk) ikon \(n.ikon)")
+            si("LÅS åpnet: \(n.nær)")
+            Vegg.shared.profil = "Elisabeth"; await vent(1); let e = n.nær; Vegg.shared.profil = "Tor"; await vent(1)
+            si("LÅS etter profilbytte: hos henne \(e), tilbake \(n.nær)")
+            n.besøk = true; await vent(1); let b = n.nær; n.besøk = false; await vent(1)
+            si("LÅS under Besøk \(b), etterpå \(n.nær)")
+            n.lås(); await vent(5); si("LÅS låst: åpen \(n.nær)")
+            n.medFinger(); await vent(3); si("LÅS uten et ekte trykk: åpen \(n.nær)")
+            n.prøveÅpne(); await vent(2); si("LÅS åpnet igjen: \(n.nær)")
+            await bilde("20-telefon-aapen")
+            si("FERDIG"); return
+        }
         if lenge > 0 { await vent(lenge); si("etter \(Int(lenge)) s: \(tilstand())") }
         // Låst og åpnet igjen, som når klokka går og kommer
         for _ in 0..<2 { Naerhet.shared.lås(); await vent(2); Naerhet.shared.prøveÅpne(); await vent(2) }

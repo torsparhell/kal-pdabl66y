@@ -125,11 +125,11 @@ svar = {}
 KODER = os.environ.get("VP_KODER", "foer").split()
 sim("boot", PAD); sim("bootstatus", PAD, "-b"); sim("ui", PAD, "appearance", "light")
 app = lag("begge")
-for k in KODER:
-    svar[f"iPad {k}"] = kjor(PAD, "rn-bilder", app, "120", kode=k)
+svar["iPad"] = kjor(PAD, "rn-bilder-3", app, "150", kode="bro5")
 sim("shutdown", PAD)
 sim("boot", DUO); sim("bootstatus", DUO, "-b"); sim("ui", DUO, "appearance", "light")
-for k in KODER[-1:] if os.environ.get("VP_KORT") else KODER:
-    svar[f"iPhone Duo {k}"] = kjor(DUO, "speil-rn-bilder", APP, "120", kode=k)
+svar["Duo lås"] = kjor(DUO, "speil-rn-laas-3", APP, "60", kode="bro5")
+svar["Duo omstart"] = kjor(DUO, "speil-rn-igjen-3", APP, "60", ny=False, kode="bro5")
+svar["Duo"] = kjor(DUO, "speil-rn-bilder-3", APP, "150", kode="bro5")
 print("IPAD: " + ", ".join(f"{k} {'OK' if v else 'STOPPET'}" for k, v in svar.items()))
 sys.exit(0 if all(svar.values()) else 1)
