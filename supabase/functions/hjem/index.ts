@@ -7,7 +7,7 @@
 // Bare innloggede brukere der is_owner() er sann slipper gjennom (verify_jwt = true).
 // Kilden her er fasit: en push til main legger den ut (supabase/edge-kart.json, edge-utlegg.yml). Lagt inn fra v16 12.12.2026.
 
-import { bilen, enhet, type Oppsett, posisjoner, type Register, register, trygtKall } from "./hus.ts";
+import { bilen, enhet, type Oppsett, posisjoner, type Register, register, trygtKall, strom, tidsplan } from "./hus.ts";
 import { Avvist, type Dor, godkjenn, kommando, nySkjerm, type Skjerm, type Venter } from "./bil.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
@@ -530,6 +530,18 @@ Deno.serve(async (req) => {
       case "bilde": {
         const b = (await oppsett()).bilder ?? {}, navn = String((body as any).navn ?? "");
         return Object.hasOwn(b, navn) ? svar(await haBilde(b[navn])) : svar({ feil: "Ukjent bilde" }, 404);
+      }
+      // Navngitte lister over huset. Nye kan legges til her uten nytt bygg av appen.
+      case "hus-data": {
+        const o = await oppsett(), navn = String((body as any).navn ?? "");
+        if (navn === "tidsplan") { const st = await ha("/api/states"); return svar({ data: Array.isArray(st) ? tidsplan(st, o) : [] }); }
+        if (navn === "strom") {
+          if (!o.strom?.length) return svar({ data: [] });
+          const naa = Date.now(), st = await ha("/api/states");
+          const [r] = await haWs([{ type: "recorder/statistics_during_period", start_time: new Date(Math.floor(naa / 3600_000) * 3600_000 - 8 * 86400_000).toISOString(), period: "hour", statistic_ids: o.strom.map((x) => x.statistikk), types: ["change"] }]);
+          return svar({ data: r.success ? strom(r.result ?? {}, Array.isArray(st) ? st : [], o, naa) : [] });
+        }
+        return svar({ feil: "Ukjent liste" }, 404);
       }
       case "bil": return svar(await kommando(bilDor, body, await oppsett()));
       case "bil-ny-skjerm": return svar(await nySkjerm(bilDor, body, await oppsett()));

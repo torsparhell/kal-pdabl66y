@@ -356,6 +356,11 @@ enum RNHandlinger {
         case "hus":
             guard RNBro.shared.kanBruke("hus") else { throw Feil("Ikke tillatt på denne profilen") }
             return try await RNHusStyrer.shared.kall(d)
+        case "hus.data":
+            // Navngitte lister på serveren (strøm, tidsplaner). Nye trenger ikke nytt bygg.
+            guard RNBro.shared.kanBruke("hus"), let n = d["navn"] as? String, n.count < 40 else { throw Feil("Ikke tillatt på denne profilen") }
+            guard let o = try JSONSerialization.jsonObject(with: try await API.shared.funksjon("hus-data", ["navn": n])) as? [String: Any], let l = o["data"] else { throw Feil("Fikk ikke svar") }
+            return ["liste": l]
         case "bil": return try await Bilnøkkel.shared.kall(d["handling"] as? String ?? "")
         case "bil.styring":
             try trengerTor()

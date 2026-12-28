@@ -15,12 +15,26 @@ export type Oppsett = {
   posisjoner?: Sporet[];
   /** Bilder veggen kan hente: { "printer": "image.x" } */
   bilder?: Record<string, string>;
+  /** Uttak som aldri kan slås av eller på herfra, uansett hva annet som står i oppsettet (ruter, kjøl, frys, server, PC) */
+  aldri?: string[];
+  /** Vises, men kan ikke styres (uttak vi ikke vet hva står i, varmepumpa på soverommet) */
+  bareLes?: string[];
+  /** Dobbeltgjengere og annet som ikke skal med */
+  skjul?: string[];
+  /** Målere som er med i tillegg til de vanlige slagene: begynnelsen på navnet, «sensor.printer_». «vacuum.x»: delene av støvsugeren. */
+  maalere?: string[];
+  /** Det som lades, så «Batterier» ikke ber om nytt batteri: del av navnet */
+  lades?: string[];
+  strom?: { id: string; navn: string; statistikk: string; kwh?: number; effekt?: string }[];
+  tidsplan?: { id: string; navn: string; tid: string; dager?: string; enhet?: string; gjor?: string }[];
+  /** Spilleren skriptet for lydbok bruker */
+  lydbok?: string;
   bil?: { navn?: string; enheter: Record<string, string>; maalere?: Record<string, string> };
   knapper?: { enheter: string[]; tekst: string }[];
 };
 export type Sporet = { id: string; navn: string; slag: string; enhet: string; ikon?: string; batteri?: string; ankomst?: string; avstand?: string; rute?: string };
 export type Tilstand = { entity_id: string; state: string; last_changed?: string; last_updated?: string; attributes?: Record<string, any> };
-export type Register = { rom: Record<string, string>; etasje: Record<string, string> };
+export type Register = { rom: Record<string, string>; etasje: Record<string, string>; boks?: Record<string, string> };
 
 const DOMENER = new Set(["light", "vacuum", "climate", "media_player", "scene", "sensor", "binary_sensor", "switch", "input_boolean", "fan", "select", "person", "script"]);
 const ATTR = ["brightness", "color_temp_kelvin", "rgb_color", "effect", "effect_list", "min_color_temp_kelvin", "max_color_temp_kelvin", "current_temperature", "temperature",
@@ -28,6 +42,19 @@ const ATTR = ["brightness", "color_temp_kelvin", "rgb_color", "effect", "effect_
   "media_position", "media_position_updated_at", "app_name", "source", "source_list", "volume_level", "is_volume_muted", "device_class", "unit_of_measurement", "percentage", "options",
   "description", "last_triggered", "name", "color", "remain", "active"];
 const SPERRET = /lock|laas|lås|(^|[._ -])las_|(^|[._ -])door|dør(a|en)?($|[._ -])|(^|[._ -])dor(a|en)?($|[._ -])|gate|garage|garasje|alarm|(^|[._ -])port(en)?($|[._ -])|window|vindu/i;
+
+const MAAL = new Set(["battery", "temperature", "humidity", "carbon_dioxide", "carbon_monoxide", "pm1", "pm25", "pm10", "radon", "volatile_organic_compounds", "volatile_organic_compounds_parts", "aqi", "power", "energy", "illuminance", "moisture", "gas", "water"]);
+/** Delene av støvsugeren flisene leser: sensor.<støvsuger>_<del> */
+const STOV = /_(state|error|status|current_room|cleaning_progress|battery_level|cleaning_history|cleaning_count|cleaned_area|cleaning_time|total_cleaned_area|total_cleaning_time|low_water_warning|dust_bag_status|dirty_water_tank_status|clean_water_tank_status|drying_progress|[a-z_]+_left)$/;
+/** Hundrevis av målere er bare støy. Med: vanlige slag, støvsugeren, og det som står i oppsettet. Uten liste: alle. */
+function maalerMed(e: Tilstand, o: Oppsett): boolean {
+  const id = e.entity_id;
+  if (!o.maalere || o.slag?.[id] || MAAL.has(String(e.attributes?.device_class ?? "")) || /radon/.test(id)) return true;
+  return o.maalere.some((x) => (x.startsWith("vacuum.") ? id.startsWith(`sensor.${x.slice(7)}_`) && STOV.test(id) : id.startsWith(x)));
+}
+/** Turene til støvsugeren: bare det flisene viser */
+const turer = (a: Record<string, any>) => Object.fromEntries(Object.entries(a).filter(([, v]) => v && typeof v === "object" && Number.isFinite(v.timestamp)).slice(-60)
+  .map(([k, v]) => [k, { timestamp: v.timestamp, cleaning_time: v.cleaning_time, cleaned_area: v.cleaned_area, completed: v.completed }]));
 
 /** Dører, låser, porter og alarm er aldri med, heller ikke som målere */
 export function utenfor(o: Oppsett, id: string, navn = ""): boolean {
@@ -48,6 +75,8 @@ function kort(v: any, dybde = 0): any {
 /** Hva akkurat denne enheten kan, så flisa ikke viser knapper uten virkning */
 export function kan(e: Tilstand, o: Oppsett = {}): string[] {
   const a = e.attributes ?? {}, d = e.entity_id.split(".")[0], ut: string[] = [];
+  if (o.aldri?.includes(e.entity_id) || o.bareLes?.includes(e.entity_id)) return ut;
+  if (e.entity_id === o.lydbok) return ["paa"];
   if (d === "light") {
     const m: string[] = a.supported_color_modes ?? [];
     ut.push("paa");
@@ -79,16 +108,27 @@ const SLAG: Record<string, string> = { light: "lys", climate: "varme", vacuum: "
 export function enhet(e: Tilstand, o: Oppsett, reg: Register): Record<string, unknown> | null {
   const d = e.entity_id.split(".")[0], a = e.attributes ?? {}, navn = String(o.navn?.[e.entity_id] ?? a.friendly_name ?? e.entity_id);
   if (!DOMENER.has(d) || utenfor(o, e.entity_id, String(a.friendly_name ?? ""))) return null;
-  if (d === "script" && e.entity_id !== "script.lydbok") return null;
-  if ((d === "switch" || d === "input_boolean") && !o.brytere?.includes(e.entity_id)) return null;
-  const felles: Record<string, unknown> = { id: e.entity_id, navn, state: e.state, slag: o.slag?.[e.entity_id] ?? (d === "media_player" && a.device_class === "tv" ? "tv" : d === "binary_sensor" && ["motion", "occupancy", "presence"].includes(a.device_class) ? "bevegelse" : SLAG[d]) };
+  if (d === "script" && (e.entity_id !== "script.lydbok" || o.lydbok)) return null;
+  if ((d === "switch" || d === "input_boolean") && ![o.brytere, o.bareLes, o.aldri].some((l) => l?.includes(e.entity_id))) return null;
+  if (o.skjul?.includes(e.entity_id)) return null;
+  if ((d === "sensor" || d === "binary_sensor") && !(d === "binary_sensor" && ["motion", "occupancy", "presence"].includes(a.device_class)) && !maalerMed(e, o)) return null;
+  const felles: Record<string, unknown> = { id: e.entity_id, navn, state: e.state, slag: o.slag?.[e.entity_id] ?? (e.entity_id === o.lydbok ? "lydbok" : d === "media_player" && a.device_class === "tv" ? "tv" : d === "binary_sensor" && ["motion", "occupancy", "presence"].includes(a.device_class) ? "bevegelse" : SLAG[d]) };
   // Folk: bare om de er hjemme. Aldri hvor de er.
   if (d === "person") return { ...felles, state: e.state === "home" ? "home" : e.state === "unknown" || e.state === "unavailable" ? "unknown" : "not_home", attr: {}, kan: [] };
+  // Bevegelse: bare av eller på akkurat nå, og rommet. Uten klokkeslett kan den ikke brukes til å se tilbake.
+  if (felles.slag === "bevegelse") return { ...felles, attr: {}, kan: [], ...(reg.rom[e.entity_id] ? { rom: reg.rom[e.entity_id] } : {}) };
   const attr: Record<string, unknown> = {};
   for (const k of ATTR) { const v = a[k] == null ? null : kort(a[k]); if (v != null) attr[k] = v; }
   if (d === "vacuum") { const r = rommene(a); if (r.length) { attr.rom = r.map((x) => x.navn); attr.romId = r.map((x) => x.id); } }
+  if (/_cleaning_history$/.test(e.entity_id)) Object.assign(attr, turer(a));
+  if (e.entity_id === o.lydbok) {
+    if (typeof a.media_title === "string") attr.media_title = a.media_title.replace(/\.(mp3|m4b|m4a|ogg|flac)$/i, "");
+    if (typeof a.media_duration === "number" && typeof a.media_position === "number") attr.igjen = Math.max(0, Math.round(a.media_duration - a.media_position));
+  }
+  if (reg.boks?.[e.entity_id]) attr.gruppe = reg.boks[e.entity_id];
+  if (a.device_class === "battery" && o.lades?.some((x) => e.entity_id.includes(x))) attr.lades = true;
   const t = Date.parse(e.last_changed ?? "");
-  if (!isNaN(t)) attr.endret = t;
+  if (!isNaN(t)) { attr.endret = t; if (d === "switch" || d === "light") attr.last_changed = e.last_changed; }
   return { ...felles, attr, kan: kan(e, o), ...(reg.rom[e.entity_id] ? { rom: reg.rom[e.entity_id] } : {}), ...(reg.etasje[e.entity_id] ? { etasje: reg.etasje[e.entity_id] } : {}) };
 }
 
@@ -96,8 +136,9 @@ export function enhet(e: Tilstand, o: Oppsett, reg: Register): Record<string, un
 export function register(rom: any[], etasjer: any[], enheter: any[], dingser: any[]): Register {
   const R: Record<string, any> = Object.fromEntries((rom ?? []).map((r) => [r.area_id, r])), E = Object.fromEntries((etasjer ?? []).map((x) => [x.floor_id, x.name]));
   const D: Record<string, string> = Object.fromEntries((dingser ?? []).map((x) => [x.id, x.area_id]));
-  const ut: Register = { rom: {}, etasje: {} };
+  const ut: Register & { boks: Record<string, string> } = { rom: {}, etasje: {}, boks: {} };
   for (const e of enheter ?? []) {
+    if (e.device_id) ut.boks[e.entity_id] = e.device_id;
     const r = R[e.area_id ?? D[e.device_id] ?? ""];
     if (!r) continue;
     ut.rom[e.entity_id] = r.name;
@@ -108,6 +149,8 @@ export function register(rom: any[], etasjer: any[], enheter: any[], dingser: an
 
 // ---------- Styring ----------
 type Regel = (v: any) => boolean;
+/** Slitedelene tillegget dreame_vacuum kan nullstille (lest fra tjenestelista i Home Assistant 28.12.2026) */
+const DELER = new Set(["main_brush", "side_brush", "filter", "tank_filter", "sensor", "mop_pad", "silver_ion", "detergent", "squeegee", "onboard_dirty_water_tank", "dirty_water_tank", "deodorizer", "wheel", "scale_inhibitor", "fluffing_roller", "roller_mop_filter", "water_outlet_filter", "washboard_cleaning"]);
 const tall = (fra: number, til: number): Regel => (v) => typeof v === "number" && Number.isFinite(v) && v >= fra && v <= til;
 const tekst: Regel = (v) => typeof v === "string" && v.length > 0 && v.length <= 80 && !/[{}%]/.test(v);
 const liste = (n: number, maks: number): Regel => (v) => Array.isArray(v) && v.length === n && v.every(tall(0, maks));
@@ -116,11 +159,12 @@ const LYS = { brightness_pct: tall(0, 100), brightness_step_pct: tall(-100, 100)
 export const TJENESTER: Record<string, Record<string, Record<string, Regel>>> = {
   light: { turn_on: LYS, turn_off: { transition: tall(0, 60) }, toggle: { transition: tall(0, 60) } },
   climate: { turn_on: {}, turn_off: {}, set_temperature: { "!temperature": tall(5, 30) }, set_hvac_mode: { "!hvac_mode": tekst }, set_preset_mode: { "!preset_mode": tekst } },
-  vacuum: { start: {}, stop: {}, pause: {}, return_to_base: {}, locate: {}, set_fan_speed: { "!fan_speed": tekst }, rom: { "!rom": (v) => Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every((x) => Number.isInteger(x) && x >= 0 && x <= 200) } },
-  media_player: { turn_on: {}, turn_off: {}, media_play: {}, media_pause: {}, media_play_pause: {}, media_next_track: {}, media_previous_track: {}, volume_up: {}, volume_down: {}, volume_set: { "!volume_level": tall(0, 1) }, select_source: { "!source": tekst } },
+  vacuum: { start: {}, stop: {}, pause: {}, return_to_base: {}, locate: {}, set_fan_speed: { "!fan_speed": tekst }, nullstill: { "!del": (v) => typeof v === "string" && DELER.has(v) }, rom: { "!rom": (v) => Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every((x) => Number.isInteger(x) && x >= 0 && x <= 200) } },
+  media_player: { media_seek: { "!seek_position": tall(0, 86400) }, turn_on: {}, turn_off: {}, media_play: {}, media_pause: {}, media_play_pause: {}, media_next_track: {}, media_previous_track: {}, volume_up: {}, volume_down: {}, volume_set: { "!volume_level": tall(0, 1) }, select_source: { "!source": tekst } },
   scene: { turn_on: { transition: tall(0, 60) } },
   fan: { turn_on: {}, turn_off: {}, set_percentage: { "!percentage": tall(0, 100) } },
   select: { select_option: { "!option": tekst } },
+  script: { lydbok: { "!handling": (v) => ["trykk", "stopp", "neste", "volum"].includes(v) } }, automation: { turn_on: {}, turn_off: {} },
   switch: { turn_on: {}, turn_off: {} }, input_boolean: { turn_on: {}, turn_off: {} },
 };
 
@@ -130,6 +174,10 @@ export function trygtKall(domene: string, tjeneste: string, data: Record<string,
   if (!felt) return null;
   const ider = [data?.entity_id].flat() as unknown[];
   if (!ider.length || ider.length > 50 || !ider.every((x) => typeof x === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(x) && x.startsWith(domene + ".") && !utenfor(o, x))) return null;
+  // Sperra går foran alt annet
+  if (ider.some((x) => [o.aldri, o.bareLes, o.skjul].some((l) => l?.includes(x as string)))) return null;
+  if (domene === "automation" && !ider.every((x) => o.tidsplan?.some((p) => p.id === x))) return null;
+  if (domene === "script" && !ider.every((x) => x === "script.lydbok")) return null;
   if ((domene === "switch" || domene === "input_boolean") && !ider.every((x) => o.brytere?.includes(x as string))) return null;
   const ut: Record<string, unknown> = { entity_id: ider };
   for (const [k, ok] of Object.entries(felt)) {
@@ -139,6 +187,8 @@ export function trygtKall(domene: string, tjeneste: string, data: Record<string,
     ut[n] = v;
   }
   if (domene === "vacuum" && tjeneste === "rom") return { sti: "/api/services/dreame_vacuum/vacuum_clean_segment", data: { entity_id: ider, segments: ut.rom } };
+  if (domene === "vacuum" && tjeneste === "nullstill") return { sti: "/api/services/dreame_vacuum/vacuum_reset_consumable", data: { entity_id: ider, consumable: ut.del } };
+  if (domene === "script") return { sti: "/api/services/script/turn_on", data: { entity_id: ider, variables: { handling: ut.handling } } };
   const fremmede = domene === "scene" ? (ider as string[]).filter((x) => !o.scener?.includes(x)) : [];
   return { sti: `/api/services/${domene}/${tjeneste}`, data: ut, ...(fremmede.length ? { maaVaereHue: fremmede } : {}) };
 }
@@ -191,4 +241,34 @@ export function bilen(st: Tilstand[], o: Oppsett): Record<string, unknown> | nul
   if (nyest) attr.sist = nyest;
   attr.svarer = verdi("laas") != null || verdi("batteri") != null;
   return { id: "bil", navn: o.bil.navn ?? "Bilen", slag: "bil", state: attr.svarer ? "parkert" : "unavailable", attr, kan: Object.keys(o.bil.enheter) };
+}
+
+// ---------- Strøm og tidsplaner ----------
+const OSLO = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+const iOslo = (ms: number) => { const [dag, t] = OSLO.format(ms).split(" "); return { dag, time: Number(t.slice(0, 2)) }; };
+const r2 = (x: number) => Math.round(x * 100) / 100;
+/** Bruk i dag mot en vanlig dag, fra timestatistikken i Home Assistant. «Vanlig» krever minst tre dager uten store hull. */
+export function strom(stat: Record<string, { start: number; change?: number | null }[]>, st: Tilstand[], o: Oppsett, naa: number): Record<string, unknown>[] {
+  const idag = iOslo(naa).dag;
+  return (o.strom ?? []).flatMap((m) => {
+    const dager = new Map<string, (number | undefined)[]>();
+    for (const x of stat[m.statistikk] ?? []) {
+      if (typeof x.change !== "number" || x.change < 0) continue;
+      const { dag, time } = iOslo(x.start), d = dager.get(dag) ?? [];
+      d[time] = (d[time] ?? 0) + x.change * (m.kwh ?? 1); dager.set(dag, d);
+    }
+    const her = dager.get(idag) ?? [], n = her.length;
+    if (!n) return [];
+    // En dag teller bare når den har nesten alle timene fram til nå. Hull i målingene skal ikke se ut som lavt bruk.
+    const fram = (d: (number | undefined)[]) => { const l = Array.from({ length: n }, (_, i) => d[i]).filter((x): x is number => x !== undefined); return l.length >= n * 0.9 ? l.reduce((a, b) => a + b, 0) * n / l.length : undefined; };
+    const andre = [...dager].filter(([k]) => k !== idag).slice(-7).map(([, d]) => d), like = andre.map(fram).filter((x): x is number => x !== undefined);
+    const w = Number(m.effekt ? st.find((e) => e.entity_id === m.effekt)?.state : NaN);
+    const vanligeTimer = Array.from({ length: 24 }, (_, i) => { const l = andre.map((d) => d[i]).filter((x): x is number => x !== undefined); return l.length ? r2(l.reduce((a, b) => a + b, 0) / l.length) : 0; });
+    return [{ id: m.id, navn: m.navn, idag: r2(Array.from(her, (x) => x ?? 0).reduce((a, b) => a + b, 0)), timer: Array.from(her, (x) => r2(x ?? 0)),
+      ...(like.length >= 3 ? { vanlig: r2(like.reduce((a, b) => a + b, 0) / like.length), vanligeTimer } : {}), ...(m.effekt && Number.isFinite(w) ? { naa: Math.round(w) } : {}) }];
+  });
+}
+/** Tidsplanene i oppsettet, med om automatikken er på */
+export function tidsplan(st: Tilstand[], o: Oppsett): Record<string, unknown>[] {
+  return (o.tidsplan ?? []).flatMap((p) => { const e = st.find((x) => x.entity_id === p.id); return e && ["on", "off"].includes(e.state) ? [{ ...p, paa: e.state === "on" }] : []; });
 }

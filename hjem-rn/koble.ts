@@ -100,7 +100,7 @@ async function utforAlt(handling: string, data: D): Promise<Kvittering> {
 /** Lages av noe appen alt sender */
 const AVLEDET: Record<string, string> = { biler: 'hus', printer: 'hus', rom: 'hus', lys: 'hus', sparemaal: 'pengeframdrift', budsjettposter: 'pengeframdrift', vaersteder: 'vaer', avsendere: 'post', postkontoer: 'post', prosjekter: 'gjoremal' };
 /** Bor her, ikke i appen */
-const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere']);
+const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan']);
 
 const unike = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => ({ id: x, navn: x }));
 function avled(navn: string) {
@@ -136,6 +136,17 @@ function bilform(x: D): D {
   const { bagasje, ...a } = x.attr ?? {}, k = new Set<string>();
   for (const n of x.kan ?? []) { if (n === 'laas') { k.add('laas'); k.add('laasOpp'); } else k.add(n === 'klimaPaa' ? 'varme' : n === 'bagasje' ? 'bagasjerom' : n); }
   return { ...x, attr: { ...a, ...(bagasje ? { bagasjerom: bagasje } : {}), ...(a.batteri != null ? { battery_level: a.batteri } : {}) }, kan: [...k] };
+}
+
+/** Navngitte lister om huset fra serveren */
+async function husMer() {
+  for (const n of ['hus.strom', 'hus.tidsplan']) {
+    if (!onsket.includes(n)) continue;
+    const r = (await app('hus.data', { navn: n.slice(4) }).catch(() => ({ ok: false }))) as D;
+    // Et bomskudd sletter ikke tallene som står der
+    if (r.ok) sett(n, Array.isArray(r.liste) && r.liste.length ? { status: 'klar', data: r.liste } : { status: 'mangler' });
+    else if (naa[n]?.status !== 'klar') sett(n, { status: 'feil', feil: 'Huset svarer ikke' });
+  }
 }
 
 async function spotifyMer() {
@@ -177,6 +188,7 @@ function forste(n: string) {
   if (n === 'lyd') sett(n, { status: 'henter' });
   if (n === 'tast') si({ type: 'tast', paa: true });
   if (n.startsWith('musikk.')) spotifyMer();
+  if (n === 'hus.strom' || n === 'hus.tidsplan') husMer();
 }
 
 /** Kalles én gang når appen starter */
@@ -202,7 +214,8 @@ export function koble() {
     hor('hendelse', (o) => { if (o.hva === 'tast') sett('tast', { status: 'klar', data: { nr: o.id, tid: Date.now() } }); }),
   ];
   const u = setInterval(() => { if (paaNett() && onsket.some((n) => n.startsWith('musikk.'))) spotifyMer(); }, 20000);
-  return () => { clearInterval(u); av.forEach((f) => f()); };
+  const h = setInterval(() => { if (paaNett()) husMer(); }, 600000);
+  return () => { clearInterval(u); clearInterval(h); av.forEach((f) => f()); };
 }
 /** Tegnes øverst i treet, så lageret og innstillingene følger tilstanden */
 export function useKobling() { useTilstand(); queueMicrotask(lokale); }

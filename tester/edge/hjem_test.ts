@@ -63,6 +63,36 @@ Deno.test("Huset: dører, låser og bilen er ikke med i lista, folk er bare hjem
   assert(Math.abs(p.posisjoner[0].fraHjem - 11119) < 30);
 });
 
+Deno.test("Huset: sperrede uttak kan aldri styres, og bevegelse har ikke klokkeslett", async () => {
+  const { trygtKall, enhet, strom, tidsplan } = await hent("supabase/functions/hjem/hus.ts", []);
+  const P = { ...O, brytere: ["switch.plantelys", "switch.pc"], aldri: ["switch.pc"], bareLes: ["switch.ukjent_uttak", "climate.soverom"], skjul: ["media_player.dobbel"], maalere: ["vacuum.x", "sensor.printer_"], lydbok: "media_player.bok",
+    tidsplan: [{ id: "automation.plante", navn: "Plantelys", tid: "05.00" }], strom: [{ id: "huset", navn: "Huset", statistikk: "sensor.kwh" }, { id: "ac", navn: "Pumpa", statistikk: "sensor.wh", kwh: 0.001 }] };
+  const k = (d: string, t: string, x: unknown) => trygtKall(d, t, x, P), reg = { rom: { "binary_sensor.b": "Gang" }, etasje: {}, boks: {} };
+  for (const id of ["switch.pc", "switch.ukjent_uttak", "switch.ruter"]) for (const t of ["turn_on", "turn_off"]) lik(k("switch", t, { entity_id: id }), null, id);
+  // Én sperret i lista stopper hele kallet
+  lik(k("switch", "turn_off", { entity_id: ["switch.plantelys", "switch.pc"] }), null);
+  assert(k("switch", "turn_off", { entity_id: "switch.plantelys" }));
+  lik(k("climate", "set_temperature", { entity_id: "climate.soverom", temperature: 16 }), null);
+  lik(k("automation", "turn_off", { entity_id: "automation.annen" }), null); assert(k("automation", "turn_off", { entity_id: "automation.plante" }));
+  lik(k("vacuum", "nullstill", { entity_id: "vacuum.x", del: "main_brush" }).data, { entity_id: ["vacuum.x"], consumable: "main_brush" });
+  lik(k("vacuum", "nullstill", { entity_id: "vacuum.x", del: "alt" }), null);
+  lik(k("script", "lydbok", { entity_id: "script.lydbok", handling: "stopp" }).data, { entity_id: ["script.lydbok"], variables: { handling: "stopp" } });
+  lik(k("script", "lydbok", { entity_id: "script.annet", handling: "stopp" }), null); lik(k("script", "lydbok", { entity_id: "script.lydbok", handling: "{{ x }}" }), null);
+  const e = (id: string, state = "on", attributes: Record<string, unknown> = {}) => enhet({ entity_id: id, state, attributes, last_changed: "2026-12-28T10:00:00Z" }, P, reg);
+  lik(e("binary_sensor.b", "on", { device_class: "motion" }), { id: "binary_sensor.b", navn: "binary_sensor.b", state: "on", slag: "bevegelse", attr: {}, kan: [], rom: "Gang" });
+  lik([e("switch.pc").kan, e("switch.ukjent_uttak").kan, e("media_player.dobbel"), e("sensor.tilfeldig"), e("sensor.x_firmware_version"), e("script.lydbok")], [[], [], null, null, null, null]);
+  assert(e("sensor.x_main_brush_left", "10") && e("sensor.printer_print_status", "idle") && e("sensor.y", "3", { device_class: "battery" }));
+  const h = e("sensor.x_cleaning_history", "t", { icon: "i", "12-01 10:00": { timestamp: 1, cleaning_time: "5 min", cleaned_area: "3 m²", completed: true, blocked_rooms: { 1: "x" } } });
+  lik(h.attr["12-01 10:00"], { timestamp: 1, cleaning_time: "5 min", cleaned_area: "3 m²", completed: true });
+  lik(e("media_player.bok", "playing", { media_title: "Kapittel 2.mp3", media_duration: 100, media_position: 40 }).attr.igjen, 60);
+  // Strøm: kl. 03.30 i Oslo, 1 kWh i timen i dag og 2 de andre dagene. En dag med hull teller ikke.
+  const naa = Date.parse("2026-12-28T02:30:00Z"), dag = Date.parse("2026-12-27T23:00:00Z"), r = [0, 1, 2].map((i) => ({ start: dag + i * 3600_000, change: 1 }));
+  for (let d = 1; d <= 5; d++) for (let i = 0; i < 24; i++) if (d < 5 || i > 1) r.push({ start: dag - d * 86400_000 + i * 3600_000, change: 2 });
+  const s = strom({ "sensor.kwh": r, "sensor.wh": [{ start: dag, change: 500 }] }, [], P, naa);
+  lik([s[0].idag, s[0].vanlig, s[0].timer], [3, 6, [1, 1, 1]]); lik([s[1].idag, s[1].vanlig], [0.5, undefined]);
+  lik(tidsplan([{ entity_id: "automation.plante", state: "off" }], P)[0].paa, false);
+});
+
 const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
 // deno-lint-ignore no-explicit-any
 async function lagSkjerm(m: any) {

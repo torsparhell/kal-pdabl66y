@@ -54,16 +54,25 @@ export async function husHandling(h: string, d: D, app: App): Promise<Kvittering
     case 'hus.scene': { const for_ = lysene().map(slik); return gjor(kall(app, 'scene', 'turn_on', [id]), () => lys(app, for_)); }
     case 'hus.varme': {
       const for_ = hus.find((x) => x.id === id)?.attr?.temperature;
+      if (typeof d.modus === 'string' && d.modus !== 'off') return kall(app, 'climate', 'set_hvac_mode', [id], { hvac_mode: d.modus });
       if (typeof d.paa === 'boolean') return gjor(kall(app, 'climate', d.paa ? 'turn_on' : 'turn_off', [id]), () => kall(app, 'climate', d.paa ? 'turn_off' : 'turn_on', [id]));
       return gjor(kall(app, 'climate', 'set_temperature', [id], { temperature: d.grader }), typeof for_ === 'number' ? () => kall(app, 'climate', 'set_temperature', [id], { temperature: for_ }) : undefined);
     }
-    case 'hus.uttak': return gjor(kall(app, domene, d.paa ? 'turn_on' : 'turn_off', [id]), () => kall(app, domene, d.paa ? 'turn_off' : 'turn_on', [id]));
+    case 'hus.uttak': if (Array.isArray(d.uttak)) {
+      // Flere på én gang: samme retning i samme kall
+      const sett = async (l: D[], snu: boolean) => { let ut: Kvittering = { ok: true }; for (const paa of [true, false]) for (const dom of ['switch', 'input_boolean']) { const ider = l.filter((x) => (snu ? !x.paa : !!x.paa) === paa && s(x.id).startsWith(dom + '.')).map((x) => x.id); if (ider.length) { const k = await kall(app, dom, paa ? 'turn_on' : 'turn_off', ider); if (!k.ok) ut = k; } } return ut; };
+      const endres = d.uttak.filter((x: D) => { const e = hus.find((y) => y.id === x.id); return !e || ja(e) !== !!x.paa; });
+      return gjor(sett(d.uttak, false), () => sett(endres, true));
+    }
+      return gjor(kall(app, domene, d.paa ? 'turn_on' : 'turn_off', [id]), () => kall(app, domene, d.paa ? 'turn_off' : 'turn_on', [id]));
     case 'hus.stovsug': return gjor(kall(app, 'vacuum', 'start', [id]), () => kall(app, 'vacuum', 'return_to_base', [id]));
     case 'hus.stovsuger': {
       const hjem = () => kall(app, 'vacuum', 'return_to_base', [id]);
+      if (d.hva === 'nullstill') return kall(app, 'vacuum', 'nullstill', [id], { del: d.del });
       if (d.hva === 'rom') {
         const a = hus.find((x) => x.id === id)?.attr, navn = (Array.isArray(d.rom) ? d.rom : [d.rom]) as (string | number)[];
-        const ider = navn.map((r) => (typeof r === 'number' ? r : a?.romId?.[(a.rom ?? []).indexOf(r)])).filter((x) => Number.isInteger(x));
+        const gitt = Array.isArray(d.romId) ? d.romId.map(Number).filter(Number.isInteger) : [];
+        const ider = gitt.length ? gitt : navn.map((r) => (typeof r === 'number' ? r : a?.romId?.[(a.rom ?? []).indexOf(r)])).filter((x) => Number.isInteger(x));
         return ider.length ? gjor(kall(app, 'vacuum', 'rom', [id], { rom: ider }), hjem) : { ok: false, feil: 'Fant ikke rommet' };
       }
       const t = ({ start: 'start', hjem: 'return_to_base', pause: 'pause', finn: 'locate' } as Record<string, string>)[d.hva];
@@ -75,6 +84,19 @@ export async function husHandling(h: string, d: D, app: App): Promise<Kvittering
       const t = ({ spill: 'media_play_pause', neste: 'media_next_track', forrige: 'media_previous_track', paa: 'turn_on', av: 'turn_off' } as Record<string, string>)[d.hva];
       return t ? kall(app, 'media_player', t, [id]) : { ok: false, feil: 'Finnes ikke' };
     }
+    case 'hus.tv': return typeof d.paa === 'boolean' ? kall(app, 'media_player', d.paa ? 'turn_on' : 'turn_off', [id]) : { ok: false, feil: 'Lysstyrken på TV-en kan ikke styres herfra ennå' };
+    case 'hus.lydbok': {
+      const e = hus.find((x) => x.slag === 'lydbok');
+      if (d.hva === 'tilbake') {
+        const p = e?.attr.media_position, fra = Date.parse(s(e?.attr.media_position_updated_at));
+        if (!e || typeof p !== 'number') return { ok: false, feil: 'Lydboka spiller ikke' };
+        return kall(app, 'media_player', 'media_seek', [e.id], { seek_position: Math.max(0, Math.round(p + (e.tilstand === 'playing' && fra ? (Date.now() - fra) / 1000 : 0) - 30)) });
+      }
+      // «trykk» starter der han slapp, «stopp» husker stedet
+      const t = ({ fortsett: 'trykk', pause: 'stopp', neste: 'neste' } as Record<string, string>)[d.hva];
+      return t ? kall(app, 'script', 'lydbok', ['script.lydbok'], { handling: t }) : { ok: false, feil: 'Finnes ikke' };
+    }
+    case 'hus.tidsplan': return gjor(kall(app, 'automation', d.paa ? 'turn_on' : 'turn_off', [id]), () => kall(app, 'automation', d.paa ? 'turn_off' : 'turn_on', [id]));
     default: return null;
   }
 }
