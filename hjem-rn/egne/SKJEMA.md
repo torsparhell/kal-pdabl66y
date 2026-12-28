@@ -32,6 +32,8 @@ Fasiten er `skjema/skjema.ts` (kontroll, `KATALOG`, `SYMBOLER`, `FARGENAVN`, `WI
 | `historikk` | `teller` | Tekst: «Sist I går», eller «Ikke gjort ennå» |
 | `bilde` | `hvilket` (dagens, siste) | Hoppes over |
 
+Det første tallet (`tall`, `ring` eller `framdrift`) skal ha samme `verdi` og `enhet` i `liten` og `stor` (`ulikeTall`), så flisa viser det samme i alle størrelser.
+
 **Widgeten bruker `liten`.** Liten widget: den første klossen som ikke er en knapp, pluss høyst én knapp. Middels: resten av `liten` og to knapper. Stor: fyll på fra `stor` med det som ikke alt vises. Er alt hoppet over: symbolet og navnet. Menylinja: symbolet og verdien i den første `tall`, `ring` eller `framdrift`, ellers bare symbolet.
 
 ## Verdi
