@@ -85,3 +85,47 @@ final class FingerTidTester: XCTestCase {
         XCTAssertEqual(FingerTid.til(minutter: FingerTid.tilJegLåser, standard: 2, fra: nå), .distantFuture)
     }
 }
+
+final class SmartReglerTester: XCTestCase {
+    private let kal: Calendar = { var k = Calendar(identifier: .gregorian); k.timeZone = TimeZone(identifier: "Europe/Oslo")!; return k }()
+    private func tid(_ dag: Int, _ t: Int, _ m: Int = 0) -> Date { kal.date(from: DateComponents(year: 2027, month: 3, day: dag, hour: t, minute: m))! }
+    private func velg(_ nå: Date, vakter: [(Date, Date)] = [], spiller: Bool = false, antall: [String: Int] = [:], _ o: SmartOppsett = .standard, lov: (String) -> Bool = { _ in true }) -> String? {
+        o.velg(SmartTilstand(nå: nå, vakter: vakter.map { ($0.0, $0.1) }, spiller: spiller, antall: antall, kalender: kal), lov: lov)
+    }
+
+    func testJobbFra48TimerFørTilVaktaStarter() {
+        let v = [(tid(10, 4, 10), tid(10, 11, 9))]
+        XCTAssertEqual(velg(tid(8, 4, 9), vakter: v), "bilder", "ett minutt for tidlig")
+        XCTAssertEqual(velg(tid(8, 4, 10), vakter: v), "jobb")
+        XCTAssertEqual(velg(tid(10, 4, 9), vakter: v), "jobb")
+        XCTAssertEqual(velg(tid(10, 4, 10), vakter: v), "bilder", "vakta har startet")
+        XCTAssertEqual(velg(tid(10, 4, 10), vakter: v, spiller: true), "spotify")
+    }
+    func testNesteVaktVisesFørstNårDenneErFerdig() {
+        let v = [(tid(10, 4), tid(10, 11)), (tid(11, 14), tid(11, 22))]
+        XCTAssertEqual(velg(tid(10, 8), vakter: v, antall: ["handle": 2]), "handle")
+        XCTAssertEqual(velg(tid(10, 11), vakter: v), "jobb")
+    }
+    func testØversteSomPasserVinner() {
+        XCTAssertEqual(velg(tid(1, 12), spiller: true, antall: ["handle": 1]), "spotify")
+        var o = SmartOppsett.standard; o.regler.swapAt(1, 2)
+        XCTAssertEqual(velg(tid(1, 12), spiller: true, antall: ["handle": 1], o), "handle")
+    }
+    func testKlokkeslettOverMidnatt() {
+        let o = SmartOppsett(regler: [SmartRegel(id: "a", flis: "klokke", naar: .tid, fra: "22:00", til: "06:00")], ellers: "vaer")
+        XCTAssertEqual(velg(tid(1, 23), o), "klokke"); XCTAssertEqual(velg(tid(1, 5, 59), o), "klokke")
+        XCTAssertEqual(velg(tid(1, 6), o), "vaer"); XCTAssertEqual(velg(tid(1, 21, 59), o), "vaer")
+    }
+    func testDetProfilenIkkeHarHoppesOver() {
+        XCTAssertEqual(velg(tid(9, 12), vakter: [(tid(10, 4), tid(10, 11))], lov: { $0 != "jobb" }), "bilder")
+        XCTAssertNil(velg(tid(9, 12), lov: { _ in false }))
+    }
+    func testUgyldigTidPasserAldri() {
+        let o = SmartOppsett(regler: [SmartRegel(id: "a", flis: "klokke", naar: .tid, fra: "25:00", til: "06:00")], ellers: "vaer")
+        XCTAssertEqual(velg(tid(1, 3), o), "vaer")
+    }
+    func testReglerForFlisene() {
+        XCTAssertEqual(SmartRegel.ny("jobb").timer, 48); XCTAssertEqual(SmartRegel.ny("klokke").naar, .tid)
+        XCTAssertNotNil(SmartRegel.ny("klokke").fra)
+    }
+}
