@@ -22,7 +22,7 @@ function Egen(p: FlisProps) {
   const angre = forrige ? <Knp tekst="Angre" ikon="arrow.uturn.backward" trykk={() => { p.settValg({ beskrivelse: forrige.b }); settForrige(null); }} /> : null;
   const lag = (tittel: string, hoyre: ReactNode) => (
     <Ramme farge={bs ? FARGENAVN[bs.farge] : FARGENAVN.grå} livlig={livlig} ikon={bs ? SYMBOLER[bs.symbol] : 'wand.and.stars'} tittel={tittel} hoyre={hoyre}>
-      <LagFlis naa={bs} bredde={p.bredde - 32} hoyde={p.hoyde - 32 - 50} livlig={livlig} utkast={typeof p.valg.utkast === 'string' ? p.valg.utkast : ''} settUtkast={(utkast) => p.settValg({ utkast })} ferdig={lagre} />
+      <LagFlis naa={bs} minne={bs ? { logg: p.valg.logg, for: p.valg.for, kryss: p.valg.kryss } : undefined} bredde={p.bredde - 32} hoyde={p.hoyde - 32 - 50} livlig={livlig} utkast={typeof p.valg.utkast === 'string' ? p.valg.utkast : ''} settUtkast={(utkast) => p.settValg({ utkast })} ferdig={lagre} />
     </Ramme>
   );
   if (!bs) return p.stor ? lag(feil ? 'Flisa kunne ikke leses. Lag den på nytt' : 'Lag din egen flis', <View />) : <Ramme farge={FARGENAVN.lilla} livlig={livlig}><Tom feil={feil} lav={p.hoyde < 220} hoy={p.hoyde > 300 || p.bredde > 600} /></Ramme>;

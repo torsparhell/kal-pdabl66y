@@ -13,8 +13,8 @@ import { Tegner } from './tegner';
 export const EKSEMPLER = ['Dager siden vi vasket fontenen', 'Tell turene mine i uka', 'Husarbeidet på kjøkkenet'];
 
 /** En levende forhåndsvisning. Trykk i den rører bare forhåndsvisningen. */
-function Prove({ bs, b, h, stor, livlig, skala = 1 }: { bs: Beskrivelse; b: number; h: number; stor?: boolean; livlig: boolean; skala?: number }) {
-  const [valg, sett] = useState<Record<string, unknown>>({});
+function Prove({ bs, b, h, stor, livlig, skala = 1, minne }: { minne?: Record<string, unknown>; bs: Beskrivelse; b: number; h: number; stor?: boolean; livlig: boolean; skala?: number }) {
+  const [valg, sett] = useState<Record<string, unknown>>(minne ?? {});
   return (
     <View style={{ width: b * skala, height: h * skala, overflow: 'hidden', borderRadius: 28 * skala }}>
       <View style={{ width: b, height: h, transform: [{ scale: skala }], transformOrigin: 'top left' }}>
@@ -24,7 +24,7 @@ function Prove({ bs, b, h, stor, livlig, skala = 1 }: { bs: Beskrivelse; b: numb
   );
 }
 
-export function LagFlis({ naa, bredde, hoyde, livlig, utkast, settUtkast, ferdig }: {
+export function LagFlis({ naa, bredde, hoyde, livlig, utkast, settUtkast, ferdig, minne }: { /** Det flisa husker, så forhåndsvisningen viser ekte tall */ minne?: Record<string, unknown>;
   /** Flisa slik den er. Uten den lages en ny. */ naa?: Beskrivelse; bredde: number; hoyde: number; livlig: boolean;
   utkast: string; settUtkast: (t: string) => void; ferdig: (b: Beskrivelse) => void;
 }) {
@@ -54,8 +54,8 @@ export function LagFlis({ naa, bredde, hoyde, livlig, utkast, settUtkast, ferdig
   const kort = (navn: string, b: Beskrivelse, knapp: string, sterk: boolean, trykk: () => void): ReactNode => (
     <View key={navn} style={{ width: kb, gap: 10 }}>
       <View style={st.rad}><Tx style={{ fontSize: 19, fontWeight: '700', flex: 1 }}>{navn}</Tx><Knp tekst={knapp} ikon={sterk ? 'checkmark' : undefined} sterk={sterk} trykk={trykk} /></View>
-      <Prove bs={b} b={Math.min(kb, 350)} h={170} livlig={livlig} />
-      <Prove bs={b} b={1060} h={660} stor skala={kb / 1060} livlig={livlig} />
+      <Prove bs={b} b={Math.min(kb, 350)} h={170} livlig={livlig} minne={minne} />
+      <Prove bs={b} b={1060} h={660} stor skala={kb / 1060} livlig={livlig} minne={minne} />
     </View>
   );
 
@@ -78,7 +78,7 @@ export function LagFlis({ naa, bredde, hoyde, livlig, utkast, settUtkast, ferdig
             {naa ? [kort('Slik den er nå', naa, 'Behold den', false, () => settNye([])), kort('Slik den blir', nye[0], 'Bruk den nye', true, () => velg(nye[0]))]
               : nye.map((b, i) => kort(`${i + 1}. ${b.navn}`, b, 'Velg denne', true, () => velg(b)))}
           </View>
-        ) : naa ? <Rett bs={naa} bredde={bredde} livlig={livlig} sett={ferdig} /> : (
+        ) : naa ? <Rett minne={minne} bs={naa} bredde={bredde} livlig={livlig} sett={ferdig} /> : (
           <>
             {ki ? <View style={[st.rad, { flexWrap: 'wrap' }]}>{EKSEMPLER.map((e) => <Knp key={e} tekst={e} trykk={() => { skriv(e); spor(e); }} />)}</View> : null}
             <Tx style={{ fontSize: 19, fontWeight: '700' }}>{ki ? 'Eller ta en ferdig' : 'Trykk på den du vil ha'}</Tx>
@@ -97,7 +97,7 @@ export function LagFlis({ naa, bredde, hoyde, livlig, utkast, settUtkast, ferdig
 }
 
 /** Navn, farge og symbol rettes rett på flisa. Resten sier han med ord. */
-function Rett({ bs, bredde, livlig, sett }: { bs: Beskrivelse; bredde: number; livlig: boolean; sett: (b: Beskrivelse) => void }) {
+function Rett({ bs, bredde, livlig, sett, minne }: { minne?: Record<string, unknown>; bs: Beskrivelse; bredde: number; livlig: boolean; sett: (b: Beskrivelse) => void }) {
   const t = useToner(), naa = useRef({ bs, sett }), navn = useRef(bs.navn);
   naa.current = { bs, sett };
   const lagre = () => { const n = navn.current.trim(); if (n && n !== naa.current.bs.navn) naa.current.sett({ ...naa.current.bs, navn: n }); };
@@ -122,7 +122,7 @@ function Rett({ bs, bredde, livlig, sett }: { bs: Beskrivelse; bredde: number; l
           ))}
         </View>
       </View>
-      <View style={{ gap: 12 }}><Prove bs={bs} b={Math.min(350, bredde)} h={170} livlig={livlig} /><Prove bs={bs} b={Math.min(350, bredde)} h={350} livlig={livlig} /></View>
+      <View style={{ gap: 12 }}><Prove bs={bs} b={Math.min(350, bredde)} h={170} livlig={livlig} minne={minne} /><Prove bs={bs} b={Math.min(350, bredde)} h={350} livlig={livlig} minne={minne} /></View>
     </View>
   );
 }

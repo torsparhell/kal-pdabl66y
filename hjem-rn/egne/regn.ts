@@ -130,6 +130,12 @@ export function utseendet(b: Beskrivelse, a: Alt): { farge: string; symbol: stri
 /** Vises flisa nå? Vet vi det ikke ennå, vises den. */
 export const vises = (b: Beskrivelse, a: Alt) => b.vis.every((v) => ('verdi' in v && regn(v.verdi, a).tilstand !== 'klar' ? true : stemmer(v, a)));
 
+/** Punktene i en kurve, i rekkefølgen de står i kilden, og hvilke som er høyest og lavest. Merkene tegnes ved disse. */
+export function kurve(rader: Rad[], felt: string, antall: number): { rader: Rad[]; v: number[]; hoyest: number; lavest: number } {
+  const r = rader.filter((x) => typeof x[felt] === 'number').slice(0, antall), v = r.map((x) => Number(x[felt]));
+  return { rader: r, v, hoyest: v.indexOf(Math.max(...v)), lavest: v.indexOf(Math.min(...v)) };
+}
+
 /** Søylene i en graf over en teller, eldst først */
 export function soyler(teller: string, per: 'dag' | 'uke' | 'maaned', antall: number, a: Alt): { navn: string; n: number }[] {
   const start = per === 'dag' ? dagstart : per === 'uke' ? ukestart : maanedstart;
