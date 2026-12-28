@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import qrcode from 'qrcode-generator';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { innhold, type Innhold, lagreInnhold, nyId, type Rad, si } from './bro';
 import { FARGER, Flate, Ikon, Knapp, T } from './felles';
@@ -30,19 +30,24 @@ export const dagen = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1)
 export const fraDag = (s: string) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d, 12); };
 export const dagerTil = (dato: string, na: number) => Math.round((fraDag(dato).getTime() - fraDag(dagen(new Date(na))).getTime()) / 86400000);
 
-export function NyFlis({ id, b, h }: { id: string; b: number; h: number }) {
+/** `stor`: flisa er maksimert og viser alt. `maksimer`: «og N til» og «Les resten» åpner den slik. */
+export function NyFlis({ id, b, h, stor, maksimer }: { id: string; b: number; h: number; stor: boolean; maksimer: () => void }) {
   const i = innhold(id);
   if (!i) return <Flate farge={FARGER[7]}><T>Denne flisa er slettet</T></Flate>;
   switch (i.type) {
     case 'nedtelling': return <Nedtelling i={i} b={b} h={h} />;
-    case 'liste': return <Liste id={id} i={i} />;
-    case 'notat': return <Notat i={i} />;
+    case 'liste': return <Liste id={id} i={i} stor={stor} maksimer={maksimer} />;
+    case 'notat': return <Notat i={i} stor={stor} maksimer={maksimer} />;
     case 'timer': return <Timer id={id} i={i} b={b} h={h} />;
     case 'gjestenett': return <Gjestenett i={i} b={b} h={h} />;
     default: return <Flate farge={FARGER[7]}><T>Ukjent flis</T></Flate>;
   }
 }
 
+/** Høyden på raden «og N til» */
+const RESTEN = 44;
+/** Skriftstørrelsene et notat prøver, størst først */
+const NOTATSTR = [22, 19, 17];
 const farge = (i: Innhold) => i.farge ?? STANDARD[i.type].farge;
 
 function Nedtelling({ i, b, h }: { i: Innhold; b: number; h: number }) {
@@ -62,7 +67,37 @@ function Nedtelling({ i, b, h }: { i: Innhold; b: number; h: number }) {
   );
 }
 
-function Liste({ id, i }: { id: string; i: Innhold }) {
+const hoyden = (sett: (h: number) => void) => (e: LayoutChangeEvent) => sett(Math.ceil(e.nativeEvent.layout.height));
+
+/** Det som ikke får plass: trykk maksimerer flisa, der alt vises */
+function Resten({ tekst, trykk }: { tekst: string; trykk: () => void }) {
+  return (
+    <Pressable onPress={trykk} accessibilityRole="button" accessibilityLabel={`${tekst}. Viser alt`} style={({ pressed }) => [st.resten, pressed && { opacity: 0.6 }]}>
+      <T style={{ fontSize: 17, fontWeight: '600', color: 'rgba(255,255,255,.75)' }}>{tekst}</T>
+    </Pressable>
+  );
+}
+
+/** Bare hele rader, og «og N til» for resten. De skjulte radene måles fortsatt, så tallet stemmer når noe endres. */
+function HeleRader({ rader, maksimer }: { rader: { id: string; rad: ReactNode }[]; maksimer: () => void }) {
+  const [plass, settPlass] = useState(0);
+  const [hoyder, settHoyder] = useState<Record<string, number>>({});
+  const alle = rader.map((r) => hoyder[r.id]);
+  const maalt = plass > 0 && alle.every((h) => h !== undefined);
+  const antall = (hoyde: number) => { let n = 0, sum = 0; while (n < alle.length && sum + alle[n] <= hoyde) sum += alle[n++]; return n; };
+  const n = !maalt ? 0 : antall(plass) === alle.length ? alle.length : antall(plass - RESTEN);
+  return (
+    <View style={{ flex: 1, overflow: 'hidden' }} onLayout={hoyden(settPlass)}>
+      {rader.map((r, i) => (
+        <View key={r.id} onLayout={hoyden((h) => settHoyder((f) => (f[r.id] === h ? f : { ...f, [r.id]: h })))}
+          style={i < n ? undefined : st.skjult} pointerEvents={i < n ? 'auto' : 'none'} accessibilityElementsHidden={i >= n}>{r.rad}</View>
+      ))}
+      {maalt && n < rader.length ? <Resten tekst={`og ${rader.length - n} til`} trykk={maksimer} /> : null}
+    </View>
+  );
+}
+
+function Liste({ id, i, stor, maksimer }: { id: string; i: Innhold; stor: boolean; maksimer: () => void }) {
   const [ny, settNy] = useState('');
   const rader = i.rader ?? [];
   const lagre = (r: Rad[]) => lagreInnhold(id, { rader: r });
@@ -72,19 +107,19 @@ function Liste({ id, i }: { id: string; i: Innhold }) {
     if (t) lagre([...(innhold(id)?.rader ?? []), { id: nyId(), tekst: t, ferdig: false }]);
   };
   const igjen = rader.filter((r) => !r.ferdig).length;
+  const punkter: { id: string; rad: ReactNode }[] = rader.map((r) => ({ id: r.id, rad: (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: r.ferdig }} accessibilityLabel={r.tekst}
+      onPress={() => { Haptics.selectionAsync(); lagre(rader.map((x) => (x.id === r.id ? { ...x, ferdig: !x.ferdig } : x))); }}
+      style={({ pressed }) => [st.listerad, pressed && { opacity: 0.6 }]}>
+      <Ikon navn={r.ferdig ? 'checkmark.circle.fill' : 'circle'} str={26} farge={r.ferdig ? 'rgba(255,255,255,.6)' : '#fff'} />
+      <T style={[{ flex: 1 }, r.ferdig && { textDecorationLine: 'line-through', color: 'rgba(255,255,255,.6)' }]}>{r.tekst}</T>
+    </Pressable>
+  ) }));
+  if (rader.length > 0 && igjen === 0) punkter.push({ id: 'ferdig', rad: <T style={{ paddingTop: 6, fontWeight: '600' }}>Alt er gjort!</T> });
   return (
     <Flate farge={farge(i)} ikon="checklist" tittel={i.navn || 'Liste'}>
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        {rader.map((r) => (
-          <Pressable key={r.id} accessibilityRole="checkbox" accessibilityState={{ checked: r.ferdig }} accessibilityLabel={r.tekst}
-            onPress={() => { Haptics.selectionAsync(); lagre(rader.map((x) => (x.id === r.id ? { ...x, ferdig: !x.ferdig } : x))); }}
-            style={({ pressed }) => [st.listerad, pressed && { opacity: 0.6 }]}>
-            <Ikon navn={r.ferdig ? 'checkmark.circle.fill' : 'circle'} str={26} farge={r.ferdig ? 'rgba(255,255,255,.6)' : '#fff'} />
-            <T style={[{ flex: 1 }, r.ferdig && { textDecorationLine: 'line-through', color: 'rgba(255,255,255,.6)' }]}>{r.tekst}</T>
-          </Pressable>
-        ))}
-        {rader.length > 0 && igjen === 0 ? <T style={{ marginTop: 6, fontWeight: '600' }}>Alt er gjort!</T> : null}
-      </ScrollView>
+      {stor ? <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{punkter.map((p) => <View key={p.id}>{p.rad}</View>)}</ScrollView>
+        : <HeleRader rader={punkter} maksimer={maksimer} />}
       <View style={st.rad}>
         <Ikon navn="plus" str={20} />
         <TextInput value={ny} onChangeText={settNy} onSubmitEditing={leggTil} onBlur={leggTil} submitBehavior="submit" placeholder="Legg til"
@@ -94,10 +129,29 @@ function Liste({ id, i }: { id: string; i: Innhold }) {
   );
 }
 
-function Notat({ i }: { i: Innhold }) {
+/** Lang tekst krymper før den deles. Får den ikke plass da heller, vises hele linjer og «Les resten». */
+function Notat({ i, stor, maksimer }: { i: Innhold; stor: boolean; maksimer: () => void }) {
+  const [plass, settPlass] = useState(0);
+  const [maal, settMaal] = useState<Record<string, number>>({});
+  const tekst = i.tekst || 'Tomt notat';
+  const husk = (n: string) => hoyden((h) => settMaal((f) => (f[n] === h ? f : { ...f, [n]: h })));
+  const str = NOTATSTR.find((s) => (maal[s] ?? Infinity) <= plass);
+  const minste = NOTATSTR[NOTATSTR.length - 1], linje = maal.linje || minste * 1.3;
+  const hele = Math.max(1, Math.floor((plass - RESTEN) / linje)) * linje;
   return (
     <Flate farge={farge(i)} ikon="note.text" tittel={i.navn || 'Notat'}>
-      <ScrollView showsVerticalScrollIndicator={false}><T style={{ fontSize: 22 }}>{i.tekst || 'Tomt notat'}</T></ScrollView>
+      {stor ? <ScrollView showsVerticalScrollIndicator={false}><T style={{ fontSize: 22 }}>{tekst}</T></ScrollView> : (
+        <View style={{ flex: 1, overflow: 'hidden' }} onLayout={hoyden(settPlass)}>
+          {NOTATSTR.map((s) => <View key={s} style={st.skjult} pointerEvents="none" accessibilityElementsHidden onLayout={husk(String(s))}><T style={{ fontSize: s }}>{tekst}</T></View>)}
+          <View style={st.skjult} pointerEvents="none" accessibilityElementsHidden onLayout={husk('linje')}><T style={{ fontSize: minste }}>A</T></View>
+          {str ? <T style={{ fontSize: str }}>{tekst}</T> : plass && maal[minste] ? (
+            <>
+              <View style={{ height: hele, overflow: 'hidden' }}><T style={{ fontSize: minste }}>{tekst}</T></View>
+              <Resten tekst="Les resten" trykk={maksimer} />
+            </>
+          ) : null}
+        </View>
+      )}
     </Flate>
   );
 }
@@ -181,6 +235,8 @@ function Gjestenett({ i, b, h }: { i: Innhold; b: number; h: number }) {
 const st = StyleSheet.create({
   rund: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.2)' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  resten: { height: RESTEN, justifyContent: 'center' },
+  skjult: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   listerad: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 4 },
   felt: { flex: 1, minHeight: 44, color: '#fff', fontSize: 20, fontFamily: 'ui-rounded' },
 });

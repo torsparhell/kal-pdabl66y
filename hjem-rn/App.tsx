@@ -227,7 +227,7 @@ function Vegg() {
           <View key={f.id} pointerEvents={stor && !erStor(f) ? 'none' : 'box-none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, opacity: stor && !erStor(f) ? 0 : 1, zIndex: dra?.id === f.id ? 1 : 0 }}>
             {erNy(f) ? (
               <Pressable style={{ flex: 1 }} accessible={false} pointerEvents={t.rediger ? 'none' : 'auto'} disabled={!kanStor} delayLongPress={600} onLongPress={hold} onPress={() => { if (valg === 'overalt') maksimer(f.id); }}>
-                <NyFlis id={f.id} b={r.b} h={r.h} />
+                <NyFlis id={f.id} b={r.b} h={r.h} stor={erStor(f)} maksimer={() => maksimer(f.id)} />
               </Pressable>
             ) : null}
             {kanStor && valg === 'knapp' ? (
