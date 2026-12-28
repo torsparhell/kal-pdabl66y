@@ -57,8 +57,8 @@ def maskin():
         sted, grunn = "github", f"fikk ikke sjekket Macen ({type(e).__name__}: {e})"
     print(f"Byggemaskin: {v.NAVN[sted]} – {grunn}")
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
-        # Høyst to simulatorer samtidig på Macen (16 GB), den bygger ofte noe annet også
-        f.write(f"runs_on={json.dumps(v.MERKER[sted])}\nparallelt={2 if sted == 'mac' else 3}\n")
+        # Én simulator om gangen på Macen (16 GB), den bygger ofte noe annet også
+        f.write(f"runs_on={json.dumps(v.MERKER[sted])}\nparallelt={1 if sted == 'mac' else 3}\n")
 
 
 def vakt():
@@ -66,24 +66,26 @@ def vakt():
     den nye kjøringen går på GitHub og har ingen vakt."""
     import importlib, time, urllib.request
     M = importlib.import_module("velg-maskin").M
-    borte = 0
+    borte = ko = 0
     for _ in range(80):
         time.sleep(60)
         try:
             jobber = M.hent(f"/actions/runs/{os.environ['RUN_ID']}/jobs?per_page=100")["jobs"]
             if all(j["status"] == "completed" for j in jobber if "self-hosted" in j["labels"]):
                 return print("Bildene er ferdige")
+            # Macen kan stå som «på nett» uten å ta imot noe (28.12.2026), så ventetiden i køen teller også
+            ko = ko + 1 if any(j["status"] == "queued" for j in jobber if "self-hosted" in j["labels"]) else 0
             borte = 0 if M.macer() else borte + 1
         except Exception as e:  # noqa: BLE001
             print(f"Fikk ikke sjekket ({type(e).__name__}: {e})")   # vet ikke: hverken borte eller tilbake
-        if borte >= 4:
+        if borte >= 4 or ko >= 8:
             data = {"ref": os.environ["REF"], "inputs": {"apper": ",".join(a["app"] for a in json.loads(os.environ["APPER"])),
                                                        "bare": os.environ.get("BARE", ""), "github": "true"}}
             urllib.request.urlopen(urllib.request.Request(
                 f"{M.API}/actions/workflows/skjermbilder-ios.yml/dispatches", data=json.dumps(data).encode(), method="POST",
                 headers={"Authorization": "Bearer " + os.environ["ACTIONS_TOKEN"], "Accept": "application/vnd.github+json",
                          "User-Agent": "skjermbilder"}), timeout=20)
-            return print("Macen har vært borte i fire minutter: startet på nytt hos GitHub")
+            return print(f"Macen svarer ikke (borte {borte} min, i kø {ko} min): startet på nytt hos GitHub")
 
 
 def forbered(app):
