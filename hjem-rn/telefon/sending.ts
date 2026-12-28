@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import { be, type Flis, lagreInnhold, les, nyId, slettInnhold } from '../bro';
 import { boble, bobleB, gjortB } from '../meny/butikk';
 import { hent, lagButikk, P, skriv } from '../meny/lager';
-import { profil } from '../meny/vegg';
-import { endre, endringer, gjenopprett, hentKladd, kladder, maal, nyFlisId, slettStille, valgrad, verdier, verdierPaa, veggrader } from './kladd';
+import { tegnesHer } from '../meny/katalog';
+import { type Bort, profil, tattBort } from '../meny/vegg';
+import { endre, endringer, gjenopprett, hentKladd, kladder, maal, nyFlisId, slettStille, urort, valgrad, verdier, verdierPaa, veggrader } from './kladd';
+import { husk, husket, settHusket } from './husket';
 import { lesRaa, skrivRaa, useRaa } from './raa';
-import { angreLegg, iBunke, type Kladd, legg, type Opp } from './tilvegg';
+import { angreLegg, type Kladd, legg, type Opp } from './tilvegg';
 
 // Sending til iPaden. Veggen hentes på nytt rett før, kladden legges oppå, og «Ligger på iPaden» vises først når iPaden selv har svart.
 
@@ -38,10 +40,10 @@ async function ferske(rader: string[]): Promise<Record<string, Flis[]>> {
 
 /** Sender kladden. Svarer med veggene som er fulle; da er ingenting sendt dit. */
 export async function send(k: Kladd, vegger: string[]): Promise<string[]> {
-  const sid = nyId(), mine: Lag[] = [], v = verdier(k);
+  const sid = nyId(), mine: Lag[] = [], v = verdier(k), rett = !!k.fav && urort(k);
   endre(k.id, { sender: { vegger, sid } });
   let status: Status = { sid, fase: 'sender', vegger, fulle: [], start: Date.now() };
-  angreNaa = () => { endre(k.id, { sender: undefined }); statusB.sett(null); };
+  angreNaa = () => { if (rett) slettStille(k.id); else endre(k.id, { sender: undefined }); statusB.sett(null); };
   vis(status, 'sender'); status = statusB.les()!;
   return lever(k, v, vegger, status, mine);
 }
@@ -51,7 +53,8 @@ async function lever(k: Kladd, v: Record<string, unknown>, vegger: string[], sta
   try { nye = await ferske(vegger.flatMap((w) => maal(w, k.type).map((m) => veggrader(w, m.opp)))); } catch { if (hentKladd(k.id)?.sender) vis(statusB.les() ?? status, 'nett'); return []; }
   // Han angret mens den hentet
   if (hentKladd(k.id)?.sender?.sid !== status.sid) return [];
-  const fulle: string[] = [], gamleValg: [string, Record<string, unknown>][] = [], laget: string[] = [];
+  // Rett fra favorittene: angre skal ikke etterlate en kladd
+  const rett = !!k.fav && urort({ ...k, sender: undefined }), fulle: string[] = [], gamleValg: [string, Record<string, unknown>][] = [], laget: string[] = [], byttet = new Map<string, { f: Flis; vegg: string }>();
   let kladdId: string | null = null;
   for (const vegg of vegger) {
     const hjem = k.fra?.vegg === vegg, id: string = hjem ? k.fra!.id : kladdId ? nyFlisId(k.type) : nyFlisId(k.type) === k.type ? k.type : k.id;
@@ -67,8 +70,7 @@ async function lever(k: Kladd, v: Record<string, unknown>, vegger: string[], sta
     else kladdId = id;
     const venter: Record<string, string[]> = {};
     for (const x of gode) {
-      const g = k.grep?.[`${vegg}.${x.opp}`], til = g?.slag === 'bunke' ? x.for_.find((f) => f.id === g.id) : undefined;
-      if (g?.slag === 'bunke' && til && x.r!.min === g.bunke) { const barn = iBunke(til, verdierPaa(til, vegg)); lagreInnhold(g.bunke, { type: 'bunke', fliser: [...barn, { id, type: k.type, x: 0, y: 0, b: k.b, h: k.h }], vist: barn.length } as never); laget.push(g.bunke); }
+      for (const f of x.for_) if (k.bytt?.[`${vegg}.${x.opp}`]?.includes(f.id)) byttet.set(f.id, { f, vegg });
       const rad = veggrader(vegg, x.opp);
       skriv(rad, x.r!.fliser); mine.push({ vegg, opp: x.opp, for_: x.for_, min: x.r!.min }); venter[P + rad] = [x.r!.min];
     }
@@ -76,6 +78,12 @@ async function lever(k: Kladd, v: Record<string, unknown>, vegger: string[], sta
   }
   const sendt = vegger.filter((w) => !fulle.includes(w));
   if (!sendt.length) { endre(k.id, { sender: undefined }); vis(status, 'full'); return fulle; }
+  // Flisene som ble byttet ut: valgene huskes til neste gang, og flisa ligger i «Tatt bort før» på iPaden
+  const p = profil(), borteFor = tattBort(), brukt = Object.keys(husket(p, k.type)).length && !k.fra && !k.fav ? [k.type] : [], huskFor = new Map([...brukt, ...[...byttet.values()].map((x) => x.f.type)].map((t) => [t, husket(p, t)]));
+  for (const t of brukt) settHusket(p, t, {});
+  for (const { f, vegg } of byttet.values()) husk(p, f.type, verdierPaa(f, vegg));
+  const nyeBorte = [...byttet.values()].filter((x) => tegnesHer(x.f.type)).map(({ f }): Bort => ({ id: f.id, type: f.type, b: f.b, h: f.h, tid: Date.now() }));
+  if (nyeBorte.length) skriv('tattbort', [...nyeBorte, ...borteFor.filter((x) => !byttet.has(x.id))].slice(0, 40));
   // Kladden er ferdig. Valgene blir stående når flisa på veggen bruker den samme raden.
   if (kladdId) skriv('kladd.' + k.id, null); else slettStille(k.id);
   angreNaa = () => {
@@ -89,7 +97,9 @@ async function lever(k: Kladd, v: Record<string, unknown>, vegger: string[], sta
     }
     for (const [rad, g] of gamleValg) lagreInnhold(rad, g as never);
     for (const rad of laget) slettInnhold(rad);
-    gjenopprett({ ...k, sender: undefined }, v);
+    for (const [t, h] of huskFor) settHusket(p, t, h);
+    if (nyeBorte.length) skriv('tattbort', tattBort().filter((x) => !byttet.has(x.id)));
+    if (rett) slettStille(k.id); else gjenopprett({ ...k, sender: undefined }, v);
     statusB.sett(null);
   };
   statusB.sett({ ...status, vegger: sendt, fulle });

@@ -5,10 +5,12 @@ import { husk, les, si, start, useTilstand } from '../bro';
 import { Vern } from '../meny/deler';
 import { finnType, katalog } from '../meny/katalog';
 import { Tk } from '../meny/deler';
-import { fraVegg, hentKladd, ny, slettStille, urort } from './kladd';
+import { fraFavoritt, fraVegg, hentKladd, maal, ny, slettStille, urort } from './kladd';
+import type { Favoritt } from './favoritt';
 import { vegger } from './ord';
 import { Plasser } from './Plasser';
-import { useSending } from './sending';
+import { send, useSending } from './sending';
+import { legg } from './tilvegg';
 import { oppdaterTilgang } from './tilgang';
 import { Tilpass } from './Tilpass';
 import { type Filter, Velg } from './Velg';
@@ -45,17 +47,19 @@ function Sider({ lukk }: { lukk: () => void }) {
     const naa = sider[sider.length - 1], k = 'k' in naa ? hentKladd(naa.k) : null;
     settSider((l) => l.slice(0, -1)); gli(-width * 0.2);
     // Bare sett på: ikke noe å fortsette på
-    if (naa.s === 'tilpass' && k && urort(k)) slettStille(k.id);
+    if (k && urort(k) && !sider.slice(0, -1).some((x) => 'k' in x && x.k === k.id)) slettStille(k.id);
   };
+  /** Ett trykk på en favoritt: er det plass, sendes den. Ellers velger han hva den skal bytte ut. */
+  const leggFav = (f: Favoritt) => { const q = fraFavoritt(f); if (maal(vegg, q.type).every((o) => legg(o.fliser, q, vegg, o.opp))) send(q, [vegg]); else frem({ s: 'plasser', k: q.id }); };
   const naa = sider[sider.length - 1], k = 'k' in naa ? hentKladd(naa.k) : null;
   // Kladden er borte (sendt fra en annen telefon, eller angret): tilbake til lista, aldri en tom side
   useEffect(() => { if ('k' in naa && !k) settSider([{ s: 'velg' }]); }, [naa, !k]);
   const el = (s: Side) => {
-    if (s.s === 'velg') return <Velg vegg={vegg} filter={filter} settFilter={settFilter} tilbake={lukk} velg={(type, valg) => frem({ s: 'tilpass', k: ny(type, valg).id })} lagEgen={() => frem({ s: 'tilpass', k: ny('egen').id })} fortsett={(q) => frem({ s: q.plass || q.grep ? 'plasser' : 'tilpass', k: q.id })} tilVegg={() => frem({ s: 'vegg' })} />;
+    if (s.s === 'velg') return <Velg vegg={vegg} filter={filter} settFilter={settFilter} tilbake={lukk} velg={(type, valg) => frem({ s: 'tilpass', k: ny(type, valg).id })} lagEgen={() => frem({ s: 'tilpass', k: ny('egen').id })} fortsett={(q) => frem({ s: q.plass || q.bytt ? 'plasser' : 'tilpass', k: q.id })} tilVegg={() => frem({ s: 'vegg' })} leggFav={leggFav} tilpassFav={(f) => frem({ s: 'tilpass', k: fraFavoritt(f).id })} />;
     const q = 'k' in s ? hentKladd(s.k) : null;
     if ('k' in s && !q) return null;
     if (s.s === 'tilpass') return <Tilpass k={q!} tilbake={tilbake} videre={() => frem({ s: 'plasser', k: s.k })} />;
-    return <Plasser k={q} vegg={vegg} settVegg={settVegg} tilbake={tilbake} hent={(f, v) => { const n = fraVegg(f, v); frem({ s: 'tilpass', k: n.id }); }} ferdig={() => { settSider([{ s: 'velg' }, { s: 'vegg' }]); }} />;
+    return <Plasser k={q} vegg={vegg} settVegg={settVegg} tilbake={tilbake} hent={(f, v) => { const n = fraVegg(f, v); frem({ s: 'tilpass', k: n.id }); }} tilListe={() => { settSider([{ s: 'velg' }]); gli(-width * 0.2); }} ferdig={() => { settSider([{ s: 'velg' }, { s: 'vegg' }]); }} />;
   };
   // Lista blir liggende under, så den står der han slapp den. De andre sidene tegnes bare når de er framme.
   return (

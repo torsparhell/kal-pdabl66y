@@ -3,6 +3,8 @@ import { boble } from '../meny/butikk';
 import { finnType, startFor, tegnesHer } from '../meny/katalog';
 import { alle, hent, skriv } from '../meny/lager';
 import { profil, settValg, valgFor } from '../meny/vegg';
+import type { Favoritt } from './favoritt';
+import { husket } from './husket';
 import { tillattFor } from './tilgang';
 import type { Kladd, Opp } from './tilvegg';
 
@@ -21,7 +23,16 @@ const avtrykk = (v: Record<string, unknown>) => JSON.stringify(Object.entries(v)
 
 export function ny(type: string, valg: Record<string, unknown> = {}): Kladd {
   const T = finnType(type), m = minStd(type), k: Kladd = { id: nyId(), type, b: T?.b ?? 1, h: T?.h ?? 2, tid: 0, av: profil() };
-  settValg(somFlis(k), { ...Object.fromEntries(Object.entries(startFor(type)).filter(([x]) => m[x] == null)), ...valg });
+  // Valgene fra sist den ble byttet ut, men ikke når han velger noe ferdig
+  settValg(somFlis(k), { ...Object.fromEntries(Object.entries(startFor(type)).filter(([x]) => m[x] == null)), ...(Object.keys(valg).length ? valg : husket(k.av, type)) });
+  k.start = { b: k.b, h: k.h, valg: avtrykk(verdier(k)) };
+  lagre(k);
+  return k;
+}
+/** En kladd av en favoritt. Favoritten er en kopi, og står der den sto. */
+export function fraFavoritt(f: Favoritt): Kladd {
+  const k: Kladd = { id: nyId(), type: f.type, b: f.b, h: f.h, tid: 0, av: profil(), fav: f.id };
+  settValg(somFlis(k), f.valg);
   k.start = { b: k.b, h: k.h, valg: avtrykk(verdier(k)) };
   lagre(k);
   return k;
@@ -47,7 +58,7 @@ export function slett(k: Kladd, navn: string) {
 }
 export function gjenopprett(k: Kladd, v: Record<string, unknown>) { lagreInnhold(k.id, { ...v, type: k.type } as never); lagre(k); }
 /** Så han kan se på en flis uten at det blir en kladd av det */
-export const urort = (k: Kladd) => !k.plass && !k.grep && !k.sender && !!k.start && k.b === k.start.b && k.h === k.start.h && avtrykk(verdier(k)) === k.start.valg;
+export const urort = (k: Kladd) => !k.plass && !k.bytt && !k.sender && !!k.start && k.b === k.start.b && k.h === k.start.h && avtrykk(verdier(k)) === k.start.valg;
 
 /** Er valgene de samme, skal ikke noe skrives tilbake. Ellers: bare det han har endret. */
 export function endringer(k: Kladd): Record<string, unknown> {
