@@ -55,7 +55,8 @@ Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 m
 5. **Ikke ferdig innen tiden** (Macen opptatt) eller grenen kunne ikke pushes: push til main som før.
 6. I møter: skriv `[ikke-mac]` i commit-meldingen før `prove.py`, så kompilerer prøvebygget på GitHub.
 7. **Tester (Tor 22.12.2026):** prøvebygget kjører også testene av regnereglene i det du har endret (`tester/`; Edge på Linux). Rødt: rett koden, aldri testen, med mindre Tor har endret regelen. Retter du en regnefeil, legg til en test som er rød uten rettingen.
-8. Moonbum (`voidlink-ios`) og Brev for Windows prøvebygges ikke her (Moonbums kode ligger i forken; Windows har sitt eget bygg).
+8. **Hjemme (28.12.2026):** etter pushen av `hjem-ios` starter `send.py` prøven `hjem-ipad.py`, som går ved siden av (rundt 30 min) og ikke holder versjonen igjen («Send først, prøv ved siden av»). Den kjører den ekte appen i **Release** på iPad- og iPhone Duo-simulator: alle flisene Swift tegner i alle mål med 0, 1, 2 og 24 oppdiktede rader, begge veggene, låst og åpen, liggende og stående, åpen i fem minutter. Les svaret med `hjem-ipad.py --svar`; ved krasj står hele stakken med navn i jobbloggen. Ny flistype eller datakilde: legg oppdiktede data for den i `.github/veggprove/Start.swift`. 0.8.0 krasjet på iPaden fordi bare iPhone og tomme data var prøvd.
+9. Moonbum (`voidlink-ios`) og Brev for Windows prøvebygges ikke her (Moonbums kode ligger i forken; Windows har sitt eget bygg).
 
 ## Send først, prøv ved siden av (Tor 28.12.2026)
 Tor vil ha nye versjoner kjapt og heller teste selv enn å vente på prøver. **Grensen er 5 minutter:** tar prøvene etter prøvebygget lenger enn det (simulator, gjennomgang, lange kjøringer), send versjonen med en gang prøvebygget er grønt, og la prøvene gå videre.
