@@ -99,8 +99,15 @@ def kjor(udid, del_, app, lenge="0", ny=True):
 
 
 svar = {}
+# Grenen veggprove/hjem-bil: bare varmen i bilen, mot en falsk server (to minutter)
+BARE_BIL = os.environ.get("GITHUB_REF_NAME", "").endswith("-bil")
 sim("boot", PAD)
 sim("bootstatus", PAD, "-b")
+for d in ("bil-gammel", "bil-signert", "bil-uten"):
+    svar[d] = kjor(PAD, d, APP)
+if BARE_BIL:
+    print("IPAD: " + ", ".join(f"{k} {'OK' if v else 'STOPPET'}" for k, v in svar.items()))
+    sys.exit(0 if all(svar.values()) else 1)
 for retning in RETNING:
     app = lag(retning)
     for d in ["utlogget", "vanlig", "vanlig igjen", "rn", "rn-swift"]:

@@ -86,6 +86,33 @@ enum VeggProve {
         SBHandleData.skriv()
     }
 
+    nonisolated(unsafe) static var sendt: [String] = []
+    nonisolated static func kropp(_ r: URLRequest) -> [String: Any] {
+        var d = r.httpBody ?? Data()
+        if d.isEmpty, let s = r.httpBodyStream {
+            s.open(); defer { s.close() }
+            var b = [UInt8](repeating: 0, count: 4096)
+            while case let n = s.read(&b, maxLength: b.count), n > 0 { d.append(contentsOf: b[0..<n]) }
+        }
+        return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
+    }
+
+    /// Varmen i bilen fra de vanlige flisene, mot en falsk server: riktig enhet, og signert der skjermen er meldt inn
+    @MainActor static func bilen() async {
+        let m = MacData.shared, b = Bilnøkkel.shared
+        await m.lastHA(); await b.meldInn(tving: true)
+        si("bil \(m.tesla?.id ?? "ingen"), batteri \(m.teslaBatteri?.state ?? "-"), innmeldt \(b.godkjent)")
+        sendt = []
+        await m.varmBilen(true); let utenFinger = sendt; let feil = Store.shared.feil?.tekst ?? "-"
+        Berøring.shared.prøveTrykk(); await m.varmBilen(true)
+        Berøring.shared.prøveTrykk(); await m.varmBilen(false)
+        si("sendt uten finger \(utenFinger) («\(feil)»), alt \(sendt)")
+        let på = "gammel climate.turn_on climate.oppdiktet", av = "gammel climate.turn_off climate.oppdiktet"
+        let ventet = del == "bil-uten" ? [] : del == "bil-signert" ? ["signert klimaPaa true", "signert klimaAv true"] : [på, på, av]
+        let enhet = del == "bil-uten" ? nil : "climate.oppdiktet"
+        si(sendt == ventet && m.tesla?.id == enhet && b.godkjent == (del == "bil-signert") && (del != "bil-signert" || feil == "Trykk på knappen") ? "FERDIG" : "FEIL: ventet \(ventet)")
+    }
+
     nonisolated static func svar(_ r: URLRequest) -> String? {
         let adr = r.url?.absoluteString.removingPercentEncoding ?? ""
         func tekst(_ o: Any) -> String { String(data: (try? JSONSerialization.data(withJSONObject: o)) ?? Data("[]".utf8), encoding: .utf8) ?? "[]" }
@@ -126,9 +153,17 @@ enum VeggProve {
         // Edge-funksjonene og databasefunksjonene
         if adr.contains("functions/v1/hjem/ha-status") {
             var e: [[String: Any]] = alt.map { ["id": "light.l\($0)", "state": $0 % 2 == 0 ? "on" : "off", "navn": "Oppdiktet lampe \($0)", "attr": ["brightness": 120]] }
-            if antall > 0 { e += [["id": "vacuum.v", "state": "docked", "navn": "Oppdiktet støvsuger"], ["id": "climate.tesla", "state": "off", "navn": "Oppdiktet bil", "attr": ["temperature": 20]],
+            if antall > 0 { e += [["id": "vacuum.v", "state": "docked", "navn": "Oppdiktet støvsuger"], ["id": "climate.tesla_hvac", "state": "off", "navn": "Kan ikke slås på"], ["id": "climate.oppdiktet", "state": "off", "navn": "Oppdiktet bil", "attr": ["current_temperature": 20]],
                                   ["id": "sensor.tesla_battery_level", "state": "71", "navn": "Batteri"], ["id": "media_player.m", "state": "playing", "navn": "Oppdiktet høyttaler"]] }
-            return tekst(["entiteter": e])
+            return tekst(antall > 0 && del != "bil-uten" ? ["entiteter": e, "bil": ["klima": "climate.oppdiktet", "batteri": "sensor.tesla_battery_level"]] : ["entiteter": e])
+        }
+        // Alt som ville nådd bilen eller huset, stopper her og noteres. Ingenting når den virkelige bilen.
+        if adr.contains("functions/v1/hjem/ha-tjeneste") || adr.hasSuffix("functions/v1/hjem/bil") {
+            let k = kropp(r), d = k["data"] as? [String: Any]
+            sendt.append(adr.hasSuffix("/bil") ? "signert \(k["handling"] as? String ?? "-") \((k["signatur"] as? String ?? "").count > 40)" : "gammel \(k["domene"] as? String ?? "-").\(k["tjeneste"] as? String ?? "-") \(d?["entity_id"] as? String ?? "-")")
+            return adr.hasSuffix("/bil") ? "{\"svar\":\"Bilen varmes\",\"tilstand\":\"heat_cool\",\"ok\":true}" : "{\"ok\":true}"
+        }
+        if adr.contains("functions/v1/hjem/bil-meld-inn") { return del == "bil-signert" ? "{\"kjent\":true}" : "{\"kjent\":false}"
         }
         if adr.contains("functions/v1/budsjett") {
             let poster: [[String: Any]] = alt.map { ["id": "k\($0)", "navn": $0 < 3 ? ["Dagligvarer", "Diverse", "Strøm"][$0] : "Oppdiktet post \($0)", "aktivitet": -100.0 * Double($0), "tilgjengelig": $0 == 1 ? -50.0 : 900.0] }
@@ -234,6 +269,7 @@ enum VeggProve {
         await vent(8)
         si("\(UIDevice.current.systemVersion), iPad \(UIDevice.current.userInterfaceIdiom == .pad), innlogget \(Store.shared.innlogget), fast vegg \(Store.shared.erFastVegg), \(tilstand())")
         guard del != "utlogget" else { si("FERDIG"); return }
+        if del.hasPrefix("bil") { await bilen(); return }
         if del.hasPrefix("matrise") {
             guard await fyll() else { return }
             await matrise(true)

@@ -65,6 +65,7 @@ jobs:
           [ "$(grep -c '^@main' hjem-ios/Hjem/HjemApp.swift)" = 1 ] && sed -i '' '/^@main/d' hjem-ios/Hjem/HjemApp.swift
           # Åpner veggen som fingeren gjør. Bare her; appen har ingen slik vei.
           printf '\nextension Naerhet { func prøveÅpne() { åpneEnStund() } }\n' >> hjem-ios/Hjem/Naerhet.swift
+          printf '\nextension Berøring { func prøveTrykk() { løftet = Date() } }\n' >> hjem-ios/Hjem/VeggLaas.swift
           printf '\nextension GjorelisteUtlogging { public static var antallOppgaver: Int { Holder.shared.store?.tasks.count ?? -1 } }\n' >> hjem-ios/GjorelisteKjerne/Sources/GjorelisteKjerne/Flis.swift
       - name: Lag en iPad- og en iPhone Duo-simulator
         run: |

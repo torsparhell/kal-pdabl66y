@@ -681,9 +681,12 @@ struct HusetView: View {
                              + (data.teslaBatteri.flatMap { Double($0.state) }.map { " · \(Int($0))\u{00a0}%" } ?? ""))
                             .foregroundStyle(.secondary)
                         Button(pa ? "Stopp forvarming" : "Forvarm") {
-                            Task { await data.haKall("climate", pa ? "turn_off" : "turn_on", ["entity_id": t.id], oppdaterEtter: 3) }
+                            Task { await data.varmBilen(!pa) }
                         }
                         .buttonStyle(.borderedProminent)
+                        #if os(iOS)
+                        .onAppear { Berøring.shared.fest() }   // Bilnøkkel må ha sett fingeren
+                        #endif
                     }
                 } else {
                     Text("Fant ingen klimastyring for bilen.").foregroundStyle(.secondary)
