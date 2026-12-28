@@ -27,6 +27,9 @@ on:
       bare:
         description: "Bare scener med dette i navnet (tomt = alle)"
         default: ""
+      github:
+        description: "true = GitHub sin maskin (vakta setter den når Macen forsvinner)"
+        default: "false"
 
 concurrency:
   group: skjermbilder-${{ github.ref }}
@@ -67,7 +70,31 @@ jobs:
           ACTIONS_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
+          TIL_GITHUB: ${{ inputs.github }}
         run: python3 .github/scripts/skjermbilder.py maskin
+
+  vakt:
+    needs: plan
+    if: contains(needs.plan.outputs.runs_on, 'self-hosted')
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    permissions:
+      contents: read
+      actions: write   # starter kjøringen på nytt hos GitHub
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - name: Flytt til GitHub hvis Macen forsvinner
+        env:
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          ACTIONS_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+          APPER: ${{ needs.plan.outputs.apper }}
+          BARE: ${{ inputs.bare }}
+        run: python3 .github/scripts/skjermbilder.py vakt
 
   bilder:
     needs: plan

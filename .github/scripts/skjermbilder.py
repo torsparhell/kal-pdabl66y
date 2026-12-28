@@ -43,7 +43,9 @@ def maskin():
     v = importlib.import_module("velg-maskin")
     try:
         run = v.M.hent("/actions/runs/" + os.environ["RUN_ID"])
-        if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
+        if os.environ.get("TIL_GITHUB") == "true":
+            sted, grunn = "github", "flyttet fordi Macen forsvant underveis"
+        elif "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
             sted, grunn = "github", "[ikke-mac] i commit-meldingen"
         elif v.i_mote():
             sted, grunn = "github", "Tor sitter i møte (kalenderen)"
@@ -57,6 +59,31 @@ def maskin():
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
         # Høyst to simulatorer samtidig på Macen (16 GB), den bygger ofte noe annet også
         f.write(f"runs_on={json.dumps(v.MERKER[sted])}\nparallelt={2 if sted == 'mac' else 3}\n")
+
+
+def vakt():
+    """Forsvinner Macen underveis, startes bildene på nytt hos GitHub (28.12.2026: kjøringen ble stående). Høyst én gang:
+    den nye kjøringen går på GitHub og har ingen vakt."""
+    import importlib, time, urllib.request
+    M = importlib.import_module("velg-maskin").M
+    borte = 0
+    for _ in range(80):
+        time.sleep(60)
+        try:
+            jobber = M.hent(f"/actions/runs/{os.environ['RUN_ID']}/jobs?per_page=100")["jobs"]
+            if all(j["status"] == "completed" for j in jobber if "self-hosted" in j["labels"]):
+                return print("Bildene er ferdige")
+            borte = 0 if M.macer() else borte + 1
+        except Exception as e:  # noqa: BLE001
+            print(f"Fikk ikke sjekket ({type(e).__name__}: {e})")   # vet ikke: hverken borte eller tilbake
+        if borte >= 4:
+            data = {"ref": os.environ["REF"], "inputs": {"apper": ",".join(a["app"] for a in json.loads(os.environ["APPER"])),
+                                                       "bare": os.environ.get("BARE", ""), "github": "true"}}
+            urllib.request.urlopen(urllib.request.Request(
+                f"{M.API}/actions/workflows/skjermbilder-ios.yml/dispatches", data=json.dumps(data).encode(), method="POST",
+                headers={"Authorization": "Bearer " + os.environ["ACTIONS_TOKEN"], "Accept": "application/vnd.github+json",
+                         "User-Agent": "skjermbilder"}), timeout=20)
+            return print("Macen har vært borte i fire minutter: startet på nytt hos GitHub")
 
 
 def forbered(app):
@@ -101,6 +128,8 @@ if __name__ == "__main__":
         plan(sys.argv[2] if len(sys.argv) > 2 else "")
     elif sys.argv[1] == "maskin":
         maskin()
+    elif sys.argv[1] == "vakt":
+        vakt()
     elif sys.argv[1] == "forbered":
         forbered(sys.argv[2])
     elif sys.argv[1] == "start":
