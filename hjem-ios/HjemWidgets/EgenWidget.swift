@@ -102,7 +102,7 @@ struct EgenWidgetView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Label(f.navn, systemImage: symbol).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if d.vis.isEmpty { Image(systemName: symbol).font(.system(size: 44)).frame(maxWidth: .infinity) }
+            if d.vis.isEmpty { Image(systemName: symbol).font(.largeTitle).imageScale(.large).frame(maxWidth: .infinity) }
             if størrelse == .middels, d.vis.count > 1 {
                 HStack(alignment: .top, spacing: 18) {
                     ForEach(d.vis.indices, id: \.self) { i in DelView(del: d.vis[i], liten: i > 0, rader: rader).frame(maxWidth: .infinity, alignment: .leading) }
@@ -138,14 +138,14 @@ private struct DelView: View {
         case .tall(let stor, let enhet, let under):
             VStack(alignment: .leading, spacing: 0) {
                 if !stor.isEmpty {
-                    Text(stor).font(liten ? .title2.weight(.bold) : .system(size: 44, weight: .heavy)).monospacedDigit()
+                    Text(stor).font(liten ? .title2.weight(.bold) : .largeTitle.weight(.heavy)).monospacedDigit()
                         .minimumScaleFactor(0.4).lineLimit(1)   // kutt-ok: tallet krymper, det kuttes ikke
                 }
                 if !enhet.isEmpty { Text(enhet).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }
                 if let under { Text(under).font(.caption).opacity(0.85).fixedSize(horizontal: false, vertical: true) }
             }
         case .tekst(let t, let stor): Text(t).font(stor ? .title2.weight(.bold) : .subheadline).fixedSize(horizontal: false, vertical: true)
-        case .symbol(let s): Image(systemName: s).font(.system(size: liten ? 28 : 46))
+        case .symbol(let s): Image(systemName: s).font(liten ? .title : .largeTitle).imageScale(.large)
         case .ring(let andel, let t, let enhet, let stolpe): ring(andel, t, enhet, stolpe || liten)
         case .liste(let l, let tom):
             if l.isEmpty { Text(tom).font(.subheadline) } else {

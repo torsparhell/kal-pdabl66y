@@ -1,5 +1,6 @@
 import CoreGraphics
 import Felles
+import GameController
 import LocalAuthentication
 import SwiftUI
 import WidgetKit
@@ -219,6 +220,28 @@ struct ElisabethSide: View {
             do { try await okt.loggInn(epost, passord) } catch { feil = (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error, innlogging: true) }
             passord = ""
             logger = false
+        }
+    }
+}
+
+/// Tallene på et tastatur koblet til skjermen, til snarveier på veggen
+@MainActor
+final class RNTast {
+    static let shared = RNTast()
+    private var følger: NSObjectProtocol?
+    func lytt(_ på: Bool) {
+        if let følger { NotificationCenter.default.removeObserver(følger) }
+        følger = nil
+        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
+        guard på else { return }
+        koble()
+        følger = NotificationCenter.default.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { _ in MainActor.assumeIsolated { RNTast.shared.koble() } }
+    }
+    private func koble() {
+        let taster: [GCKeyCode: String] = [.one: "1", .two: "2", .three: "3", .four: "4", .keypad1: "1", .keypad2: "2", .keypad3: "3", .keypad4: "4"]
+        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { _, _, kode, nede in
+            guard nede, let nr = taster[kode] else { return }
+            Task { @MainActor in RNBro.shared.si(["type": "hendelse", "hva": "tast", "id": nr]) }
         }
     }
 }

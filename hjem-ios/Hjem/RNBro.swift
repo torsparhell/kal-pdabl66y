@@ -275,7 +275,7 @@ final class RNBro: ObservableObject {
             // Elisabeth får aldri Tors fliser, og penger bare når han er nær – uansett hva koden ber om
             let lov = ny.compactMap(\.v).filter { r in
                 [r.x, r.y, r.b, r.h].allSatisfy { $0.isFinite && abs($0) < 9999 } && r.b > 1 && r.h > 1
-                    && (v.profil == "Tor" || !r.flis.type.kunTor) && r.flis.kanVises
+                    && r.flis.kanVises
             }
             let navn = (o["oppsett"] as? String).flatMap { $0.count <= 40 ? $0 : nil }
             if navn != oppsettNavn { oppsettNavn = navn }
@@ -286,7 +286,7 @@ final class RNBro: ObservableObject {
             if let nr = o["runde"] as? Int, nr != runde { runde = nr }
         case "fang": fang = o["paa"] as? Bool ?? false
         case "lagre":
-            guard let id = o["id"] as? String, Self.egen(id), var v = o["v"] else { return svarFeil(nr, "Ikke tillatt") }
+            guard let id = o["id"] as? String, Self.egen(id), var v = o["v"], id != Self.hennesRad || Vegg.shared.profil == "Tor" else { return svarFeil(nr, "Ikke tillatt") }
             // Plass til valg og innhold, ikke til filer
             guard let d = try? JSONSerialization.data(withJSONObject: ["v": v]), d.count < (id.hasPrefix(Self.valg) ? 60_000 : 250_000) else { return svarFeil(nr, "For stort") }
             if id.hasPrefix(VeggNokkel.rn) { v = medLåsvalg(v, id) }
@@ -301,7 +301,7 @@ final class RNBro: ObservableObject {
             }
             merk(id)
         case "slett":
-            guard let id = o["id"] as? String, Self.egen(id) else { return svarFeil(nr, "Ikke tillatt") }
+            guard let id = o["id"] as? String, Self.egen(id), id != Self.hennesRad || Vegg.shared.profil == "Tor" else { return svarFeil(nr, "Ikke tillatt") }
             if nr != 0 { si(["type": "svar", "nr": nr, "svar": true]) }
             rader[id] = nil
             merk(id)
@@ -342,7 +342,7 @@ final class RNBro: ObservableObject {
         case "les_opp":
             guard let tekst = o["tekst"] as? String, !tekst.isEmpty, tekst.count <= 500 else { return }
             let u = AVSpeechUtterance(string: tekst)
-            u.voice = AVSpeechSynthesisVoice(language: "nb-NO")
+            u.voice = (o["stemme"] as? String).flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? AVSpeechSynthesisVoice(language: "nb-NO")
             stemme.usesApplicationAudioSession = false   // ellers stopper musikken
             stemme.stopSpeaking(at: .immediate)
             stemme.speak(u)
@@ -440,6 +440,19 @@ final class RNBro: ObservableObject {
         let v = Naerhet.shared.besøk ? valg["naarBesok"] as? String ?? valg["naarLaast"] as? String : valg["naarLaast"] as? String
         return (v ?? f["laast"] as? String).flatMap(Låst.init(rawValue:))
     }
+    /// Hva Elisabeths profil kan bruke (Tor 28.12.2026: «La meg bestemme via min iphone»). {fliser: {type: ja}, paa: [kilder],
+    /// av: [kilder]}. Bare Tors profil kan endre raden. Hennes egne apper er ikke med: dem styrer hun selv.
+    static let hennesRad = valg + "elisabeth"
+    /// Av til han slår det på: e-post, penger, jobb og forening, huset og bilen
+    private static let hennesAv: Set<String> = RNData.tors.union(["hus", "biler"])
+    func kanBruke(_ kilde: String) -> Bool {
+        if Vegg.shared.profil == "Tor" { return true }
+        let r = rader[Self.hennesRad] as? [String: Any]
+        if (r?["av"] as? [String])?.contains(kilde) == true { return false }
+        return (r?["paa"] as? [String])?.contains(kilde) == true || !(Self.hennesAv.contains(kilde) || kilde.hasPrefix("epost:"))
+    }
+    func kanHa(_ type: FlisType) -> Bool { Vegg.shared.profil == "Tor" || ((rader[Self.hennesRad] as? [String: Any])?["fliser"] as? [String: Bool])?[type.rawValue] ?? !type.kunTor }
+
     /// Flisene han har laget selv («Lag din egen»), på alle veggene, til widgeten
     func egneFliser() -> [(id: String, valg: [String: Any])] {
         rader.compactMap { k, v -> (id: String, valg: [String: Any])? in
@@ -640,6 +653,7 @@ final class RNBro: ObservableObject {
         if Self.flettes(id) { grunnlag[id] = v }
         rader[id] = v
         kvitter(id, v)
+        if id == Self.hennesRad { RNData.shared.tillatelserEndret() }
         lagreLokalt()
         si(["type": "rad", "id": id, "v": v])
     }

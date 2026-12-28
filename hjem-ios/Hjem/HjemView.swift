@@ -31,6 +31,7 @@ struct HjemView: View {
                         HuskSeksjon()
                         BeskjedSeksjon()
                         ListeSeksjon()
+                        FliserSeksjon()
                         MerSeksjon()
                     }
                     .listStyle(.insetGrouped)
@@ -40,11 +41,6 @@ struct HjemView: View {
             .navigationTitle(vegg ? "" : Dato.overskrift())
             .toolbar {
                 // På veggen ligger tannhjulet i redigeringslinja (Tor 27.12.2026)
-                if !klokkelinje, Naerhet.erTelefon, let t = RNTillatt.shared.telefon {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink { RNSidevisning(side: t.side).navigationTitle(t.navn).navigationBarTitleDisplayMode(.inline) } label: { Label(t.navn, systemImage: t.ikon) }
-                    }
-                }
                 if !klokkelinje {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { visInnst = true } label: { Label("Innstillinger", systemImage: "gearshape") }
@@ -110,6 +106,20 @@ struct AngreBobler: View {
     }
 }
 
+
+/// «Fliser til iPaden» (Tor 28.12.2026 kl. 12.40): velge, lage og sende fliser fra telefonen. Siden er React Native og kommer
+/// over nett; raden vises når serveren sier at den er klar («hjem.tillatt», feltet telefon).
+private struct FliserSeksjon: View {
+    @State private var side = RNTillatt.shared.telefon
+    var body: some View {
+        Section {
+            if Naerhet.erTelefon, let side {
+                NavigationLink { RNSidevisning(side: side.side).navigationTitle(side.navn).navigationBarTitleDisplayMode(.inline) } label: { Label(side.navn, systemImage: side.ikon) }
+            }
+        }
+        .task { await ProveData.shared.hent(); side = RNTillatt.shared.telefon }
+    }
+}
 
 // MARK: - Mer (Tor sa ja 20.12.2026)
 

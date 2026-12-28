@@ -1,3 +1,4 @@
+import AVFoundation
 import Felles
 import GjorelisteKjerne
 import HjemRNBibliotek
@@ -10,7 +11,7 @@ import UserNotifications
 extension RNBro {
     /// Hva denne versjonen av appen kan, så koden over nett kan spørre i stedet for å gjette
     static let kan = ["sett", "valg", "abonner", "utfor", "tilgang", "aapneSide", "valglister", "lyd", "varsle", "lytt", "tale", "bakgrunn", "bakLag",
-                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering"]
+                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "hennes"]
 
     func svar(_ nr: Int, _ v: Any = true) { if nr != 0 { si(["type": "svar", "nr": nr, "svar": v]) } }
 
@@ -106,6 +107,10 @@ extension RNBro {
             settBakgrunn(b)
             svar(nr)
         case "bevegelser": settBevegelser(Set((o["navn"] as? [String] ?? []).prefix(5))); svar(nr)
+        case "logg": if let t = o["tekst"] as? String { Feillogg.logg("vegg.rn.kode", String(t.prefix(1000))) }
+        case "tast":
+            // Tastene 1–4 på et tastatur, eller en knapp som sier den er et. Hører bare etter når en flis bruker dem.
+            RNTast.shared.lytt(o["paa"] as? Bool ?? false); svar(nr)
         case "vaaken":
             // Skjermen holdes på uansett når enheten er en veggskjerm
             UIApplication.shared.isIdleTimerDisabled = Store.shared.erFastVegg || (o["paa"] as? Bool ?? false)
@@ -137,7 +142,8 @@ extension RNBro {
 
     /// Navn og id til valgene i flisene. Aldri beløp.
     private func valglister() -> [String: Any] {
-        var o: [String: Any] = ["apninger": Apning.allCases.map(\.rawValue)]
+        var o: [String: Any] = ["apninger": Apning.allCases.map(\.rawValue),
+                                "stemmer": AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("nb") }.map { ["v": $0.identifier, "navn": $0.name] }]
         if Album.harTilgang { o["album"] = [["id": "", "navn": "Favoritter"]] + Album.alle().map { ["id": $0.localIdentifier, "navn": $0.localizedTitle ?? "Uten navn"] } }
         if Vegg.shared.profil == "Tor" {
             o["kalendere"] = VeggKalender.shared.lager.calendars.filter { $0.eier == true }.map { ["id": $0.id, "navn": $0.name, "farge": $0.colorHex] }
@@ -169,7 +175,11 @@ enum RNHandlinger {
     static func utfor(_ h: String, _ d: [String: Any]) async throws -> [String: Any] {
         let id = d["id"] as? String ?? "", tekst = (d["tekst"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         func trengerTekst(_ maks: Int = 300) throws { if tekst.isEmpty || tekst.count > maks { throw Feil("Mangler tekst") } }
-        func trengerTor() throws { if Vegg.shared.profil != "Tor" { throw Feil("Bare på Tors profil") } }
+        func trengerTor() throws {
+            // Det han har åpnet for Elisabeths profil, kan hun også bruke
+            let kilde = h.hasPrefix("gjoremal.") ? "gjoremal" : h.hasPrefix("hendelse.") ? "kalender" : h.hasPrefix("post.") ? "post" : "bare Tor"
+            if !RNBro.shared.kanBruke(kilde) || (kilde == "bare Tor" && Vegg.shared.profil != "Tor") { throw Feil("Bare på Tors profil") }
+        }
         let lager = Store.shared, handle = HandleLager.felles
         switch h {
         // Gjøreliste og husarbeid
@@ -324,6 +334,11 @@ enum RNHandlinger {
         case "spotify.forrige": SpotifyStyrer.shared.forrige(); return [:]
         case "spotify.api":
             return ["svar": try await SpotifyStyrer.shared.api(d["metode"] as? String ?? "GET", d["sti"] as? String ?? "", d["sporring"] as? [String: String] ?? [:], d["kropp"])]
+        case "spotify.loggUt": SpotifyStyrer.shared.loggUtLister(); return [:]
+        case "bilder.velg":
+            // Googles egen velger. Appen får bare bildene han velger der.
+            guard GoogleFoto.shared.status == .klar else { throw Feil("Velgeren er åpen fra før") }
+            GoogleFoto.shared.velg(); return [:]
         case "spotify.loggInn": Task { await SpotifyStyrer.shared.loggInn() }; return [:]
         // Filer og bilder
         case "fil.send": return try await RNFiler.send(d["adresse"] as? String ?? "")
@@ -338,7 +353,9 @@ enum RNHandlinger {
             f.album = d["album"] as? String; f.kilde = d["kilde"] as? String
             return ["bilder": await RNData.shared.bilder(f, antall: d["antall"] as? Int ?? 5, tilfeldig: d["tilfeldig"] as? Bool ?? true)]
         // Huset og bilen
-        case "hus": return try await RNHusStyrer.shared.kall(d)
+        case "hus":
+            guard RNBro.shared.kanBruke("hus") else { throw Feil("Ikke tillatt på denne profilen") }
+            return try await RNHusStyrer.shared.kall(d)
         case "bil": return try await Bilnøkkel.shared.kall(d["handling"] as? String ?? "")
         case "bil.styring":
             try trengerTor()
@@ -365,7 +382,7 @@ enum RNHandlinger {
 
     /// Én e-post, med teksten. Lagres aldri. Er veggen låst, bare den som er festet med «Vis alltid».
     private static func post(_ id: String, _ konto: String) async throws -> [String: Any] {
-        guard Vegg.shared.profil == "Tor", Naerhet.shared.nær || RNBro.shared.erFestet(id) else { throw Feil("Lås opp veggen først") }
+        guard RNBro.shared.kanBruke("post"), Naerhet.shared.nær || RNBro.shared.erFestet(id) else { throw Feil("Lås opp veggen først") }
         guard !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { throw Feil("Ugyldig") }
         let e = try await VeggBrev.shared.hentEn(id, konto: konto)
         // Låst mens den ble hentet

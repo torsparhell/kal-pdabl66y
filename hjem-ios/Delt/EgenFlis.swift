@@ -302,7 +302,8 @@ struct EgenFlis {
             guard let kort = k["kilde"] as? String, let kk = Self.katalog[kort] else { return nil }
             let (t, r) = rader(kort, k["hvor"])
             if t != .klar { return .liste([], tom: Self.hvorfor(t)) }
-            return .liste(r.prefix(Int(Self.tall(k["maks"]) ?? 50)).map { (celle(kort, kk.tittel, $0), (k["under"] as? String).map { f in celle(kort, f, $0) } ?? "") }, tom: "Ingenting nå")
+            let under = k["under"] as? String
+            return .liste(r.prefix(Int(Self.tall(k["maks"]) ?? 50)).map { rad in (celle(kort, kk.tittel, rad), under.map { celle(kort, $0, rad) } ?? "") }, tom: "Ingenting nå")
         case "avkryssing":
             let p = k["punkter"] as? [JSONRad] ?? [], fra = k["nullstill"] as? String == "dag" ? dagstart(nå) : k["nullstill"] as? String == "uke" ? ukestart(nå) : .distantPast
             let n = p.filter { q in (q["id"] as? String).flatMap { Self.tall(kryss[$0]) }.map { $0 > 0 && Self.dato($0) >= fra } ?? false }.count

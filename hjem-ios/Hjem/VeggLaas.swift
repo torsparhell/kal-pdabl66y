@@ -20,7 +20,7 @@ extension VeggFlis {
     var låsValg: Låst { Låst(rawValue: laast ?? "") ?? ([.brev, .sparemal, .formue, .budsjett].contains(type) ? .skjul : .alltid) }
     /// Kan ligge på oppsettet som vises nå. Penger som er skjult når veggen er låst, finnes bare på Nær.
     @MainActor var kanVises: Bool {
-        (Vegg.shared.profil == "Tor" || !type.kunTor) && (!type.kunNær || låsValg != .skjul || Vegg.shared.oppsett == .nær || Naerhet.shared.nær)
+        RNBro.shared.kanHa(type) && (!type.kunNær || låsValg != .skjul || Vegg.shared.oppsett == .nær || Naerhet.shared.nær)
     }
 }
 

@@ -15,7 +15,7 @@ final class RNData {
                        "bilder", "album", "gjoremaltall", "post", "penger", "skjerm", "posisjoner", "hjemsted", "poeng", "kjeder", "plakat", "dagsverk",
                        "postantall", "pengeframdrift", "formuehistorikk", "formueretning", "bil.styring", "handleliste.pleier", "elisabeth"]
     /// Det bare Tors profil får
-    private static let tors: Set<String> = ["gjoremaltall", "vakter", "kalender", "kalendere", "gjoremal", "post", "penger", "moter", "posisjoner", "hjemsted", "poeng", "kjeder", "plakat", "dagsverk",
+    static let tors: Set<String> = ["gjoremaltall", "vakter", "kalender", "kalendere", "gjoremal", "post", "penger", "moter", "posisjoner", "hjemsted", "poeng", "kjeder", "plakat", "dagsverk",
                                              "postantall", "pengeframdrift", "formuehistorikk", "formueretning", "bil.styring"]
     /// Det som følger låsen, og skal bort med en gang veggen låses
     private static let låste: Set<String> = ["post", "postantall", "penger", "pengeframdrift", "formuehistorikk", "formueretning"]
@@ -151,7 +151,7 @@ final class RNData {
 
     /// Hva flisene som bruker kilden, får vise nå. Standarden er skjult.
     func åpning(_ kilde: String) -> Låst {
-        guard Vegg.shared.profil == "Tor" else { return .skjul }
+        guard RNBro.shared.kanBruke(kilde) else { return .skjul }
         if Naerhet.shared.nær { return .alltid }
         var best = Låst.skjul
         for (f, valg) in RNBro.shared.flisvalgNå() {
@@ -180,6 +180,8 @@ final class RNData {
         let n = ønsket.filter { Self.låste.contains($0) || $0.hasPrefix("epost:") || $0.hasPrefix("elisabeth") || RNTillatt.shared.kilder[$0]?.vern != nil }
         if !n.isEmpty { send(n) }
     }
+    /// Tor har endret hva Elisabeths profil kan bruke: gjelder med en gang
+    func tillatelserEndret() { endret(straks: true) }
     /// Elisabeth er logget ut: ingenting av hennes ligger igjen
     func tømHenne() {
         for n in egne.keys where n.hasPrefix("elisabeth.") { egne[n] = nil }
@@ -199,7 +201,7 @@ final class RNData {
     private func send(_ navn: Set<String>) {
         for n in navn.intersection(ønsket).sorted() {
             var o: [String: Any] = ["type": "kilde", "navn": n]
-            if Self.tors.contains(n) || n.hasPrefix("epost:") || RNTillatt.shared.kilder[n]?.kunTor == true, Vegg.shared.profil != "Tor" {
+            if !RNBro.shared.kanBruke(n) || (RNTillatt.shared.kilder[n]?.kunTor == true && Vegg.shared.profil != "Tor") {
                 o["status"] = "mangler"
             } else {
                 o.merge(les(n)) { $1 }
