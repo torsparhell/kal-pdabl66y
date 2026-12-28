@@ -46,7 +46,7 @@ final class SpotifyStyrer: NSObject, ObservableObject {
     /// Korte nøkler til spillelistene, per profil
     private var nøkler: [String: (nøkkel: String, utløper: Date)] = [:]
 
-    private static let omslagsfil = URL.cachesDirectory.appending(path: "spotify-omslag.jpg")
+    static let omslagsfil = URL.cachesDirectory.appending(path: "spotify-omslag.jpg")
 
     private override init() {
         super.init()
@@ -294,6 +294,48 @@ final class SpotifyStyrer: NSObject, ObservableObject {
         }, s.next != nil)
     }
 
+    /// Resten av Spotify til fliser i React Native: køen, høyttalerne, volumet og søk. Bare spilleren, søket og listene, med
+    /// innloggingen til profilen som vises. Er han logget inn fra før 0.8.0, må han logge inn på nytt for køen og høyttalerne.
+    func api(_ metode: String, _ sti: String, _ sporring: [String: String], _ kropp: Any?) async throws -> Any {
+        guard ["GET", "PUT", "POST"].contains(metode), sti.wholeMatch(of: #/[A-Za-z0-9\/_-]{2,120}/#) != nil,
+              ["me/player", "search", "me/playlists", "playlists/", "me/tracks", "tracks/"].contains(where: { sti.hasPrefix($0) }), metode == "GET" || sti.hasPrefix("me/player") else { throw RNHandlinger.Feil("Ikke tillatt") }
+        let profil = Vegg.shared.profil
+        var c = URLComponents(string: "https://api.spotify.com/v1/" + sti)!
+        if !sporring.isEmpty { c.queryItems = sporring.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        for forsøk in 0..<2 {
+            var r = URLRequest(url: c.url!, timeoutInterval: 20)
+            r.httpMethod = metode
+            do { r.setValue("Bearer \(try await tilgang(profil))", forHTTPHeaderField: "Authorization") } catch let f as Feil where f.mistet { throw RNHandlinger.Feil("Logg inn i Spotify") }
+            if let kropp, JSONSerialization.isValidJSONObject(kropp) { r.httpBody = try JSONSerialization.data(withJSONObject: kropp); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+            let (d, svar) = try await URLSession.shared.data(for: r)
+            let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+            if kode == 401, forsøk == 0 { nøkler[profil] = nil; continue }
+            guard (200..<300).contains(kode) else { throw RNHandlinger.Feil(kode == 403 ? "Logg inn i Spotify på nytt" : "Spotify svarte ikke (\(kode))") }
+            return (try? JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)) ?? [String: Any]()
+        }
+        throw RNHandlinger.Feil("Spotify svarte ikke")
+    }
+
+    /// Fargene i omslaget, lyse nok til å lyse: fire ruter av bildet
+    lazy var fargerFor: [String: [String]] = [:]
+    func omslagsfarger() -> [String] {
+        guard let l = laat, let b = omslag?.cgImage else { return [] }
+        if let f = fargerFor[l.uri] { return f }
+        var px = [UInt8](repeating: 0, count: 16)
+        guard let ctx = CGContext(data: &px, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+        ctx.interpolationQuality = .high
+        ctx.draw(b, in: CGRect(x: 0, y: 0, width: 2, height: 2))
+        let f = (0..<4).map { i -> String in
+            var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0
+            UIColor(red: CGFloat(px[i * 4]) / 255, green: CGFloat(px[i * 4 + 1]) / 255, blue: CGFloat(px[i * 4 + 2]) / 255, alpha: 1).getHue(&h, saturation: &s, brightness: &v, alpha: nil)
+            var r: CGFloat = 0, g: CGFloat = 0, bl: CGFloat = 0
+            UIColor(hue: h, saturation: min(1, s * 1.4), brightness: max(0.75, v), alpha: 1).getRed(&r, green: &g, blue: &bl, alpha: nil)
+            return String(format: "#%02X%02X%02X", Int(r * 255), Int(g * 255), Int(bl * 255))
+        }
+        fargerFor = [l.uri: f]
+        return f
+    }
+
     /// Gyldig nøkkel for profilen, fornyet ved behov
     private func tilgang(_ profil: String) async throws -> String {
         if let n = nøkler[profil], n.utløper > Date().addingTimeInterval(60) { return n.nøkkel }
@@ -336,7 +378,7 @@ final class SpotifyStyrer: NSObject, ObservableObject {
         c.queryItems = [
             URLQueryItem(name: "client_id", value: klient), URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "redirect_uri", value: Self.adresse.absoluteString), URLQueryItem(name: "state", value: merke),
-            URLQueryItem(name: "scope", value: "playlist-read-private playlist-read-collaborative app-remote-control"),
+            URLQueryItem(name: "scope", value: "playlist-read-private playlist-read-collaborative app-remote-control user-read-playback-state user-modify-playback-state user-read-currently-playing user-library-read"),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "code_challenge", value: Self.base64(Data(SHA256.hash(data: Data(hemmelig.utf8))))),
         ]
@@ -457,18 +499,18 @@ struct SpotifyFlis: View {
 
     var body: some View {
         Flis(tittel: nil, ikon: nil, farger: VeggFarge.spotify) {
-            HStack {
-                Label("SPOTIFY", systemImage: "music.note").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if spotify.klient != nil, !(lav && flis.b == 1) {
-                    Button { visLister = true } label: {
-                        Image(systemName: "music.note.list").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(blekk)
-                    .accessibilityLabel("Spillelister")
-                    .padding(-12)
+            let tittel = FlisTittel(flis)
+            if tittel.vis {
+                HStack {
+                    Label((tittel.tekst ?? "Spotify").uppercased(), systemImage: tittel.ikon ?? "music.note")
+                        .font(.footnote.weight(.bold)).foregroundStyle(tittel.farge ?? .secondary)
+                    Spacer(minLength: 0)
+                    listeknapp
                 }
+            } else {
+                // Uten tittel ligger knappen oppå, i samme hjørne
+                Color.clear.frame(maxWidth: .infinity).frame(height: 0).overlay(alignment: .topTrailing) { listeknapp.padding(.trailing, 2) }
+                    .padding(.bottom, -8).zIndex(1)
             }
             if spotify.klient == nil {
                 Text("Koblingen til Spotify er ikke satt opp ennå.").font(.title3).foregroundStyle(.secondary)
@@ -491,6 +533,18 @@ struct SpotifyFlis: View {
         .dynamicTypeSize(.large)
         .task { await spotify.hold() }
         .sheet(isPresented: $visLister) { SpotifyLister() }
+    }
+
+    @ViewBuilder private var listeknapp: some View {
+        if spotify.klient != nil, !(lav && flis.b == 1) {
+            Button { visLister = true } label: {
+                Image(systemName: "music.note.list").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(blekk)
+            .accessibilityLabel("Spillelister")
+            .padding(-12)
+        }
     }
 
     private var omslag: some View {

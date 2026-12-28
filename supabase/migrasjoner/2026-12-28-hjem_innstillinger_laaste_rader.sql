@@ -1,0 +1,2 @@
+-- KJØRT 28.12.2026 kl. 15.10. Appene leser disse radene, men skriver dem aldri. Bare chatten og serveren endrer dem.
+alter policy owner_all on public.hjem_innstillinger using (public.is_owner()) with check (public.is_owner() and id not in ('claude-sjekk', 'hjem.prove.rn', 'hjem.tillatt') and not (data ?| array['steg','script','automasjoner','hjelpere','input_number','timer','slaa_av','slaa_paa','test','kode']));

@@ -77,6 +77,7 @@ final class ProveData: ObservableObject {
     func ta(_ id: String, _ raw: Data, tid: String? = nil) {
         if id == Self.oppsettId { les(raw) }
         if id == "hjem.prove.rn" { RNKode.shared.ta(raw) }
+        if id == RNTillatt.rad { RNTillatt.shared.ta(raw) }
         RNBro.shared.ta(id, raw, tid: tid)
         if id == Self.valgId {
             Vegger.shared.ta(id, raw)
@@ -98,9 +99,16 @@ final class ProveData: ObservableObject {
         guard API.shared.isLoggedIn else { return }
         do {
             let nr = RNBro.shared.endringer
-            let rader = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
-                URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "id", value: "like.hjem.prove*"),
-            ])
+            // Side for side: serveren gir høyst 1000 rader, og en rad som mangler, ville blitt tatt for slettet
+            var rader: [Innstilling] = []
+            while true {
+                let side = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
+                    URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "or", value: "(id.like.hjem.prove*,id.like.hjem.rn.valg.*,id.eq.hjem.tillatt)"),
+                    URLQueryItem(name: "order", value: "id.asc"), URLQueryItem(name: "limit", value: "300"),
+                ] + (rader.last.map { [URLQueryItem(name: "id", value: "gt." + $0.id)] } ?? []))
+                rader += side
+                if side.count < 300 { break }
+            }
             // Noe ble endret her mens den hentet: svaret kan være eldre, og ny flis ville blitt meldt som slettet
             guard nr == RNBro.shared.endringer else {
                 try? await Task.sleep(for: .seconds(2))
@@ -195,7 +203,7 @@ private struct ProveVegg: View {
         // Fliser som bare finnes på prøveveggen. Elisabeth får ikke Tors, og penger bare når han er nær.
         for (navn, r) in endringer.sorted(by: { $0.key < $1.key }) where !funnet.contains(navn) && r.skjul != true {
             guard let t = FlisType(rawValue: navn), t != .profil, let x = r.x, let y = r.y, let b = r.b, let h = r.h,
-                  vegg.profil == "Tor" || !t.kunTor, !t.kunNær || vegg.oppsett == .nær else { continue }
+                  VeggFlis(type: t, x: 0, y: 0, b: 1, h: 1).kanVises else { continue }
             ut.append(plass(VeggFlis(type: t, x: rute(x), y: rute(y), b: max(1, rute(b)), h: max(1, rute(h))), r))
         }
         for fri in o.fri ?? [] where fri.erstatter == nil {

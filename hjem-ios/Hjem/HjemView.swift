@@ -31,6 +31,7 @@ struct HjemView: View {
                         HuskSeksjon()
                         BeskjedSeksjon()
                         ListeSeksjon()
+                        FliserSeksjon()
                         MerSeksjon()
                     }
                     .listStyle(.insetGrouped)
@@ -70,8 +71,12 @@ struct AngreBobler: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var data = MacData.shared
     @ObservedObject private var handle = HandleLager.felles
+    @ObservedObject private var bro = RNBro.shared
     var body: some View {
-        if let o = data.angreOppgave {
+        // Veggen i React Native viser den samme angringen i sin egen boble (SwiftGjort)
+        if store.erVegg, bro.tarGjort {
+            EmptyView()
+        } else if let o = data.angreOppgave {
             // Gjøremål krysset av: samme boble som beskjeder og listerader (fl-hjem-01)
             boble("«\(o.t)» er krysset av") { data.angreFullfor() }
         } else if let r = store.angreHusk {
@@ -105,6 +110,20 @@ struct AngreBobler: View {
     }
 }
 
+
+/// «Fliser til iPaden» (Tor 28.12.2026 kl. 12.40): velge, lage og sende fliser fra telefonen. Siden er React Native og kommer
+/// over nett; raden vises når serveren sier at den er klar («hjem.tillatt», feltet telefon).
+private struct FliserSeksjon: View {
+    @State private var side = RNTillatt.shared.telefon
+    var body: some View {
+        Section {
+            if Naerhet.erTelefon, let side {
+                NavigationLink { RNSidevisning(side: side.side) } label: { Label(side.navn, systemImage: side.ikon) }
+            }
+        }
+        .task { await ProveData.shared.hent(); side = RNTillatt.shared.telefon }
+    }
+}
 
 // MARK: - Mer (Tor sa ja 20.12.2026)
 
@@ -379,7 +398,7 @@ struct NyttAHuske: View {
 }
 
 /// Feltet som ark fra huskeliste-flisa, så tastaturet aldri dekker det
-private struct HuskeArk: View {
+struct HuskeArk: View {
     @Environment(\.dismiss) private var lukk
     var body: some View {
         NavigationStack {
@@ -400,13 +419,27 @@ private struct FlisTopp: View {
     let leggTil: () -> Void
     @Environment(\.flisBlekk) private var blekk
     @Environment(\.flisTradisjonell) private var tradisjonell
+    @Environment(\.flisTittel) private var egen
 
+    /// Uten tittel tar toppen ingen plass, men plussen står der den sto. Radene holder seg unna den (`toppPlass`).
     var body: some View {
-        HStack {
-            Label { Text(tittel.uppercased()) } icon: { Image(systemName: ikon) }
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(tradisjonell ? farge : .secondary)
-            Spacer(minLength: 0)
+        if egen.vis {
+            HStack {
+                Label { Text((egen.tekst ?? tittel).uppercased()) } icon: { Image(systemName: egen.ikon ?? ikon) }
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(egen.farge ?? (tradisjonell ? farge : .secondary))
+                Spacer(minLength: 0)
+                knapp
+            }
+        } else {
+            Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+                .overlay(alignment: .topTrailing) { knapp }
+                .padding(.bottom, -8)   // lufta mellom toppen og radene
+                .zIndex(1)
+        }
+    }
+
+    private var knapp: some View {
             Button(action: leggTil) {
                 Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect)
             }
@@ -414,8 +447,13 @@ private struct FlisTopp: View {
             .foregroundStyle(blekk)
             .accessibilityLabel(pluss)
             .padding(-12)   // trykkflaten går ut i kanten av flisa, så tittellinja ikke blir høyere
-        }
     }
+}
+
+/// Uten tittel står plussen i samme høyde som den første raden
+private struct ToppPlass: ViewModifier {
+    @Environment(\.flisTittel) private var tittel
+    func body(content: Content) -> some View { content.padding(.trailing, tittel.vis ? 0 : 36) }
 }
 
 struct ListeRadView: View {
@@ -572,6 +610,11 @@ struct VeggView: View {
 
     fileprivate func flisInnhold(_ f: VeggFlis) -> some View {
         vegginnhold(f)
+            .modifier(LåstFlis(flis: f))
+            .environment(\.flisTittel, FlisTittel(f))
+            .environment(\.flisRader, f.tall("rader", 1...30).map(Int.init))
+            .environment(\.flisLuft, f.tall("luft", 0...60) ?? 16)
+            .environment(\.flisHjorne, f.tall("hjorne", 0...60) ?? 28)
             .environment(\.flisHoyde, f.h).environment(\.flisBredde, f.b)
             .environment(\.flisTradisjonell, f.tradisjonell)
             .environment(\.flisBlekk, f.tradisjonell ? Color.primary : .white)
@@ -610,12 +653,8 @@ struct VeggView: View {
         case .klokke: KlokkeFlis()
         case .profil: EmptyView()   // bare i gamle oppsett, tas bort av fjernProfilflis
         case .vaer: VaerFlis()
-        case .gjoremal, .husarbeid:
-            // Gjørelistas egen kode (Tor 27.12.2026); innloggingen er Hjems
-            GjorelisteFlis(b: f.b, h: f.h, bareHus: f.bareHus ?? false, husarbeid: f.type == .husarbeid, tradisjonell: f.tradisjonell) {
-                let t = try await API.shared.token()
-                return HjemOkt(tilgang: t, utloper: Date().timeIntervalSince1970 + 120, epost: await API.shared.email)
-            }
+        case .gjoremal, .husarbeid: GjøremålFlis(flis: f)
+        case .smart: SmartFlis(flis: f)
         case .kalender:
             // Lave fliser har ikke plass til måneden
             if f.h >= 3 || (f.b >= 2 && f.h >= 2) { VeggAlmanakk(skjulte: Set(f.skjulte ?? [])) }
@@ -636,6 +675,43 @@ struct VeggView: View {
     }
 }
 
+/// Gjørelistas egen kode (Tor 27.12.2026); innloggingen er Hjems
+struct GjørelisteInnhold: View {
+    let flis: VeggFlis
+    let utenHusarbeid: Bool
+    var body: some View {
+        GjorelisteFlis(b: flis.b, h: flis.h, bareHus: flis.bareHus ?? false, husarbeid: flis.type == .husarbeid, tradisjonell: flis.tradisjonell,
+                       utenHusarbeid: utenHusarbeid, visTittel: flis.visTittel ?? true, tittel: flis.tekst("tittel")) {
+            let t = try await API.shared.token()
+            return HjemOkt(tilgang: t, utloper: Date().timeIntervalSince1970 + 120, epost: await API.shared.email)
+        }
+    }
+}
+
+/// Tittelen på flisa: skjult, eller med egen tekst, symbol og farge (Tor 28.12.2026)
+struct FlisTittel: Equatable {
+    var vis = true
+    var tekst: String?
+    var ikon: String?
+    var farge: Color?
+    init() {}
+    init(_ f: VeggFlis) {
+        vis = f.visTittel ?? true
+        tekst = f.tekst("tittel")
+        ikon = f.tekst("tittelIkon")
+        farge = f.tekst("tittelFarge").map { Color(hex: $0) }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var flisTittel = FlisTittel()
+    /// Høyst så mange rader, valgt i React Native
+    @Entry var flisRader: Int? = nil
+    /// Lufta inne i flisa, og hvor runde hjørnene er
+    @Entry var flisLuft: CGFloat = 16
+    @Entry var flisHjorne: CGFloat = 28
+}
+
 /// Innholdet i én flis utenfor rutenettet (den låste fullskjermen)
 struct VeggInnholdAlene: View {
     let flis: VeggFlis
@@ -654,26 +730,30 @@ struct Flis<Innhold: View>: View {
     @Environment(\.colorScheme) var modus
     @Environment(\.flisTradisjonell) private var tradisjonell
     @Environment(\.flisFarger) private var fraServeren
+    @Environment(\.flisTittel) private var egen
+    @Environment(\.flisLuft) private var luft
+    @Environment(\.flisHjorne) private var hjørne
 
     var body: some View {
         // Tradisjonell: hvit og svart etter systemet, uansett hvilke farger flisa har
         let farger = tradisjonell ? nil : fraServeren ?? self.farger
         let bakgrunn = tradisjonell ? AnyShapeStyle(Color(.secondarySystemGroupedBackground)) : self.bakgrunn
         VStack(alignment: .leading, spacing: 8) {
-            if let tittel {
-                Label { Text(tittel.uppercased()) } icon: { if let ikon { Image(systemName: ikon) } }
+            // Uten tittel begynner innholdet helt øverst og får plassen
+            if let tittel, egen.vis {
+                Label { Text((egen.tekst ?? tittel).uppercased()) } icon: { if let ikon = egen.ikon ?? ikon { Image(systemName: ikon) } }
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(farger == nil ? farge : .secondary)
+                    .foregroundStyle(egen.farge ?? (farger == nil ? farge : .secondary))
             }
             innhold
         }
-        .padding(16)
+        .padding(luft)
         .fontDesign(tradisjonell ? .default : .rounded)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .environment(\.colorScheme, farger == nil ? modus : .dark)
         .background(farger.map { AnyShapeStyle(LinearGradient(colors: $0, startPoint: .topLeading, endPoint: .bottomTrailing)) } ?? bakgrunn,
-                    in: .rect(cornerRadius: 28))
-        .clipShape(.rect(cornerRadius: 28))
+                    in: .rect(cornerRadius: hjørne))
+        .clipShape(.rect(cornerRadius: hjørne))
     }
 }
 
@@ -905,7 +985,7 @@ private struct HuskeFlis: View {
             if rader.isEmpty {
                 Text("Ingenting å huske.").font(.title2).foregroundStyle(.secondary)
             } else {
-                SomFårPlass(antall: rader.count) { n in ForEach(rader.prefix(n)) { rad($0) } }
+                SomFårPlass(antall: rader.count) { n in ForEach(rader.prefix(n)) { rad($0) } }.modifier(ToppPlass())
             }
         }
         .dynamicTypeSize(.large ... .xLarge)
@@ -948,7 +1028,7 @@ private struct HandleFlis: View {
                 Text("Ingenting å handle.").font(.title2).foregroundStyle(.secondary)
             } else {
                 // Hele rader: får ikke alle plass, står «og N til»
-                SomFårPlass(antall: varer.count) { n in ForEach(varer.prefix(n)) { rad($0) } }
+                SomFårPlass(antall: varer.count) { n in ForEach(varer.prefix(n)) { rad($0) } }.modifier(ToppPlass())
             }
         }
         .dynamicTypeSize(.large ... .xLarge)
@@ -1030,6 +1110,7 @@ enum VeggFarge {
 /// Mens flisene redigeres står «Legg til» og Nær/Borte her også (Tor 27.12.2026: alt i toppmenyen).
 struct Klokkelinje: View {
     var innstillinger: () -> Void
+    @AppStorage("topp.klokke") private var klokke = false
     /// Prøveveggen redigeres fra serveren; «Rediger» ville flyttet flisene på den vanlige veggen
     var prøve = false
     @ObservedObject var vegg = Vegg.shared
@@ -1048,9 +1129,12 @@ struct Klokkelinje: View {
 
     private func rad(kort: Bool) -> some View {
         HStack(spacing: 10) {
-            TimelineView(.everyMinute) { ctx in
-                Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
-                    .font(.headline).monospacedDigit().fixedSize()
+            // Borte som standard (Tor 28.12.2026: «jeg trenger ikke klokka i menyen»). Kan slås på i Innstillinger.
+            if klokke {
+                TimelineView(.everyMinute) { ctx in
+                    Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
+                        .font(.headline).monospacedDigit().fixedSize()
+                }
             }
             if !vegg.rediger { VeggKnapp() }
             if vegg.rediger {

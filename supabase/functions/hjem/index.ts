@@ -3,8 +3,12 @@
 //   - Home Assistant (lys, støvsuger, Tesla, musikk)   secrets: HA_URL, HA_TOKEN
 //   - Julegavearket via Google Apps Script              secrets: JULEGAVE_URL, JULEGAVE_TOKEN
 //   - Delte iCloud-album (bilder)                       ingen nøkkel
+//   - Bilen, bare fra skjermer han har godkjent (bil.ts)  enhetene står i tabellen hjem_server, ikke her
 // Bare innloggede brukere der is_owner() er sann slipper gjennom (verify_jwt = true).
 // Kilden her er fasit: en push til main legger den ut (supabase/edge-kart.json, edge-utlegg.yml). Lagt inn fra v16 12.12.2026.
+
+import { bilen, enhet, type Oppsett, posisjoner, type Register, register, trygtKall, strom, tidsplan } from "./hus.ts";
+import { Avvist, type Dor, kommando, type Skjerm, meldInn } from "./bil.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -106,6 +110,61 @@ async function haWs(kommandoer: Record<string, unknown>[], ms = 25000): Promise<
     ws.onerror = () => { clearTimeout(tid); reject(new Error("Websocket-feil")); };
   });
 }
+
+// ---------- Hjemme 0.8.0: oppsettet på serveren, rommene og bilen ----------
+// Tabellene hjem_server og hjem_bil_* er lukket for appene. Bare denne funksjonen (service_role) når dem.
+async function db(sti: string, init: RequestInit = {}): Promise<any> {
+  const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const r = await fetch(`${SB_URL}/rest/v1/${sti}`, { ...init, signal: AbortSignal.timeout(TIDSGRENSE), headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
+  if (!r.ok) throw Object.assign(new Error(`Databasen svarte ${r.status}`), { status: r.status });
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+let oppsettNaa: { tid: number; v: Oppsett } | null = null;
+async function oppsett(ferskt = false): Promise<Oppsett> {
+  if (!ferskt && oppsettNaa && Date.now() - oppsettNaa.tid < 60_000) return oppsettNaa.v;
+  const v = ((await db("hjem_server?id=eq.hus&select=data"))?.[0]?.data ?? {}) as Oppsett;
+  oppsettNaa = { tid: Date.now(), v };
+  return v;
+}
+// Rommene endrer seg nesten aldri. Svarer ikke registeret, vises enhetene uten rom.
+let registerNaa: { tid: number; v: Register } | null = null;
+async function rommene(): Promise<Register> {
+  if (registerNaa && Date.now() - registerNaa.tid < 1_800_000) return registerNaa.v;
+  try {
+    const [r, e, n, d] = await haWs([{ type: "config/area_registry/list" }, { type: "config/floor_registry/list" }, { type: "config/entity_registry/list" }, { type: "config/device_registry/list" }], 8000);
+    registerNaa = { tid: Date.now(), v: register(r.result, e.result, n.result, d.result) };
+  } catch { registerNaa = { tid: Date.now() - 1_500_000, v: registerNaa?.v ?? { rom: {}, etasje: {} } }; }
+  return registerNaa.v;
+}
+/** Et bilde fra Home Assistant (printeren). Adressen og nøkkelen blir her. */
+async function haBilde(id: string): Promise<{ type: string; data: string }> {
+  const url = Deno.env.get("HA_URL")!, d = id.split(".")[0];
+  if (!["image", "camera"].includes(d)) throw new Error("Ikke et bilde");
+  const r = await fetch(`${url.replace(/\/$/, "")}/api/${d === "image" ? "image" : "camera"}_proxy/${id}`, { headers: { Authorization: `Bearer ${Deno.env.get("HA_TOKEN")}` }, signal: AbortSignal.timeout(TIDSGRENSE) });
+  const type = r.headers.get("content-type") ?? "";
+  if (!r.ok || !type.startsWith("image/")) throw new Error("Bildet svarer ikke");
+  const b = new Uint8Array(await r.arrayBuffer());
+  if (b.length > 4_000_000) throw new Error("Bildet er for stort");
+  let t = ""; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192));
+  return { type, data: btoa(t) };
+}
+const bilDor: Dor = {
+  naa: () => Date.now(),
+  skjerm: async (id) => (await db(`hjem_bil_skjermer?id=eq.${encodeURIComponent(id)}`))?.[0] as Skjerm ?? null,
+  meldInn: async (v, maks) => (await db("rpc/hjem_bil_meld_inn", { method: "POST", body: JSON.stringify({ p_id: v.id, p_navn: v.navn, p_nokkel: v.nokkel, p_maks: Math.floor(maks) }) })) === true,
+  brukNummer: async (nummer) => {
+    try { await db("hjem_bil_nummer", { method: "POST", body: JSON.stringify({ nummer }) }); } catch (e) { if ((e as any).status === 409) return false; throw e; }
+    await db(`hjem_bil_nummer?tid=lt.${new Date(Date.now() - 3_600_000).toISOString()}`, { method: "DELETE" }).catch(() => {});
+    return true;
+  },
+  antall: async (h, siden) => (await db(`hjem_bil_logg?select=id&handling=in.(${h.map((x) => `"${x}"`).join(",")})&tid=gt.${new Date(siden).toISOString()}&limit=200`) ?? []).length,
+  logg: async (r) => { await db("hjem_bil_logg", { method: "POST", body: JSON.stringify(r) }); },
+  sett: async (id) => { await db(`hjem_bil_skjermer?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ sist: new Date().toISOString() }) }); },
+  tilstander: async () => { const st = await ha("/api/states"); return Array.isArray(st) ? st : []; },
+  // Bilen kan bruke litt tid på å våkne
+  kall: async (domene, tjeneste, enhet) => { await ha(`/api/services/${domene}/${tjeneste}`, { method: "POST", body: JSON.stringify({ entity_id: enhet }) }, 25000); },
+};
 
 // ---------- Julegaver (Apps Script) ----------
 async function julegaver(body: Record<string, unknown>) {
@@ -439,17 +498,51 @@ Deno.serve(async (req) => {
       case "ha-status": {
         const st = await ha("/api/states");
         if ((st as any).ikkeOppsatt) return svar({ ikkeOppsatt: true });
+        if ((body as any).v === 2) {   // Hjemme 0.8.0: flere enheter, rom og hva hver av dem kan
+          const o = await oppsett(), reg = await rommene();
+          return svar({ entiteter: (st as any[]).map((e) => enhet(e, o, reg)).filter(Boolean).concat(bilen(st as any[], o) ?? []) });
+        }
         const liste = (st as any[]).filter((e) => HA_DOMENER.includes(e.entity_id.split(".")[0]))
           .map((e) => ({ id: e.entity_id, state: e.state, navn: e.attributes?.friendly_name || e.entity_id, attr: smaleAttr(e.attributes) }));
         return svar({ entiteter: liste });
       }
       case "ha-tjeneste": {
         const { domene, tjeneste, data } = body as { domene: string; tjeneste: string; data?: Record<string, unknown> };
+        if ((body as any).v === 2) {
+          const k = trygtKall(String(domene), String(tjeneste), data, await oppsett());
+          if (!k) return svar({ feil: "Ikke tillatt" }, 400);
+          // Bare scener fra Hue er rene lysscener. Andre må stå i lista på serveren.
+          for (const id of k.maaVaereHue ?? []) if (!(await ha(`/api/states/${id}`))?.attributes?.group_name) return svar({ feil: "Ikke tillatt" }, 400);
+          await ha(k.sti, { method: "POST", body: JSON.stringify(k.data) });
+          return svar({ ok: true });
+        }
         const d = sjekkTjeneste(String(domene), String(tjeneste), data);
         if (!d) return svar({ feil: "Ikke tillatt" }, 400);
         const r = await ha(`/api/services/${domene}/${tjeneste}`, { method: "POST", body: JSON.stringify(d) });
         return svar({ ok: true, r });
       }
+      case "posisjoner": {
+        const st = await ha("/api/states");
+        return Array.isArray(st) ? svar(posisjoner(st, await oppsett())) : svar({ posisjoner: [], ikkeOppsatt: true });
+      }
+      case "bilde": {
+        const b = (await oppsett()).bilder ?? {}, navn = String((body as any).navn ?? "");
+        return Object.hasOwn(b, navn) ? svar(await haBilde(b[navn])) : svar({ feil: "Ukjent bilde" }, 404);
+      }
+      // Navngitte lister over huset. Nye kan legges til her uten nytt bygg av appen.
+      case "hus-data": {
+        const o = await oppsett(), navn = String((body as any).navn ?? "");
+        if (navn === "tidsplan") { const st = await ha("/api/states"); return svar({ data: Array.isArray(st) ? tidsplan(st, o) : [] }); }
+        if (navn === "strom") {
+          if (!o.strom?.length) return svar({ data: [] });
+          const naa = Date.now(), st = await ha("/api/states");
+          const [r] = await haWs([{ type: "recorder/statistics_during_period", start_time: new Date(Math.floor(naa / 3600_000) * 3600_000 - 8 * 86400_000).toISOString(), period: "hour", statistic_ids: o.strom.map((x) => x.statistikk), types: ["change"] }]);
+          return svar({ data: r.success ? strom(r.result ?? {}, Array.isArray(st) ? st : [], o, naa) : [] });
+        }
+        return svar({ feil: "Ukjent liste" }, 404);
+      }
+      case "bil": return svar(await kommando(bilDor, body, await oppsett()));
+      case "bil-meld-inn": return svar(await meldInn(bilDor, body, await oppsett(true)));   // vinduet åpnes og lukkes nå, ikke om et minutt
       case "julegaver":
         return svar(await julegaver({ handling: "hent" }));
       case "julegave-kjopt": {
@@ -472,6 +565,7 @@ Deno.serve(async (req) => {
         return svar({ feil: "Ukjent handling" }, 404);
     }
   } catch (e) {
+    if (e instanceof Avvist) return svar({ feil: e.message }, e.status);
     return svar({ feil: (e as Error).message }, 500);
   }
 });

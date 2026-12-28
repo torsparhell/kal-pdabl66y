@@ -27,6 +27,7 @@ struct CalendarMonthView: View {
     /// Måneden går under søylen, helt ut til skjermkanten (Tor 22.12.2026). Av = ruta stopper før søylen, som før.
     @AppStorage(MaanedTilKanten.nokkel) private var tilKanten = true
     @Environment(\.displayScale) private var skala
+    @Environment(\.dagskort) private var dagskort
     /// Dagen som vises til høyre på den indre skjermen (eies av RootView, så «+» i søylen bruker den)
     @Binding var valgtDag: Date
     /// Hendelse som skal åpnes med en gang (fra widgeten i Almanakk, Tor 7.12.2026). Brev bruker den ikke.
@@ -46,7 +47,18 @@ struct CalendarMonthView: View {
 
     var body: some View {
         // Indre skjerm (bred): måneden til venstre og dagen til høyre, delt ved bretten (Tor 30.11.2026)
-        if bredde == .regular {
+        if bredde == .regular, let luft = dagskort {
+            // Veggen i Hjemme: luft mellom måneden og dagen, og dagen som eget kort (Tor 28.12.2026)
+            HStack(spacing: luft) {
+                maned.frame(maxWidth: .infinity)
+                DayEventsView(day: valgtDag, iPanel: true, onOpen: { openEvent = EventRef(id: $0.id) }) {
+                    newEvent = EventDraft.at(valgtDag)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 28))
+                .clipShape(.rect(cornerRadius: 28))
+            }
+        } else if bredde == .regular {
             HStack(spacing: 0) {
                 maned.frame(maxWidth: .infinity)
                 Divider()
@@ -917,6 +929,7 @@ struct DayEventsView: View {
     /// Tidslinje med timer i stedet for liste (0.9). Huskes mellom gangene.
     @AppStorage("dagTidslinje") private var tidslinje = false
     @State private var apen: CalEvent?
+    @Environment(\.dagskort) private var dagskort
 
     private var visningsknapp: some View {
         Button { withAnimation(.snappy) { tidslinje.toggle() } } label: {
@@ -927,7 +940,23 @@ struct DayEventsView: View {
     }
 
     var body: some View {
-        if iPanel && tidslinje {
+        if iPanel && !tidslinje && dagskort != nil {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(title).font(.title3.bold())
+                    Spacer()
+                    visningsknapp
+                }
+                .padding(.leading, 20).padding(.trailing, 12).padding(.top, 12)
+                List {
+                    Group { rows }
+                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                        .listRowBackground(Color.clear)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        } else if iPanel && tidslinje {
             VStack(spacing: 0) {
                 HStack {
                     Text(title).font(.title3.bold())
@@ -1023,6 +1052,9 @@ struct DayEventsView: View {
 extension EnvironmentValues {
     /// Av i Hjemmes kalenderfliser (Tor 27.12.2026). Almanakk og Brev viser kalendernavnet som før.
     @Entry var visKalendernavn: Bool = true
+    /// Luft mellom måneden og dagen på den brede skjermen, med dagen som et avrundet kort. Bare Hjemme setter den (Tor
+    /// 28.12.2026); uten den er det en strek imellom, som før.
+    @Entry var dagskort: CGFloat? = nil
 }
 
 /// Én hendelse i dagslista (arket og panelet på den indre skjermen)

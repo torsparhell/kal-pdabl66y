@@ -37,6 +37,7 @@ struct Menylinje: View {
                     Text("Husk i dag").font(.headline)
                     ForEach(huske) { ListeRadMac(rad: $0, visFrist: false) }
                 }
+                EgneIMenylinja()
                 Divider()
                 let h = store.liste.filter { $0.liste == "handle" && !$0.done }
                 Text("Handleliste · \(h.count)").font(.headline)
@@ -79,6 +80,32 @@ struct Menylinje: View {
         if let s { synk.valgt = s }
         openWindow(id: "hoved")
         NSApplication.shared.activate()
+    }
+}
+
+/// Egne fliser fra veggen («Lag din egen», Tor 28.12.2026): én linje hver. Bare de som regner av egne tellere og datoer; resten
+/// trenger det veggen henter. Hentes når menyen åpnes, så en ny flis er her uten nytt bygg.
+private struct EgneIMenylinja: View {
+    private struct Linje: Identifiable { let id: String, navn: String, symbol: String, tekst: String }
+    @State private var linjer: [Linje] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !linjer.isEmpty { Divider() }
+            ForEach(linjer) { l in
+                HStack(alignment: .firstTextBaseline) { Label(l.navn, systemImage: l.symbol); Spacer(); Text(l.tekst).foregroundStyle(.secondary).monospacedDigit() }
+            }
+        }
+        .task {
+            let sp = [URLQueryItem(name: "id", value: "like.hjem.prove.rn.innhold.*"), URLQueryItem(name: "data->v->>type", value: "eq.egen"), URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "order", value: "id")]
+            // Uten nett blir linjene fra sist stående
+            guard let d = try? await API.shared.rest("GET", "hjem_innstillinger", query: sp), let alle = try? JSONSerialization.jsonObject(with: d) as? [JSONRad] else { return }
+            linjer = alle.compactMap { r in
+                guard let id = r["id"] as? String, let v = (r["data"] as? JSONRad)?["v"] as? JSONRad, let b = v["beskrivelse"] as? JSONRad, EgenFlis.kilder(b).isEmpty,
+                      let f = EgenFlis(beskrivelse: b, valg: v), f.vises, let k = f.kort else { return nil }
+                return Linje(id: id, navn: f.navn, symbol: EgenFlis.symboler[f.utseende.symbol] ?? "star.fill", tekst: k)
+            }
+        }
     }
 }
 

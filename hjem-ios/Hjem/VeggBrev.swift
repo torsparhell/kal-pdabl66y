@@ -6,7 +6,7 @@ import SwiftUI
 final class VeggBrev: ObservableObject {
     static let shared = VeggBrev()
 
-    struct Brev: Identifiable { let id: String; let fra: String; let emne: String; let tid: Date; let utdrag: String; let messageID: String }
+    struct Brev: Identifiable { let id: String; let fra: String; let emne: String; let tid: Date; let utdrag: String; let messageID: String; var konto = ""; var kontonavn = "" }
 
     @Published private(set) var brev: [Brev] = []
     @Published private(set) var antall = 0
@@ -22,8 +22,37 @@ final class VeggBrev: ObservableObject {
         let payload: Del?
     }
 
-    /// Etter VeggKalender.hent(), som har lagt inn ferske Google-nøkler.
+    private var pågår: Task<Void, Never>?
+    private var igjen = false
+    /// Avsender, emne og utdrag endrer seg ikke: bare nye e-poster hentes hver gang
+    private var kjente: [String: Brev] = [:]
+
+    /// Etter VeggKalender.hent(), som har lagt inn ferske Google-nøkler. Kommer det et signal mens den henter, hentes det en gang til.
     func hent() async {
+        if let pågår { igjen = true; await pågår.value; return }
+        let ny = Task { repeat { igjen = false; await hentNå() } while igjen; pågår = nil }
+        pågår = ny
+        await ny.value
+    }
+
+    private var signal: Task<Void, Never>?
+    /// Serveren sier at noe kom inn i eller forsvant fra en innboks (raden brev_innboks_signal, uten innhold). Gmails liste kan
+    /// ligge noen sekunder etter, så står det samme der, spørres det en gang til. Hvert annet minutt hentes det uansett.
+    func signalert() {
+        guard UIApplication.shared.applicationState != .background else { return }
+        signal?.cancel()
+        signal = Task {
+            let før = brev.map(\.id)
+            for ventetid in [0.5, 6] {
+                try? await Task.sleep(for: .seconds(ventetid))
+                guard !Task.isCancelled else { return }
+                await hent()
+                if brev.map(\.id) != før { return }
+            }
+        }
+    }
+
+    private func hentNå() async {
         var alle: [Brev] = []
         var sum = 0
         var ny: String?
@@ -33,12 +62,13 @@ final class VeggBrev: ObservableObject {
                 let l: Liste = try await get("messages?labelIds=INBOX&labelIds=UNREAD&maxResults=50", token)
                 sum += l.messages?.count ?? 0
                 for m in (l.messages ?? []).prefix(10) {
+                    if let b = kjente[m.id] { alle.append(b); continue }
                     let d: Melding = try await get("messages/\(m.id)?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Message-ID", token)
                     let hode = { (n: String) in d.payload?.headers?.first { $0.name.lowercased() == n }?.value ?? "" }
                     let fra = hode("from").components(separatedBy: " <").first?.replacingOccurrences(of: "\"", with: "") ?? ""
                     alle.append(Brev(id: m.id, fra: fra, emne: hode("subject"),
                                      tid: Date(timeIntervalSince1970: (Double(d.internalDate ?? "") ?? 0) / 1000),
-                                     utdrag: Self.lesbar(d.snippet ?? ""), messageID: hode("message-id")))
+                                     utdrag: Self.lesbar(d.snippet ?? ""), messageID: hode("message-id"), konto: konto.id.uuidString, kontonavn: konto.label))
                 }
             } catch {
                 // Avbrutt (veggen er byttet): den nye veggen henter selv
@@ -49,6 +79,7 @@ final class VeggBrev: ObservableObject {
         // Uten nett står de forrige e-postene, i stedet for at lista tømmes
         if ny == nil || !alle.isEmpty {
             brev = alle.sorted { $0.tid > $1.tid }
+            kjente = Dictionary(alle.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             antall = sum
         }
         // Hentes hvert andre minutt: logg bare når feilen er ny, ellers ble det hundrevis av like rader på en natt uten nett
@@ -56,6 +87,44 @@ final class VeggBrev: ObservableObject {
         feil = ny
         // Uten kontoer vet vi ikke om det er noe nytt ennå
         if !VeggKalender.shared.kontoer.accounts.isEmpty { hentet = true }
+    }
+
+    private struct Del: Decodable {
+        struct H: Decodable { let name: String; let value: String }
+        struct K: Decodable { let data: String? }
+        let mimeType: String?; let headers: [H]?; let body: K?; let parts: [Del]?
+        func finn(_ t: String) -> String? {
+            if mimeType == t, let d = body?.data { return d }
+            return parts?.lazy.compactMap { $0.finn(t) }.first
+        }
+    }
+    private struct Hel: Decodable { let internalDate: String?; let snippet: String?; let payload: Del? }
+    private static func base64(_ t: String?) -> String? {
+        guard let t else { return nil }
+        var b = t.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        b += String(repeating: "=", count: (4 - b.count % 4) % 4)
+        return Data(base64Encoded: b).map { String(decoding: $0, as: UTF8.self) }
+    }
+    private static func utenHTML(_ html: String) -> String {
+        let rent = html.replacingOccurrences(of: #"(?is)<(style|script|head)\b.*?</\1>"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)<br\s*/?>|</p>|</div>|</tr>|</h\d>"#, with: "\n", options: .regularExpression)
+            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        return rent.components(separatedBy: "\n").map(lesbar).joined(separator: "\n").replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+    }
+
+    /// Én e-post med teksten, til React Native. Lagres aldri.
+    func hentEn(_ id: String, konto: String) async throws -> [String: Any] {
+        if VeggKalender.shared.kontoer.accounts.isEmpty { await VeggKalender.shared.hent() }
+        guard let k = VeggKalender.shared.kontoer.accounts.first(where: { $0.id.uuidString.lowercased() == konto.lowercased() }) else { throw APIError.http(404, "Fant ikke kontoen") }
+        let e: Hel = try await get("messages/\(id)?format=full", try await GoogleAuth.shared.accessToken(for: k.id))
+        var tekst = (Self.base64(e.payload?.finn("text/plain")) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if tekst.isEmpty, let html = Self.base64(e.payload?.finn("text/html")) { tekst = Self.utenHTML(html).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let hode = { (n: String) in e.payload?.headers?.first { $0.name.lowercased() == n }?.value ?? "" }
+        var o: [String: Any] = ["id": id, "konto": konto, "emne": hode("subject"), "utdrag": Self.lesbar(e.snippet ?? ""), "tekst": String(tekst.prefix(20_000))]
+        o["fra"] = hode("from").components(separatedBy: " <").first?.replacingOccurrences(of: "\"", with: "") ?? ""
+        o["tid"] = Double(e.internalDate ?? "") ?? 0
+        o["lenke"] = RNTillatt.adresse("brev", ["sted": "epost", "felt": ["mid": hode("message-id")]])?.absoluteString ?? ""
+        return o
     }
 
     /// Gmails utdrag har HTML-tegnkoder («&#39;», «&amp;») og usynlige fylltegn fra nyhetsbrev
@@ -109,15 +178,19 @@ struct VeggBrevInnhold: View {
     @Environment(\.openURL) private var openURL
     @State private var manglerBrev = false
     @Environment(\.flisBlekk) private var blekk
+    @Environment(\.flisLåst) private var låst
 
     var body: some View {
         if vegg.brev.isEmpty, vegg.hentet, vegg.feil == nil {
             Text("Ingen uleste e-poster.").font(.title3).foregroundStyle(.secondary)
-        } else if naerhet.nær {
+        } else if naerhet.nær || låst == .alltid {
             liste.dynamicTypeSize(.large)
         } else {
             Button { naerhet.medFinger() } label: {
                 VStack(alignment: .leading, spacing: 10) {
+                    if låst == .litt {
+                        Text(vegg.antall == 1 ? "1 ulest" : "\(vegg.antall) uleste").font(.title2.weight(.bold)).foregroundStyle(blekk)
+                    }
                     ForEach(0..<min(vegg.antall, 3), id: \.self) { _ in
                         HStack(spacing: 10) {
                             Circle().frame(width: 30, height: 30)

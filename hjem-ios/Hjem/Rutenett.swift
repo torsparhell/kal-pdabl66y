@@ -3,7 +3,7 @@ import SwiftUI
 /// Veggen som rutenett, 3 kolonner × 4 rader (Tor godkjente skissen 27.12.2026). Seks faste størrelser.
 /// Hold på en flis: flytt (dra), endre størrelse, legg til og ta bort. Alt lagres med en gang.
 enum FlisType: String, Codable, CaseIterable, Identifiable {
-    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett, profil, husarbeid, smarthus, spotify, huske
+    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett, profil, husarbeid, smarthus, spotify, huske, smart
     var id: String { rawValue }
     var navn: String {
         switch self {
@@ -25,15 +25,19 @@ enum FlisType: String, Codable, CaseIterable, Identifiable {
         case .smarthus: "Hjemmet"
         case .spotify: "Spotify"
         case .huske: "Huskeliste"
+        case .smart: "Smartflis"
         }
     }
     /// Viser Tors egne ting. Elisabeths profil får dem ikke før hennes egen innhenting er satt opp (Tor 27.12.2026)
     var kunTor: Bool { [.gjoremal, .husarbeid, .kalender, .prikkalender, .brev, .jobb, .sparemal, .formue, .budsjett].contains(self) }
     /// Har flisa noe å stille inn? Uten det er det ingen blyant, og trykk i Rediger åpner ingenting (Tor 28.12.2026).
     /// Får en flis et valg i FlisInnstillinger, ta den bort her. Gjelder begge veggene (sendes til React Native i «typer»).
-    var harInnstillinger: Bool { ![.klokke, .vaer, .handle, .beskjed, .huske, .spotify, .husarbeid, .profil].contains(self) }
-    /// Penger finnes bare i oppsettet for når Tor er nær (Tor 27.12.2026)
-    var kunNær: Bool { self == .sparemal || self == .formue || self == .budsjett }
+    var harInnstillinger: Bool { self != .profil }
+    /// Flisa har en tittel som kan skjules («Vis tittel», Tor 28.12.2026)
+    var harTittel: Bool { ![.klokke, .prikkalender, .bilder, .smart, .profil].contains(self) }
+    var erPenger: Bool { self == .sparemal || self == .formue || self == .budsjett }
+    /// Penger finnes bare i oppsettet for når Tor er nær (Tor 27.12.2026), til flisa har fått et annet valg (`kanVises`)
+    var kunNær: Bool { erPenger }
 }
 
 enum FlisStr: String, CaseIterable, Identifiable {
@@ -75,13 +79,101 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var lånt: FlisType?
     /// «livlig» eller «tradisjonell» (Tor 27.12.2026). nil = flisas vanlige utseende
     var utseende: String?
+    /// «Vis tittel»: nil = som før
+    var visTittel: Bool?
+    /// «Når veggen er låst»: «skjul», «litt» eller «alltid». Leses med `låsValg`.
+    var laast: String?
+    var smart: SmartOppsett?
+    var inne: [VeggFlis]?
+    /// Valg som React Native setter uten nytt bygg: «tekst», «luft», «rader», «tittel», «tittelIkon», «tittelFarge», «hjorne»,
+    /// «lag» (se hjem-rn/README.md)
+    var valg: [String: JSONValue]?
+    /// Felt denne versjonen ikke kjenner. De ligger urørt når flisa lagres igjen.
+    var annet: [String: JSONValue] = [:]
 
-    var harStiler: Bool { ![.bilder, .kalender, .prikkalender, .profil].contains(type) }
+    var harStiler: Bool { ![.bilder, .kalender, .prikkalender, .profil, .smart].contains(type) }
     var tradisjonell: Bool { (utseende ?? ([.vaer, .jobb, .sparemal, .formue, .gjoremal, .husarbeid, .spotify].contains(type) ? "livlig" : "tradisjonell")) == "tradisjonell" }
 
     var id: FlisType { type }
     var full: Bool { b == 3 && h == 4 }
     func overlapper(_ o: VeggFlis) -> Bool { x < o.x + o.b && o.x < x + b && y < o.y + o.h && o.y < y + h }
+}
+
+extension VeggFlis {
+    private enum Felt: String, CaseIterable, CodingKey {
+        case type, x, y, b, h, skjulte, bareHus, album, kilde, sekunder, tilfeldig, poster, visning, maneder, antall, sluttid, stil, lånt, utseende,
+             visTittel, laast, smart, inne, valg
+    }
+    private struct Navn: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+    /// Navnene på valgene appen kjenner. De som er nullstilt, sendes som null til React Native.
+    static var kjenteFelt: [String] { Felt.allCases.map(\.rawValue) }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: Felt.self)
+        self.init(type: try c.decode(FlisType.self, forKey: .type), x: try c.decode(Int.self, forKey: .x), y: try c.decode(Int.self, forKey: .y),
+                  b: try c.decode(Int.self, forKey: .b), h: try c.decode(Int.self, forKey: .h))
+        skjulte = try c.decodeIfPresent([String].self, forKey: .skjulte)
+        bareHus = try c.decodeIfPresent(Bool.self, forKey: .bareHus)
+        album = try c.decodeIfPresent(String.self, forKey: .album)
+        kilde = try c.decodeIfPresent(String.self, forKey: .kilde)
+        sekunder = try c.decodeIfPresent(Int.self, forKey: .sekunder)
+        tilfeldig = try c.decodeIfPresent(Bool.self, forKey: .tilfeldig)
+        poster = try c.decodeIfPresent([String].self, forKey: .poster)
+        visning = try c.decodeIfPresent(String.self, forKey: .visning)
+        maneder = try c.decodeIfPresent(Int.self, forKey: .maneder)
+        antall = try c.decodeIfPresent(Int.self, forKey: .antall)
+        sluttid = try c.decodeIfPresent(String.self, forKey: .sluttid)
+        stil = try c.decodeIfPresent(String.self, forKey: .stil)
+        lånt = try c.decodeIfPresent(FlisType.self, forKey: .lånt)
+        utseende = try c.decodeIfPresent(String.self, forKey: .utseende)
+        visTittel = try c.decodeIfPresent(Bool.self, forKey: .visTittel)
+        laast = try? c.decodeIfPresent(String.self, forKey: .laast)
+        // Regler fra en nyere versjon som ikke lar seg lese her, skal ikke ta med seg hele veggen
+        smart = try? c.decodeIfPresent(SmartOppsett.self, forKey: .smart)
+        inne = try? c.decodeIfPresent([VeggFlis].self, forKey: .inne)
+        valg = try? c.decodeIfPresent([String: JSONValue].self, forKey: .valg)
+        let alt = try d.container(keyedBy: Navn.self)
+        for n in alt.allKeys where Felt(rawValue: n.stringValue) == nil && n.stringValue != "id" { annet[n.stringValue] = try? alt.decode(JSONValue.self, forKey: n) }
+    }
+
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: Felt.self)
+        try c.encode(type, forKey: .type)
+        try c.encode(x, forKey: .x); try c.encode(y, forKey: .y); try c.encode(b, forKey: .b); try c.encode(h, forKey: .h)
+        try c.encodeIfPresent(skjulte, forKey: .skjulte)
+        try c.encodeIfPresent(bareHus, forKey: .bareHus)
+        try c.encodeIfPresent(album, forKey: .album)
+        try c.encodeIfPresent(kilde, forKey: .kilde)
+        try c.encodeIfPresent(sekunder, forKey: .sekunder)
+        try c.encodeIfPresent(tilfeldig, forKey: .tilfeldig)
+        try c.encodeIfPresent(poster, forKey: .poster)
+        try c.encodeIfPresent(visning, forKey: .visning)
+        try c.encodeIfPresent(maneder, forKey: .maneder)
+        try c.encodeIfPresent(antall, forKey: .antall)
+        try c.encodeIfPresent(sluttid, forKey: .sluttid)
+        try c.encodeIfPresent(stil, forKey: .stil)
+        try c.encodeIfPresent(lånt, forKey: .lånt)
+        try c.encodeIfPresent(utseende, forKey: .utseende)
+        try c.encodeIfPresent(visTittel, forKey: .visTittel)
+        try c.encodeIfPresent(laast, forKey: .laast)
+        try c.encodeIfPresent(smart, forKey: .smart)
+        try c.encodeIfPresent(inne, forKey: .inne)
+        try c.encodeIfPresent(valg, forKey: .valg)
+        guard !annet.isEmpty else { return }
+        var alt = e.container(keyedBy: Navn.self)
+        for (n, v) in annet { try alt.encode(v, forKey: Navn(stringValue: n)) }
+    }
+
+    func tall(_ n: String, _ lov: ClosedRange<Double>) -> Double? {
+        guard case .n(let v)? = valg?[n], v.isFinite else { return nil }
+        return min(lov.upperBound, max(lov.lowerBound, v))
+    }
+    func tekst(_ n: String) -> String? { if case .s(let v)? = valg?[n] { return String(v.prefix(200)) }; return nil }
 }
 
 /// To oppsett (Tor 27.12.2026): ett for når han er nær, ett ellers
@@ -107,8 +199,8 @@ final class Vegg: ObservableObject {
             borte = Self.les(Self.nøkkel(Self.nøkkel, profil)) ?? Self.startFor(profil)
             nære = Self.lesNære(profil)
             angre = nil
-            // Nærheten gjelder enhetene til den nye kontoen, med en gang
-            Naerhet.shared.vurder()
+            // Nærheten gjelder enhetene til den nye kontoen, med en gang, og fingeren må brukes på nytt
+            Naerhet.shared.byttetProfil()
         }
     }
     @Published private var borte: [VeggFlis] { didSet { Self.lagre(borte, Self.nøkkel(Self.nøkkel, profil)) } }
@@ -266,6 +358,9 @@ final class Vegg: ObservableObject {
 
     /// Bildeflisene i begge oppsettene, til forhåndslasting
     var alleBildefliser: [VeggFlis] { (borte + nære).filter { $0.type == .bilder } }
+
+    /// Flisa i et av oppsettene, med valgene sine
+    func flis(_ t: FlisType) -> VeggFlis? { (fliser + borte + nære).first { $0.type == t } }
 
     func taBort(_ type: FlisType) {
         angre = fliser
@@ -477,8 +572,10 @@ struct Vugging: ViewModifier {
 struct FlisInnstillinger: View {
     let type: FlisType
     @Binding var flis: VeggFlis?
-    var taBort: () -> Void
+    /// nil: flisa står i en Smartflis og tas bort der
+    var taBort: (() -> Void)?
     @ObservedObject private var kalendere = VeggKalender.shared.lager
+    @ObservedObject private var nærhet = Naerhet.shared
     @Environment(\.dismiss) private var dismiss
 
     private func felt<V>(_ sti: WritableKeyPath<VeggFlis, V?>, _ standard: V) -> Binding<V> {
@@ -518,6 +615,7 @@ struct FlisInnstillinger: View {
                         }
                         .pickerStyle(.segmented)
                     }
+                case .smart: SmartValg(oppsett: felt(\.smart, .standard), inne: felt(\.inne, []))
                 case .smarthus: SmarthusRekkefolge(poster: felt(\.poster, SmarthusFlisInnhold.standard))
                 case .gjoremal:
                     Section { Toggle("Bare husarbeid og hjemmeoppgaver", isOn: felt(\.bareHus, false)) }
@@ -543,8 +641,19 @@ struct FlisInnstillinger: View {
                         .pickerStyle(.segmented)
                     }
                 }
-                Section {
-                    Button("Ta bort fra veggen", role: .destructive) { dismiss(); taBort() }
+                if type != .smart {
+                    Section {
+                        if type.harTittel { Toggle("Vis tittel", isOn: felt(\.visTittel, true)) }
+                        Picker("Når veggen er låst", selection: Binding(get: { flis?.låsValg ?? .skjul }, set: { flis?.laast = $0.rawValue })) {
+                            ForEach(Låst.allCases, id: \.self) { Text($0.navn).tag($0) }
+                        }
+                        .disabled(!nærhet.nær)
+                    } footer: {
+                        Text(nærhet.nær ? "Gjelder også når Besøk er på." : "Lås opp veggen for å endre hva som vises når den er låst.")
+                    }
+                }
+                if let taBort {
+                    Section { Button("Ta bort fra veggen", role: .destructive) { dismiss(); taBort() } }
                 }
             }
             .navigationTitle(type.navn)

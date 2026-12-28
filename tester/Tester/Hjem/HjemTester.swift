@@ -6,6 +6,39 @@ import XCTest
 private struct Rad: Identifiable, Equatable { var id: String; var tekst: String }
 private func rader(_ navn: String...) -> [Rad] { navn.map { Rad(id: $0, tekst: "Rad " + $0) } }
 
+final class AngrefristerTester: XCTestCase {
+    func testFjernetAngretOgFjernetIgjenGirNyFrist() {
+        var a = Angrefrister<String>()
+        let første = a.legg("b", "beskjed")
+        XCTAssertEqual(a.angre("b"), "beskjed")
+        let andre = a.legg("b", "beskjed")
+        XCTAssertNil(a.utløp(første), "den gamle klokka skal ikke fullføre den nye fjerningen")
+        XCTAssertTrue(a.finnes("b"), "den kan fortsatt angres")
+        XCTAssertEqual(a.utløp(andre), "beskjed")
+        XCTAssertNil(a.angre("b"), "nå er det for sent")
+    }
+    func testTreTrykkPaaSammeStegAngresHverForSeg() {
+        var a = Angrefrister<Int>()
+        let nr = (1...3).map { a.legg("steg", $0) }
+        XCTAssertEqual(a.angre("steg"), 3, "det siste først")
+        XCTAssertEqual(a.utløp(nr[0]), 1)
+        XCTAssertEqual(a.angre("steg"), 2, "det i midten står igjen")
+        XCTAssertNil(a.angre("steg"))
+    }
+    func testAngreTarBareSinEgenId() {
+        var a = Angrefrister<String>()
+        _ = a.legg("a", "A"); _ = a.legg("b", "B")
+        XCTAssertEqual(a.angre("a"), "A")
+        XCTAssertEqual(a.alle, ["B"])
+    }
+    func testTømtVedUtloggingKommerIkkeIgjen() {
+        var a = Angrefrister<String>()
+        let nr = a.legg("a", "A")
+        XCTAssertEqual(a.tøm(), ["A"])
+        XCTAssertNil(a.utløp(nr)); XCTAssertFalse(a.finnes("a"))
+    }
+}
+
 final class AngrebunkeTester: XCTestCase {
     func testAngreHenterAlleTilbakeISammeRekkefolge() {
         let liste = rader("a", "b", "c", "d", "e")
