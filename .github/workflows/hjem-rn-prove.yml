@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   bibliotek:
-    runs-on: [self-hosted, macOS]
+    # GitHub i denne prøven: MacBooken mangler CocoaPods, og systemets Ruby klarer ikke å installere det
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
@@ -27,23 +28,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # MacBooken har ikke Homebrew: CocoaPods legges i en egen mappe, med versjoner som virker på systemets Ruby
-      - name: CocoaPods
-        run: |
-          if ! command -v pod >/dev/null; then
-            export GEM_HOME="$HOME/.gem-cocoapods" PATH="$HOME/.gem-cocoapods/bin:$PATH"
-            if ! command -v pod >/dev/null; then
-              if ruby -e 'exit(RUBY_VERSION < "3.0" ? 0 : 1)'; then
-                gem install --no-document ffi:1.15.5 activesupport:6.1.7.10 drb:2.0.6 zeitwerk:2.6.18 securerandom:0.3.2 concurrent-ruby:1.3.4
-                gem install --no-document --conservative cocoapods:1.15.2
-              else
-                gem install --no-document cocoapods
-              fi
-            fi
-            echo "GEM_HOME=$GEM_HOME" >> "$GITHUB_ENV"
-            echo "$GEM_HOME/bin" >> "$GITHUB_PATH"
-          fi
-          pod --version
       - name: Pakker
         run: npm ci --no-audit --no-fund
       - name: Bygg biblioteket
