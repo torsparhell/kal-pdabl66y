@@ -152,6 +152,21 @@ struct VeggKalenderInnhold: View {
         Group {
             if alle.isEmpty {
                 Text("Ingen hendelser de neste 30 dagene").font(.title3).foregroundStyle(.secondary)
+            } else if almanakk {
+                // Neste hendelse vises helt eller ikke i det hele tatt (Tor 28.12.2026). Bare det som mangler i dag, meldes.
+                let idag = alle.filter { Calendar.current.isDateInToday($0.dag) }.count
+                ViewThatFits(in: .vertical) {
+                    ForEach((1...min(alle.count, 14)).reversed(), id: \.self) { n in
+                        // Tettere før noe utelates
+                        ForEach([8.0, 3.0], id: \.self) { luft in
+                            VStack(alignment: .leading, spacing: luft) {
+                                ForEach(alle.prefix(n)) { rad($0) }
+                                if n < idag { Text("\(idag - n) til i dag").font(.footnote).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
                 SomFårPlass(antall: alle.count) { n in
                     ForEach(alle.prefix(n)) { rad($0) }

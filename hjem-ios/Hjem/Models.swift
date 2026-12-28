@@ -46,6 +46,10 @@ struct Beskjed: Codable, Identifiable, Equatable {
     var tekst: String?
     var tegning: Tegning?
     var sett_at: String?
+    /// Fra fliser i React Native (Tor 28.12.2026). Eldre apper overser dem.
+    var hjerte: Bool?, festet: Bool?
+    /// Talebeskjed eller bilde, id i den private mappa
+    var lyd: String?, bilde: String?
     var arkivert: Bool
     var created_at: String
 }
@@ -56,6 +60,7 @@ struct NyBeskjed: Encodable {
     var til: String
     var tekst: String?
     var tegning: Tegning?
+    var lyd: String?, bilde: String?
 }
 
 struct Sted: Codable, Equatable {

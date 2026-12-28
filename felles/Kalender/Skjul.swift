@@ -61,8 +61,9 @@ extension CalendarStore {
     }
 
     /// Flytter hendelsen til en ny tid med en gang, med angre-boble. Tidene er som i skjemaet (heldags: siste dag).
-    func flytt(_ event: CalEvent, start: Date, slutt: Date, send: Bool = false) {
-        guard kanEndres(event), let kal = calendar(event.calendarKey) else { return }
+    @discardableResult
+    func flytt(_ event: CalEvent, start: Date, slutt: Date, send: Bool = false) -> FlyttetHendelse? {
+        guard kanEndres(event), let kal = calendar(event.calendarKey) else { return nil }
         var d = EventDraft.editing(event)
         let (fra, fraSlutt) = (d.start, d.end)
         d.start = start
@@ -72,25 +73,34 @@ extension CalendarStore {
         // Har deltakerne fått beskjed, må de få en ny: det gjør Tor i skjemaet
         melding.sistFlyttet = send ? nil : FlyttetHendelse(hendelse: id, kalender: event.calendarKey, tittel: event.title,
                                                            fra: fra, fraSlutt: fraSlutt, til: start)
+        return melding.sistFlyttet
     }
 
     /// Samme klokkeslett dagen etter den hendelsen står på
-    func flyttTilDagenEtter(_ event: CalEvent) {
+    @discardableResult
+    func flyttTilDagenEtter(_ event: CalEvent) -> FlyttetHendelse? {
         let d = EventDraft.editing(event)
-        flytt(event, start: CalendarMath.add(.day, 1, to: d.start), slutt: CalendarMath.add(.day, 1, to: d.end))
+        return flytt(event, start: CalendarMath.add(.day, 1, to: d.start), slutt: CalendarMath.add(.day, 1, to: d.end))
     }
 
     /// Angrer siste flytting. En ny hendelse kan ha fått id fra Google imens; da finnes den på kalender, tittel og tid.
     func angreFlytt() {
         guard let f = melding.sistFlyttet else { return }
-        melding.sistFlyttet = nil
+        angreFlytt(f)
+    }
+    /// Angrer akkurat denne flyttingen. false: hendelsen er borte, eller flyttet igjen siden.
+    @discardableResult
+    func angreFlytt(_ f: FlyttetHendelse) -> Bool {
+        if melding.sistFlyttet == f { melding.sistFlyttet = nil }
         guard let e = event(f.hendelse)
                 ?? allEvents.values.first(where: { $0.calendarKey == f.kalender && $0.title == f.tittel && $0.start == f.til }),
-              let kal = calendar(e.calendarKey) else { return }
+              let kal = calendar(e.calendarKey) else { return false }
         var d = EventDraft.editing(e)
+        guard d.start == f.til else { return false }
         d.start = f.fra
         d.end = f.fraSlutt
         _ = lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
+        return true
     }
 
     /// Viser alle skjulte hendelser igjen

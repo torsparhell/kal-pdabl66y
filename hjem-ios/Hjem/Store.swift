@@ -125,6 +125,7 @@ final class Store: ObservableObject {
 
     /// Sender det som venter og sier om køen ble tom. Brukes av valgboksen før «Logg ut» (samme mønster som Gjøreliste).
     func sendForUtlogging() async -> Bool {
+        leggSlettingIKo()   // det som er slettet mens spørsmålet sto, skal også med
         while sender { try? await Task.sleep(for: .milliseconds(200)) }
         await sendVentende()
         let handleSendt = await HandleLager.felles.sendForUtlogging()
@@ -315,6 +316,7 @@ final class Store: ObservableObject {
         // Det samme for beskjeden som nettopp er fjernet (fe-hjem-01): den spratt tilbake hvis appen hentet mens
         // angre-boblen sto. Android gjør det slik fra før.
         if let a = angreBeskjed { b.removeAll { $0.id == a.id } }
+        for v in ventetid.alle { switch v { case .rad(let r): l.removeAll { $0.id == r.id }; case .beskjed(let x): b.removeAll { $0.id == x.id } } }
         return (l, b)
     }
 
@@ -477,6 +479,11 @@ final class Store: ObservableObject {
     /// Legger slettingen i angre-vinduet i køen på disk uten å vente på nett (brukes også når Mac-appen avsluttes).
     @discardableResult
     func leggSlettingIKo() -> Bool {
+        let flere = ventetid.tøm()
+        flere.forEach(fullfør)
+        return leggDenSisteIKo() || !flere.isEmpty
+    }
+    private func leggDenSisteIKo() -> Bool {
         if let b = angreBeskjed { angreBeskjed = nil; leggFjerningIKo(b) }   // fjernet beskjed i angre-vinduet også (gk-hjem-10)
         if leggBunkeIKo() { return true }   // flere slettet samlet
         guard let r = angreRad else { return false }
@@ -509,6 +516,45 @@ final class Store: ObservableObject {
         withAnimation(.snappy) { angreRad = nil; if !liste.contains(where: { $0.id == r.id }) { liste.append(r) } }
     }
 
+    // MARK: Fra React Native
+
+    /// Slettet på veggen i React Native: hver for seg, med sin egen angretid, så Angre på den ene aldri tar en annen.
+    private enum Ventende { case rad(ListeRad), beskjed(Beskjed) }
+    private var ventetid = Angrefrister<Ventende>()
+    func slettMedFrist(_ r: ListeRad, _ sekunder: Double) {
+        withAnimation(.snappy) { liste.removeAll { $0.id == r.id } }
+        vent(r.id, .rad(r), sekunder)
+    }
+    func fjernMedFrist(_ b: Beskjed, _ sekunder: Double) {
+        withAnimation(.snappy) { beskjeder.removeAll { $0.id == b.id } }
+        vent(b.id, .beskjed(b), sekunder)
+    }
+    private func vent(_ id: String, _ v: Ventende, _ sekunder: Double) {
+        let nr = ventetid.legg(id, v)
+        Task {
+            try? await Task.sleep(for: .seconds(sekunder))
+            guard let v = ventetid.utløp(nr) else { return }   // angret, eller utført da appen ble lagt bort
+            fullfør(v)
+            await sendVentende()
+        }
+    }
+    /// Tiden er ute, eller appen legges bort: nå gjøres det
+    private func fullfør(_ v: Ventende) {
+        switch v {
+        case .rad(let r): ventende.append(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: r.id)); lagreCache()
+        case .beskjed(let b): leggFjerningIKo(b)
+        }
+    }
+    /// false: for sent
+    func angreVentende(_ id: String) -> Bool {
+        switch ventetid.angre(id) {
+        case .rad(let r): withAnimation(.snappy) { if !liste.contains(where: { $0.id == r.id }) { liste.append(r) } }
+        case .beskjed(let b): withAnimation(.snappy) { if !beskjeder.contains(where: { $0.id == b.id }) { beskjeder.append(b); beskjeder.sort { $0.created_at > $1.created_at } } }
+        case nil: return false
+        }
+        return true
+    }
+
     // MARK: Beskjeder
 
     func erTilMeg(_ b: Beskjed) -> Bool {
@@ -516,9 +562,9 @@ final class Store: ObservableObject {
         return b.til == hvem || (b.til == "Alle" && b.fra != hvem)
     }
 
-    func send(fra: String, til: String, tekst: String?, tegning: Tegning?) async -> Bool {
-        let ny = NyBeskjed(fra: fra, til: til, tekst: tekst, tegning: tegning)
-        let b = Beskjed(id: ny.id, fra: fra, til: til, tekst: tekst, tegning: tegning, sett_at: nil, arkivert: false, created_at: Dato.iso())
+    func send(fra: String, til: String, tekst: String?, tegning: Tegning?, lyd: String? = nil, bilde: String? = nil) async -> Bool {
+        let ny = NyBeskjed(fra: fra, til: til, tekst: tekst, tegning: tegning, lyd: lyd, bilde: bilde)
+        let b = Beskjed(id: ny.id, fra: fra, til: til, tekst: tekst, tegning: tegning, sett_at: nil, lyd: lyd, bilde: bilde, arkivert: false, created_at: Dato.iso())
         withAnimation(.snappy) { beskjeder.insert(b, at: 0) }
         iKoIBakgrunnen(VentendeEndring(art: .settInn, tabell: "hjem_beskjed", radId: ny.id, felter: Self.json(ny)))
         return true
@@ -586,16 +632,38 @@ final class Store: ObservableObject {
         } catch {}
     }
 
+    /// Hjerte på en beskjed, eller en lapp som er festet øverst
+    func merk(_ id: String, _ felt: String, _ på: Bool) async -> Bool {
+        guard let i = beskjeder.firstIndex(where: { $0.id == id }) else { return false }
+        if felt == "hjerte" { beskjeder[i].hjerte = på } else { beskjeder[i].festet = på }
+        // Rett til serveren: køen her regner en oppdatert beskjed som arkivert
+        do { try await API.shared.oppdater("hjem_beskjed", id: id, [felt: på, "updated_at": Dato.iso()]); return true } catch {
+            if let i = beskjeder.firstIndex(where: { $0.id == id }) { if felt == "hjerte" { beskjeder[i].hjerte = !på } else { beskjeder[i].festet = !på } }
+            return false
+        }
+    }
+
+    /// Beskjeden er lest, sagt med et trykk på flisa
+    func merkSett(_ b: Beskjed) async {
+        guard b.sett_at == nil, !merketSett.contains(b.id) else { return }
+        merketSett.insert(b.id)
+        let naa = Dato.iso()
+        if let i = beskjeder.firstIndex(where: { $0.id == b.id }) { beskjeder[i].sett_at = naa }
+        try? await API.shared.oppdater("hjem_beskjed", id: b.id, ["sett_at": naa, "updated_at": naa])
+    }
+
     func loggUt() {
         API.shared.signOut()
         innlogget = false
         endringsNr += 1   // en henting som er underveis, skal ikke legge lista tilbake etterpå
+        _ = ventetid.tøm()   // ellers ville det havnet i køen til den neste som logger inn
         synlige = []; merketSett = []
         liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBunke = []; angreBeskjed = nil; angreHusk = nil
         HandleLager.felles.tomAlt()
         #if os(iOS)
         GjorelisteUtlogging.loggUt()   // flisa har egen liste og kø på disken (feiljakt 27.12.2026)
         SpotifyStyrer.shared.loggUt()
+        ElisabethOkt.shared.loggUt()
         #endif
         MacData.shared.tom()   // gjøremål, sparing og avkryssingen i angre-boblen hører til kontoen (kontroll 22.12.2026)
         HjemCache.slett()

@@ -50,7 +50,7 @@ enum VaerTjeneste {
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw APIError.http((resp as? HTTPURLResponse)?.statusCode ?? 0, "Været") }
         let m = try JSONDecoder().decode(MetSvar.self, from: data)
         let f = ISO8601DateFormatter()
-        let timer: [Vaer.Time] = m.properties.timeseries.prefix(60).compactMap { t in
+        let timer: [Vaer.Time] = m.properties.timeseries.prefix(120).compactMap { t in
             guard let d = f.date(from: t.time) else { return nil }
             let neste = t.data.next_1_hours ?? t.data.next_6_hours
             return Vaer.Time(tid: d, temp: t.data.instant.details.air_temperature,

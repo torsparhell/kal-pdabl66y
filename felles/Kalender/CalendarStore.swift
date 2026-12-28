@@ -87,6 +87,8 @@ final class CalendarStore: ObservableObject {
     }
     /// Slettinger som venter på angre-boblen: køen sender dem ikke ennå
     private var holdtTilbake: Set<UUID> = []
+    /// Det som er slettet og fortsatt kan angres, etter id-en til hendelsen (Hjemme har flere i lista «Nylig gjort»)
+    private var kanAngres: [String: SlettetHendelse] = [:]
 
     let accounts: AccountStore
     let settings: SettingsStore
@@ -464,17 +466,19 @@ final class CalendarStore: ObservableObject {
     /// Sletter uten å vente (Tor 4.12.2026, samme som «Lagre» 2.12): hendelsen forsvinner og kortet kan lukkes
     /// med en gang, og slettingen sendes til Google i bakgrunnen gjennom køen (tåler at nettet er borte).
     /// Feiler Google, vises det som feilmelding og hendelsen hentes tilbake.
-    func slettIBakgrunnen(_ event: CalEvent, scope: EditScope, send: Bool) {
+    /// `angretid`: så lenge Google venter på slettingen. Svaret sier om den kan angres.
+    @discardableResult
+    func slettIBakgrunnen(_ event: CalEvent, scope: EditScope, send: Bool, angretid: Double = 6.5) -> Bool {
         if event.id.hasPrefix("lokal-") {
-            fjernLokal(event, send: send); return
+            fjernLokal(event, send: send); return false
         }
         // Dobbelttrykk på Slett: den andre slettingen ble liggende i køen, så Angre fjernet bare den ene og
         // hendelsen ble slettet likevel (gjennomgang 21.12.2026). Én sletting per hendelse.
-        if ko.contains(where: { $0.slett && $0.event?.id == event.id }) { return }
+        if ko.contains(where: { $0.slett && $0.event?.id == event.id }) { return kanAngres[event.id] != nil }
         // Også fra hurtigtasten på Mac: en kollegas vakt eller en kalender han bare kan lese, slettes aldri herfra (feiljakt 25.12.2026)
         guard kanEndres(event) else {
             meldFeil("«\(event.title)» ligger i en kalender du ikke kan endre herfra.")
-            return
+            return false
         }
         melding.sistFlyttet = nil
         let op = KoOp(slett: true, scope: KoOp.navn(scope), send: send, event: event)
@@ -506,21 +510,32 @@ final class CalendarStore: ObservableObject {
         // Slettes med en gang på skjermen, med angre-boble (designgjennomgang 20.12.2026). Google får slettingen
         // når boblen er borte; lukkes appen før det, ligger den i køen og sendes neste gang.
         holdtTilbake.insert(op.id)
-        sistSlettet = SlettetHendelse(tittel: event.title, opId: op.id, fjernet: borte)
+        let slettet = SlettetHendelse(tittel: event.title, opId: op.id, fjernet: borte)
+        sistSlettet = slettet
+        kanAngres[event.id] = slettet
         Task {
-            try? await Task.sleep(for: .seconds(6.5))
+            try? await Task.sleep(for: .seconds(angretid))
             holdtTilbake.remove(op.id)
+            if kanAngres[event.id]?.opId == op.id { kanAngres[event.id] = nil }
             if sistSlettet?.opId == op.id { sistSlettet = nil }
             await sendKo()
             if !ko.isEmpty { startNettvakt() }
         }
+        return true
     }
 
     /// Angrer siste sletting, så lenge Google ikke har fått den ennå
     func angreSlett() {
         guard let s = sistSlettet else { return }
-        sistSlettet = nil
-        guard holdtTilbake.contains(s.opId), let i = ko.firstIndex(where: { $0.id == s.opId }) else { return }
+        angre(s)
+    }
+    /// Angrer slettingen av akkurat denne hendelsen. false: for sent.
+    func angreSlett(_ id: String) -> Bool { kanAngres[id].map(angre) ?? false }
+    @discardableResult
+    private func angre(_ s: SlettetHendelse) -> Bool {
+        if sistSlettet?.opId == s.opId { sistSlettet = nil }
+        kanAngres = kanAngres.filter { $0.value.opId != s.opId }
+        guard holdtTilbake.contains(s.opId), let i = ko.firstIndex(where: { $0.id == s.opId }) else { return false }
         holdtTilbake.remove(s.opId)
         ko.remove(at: i); lagreKo()
         for e in s.fjernet {
@@ -530,6 +545,7 @@ final class CalendarStore: ObservableObject {
         sistEgenEndring = Date()
         rebuild()
         Task { await sendKo() }
+        return true
     }
 
     /// Sender køen i rekkefølge. Stopper ved nettfeil; andre feil hoppes over (vises som feilmelding).

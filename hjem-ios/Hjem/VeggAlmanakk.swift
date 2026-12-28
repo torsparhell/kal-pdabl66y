@@ -32,6 +32,7 @@ struct VeggAlmanakk: View {
             .environment(\.horizontalSizeClass, bredde == 3 ? .regular : .compact)
             .dynamicTypeSize(.large)
             .environment(\.visKalendernavn, false)
+            .environment(\.dagskort, 22)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .onAppear { vegg.bareEgne(skjulte) }
             .onChange(of: skjulte) { _, s in vegg.bareEgne(s) }

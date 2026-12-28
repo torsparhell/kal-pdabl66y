@@ -133,5 +133,6 @@ struct HjemWidget: Widget {
 struct HjemWidgets: WidgetBundle {
     var body: some Widget {
         HjemWidget()
+        EgenWidget()
     }
 }

@@ -8,18 +8,24 @@ public struct GjorelisteFlis: View {
     let bareHus: Bool
     let husarbeid: Bool
     let tradisjonell: Bool
+    /// Husarbeid-flisa er på den samme veggen: da vises det bare der (Tor 28.12.2026)
+    let utenHusarbeid: Bool
+    let visTittel: Bool
+    let tittel: String?
     @StateObject private var holder = Holder.shared
 
-    public init(b: Int, h: Int, bareHus: Bool = false, husarbeid: Bool = false, tradisjonell: Bool = false, okt: @escaping () async throws -> HjemOkt) {
+    public init(b: Int, h: Int, bareHus: Bool = false, husarbeid: Bool = false, tradisjonell: Bool = false, utenHusarbeid: Bool = false,
+                visTittel: Bool = true, tittel: String? = nil, okt: @escaping () async throws -> HjemOkt) {
         self.b = b; self.h = h; self.bareHus = bareHus
-        self.husarbeid = husarbeid; self.tradisjonell = tradisjonell
+        self.husarbeid = husarbeid; self.tradisjonell = tradisjonell; self.utenHusarbeid = utenHusarbeid && !husarbeid
+        self.visTittel = visTittel; self.tittel = tittel
         API.vert = okt
     }
 
     public var body: some View {
         Group {
             if let store = holder.store {
-                Innhold(b: b, h: h, bareHus: bareHus, husarbeid: husarbeid, tradisjonell: tradisjonell).environmentObject(store)
+                Innhold(b: b, h: h, bareHus: bareHus, husarbeid: husarbeid, tradisjonell: tradisjonell, utenHusarbeid: utenHusarbeid, visTittel: visTittel, tittel: tittel).environmentObject(store)
             } else {
                 VStack(spacing: 8) {
                     ProgressView()
@@ -60,6 +66,7 @@ public enum GjorelisteUtlogging {
         GjoreLive.shared.stopp()
         if let s = Holder.shared.store { s.loggedIn = false; s.ko = []; s.tasks = [] }
         Holder.shared.store = nil
+        GjorelisteBro.glemAngre()
         Holder.shared.sist = .distantPast
         API.shared.glemVert()
         LocalCache.clear()
@@ -68,7 +75,7 @@ public enum GjorelisteUtlogging {
 }
 
 @MainActor
-private final class Holder: ObservableObject {
+final class Holder: ObservableObject {
     static let shared = Holder()
     /// Gjøreliste- og husarbeidsflisa deler lista: den som våkner først, henter for begge
     var sist = Date.distantPast
@@ -106,6 +113,9 @@ private struct Innhold: View {
     let bareHus: Bool
     let husarbeid: Bool
     let tradisjonell: Bool
+    let utenHusarbeid: Bool
+    let visTittel: Bool
+    let tittel: String?
     @EnvironmentObject var store: Store
     @State private var kjede: ChainGroup?
     @State private var sok = ""
@@ -131,8 +141,8 @@ private struct Innhold: View {
             VStack(alignment: .leading, spacing: husarbeid ? 8 : 10) {
                 if !tradisjonell, h > 1 {
                     if husarbeid { husTopp } else { topp }
-                } else {
-                    Label(husarbeid ? "HUSARBEID" : "GJØRELISTE", systemImage: husarbeid ? "house.fill" : "checklist")
+                } else if visTittel {
+                    Label((tittel ?? (husarbeid ? "Husarbeid" : "Gjøreliste")).uppercased(), systemImage: husarbeid ? "house.fill" : "checklist")
                         .font(.footnote.weight(.bold)).foregroundStyle(.secondary)
                 }
                 if h == 1 { liten } else if husarbeid { hus } else { stor }
@@ -171,7 +181,7 @@ private struct Innhold: View {
                 Text("\(st.n) gjort").font(.subheadline)
             }
             Spacer(minLength: 4)
-            HjemmeRing(farge: .white)
+            if !utenHusarbeid { HjemmeRing(farge: .white) }
         }
         .foregroundStyle(.white)
         .padding(14)
@@ -345,27 +355,44 @@ private struct Innhold: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text("\(husarbeid ? hjemmePoeng : st.p)").font(.system(.largeTitle, design: .rounded).weight(.bold))
             Text(husarbeid ? "poeng hjemme i dag" : "poeng i dag").font(.headline)
-            Label("\(hjemme.gjort) av \(hjemme.mal) hjemme", systemImage: "house.fill").font(.subheadline).foregroundStyle(.secondary)
+            if utenHusarbeid {
+                Text("\(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Label("\(hjemme.gjort) av \(hjemme.mal) hjemme", systemImage: "house.fill").font(.subheadline).foregroundStyle(.secondary)
+            }
         }
     }
 
     private var stor: some View {
         // Fontenen øverst når den er forfalt (Tor 28.12.2026)
-        let hjemme = store.fonteneForfalt() + store.dagensHjemmeting()
-        let liste = store.openList().filter { t in (!bareHus || t.p == "hjem") && !hjemme.contains { $0.id == t.id } }
-        // Hvor mange rader det er plass til etter toppen
-        let plass = h == 4 ? max(3, 9 - hjemme.count) : (h == 3 ? max(1, 4 - hjemme.count) : 0)
+        let hjemme = utenHusarbeid ? [] : store.fonteneForfalt() + store.dagensHjemmeting()
+        let liste = store.openList().filter { t in
+            (!bareHus || t.p == "hjem") && !hjemme.contains { $0.id == t.id } && !(utenHusarbeid && erHusarbeid(t))
+        }
+        // Hvor mange rader det er plass til etter toppen. Uten husarbeid går plassen til andre gjøremål.
+        let plass = utenHusarbeid ? [2: 4, 3: 7, 4: 12][h, default: 0]
+            : h == 4 ? max(3, 9 - hjemme.count) : (h == 3 ? max(1, 4 - hjemme.count) : 0)
         let øverst = Array(hjemme.prefix(h == 2 ? 2 : 3 + store.fonteneForfalt().count))
         let under = plass > 0 ? Array(liste.prefix(b == 1 ? plass : plass * 2)) : []
         return VStack(alignment: .leading, spacing: 10) {
-            if tradisjonell { HeroView() }
+            if tradisjonell {
+                if utenHusarbeid {
+                    let st = store.todayStats()
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(st.p) poeng i dag").font(.title2.weight(.heavy)).monospacedDigit().contentTransition(.numericText())
+                        Text("\(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                } else {
+                    HeroView()
+                }
+            }
             // Aldri halve rader: med lange titler vises færre, så knappene nederst alltid får plass
             ViewThatFits(in: .vertical) {
                 ForEach((0...(øverst.count + under.count)).reversed(), id: \.self) { n in
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(øverst.prefix(n)) { rad($0) }
                         if n > øverst.count {
-                            Divider()
+                            if !øverst.isEmpty { Divider() }
                             ForEach(under.prefix(n - øverst.count)) { rad($0) }
                         }
                     }
@@ -417,14 +444,19 @@ private struct Innhold: View {
 
     private var knapper: some View {
         HStack(spacing: 18) {
-            ForEach(Chains.groups, id: \.id) { g in
-                kjedeKnapp(g) { Image(systemName: g.symbol).font(.title2).frame(minWidth: 44, minHeight: 44) }
+            if !utenHusarbeid {
+                ForEach(Chains.groups, id: \.id) { g in
+                    kjedeKnapp(g) { Image(systemName: g.symbol).font(.title2).frame(minWidth: 44, minHeight: 44) }
+                }
             }
             Spacer()
             Button { skriver = true; iFeltet = true } label: { Image(systemName: "plus.circle.fill").font(.largeTitle) }
                 .accessibilityLabel("Ny oppgave")
         }
     }
+
+    /// Tody, kjedene og fontenen
+    private func erHusarbeid(_ t: TaskRow) -> Bool { store.isChore(t) || Store.fonteneOppgaver.contains(t.id) }
 
     private func kryss(_ t: TaskRow) { Task { await store.complete(t) } }
 

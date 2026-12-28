@@ -79,11 +79,26 @@ struct HAEntitet: Decodable, Identifiable, Equatable {
     var state: String
     var navn: String
     var attr: [String: JSONValue]?
+    /// Rommet og etasjen fra Home Assistant, hva slags ting det er, og hva den kan styres med
+    var rom: String?, etasje: String?, slag: String?
+    var kan: [String]?
 
     var domene: String { String(id.split(separator: ".").first ?? "") }
     var utilgjengelig: Bool { state == "unavailable" || state == "unknown" }
     func tall(_ k: String) -> Double? { if case .n(let v)? = attr?[k] { return v }; return nil }
     func tekst(_ k: String) -> String? { if case .s(let v)? = attr?[k] { return v }; return nil }
+
+    /// Slik enheten blir etter tjenesten, til huset har svart
+    mutating func bruk(_ tjeneste: String, _ data: [String: Any]) {
+        if tjeneste == "turn_off" { state = "off" }
+        if tjeneste == "turn_on", ["light", "fan", "switch", "input_boolean"].contains(domene) { state = "on" }
+        if tjeneste == "toggle" { state = state == "on" ? "off" : "on" }
+        var a = attr ?? [:]
+        if let v = data["brightness_pct"] as? Double { a["brightness"] = .n((v * 2.55).rounded()); if v == 0 { state = "off" } }
+        if let v = data["rgb_color"] as? [Double] { a["rgb_color"] = .a(v.map { .n($0) }); a["color_temp_kelvin"] = nil }
+        for k in ["color_temp_kelvin", "volume_level", "temperature", "percentage"] { if let v = data[k] as? Double { a[k] = .n(v) } }
+        attr = a
+    }
 }
 
 extension JSONValue: Equatable {
@@ -664,17 +679,28 @@ final class MacData: ObservableObject {
         ha = .klar(l)
     }
 
+    /// Det en skyvebryter gjør, vises med en gang
+
+    private func settLys(_ id: String, på: Bool) async {
+        settLokalt(id, state: på ? "on" : "off")
+        await haKall("light", på ? "turn_on" : "turn_off", ["entity_id": id], oppdaterEtter: 0.8)
+    }
     func veksleLys(_ x: HAEntitet) async {
         // Sier hva lyset skal bli, ikke «veksle»: var tilstanden på skjermen gammel, gikk lyset motsatt vei
         let av = x.state == "on"
-        settLokalt(x.id, state: av ? "off" : "on")
-        await haKall("light", av ? "turn_off" : "turn_on", ["entity_id": x.id], oppdaterEtter: 0.8)
+        #if os(iOS)
+        SwiftGjort.shared.meld("hus.lys", av ? "Lyset er slått av" : "Lyset er tent") { [weak self] in Task { await self?.settLys(x.id, på: av) } }
+        #endif
+        await settLys(x.id, på: !av)
     }
 
     func alleLysAv() async {
         let pa = lys.filter { $0.state == "on" }
         for x in pa { settLokalt(x.id, state: "off") }
         guard !pa.isEmpty else { return }
+        #if os(iOS)
+        SwiftGjort.shared.meld("hus.lysAv", "Alle lysene er slått av") { [weak self] in Task { for x in pa { await self?.settLys(x.id, på: true) } } }
+        #endif
         await haKall("light", "turn_off", ["entity_id": pa.map(\.id)])
     }
 

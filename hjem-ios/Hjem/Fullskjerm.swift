@@ -54,7 +54,7 @@ struct VeggHenting: ViewModifier {
                 Task { await data.lastOppgaver(); await VeggKalender.shared.hent() }
             }
             // Teller, ikke av/på: når to veggvisninger bytter plass, kommer den nye fram før den gamle er borte
-            .onAppear { data.alleIDagTeller += 1 }
+            .onAppear { data.alleIDagTeller += 1; Berøring.shared.fest() }
             .onDisappear { data.alleIDagTeller -= 1 }
     }
 }
