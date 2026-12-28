@@ -10,7 +10,7 @@ val nokkelPassord = System.getenv("HJEM_KEYSTORE_PASSWORD")
 
 android {
     namespace = "no.sparhell.hjem"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "no.sparhell.hjem"
