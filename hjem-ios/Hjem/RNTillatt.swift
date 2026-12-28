@@ -21,8 +21,8 @@ final class RNTillatt {
         var helse: [String: RNHelse.Maaling]?
         /// Låsen på «iphone» og «ipad», og tallene i HjemRegel og HjemValg (standardverdiene)
         var laas: [String: LåsRegel.Rad]?; var regler: [String: Double]?
-        /// Flere React Native-sider på telefonen, og siden som tegner hele den ytre skjermen. Uten `rot`: som før.
-        var sider: [Telefonside]?; var rot: String? }
+        /// Flere React Native-sider på telefonen
+        var sider: [Telefonside]? }
     private struct Rad: Decodable { var v: Innhold }
     private var innhold = UserDefaults.standard.data(forKey: "hjem.rn.tillatt").flatMap { try? JSONDecoder().decode(Innhold.self, from: $0) } ?? Innhold()
 
@@ -51,7 +51,6 @@ final class RNTillatt {
     var lås: LåsRegel { LåsRegel.les(innhold.laas?[Naerhet.erTelefon ? "iphone" : "ipad"], telefon: Naerhet.erTelefon) }
     /// Alle sidene på telefonen, den gamle først
     var sider: [Telefonside] { ([telefon].compactMap { $0 } + (innhold.sider ?? []).filter { $0.side.count < 40 && !$0.navn.isEmpty }).reduce(into: []) { ut, s in if !ut.contains(where: { $0.side == s.side }) { ut.append(s) } } }
-    var rot: String? { innhold.rot.flatMap { !$0.isEmpty && $0.count < 40 ? $0 : nil } }
 
     func ta(_ raw: Data) {
         guard let ny = try? JSONDecoder().decode(Rad.self, from: raw).v, ny != innhold else { return }
