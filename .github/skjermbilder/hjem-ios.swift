@@ -95,29 +95,33 @@ enum SBHjem {
         func f(_ t: String, _ x: Int, _ y: Int, _ b: Int, _ h: Int) -> [String: Any] { ["type": t, "x": x, "y": y, "b": b, "h": h] }
         let gamle: [String: Data] = ["hjem.vegg.fliser": d([f("klokke", 0, 0, 1, 1)]), "hjem.vegg.skjerm": d(["b": 1080, "h": 810])]
         let v = Vegger.shared
+        // Scenen går to ganger (lys og mørk): egne vegger hver gang, ellers ligger den usendte endringen fra første runde der
+        let b = "b" + String(UUID().uuidString.lowercased().filter(\.isLetter).prefix(4)) + "2"
         v.hentet(gamle)
         let førOppdatert = "\(v.navn) \(v.serverRad("hjem.vegg.fliser")) rn \(v.rnId ?? "nil")"
         var nye = gamle
         nye["hjem.vegger.gang"] = d(["navn": "Gang", "laget": "2026-12-28T09:00:00Z", "enhet": "A"])
         nye["hjem.vegger.gang.fliser"] = d([f("klokke", 0, 0, 1, 1), f("vaer", 1, 0, 2, 2)])
-        nye["hjem.vegger.b2"] = d(["navn": "Kjøkken", "laget": "2026-12-28T10:00:00Z", "enhet": "B"])
-        nye["hjem.vegger.b2.fliser"] = d([f("handle", 0, 0, 1, 4), f("brev", 1, 0, 1, 2), f("bilder", 2, 0, 1, 2)])
+        nye["hjem.vegger.\(b)"] = d(["navn": "Kjøkken", "laget": "2026-12-28T10:00:00Z", "enhet": "B"])
+        nye["hjem.vegger.\(b).fliser"] = d([f("handle", 0, 0, 1, 4), f("brev", 1, 0, 1, 2), f("bilder", 2, 0, 1, 2)])
         nye["hjem.vegger.c3"] = d(["navn": "Kjøkken", "laget": "2026-12-28T11:00:00Z", "enhet": "C"])
         v.hentet(nye)
         noter("vegger: gammel iPad «\(førOppdatert)», nå \(v.sortert) viser \(v.vist ?? "nil") \(v.serverRad("hjem.vegg.fliser"))")
-        VeggSynk.shared.bytt(til: "b2")
+        let ny = v.forslag(enhet: "Z")
+        noter("vegger ny iPad: hadde \(v.hadde), id \(ny.id == "gang" ? "gang" : "ny"), navn \(ny.info.navn)")
+        VeggSynk.shared.bytt(til: b)
         let b2 = Vegg.shared.fliser(for: "hjem.vegg.fliser").map(\.type.rawValue)
         // Endres uten nett, og telefonen går til en annen vegg og tilbake
         Vegg.shared.bruk([VeggFlis(type: .huske, x: 0, y: 0, b: 1, h: 1)], for: "hjem.vegg.fliser")
         VeggSynk.shared.bytt(til: "gang")
         let gang = Vegg.shared.fliser(for: "hjem.vegg.fliser").map(\.type.rawValue)
-        VeggSynk.shared.bytt(til: "b2")
+        VeggSynk.shared.bytt(til: b)
         noter("vegger bytte: b2 \(b2), gang \(gang), b2 igjen \(Vegg.shared.fliser(for: "hjem.vegg.fliser").map(\.type.rawValue)), miniatyr \(v.ruter("gang").count) ruter, usendt \(UserDefaults.standard.dictionary(forKey: "hjem.vegger.parkert")?.keys.sorted() ?? [])")
         try? await Task.sleep(for: .seconds(1))
         RNBro.shared.visVegger = true
         try? await Task.sleep(for: .seconds(2))
         noter("veggarket: \(await lest().filter { ["Vegger", "Gang", "Kjøkken", "Ferdig"].contains($0) })")
-        v.slettet("hjem.vegger.b2")
+        v.slettet("hjem.vegger.\(b)")
         noter("vegg slettet mens den vises: nå \(v.vist ?? "nil"), igjen \(v.sortert)")
         RNBro.shared.visVegger = false
     }
@@ -142,7 +146,10 @@ enum SBHjem {
         try? await Task.sleep(for: .seconds(1))
         noter("maksimert og minimert, samme flater: \(før == Set(flater())) (\(før.count))")
         await prøvNettkode()
-        print("— SAMLET —"); linjer.forEach { print($0) }; fflush(stdout); linjer = []
+        // Kjøreskriptet viser bare de siste 20 linjene: fire svar per linje, og begge rundene (lys og mørk)
+        print("— SAMLET —")
+        for i in stride(from: 0, to: linjer.count, by: 4) { print(linjer[i..<min(i + 4, linjer.count)].joined(separator: " ¦ ")) }
+        fflush(stdout)
     }
 
     /// Kode over nett: skriving og rydding i en mappe med to skrivemåter (som /var og /private/var på telefonen), bytte mens
@@ -224,9 +231,15 @@ enum SBHjem {
         Vegg.shared.rediger = true
         try? await Task.sleep(for: .seconds(3))
         RNBro.shared.ta(#"{"type":"innstillinger","flis":{"id":"klokke","type":"klokke","x":1,"y":3,"b":2,"h":1}}"#)
+        noter("klokka har ingen innstillinger: \(RNBro.shared.flisvalg == nil)")
+        let f = { (type: String, x: Int, y: Int, b: Int, h: Int) in ["id": type, "type": type, "x": x, "y": y, "b": b, "h": h] as [String: Any] }
+        let rad: [String: Any] = ["v": [f("klokke", 0, 0, 2, 1), f("spotify", 0, 1, 1, 2), f("handle", 1, 1, 1, 2), f("beskjed", 0, 3, 1, 1), f("bilder", 1, 3, 2, 1)]]
+        if let d = try? JSONSerialization.data(withJSONObject: rad) { RNBro.shared.ta(VeggNokkel.rnRad(Vegger.shared.rnId, "Tor", "borte"), d) }
+        try? await Task.sleep(for: .seconds(1))
+        RNBro.shared.ta(#"{"type":"innstillinger","flis":{"id":"bilder","type":"bilder","x":1,"y":3,"b":2,"h":1}}"#)
         if var f = RNBro.shared.flisvalg { f.utseende = "livlig"; RNBro.shared.endret(f) }
         await skriv("flisvalg")
-        noter("flisvalg kom tilbake: \(RNBro.shared.rammer.contains { $0.flis.type == .klokke && $0.flis.utseende == "livlig" && $0.flis.b == 2 })")
+        noter("flisvalg kom tilbake: \(RNBro.shared.rammer.contains { $0.flis.type == .bilder && $0.flis.utseende == "livlig" && $0.flis.b == 2 })")
         fflush(stdout)
         // Paletten på klokka: lagret i React Native, og flisa får stilen
         noter("stiler: \(VeggFlis(type: .klokke, x: 0, y: 0, b: 1, h: 1).harStiler), kalender \(VeggFlis(type: .kalender, x: 0, y: 0, b: 1, h: 1).harStiler)")
