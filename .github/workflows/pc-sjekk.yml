@@ -1,0 +1,24 @@
+name: PC-sjekk (Android)
+on:
+  push:
+    branches: ["prove-pc/**"]
+permissions:
+  contents: read
+jobs:
+  sjekk:
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 5
+    steps:
+      - shell: powershell
+        run: |
+          "runner=$env:RUNNER_NAME temp=$env:RUNNER_TEMP verktoy=$env:RUNNER_TOOL_CACHE"
+          "admin=" + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          foreach ($k in 'bash','git','java','gradle','python','python3','py','jq','gh','adb','curl','pwsh') { $c = Get-Command $k -ErrorAction SilentlyContinue | Select-Object -First 1; "$k => $($c.Source) $($c.Version)" }
+          "ANDROID_HOME=$env:ANDROID_HOME SDK_ROOT=$env:ANDROID_SDK_ROOT JAVA_HOME=$env:JAVA_HOME"
+          foreach ($p in "$env:LOCALAPPDATA\Android\Sdk","C:\Android","C:\Android\Sdk","$env:ProgramFiles\Git\bin\bash.exe") { "$p => $(Test-Path $p)" }
+          Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk" -ErrorAction SilentlyContinue | ForEach-Object Name
+          Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name): ledig $([math]::Round($_.Free/1GB)) GB" }
+          "kjerner=$env:NUMBER_OF_PROCESSORS minne=$([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB)) GB"
+          "langestier=$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem').LongPathsEnabled)"
+          Get-ChildItem $env:RUNNER_TOOL_CACHE -ErrorAction SilentlyContinue | ForEach-Object Name
+          exit 0
