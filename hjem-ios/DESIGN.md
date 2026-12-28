@@ -4,6 +4,21 @@
 
 **Farge:** systemets blå.
 
+## GJELDER NÅ (28.12.2026, versjon 0.8.0) – les dette først; resten er historikk
+- **Forsiden er ren.** Forklaringer («hvorfor ser jeg dette»), valg og knapper hører hjemme i Rediger, bak blyanten eller i den store flisa.
+- **Veggens oppsett bytter aldri av seg selv.** Alt automatisk er av til Tor slår det på. Unntak: Nær/Borte, Smartflisa, og en sluttid på noe han selv har startet. Claude på veggen er av til han slår den på.
+- **Ett trykk legger til en flis**, i sin vanlige størrelse, med Angre. Ingen side imellom. Alle valg har en standard og finnes bak blyanten etterpå. Dra og slipp av e-post er av som standard.
+- **Flytt, størrelse, stil, ta bort og menyen har Angre.** Ingen popup.
+- **Toppmenyen** (skisse A): Tor, Elisabeth, lås, Rediger, innstillinger, Besøk. Klokka er borte som standard. I Rediger dras alt til ny plass; lås, klokke og veggvelger kan skjules og hentes fram fra «Skjult:». Innstillinger, Ferdig og Besøk kan flyttes, aldri skjules. Lagres for hver vegg.
+- **Per flis:** «Når veggen er låst» (Skjul, Litt, Vis alltid) og «Vis tittel». E-post og penger er skjult som standard, så de ikke synes ved et uhell.
+- **Alle flisene skal etter hvert tegnes i React Native** og kan endres over nett. Swift leverer data, handlinger, innlogging, lås, Bluetooth og bilder. Swift-flisene er reserve til de nye er godkjent.
+- **Husarbeid vises ett sted:** står Husarbeid på veggen, er det ikke i Gjøreliste.
+- **Bilen:** å åpne noe krever en finger som holder i et halvt sekund på en godkjent skjerm. Uttakene som aldri slås av, ligger i en liste på serveren.
+- **Helse:** bare lesing, bare Tors profil på åpen vegg. Tallene forlater ikke skjermen. Spør først når han legger til en helseflis.
+- **Elisabeth:** hennes egne fliser åpnes med en kode hun velger selv. Tor bestemmer fra sin iPhone hvilke andre fliser profilen hennes kan bruke.
+- **iPad-veggen er lik på iPad og den indre skjermen på iPhone Duo.** Nettsiden får ikke veggen.
+
+
 ## Vedtatt (Tor 30.11.2026)
 - **Hjem er iPad-først.** Den henger på veggen og skal gi oversikt med et blikk, på avstand. iPhone og Duo er sekundært.
 - Det viktigste på veggen: **været**, **hva vi må huske i dag** og **kalenderen**. Deretter beskjeder og handleliste.
@@ -206,3 +221,15 @@
 - **Eget for hver vegg:** fliser, plass, størrelse, valg i flisa, Nær og Borte, begge profilene, skjermmålet og om den viser vanlig vegg eller React Native.
 - **Felles:** innholdet i lister, notater og nedtellinger, profilenes navn, ikon og farge, åpningen, og Besøk (står det gjester i huset, er alle veggene låst).
 - Dagens iPad beholder alt og heter «Gang». Får veggen et nytt valg som endrer utseendet, legg det inn i `VeggSynk` for veggen som vises (`Vegger.swift`).
+
+## Alt kan endres over nett (Tor 28.12.2026, skissene godkjent kl. 11.25 «Og ja skissene er gode bygg» og kl. 12.40 «Ja gode skisser»)
+- Tor: «ja poenget er å slippe den jævla byggingen bare for å flytte på en knapp». Broen (nr. 4) er laget så nye fliser, menyer, innstillinger, kilder og handlinger kan komme uten nytt bygg. Hva som fortsatt krever bygg, står i `hjem-rn/README.md`.
+- **Toppmenyen** i `hjem-rn/topp.tsx`. Feiler koden eller svarer den ikke, tegner appen sin egen meny igjen.
+- **Smartflisa:** egen flis med regler («Jobb når det er under 48 timer til vakt») og «Ellers». Den sier hvorfor i Rediger.
+- **Bilder** holder tiden han har valgt, også når appen har vært lukket, og klippes rundt det viktigste i bildet.
+- **Brev** får beskjed når en e-post kommer, og henter et halvt sekund etter.
+- **Almanakk:** skriver ikke «1 til» om noe langt fram; viser hendelsen eller ingenting. Luft mellom kalenderen og dagene i den store.
+- **Låsen** holder seg åpen lenger, og tiden kan stilles.
+- **Fliser fra telefonen:** én rad, «Fliser til iPaden», i den vanlige ytre visningen. Raden vises når siden er slått på fra serveren. iPaden kvitterer, og han kan angre.
+- **Kjøkkentimeren** ringer uansett hvilken vegg og profil som vises. En stor flis minimeres 15 minutter etter siste berøring.
+- Mac: egne fliser («Lag din egen») som regner av tellere og datoer, står i menylinja. Mac får ikke egen widget; det krever en ny bundle-ID.

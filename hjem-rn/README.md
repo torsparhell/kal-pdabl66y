@@ -6,11 +6,31 @@ Vises på den indre skjermen: Innstillinger → «Veggskjerm» → «Indre skjer
 - **Hvor koden hentes fra:** vår egen server. Fila ligger i tabellen `public.hjem_rn_filer` (`sha`, `kode`), og appen henter den med funksjonen `public.hjem_rn_kode(sha)`: `<Supabase-adressen>/rest/v1/rpc/hjem_rn_kode?sha=<sha>&apikey=<publishable-nøkkelen>`. Den adressen skal stå i `kode` i raden under. Releasen på GitHub er bare en kopi.
 - **Kode over nett:** en push til `hjem-rn/` pakker `App.tsx` og resten (`publiser/pakk.sh`, workflowen `hjem-rn-kode.yml`) og legger fila i releasen `hjem-rn-kode`. Sha og motor står i sammendraget.
 - **Bytte koden i appen:** sett raden `hjem.prove.rn` i `hjem_innstillinger` til `{"v": {"kode": "<adressen til fila>", "sha": "<sha>", "motor": "<motor>", "bro": <bro>}}`. Appen bytter uten omstart. Starter koden ikke to ganger på rad, går den tilbake til den som fulgte med. Slettes raden, går appen også tilbake til koden som fulgte med.
-- **Bro:** heltallet `RNKode.bro` i `hjem-ios/Hjem/ReactVegg.swift` (nå 3). Bare en rad med samme tall brukes; en rad uten `bro` regnes som 1 og virker bare i 0.5.1 og eldre. **Øk tallet i hver ny appversjon som har endringer i `hjem-rn/` eller i broen (`RNBro.swift`)**, ellers slår den gamle raden ut den nyere koden i appen. Når appen er oppdatert, begynner den alltid med koden som fulgte med.
+- **Bro:** heltallet `RNKode.bro` i `hjem-ios/Hjem/ReactVegg.swift` (nå 4). Bare en rad med samme tall brukes; en rad uten `bro` regnes som 1 og virker bare i 0.5.1 og eldre. **Øk tallet i hver ny appversjon som har endringer i `hjem-rn/` eller i broen (`RNBro.swift`)**, ellers slår den gamle raden ut den nyere koden i appen. Når appen er oppdatert, begynner den alltid med koden som fulgte med.
 
 - **Feil og bytte:** app_feil, sted `vegg.rn.henting` (nettfeil, feil sha), `vegg.rn.byttet` (ny kode er i bruk) og `vegg.rn.kode` (feil i koden).
 
-## Meldinger mellom React Native og appen (bro 3)
+## Nye ønsker løses over nett når broen har det (bro 4)
+Alle flisene skal tegnes her. `koble.ts` oversetter flisenes navn til det appen kan, og kan endres over nett. Mangler flisa en kilde eller handling, legg den der først.
+
+**Kan endres uten nytt bygg:** utseende, fliser, menyer, innstillinger, «Legg til», rekkefølge, regler, nye kilder fra tabeller, databasefunksjoner og Edge-funksjoner (raden `hjem.tillatt`), alt i Home Assistant (raden `hus` i `hjem_server`), Spotify, kamera, opptak, kart, Lottie, Skia, Reanimated, nye helsemålinger, siden «Fliser til iPaden» og egne fliser som widget.
+
+**Krever nytt bygg:** en ny pakke med innebygd kode, en ny tillatelse i iOS, en ny type widget eller låseskjerm, nye lyder uten nett, ny innlogging, hvordan låsen, fingeren og bilens nøkkel virker, og appikonet.
+
+**Rader på serveren**
+- `hjem.tillatt` (`hjem_innstillinger`, koden her kan bare lese den): `kilder` (`{navn: {tabell, valg, hvert, kunTor, vern}}`, `vern`: `post`, `penger` eller `elisabeth`), `tabeller`, `skrivbare`, `rpc`, `funksjoner`, `elisabeth`, `apper`, `helse` (`{navn: {hk, slag, enhet, gang, dager}}`), `telefon` (`{side, navn, ikon}`: raden på den ytre skjermen).
+- `hus` i `hjem_server` (bare Edge leser den): brytere, `aldri` (uttak som aldri kan styres), `bareLes`, `skjul`, `maalere`, `strom`, `tidsplan`, navn, bilder og bilen. Enhetsnavn skal aldri i repoet.
+- `hjem.rn.valg.topp.<vegg>`: `{orden, skjult}` for toppmenyen.
+- `hjem.rn.valg.sendt.<vegg>`: `{id, tid, …}` fra en telefon. iPaden svarer med `hjem.rn.valg.mottatt.<vegg>`. Samme form fra iPhone og Android.
+- `hjem.rn.valg.elisabeth`: `{fliser: {type: bool}, paa: [kilder], av: [kilder]}`. Bare Tors profil kan endre den, og den virker straks.
+
+**Meldinger som er nye i bro 4** (`be()` i `bro.ts`): `abonner` (`kilder`; svar som `kilde`), `utfor` (`handling`, `data`; svar `{ok, feil?, angre?}`), `rest` (`metode`, `tabell`, `valg`, `kropp`, `som: "elisabeth"`), `funksjon` (`navn`, `data`, `tid`), `sett`, `tilgang`/`beOmTilgang`, `aapneSide`, `varsle`/`avlys`, `lytt`, `tale`, `bakgrunn`, `bevegelser`, `tast`, `oppdater`, `vaaken`. Send `oppe` når veggen er tegnet, og svar på `puls`; ellers tar appen tilbake menyen.
+- `rammer` tar `id` (to fliser av samme slag) og `stor`.
+- Startsteder: `side` (`vegg`, `fliser` …) og `lag: "bak"` i `App.tsx`.
+
+**Personvern i koden her:** e-post, helse og alt fra Elisabeths egne apper skal aldri i `lager`, `lagreRad`, `funksjon`, logger eller til Claude. Åpne aldri bilen fra en regel, «Spol fram», en modus eller en scene: det skal alltid være et trykk han gjør nå.
+
+## Meldinger mellom React Native og appen (fra bro 3)
 Fra appen: `tilstand` (sendes på nytt når noe er endret) har `profil`, `naer` (oppsettet som vises), `aapen` (e-post og penger er synlige), `rediger`, `besok`, `profiler` (`[{id, navn, ikon, bunn, tekst}]`, farger som hex), `enhet` (`ipad`/`iphone`), `versjon` og `bro`. `trykk` har `id`, `x`, `y`, `b` og `h` i flisas mål. `nyFlis` har typen og størrelsen han valgte.
 
 Til appen:
