@@ -77,6 +77,9 @@ def main():
         stopp("prøvebygget er rødt.")
     if svar != 0:
         print("! Prøvebygget ga ikke noe svar. Pusher som før; det vanlige bygget kompilerer.")
+    # 0.8.0 krasjet på iPaden etter at bare iPhone var prøvd (28.12.2026). Uten grønt svar sendes Hjemme ikke.
+    if "hjem-ios" in apper and not uten_bygg and kjor("hjem-ipad.py"):
+        stopp("Hjemme er ikke grønn i Release på iPad-simulatoren. Les hva hjem-ipad.py skrev over.")
     if ikke_push:
         print("✓ Alt sjekket. --ikke-push: ingenting pushet til main.")
         return

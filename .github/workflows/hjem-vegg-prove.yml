@@ -1,0 +1,114 @@
+# Veggen i Hjemme på en ekte iPad-simulator, i Release (Tor 28.12.2026: 0.8.0 krasjet på iPaden, men bare iPhone var prøvd).
+# Start:  python3 .github/scripts/hjem-ipad.py      (pusher HEAD til grenen veggprove/hjem og følger den til den er ferdig)
+name: Hjem på iPad (prøve)
+
+on:
+  push:
+    branches: ["veggprove/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: veggprove-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  maskin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    outputs:
+      runs_on: ${{ steps.m.outputs.runs_on }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - id: m
+        env:
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          ACTIONS_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: python3 .github/scripts/skjermbilder.py maskin
+
+  ipad:
+    needs: maskin
+    runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Byggemaskin $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            case "$app" in *[Bb]eta*|*Candidate*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          [ -n "$XC" ] || { echo "::error::Ingen Xcode 27.1 eller nyere på byggemaskinen"; exit 1; }
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          echo "Xcode $BEST ($XC)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Legg inn prøven (bare her på byggemaskinen)
+        run: |
+          cp .github/skjermbilder/Motor.swift hjem-ios/Hjem/SkjermbildeMotor.swift
+          cp .github/veggprove/Start.swift hjem-ios/Hjem/VeggProve.swift
+          [ "$(grep -c '^@main' hjem-ios/Hjem/HjemApp.swift)" = 1 ] && sed -i '' '/^@main/d' hjem-ios/Hjem/HjemApp.swift
+          # Åpner veggen som fingeren gjør. Bare her; appen har ingen slik vei.
+          printf '\nextension Naerhet { func prøveÅpne() { åpneEnStund() } }\n' >> hjem-ios/Hjem/Naerhet.swift
+          printf '\nextension GjorelisteUtlogging { public static var antallOppgaver: Int { Holder.shared.store?.tasks.count ?? -1 } }\n' >> hjem-ios/GjorelisteKjerne/Sources/GjorelisteKjerne/Flis.swift
+      - name: Lag en iPad- og en iPhone Duo-simulator
+        run: |
+          xcrun simctl list -j devicetypes runtimes > "$RUNNER_TEMP/sim.json"
+          VALG=$(python3 - "$RUNNER_TEMP/sim.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          ios = sorted((r for r in d["runtimes"] if r.get("isAvailable") and r.get("platform", "iOS") == "iOS"), key=lambda r: [int(x) for x in r["version"].split(".")], reverse=True)
+          def finn(*navn):
+              for n in navn:
+                  for t in (t for t in d["devicetypes"] if n in t["name"]):
+                      for r in ios:
+                          if any(x["identifier"] == t["identifier"] for x in r.get("supportedDeviceTypes", [])):
+                              return t["identifier"], r["identifier"]
+              return ()
+          # Tors iPad er 9. generasjon (1080 x 810)
+          print(*finn("iPad (9th", "iPad (A16)", "iPad"), *finn("iPhone Duo"))
+          PY
+          )
+          echo "$VALG"; [ "$(wc -w <<< "$VALG")" -eq 4 ] || { echo "::error::Ingen iPad- og iPhone Duo-simulator på byggemaskinen"; exit 1; }
+          read -r PAD IOS DUO IOS_DUO <<< "$VALG"
+          echo "UDID=$(xcrun simctl create "Veggprove iPad $GITHUB_RUN_ID" "$PAD" "$IOS")" >> "$GITHUB_ENV"
+          echo "UDID_DUO=$(xcrun simctl create "Veggprove Duo $GITHUB_RUN_ID" "$DUO" "$IOS_DUO")" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: React Native-biblioteket
+        run: bash hjem-rn/skript/bygg.sh
+      - name: Bygg i Release
+        run: |
+          status=0
+          xcodebuild build -project hjem-ios/Hjem.xcodeproj -scheme Hjem -configuration Release \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" ONLY_ACTIVE_ARCH=YES > "$RUNNER_TEMP/bygg.log" 2>&1 || status=$?
+          if [ "$status" != 0 ]; then grep -E "error:" "$RUNNER_TEMP/bygg.log" | sort -u | head -30; tail -5 "$RUNNER_TEMP/bygg.log"; exit "$status"; fi
+          echo "APPSTI=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)" >> "$GITHUB_ENV"
+      - name: Start på iPad og iPhone Duo
+        env:
+          VP_LENGE: "310"   # fem minutter åpen, i hver av veggene
+        run: python3 .github/veggprove/kjor.py
+      - name: Slett simulatoren
+        if: always() && env.UDID != ''
+        run: |
+          for U in "$UDID" "${UDID_DUO:-}"; do
+            [ -n "$U" ] || continue
+            xcrun simctl shutdown "$U" 2>/dev/null || true
+            xcrun simctl delete "$U" || true
+          done
