@@ -1594,3 +1594,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: rom, oppgaver med måler og hjerter, stablede grafer måned for måned, historikk. Egne farger, former og tegninger. 0.3.0: oppgaver i faste måneder, og «Uten navn» i grafene for historikk uten person.
 - Hvorfor: Tors bestilling 28.12. Prøveapp ved siden av Tody.
 - Angre: revert commitene som begynner med «Gjøry (e1)».
+
+## 28.12.2026 – Hjemme: lister på veggen, blyant, hele rader og bevegelse (Tor kl. 09.40)
+- Hva: kryss av og legg til på handleliste- og huskeliste-flisa, «+ N eldre» på Beskjeder, ingen blyant uten innstillinger, aldri halve rader i notat og egne lister, åpninger og vugging på React Native-veggen. Se hjem-ios/DESIGN.md nederst.
+- Hvorfor: Tors ja til funnene i feilregisteret.
+- Angre: revert commitene «Hjem: … [bestilt]» for hver del.

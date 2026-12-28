@@ -15,7 +15,7 @@ final class RNKode: ObservableObject {
     struct Utgave: Decodable, Equatable { var kode: String, sha: String, motor: String; var bro: Int? }
     /// Øk den når koden som følger med appen, eller broen, er nyere enn det som ligger på nettet. Kode over nett med et
     /// annet tall (uten tall: 1) brukes ikke, ellers ville gammel nettkode slått ut den nye i appen (28.12.2026).
-    static let bro = 2
+    static let bro = 3
     private struct Rad: Decodable { var v: Utgave }
 
     /// Øker når det er ny kode å vise

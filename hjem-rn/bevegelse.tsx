@@ -50,7 +50,7 @@ export function Bevegelse({ stil, runde, plass, midt, vugg, rolig, children }: {
     a.start();
     return () => { a.stop(); v.setValue(0); };
   }, [vugg, rolig]);
-  const fra = (a: number | string, b: number | string) => p.current.interpolate({ inputRange: [0, 1], outputRange: [a, b] as number[] | string[] });
+  const fra = <X extends number | string>(a: X, b: X) => p.current.interpolate({ inputRange: [0, 1], outputRange: [a, b] as any });
   const synes = p.current.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' });
   const aapning = {
     'Gli opp': { opacity: synes, transform: [{ translateY: fra(260, 0) }] },

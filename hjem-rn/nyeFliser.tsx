@@ -44,8 +44,8 @@ export function NyFlis({ id, b, h, stor, maksimer }: { id: string; b: number; h:
   }
 }
 
-/** Høyden på raden «og N til» */
-const RESTEN = 44;
+/** Høyden på raden «og N til». Lav, så en liten flis har plass til en rad i tillegg; trykkflaten er 44. */
+const RESTEN = 28;
 /** Skriftstørrelsene et notat prøver, størst først */
 const NOTATSTR = [22, 19, 17];
 const farge = (i: Innhold) => i.farge ?? STANDARD[i.type].farge;
@@ -72,7 +72,7 @@ const hoyden = (sett: (h: number) => void) => (e: LayoutChangeEvent) => sett(Mat
 /** Det som ikke får plass: trykk maksimerer flisa, der alt vises */
 function Resten({ tekst, trykk }: { tekst: string; trykk: () => void }) {
   return (
-    <Pressable onPress={trykk} accessibilityRole="button" accessibilityLabel={`${tekst}. Viser alt`} style={({ pressed }) => [st.resten, pressed && { opacity: 0.6 }]}>
+    <Pressable onPress={trykk} accessibilityRole="button" accessibilityLabel={`${tekst}. Viser alt`} hitSlop={8} style={({ pressed }) => [st.resten, pressed && { opacity: 0.6 }]}>
       <T style={{ fontSize: 17, fontWeight: '600', color: 'rgba(255,255,255,.75)' }}>{tekst}</T>
     </Pressable>
   );

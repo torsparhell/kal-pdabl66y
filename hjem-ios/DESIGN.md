@@ -179,5 +179,16 @@
 - **Hold på en flis** starter redigering også på React Native-veggen.
 - **Kjøkkentimeren** på en liten flis: «Nullstill» er bare et symbol (pil i ring), og «−1» viker for den, så alt får plass på én rad.
 - **Brev-flisa:** «Ingen uleste e-poster.» når den er tom, «Prøv igjen» ved feil, og trykk på en e-post åpner den i Brev.
-- **Aldri halve rader:** Kalender-flisa viser stor dato, så lav dato, så bare denne uka, etter hva som får plass. Handlelista viser hele varer og «og N til». En lang beskjed får mindre skrift, og kan til slutt rulles.
+- **Aldri halve rader:** Kalender-flisa viser stor dato, så lav dato, så bare denne uka, etter hva som får plass. Handlelista viser hele varer og «og N til» (fra 28.12 kl. 09.40 som rader, se nederst). En lang beskjed får mindre skrift, og kan til slutt rulles.
 - «Kalendere på veggen» er tatt ut av Innstillinger: den styrte ingenting på iPhone og iPad. Kalenderne velges bak blyanten på flisa.
+
+## Fra feilregisteret 28.12.2026 (Tor kl. 09.40: «Ja og fiks de på feilregisteret»)
+- **Handleliste-flisa:** én rad per vare, trykk krysser av, med den samme Angre-boblen som i Handle. Antallet står i tittelen. Pluss øverst til høyre åpner «Ny vare», det samme arket som i Handle.
+- **Huskeliste-flisa:** pluss øverst til høyre åpner det samme feltet med dato som på telefonen (`NyttAHuske`), som ark, så tastaturet ikke dekker det.
+- På React Native-veggen står Maksimer til venstre for plussen (og for listeknappen i Spotify).
+- **Beskjeder:** «+ N eldre» viser alle i den samme flisa. «Bare den siste» går tilbake.
+- **Blyanten** finnes bare på fliser som har noe å stille inn, på begge veggene. Trykk på de andre i Rediger gjør ingenting. Bestemmes ett sted: `FlisType.harInnstillinger`.
+- **Notat og egne lister:** aldri halve rader. Notatet får mindre skrift først. «og N til» og «Les resten» maksimerer flisa, der alt vises og kan rulles.
+- **Egne lister på to skjermer:** endringer slås sammen punkt for punkt. Er det samme feltet endret begge steder, vinner den som sender sist. Slettet ett sted og endret det andre: punktet blir stående.
+- **Åpningene og vuggingen** finnes også på React Native-veggen. Knappene og ramma i Rediger vugger ikke. For de nye flisene er Gardin en utfolding fra midten av flisa, og Fokus er uten uskarphet. «Reduser bevegelse» slår av begge.
+- **Feil:** gjøremål som ikke lot seg hente, gir banner én gang. «Ingen sparemål ennå» står bare når målene er lest.

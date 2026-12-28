@@ -506,7 +506,7 @@ struct ReactFlate: UIViewControllerRepresentable {
         } catch {
             Feillogg.logg("vegg.rn.visning", "\(error)")
         }
-        return RNVert(side: side)
+        return RNVert(side: side, runde: bro.runde)
     }
 
     func updateUIViewController(_ v: RNVert, context: Context) { v.vis(bro.rammer, foran: bro.foran, fang: bro.fang, skala: skala, runde: bro.runde) }
@@ -556,11 +556,13 @@ final class RNVert: UIViewController {
     private var sist: [String: VeggFlis] = [:]
     private var sisteFarger: [String: [String]] = [:]
     private var bevegelser: [String: RNBevegelse] = [:]
-    private var sisteRunde = 0
+    private var sisteRunde: Int
     private var sisteSkala: CGFloat = 0
 
-    init(side: UIView) {
+    /// `runde`: det som alt er spilt, så åpningen ikke går når telefonen brettes ut
+    init(side: UIView, runde: Int) {
         self.side = side
+        sisteRunde = runde
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("brukes ikke") }
