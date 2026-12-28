@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -70,8 +71,19 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                                           prefer: "resolution=merge-duplicates,return=minimal")
             UserDefaults.standard.set(merke, forKey: "pushRegistrert")
         } catch {
-            NSLog("Hjem push-token: %@", String(describing: error)); feil = "Fikk ikke slått på varsler. Prøv igjen senere."
+            if erAvbrutt(error) { return }
+            meld(error, uten: error is URLError)
         }
+    }
+
+    /// Samme feil logges bare én gang mens appen går. Uten nett prøves det igjen neste gang appen kommer fram.
+    private var logget: String?
+    func meld(_ error: Error, uten nett: Bool = false) {
+        let kode = hjemFeilkode(error)
+        feil = "Fikk ikke slått på varsler (\(kode)). Prøver igjen neste gang appen åpnes."
+        guard !nett, logget != kode else { return }
+        logget = kode
+        Feillogg.logg("varsler.registrering", "Fikk ikke slått på varsler (\(kode))", feil: error)
     }
 
     // Mens appen er åpen, vises det nye uansett (appen henter hvert 20. sekund), så ingen banner da
@@ -94,5 +106,10 @@ final class HjemAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let t = deviceToken.map { String(format: "%02x", $0) }.joined()
         Task { @MainActor in Varsler.shared.nyttToken(t) }
+    }
+
+    /// Apple ga ingen nøkkel for varsler. Før ble det ikke sagt noe sted.
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Varsler.shared.meld(error)
     }
 }

@@ -283,7 +283,11 @@ struct VeggSparemalInnhold: View {
                 Button("Lag sparemål", systemImage: "plus") { visSparing = true }
                     .buttonStyle(.bordered).tint(blekk)
             }
-            if case .feil(let f) = data.sparing { Text(f).font(.callout) }
+            if case .feil(let f) = data.sparing {
+                Text(f).font(.callout)
+                Button { Task { await data.lastSparing(); await data.lastInnstillinger() } } label: { KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise") }
+                    .buttonStyle(.bordered).tint(blekk)
+            }
             if case .klar = data.sparing, !mål.isEmpty {
                 SomFårPlass(antall: (mål.count + spalter - 1) / spalter) { n in
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: spalter), spacing: 8) {

@@ -320,7 +320,7 @@ struct SparingView: View {
                     GroupBox {
                         VStack(alignment: .leading, spacing: 14) {
                             if data.sparemal.isEmpty {
-                                Text("Ingen sparemål ennå.")
+                                Text(data.sparemalLest ? "Ingen sparemål ennå." : "Sparemålene er ikke hentet ennå.")
                                     .foregroundStyle(.secondary)
                             }
                             ForEach(data.sparemal) { m in

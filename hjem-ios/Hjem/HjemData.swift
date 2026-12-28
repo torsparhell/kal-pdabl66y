@@ -233,7 +233,12 @@ final class MacData: ObservableObject {
         if sparemalLest != lest { sparemalLest = lest }
     }
 
-    func lastOppgaver() async {
+    /// Feilkoden som alt er vist for gjøremålene. nil når siste henting gikk bra.
+    private var oppgaverFeil: String?
+
+    /// `paaNytt`: «Prøv igjen» i banneret. Feiler det igjen, vises banneret igjen.
+    func lastOppgaver(paaNytt: Bool = false) async {
+        if paaNytt { oppgaverFeil = nil }
         var deler: [String] = []
         if !festede.ids.isEmpty {
             deler.append("id.in.(" + festede.ids.map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\"" }.joined(separator: ",") + ")")
@@ -259,7 +264,16 @@ final class MacData: ObservableObject {
             let skjult = Set(ventendeFullfor)
             let o = Oppgave.fontenenForst(hentet.filter { $0.dropped != true && !skjult.contains($0.id) })   // det som står i angre-vinduet, kommer ikke tilbake
             if o != oppgaver { withAnimation(.snappy) { oppgaver = o } }
-        } catch {}
+            oppgaverFeil = nil
+        } catch {
+            // Uten nett står det alt øverst på skjermen. Andre feil vises én gang, ikke ved hver henting.
+            if erAvbrutt(error) || error is URLError { return }
+            if case APIError.notLoggedIn = error { return }
+            let kode = hjemFeilkode(error)
+            guard kode != oppgaverFeil else { return }
+            oppgaverFeil = kode
+            feil("Gjøremål", error, sted: "gjoremal.hent") { await MacData.shared.lastOppgaver(paaNytt: true) }
+        }
     }
 
     /// Alle åpne oppgaver i gjørelista (for å feste dem på huben)

@@ -264,12 +264,13 @@ final class VeggSynk: ObservableObject {
                 let payload = o["payload"] as? [String: Any] ?? [:]
                 switch hva {
                 case "phx_reply":
-                    guard payload["status"] as? String == "ok" else { return koblet }
+                    guard payload["status"] as? String == "ok" else { avvistSanntid(payload); return koblet }
                     koblet = true
                 case "phx_error", "phx_close": return koblet
                 case "system":
                     // Først nå er tabellen med
-                    guard payload["status"] as? String == "ok" else { return false }
+                    guard payload["status"] as? String == "ok" else { avvistSanntid(payload); return false }
+                    sanntidFeil = nil
                     if forbindelse !== ws {
                         forbindelse = ws
                         Task { await hent() }   // det som skjedde mens vi ikke hørte
@@ -290,6 +291,16 @@ final class VeggSynk: ObservableObject {
         } onCancel: {
             ws.cancel(with: .goingAway, reason: nil)
         }
+    }
+
+    /// Serveren sa nei til direkte forbindelse: endringer kommer da bare ved den faste hentingen. Logges én gang per svar.
+    private var sanntidFeil: String?
+    private func avvistSanntid(_ p: [String: Any]) {
+        let svar = p["response"] as? [String: Any]
+        let tekst = String((p["message"] as? String ?? svar?["reason"] as? String ?? "uten forklaring").prefix(200))
+        guard tekst != sanntidFeil else { return }
+        sanntidFeil = tekst
+        Feillogg.logg("vegg.sanntid", "Direkte forbindelse avvist: \(tekst)")
     }
 
     private nonisolated static func sendTil(_ ws: URLSessionWebSocketTask, _ o: [String: Any]) {
