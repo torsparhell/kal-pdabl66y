@@ -179,7 +179,11 @@ class RNHjemme private constructor(private val app: Application) {
             "skjerm" -> mapOf("profil" to (Api.prefs.getString("hvem", "Elisabeth") ?: "Elisabeth"), "naer" to false, "besok" to false, "sistRort" to System.currentTimeMillis().toDouble(), "nett" to true)
             else -> null
         }
-        private suspend fun handle() { if (!HandleLager.lastet) { HandleLager.last(); withTimeoutOrNull(8000) { snapshotFlow { HandleLager.lastet }.first { it } } } }
+        private suspend fun handle() {
+            if (HandleLager.lastet) return
+            HandleLager.last()
+            withTimeoutOrNull(8000) { snapshotFlow { HandleLager.lastet }.first { it } } ?: throw java.io.IOException("Fikk ikke hentet handlelista")
+        }
 
         private suspend fun vaer(): Any? {
             val d = Json.kart(liste("hjem_innstillinger", "select" to "data", "id" to "eq.sted").firstOrNull()?.get("data")) ?: return null

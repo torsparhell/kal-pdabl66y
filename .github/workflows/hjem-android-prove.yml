@@ -24,7 +24,7 @@ jobs:
   # Biblioteket og koden til React Native-siden
   rn:
     uses: ./.github/workflows/hjem-rn-android.yml
-    with: { abi: "arm64-v8a,x86_64" }
+    with: { abi: "arm64-v8a,x86_64", prove: true }
 
   prove:
     needs: [maskin, rn]
@@ -84,3 +84,41 @@ jobs:
             hjem-android/app/build/skjermbilder/*.png
             hjem-android/app/build/reports/tests/
           if-no-files-found: warn
+
+      - name: Størrelse og tillatelser
+        run: |
+          set -o pipefail
+          ls -l hjem-android/app/build/outputs/apk/*/*.apk | awk '{print $5, $NF}' | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 hjem-android/prove/apk.py hjem-android/app/build/outputs/apk/release/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -oE '<uses-permission[^>]*android:name="[^"]*"' hjem-android/app/build/intermediates/merged_manifests/release/*/AndroidManifest.xml | sed 's/.*name=//' | sort -u | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: Hjem-prove-apk, retention-days: 3, path: hjem-android/app/build/outputs/apk/debug/app-debug.apk }
+
+  # Selve appen i en emulator, mot en oppdiktet server på samme maskin. Går på GitHub, som har emulatoren; bygget er fra PC-en.
+  emulator:
+    needs: prove
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Hjem-prove-apk, path: apk }
+      - uses: actions/download-artifact@v4
+        with: { name: hjem-rn-kode-prove, path: kode }
+      - name: Start emulatoren
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          B="$ANDROID_HOME/cmdline-tools/latest/bin"; I="system-images;android-35;google_apis;x86_64"
+          "$B/sdkmanager" --install "$I" emulator platform-tools > /dev/null
+          echo no | "$B/avdmanager" create avd -n prove -k "$I" -d pixel_6 --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd prove -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Prøv appen
+        run: |
+          mv kode /tmp/kode; node hjem-android/prove/server.mjs 8787 /tmp/kode > server.log 2>&1 &
+          sleep 1; python3 hjem-android/prove/emulator.py apk/app-debug.apk bilder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Hjem-emulator, retention-days: 7, path: bilder/ }

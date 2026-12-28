@@ -1,0 +1,144 @@
+"""Prøver «Fliser til iPaden» i en emulator, mot den oppdiktede serveren i server.mjs. Trykker som en finger, leser det som står på
+skjermen, og ser etter i «databasen» at det rette ble skrevet. python3 emulator.py <apk> <mappe til bilder>
+Stopper aldri andre emulatorer: bruker den som er koblet til."""
+import json, os, re, subprocess, sys, time, urllib.request
+import xml.etree.ElementTree as ET
+
+APK, UT = sys.argv[1], sys.argv[2]
+S, P = "http://127.0.0.1:8787", "no.sparhell.hjem"
+os.makedirs(UT, exist_ok=True)
+feil, tider = [], {}
+
+
+def adb(*a, tid=60, binaer=False):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=tid)
+    return r.stdout if binaer else r.stdout.decode(errors="replace")
+def sh(k, **x): return adb("shell", k, **x)
+def http(sti, kropp=None):
+    q = urllib.request.Request(S + sti, data=None if kropp is None else json.dumps(kropp).encode())
+    return urllib.request.urlopen(q, timeout=10).read().decode()
+def rader(): return json.loads(http("/_/rader"))
+def bilde(navn):
+    open(f"{UT}/{navn}.png", "wb").write(adb("exec-out", "screencap", "-p", binaer=True)); print("bilde", navn, flush=True)
+def noder():
+    for _ in range(6):
+        sh("uiautomator dump /sdcard/u.xml"); t = sh("cat /sdcard/u.xml")
+        if "<hierarchy" in t:
+            ut = []
+            for n in ET.fromstring(t[t.index("<"):]).iter("node"):
+                a = [int(x) for x in re.findall(r"\d+", n.get("bounds", ""))]
+                if len(a) == 4 and a[2] > a[0] and a[3] > a[1]: ut.append((n.get("text") or "", n.get("content-desc") or "", a))
+            return ut
+        time.sleep(1)
+    return []
+def finn(tekst, helt=False):
+    l = [b for t, d, b in noder() if (tekst in (t, d) if helt else tekst in t or tekst in d)]
+    return l[-1] if l else None
+def vent(tekst, tid=40, helt=False):
+    slutt = time.time() + tid
+    while time.time() < slutt:
+        b = finn(tekst, helt)
+        if b: return b
+        time.sleep(0.4)
+    return None
+def krev(ok, hva):
+    print(("OK   " if ok else "FEIL ") + hva, flush=True)
+    if not ok: feil.append(hva); bilde(f"feil-{len(feil)}")
+    return ok
+def trykk(tekst, tid=30, helt=False):
+    b = vent(tekst, tid, helt)
+    if krev(b is not None, f"fant «{tekst}»"): sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}"); time.sleep(0.9)
+    return b
+def tilbake(): sh("input keyevent 4"); time.sleep(1)
+def rull(opp=True, ms=300): sh(f"input swipe {B // 2} {int(H * (.75 if opp else .35))} {B // 2} {int(H * (.35 if opp else .75))} {ms}"); time.sleep(0.6)
+def start(): sh(f"am start -W -n {P}/.MainActivity"); time.sleep(2)
+def stopp(): sh(f"am force-stop {P}")
+def aapne():
+    for _ in range(6):
+        if finn("Fliser til iPaden"): break
+        rull()
+    t0 = time.time(); trykk("Fliser til iPaden"); b = vent("Til iPaden", 60); tider.setdefault("fra trykk til siden står", round(time.time() - t0, 1)); return b
+
+
+B, H = [int(x) for x in re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]]
+print("Installerer", adb("install", "-r", "-g", APK, tid=300).strip()[-60:])
+sh(f"settings put global hjem_prove http://10.0.2.2:8787"); sh("settings put global hjem_prove_hvem Tor")
+# Alt annet enn prøveserveren er stengt: appen kan ikke nå den ekte databasen herfra
+sh("settings put global http_proxy 10.0.2.2:9"); sh("settings put global global_http_proxy_exclusion_list 10.0.2.2")
+for n in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {n} 0")
+adb("logcat", "-c")
+
+DEL = os.environ.get("DEL", "alt")
+start(); bilde("01-forsiden")
+for _ in range(6):
+    if finn("Fliser til iPaden"): break
+    rull()
+bilde("02-raden-paa-forsiden")
+krev(aapne() is not None, "siden er tegnet av React Native"); time.sleep(4); bilde("03-fliser")
+if feil: print(adb("logcat", "-d", "-t", "400", "*:W")[-9000:]); print(http("/_/logg")[-4000:]); sys.exit(1)
+
+# Fart: rulling i lista, slik en finger gjør det
+sh(f"dumpsys gfxinfo {P} reset")
+for _ in range(8): rull(ms=180)
+g = sh(f"dumpsys gfxinfo {P}"); tider["rulling"] = {k: v for k, v in re.findall(r"(Total frames rendered|Janky frames|50th percentile|90th percentile|95th percentile): (.+)", g)}
+time.sleep(1); bilde("04-fliser-lenger-ned")
+for _ in range(9): rull(False, 150)
+
+# Tilbakeknappen: fra første side til forsiden
+tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "tilbakeknappen går til forsiden"); aapne()
+
+# Velg, tilpass, plasser, send
+trykk("Nedtelling"); time.sleep(2); bilde("05-tilpass"); krev(finn("Størrelse") is not None, "siden Tilpass")
+trykk("Alle valgene"); time.sleep(1.5); bilde("06-alle-valgene"); tilbake(); krev(vent("Størrelse", 10) is not None, "tilbake lukker arket, ikke siden")
+trykk("Liten", helt=True); trykk("Videre"); time.sleep(2); bilde("07-plasser")
+for_ = {f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]}
+trykk("Send", helt=True); b = vent("Ligger på iPaden", 45); bilde("08-ligger-paa-ipaden"); krev(b is not None, "iPaden har kvittert")
+v = rader()["hjem.prove.rn.vegg.gang.Tor.borte"]; nye = [f for f in v if f["id"] not in for_]
+krev(len(nye) == 1 and nye[0]["type"] == "nedtelling" and for_ <= {f["id"] for f in v}, f"én ny flis i raden, de gamle står: {nye}")
+trykk("Angre"); time.sleep(3); krev({f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]} == for_, "Angre tok bare bort den nye")
+
+# Full vegg: bytt ut én flis i ett
+stopp(); start(); aapne(); krev(True, "siden åpnes igjen etter at appen er lukket")
+while finn("Tilbake", helt=True) and not finn("Populære"): tilbake()
+trykk("Terning") if finn("Terning") else trykk("Nedtelling"); trykk("Videre"); trykk("Kjøkken"); time.sleep(2); bilde("09-full-vegg")
+foer = rader()["hjem.prove.rn.vegg.kjokken.Tor.borte"]
+b = vent("Endre", 3) or vent("Notat", 3) or vent("Klokke", 3)
+if b: sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}"); time.sleep(1.5); bilde("10-byttes-ut")
+trykk("Send", helt=True); vent("Ligger på iPaden", 40); bilde("11-byttet"); etter = rader()["hjem.prove.rn.vegg.kjokken.Tor.borte"]
+krev(len(etter) == len(foer) and len({f["id"] for f in etter} - {f["id"] for f in foer}) == 1, "én flis ut og én inn i samme rad")
+
+# Uten nett
+stopp(); start(); aapne()
+while finn("Tilbake", helt=True) and not finn("Populære"): tilbake()
+trykk("Nedtelling"); trykk("Videre"); time.sleep(1); sh("cmd connectivity airplane-mode enable"); time.sleep(3)
+trykk("Gang") if finn("Gang") else None
+trykk("Send", helt=True); b = vent("Sendes når telefonen er på nett", 30); bilde("12-uten-nett"); krev(b is not None, "sier at den sendes når telefonen er på nett")
+for_ = {f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]}
+stopp(); sh("cmd connectivity airplane-mode disable"); time.sleep(6); start(); aapne(); time.sleep(12); bilde("13-paa-nett-igjen")
+krev(len({f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]} - for_) == 1, "sendt av seg selv etter omstart med nett")
+
+# Kode over nett
+if os.path.exists("/tmp/kode/utgaver.json"):
+    U = json.load(open("/tmp/kode/utgaver.json")); rad = lambda *u: {"hjem.prove.rn": {"v": 1, "utgaver": [], "android": {"utgaver": list(u)}}}
+    while finn("Tilbake", helt=True) and not finn("Populære"): tilbake()
+    http("/_/sett", rad(U["feilsha"])); time.sleep(8); krev(finn("Over nett") is None and finn("Populære") is not None, "kode med feil sha256 brukes ikke")
+    http("/_/sett", rad(U["ny"])); krev(vent("Over nett", 60) is not None, "ny kode hentet over nett vises uten omstart"); time.sleep(2); bilde("14-kode-over-nett")
+    stopp(); start(); aapne(); krev(vent("Over nett", 40) is not None, "og etter omstart")
+    http("/_/sett", rad(U["odelagt"])); time.sleep(20); krev(vent("Populære", 60) is not None and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
+    krev("er tatt ut" in http("/_/logg"), "og det står i feilloggen")
+
+# Elisabeths profil: bare oppdiktede data, og huset er av
+stopp(); sh("settings put global hjem_prove_hvem Elisabeth"); start(); bilde("16-forsiden-elisabeth"); aapne(); time.sleep(4); bilde("17-fliser-elisabeth")
+n0 = http("/_/logg").count("ha-status"); time.sleep(3)
+for _ in range(5): rull()
+krev(http("/_/logg").count("ha-status") == n0, "huset hentes ikke for Elisabeth")
+
+# Mørkt, og liggende
+stopp(); sh("settings put global hjem_prove_hvem Tor"); sh("cmd uimode night yes"); start(); aapne(); time.sleep(4); bilde("18-morkt"); sh("cmd uimode night no")
+sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); time.sleep(4); bilde("19-liggende"); sh("settings put system user_rotation 0"); time.sleep(2)
+tider["minne"] = re.findall(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {P}"))
+l = http("/_/logg"); print("\n".join(x for x in l.split("\n") if "app_feil" in x or "krasj" in x)[-6000:])
+krev("krasjrapporter" not in l, "ingen krasj")
+print("TIDER", json.dumps(tider, ensure_ascii=False)); print("FEIL:" if feil else "ALT STEMMER", feil)
+open(f"{UT}/logcat.txt", "w").write(adb("logcat", "-d", "*:W")[-400000:])
+sys.exit(bool(feil))

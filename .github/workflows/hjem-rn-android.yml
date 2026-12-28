@@ -6,6 +6,7 @@ name: Hjem Android – React Native
 on:
   workflow_call:
     inputs:
+      prove: { description: "lag også kode til prøven av kode over nett", type: boolean, default: false }
       abi: { description: "prosessortyper", type: string, default: "arm64-v8a" }
 permissions:
   contents: read
@@ -31,6 +32,12 @@ jobs:
           npx tsc --noEmit
           python3 android-bygg/prove-ikoner.py
           bash android-bygg/kode.sh ../hjem-android/app/rn
+      - name: Kode til prøven av kode over nett
+        if: inputs.prove
+        run: bash hjem-android/prove/utgaver.sh "$RUNNER_TEMP/kode"
+      - uses: actions/upload-artifact@v4
+        if: inputs.prove
+        with: { name: hjem-rn-kode-prove, retention-days: 3, path: "${{ runner.temp }}/kode" }
       - name: Biblioteket
         env: { ABI: "${{ inputs.abi }}" }
         run: |
