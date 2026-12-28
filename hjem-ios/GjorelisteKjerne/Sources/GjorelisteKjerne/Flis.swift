@@ -355,14 +355,23 @@ private struct Innhold: View {
         let liste = store.openList().filter { t in (!bareHus || t.p == "hjem") && !hjemme.contains { $0.id == t.id } }
         // Hvor mange rader det er plass til etter toppen
         let plass = h == 4 ? max(3, 9 - hjemme.count) : (h == 3 ? max(1, 4 - hjemme.count) : 0)
+        let øverst = Array(hjemme.prefix(h == 2 ? 2 : 3 + store.fonteneForfalt().count))
+        let under = plass > 0 ? Array(liste.prefix(b == 1 ? plass : plass * 2)) : []
         return VStack(alignment: .leading, spacing: 10) {
             if tradisjonell { HeroView() }
-            ForEach(hjemme.prefix(h == 2 ? 2 : 3 + store.fonteneForfalt().count)) { rad($0) }
-            if plass > 0, !liste.isEmpty {
-                Divider()
-                ForEach(liste.prefix(b == 1 ? plass : plass * 2)) { rad($0) }
+            // Aldri halve rader: med lange titler vises færre, så knappene nederst alltid får plass
+            ViewThatFits(in: .vertical) {
+                ForEach((0...(øverst.count + under.count)).reversed(), id: \.self) { n in
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(øverst.prefix(n)) { rad($0) }
+                        if n > øverst.count {
+                            Divider()
+                            ForEach(under.prefix(n - øverst.count)) { rad($0) }
+                        }
+                    }
+                }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if b > 1 || h == 4 {
                 if skriver {
                     // Skrivefelt i flisa, ingen popup
