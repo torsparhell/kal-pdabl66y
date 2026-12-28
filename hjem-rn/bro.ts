@@ -74,7 +74,8 @@ export function utfort(hva: 'leggTil' | 'taBort' | 'trykk' | 'hold' | 'nyFlis') 
 /** Lagres med en gang på enheten, og på serveren når den svarer */
 function lagre(id: string, v: unknown) {
   const grunn = t.rader[P + id];
-  sett({ rader: { ...t.rader, [P + id]: v } }); // grunn: det endringen bygger på, så appen kan slå den sammen med det som kom fra den andre skjermen imens
+  sett({ rader: { ...t.rader, [P + id]: v } });
+  // grunn: det endringen bygger på, så appen kan slå den sammen med det som kom fra den andre skjermen imens
   si({ type: 'lagre', id: P + id, v, ...(id.startsWith('innhold.') && grunn ? { grunn } : {}) });
 }
 function slett(id: string) { const r = { ...t.rader }; delete r[P + id]; sett({ rader: r }); si({ type: 'slett', id: P + id }); }
