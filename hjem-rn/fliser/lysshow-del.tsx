@@ -169,7 +169,7 @@ function Slor({ i, b, h, d, f, gaar }: { i: number } & Omit<Del, 'vilt'>) {
     <Animated.View style={{ position: 'absolute', left: (i / 6) * b - w * 0.25, top: -h * 0.04 + (i % 2) * h * 0.06, width: w, height: H, transformOrigin: 'bottom', opacity: mellom(d.band[(i * 4) % N], 0.28, 0.95), transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.22, w * 0.22] }) }, { skewX: `${i % 2 ? 14 : -12}deg` }, { scaleY: mellom(d.band[(i * 4 + 1) % N], 0.72, 1.16) }] }}>
       <Svg width={w} height={H} viewBox="0 0 100 100" preserveAspectRatio="none">
         <Defs>
-          <RadialGradient id={'slor' + i} cx="50" cy="58" rx="50" ry="42" fx="50" fy="68" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c} stopOpacity={0.75} /><Stop offset="0.5" stopColor={c} stopOpacity={0.3} /><Stop offset="1" stopColor={c} stopOpacity={0} /></RadialGradient>
+          <RadialGradient id={'slor' + i} cx="50" cy="50" r="50" fx="50" fy="62" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c} stopOpacity={0.75} /><Stop offset="0.5" stopColor={c} stopOpacity={0.3} /><Stop offset="1" stopColor={c} stopOpacity={0} /></RadialGradient>
           <SvgGradient id={'straale' + i} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c} stopOpacity={0} /><Stop offset="0.6" stopColor={c} stopOpacity={0.34} /><Stop offset="0.78" stopColor="#fff" stopOpacity={0.3} /><Stop offset="1" stopColor={c} stopOpacity={0} /></SvgGradient>
         </Defs>
         <Rect x={0} y={0} width={100} height={100} fill={`url(#slor${i})`} />

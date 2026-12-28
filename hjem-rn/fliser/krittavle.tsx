@@ -4,7 +4,7 @@ import Svg, { G, Path } from 'react-native-svg';
 import type { FlisProps, FlisType } from './typer';
 import { Farge } from './gjestebok';
 import { bane, type Strek } from './kjente2/tegning';
-import { FONT, Kn, Ramme, st, tekstValg, Tx, useAngre } from './kjente2/verktoy';
+import { FONT, Kn, Ramme, Skjold, st, tekstValg, Tx, useAngre } from './kjente2/verktoy';
 
 type Tavle = { flate: string; kant: string; farger: string[]; kritt: boolean; tekst: string };
 const TAVLER: Record<string, Tavle> = {
@@ -31,10 +31,10 @@ function Krittavle(p: FlisProps) {
   );
   return (
     <Ramme p={{ ...p, visTittel: false }} stil={{ slag: 'naken', blekk: t.tekst }} luft={kant} gap={0} ytre={{ backgroundColor: t.kant }} under={bobla}>
-      <View style={{ flex: 1, backgroundColor: t.flate, borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden' }}>
+      <Skjold stil={{ flex: 1, backgroundColor: t.flate, borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden' }}>
         <Flate b={b} h={p.stor ? p.hoyde - kant * 2 : h} t={t} streker={streker} farge={t.farger[nr] ?? t.farger[0]} neon={look === 'neon'} ferdig={(s) => p.settValg({ streker: [...streker, s].slice(-500) })} />
         {!streker.length ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h, alignItems: 'center', justifyContent: 'center' }}><Tx str={p.stor ? 44 : 26} farge={t.tekst} font={t.kritt ? FONT.kritt : FONT.hand} stil={{ opacity: 0.6 }}>Tegn her</Tx></View> : null}
-      </View>
+      </Skjold>
       {plass && !p.stor ? <View style={[st.rad, { height: plass, gap: p.b > 1 ? 6 : 0, paddingTop: 6, justifyContent: 'space-between' }]} pointerEvents="box-none">{verktoy}<Kn ikon="arrow.up.left.and.arrow.down.right" navn="Stor tavle" trykk={p.maksimer} str={16} /></View> : null}
       {p.stor ? <View style={[st.rad, { position: 'absolute', left: 22, bottom: 20, gap: 8, padding: 6, borderRadius: 30, backgroundColor: look === 'hvit' ? 'rgba(0,0,0,.07)' : 'rgba(0,0,0,.4)' }]}>{verktoy}</View> : null}
       {!plass ? <View style={{ position: 'absolute', right: kant + 2, bottom: kant + 2, flexDirection: 'row', gap: 4 }}>{streker.length ? <Kn ikon="arrow.uturn.backward" navn="Angre siste strek" trykk={() => p.settValg({ streker: streker.slice(0, -1) })} str={15} /> : null}<Kn ikon="arrow.up.left.and.arrow.down.right" navn="Stor tavle" trykk={p.maksimer} str={15} /></View> : null}
@@ -44,16 +44,18 @@ function Krittavle(p: FlisProps) {
 
 function Flate({ b, h, t, streker, farge, neon, ferdig }: { b: number; h: number; t: Tavle; streker: Strek[]; farge: string; neon: boolean; ferdig: (s: Strek) => void }) {
   const [naa, settNaa] = useState<number[][] | null>(null);
-  // Utsnittet: alt som er tegnet, og aldri mindre enn tavla selv. Det du tegner nå, er alltid innenfor.
+  // Utsnittet av tavla. Det flytter seg aldri mens han tegner her, bare når noe fra en annen skjerm eller størrelse ellers havnet utenfor.
+  const vindu = useRef<{ x: number; y: number; b: number; h: number; form: string } | null>(null), form = `${b}x${h}`;
   const v = useMemo(() => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const s of streker) for (const [x, y] of s.p) { x0 = Math.min(x0, x - s.w); y0 = Math.min(y0, y - s.w); x1 = Math.max(x1, x + s.w); y1 = Math.max(y1, y + s.w); }
-    const grunn = BRED * Math.min(1, b / 620), gb = grunn, gh = (grunn * h) / b;
-    if (x0 === Infinity) return { x: 0, y: 0, b: gb, h: gh };
-    x0 = Math.min(x0, 0); y0 = Math.min(y0, 0); x1 = Math.max(x1, gb * 0.6); y1 = Math.max(y1, gh * 0.6);
-    const s = Math.max((x1 - x0) / b, (y1 - y0) / h, grunn / b), B = s * b, H = s * h;
-    return { x: x0 - (B - (x1 - x0)) / 2 * (x0 < 0 || x1 > gb ? 1 : 0), y: y0 - (H - (y1 - y0)) / 2 * (y0 < 0 || y1 > gh ? 1 : 0), b: B, h: H };
-  }, [streker, b, h]);
+    for (const s of streker) for (const [x, y] of s.p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const f = vindu.current, B = BRED * Math.min(1, b / 620), H = (B * h) / b;
+    if (x0 === Infinity) return (vindu.current = { x: 0, y: 0, b: B, h: H, form });
+    if (f?.form === form && x0 >= f.x && y0 >= f.y && x1 <= f.x + f.b && y1 <= f.y + f.h) return f;
+    const k = Math.max(1, (x1 - x0 + 40) / B, (y1 - y0 + 40) / H), bb = B * k, hh = H * k;
+    const inne = x0 >= 0 && y0 >= 0 && x1 <= bb && y1 <= hh && b > 620;
+    return (vindu.current = { x: inne ? 0 : (x0 + x1 - bb) / 2, y: inne ? 0 : (y0 + y1 - hh) / 2, b: bb, h: hh, form });
+  }, [streker, form]);
   const r = useRef({ v, b, farge, ferdig, p: [] as number[][], start: [0, 0] });
   Object.assign(r.current, { v, b, farge, ferdig });
   useEffect(() => { settNaa(null); }, [streker]);
@@ -79,7 +81,7 @@ function Flate({ b, h, t, streker, farge, neon, ferdig }: { b: number; h: number
             <Path {...felles} stroke={neon ? '#fff' : s.c} strokeWidth={s.w} opacity={t.kritt ? 0.92 : 1} />
             {neon ? <Path {...felles} stroke={s.c} strokeWidth={s.w * 1.5} opacity={0.6} /> : null}
             {/* Korn i kritten */}
-            {t.kritt ? <Path {...felles} stroke={t.flate} strokeWidth={s.w * 0.5} strokeDasharray={`${s.w * 0.25} ${s.w * 0.9}`} opacity={0.42} /> : null}
+            {t.kritt ? <Path {...felles} stroke={t.flate} strokeWidth={s.w * 0.3} strokeDasharray={`${s.w * 0.12} ${s.w * 0.45}`} opacity={0.3} /> : null}
           </G>
         ); })}
       </Svg>

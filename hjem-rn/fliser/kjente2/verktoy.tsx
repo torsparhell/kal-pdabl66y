@@ -195,9 +195,9 @@ export function Skyver({ verdi, slipp, farge, navn, hoyde = 44, ikon, tekst, lod
       style={{ height: loddrett ? undefined : hoyde, flex: loddrett ? 1 : undefined, borderRadius: 14, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: b.felt, justifyContent: 'center' }}>
       <View pointerEvents="none" style={[{ position: 'absolute', left: 0, bottom: 0, backgroundColor: fyll, opacity: 0.92 }, loddrett ? { right: 0, height: `${v * 100}%` } : { top: 0, width: `${v * 100}%` }]} />
       <View pointerEvents="none" style={[st.rad, { paddingHorizontal: 12 }]}>
-        {ikon ? <Ikon navn={ikon} str={18} farge={v > 0.12 ? '#000' : b.blekk} /> : null}
+        {ikon ? <Ikon navn={ikon} str={18} farge={v > 0.12 ? (farge ? '#000' : b.motsatt) : b.blekk} /> : null}
         <View style={{ flex: 1 }} />
-        {tekst ? <Tx str={16} v="700" tall farge={v > 0.85 ? '#000' : b.blekk}>{tekst(v)}</Tx> : null}
+        {tekst ? <Tx str={16} v="700" tall farge={v > 0.85 ? (farge ? '#000' : b.motsatt) : b.blekk}>{tekst(v)}</Tx> : null}
       </View>
     </View>
   );
@@ -246,13 +246,15 @@ export function Resten({ tekst, trykk }: { tekst: string; trykk: () => void }) {
 /** Lang tekst krymper før den deles. Får den ikke plass da heller, vises hele linjer og «Les resten». */
 export function Krymp({ tekst, storrelser, v, maksimer, midt, stil, font }: { tekst: string; storrelser: number[]; v?: TextStyle['fontWeight']; maksimer?: () => void; midt?: boolean; stil?: TextStyle; font?: string }) {
   const b = useBlekk();
-  const [plass, settPlass] = useState(0);
+  const [plass, settPlass] = useState(0), [bredde, settBredde] = useState(0);
   const [maal, settMaal] = useState<Record<number, number>>({});
-  const str = storrelser.find((s) => (maal[s] ?? Infinity) <= plass + 1);
+  // Et ord skal aldri deles på to linjer
+  const lengst = Math.max(1, ...tekst.split(/\s+/).map((o) => o.length));
+  const str = storrelser.find((s, i) => (maal[s] ?? Infinity) <= plass + 1 && (lengst * s * b.skala * 0.6 <= bredde || i === storrelser.length - 1));
   const minst = storrelser[storrelser.length - 1], linje = minst * b.skala * 1.22;
   const hele = Math.max(1, Math.floor((plass - RESTEN) / linje)) * linje;
   return (
-    <View style={{ flex: 1, overflow: 'hidden', justifyContent: midt ? 'center' : 'flex-start' }} onLayout={hoyden(settPlass)} pointerEvents="box-none">
+    <View style={{ flex: 1, overflow: 'hidden', justifyContent: midt ? 'center' : 'flex-start' }} onLayout={(e) => { settPlass(Math.ceil(e.nativeEvent.layout.height)); settBredde(e.nativeEvent.layout.width); }} pointerEvents="box-none">
       {storrelser.map((s) => <View key={s} style={st.skjult} pointerEvents="none" accessibilityElementsHidden onLayout={hoyden((h) => settMaal((f) => (f[s] === h ? f : { ...f, [s]: h })))}><Tx str={s} v={v} midt={midt} stil={stil} font={font} skjult>{tekst}</Tx></View>)}
       {str ? <Tx str={str} v={v} midt={midt} stil={stil} font={font}>{tekst}</Tx> : plass && maal[minst] ? (
         maksimer

@@ -49,7 +49,7 @@ function Spotify(p: FlisProps) {
   } else if (look === 'stripe') {
     inni = <><View style={[st.rad, { gap: 12 }]}>{cover(84)}<View style={{ flex: 1 }}><Tekst laat={laat} b={B - 96} maks={22} hoy={84} /></View></View><Framdrift laat={laat} /><Knapper laat={laat} send={send} lav /><View style={{ flex: 1, justifyContent: 'flex-end' }}>{paa(p.valg.brikker, true) ? <Brikker lister={brikkelister} n={p.h > 2 ? 6 : 2} send={send} /> : null}</View></>;
   } else {
-    const s = Math.min(B, H - 58 - 54 - 5 - 28);
+    const s = Math.min(B, H - 58 - 54 - 5 - 28 - (p.h > 2 && paa(p.valg.brikker, true) && brikkelister.length ? 104 : 0));
     inni = <><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{uten || s < 50 ? null : cover(s)}</View><Tekst laat={laat} b={B} maks={24} hoy={54} skygge={uten || show} /><Framdrift laat={laat} /><Knapper laat={laat} send={send} />{p.h > 2 && paa(p.valg.brikker, true) && brikkelister.length ? <Brikker lister={brikkelister} n={2} send={send} /> : null}</>;
   }
   return (

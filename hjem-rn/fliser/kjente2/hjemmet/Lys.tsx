@@ -12,7 +12,7 @@ export function Liten({ navn, symbol, paa, trykk, h, av }: { navn: string; symbo
   const b = useBlekk();
   return (
     <Pressable onPress={() => { trykkLett(); trykk(); }} disabled={av} accessibilityRole="button" accessibilityLabel={navn} accessibilityState={{ selected: paa }}
-      style={({ pressed }) => [{ flex: 1, height: h, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 14, borderCurve: 'continuous', paddingHorizontal: 6, backgroundColor: paa ? '#FFCC00' : b.felt }, av && { opacity: 0.45 }, pressed && { opacity: 0.6 }]}>
+      style={({ pressed }) => [{ flex: 1, height: h, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 14, borderCurve: 'continuous', backgroundColor: paa ? '#FFCC00' : b.felt }, av && { opacity: 0.45 }, pressed && { opacity: 0.6 }]}>
       <Ikon navn={symbol} str={h > 74 ? 28 : 24} farge={paa ? '#000' : b.blekk} />
       <Tx str={h > 74 ? 16 : 14} v="600" midt farge={paa ? '#000' : undefined}>{navn}</Tx>
     </Pressable>
