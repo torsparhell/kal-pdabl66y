@@ -37,6 +37,26 @@ def plan(tekst):
             f.write(f"apper={ut}\n")
 
 
+def maskin():
+    """MacBooken, med GitHub som reserve (Tor 28.12.2026): [ikke-mac] i commit-meldingen (Tor i møte), eller Macen av."""
+    import importlib
+    v = importlib.import_module("velg-maskin")
+    try:
+        run = v.M.hent("/actions/runs/" + os.environ["RUN_ID"])
+        if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
+            sted, grunn = "github", "[ikke-mac] i commit-meldingen"
+        elif v.M.macer():
+            sted, grunn = "mac", "Macen er på"
+        else:
+            sted, grunn = "github", "Macen er av eller uten nett"
+    except Exception as e:  # noqa: BLE001
+        sted, grunn = "github", f"fikk ikke sjekket Macen ({type(e).__name__}: {e})"
+    print(f"Byggemaskin: {v.NAVN[sted]} – {grunn}")
+    with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
+        # Høyst to simulatorer samtidig på Macen (16 GB), den bygger ofte noe annet også
+        f.write(f"runs_on={json.dumps(v.MERKER[sted])}\nparallelt={2 if sted == 'mac' else 3}\n")
+
+
 def forbered(app):
     if not os.environ.get("GITHUB_ACTIONS"):
         sys.exit("«forbered» endrer appens kildefiler og skal bare kjøres på byggemaskinen (GitHub Actions).")
@@ -77,6 +97,8 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     if sys.argv[1] == "plan":
         plan(sys.argv[2] if len(sys.argv) > 2 else "")
+    elif sys.argv[1] == "maskin":
+        maskin()
     elif sys.argv[1] == "forbered":
         forbered(sys.argv[2])
     elif sys.argv[1] == "start":

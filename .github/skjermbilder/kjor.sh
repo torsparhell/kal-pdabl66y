@@ -5,7 +5,8 @@ set -u
 UT="$RUNNER_TEMP/skjermbilder"; mkdir -p "$UT"
 
 # Tastaturet på skjermen skal vises (ellers ser vi ikke hva det dekker)
-defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+# Bare hos GitHub: på MacBooken er dette Tors egen innstilling, og simulatoren kjører uten vindu.
+[ "${RUNNER_ENVIRONMENT:-}" = self-hosted ] || defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 
 # Simulatoren har flere skjermer (ytre og indre). Første gang prøves de etter tur, og den som gir den ytre skjermens
 # bredde (466 pt × 3 = 1398 px) brukes videre. Feilen skrives ut én gang, aldri skjult.
