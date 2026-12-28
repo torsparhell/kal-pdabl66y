@@ -218,6 +218,7 @@ final class RNBro: ObservableObject {
             guard let tekst = o["tekst"] as? String, !tekst.isEmpty, tekst.count <= 500 else { return }
             let u = AVSpeechUtterance(string: tekst)
             u.voice = AVSpeechSynthesisVoice(language: "nb-NO")
+            stemme.usesApplicationAudioSession = false   // ellers stopper musikken
             stemme.stopSpeaking(at: .immediate)
             stemme.speak(u)
         case "lysstyrke":
@@ -239,16 +240,23 @@ final class RNBro: ObservableObject {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
             }
-            var data = o["data"] as? [String: Any] ?? [:]
+            let data = hva == "ha-status" ? [:] : o["data"] as? [String: Any] ?? [:]
             if hva == "ha-tjeneste", !Self.husDomener.contains(data["domene"] as? String ?? "") {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
             }
-            if hva == "ha-status" { data = [:] }
             Task {
                 do {
                     let d = try await API.shared.funksjon(hva, data)
-                    si(["type": "svar", "nr": nr, "svar": try JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)])
+                    var svar = try JSONSerialization.jsonObject(with: d) as? [String: Any] ?? [:]
+                    // Bare det som kan styres herfra, og målere. Aldri om dører og porter er låst.
+                    if let alle = svar["entiteter"] as? [[String: Any]] {
+                        svar["entiteter"] = alle.filter { e in
+                            let domene = (e["id"] as? String ?? "").split(separator: ".").first.map(String.init) ?? ""
+                            return Self.husDomener.contains(domene) || domene == "sensor"
+                        }
+                    }
+                    si(["type": "svar", "nr": nr, "svar": svar])
                 } catch {
                     si(["type": "svar", "nr": nr, "feil": hjemFeiltekst(error)])
                     if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.rn.hjem", "\(hva): \(error)") }

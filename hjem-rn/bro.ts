@@ -98,4 +98,9 @@ export function velgDato(verdi: number): Promise<number> {
   const n = ++nr;
   return new Promise((ok) => { svar.set(n, (v) => ok(v)); si({ type: 'dato', nr: n, verdi }); });
 }
+/** Ber appen om noe og venter på svaret: «les», «hjem», «leggPaaListe» og «aapneApp» (se README) */
+export function be(type: string, felt: Record<string, unknown> = {}): Promise<any> {
+  const n = ++nr;
+  return new Promise((ok, nei) => { svar.set(n, (v, feil) => (feil ? nei(new Error(feil)) : ok(v))); si({ ...felt, type, nr: n }); });
+}
 export const nyId = () => Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);

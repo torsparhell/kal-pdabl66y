@@ -16,6 +16,11 @@ Fra appen: `tilstand` (sendes på nytt når noe er endret) har `profil`, `naer` 
 Til appen:
 - `{"type":"topp","egen":true}` skjuler Swift-linja øverst og gir React Native hele flaten. `false`, ny kode eller en feil i koden setter den tilbake.
 - `profil` og `aapneProfil` (`id`), `aapneInnstillinger`, `besok` (`paa`), `rediger` (`paa`), `laas`, `laasOpp` (spør om fingeren), `oppsett` (`v`: `naer`/`borte`, bare i Rediger og bare Tor), `velgStorrelse` (`flis`: typen).
+- `rammer`: hver ramme kan også ha `farger` (hex-liste, bakgrunnen på flisa når den er livlig) og `alfa` (0–1).
+- `les` (`nr`, `tabell`: `hjem_liste`, `hjem_beskjed` eller `hjem_fullfort`, `valg`), `leggPaaListe` (`nr`, `liste`: `handle`/`huske`, `tekst`, `frist`), `aapneApp` (`nr`, `app`: `gjoreliste`, `almanakk`, `brev`, `jobb`, `budsjett`, `moter`, `regnskap`, `loft`).
+- `hjem` (`nr`, `handling`: `ha-status` eller `ha-tjeneste`, `data`: `{domene, tjeneste, data}`): lys, støvsuger, bilvarme og musikk. Aldri låser, porter eller brytere.
+- `lyd` (`navn`: `ring`, `pling`, `ferdig`, `tikk`), `les_opp` (`tekst`), `lysstyrke` (`v`: 0,05–1, bare iPaden på veggen).
+- Svar kommer som `{"type":"svar","nr":…,"svar":…}` eller med `feil`. `be()` i `bro.ts` venter på det. Fra appen kommer også `hold` (`id`).
 - Koden kan aldri åpne e-posten og pengene selv: det gjør bare fingeren eller en knyttet Bluetooth-enhet.
 
 ## Maksimer en flis (Tor prøver ut, 28.12.2026)
