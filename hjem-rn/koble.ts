@@ -1,3 +1,4 @@
+import { gjoryHandling, hentGjory } from './koble-gjory';
 import { alleInnhold, be, hor, lagreRad, les, P, settTilpass, si, slettRad, useTilstand } from './bro';
 import { type Kilde, type Kvittering, settKilde, settOnsker, settUtforer } from './fliser/data';
 import { husHandling, paaNett, settHus } from './koble-hus';
@@ -92,6 +93,11 @@ async function utforAlt(handling: string, data: D): Promise<Kvittering> {
   if (EGNE[handling]) return EGNE[handling](data);
   if (BIL[handling]) { const r = (await app('bil', { handling: BIL[handling](data) })) as Kvittering & { svar?: string }; return r.ok && r.svar === 'Svarer ikke' ? { ok: false, feil: 'Bilen svarer ikke' } : r; }
   if (handling.startsWith('hus.')) { const k = await husHandling(handling, data, app); if (k) return k; }
+  if (handling.startsWith('gjory.')) {
+    const k = await gjoryHandling(handling, data).catch((): Kvittering => ({ ok: false, feil: 'Fikk ikke lagret' }));
+    // Kilden er ny før svaret kommer
+    if (k) { await gjoryen(); return k; }
+  }
   // Finnes den ikke her, kan appen kjenne den under samme navn
   return app(SAMME[handling] ?? handling, data);
 }
@@ -100,7 +106,7 @@ async function utforAlt(handling: string, data: D): Promise<Kvittering> {
 /** Lages av noe appen alt sender */
 const AVLEDET: Record<string, string> = { biler: 'hus', printer: 'hus', rom: 'hus', lys: 'hus', sparemaal: 'pengeframdrift', budsjettposter: 'pengeframdrift', vaersteder: 'vaer', avsendere: 'post', postkontoer: 'post', prosjekter: 'gjoremal' };
 /** Bor her, ikke i appen */
-const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan']);
+const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver']);
 
 const unike = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => ({ id: x, navn: x }));
 function avled(navn: string) {
@@ -155,6 +161,16 @@ function helsen() {
   } });
 }
 
+/** Gjøry. Feiler det, blir forrige innhold stående. */
+async function gjoryen() {
+  if (!onsket.some((n) => n === 'gjory' || n.startsWith('gjory.'))) return;
+  try {
+    const d = await hentGjory();
+    sett('gjory', { status: 'klar', data: d });
+    for (const n of ['rom', 'oppgaver']) sett('gjory.' + n, { status: 'klar', data: (d[n] as D[]).map((x) => ({ id: x.id, navn: x.navn })) });
+  } catch { sett('gjory', { ...(naa.gjory?.data ? { data: naa.gjory.data } : {}), status: 'feil', feil: 'Fikk ikke hentet Gjøry' }); }
+}
+
 /** Navngitte lister om huset fra serveren */
 async function husMer() {
   for (const n of ['hus.strom', 'hus.tidsplan']) {
@@ -205,6 +221,7 @@ function forste(n: string) {
   if (n === 'lyd') sett(n, { status: 'henter' });
   if (n === 'tast') si({ type: 'tast', paa: true });
   if (n.startsWith('musikk.')) spotifyMer();
+  if (n === 'gjory' || n.startsWith('gjory.')) gjoryen();
   if (n === 'hus.strom' || n === 'hus.tidsplan') husMer();
 }
 
@@ -231,8 +248,8 @@ export function koble() {
     hor('hendelse', (o) => { if (o.hva === 'tast') sett('tast', { status: 'klar', data: { nr: o.id, tid: Date.now() } }); }),
   ];
   const u = setInterval(() => { if (paaNett() && onsket.some((n) => n.startsWith('musikk.'))) spotifyMer(); }, 20000);
-  const h = setInterval(() => { if (paaNett()) husMer(); }, 600000);
-  return () => { clearInterval(u); clearInterval(h); av.forEach((f) => f()); };
+  const h = setInterval(() => { if (paaNett()) husMer(); }, 600000), g = setInterval(() => { if (paaNett()) gjoryen(); }, 60000);
+  return () => { clearInterval(u); clearInterval(h); clearInterval(g); av.forEach((f) => f()); };
 }
 /** Tegnes øverst i treet, så lageret og innstillingene følger tilstanden */
 export function useKobling() { useTilstand(); queueMicrotask(lokale); }
