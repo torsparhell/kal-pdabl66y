@@ -134,6 +134,8 @@ final class RNKode: ObservableObject {
             defer { if henter == u.sha { henter = nil } }
             do {
                 let (d, svar) = try await URLSession.shared.data(from: url)
+                // Serverfeil er ikke feil kode: prøves igjen om et minutt, som ved nettfeil
+                if let kode = (svar as? HTTPURLResponse)?.statusCode, kode >= 500 { throw APIError.http(kode, "") }
                 guard (svar as? HTTPURLResponse)?.statusCode == 200,
                       SHA256.hash(data: d).map({ String(format: "%02x", $0) }).joined() == u.sha else {
                     Feillogg.logg("vegg.rn.henting", "Koden stemmer ikke med sha: \(u.sha)")
@@ -165,6 +167,11 @@ struct ReactVegg: View {
     var body: some View {
         VStack(spacing: 10) {
             if !bro.egenTopp || kode.stoppet { Klokkelinje(innstillinger: innstillinger) }
+            // Som på den vanlige veggen
+            if let grunn = store.frakoblet {
+                Label(grunn, systemImage: "wifi.slash").font(.headline).foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
+            }
             if kode.stoppet {
                 ContentUnavailableView {
                     Label("Prøveskjermen startet ikke", systemImage: "exclamationmark.triangle")
