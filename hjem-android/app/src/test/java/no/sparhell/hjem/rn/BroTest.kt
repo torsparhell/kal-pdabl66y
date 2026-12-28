@@ -201,6 +201,14 @@ class BroTest {
             si("""{"type":"abonner","kilder":[]}""")
         }
     }
+    /** Siden ber om kildene på nytt hver gang den tegner. Uten dette gikk siden og appen i ring til appen stoppet (28.12.2026). */
+    @Test fun sammeSvarSendesBareEnGang() {
+        repeat(50) { si("""{"type":"abonner","kilder":["post","finnesIkke","huskeliste"]}"""); si("""{"type":"abonner","kilder":["huskeliste"]}""") }
+        for (n in listOf("post", "finnesIkke")) assertEquals(1, sagt.count { it["navn"] == n })
+        assertEquals(listOf("henter", "klar"), sagt.filter { it["navn"] == "huskeliste" }.map { it["status"] })
+        // Ny start av siden: den har ingenting og får alt igjen
+        si("""{"type":"start"}"""); si("""{"type":"abonner","kilder":["huskeliste","post"]}"""); assertEquals(2, sagt.count { it["navn"] == "post" })
+    }
     @Test fun bareLesingAvTabeller() {
         si("""{"type":"rest","nr":1,"metode":"GET","tabell":"gjory_rom","valg":{"select":"*"}}"""); assertNotNull(svar(1)["svar"])
         for (m in listOf("POST", "PATCH", "DELETE")) { si("""{"type":"rest","nr":2,"metode":"$m","tabell":"gjory_rom","valg":{"id":"eq.1"}}"""); assertEquals("Ikke tillatt", svar(2)["feil"]) }

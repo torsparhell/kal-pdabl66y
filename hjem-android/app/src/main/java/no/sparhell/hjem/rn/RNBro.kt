@@ -125,6 +125,7 @@ class RNBro(
         when (o["type"]) {
             "start" -> {
                 klar = true
+                data.stopp()
                 val t = tilstand(); sistMeldt = t
                 si(t + mapOf("rader" to startrader() + rader.rader, "husk" to telefon.husk()))
             }

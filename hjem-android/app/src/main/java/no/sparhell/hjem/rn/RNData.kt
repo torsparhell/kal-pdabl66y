@@ -39,23 +39,30 @@ class RNData(
     /** Siden er startet på nytt, eller tilgangen er endret: alt sendes igjen */
     fun paaNytt() { val n = onsket.toList(); stopp(); onsk(n) }
     fun oppdater(n: String) { jobber.remove(n)?.cancel(); if (n in onsket) start(n) }
-    fun stopp() { jobber.values.forEach { it.cancel() }; jobber.clear(); onsket = emptySet() }
+    fun stopp() { jobber.values.forEach { it.cancel() }; jobber.clear(); sendt.clear(); onsket = emptySet() }
 
-    private fun meld(n: String, resten: Kart) = si(mapOf("type" to "kilde", "navn" to n) + resten)
+    /** Det siden sist fikk om hver kilde. Det samme sendes aldri to ganger: siden tegner på nytt av hver melding, og en flis som da ber
+     *  om kilden igjen, ville ellers gått i ring med appen. */
+    private val sendt = HashMap<String, Kart>()
+    private fun meld(n: String, resten: Kart) {
+        if (sendt[n] == resten) return
+        sendt[n] = resten
+        si(mapOf("type" to "kilde", "navn" to n) + resten + (if (resten["status"] == "klar") mapOf("hentet" to System.currentTimeMillis().toDouble()) else emptyMap()))
+    }
 
     private fun start(n: String) {
         val egen = tillatt().kilder[n]
         // Spørres før noe hentes. Det som ikke er lov, kommer aldri inn i appen.
         if (!sperre.kanBruke(n) || (egen == null && n !in NAVN)) { meld(n, mapOf("status" to "mangler")); return }
         jobber[n] = scope.launch {
-            var har = false
-            meld(n, mapOf("status" to "henter"))
+            var har = sendt[n]?.get("status") == "klar"
+            if (!har) meld(n, mapOf("status" to "henter"))
             while (isActive) {
                 try {
                     val d = if (egen != null) kilder.tabell(egen) else kilder.hent(n)
                     // Tilgangen kan være tatt bort mens svaret var på vei
                     if (!sperre.kanBruke(n)) { meld(n, mapOf("status" to "mangler")); return@launch }
-                    if (d == null) meld(n, mapOf("status" to "mangler")) else meld(n, mapOf("status" to "klar", "data" to d, "hentet" to System.currentTimeMillis().toDouble()))
+                    if (d == null) meld(n, mapOf("status" to "mangler")) else meld(n, mapOf("status" to "klar", "data" to d))
                     har = d != null
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     if (!har) meld(n, mapOf("status" to "feil", "feil" to feiltekst(e).first))
