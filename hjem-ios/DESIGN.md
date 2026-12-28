@@ -192,3 +192,8 @@
 - **Egne lister på to skjermer:** endringer slås sammen punkt for punkt. Er det samme feltet endret begge steder, vinner den som sender sist. Slettet ett sted og endret det andre: punktet blir stående.
 - **Åpningene og vuggingen** finnes også på React Native-veggen. Knappene og ramma i Rediger vugger ikke. For de nye flisene er Gardin en utfolding fra midten av flisa, og Fokus er uten uskarphet. «Reduser bevegelse» slår av begge.
 - **Feil:** gjøremål som ikke lot seg hente, gir banner én gang. «Ingen sparemål ennå» står bare når målene er lest.
+
+## Veggen lages ikke på nettsiden (Tor 28.12.2026 kl. 09.48, FAST BESLUTNING)
+- Tor: «Trenger ikke nettsideversjon av dette heller». Veggen, flisene og React Native-skjermen skal ikke bygges på nettsiden `hjem/`. Går foran regelen om lik funksjon på alle plattformer. Ikke meld det som en mangel.
+- Android som veggskjerm er også ute for nå.
+- Den gamle nettsiden blir stående som den er.
