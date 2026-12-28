@@ -20,11 +20,11 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - id: motor
-        run: echo "motor=$(bash hjem-rn/android-bygg/motor.sh)" >> "$GITHUB_OUTPUT"
+        run: M=$(bash hjem-rn/android-bygg/motor.sh); A="${{ inputs.abi }}"; echo "motor=$M" >> "$GITHUB_OUTPUT"; echo "nokkel=hjem-rn-android-$M-${A//,/_}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: ~/.cache/hjem-rn-android
-          key: hjem-rn-android-${{ steps.motor.outputs.motor }}-${{ inputs.abi }}
+          key: ${{ steps.motor.outputs.nokkel }}
       - name: Koden
         run: |
           cd hjem-rn && npm ci --no-audit --no-fund --ignore-scripts
