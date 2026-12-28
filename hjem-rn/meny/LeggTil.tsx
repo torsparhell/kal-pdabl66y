@@ -6,6 +6,8 @@ import type { FlisType, Kategori } from '../fliser/typer';
 import { Ikon } from '../felles';
 import { STANDARD } from '../nyeFliser';
 import { KATEGORIER } from '../tema/temaer';
+import { leggFavoritt } from '../telefon/favoritt';
+import { Favorittrad } from '../telefon/Favorittrad';
 import { boble } from './butikk';
 import { Ark, Brikke, Brikker, Gruppe, Lenke, Merke, Rad, Segment, Sokefelt, st, Tekstfelt, Tk, useFarger, useNav } from './deler';
 import { Dralist, type Rull } from './Dralist';
@@ -77,6 +79,7 @@ export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: 
             <Segment mulige={[{ v: 'pop', navn: 'Populære' }, { v: 'min', navn: 'Min rekkefølge' }]} valgt={min ? 'min' : 'pop'} sett={(x) => settListeValg({ sorter: x as 'pop' | 'min' })} />
           </View>
         </View>
+        {!s && !kat && !velg ? <Favorittrad b={200} velg={leggFavoritt} /> : null}
         {!s && !kat && lagEgen && erTillatt('egen') ? (
           <Pressable onPress={lagEgen} accessibilityRole="button" style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 24, backgroundColor: '#5E3AA8' }, pressed && { opacity: 0.7 }]}>
             <Merke ikon="wand.and.stars" farge="rgba(255,255,255,.2)" str={44} /><View style={{ flex: 1 }}><Tk s={19} fet style={{ color: '#fff' }}>Lag din egen</Tk><Tk s={15} style={{ color: 'rgba(255,255,255,.85)' }}>Si eller skriv hva den skal vise</Tk></View><Ikon navn="chevron.right" str={16} farge="rgba(255,255,255,.8)" />

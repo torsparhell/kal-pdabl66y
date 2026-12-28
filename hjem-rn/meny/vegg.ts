@@ -7,6 +7,7 @@ import { bareProfil, finnType, katalog, startFor, tegnesHer } from './katalog';
 import { alle, hent, lagButikk, skriv } from './lager';
 import { ledig, medStr, pakk, settOpp, storste } from './plass';
 import { kl } from './tid';
+import { brukHusket, husk as huskValg } from '../telefon/husket';
 import { medSkjulte, utenKrasj } from '../telefon/skjulte';
 import { styrbare, tillattFor } from '../telefon/tilgang';
 import { veggvalg } from './veggvalg';
@@ -283,7 +284,7 @@ export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b
   // Valgte han størrelsen selv, kan andre fliser flyttes. Ellers får de stå.
   const flyttet = o.b ? medStr(for_, ny) : null, r = hit ? { etter: [...for_, { ...ny, ...hit }] } : flyttet ? { etter: flyttet } : finnPlass(for_, ny);
   if (!r) { boble('Veggen er full. Ta bort en flis først'); return null; }
-  if (tegnesHer(type) && !o.id) skrivValg(id, type, { ...nyeValg(type), ...valg });
+  if (tegnesHer(type) && !o.id) skrivValg(id, type, { ...nyeValg(type), ...(Object.keys(valg).length ? valg : brukHusket(p, type)) });
   lagreFliser(r.etter);
   if (o.id) skriv('tattbort', tattBort().filter((x) => x.id !== o.id));
   const m = 'mindre' in r ? r.mindre : undefined;
@@ -294,7 +295,8 @@ export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b
 export function byttUt(f: Flis, type: string) {
   const for_ = fliser(), { naer, vegg } = les(), p = profil(), id = tegnesHer(type) ? nyId() : type;
   if (for_.some((x) => x.id === id)) { boble(`${navnPaa({ id, type })} er alt på veggen`); return; }
-  if (tegnesHer(type)) skrivValg(id, type, { ...nyeValg(type), forrige: { id: f.id, type: f.type } });
+  if (tegnesHer(type)) skrivValg(id, type, { ...nyeValg(type), ...brukHusket(p, type), forrige: { id: f.id, type: f.type } });
+  huskValg(p, f.type, valgFor(f));
   lagreFliser(for_.map((x) => (x.id === f.id ? { ...f, id, type } : x)));
   boble(`${navnPaa({ id, type })} i stedet for ${navnPaa(f)}`, () => lagreFliser(for_, naer, p, vegg));
 }
