@@ -60,7 +60,9 @@ object Lager {
         runCatching { tmp.writeText(tekst); if (!tmp.renameTo(f)) { f.delete(); check(tmp.renameTo(f)) } }
             .onFailure { Feillogg.logg(ctx, "Lager.skriv", "Fikk ikke lagret på telefonen: ${it.javaClass.simpleName}") }
     }
-    private fun skriv(ctx: Context, id: String) { data.value?.let { skrivTrygt(ctx, fil(ctx, id), Json.fil(it).toString()) } }
+    private val filLaas = Any()
+    /** Skrives utenfor [laas], så neste trykk aldri venter på fila. */
+    private fun skriv(ctx: Context, id: String) = synchronized(filLaas) { val d = data.value; if (d != null && Konto.id(ctx) == id) skrivTrygt(ctx, fil(ctx, id), Json.fil(d).toString()) }
     private fun skrivKo(ctx: Context, id: String) = skrivTrygt(ctx, koFil(ctx, id),
         JSONArray(ko.map { JSONObject().put("m", it.metode).put("s", it.sti).put("b", it.body ?: JSONObject.NULL) }).toString())
 
@@ -69,24 +71,32 @@ object Lager {
     private fun endre(ctx: Context, ny: (Data) -> Data, vararg e: Endring) {
         val id = Konto.id(ctx) ?: return
         synchronized(laas) {
-            data.value = ny(last(ctx)); ko += e
+            data.value = ny(last(ctx)); ko += e.filter { !(it.metode == "PATCH" && it.body == "{}") }
             skrivKo(ctx, id)
         }
-        Konto.scope.launch { synchronized(laas) { if (Konto.id(ctx) == id) skriv(ctx, id) }; Widget.oppdater(ctx); send(ctx) }
+        Konto.scope.launch { if (Konto.id(ctx) == id) skriv(ctx, id); Widget.oppdater(ctx); send(ctx) }
         Synk.planlegg(ctx)
     }
 
     private fun lagreRad(tabell: String, o: JSONObject) = Endring("POST", "/rest/v1/$tabell?on_conflict=id", o.toString())
+    /** Bare feltene som er endret, sendes. Ellers ville en telefon med gammel kopi skrevet over det den andre nettopp har endret. */
+    private fun rad(tabell: String, foer: JSONObject?, ny: JSONObject): Endring {
+        if (foer == null) return lagreRad(tabell, ny)
+        val ulikt = JSONObject(); ny.keys().forEach { k -> if (ny.get(k).toString() != foer.opt(k)?.toString()) ulikt.put(k, ny.get(k)) }
+        return Endring("PATCH", "/rest/v1/$tabell?id=eq.${ny.get("id")}", ulikt.toString())
+    }
+    private fun rad(d: Data, o: Oppgave) = rad("gjory_oppgaver", d.oppgave(o.id)?.let { Json.til(it) }, Json.til(o))
     private fun slettRad(tabell: String, id: String) = Endring("DELETE", "/rest/v1/$tabell?id=eq.$id", null)
 
-    fun lagre(ctx: Context, o: Oppgave) = endre(ctx, { d -> d.copy(oppgaver = d.oppgaver.filter { it.id != o.id } + o) }, lagreRad("gjory_oppgaver", Json.til(o)))
-    fun lagre(ctx: Context, r: Rom) = endre(ctx, { d -> d.copy(rom = d.rom.filter { it.id != r.id } + r) }, lagreRad("gjory_rom", Json.til(r)))
-    fun lagre(ctx: Context, p: Person) = endre(ctx, { d -> d.copy(personer = (d.personer.filter { it.id != p.id } + p).sortedBy { it.rekkefolge }) }, lagreRad("gjory_personer", Json.til(p)))
-    fun lagre(ctx: Context, o: Oppsett) = endre(ctx, { it.copy(oppsett = o) }, lagreRad("gjory_oppsett", Json.til(o)))
+    fun lagre(ctx: Context, o: Oppgave) = endre(ctx, { d -> d.copy(oppgaver = d.oppgaver.filter { it.id != o.id } + o) }, rad(last(ctx), o))
+    fun lagre(ctx: Context, r: Rom) = endre(ctx, { d -> d.copy(rom = d.rom.filter { it.id != r.id } + r) }, rad("gjory_rom", last(ctx).rom.firstOrNull { it.id == r.id }?.let { Json.til(it) }, Json.til(r)))
+    fun slett(ctx: Context, r: Rom) = endre(ctx, { d -> d.copy(rom = d.rom.filter { it.id != r.id }) }, slettRad("gjory_rom", r.id))
+    fun lagre(ctx: Context, p: Person) = endre(ctx, { d -> d.copy(personer = (d.personer.filter { it.id != p.id } + p).sortedBy { it.rekkefolge }) }, rad("gjory_personer", last(ctx).person(p.id)?.let { Json.til(it) }, Json.til(p)))
+    fun lagre(ctx: Context, o: Oppsett) = endre(ctx, { it.copy(oppsett = o) }, rad("gjory_oppsett", Json.til(last(ctx).oppsett), Json.til(o)))
     fun lagre(ctx: Context, g: Gjort, o: Oppgave) = endre(ctx, { d -> d.copy(historikk = d.historikk.filter { it.id != g.id } + g, oppgaver = d.oppgaver.filter { it.id != o.id } + o) },
-        lagreRad("gjory_historikk", Json.til(g)), lagreRad("gjory_oppgaver", Json.til(o)))
+        lagreRad("gjory_historikk", Json.til(g)), rad(last(ctx), o))
     fun slett(ctx: Context, g: Gjort, o: Oppgave) = endre(ctx, { d -> d.copy(historikk = d.historikk.filter { it.id != g.id }, oppgaver = d.oppgaver.filter { it.id != o.id } + o) },
-        slettRad("gjory_historikk", g.id), lagreRad("gjory_oppgaver", Json.til(o)))
+        slettRad("gjory_historikk", g.id), rad(last(ctx), o))
     fun slett(ctx: Context, o: Oppgave) = endre(ctx, { d -> d.copy(oppgaver = d.oppgaver.filter { it.id != o.id }, historikk = d.historikk.filter { it.oppgaveId != o.id }) }, slettRad("gjory_oppgaver", o.id))
     /** Setter tilbake en slettet oppgave med hele historikken. */
     fun gjenopprett(ctx: Context, o: Oppgave, h: List<Gjort>) = endre(ctx, { d -> d.copy(oppgaver = d.oppgaver.filter { it.id != o.id } + o, historikk = d.historikk.filter { it.oppgaveId != o.id } + h) },
@@ -105,6 +115,7 @@ object Lager {
             val avvist = s.kode in listOf(400, 403, 404, 409, 422)
             if (!s.ok && !avvist) { feil(ctx, s); return false }
             if (avvist) FeilBanner.vis(ctx, "Husarbeidet", "HTTP ${s.kode}", "Én endring ble ikke godtatt og er tatt bort.", "Lager.send") { Konto.scope.launch { hent(ctx) } }
+            if (avvist) Konto.scope.launch { hent(ctx) }   // vis det som faktisk gjelder
             synchronized(laas) { if (ko.firstOrNull() == e) { ko.removeAt(0); skrivKo(ctx, id) } }
         }
     }
@@ -135,14 +146,13 @@ object Lager {
         val personer = tabell(ctx, "gjory_personer", "rekkefolge", Json::person) ?: return
         val rom = tabell(ctx, "gjory_rom", "rekkefolge,id", Json::rom) ?: return
         val oppgaver = tabell(ctx, "gjory_oppgaver", "id", Json::oppgave) ?: return
-        val historikk = tabell(ctx, "gjory_historikk", "tid.desc,id", Json::gjort) ?: return
+        val historikk = tabell(ctx, "gjory_historikk", "tid.desc,id", Json::gjort)?.distinctBy { it.id } ?: return
         val oppsett = tabell(ctx, "gjory_oppsett", "id", Json::oppsett) ?: return
         synchronized(laas) {
             if (Konto.id(ctx) != id || ko.isNotEmpty()) return   // endret mens vi hentet: telefonen har det nyeste
             data.value = Data(personer, rom, oppgaver, historikk, oppsett.firstOrNull() ?: Oppsett(), meg.firstOrNull())
-            skriv(ctx, id)
         }
-        Widget.oppdater(ctx)
+        skriv(ctx, id); Widget.oppdater(ctx)
     }
 
     fun nullstill() = synchronized(laas) { data.value = null; ko.clear(); koLastFor = null; hentet.value = false }

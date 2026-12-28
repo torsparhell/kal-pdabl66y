@@ -185,7 +185,7 @@ fun Etikett(tekst: String) = Text(tekst, Modifier.padding(top = 18.dp, bottom = 
 fun AutoFelt(nokkel: String, verdi: String, etikett: String, flereLinjer: Boolean = false, maks: Int = 120, tillatTom: Boolean = false, lagre: (String) -> Unit) {
     val k = LocalDrakt.current
     var tekst by rememberSaveable(nokkel) { mutableStateOf(verdi) }
-    var lagret by remember(nokkel) { mutableStateOf(verdi) }
+    var lagret by rememberSaveable("$nokkel-lagret") { mutableStateOf(verdi) }
     val naaLagre by rememberUpdatedState(lagre)
     fun ta() { val t = if (flereLinjer) tekst else tekst.trim(); if (t != lagret && (tillatTom || t.isNotBlank())) { lagret = t; naaLagre(t) } }
     // Endret på den andre telefonen, og ikke her: vis det nye.

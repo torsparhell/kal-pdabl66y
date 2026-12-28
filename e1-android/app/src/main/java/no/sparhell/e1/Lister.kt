@@ -42,6 +42,7 @@ fun AGjoreSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit, onOppgave: (St
     var alle by rememberSaveable { mutableStateOf(false) }
     var valgt by rememberSaveable { mutableStateOf<String?>(null) }
     var orden by rememberSaveable { mutableIntStateOf(0) }
+    val rull = androidx.compose.foundation.lazy.rememberLazyListState()
     val person = if (alle) null else valgt ?: Valg.hvem(d)
     val rader = remember(d, idag, innen, person) {
         sortert(d, d.aktive.filter { d.gjelder(it, person) }, idag).filter { (_, s) -> (s.bor || s.tilstand == Tilstand.VENTER) && s.dagerIgjen <= innen }
@@ -59,11 +60,11 @@ fun AGjoreSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit, onOppgave: (St
             Rekke { PersonValg(d, person) { alle = it == null; valgt = it }; val navn = listOf("Dato", "Rom", "Innsats"); Valgknapp("Sortert: ${navn[orden]}", false) { orden = (orden + 1) % 3 } }
         }
         DraForAaHente(Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), rull) {
                 if (rader.isEmpty()) item { Text("Ingenting som må gjøres her nå. Så fint.", Modifier.padding(24.dp), color = Color.White, fontSize = 18.sp) }
-                grupper.forEach { (navn, l) ->
-                    item(key = "g-$navn") { Gruppetopp(navn, d, vekt(l)) }
-                    items(l, key = { it.first.id }) { (o, s) -> OppgaveRad(d, o, s, d.romFor(o)?.navn, { onOppgave(o.id) }) { Handling.gjort(ctx, o.id) } }
+                grupper.forEachIndexed { nr, (navn, l) ->
+                    item(key = "g$nr") { Gruppetopp(navn, d, vekt(l)) }
+                    items(l, key = { it.first.id }) { (o, s) -> OppgaveRad(d, o, s, d.romFor(o)?.navn, { onOppgave(o.id) }) { rull.requestScrollToItem(rull.firstVisibleItemIndex, rull.firstVisibleItemScrollOffset); Handling.gjort(ctx, o.id) } }
                 }
             }
         }
@@ -96,8 +97,8 @@ fun GjortSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit, onOppgave: (Str
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 if (rader.isEmpty()) item { Text("Ingenting er krysset av i ${manedNavn(m).lowercase()}.", Modifier.padding(24.dp), color = Color.White, fontSize = 17.sp) }
-                grupper.forEach { (navn, l) ->
-                    item(key = "g-$navn") { Gruppetopp(navn, d, vekt(l)) }
+                grupper.forEachIndexed { nr, (navn, l) ->
+                    item(key = "g$nr") { Gruppetopp(navn, d, vekt(l)) }
                     items(l, key = { it.id }) { g ->
                         val o = d.oppgave(g.oppgaveId)
                         Column(Modifier.clickable { onOppgave(g.oppgaveId) }.padding(horizontal = 14.dp)) {

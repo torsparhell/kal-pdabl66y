@@ -106,12 +106,17 @@ fun NyApp() {
     var idag by remember { mutableStateOf(Klokke.idag()) }
 
     LaunchedEffect(innlogget.id) {
-        Lager.last(ctx)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Lager.last(ctx) }
         FellesTema.synk(ctx)
         Oppdatering.sjekkInstallert(ctx); Oppdatering.sjekkPlay(ctx)
         SvarSjekk.planlegg(ctx)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { idag = Klokke.idag(); Konto.scope.launch { Lager.hent(ctx); Chat.hentMeldinger(ctx) } }
+    // Mens appen er åpen, hentes det den andre har gjort, hvert minutt.
+    androidx.lifecycle.compose.LifecycleResumeEffect(innlogget.id) {
+        val jobb = Konto.scope.launch { while (true) { kotlinx.coroutines.delay(60_000); Lager.hent(ctx) } }
+        onPauseOrDispose { jobb.cancel() }
+    }
     // Står appen åpen over midnatt, blir «i dag» den nye dagen.
     LaunchedEffect(idag) {
         val midnatt = idag.plusDays(1).atStartOfDay(Klokke.sone).toInstant()

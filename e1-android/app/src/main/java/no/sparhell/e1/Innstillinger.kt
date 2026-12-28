@@ -57,7 +57,7 @@ fun InnstillingerSkjerm(d: Data, onTilbake: () -> Unit, apne: (String) -> Unit) 
     val ctx = LocalContext.current.applicationContext; val k = LocalDrakt.current
     val okt by Konto.innlogget.collectAsStateWithLifecycle(); val mork by Valg.mork.collectAsStateWithLifecycle(); val kl by Valg.varselKl.collectAsStateWithLifecycle()
     var nytt by remember { mutableStateOf(false) }
-    val tillat = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ja -> if (!ja) Valg.settVarsel(ctx, null) }
+    val tillat = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ja -> if (!ja) { Valg.settVarsel(ctx, null); no.sparhell.felles.visAngre("Telefonen tillater ikke varsler fra Gjøry", null) } }
     fun varsel(t: Int?) { Valg.settVarsel(ctx, t); if (t != null && Build.VERSION.SDK_INT >= 33) tillat.launch(Manifest.permission.POST_NOTIFICATIONS) }
     Etikett("Oss to"); Linje("Personer", d.personer.joinToString(" og ") { it.navn }) { apne("p") }
     Etikett("Tema"); Rekke { Valgknapp("Dag", !mork) { Valg.settMork(ctx, false) }; Valgknapp("Natt", mork) { Valg.settMork(ctx, true) } }
@@ -118,6 +118,13 @@ fun ArkivSkjerm(d: Data, onTilbake: () -> Unit) = Side("Arkiv", d, onTilbake) {
     if (l.isNotEmpty()) { Etikett("Oppgaver"); l.forEach { o -> Linje("${o.navn}, ${d.romFor(o)?.navn ?: "uten rom"}", "Hent tilbake") { Handling.arkiver(ctx, o.id, false) } } }
 }
 
+/** Feriedagene som har vært, huskes når ferien tas bort eller byttes, så ikke alt forfaller på én gang. */
+fun avsluttet(o: Oppsett, idag: LocalDate): Oppsett {
+    val fra = o.ferieFra; val til = o.ferieTil
+    val brukt = if (fra != null && til != null && fra < idag) listOf(Ferie(fra, minOf(til, idag.minusDays(1)))) else emptyList()
+    return o.copy(ferieFra = null, ferieTil = null, ferier = (o.ferier + brukt).distinct().takeLast(12))
+}
+
 @Composable
 fun FerieSkjerm(d: Data, onTilbake: () -> Unit) = Side("Ferie", d, onTilbake) {
     val ctx = LocalContext.current.applicationContext; val k = LocalDrakt.current; val idag = Klokke.idag(); val o = d.oppsett
@@ -125,8 +132,8 @@ fun FerieSkjerm(d: Data, onTilbake: () -> Unit) = Side("Ferie", d, onTilbake) {
     Text("I ferien hviler alle fristene. Dagene legges til etterpå, så dere ikke kommer hjem til en haug.", Modifier.padding(top = 10.dp), color = k.blekk, fontSize = 16.sp)
     Spacer(Modifier.height(10.dp))
     Linje("Første dag", o.ferieFra?.let { dagTekst(it) } ?: "Velg") { velger = 1 }
-    if (o.ferieFra != null) { Linje("Siste dag", o.ferieTil?.let { dagTekst(it) } ?: "Velg") { velger = 2 }; Spacer(Modifier.height(12.dp)); Valgknapp("Ta bort ferien", false) { Lager.lagre(ctx, o.copy(ferieFra = null, ferieTil = null)) } }
+    if (o.ferieFra != null) { Linje("Siste dag", o.ferieTil?.let { dagTekst(it) } ?: "Velg") { velger = 2 }; Spacer(Modifier.height(12.dp)); Valgknapp("Ta bort ferien", false) { Lager.lagre(ctx, avsluttet(o, idag)) } }
     if (velger != 0) DagVelger((if (velger == 1) o.ferieFra else o.ferieTil) ?: idag, false, if (velger == 1) "Lagre første dag" else "Lagre siste dag", { velger = 0 }) { dag ->
-        Lager.lagre(ctx, if (velger == 1) o.copy(ferieFra = dag, ferieTil = maxOf(o.ferieTil ?: dag.plusDays(6), dag)) else o.copy(ferieFra = minOf(o.ferieFra ?: dag, dag), ferieTil = dag)); velger = 0
+        Lager.lagre(ctx, if (velger == 1) (if (o.ferieTil != null && o.ferieTil < idag) avsluttet(o, idag) else o).let { x -> x.copy(ferieFra = dag, ferieTil = maxOf(x.ferieTil ?: dag.plusDays(6), dag)) } else o.copy(ferieFra = minOf(o.ferieFra ?: dag, dag), ferieTil = dag)); velger = 0
     }
 }

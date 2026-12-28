@@ -36,13 +36,20 @@ data class Oppgave(
     val paOmgang: Boolean = false, val tur: String? = null, val notat: String = "",
     /** Satt når fristen er bestemt for seg (hentet fra Tody, eller «Trengs nå»). Ellers regnes den fra sist gjort. */
     val forfall: LocalDate? = null,
-    val pauseSiden: LocalDate? = null, val arkivert: Boolean = false,
+    /** Dagen [forfall] ble bestemt. Bare feriedager etter den legges til. */
+    val forfallSatt: LocalDate? = null,
+    val pauseSiden: LocalDate? = null, val arkivert: Boolean = false, val kilde: String? = null,
 ) {
     val dager: Int get() = when (enhet) { "uker" -> hver * 7; "maneder" -> hver * 30; else -> hver }
 }
 
 data class Gjort(val id: String, val oppgaveId: String, val person: String, val tid: Instant, val innsats: Int)
-data class Oppsett(val innsatsPa: Boolean = true, val noyaktighet: String = "vanlig", val ferieFra: LocalDate? = null, val ferieTil: LocalDate? = null)
+data class Ferie(val fra: LocalDate, val til: LocalDate)
+data class Oppsett(val innsatsPa: Boolean = true, val noyaktighet: String = "vanlig", val ferieFra: LocalDate? = null, val ferieTil: LocalDate? = null,
+    /** Ferier som er over. De må huskes, ellers forfaller alt som ble utsatt, samtidig. */
+    val ferier: List<Ferie> = emptyList()) {
+    val alleFerier: List<Ferie> get() = (ferier + listOfNotNull(if (ferieFra != null && ferieTil != null) Ferie(ferieFra, ferieTil) else null)).distinct().sortedBy { it.fra }
+}
 
 enum class Tilstand { NAR_SOM_HELST, PAUSE, UTENFOR_SESONG, FERIE, VENTER, BOR_GJORES, OVER }
 
@@ -70,14 +77,23 @@ data class Data(
     }.coerceAtLeast(1)
 
     /** Når oppgaven bør gjøres. Feriedager teller ikke. */
-    fun frist(o: Oppgave, idag: LocalDate): LocalDate {
+    fun frist(o: Oppgave, idag: LocalDate, ferieFor: LocalDate? = null): LocalDate {
         val hver = intervall(o).toLong()
         val sist = gjort(o.id).firstOrNull()?.tid?.dato()
         var frist = o.forfall ?: sist?.plusDays(hver) ?: idag
-        val fra = oppsett.ferieFra; val til = oppsett.ferieTil
-        if (fra != null && til != null) {
-            val start = if (o.forfall != null) frist.minusDays(hver) else sist ?: idag
-            if (!frist.isBefore(fra) && !start.isAfter(til)) frist = frist.plusDays(ChronoUnit.DAYS.between(maxOf(fra, start), til) + 1)
+        val start = if (o.forfall != null) o.forfallSatt ?: idag else sist ?: idag
+        var forste = start.plusDays(1)   // en dag som ligger i to ferier, teller bare én gang
+        oppsett.alleFerier.filter { (it.til > start) && (ferieFor == null || it.til < ferieFor) }.forEach { f ->
+            val fra = maxOf(f.fra, forste)
+            // Var den alt over fristen da ferien begynte, teller bare feriedagene som har vært: «dager over» står stille så lenge.
+            val til = if (f.fra <= frist) f.til else minOf(f.til, idag)
+            if (til >= fra) { frist = frist.plusDays(ChronoUnit.DAYS.between(fra, til) + 1); forste = til.plusDays(1) }
+        }
+        // En sesongoppgave kan tidligst forfalle den dagen sesongen begynner.
+        val m = o.maneder
+        if (m != null && m.size < 12 && idag.monthValue in m) {
+            var s = idag.withDayOfMonth(1); while (s.minusMonths(1).monthValue in m) s = s.minusMonths(1)
+            frist = maxOf(frist, s)
         }
         return frist
     }
@@ -158,21 +174,24 @@ object Json {
         o.getString("id"), o.getString("rom_id"), o.getString("navn"), o.optString("type", FAST), o.optInt("hver", 7).coerceAtLeast(1), o.optString("enhet", "dager"),
         o.optJSONArray("maneder")?.let { a -> (0 until a.length()).map { a.getInt(it) } }?.takeIf { it.isNotEmpty() },
         o.optInt("innsats", 1), o.optJSONArray("hvem")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-        o.optBoolean("pa_omgang"), o.tekst("tur"), o.tekst("notat") ?: "", o.dag("forfall"), o.dag("pause_siden"), o.optBoolean("arkivert"),
+        o.optBoolean("pa_omgang"), o.tekst("tur"), o.tekst("notat") ?: "", o.dag("forfall"), o.dag("forfall_satt"), o.dag("pause_siden"), o.optBoolean("arkivert"), o.tekst("kilde"),
     )
     fun gjort(o: JSONObject) = Gjort(o.getString("id"), o.getString("oppgave_id"), o.getString("person"),
         no.sparhell.felles.lesTid(o.getString("tid"))!!, o.optInt("innsats", 1))
-    fun oppsett(o: JSONObject) = Oppsett(o.optBoolean("innsats_pa", true), o.optString("noyaktighet", "vanlig"), o.dag("ferie_fra"), o.dag("ferie_til"))
+    fun oppsett(o: JSONObject) = Oppsett(o.optBoolean("innsats_pa", true), o.optString("noyaktighet", "vanlig"), o.dag("ferie_fra"), o.dag("ferie_til"),
+        o.optJSONArray("ferier").liste { Ferie(LocalDate.parse(it.getString("fra")), LocalDate.parse(it.getString("til"))) })
 
     fun til(p: Person): JSONObject = JSONObject().put("id", p.id).put("navn", p.navn).put("figur", p.figur).put("farge", p.farge).put("rekkefolge", p.rekkefolge)
     fun til(r: Rom): JSONObject = JSONObject().put("id", r.id).put("navn", r.navn).put("type", r.type).put("rekkefolge", r.rekkefolge).put("arkivert", r.arkivert)
     fun til(o: Oppgave): JSONObject = JSONObject().put("id", o.id).put("rom_id", o.romId).put("navn", o.navn).put("type", o.type).put("hver", o.hver).put("enhet", o.enhet)
         .put("maneder", o.maneder?.let { JSONArray(it) } ?: JSONObject.NULL).put("innsats", o.innsats).put("hvem", JSONArray(o.hvem)).put("pa_omgang", o.paOmgang)
         .put("tur", o.tur ?: JSONObject.NULL).put("notat", o.notat).put("forfall", o.forfall?.toString() ?: JSONObject.NULL)
-        .put("pause_siden", o.pauseSiden?.toString() ?: JSONObject.NULL).put("arkivert", o.arkivert)
+        .put("forfall_satt", o.forfallSatt?.toString() ?: JSONObject.NULL).put("pause_siden", o.pauseSiden?.toString() ?: JSONObject.NULL)
+        .put("arkivert", o.arkivert).put("kilde", o.kilde ?: JSONObject.NULL)
     fun til(g: Gjort): JSONObject = JSONObject().put("id", g.id).put("oppgave_id", g.oppgaveId).put("person", g.person).put("tid", g.tid.toString()).put("innsats", g.innsats)
     fun til(o: Oppsett): JSONObject = JSONObject().put("id", 1).put("innsats_pa", o.innsatsPa).put("noyaktighet", o.noyaktighet)
         .put("ferie_fra", o.ferieFra?.toString() ?: JSONObject.NULL).put("ferie_til", o.ferieTil?.toString() ?: JSONObject.NULL)
+        .put("ferier", JSONArray(o.ferier.map { JSONObject().put("fra", it.fra.toString()).put("til", it.til.toString()) }))
 
     fun fil(d: Data): JSONObject = JSONObject().put("personer", JSONArray(d.personer.map { til(it) })).put("rom", JSONArray(d.rom.map { til(it) }))
         .put("oppgaver", JSONArray(d.oppgaver.map { til(it) })).put("historikk", JSONArray(d.historikk.map { til(it) })).put("oppsett", til(d.oppsett)).put("meg", d.megSelv ?: JSONObject.NULL)

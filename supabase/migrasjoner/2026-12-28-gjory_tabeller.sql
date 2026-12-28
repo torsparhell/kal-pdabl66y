@@ -2,3 +2,4 @@
 -- Egne tabeller, ingen kobling til tasks eller tody. Tilgang: bare de som står i gjory_medlemmer. Hvem det er, står aldri i repoet.
 -- Kolonnene og sjekkene: select * from information_schema.columns where table_name like 'gjory\_%';
 -- Angre: drop table public.gjory_historikk, public.gjory_oppgaver, public.gjory_rom, public.gjory_personer, public.gjory_oppsett, public.gjory_medlemmer cascade; drop function public.gjory_medlem();
+-- Samme dag, migrasjonen «gjory_ferier_og_forfall_satt»: gjory_oppsett.ferier (jsonb) og gjory_oppgaver.forfall_satt (date).

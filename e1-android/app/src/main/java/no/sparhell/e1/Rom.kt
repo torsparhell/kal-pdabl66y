@@ -95,6 +95,7 @@ fun RomSkjerm(d: Data, r: Rom, nr: Int, idag: LocalDate, onTilbake: () -> Unit, 
     val ctx = LocalContext.current.applicationContext
     val farge = romFarge(nr); val rader = remember(d, r.id, idag) { sortert(d, d.iRom(r.id), idag) }
     var apen by rememberSaveable { mutableStateOf(false) }
+    val rull = androidx.compose.foundation.lazy.rememberLazyListState()
     val ider = rader.map { it.first.id }.toSet()
     Column(Modifier.fillMaxSize().background(farge)) {
         Topp(r.navn, farge, Color.White, d, "Rom", onTilbake, onPerson) {
@@ -102,9 +103,9 @@ fun RomSkjerm(d: Data, r: Rom, nr: Int, idag: LocalDate, onTilbake: () -> Unit, 
             IkonKnapp(Icons.Filled.Add, "Ny oppgave", Color.White) { onNy(Handling.nyOppgave(ctx, r.id)) }
         }
         DraForAaHente(Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), rull) {
                 if (rader.isEmpty()) item { Text("Ingen oppgaver her ennå. Trykk på pluss øverst for å lage en.", Modifier.padding(24.dp), color = Color.White, fontSize = 17.sp) }
-                items(rader, key = { it.first.id }) { (o, s) -> OppgaveRad(d, o, s, null, { onOppgave(o.id) }) { Handling.gjort(ctx, o.id) } }
+                items(rader, key = { it.first.id }) { (o, s) -> OppgaveRad(d, o, s, null, { onOppgave(o.id) }) { rull.requestScrollToItem(rull.firstVisibleItemIndex, rull.firstVisibleItemScrollOffset); Handling.gjort(ctx, o.id) } }
             }
         }
         if (apen) RomTegning(r.type, rader.count { it.second.bor }, Modifier.fillMaxWidth().background(mork(farge, 0.92f)).height(190.dp).padding(14.dp))
@@ -142,10 +143,10 @@ fun EndreRomSkjerm(d: Data, r: Rom, onTilbake: () -> Unit, onBorte: () -> Unit) 
     Column(Modifier.fillMaxSize().background(k.papir)) {
         Topp("Endre rommet", k.papir, k.blekk, d, "Endre rom", onTilbake, null)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 90.dp)) {
-            item { Etikett("Navn"); AutoFelt("rom-${r.id}", r.navn, "Navnet på rommet", maks = 60) { Lager.lagre(ctx, naa.copy(navn = it)) } }
+            item { Etikett("Navn"); AutoFelt("rom-${r.id}", r.navn, "Navnet på rommet", maks = 60) { t -> Handling.endreRom(ctx, r.id) { it.copy(navn = t) } } }
             item {
                 Etikett("Tegning")
-                Rekke { RomTyper.forEach { (id, t) -> Valgknapp(t.first, r.type == id) { Lager.lagre(ctx, naa.copy(type = id)) } } }
+                Rekke { RomTyper.forEach { (id, t) -> Valgknapp(t.first, r.type == id) { Handling.endreRom(ctx, r.id) { it.copy(type = id) } } } }
                 RomTegning(r.type, 0, Modifier.fillMaxWidth().padding(vertical = 18.dp).height(130.dp), k.plomme)
             }
             item {

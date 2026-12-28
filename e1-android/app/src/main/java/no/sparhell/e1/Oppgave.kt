@@ -148,19 +148,19 @@ private fun EndreFane(d: Data, o: Oppgave, onBorte: () -> Unit) {
 private fun HistorikkFane(d: Data, o: Oppgave, idag: LocalDate) {
     val ctx = LocalContext.current.applicationContext; val k = LocalDrakt.current
     val l = d.gjort(o.id)
+    var vis by rememberSaveable { mutableIntStateOf(30) }
     var maned by rememberSaveable { mutableStateOf(idag.withDayOfMonth(1).toString()) }
     val m = LocalDate.parse(maned)
-    if (o.type == FAST) {
-        ManedVelger(m, idag, l.lastOrNull()?.tid?.dato() ?: idag) { maned = it.toString() }
-        DagerSidenGraf(d, o, if (m.plusMonths(1).isAfter(idag)) idag else m.plusMonths(1).minusDays(1), idag)
-    }
+    ManedVelger(m, idag, l.lastOrNull()?.tid?.dato() ?: idag) { maned = it.toString() }
+    if (o.type == FAST) DagerSidenGraf(d, o, if (m.plusMonths(1).isAfter(idag)) idag else m.plusMonths(1).minusDays(1), idag)
+    else DagGraf(remember(l, maned) { perDag(d.copy(historikk = l), m, d.personer) }, d.personer.map { mork(hexFarge(it.farge), 0.92f) })
     val snitt = d.snitt(o.id)
     if (snitt != null) Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(LiteBlad).background(k.rose).padding(horizontal = 16.dp, vertical = 11.dp)) {
         Text(if (snitt <= 1) "I snitt hver dag" else "I snitt hver $snitt. dag", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         if (o.type == FAST) Text(if (d.intervall(o) == 1) "Målet er hver dag" else "Målet er hver ${d.intervall(o)}. dag", color = Color.White, fontSize = 14.sp)
     }
     if (l.isEmpty()) Text("Ikke gjort ennå. Neste gang havner her.", Modifier.padding(top = 20.dp), color = k.dus, fontSize = 16.sp)
-    l.forEach { g ->
+    l.take(vis).forEach { g ->
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(dagTid.format(g.tid.atZone(Klokke.sone)), Modifier.weight(1f), color = k.blekk, fontSize = 16.sp)
             d.person(g.person)?.let { PersonLapp(it) }
@@ -168,6 +168,7 @@ private fun HistorikkFane(d: Data, o: Oppgave, idag: LocalDate) {
         }
         HorizontalDivider(color = k.linje)
     }
+    if (l.size > vis) TextButton(onClick = { vis += 100 }) { Text("Se flere, ${l.size - vis} til", color = k.plomme, fontSize = 16.sp) }
 }
 
 @Composable

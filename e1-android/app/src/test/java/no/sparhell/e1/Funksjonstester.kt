@@ -255,6 +255,10 @@ class Funksjonstester {
         assertEquals(13, d.snitt("vask"))
         val f = d.copy(oppsett = Oppsett(ferieFra = idag.minusDays(15), ferieTil = idag.minusDays(6)))
         assertEquals("Ti feriedager legges til", "3 dager over", statusTekst(f.status(f.oppgave("vask")!!, idag)))
+        val over = d.copy(oppsett = Oppsett(ferier = listOf(Ferie(idag.minusDays(10), idag.minusDays(1)))))
+        assertEquals("Dager over står stille i ferien, også når den er avsluttet", "3 dager over", statusTekst(over.status(over.oppgave("vask")!!, idag)))
+        val naaTrengs = over.oppgave("vask")!!.copy(forfall = idag, forfallSatt = idag); assertEquals("Trengs nå virker rett etter ferien", idag, over.frist(naaTrengs, idag))
+        val sommer = d.oppgave("gress")!!; assertEquals("Sesongen starter på null", Tilstand.BOR_GJORES, d.copy(historikk = listOf(g("gress", 150))).status(sommer, java.time.LocalDate.of(2027, 5, 1)).tilstand)
         assertEquals(9, d.copy(oppsett = Oppsett(noyaktighet = "rolig")).intervall(d.oppgave("vask")!!)); assertEquals(5, d.copy(oppsett = Oppsett(noyaktighet = "grundig")).intervall(d.oppgave("vask")!!))
     }
 
@@ -340,5 +344,20 @@ class Funksjonstester {
         trykk("Rengjøre vasken"); bilde("04-status"); trykk("Endre"); bilde("05-endre"); trykk("Historikk"); bilde("06-historikk"); trykkB("Tilbake"); trykkB("Endre rommet"); bilde("07-endre-rom"); trykkB("Tilbake"); trykkB("Tilbake")
         trykk("Å gjøre"); bilde("08-aa-gjore"); trykkB("Tilbake"); trykk("Gjort"); bilde("09-gjort"); trykk("Oversikt"); bilde("10-oversikt"); trykkB("Forrige måned"); bilde("11-oversikt-forrige"); trykkB("Tilbake")
         trykk("Innstillinger"); bilde("12-innstillinger"); trykk("Personer"); bilde("13-person"); trykkB("Tilbake"); trykk("Rediger alle"); bilde("14-rediger-alle"); trykkB("Tilbake"); trykk("Ferie"); bilde("15-ferie"); trykkB("Tilbake"); trykk("Natt"); trykkB("Tilbake"); bilde("16-natt")
+    }
+
+    @Test
+    fun bare_det_som_er_endret_sendes_saa_to_telefoner_ikke_overskriver_hverandre() {
+        visMed(); rule.runOnUiThread { Handling.gjort(ctx, "vask") }
+        ventTil { sendt.any { it.first == "PATCH" && it.second.contains("gjory_oppgaver") } }
+        val felt = org.json.JSONObject(sendt.first { it.first == "PATCH" }.third!!)
+        assertEquals("Navn, notat og intervall skal ikke være med", setOf("tur"), felt.keys().asSequence().toSet())
+        rule.runOnUiThread { Handling.slettGjort(ctx, data().gjort("vask").first()) }; assertEquals("Turen går tilbake", "b", data().oppgave("vask")!!.tur)
+    }
+
+    @Test
+    fun to_rom_med_samme_navn_kan_sorteres_paa_rom() {
+        val d = prove(); visMed(d.copy(rom = d.rom.map { if (it.id == "r1" || it.id == "r0") it.copy(navn = "Nytt rom") else it }))
+        trykk("Å gjøre"); trykk("Alle"); trykk("Sortert: Dato"); assertTrue(finnes("Sortert: Rom")); assertTrue(finnes("Rengjøre vasken"))
     }
 }
