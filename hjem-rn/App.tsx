@@ -205,14 +205,6 @@ function Vegg() {
     } };
   };
 
-  /** Er veggen full: en flis ut og en ny inn i ett. Begge ligger i den samme raden, så veggen aldri står halvveis, og Angre
-   *  setter tilbake begge. Innholdet i den nye må være lagret først. */
-  const byttUt = (ut: string, ny: Flis) => {
-    const for_ = fliser(), { naer, profil, vegg } = t, gammel = for_.find((a) => a.id === ut);
-    if (!gammel) return;
-    lagreFliser([...for_.filter((a) => a.id !== ut), { ...ny, x: gammel.x, y: gammel.y, b: gammel.b, h: gammel.h }]);
-    settBoble({ tekst: 'Flisa er byttet ut', angre: () => lagreFliser(for_, naer, profil, vegg) });
-  };
   const ingenPlass = () => settBoble({ tekst: 'Veggen er full. Ta bort en flis først' });
   /** Rett i den tomme plassen. Er den fylt fra en annen skjerm imens, finnes plass som ellers. */
   const iPlassen = (id: string, type: string): Flis[] | null => {

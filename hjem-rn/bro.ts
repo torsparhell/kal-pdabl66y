@@ -95,6 +95,15 @@ export function start() {
   return () => abo.remove();
 }
 
+/** Er veggen full: en flis ut og en ny inn i ett. Begge ligger i den samme raden, så veggen aldri står halvveis. Lagre innholdet
+ *  i den nye først. Svaret er Angre, som setter tilbake begge. null: flisa er borte alt. */
+export function byttFlis(ut: string, ny: Pick<Flis, 'id' | 'type'> & Partial<Flis>): (() => void) | null {
+  const for_ = fliser(), { naer, profil, vegg } = t, gammel = for_.find((a) => a.id === ut);
+  if (!gammel) return null;
+  lagreFliser([...for_.filter((a) => a.id !== ut), { ...ny, x: gammel.x, y: gammel.y, b: gammel.b, h: gammel.h } as Flis]);
+  return () => lagreFliser(for_, naer, profil, vegg);
+}
+
 /** Veggene slik de er på serveren nå. Feiler uten nett. */
 export const ferske = (rader: string[]): Promise<Record<string, Flis[] | null>> => be('ferske', { rader });
 export const lukkSide = () => si({ type: 'lukkSide' });
