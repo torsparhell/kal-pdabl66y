@@ -17,8 +17,7 @@ concurrency:
 
 jobs:
   bibliotek:
-    # GitHub i denne prøven: MacBooken mangler CocoaPods, og systemets Ruby klarer ikke å installere det
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS]
     timeout-minutes: 60
     defaults:
       run:
@@ -28,6 +27,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Tor 28.12.2026: CocoaPods på MacBooken. Alt ligger i ~/.cocoapods-env (slett mappa for å fjerne det).
+      # Systemets Ruby er for gammel og Homebrew finnes ikke, så Ruby og CocoaPods hentes fra conda-forge.
+      - name: CocoaPods
+        working-directory: ${{ runner.temp }}
+        run: |
+          MILJO="$HOME/.cocoapods-env"
+          rm -rf "$HOME/.gem-cocoapods"
+          if ! "$MILJO/bin/pod" --version >/dev/null 2>&1; then
+            curl -fsSL https://micro.mamba.pm/api/micromamba/osx-arm64/latest | tar -xj bin/micromamba
+            MAMBA_ROOT_PREFIX="$PWD/mamba" ./bin/micromamba create -y -p "$MILJO" -c conda-forge cocoapods
+          fi
+          echo "$MILJO/bin" >> "$GITHUB_PATH"
+          "$MILJO/bin/pod" --version
       - name: Pakker
         run: npm ci --no-audit --no-fund
       - name: Bygg biblioteket
