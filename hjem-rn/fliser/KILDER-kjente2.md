@@ -36,6 +36,7 @@ Det Swift-flisene gjør i dag, som broen må ta med:
 | `handleliste.pleier` | `{tekst, ganger}[]` | `HandleLager.kjente` (`handle_varer`) |
 | `bilder.<kilde>.<album>` | `Bilde[]` | samme som `bilder`, for fliser med eget album. `kilde`: `ipad`, `google`, `telefon`. Uten valg brukes bare `bilder` (favoritter) |
 | `album`, `rom`, `lys`, `spillelister` | `{id, navn}[]` | til valgene bak blyanten |
+| `lister` | `{rull: boolean}` | fra React Native selv, ikke broen: se `KOBLE-kjente2.md` |
 | `profiler` | `{id, navn, ikon, bunn, tekst}[]` | finnes i `tilstand` |
 | `hus.tidsplan` | `{id, navn, tid, dager, paa}[]` | tidsplaner i Home Assistant (`schedule`/`automation`). Delen skjules uten |
 | `stovsugerkart` | adresse til et bilde | kartet fra støvsugeren (`camera`/`image` i Home Assistant) |

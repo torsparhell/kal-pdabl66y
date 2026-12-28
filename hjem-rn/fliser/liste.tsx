@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { RULLVALG, useRull } from './rulleliste';
 import type { FlisProps, FlisType } from './typer';
 import { SKREVNE, skrevet } from './huske';
-import { dagnokkel, erMer, FELLES_VALG, Felt, FYLL, glod, HeleRader, iKolonner, Ikon, Kn, paa, Person, Ramme, Skjold, type Stil, st, Symbolknapp, tekstValg, tone, trykkLett, Tx, UKEDAG, useAngre, useBlekk, useNa } from './kjente2/verktoy';
+import { dagnokkel, erMer, FELLES_VALG, Felt, FYLL, glod, iKolonner, Ikon, Kn, Liste as Rader, paa, Person, Ramme, Skjold, type Stil, st, Symbolknapp, tekstValg, tone, trykkLett, Tx, UKEDAG, useAngre, useBlekk, useNa } from './kjente2/verktoy';
 
 type Rad = { id: string; tekst: string; ferdig: boolean; hvem?: string };
 const FARGE = '#1F7A4D';
@@ -28,6 +29,7 @@ function Liste(p: FlisProps) {
   const na = useNa(60000);
   const look = tekstValg(p.valg.utseende, 'farge'), f = tekstValg(p.valg.farge, FARGE), hvem = paa(p.valg.hvem);
   const mer = erMer(p, ['farge']);
+  const rull = useRull(p.valg);
   const lagre = (r: Rad[]) => p.settValg({ rader: r });
   // Lista begynner på nytt av seg selv. Samme svar på alle skjermene, så det gjør ikke noe om to gjør det samtidig.
   const nullstill = tekstValg(p.valg.nullstill, 'aldri'), naa = nullstill === 'aldri' ? '' : periode(na, nullstill, Number(tekstValg(p.valg.ukestart, '1')));
@@ -43,7 +45,7 @@ function Liste(p: FlisProps) {
   // Lav flis har ikke plass til både rader og felt: der åpner pluss feltet
   const kol = p.b > 1 && mer && rader.length > 1 ? 2 : 1, visFelt = !mer || p.stor || p.h > 1 || skriver || !rader.length;
   const punkter = iKolonner(rader, kol, (r) => rad(r));
-  if (rader.length && !igjen && p.h > 1) punkter.push({ id: 'ferdig', rad: <Tx str={20} v="700" stil={{ paddingTop: 6 }}>Alt er gjort!</Tx> });
+  if (rader.length && !igjen && p.h > 1) punkter.push({ id: 'ferdig', n: 0, rad: <Tx str={20} v="700" stil={{ paddingTop: 6 }}>Alt er gjort!</Tx> });
   const hoy = p.h > 1 || p.stor;
   const maler = (
     <View style={{ gap: 8, flex: 1 }}><Tx str={18} svak>{hoy ? 'Begynn med en ferdig liste, eller skriv din egen' : 'Skriv det første punktet'}</Tx>
@@ -66,7 +68,7 @@ function Liste(p: FlisProps) {
             {rader.some((r) => r.ferdig) ? <Kn tekst="Fjern kryssene" ikon="arrow.counterclockwise" trykk={() => { lagre(rader.map((r) => ({ ...r, ferdig: false }))); vis('Alle kryssene er borte', () => lagre(rader)); }} /> : null}
           </View>
         </View>
-      ) : skriver && p.h === 1 ? <View style={{ flex: 1 }} /> : <HeleRader rader={punkter} />}
+      ) : skriver && p.h === 1 ? <View style={{ flex: 1 }} /> : <Rader rader={punkter} rull={rull} />}
       {visFelt ? <Skjold stil={st.rad}>
         {mer ? null : <Ikon navn="plus" str={20} farge={look === 'farge' ? '#fff' : undefined} />}
         <Felt value={ny} onChangeText={settNy} onSubmitEditing={leggTil} onBlur={leggTil} submitBehavior="submit" placeholder="Legg til" autoFocus={skriver} returnKeyType="done" accessibilityLabel="Legg til i lista" style={[{ flex: 1 }, !mer && { backgroundColor: 'transparent', paddingHorizontal: 0 }]} />
@@ -103,6 +105,6 @@ export const liste: FlisType = {
     { id: 'nullstill', navn: 'Begynn på nytt', slag: 'ett', standard: 'aldri', mulige: [{ v: 'aldri', navn: 'Aldri' }, { v: 'dag', navn: 'Hver dag' }, { v: 'uke', navn: 'Hver uke' }] },
     { id: 'ukestart', navn: 'Uka begynner på', slag: 'ett', standard: '1', mulige: [1, 2, 3, 4, 5, 6, 0].map((n) => ({ v: String(n), navn: UKEDAG[n] })) },
     { id: 'hvem', navn: 'Hvem gjør hva', slag: 'bryter', standard: false },
-    FYLL, ...FELLES_VALG,
+    RULLVALG, FYLL, ...FELLES_VALG,
   ],
 };

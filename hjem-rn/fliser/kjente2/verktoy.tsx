@@ -6,6 +6,7 @@ import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, PanRespond
 import { useRolig } from '../../bevegelse';
 import { Ikon } from '../../felles';
 import { type Kilde, type Kvittering, utfor } from '../data';
+import { Rulleliste } from '../rulleliste';
 import type { FlisProps, Valg } from '../typer';
 
 // Det flisene i gruppa «kjente2» deler: ramma, teksten, angre, hele rader og de store utseendene (papir, tavle, neon).
@@ -14,13 +15,13 @@ export { Ikon, useRolig };
 
 // MARK: Farger og skrift
 
-export type Blekk = { blekk: string; svak: string; felt: string; strek: string; motsatt: string; font: string; skala: number; mork: boolean; aksent: string };
+export type Blekk = { blekk: string; svak: string; felt: string; strek: string; motsatt: string; font: string; skala: number; mork: boolean; aksent: string; /** Fargen nederst i flisa, til toning */ bunn: string };
 const FARGET = { blekk: '#fff', svak: 'rgba(255,255,255,.8)', felt: 'rgba(255,255,255,.17)', strek: 'rgba(255,255,255,.26)', motsatt: '#000', mork: true };
 const LYS = { blekk: '#000', svak: 'rgba(60,60,67,.72)', felt: 'rgba(0,0,0,.06)', strek: 'rgba(0,0,0,.13)', motsatt: '#fff', mork: false };
 const MORK = { blekk: '#fff', svak: 'rgba(235,235,245,.68)', felt: 'rgba(255,255,255,.11)', strek: 'rgba(255,255,255,.18)', motsatt: '#000', mork: true };
 
 export const FONT = { rund: 'ui-rounded', system: 'System', hand: 'Noteworthy', kritt: 'Chalkduster', serif: 'Georgia', maskin: 'American Typewriter' };
-export const FontCtx = createContext<Blekk>({ ...FARGET, font: FONT.rund, skala: 1, aksent: '#fff' });
+export const FontCtx = createContext<Blekk>({ ...FARGET, font: FONT.rund, skala: 1, aksent: '#fff', bunn: '#000000' });
 export const useBlekk = () => useContext(FontCtx);
 
 /** Mørkere eller lysere utgave av en farge */
@@ -28,6 +29,9 @@ export function tone(hex: string, f: number, pluss = 0) {
   const n = parseInt(hex.slice(1), 16);
   return '#' + [16, 8, 0].map((d) => Math.max(0, Math.min(255, Math.round(((n >> d) & 255) * f + pluss))).toString(16).padStart(2, '0')).join('');
 }
+
+/** Fargen midt på nedre kant av en flis med overgang fra hjørne til hjørne */
+const blandet = ([a, c]: [string, string]) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * 0.25 + parseInt(c.slice(i, i + 2), 16) * 0.75).toString(16).padStart(2, '0')).join('');
 
 export type TxProps = { children?: ReactNode; str?: number; v?: TextStyle['fontWeight']; svak?: boolean; farge?: string; midt?: boolean; tall?: boolean; stil?: TextStyle | (TextStyle | false | undefined)[]; font?: string; skjult?: boolean };
 /** All tekst i flisene. Størrelsen følger «Skrift» bak blyanten. */
@@ -94,12 +98,12 @@ export function Ramme({ p, stil, tittel, ikon, aksent, hoyre, bak, luft = 16, ga
   const ctx: Blekk = useMemo(() => {
     const a = aksent ?? '#4193FF';
     switch (s.slag) {
-      case 'system': return { ...(mork ? MORK : LYS), font: skrift ?? FONT.system, skala, aksent: a };
-      case 'papir': return { blekk: '#2B2620', svak: 'rgba(43,38,32,.72)', felt: 'rgba(43,38,32,.09)', strek: 'rgba(43,38,32,.2)', motsatt: '#fff', mork: false, font: skrift ?? FONT.hand, skala, aksent: '#2B2620' };
-      case 'tavle': return { ...FARGET, blekk: '#F6F4EA', svak: 'rgba(246,244,234,.76)', font: skrift ?? FONT.kritt, skala: skala * 0.94, aksent: '#F6F4EA' };
-      case 'neon': return { ...MORK, blekk: tone(s.farge, 0.45, 140), svak: 'rgba(255,255,255,.74)', felt: 'rgba(255,255,255,.1)', font: skrift ?? FONT.rund, skala, aksent: s.farge };
-      case 'naken': return { ...FARGET, blekk: s.blekk ?? '#fff', font: skrift ?? FONT.rund, skala, aksent: a };
-      default: return { ...FARGET, font: skrift ?? FONT.rund, skala, aksent: '#fff' };
+      case 'system': return { ...(mork ? MORK : LYS), bunn: mork ? '#1C1C1E' : '#FFFFFF', font: skrift ?? FONT.system, skala, aksent: a };
+      case 'papir': return { bunn: tone(s.farge ?? '#FFF3B0', 0.95), blekk: '#2B2620', svak: 'rgba(43,38,32,.72)', felt: 'rgba(43,38,32,.09)', strek: 'rgba(43,38,32,.2)', motsatt: '#fff', mork: false, font: skrift ?? FONT.hand, skala, aksent: '#2B2620' };
+      case 'tavle': return { ...FARGET, bunn: '#22372D', blekk: '#F6F4EA', svak: 'rgba(246,244,234,.76)', font: skrift ?? FONT.kritt, skala: skala * 0.94, aksent: '#F6F4EA' };
+      case 'neon': return { ...MORK, bunn: '#100C1A', blekk: tone(s.farge, 0.45, 140), svak: 'rgba(255,255,255,.74)', felt: 'rgba(255,255,255,.1)', font: skrift ?? FONT.rund, skala, aksent: s.farge };
+      case 'naken': return { ...FARGET, bunn: '#000000', blekk: s.blekk ?? '#fff', font: skrift ?? FONT.rund, skala, aksent: a };
+      default: return { ...FARGET, bunn: blandet(s.farger), font: skrift ?? FONT.rund, skala, aksent: '#fff' };
     }
   }, [JSON.stringify(s), mork, skala, skrift, aksent]);
   const navn = p.visTittel ? tekstValg(p.valg.navn, tittel) : '';
@@ -260,10 +264,13 @@ export function KortRull({ kort, b, h, kol = 1, gap = 14 }: { kort: { id: string
   );
 }
 
-/** Deler en liste på kolonner: én rad per rekke, til HeleRader */
+/** Rullelista med fargen fra flisa rundt */
+export function Liste(p: Omit<Parameters<typeof Rulleliste>[0], 'bunn'>) { return <Rulleliste {...p} bunn={useBlekk().bunn} />; }
+
+/** Deler en liste på kolonner: én rad per rekke */
 export function iKolonner<T extends { id: string }>(alle: T[], kol: number, rad: (x: T) => ReactNode) {
-  if (kol < 2) return alle.map((x) => ({ id: x.id, rad: rad(x) }));
-  return Array.from({ length: Math.ceil(alle.length / kol) }, (_, i) => alle.slice(i * kol, i * kol + kol)).map((r) => ({ id: r[0].id, rad: <View style={{ flexDirection: 'row', gap: 16 }}>{r.map((x) => <View key={x.id} style={{ flex: 1 }}>{rad(x)}</View>)}{Array.from({ length: kol - r.length }, (_, i) => <View key={i} style={{ flex: 1 }} />)}</View> }));
+  if (kol < 2) return alle.map((x) => ({ id: x.id, n: 1, rad: rad(x) }));
+  return Array.from({ length: Math.ceil(alle.length / kol) }, (_, i) => alle.slice(i * kol, i * kol + kol)).map((r) => ({ id: r[0].id, n: r.length, rad: <View style={{ flexDirection: 'row', gap: 16 }}>{r.map((x) => <View key={x.id} style={{ flex: 1 }}>{rad(x)}</View>)}{Array.from({ length: kol - r.length }, (_, i) => <View key={i} style={{ flex: 1 }} />)}</View> }));
 }
 
 export function Resten({ tekst, trykk }: { tekst: string; trykk: () => void }) {

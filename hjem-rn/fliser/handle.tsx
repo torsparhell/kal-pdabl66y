@@ -1,7 +1,8 @@
 import { Pressable, ScrollView, View } from 'react-native';
 import { type Punkt, useKilde } from './data';
+import { RULLVALG, useRull } from './rulleliste';
 import type { FlisProps, FlisType } from './typer';
-import { erMer, FELLES_VALG, FYLL, HeleRader, iKolonner, Ikon, Kn, paa, personFarge, Ramme, type Stil, st, Symbolknapp, tekstValg, Tomt, Tx, useAngre, useBlekk, useBorte, Vent } from './kjente2/verktoy';
+import { erMer, FELLES_VALG, FYLL, iKolonner, Ikon, Kn, Liste, paa, personFarge, Ramme, Resten, type Stil, st, Symbolknapp, tekstValg, Tomt, Tx, useAngre, useBlekk, useBorte, Vent } from './kjente2/verktoy';
 import { AVDELINGER, vare } from './kjente2/varer';
 
 const FARGER: [string, string] = ['#1A6B3D', '#339954'];
@@ -26,6 +27,7 @@ function Handle(p: FlisProps) {
   const leggTil = (tekst: string) => gjor('handleliste.leggTil', { tekst }, `${tekst} er på lista`);
   const stil: Stil = look === 'tradisjonell' ? { slag: 'system' } : look === 'kassalapp' ? { slag: 'papir', farge: '#FBFAF4' } : { slag: 'farge', farger: FARGER };
   const mer = erMer(p, ['tradisjonell', 'livlig']);
+  const rull = useRull(p.valg), rest = (n: number) => <Resten tekst={`og ${n} til`} trykk={p.maksimer} />;
   const symbol = paa(p.valg.symbol) || look === 'ruter';
   const tett = paa(p.valg.tett) && !butikk;
   const rad = (v: Punkt, str = tett ? 18 : 22, hoyde?: number) => <Vare key={v.id} v={v} str={str} hoyde={hoyde} symbol={symbol} hvem={paa(p.valg.hvem)} tett={tett} papir={look === 'kassalapp'} trykk={() => kryss(v)} />;
@@ -36,13 +38,13 @@ function Handle(p: FlisProps) {
   if (k.status !== 'klar') inni = <Vent kilde={k} navn="handlelista" ikon="cart.fill" tekst="Varene dere skal ha, med avkryssing" koble="handleliste" p={p} />;
   else if (!varer.length) inni = <><Tomt tekst="Ingenting å handle." />{mer && (p.stor || p.h > 1) ? pleierRad(p.stor ? 12 : 3) : null}</>;
   else if (p.stor) inni = <Stor varer={varer} rad={rad} butikk={butikk} grupper={etterButikk} b={p.bredde - 32} h={p.hoyde - 60} pleier={butikk ? [] : brikker} leggTil={leggTil} ruter={look === 'ruter'} kryss={kryss} />;
-  else if (look === 'ruter') inni = <Ruter varer={varer} b={p.bredde - 32} h={p.hoyde - 66} kryss={kryss} />;
+  else if (look === 'ruter') inni = <Ruter varer={varer} b={p.bredde - 32} h={p.hoyde - 66} kryss={kryss} rull={rull} rest={rest} />;
   else {
     // To i bredden når flisa er bred, så plassen brukes
     const kol = p.b > 1 && mer ? 2 : 1;
     inni = (
       <>
-        <HeleRader rader={iKolonner(varer, kol, (v) => rad(v))} />
+        <Liste rader={iKolonner(varer, kol, (v) => rad(v))} rull={rull} rest={rest} />
         {paa(p.valg.pleier) && p.h > 1 ? pleierRad(p.b > 1 ? 5 : 2) : null}
       </>
     );
@@ -68,23 +70,22 @@ function Vare({ v, str, hoyde, symbol, hvem, tett, papir, trykk }: { v: Punkt; s
   );
 }
 
-/** Store ruter med symbol. Bare hele ruter. */
-function Ruter({ varer, b, h, kryss, rull }: { varer: Punkt[]; b: number; h: number; kryss: (v: Punkt) => void; rull?: boolean }) {
-  const f = useBlekk();
-  const kol = Math.max(3, Math.round(b / 116)), bredde = (b - (kol - 1) * 8) / kol;
-  const rekker = Math.max(1, Math.floor((h + 8) / 96)), hoyde = rull ? 104 : (h - (rekker - 1) * 8) / rekker;
-  const n = rull ? varer.length : Math.min(varer.length, kol * rekker);
-  const rute = { width: bredde, height: hoyde, borderRadius: 16, borderCurve: 'continuous' as const, backgroundColor: f.felt, alignItems: 'center' as const, justifyContent: 'center' as const, padding: 6 };
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {varer.slice(0, n).map((v) => (
-        <Pressable key={v.id} onPress={() => kryss(v)} accessibilityRole="checkbox" accessibilityState={{ checked: false }} accessibilityLabel={`Kryss av ${v.tekst}`} style={({ pressed }) => [rute, pressed && { opacity: 0.5 }]}>
-          <Tx str={Math.min(38, hoyde * 0.38)}>{vare(v.tekst).symbol}</Tx>
-          <Tx str={v.tekst.length > 14 ? 14 : 16} v="600" midt>{v.tekst}</Tx>
-        </Pressable>
-      ))}
-    </View>
-  );
+/** Store ruter med symbol. `alt`: stor visning, der alle vises. */
+function Ruter({ varer, b, h, kryss, rull, rest, alt }: { varer: Punkt[]; b: number; h: number; kryss: (v: Punkt) => void; rull?: boolean; rest?: (n: number) => React.ReactNode; alt?: boolean }) {
+  const f = useBlekk(), rekker = Math.max(1, Math.floor((h + 8) / 96));
+  let kol = Math.max(3, Math.round(b / 116));
+  // Står det bare én utenfor, blir rutene litt smalere, så den også får plass
+  if (!alt && !rull && varer.length - kol * rekker === 1) kol++;
+  const flere = varer.length > kol * rekker, bredde = (b - (kol - 1) * 8) / kol, hoyde = alt ? 104 : rull && flere ? Math.floor((h - rekker * 8) / (rekker + 0.5)) : Math.floor((h - (flere && !rull ? 24 : 0) - (rekker - 1) * 8) / rekker);
+  const rader = Array.from({ length: Math.ceil(varer.length / kol) }, (_, i) => varer.slice(i * kol, i * kol + kol)).map((r) => ({ id: r[0].id, n: r.length, rad: (
+    <View style={{ flexDirection: 'row', gap: 8 }}>{r.map((v) => (
+      <Pressable key={v.id} onPress={() => kryss(v)} accessibilityRole="checkbox" accessibilityState={{ checked: false }} accessibilityLabel={`Kryss av ${v.tekst}`} style={({ pressed }) => [{ width: bredde, height: hoyde, borderRadius: 16, borderCurve: 'continuous', backgroundColor: f.felt, alignItems: 'center', justifyContent: 'center', padding: 6 }, pressed && { opacity: 0.5 }]}>
+        <Tx str={Math.min(38, hoyde * 0.38)}>{vare(v.tekst).symbol}</Tx>
+        <Tx str={v.tekst.length > 14 ? 14 : 16} v="600" midt>{v.tekst}</Tx>
+      </Pressable>
+    ))}</View>
+  ) }));
+  return alt ? <View style={{ gap: 8 }}>{rader.map((r) => <View key={r.id}>{r.rad}</View>)}</View> : <Liste rader={rader} rull={!!rull} rest={rest} gap={8} />;
 }
 
 /** Maksimert: varene til venstre, så store som plassen tåler, og «Pleier å kjøpe» som store knapper til høyre */
@@ -99,7 +100,7 @@ function Stor({ varer, rad, butikk, grupper, b, h, pleier, leggTil, ruter, kryss
   return (
     <View style={{ flex: 1, flexDirection: 'row', gap: 24 }}>
       <ScrollView style={{ width: B }} showsVerticalScrollIndicator={false}>
-        {ruter && !butikk ? <Ruter varer={varer} b={B} h={0} kryss={kryss} rull /> : <View style={{ flexDirection: 'row', gap: 26 }}>{kolonner.map((k, i) => <View key={i} style={{ flex: 1 }}>{k.map((d) => <View key={d.navn}>{d.navn ? <Tx str={Math.max(16, str * 0.55)} v="700" svak>{d.navn}</Tx> : null}{d.varer.map((v) => rad(v, str, hoyde))}</View>)}</View>)}</View>}
+        {ruter && !butikk ? <Ruter varer={varer} b={B} h={0} kryss={kryss} alt /> : <View style={{ flexDirection: 'row', gap: 26 }}>{kolonner.map((k, i) => <View key={i} style={{ flex: 1 }}>{k.map((d) => <View key={d.navn}>{d.navn ? <Tx str={Math.max(16, str * 0.55)} v="700" svak>{d.navn}</Tx> : null}{d.varer.map((v) => rad(v, str, hoyde))}</View>)}</View>)}</View>}
       </ScrollView>
       {panel ? (
         <View style={{ width: panel, gap: 8 }}>
@@ -121,6 +122,7 @@ export const handle: FlisType = {
   valg: [
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'tradisjonell', mulige: [{ v: 'tradisjonell', navn: 'Rolig' }, { v: 'livlig', navn: 'Farget' }, { v: 'ruter', navn: 'Store ruter' }, { v: 'kassalapp', navn: 'Kassalapp' }] },
     { id: 'sortering', navn: 'Rekkefølge', slag: 'ett', standard: 'ny', mulige: [{ v: 'ny', navn: 'Som lista' }, { v: 'butikk', navn: 'Som i butikken' }] },
+    RULLVALG,
     { id: 'symbol', navn: 'Symbol på hver vare', slag: 'bryter', standard: false },
     { id: 'pleier', navn: 'Vis «Pleier å kjøpe» på liten flis', slag: 'bryter', standard: false },
     { id: 'hvem', navn: 'Farge etter hvem som la til', slag: 'bryter', standard: false },

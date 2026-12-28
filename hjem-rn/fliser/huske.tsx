@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { type Punkt, useKilde } from './data';
+import { RULLVALG, useRull } from './rulleliste';
 import type { FlisProps, FlisType } from './typer';
-import { dagerMellom, dagnokkel, erMer, FELLES_VALG, fristTekst, FYLL, glod, HeleRader, iKolonner, Ikon, paa, Person, Ramme, type Stil, Symbolknapp, tekstValg, Tomt, Tx, useAngre, useBlekk, useBorte, useNa, Vent } from './kjente2/verktoy';
+import { dagerMellom, dagnokkel, erMer, FELLES_VALG, fristTekst, FYLL, glod, iKolonner, Ikon, Liste, paa, Person, Ramme, type Stil, Symbolknapp, tekstValg, Tomt, Tx, useAngre, useBlekk, useBorte, useNa, Vent } from './kjente2/verktoy';
 
 type Husk = Punkt & { gjentas?: string };
 export const NEON = '#FF5FC1';
@@ -21,6 +22,7 @@ function Huske(p: FlisProps) {
   const rader = alle.filter((r) => !borte.erBorte(r.id)).map((r, i) => ({ r, i })).sort((a, b) => (a.r.frist ?? '9').localeCompare(b.r.frist ?? '9') || a.i - b.i).map((x) => x.r)
     .filter((r) => p.stor || vis === 'alle' || (!!r.frist && dagerMellom(idag, r.frist) <= (vis === 'idag' ? 0 : 6)));
   const mer = erMer(p, ['tradisjonell', 'livlig']);
+  const rull = useRull(p.valg);
   const kryss = async (r: Husk) => { borte.ta(r.id); const s = await gjor('huskeliste.kryss', { id: r.id }, 'Krysset av'); if (!s.ok) borte.tilbake(r.id); };
   const stil: Stil = skrevet(look) ?? (look === 'livlig' ? { slag: 'farge', farger: ['#244057', '#40708C'] } : { slag: 'system' });
   const rad = (r: Husk, str = 22) => <Rad r={r} lav={mer && p.h === 1 && !p.stor} str={str} idag={idag} hvem={paa(p.valg.hvem)} trykk={() => kryss(r)} neon={look === 'neon'} />;
@@ -30,7 +32,7 @@ function Huske(p: FlisProps) {
   else if (!rader.length) inni = <Tomt tekst={tom} />;
   else if (p.stor) inni = <Stor rader={rader} idag={idag} rad={rad} h={p.hoyde - 60} />;
   else {
-    inni = <HeleRader rader={iKolonner(rader, p.b > 1 && mer ? 2 : 1, (r) => rad(r))} />;
+    inni = <Liste rader={iKolonner(rader, p.b > 1 && mer ? 2 : 1, (r) => rad(r))} rull={rull} />;
   }
   return (
     <Ramme p={p} stil={stil} aksent={look === 'tradisjonell' ? '#8E8E93' : undefined} ikon="pin.fill" tittel={rader.length ? `Huskeliste · ${rader.length}` : 'Huskeliste'} under={bobla} luft={look === 'tavle' ? 20 : 16}
@@ -85,6 +87,6 @@ export const huske: FlisType = {
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'tradisjonell', mulige: [{ v: 'tradisjonell', navn: 'Rolig' }, { v: 'livlig', navn: 'Farget' }, ...SKREVNE] },
     { id: 'vis', navn: 'Vis', slag: 'ett', standard: 'alle', mulige: [{ v: 'alle', navn: 'Alt' }, { v: 'uke', navn: 'Denne uka' }, { v: 'idag', navn: 'Bare i dag' }] },
     { id: 'hvem', navn: 'Vis hvem som skal gjøre det', slag: 'bryter', standard: false },
-    FYLL, ...FELLES_VALG,
+    RULLVALG, FYLL, ...FELLES_VALG,
   ],
 };
