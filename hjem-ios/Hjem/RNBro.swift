@@ -1,4 +1,5 @@
 import AudioToolbox
+import AVFoundation
 import Felles
 import HjemRNBibliotek
 import SwiftUI
@@ -13,6 +14,12 @@ final class RNBro: ObservableObject {
     static let egne = "hjem.prove.rn."
     /// Tabellene koden over nett kan lese. Aldri hjem_innstillinger (sparemål), budsjett eller e-post.
     static let lesbare: Set<String> = ["hjem_liste", "hjem_beskjed", "hjem_fullfort"]
+
+    static let apper: Set<String> = ["gjoreliste", "almanakk", "brev", "jobb", "budsjett", "moter", "regnskap", "loft"]
+    static let husDomener: Set<String> = ["light", "vacuum", "climate", "media_player"]
+    /// Systemets lyder
+    static let lyder: [String: SystemSoundID] = ["ring": 1005, "pling": 1013, "ferdig": 1025, "tikk": 1104]
+    private let stemme = AVSpeechSynthesizer()
 
     /// Ekte flis som React Native har satt av plass til
     struct Ramme: Decodable, Equatable { var flis: VeggFlis; var x: Double, y: Double, b: Double, h: Double
@@ -197,7 +204,47 @@ final class RNBro: ObservableObject {
                   Vegg.shared.profil == "Tor" || !t.kunTor, !t.kunNær || Vegg.shared.oppsett == .nær else { return }
             størrelse = t
         case "rediger": Vegg.shared.rediger = o["paa"] as? Bool ?? false
-        case "lyd": AudioServicesPlaySystemSound(1005)
+        case "lyd": AudioServicesPlaySystemSound(Self.lyder[o["navn"] as? String ?? ""] ?? 1005)
+        case "les_opp":
+            guard let tekst = o["tekst"] as? String, !tekst.isEmpty, tekst.count <= 500 else { return }
+            let u = AVSpeechUtterance(string: tekst)
+            u.voice = AVSpeechSynthesisVoice(language: "nb-NO")
+            stemme.stopSpeaking(at: .immediate)
+            stemme.speak(u)
+        case "lysstyrke":
+            // Bare skjermen på veggen, aldri telefonen. Aldri helt svart.
+            guard let v = o["v"] as? Double, v.isFinite, Store.shared.erFastVegg, UIDevice.current.userInterfaceIdiom == .pad else { return }
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen.brightness = min(1, max(0.05, v))
+        case "aapneApp":
+            // Bare forsiden i Tors egne apper, aldri en hel adresse
+            guard let app = o["app"] as? String, Self.apper.contains(app), let url = URL(string: app + "://") else { return }
+            UIApplication.shared.open(url) { [weak self] ok in self?.si(["type": "svar", "nr": nr, "svar": ok]) }
+        case "leggPaaListe":
+            guard let tekst = (o["tekst"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tekst.isEmpty, tekst.count <= 200,
+                  let liste = o["liste"] as? String, ["handle", "huske"].contains(liste) else { return }
+            let frist = (o["frist"] as? String).flatMap { Dato.fraDag($0) == nil ? nil : $0 }
+            Task { await Store.shared.leggTil(tekst, liste: liste, frist: frist); si(["type": "svar", "nr": nr, "svar": true]) }
+        case "hjem":
+            // Edge-funksjonen «hjem» har sin egen faste liste for Home Assistant (ingen låser, porter eller brytere)
+            guard let hva = o["handling"] as? String, ["ha-status", "ha-tjeneste"].contains(hva) else {
+                si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
+                return
+            }
+            var data = o["data"] as? [String: Any] ?? [:]
+            if hva == "ha-tjeneste", !Self.husDomener.contains(data["domene"] as? String ?? "") {
+                si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
+                return
+            }
+            if hva == "ha-status" { data = [:] }
+            Task {
+                do {
+                    let d = try await API.shared.funksjon(hva, data)
+                    si(["type": "svar", "nr": nr, "svar": try JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)])
+                } catch {
+                    si(["type": "svar", "nr": nr, "feil": hjemFeiltekst(error)])
+                    if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.rn.hjem", "\(hva): \(error)") }
+                }
+            }
         case "topp": egenTopp = o["egen"] as? Bool ?? false
         case "profil": if let p = profil(o) { Vegg.shared.profil = p }
         case "aapneProfil": if let p = profil(o) { visProfil = Profilvalg(id: p) }
