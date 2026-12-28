@@ -13,7 +13,7 @@ final class Naerhet: NSObject, ObservableObject {
     /// Målt 27.12: klokka rett på skjermen gir -30 til -45, en halv meter unna rundt -50.
     static let btNøkkel = "naer.bt", innNøkkel = "naer.inn", utNøkkel = "naer.ut", minuttNøkkel = "naer.minutter"
     static let innStandard = -47, utStandard = -58
-    /// På telefonen: 15 minutter, eller til han låser selv (Tor 28.12.2026). Veggskjermen: to minutter, og aldri uten grense.
+    /// På telefonen: 15 minutter (Tor 28.12.2026). Veggskjermen: to minutter.
     static let erTelefon = UIDevice.current.userInterfaceIdiom == .phone
     static let minuttStandard = FingerTid.standard(telefon: erTelefon)
     private static func tall(_ nøkkel: String, _ standard: Int) -> Int { UserDefaults.standard.object(forKey: nøkkel) as? Int ?? standard }
@@ -165,7 +165,7 @@ final class Naerhet: NSObject, ObservableObject {
     }
 
     private func frist(fra: Date) -> Date {
-        FingerTid.til(minutter: Self.tall(Self.minuttNøkkel, Self.minuttStandard), telefon: Self.erTelefon, fra: fra)
+        FingerTid.til(minutter: Self.tall(Self.minuttNøkkel, Self.minuttStandard), standard: Self.minuttStandard, fra: fra)
     }
 
     /// Fingeren holder ikke åpent lenger. En knyttet Bluetooth-enhet på veggskjermen kan fortsatt åpne.

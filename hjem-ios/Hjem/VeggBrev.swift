@@ -22,8 +22,37 @@ final class VeggBrev: ObservableObject {
         let payload: Del?
     }
 
-    /// Etter VeggKalender.hent(), som har lagt inn ferske Google-nøkler.
+    private var pågår: Task<Void, Never>?
+    private var igjen = false
+    /// Avsender, emne og utdrag endrer seg ikke: bare nye e-poster hentes hver gang
+    private var kjente: [String: Brev] = [:]
+
+    /// Etter VeggKalender.hent(), som har lagt inn ferske Google-nøkler. Kommer det et signal mens den henter, hentes det en gang til.
     func hent() async {
+        if let pågår { igjen = true; await pågår.value; return }
+        let ny = Task { repeat { igjen = false; await hentNå() } while igjen; pågår = nil }
+        pågår = ny
+        await ny.value
+    }
+
+    private var signal: Task<Void, Never>?
+    /// Serveren sier at noe kom inn i eller forsvant fra en innboks (raden brev_innboks_signal, uten innhold). Gmails liste kan
+    /// ligge noen sekunder etter, så står det samme der, spørres det en gang til. Hvert annet minutt hentes det uansett.
+    func signalert() {
+        guard UIApplication.shared.applicationState != .background else { return }
+        signal?.cancel()
+        signal = Task {
+            let før = brev.map(\.id)
+            for ventetid in [0.5, 6] {
+                try? await Task.sleep(for: .seconds(ventetid))
+                guard !Task.isCancelled else { return }
+                await hent()
+                if brev.map(\.id) != før { return }
+            }
+        }
+    }
+
+    private func hentNå() async {
         var alle: [Brev] = []
         var sum = 0
         var ny: String?
@@ -33,6 +62,7 @@ final class VeggBrev: ObservableObject {
                 let l: Liste = try await get("messages?labelIds=INBOX&labelIds=UNREAD&maxResults=50", token)
                 sum += l.messages?.count ?? 0
                 for m in (l.messages ?? []).prefix(10) {
+                    if let b = kjente[m.id] { alle.append(b); continue }
                     let d: Melding = try await get("messages/\(m.id)?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Message-ID", token)
                     let hode = { (n: String) in d.payload?.headers?.first { $0.name.lowercased() == n }?.value ?? "" }
                     let fra = hode("from").components(separatedBy: " <").first?.replacingOccurrences(of: "\"", with: "") ?? ""
@@ -49,6 +79,7 @@ final class VeggBrev: ObservableObject {
         // Uten nett står de forrige e-postene, i stedet for at lista tømmes
         if ny == nil || !alle.isEmpty {
             brev = alle.sorted { $0.tid > $1.tid }
+            kjente = Dictionary(alle.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             antall = sum
         }
         // Hentes hvert andre minutt: logg bare når feilen er ny, ellers ble det hundrevis av like rader på en natt uten nett

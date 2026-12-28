@@ -140,7 +140,7 @@ private struct FingerValg: View {
 
     var body: some View {
         Picker(tittel, selection: $minutter) {
-            ForEach(FingerTid.valg(telefon: Naerhet.erTelefon), id: \.self) {
+            ForEach(FingerTid.valg, id: \.self) {
                 Text($0 == FingerTid.tilJegLåser ? "Til jeg låser selv" : "\($0) min").tag($0)
             }
         }

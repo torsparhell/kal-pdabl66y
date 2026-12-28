@@ -77,13 +77,11 @@ final class BildeVistTester: XCTestCase {
 final class FingerTidTester: XCTestCase {
     private let nå = Date(timeIntervalSince1970: 1_800_000_000)
     func testStandard() {
-        XCTAssertEqual(FingerTid.til(minutter: FingerTid.standard(telefon: true), telefon: true, fra: nå), nå.addingTimeInterval(900))
-        XCTAssertEqual(FingerTid.til(minutter: FingerTid.standard(telefon: false), telefon: false, fra: nå), nå.addingTimeInterval(120))
+        XCTAssertEqual(FingerTid.til(minutter: FingerTid.standard(telefon: true), standard: 15, fra: nå), nå.addingTimeInterval(900))
+        XCTAssertEqual(FingerTid.til(minutter: FingerTid.standard(telefon: false), standard: 2, fra: nå), nå.addingTimeInterval(120))
+        XCTAssertEqual(FingerTid.til(minutter: -5, standard: 2, fra: nå), nå.addingTimeInterval(120), "ugyldig tall gir standarden")
     }
-    func testUtenGrenseBarePåTelefonen() {
-        XCTAssertEqual(FingerTid.til(minutter: 0, telefon: true, fra: nå), .distantFuture)
-        XCTAssertEqual(FingerTid.til(minutter: 0, telefon: false, fra: nå), nå.addingTimeInterval(120), "veggskjermen låser alltid")
-        XCTAssertFalse(FingerTid.valg(telefon: false).contains(FingerTid.tilJegLåser))
-        XCTAssertTrue(FingerTid.valg(telefon: true).contains(15))
+    func testTilJegLåserSelv() {
+        XCTAssertEqual(FingerTid.til(minutter: FingerTid.tilJegLåser, standard: 2, fra: nå), .distantFuture)
     }
 }

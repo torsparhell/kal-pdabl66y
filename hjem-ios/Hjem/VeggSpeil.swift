@@ -373,7 +373,9 @@ final class VeggSynk: ObservableObject {
         ws.resume()
         let emne = "realtime:vegg"
         let config: [String: Any] = ["broadcast": ["self": false], "presence": ["key": ""],
-                                     "postgres_changes": [["event": "*", "schema": "public", "table": "hjem_innstillinger"]]]
+                                     "postgres_changes": [["event": "*", "schema": "public", "table": "hjem_innstillinger"],
+                                                          // Bare når noe skjedde i en innboks, aldri noe om e-posten (Brev-lytteren skriver den)
+                                                          ["event": "UPDATE", "schema": "public", "table": "brev_innboks_signal"]]]
         Self.sendTil(ws, ["topic": emne, "event": "phx_join", "payload": ["config": config, "access_token": nøkkel], "ref": "1"])
         harSvart = true
         let hjerte = Task {
@@ -413,7 +415,7 @@ final class VeggSynk: ObservableObject {
                     sanntidFeil = nil
                     if forbindelse !== ws {
                         forbindelse = ws
-                        Task { await hent() }   // det som skjedde mens vi ikke hørte
+                        Task { await hent(); if VeggBrev.shared.hentet { VeggBrev.shared.signalert() } }   // det som skjedde mens vi ikke hørte
                     }
                 case "postgres_changes":
                     let data = payload["data"] as? [String: Any]
@@ -423,6 +425,7 @@ final class VeggSynk: ObservableObject {
                         continue
                     }
                     guard let rad = data?["record"] as? [String: Any] else { continue }
+                    if data?["table"] as? String == "brev_innboks_signal" { VeggBrev.shared.signalert(); continue }
                     motta(rad: rad)
                 default: break
                 }
