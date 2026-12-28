@@ -29,6 +29,7 @@ final class VeggKalender: ObservableObject {
     private struct Nøkkel: Decodable { let access_token: String; let expires_in: Double }
 
     func hent() async {
+        let forrige = feil
         // Uten innlogging er det ingenting å hente, og det er ikke en feil (app_feil 769–773: simulatorprøvene er ikke logget inn)
         guard API.shared.isLoggedIn else { return }
         do {
@@ -51,9 +52,10 @@ final class VeggKalender: ObservableObject {
             feil = ny
             await lager.reload(around: Date())
         } catch {
+            if erAvbrutt(error) || Task.isCancelled { return }
             feil = ErrorText.describe(error)
         }
-        if let feil { Feillogg.logg("vegg.google", feil) }
+        if let feil, feil != forrige { Feillogg.logg("vegg.google", feil) }
         objectWillChange.send()
     }
 

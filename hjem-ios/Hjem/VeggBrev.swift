@@ -41,15 +41,21 @@ final class VeggBrev: ObservableObject {
                                      utdrag: Self.lesbar(d.snippet ?? ""), messageID: hode("message-id")))
                 }
             } catch {
+                // Avbrutt (veggen er byttet): den nye veggen henter selv
+                if erAvbrutt(error) || Task.isCancelled { return }
                 ny = "\(konto.label): \(ErrorText.describe(error))"
             }
         }
-        brev = alle.sorted { $0.tid > $1.tid }
-        antall = sum
+        // Uten nett står de forrige e-postene, i stedet for at lista tømmes
+        if ny == nil || !alle.isEmpty {
+            brev = alle.sorted { $0.tid > $1.tid }
+            antall = sum
+        }
+        // Hentes hvert andre minutt: logg bare når feilen er ny, ellers ble det hundrevis av like rader på en natt uten nett
+        if let ny, ny != feil { Feillogg.logg("vegg.brev", ny) }
         feil = ny
         // Uten kontoer vet vi ikke om det er noe nytt ennå
         if !VeggKalender.shared.kontoer.accounts.isEmpty { hentet = true }
-        if let ny { Feillogg.logg("vegg.brev", ny) }
     }
 
     /// Gmails utdrag har HTML-tegnkoder («&#39;», «&amp;») og usynlige fylltegn fra nyhetsbrev
