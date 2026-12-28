@@ -102,7 +102,12 @@ for n in ("window_animation_scale", "transition_animation_scale", "animator_dura
 adb("logcat", "-c")
 
 DEL = os.environ.get("DEL", "alt")
-start(); bilde("01-forsiden")
+# Den oppdiktede innloggingen trenger nettet, som kan komme litt etter at emulatoren er startet
+for _ in range(8):
+    start()
+    if vent("Husk i dag", 12): break
+    print("Ikke inne ennå:", [x[-160:] for x in adb("logcat", "-d", "no.sparhell.prove:W", "*:S").split("\n") if "prove" in x][:2], flush=True); stopp(); time.sleep(8)
+bilde("01-forsiden")
 for _ in range(6):
     if finn("Fliser til iPaden"): break
     rull()
