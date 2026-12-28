@@ -84,24 +84,6 @@ jobs:
           name: E1-testrapport
           path: e1-android/app/build/reports/tests/
 
-      - name: MIDLERTIDIG samlebilde i loggen (bare prøvegrenen, tas bort før main)
-        if: always() && github.ref != 'refs/heads/main'
-        run: |
-          pip install -q pillow
-          python3 - <<'PY'
-          import glob, base64, io
-          from PIL import Image
-          f = sorted(glob.glob("e1-android/app/build/skjermbilder/gjory-*.png"))
-          print("ANTALL", len(f))
-          for n in range(0, len(f), 4):
-              im = [Image.open(x).convert("RGB") for x in f[n:n+4]]
-              im = [i.resize((400, int(i.height * 400 / i.width))) for i in im]
-              ark = Image.new("RGB", (410 * len(im), max(i.height for i in im)), "#888")
-              for k, i in enumerate(im): ark.paste(i, (410 * k, 0))
-              b = io.BytesIO(); ark.save(b, "JPEG", quality=72); t = base64.b64encode(b.getvalue()).decode()
-              for j in range(0, len(t), 4000): print(f"BILDE{n//4}:{t[j:j+4000]}")
-          PY
-
       - name: Skjermbilder med oppdiktede data (bare prøvegrener)
         if: always() && github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v4
