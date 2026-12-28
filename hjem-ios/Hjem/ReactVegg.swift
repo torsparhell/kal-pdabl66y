@@ -134,7 +134,21 @@ final class RNKode: ObservableObject {
             lager.removeObject(forKey: Self.aktivNøkkel)
         }
         velg()
+        Self.varmOppTekst()
         ReactNativeHostManager.shared.initialize()
+    }
+
+    /// Tegner litt tekst før React Native startes. Første gang tekst måles, gjør systemet klar flere klasser som venter på hverandre.
+    /// Skjedde det samtidig her (SwiftUI) og på React Natives tråd, ventet begge for alltid og appen frøs ved start (28.12.2026: ni av
+    /// tretti starter i simulatoren, med fliser fra Swift i React Native-veggen).
+    private static func varmOppTekst() {
+        let t = NSAttributedString(string: "Hjemme\n12:34 å", attributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
+        _ = t.boundingRect(with: CGSize(width: 40, height: CGFloat.greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: NSStringDrawingContext())
+        _ = t.size()
+        let lager = NSTextStorage(attributedString: t), oppsett = NSLayoutManager(), ramme = NSTextContainer(size: CGSize(width: 40, height: 200))
+        oppsett.addTextContainer(ramme)
+        lager.addLayoutManager(oppsett)
+        oppsett.ensureLayout(for: ramme)
     }
 
     /// Peker biblioteket på koden som skal kjøre, og noterer forsøket til siden melder at den er oppe
