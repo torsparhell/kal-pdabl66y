@@ -11,8 +11,8 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var bredde
     @State private var backgroundSince: Date? = .distantPast   // første start teller som «lenge borte»
 
-    /// Ytre skjerm: sidene som er slått på i Innstillinger, høyst fem, og resten bak de tre prikkene (Tor 28.12.2026;
-    /// før fire). Med seks legger systemets fanemeny seg over knappene i GTPS. Indre skjerm har alle i sidepanelet.
+    /// Ytre skjerm: sidene som er slått på i Innstillinger, høyst sju, og resten bak de tre prikkene (Tor 28.12.2026;
+    /// før fire). Da er det plass til én knapp over menyen, ikke flere. Indre skjerm har alle i sidepanelet.
     private var smal: Bool { bredde == .compact }
     private var faste: [Site] { innst.iMenyen }
     private var iMer: [Site] { innst.bakPrikkene }
@@ -315,7 +315,7 @@ struct SitePage: View {
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                         .presentationDragIndicator(.visible)
                 }
-                // GTPS: «Velg lok» i søylen åpner lokarket (13.12.2026, skisse «Kartknappene flyttes til søylen»)
+                // GTPS: «Velg lok» ved tittelen åpner lokarket (13.12.2026, skisse «Kartknappene flyttes til søylen»)
                 .sheet(isPresented: Binding(
                     get: { site == .gtps && store.visGtpsVelger },
                     set: { if !$0 { store.visGtpsVelger = false } })) {
@@ -346,20 +346,40 @@ struct SitePage: View {
                 } label: { Label("Tilbake", systemImage: "chevron.backward") }
             }
         }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if site == .gtps {
-                // Kartknappene (lå før i en egen stripe øverst i GTPS, 13.12.2026)
-                Button { store.visGtpsVelger = true } label: { Label("Velg lok", systemImage: "tram.fill") }
-                Button { store.gtpsVisAlle() } label: { Label("Vis alle", systemImage: "arrow.up.left.and.arrow.down.right") }
+        // Ved siden av tittelen, der det er ledig plass – ikke i søylen, så sidemenyen får plass til sju sider (Tor 28.12.2026)
+        if site == .gtps {
+            ToolbarItem(placement: .principal) {
+                TittelKnapp(tittel: tittel, knapp: "Velg lok", symbol: "tram.fill") { store.visGtpsVelger = true }
             }
-            // Bare når fanen viser en PDF eller en annen fil (skisse 10, 12.12.2026)
-            if store.delbar[site] != nil {
-                Button { store.del(site) } label: { Label("Del", systemImage: "square.and.arrow.up") }
+        } else if site == .vognopptak, store.spPdf != nil {
+            ToolbarItem(placement: .principal) {
+                TittelKnapp(tittel: tittel, knapp: "ATC-tabell", symbol: "tablecells") { store.atcHidden = false }
             }
-            if site == .vognopptak, store.spPdf != nil {
-                Button { store.atcHidden = false } label: { Label("ATC-tabell", systemImage: "tablecells") }
+        } else if site != .vognopptak, store.delbar[site] != nil {
+            // Når fanen viser en PDF eller en annen fil (skisse 10, 12.12.2026). Ikke i SharePoint (Tor 28.12.2026)
+            ToolbarItem(placement: .principal) {
+                TittelKnapp(tittel: tittel, knapp: "Del", symbol: "square.and.arrow.up") { store.del(site) }
             }
         }
+    }
+}
+
+/// Sidens tittel med én knapp ved siden av, i navigasjonslinja
+struct TittelKnapp: View {
+    let tittel: String, knapp: String, symbol: String
+    let trykk: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(tittel).font(.headline).accessibilityAddTraits(.isHeader)
+            Button(action: trykk) {
+                HStack(spacing: 6) { Image(systemName: symbol); Text(knapp) }
+                    .font(.subheadline.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+        }
+        .fixedSize()
     }
 }
 

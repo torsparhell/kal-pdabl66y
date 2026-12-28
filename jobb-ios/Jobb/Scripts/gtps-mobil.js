@@ -266,8 +266,7 @@
   }
 
   // ---------- 3. iPhone-appen styrer kartet fra søylen ----------
-  // «Vis alle» (samme som ⤢ i stripa), «Mobilvisning» (bryteren under «Flere valg»)
-  window.__jobbGtpsVisAlle = () => { fitAll(); return true; };
+  // «Mobilvisning» (bryteren i Innstillinger)
   window.__jobbGtpsMobil = (on) => { setOn(!!on); return true; };
   // Valgt lok i appens lokark: samme lenke som radene i lokarket her
   window.__jobbGtpsVelg = (id) => {

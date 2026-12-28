@@ -53,7 +53,7 @@ final class Innstillinger: ObservableObject {
     }
 
     /// Så mange sider får plass i sidemenyen på den ytre skjermen, i tillegg til de tre prikkene
-    static let maksIMenyen = 5
+    static let maksIMenyen = 7
     /// Lokhjelp er skjult så lenge API-nøkkelen mangler
     private var tilgjengelige: [Site] { rekkefolge.filter { $0 != .lokhjelp || kiNokkel } }
     var iMenyen: [Site] { Array(tilgjengelige.filter { !skjult.contains($0) }.prefix(Self.maksIMenyen)) }

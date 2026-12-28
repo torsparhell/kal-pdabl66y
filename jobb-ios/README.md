@@ -13,7 +13,7 @@
 
 - **Innlogging:** alle fanene deler innlogging, og den huskes mellom gangene. Passord taster du selv. iCloud-nøkkelringen foreslår passordene som i Safari.
 - **Lenker mellom sidene** åpnes i riktig fane. Trykker du på «FIDO for 5071» i TOPAS, havner du i FIDO-fanen.
-- **Fanene og knappene** ligger i Apples egne beholdere (TabView, NavigationStack og verktøylinje). Derfor flytter iOS dem ut på høyre side på iPhone Duo, mens de ligger nederst og øverst på vanlige iPhoner. Trykker du på fanen du står i, går du til startsiden. Dra ned for å oppdatere. Høyst fem sider står i sidemenyen (velges i Innstillinger), resten ligger bak de tre prikkene.
+- **Fanene og knappene** ligger i Apples egne beholdere (TabView, NavigationStack og verktøylinje). Derfor flytter iOS dem ut på høyre side på iPhone Duo, mens de ligger nederst og øverst på vanlige iPhoner. Trykker du på fanen du står i, går du til startsiden. Dra ned for å oppdatere. Høyst sju sider står i sidemenyen (velges i Innstillinger), resten ligger bak de tre prikkene.
 - **Telefonlisten** hentes automatisk fra SharePoint én gang i døgnet. Kilden er den nyeste PDF-en «Telefonliste lokpersonale», som leses i SharePoint-fanen der du er innlogget. Navn og numre lagres bare på telefonen, ikke i koden. Under *Innstillinger → Telefonliste og koder* kan du hente den på nytt.
 
 ## Når en side ikke lar seg åpne, og filer appen ikke kan vise (0.4.16)
@@ -24,7 +24,7 @@
 Har du sagt nei til varsler for Jobb i iOS, kommer ingen togvarsler. Valgarket på en stasjon i Tog sier da «Varsler er slått av for Jobb» og har valget «Slå på varsler i Innstillinger» øverst. Den samme raden står i Innstillinger under «Live-aktivitet under vakta», bare så lenge varsler er av.
 
 ## Del en PDF, og lagret kopi uten nett (0.4.18)
-- **Del:** viser en fane en PDF eller en annen fil (for eksempel et vognopptak i SharePoint), står knappen «Del» i søylen. Appen henter fila med innloggingen du alt har og åpner iPhones delingsark: Skriv ut, Arkiver i Filer, AirDrop. Fila slettes fra telefonen etterpå. Sirkulærer som TOPAS viser inne i sin egen side, er ikke filer for appen og får ikke «Del».
+- **Del:** viser en fane en PDF eller en annen fil (for eksempel et vognopptak i SharePoint), står knappen «Del» ved siden av tittelen (ikke i SharePoint). Appen henter fila med innloggingen du alt har og åpner iPhones delingsark: Skriv ut, Arkiver i Filer, AirDrop. Fila slettes fra telefonen etterpå. Sirkulærer som TOPAS viser inne i sin egen side, er ikke filer for appen og får ikke «Del».
 - **Dagsverk uten nett:** får ikke appen hentet nytt, står det «Lagret kopi fra … – uten nett» nederst i kopien, med knappen «Prøv igjen». Er kopien over ett døgn gammel, er linja oransje.
 
 ## Innsett og uttak (0.4.19)

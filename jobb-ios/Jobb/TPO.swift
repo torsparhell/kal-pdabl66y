@@ -181,7 +181,7 @@ struct TPOPage: View {
                         let privat = PrivateCalendar.load()
                         let samlet = TPOAvvik.samlet(s, privat)
                         // Bare når kopien er gammel eller TPO har logget ut (12.12.2026). Ellers står
-                        // «Hentet …» i undertittelen, og «Oppdater fra TPO» i verktøylinja.
+                        // «Hentet …» i undertittelen, og dra ned oppdaterer.
                         if isOld(s) || store.tpoTrengerInnlogging { hentSection(s) }
                         avvikSection(samlet)
                         frikjopSection(samlet.ok)
@@ -234,11 +234,8 @@ struct TPOPage: View {
             .searchable(text: $sok, prompt: "Søk navn, lok, tog")
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showLogin = true } label: { Label("Oppdater fra TPO", systemImage: "arrow.clockwise") }
-                }
-            }
+            // Dra ned henter fra TPO. Den store knappen øverst står der når kopien er gammel eller TPO har logget ut (Tor 28.12.2026)
+            .refreshable { store.refreshTPO(force: true); try? await Task.sleep(for: .seconds(1)) }
             .modifier(MerTilbakePil())
             .sheet(isPresented: $showLogin) {
                 NavigationStack {
@@ -746,10 +743,14 @@ struct LedigeKalender: View {
                 TPODagDetalj(dato: d, store: store, visKalender: false) { store.refreshTPO(force: true) }
             }
             .onAppear { privat = PrivateCalendar.load() }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { visKalendere = true } label: { Label("Kalendere", systemImage: "calendar") }
+            // Flytende pille over kalenderen, ikke i søylen: Tors unntak fra designreglene (28.12.2026), bare her
+            .overlay(alignment: .bottom) {
+                Button { visKalendere = true } label: {
+                    HStack(spacing: 6) { Image(systemName: "calendar"); Text("Kalendere") }.font(.body.weight(.semibold)).padding(.vertical, 4)
                 }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .padding(.bottom, 8)
             }
             .sheet(isPresented: $visKalendere) {
                 NavigationStack {

@@ -1504,8 +1504,6 @@ extension WebStore {
     }
 
     // GTPS
-    func gtpsVisAlle() { kallSkript(.gtps, "window.__jobbGtpsVisAlle && window.__jobbGtpsVisAlle()") }
-
     /// Lagre valget, og la skriptet som kjøres ved neste sidelasting følge det
     private func lagreMobil(_ site: Site, _ on: Bool) {
         MobilValg.sett(site, on)
