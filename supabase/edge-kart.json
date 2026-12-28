@@ -167,6 +167,14 @@
    "flat": true
   },
   {
+   "slug": "hjem-flis",
+   "mappe": "supabase/functions/hjem-flis",
+   "verify_jwt": true,
+   "delt": [
+    "hjem-rn/egne/skjema"
+   ]
+  },
+  {
    "slug": "hjem",
    "mappe": "supabase/functions/hjem",
    "verify_jwt": true
