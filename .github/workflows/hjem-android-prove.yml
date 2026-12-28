@@ -23,7 +23,7 @@ jobs:
 
   # Biblioteket og koden til React Native-siden
   rn:
-    uses: ./.github/workflows/hjem-rn-android.yml
+    uses: ./.github/workflows/hjem-android-rn.yml
     with: { abi: "arm64-v8a,x86_64", prove: true }
 
   prove:
