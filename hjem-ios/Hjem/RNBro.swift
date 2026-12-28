@@ -1,4 +1,3 @@
-import AudioToolbox
 import AVFoundation
 import Felles
 import HjemRNBibliotek
@@ -16,41 +15,42 @@ final class RNBro: ObservableObject {
     static let lesbare: Set<String> = ["hjem_liste", "hjem_beskjed", "hjem_fullfort"]
 
     static let apper: Set<String> = ["gjoreliste", "almanakk", "brev", "jobb", "budsjett", "moter", "regnskap", "loft"]
-    static let husDomener: Set<String> = ["light", "vacuum", "climate", "media_player"]
-    static let husTjenester: [String: Set<String>] = [
-        "light": ["turn_on", "turn_off", "toggle"], "vacuum": ["start", "pause", "return_to_base", "locate"], "climate": ["turn_on", "turn_off"],
-        "media_player": ["media_play_pause", "media_next_track", "media_previous_track", "volume_set", "volume_up", "volume_down"],
-    ]
+    /// Aldri herfra, uansett hva koden ber om. Bilen har sin egen vei (`Bilnøkkel`).
+    private static let husAldri: Set<String> = ["lock", "cover", "alarm_control_panel", "homeassistant", "hassio", "shell_command", "python_script", "button", "persistent_notification", "notify", "rest_command"]
 
-    /// Det som får gå videre til Home Assistant: en fast tjeneste, og bare navngitte enheter av samme slag. Alt annet
-    /// (area_id, device_id, «all», lister med noe annet i, flere navn i én tekst) stopper hele kallet.
+    /// Første sjekk av det som skal til Home Assistant: et navngitt slag, bare navngitte enheter av det samme slaget, og enkle
+    /// verdier. Hele lista over tjenester, felt og grenser ligger i Edge-funksjonen «hjem» (hus.ts), så noe nytt der ikke
+    /// trenger et nytt bygg av appen. Alt annet (area_id, «all», lister med noe annet i) stopper hele kallet her.
     static func trygtHuskall(_ o: [String: Any]) -> [String: Any]? {
-        guard let domene = o["domene"] as? String, let tjeneste = o["tjeneste"] as? String, husTjenester[domene]?.contains(tjeneste) == true,
-              let data = o["data"] as? [String: Any], Set(data.keys).isSubset(of: ["entity_id", "volume_level"]) else { return nil }
+        guard let domene = o["domene"] as? String, let tjeneste = o["tjeneste"] as? String, domene.wholeMatch(of: #/[a-z_]{2,30}/#) != nil, tjeneste.wholeMatch(of: #/[a-z_]{2,40}/#) != nil,
+              // Automatikk kan bare slås av og på, aldri settes i gang
+              !husAldri.contains(domene), domene != "automation" || ["turn_on", "turn_off"].contains(tjeneste), let data = o["data"] as? [String: Any] else { return nil }
         let ider = data["entity_id"] as? [String] ?? (data["entity_id"] as? String).map { [$0] } ?? []
-        guard !ider.isEmpty, ider.count <= 50, ider.allSatisfy({ $0.wholeMatch(of: #/[a-z_]+\.[a-z0-9_]+/#) != nil && $0.hasPrefix(domene + ".") }) else { return nil }
-        var trygt: [String: Any] = ["entity_id": ider]
-        if tjeneste == "volume_set" {
-            guard let v = data["volume_level"] as? Double, (0...1).contains(v) else { return nil }
-            trygt["volume_level"] = v
-        }
+        guard !ider.isEmpty, ider.count <= 50, ider.allSatisfy({ $0.wholeMatch(of: #/[a-z_]+\.[a-z0-9_]+/#) != nil && $0.hasPrefix(domene + ".") && !sperret($0, "") }) else { return nil }
+        guard !data.keys.contains(where: { ["area_id", "device_id", "floor_id", "label_id", "target"].contains($0) }) else { return nil }
+        var trygt = data
+        trygt["entity_id"] = ider
+        guard JSONSerialization.isValidJSONObject(trygt), let d = try? JSONSerialization.data(withJSONObject: trygt), d.count < 4000 else { return nil }
         return ["domene": domene, "tjeneste": tjeneste, "data": trygt]
     }
 
-    /// Lys, støvsuger, varme, musikk og målere. Aldri noe som sier om dører og porter er låst.
-    static func synligForKoden(_ e: [String: Any]) -> Bool {
-        let id = (e["id"] as? String ?? "").lowercased(), navn = (e["navn"] as? String ?? "").lowercased()
-        let domene = id.split(separator: ".").first.map(String.init) ?? ""
-        guard domene == "sensor" else { return husDomener.contains(domene) }
-        return !["lock", "laas", "las_", "lås", "door", "dor", "dør", "port", "gate", "garage", "garasje"].contains { id.contains($0) || navn.contains($0) }
-    }
-
-    /// Systemets lyder
-    static let lyder: [String: SystemSoundID] = ["ring": 1005, "pling": 1013, "ferdig": 1025, "tikk": 1104]
     private let stemme = AVSpeechSynthesizer()
 
     /// Ekte flis som React Native har satt av plass til
-    struct Ramme: Decodable, Equatable { var flis: VeggFlis; var x: Double, y: Double, b: Double, h: Double
+    struct Ramme: Decodable, Equatable {
+        /// Flisa på veggen. To av samme slag har hver sin. nil: som typen.
+        var id: String?
+        var flis: VeggFlis; var x: Double, y: Double, b: Double, h: Double
+        /// Maksimert
+        var stor: Bool?
+        /// Størrelse (1 = vanlig) og vridning i grader
+        var skala: Double?, vri: Double?
+        /// Hvordan endringen skal gå: varighet og ventetid i ms, og sprett (0–1)
+        struct Anim: Decodable, Equatable { var ms: Double?; var sprett: Double?; var vent: Double? }
+        var anim: Anim?
+        /// Hvordan flisa kommer og går: «ton», «skaler», «gli»
+        var inn: String?, ut: String?
+        var nøkkel: String { id ?? flis.type.rawValue }
         /// Fargene bak flisa (hex, to eller flere), og hvor synlig den er (0–1). nil = som på den vanlige veggen
         var farger: [String]?, alfa: Double?
         /// Vuggingen i Rediger, i grader. nil = står stille
@@ -76,7 +76,38 @@ final class RNBro: ObservableObject {
     @Published var visInnstillinger = false
     @Published var visVegger = false
     @Published var visProfil: Profilvalg?
+    enum Side: Identifiable {
+        case tilganger, spillelister, hendelse(String), nyHendelse(Date, String), rediger(String), dupliser(String), del(String), slett(String)
+        case nyVare, nyttAHuske, sparing, elisabeth
+        var id: String {
+            switch self {
+            case .rediger(let i): "r" + i
+            case .dupliser(let i): "k" + i
+            case .del(let i): "d" + i
+            case .slett(let i): "s" + i
+            case .nyVare: "nyVare"
+            case .nyttAHuske: "nyttAHuske"
+            case .sparing: "sparing"
+            case .elisabeth: "elisabeth"
+            case .tilganger: "tilganger"
+            case .spillelister: "spillelister"
+            case .hendelse(let i): "h" + i
+            case .nyHendelse(let d, _): "n\(d.timeIntervalSince1970)"
+            }
+        }
+    }
+    @Published var visSide: Side?
     struct Profilvalg: Identifiable { let id: String }
+
+    /// Flisene på oppsettet som vises, også dem som ikke tegnes akkurat nå (en annen er maksimert)
+    @Published private(set) var typer: Set<FlisType> = []
+    /// Oppsettet React Native viser: «borte», «naer» eller et eget navn
+    private(set) var oppsettNavn: String?
+    /// Bakgrunnen på hele veggen, bak flisene
+    struct Bakgrunn: Equatable { var farger: [String] = []; var bilde: String?; var lag = false; var modus: String? }
+    @Published private(set) var bakgrunn = Bakgrunn()
+    /// Bevegelser over de ekte flisene som React Native har bedt om. Tom: ingenting lytter.
+    @Published private(set) var bevegelser: Set<String> = []
 
     /// Siste tilstand som ble sendt, så React Native bare får det som er nytt
     private var sistMeldt: Data?
@@ -85,7 +116,12 @@ final class RNBro: ObservableObject {
     private var usendt: Set<String>
     /// Det serveren sist hadde, for innholdet i de nye flisene: med det kan endringer fra to skjermer slås sammen
     private var grunnlag: [String: Any] = [:]
-    private static let innhold = egne + "innhold."
+    static let innhold = egne + "innhold."
+    /// Innholdet i flisene og det de lagrer selv: her slås endringer fra to skjermer sammen
+    static func flettes(_ id: String) -> Bool { id.hasPrefix(innhold) || id.hasPrefix(egne + "lager.") }
+    /// Fritt lager for valg koden over nett finner på selv, felles for skjermene. Trenger aldri nytt bygg.
+    static let valg = "hjem.rn.valg."
+    static func egen(_ id: String) -> Bool { (id.hasPrefix(egne) || id.hasPrefix(valg)) && id.count < 160 }
     private var sender = false
     /// Teller endringer her: en henting som gikk samtidig, kan ha lest det gamle (som i VeggSynk)
     private(set) var endringer = 0
@@ -100,12 +136,12 @@ final class RNBro: ObservableObject {
         usendt = Set(lager.stringArray(forKey: "hjem.rn.usendt") ?? [])
         if let d = lager.data(forKey: "hjem.rn.rader"), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { rader = o }
         if let d = lager.data(forKey: "hjem.rn.grunnlag"), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { grunnlag = o }
-        else { grunnlag = rader.filter { $0.key.hasPrefix(Self.innhold) && !usendt.contains($0.key) } }
+        else { grunnlag = rader.filter { Self.flettes($0.key) && !usendt.contains($0.key) } }
     }
 
     // MARK: Til React Native
 
-    private func si(_ o: [String: Any]) {
+    func si(_ o: [String: Any]) {
         guard klar, let d = try? JSONSerialization.data(withJSONObject: o) else { return }
         BrownfieldMessaging.sendMessage(["json": String(decoding: d, as: UTF8.self)])
     }
@@ -116,7 +152,7 @@ final class RNBro: ObservableObject {
         let typer = FlisType.allCases.filter { $0 != .profil }.map { t in
             let f = VeggFlis(type: t, x: 0, y: 0, b: 1, h: 1)
             // stiler: kan bytte mellom livlig og tradisjonell. livlig: slik den er til noe er valgt.
-            return ["type": t.rawValue, "navn": t.navn, "kunTor": t.kunTor, "kunNaer": t.kunNær, "innstillinger": t.harInnstillinger, "stiler": f.harStiler, "livlig": !f.tradisjonell] as [String: Any]
+            return ["type": t.rawValue, "navn": t.navn, "tittel": t.harTittel, "kunTor": t.kunTor, "kunNaer": t.kunNær, "innstillinger": t.harInnstillinger, "stiler": f.harStiler, "livlig": !f.tradisjonell] as [String: Any]
         }
         let profiler = Vegg.profiler.map { p in
             let f = ProfilUtseende.farge(p)
@@ -127,8 +163,17 @@ final class RNBro: ObservableObject {
                 "besok": Naerhet.shared.besøk, "aapen": Naerhet.shared.nær, "profiler": profiler,
                 "enhet": UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",
                 "vegg": Vegger.shared.rnId as Any? ?? NSNull(), "veggNavn": Vegger.shared.navn,
-                "vegger": Vegger.shared.sortert.map { ["id": $0, "navn": Vegger.shared.alle[$0]?.navn ?? "", "vist": $0 == Vegger.shared.vist] as [String: Any] },
+                "vegger": Vegger.shared.sortert.map { i -> [String: Any] in
+                    // Målet på skjermen (punkter) og hva den viser, så fliser kan lages og sendes dit fra telefonen
+                    let mål = Vegger.shared.mål(i)
+                    return ["id": i, "navn": Vegger.shared.alle[i]?.navn ?? "", "vist": i == Vegger.shared.vist, "b": mål.width, "h": mål.height, "viser": Vegger.shared.viser(i)]
+                },
                 "apning": UserDefaults.standard.string(forKey: Apning.nøkkel) ?? Apning.vend.rawValue,
+                "aktivModus": modus?.navn as Any? ?? NSNull(),
+                "innstillinger": RNInnstillinger.json(), "kan": Self.kan, "kilder": RNData.navn,
+                "innlogget": Store.shared.innlogget, "frakoblet": Store.shared.frakoblet as Any? ?? NSNull(),
+                "naerhet": Naerhet.shared.nivå, "mork": mørk, "lytter": Lytter.shared.paa, "tale": Tale.shared.paa,
+                "kode": RNKode.shared.info,
                 "versjon": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "bro": RNKode.bro]
     }
 
@@ -152,23 +197,40 @@ final class RNBro: ObservableObject {
     }
 
     /// Valg endret i flisas innstillinger. React Native eier oppsettet og lagrer det.
+    private var flisvalgId: String?
     func endret(_ f: VeggFlis) {
         flisvalg = f
         guard let d = try? JSONEncoder().encode(f), let o = try? JSONSerialization.jsonObject(with: d) else { return }
-        si(["type": "flis", "flis": o])
+        // Valg som er nullstilt, må sendes som null: React Native fletter det inn i det den alt har
+        var felt = o as? [String: Any] ?? [:]
+        for n in VeggFlis.kjenteFelt where felt[n] == nil { felt[n] = NSNull() }
+        si(["type": "flis", "id": flisvalgId ?? f.type.rawValue, "flis": felt])
     }
     func valgt(_ f: VeggFlis) { si(["type": "nyFlis", "flis": ["type": f.type.rawValue, "b": f.b, "h": f.h]]) }
     /// Et trykk i en ekte flis som ikke traff noe annet. React Native avgjør om det betyr noe (maksimer, Tor 28.12.2026).
     /// Punktet og størrelsen er i flisas egne mål.
-    func trykk(_ t: FlisType, _ p: CGPoint, _ str: CGSize) {
-        si(["type": "trykk", "id": t.rawValue, "x": Double(p.x), "y": Double(p.y), "b": Double(str.width), "h": Double(str.height)])
+    func trykk(_ t: String, _ p: CGPoint, _ str: CGSize) {
+        si(["type": "trykk", "id": t, "x": Double(p.x), "y": Double(p.y), "b": Double(str.width), "h": Double(str.height)])
     }
     /// Hold på en ekte flis. React Native starter redigering, som på den vanlige veggen.
-    func hold(_ t: FlisType) { si(["type": "hold", "id": t.rawValue]) }
-    func taBort(_ t: FlisType) { si(["type": "taBort", "id": t.rawValue]) }
+    func hold(_ t: String) { si(["type": "hold", "id": t]) }
+    func taBort(_ t: FlisType) { si(["type": "taBort", "id": flisvalgId ?? t.rawValue]) }
+
+    private var sistRørt = Date.distantPast
+    /// Noen rører skjermen, også inne i en ekte flis. Høyst hvert femte sekund.
+    func rørt() {
+        guard klar, Date().timeIntervalSince(sistRørt) > 5 else { return }
+        sistRørt = Date()
+        si(["type": "aktivitet", "tid": sistRørt.timeIntervalSince1970 * 1000])
+        RNData.shared.rørt()
+    }
+    /// Tall fra mikrofonen til et lysshow. Går utenom JSON og tilstanden, ca. 30 ganger i sekundet.
+    func lyd(_ tall: [Double]) { if klar { BrownfieldMessaging.sendMessage(["lyd": tall]) } }
+    func tale(_ tekst: String?, ferdig: Bool) { si(["type": "tale", "tekst": tekst as Any? ?? NSNull(), "ferdig": ferdig]) }
+    var mørk: Bool { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.traitCollection.userInterfaceStyle == .dark }
 
     /// Et nytt ark kommer ikke fram før det forrige er helt lukket. Venter høyst to sekunder.
-    private func ingenArk() async {
+    func ingenArk() async {
         for _ in 0..<20 {
             let rot = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
             if rot?.presentedViewController == nil { return }
@@ -190,7 +252,10 @@ final class RNBro: ObservableObject {
     // MARK: Fra React Native
 
     /// Ny kode starter: den gamle siden får ikke mer
-    func nyKode() { klar = false; runde = 0; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil; visProfil = nil; egenTopp = false; sistMeldt = nil }
+    func nyKode() { klar = false; runde = 0; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil; visProfil = nil; egenTopp = false; sistMeldt = nil
+        bakgrunn = Bakgrunn(); bevegelser = []; oppsettNavn = nil
+        Lytter.shared.stopp(); Tale.shared.stopp(); RNLyd.shared.stopp(); RNData.shared.ønsk([])
+    }
 
     func ta(_ json: String) {
         guard let o = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let hva = o["type"] as? String else { return }
@@ -200,7 +265,9 @@ final class RNBro: ObservableObject {
             klar = true
             var t = tilstand()
             sistMeldt = try? JSONSerialization.data(withJSONObject: t, options: .sortedKeys)
+            // Bare det som gjelder: post og penger er aldri med her
             t["rader"] = rader
+            RNData.shared.nyStart()
             t["husk"] = lager.dictionary(forKey: "hjem.rn.husk") ?? [:]
             si(t)
         case "rammer":
@@ -209,36 +276,45 @@ final class RNBro: ObservableObject {
             // Elisabeth får aldri Tors fliser, og penger bare når han er nær – uansett hva koden ber om
             let lov = ny.compactMap(\.v).filter { r in
                 [r.x, r.y, r.b, r.h].allSatisfy { $0.isFinite && abs($0) < 9999 } && r.b > 1 && r.h > 1
-                    && (v.profil == "Tor" || !r.flis.type.kunTor) && (!r.flis.type.kunNær || v.oppsett == .nær)
+                    && r.flis.kanVises
             }
+            let navn = (o["oppsett"] as? String).flatMap { $0.count <= 40 ? $0 : nil }
+            if navn != oppsettNavn { oppsettNavn = navn }
+            oppdaterTyper()
             if lov != rammer { rammer = lov }
             let f = (o["foran"] as? [[String: Double]] ?? []).map { CGRect(x: $0["x"] ?? 0, y: $0["y"] ?? 0, width: $0["b"] ?? 0, height: $0["h"] ?? 0) }
             if f != foran { foran = f }
             if let nr = o["runde"] as? Int, nr != runde { runde = nr }
         case "fang": fang = o["paa"] as? Bool ?? false
         case "lagre":
-            guard let id = o["id"] as? String, id.hasPrefix(Self.egne), id.count < 120, let v = o["v"] else { return }
+            guard let id = o["id"] as? String, Self.egen(id), var v = o["v"], id != Self.hennesRad || Vegg.shared.profil == "Tor" else { return svarFeil(nr, "Ikke tillatt") }
+            // Plass til valg og innhold, ikke til filer
+            guard let d = try? JSONSerialization.data(withJSONObject: ["v": v]), d.count < (id.hasPrefix(Self.valg) ? 60_000 : 250_000) else { return svarFeil(nr, "For stort") }
+            if id.hasPrefix(VeggNokkel.rn) { v = medLåsvalg(v, id) }
+            if id.hasPrefix(Self.innhold) || id.hasPrefix(Self.egne + "minstd.") { v = medLåstInnhold(v, id) }
+            if nr != 0 { si(["type": "svar", "nr": nr, "svar": true]) }
             // «grunn»: det React Native så da endringen ble gjort. Kom det noe fra den andre skjermen imens, beholdes begge.
-            if id.hasPrefix(Self.innhold), let m = v as? [String: Any], let g = o["grunn"] as? [String: Any], let her = rader[id] as? [String: Any], !likt(g, her) {
-                rader[id] = Self.flett(g, m, her)
+            if Self.flettes(id), let m = v as? [String: Any], let g = o["grunn"] as? [String: Any], let her = rader[id] as? [String: Any], !likt(g, her) {
+                rader[id] = Fletting.flett(g, m, her)
                 si(["type": "rad", "id": id, "v": rader[id] ?? v])
             } else {
                 rader[id] = v
             }
             merk(id)
         case "slett":
-            guard let id = o["id"] as? String, id.hasPrefix(Self.egne), id.count < 120 else { return }
+            guard let id = o["id"] as? String, Self.egen(id), id != Self.hennesRad || Vegg.shared.profil == "Tor" else { return svarFeil(nr, "Ikke tillatt") }
+            if nr != 0 { si(["type": "svar", "nr": nr, "svar": true]) }
             rader[id] = nil
             merk(id)
         case "husk":
-            guard let n = o["navn"] as? String else { return }
+            guard let n = o["navn"] as? String, n.count <= 120, (o["verdi"] as? String ?? "").count < 60_000 else { return }
             var h = lager.dictionary(forKey: "hjem.rn.husk") ?? [:]
             h[n] = o["verdi"] as? String
             lager.set(h, forKey: "hjem.rn.husk")
         case "les":
             // Bare det som ikke er e-post eller penger. Parenteser i «select» kan hente rader fra andre tabeller.
             let valg = (o["valg"] as? [String: String] ?? [:]).map { URLQueryItem(name: $0.key, value: $0.value) }
-            guard let tabell = o["tabell"] as? String, Self.lesbare.contains(tabell),
+            guard let tabell = o["tabell"] as? String, Self.lesbare.contains(tabell) || RNTillatt.shared.tabeller.contains(tabell),
                   !valg.contains(where: { $0.name == "select" && ($0.value ?? "").contains("\u{28}") }) else {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
@@ -256,18 +332,18 @@ final class RNBro: ObservableObject {
             velgDato(Dato_(id: nr, dato: (o["verdi"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now))
         case "innstillinger":
             guard let f = o["flis"], let d = try? JSONSerialization.data(withJSONObject: f), let flis = try? JSONDecoder().decode(VeggFlis.self, from: d), flis.type.harInnstillinger,
-                  Vegg.shared.profil == "Tor" || !flis.type.kunTor, !flis.type.kunNær || Vegg.shared.oppsett == .nær else { return }
+                  Vegg.shared.profil == "Tor" || !flis.type.kunTor, flis.kanVises else { return svarFeil(nr, "Ikke tillatt") }
+            flisvalgId = (f as? [String: Any])?["id"] as? String
             flisvalg = flis
         case "velgStorrelse":
             guard let t = (o["flis"] as? String).flatMap(FlisType.init(rawValue:)), t != .profil,
                   Vegg.shared.profil == "Tor" || !t.kunTor, !t.kunNær || Vegg.shared.oppsett == .nær else { return }
             Task { await ingenArk(); størrelse = t }
         case "rediger": Vegg.shared.rediger = o["paa"] as? Bool ?? false
-        case "lyd": AudioServicesPlaySystemSound(Self.lyder[o["navn"] as? String ?? ""] ?? 1005)
         case "les_opp":
             guard let tekst = o["tekst"] as? String, !tekst.isEmpty, tekst.count <= 500 else { return }
             let u = AVSpeechUtterance(string: tekst)
-            u.voice = AVSpeechSynthesisVoice(language: "nb-NO")
+            u.voice = (o["stemme"] as? String).flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? AVSpeechSynthesisVoice(language: "nb-NO")
             stemme.usesApplicationAudioSession = false   // ellers stopper musikken
             stemme.stopSpeaking(at: .immediate)
             stemme.speak(u)
@@ -277,11 +353,13 @@ final class RNBro: ObservableObject {
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen.brightness = min(1, max(0.05, v))
         case "aapneApp":
             // Bare forsiden i Tors egne apper, aldri en hel adresse
-            guard let app = o["app"] as? String, Self.apper.contains(app), let url = URL(string: app + "://") else { return }
+            guard let app = o["app"] as? String, Self.apper.contains(app) || RNTillatt.shared.apper.contains(app), let url = RNTillatt.adresse(app, o["maal"] as? [String: Any] ?? [:]) else {
+                return svarFeil(nr, "Ikke tillatt")
+            }
             UIApplication.shared.open(url) { [weak self] ok in self?.si(["type": "svar", "nr": nr, "svar": ok]) }
         case "leggPaaListe":
             guard let tekst = (o["tekst"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tekst.isEmpty, tekst.count <= 200,
-                  let liste = o["liste"] as? String, ["handle", "huske"].contains(liste) else { return }
+                  let liste = o["liste"] as? String, ["handle", "huske"].contains(liste) else { return svarFeil(nr, "Ugyldig") }
             let frist = (o["frist"] as? String).flatMap { Dato.fraDag($0) == nil ? nil : $0 }
             Task { await Store.shared.leggTil(tekst, liste: liste, frist: frist); si(["type": "svar", "nr": nr, "svar": true]) }
         case "hjem":
@@ -296,10 +374,9 @@ final class RNBro: ObservableObject {
             }
             Task {
                 do {
-                    let d = try await API.shared.funksjon(hva, data)
+                    let d = try await API.shared.funksjon(hva, data.merging(["v": 2]) { a, _ in a })
                     var svar = try JSONSerialization.jsonObject(with: d) as? [String: Any] ?? [:]
                     svar["r"] = nil   // hele svaret fra Home Assistant kan ha andre enheter i seg
-                    if let alle = svar["entiteter"] as? [[String: Any]] { svar["entiteter"] = alle.filter(Self.synligForKoden) }
                     si(["type": "svar", "nr": nr, "svar": svar])
                 } catch {
                     si(["type": "svar", "nr": nr, "feil": hjemFeiltekst(error)])
@@ -315,18 +392,153 @@ final class RNBro: ObservableObject {
         case "besok": if let på = o["paa"] as? Bool, på != Naerhet.shared.besøk { Naerhet.shared.besøk = på }
         case "laas": Naerhet.shared.lås()
         // Bare fingeren åpner herfra. Koden over nett kan aldri åpne Tors e-post og penger selv.
-        case "laasOpp": if Vegg.shared.profil == "Tor" { Naerhet.shared.medFinger() }
+        case "laasOpp": if Vegg.shared.profil == "Tor" || ElisabethOkt.shared.innlogget { Naerhet.shared.medFinger() }
         case "oppsett":
             // Som bryteren i Rediger: velger hvilket oppsett som redigeres. Innholdet er fortsatt låst til han er nær.
             guard Vegg.shared.rediger, Vegg.shared.profil == "Tor" else { return }
             Vegg.shared.oppsett = o["v"] as? String == "naer" ? .nær : .borte
         case "feil":
             // Menyen skal alltid finnes, også når koden har feilet. React Native slutter å tegne sin, så det ikke blir to.
-            if egenTopp { egenTopp = false; si(["type": "topp", "egen": false]) }
+            menyenTilbake()
+            RNKode.shared.feilet()
             Feillogg.logg("vegg.rn.kode", String((o["tekst"] as? String ?? "").prefix(1500)))
         case "proevIgjen": Task { await send() }
-        default: break
+        default: if !taMer(hva, o, nr) { svarFeil(nr, "ukjent") }
         }
+    }
+
+    /// React Native slutter å tegne sin, så det ikke blir to
+    func menyenTilbake() { if egenTopp { egenTopp = false; si(["type": "topp", "egen": false]) } }
+
+    func svarFeil(_ nr: Int, _ hva: String) { if nr != 0 { si(["type": "svar", "nr": nr, "feil": hva]) } }
+
+    func settBakgrunn(_ b: Bakgrunn) { if b != bakgrunn { bakgrunn = b } }
+    func settBevegelser(_ b: Set<String>) { if b != bevegelser { bevegelser = b } }
+
+    /// Oppsettet som vises, slik det er lagret
+    func fliserNå() -> [[String: Any]] {
+        let v = Vegg.shared, navn = oppsettNavn ?? (v.profil == "Tor" && v.oppsett == .nær ? "naer" : "borte"), vegg = Vegger.shared.rnId
+        let rad = rader[VeggNokkel.rnRad(vegg, v.profil, navn)] ?? (vegg == VeggNokkel.første ? rader[VeggNokkel.rnRad(nil, v.profil, navn)] : nil)
+        if let f = rad as? [[String: Any]] { return f }
+        return (try? JSONEncoder().encode(v.fliser)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+    }
+    /// Valgene bak blyanten på en React Native-flis: standarden han har valgt for typen, og det som er valgt på flisa
+    func valg(_ f: [String: Any]) -> [String: Any] {
+        guard let id = f["id"] as? String, let type = f["type"] as? String else { return [:] }
+        let rad = id == type ? "\(type)@\(Vegger.shared.rnId ?? VeggNokkel.første).\(Vegg.shared.profil)" : id
+        let egne = rader[Self.innhold + rad] as? [String: Any] ?? rader[Self.innhold + id] as? [String: Any] ?? [:]
+        return (rader[Self.egne + "minstd." + type] as? [String: Any] ?? [:]).merging(egne) { _, b in b }
+    }
+    /// Flisene på veggen nå, også et midlertidig oppsett («Fest», «vis på den andre veggen»), med valgene
+    func flisvalgNå() -> [(flis: [String: Any], valg: [String: Any])] {
+        let v = rader[Self.egne + "vis." + (Vegger.shared.rnId ?? VeggNokkel.første)] as? [String: Any]
+        let til = v?["til"] as? Double ?? .infinity
+        let midlertidig = til > Date().timeIntervalSince1970 * 1000 ? v?["fliser"] as? [[String: Any]] : nil
+        return (midlertidig ?? fliserNå()).map { ($0, valg($0)) }
+    }
+    /// «Når veggen er låst» på flisa. nil: ikke valgt.
+    static func låst(_ f: [String: Any], _ valg: [String: Any]) -> Låst? {
+        let v = Naerhet.shared.besøk ? valg["naarBesok"] as? String ?? valg["naarLaast"] as? String : valg["naarLaast"] as? String
+        return (v ?? f["laast"] as? String).flatMap(Låst.init(rawValue:))
+    }
+    /// Hva Elisabeths profil kan bruke (Tor 28.12.2026: «La meg bestemme via min iphone»). {fliser: {type: ja}, paa: [kilder],
+    /// av: [kilder]}. Bare Tors profil kan endre raden. Hennes egne apper er ikke med: dem styrer hun selv.
+    static let hennesRad = valg + "elisabeth"
+    /// Av til han slår det på: e-post, penger, jobb og forening, huset og bilen
+    private static let hennesAv: Set<String> = RNData.tors.union(["hus", "biler"])
+    func kanBruke(_ kilde: String) -> Bool {
+        if Vegg.shared.profil == "Tor" { return true }
+        // Helse er bare Tors, uansett valg
+        if kilde.hasPrefix(RNHelse.foran) { return false }
+        let r = rader[Self.hennesRad] as? [String: Any]
+        if (r?["av"] as? [String])?.contains(kilde) == true { return false }
+        return (r?["paa"] as? [String])?.contains(kilde) == true || !(Self.hennesAv.contains(kilde) || kilde.hasPrefix("epost:"))
+    }
+    func kanHa(_ type: FlisType) -> Bool { Vegg.shared.profil == "Tor" || ((rader[Self.hennesRad] as? [String: Any])?["fliser"] as? [String: Bool])?[type.rawValue] ?? !type.kunTor }
+
+    /// Flisene han har laget selv («Lag din egen»), på alle veggene, til widgeten
+    func egneFliser() -> [(id: String, valg: [String: Any])] {
+        rader.compactMap { k, v -> (id: String, valg: [String: Any])? in
+            guard k.hasPrefix(Self.innhold), let o = v as? [String: Any], o["type"] as? String == "egen", o["beskrivelse"] is [String: Any] else { return nil }
+            return (String(k.dropFirst(Self.innhold.count)), o)
+        }.sorted { $0.id < $1.id }
+    }
+    /// Trykk fra widgeten inn i loggen til flisa. Hvert trykk har sin id, så det aldri telles to ganger.
+    func tell(_ id: String, _ trykk: [EgenFlisData.Trykk]) {
+        let rad = Self.innhold + id
+        guard !trykk.isEmpty, var v = rader[rad] as? [String: Any] else { return }
+        var logg = v["logg"] as? [[String: Any]] ?? []
+        let finnes = Set(logg.compactMap { $0["id"] as? String })
+        for t in trykk where !finnes.contains(t.id) { logg.append(["id": t.id, "t": t.t, "n": t.n, "tid": t.tid]) }
+        v["logg"] = logg
+        rader[rad] = v
+        si(["type": "rad", "id": rad, "v": v])
+        merk(rad)
+    }
+
+    /// Noe er sendt hit fra en telefon (raden «hjem.rn.valg.sendt.<vegg>» = {id, tid, …}): si fra at det er mottatt. Formatet
+    /// er det samme for iPhone og Android.
+    private func kvitter(_ id: String, _ v: Any) {
+        guard Store.shared.erFastVegg, Vegger.erPad, let vegg = Vegger.shared.rnId, id == Self.valg + "sendt." + vegg, let o = v as? [String: Any], let sending = o["id"] as? String else { return }
+        let rad = Self.valg + "mottatt." + vegg
+        guard (rader[rad] as? [String: Any])?["id"] as? String != sending else { return }
+        rader[rad] = ["id": sending, "tid": (Date().timeIntervalSince1970 * 1000).rounded(), "framme": UIApplication.shared.applicationState == .active, "viser": ProveData.shared.ipad]
+        merk(rad)
+    }
+
+    /// En e-post han har festet på veggen, med «Vis alltid» på akkurat den flisa
+    func erFestet(_ id: String) -> Bool {
+        flisvalgNå().contains { f, valg in
+            guard Self.låst(f, valg) == .alltid else { return false }
+            return (valg["post"] as? [String: Any])?["id"] as? String == id || valg["epostId"] as? String == id || f["epostId"] as? String == id
+        }
+    }
+
+    private func oppdaterTyper() {
+        let ny = Set(fliserNå().compactMap { ($0["type"] as? String).flatMap(FlisType.init(rawValue:)) })
+        if ny != typer { typer = ny }
+        RNData.shared.vurderLåsen()
+    }
+    /// Valgene i flisa, fra oppsettet som vises, ellers et av de andre
+    func flis(_ t: FlisType) -> VeggFlis? {
+        let andre = rader.filter { $0.key.hasPrefix(VeggNokkel.rn) }.sorted { $0.key < $1.key }.compactMap { $0.value as? [[String: Any]] }.flatMap { $0 }
+        return (fliserNå() + andre).first { $0["type"] as? String == t.rawValue }.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            .flatMap { try? JSONDecoder().decode(VeggFlis.self, from: $0) }
+    }
+
+    /// Det samme for valgene bak blyanten: låst kan ingen slå på «Vis alltid», eller bytte hvilken e-post en slik flis viser
+    private func medLåstInnhold(_ ny: Any, _ id: String) -> Any {
+        guard !Naerhet.shared.nær, var v = ny as? [String: Any] else { return ny }
+        let sto = rader[id] as? [String: Any]
+        for n in ["naarLaast", "naarBesok"] where v[n] as? String != sto?[n] as? String {
+            // Å skjule mer er alltid lov
+            if v[n] as? String != Låst.skjul.rawValue { v[n] = sto?[n] }
+        }
+        if [v["naarLaast"], v["naarBesok"]].contains(where: { $0 as? String == Låst.alltid.rawValue }) {
+            for n in ["post", "epostId", "kilder", "beskrivelse"] where v[n] != nil || sto?[n] != nil { v[n] = sto?[n] }
+        }
+        return v
+    }
+
+    /// Hva flisene viser når veggen er låst, kan bare endres mens den er åpen. Ellers beholdes det som sto.
+    private func medLåsvalg(_ ny: Any, _ id: String) -> Any {
+        guard !Naerhet.shared.nær, var fliser = ny as? [[String: Any]] else { return ny }
+        let alle = rader.filter { $0.key.hasPrefix(VeggNokkel.rn) && $0.key != id }.compactMap { $0.value as? [[String: Any]] }.flatMap { $0 }
+        let før = (rader[id] as? [[String: Any]] ?? []) + alle
+        for i in fliser.indices {
+            let sto = før.first { $0["id"] as? String == fliser[i]["id"] as? String && $0["id"] != nil }
+            fliser[i]["laast"] = sto?["laast"]
+        }
+        return fliser
+    }
+
+    /// Modusen som er slått på («Festen»), til den går ut. Tiden holdes her, så veggen går tilbake selv om siden sover.
+    struct Modus { let navn: String; let til: Date?; let skjul: Bool }
+    var modus: Modus? {
+        guard let m = rader[Self.valg + "modus." + (Vegger.shared.rnId ?? "alle")] as? [String: Any], let navn = m["navn"] as? String, !navn.isEmpty else { return nil }
+        let til = (m["til"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
+        if let til, til <= .now { return nil }
+        return Modus(navn: navn, til: til, skjul: m["skjul"] as? Bool ?? false)
     }
 
     private func profil(_ o: [String: Any]) -> String? { (o["id"] as? String).flatMap { Vegg.profiler.contains($0) ? $0 : nil } }
@@ -339,6 +551,7 @@ final class RNBro: ObservableObject {
     // MARK: Radene
 
     private func lagreLokalt() {
+        oppdaterTyper()
         if let d = try? JSONSerialization.data(withJSONObject: rader) { lager.set(d, forKey: "hjem.rn.rader") }
         lager.set(Array(usendt), forKey: "hjem.rn.usendt")
         if let d = try? JSONSerialization.data(withJSONObject: grunnlag) { lager.set(d, forKey: "hjem.rn.grunnlag") }
@@ -352,13 +565,17 @@ final class RNBro: ObservableObject {
     }
 
     func send() async {
-        guard !sender, API.shared.isLoggedIn else { return }
+        guard !sender else { return }
+        guard API.shared.isLoggedIn else {
+            if !usendt.isEmpty { si(["type": "ikkeLagret", "tekst": "Hjemme er ikke logget inn", "kode": "innlogging"]) }
+            return
+        }
         sender = true
         defer { sender = false }
         while let id = usendt.first {
             let v = rader[id]
             do {
-                if let v = v as? [String: Any], id.hasPrefix(Self.innhold) {
+                if let v = v as? [String: Any], Self.flettes(id) {
                     try await sendInnhold(id, v)
                     si(["type": "lagret"])
                     continue
@@ -391,7 +608,7 @@ final class RNBro: ObservableObject {
             let d = try await API.shared.rest("GET", "hjem_innstillinger", query: [URLQueryItem(name: "select", value: "data,updated_at"), URLQueryItem(name: "id", value: "eq." + id)])
             let rad = (try JSONSerialization.jsonObject(with: d) as? [[String: Any]])?.first
             let deres = (rad?["data"] as? [String: Any])?["v"] as? [String: Any]
-            let ut = deres.map { Self.flett(grunnlag[id] as? [String: Any], mitt, $0) } ?? mitt
+            let ut = deres.map { Fletting.flett(grunnlag[id] as? [String: Any], mitt, $0) } ?? mitt
             let tid = Dato.iso()
             egneTider = egneTider.suffix(30) + [tid]
             let felt: [String: Any] = ["data": ["v": ut], "updated_at": tid]
@@ -414,47 +631,13 @@ final class RNBro: ObservableObject {
                 usendt.remove(id)
                 rader[id] = ut
             } else if let nå = rader[id] as? [String: Any] {
-                rader[id] = Self.flett(mitt, nå, ut)   // endret igjen imens: sendes en gang til
+                rader[id] = Fletting.flett(mitt, nå, ut)   // endret igjen imens: sendes en gang til
             }
             lagreLokalt()
             if let nå = rader[id], !likt(nå, mitt) { si(["type": "rad", "id": id, "v": nå]) }
             return
         }
         throw APIError.http(409, "Endret på en annen skjerm samtidig")
-    }
-
-    /// Slår sammen to utgaver av det samme innholdet. `b` er det begge startet med, `m` er endret her, `t` på den andre skjermen.
-    /// Punktene i en liste slås sammen hver for seg. Er det samme feltet endret begge steder, vinner det som er endret her.
-    /// Slettet ett sted og endret det andre: punktet blir stående.
-    static func flett(_ b: [String: Any]?, _ m: [String: Any], _ t: [String: Any]) -> [String: Any] {
-        func ulikt(_ x: Any?, _ y: Any?) -> Bool {
-            let x = x is NSNull ? nil : x, y = y is NSNull ? nil : y
-            guard let x, let y else { return x != nil || y != nil }
-            return !(x as AnyObject).isEqual(y)
-        }
-        var ut = t
-        for k in Set(m.keys).union(b?.keys.map { $0 } ?? []) where k != "rader" {
-            if b == nil || ulikt(m[k], b?[k]) { ut[k] = m[k] }
-        }
-        func punkter(_ o: [String: Any]?) -> [[String: Any]] { o?["rader"] as? [[String: Any]] ?? [] }
-        func id(_ p: [String: Any]) -> String { p["id"] as? String ?? "" }
-        guard m["rader"] != nil || t["rader"] != nil else { return ut }
-        let mine = punkter(m), deres = punkter(t)
-        let før = Dictionary(punkter(b).map { (id($0), $0) }, uniquingKeysWith: { a, _ in a })
-        let her = Dictionary(mine.map { (id($0), $0) }, uniquingKeysWith: { a, _ in a })
-        let der = Set(deres.map(id))
-        var rader: [[String: Any]] = []
-        for p in deres {
-            if let mitt = her[id(p)] { rader.append(flett(før[id(p)], mitt, p)) }
-            else if før[id(p)] == nil || ulikt(p, før[id(p)]) { rader.append(p) }   // nytt der, eller slettet her og endret der
-        }
-        // Det som bare finnes her: nytt, eller slettet der og endret her. Settes etter det punktet det sto etter.
-        for (i, p) in mine.enumerated() where !der.contains(id(p)) && (før[id(p)] == nil || ulikt(p, før[id(p)])) {
-            let foran = mine[..<i].reversed().compactMap { q in rader.firstIndex { id($0) == id(q) } }.first
-            rader.insert(p, at: foran.map { $0 + 1 } ?? (i == 0 ? 0 : rader.count))
-        }
-        ut["rader"] = rader
-        return ut
     }
 
     private func likt(_ a: Any?, _ b: Any?) -> Bool {
@@ -468,10 +651,12 @@ final class RNBro: ObservableObject {
     /// En rad fra serveren
     func ta(_ id: String, _ raw: Data, tid: String? = nil) {
         if let d = tid.flatMap(Dato.tidspunkt), egneTider.contains(where: { Dato.tidspunkt($0) == d }) { return }
-        guard id.hasPrefix(Self.egne), !usendt.contains(id), let o = try? JSONSerialization.jsonObject(with: raw) as? [String: Any], let v = o["v"],
+        guard Self.egen(id), !usendt.contains(id), let o = try? JSONSerialization.jsonObject(with: raw) as? [String: Any], let v = o["v"],
               !likt(v, rader[id]) else { return }
-        if id.hasPrefix(Self.innhold) { grunnlag[id] = v }
+        if Self.flettes(id) { grunnlag[id] = v }
         rader[id] = v
+        kvitter(id, v)
+        if id == Self.hennesRad { RNData.shared.tillatelserEndret() }
         lagreLokalt()
         si(["type": "rad", "id": id, "v": v])
     }
@@ -521,7 +706,7 @@ final class RNBro: ObservableObject {
     /// Slettet på en annen skjerm eller av chatten
     func slettet(_ id: String) {
         if id == "hjem.prove.rn" { RNKode.shared.tilInnebygd(); return }
-        guard id.hasPrefix(Self.egne), !usendt.contains(id), rader[id] != nil else { return }
+        guard Self.egen(id), !usendt.contains(id), rader[id] != nil else { return }
         rader[id] = nil
         grunnlag[id] = nil
         lagreLokalt()
@@ -557,7 +742,24 @@ struct ReactFlate: UIViewControllerRepresentable {
         return RNVert(side: side, runde: bro.runde)
     }
 
-    func updateUIViewController(_ v: RNVert, context: Context) { v.vis(bro.rammer, foran: bro.foran, fang: bro.fang, skala: skala, runde: bro.runde) }
+    func updateUIViewController(_ v: RNVert, context: Context) {
+        v.vis(bro.rammer, foran: bro.foran, fang: bro.fang, skala: skala, runde: bro.runde)
+        v.visBak(bro.bakgrunn.lag)
+        v.lytt(bro.bevegelser)
+    }
+}
+
+/// Større eller mindre skrift i en ekte flis: innholdet legges ut i en annen størrelse og skaleres
+private struct TekstSkala<Innhold: View>: View {
+    let skala: Double
+    @ViewBuilder var innhold: Innhold
+    var body: some View {
+        if skala == 1 { innhold } else {
+            GeometryReader { g in
+                innhold.frame(width: g.size.width / skala, height: g.size.height / skala).scaleEffect(skala, anchor: .topLeading)
+            }
+        }
+    }
 }
 
 /// Det som får en ekte flis til å bevege seg, uten at innholdet lages på nytt
@@ -603,7 +805,11 @@ final class RNVert: UIViewController {
     fileprivate var fliser: [String: UIHostingController<AnyView>] = [:]
     private var sist: [String: VeggFlis] = [:]
     private var sisteFarger: [String: [String]] = [:]
+    private var sisteStor: [String: Bool] = [:]
+    private var utgang: [String: String] = [:]
     private var bevegelser: [String: RNBevegelse] = [:]
+    private var bak: UIView?
+    private var lyttere: [String: [UIGestureRecognizer]] = [:]
     private var sisteRunde: Int
     private var sisteSkala: CGFloat = 0
 
@@ -627,20 +833,74 @@ final class RNVert: UIViewController {
         view = f
     }
 
+    /// Slik ser flisa ut når den ikke er kommet, eller er på vei bort
+    private static func borte(_ v: UIView, _ hvordan: String) {
+        v.alpha = 0
+        if hvordan == "skaler" { v.transform = v.transform.scaledBy(x: 0.8, y: 0.8) }
+        if hvordan == "gli" { v.transform = v.transform.translatedBy(x: 0, y: 40) }
+    }
+
+    /// En egen React Native-side bak de ekte flisene, bare når koden ber om den (levende bakgrunn)
+    func visBak(_ på: Bool) {
+        loadViewIfNeeded()
+        if på, bak == nil, let v = try? ReactNativeHostManager.shared.loadView(moduleName: "main", initialProps: ["lag": "bak"], launchOptions: nil) {
+            v.backgroundColor = .clear
+            v.isUserInteractionEnabled = false
+            v.frame = view.bounds
+            v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.insertSubview(v, at: 0)
+            bak = v
+        } else if !på { bak?.removeFromSuperview(); bak = nil }
+    }
+
+    /// Bevegelser med to fingre og dobbelttrykk, også over de ekte flisene. Bare de React Native har bedt om, finnes.
+    func lytt(_ navn: Set<String>) {
+        loadViewIfNeeded()
+        for (n, g) in lyttere where !navn.contains(n) { g.forEach(view.removeGestureRecognizer); lyttere[n] = nil }
+        for n in navn where lyttere[n] == nil {
+            var nye: [UIGestureRecognizer] = []
+            switch n {
+            case "knip": nye = [UIPinchGestureRecognizer(target: self, action: #selector(kjent))]
+            case "sveip2":
+                nye = [UISwipeGestureRecognizer.Direction.left, .right, .up, .down].map { r in
+                    let g = UISwipeGestureRecognizer(target: self, action: #selector(kjent)); g.direction = r; g.numberOfTouchesRequired = 2; return g
+                }
+            case "dobbelt": let g = UITapGestureRecognizer(target: self, action: #selector(kjent)); g.numberOfTapsRequired = 2; nye = [g]
+            default: continue
+            }
+            for g in nye { g.cancelsTouchesInView = false; view.addGestureRecognizer(g) }
+            lyttere[n] = nye
+        }
+    }
+    @objc private func kjent(_ g: UIGestureRecognizer) {
+        let p = g.location(in: view)
+        var o: [String: Any] = ["type": "bevegelse", "x": Double(p.x), "y": Double(p.y)]
+        switch g {
+        case let k as UIPinchGestureRecognizer: guard k.state == .ended else { return }; o["hva"] = "knip"; o["skala"] = Double(k.scale)
+        case let s as UISwipeGestureRecognizer: o["hva"] = "sveip2"; o["retning"] = [1: "hoyre", 2: "venstre", 4: "opp", 8: "ned"][s.direction.rawValue] ?? ""
+        default: o["hva"] = "dobbelt"
+        }
+        RNBro.shared.si(o)
+    }
+
     func vis(_ rammer: [RNBro.Ramme], foran: [CGRect], fang: Bool, skala: CGFloat, runde: Int) {
         loadViewIfNeeded()
         self.fang = fang
         self.foran = foran
-        let nå = Set(rammer.map { $0.flis.type.rawValue })
+        let nå = Set(rammer.map(\.nøkkel))
         // Én flis dekker hele veggen: de andre skjules, så de står ferdige når den minimeres. Ellers rives de.
         let maksimert = view.bounds.width > 1 && rammer.contains { $0.b * $0.h > 0.85 * view.bounds.width * view.bounds.height }
         for (n, v) in fliser where !nå.contains(n) {
             if maksimert { v.view.isHidden = true; continue }
-            v.willMove(toParent: nil); v.view.removeFromSuperview(); v.removeFromParent()
-            fliser[n] = nil; sist[n] = nil; sisteFarger[n] = nil; bevegelser[n] = nil
+            let ut = utgang[n]
+            fliser[n] = nil; sist[n] = nil; sisteFarger[n] = nil; sisteStor[n] = nil; bevegelser[n] = nil; utgang[n] = nil
+            func fjern() { v.willMove(toParent: nil); v.view.removeFromSuperview(); v.removeFromParent() }
+            guard let ut, !UIAccessibility.isReduceMotionEnabled else { fjern(); continue }
+            UIView.animate(withDuration: 0.3, animations: { Self.borte(v.view, ut) }, completion: { _ in fjern() })
         }
         for r in rammer {
-            let n = r.flis.type.rawValue
+            let n = r.nøkkel
+            utgang[n] = r.ut
             let v = fliser[n] ?? {
                 let ny = UIHostingController(rootView: AnyView(EmptyView()))
                 ny.view.backgroundColor = .clear
@@ -655,18 +915,20 @@ final class RNVert: UIViewController {
             bevegelser[n] = bevegelse
             if bevegelse.vugg != r.vugg ?? 0 { bevegelse.vugg = min(3, max(0, r.vugg ?? 0)) }
             v.view.alpha = min(1, max(0, r.alfa ?? 1))
-            if sist[n] != r.flis || sisteFarger[n] != r.farger || sisteSkala != skala {
+            if sist[n] != r.flis || sisteFarger[n] != r.farger || sisteStor[n] != r.stor || sisteSkala != skala {
                 sist[n] = r.flis
                 sisteFarger[n] = r.farger
-                let type = r.flis.type
-                let innhold = AnyView(VeggInnholdAlene(flis: r.flis)
+                sisteStor[n] = r.stor
+                let tekst = r.flis.tall("tekst", 0.6...1.8) ?? 1
+                let innhold = AnyView(TekstSkala(skala: tekst) { VeggInnholdAlene(flis: r.flis) }
+                    .environment(\.flisId, n).environment(\.flisStor, r.stor ?? r.flis.full).environment(\.iReactNative, true)
                     .environment(\.flisFarger, r.farger?.map { Color(hex: $0) })
                     // Knapper, lister og rulling i flisa går foran. Mens React Native fanger trykkene, kommer ingen hit.
                     .contentShape(.rect)
                     .gesture(SpatialTapGesture().onEnded { [weak self] t in
-                        RNBro.shared.trykk(type, t.location, self?.fliser[n]?.view.bounds.size ?? .zero)
+                        RNBro.shared.trykk(n, t.location, self?.fliser[n]?.view.bounds.size ?? .zero)
                     })
-                    .onLongPressGesture(minimumDuration: 0.6) { RNBro.shared.hold(type) }
+                    .onLongPressGesture(minimumDuration: HjemValg.tall(.holdTid)) { RNBro.shared.hold(n) }
                     .environmentObject(Store.shared).environmentObject(MacData.shared)
                     .environment(\.veggSkala, skala)
                     .dynamicTypeSize(.xxLarge ... .accessibility3))
@@ -676,14 +938,25 @@ final class RNVert: UIViewController {
             let ramme = CGRect(x: r.x, y: r.y, width: r.b, height: r.h)
             let varSkjult = v.view.isHidden
             if varSkjult { v.view.isHidden = false }
-            guard v.view.frame != ramme else { continue }
+            // Midtpunkt og størrelse, ikke «frame»: den gjelder ikke når flisa er vridd eller skalert
+            let midten = CGPoint(x: ramme.midX, y: ramme.midY), vridd = CGAffineTransform(rotationAngle: (r.vri ?? 0) * .pi / 180)
+                .scaledBy(x: min(3, max(0.1, r.skala ?? 1)), y: min(3, max(0.1, r.skala ?? 1)))
+            guard v.view.center != midten || v.view.bounds.size != ramme.size || v.view.transform != vridd else { continue }
+            let ny = v.view.bounds.isEmpty
+            func plasser() { v.view.bounds.size = ramme.size; v.view.center = midten; v.view.transform = vridd }
             // Maksimering og minimering glir. Under draing (fang) følger flisa fingeren, og en ny flis settes rett på plass.
-            if fang || varSkjult || v.view.frame.isEmpty || UIAccessibility.isReduceMotionEnabled {
-                v.view.frame = ramme
+            if fang || varSkjult || ny || UIAccessibility.isReduceMotionEnabled {
+                plasser()
+                if ny, let inn = r.inn, !UIAccessibility.isReduceMotionEnabled {
+                    let alfa = v.view.alpha
+                    Self.borte(v.view, inn)
+                    UIView.animate(withDuration: 0.35) { v.view.alpha = alfa; v.view.transform = vridd }
+                }
             } else {
                 view.insertSubview(v.view, belowSubview: side)   // foran de andre mens den vokser og krymper
-                UIView.animate(springDuration: 0.45, bounce: 0.15, options: [.allowUserInteraction, .beginFromCurrentState]) {
-                    v.view.frame = ramme
+                UIView.animate(springDuration: min(3, max(0, (r.anim?.ms ?? 450) / 1000)), bounce: min(1, max(0, r.anim?.sprett ?? 0.15)),
+                               delay: min(3, max(0, (r.anim?.vent ?? 0) / 1000)), options: [.allowUserInteraction, .beginFromCurrentState]) {
+                    plasser()
                     v.view.layoutIfNeeded()
                 }
             }

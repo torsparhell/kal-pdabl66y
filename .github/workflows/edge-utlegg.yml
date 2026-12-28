@@ -21,6 +21,8 @@ on:
       - "regnskap-ios/supabase/**"
       - "budsjett-ios/supabase/**"
       - "trening/supabase/**"
+      - "hjem-rn/egne/skjema/**"
+      - "hjem-rn/smart/regi/**"
       - "!**/*.md"
       - "!**/*.sql"
   workflow_dispatch:

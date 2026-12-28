@@ -7,25 +7,28 @@
 
 alter table public.ki_pris add column if not exists dato date;
 -- Kontrollert mot platform.claude.com/docs/en/about-claude/pricing 28.12.2026
+insert into public.ki_pris (prefiks, inn, ut, cache_les, cache_skriv) values ('claude-sonnet-5-6', 2, 10, 0.10, 2.50), ('claude-opus-5-6', 4, 20, 0.20, 5) on conflict (prefiks) do nothing;
 update public.ki_pris p set dato = '2026-12-28', inn = v.inn, ut = v.ut
-  from (values ('claude-haiku-5-5', 0.10, 0.50), ('claude-sonnet-5-5', 2, 10), ('claude-opus-5-5', 4, 20)) v(prefiks, inn, ut) where p.prefiks = v.prefiks;
+  from (values ('claude-haiku-5-5', 0.10, 0.50), ('claude-sonnet-5-6', 2, 10), ('claude-opus-5-6', 4, 20)) v(prefiks, inn, ut) where p.prefiks = v.prefiks;
 
 create table if not exists public.hjem_ki_modell (
   id text primary key check (id ~ '^claude-[a-z0-9-]{3,50}$'),
   navn text not null, under text not null default '',
   paa boolean not null default true,
   rekke int not null default 100,
-  tving boolean not null default false,   -- tåler tool_choice «tool»
+  tving boolean not null default false,   -- tåler tool_choice «tool». Sonnet og Opus 5.6 avviser det (400), og tenker alltid først
+  tenk int not null default 0,            -- tokens den trolig tenker per kall, til anslaget er målt. Betales som svar
   flis_tak int not null default 10 check (flis_tak between 1 and 60)   -- «Lag din egen flis» i døgnet
 );
 alter table public.hjem_ki_modell enable row level security;
 drop policy if exists owner_all on public.hjem_ki_modell;
 create policy owner_all on public.hjem_ki_modell for all to authenticated using (public.is_owner()) with check (public.is_owner());
-insert into public.hjem_ki_modell (id, navn, under, rekke, tving, flis_tak) values
-  ('claude-haiku-5-5', 'Haiku', 'Rask, og billigst', 1, true, 40),
-  ('claude-sonnet-5-5', 'Sonnet', 'Tenker mer over valgene', 2, false, 20),
-  ('claude-opus-5-5', 'Opus', 'Grundigst, og dyrest', 3, false, 10)
+insert into public.hjem_ki_modell (id, navn, under, rekke, tving, flis_tak, tenk) values
+  ('claude-haiku-5-5', 'Haiku', 'Rask, og billigst', 1, true, 40, 0),
+  ('claude-sonnet-5-6', 'Sonnet', 'Tenker mer over valgene', 2, false, 20, 1500),
+  ('claude-opus-5-6', 'Opus', 'Grundigst, og dyrest', 3, false, 10, 2000)
 on conflict (id) do nothing;
+revoke all on public.hjem_ki_modell from anon;
 
 create table if not exists public.hjem_ki_kjoring (
   id bigint generated always as identity primary key,
@@ -37,13 +40,14 @@ create table if not exists public.hjem_ki_kjoring (
 create unique index if not exists hjem_ki_kjoring_plan on public.hjem_ki_kjoring (hva, dag, plan) where plan is not null;
 create index if not exists hjem_ki_kjoring_laget on public.hjem_ki_kjoring (hva, laget desc);
 alter table public.hjem_ki_kjoring enable row level security;
+revoke all on public.hjem_ki_kjoring from anon;
 drop policy if exists owner_all on public.hjem_ki_kjoring;
 create policy owner_all on public.hjem_ki_kjoring for all to authenticated using (public.is_owner()) with check (public.is_owner());
 
 -- Øvre grense uansett hva som står i valgene (KI-sperra). To kall per kjøring når modellen svarer feil og Haiku tar over.
 insert into public.ki_grense (funksjon, maks_time, maks_dogn, notat) values
   ('hjem-regi', 12, 30, 'Hjemme: Claude velger rekkefølgen i Smartflisa'), ('hjem-flis', 30, 90, 'Hjemme: Lag din egen flis')
-on conflict (funksjon) do nothing;
+on conflict (funksjon) do update set maks_time = excluded.maks_time, maks_dogn = excluded.maks_dogn, notat = excluded.notat;
 
 insert into backup.nettkall_tjeneste (tjeneste, adresse, hode, nokkel_navn, metode, forstavelse, sti_monster, direkte)
 select 'hjem-regi', 'https:/'||'/oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/hjem-regi', 'x-hjem-push', 'hjem_push_nokkel', 'POST', '', '^$', true
@@ -135,26 +139,35 @@ language sql security definer set search_path to '' as $$
   select coalesce(public.nettkall_billett_bruk(p_billett) = (select decrypted_secret from vault.decrypted_secrets where name = 'hjem_push_nokkel'), false)
 $$;
 
+-- Midten av de 20 siste kallene med modellen. Før det er tre: anslaget fra prøvene (hjem-rn/smart/prove) og det modellen trolig tenker.
+-- ki_kall.ut er alt som betales som svar, også tenkingen.
+create or replace function public.hjem_ki_tokens(p_modell text) returns jsonb
+language sql stable security definer set search_path to '' as $$
+  select jsonb_object_agg(h.hva, case when q.n >= 3 then jsonb_build_object('inn', q.inn, 'ut', q.ut, 'n', q.n)
+      else jsonb_build_object('inn', h.inn, 'ut', h.ut + coalesce((select tenk from public.hjem_ki_modell where id = p_modell), 0), 'n', q.n) end)
+    from (values ('regi', 'hjem-regi', /*regi-inn*/2200, /*regi-ut*/400), ('flis', 'hjem-flis', /*flis-inn*/3500, /*flis-ut*/900)) h(hva, funksjon, inn, ut)
+    cross join lateral (select count(*) n, round(percentile_cont(0.5) within group (order by k.inn)) inn, round(percentile_cont(0.5) within group (order by k.ut)) ut
+      from (select coalesce(inn, 0) + coalesce(cache_les, 0) + coalesce(cache_skriv, 0) inn, coalesce(ut, 0) ut from public.ki_kall
+        where funksjon = h.funksjon and status = 200 and modell like p_modell || '%' order by tid desc limit 20) k) q
+$$;
+
 -- Det siden «Claude på veggen» viser
 create or replace function public.hjem_ki_status() returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
 begin
   if not coalesce(public.is_owner(), false) then raise exception 'bare for Tor'; end if;
   return jsonb_build_object(
-    'modeller', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'navn', m.navn, 'under', m.under, 'inn', p.inn, 'ut', p.ut, 'dato', p.dato) order by m.rekke), '[]'::jsonb)
+    'modeller', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'navn', m.navn, 'under', m.under, 'inn', p.inn, 'ut', p.ut, 'dato', p.dato, 'tokens', public.hjem_ki_tokens(m.id)) order by m.rekke), '[]'::jsonb)
       from public.hjem_ki_modell m cross join lateral (select * from public.ki_pris p where m.id like p.prefiks || '%' order by length(p.prefiks) desc limit 1) p where m.paa),
-    -- Midten av de 20 siste kallene. Før det er tre: anslaget fra prøvene (hjem-rn/smart/prove).
-    'tokens', (select jsonb_object_agg(h.hva, case when q.n >= 3 then jsonb_build_object('inn', q.inn, 'ut', q.ut, 'n', q.n) else jsonb_build_object('inn', h.inn, 'ut', h.ut, 'n', q.n) end)
-      from (values ('regi', 'hjem-regi', /*regi-inn*/2200, /*regi-ut*/400), ('flis', 'hjem-flis', /*flis-inn*/3500, /*flis-ut*/900)) h(hva, funksjon, inn, ut)
-      cross join lateral (select count(*) n, round(percentile_cont(0.5) within group (order by k.inn)) inn, round(percentile_cont(0.5) within group (order by k.ut)) ut
-        from (select coalesce(inn, 0) + coalesce(cache_les, 0) + coalesce(cache_skriv, 0) inn, coalesce(ut, 0) ut from public.ki_kall where funksjon = h.funksjon and status = 200 order by tid desc limit 20) k) q),
+    -- For modellen han har valgt til hver ting. Tallene for de andre står på hver modell.
+    'tokens', jsonb_build_object('regi', public.hjem_ki_tokens(public.hjem_ki_valg()->>'modell')->'regi', 'flis', public.hjem_ki_tokens(public.hjem_ki_valg()->>'flisModell')->'flis'),
     'brukt', (select jsonb_object_agg(h, (select count(*) from public.hjem_ki_kjoring where hva = h and startet > now() - interval '24 hours')) from unnest(array['regi', 'flis']) h),
     'tak', jsonb_build_object('regi', public.hjem_ki_tak('regi'), 'flis', public.hjem_ki_tak('flis')),
     'siste', (select jsonb_build_object('tid', round(extract(epoch from coalesce(ferdig, startet, laget)) * 1000), 'ok', coalesce(ok, false), 'onsket', onsket, 'brukt', brukt, 'feil', feil)
       from public.hjem_ki_kjoring where hva = 'regi' and (ferdig is not null or laget < now() - interval '5 minutes') order by laget desc, id desc limit 1));
 end $$;
 
-revoke all on function public.hjem_ki_valg(), public.hjem_ki_tak(text), public.hjem_ki_start(text, bigint), public.hjem_ki_ferdig(bigint, jsonb), public.hjem_regi_tikk(timestamptz), public.hjem_regi_billett(text), public.hjem_ki_status() from public, anon, authenticated;
+revoke all on function public.hjem_ki_valg(), public.hjem_ki_tak(text), public.hjem_ki_tokens(text), public.hjem_ki_start(text, bigint), public.hjem_ki_ferdig(bigint, jsonb), public.hjem_regi_tikk(timestamptz), public.hjem_regi_billett(text), public.hjem_ki_status() from public, anon, authenticated;
 grant execute on function public.hjem_ki_start(text, bigint), public.hjem_ki_ferdig(bigint, jsonb), public.hjem_regi_billett(text) to service_role;
 grant execute on function public.hjem_ki_status() to authenticated;
 

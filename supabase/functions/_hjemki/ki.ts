@@ -57,7 +57,7 @@ export const HAIKU = "claude-haiku-5-5";
 export class Avvist extends Error { constructor(public status: number, hva: string) { super(hva); } }
 // deno-lint-ignore no-explicit-any
 type Alt = any;
-export type Valg = { modell: string; /** Modellen tåler at verktøyet er påkrevd. Sonnet og Opus får det som et ønske. */ tving: boolean };
+export type Valg = { modell: string; /** Modellen tåler at verktøyet er påkrevd (Haiku). Sonnet og Opus 5.6 avviser det med 400 og tenker alltid før de svarer: de får verktøyet som et ønske, lav innsats og plass til tenkingen. */ tving: boolean };
 export type Svar = { inn: unknown; id: string; innhold: Alt; brukt: string };
 
 /** JSON i teksten, når modellen svarte uten å bruke verktøyet */
@@ -65,18 +65,20 @@ export function lesTekst(innhold: Alt): unknown {
   const t = (Array.isArray(innhold) ? innhold : []).filter((b: Alt) => b?.type === "text").map((b: Alt) => b.text).join("");
   try { return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { return undefined; }
 }
-export async function spor(o: { funksjon: string; nokkel: string; valg: Valg; system: string; verktoy: { name: string }; messages: Alt[]; maks: number; ms?: number }): Promise<Svar> {
+export async function spor(o: { funksjon: string; nokkel: string; valg: Valg; system: string; verktoy: { name: string }; messages: Alt[]; /** Plass til selve svaret */ maks: number; ms?: number }): Promise<Svar> {
   const ett = async (v: Valg): Promise<Svar> => {
     const r = await kiFetch(o.funksjon, "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": o.nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: v.modell, max_tokens: v.tving ? o.maks : o.maks + 4000, system: `${o.system}\nSvar alltid med verktøyet «${o.verktoy.name}».`, tools: [o.verktoy], tool_choice: v.tving ? { type: "tool", name: o.verktoy.name } : { type: "auto" }, messages: o.messages }),
+      body: JSON.stringify({ model: v.modell, max_tokens: v.tving ? o.maks : o.maks + 8000, ...(v.tving ? {} : { output_config: { effort: "low" } }), system: `${o.system}\nSvar alltid med verktøyet «${o.verktoy.name}».`, tools: [o.verktoy], tool_choice: v.tving ? { type: "tool", name: o.verktoy.name } : { type: "auto" }, messages: o.messages }),
       signal: AbortSignal.timeout(o.ms ?? 45000),
     });
     const j = await r.json().catch(() => null);
     if (r.status === 429 && j?.error?.type === "ki_sperre") throw new Avvist(429, "Dagens kvote er brukt opp");
     if (!r.ok) throw new Avvist(502, `Claude svarte ${r.status}`);
     const b = (j?.content ?? []).find((c: Alt) => c.type === "tool_use" && c.name === o.verktoy.name);
+    // Tenkte den opp hele plassen, er svaret kuttet: da tar Haiku over
+    if (!b && j?.stop_reason === "max_tokens") throw new Avvist(502, "Claude ble ikke ferdig");
     return { inn: b ? b.input : lesTekst(j?.content), id: String(b?.id ?? ""), innhold: j?.content ?? [], brukt: v.modell };
   };
   try { return await ett(o.valg); } catch (e) {

@@ -11,7 +11,7 @@ do $$ declare s jsonb; k bigint; begin
   perform pg_temp.lik('ukjent modell blir Haiku', public.hjem_ki_valg()->>'modell', 'claude-haiku-5-5');
   perform pg_temp.lik('bare gyldige tider', public.hjem_ki_valg()->>'tider', '["06:00"]');
   -- Én gang per klokkeslett
-  perform pg_temp.valg('{"paa":true,"modell":"claude-sonnet-5-5","tider":["06:00","15:00","23:55"]}');
+  perform pg_temp.valg('{"paa":true,"modell":"claude-sonnet-5-6","tider":["06:00","15:00","23:55"]}');
   perform pg_temp.lik('for tidlig', public.hjem_regi_tikk('2026-12-28 05:59+01')::text, '0');
   perform pg_temp.lik('klokka seks', public.hjem_regi_tikk('2026-12-28 06:00+01')::text, '1');
   perform pg_temp.lik('ikke igjen', (public.hjem_regi_tikk('2026-12-28 06:01+01') + public.hjem_regi_tikk('2026-12-28 06:19+01'))::text, '0');
@@ -25,7 +25,7 @@ do $$ declare s jsonb; k bigint; begin
   select min(id) into k from public.hjem_ki_kjoring;
   insert into public.hjem_innstillinger values ('hjem.prove.rn.smart.kort', '{"v":{"tid":1}}', now());
   s := public.hjem_ki_start('regi', k);
-  perform pg_temp.lik('Sonnet, uten tvang', (s - 'id' - 'brukt')::text, '{"lov":true,"modell":"claude-sonnet-5-5","tving":false,"tak":9,"meldt":{"tid":1}}'::jsonb::text);
+  perform pg_temp.lik('Sonnet, uten tvang', (s - 'id' - 'brukt')::text, '{"lov":true,"modell":"claude-sonnet-5-6","tving":false,"tak":9,"meldt":{"tid":1}}'::jsonb::text);
   perform pg_temp.lik('samme kjøring to ganger', public.hjem_ki_start('regi', k)->>'grunn', 'brukt');
   perform public.hjem_ki_ferdig(k, '{"ok":false,"feil":"rart","regi":{"x":1}}');
   perform pg_temp.lik('feil lagrer ingen plan', (select count(*)::text from public.hjem_innstillinger where id like '%smart.regi'), '0');
@@ -37,10 +37,10 @@ do $$ declare s jsonb; k bigint; begin
   for i in 1..7 loop s := public.hjem_ki_start('regi'); perform public.hjem_ki_ferdig((s->>'id')::bigint, '{"ok":true,"brukt":"claude-haiku-5-5"}'); end loop;
   perform pg_temp.lik('dagstaket', public.hjem_ki_start('regi')->>'grunn', 'tak');
   perform pg_temp.lik('flis har sitt eget tak', public.hjem_ki_start('flis')->>'lov', 'true');
-  perform pg_temp.valg('{"paa":true,"modell":"claude-sonnet-5-5","tider":["06:00","15:00","19:00","21:00"]}');
+  perform pg_temp.valg('{"paa":true,"modell":"claude-sonnet-5-6","tider":["06:00","15:00","19:00","21:00"]}');
   s := public.hjem_ki_start('regi'); perform pg_temp.lik('taket følger valget', s->>'lov', 'true'); perform public.hjem_ki_ferdig((s->>'id')::bigint, '{"ok":true,"brukt":"claude-haiku-5-5"}');
   -- Modellen tas ut av lista
-  update public.hjem_ki_modell set paa = false where id = 'claude-sonnet-5-5';
+  update public.hjem_ki_modell set paa = false where id = 'claude-sonnet-5-6';
   perform pg_temp.lik('borte: Haiku', public.hjem_ki_valg()->>'modell', 'claude-haiku-5-5');
   update public.hjem_ki_modell set paa = true;
   -- Billetten
@@ -53,8 +53,10 @@ do $$ declare s jsonb; k bigint; begin
   s := public.hjem_ki_status();
   perform pg_temp.lik('tre modeller med pris og dato', (select string_agg(concat_ws(' ', x->>'navn', (x->>'inn')::float, (x->>'ut')::float, x->>'dato'), ', ') from jsonb_array_elements(s->'modeller') x), 'Haiku 0.1 0.5 2026-12-28, Sonnet 2 10 2026-12-28, Opus 4 20 2026-12-28');
   perform pg_temp.lik('anslag før målt', s->'tokens'->'regi'->>'n', '0');
+  perform pg_temp.lik('anslaget teller tenkingen', s->'tokens'->'regi'->>'ut', '1900');
+  perform pg_temp.lik('Haiku tenker ikke', (select x->'tokens'->'regi'->>'ut' from jsonb_array_elements(s->'modeller') x where x->>'navn' = 'Haiku'), '400');
   perform pg_temp.lik('siste', s->'siste'->>'brukt', 'claude-haiku-5-5');
-  insert into public.ki_kall (funksjon, status, inn, ut) select 'hjem-regi', 200, 100 * g, 10 * g from generate_series(1, 5) g;
+  insert into public.ki_kall (funksjon, modell, status, inn, ut) select 'hjem-regi', 'claude-sonnet-5-6', 200, 100 * g, 10 * g from generate_series(1, 5) g;
   s := public.hjem_ki_status();
   perform pg_temp.lik('målt', s->'tokens'->>'regi', '{"n": 5, "ut": 30, "inn": 300}');
   -- Ny modell uten utlegging
@@ -67,4 +69,5 @@ call public.minutt_tikk_kjor();
 select pg_temp.lik('ingen feil i tikket', (select count(*)::text from public.cron_tikk_feil), '0');
 -- Rettighetene
 select pg_temp.lik('appen når bare status', (select string_agg(p.proname, ',' order by p.proname) from pg_proc p where p.proname like 'hjem\_%' and has_function_privilege('authenticated', p.oid, 'execute')), 'hjem_ki_status');
+select pg_temp.lik('ingen tabell for anon', (has_table_privilege('anon','public.hjem_ki_modell','select') or has_table_privilege('anon','public.hjem_ki_kjoring','select'))::text, 'false');
 select pg_temp.lik('ingen for anon', (select count(*)::text from pg_proc p where p.proname like 'hjem\_%' and has_function_privilege('anon', p.oid, 'execute')), '0');

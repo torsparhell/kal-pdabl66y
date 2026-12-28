@@ -79,11 +79,26 @@ struct HAEntitet: Decodable, Identifiable, Equatable {
     var state: String
     var navn: String
     var attr: [String: JSONValue]?
+    /// Rommet og etasjen fra Home Assistant, hva slags ting det er, og hva den kan styres med
+    var rom: String?, etasje: String?, slag: String?
+    var kan: [String]?
 
     var domene: String { String(id.split(separator: ".").first ?? "") }
     var utilgjengelig: Bool { state == "unavailable" || state == "unknown" }
     func tall(_ k: String) -> Double? { if case .n(let v)? = attr?[k] { return v }; return nil }
     func tekst(_ k: String) -> String? { if case .s(let v)? = attr?[k] { return v }; return nil }
+
+    /// Slik enheten blir etter tjenesten, til huset har svart
+    mutating func bruk(_ tjeneste: String, _ data: [String: Any]) {
+        if tjeneste == "turn_off" { state = "off" }
+        if tjeneste == "turn_on", ["light", "fan", "switch", "input_boolean"].contains(domene) { state = "on" }
+        if tjeneste == "toggle" { state = state == "on" ? "off" : "on" }
+        var a = attr ?? [:]
+        if let v = data["brightness_pct"] as? Double { a["brightness"] = .n((v * 2.55).rounded()); if v == 0 { state = "off" } }
+        if let v = data["rgb_color"] as? [Double] { a["rgb_color"] = .a(v.map { .n($0) }); a["color_temp_kelvin"] = nil }
+        for k in ["color_temp_kelvin", "volume_level", "temperature", "percentage"] { if let v = data[k] as? Double { a[k] = .n(v) } }
+        attr = a
+    }
 }
 
 extension JSONValue: Equatable {
@@ -663,6 +678,8 @@ final class MacData: ObservableObject {
         l[i].state = state
         ha = .klar(l)
     }
+
+    /// Det en skyvebryter gjør, vises med en gang
 
     func veksleLys(_ x: HAEntitet) async {
         // Sier hva lyset skal bli, ikke «veksle»: var tilstanden på skjermen gammel, gikk lyset motsatt vei

@@ -52,14 +52,24 @@ final class VeggBudsjett: ObservableObject {
     }
 }
 
-/// Viser innholdet bare når Tor er nær, og henter tallene da
+/// Viser innholdet når veggen er åpen, eller når flisa er satt til å vises alltid
 private struct BareNær<Innhold: View>: View {
+    /// Det som står når flisa er satt til «Vis litt»: navn, aldri tall
+    var litt: [String] = []
     @ViewBuilder var innhold: Innhold
     @ObservedObject private var nærhet = Naerhet.shared
+    @Environment(\.flisLåst) private var låst
 
     var body: some View {
-        if nærhet.nær {
+        if nærhet.nær || låst == .alltid {
             VStack(alignment: .leading, spacing: 10) { innhold }
+        } else if låst == .litt, !litt.isEmpty {
+            Button { nærhet.medFinger() } label: {
+                VStack(alignment: .leading, spacing: 8) { ForEach(litt.prefix(6), id: \.self) { Text($0).font(.headline) } }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Lås opp med fingeren for å se tallene")
         } else {
             Button { nærhet.medFinger() } label: { Label("Vises når du er nær, eller trykk for finger", systemImage: "touchid").font(.title3).foregroundStyle(.secondary)
                 .contentShape(.rect) }
@@ -86,10 +96,11 @@ struct SomFårPlass<Rader: View>: View {
     let antall: Int
     var maks = 14
     @ViewBuilder var rader: (Int) -> Rader
+    @Environment(\.flisRader) private var valgt
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            ForEach((0...min(antall, maks)).reversed(), id: \.self) { n in
+            ForEach((0...min(antall, valgt ?? maks)).reversed(), id: \.self) { n in
                 VStack(alignment: .leading, spacing: 8) {
                     rader(n)
                     if n < antall { Text("og \(antall - n) til").font(.footnote).foregroundStyle(.secondary) }
@@ -107,7 +118,7 @@ struct VeggBudsjettInnhold: View {
     @Environment(\.flisBredde) private var bredde
 
     var body: some View {
-        BareNær {
+        BareNær(litt: flis.poster ?? VeggBudsjett.standard) {
             let valgt = flis.poster ?? VeggBudsjett.standard
             let alle = data.kategorier.filter { valgt.contains($0.navn) }
                 .sorted { (valgt.firstIndex(of: $0.navn) ?? 0) < (valgt.firstIndex(of: $1.navn) ?? 0) }
@@ -133,7 +144,7 @@ struct VeggBudsjettInnhold: View {
             BudsjettFeil()
         }
         .dynamicTypeSize(.large)
-        .task { while !Task.isCancelled { if Naerhet.shared.nær { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
+        .task { while !Task.isCancelled { if Naerhet.shared.nær || flis.låsValg == .alltid { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
     }
 
     private func tall(_ k: VeggBudsjett.Kategori) -> (tekst: String, igjen: Double, farge: Color) {
@@ -223,9 +234,10 @@ struct VeggFormueInnhold: View {
     let maneder: Int
     var kompakt = false
     @ObservedObject private var data = VeggBudsjett.shared
+    @Environment(\.flisLåst) private var låst
 
     var body: some View {
-        BareNær {
+        BareNær(litt: ["Formue"]) {
             let punkter = Array(data.formue.suffix(maneder))
             if let siste = punkter.last, let første = punkter.first {
                 let endring = siste.sum - første.sum
@@ -261,7 +273,7 @@ struct VeggFormueInnhold: View {
             }
             BudsjettFeil()
         }
-        .task { while !Task.isCancelled { if Naerhet.shared.nær { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
+        .task { while !Task.isCancelled { if Naerhet.shared.nær || låst == .alltid { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
     }
 }
 
@@ -275,7 +287,7 @@ struct VeggSparemalInnhold: View {
     @Environment(\.flisBlekk) private var blekk
 
     var body: some View {
-        BareNær {
+        BareNær(litt: data.sparemal.filter { !(flis.skjulte ?? []).contains($0.id) }.map { $0.navn.isEmpty ? "Mål" : $0.navn }) {
             let mål = data.sparemal.filter { !(flis.skjulte ?? []).contains($0.id) }
             let spalter = bredde > 1 ? 2 : 1
             if mål.isEmpty, data.sparemalLest, case .klar = data.sparing {

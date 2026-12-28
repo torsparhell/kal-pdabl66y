@@ -516,9 +516,9 @@ final class Store: ObservableObject {
         return b.til == hvem || (b.til == "Alle" && b.fra != hvem)
     }
 
-    func send(fra: String, til: String, tekst: String?, tegning: Tegning?) async -> Bool {
-        let ny = NyBeskjed(fra: fra, til: til, tekst: tekst, tegning: tegning)
-        let b = Beskjed(id: ny.id, fra: fra, til: til, tekst: tekst, tegning: tegning, sett_at: nil, arkivert: false, created_at: Dato.iso())
+    func send(fra: String, til: String, tekst: String?, tegning: Tegning?, lyd: String? = nil, bilde: String? = nil) async -> Bool {
+        let ny = NyBeskjed(fra: fra, til: til, tekst: tekst, tegning: tegning, lyd: lyd, bilde: bilde)
+        let b = Beskjed(id: ny.id, fra: fra, til: til, tekst: tekst, tegning: tegning, sett_at: nil, lyd: lyd, bilde: bilde, arkivert: false, created_at: Dato.iso())
         withAnimation(.snappy) { beskjeder.insert(b, at: 0) }
         iKoIBakgrunnen(VentendeEndring(art: .settInn, tabell: "hjem_beskjed", radId: ny.id, felter: Self.json(ny)))
         return true
@@ -586,6 +586,26 @@ final class Store: ObservableObject {
         } catch {}
     }
 
+    /// Hjerte på en beskjed, eller en lapp som er festet øverst
+    func merk(_ id: String, _ felt: String, _ på: Bool) async -> Bool {
+        guard let i = beskjeder.firstIndex(where: { $0.id == id }) else { return false }
+        if felt == "hjerte" { beskjeder[i].hjerte = på } else { beskjeder[i].festet = på }
+        // Rett til serveren: køen her regner en oppdatert beskjed som arkivert
+        do { try await API.shared.oppdater("hjem_beskjed", id: id, [felt: på, "updated_at": Dato.iso()]); return true } catch {
+            if let i = beskjeder.firstIndex(where: { $0.id == id }) { if felt == "hjerte" { beskjeder[i].hjerte = !på } else { beskjeder[i].festet = !på } }
+            return false
+        }
+    }
+
+    /// Beskjeden er lest, sagt med et trykk på flisa
+    func merkSett(_ b: Beskjed) async {
+        guard b.sett_at == nil, !merketSett.contains(b.id) else { return }
+        merketSett.insert(b.id)
+        let naa = Dato.iso()
+        if let i = beskjeder.firstIndex(where: { $0.id == b.id }) { beskjeder[i].sett_at = naa }
+        try? await API.shared.oppdater("hjem_beskjed", id: b.id, ["sett_at": naa, "updated_at": naa])
+    }
+
     func loggUt() {
         API.shared.signOut()
         innlogget = false
@@ -596,6 +616,7 @@ final class Store: ObservableObject {
         #if os(iOS)
         GjorelisteUtlogging.loggUt()   // flisa har egen liste og kø på disken (feiljakt 27.12.2026)
         SpotifyStyrer.shared.loggUt()
+        ElisabethOkt.shared.loggUt()
         #endif
         MacData.shared.tom()   // gjøremål, sparing og avkryssingen i angre-boblen hører til kontoen (kontroll 22.12.2026)
         HjemCache.slett()
