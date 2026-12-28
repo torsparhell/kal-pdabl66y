@@ -113,12 +113,12 @@ class FlisActivity : AppCompatActivity() {
         DisposableEffect(Unit) { onDispose { side[0]?.lukk() } }
     }
 
-    suspend fun velgDato(ms: Double): Double = suspendCancellableCoroutine { c ->
+    suspend fun velgDato(ms: Double): Double? = suspendCancellableCoroutine { c ->
         val naa = Instant.ofEpochMilli(ms.toLong()).atZone(ZoneId.systemDefault())
         val d = DatePickerDialog(this, { _, aar, maaned, dag ->
             if (c.isActive) c.resume(naa.with(LocalDate.of(aar, maaned + 1, dag)).toInstant().toEpochMilli().toDouble())
         }, naa.year, naa.monthValue - 1, naa.dayOfMonth)
-        d.setOnDismissListener { if (c.isActive) c.resume(ms) }
+        d.setOnDismissListener { if (c.isActive) c.resume(null) }
         c.invokeOnCancellation { runOnUiThread { d.dismiss() } }
         d.show()
     }

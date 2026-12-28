@@ -58,7 +58,7 @@ def velg(sok, navn):
     for _ in range(4):
         if vent("Populære", 8): break
         tilbake()
-    trykk("Søk", helt=True); time.sleep(.6); sh(f"input text {sok}"); time.sleep(1.2); tilbake() if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") else None
+    trykk("Søk", helt=True); time.sleep(.6); sh(f"input text {sok}"); time.sleep(1.5)
     b = vent(navn, 15); krev(b is not None, f"søk finner {navn}")
     if b: sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2 - 60}"); time.sleep(1.5)
 def lista():

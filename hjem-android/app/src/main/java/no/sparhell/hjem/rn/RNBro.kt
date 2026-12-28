@@ -18,8 +18,8 @@ interface RNTelefon {
     fun husk(): Kart
     fun husk(navn: String, verdi: String?)
     fun lukkSide()
-    /** Androids egen datovelger. Avbrutt: den samme datoen. */
-    suspend fun velgDato(ms: Double): Double
+    /** Androids egen datovelger. null: avbrutt. */
+    suspend fun velgDato(ms: Double): Double?
     /** Tabellene siden får lese. Kalles først etter at `Sperre` har sagt ja. */
     suspend fun rest(metode: String, tabell: String, valg: Map<String, String>): Any?
     fun logg(sted: String, melding: String)
@@ -158,7 +158,8 @@ class RNBro(
                 medSvar(nr) { telefon.rest("GET", tabell, valg) }
             }
             "dybde" -> dybde = ((o["n"] as? Double)?.toInt() ?: 0).coerceAtLeast(0)
-            "dato" -> medSvar(nr) { telefon.velgDato(o["verdi"] as? Double ?: System.currentTimeMillis().toDouble()) }
+// Avbrutt: siden får ikke noe svar, ellers ville den lagret datoen som sto i velgeren
+            "dato" -> scope.launch { telefon.velgDato(o["verdi"] as? Double ?: System.currentTimeMillis().toDouble())?.let { svar(nr, it) } }
             "lukkSide" -> telefon.lukkSide()
             "puls" -> {}
             "proevIgjen" -> scope.launch { rader.send() }

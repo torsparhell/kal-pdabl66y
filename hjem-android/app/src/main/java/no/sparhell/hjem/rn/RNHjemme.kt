@@ -63,7 +63,7 @@ class RNHjemme private constructor(private val app: Application) {
             lager.edit().putString("husk", Json.tekst(m)).apply()
         }
         override fun lukkSide() { side?.finish() }
-        override suspend fun velgDato(ms: Double) = side?.velgDato(ms) ?: ms
+        override suspend fun velgDato(ms: Double) = side?.velgDato(ms)
         override suspend fun rest(metode: String, tabell: String, valg: Map<String, String>): Any? = Json.les(Api.rest(metode, tabell, Api.q(*valg.toList().toTypedArray())))
         override fun logg(sted: String, melding: String) = this@RNHjemme.logg(sted, melding)
     }
