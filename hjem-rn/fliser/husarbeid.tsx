@@ -3,9 +3,9 @@ import { Animated, Easing, Pressable, ScrollView, View } from 'react-native';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
 import { useNa } from '../nyeFliser';
-import { Brikker, bryter, Data, ett, FELLESVALG, farger, kl, Knapp, Konfettiregn, liste, midnatt, type Props, Rader, Ramme, Sym, Tx, useTema, v } from './deler-kjente1';
+import { Brikker, bryter, Data, ett, FELLESVALG, FYLL, farger, kl, Knapp, Konfettiregn, liste, merInnhold, midnatt, type Props, Rader, Ramme, Sym, Tx, useTema, v } from './deler-kjente1';
 import { type Gjoremal, useKilde } from './data';
-import { GRONN, HjemmeRing, Hjul, Hurtig, type Kryss, Oppgave, type Poeng, Poengtopp, tallord, useGrupper, useKryss, usePoeng } from './oppgavedeler-kjente1';
+import { GRONN, HjemmeRing, Hjul, Hurtig, type Kryss, Oppgave, Plakaten, type Poeng, Poengtopp, tallord, useGrupper, useKryss, usePlakat, usePoeng } from './oppgavedeler-kjente1';
 import type { FlisType } from './typer';
 
 const TIDER = [{ v: '0', navn: 'Alt' }, { v: '5', navn: '5 min' }, { v: '15', navn: '15 min' }, { v: '30', navn: '30 min' }];
@@ -85,6 +85,8 @@ function Lag({ poeng, liten, siste }: { poeng: Poeng; liten?: boolean; siste: bo
 function Husarbeid(p: Props) {
   const na = useNa(60000), k = useKilde('gjoremal'), x = useKryss(), hus = (k.data ?? []).filter((g) => g.husarbeid), poeng = usePoeng(k.data ?? [], na), grupper = useGrupper(p, liste(p, 'knapper'));
   const tid = Number(v(p, 'tid', '0')), aapne = x.igjen(hus.filter((g) => !g.gjort && !(tid && (g.minutter ?? 999) > tid)));
+  const plakat = usePlakat();
+  if (plakat) return <Ramme p={{ ...p, visTittel: false }} farger={null} bunn="system" standard="livlig" luft={0}><Plakaten plakat={plakat} x={x} lav={p.h === 1 && !p.stor} />{x.vis}</Ramme>;
   return (
     <Ramme p={p} tittel="Husarbeid" ikon="house.fill" farger={null} bunn="system" standard="livlig" aksent={GRONN} luft={p.h === 2 && !p.stor ? 12 : 16} tone={poeng.hjemmeMaal && (poeng.hjemmeGjort ?? 0) >= poeng.hjemmeMaal ? 'rgba(52,199,89,.26)' : 'rgba(31,107,84,.10)'}>
       <Data k={k} navn="gjoremal" p={p} ikon="house.fill" viser="Husarbeidet" koble="Gjøreliste må kobles til flisa.">{() => <Innhold p={p} na={na} hus={hus} aapne={aapne} poeng={poeng} x={x} grupper={grupper} />}</Data>
@@ -96,14 +98,14 @@ function Husarbeid(p: Props) {
 function Innhold({ p, na, hus, aapne, poeng, x, grupper }: { p: Props; na: number; hus: Gjoremal[]; aapne: Gjoremal[]; poeng: Poeng; x: Kryss; grupper: ReturnType<typeof useGrupper> }) {
   const t = useTema(), rolig = useRolig(), stil = v(p, 'stil', 'standard'), siste = v(p, 'siste', false), lav = p.h === 1 && !p.stor, pp = poeng.hjemmePoeng ?? 0;
   const [bla, settBla] = useState(0), [vist, settVist] = useState(0), [spinn, settSpinn] = useState<string[][] | null>(null), [fest, settFest] = useState(0), [rom, settRom] = useState<string | null>(null);
-  const start = aapne.length ? bla % aapne.length : 0, rekke = [...aapne.slice(start), ...aapne.slice(0, start)], spalter = p.b > 1 ? 2 : 1, neste = aapne.length - vist > 0;
+  const fast = aapne.filter((g) => (g as Gjoremal & { fast?: boolean }).fast), loese = aapne.filter((g) => !fast.includes(g)), start = loese.length ? bla % loese.length : 0, resten = [...loese.slice(start), ...loese.slice(0, start)], rekke = [...fast, ...resten], nye = Math.max(0, vist - fast.length), spalter = p.b > 1 ? 2 : 1, neste = aapne.length - vist > 0;
   const tid = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => tid.current.forEach(clearTimeout), []);
   const andre = () => {
     if (spinn) return;
-    if (rolig) { settBla(start + vist); return; }
-    settSpinn(Array.from({ length: vist }, (_, i) => [rekke[(vist + i) % rekke.length], ...Array.from({ length: 7 + i * 3 }, () => rekke[Math.floor(Math.random() * rekke.length)]), rekke[i]].map((g) => g.tekst)));
-    tid.current.push(setTimeout(() => { settBla(start + vist); settSpinn(null); settFest((f) => f + 1); }, 900 + (vist - 1) * 300));
+    if (rolig) { settBla(start + nye); return; }
+    settSpinn(Array.from({ length: vist }, (_, i) => (i < fast.length ? [rekke[i]] : [resten[(nye + i - fast.length) % resten.length], ...Array.from({ length: 7 + i * 3 }, () => resten[Math.floor(Math.random() * resten.length)]), rekke[i]]).map((g) => g.tekst)));
+    tid.current.push(setTimeout(() => { settBla(start + nye); settSpinn(null); settFest((f) => f + 1); }, 900 + (vist - 1) * 300));
   };
   const gjort = hus.filter((g) => g.gjort).sort((a, b) => b.gjort! - a.gjort!), sist = siste && gjort[0] ? <Tx s={15} svak>{`Sist: ${gjort[0].av ? gjort[0].av + ', ' : ''}${gjort[0].tekst.toLowerCase()} ${midnatt(gjort[0].gjort!) === midnatt(na) ? kl(gjort[0].gjort!) : 'tidligere'}`}</Tx> : null;
   const tomt = <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }}><Sym navn="sparkles" str={44} farge="#34C759" /><Tx s={19} w="700">Ikke noe husarbeid nå</Tx></View>;
@@ -132,7 +134,7 @@ function Innhold({ p, na, hus, aapne, poeng, x, grupper }: { p: Props; na: numbe
   if (stil === 'lag') return <View style={{ flex: 1, gap: 14 }}><Lag poeng={poeng} liten={lav} siste={siste || p.h > 2} />{lav ? null : <Rader rader={aapne.map((g) => ({ id: g.id, rad: <Oppgave g={g} x={x} hus={false} /> }))} spalter={spalter} mellom={2} />}</View>;
   if (lav) {
     const tall = <View style={{ justifyContent: 'center', flex: p.b > 1 ? undefined : 1 }}><Tx s={44} w="800" fast style={{ lineHeight: 48 }}>{pp}</Tx><Tx s={18} w="700">poeng hjemme i dag</Tx>{poeng.hjemmeMaal ? <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><Sym navn="house.fill" str={14} farge={t.svak} /><Tx s={16} svak>{`${poeng.hjemmeGjort ?? 0} av ${poeng.hjemmeMaal} hjemme`}</Tx></View> : null}</View>;
-    return p.b > 1 ? <View style={{ flex: 1, flexDirection: 'row', gap: 22 }}>{tall}<Rader rader={rekke.map((g) => ({ id: g.id, rad: <Oppgave g={g} x={x} hus={false} /> }))} mellom={2} /></View> : tall;
+    return p.b > 1 && merInnhold(p) ? <View style={{ flex: 1, flexDirection: 'row', gap: 22 }}>{tall}<Rader rader={rekke.map((g) => ({ id: g.id, rad: <Oppgave g={g} x={x} hus={false} /> }))} mellom={2} /></View> : tall;
   }
   return (
     <>
@@ -147,7 +149,7 @@ function Innhold({ p, na, hus, aapne, poeng, x, grupper }: { p: Props; na: numbe
           {fest ? <Konfettiregn key={fest} b={p.bredde - 32} h={p.hoyde * 0.5} /> : null}
         </View>
       )}
-      {rekke.length && vist > 0 && neste ? <View style={{ alignItems: 'center' }}><Knapp tekst={`Vis ${tallord(vist)} andre`} ikon="dice.fill" sterk trykk={andre} /></View> : null}
+      {nye > 0 && neste ? <View style={{ alignItems: 'center' }}><Knapp tekst={`Vis ${tallord(nye)} andre`} ikon="dice.fill" sterk trykk={andre} /></View> : null}
     </>
   );
 }
@@ -156,7 +158,7 @@ const flis: FlisType = {
   type: 'husarbeid', navn: 'Husarbeid', ikon: 'house.fill', farge: '#299466', under: 'Poeng, rom for rom eller lykkehjul', kategori: 'Hjemme', b: 1, h: 3, populær: 46, kunTor: true, kilder: ['gjoremal'],
   valg: [
     ett('stil', 'Utseende', 'standard', [['standard', 'Vanlig'], ['plan', 'Plantegning'], ['hjul', 'Lykkehjul'], ['lag', 'Laget vårt']]), farger('livlig'), ett('tid', 'Hvor lang tid', '0', TIDER.map((x) => [x.v, x.navn])),
-    { id: 'knapper', navn: 'Hurtigknapper', slag: 'fra', kilde: 'kjeder', flere: true }, bryter('personer', 'Poeng per person'), bryter('siste', 'Hvem gjorde noe sist'), ...FELLESVALG,
+    { id: 'knapper', navn: 'Hurtigknapper', slag: 'fra', kilde: 'kjeder', flere: true }, FYLL, bryter('personer', 'Poeng per person'), bryter('siste', 'Hvem gjorde noe sist'), ...FELLESVALG,
   ],
   Flis: Husarbeid,
 };

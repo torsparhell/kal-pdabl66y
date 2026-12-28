@@ -3,7 +3,7 @@ import { Animated, Easing, View } from 'react-native';
 import Svg, { Circle, G, Line, Path } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
 import { useNa } from '../nyeFliser';
-import { Bakbilde, bryter, dagerMellom, ett, FELLESVALG, farger, FLISFARGE, kl, langDato, midnatt, om, type Props, type Rad, Rader, Ramme, Sym, TIME, to, Tx, ukenr, useTema, v, VAKTFARGE, VAKTNAVN, varighet } from './deler-kjente1';
+import { Bakbilde, bryter, dagerMellom, ett, FELLESVALG, FYLL, farger, FLISFARGE, kl, langDato, merInnhold, midnatt, om, type Props, type Rad, Rader, Ramme, Sym, TIME, to, Tx, ukenr, useTema, v, VAKTFARGE, VAKTNAVN, varighet } from './deler-kjente1';
 import { type Hendelse, useKilde, type Vakt } from './data';
 import type { FlisType } from './typer';
 
@@ -93,11 +93,12 @@ function Dogn({ na, str, vakter, hendelser }: { na: number; str: number; vakter:
 
 function Klokke(p: Props) {
   const sek = v(p, 'sekunder', false), na = useNa(sek ? 1000 : 60000);
-  const kal = useKilde('kalender'), vk = useKilde('vakter');
   const stil = v(p, 'stil', 'digital'), W = p.bredde - 32, H = p.hoyde - 32;
+  const kal = useKilde('kalender'), vk = useKilde('vakter');
   const vakter = vk.data ?? [];
   const vakt = vakter.filter((x) => x.slutt > na).sort((a, b) => a.start - b.start)[0];
-  const visVakt = v(p, 'vakt', false) || p.stor || p.h > 2;
+  // «Som før»: bare klokka og dato, og det han selv har slått på
+  const mer = merInnhold(p) || stil !== 'digital', paa = (id: string) => (mer ? v(p, id, true) : p.valg[id] === true), visVakt = v(p, 'vakt', false) || p.stor || (mer && p.h > 2);
   // Vises vakta på egen linje, står den ikke blant avtalene også
   const avtaler = (kal.data ?? []).filter((h) => !h.heldag && h.start > na && !(visVakt && vakt && /jobb/i.test(h.kalender))).sort((a, b) => a.start - b.start), neste = avtaler[0];
   const idagVakt = vakt && midnatt(vakt.start) <= na ? vakt : undefined;
@@ -112,11 +113,11 @@ function Klokke(p: Props) {
       <View style={{ flex: 1 }}><Tx s={p.stor ? 24 : 19} w="700">{tekst}</Tx>{under ? <Tx s={p.stor ? 18 : 15} svak>{under}</Tx> : null}</View>
     </View>
   ) });
-  if (v(p, 'neste', true) && neste) linje('neste', 'calendar', neste.tittel, `${om(neste.start, na)} · ${dagerMellom(na, neste.start) ? langDato(neste.start) + ' ' : ''}${kl(neste.start)}`);
+  if (paa('neste') && neste) linje('neste', 'calendar', neste.tittel, `${om(neste.start, na)} · ${dagerMellom(na, neste.start) ? langDato(neste.start) + ' ' : ''}${kl(neste.start)}`);
   // Høye fliser har plass til dagen videre, så flata aldri står tom
-  if (v(p, 'neste', true)) avtaler.slice(1, p.stor ? 4 : p.h > 2 ? 4 : p.b > 1 && p.h > 1 ? 3 : p.h > 1 ? 2 : 1).forEach((h, i) => linje(`neste${i}`, 'calendar', h.tittel, `${dagerMellom(na, h.start) ? langDato(h.start) + ' ' : ''}${kl(h.start)}`));
+  if (mer && paa('neste')) avtaler.slice(1, p.stor ? 4 : p.h > 2 ? 4 : p.b > 1 && p.h > 1 ? 3 : p.h > 1 ? 2 : 1).forEach((h, i) => linje(`neste${i}`, 'calendar', h.tittel, `${dagerMellom(na, h.start) ? langDato(h.start) + ' ' : ''}${kl(h.start)}`));
   if (visVakt && vakt) linje('vakt', 'tram.fill', vakt.start <= na ? `Vakta er ferdig om ${varighet(vakt.slutt - na)}` : `${varighet(vakt.start - na)} til vakt`, `${VAKTNAVN[vakt.slag]} ${kl(vakt.start)}–${kl(vakt.slutt)}`);
-  if (v(p, 'uke', true)) linje('uke', 'number', `Uke ${ukenr(na)}`, p.stor ? `Dag ${dagerMellom(new Date(new Date(na).getFullYear(), 0, 1).getTime(), na) + 1} i året` : undefined);
+  if (paa('uke')) linje('uke', 'number', `Uke ${ukenr(na)}`, p.stor ? `Dag ${dagerMellom(new Date(new Date(na).getFullYear(), 0, 1).getTime(), na) + 1} i året` : undefined);
   const turStart = v(p, 'turnusstart', ''), turUker = v(p, 'turnusuker', 12);
   if (v(p, 'turnus', false) && !turStart) linje('turnus', 'arrow.triangle.2.circlepath', 'Når begynte turnusen?', 'Sett datoen bak blyanten');
   if (v(p, 'turnus', false) && turStart) {
@@ -135,6 +136,7 @@ function Klokke(p: Props) {
 
   const medLinjer = rader.length > 0 && (bred || hoy);
   const fb = p.stor ? W * 0.6 : bred && medLinjer ? (p.b === 3 ? W * 0.5 : W * 0.52) : W, fh = !bred && medLinjer ? H * (p.h > 2 ? 0.32 : 0.5) : H;
+  const lavt = !hoy;
   const datoH = dato ? (p.stor ? 44 : 32) : 0;
   const rund = Math.min(fb, fh - datoH);
   const skrift = Math.min(p.stor ? 210 : p.b === 1 ? 98 : 150, fb / (sek ? 4.7 : 3.1), (fh - datoH) / 1.12);
@@ -159,7 +161,7 @@ function Klokke(p: Props) {
     <Ramme p={p} farger={v(p, 'vaktfarge', false) && idagVakt ? VAKTFARGE[idagVakt.slag] : FLISFARGE.klokke} standard={bilde ? 'livlig' : 'tradisjonell'}
       bak={<>{bilde ? <Bakbilde adresse={bilde} /> : null}{visRing ? <Kantring b={p.bredde} h={p.hoyde} andel={(neste!.start - na) / (12 * TIME)} /> : null}</>}>
       <View style={{ flex: 1, flexDirection: bred ? 'row' : 'column', gap: bred ? 24 : 12 }}>
-        <View style={[{ gap: 4 }, bred ? { width: medLinjer ? fb : W, justifyContent: 'center' } : { height: medLinjer ? fh : H, justifyContent: hoy && !medLinjer ? 'center' : 'flex-start' }, midt && !ved && { alignItems: 'center' }, ved && { flexDirection: 'row', alignItems: 'center', gap: 16 }]}>
+        <View style={[{ gap: 4 }, bred ? { width: medLinjer ? fb : W, justifyContent: medLinjer || lavt ? 'center' : 'flex-start' } : { height: medLinjer ? fh : H, justifyContent: hoy && !medLinjer && mer ? 'center' : 'flex-start' }, midt && !ved && { alignItems: 'center' }, ved && { flexDirection: 'row', alignItems: 'center', gap: 16 }]}>
           {flate}
           {ved ? (
             <View style={{ flex: 1, gap: 2 }}>
@@ -189,7 +191,7 @@ const flis: FlisType = {
   type: 'klokke', navn: 'Klokke', ikon: 'clock.fill', farge: '#383D7A', under: 'Tall, viser, ord eller hele døgnet', kategori: 'Tid og vær', b: 1, h: 1, populær: 40, kilder: ['kalender', 'vakter'],
   valg: [
     ett('stil', 'Utseende', 'digital', [['digital', 'Digital'], ['viser', 'Viser'], ['stasjon', 'Stasjonsklokke'], ['vende', 'Vendetall'], ['ord', 'Med ord'], ['dogn', 'Døgnring']]),
-    { id: 'bilde', navn: 'Bilde bak', slag: 'bilde' }, bryter('sekunder', 'Sekunder'), bryter('neste', 'Neste avtale', true), farger('tradisjonell'),
+    { id: 'bilde', navn: 'Bilde bak', slag: 'bilde' }, bryter('sekunder', 'Sekunder'), bryter('neste', 'Neste avtale', true), farger('tradisjonell'), FYLL,
     bryter('dato', 'Dato', true), bryter('ring', 'Ring som teller ned til neste avtale'), bryter('vakt', 'Timer til vakt'), bryter('vaktfarge', 'Egen farge på vaktdager'), bryter('rekke', 'Hvilken vakt på rad'), bryter('uke', 'Ukenummer', true),
     bryter('turnus', 'Uke i turnusen'), { id: 'turnusstart', navn: 'Turnusuke 1 begynte', slag: 'dato' }, { id: 'turnusuker', navn: 'Uker i turnusen', slag: 'tall', min: 1, maks: 52, standard: 12 },
     ett('sted', 'Klokka et annet sted', 'ingen', [['ingen', 'Ingen'], ...Object.entries(STEDER).map(([k, s]) => [k, s.navn] as [string, string])]),

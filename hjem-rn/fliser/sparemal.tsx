@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { bryter, Data, ett, FELLESVALG, farger, FLISFARGE, Konfettiregn, kr, krKort, liste, MND, OgFlere, type Props, Rader, Ramme, Stolpe, Sym, Tx, useSynlig, v } from './deler-kjente1';
-import { useKilde } from './data';
+import { bryter, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, Knapp, Konfettiregn, kr, krKort, liste, merInnhold, MND, OgFlere, type Props, Rader, Ramme, Stolpe, Sym, Tx, useSynlig, v } from './deler-kjente1';
+import { useKilde, utfor } from './data';
 import { andel, Form, Litt, type Post, pst, Soyler, symbol } from './pengedeler-kjente1';
 import type { FlisType } from './typer';
 
@@ -14,7 +14,7 @@ function Sparemal(p: Props) {
   return (
     <Ramme p={p} tittel="Sparemål" ikon="target" farger={FLISFARGE.sparemal} standard="livlig">
       {synlig !== 'alt' ? <Litt poster={synlig === 'litt' ? velg((framdrift.data ?? k.data ?? []) as Post[]) : []} lav={lav} bred={p.b > 1} />
-        : <Data k={k} navn="penger" p={p} ikon="target" viser="Sparemålene dine" koble="Sparing må kobles til flisa.">{() => (maal.length ? <Innhold p={p} maal={maal} lav={lav} /> : <Tx s={19} w="600">Lag et sparemål under Sparing på telefonen, så vises det her.</Tx>)}</Data>}
+        : <Data k={k} navn="penger" p={p} ikon="target" viser="Sparemålene dine" koble="Sparing må kobles til flisa.">{() => (maal.length ? <Innhold p={p} maal={maal} lav={lav} /> : <View style={{ gap: 12, alignItems: 'flex-start' }}><Tx s={19} w="600">Ingen sparemål ennå</Tx><Knapp tekst="Lag sparemål" ikon="plus" trykk={() => { void utfor('sparing.aapne'); }} /></View>)}</Data>}
     </Ramme>
   );
 }
@@ -34,7 +34,7 @@ function Innhold({ p, maal, lav }: { p: Props; maal: Post[]; lav: boolean }) {
   useEffect(() => { if (nadd > forrige.current && v(p, 'fest', true)) settFest((f) => f + 1); forrige.current = nadd; }, [nadd]);
   const konfetti = fest ? <Konfettiregn key={fest} b={W} h={p.hoyde} /> : null, flere = (n: number) => <OgFlere n={n} trykk={p.maksimer} />;
   // Få mål på en stor flis: større rader, fordelt utover
-  const romslig = H / Math.ceil(maal.length / (p.b > 1 ? 2 : 1)) > 84;
+  const mer = merInnhold(p), romslig = mer && H / Math.ceil(maal.length / (p.b > 1 ? 2 : 1)) > 84;
   const rad = (m: Post) => {
     const str = kompakt ? 15 : romslig ? 22 : 18;
     return (
@@ -65,14 +65,14 @@ function Innhold({ p, maal, lav }: { p: Props; maal: Post[]; lav: boolean }) {
     const kol = p.b > 1 ? Math.min(maal.length, 4) : maal.length > 1 ? 2 : 1, rader = Math.max(1, Math.min(Math.ceil(maal.length / kol), Math.floor(H / 150)));
     return <><Rader spalter={kol} mellom={14} rader={maal.map((m) => ({ id: m.id, rad: enhet(m, Math.min((W / kol) * 0.86, H / rader - 66)) }))} midt />{konfetti}</>;
   }
-  return <><Rader rader={maal.map((m) => ({ id: m.id, rad: rad(m) }))} spalter={p.b > 1 ? 2 : 1} mellom={kompakt ? 9 : 15} luft={24} rest={flere} fyll={!lav} />{konfetti}</>;
+  return <><Rader rader={maal.map((m) => ({ id: m.id, rad: rad(m) }))} spalter={p.b > 1 ? 2 : 1} mellom={kompakt ? 9 : 15} luft={24} rest={flere} fyll={mer && !lav} />{konfetti}</>;
 }
 
 const flis: FlisType = {
   type: 'sparemal', navn: 'Sparemål', ikon: 'target', farge: '#D94B4B', under: 'Se målene fylles opp', kategori: 'Penger og post', b: 1, h: 2, populær: 34, kunTor: true, kunNaer: true, kilder: ['penger'],
   valg: [
     ett('stil', 'Utseende', 'stor', [['stor', 'Stort'], ['kompakt', 'Kompakt'], ['ring', 'Ringer'], ['glass', 'Glass som fylles'], ['termometer', 'Termometer'], ['fjell', 'Fjell'], ['planker', 'Planke for planke'], ['soyler', 'Søyler'], ['ett', 'Ett mål stort']]),
-    ett('visning', 'Vis', 'prosent', [['prosent', 'Prosent'], ['belop', 'Beløp']]), { id: 'maal', navn: 'Sparemål', slag: 'fra', kilde: 'sparemaal', flere: true }, bryter('perManed', 'Hvor mye i måneden som gjenstår'), farger('livlig'),
+    ett('visning', 'Vis', 'prosent', [['prosent', 'Prosent'], ['belop', 'Beløp']]), { id: 'maal', navn: 'Sparemål', slag: 'fra', kilde: 'sparemaal', flere: true }, bryter('perManed', 'Hvor mye i måneden som gjenstår'), farger('livlig'), FYLL,
     bryter('retning', 'Aldri beløp'), bryter('fest', 'Konfetti når målet er nådd', true), ...FELLESVALG,
   ],
   Flis: Sparemal,

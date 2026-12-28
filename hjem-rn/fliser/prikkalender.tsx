@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNa } from '../nyeFliser';
-import { Data, ett, FELLESVALG, gjennomsiktig, Knapp, langDato, mandag, midnatt, MND, Passer, type Props, Rader, Ramme, Tx, UKEDAG, ukenr, useTema, v, VAKTFARGE } from './deler-kjente1';
+import { Data, ett, FELLESVALG, FYLL, gjennomsiktig, Knapp, langDato, mandag, merInnhold, midnatt, MND, Passer, type Props, Rader, Ramme, Tx, UKEDAG, ukenr, useTema, v, VAKTFARGE } from './deler-kjente1';
 import type { Hendelse, Vakt } from './data';
 import { KALENDERVALG } from './kalender';
-import { dagsrader, Hendelsesrad, Neste, paaDag, ROD, sorter, Tidslinje, Ukedager, useHendelser } from './kalenderdeler-kjente1';
+import { dagsrader, Hendelsesrad, Hendelsevalg, Neste, nyHendelse, paaDag, ROD, sorter, Tidslinje, Ukedager, useHendelser } from './kalenderdeler-kjente1';
 import type { FlisType } from './typer';
 
 function Rute({ dag, na, hendelser, utenfor, str, valgt, velg, vakt }: { dag: number; na: number; hendelser: Hendelse[]; utenfor: boolean; str: number; valgt?: boolean; velg?: (d: number) => void; vakt?: Vakt }) {
@@ -60,7 +60,7 @@ function Prikkalender(p: Props) {
             <Uker forste={mandag(m)} uker={n} str={Math.min(66, (H - 100) / n / 1.35)} valgt={valgt} velg={settValgt} mellom={8} {...felles} maaned={mm.getMonth()} />
           </View>
           <View style={{ flex: 1, gap: 14, paddingTop: 4 }}>
-            <Tx s={26} w="700">{langDato(valgt)}</Tx>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}><Tx s={26} w="700" style={{ flex: 1 }}>{langDato(valgt)}</Tx><Knapp ikon="plus" navn="Ny hendelse" sterk trykk={() => nyHendelse(valgt)} /></View>
             {h.length ? <Rader mellom={12} rader={h.map((x) => ({ id: x.id, rad: <Hendelsesrad h={x} dag={valgt} na={na} relativ={relativ} str={20} /> }))} /> : <Tx s={19} svak>Ingen avtaler denne dagen</Tx>}
             {valgt === t0 ? <View style={{ flex: 1.3 }}><Rader mellom={8} rader={dagsrader(hendelser.filter((x) => midnatt(x.start) > t0), na, relativ, { dager: 4, str: 18, luft: 10 })} /></View> : null}
           </View>
@@ -78,22 +78,23 @@ function Prikkalender(p: Props) {
     }
     if (stil === 'tidslinje' && !lav) return <View style={{ flex: 1, gap: 10 }}>{lavTopp}{uke}<Tidslinje hendelser={hendelser} dager={[t0]} b={W} h={H - 104} na={na} vakter={vakter} stripe={!!vk} /></View>;
     if (stil === 'neste') return <View style={{ flex: 1, gap: 20, flexDirection: p.b > 1 ? 'row' : 'column' }}><View style={{ flex: p.b > 1 ? 1 : undefined, justifyContent: 'center' }}><Neste hendelser={hendelser} na={na} liten={lav} /></View>{lav && p.b === 1 ? null : <View style={{ flex: p.b > 1 ? 1 : undefined, justifyContent: 'center' }}><Uker forste={mandag(na)} uker={lav ? 2 : p.h > 2 ? 5 : 3} str={p.b > 1 && !lav ? 36 : 28} mellom={p.h > 1 ? 7 : 3} {...felles} /></View>}</View>;
+    const mer = merInnhold(p) || stil === 'uke';
     if (p.b > 1 && !lav && stil === 'uke') return <View style={{ flex: 1, gap: 14 }}>{lavTopp}<Uker forste={mandag(na)} uker={1} str={40} {...felles} /><Rader rader={rader} spalter={2} mellom={6} luft={24} /></View>;
-    if (p.b > 1) return <View style={{ flex: 1, flexDirection: 'row', gap: 28 }}><View style={{ width: W * 0.48 }}>{stil === 'uke' || lav ? <View style={{ gap: 8 }}>{lavTopp}{uke}</View> : maaned}</View><Rader rader={rader} mellom={6} /></View>;
-    if (stil === 'uke' || lav) return <View style={{ flex: 1, gap: 8 }}>{lavTopp}{uke}{lav ? <Forste hendelser={hendelser} na={na} relativ={relativ} /> : rader.length ? <View style={{ flex: 1, marginTop: 10 }}><Rader rader={rader} mellom={6} /></View> : null}</View>;
+    if (p.b > 1 && mer) return <View style={{ flex: 1, flexDirection: 'row', gap: 28 }}><View style={{ width: W * 0.48 }}>{stil === 'uke' || lav ? <View style={{ gap: 8 }}>{lavTopp}{uke}</View> : maaned}</View><Rader rader={rader} mellom={6} /></View>;
+    if (stil === 'uke' || lav) return <View style={{ flex: 1, gap: 8 }}>{lavTopp}{uke}{lav && mer ? <Forste hendelser={hendelser} na={na} relativ={relativ} /> : !lav && rader.length ? <View style={{ flex: 1, marginTop: 10 }}><Rader rader={rader} mellom={6} /></View> : null}</View>;
     if (p.h < 3) return maaned;
     return <View style={{ flex: 1, gap: 8 }}>{stort}{full}{rader.length ? <View style={{ flex: 1, marginTop: 12 }}><Rader rader={rader} mellom={6} /></View> : null}</View>;
   };
   return (
     <Ramme p={{ ...p, visTittel: false }} farger={null} bunn="system" standard="tradisjonell" aksent={ROD}>
-      <Data k={k} navn="kalender" p={p} ikon="calendar" viser="Måneden med prikker" koble="Kalenderen fra Google må kobles til flisa.">{innhold}</Data>
+      <Data k={k} navn="kalender" p={p} ikon="calendar" viser="Måneden med prikker" koble="Kalenderen fra Google må kobles til flisa.">{() => <Hendelsevalg>{innhold()}</Hendelsevalg>}</Data>
     </Ramme>
   );
 }
 
 const flis: FlisType = {
   type: 'prikkalender', navn: 'Kalender', ikon: 'calendar.badge.clock', farge: '#D93A30', under: 'Måneden med prikker, som i Apples Kalender', kategori: 'Tid og vær', b: 1, h: 3, populær: 35, kunTor: true, kilder: ['kalender'],
-  valg: [ett('stil', 'Utseende', 'maaned', [['maaned', 'Måned'], ['uke', 'Denne uka'], ['blad', 'Kalenderblad'], ['tidslinje', 'Uke og dag'], ['neste', 'Neste avtale størst']]), ...KALENDERVALG, ...FELLESVALG],
+  valg: [ett('stil', 'Utseende', 'maaned', [['maaned', 'Måned'], ['uke', 'Denne uka'], ['blad', 'Kalenderblad'], ['tidslinje', 'Uke og dag'], ['neste', 'Neste avtale størst']]), FYLL, ...KALENDERVALG, ...FELLESVALG],
   Flis: Prikkalender,
 };
 export default flis;

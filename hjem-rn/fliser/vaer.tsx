@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
-import { bryter, dagerMellom, Data, ett, FELLESVALG, farger, FLISFARGE, kl, liste, midnatt, type Props, type Rad, Rader, Ramme, Stor, Sym, TIME, to, Tx, UKEDAG, useTema, v, varighet } from './deler-kjente1';
+import { bryter, dagerMellom, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, kl, liste, merInnhold, midnatt, type Props, type Rad, Rader, Ramme, Stor, Sym, TIME, to, Tx, UKEDAG, useTema, v, varighet } from './deler-kjente1';
 import { useKilde, type Vaersted, type Vaertime, type Vakt } from './data';
 import type { FlisType } from './typer';
 import { erNatt, Figur, framover, glatt, grad, Himmel, himmel, klaer, spenn, tort, vaernavn, Vaersymbol, varsel } from './vaerdeler-kjente1';
@@ -115,13 +115,13 @@ function viktige(s: Vaersted, na: number, vakt?: Vakt): { id: string; ikon: stri
   const ved = vakt && s.timer.find((t) => Math.abs(t.tid - (vakt.start - TIME)) <= TIME / 2);
   if (vakt && ved) {
     const naar = `${dagerMellom(na, vakt.start) === 0 ? 'I dag' : dagerMellom(na, vakt.start) === 1 ? 'I morgen' : Stor(UKEDAG[new Date(vakt.start).getDay()])} før ${kl(vakt.start)}`;
-    ut.push(ved.nedbor >= 0.2 ? { id: 'vei', ikon: 'umbrella.fill', tekst: `${/snow/.test(ved.symbol) ? 'Snø' : 'Regn'} på vei til jobb`, under: `${naar}, ${grad(ved.temp)}` } : { id: 'vei', ikon: 'figure.walk', tekst: 'Tørt på vei til jobb', under: `${naar}, ${grad(ved.temp)}` });
+    ut.push(ved.nedbor >= 0.2 ? { id: 'vei', ikon: /snow/.test(ved.symbol) ? 'snowflake' : 'umbrella.fill', tekst: `${/snow/.test(ved.symbol) ? 'Snø' : 'Regn'} på vei til jobb`, under: `${naar}, ${grad(ved.temp)}` } : { id: 'vei', ikon: 'figure.walk', tekst: 'Tørt på vei til jobb', under: `${naar}, ${grad(ved.temp)}` });
     if (ved.temp <= 0.5) ut.push({ id: 'rute', ikon: 'car.fill', tekst: 'Is på ruta', under: 'Varm bilen før du går' });
   }
   const g = glatt(s, na);
   if (g) ut.push({ id: 'glatt', ikon: 'exclamationmark.triangle.fill', tekst: g.tid <= na ? 'Kan være glatt nå' : `Kan være glatt fra ${kl(g.tid)}`, under: 'Vått og rundt null grader' });
   const reg = varsel(s, na);
-  ut.push(reg ? { id: 'regn', ikon: 'cloud.rain.fill', tekst: reg.replace('. Ta med paraply', ''), under: reg.includes('paraply') ? 'Ta med paraply' : 'Det neste døgnet' } : { id: 'regn', ikon: 'sun.max.fill', tekst: 'Opphold det neste døgnet', under: 'Paraplyen kan stå' });
+  ut.push(reg ? { id: 'regn', ikon: reg.ikon, tekst: reg.tekst.replace('. Ta med paraply', ''), under: reg.regn ? 'Ta med paraply' : 'Det neste døgnet' } : { id: 'regn', ikon: 'sun.max.fill', tekst: 'Opphold det neste døgnet', under: 'Paraplyen kan stå' });
   const t = tort(s, na);
   if (t) ut.push({ id: 'ute', ikon: 'hammer.fill', tekst: 'Tørt nok til å jobbe ute', under: `${dagerMellom(na, t.fra) === 0 ? 'I dag' : dagerMellom(na, t.fra) === 1 ? 'I morgen' : 'Overmorgen'} ${kl(t.fra)}–${kl(t.til)}` });
   return ut;
@@ -151,7 +151,7 @@ function Innhold({ p, s, andre, na, stil, W, vakt, naer }: { p: Props; s: Vaerst
   const reg = varsel(s, na), g = v(p, 'glatt', false) ? glatt(s, na) : null;
   const vedVakt = v(p, 'vedVakt', false) && vakt ? s.timer.find((x) => Math.abs(x.tid - vakt.start) <= TIME / 2) : undefined;
   const linjer = ([
-    reg && { id: 'reg', rad: <Linje ikon="umbrella.fill" tekst={reg} /> },
+    reg && { id: 'reg', rad: <Linje ikon={reg.ikon} tekst={reg.tekst} /> },
     g && { id: 'glatt', rad: <Linje ikon="exclamationmark.triangle.fill" tekst={g.tid <= na ? 'Kan være glatt nå' : `Kan være glatt fra ${kl(g.tid)}`} /> },
     vedVakt && { id: 'vakt', rad: <Linje ikon="tram.fill" tekst={`${grad(vedVakt.temp)} og ${vaernavn(vedVakt.symbol).toLowerCase()} når vakta begynner ${kl(vakt!.start)}`} /> },
   ] as (Rad | null | undefined | '')[]).filter((x): x is Rad => !!x);
@@ -169,7 +169,7 @@ function Innhold({ p, s, andre, na, stil, W, vakt, naer }: { p: Props; s: Vaerst
       <View style={{ flex: 1, flexDirection: 'row', gap: 28 }}>
         <View style={{ width: hb, gap: 14 }}>
           <Naa s={s} na={na} str={92} bred vind />
-          {reg ? <Linje ikon="umbrella.fill" tekst={reg} stor /> : null}
+          {reg ? <Linje ikon={reg.ikon} tekst={reg.tekst} stor /> : null}
           {glatt(s, na) ? <Linje ikon="exclamationmark.triangle.fill" tekst={(() => { const q = glatt(s, na)!; return q.tid <= na ? 'Kan være glatt nå' : `Kan være glatt fra ${kl(q.tid)}`; })()} stor /> : null}
           <Timerad timer={framover(s, na, 14).slice(0, 10)} na={na} />
           <View style={{ flex: 1, minHeight: 120 }}><Graf timer={framover(s, na, 24)} b={hb} h={Math.max(120, H - 240 - (reg ? 62 : 0) - (glatt(s, na) ? 62 : 0) - 28)} na={na} /></View>
@@ -227,15 +227,16 @@ function Innhold({ p, s, andre, na, stil, W, vakt, naer }: { p: Props; s: Vaerst
     ) }))} />;
   }
   // Standard og levende: som Swift-flisa
-  if (lav && p.b > 1) return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 20 }}><View style={{ width: '46%' }}><Naa s={s} na={na} str={68} vind={vind} uten={stil === 'levende'} /></View><View style={{ flex: 1 }}><Timerad timer={h3.slice(0, 5)} na={na} /></View></View>;
+  const mer = merInnhold(p) || stil === 'levende';
+  if (lav && p.b > 1 && mer) return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 20 }}><View style={{ width: '46%' }}><Naa s={s} na={na} str={68} vind={vind} uten={stil === 'levende'} /></View><View style={{ flex: 1 }}><Timerad timer={h3.slice(0, 5)} na={na} /></View></View>;
   // Høye fliser får uka, og store flater får kurven, så ingenting står tomt
-  const uke = p.h > 2 && s.dager.length > 1, kurve = !lav && !uke && p.b > 1;
+  const uke = mer && p.h > 2 && s.dager.length > 1, kurve = mer && !lav && !uke && p.b > 1;
   return (
     <>
       <Naa s={s} na={na} str={lav ? 72 : 80} bred={p.b > 1} vind={vind} uten={stil === 'levende' && t.livlig} />
       {lav ? null : uke || kurve ? <View style={{ gap: 8 }}>{[...linjer, ...(sted2 ? [{ id: 'sted2', rad: sted2 }] : [])].map((x) => <View key={x.id}>{x.rad}</View>)}</View> : <Rader rader={[...linjer, ...(sted2 ? [{ id: 'sted2', rad: sted2 }] : [])]} />}
       {uke ? <Uke s={s} na={na} /> : null}
-      {kurve ? <View style={{ flex: 1, justifyContent: 'flex-end' }}><Graf timer={framover(s, na, 24)} b={W} h={Math.max(90, H - 128 - (linjer.length + (sted2 ? 1 : 0)) * 52)} na={na} /></View> : lav ? null : <Timerad timer={h3.slice(0, 5)} na={na} />}
+      {kurve ? <View style={{ flex: 1, justifyContent: 'flex-end' }}><Graf timer={framover(s, na, 24)} b={W} h={Math.max(90, H - 128 - (linjer.length + (sted2 ? 1 : 0)) * 52)} na={na} /></View> : lav ? null : <Timerad timer={h3.slice(0, p.b > 1 ? 6 : 5)} na={na} />}
     </>
   );
 }
@@ -244,7 +245,7 @@ const flis: FlisType = {
   type: 'vaer', navn: 'Vær', ikon: 'cloud.sun.fill', farge: '#0A6FE8', under: 'Varselet fra Yr, klærne og regnet', kategori: 'Tid og vær', b: 1, h: 2, populær: 45, kilder: ['vaer'],
   valg: [
     ett('stil', 'Utseende', 'standard', [['standard', 'Vanlig'], ['levende', 'Levende himmel'], ['graf', 'Graf'], ['uke', 'Uke'], ['klaer', 'Hva tar jeg på meg'], ['regn', 'Regn de neste 90 min'], ['viktig', 'Bare det som betyr noe']]),
-    { id: 'steder', navn: 'Steder', slag: 'fra', kilde: 'vaersteder', flere: true }, bryter('to', 'Vis to steder'), bryter('glatt', 'Varsle om glatt'), farger('livlig'), bryter('vind', 'Vind'), bryter('vedVakt', 'Været når vakta begynner'), ...FELLESVALG,
+    { id: 'steder', navn: 'Steder', slag: 'fra', kilde: 'vaersteder', flere: true }, bryter('to', 'Vis to steder'), bryter('glatt', 'Varsle om glatt'), farger('livlig'), FYLL, bryter('vind', 'Vind'), bryter('vedVakt', 'Været når vakta begynner'), ...FELLESVALG,
   ],
   Flis: Vaer,
 };

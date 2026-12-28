@@ -39,12 +39,12 @@ export function spenn(s: Vaersted, na: number) {
   if (!t.length || Math.min(...t) === Math.max(...t)) return '';
   return `${grad(Math.min(...t))} til ${grad(Math.max(...t))}`;
 }
-/** Første nedbør det neste døgnet, samme tekst som på iPaden før */
-export function varsel(s: Vaersted, na: number) {
+/** Første nedbør det neste døgnet, samme tekst som på iPaden før. Paraply bare for regn. */
+export function varsel(s: Vaersted, na: number): { tekst: string; ikon: string; regn: boolean } | null {
   const f = framover(s, na).find((t) => t.nedbor >= 0.3);
   if (!f) return null;
   const hva = f.symbol.includes('snow') ? 'Snø' : f.symbol.includes('sleet') ? 'Sludd' : 'Regn', p = hva === 'Regn' ? '. Ta med paraply' : '';
-  return f.tid <= na ? `${hva} nå${p}` : `${hva} fra kl. ${to(new Date(f.tid).getHours())}${dagerMellom(na, f.tid) ? ' i morgen' : ''}${p}`;
+  return { regn: hva === 'Regn', ikon: hva === 'Regn' ? 'umbrella.fill' : hva === 'Snø' ? 'snowflake' : 'cloud.sleet.fill', tekst: f.tid <= na ? `${hva} nå${p}` : `${hva} fra kl. ${to(new Date(f.tid).getHours())}${dagerMellom(na, f.tid) ? ' i morgen' : ''}${p}` };
 }
 /** Vått og rundt null, eller vått før det fryser */
 export function glatt(s: Vaersted, na: number, timer = 18): Vaertime | null {
@@ -63,7 +63,7 @@ export function tort(s: Vaersted, na: number) {
 
 export type Klaer = { lue: boolean; skjerf: boolean; votter: boolean; jakke: 'ingen' | 'genser' | 'lett' | 'varm'; regn: boolean; snosko: boolean; solbriller: boolean; kort: boolean; liste: string[] };
 export function klaer(t: Vaertime[]): Klaer {
-  const kald = Math.min(...t.map((x) => x.temp - Math.max(0, (x.vind ?? 0) - 3) * 0.6)), vatt = t.some((x) => x.nedbor >= 0.2 && x.temp > 0.5), sno = t.some((x) => x.symbol.includes('snow') || (x.nedbor >= 0.2 && x.temp <= 0.5));
+  const kald = Math.min(...t.map((x) => x.temp - Math.max(0, (x.vind ?? 0) - 3) * 0.6)), vatt = t.some((x) => x.nedbor >= 0.2 && x.temp > 0.5 && !x.symbol.includes('snow')), sno = t.some((x) => x.symbol.includes('snow') || (x.nedbor >= 0.2 && x.temp <= 0.5));
   const sol = t.some((x) => /^(clearsky|fair)_day/.test(x.symbol) && x.temp > 8), jakke = kald < 4 ? 'varm' : kald < 12 ? 'lett' : kald < 17 ? 'genser' : 'ingen';
   const k = { lue: kald < 2, skjerf: kald < -2, votter: kald < 0, jakke, regn: vatt, snosko: sno, solbriller: sol, kort: kald >= 18 } as const;
   const liste = [{ varm: 'Varm jakke', lett: 'Lett jakke', genser: 'Genser', ingen: 'T-skjorte' }[jakke], k.lue && (k.votter ? 'Lue og votter' : 'Lue'), k.skjerf && 'Skjerf', k.regn && 'Paraply', k.snosko && 'Vintersko', k.solbriller && 'Solbriller', k.kort && 'Shorts'].filter((x): x is string => !!x);

@@ -58,6 +58,10 @@ export const liste = (p: { valg: Record<string, unknown> }, id: string): string[
 export const ett = (id: string, navn: string, standard: string, mulige: [string, string][]): Valg => ({ id, navn, slag: 'ett', standard, mulige: mulige.map(([v, navn]) => ({ v, navn })) });
 export const bryter = (id: string, navn: string, standard = false): Valg => ({ id, navn, slag: 'bryter', standard });
 export const farger = (standard: 'livlig' | 'tradisjonell'): Valg => ett('utseende', 'Farger', standard, [['livlig', 'Livlig'], ['tradisjonell', 'Tradisjonell']]);
+/** Fliser som sto på veggen fra før, har ikke valget og ser ut som før. «Legg til» skriver STARTVALG på nye fliser (Tor 28.12.2026). */
+export const FYLL = ett('fyll', 'Innhold', 'for', [['for', 'Som før'], ['mer', 'Fyll hele flisa']]);
+export const STARTVALG = { fyll: 'mer' };
+export const merInnhold = (p: { valg: Record<string, unknown>; stor?: boolean }) => !!p.stor || v(p, 'fyll', 'for') === 'mer';
 /** Det samme bak blyanten på alle flisene. `Ramme` og `Tx` bruker dem. */
 export const FELLESVALG: Valg[] = [
   { id: 'navn', navn: 'Eget navn', slag: 'tekst', hint: 'Navnet på flisa' },
@@ -75,8 +79,11 @@ export function Tx({ s = 17, w, svak, farge, fast, style, ...p }: TextProps & { 
   );
 }
 
+/** De flerfargede værsymbolene har hvite skyer. På lys bunn males skyen grå, som VaerSymbol i Swift. */
+const palett = (n: string) => (n.includes('sun') && n.includes('cloud') ? ['#8494A5', '#F5A623', '#2F86F0'] : n.includes('moon') && n.includes('cloud') ? ['#8494A5', '#7B78D8', '#2F86F0'] : n.startsWith('cloud') ? ['#8494A5', '#2F86F0'] : null);
 export function Sym({ navn, str = 18, farge, flere }: { navn: string; str?: number; farge?: string; flere?: boolean }) {
-  const t = useTema();
+  const t = useTema(), farger = flere && t.tekst !== '#fff' ? palett(navn) : null;
+  if (farger) return <SymbolView name={navn as never} size={str} type="palette" colors={farger} />;
   return <SymbolView name={navn as never} size={str} tintColor={flere ? undefined : farge ?? t.tekst} type={flere ? 'multicolor' : 'monochrome'} />;
 }
 
@@ -108,7 +115,7 @@ export function Ramme({ p, farger: f, standard, ikon, tittel, bunn, tone, luft =
         <View style={st.topp}>
           {ikon ? <Sym navn={ikon} str={15} farge={tema.svak} /> : null}
           <Tx s={14} w="700" svak style={{ flexShrink: 1 }}>{navn.toUpperCase()}</Tx>
-          {hoyre ? <View style={{ marginLeft: 'auto' }}>{hoyre}</View> : null}
+          {hoyre ? <View style={{ position: 'absolute', right: 0, top: 0 }}>{hoyre}</View> : null}
         </View>
       ) : null}
       {children}
@@ -135,6 +142,23 @@ export function Bakbilde({ adresse }: { adresse: string }) {
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,10,24,.45)' }]} />
     </View>
   );
+}
+
+const SMAAORD = /\s+(?:i|på|hos|med|en|et|ei|til|av|og|for|fra|ved|om|den|det|de)$/i;
+/** Teksten delt på hele ord i høyst så mange linjer. Ord som ikke får plass, utelates – aldri et ord delt på midten. */
+export function heleOrd(tekst: string, bredde: number, str: number, linjer = 1): { linjer: string[]; str: number; hel: boolean } {
+  const ord = tekst.trim().split(/\s+/), tegn = (s: number) => bredde / (s * 0.56), ut: string[] = [];
+  // Er det første ordet for langt, blir skriften litt mindre
+  const s = Math.max(str * 0.82, Math.min(str, bredde / (Math.max(1, ord[0].length) * 0.58)));
+  let i = 0;
+  while (i < ord.length && ut.length < linjer) {
+    let l = ord[i++];
+    while (i < ord.length && (l + ' ' + ord[i]).length <= tegn(s)) l += ' ' + ord[i++];
+    ut.push(l);
+  }
+  const hel = i >= ord.length;
+  if (!hel) { let x = ut[ut.length - 1]; while (SMAAORD.test(x)) x = x.replace(SMAAORD, ''); ut[ut.length - 1] = x; }
+  return { linjer: ut, str: s, hel };
 }
 
 // MARK: Trykk
@@ -247,7 +271,7 @@ export function Mangler({ ikon, viser, koble, liten }: { ikon: string; viser: st
 export function Data<D>({ k, navn, p, ikon, viser, koble, children }: { k: Kilde<D>; navn: string; p: FlisProps; ikon: string; viser: string; koble: string; children: (d: D) => ReactNode }) {
   const t = useTema();
   if (k.status === 'laast') return <Laast />;
-  if (k.data !== undefined && k.status !== 'mangler') return <>{children(k.data)}</>;
+  if (k.data !== undefined && k.status !== 'mangler') return k.status === 'feil' ? <>{children(k.data)}<Feillinje tekst={k.feil ?? `Fikk ikke hentet ${viser.toLowerCase()}`} navn={navn} /></> : <>{children(k.data)}</>;
   if (k.status === 'henter') return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}><ActivityIndicator color={t.tekst} /><Tx svak>Henter</Tx></View>;
   if (k.status === 'feil') {
     return (
@@ -258,6 +282,11 @@ export function Data<D>({ k, navn, p, ikon, viser, koble, children }: { k: Kilde
     );
   }
   return <Mangler ikon={ikon} viser={viser} koble={koble} liten={p.h === 1 && !p.stor} />;
+}
+
+/** De forrige tallene står, og feilen under med «Prøv igjen», som i Swift-flisene */
+function Feillinje({ tekst, navn }: { tekst: string; navn: string }) {
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Tx s={14} w="600" farge="#FF9F0A" style={{ flex: 1 }}>{tekst}</Tx><Knapp liten ikon="arrow.clockwise" tekst="Prøv igjen" trykk={() => { void utfor('kilde.hent', { navn }); }} /></View>;
 }
 
 /** Skjermen er åpen for Tor. Vet vi det ikke, regnes den som låst. */
@@ -424,6 +453,6 @@ const st = StyleSheet.create({
   oppe: { position: 'absolute', left: 0, right: 0, top: 0 },
   skjult: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   merke: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  boble: { position: 'absolute', left: 8, right: 8, bottom: 8, minHeight: 52, borderRadius: 24, paddingLeft: 18, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(44,44,46,.97)' },
+  boble: { zIndex: 5, position: 'absolute', left: 8, right: 8, bottom: 8, minHeight: 52, borderRadius: 24, paddingLeft: 18, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(44,44,46,.97)' },
   angre: { minHeight: 44, minWidth: 72, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: 'rgba(255,255,255,.18)' },
 });

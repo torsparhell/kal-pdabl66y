@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useNa } from '../nyeFliser';
-import { bryter, Data, ett, FELLESVALG, farger, FLISFARGE, flertall, kl, Laast, liste, midnatt, MND, type Props, type Rad, Rader, Ramme, Sym, Tx, useSynlig, v } from './deler-kjente1';
+import { bryter, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, flertall, kl, Laast, liste, merInnhold, midnatt, MND, type Props, type Rad, Rader, Ramme, Sym, Tx, useAngre, useSynlig, v } from './deler-kjente1';
 import { type Post, useKilde, utfor } from './data';
 import type { FlisType } from './typer';
 
@@ -10,7 +10,7 @@ type Brev = Post & { vedlegg?: boolean; venterSvar?: boolean };
 const FARGE = ['#2F7DE1', '#D9527F', '#2E9E5B', '#8B55CF', '#D9822B', '#1E9AA8'];
 const farge = (s: string) => FARGE[[...s].reduce((n, c) => n + c.charCodeAt(0), 0) % FARGE.length];
 const naar = (b: Brev, na: number) => (midnatt(b.tid) === midnatt(na) ? kl(b.tid) : `${new Date(b.tid).getDate()}. ${MND[new Date(b.tid).getMonth()].slice(0, 3)}`);
-const aapne = (b: Brev) => { void utfor('post.aapne', { id: b.id }); };
+const Aapne = createContext<(b: Brev) => void>(() => {});
 
 function Merke({ navn, str, antall }: { navn: string; str: number; antall?: number }) {
   return (
@@ -22,6 +22,7 @@ function Merke({ navn, str, antall }: { navn: string; str: number; antall?: numb
 }
 
 function Brevrad({ b, na, linjer, emne, stor }: { b: Brev; na: number; linjer: number; emne: boolean; stor?: boolean }) {
+  const aapne = useContext(Aapne);
   return (
     <Pressable onPress={() => aapne(b)} accessibilityRole="button" accessibilityLabel={`${b.fra}: ${emne ? b.emne : 'åpne'}`} accessibilityHint="Åpner e-posten i Brev" style={({ pressed }) => [{ flexDirection: 'row', gap: 11, minHeight: 44, alignItems: emne ? 'flex-start' : 'center' }, pressed && { opacity: 0.6 }]}>
       <Merke navn={b.fra} str={stor ? 42 : 32} />
@@ -45,6 +46,7 @@ const Antall = ({ n, lav, under }: { n: number; lav: boolean; under?: string }) 
 
 function BrevFlis(p: Props) {
   const na = useNa(60000), k = useKilde('post'), teller = useKilde('postantall'), synlig = useSynlig(p, k), lav = p.h === 1 && !p.stor, [konto, settKonto] = useState<string | null>(null);
+  const angre = useAngre(), aapne = (b: Brev) => { void utfor('post.aapne', { id: b.id }).then((s) => { if (!s.ok) angre.sett({ tekst: s.feil ?? 'Brev er ikke installert på denne skjermen' }); }); };
   const bare = liste(p, 'avsendere'), kontoer = liste(p, 'kontoer'), vedlegg = v(p, 'bareVedlegg', false), visVedlegg = v(p, 'visVedlegg', true);
   const post = ((k.data ?? []) as Brev[]).filter((b) => (!bare.length || bare.some((a) => b.fra.toLowerCase().includes(a.toLowerCase()))) && (!kontoer.length || kontoer.includes(b.konto)) && (!vedlegg || b.vedlegg)).map((b) => (visVedlegg ? b : { ...b, vedlegg: false })).sort((a, b) => b.tid - a.tid);
   const stil = v(p, 'stil', 'standard'), emne = !v(p, 'utenEmne', false), antall = (teller.data as { antall: number } | undefined)?.antall ?? k.data?.length;
@@ -74,30 +76,30 @@ function BrevFlis(p: Props) {
       const har = post.some((b) => b.venterSvar !== undefined), vis = har ? post.filter((b) => b.venterSvar) : post, ord = ['Ingenting', 'Én ting', 'To ting', 'Tre ting', 'Fire ting', 'Fem ting'][vis.length] ?? `${vis.length} ting`;
       return <View style={{ flex: 1, justifyContent: lav ? 'center' : 'flex-start', gap: lav ? 4 : 16 }}><Tx s={lav ? 27 : 32} w="800">{har ? `${ord} trenger deg` : `${ord} å lese`}</Tx>{lav ? <Tx s={17} svak>{vis.slice(0, 2).map((b) => b.fra).join(' og ') || 'Resten kan vente'}</Tx> : <Rader rader={vis.map((b) => ({ id: b.id, rad: <Brevrad b={b} na={na} linjer={vis.length < 4 ? 3 : 0} emne={emne} /> }))} mellom={16} />}</View>;
     }
-    return <Standard post={post.slice(0, v(p, 'antall', 5))} na={na} emne={emne && stil !== 'navn'} spalter={p.b > 1 ? 2 : 1} />;
+    return <Standard post={post.slice(0, v(p, 'antall', 5))} na={na} emne={emne && stil !== 'navn'} spalter={p.b > 1 && merInnhold(p) ? 2 : 1} mer={merInnhold(p)} />;
   };
   return (
-    <Ramme p={p} tittel="Brev" ikon="envelope" farger={FLISFARGE.brev} standard="tradisjonell">
-      {synlig === 'alt' ? <Data k={k} navn="post" p={p} ikon="envelope" viser="Uleste e-poster" koble="Logg inn på e-posten i Brev, så kommer den hit.">{innhold}</Data>
+    <Aapne.Provider value={aapne}><Ramme p={p} tittel="Brev" ikon="envelope" farger={FLISFARGE.brev} standard="tradisjonell">
+      {angre.vis}{synlig === 'alt' ? <Data k={k} navn="post" p={p} ikon="envelope" viser="Uleste e-poster" koble="Logg inn på e-posten i Brev, så kommer den hit.">{innhold}</Data>
         : synlig === 'litt' && antall !== undefined ? <Pressable style={{ flex: 1 }} onPress={() => { void utfor('skjerm.laasOpp'); }} accessibilityRole="button" accessibilityLabel={`${antall} uleste e-poster. Lås opp med fingeren`}><Antall n={antall} lav={lav} /></Pressable>
         : <Laast rader={lav ? 2 : 3} />}
-    </Ramme>
+    </Ramme></Aapne.Provider>
   );
 }
 
 /** Så mange som valgt og som får plass. Plassen som er igjen, går til utdrag fra e-postene. Aldri «og N til». */
-function Standard({ post, na, emne, spalter }: { post: Brev[]; na: number; emne: boolean; spalter: number }) {
+function Standard({ post, na, emne, spalter, mer }: { post: Brev[]; na: number; emne: boolean; spalter: number; mer: boolean }) {
   const [h, settH] = useState(0), rader = Math.ceil(post.length / spalter);
   // Linjene det er plass til utover avsender og emne, øverst først, høyst fire per e-post
-  const linjer = Math.max(0, Math.floor((h - rader * 44 - (rader - 1) * 12) / 18)), til = (i: number) => { const r = Math.floor(i / spalter); return Math.min(4, Math.floor(linjer / rader) + (r < linjer % rader ? 1 : 0)); };
-  return <View style={{ flex: 1 }} onLayout={(e) => settH(e.nativeEvent.layout.height)}>{h ? <Rader spalter={spalter} luft={24} mellom={12} fyll rader={post.map((b, i) => ({ id: b.id, rad: <Brevrad b={b} na={na} linjer={til(i)} emne={emne} /> }))} /> : null}</View>;
+  const linjer = Math.max(0, Math.floor((h - rader * 44 - (rader - 1) * 12) / 18)), til = (i: number) => { const r = Math.floor(i / spalter); return Math.min(mer ? 4 : post.length <= 4 ? 2 : 1, Math.floor(linjer / rader) + (r < linjer % rader ? 1 : 0)); };
+  return <View style={{ flex: 1 }} onLayout={(e) => settH(e.nativeEvent.layout.height)}>{h ? <Rader spalter={spalter} luft={24} mellom={12} fyll={mer} rader={post.map((b, i) => ({ id: b.id, rad: <Brevrad b={b} na={na} linjer={til(i)} emne={emne} /> }))} /> : null}</View>;
 }
 
 const flis: FlisType = {
   type: 'brev', navn: 'Brev', ikon: 'envelope.fill', farge: '#1F87D1', under: 'Uleste e-poster', kategori: 'Penger og post', b: 1, h: 2, populær: 44, kunTor: true, kunNaer: true, kilder: ['post'],
   valg: [
     ett('stil', 'Utseende', 'standard', [['standard', 'Vanlig'], ['navn', 'Bare navn'], ['antall', 'Bare antall'], ['bobler', 'Avsendere som bobler'], ['ro', 'Ro']]), { id: 'antall', navn: 'Antall e-poster', slag: 'tall', min: 3, maks: 10, standard: 5 },
-    { id: 'avsendere', navn: 'Bare fra disse', slag: 'fra', kilde: 'avsendere', flere: true }, { id: 'kontoer', navn: 'Kontoer', slag: 'fra', kilde: 'postkontoer', flere: true }, farger('tradisjonell'),
+    { id: 'avsendere', navn: 'Bare fra disse', slag: 'fra', kilde: 'avsendere', flere: true }, { id: 'kontoer', navn: 'Kontoer', slag: 'fra', kilde: 'postkontoer', flere: true }, farger('tradisjonell'), FYLL,
     bryter('utenEmne', 'Skjul emne og innhold'), bryter('bareVedlegg', 'Bare med vedlegg'), bryter('visVedlegg', 'Merke på e-post med vedlegg', true), ...FELLESVALG,
   ],
   Flis: BrevFlis,

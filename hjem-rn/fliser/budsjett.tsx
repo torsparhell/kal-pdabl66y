@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
-import { bryter, dagerMellom, Data, ett, FELLESVALG, farger, FLISFARGE, kr, liste, midnatt, OgFlere, type Props, type Rad, Rader, Ramme, Ring, Stolpe, Sym, Tx, useSynlig, useTema, v } from './deler-kjente1';
+import { bryter, dagerMellom, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, kr, liste, merInnhold, midnatt, OgFlere, type Props, type Rad, Rader, Ramme, Ring, Stolpe, Sym, Tx, useSynlig, useTema, v } from './deler-kjente1';
 import { useKilde } from './data';
 import { andel, Form, Litt, PENGEFARGE, type Post, pst, Soyler, symbol } from './pengedeler-kjente1';
 import type { FlisType } from './typer';
@@ -31,7 +31,7 @@ function Innhold({ p, poster, lav, visning, na }: { p: Props; poster: Post[]; la
   };
   const farge = (m: Post, i: number) => (andel(m) < 0.1 ? '#FF9F40' : t.tekst === '#fff' ? PENGEFARGE[i % PENGEFARGE.length] : ['#1E9E63', '#2374D9', '#8A4FD0', '#148F8F', '#C9417D', '#B07A00'][i % 6]);
   const ring = (m: Post, i: number, str: number) => <Ring str={str} andel={andel(m)} farge={farge(m, i)} tykk={str / 8}><Sym navn={symbol(m.navn, m.slag)} str={str * 0.36} farge={farge(m, i)} /></Ring>;
-  const per = (p.hoyde - 60) / Math.ceil(poster.length / (p.b > 1 ? 2 : 1)), stort = kompakt ? 34 : Math.round(Math.min(104, Math.max(50, per * 0.62)));
+  const per = (p.hoyde - 60) / Math.ceil(poster.length / (p.b > 1 ? 2 : 1)), mer = merInnhold(p), stort = kompakt ? 34 : !mer ? 50 : Math.round(Math.min(104, Math.max(50, per * 0.62)));
   const liten = (m: Post, i: number) => <View key={m.id} style={{ flex: 1, alignItems: 'center', gap: 4 }}>{ring(m, i, 50)}<Tx s={16} w="700" fast numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: 'center' }}>{tekst(m)}</Tx><Tx s={13} svak fast style={{ textAlign: 'center' }}>{m.navn}</Tx></View>;
   const rad = (m: Post, i: number, str = stort): Rad => ({ id: m.id, rad: <View style={{ flexDirection: 'row', alignItems: 'center', gap: kompakt ? 9 : 13 }}>{ring(m, i, str)}<View style={{ flex: 1 }}><Tx s={kompakt ? 17 : Math.min(38, 23 + (str - 50) * 0.3)} w="800" fast numberOfLines={1} adjustsFontSizeToFit style={{ fontVariant: ['tabular-nums'] }}>{tekst(m)}</Tx><Tx s={str > 54 ? 17 : 14} svak>{Math.abs(m.naa) < 0.5 ? `${m.navn} · brukt opp` : m.navn}</Tx></View></View> });
   // Dager til lønn: er lønnsdagen passert, gjelder neste måned. Helg flytter den til fredagen før.
@@ -62,14 +62,14 @@ function Innhold({ p, poster, lav, visning, na }: { p: Props; poster: Post[]; la
     return <View style={{ flex: 1, gap: 14 }}><View style={{ gap: 5 }}><Tx s={lav ? 42 : 60} w="800" fast numberOfLines={1} adjustsFontSizeToFit>{tekst(m)}</Tx><Tx s={lav ? 17 : 19} w="700">{m.navn}</Tx><Stolpe andel={andel(m)} hoyde={14} farge={farge(m, 0)} /></View>{lav ? null : <Rader rader={resten.map((q, i) => ({ id: q.id, rad: <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Sym navn={symbol(q.navn, q.slag)} str={16} farge={farge(q, i + 1)} /><Tx s={16} w="600" style={{ flex: 1 }}>{q.navn}</Tx><Tx s={16} w="700">{tekst(q)}</Tx></View> }))} rest={flere} mellom={10} />}{lav ? null : lonnRad}</View>;
   }
   if (lav || (kompakt && p.b > 1)) return <><View style={{ flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center' }}>{poster.slice(0, 3 * p.b).map(liten)}</View>{lav ? null : lonnRad}</>;
-  return <><Rader rader={poster.map((m, i) => rad(m, i))} spalter={p.b > 1 ? 2 : 1} mellom={kompakt ? 9 : 15} rest={flere} fyll />{lonnRad}</>;
+  return <><Rader rader={poster.map((m, i) => rad(m, i))} spalter={p.b > 1 ? 2 : 1} mellom={kompakt ? 9 : 15} rest={flere} fyll={mer} />{lonnRad}</>;
 }
 
 const flis: FlisType = {
   type: 'budsjett', navn: 'Budsjett', ikon: 'creditcard.fill', farge: '#7554CC', under: 'Hva du har igjen denne måneden', kategori: 'Penger og post', b: 1, h: 2, populær: 30, kunTor: true, kunNaer: true, kilder: ['penger'],
   valg: [
     ett('stil', 'Utseende', 'stor', [['stor', 'Stort'], ['kompakt', 'Kompakt'], ['glass', 'Glass'], ['termometer', 'Termometer'], ['soyler', 'Søyler'], ['ett', 'Én post stor']]), { id: 'poster', navn: 'Poster', slag: 'fra', kilde: 'budsjettposter', flere: true },
-    ett('visning', 'Vis', 'igjen', [['igjen', 'Igjen'], ['brukt', 'Brukt av budsjett'], ['prosent', 'Prosent']]), bryter('lonn', 'Dager til lønn'), farger('tradisjonell'), { id: 'lonnsdag', navn: 'Lønnsdag', slag: 'tall', min: 1, maks: 31, standard: 12 }, bryter('retning', 'Aldri beløp'), ...FELLESVALG,
+    ett('visning', 'Vis', 'igjen', [['igjen', 'Igjen'], ['brukt', 'Brukt av budsjett'], ['prosent', 'Prosent']]), bryter('lonn', 'Dager til lønn'), farger('tradisjonell'), FYLL, { id: 'lonnsdag', navn: 'Lønnsdag', slag: 'tall', min: 1, maks: 31, standard: 12 }, bryter('retning', 'Aldri beløp'), ...FELLESVALG,
   ],
   Flis: Budsjett,
 };

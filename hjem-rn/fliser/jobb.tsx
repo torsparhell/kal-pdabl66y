@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useNa } from '../nyeFliser';
-import { bryter, DAG, dagerMellom, dagnavn, Data, ett, FELLESVALG, farger, FLISFARGE, kl, langDato, midnatt, nar, om, type Props, type Rad, Rader, Ramme, Ring, Stor, Stolpe, TIME, Tx, UKEDAG, useTema, v, VAKTFARGE, VAKTNAVN, varighet } from './deler-kjente1';
+import { bryter, DAG, dagerMellom, dagnavn, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, kl, langDato, merInnhold, midnatt, nar, om, type Props, type Rad, Rader, Ramme, Ring, Stor, Stolpe, Sym, TIME, Tx, UKEDAG, useTema, v, VAKTFARGE, VAKTNAVN, varighet } from './deler-kjente1';
 import { useKilde, type Vakt } from './data';
 import type { FlisType } from './typer';
 
@@ -109,6 +109,7 @@ function Innhold({ p, na, alle, w, skjerm }: { p: Props; na: number; alle: Vakt[
   const paa = w.start <= na, igjen = paa ? w.slutt - na : w.start - na;
   const morgen = [tw.vekk && tw.vekk > na && `Vekking ${kl(tw.vekk)}`, tw.gaa && tw.gaa > na && `gå ${kl(tw.gaa)}`].filter(Boolean).join(', ');
   const til = sluttid === 'nederst' ? <Tx s={14} svak style={{ fontVariant: ['tabular-nums'] }}>{`til ${kl(w.slutt)}`}</Tx> : null;
+  const endret = (w as Vakt & { endret?: boolean }).endret ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Sym navn="exclamationmark.triangle.fill" str={17} farge="#FFB340" /><Tx s={17} w="700" farge="#FFB340">Endret i TPO</Tx></View> : null;
   // Første hele dag uten vakt, også når en nattevakt slutter den dagen. Bare så langt vaktene er lagt ut.
   const ledig = (i: number) => !alle.some((x) => x.start < midnatt(na, i + 1) && x.slutt > midnatt(na, i)), sisteKjent = Math.max(...alle.map((x) => x.slutt));
   let fri = 0;
@@ -128,7 +129,7 @@ function Innhold({ p, na, alle, w, skjerm }: { p: Props; na: number; alle: Vakt[
                 <Tx s={76} w="800" fast style={{ fontVariant: ['tabular-nums'], lineHeight: 80 }}>{kl(x.start)}</Tx>
                 <View style={{ flex: 1, paddingBottom: 8 }}><Tx s={22} w="700">{`Oppmøte ${dagnavn(x.start, na).toLowerCase()}`}</Tx><Tx s={18} svak>{`Ferdig ${kl(x.slutt)} · ${varighet(x.slutt - x.start)}`}</Tx></View>
               </View>
-              <Stripe w={x} na={na} {...tx} b={W * 0.64} />
+              {x.id === w.id ? endret : null}<Stripe w={x} na={na} {...tx} b={W * 0.64} />
               {punkter(x).length ? <Perler w={x} na={na} str={21} tider={punkter(x).some((o) => o.tid)} /> : <Tx s={18} svak>Oppgavene kommer når dagsverket er lagt ut.</Tx>}
             </>
           )}
@@ -166,14 +167,14 @@ function Innhold({ p, na, alle, w, skjerm }: { p: Props; na: number; alle: Vakt[
   const h = skjerm(w);
   if (h && p.b >= 2 && p.h >= 3) return <><Topp w={w} na={na} sluttid={sluttid} str={30} /><View style={{ flex: 1 }}><DagsverkHtml html={h} /></View>{til}</>;
   // Brede fliser får uka ved siden av, og høye får den nederst
-  const liste = punkter(w).length ? <Perler w={w} na={na} str={lav ? 14 : 17} maks={p.h > 2 ? 9 : 5} /> : null;
-  if (p.b > 1) return medUken(<View style={{ flex: 1, gap: 6 }}><Topp w={w} na={na} sluttid={sluttid} str={32} />{morgen ? <Tx s={15} w="600" svak>{Stor(morgen)}</Tx> : null}<View style={{ flex: 1 }}>{liste}</View>{til}</View>);
+  const mer = merInnhold(p), liste = punkter(w).length ? <Perler w={w} na={na} str={lav ? 14 : 17} maks={mer && p.h > 2 ? 9 : 5} /> : null;
+  if (mer && p.b > 1) return medUken(<View style={{ flex: 1, gap: 6 }}><Topp w={w} na={na} sluttid={sluttid} str={32} />{endret}{morgen ? <Tx s={15} w="600" svak>{Stor(morgen)}</Tx> : null}<View style={{ flex: 1 }}>{liste}</View>{til}</View>);
   return (
     <>
-      <Topp w={w} na={na} sluttid={sluttid} str={29} />
+      <Topp w={w} na={na} sluttid={sluttid} str={p.b > 1 ? 36 : 29} />{endret}
       {morgen ? <Tx s={15} w="600" svak>{Stor(morgen)}</Tx> : null}
       {liste ? <View style={{ flex: 1, paddingTop: 2 }}>{liste}</View> : <View style={{ flex: 1, justifyContent: 'center', gap: 7 }}><Tx s={18} w="600">{paa ? `Ferdig om ${varighet(igjen)}` : om(w.start, na)}</Tx><Stolpe andel={1 - Math.min(1, igjen / (paa ? w.slutt - w.start : DAG))} /></View>}
-      {p.h > 2 ? <Uke vakter={alle} na={na} liten hoyde={84} /> : null}
+      {mer && p.h > 2 ? <Uke vakter={alle} na={na} liten hoyde={84} /> : null}
       {til}
     </>
   );
@@ -184,7 +185,7 @@ const flis: FlisType = {
   valg: [
     ett('stil', 'Utseende', 'standard', [['standard', 'Vanlig'], ['nedtelling', 'Nedtelling'], ['tidslinje', 'Tidslinje'], ['strekning', 'Togruta'], ['uke', 'Neste sju dager'], ['fri', 'Neste fridag']]),
     { id: 'vekking', navn: 'Vekking før oppmøte', slag: 'tall', min: 0, maks: 240, steg: 5, enhet: 'min', standard: 0 }, { id: 'gaa', navn: 'Gå hjemmefra før oppmøte', slag: 'tall', min: 0, maks: 180, steg: 5, enhet: 'min', standard: 0 },
-    bryter('vaktfarge', 'Farge etter tidlig, sen eller natt'), farger('livlig'), ett('sluttid', 'Sluttid', 'nederst', [['nederst', 'Nederst'], ['skjul', 'Skjul'], ['linje', 'På samme linje']]), ...FELLESVALG,
+    bryter('vaktfarge', 'Farge etter tidlig, sen eller natt'), farger('livlig'), FYLL, ett('sluttid', 'Sluttid', 'nederst', [['nederst', 'Nederst'], ['skjul', 'Skjul'], ['linje', 'På samme linje']]), ...FELLESVALG,
   ],
   Flis: Jobb,
 };
