@@ -46,8 +46,8 @@ function Flis(p: FlisProps) {
         )
       ) : (
         <View style={{ flex: 1, justifyContent: p.h === 1 && !p.stor ? 'space-between' : 'center', gap: 12, alignItems: p.stor ? 'center' : undefined }}>
-          {p.stor || p.h > 1 ? <View style={{ alignItems: p.stor ? 'center' : 'flex-start' }}><Ikon navn="moon.zzz.fill" str={p.stor ? 150 : 84} farge="#FFE9A8" /></View> : null}
-          <View><Tx str={p.stor ? 44 : p.h > 1 ? 28 : 22} vekt="800" midt={p.stor}>{etterNatt ? 'Hjemme fra nattevakt?' : 'Skal noen sove?'}</Tx>{p.h > 1 || p.stor || p.b > 1 ? <Tx str={p.stor ? 21 : 17} midt={p.stor}>Da er veggene stille, og alle ser hvor lenge.</Tx> : null}</View>
+          {p.stor || p.h > 1 ? <View style={{ alignItems: p.stor ? 'center' : 'flex-start' }}><Ikon navn="moon.zzz.fill" str={p.stor ? 230 : 84} farge="#FFE9A8" /></View> : null}
+          <View><Tx str={p.stor ? 72 : p.h > 1 ? 28 : 22} vekt="800" midt={p.stor}>{etterNatt ? 'Hjemme fra nattevakt?' : 'Skal noen sove?'}</Tx>{p.h > 1 || p.stor || p.b > 1 ? <Tx str={p.stor ? 26 : 17} midt={p.stor}>Da er veggene stille, og alle ser hvor lenge.</Tx> : null}</View>
           {valg}
         </View>
       )}

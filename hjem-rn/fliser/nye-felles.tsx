@@ -57,6 +57,8 @@ function Voksende({ p, Flis }: { p: FlisProps; Flis: (p: FlisProps) => ReactNode
 }
 
 export function Ikon({ str = 18, ...p }: { navn: string; str?: number; farge?: string }) { return <Symbol {...p} str={str * useK()} />; }
+/** Symbol uten forstørrelse, der størrelsen allerede er valgt */
+export const Symbolet = Symbol;
 /** Farget felt med et symbol eller en bokstav i */
 export function Boks({ str, farge, rund, children }: { str: number; farge: string; rund?: boolean; children: ReactNode }) {
   const b = str * useK();
@@ -88,7 +90,7 @@ export const dato = (iso: string) => { const d = new Date(fraIso(iso)); return `
 /** «i dag», «i morgen», «fredag», «fredag 9. januar» */
 export function naar(iso: string, na: number) {
   const n = dagerFra(na, iso);
-  return n === 0 ? 'i dag' : n === 1 ? 'i morgen' : n === -1 ? 'i går' : n > 1 && n < 7 ? ukedag(iso) : `${ukedag(iso)} ${dato(iso)}`;
+  return n === 0 ? 'i dag' : n === 1 ? 'i morgen' : n === -1 ? 'i går' : (n > 1 || n < -1) && Math.abs(n) < 7 ? ukedag(iso) : `${ukedag(iso)} ${dato(iso)}`;
 }
 export const Stor = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** «2 t 10 min» */
@@ -318,7 +320,7 @@ export function Kolonne({ tittel, children, del = 1, fast, fyll }: { tittel?: st
     <View style={{ flex: del, minWidth: 0, gap: luft }}>
       {tittel ? <Tx str={18} vekt="700" svak>{tittel}</Tx> : null}
       <ScrollView style={{ flex: 1 }} onLayout={hoyden(settPlass)} onContentSizeChange={(_, h) => { if (!strekk) settInnhold(Math.ceil(h - brukt.current)); }} contentContainerStyle={[{ gap: luft + ekstra }, strekk && { flexGrow: 1 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {fyll ? barn.map((x, i) => <View key={i} style={[s.kort, { justifyContent: 'center' }, strekk && { flexGrow: 1, maxHeight: 230 }]}>{x}</View>) : barn}
+        {fyll ? barn.map((x, i) => <View key={i} style={[s.kort, { justifyContent: 'center' }, strekk && { flexGrow: 1, maxHeight: 320 }]}>{x}</View>) : barn}
       </ScrollView>
     </View>
   );

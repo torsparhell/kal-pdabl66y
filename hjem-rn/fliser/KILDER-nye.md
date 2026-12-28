@@ -30,6 +30,9 @@ Uten dette virker ikke fliser han fører selv.
 |---|---|---|
 | `posisjoner` | `{ id, navn, slag, lat?, lon?, sted?, tid, fart?, hjemme?, ventetHjem?, maal?, ankomst?, ikon?, farge?, batteri? }[]`. `slag` er fri tekst: `tog`, `telefon`, `bil`, `airtag` … | Home Assistant: `person`/`device_tracker` (telefon), Tesla Fleet (bilen: posisjon, rute, ankomst). Når bilen navigerer: `maal` og `ankomst` fra bilens egen rute, og `ventetHjem` hvis målet er hjem. AirTags har ingen åpen kobling fra Apple; ikke kontrollert om noe finnes i HA. Edge-funksjonen `hjem` sender ikke `device_tracker` i dag |
 | `hjemsted` | `{ lat, lon }` | `zone.home` i Home Assistant |
+| `jobbsted` | `{ lat, lon, minutter? }` | en egen sone i Home Assistant. `minutter`: reisetid fra en ruteplanlegger, hvis den finnes. Uten den regnes reisetid og rekkevidde ut fra luftlinja, og uten `jobbsted` brukes 60 min og 80 km. Aldri adressen i repoet |
+| `loft` | typen `Loft` i `loft-regn.ts` | se punkt 9 |
+| `loft.ovelser` | `{ id: navn, navn }[]` | navnene fra `loft.ovelser`, til valget «Øvelse» i Styrke |
 | `hus` med `slag: 'bil'` | `attr`: `batteri`, `rekkevidde` (km), `lader`, `effekt` (kW), `kmPerTime`, `full` (tid), `inne`, `ute`, `varm`, `ankomst`, `laast`, `bagasjerom`/`frunk`/`ladeport` (`'åpen'`/`'lukket'`), `svarer`, `sist` (tid). `kan`: `varme`, `laas`, `laasOpp`, `bagasjerom`, `frunk`, `ladeport` | Home Assistant, Tesla Fleet. Feltene er spredt på mange entiteter og må samles til én enhet |
 | `biler` | `{ id, navn }[]` | til valget «Vis først» |
 | `bil.styring` | `{ tilstand: 'ingen'/'venter'/'godkjent'/'avvist', til?, grunn? }` | lages av byggeagenten. `til` er når de to minuttene er ute |
@@ -76,11 +79,20 @@ Arbeidsmiljøet slipper ikke ut til avisene, så ingen strøm er hentet direkte.
 
 ## 6. Pakker som ville gjort flisene bedre
 Flisene er laget for å være fine uten.
-- Kart (`react-native-maps` eller `expo-maps`): ekte kart i «Hvor er …». I dag tegnes tingene rundt hjemmet med avstand og retning.
+- Kart (`react-native-maps` eller `expo-maps`): ekte kart i «Hvor er tingene». I dag tegnes tingene rundt hjemmet med avstand og retning.
 - `expo-camera` eller broens eget kamera: byggebilder i Plattingen.
 
 ## 7. Synlighet
 `naarLaast` (`skjul`/`litt`/`alltid`) leses av `useAapent` i `nye-felles.tsx`. Standard: Bilag `skjul`; møter, posisjoner, bilen, Date Night, Oss to og Plattingen `litt`. Med «litt» vises aldri sted, saker, bilagsnavn, beløp eller bilens lås.
+
+## 9. Løft (Tors app, aldri Elisabeths)
+Brukes av Styrke, Neste økt, Musklene, Løftet i alt og kortene i `loft-kort.tsx`.
+- **Råtallene:** `loft_tor_okter` (`id`, `start`, `slutt`, `navn`, `data`) og `loft_tor_profil` (`data.rutiner`). Hent som appen: `slutt=not.is.null`, nyeste først, høyst 300. `data` er hele økta: `ovelser[]` med `navn`, `muskler[]` (den første er hovedmuskelen), `mal` (`sett`, `reps`, `kg`) og `sett[]` med `kg`, `reps`, `ferdig`, `tid`, `rekord`, `type`. Bare `ferdig` teller.
+- **Regnestykket:** kall `regnLoft(rader, profil, Date.now())` i `loft-regn.ts` og sett svaret som kilden `loft`. Den har appens egne regler (`e1rm`, `rekordReps`, styrkescore, restitusjon og forslag), så tallene blir like begge steder. Ikke skriv dem på nytt i SQL. Regn på nytt når en økt kommer, og ellers hver time (hvilen endrer seg).
+- **Tomt ennå (28.12.2026):** `loft_tor_okter` har ingen rader. Da er kilden `klar` med tomme lister, og flisene sier at tallene kommer etter den første økta.
+- **Åpne Løft:** `loft://` åpner bare forsiden. Appen har ingen lenke som starter en bestemt økt, så knappen heter «Åpne Løft», ikke «Start».
+- **Til den smarte flisa:** `LOFTKORT` i `loft-kort.tsx`. Hvert kort har `passer(loft, na)` (poeng 0–100, `hvorfor` i vanlige ord, `nokkel` for «samme innhold som sist», `data`) og `Kort({ p, d, na })`, som tegner uten ramme. `loftTreff(loft, na)` gir alle som passer, best først. Haiku kan velge mellom treffene og skrive om `hvorfor`, men skal ikke lage egne tall eller råd.
+- **Valgt av meg, ikke av appen:** «endring siste måned» er beste siste 30 dager mot beste i de 30 før; «stått stille» er fire ganger uten ny rekord; «mangler» er åtte dager siden sist; «rekord innen rekkevidde» er høyst to reps unna og minst 80 % uthvilt.
 
 ## 8. Bruke sporingen i andre fliser
 `sporing.tsx`: `usePosisjoner`, `Sporrad`, `Sporliste`, `Strekning`, `SistSett`, `Rundt`, `Merke`. Ukjent `slag` får egen farge og kartmerke av seg selv.

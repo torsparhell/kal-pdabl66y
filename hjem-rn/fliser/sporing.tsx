@@ -191,7 +191,7 @@ export function Rundt({ ting, hjem, str, na }: { ting: Posisjon[]; hjem?: Hjemst
   );
 }
 
-/** Kort for hver ting: brukes av «Hvor er …», bilen og andre fliser */
+/** Kort for hver ting: brukes av «Hvor er tingene», bilen og andre fliser */
 export function Sporliste({ ting, na, aapent, hjem }: { ting: Posisjon[]; na: number; aapent: boolean; hjem?: Hjemsted }): ReactNode {
   return ting.map((x) => <View key={x.id} style={{ backgroundColor: FLATE, borderRadius: 18, padding: 12 }}><Sporrad x={x} na={na} aapent={aapent} hjem={hjem} stor /></View>);
 }
