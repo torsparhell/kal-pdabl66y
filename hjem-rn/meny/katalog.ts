@@ -17,7 +17,7 @@ export const finnType = (type: string) => typer.find((t) => t.type === type);
 /** Fliser Swift tegner fortsatt, selv om de finnes her. Raden er en vei tilbake uten nytt bygg. */
 export const tegnesHer = (type: string) => !!finnType(type) && !hent<string[]>('valg.swift', []).includes(type);
 
-export type ListeValg = { sorter?: 'pop' | 'min'; orden?: string[]; skjult?: string[]; navn?: Record<string, string>; katOrden?: string[] };
+export type ListeValg = { /** Uten: i mapper etter appen flisa kommer fra */ sorter?: 'app' | 'pop' | 'min'; mappenavn?: Record<string, string>; mappeorden?: string[]; orden?: string[]; skjult?: string[]; };
 export const listeValg = () => hent<ListeValg>('leggtil', {});
 export const settListeValg = (e: Partial<ListeValg>) => skriv('leggtil', { ...listeValg(), ...e });
 

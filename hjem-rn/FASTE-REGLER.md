@@ -46,3 +46,10 @@ Tor: «Hvis jeg gjør noe uheldig så gjør det heller da mer synlig, lettere å
 - Tilstanden synes på flisa så lenge den varer: en ulåst bil eller et åpent bagasjerom vises tydelig også på den minste flisa, med ett trykk tilbake. Ikke rødt.
 - «Nylig gjort» i Innstillinger: de siste 50 handlingene på veggen med tid og «Angre» på alt som fortsatt kan angres, også etter at boblen er borte.
 - Kan noe ikke angres, sies det på knappen eller i boblen. Aldri «Angre» som ikke virker.
+
+# Smartflisa, «Legg til» og tastaturet (Tor 28.12.2026 kl. 18.40–18.50)
+- **Smartflisa viser flere kort under hverandre** (skisse C): det viktigste øverst med den høyden det trenger, resten av ramma til de neste, ett fra hver flis (`smart/blanding.ts`). Ramma han har dratt, er det meste den bruker. Ingen prikker, merker, forklaringer eller «og N til» på flisa.
+- **«Fast størrelse»** bak blyanten, av som standard. På: ramma fylles alltid helt, og kortene strekkes.
+- **Alle fliser på veggen kan hukes av.** Bare de som alltid var med, er på fra start. Post, penger og helse må han slå på selv, og Elisabeths egne fliser finnes ikke der. En flis uten egne kort vises hel, og bare når den har noe å vise.
+- **«Legg til» er delt etter appen flisa kommer fra** (`meny/mapper.ts`), med ett trykk for å legge til, som før. Ny flis: sjekk at den havner i riktig mappe.
+- **Med tastaturet oppe:** bare søkefeltet og treffene vises, «Angre» står over tastaturet, veggen beholder størrelsen og løftes så feltet synes (`meny/tastatur.ts`). Ny skjerm med tekstfelt: se den med tastaturet på iPaden liggende.

@@ -81,7 +81,7 @@ function BrevFlis(p: Props) {
   return (
     <Aapne.Provider value={aapne}><Ramme p={p} tittel="Brev" ikon="envelope" farger={FLISFARGE.brev} standard="tradisjonell">
       {angre.vis}{synlig === 'alt' ? <Data k={k} navn="post" p={p} ikon="envelope" viser="Uleste e-poster" koble="Logg inn på e-posten i Brev, så kommer den hit.">{innhold}</Data>
-        : synlig === 'litt' && antall !== undefined ? <Pressable style={{ flex: 1 }} onPress={() => { void utfor('skjerm.laasOpp'); }} accessibilityRole="button" accessibilityLabel={`${antall} uleste e-poster. Lås opp med fingeren`}><Antall n={antall} lav={lav} /></Pressable>
+        : synlig === 'litt' && antall !== undefined ? <Pressable style={{ flex: 1 }} onPress={() => { void utfor('skjerm.laasOpp'); }} accessibilityRole="button" accessibilityLabel={`${antall} uleste e-poster. Lås opp`}><Antall n={antall} lav={lav} /></Pressable>
         : <Laast rader={lav ? 2 : 3} />}
     </Ramme></Aapne.Provider>
   );

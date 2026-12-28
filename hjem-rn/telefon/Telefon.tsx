@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-n
 import { useRolig } from '../bevegelse';
 import { husk, les, si, start, useTilstand } from '../bro';
 import { Vern } from '../meny/deler';
+import { MAPPER } from '../meny/mapper';
 import { finnType, katalog } from '../meny/katalog';
 import { Tk } from '../meny/deler';
 import { fraFavoritt, fraVegg, hentKladd, maal, ny, slettStille, urort } from './kladd';
@@ -33,7 +34,7 @@ function Sider({ lukk }: { lukk: () => void }) {
   const t = useTilstand(), rolig = useRolig(), { width } = useWindowDimensions(), [h0] = useState(les_);
   // Han kommer tilbake dit han var. Kladder som er sendt eller slettet i mellomtiden, hoppes over.
   const [sider, settSider] = useState<Side[]>(() => { const l = (h0.sider ?? []).filter((x) => !('k' in x) || !!finnType(hentKladd(x.k)?.type ?? '')); return l.length && l[0].s === 'velg' ? l : [{ s: 'velg' }]; });
-  const [valgtVegg, settVegg] = useState(h0.vegg ?? ''), vegg = vegger().some((v) => v.id === valgtVegg) ? valgtVegg : vegger().find((v) => v.vist)?.id ?? vegger()[0].id, [filter, settFilterRaa] = useState<Filter>(h0.filter ?? { kat: '', sok: '', y: 0 });
+  const [valgtVegg, settVegg] = useState(h0.vegg ?? ''), vegg = vegger().some((v) => v.id === valgtVegg) ? valgtVegg : vegger().find((v) => v.vist)?.id ?? vegger()[0].id, [filter, settFilterRaa] = useState<Filter>(h0.filter && (!h0.filter.kat || MAPPER.some((m) => m.id === h0.filter!.kat)) ? h0.filter : { kat: '', sok: '', y: 0 });
   const x = useRef(new Animated.Value(0)).current, gli = (fra: number) => { if (rolig) return; x.setValue(fra); Animated.timing(x, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); };
   const settFilter = useCallback((e: Partial<Filter>) => settFilterRaa((f) => ({ ...f, ...e })), []);
   useSending();

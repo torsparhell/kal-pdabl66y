@@ -96,7 +96,7 @@ def tilbake(bro):
 def bekreft(sha, minutter):
     frist, sett = time.time() + minutter * 60, 0
     while True:
-        r = sql(f"select tid, versjon, plattform, melding from public.app_feil where app = 'hjem' and sted like 'vegg.rn.%' and tid > now() - interval '3 hours' and (melding like '%{sha_ok(sha)[:12]}%') order by tid")
+        r = sql(f"select tid, versjon, plattform, melding from public.app_feil where app = 'hjem' and sted like 'vegg.rn.%' and tid > now() - interval '8 minutes' and (melding like '%{sha_ok(sha)[:12]}%') order by tid")
         for x in r[sett:]:
             print(f"SKJERM: {x['tid'][:19]} {x['plattform'] or ''} {x['versjon'] or ''}: {x['melding']}", flush=True)
         sett = len(r)

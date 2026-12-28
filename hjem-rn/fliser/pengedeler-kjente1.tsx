@@ -48,7 +48,7 @@ export function Litt({ poster, lav, bred }: { poster: Post[]; lav: boolean; bred
   const n = (lav ? 3 : 4) * (bred ? 2 : 1);
   if (!poster.length) return <Laast prikk={false} rader={lav ? 2 : 3} />;
   return (
-    <Pressable onPress={() => { void utfor('skjerm.laasOpp'); }} accessibilityRole="button" accessibilityLabel="Framdrift uten beløp. Lås opp med fingeren" style={{ flex: 1, justifyContent: 'center' }}>
+    <Pressable onPress={() => { void utfor('skjerm.laasOpp'); }} accessibilityRole="button" accessibilityLabel="Framdrift uten beløp. Lås opp" style={{ flex: 1, justifyContent: 'center' }}>
       {lav ? <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>{poster.slice(0, n).map((m) => <View key={m.id} style={{ alignItems: 'center', gap: 4 }}><Form form="ring" a={andel(m)} str={64} ikon={symbol(m.navn, m.slag)} /><Tx s={14} svak fast>{m.navn}</Tx></View>)}</View>
         : <View style={{ gap: 18 }}>{poster.slice(0, n).map((m) => <View key={m.id} style={{ gap: 7 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Sym navn={symbol(m.navn, m.slag)} str={18} /><Tx s={18} w="600">{m.navn}</Tx></View><Stolpe andel={andel(m)} /></View>)}</View>}
     </Pressable>

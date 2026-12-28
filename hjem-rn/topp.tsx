@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Switch, useColorScheme, View } from 'react-native';
-import { aapneInnst, aapneLeggTil, lagreValg, les, settTopp, si, useTilstand, V } from './bro';
+import { aapneInnst, aapneLeggTil, lagreValg, les, settTopp, si, useTilstand, V, laasIkon } from './bro';
 import { Ikon, T } from './felles';
 import { veggvalg } from './meny/veggvalg';
 import { useNa } from './nyeFliser';
@@ -111,7 +111,7 @@ function Topp({ boble }: { boble: (tekst: string, angre?: () => void) => void })
     switch (id) {
       case 'klokke': return <Klokke farge={blekk} />;
       case 'vegg': return <View style={[st.knapp, knapp]}><Ikon navn="rectangle.on.rectangle" str={17} farge={BLA} /><Tekst>{t.veggNavn ?? 'Vegg'}</Tekst></View>;
-      case 'laas': return <View style={[st.knapp, knapp]}><Ikon navn={t.aapen ? 'lock.open.fill' : 'touchid'} str={18} farge={BLA} /></View>;
+      case 'laas': return <View style={[st.knapp, knapp]}><Ikon navn={t.aapen ? 'lock.open.fill' : laasIkon()} str={18} farge={BLA} /></View>;
       case 'rediger': return t.rediger ? <View style={[st.knapp, { backgroundColor: BLA }]}><Ikon navn="checkmark" str={16} /><Tekst farge="#fff">Ferdig</Tekst></View>
         : <View style={[st.knapp, knapp]}><Ikon navn="square.grid.2x2" str={16} farge={BLA} /><Tekst>Rediger</Tekst></View>;
       case 'innst': return <View style={[st.knapp, knapp]}><Ikon navn="gearshape" str={18} farge={BLA} /></View>;
