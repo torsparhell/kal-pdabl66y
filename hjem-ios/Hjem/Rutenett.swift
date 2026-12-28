@@ -32,12 +32,12 @@ enum FlisType: String, Codable, CaseIterable, Identifiable {
     var kunTor: Bool { [.gjoremal, .husarbeid, .kalender, .prikkalender, .brev, .jobb, .sparemal, .formue, .budsjett].contains(self) }
     /// Har flisa noe å stille inn? Uten det er det ingen blyant, og trykk i Rediger åpner ingenting (Tor 28.12.2026).
     /// Får en flis et valg i FlisInnstillinger, ta den bort her. Gjelder begge veggene (sendes til React Native i «typer»).
-    var harInnstillinger: Bool { harTittel || [.kalender, .prikkalender, .bilder, .smart].contains(self) }
+    var harInnstillinger: Bool { self != .profil }
     /// Flisa har en tittel som kan skjules («Vis tittel», Tor 28.12.2026)
     var harTittel: Bool { ![.klokke, .prikkalender, .bilder, .smart, .profil].contains(self) }
     var erPenger: Bool { self == .sparemal || self == .formue || self == .budsjett }
-    /// Penger finnes bare i oppsettet for når Tor er nær (Tor 27.12.2026), så lenge de er skjult når veggen er låst
-    @MainActor var kunNær: Bool { erPenger && VeggLaas.skjuler(self) }
+    /// Penger finnes bare i oppsettet for når Tor er nær (Tor 27.12.2026), til flisa har fått et annet valg (`kanVises`)
+    var kunNær: Bool { erPenger }
 }
 
 enum FlisStr: String, CaseIterable, Identifiable {
@@ -81,7 +81,8 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var utseende: String?
     /// «Vis tittel»: nil = som før
     var visTittel: Bool?
-    /// Smartflisa: reglene, og valgene i flisene den viser
+    /// «Når veggen er låst»: «skjul», «litt» eller «alltid». Leses med `låsValg`.
+    var laast: String?
     var smart: SmartOppsett?
     var inne: [VeggFlis]?
     /// Valg som React Native setter uten nytt bygg: «tekst», «luft», «rader», «tittel», «tittelIkon», «tittelFarge», «hjorne»,
@@ -101,7 +102,7 @@ struct VeggFlis: Codable, Identifiable, Equatable {
 extension VeggFlis {
     private enum Felt: String, CaseIterable, CodingKey {
         case type, x, y, b, h, skjulte, bareHus, album, kilde, sekunder, tilfeldig, poster, visning, maneder, antall, sluttid, stil, lånt, utseende,
-             visTittel, smart, inne, valg
+             visTittel, laast, smart, inne, valg
     }
     private struct Navn: CodingKey {
         var stringValue: String
@@ -131,6 +132,7 @@ extension VeggFlis {
         lånt = try c.decodeIfPresent(FlisType.self, forKey: .lånt)
         utseende = try c.decodeIfPresent(String.self, forKey: .utseende)
         visTittel = try c.decodeIfPresent(Bool.self, forKey: .visTittel)
+        laast = try? c.decodeIfPresent(String.self, forKey: .laast)
         // Regler fra en nyere versjon som ikke lar seg lese her, skal ikke ta med seg hele veggen
         smart = try? c.decodeIfPresent(SmartOppsett.self, forKey: .smart)
         inne = try? c.decodeIfPresent([VeggFlis].self, forKey: .inne)
@@ -158,6 +160,7 @@ extension VeggFlis {
         try c.encodeIfPresent(lånt, forKey: .lånt)
         try c.encodeIfPresent(utseende, forKey: .utseende)
         try c.encodeIfPresent(visTittel, forKey: .visTittel)
+        try c.encodeIfPresent(laast, forKey: .laast)
         try c.encodeIfPresent(smart, forKey: .smart)
         try c.encodeIfPresent(inne, forKey: .inne)
         try c.encodeIfPresent(valg, forKey: .valg)
@@ -572,6 +575,7 @@ struct FlisInnstillinger: View {
     /// nil: flisa står i en Smartflis og tas bort der
     var taBort: (() -> Void)?
     @ObservedObject private var kalendere = VeggKalender.shared.lager
+    @ObservedObject private var nærhet = Naerhet.shared
     @Environment(\.dismiss) private var dismiss
 
     private func felt<V>(_ sti: WritableKeyPath<VeggFlis, V?>, _ standard: V) -> Binding<V> {
@@ -637,8 +641,16 @@ struct FlisInnstillinger: View {
                         .pickerStyle(.segmented)
                     }
                 }
-                if type.harTittel {
-                    Section { Toggle("Vis tittel", isOn: felt(\.visTittel, true)) }
+                if type != .smart {
+                    Section {
+                        if type.harTittel { Toggle("Vis tittel", isOn: felt(\.visTittel, true)) }
+                        Picker("Når veggen er låst", selection: Binding(get: { flis?.låsValg ?? .skjul }, set: { flis?.laast = $0.rawValue })) {
+                            ForEach(Låst.allCases, id: \.self) { Text($0.navn).tag($0) }
+                        }
+                        .disabled(!nærhet.nær)
+                    } footer: {
+                        Text(nærhet.nær ? "Gjelder også når Besøk er på." : "Lås opp veggen for å endre hva som vises når den er låst.")
+                    }
                 }
                 if let taBort {
                     Section { Button("Ta bort fra veggen", role: .destructive) { dismiss(); taBort() } }

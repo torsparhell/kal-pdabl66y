@@ -591,7 +591,7 @@ struct VeggView: View {
 
     fileprivate func flisInnhold(_ f: VeggFlis) -> some View {
         vegginnhold(f)
-            .modifier(LåstFlis(type: f.type))
+            .modifier(LåstFlis(flis: f))
             .environment(\.flisTittel, FlisTittel(f))
             .environment(\.flisRader, f.tall("rader", 1...30).map(Int.init))
             .environment(\.flisLuft, f.tall("luft", 0...60) ?? 16)

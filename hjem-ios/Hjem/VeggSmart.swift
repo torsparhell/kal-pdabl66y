@@ -91,7 +91,7 @@ struct SmartFlis: View {
 
     private func lov(_ navn: String) -> Bool {
         guard let t = FlisType(rawValue: navn), t != .smart, t != .profil else { return false }
-        return (vegg.profil == "Tor" || !t.kunTor) && (!t.kunNær || vegg.oppsett == .nær)
+        return inne(t).kanVises
     }
 
     private func vurder(straks: Bool = false) {

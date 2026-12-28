@@ -2,47 +2,62 @@ import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
-/// Hva som er skjult når veggen er låst (Tor 28.12.2026). Poenget er at ingen skal se e-posten eller pengene uten at noen
-/// har ment det, ikke å stenge noen ute. Er Besøk på, er e-post og penger skjult uansett hva som er valgt.
-@MainActor
-enum VeggLaas {
-    static let skjulNøkkel = "laas.skjul", visningNøkkel = "laas.visning"
-    static let standard: [FlisType] = [.brev, .sparemal, .formue, .budsjett]
-    static var valgt: [String] { UserDefaults.standard.stringArray(forKey: skjulNøkkel) ?? standard.map(\.rawValue) }
-
-    static func skjuler(_ t: FlisType) -> Bool { valgt.contains(t.rawValue) || (Naerhet.shared.besøk && standard.contains(t)) }
-    /// Flisa viser innholdet sitt nå
-    static func åpen(_ t: FlisType) -> Bool { Naerhet.shared.nær || !skjuler(t) }
+/// Hva flisa viser når veggen er låst eller Besøk er på. Velges for hver flis (Tor 28.12.2026: «la meg bestemme det i settings
+/// for hver enkelt flis»). Poenget er at ingen ser e-post eller penger uten at noen har ment det.
+enum Låst: String, CaseIterable {
+    case skjul, litt, alltid
+    var navn: String {
+        switch self {
+        case .skjul: "Skjul innholdet"
+        case .litt: "Vis litt"
+        case .alltid: "Vis alltid"
+        }
+    }
 }
 
-/// Andre fliser enn e-post og penger, når de er valgt som skjult: uskarpe eller tomme til veggen åpnes. Trykk ber om fingeren.
+extension VeggFlis {
+    /// Feil eller manglende valg er standarden: e-post og penger skjules, resten vises
+    var låsValg: Låst { Låst(rawValue: laast ?? "") ?? ([.brev, .sparemal, .formue, .budsjett].contains(type) ? .skjul : .alltid) }
+    /// Kan ligge på oppsettet som vises nå. Penger som er skjult når veggen er låst, finnes bare på Nær.
+    @MainActor var kanVises: Bool {
+        (Vegg.shared.profil == "Tor" || !type.kunTor) && (!type.kunNær || låsValg != .skjul || Vegg.shared.oppsett == .nær || Naerhet.shared.nær)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var flisLåst = Låst.skjul
+}
+
+/// Fliser uten egen låst visning: uskarpe eller tomme til veggen åpnes. Trykk ber om fingeren. Brev og pengene tegner aldri
+/// innholdet når de er låst (VeggBrevInnhold og BareNær).
 struct LåstFlis: ViewModifier {
-    let type: FlisType
+    let flis: VeggFlis
     @ObservedObject private var nærhet = Naerhet.shared
-    @AppStorage(VeggLaas.visningNøkkel) private var visning = "uskarp"
 
     func body(content: Content) -> some View {
-        // E-post og penger tegner aldri innholdet når de er låst (VeggBrevInnhold og BareNær)
-        let låst = !VeggLaas.standard.contains(type) && VeggLaas.skjuler(type) && !nærhet.nær
+        let valg = flis.låsValg
+        let egen = [FlisType.brev, .sparemal, .formue, .budsjett, .smart].contains(flis.type)
+        let låst = !egen && valg != .alltid && !nærhet.nær
         content
             .blur(radius: låst ? 24 : 0)
-            .opacity(låst && visning == "tom" ? 0 : 1)
+            .opacity(låst && valg == .skjul ? 0 : 1)
             .allowsHitTesting(!låst)
             .accessibilityHidden(låst)
             .overlay {
                 if låst {
                     Button { nærhet.medFinger() } label: {
                         ZStack {
-                            if visning == "tom" { Color(.secondarySystemGroupedBackground) } else { Color.clear }
-                            Label(type.navn, systemImage: "touchid").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
+                            if valg == .skjul { Color(.secondarySystemGroupedBackground) } else { Color.clear }
+                            Label(flis.type.navn, systemImage: "touchid").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(type.navn) er skjult. Lås opp med fingeren")
+                    .accessibilityLabel("\(flis.type.navn) er skjult. Lås opp med fingeren")
                 }
             }
-            .clipShape(.rect(cornerRadius: 28))
+            .clipShape(.rect(cornerRadius: flis.tall("hjorne", 0...60) ?? 28))
+            .environment(\.flisLåst, valg)
     }
 }
 
@@ -54,7 +69,7 @@ final class Berøring {
     private(set) var sist = Date.distantPast
     private weak var vindu: UIWindow?
 
-    var nylig: Bool { Date().timeIntervalSince(sist) < 20 }
+    var nylig: Bool { Date().timeIntervalSince(sist) < HjemValg.tall(.roligEtter) }
 
     func fest() {
         guard let v = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, v !== vindu else { return }

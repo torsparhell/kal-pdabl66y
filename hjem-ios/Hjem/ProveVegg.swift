@@ -195,7 +195,7 @@ private struct ProveVegg: View {
         // Fliser som bare finnes på prøveveggen. Elisabeth får ikke Tors, og penger bare når han er nær.
         for (navn, r) in endringer.sorted(by: { $0.key < $1.key }) where !funnet.contains(navn) && r.skjul != true {
             guard let t = FlisType(rawValue: navn), t != .profil, let x = r.x, let y = r.y, let b = r.b, let h = r.h,
-                  vegg.profil == "Tor" || !t.kunTor, !t.kunNær || vegg.oppsett == .nær else { continue }
+                  VeggFlis(type: t, x: 0, y: 0, b: 1, h: 1).kanVises else { continue }
             ut.append(plass(VeggFlis(type: t, x: rute(x), y: rute(y), b: max(1, rute(b)), h: max(1, rute(h))), r))
         }
         for fri in o.fri ?? [] where fri.erstatter == nil {

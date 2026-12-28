@@ -140,15 +140,19 @@ struct VeggBrevInnhold: View {
     @Environment(\.openURL) private var openURL
     @State private var manglerBrev = false
     @Environment(\.flisBlekk) private var blekk
+    @Environment(\.flisLåst) private var låst
 
     var body: some View {
         if vegg.brev.isEmpty, vegg.hentet, vegg.feil == nil {
             Text("Ingen uleste e-poster.").font(.title3).foregroundStyle(.secondary)
-        } else if VeggLaas.åpen(.brev) {
+        } else if naerhet.nær || låst == .alltid {
             liste.dynamicTypeSize(.large)
         } else {
             Button { naerhet.medFinger() } label: {
                 VStack(alignment: .leading, spacing: 10) {
+                    if låst == .litt {
+                        Text(vegg.antall == 1 ? "1 ulest" : "\(vegg.antall) uleste").font(.title2.weight(.bold)).foregroundStyle(blekk)
+                    }
                     ForEach(0..<min(vegg.antall, 3), id: \.self) { _ in
                         HStack(spacing: 10) {
                             Circle().frame(width: 30, height: 30)
