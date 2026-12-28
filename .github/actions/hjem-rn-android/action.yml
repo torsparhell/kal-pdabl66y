@@ -1,0 +1,29 @@
+# React Native-delen av Hjemme for Android (Tor 28.12.2026): biblioteket (hentes ferdig når motoren er lik) og koden.
+# Kjøres etter android-pc / setup-java, før Gradle i hjem-android. Ligger ferdig i hjem-rn/artifacts/android og hjem-android/app/rn.
+name: React Native til Hjemme for Android
+inputs:
+  abi: { description: "prosessortyper", default: "arm64-v8a" }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with: { node-version: 22 }
+    - id: motor
+      shell: bash
+      run: |
+        L="$HOME/.cache/hjem-rn-android"
+        if [ "$RUNNER_OS" = Windows ]; then L="$(cygpath -u "$RUNNER_TOOL_CACHE")/android-lager/hjem-rn"; echo "HJEM_RN_BYGG=$(cygpath -u "$RUNNER_TEMP")" >> "$GITHUB_ENV"; fi
+        echo "HJEM_RN_LAGER=$L" >> "$GITHUB_ENV"
+        echo "motor=$(bash hjem-rn/android-bygg/motor.sh)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      if: runner.os != 'Windows'
+      with:
+        path: ~/.cache/hjem-rn-android
+        key: hjem-rn-android-${{ steps.motor.outputs.motor }}-${{ inputs.abi }}
+    - name: Biblioteket
+      shell: bash
+      env: { ABI: "${{ inputs.abi }}" }
+      run: bash hjem-rn/android-bygg/bygg.sh
+    - name: Koden
+      shell: bash
+      run: bash hjem-rn/android-bygg/kode.sh hjem-android/app/rn

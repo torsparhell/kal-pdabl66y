@@ -1,0 +1,18 @@
+export type Steg = { tekst: string; min?: number };
+export type Rett = { id: string; navn: string; ikon: string; min: number; varer: string[]; steg: Steg[] };
+/** Vanlige middager, så flisa virker fra første dag. Egne retter legges i lager.middag. */
+export const RETTER: Rett[] = [
+  { id: 'taco', navn: 'Taco', ikon: 'flame.fill', min: 30, varer: ['Kjøttdeig', 'Tacokrydder', 'Lefser', 'Mais', 'Agurk', 'Salsa', 'Rømme', 'Revet ost'], steg: [{ tekst: 'Stek kjøttdeigen', min: 8 }, { tekst: 'Ha i krydder og litt vann', min: 5 }, { tekst: 'Kutt grønnsakene' }, { tekst: 'Varm lefsene', min: 2 }] },
+  { id: 'laks', navn: 'Laks i ovn', ikon: 'fish.fill', min: 30, varer: ['Laksefilet', 'Poteter', 'Brokkoli', 'Sitron', 'Crème fraîche'], steg: [{ tekst: 'Sett ovnen på 180 grader' }, { tekst: 'Kok potetene', min: 20 }, { tekst: 'Stek laksen', min: 15 }, { tekst: 'Damp brokkolien', min: 4 }] },
+  { id: 'spagetti', navn: 'Spagetti med kjøttsaus', ikon: 'fork.knife', min: 35, varer: ['Kjøttdeig', 'Spagetti', 'Hakkede tomater', 'Løk', 'Gulrot', 'Parmesan'], steg: [{ tekst: 'Fres løk og gulrot', min: 5 }, { tekst: 'Stek kjøttdeigen', min: 8 }, { tekst: 'La sausen småkoke', min: 20 }, { tekst: 'Kok spagettien', min: 10 }] },
+  { id: 'omelett', navn: 'Omelett', ikon: 'oval.fill', min: 15, varer: ['Egg', 'Skinke', 'Revet ost', 'Vårløk'], steg: [{ tekst: 'Visp egg med litt melk' }, { tekst: 'Stek på svak varme', min: 6 }, { tekst: 'Ha på ost og skinke', min: 2 }] },
+  { id: 'suppe', navn: 'Tomatsuppe med egg', ikon: 'cup.and.saucer.fill', min: 15, varer: ['Tomatsuppe', 'Makaroni', 'Egg', 'Brød'], steg: [{ tekst: 'Kok eggene', min: 8 }, { tekst: 'Kok opp suppa', min: 5 }] },
+  { id: 'kylling', navn: 'Kylling og ris', ikon: 'bird.fill', min: 30, varer: ['Kyllingfilet', 'Ris', 'Paprika', 'Kokosmelk', 'Rød karri'], steg: [{ tekst: 'Kok risen', min: 12 }, { tekst: 'Stek kyllingen', min: 8 }, { tekst: 'Ha i kokosmelk og karri', min: 8 }] },
+  { id: 'pizza', navn: 'Hjemmelaget pizza', ikon: 'circle.grid.cross.fill', min: 45, varer: ['Pizzabunn', 'Pizzasaus', 'Revet ost', 'Skinke', 'Sjampinjong'], steg: [{ tekst: 'Sett ovnen på 250 grader' }, { tekst: 'Ha på saus, ost og fyll' }, { tekst: 'Stek pizzaen', min: 12 }] },
+  { id: 'fiskekaker', navn: 'Fiskekaker', ikon: 'fish.fill', min: 25, varer: ['Fiskekaker', 'Poteter', 'Gulrot', 'Brun saus'], steg: [{ tekst: 'Kok poteter og gulrot', min: 20 }, { tekst: 'Stek fiskekakene', min: 8 }] },
+  { id: 'gryte', navn: 'Linsegryte', ikon: 'leaf.fill', min: 35, varer: ['Røde linser', 'Hakkede tomater', 'Løk', 'Kokosmelk', 'Spinat', 'Nanbrød'], steg: [{ tekst: 'Fres løk og krydder', min: 5 }, { tekst: 'La linsene koke', min: 20 }, { tekst: 'Ha i spinaten', min: 2 }] },
+  { id: 'wok', navn: 'Wok med nudler', ikon: 'wind', min: 20, varer: ['Wokgrønnsaker', 'Eggnudler', 'Soyasaus', 'Kyllingfilet'], steg: [{ tekst: 'Kok nudlene', min: 4 }, { tekst: 'Stek kyllingen', min: 6 }, { tekst: 'Wok grønnsakene', min: 4 }] },
+  { id: 'burger', navn: 'Burger', ikon: 'takeoutbag.and.cup.and.straw.fill', min: 25, varer: ['Burgere', 'Burgerbrød', 'Salat', 'Tomat', 'Ost', 'Søtpotet'], steg: [{ tekst: 'Stek søtpotet i ovnen', min: 25 }, { tekst: 'Stek burgerne', min: 7 }, { tekst: 'Varm brødene', min: 2 }] },
+  { id: 'grot', navn: 'Risgrøt', ikon: 'mug.fill', min: 50, varer: ['Grøtris', 'Helmelk', 'Kanel', 'Smør'], steg: [{ tekst: 'Kok risen i vann', min: 10 }, { tekst: 'Ha i melk og la det trekke', min: 40 }] },
+  { id: 'salat', navn: 'Pastasalat', ikon: 'leaf.fill', min: 20, varer: ['Pasta', 'Skinke', 'Mais', 'Cherrytomater', 'Pesto'], steg: [{ tekst: 'Kok pastaen', min: 10 }, { tekst: 'Bland alt sammen' }] },
+];

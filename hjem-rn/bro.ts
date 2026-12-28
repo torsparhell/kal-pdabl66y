@@ -1,5 +1,6 @@
 import { addMessageListener, sendMessage } from 'expo-brownfield';
 import { useSyncExternalStore } from 'react';
+import { type Kilde, settKilde } from './fliser/data';
 
 // Koblingen til Swift-siden (hjem-ios/Hjem/RNBro.swift). Alt som lagres, ligger i rader «hjem.prove.rn.…»
 // i hjem_innstillinger, så iPad og iPhone er like og chatten kan legge til og endre.
@@ -20,20 +21,35 @@ export type Tilstand = {
   klar: boolean; profil: string; naer: boolean; rediger: boolean;
   start: Flis[]; typer: FlisType[]; apning?: string;
   /** Veggen som vises, og alle veggene (`velgVegg` med id bytter på iPhone) */
-  vegg?: string | null; veggNavn?: string; vegger?: { id: string; navn: string; vist: boolean }[];
+  vegg?: string | null; veggNavn?: string; vegger?: { id: string; navn: string; vist: boolean; b?: number; h?: number; viser?: string }[];
   rader: Record<string, any>; husk: Record<string, string>;
   /** React Native tegner toppmenyen selv. Appen slår den av igjen når koden feiler. */
   egenTopp: boolean;
+  /** Åpen: e-post og penger er synlige nå (`naer` er hvilket oppsett som vises) */
+  aapen?: boolean; besok?: boolean; enhet?: 'ipad' | 'iphone'; profiler?: { id: string; navn: string; ikon: string; bunn: string; tekst: string }[];
+  innstillinger?: Innstilling[]; kan?: string[]; kilder?: string[]; innlogget?: boolean; frakoblet?: string | null; naerhet?: string; mork?: boolean; aktivModus?: string | null; versjon?: string; bro?: number;
+  /** Hvorfor en Smartflis viser det den viser */
+  smart: Record<string, { viser: string; navn: string; grunn: string }>;
+  /** Når noen sist rørte skjermen, også inne i en flis Swift tegner */
+  sistRort: number;
   leggTil: number; taBort: { id: string } | null; trykk: { id: string } | null; hold: { id: string } | null; nyFlis: { type: string; b: number; h: number } | null; feil: { tekst: string; kode: string } | null;
 };
 
-const P = 'hjem.prove.rn.';
-let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, egenTopp: false, leggTil: 0, taBort: null, trykk: null, hold: null, nyFlis: null, feil: null };
+export type Innstilling = { id: string; navn: string; gruppe: string; enhet: string; slag: 'bryter' | 'tekst' | 'tall' | 'ett'; verdi: any; standard: any; bareAapen: boolean; min?: number; maks?: number; mulige?: { v: string; navn: string }[] };
+
+/** Radene veggen lagrer i. `V`: fritt lager for alt nytt, felles for skjermene. */
+export const P = 'hjem.prove.rn.', V = 'hjem.rn.valg.';
+let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, egenTopp: false, smart: {}, sistRort: Date.now(), leggTil: 0, taBort: null, trykk: null, hold: null, nyFlis: null, feil: null };
 const lyttere = new Set<() => void>();
 const svar = new Map<number, (v: any, feil?: string) => void>();
 let nr = 0;
 
 function sett(ny: Partial<Tilstand>) { t = { ...t, ...ny }; lyttere.forEach((l) => l()); }
+/** Hendelser fra appen: hendelse (kom, dro, tast), bevegelse, tale, app, lyd (tall fra mikrofonen) */
+const horere = new Map<string, Set<(o: any) => void>>();
+export function hor(hva: string, f: (o: any) => void) { const s = horere.get(hva) ?? new Set(); s.add(f); horere.set(hva, s); return () => { s.delete(f); }; }
+const fortell = (hva: string, o: any) => horere.get(hva)?.forEach((f) => { try { f(o); } catch (e) { si({ type: 'logg', tekst: `${hva}: ${e}` }); } });
+
 export function si(o: Record<string, unknown>) { sendMessage({ json: JSON.stringify(o) }); }
 export const les = () => t;
 export function useTilstand() {
@@ -42,6 +58,7 @@ export function useTilstand() {
 
 export function start() {
   const abo = addMessageListener((m) => {
+    if (m.lyd) { fortell('lyd', m.lyd); return; }
     const o = JSON.parse(m.json as string);
     switch (o.type) {
       case 'tilstand': {
@@ -53,7 +70,13 @@ export function start() {
       case 'borte': { const r = { ...t.rader }; delete r[o.id]; sett({ rader: r }); break; }
       case 'leggTil': sett({ leggTil: t.leggTil + 1 }); break;
       // Valgene i flisas innstillinger. Plass og størrelse er det som står her.
-      case 'flis': lagreFliser(fliser().map((f) => (f.id === o.flis.type ? { ...o.flis, id: f.id, x: f.x, y: f.y, b: f.b, h: f.h } : f))); break;
+      // Flettes inn i det som står her, så felt den appen ikke kjenner blir stående. null: valget er tatt bort.
+      case 'flis': lagreFliser(fliser().map((f) => (f.id === (o.id ?? o.flis.type) ? flettFlis(f, o.flis) : f))); break;
+      case 'kilde': { const { type: _, navn, ...k } = o; settKilde(navn, tilpass(navn, k)); break; }
+      case 'smart': sett({ smart: { ...t.smart, [o.id]: { viser: o.viser, navn: o.navn, grunn: o.grunn } } }); break;
+      case 'aktivitet': sett({ sistRort: o.tid }); break;
+      case 'puls': si({ type: 'puls' }); break;
+      case 'hendelse': case 'bevegelse': case 'tale': case 'app': case 'tillatt': fortell(o.type, o); break;
       case 'taBort': sett({ taBort: { id: o.id } }); break;
       // Trykk i en ekte flis som ikke traff en knapp
       case 'trykk': sett({ trykk: { id: o.id } }); break;
@@ -70,6 +93,19 @@ export function start() {
   return () => abo.remove();
 }
 
+/** «Legg til» i toppmenyen når den tegnes her */
+export function aapneLeggTil() { sett({ leggTil: t.leggTil + 1 }); }
+
+/** Koblingen (koble.ts) kan gjøre om en kilde til formen flisene bruker */
+let tilpass: (navn: string, k: Kilde<unknown>) => Kilde<unknown> = (_, k) => k;
+export function settTilpass(f: typeof tilpass) { tilpass = f; }
+
+export const flettFlis = (f: Flis, ny: Record<string, unknown>): Flis => {
+  const ut: Record<string, unknown> = { ...f, ...ny };
+  for (const k of Object.keys(ut)) if (ut[k] === null) delete ut[k];
+  return { ...ut, id: f.id, type: f.type, x: f.x, y: f.y, b: f.b, h: f.h };
+};
+
 /** Bestillingen fra Swift er utført. Ellers kom den igjen når siden tegnes på nytt (telefonen brettes sammen og ut). */
 export function utfort(hva: 'leggTil' | 'taBort' | 'trykk' | 'hold' | 'nyFlis') { sett(hva === 'leggTil' ? { leggTil: 0 } : { [hva]: null }); }
 
@@ -78,7 +114,16 @@ function lagre(id: string, v: unknown) {
   const grunn = t.rader[P + id];
   sett({ rader: { ...t.rader, [P + id]: v } });
   // grunn: det endringen bygger på, så appen kan slå den sammen med det som kom fra den andre skjermen imens
-  si({ type: 'lagre', id: P + id, v, ...(id.startsWith('innhold.') && grunn ? { grunn } : {}) });
+  si({ type: 'lagre', id: P + id, v, ...((id.startsWith('innhold.') || id.startsWith('lager.')) && grunn ? { grunn } : {}) });
+}
+/** Til menyene og koblingen: rader under «hjem.prove.rn.» */
+export const lagreRad = lagre;
+export const slettRad = (id: string) => slett(id);
+/** Fritt lager under «hjem.rn.valg.» (toppmenyen, sendinger til en annen skjerm). null tar raden bort. */
+export function lagreValg(id: string, v: unknown) {
+  if (v == null) { const r = { ...t.rader }; delete r[V + id]; sett({ rader: r }); si({ type: 'slett', id: V + id }); return; }
+  sett({ rader: { ...t.rader, [V + id]: v } });
+  si({ type: 'lagre', id: V + id, v });
 }
 function slett(id: string) { const r = { ...t.rader }; delete r[P + id]; sett({ rader: r }); si({ type: 'slett', id: P + id }); }
 
@@ -111,9 +156,14 @@ export function velgDato(verdi: number): Promise<number> {
 }
 /** Tegn egen toppmeny bare når `egenTopp` i tilstanden er sann, ellers blir det to når appen slår den av */
 export function settTopp(egen: boolean) { sett({ egenTopp: egen }); si({ type: 'topp', egen }); }
-/** Ber appen om noe og venter på svaret: «les», «hjem», «leggPaaListe» og «aapneApp» (se README) */
-export function be(type: string, felt: Record<string, unknown> = {}): Promise<any> {
+/** Ber appen om noe og venter på svaret. Svarer den ikke i tide, feiler kallet, så ingenting blir stående og vente.
+ *  `tid` 0: venter så lenge det trengs (noe han skal svare på). */
+export function be(type: string, felt: Record<string, unknown> = {}, tid = 45000): Promise<any> {
   const n = ++nr;
-  return new Promise((ok, nei) => { svar.set(n, (v, feil) => (feil ? nei(new Error(feil)) : ok(v))); si({ ...felt, type, nr: n }); });
+  return new Promise((ok, nei) => {
+    const u = tid ? setTimeout(() => { if (svar.delete(n)) nei(new Error('Appen svarte ikke')); }, tid) : undefined;
+    svar.set(n, (v, feil) => { clearTimeout(u); if (feil) nei(new Error(feil)); else ok(v); });
+    si({ ...felt, type, nr: n });
+  });
 }
 export const nyId = () => Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);

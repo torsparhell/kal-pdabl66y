@@ -24,6 +24,9 @@ android {
     sourceSets.getByName("main") {
         java.srcDir("../../felles/HandleAndroid")
         kotlin.srcDir("../../felles/HandleAndroid")
+        // Koden til React Native-siden, med bilder og skrifter (hjem-rn/android-bygg/kode.sh)
+        assets.srcDir("rn/assets")
+        res.srcDir("rn/res")
     }
 
     signingConfigs {
@@ -38,7 +41,10 @@ android {
     }
 
     buildTypes {
+        // Telefonene er arm64. Testbygget kjører også i emulatoren.
+        debug { ndk { abiFilters += listOf("arm64-v8a", "x86_64") } }
         release {
+            ndk { abiFilters += "arm64-v8a" }
             isMinifyEnabled = false
             if (nokkelFil != null && nokkelPassord != null) signingConfig = signingConfigs.getByName("release")
         }
@@ -49,7 +55,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { it.maxHeapSize = "3g" }
@@ -70,6 +76,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.security:security-crypto:1.0.0")
+
+    // React Native: «Fliser til iPaden» (hjem-rn/android-bygg)
+    implementation("no.sparhell.hjem:hjemrn:1.0.0")
 
     // Tester med oppdiktede data (src/test, kjøres av hjem-android-prove.yml). Ingenting av dette er med i appen.
     testImplementation(bom)

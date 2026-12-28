@@ -2,11 +2,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, type TextProps, View, type ViewStyle } from 'react-native';
+import { useStil } from './tema/stil';
 
 export const FARGER = ['#5E3AA8', '#1F7A4D', '#8A6A00', '#A8432A', '#1C4E80', '#8E2F63', '#0F6E6E', '#3A3A3C'];
 
 /** Veggen har faste mål, så teksten følger bare litt med på skriftstørrelsen i systemet */
-export function T(p: TextProps) { return <Text maxFontSizeMultiplier={1.2} {...p} style={[s.tekst, p.style]} />; }
+export function T(p: TextProps) {
+  const { skrift, skala } = useStil();
+  if (skala === 1) return <Text maxFontSizeMultiplier={1.2} {...p} style={[s.tekst, { fontFamily: skrift }, p.style]} />;
+  // Skriftstørrelsen bak blyanten: alt i flisa følger med, også linjehøyden
+  const f = StyleSheet.flatten([s.tekst, p.style]) as { fontSize: number; lineHeight?: number };
+  return <Text maxFontSizeMultiplier={1.2} {...p} style={[s.tekst, { fontFamily: skrift }, p.style, { fontSize: f.fontSize * skala }, f.lineHeight ? { lineHeight: f.lineHeight * skala } : null]} />;
+}
 
 export function Ikon({ navn, str = 18, farge = '#fff' }: { navn: string; str?: number; farge?: string }) {
   return <SymbolView name={navn as any} size={str} tintColor={farge} />;
@@ -17,11 +24,15 @@ function lysere(hex: string) {
   return '#' + [16, 8, 0].map((d) => Math.min(255, Math.round(((n >> d) & 255) * 1.12 + 14)).toString(16).padStart(2, '0')).join('');
 }
 
-/** Ramma til en flis: samme hjørner, luft og tittel som de andre flisene på veggen */
+/** Ramma til en flis: samme hjørner, luft og tittel som de andre flisene på veggen. Tema, farge, navn og symbol bak blyanten gjelder her. */
 export function Flate({ farge, ikon, tittel, children, stil }: { farge: string; ikon?: string; tittel?: string; children: ReactNode; stil?: ViewStyle }) {
+  const st = useStil();
+  const c = st.farge ?? farge, sym = st.ikon ?? ikon;
+  const ramme: ViewStyle = { borderRadius: st.hjorne, padding: st.luft };
+  if (tittel && st.navn) tittel = st.navn;
   return (
-    <LinearGradient colors={[farge, lysere(farge)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.flate, stil]}>
-      {tittel ? <View style={s.rad}>{ikon ? <Ikon navn={ikon} str={16} farge="rgba(255,255,255,.75)" /> : null}<T style={s.tittel}>{tittel.toUpperCase()}</T></View> : null}
+    <LinearGradient colors={[c, lysere(c)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.flate, ramme, stil]}>
+      {tittel ? <View style={s.rad}>{sym ? <Ikon navn={sym} str={16} farge="rgba(255,255,255,.75)" /> : null}<T style={s.tittel}>{tittel.toUpperCase()}</T></View> : null}
       {children}
     </LinearGradient>
   );
