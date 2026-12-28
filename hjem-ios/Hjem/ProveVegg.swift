@@ -75,6 +75,7 @@ final class ProveData: ObservableObject {
     func ta(_ id: String, _ raw: Data) {
         if id == Self.oppsettId { les(raw) }
         if id == "hjem.prove.rn" { RNKode.shared.ta(raw) }
+        RNBro.shared.ta(id, raw)
         if id == Self.valgId, let v = try? JSONDecoder().decode(Rad<String>.self, from: raw).v {
             ipad = v
             UserDefaults.standard.set(v, forKey: "hjem.prove.ipad")
@@ -88,6 +89,7 @@ final class ProveData: ObservableObject {
                 URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "id", value: "like.hjem.prove*"),
             ])
             for r in rader { ta(r.id, r.data.raw) }
+            RNBro.shared.hentet(Set(rader.map(\.id)))
         } catch {
             if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.prove.henting", "\(error)") }
         }

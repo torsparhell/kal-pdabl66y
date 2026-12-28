@@ -33,8 +33,11 @@ final class RNKode: ObservableObject {
 
     private init() {
         BrownfieldMessaging.addListener { melding in
-            guard melding["type"] as? String == "klar" else { return }
-            Task { @MainActor in RNKode.shared.klar() }
+            guard let json = melding["json"] as? String else { return }
+            Task { @MainActor in
+                RNKode.shared.klar()
+                RNBro.shared.ta(json)
+            }
         }
     }
 
@@ -100,6 +103,7 @@ final class RNKode: ObservableObject {
                 // Siden er framme: bytt med en gang, uten å starte appen på nytt
                 if startet, !stoppet {
                     ReactNativeHostManager.shared.cleanupPreviousInstance()
+                    RNBro.shared.nyKode()
                     velg()
                     ReactNativeHostManager.shared.initializeInstance()
                     runde += 1
@@ -114,10 +118,13 @@ final class RNKode: ObservableObject {
 struct ReactVegg: View {
     var innstillinger: () -> Void
     @ObservedObject private var kode = RNKode.shared
+    @ObservedObject private var bro = RNBro.shared
+    @ObservedObject private var vegg = Vegg.shared
+    @ObservedObject private var nærhet = Naerhet.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            Klokkelinje(innstillinger: innstillinger, prøve: true)
+        VStack(spacing: 10) {
+            Klokkelinje(innstillinger: innstillinger)
             if kode.stoppet {
                 ContentUnavailableView {
                     Label("Prøveskjermen startet ikke", systemImage: "exclamationmark.triangle")
@@ -130,18 +137,38 @@ struct ReactVegg: View {
         }
         .background { Color(.systemGroupedBackground).ignoresSafeArea() }
         .modifier(VeggHenting())
-        .onAppear { kode.start() }
+        .sheet(item: $bro.datovalg) { DatoArk(valg: $0) }
+        .onAppear { vegg.rediger = false; følgNærhet(); kode.start() }
+        .onChange(of: nærhet.nær) { følgNærhet() }
+        .onChange(of: vegg.profil) { følgNærhet(); bro.meldTilstand() }
+        .onChange(of: vegg.rediger) { følgNærhet(); bro.meldTilstand() }
+        .onChange(of: vegg.oppsett) { bro.meldTilstand() }
+        .onChange(of: vegg.visLeggTil) { if vegg.visLeggTil { vegg.visLeggTil = false; bro.leggTil() } }
+        .onDisappear { vegg.rediger = false }
+    }
+
+    /// Oppsettet bytter av seg selv, men aldri midt i en redigering (som på den vanlige veggen)
+    private func følgNærhet() {
+        if !vegg.rediger { vegg.oppsett = nærhet.nær && vegg.profil == "Tor" ? .nær : .borte }
     }
 }
 
-private struct ReactFlate: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        do {
-            return try ReactNativeHostManager.shared.loadView(moduleName: "main", initialProps: nil, launchOptions: nil)
-        } catch {
-            Feillogg.logg("vegg.rn.visning", "\(error)")
-            return UIView()
+/// Datoen til en nedtelling, med systemets egen kalender. Lagres når arket lukkes.
+private struct DatoArk: View {
+    @State var valg: RNBro.Dato_
+    @Environment(\.dismiss) private var lukk
+
+    var body: some View {
+        NavigationStack {
+            DatePicker("Dato", selection: $valg.dato, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .environment(\.locale, Dato.norsk)
+                .padding(.horizontal)
+                .navigationTitle("Velg dato")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { lukk() } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") } } }
         }
+        .presentationDetents([.medium, .large])
+        .onDisappear { RNBro.shared.ferdigMedDato(valg) }
     }
-    func updateUIView(_ v: UIView, context: Context) {}
 }

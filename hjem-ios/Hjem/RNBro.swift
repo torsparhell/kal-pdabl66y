@@ -1,0 +1,280 @@
+import AudioToolbox
+import Felles
+import HjemRNBibliotek
+import SwiftUI
+
+// Broen mellom React Native-veggen og appen (Tor 28.12.2026). Koden i React Native kan komme over nett, så den får bare det
+// som står her: lese med Tors innlogging, skrive sine egne rader («hjem.prove.rn.…»), og be om de ekte flisene.
+// Innloggingen blir i Swift. Meldingene går som JSON-tekst i feltet «json».
+
+@MainActor
+final class RNBro: ObservableObject {
+    static let shared = RNBro()
+    static let egne = "hjem.prove.rn."
+
+    /// Ekte flis som React Native har satt av plass til
+    struct Ramme: Decodable, Equatable { var flis: VeggFlis; var x: Double, y: Double, b: Double, h: Double }
+    struct Dato_: Identifiable { var id: Int; var dato: Date }
+
+    @Published private(set) var rammer: [Ramme] = []
+    /// React Native tar alle trykk: redigering, eller noe som dekker hele skjermen
+    @Published private(set) var fang = false
+    /// Det React Native viser foran de ekte flisene (angre-boble, feilbanner)
+    @Published private(set) var foran: [CGRect] = []
+    @Published var datovalg: Dato_?
+
+    private var rader: [String: Any] = [:]
+    /// Endret her, ikke sendt ennå. Overlever at appen lukkes.
+    private var usendt: Set<String>
+    private var sender = false
+    private var klar = false
+    private let lager = UserDefaults.standard
+
+    private init() {
+        usendt = Set(lager.stringArray(forKey: "hjem.rn.usendt") ?? [])
+        if let d = lager.data(forKey: "hjem.rn.rader"), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { rader = o }
+    }
+
+    // MARK: Til React Native
+
+    private func si(_ o: [String: Any]) {
+        guard klar, let d = try? JSONSerialization.data(withJSONObject: o) else { return }
+        BrownfieldMessaging.sendMessage(["json": String(decoding: d, as: UTF8.self)])
+    }
+
+    private func tilstand() -> [String: Any] {
+        let v = Vegg.shared
+        let start = (try? JSONEncoder().encode(v.fliser.filter { $0.type != .profil })).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? []
+        let typer = FlisType.allCases.filter { $0 != .profil }.map { ["type": $0.rawValue, "navn": $0.navn, "kunTor": $0.kunTor, "kunNaer": $0.kunNær] as [String: Any] }
+        return ["type": "tilstand", "profil": v.profil, "naer": v.oppsett == .nær, "rediger": v.rediger, "start": start, "typer": typer]
+    }
+
+    func meldTilstand() { si(tilstand()) }
+    func leggTil() { si(["type": "leggTil"]) }
+    func ferdigMedDato(_ d: Dato_) {
+        datovalg = nil
+        si(["type": "svar", "nr": d.id, "svar": d.dato.timeIntervalSince1970 * 1000])
+    }
+
+    // MARK: Fra React Native
+
+    /// Ny kode starter: den gamle siden får ikke mer
+    func nyKode() { klar = false; rammer = []; foran = []; fang = false }
+
+    func ta(_ json: String) {
+        guard let o = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let hva = o["type"] as? String else { return }
+        let nr = o["nr"] as? Int ?? 0
+        switch hva {
+        case "start":
+            klar = true
+            var t = tilstand()
+            t["rader"] = rader
+            t["husk"] = lager.dictionary(forKey: "hjem.rn.husk") ?? [:]
+            si(t)
+        case "rammer":
+            guard let r = o["rammer"], let d = try? JSONSerialization.data(withJSONObject: r), let ny = try? JSONDecoder().decode([Kanskje<Ramme>].self, from: d) else { return }
+            let v = Vegg.shared
+            // Elisabeth får aldri Tors fliser, og penger bare når han er nær – uansett hva koden ber om
+            let lov = ny.compactMap(\.v).filter { r in
+                [r.x, r.y, r.b, r.h].allSatisfy { $0.isFinite && abs($0) < 9999 } && r.b > 1 && r.h > 1
+                    && (v.profil == "Tor" || !r.flis.type.kunTor) && (!r.flis.type.kunNær || v.oppsett == .nær)
+            }
+            if lov != rammer { rammer = lov }
+            let f = (o["foran"] as? [[String: Double]] ?? []).map { CGRect(x: $0["x"] ?? 0, y: $0["y"] ?? 0, width: $0["b"] ?? 0, height: $0["h"] ?? 0) }
+            if f != foran { foran = f }
+        case "fang": fang = o["paa"] as? Bool ?? false
+        case "lagre":
+            guard let id = o["id"] as? String, id.hasPrefix(Self.egne), id.count < 120, let v = o["v"] else { return }
+            rader[id] = v
+            merk(id)
+        case "slett":
+            guard let id = o["id"] as? String, id.hasPrefix(Self.egne), id.count < 120 else { return }
+            rader[id] = nil
+            merk(id)
+        case "husk":
+            guard let n = o["navn"] as? String else { return }
+            var h = lager.dictionary(forKey: "hjem.rn.husk") ?? [:]
+            h[n] = o["verdi"] as? String
+            lager.set(h, forKey: "hjem.rn.husk")
+        case "les":
+            guard let tabell = o["tabell"] as? String, tabell.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { return }
+            let valg = (o["valg"] as? [String: String] ?? [:]).map { URLQueryItem(name: $0.key, value: $0.value) }
+            Task {
+                do {
+                    let d = try await API.shared.rest("GET", tabell, query: valg)
+                    si(["type": "svar", "nr": nr, "svar": try JSONSerialization.jsonObject(with: d)])
+                } catch {
+                    si(["type": "svar", "nr": nr, "feil": hjemFeiltekst(error)])
+                    if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.rn.les", "\(tabell): \(error)") }
+                }
+            }
+        case "dato":
+            datovalg = Dato_(id: nr, dato: (o["verdi"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now)
+        case "rediger": Vegg.shared.rediger = o["paa"] as? Bool ?? false
+        case "lyd": AudioServicesPlaySystemSound(1005)
+        case "feil": Feillogg.logg("vegg.rn.kode", String((o["tekst"] as? String ?? "").prefix(1500)))
+        case "proevIgjen": Task { await send() }
+        default: break
+        }
+    }
+
+    private struct Kanskje<T: Decodable>: Decodable {
+        var v: T?
+        init(from d: Decoder) throws { v = try? T(from: d) }
+    }
+
+    // MARK: Radene
+
+    private func lagreLokalt() {
+        if let d = try? JSONSerialization.data(withJSONObject: rader) { lager.set(d, forKey: "hjem.rn.rader") }
+        lager.set(Array(usendt), forKey: "hjem.rn.usendt")
+    }
+
+    private func merk(_ id: String) {
+        usendt.insert(id)
+        lagreLokalt()
+        Task { await send() }
+    }
+
+    func send() async {
+        guard !sender, API.shared.isLoggedIn else { return }
+        sender = true
+        defer { sender = false }
+        while let id = usendt.first {
+            let v = rader[id]
+            do {
+                if let v {
+                    let body = try JSONSerialization.data(withJSONObject: ["id": id, "data": ["v": v], "updated_at": Dato.iso()])
+                    try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id")],
+                                              body: body, prefer: "resolution=merge-duplicates,return=minimal")
+                } else {
+                    try await API.shared.rest("DELETE", "hjem_innstillinger", query: [URLQueryItem(name: "id", value: "eq." + id)], prefer: "return=minimal")
+                }
+                // Endret igjen mens den ble sendt: da sendes den en gang til
+                if likt(v, rader[id]) { usendt.remove(id); lagreLokalt() }
+                si(["type": "lagret"])
+            } catch {
+                si(["type": "ikkeLagret", "tekst": hjemFeiltekst(error), "kode": hjemFeilkode(error)])
+                if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.rn.lagring", "\(id): \(error)") }
+                return
+            }
+        }
+    }
+
+    private func likt(_ a: Any?, _ b: Any?) -> Bool {
+        switch (a, b) {
+        case (nil, nil): true
+        case let (a?, b?): (a as AnyObject).isEqual(b)
+        default: false
+        }
+    }
+
+    /// En rad fra serveren
+    func ta(_ id: String, _ raw: Data) {
+        guard id.hasPrefix(Self.egne), !usendt.contains(id), let o = try? JSONSerialization.jsonObject(with: raw) as? [String: Any], let v = o["v"],
+              !likt(v, rader[id]) else { return }
+        rader[id] = v
+        lagreLokalt()
+        si(["type": "rad", "id": id, "v": v])
+    }
+
+    /// Alle radene er hentet: det som er slettet på en annen skjerm, blir borte her også
+    func hentet(_ finnes: Set<String>) {
+        for id in rader.keys where !finnes.contains(id) && !usendt.contains(id) {
+            rader[id] = nil
+            si(["type": "borte", "id": id])
+        }
+        lagreLokalt()
+        Task { await send() }
+    }
+}
+
+/// React Native over de ekte flisene. Trykk på en ekte flis går rett til den.
+struct ReactFlate: UIViewControllerRepresentable {
+    @ObservedObject private var bro = RNBro.shared
+    @Environment(\.veggSkala) private var skala
+
+    func makeUIViewController(context: Context) -> RNVert {
+        var side = UIView()
+        do {
+            side = try ReactNativeHostManager.shared.loadView(moduleName: "main", initialProps: nil, launchOptions: nil)
+        } catch {
+            Feillogg.logg("vegg.rn.visning", "\(error)")
+        }
+        return RNVert(side: side)
+    }
+
+    func updateUIViewController(_ v: RNVert, context: Context) { v.vis(bro.rammer, foran: bro.foran, fang: bro.fang, skala: skala) }
+}
+
+final class RNVert: UIViewController {
+    private final class Flate: UIView {
+        weak var vert: RNVert?
+        override func hitTest(_ p: CGPoint, with event: UIEvent?) -> UIView? {
+            guard let vert, bounds.contains(p) else { return nil }
+            if !vert.fang, !vert.foran.contains(where: { $0.contains(p) }), let f = vert.fliser.values.first(where: { $0.view.frame.contains(p) }) {
+                return f.view.hitTest(convert(p, to: f.view), with: event)
+            }
+            return vert.side.hitTest(convert(p, to: vert.side), with: event)
+        }
+    }
+
+    fileprivate let side: UIView
+    fileprivate var fang = false
+    fileprivate var foran: [CGRect] = []
+    fileprivate var fliser: [String: UIHostingController<AnyView>] = [:]
+    private var sist: [String: VeggFlis] = [:]
+    private var sisteSkala: CGFloat = 0
+
+    init(side: UIView) {
+        self.side = side
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError("brukes ikke") }
+
+    override func loadView() {
+        let f = Flate()
+        f.vert = self
+        f.backgroundColor = .clear
+        side.backgroundColor = .clear
+        side.isOpaque = false
+        side.frame = f.bounds
+        side.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        f.addSubview(side)
+        view = f
+    }
+
+    func vis(_ rammer: [RNBro.Ramme], foran: [CGRect], fang: Bool, skala: CGFloat) {
+        loadViewIfNeeded()
+        self.fang = fang
+        self.foran = foran
+        let nå = Set(rammer.map { $0.flis.type.rawValue })
+        for (n, v) in fliser where !nå.contains(n) {
+            v.willMove(toParent: nil); v.view.removeFromSuperview(); v.removeFromParent()
+            fliser[n] = nil; sist[n] = nil
+        }
+        for r in rammer {
+            let n = r.flis.type.rawValue
+            let v = fliser[n] ?? {
+                let ny = UIHostingController(rootView: AnyView(EmptyView()))
+                ny.view.backgroundColor = .clear
+                ny.safeAreaRegions = []
+                addChild(ny)
+                view.insertSubview(ny.view, belowSubview: side)
+                ny.didMove(toParent: self)
+                fliser[n] = ny
+                return ny
+            }()
+            if sist[n] != r.flis || sisteSkala != skala {
+                sist[n] = r.flis
+                v.rootView = AnyView(VeggInnholdAlene(flis: r.flis)
+                    .environmentObject(Store.shared).environmentObject(MacData.shared)
+                    .environment(\.veggSkala, skala)
+                    .dynamicTypeSize(.xxLarge ... .accessibility3))
+            }
+            let ramme = CGRect(x: r.x, y: r.y, width: r.b, height: r.h)
+            if v.view.frame != ramme { v.view.frame = ramme }
+        }
+        sisteSkala = skala
+    }
+}

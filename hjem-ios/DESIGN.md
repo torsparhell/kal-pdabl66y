@@ -162,4 +162,8 @@
 ## React Native-skjermen (Tor 28.12.2026: «hele poenget mitt var jo at jeg ønsket å kunne lage helt nye funksjoner over nett»)
 - Alternativ for den indre skjermen på iPhone Duo (`ReactVegg.swift`): Innstillinger → «Veggskjerm» → «Indre skjerm» → «React Native (prøve)». Vanlig vegg er standard.
 - Koden ligger i `hjem-rn/` og kan byttes over nett (raden `hjem.prove.rn`). Tor godtar at Gjøreliste, Almanakk og Jobb kan se litt annerledes ut her.
-- Toppmenyen er den samme Swift-linja som på veggen. Nye fliser, dra og «Legg til» bygges her, ikke i Swift-prøven, som fjernes når denne tar over.
+- Toppmenyen er den samme Swift-linja som på veggen, med «Rediger», «Legg til», Nær/Borte og «Ferdig».
+- Nye fliser (skissen Tor godkjente 28.12): nedtelling med konfetti på dagen (én gang per dag på hver skjerm, trykk for å lukke), egen liste (husarbeid, handle eller tom – ikke koblet til Gjøreliste og handlelista), notat, kjøkkentimer og gjestenett med QR-kode.
+- Redigering: dra for å flytte, dra-hjørnet for størrelse, minus for å ta bort (med Angre), blyant for å endre. Tatt bort innhold ligger under «Legg til» → «Tatt bort før» til det slettes for godt.
+- De ekte flisene tegnes av Swift under React Native-laget (`RNBro.swift`), så de er alltid like som på den vanlige veggen. Elisabeth får aldri Tors fliser, og penger vises bare når han er nær: det passer Swift på.
+- Swift-prøven (`ProveVegg`) fjernes når denne tar over.

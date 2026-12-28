@@ -1,30 +1,222 @@
-import { sendMessage } from 'expo-brownfield';
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, useColorScheme, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { EndreArk, LeggTilArk } from './ark';
+import { andreOppsett, type Flis, fliser, husk, innhold, type Innhold, lagreFliser, lagreInnhold, les, nyId, si, start, useTilstand } from './bro';
+import { Ikon, Knapp, T } from './felles';
+import { Konfetti } from './konfetti';
+import { dagen, NyFlis, STANDARD, useNa } from './nyeFliser';
 
-// Prøveveggen i React Native (Tor 28.12.2026): nye funksjoner skal kunne komme over nett.
-export default function App() {
-  const mork = useColorScheme() === 'dark';
-  const [na, settNa] = useState(new Date());
+// Veggen i React Native (Tor 28.12.2026): nye funksjoner kan komme over nett. De ekte flisene (Gjøreliste, Almanakk osv.)
+// tegnes av Swift under dette laget, der vi har satt av plass (RNBro.swift).
 
+const LUFT = 10, KOL = 3, RAD = 4;
+const erNy = (f: Flis) => !!STANDARD[f.type as Innhold['type']];
+const over = (a: Flis, b: Flis) => a.x < b.x + b.b && b.x < a.x + a.b && a.y < b.y + b.h && b.y < a.y + a.h;
+const klem = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+function ledig(andre: Flis[], b: number, h: number): { x: number; y: number } | null {
+  for (let y = 0; y + h <= RAD; y++) for (let x = 0; x + b <= KOL; x++) if (!andre.some((a) => over({ id: '', type: '', x, y, b, h }, a))) return { x, y };
+  return null;
+}
+
+/** Setter flisa på plass. De den havner oppå, flyttes til ledig sted. Får de ikke plass, gjelder ikke flyttingen. */
+function plasser(alle: Flis[], f: Flis): Flis[] | null {
+  let ut = [...alle.filter((a) => a.id !== f.id && !over(a, f)), f];
+  for (const t of alle.filter((a) => a.id !== f.id && over(a, f)).sort((a, b) => b.b * b.h - a.b * a.h)) {
+    const p = ledig(ut, t.b, t.h);
+    if (!p) return null;
+    ut = [...ut, { ...t, ...p }];
+  }
+  return ut;
+}
+
+/** Ny flis: ønsket størrelse, eller den største som får plass */
+function medNy(alle: Flis[], id: string, type: string, b: number, h: number, felt: object = {}): Flis[] | null {
+  for (const [bb, hh] of [[b, h], [b, 1], [1, h], [1, 2], [1, 1]]) {
+    if (bb > b || hh > h) continue;
+    const p = ledig(alle, bb, hh);
+    if (p) return [...alle, { ...felt, id, type, ...p, b: bb, h: hh }];
+  }
+  return null;
+}
+
+type Dra = { id: string; dx: number; dy: number; hjorne: boolean };
+type Boble = { tekst: string; angre?: () => void };
+
+function Vegg() {
+  const t = useTilstand();
+  const [mal, settMal] = useState({ b: 0, h: 0 });
+  const [dra, settDra] = useState<Dra | null>(null);
+  const [endre, settEndre] = useState<string | null>(null);
+  const [leggTil, settLeggTil] = useState(false);
+  const [boble, settBoble] = useState<Boble | null>(null);
+  const alle = fliser();
+  const cb = (mal.b - 2 * LUFT - LUFT * (KOL - 1)) / KOL, ch = (mal.h - LUFT - LUFT * (RAD - 1)) / RAD;
+
+  useEffect(() => { if (t.leggTil) settLeggTil(true); }, [t.leggTil]);
   useEffect(() => {
-    // Appen vet nå at koden kom i gang. Uten denne går den tilbake til koden som fulgte med.
-    sendMessage({ type: 'klar' });
-    const t = setInterval(() => settNa(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
+    if (!boble) return;
+    const u = setTimeout(() => settBoble(null), 6000);
+    return () => clearTimeout(u);
+  }, [boble]);
 
-  const farge = { color: mork ? '#fff' : '#000' };
+  const ramme = (f: Flis) => {
+    const r = { x: LUFT + f.x * (cb + LUFT), y: f.y * (ch + LUFT), b: f.b * cb + (f.b - 1) * LUFT, h: f.h * ch + (f.h - 1) * LUFT };
+    if (dra?.id !== f.id) return r;
+    return dra.hjorne ? { ...r, b: Math.max(80, r.b + dra.dx), h: Math.max(80, r.h + dra.dy) } : { ...r, x: r.x + dra.dx, y: r.y + dra.dy };
+  };
+
+  // Konfetti: én gang per dag på hver skjerm, til han trykker
+  const na = useNa(60000);
+  const idag = dagen(new Date(na));
+  const fest = alle.map((f) => ({ id: f.id, i: f.type === 'nedtelling' ? innhold(f.id) : undefined })).find((x) => x.i?.dato === idag && t.husk['feiret.' + x.id] !== idag);
+  const visFest = !!fest && !t.rediger && !endre && !leggTil;
+
+  // De ekte flisene: si fra til Swift hvor de skal stå. Bobla og feilbanneret ligger foran dem.
+  const ekte = mal.b ? alle.filter((f) => !erNy(f)).map((f) => { const { id, ...flis } = f; return { flis: { ...flis, type: f.type }, ...ramme(f) }; }) : [];
+  const foran = [...(boble ? [{ x: 0, y: mal.h - 90, b: mal.b, h: 90 }] : []), ...(t.feil ? [{ x: 0, y: 0, b: mal.b, h: 70 }] : [])];
+  const melding = JSON.stringify({ type: 'rammer', rammer: ekte, foran });
+  useEffect(() => { si(JSON.parse(melding)); }, [melding]);
+  useEffect(() => { si({ type: 'fang', paa: t.rediger || visFest }); }, [t.rediger, visFest]);
+
+  const slipp = (f: Flis, d: Dra, dx: number, dy: number) => {
+    settDra(null);
+    const ny = d.hjorne
+      ? { ...f, b: klem(Math.round(f.b + dx / (cb + LUFT)), 1, KOL - f.x), h: klem(Math.round(f.h + dy / (ch + LUFT)), 1, RAD - f.y) }
+      : { ...f, x: klem(Math.round(f.x + dx / (cb + LUFT)), 0, KOL - f.b), y: klem(Math.round(f.y + dy / (ch + LUFT)), 0, RAD - f.h) };
+    if (ny.x === f.x && ny.y === f.y && ny.b === f.b && ny.h === f.h) return;
+    const naa = fliser(), etter = plasser(naa, ny);
+    if (!etter) { settBoble({ tekst: 'Ikke plass til de andre flisene' }); return; }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    lagreFliser(etter);
+  };
+
+  const taBort = (f: Flis) => {
+    const for_ = fliser();
+    lagreFliser(for_.filter((a) => a.id !== f.id));
+    const navn = erNy(f) ? innhold(f.id)?.navn || STANDARD[f.type as Innhold['type']].navn : t.typer.find((x) => x.type === f.type)?.navn ?? 'Flisa';
+    const naer = t.naer;
+    settBoble({ tekst: `${navn} er tatt bort`, angre: () => lagreFliser(for_, naer) });
+  };
+
+  const ingenPlass = () => settBoble({ tekst: 'Veggen er full. Ta bort en flis først' });
+  const leggPaa = (id: string, i: Innhold): boolean => {
+    const { b, h } = STANDARD[i.type];
+    const etter = medNy(fliser(), id, i.type, b, h);
+    if (!etter) { ingenPlass(); return false; }
+    lagreFliser(etter);
+    // Tors andre oppsett får den også når det er plass
+    const andre = andreOppsett();
+    const ogsaa = andre && !andre.some((a) => a.id === id) ? medNy(andre, id, i.type, b, h) : null;
+    if (ogsaa) lagreFliser(ogsaa, !les().naer);
+    return true;
+  };
+
   return (
-    <View style={s.flate}>
-      <Text style={[s.klokke, farge]}>{na.toTimeString().slice(0, 8)}</Text>
-      <Text style={[s.tekst, farge]}>React Native kjører</Text>
+    <View style={{ flex: 1 }} pointerEvents="box-none" onLayout={(e: LayoutChangeEvent) => settMal({ b: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {mal.b && t.klar ? alle.map((f) => {
+        const r = ramme(f);
+        // zIndex, ikke ny rekkefølge: bytter flisa plass i lista, mister den fingeren midt i draget
+        return (
+          <View key={f.id} pointerEvents={erNy(f) || t.rediger ? 'box-none' : 'none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, zIndex: dra?.id === f.id ? 1 : 0 }}>
+            {erNy(f) ? <View style={{ flex: 1 }} pointerEvents={t.rediger ? 'none' : 'auto'}><NyFlis id={f.id} b={r.b} h={r.h} /></View> : null}
+            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={erNy(f) ? () => settEndre(f.id) : undefined} /> : null}
+          </View>
+        );
+      }) : null}
+
+      {t.feil ? (
+        <View style={st.feil}>
+          <Ikon navn="exclamationmark.triangle.fill" str={20} farge="#FFB340" />
+          <T style={{ flex: 1, fontSize: 17 }}>{`Supabase lagret ikke: ${t.feil.tekst} (${t.feil.kode})`}</T>
+          <Knapp tekst="Prøv igjen" trykk={() => si({ type: 'proevIgjen' })} />
+        </View>
+      ) : null}
+
+      {boble ? (
+        <View style={st.boble}>
+          <T style={{ fontSize: 17, flexShrink: 1 }}>{boble.tekst}</T>
+          {boble.angre ? <Knapp tekst="Angre" ikon="arrow.uturn.backward" trykk={() => { boble.angre?.(); settBoble(null); }} /> : null}
+        </View>
+      ) : null}
+
+      {visFest ? <Konfetti tekst={fest!.i!.hilsen || fest!.i!.navn || 'Dagen er her!'} lukk={() => husk('feiret.' + fest!.id, idag)} /> : null}
+
+      {leggTil ? (
+        <LeggTilArk paa={alle} lukk={() => settLeggTil(false)}
+          ny={(i) => {
+            const id = nyId();
+            lagreInnhold(id, i);
+            settLeggTil(false);
+            // Arkene må få lukke seg før det neste åpnes
+            if (leggPaa(id, i) && i.type !== 'timer') setTimeout(() => settEndre(id), 600);
+          }}
+          fraFor={(id) => { settLeggTil(false); leggPaa(id, innhold(id)!); }}
+          app={(type) => {
+            settLeggTil(false);
+            const etter = medNy(fliser(), type, type, 1, 2);
+            if (etter) lagreFliser(etter); else ingenPlass();
+          }} />
+      ) : null}
+      {endre ? <EndreArk id={endre} lukk={() => settEndre(null)} /> : null}
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  flate: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  klokke: { fontSize: 96, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  tekst: { fontSize: 28 },
+/** Minus oppe til venstre, blyant oppe til høyre og dra-hjørne nede til høyre, som på den vanlige veggen */
+function Rediger({ f, settDra, slipp, taBort, endre }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre?: () => void }) {
+  const naa = useRef({ f, slipp, endre });
+  naa.current = { f, slipp, endre };
+  const lag = (hjorne: boolean) => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, g) => settDra({ id: naa.current.f.id, dx: g.dx, dy: g.dy, hjorne }),
+    onPanResponderRelease: (_, g) => {
+      if (Math.abs(g.dx) + Math.abs(g.dy) < 8) { settDra(null); if (!hjorne) naa.current.endre?.(); return; }
+      naa.current.slipp(naa.current.f, { id: naa.current.f.id, dx: g.dx, dy: g.dy, hjorne }, g.dx, g.dy);
+    },
+    onPanResponderTerminate: () => settDra(null),
+  });
+  const flytt = useMemo(() => lag(false), []), str = useMemo(() => lag(true), []);
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <View {...flytt.panHandlers} style={st.kant} accessibilityLabel="Dra for å flytte" />
+      <Pressable onPress={taBort} accessibilityRole="button" accessibilityLabel="Ta bort" style={[st.merke, { left: 6, top: 6 }]}><Ikon navn="minus" /></Pressable>
+      {endre ? <Pressable onPress={endre} accessibilityRole="button" accessibilityLabel="Endre" style={[st.merke, { right: 6, top: 6 }]}><Ikon navn="pencil" /></Pressable> : null}
+      <View {...str.panHandlers} accessibilityLabel="Dra for å endre størrelse" style={[st.merke, { right: 6, bottom: 6 }]}><Ikon navn="arrow.up.left.and.arrow.down.right" str={16} /></View>
+    </View>
+  );
+}
+
+/** En feil i koden skal vises og logges, aldri ta med seg resten av Hjemme */
+class Vern extends Component<{ children: ReactNode }, { feil: boolean }> {
+  state = { feil: false };
+  static getDerivedStateFromError() { return { feil: true }; }
+  componentDidCatch(e: Error) { si({ type: 'feil', tekst: `${e.message}\n${e.stack ?? ''}` }); si({ type: 'rammer', rammer: [], foran: [] }); }
+  render() {
+    if (!this.state.feil) return this.props.children;
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, backgroundColor: '#3A3A3C', borderRadius: 28, margin: LUFT }}>
+        <T>Prøveveggen stoppet på en feil</T>
+        <Knapp tekst="Prøv igjen" ikon="arrow.clockwise" trykk={() => this.setState({ feil: false })} />
+      </View>
+    );
+  }
+}
+
+export default function App() {
+  useEffect(() => {
+    const eu = (globalThis as any).ErrorUtils;
+    eu?.setGlobalHandler((e: Error) => si({ type: 'feil', tekst: `${e?.message}\n${e?.stack ?? ''}` }));
+    return start();
+  }, []);
+  return <Vern><Vegg /></Vern>;
+}
+
+const st = StyleSheet.create({
+  kant: { ...StyleSheet.absoluteFill, borderRadius: 28, borderWidth: 3, borderColor: 'rgba(255,255,255,.55)' },
+  merke: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(60,60,64,.95)', alignItems: 'center', justifyContent: 'center' },
+  boble: { position: 'absolute', bottom: 22, alignSelf: 'center', maxWidth: '80%', flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingRight: 10, minHeight: 56, borderRadius: 28, backgroundColor: 'rgba(44,44,46,.97)' },
+  feil: { position: 'absolute', top: 0, left: LUFT, right: LUFT, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24, backgroundColor: 'rgba(44,44,46,.97)' },
 });

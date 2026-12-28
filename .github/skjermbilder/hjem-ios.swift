@@ -10,18 +10,46 @@ struct SkjermbildeApp: App {
 
 @MainActor
 enum SBHjem {
+    /// Legger inn en vegg før broen leser den
+    static func legg(fest: Bool) {
+        let k = DateFormatter(); k.dateFormat = "yyyy-MM-dd"
+        let f = { (id: String, type: String, x: Int, y: Int, b: Int, h: Int) in ["id": id, "type": type, "x": x, "y": y, "b": b, "h": h] as [String: Any] }
+        let p = "hjem.prove.rn."
+        let rader: [String: Any] = [
+            p + "vegg.Tor.borte": [f("n", "nedtelling", 0, 0, 2, 2), f("l", "liste", 2, 0, 1, 3), f("t", "notat", 0, 2, 1, 1), f("k", "timer", 1, 2, 1, 1),
+                                   f("g", "gjestenett", 0, 3, 1, 1), f("klokke", "klokke", 1, 3, 2, 1)],
+            p + "innhold.n": ["type": "nedtelling", "navn": "Nyttårsaften", "hilsen": "Godt nytt år!", "dato": k.string(from: .now.addingTimeInterval(fest ? 0 : 3 * 86400))],
+            p + "innhold.l": ["type": "liste", "navn": "Før gjestene", "rader": [["id": "1", "tekst": "Støvsuge", "ferdig": true], ["id": "2", "tekst": "Dekke bord", "ferdig": false]]],
+            p + "innhold.t": ["type": "notat", "tekst": "Pakke i boden"],
+            p + "innhold.k": ["type": "timer"],
+            p + "innhold.g": ["type": "gjestenett", "nett": "Eksempelnett", "passord": "eksempel"],
+        ]
+        UserDefaults.standard.set(try? JSONSerialization.data(withJSONObject: rader), forKey: "hjem.rn.rader")
+    }
+
+    static func skriv(_ hva: String) async {
+        try? await Task.sleep(for: .seconds(4))
+        func tekster(_ v: UIView) -> [String] { [v.accessibilityLabel].compactMap { $0 } + v.subviews.flatMap(tekster) }
+        let vinduer = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        print("RN \(hva): i gang \(UserDefaults.standard.object(forKey: "hjem.rn.prover") == nil), stoppet \(RNKode.shared.stoppet), ekte fliser \(RNBro.shared.rammer.map { "\($0.flis.type) \(Int($0.x)),\(Int($0.y)) \(Int($0.b))x\(Int($0.h))" }), fang \(RNBro.shared.fang)")
+        print("RN \(hva) viser: \(vinduer.flatMap(tekster))")
+        fflush(stdout)
+    }
+
     static var scener: [SBScene] {
         [
-            SBScene("react-native", sider: 1, etter: {
-                try? await Task.sleep(for: .seconds(4))
-                print("RN kom i gang: \(UserDefaults.standard.object(forKey: "hjem.rn.prover") == nil)")
-                func tekster(_ v: UIView) -> [String] {
-                    (String(describing: type(of: v)).hasPrefix("RCT") ? [v.accessibilityLabel].compactMap { $0 } : []) + v.subviews.flatMap(tekster)
-                }
-                let vinduer = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-                print("RN viser: \(vinduer.flatMap(tekster))")
-                fflush(stdout)
-            }) { AnyView(ReactVegg(innstillinger: {}).environmentObject(Store.shared)) },
+            SBScene("vegg", sider: 1, for_: { legg(fest: false) }, etter: { await skriv("vegg") }) { vegg },
+            SBScene("rediger", sider: 1, etter: { Vegg.shared.rediger = true; await skriv("rediger") }) { vegg },
+            SBScene("legg-til", sider: 1, etter: { Vegg.shared.visLeggTil = true; await skriv("legg-til") }) { vegg },
         ]
+    }
+
+    /// Tegnet i iPadens mål og krympet, som på den indre skjermen
+    static var vegg: AnyView {
+        AnyView(GeometryReader { g in
+            let s = min(g.size.width / 1080, g.size.height / 810)
+            ReactVegg(innstillinger: {}).environmentObject(Store.shared).environmentObject(MacData.shared).environment(\.veggSkala, s)
+                .frame(width: 1080, height: 810).scaleEffect(s).frame(width: g.size.width, height: g.size.height)
+        })
     }
 }

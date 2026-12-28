@@ -1,0 +1,83 @@
+import { addMessageListener, sendMessage } from 'expo-brownfield';
+import { useSyncExternalStore } from 'react';
+
+// Koblingen til Swift-siden (hjem-ios/Hjem/RNBro.swift). Alt som lagres, ligger i rader «hjem.prove.rn.…»
+// i hjem_innstillinger, så iPad og iPhone er like og chatten kan legge til og endre.
+
+export type Flis = { id: string; type: string; x: number; y: number; b: number; h: number; [felt: string]: unknown };
+export type Rad = { id: string; tekst: string; ferdig: boolean };
+export type Innhold = {
+  type: 'nedtelling' | 'liste' | 'notat' | 'timer' | 'gjestenett';
+  navn?: string; farge?: string;
+  dato?: string; hilsen?: string;
+  rader?: Rad[];
+  tekst?: string;
+  slutt?: number | null; igjen?: number | null; lengde?: number;
+  nett?: string; passord?: string;
+};
+type FlisType = { type: string; navn: string; kunTor: boolean; kunNaer: boolean };
+export type Tilstand = {
+  klar: boolean; profil: string; naer: boolean; rediger: boolean;
+  start: Flis[]; typer: FlisType[];
+  rader: Record<string, any>; husk: Record<string, string>;
+  leggTil: number; feil: { tekst: string; kode: string } | null;
+};
+
+const P = 'hjem.prove.rn.';
+let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, leggTil: 0, feil: null };
+const lyttere = new Set<() => void>();
+const svar = new Map<number, (v: any, feil?: string) => void>();
+let nr = 0;
+
+function sett(ny: Partial<Tilstand>) { t = { ...t, ...ny }; lyttere.forEach((l) => l()); }
+export function si(o: Record<string, unknown>) { sendMessage({ json: JSON.stringify(o) }); }
+export const les = () => t;
+export function useTilstand() {
+  return useSyncExternalStore((l) => { lyttere.add(l); return () => { lyttere.delete(l); }; }, les);
+}
+
+export function start() {
+  const abo = addMessageListener((m) => {
+    const o = JSON.parse(m.json as string);
+    switch (o.type) {
+      case 'tilstand': {
+        const { type, start, ...resten } = o;
+        sett({ ...resten, klar: true, start: start.map((f: any) => ({ ...f, id: f.type })) });
+        break;
+      }
+      case 'rad': sett({ rader: { ...t.rader, [o.id]: o.v } }); break;
+      case 'borte': { const r = { ...t.rader }; delete r[o.id]; sett({ rader: r }); break; }
+      case 'leggTil': sett({ leggTil: t.leggTil + 1 }); break;
+      case 'svar': svar.get(o.nr)?.(o.svar, o.feil); svar.delete(o.nr); break;
+      case 'ikkeLagret': sett({ feil: { tekst: o.tekst, kode: String(o.kode) } }); break;
+      case 'lagret': if (t.feil) sett({ feil: null }); break;
+    }
+  });
+  si({ type: 'start' });
+  return () => abo.remove();
+}
+
+/** Lagres med en gang på enheten, og på serveren når den svarer */
+function lagre(id: string, v: unknown) { sett({ rader: { ...t.rader, [P + id]: v } }); si({ type: 'lagre', id: P + id, v }); }
+function slett(id: string) { const r = { ...t.rader }; delete r[P + id]; sett({ rader: r }); si({ type: 'slett', id: P + id }); }
+
+// Oppsettet: ett for hver profil, og for Tor ett når han er nær
+const nokkel = (naer: boolean) => `vegg.${t.profil}.${t.profil === 'Tor' && naer ? 'naer' : 'borte'}`;
+export function fliser(naer = t.naer): Flis[] { return t.rader[P + nokkel(naer)] ?? (naer === t.naer ? t.start : []); }
+export function lagreFliser(f: Flis[], naer = t.naer) { lagre(nokkel(naer), f); }
+/** Bare Tor har to oppsett. Det andre finnes først når det er lagret. */
+export function andreOppsett(): Flis[] | null { return t.profil === 'Tor' ? t.rader[P + nokkel(!t.naer)] ?? null : null; }
+
+export function innhold(id: string): Innhold | undefined { return t.rader[P + 'innhold.' + id]; }
+export function alleInnhold(): [string, Innhold][] {
+  return Object.entries(t.rader).filter(([k]) => k.startsWith(P + 'innhold.')).map(([k, v]) => [k.slice((P + 'innhold.').length), v]);
+}
+export function lagreInnhold(id: string, endring: Partial<Innhold>) { lagre('innhold.' + id, { ...innhold(id), ...endring }); }
+export function slettInnhold(id: string) { slett('innhold.' + id); }
+
+export function husk(navn: string, verdi: string) { sett({ husk: { ...t.husk, [navn]: verdi } }); si({ type: 'husk', navn, verdi }); }
+export function velgDato(verdi: number): Promise<number> {
+  const n = ++nr;
+  return new Promise((ok) => { svar.set(n, (v) => ok(v)); si({ type: 'dato', nr: n, verdi }); });
+}
+export const nyId = () => Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
