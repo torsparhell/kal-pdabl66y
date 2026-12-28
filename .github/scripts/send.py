@@ -3,7 +3,9 @@
 
   Commit først, så (versjonsnummeret økes av skriptet for alt pushen bygger; --stor ved noe stort nytt):
   python3 .github/scripts/send.py <app> [<app> …] --bestilt "<det Tor skrev>" --punkter "bygget: …; halvveis: …; mangler: …"
-      [--skisse "<det Tor valgte>"] [--bare-kode] [--stor] [--ikke-push]
+      [--skisse "<det Tor valgte>"] [--bare-kode] [--stor] [--ikke-push] [--uten-bygg]
+
+--uten-bygg: bare byggeoppsettet er endret (28.12.2026). Alle sjekkene og prøvebygget kjøres, men ingen ny utgave lages eller sendes ut.
 
 <app> er mappa, f.eks. brev-ios brev-mac. Stopper ved første røde sjekk, og pusher ikke til main.
 Får prøvebygget ikke noe svar (kø, GitHub nede), pushes det likevel, som før (BYGG.md «Prøvebygg før push»).
@@ -54,7 +56,8 @@ def main():
     argv = sys.argv[1:]
     ikke_push = "--ikke-push" in argv
     stor = "--stor" in argv
-    argv = [a for a in argv if a not in ("--ikke-push", "--stor")]
+    uten_bygg = "--uten-bygg" in argv
+    argv = [a for a in argv if a not in ("--ikke-push", "--stor", "--uten-bygg")]
     apper = []
     while argv and not argv[0].startswith("--"):
         apper.append(argv.pop(0).rstrip("/"))
@@ -78,7 +81,11 @@ def main():
         print("✓ Alt sjekket. --ikke-push: ingenting pushet til main.")
         return
     hent_main()
-    ok_versjoner(stor)
+    if uten_bygg:   # til slutt, for [skip ci] i siste commit hadde ellers stoppet prøvebygget også
+        if git("commit", "-q", "--allow-empty", "-m", "Bare byggeoppsett, ingen nye utgaver [skip ci]").returncode != 0:
+            stopp("fikk ikke laget commiten som hindrer nye utgaver.")
+    else:
+        ok_versjoner(stor)
     os.environ["KAL_SEND"] = "1"   # forbi sperren i .githooks/pre-push: sjekkene er kjørt
     p = git("push", "origin", "HEAD:main")
     if p.returncode != 0:
