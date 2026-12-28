@@ -1,6 +1,6 @@
 import type { Gjoremal, Hendelse, Vakt } from '../../fliser/data';
 import { gjoremalkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
-import { alleGivere, delAv, type Kort, meldInn, samle, situasjonen } from '../kort';
+import { alleGivere, delAv, erHelseflis, type Kort, meldInn, samle, situasjonen } from '../kort';
 import { loftkort } from '../loft';
 import { BYTTETID, type Inn, laertPoeng, lesLaert, type Minne, rekkefolge, sjeldnere, steg, tilRegi, TOMT, trykket } from '../motor';
 import { dagstak, KI_STANDARD, kostnad, lesKiValg, lesPlan, lesRegi, lesVegg, melding, mellom, perMaaned, type Regi, SENDES, SYSTEM, utenTall, vask, VERKTOY } from '../regi/regi';
@@ -89,6 +89,11 @@ lik('kilden mangler: ingen kort, ingen gjetting', samle(alleGivere().map((g) => 
 const raa = [{ id: 'loft:stille:markløft', flis: 'loft', emne: 'Markløft', status: 'har stått stille på 140 kg lenge', viktig: 'mye', passer: ['kveld'] }, { id: 'vaer:na', flis: 'vaer', emne: 'Været ute nå', status: '', viktig: 'rart', passer: [] }];
 lik('tallene er borte', [utenTall('140 kg i 3 uker', 50), vask(raa)[0].status, vask(raa)[1].viktig], ['kg i uker', 'har stått stille på kg lenge', 'middels']);
 lik('sendes aldri', vask(['brev', 'epost', 'budsjett', 'formue', 'sparemal', 'kasserer', 'beskjed', 'kalender', 'e-vaner', 'gjory-neste', 'elisabeth', 'mote'].map((f) => ({ ...raa[0], id: f, flis: f }))), []);
+lik('helse sendes aldri: navnet på flisa', vask(['helse', 'vekt', 'skritt', 'hvilepuls', 'puls', 'sovn', 'søvn', 'helse-uka'].map((f) => ({ ...raa[0], id: f, flis: f }))), []);
+lik('… og ikke om id-en røper det', vask([{ ...raa[0], id: 'annet:hvilepuls', flis: 'annet' }]), []);
+meldInn({ flis: 'formen', navn: '', farge: '', ikon: '', kilder: ['helse.puls'], kort: () => [kort('formen:nå', 60, { send: { emne: 'Formen', status: '' } })] });
+lik('… og ikke når bare kilden er helse, men reglene kan vise kortet', [erHelseflis('formen'), samle(['formen'], {}, s(0)).map((k) => k.id), tilRegi(samle(['formen'], {}, s(0)), {}, 0)], [true, ['formen:nå'], []]);
+lik('ikke for mye: disse er ikke helse', ['sover', 'loft', 'jobb', 'vaer', 'trening'].some((f) => erHelseflis(f)), false);
 lik('ingen adresser', utenTall('se https://x.no og a@b.no', 50), 'se og');
 const alt = tilRegi([kort('p', 90, { naer: true, send: { emne: 'Penger', status: '' } }), kort('u', 80), kort('v', 50, { send: { emne: 'V', status: '' } })], trykket(trykket({}, 'v', 1), 'v', 1), 1);
 lik('bare kort som sier at de kan sendes, og ikke er skjermet', alt.map((k) => [k.id, k.likt]), [['v', 'ofte']]);
@@ -125,11 +130,11 @@ lik('lista over det som sendes, dekker feltene', [SENDES.length, Object.keys(vas
   require('../../hjem-regi/index.js');
   const gaa = async (hoder: Record<string, string> = {}, body = {}) => { kall = []; rpc = []; const r = await h!(new Request('https://x', { method: 'POST', headers: hoder, body: JSON.stringify(body) })); await new Promise((f) => setTimeout(f, 10)); return [r.status, await r.json()] as [number, any]; };
   const ferdig = () => rpc.find(([n]) => n === 'hjem_ki_ferdig')?.[1].p, bruk = (x: unknown) => [{ type: 'tool_use', id: 't', name: 'plan', input: x }];
-  const god = { lov: true, id: 7, modell: 'claude-haiku-5-5', tving: true, meldt: { tid: Date.now(), dagen: best.dagen, kort: [...raa, { id: 'x', flis: 'brev', emne: 'Hemmelig e-post', status: '' }] } };
+  const god = { lov: true, id: 7, modell: 'claude-haiku-5-5', tving: true, meldt: { tid: Date.now(), dagen: best.dagen, kort: [...raa, { id: 'x', flis: 'brev', emne: 'Hemmelig e-post', status: '' }, { id: 'y', flis: 'helse', emne: 'Hemmelig puls', status: 'høy' }] } };
   start = god; eier = false; lik('uten innlogging', [(await gaa())[0], (await gaa({ 'x-hjem-push': 'engang:feil' }))[0], kall.length], [403, 403, 0]);
   svarene = [bruk(p())]; let r = await gaa({ 'x-hjem-push': 'engang:riktig' }, { kjoring: 7 });
   lik('fra databasen', [r[0], ferdig().ok, ferdig().regi.plan.kort[0].id, rpc.find(([n]) => n === 'hjem_ki_start')[1]], [200, true, 'loft:stille:markløft', { p_hva: 'regi', p_id: 7 }]);
-  lik('e-post går aldri ut, selv om den står i raden', /Hemmelig|140/.test(JSON.stringify(kall)), false);
+  lik('e-post og helse går aldri ut, selv om det står i raden', /Hemmelig|140/.test(JSON.stringify(kall)), false);
   eier = true; svarene = [bruk(p({}, 'k9'))]; r = await gaa(); lik('dårlig svar lagrer ingen plan', [r[0], ferdig().ok, 'regi' in ferdig()], [422, false, false]);
   start = { ...god, modell: 'claude-sonnet-5-5', tving: false }; svarene = [[{ type: 'text', text: `Her: ${JSON.stringify(p())}` }]]; r = await gaa();
   lik('Sonnet uten tvang, svar i teksten', [r[0], kall[0].model, kall[0].tool_choice.type], [200, 'claude-sonnet-5-5', 'auto']);

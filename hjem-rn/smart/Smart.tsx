@@ -16,7 +16,7 @@ import { erSpolt } from '../meny/tid';
 import { katalogFor, profil } from '../meny/vegg';
 import { useNa } from '../nyeFliser';
 import { Kortflis } from './Kortet';
-import { alleGivere, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
+import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
 import './kjente';
 import { kiValg, laert, likte, meldKort, minnet, regien, settMinne, visSjeldnere } from './lager';
 import { rekkefolge, steg, tell, type Valgt } from './motor';
@@ -25,14 +25,14 @@ import { lesOppsett, passer, regelgrunn, type SmartOppsett } from './regler';
 // Smartflisa: én flis som viser det som passer nå. På veggen ser den ut som en helt vanlig flis (Tor 28.12.2026 kl. 12.30).
 // Hvorfor, «Fest dette» og «Vis sjeldnere» står bare i den store visningen og bak blyanten.
 
-/** Aldri med fra start: post, penger og alt som er Elisabeths. Han kan slå på post og penger selv. */
+/** Aldri med fra start: post, penger, helse og alt som er Elisabeths. Han kan slå på post, penger og helse selv. */
 const UTE = new Set(['brev', 'epost', 'sparemal', 'formue', 'budsjett', 'kasserer', 'smart', 'bunke', 'moduser', 'egen', 'profil']);
 export const erElisabeths = (type: string) => /^e-|elisabeth|vaner|symptom/i.test(type);
 /** Flisene som kan være med, og om de er det */
 export function kanVaereMed(oppsett: SmartOppsett): string[] {
   return [...new Set([...alleGivere().map((g) => g.flis), ...oppsett.regler.map((r) => r.flis), oppsett.ellers])].filter((t) => t && !erElisabeths(t) && !['smart', 'bunke', 'profil'].includes(t) && (giver(t) || finnType(t)));
 }
-export const erMed = (valg: Record<string, unknown>, type: string) => { const m = valg.med as Record<string, boolean> | undefined, v = m && typeof m === 'object' ? m[type] : undefined; return typeof v === 'boolean' ? v : !UTE.has(type); };
+export const erMed = (valg: Record<string, unknown>, type: string) => { const m = valg.med as Record<string, boolean> | undefined, v = m && typeof m === 'object' ? m[type] : undefined; return typeof v === 'boolean' ? v : !UTE.has(type) && !erHelseflis(type, finnType(type)?.kilder); };
 
 /** Kortene fra reglene hans: hele flisa, som i Swift. Den øverste teller mest. */
 function regelkort(o: SmartOppsett, d: Record<string, Kilde<unknown>>, naa: number): Kort[] {
@@ -40,7 +40,7 @@ function regelkort(o: SmartOppsett, d: Record<string, Kilde<unknown>>, naa: numb
   const t = { naa, vakter: (d.vakter?.data as any[] | undefined) ?? [], spiller: !!(d.musikk?.data as { spiller?: boolean } | undefined)?.spiller, antall: { handle: antall('handleliste', (x) => !x.ferdig), huske: antall('huskeliste', (x) => !x.ferdig), beskjed: antall('beskjeder', (x) => !x.sett) } };
   const navn = (f: string) => finnType(f)?.navn ?? giver(f)?.navn ?? f;
   // Har flisa egne kort, er regelen en grunn til å løfte dem, ikke enda et kort
-  const ut = o.regler.flatMap((r, i): Kort[] => (!finnType(r.flis) || giver(r.flis) || !passer(r, t) ? [] : [{ id: `flis:${r.flis}`, flis: r.flis, tittel: navn(r.flis), vekt: Math.max(40, 68 - i * 5), grunn: regelgrunn(r, navn(r.flis)), naer: !!finnType(r.flis)?.kunNaer, heleFlisa: true, send: { emne: navn(r.flis), status: r.naar === 'spiller' ? 'musikken er på' : r.naar === 'liste' ? 'det står noe der' : '' } }]));
+  const ut = o.regler.flatMap((r, i): Kort[] => (!finnType(r.flis) || giver(r.flis) || !passer(r, t) ? [] : [{ id: `flis:${r.flis}`, flis: r.flis, tittel: navn(r.flis), vekt: Math.max(40, 68 - i * 5), grunn: regelgrunn(r, navn(r.flis)), naer: !!finnType(r.flis)?.kunNaer, heleFlisa: true, send: erHelseflis(r.flis, finnType(r.flis)?.kilder) ? undefined : { emne: navn(r.flis), status: r.naar === 'spiller' ? 'musikken er på' : r.naar === 'liste' ? 'det står noe der' : '' } }]));
   if (finnType(o.ellers) && !ut.some((k) => k.flis === o.ellers)) ut.push({ id: `flis:${o.ellers}`, flis: o.ellers, tittel: navn(o.ellers), vekt: 20, grunn: 'Ingenting annet er viktigere akkurat nå.', naer: !!finnType(o.ellers)?.kunNaer, heleFlisa: true });
   return ut;
 }
