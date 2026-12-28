@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { type LayoutChangeEvent, View } from 'react-native';
+import { useNa } from '../nyeFliser';
+import { useKilde } from './data';
+import { bryter, form, Hopp, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, Rad, Ramme, statusTekst, tall, Tx, useAapent, useGjor, useSkjerm, valgt } from './nye-felles';
+import { Merke, Rundt, SistSett, Sporliste, stedTekst, Strekning, togplass, usePosisjoner, velgKilde } from './sporing';
+import type { FlisProps, FlisType } from './typer';
+
+// Hvor er Tor nå: automatisk toget når han er på vakt, bilen når den kjører, ellers telefonen.
+// «Litt» (låst eller Besøk): bare «Hjemme ca. 17.40», aldri sted.
+
+function Flis(p: FlisProps) {
+  const na = useNa(60000), g = useGjor(), f = form(p), vakter = useKilde('vakter'), { alle, hjem, ...k } = usePosisjoner(), aapent = useAapent(p, 'litt'), { profil } = useSkjerm();
+  const [str, settStr] = useState(0);
+  const kilde = valgt(p, 'kilde', 'auto'), tog = togplass(vakter.data, na);
+  const egen = alle.filter((x) => ['tog', 'telefon', 'bil', 'klokke'].includes(x.slag));
+  const pos = kilde === 'auto' ? velgKilde(egen, !!tog, na) : egen.filter((x) => x.slag === kilde).sort((a, b) => b.tid - a.tid)[0];
+  const paaToget = !!tog && (kilde === 'tog' || kilde === 'auto');
+  const kjorer = !paaToget && pos?.slag === 'bil' && (pos.fart ?? 0) > 3, hjemme = !paaToget && !!pos?.hjemme;
+  const ventet = paaToget ? tog.vakt.slutt + tall(p, 'reise', 60) * 60000 : pos?.ventetHjem;
+  const sted = paaToget ? (tog.til && tog.fra ? `På vei mot ${tog.til.sted}` : tog.til ? `Begynner på ${tog.til.sted}` : tog.fra ? `På ${tog.fra.sted}` : 'På vakt') : pos ? (kjorer ? `Kjører, ved ${stedTekst(pos, hjem)}` : stedTekst(pos, hjem)) : '';
+  const merke = { slag: paaToget ? 'tog' : hjemme ? 'hjemme' : pos?.slag ?? 'person', ikon: hjemme ? 'house.fill' : undefined };
+  const hode = hjemme ? 'Hjemme' : ventet ? `Hjemme ca. ${klokka(ventet)}` : aapent ? sted : 'Ute';
+  const under = aapent && hode !== sted ? sted : '';
+  const ting = alle.filter((x) => bryter(p, 'airtags', true) || x.slag !== 'airtag');
+  const maal = (e: LayoutChangeEvent) => settStr(Math.floor(Math.min(e.nativeEvent.layout.width, e.nativeEvent.layout.height)));
+  const linje = paaToget && tog.fra && tog.til && aapent ? <Strekning fra={tog.fra.sted} til={tog.til.sted} fraTid={tog.fra.tid} tilTid={tog.til.tid} andel={tog.andel} /> : null;
+  const sett = !aapent ? null : paaToget ? <Tx str={15} svak>Anslag etter dagsverket</Tx> : pos ? <SistSett tid={pos.tid} na={na} str={f === 'stor' ? 18 : 15} /> : null;
+  // En lapp på veggen, ikke en melding til telefonen. Tor trenger den ikke selv.
+  const lapp = profil !== 'Tor' ? <Rad><Kn ikon="note.text" tekst="Lapp: Ring når du kan" trykk={() => g.kjor('Lappen til Tor henger på veggen', 'beskjeder.ny', { til: 'Tor', fra: profil, tekst: 'Ring når du kan' })} /></Rad> : null;
+  const start = tog?.fra ? tog.punkter.indexOf(tog.fra) : 0;
+  return (
+    <Ramme p={p} farge="#2B3A8C" til="#5146A8" ikon="figure.walk" tittel="Hvor er Tor nå" g={g}>
+      {!pos && !paaToget ? (
+        <KobleTil p={p} ikon="figure.walk" hva={k.status === 'klar' || vakter.status === 'klar' ? 'Ikke på vakt nå' : 'Her står det når Tor er hjemme'} hvordan={k.status === 'klar' ? 'Fant ingen posisjon.' : statusTekst(k, 'Koble til vaktene, telefonen eller bilen.')} />
+      ) : f === 'liten' ? (
+        <Rad stil={{ flex: 1, gap: 12 }}>
+          <Hopp ved={merke.slag}><Merke x={merke} str={58} /></Hopp>
+          <View style={{ flex: 1, gap: 3 }}><Tx str={24} vekt="800">{hode}</Tx>{under ? <Tx str={17}>{under}</Tx> : null}{paaToget ? null : sett}</View>
+        </Rad>
+      ) : f === 'stor' ? (
+        <Kolonner>
+          <Kolonne del={1.25} fast>
+            <Tx str={46} vekt="800">{hode}</Tx>
+            {under ? <Tx str={24} vekt="600">{under}</Tx> : null}
+            {sett}
+            {linje}
+            {paaToget && aapent && tog.punkter.length > 1 ? (
+              <Kort>
+                {tog.punkter.slice(start, start + 7).map((x) => (
+                  <Rad key={x.tid} stil={{ minHeight: 32 }}><Tx str={20} vekt="800" style={{ width: 66 }}>{klokka(x.tid)}</Tx><Tx str={20} vekt={x === tog.til ? '800' : '500'} style={{ flex: 1 }}>{x.sted}</Tx></Rad>
+                ))}
+              </Kort>
+            ) : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={maal}>{aapent && hjem && !paaToget && str > 120 ? <Rundt ting={egen} hjem={hjem} str={str} na={na} /> : null}</View>}
+            {lapp}
+          </Kolonne>
+          <Kolonne tittel="Alt som spores">
+            <Sporliste ting={ting} na={na} aapent={aapent} hjem={hjem} />
+            {!ting.length ? <Tx str={17} svak>Telefonen, bilen og AirTags vises her når de er koblet til.</Tx> : null}
+            {!aapent ? <Tx str={16} svak>Stedene vises når veggen er låst opp.</Tx> : null}
+          </Kolonne>
+        </Kolonner>
+      ) : (
+        <>
+          <Rad stil={{ gap: 12 }}>
+            <Merke x={merke} str={f === 'bred' ? 44 : 56} />
+            <View style={{ flex: 1 }}><Tx str={f === 'midt' ? 34 : 25} vekt="800">{hode}</Tx>{under ? <Tx str={f === 'midt' ? 20 : 17}>{under}</Tx> : null}</View>
+          </Rad>
+          {linje}
+          {f !== 'bred' ? <><View style={{ flex: 1 }} />{lapp}{sett}</> : linje ? null : sett}
+        </>
+      )}
+    </Ramme>
+  );
+}
+
+export const hvorertor: FlisType = {
+  type: 'hvorertor', navn: 'Hvor er Tor nå', ikon: 'figure.walk', farge: '#2B3A8C', under: 'Toget, bilen eller telefonen, og når han er hjemme', kategori: 'Jobb og reise', b: 1, h: 1, populær: 78, kilder: ['posisjoner', 'vakter'],
+  valg: [
+    { id: 'kilde', navn: 'Følger', slag: 'ett', standard: 'auto', mulige: [{ v: 'auto', navn: 'Automatisk' }, { v: 'tog', navn: 'Toget' }, { v: 'telefon', navn: 'Telefonen' }, { v: 'bil', navn: 'Bilen' }] },
+    { id: 'reise', navn: 'Reisetid hjem', slag: 'tall', min: 0, maks: 180, steg: 5, enhet: 'min', standard: 60 },
+    { id: 'airtags', navn: 'Vis AirTags når den er stor', slag: 'bryter', standard: true },
+  ],
+  Flis,
+};
