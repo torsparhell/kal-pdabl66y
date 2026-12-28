@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import Felles
 import HjemRNBibliotek
@@ -25,6 +26,9 @@ final class RNKode: ObservableObject {
     private static let innebygd = "innebygd", aktivNøkkel = "hjem.rn.aktiv", prøverNøkkel = "hjem.rn.prover", dårligNøkkel = "hjem.rn.darlig"
     @Published private(set) var startet = false
     private var henter: String?
+    private var loggetFeil: String?
+    /// Den nyeste raden vil ha denne. Et eldre svar som kommer sent, brukes ikke.
+    private var ønsket: String?
     private let lager = UserDefaults.standard
 
     private static var mappe: URL {
@@ -71,12 +75,41 @@ final class RNKode: ObservableObject {
     /// Peker biblioteket på koden som skal kjøre, og noterer forsøket til siden melder at den er oppe
     private func velg() {
         var sha = Self.innebygd
+        if let s = aktiv?["sha"], !finnes(s) { Feillogg.logg("vegg.rn.start", "Koden som var hentet, mangler på disken: \(s.prefix(12))") }
         if let a = lager.dictionary(forKey: Self.aktivNøkkel) as? [String: String], let s = a["sha"], a["motor"] == ReactNativeHostManager.motor, (a["bro"] ?? "1") == String(Self.bro),
            FileManager.default.fileExists(atPath: Self.fil(s).path) { sha = s }
         ReactNativeHostManager.kode = sha == Self.innebygd ? nil : Self.fil(sha)
         let p = lager.dictionary(forKey: Self.prøverNøkkel)
         let ganger = p?["sha"] as? String == sha ? (p?["ganger"] as? Int ?? 0) : 0
         lager.set(["sha": sha, "ganger": ganger + 1], forKey: Self.prøverNøkkel)
+    }
+
+    private var aktiv: [String: String]? { lager.dictionary(forKey: Self.aktivNøkkel) as? [String: String] }
+    private func finnes(_ sha: String) -> Bool { FileManager.default.fileExists(atPath: Self.fil(sha).path) }
+
+    /// Skriver fila og tar bort de gamle, bortsett fra den som er i bruk. Navnene sammenlignes, aldri hele adressen: på
+    /// telefonen svarer mappa med «/private/var», og da ble den nye fila slettet med en gang (0.5.1, funnet 28.12.2026).
+    static func skriv(_ d: Data, sha: String, i mappe: URL, iBruk: URL?) throws {
+        let navn = sha + ".jsbundle"
+        try d.write(to: mappe.appending(path: navn), options: .atomic)
+        for f in (try? FileManager.default.contentsOfDirectory(at: mappe, includingPropertiesForKeys: nil)) ?? []
+        where f.lastPathComponent != navn && f.lastPathComponent != iBruk?.lastPathComponent { try? FileManager.default.removeItem(at: f) }
+    }
+
+    /// Tar i bruk kode som er hentet. Er siden framme, byttes den med en gang, uten å starte appen på nytt.
+    func bruk(_ d: Data, sha: String) throws {
+        try Self.skriv(d, sha: sha, i: Self.mappe, iBruk: ReactNativeHostManager.kode)
+        lager.set(["sha": sha, "motor": ReactNativeHostManager.motor, "bro": String(Self.bro)], forKey: Self.aktivNøkkel)
+        guard startet, !stoppet else {
+            Feillogg.logg("vegg.rn.byttet", "Ny kode hentet, brukes neste gang veggen vises: \(sha.prefix(12))")
+            return
+        }
+        ReactNativeHostManager.shared.cleanupPreviousInstance()
+        RNBro.shared.nyKode()
+        velg()
+        ReactNativeHostManager.shared.initializeInstance()
+        runde += 1
+        if ReactNativeHostManager.kode != nil { Feillogg.logg("vegg.rn.byttet", "Ny kode i bruk: \(sha.prefix(12))") }
     }
 
     /// Prøver på nytt etter at ingen kode kom i gang
@@ -93,11 +126,12 @@ final class RNKode: ObservableObject {
             return
         }
         guard u.motor == ReactNativeHostManager.motor, (u.bro ?? 1) == Self.bro, u.sha != lager.string(forKey: Self.dårligNøkkel), henter != u.sha,
-              (lager.dictionary(forKey: Self.aktivNøkkel) as? [String: String])?["sha"] != u.sha,
+              aktiv?["sha"] != u.sha || !finnes(u.sha),
               u.sha.count == 64, u.sha.allSatisfy(\.isHexDigit), let url = URL(string: u.kode), url.scheme == "https" else { return }
         henter = u.sha
+        ønsket = u.sha
         Task {
-            defer { henter = nil }
+            defer { if henter == u.sha { henter = nil } }
             do {
                 let (d, svar) = try await URLSession.shared.data(from: url)
                 guard (svar as? HTTPURLResponse)?.statusCode == 200,
@@ -105,20 +139,16 @@ final class RNKode: ObservableObject {
                     Feillogg.logg("vegg.rn.henting", "Koden stemmer ikke med sha: \(u.sha)")
                     return
                 }
-                try d.write(to: Self.fil(u.sha), options: .atomic)
-                lager.set(["sha": u.sha, "motor": u.motor, "bro": String(Self.bro)], forKey: Self.aktivNøkkel)
-                for f in (try? FileManager.default.contentsOfDirectory(at: Self.mappe, includingPropertiesForKeys: nil)) ?? []
-                where f != Self.fil(u.sha) && f != ReactNativeHostManager.kode { try? FileManager.default.removeItem(at: f) }
-                // Siden er framme: bytt med en gang, uten å starte appen på nytt
-                if startet, !stoppet {
-                    ReactNativeHostManager.shared.cleanupPreviousInstance()
-                    RNBro.shared.nyKode()
-                    velg()
-                    ReactNativeHostManager.shared.initializeInstance()
-                    runde += 1
-                }
+                if ønsket == u.sha { try bruk(d, sha: u.sha) }
             } catch {
-                if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.rn.henting", "\(error)") }
+                guard !erAvbrutt(error) else { return }
+                // Uten adressen, og bare første gang for hver kode
+                if loggetFeil != u.sha {
+                    loggetFeil = u.sha
+                    Feillogg.logg("vegg.rn.henting", "\(hjemFeilkode(error)) for \(u.sha.prefix(12))")
+                }
+                // Med direkte forbindelse leses raden ikke på nytt av seg selv
+                Task { try? await Task.sleep(for: .seconds(60)); if ønsket == u.sha { ta(raw) } }
             }
         }
     }
@@ -134,7 +164,7 @@ struct ReactVegg: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Klokkelinje(innstillinger: innstillinger)
+            if !bro.egenTopp || kode.stoppet { Klokkelinje(innstillinger: innstillinger) }
             if kode.stoppet {
                 ContentUnavailableView {
                     Label("Prøveskjermen startet ikke", systemImage: "exclamationmark.triangle")
@@ -155,8 +185,14 @@ struct ReactVegg: View {
         .sheet(item: $bro.størrelse) { t in
             FlisStorrelseArk(type: t) { bro.valgt($0) }.environmentObject(store).environmentObject(MacData.shared)
         }
+        .sheet(item: $bro.visProfil) { ProfilSide(profil: $0.id) }
+        .onChange(of: bro.visInnstillinger) { if bro.visInnstillinger { bro.visInnstillinger = false; innstillinger() } }
+        // Navn, ikon og farge på profilene lagres rett i UserDefaults, også fra den andre skjermen. Bare det som er nytt, sendes.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)) { _ in bro.meldTilstand() }
+        .onChange(of: nærhet.besøk) { bro.meldTilstand() }
         .onAppear { vegg.rediger = false; følgNærhet(); kode.start() }
-        .onChange(of: nærhet.nær) { følgNærhet() }
+        .onChange(of: nærhet.nær) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.profil) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.rediger) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.oppsett) { bro.meldTilstand() }

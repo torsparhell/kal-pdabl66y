@@ -3,9 +3,20 @@ Vises på den indre skjermen: Innstillinger → «Veggskjerm» → «Indre skjer
 
 - `skript/bygg.sh` lager biblioteket før hvert bygg av hjem-ios.
 - **Motor:** det som ikke kan endres over nett (`package-lock.json`, `app.json`, `skript/`). Endres noe av dette, trengs en ny versjon av appen.
+- **Hvor koden hentes fra:** vår egen server. Fila ligger i tabellen `public.hjem_rn_filer` (`sha`, `kode`), og appen henter den med funksjonen `public.hjem_rn_kode(sha)`: `<Supabase-adressen>/rest/v1/rpc/hjem_rn_kode?sha=<sha>&apikey=<publishable-nøkkelen>`. Den adressen skal stå i `kode` i raden under. Releasen på GitHub er bare en kopi.
 - **Kode over nett:** en push til `hjem-rn/` pakker `App.tsx` og resten (`publiser/pakk.sh`, workflowen `hjem-rn-kode.yml`) og legger fila i releasen `hjem-rn-kode`. Sha og motor står i sammendraget.
 - **Bytte koden i appen:** sett raden `hjem.prove.rn` i `hjem_innstillinger` til `{"v": {"kode": "<adressen til fila>", "sha": "<sha>", "motor": "<motor>", "bro": <bro>}}`. Appen bytter uten omstart. Starter koden ikke to ganger på rad, går den tilbake til den som fulgte med.
 - **Bro:** heltallet `RNKode.bro` i `hjem-ios/Hjem/ReactVegg.swift` (nå 2). Bare en rad med samme tall brukes; en rad uten `bro` regnes som 1 og virker bare i 0.5.1 og eldre. **Øk tallet i hver ny appversjon som har endringer i `hjem-rn/` eller i broen (`RNBro.swift`)**, ellers slår den gamle raden ut den nyere koden i appen. Når appen er oppdatert, begynner den alltid med koden som fulgte med.
+
+- **Feil og bytte:** app_feil, sted `vegg.rn.henting` (nettfeil, feil sha), `vegg.rn.byttet` (ny kode er i bruk) og `vegg.rn.kode` (feil i koden).
+
+## Meldinger mellom React Native og appen (bro 2)
+Fra appen: `tilstand` (sendes på nytt når noe er endret) har `profil`, `naer` (oppsettet som vises), `aapen` (e-post og penger er synlige), `rediger`, `besok`, `profiler` (`[{id, navn, ikon, bunn, tekst}]`, farger som hex), `enhet` (`ipad`/`iphone`), `versjon` og `bro`. `trykk` har `id`, `x`, `y`, `b` og `h` i flisas mål. `nyFlis` har typen og størrelsen han valgte.
+
+Til appen:
+- `{"type":"topp","egen":true}` skjuler Swift-linja øverst og gir React Native hele flaten. `false`, ny kode eller en feil i koden setter den tilbake.
+- `profil` og `aapneProfil` (`id`), `aapneInnstillinger`, `besok` (`paa`), `rediger` (`paa`), `laas`, `laasOpp` (spør om fingeren), `oppsett` (`v`: `naer`/`borte`, bare i Rediger og bare Tor), `velgStorrelse` (`flis`: typen).
+- Koden kan aldri åpne e-posten og pengene selv: det gjør bare fingeren eller en knyttet Bluetooth-enhet.
 
 ## Maksimer en flis (Tor prøver ut, 28.12.2026)
 Raden `hjem.prove.rn.valg.stor` velger måten, og kan byttes over nett: `{"v": "knapp"}` (standard, øverst til høyre), `{"v": "tittel"}` (øverste 44 punkter) eller `{"v": "overalt"}` (krever 0.6.0 eller nyere, som sender «trykk»). «Minimer» øverst til høyre; går tilbake av seg selv etter 15 minutter.

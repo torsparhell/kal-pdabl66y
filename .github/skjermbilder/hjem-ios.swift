@@ -1,6 +1,8 @@
 // Skjermbilder av Hjemme med OPPDIKTEDE data (se Motor.swift i samme mappe). Fila er ikke en del av appen.
 // Viser at React Native-skjermen kommer i gang: klokka tegnes av React Native (Tor 28.12.2026).
 
+import CryptoKit
+import HjemRNBibliotek
 import SwiftUI
 import Vision
 
@@ -105,8 +107,48 @@ enum SBHjem {
         RNBro.shared.ta("{\"type\":\"rammer\",\"rammer\":[\(klokke.joined(separator: ","))],\"foran\":[]}")
         try? await Task.sleep(for: .seconds(1))
         noter("maksimert og minimert, samme flater: \(før == Set(flater())) (\(før.count))")
-        noter("bro \(RNKode.bro)")
+        await prøvNettkode()
         print("— SAMLET —"); linjer.forEach { print($0) }; fflush(stdout); linjer = []
+    }
+
+    /// Kode over nett: skriving og rydding i en mappe med to skrivemåter (som /var og /private/var på telefonen), bytte mens
+    /// siden er framme, og vanlig JavaScript som den nettkoden er (den innebygde kan være ferdig oversatt).
+    static func prøvNettkode() async {
+        let fm = FileManager.default, grunn = fm.temporaryDirectory.appending(path: "rnkode")
+        try? fm.removeItem(at: grunn)
+        let ekte = grunn.appending(path: "ekte"), lenke = grunn.appending(path: "lenke")
+        try? fm.createDirectory(at: ekte, withIntermediateDirectories: true)
+        try? fm.createSymbolicLink(at: lenke, withDestinationURL: ekte)
+        try? Data("gammel".utf8).write(to: ekte.appending(path: "gammel.jsbundle"))
+        try? Data("i bruk".utf8).write(to: ekte.appending(path: "ibruk.jsbundle"))
+        try? RNKode.skriv(Data("ny".utf8), sha: "ny", i: lenke, iBruk: ekte.appending(path: "ibruk.jsbundle"))
+        let igjen = ((try? fm.contentsOfDirectory(atPath: ekte.path)) ?? []).sorted()
+        noter("kode over nett: filen finnes \(igjen.contains("ny.jsbundle")), igjen \(igjen)")
+        func sha(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
+        guard let url = Bundle.allFrameworks.compactMap({ $0.url(forResource: "main", withExtension: "jsbundle") }).first, let kode = try? Data(contentsOf: url) else {
+            noter("bytte: fant ikke den innebygde koden"); return
+        }
+        // Ren tekst: sier fra gjennom broen at den kjører
+        let ren = Data(#"globalThis.expo.modules.ExpoBrownfieldModule.sendMessage({json: JSON.stringify({type: "husk", navn: "renjs", verdi: "ja"})});"#.utf8)
+        do {
+            try RNKode.shared.bruk(kode, sha: sha(kode))
+            try? await Task.sleep(for: .seconds(6))
+            noter("bytte mens siden er framme: kode \(ReactNativeHostManager.kode?.lastPathComponent.prefix(8) ?? "innebygd"), i gang \(UserDefaults.standard.object(forKey: "hjem.rn.prover") == nil), ekte fliser \(RNBro.shared.rammer.count)")
+            try RNKode.shared.bruk(ren, sha: sha(ren))
+            try? await Task.sleep(for: .seconds(5))
+            noter("ren JavaScript kjører: \(UserDefaults.standard.dictionary(forKey: "hjem.rn.husk")?["renjs"] as? String ?? "nei")")
+            try RNKode.shared.bruk(kode, sha: sha(kode))
+            try? await Task.sleep(for: .seconds(6))
+            noter("tilbake: ekte fliser \(RNBro.shared.rammer.count)")
+        } catch { noter("bytte feilet: \(error)") }
+        // Toppmenyen overlatt til React Native, og tilbake ved feil
+        RNBro.shared.ta(#"{"type":"topp","egen":true}"#)
+        let skjult = RNBro.shared.egenTopp
+        RNBro.shared.ta(#"{"type":"feil","tekst":"prøve"}"#)
+        noter("egen topp: \(skjult), etter feil \(RNBro.shared.egenTopp)")
+        // Koden over nett får ikke åpne Tors oppsett utenfor Rediger, og aldri innholdet
+        RNBro.shared.ta(#"{"type":"oppsett","v":"naer"}"#)
+        noter("oppsett uten Rediger: \(Vegg.shared.oppsett == .borte ? "avvist" : "FEIL"), åpen \(Naerhet.shared.nær)")
     }
 
     static func skriv(_ hva: String) async {

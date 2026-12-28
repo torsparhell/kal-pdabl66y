@@ -27,6 +27,15 @@ final class RNBro: ObservableObject {
     /// Flis fra «Legg til» som skal få en størrelse, på den samme siden som på den vanlige veggen
     @Published var størrelse: FlisType?
 
+    /// React Native tegner toppmenyen selv (koden over nett). Da vises ikke Swift-linja.
+    @Published private(set) var egenTopp = false
+    /// Det React Native ber om å få åpnet
+    @Published var visInnstillinger = false
+    @Published var visProfil: Profilvalg?
+    struct Profilvalg: Identifiable { let id: String }
+
+    /// Siste tilstand som ble sendt, så React Native bare får det som er nytt
+    private var sistMeldt: Data?
     private var rader: [String: Any] = [:]
     /// Endret her, ikke sendt ennå. Overlever at appen lukkes.
     private var usendt: Set<String>
@@ -54,10 +63,31 @@ final class RNBro: ObservableObject {
             // stiler: kan bytte mellom livlig og tradisjonell. livlig: slik den er til noe er valgt.
             return ["type": t.rawValue, "navn": t.navn, "kunTor": t.kunTor, "kunNaer": t.kunNær, "stiler": f.harStiler, "livlig": !f.tradisjonell] as [String: Any]
         }
-        return ["type": "tilstand", "profil": v.profil, "naer": v.oppsett == .nær, "rediger": v.rediger, "start": start, "typer": typer]
+        let profiler = Vegg.profiler.map { p in
+            let f = ProfilUtseende.farge(p)
+            return ["id": p, "navn": ProfilUtseende.navn(p), "ikon": ProfilUtseende.ikon(p), "bunn": Self.hex(f.bunn), "tekst": Self.hex(f.tekst)]
+        }
+        // naer: hvilket oppsett som vises. aapen: om e-post og penger er synlige nå.
+        return ["type": "tilstand", "profil": v.profil, "naer": v.oppsett == .nær, "rediger": v.rediger, "start": start, "typer": typer,
+                "besok": Naerhet.shared.besøk, "aapen": Naerhet.shared.nær, "profiler": profiler,
+                "enhet": UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",
+                "versjon": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "bro": RNKode.bro]
     }
 
-    func meldTilstand() { si(tilstand()) }
+    private static func hex(_ f: Color) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(f).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let tall = [r, g, b].map { Int((min(1, max(0, $0)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", tall[0], tall[1], tall[2])
+    }
+
+    func meldTilstand() {
+        guard klar else { return }
+        let t = tilstand()
+        guard let d = try? JSONSerialization.data(withJSONObject: t, options: .sortedKeys), d != sistMeldt else { return }
+        sistMeldt = d
+        si(t)
+    }
     func leggTil() { si(["type": "leggTil"]) }
     func ferdigMedDato(_ d: Dato_) {
         datovalg = nil
@@ -72,13 +102,16 @@ final class RNBro: ObservableObject {
     }
     func valgt(_ f: VeggFlis) { si(["type": "nyFlis", "flis": ["type": f.type.rawValue, "b": f.b, "h": f.h]]) }
     /// Et trykk i en ekte flis som ikke traff noe annet. React Native avgjør om det betyr noe (maksimer, Tor 28.12.2026).
-    func trykk(_ t: FlisType) { si(["type": "trykk", "id": t.rawValue]) }
+    /// Punktet og størrelsen er i flisas egne mål.
+    func trykk(_ t: FlisType, _ p: CGPoint, _ str: CGSize) {
+        si(["type": "trykk", "id": t.rawValue, "x": Double(p.x), "y": Double(p.y), "b": Double(str.width), "h": Double(str.height)])
+    }
     func taBort(_ t: FlisType) { si(["type": "taBort", "id": t.rawValue]) }
 
     // MARK: Fra React Native
 
     /// Ny kode starter: den gamle siden får ikke mer
-    func nyKode() { klar = false; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil }
+    func nyKode() { klar = false; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil; visProfil = nil; egenTopp = false; sistMeldt = nil }
 
     func ta(_ json: String) {
         guard let o = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let hva = o["type"] as? String else { return }
@@ -87,6 +120,7 @@ final class RNBro: ObservableObject {
         case "start":
             klar = true
             var t = tilstand()
+            sistMeldt = try? JSONSerialization.data(withJSONObject: t, options: .sortedKeys)
             t["rader"] = rader
             t["husk"] = lager.dictionary(forKey: "hjem.rn.husk") ?? [:]
             si(t)
@@ -139,11 +173,27 @@ final class RNBro: ObservableObject {
             størrelse = t
         case "rediger": Vegg.shared.rediger = o["paa"] as? Bool ?? false
         case "lyd": AudioServicesPlaySystemSound(1005)
-        case "feil": Feillogg.logg("vegg.rn.kode", String((o["tekst"] as? String ?? "").prefix(1500)))
+        case "topp": egenTopp = o["egen"] as? Bool ?? false
+        case "profil": if let p = profil(o) { Vegg.shared.profil = p }
+        case "aapneProfil": if let p = profil(o) { visProfil = Profilvalg(id: p) }
+        case "aapneInnstillinger": visInnstillinger = true
+        case "besok": if let på = o["paa"] as? Bool, på != Naerhet.shared.besøk { Naerhet.shared.besøk = på }
+        case "laas": Naerhet.shared.lås()
+        // Bare fingeren åpner herfra. Koden over nett kan aldri åpne Tors e-post og penger selv.
+        case "laasOpp": if Vegg.shared.profil == "Tor" { Naerhet.shared.medFinger() }
+        case "oppsett":
+            // Som bryteren i Rediger: velger hvilket oppsett som redigeres. Innholdet er fortsatt låst til han er nær.
+            guard Vegg.shared.rediger, Vegg.shared.profil == "Tor" else { return }
+            Vegg.shared.oppsett = o["v"] as? String == "naer" ? .nær : .borte
+        case "feil":
+            egenTopp = false   // menyen skal alltid finnes, også når koden har feilet
+            Feillogg.logg("vegg.rn.kode", String((o["tekst"] as? String ?? "").prefix(1500)))
         case "proevIgjen": Task { await send() }
         default: break
         }
     }
+
+    private func profil(_ o: [String: Any]) -> String? { (o["id"] as? String).flatMap { Vegg.profiler.contains($0) ? $0 : nil } }
 
     private struct Kanskje<T: Decodable>: Decodable {
         var v: T?
@@ -303,7 +353,9 @@ final class RNVert: UIViewController {
                 v.rootView = AnyView(VeggInnholdAlene(flis: r.flis)
                     // Knapper, lister og rulling i flisa går foran. Mens React Native fanger trykkene, kommer ingen hit.
                     .contentShape(.rect)
-                    .gesture(TapGesture().onEnded { RNBro.shared.trykk(type) })
+                    .gesture(SpatialTapGesture().onEnded { [weak self] t in
+                        RNBro.shared.trykk(type, t.location, self?.fliser[n]?.view.bounds.size ?? .zero)
+                    })
                     .environmentObject(Store.shared).environmentObject(MacData.shared)
                     .environment(\.veggSkala, skala)
                     .dynamicTypeSize(.xxLarge ... .accessibility3))

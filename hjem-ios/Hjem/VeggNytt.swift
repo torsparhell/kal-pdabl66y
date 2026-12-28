@@ -289,7 +289,7 @@ struct ProfilVelger: View {
     }
 }
 
-private struct ProfilSide: View {
+struct ProfilSide: View {
     let profil: String
     @AppStorage private var navn: String
     @AppStorage private var ikon: String
