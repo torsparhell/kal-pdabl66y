@@ -6,11 +6,11 @@
 Skriver utgavene slik Google oppgir dem. Exit 1 når ingen ferdig utgave har versjonskoden eller en høyere (koden er minutter siden 1970).
 Endrer ingenting: den påbegynte endringen API-et krever, forkastes."""
 import json, os, re, sys
-from play_navn import API, http, tilgang
+from play_navn import API, http, pakke, tilgang
 
 
 def utgaver(app, token, kall=http):
-    rot, hode = f"{API}no.sparhell.{app}/edits", {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    rot, hode = f"{API}{pakke(app)}/edits", {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
     def k(metode, sti="", data=None):
         kode, t = kall(metode, rot + sti, data, hode)
@@ -45,4 +45,4 @@ if __name__ == "__main__":
     v = ute(liste, int(sys.argv[2]) if len(sys.argv) == 3 else 0)
     if v is None:
         sys.exit("::error::Utgaven ligger ikke i intern testing.")
-    print(f"Bekreftet av Google: versjonskode {v} er ute i intern testing for no.sparhell.{sys.argv[1]}.")
+    print(f"Bekreftet av Google: versjonskode {v} er ute i intern testing for {pakke(sys.argv[1])}.")

@@ -22,6 +22,15 @@ def appnavn(app, rot=ROT):
     return n
 
 
+def pakke(app, rot=ROT):
+    """Pakkenavnet i Google Play står i appen. Vanligvis no.sparhell.<nøkkel>, men en app kan ha tatt over en annen tom app (28.12.2026)."""
+    f = rot / f"{app}-android/app/build.gradle.kts"
+    m = re.findall(r'^\s*applicationId = "(no\.sparhell\.[a-z][a-z0-9]*)"', f.read_text(encoding="utf-8"), re.M) if f.exists() else []
+    if len(m) > 1:
+        raise ValueError("applicationId står flere ganger")
+    return m[0] if m else f"no.sparhell.{app}"
+
+
 def http(metode, url, data=None, hode=None):
     r = urllib.request.Request(url, method=metode, data=data, headers=hode or {})
     try:
@@ -46,7 +55,7 @@ def tilgang(k):
 
 def sett(app, navn, token, kall=http):
     """Sann når navnet står riktig. En påbegynt endring forkastes når noe svikter, så den aldri blir med i neste opplasting."""
-    rot, hode = f"{API}no.sparhell.{app}/edits", {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    rot, hode = f"{API}{pakke(app)}/edits", {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
     def k(metode, sti="", data=None):
         kode, t = kall(metode, rot + sti, None if data is None else json.dumps(data).encode(), hode)

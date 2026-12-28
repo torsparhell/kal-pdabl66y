@@ -23,6 +23,13 @@ innholdet er ute. Da er navnet i Google Play og navnet og ikonet på telefonen h
 | Navnet i Google Play | `play_navn.py`, rett før utgaven med innholdet sendes. Går det ikke, får Tor beskjed om å bytte det for hånd |
 | At skallet er byttet ut | `kontroll.py` |
 
+### Ta over en tom venneapp (Tor 28.12.2026) – prøv dette først
+Ligger det en ledig Android-reserve hos venneappene, brukes den, så slipper vi å opprette en ny app i Google Play. Samme signeringsnøkkel, og lenken virker alt.
+1. I Supabase-prosjektet `venneapper`: finn en ledig (`select id, lenke from app where reserve and aktiv and plattform = 'android' and lenke is not null and not prove;`), og sett `reserve = false, aktiv = false` på den **først**, ellers bygger venneappene over den.
+2. `python3 trening/ny-app/lag.py e2 no.sparhell.app04`. Pakkenavnet i Google Play står da i `applicationId`; alt annet heter etter nøkkelen.
+3. Prøvegren, `main`, og første utgave med «send», som i punkt 2 og 5 under.
+4. Google Play Console → appen → Internal testing → Testers: huk av lista `Elisabeth`. Så punkt 7 og 8 under, med lenken fra punkt 1.
+
 ### Lag en reserve (Claude i Tors Chrome)
 Gjøres første gang, og hver gang Tor får varselet «Det ligger ingen tom app klar til Elisabeth». Appen er tom og sier ingenting om hva hun vil ha.
 1. **Nøkkelen:** `select * from elisabeth_reserve_neste();` Svaret er for eksempel `e1`. Bruk den under.
