@@ -38,6 +38,7 @@ struct HjemApp: App {
             // Henter nytt hvert 20. sekund mens appen er åpen, så beskjeder dukker opp raskt.
             .task(id: fase) {
                 guard fase == .active else { if fase == .background { FeiringLive.shared.stopp() }; return }
+                if !store.innlogget, API.shared.lesPåNytt() { store.innlogget = true }
                 FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await MacData.shared.lastOppgaver() })
                 store.oppdaterSkjermlas()
                 startNærhet()

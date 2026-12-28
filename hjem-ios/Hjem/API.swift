@@ -70,6 +70,12 @@ final class API: @unchecked Sendable {
         didSet { if let s = session { Keychain.save(s) } else { Keychain.clear() } }
     }
     init() { session = Keychain.load() }
+    /// Nøkkelringen er låst fra omstart til første opplåsing. Startet appen da, ble innloggingen ikke funnet.
+    func lesPåNytt() -> Bool {
+        guard session == nil, let s = Keychain.load() else { return false }
+        session = s
+        return true
+    }
     var isLoggedIn: Bool { session != nil }
     var email: String? { session?.email }
 
@@ -222,7 +228,8 @@ enum Keychain {
         var q = base
         q[kSecValueData as String] = data
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(q as CFDictionary, nil)
+        let status = SecItemAdd(q as CFDictionary, nil)
+        if status != errSecSuccess { Feillogg.logg("innlogging.nokkel", "Fikk ikke lagret innloggingen (\(status))") }
     }
     static func load() -> Session? {
         var q = base
