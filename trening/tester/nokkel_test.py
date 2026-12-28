@@ -3,7 +3,9 @@
 
 Testene skrives av byggejobben ut fra ønsker i chatten. Kjører de på samme maskin som signeringen, kan en lurt test legge igjen noe
 (for eksempel et Gradle-skript i hjemmemappa) som kjører i neste steg med nøkkelen i miljøet, eller pushe med jobbens GitHub-nøkkel.
-Derfor: testene i egen jobb uten nøkler og skrivetilgang, og signeringen på en ny maskin som verken kjører tester eller henter mellomlager.
+Derfor: testene i egen jobb uten nøkler og skrivetilgang, og signeringen i en jobb for seg som verken kjører tester eller henter mellomlager.
+Tor 28.12.2026: begge jobbene kjører på Windows-PC-en når den er ledig, altså samme maskin (han godtok det). Skillet i to jobber består, med hvert
+sitt Gradle-lager (.github/actions/android-pc), og nøkkelen slettes etter hvert bygg. På GitHub er det fortsatt to maskiner.
 
   python3 trening/tester/nokkel_test.py     (trenger pyyaml, ingen nett)
 """
@@ -25,7 +27,7 @@ def rett(jobb, wf):
 
 
 def bruker(jobb, handling):
-    return [s for s in jobb["steps"] if s.get("uses", "").startswith(handling)]
+    return [s for s in jobb.get("steps", []) if s.get("uses", "").startswith(handling)]
 
 
 class Nokler(unittest.TestCase):
@@ -42,7 +44,7 @@ class Nokler(unittest.TestCase):
         for app in APPER:
             navn = f"{app}-android.yml"
             wf = les(navn)
-            tester = {n: j for n, j in wf["jobs"].items() if TESTER.search("\n".join(s.get("run", "") for s in j["steps"]))}
+            tester = {n: j for n, j in wf["jobs"].items() if TESTER.search("\n".join(s.get("run", "") for s in j.get("steps", [])))}
             signerer = {n: j for n, j in wf["jobs"].items() if "KEYSTORE" in str(j)}
             self.assertTrue(tester and signerer, navn)
             self.assertFalse(set(tester) & set(signerer), f"{navn}: tester og signering i samme jobb")
