@@ -66,8 +66,15 @@ export function flisStil(type: string, valg: Record<string, unknown>, v: VeggSti
     farge: typeof valg.farge === 'string' && valg.farge ? valg.farge : temaFarge(t, type, T?.kategori),
     skala: s.skala * (valg.skrift === 'liten' ? 0.88 : valg.skrift === 'stor' ? 1.16 : 1),
     navn: typeof valg.navn === 'string' && valg.navn.trim() && !eget('navn') ? valg.navn.trim() : undefined,
-    ikon: typeof valg.symbol === 'string' && valg.symbol ? valg.symbol : undefined,
+    ikon: typeof valg.ikon === 'string' && valg.ikon ? valg.ikon : undefined,
   };
+}
+
+/** Valgene slik flisa får dem: har han ikke valgt farge selv, får den temaets */
+export function medTema(type: string, valg: Record<string, unknown>, v: VeggStil & { tema: TemaId } = visStil()): Record<string, unknown> {
+  if (typeof valg.farge === 'string' && valg.farge) return valg;
+  const f = temaFarge(tema(v.tema), type, finnType(type)?.kategori);
+  return f ? { ...valg, farge: f } : valg;
 }
 
 // ---------- Midlertidig oppsett ----------

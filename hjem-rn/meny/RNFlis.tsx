@@ -10,7 +10,9 @@ import { finnType } from './katalog';
 import { harEgetLitt, Litt, Skjult, useAapen, useSynlighet } from './laast';
 import { tommeB, useLager } from './lager';
 import { kanSpoles, useSpol } from './tid';
-import { flisStil, settValg, valgFor } from './vegg';
+import { flisStil, medTema, settValg, valgFor } from './vegg';
+import { Pynt } from '../tema/motiv';
+import type { Stil } from '../tema/stil';
 
 // Én React Native-flis på veggen: tema, valgene bak blyanten, hva som vises når veggen er låst, og demping når veggen er spolt.
 
@@ -26,14 +28,20 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
   const skjult = venter || syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
   return (
     <StilCtx.Provider value={stil}>
-      <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', opacity: til !== null && !kanSpoles(vis) ? 0.28 : 1 }}>
+      <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 ? farge : undefined, opacity: til !== null && !kanSpoles(vis) ? 0.28 : 1 }}>
         <Vern navn={'flis.' + vis.type} ved={<Flate farge={farge} ikon={ikon} tittel={navn}><T>Flisa stoppet på en feil. Den er meldt fra om.</T></Flate>}>
           {skjult ? (syn === 'litt' && !venter ? <Litt t={vis} navn={navn} ikon={ikon} farge={farge} hoyde={h} /> : <Skjult navn={navn} ikon={ikon} farge={farge} hoyde={h} />)
-            : <V id={f.id} bredde={b} hoyde={h} b={stor ? 3 : f.b} h={stor ? 4 : f.h} stor={stor} maksimer={maksimer} valg={annen ? {} : valg} settValg={(e) => { if (!annen) settValg(f, e); }} visTittel={valg.visTittel !== false} />}
+            : <V id={f.id} bredde={b} hoyde={h} b={stor ? 3 : f.b} h={stor ? 4 : f.h} stor={stor} maksimer={maksimer} valg={medTema(vis.type, annen ? {} : valg)} settValg={(e) => { if (!annen) settValg(f, e); }} visTittel={valg.visTittel !== false} />}
         </Vern>
+        <Temapynt s={stil} />
       </View>
     </StilCtx.Provider>
   );
+}
+
+/** Pynten og kanten fra temaet. Ligger over ramma, uansett hvem som tegnet den, og stopper aldri et trykk. */
+function Temapynt({ s }: { s: Stil }) {
+  return <>{s.pynt === 'ingen' ? null : <Pynt slag={s.pynt} />}{s.kant ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: s.hjorne, borderCurve: 'continuous', borderWidth: 1.5, borderColor: s.kant }]} /> : null}</>;
 }
 
 /** Levende forhåndsvisning i riktig form, krympet til plassen */
@@ -46,8 +54,9 @@ export const Forhaandsvisning = memo(function Forhaandsvisning({ t, b, h, valg, 
       <View style={{ position: 'absolute', left: (rb * k - rb) / 2, top: (rh * k - rh) / 2, width: rb, height: rh, transform: [{ scale: k }] }}>
         <StilCtx.Provider value={stil}>
           <Vern navn={'prov.' + t.type} ved={<Flate farge={t.farge} ikon={t.ikon} tittel={t.navn}><T>Kan ikke vises her</T></Flate>}>
-            <View style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden' }}>
-              {t.kunNaer && !aapen ? <Skjult navn={stil.navn ?? t.navn} ikon={stil.ikon ?? t.ikon} farge={stil.farge ?? t.farge} hoyde={rh} /> : <V id="prov" bredde={rb} hoyde={rh} b={b} h={h} stor={false} maksimer={() => {}} valg={valg} settValg={() => {}} visTittel={valg.visTittel !== false} />}
+            <View style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 ? stil.farge ?? t.farge : undefined }}>
+              {t.kunNaer && !aapen ? <Skjult navn={stil.navn ?? t.navn} ikon={stil.ikon ?? t.ikon} farge={stil.farge ?? t.farge} hoyde={rh} /> : <V id="prov" bredde={rb} hoyde={rh} b={b} h={h} stor={false} maksimer={() => {}} valg={medTema(t.type, valg)} settValg={() => {}} visTittel={valg.visTittel !== false} />}
+              <Temapynt s={stil} />
             </View>
           </Vern>
         </StilCtx.Provider>

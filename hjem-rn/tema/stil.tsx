@@ -6,14 +6,16 @@ export type PyntSlag = 'ingen' | 'skinner' | 'blonde' | 'kvist' | 'sno' | 'klaff
 export type Stil = {
   /** Overstyrer flisas egen farge */
   farge?: string;
-  hjorne: number; luft: number; skrift: string; skala: number;
+  hjorne: number; luft: number; skrift: string;
+  /** All skrift i flisa. `vegg` er delen som gjelder hele veggen (profilen og temaet), uten valget på flisa. */
+  skala: number; vegg: number;
   kant?: string; pynt: PyntSlag;
   /** Eget navn og symbol i tittelen */
   navn?: string; ikon?: string;
   /** 1 = tett, mindre = bakgrunnen skinner gjennom */
   glass: number;
 };
-export const VANLIG: Stil = { hjorne: 28, luft: 16, skrift: 'ui-rounded', skala: 1, pynt: 'ingen', glass: 1 };
+export const VANLIG: Stil = { hjorne: 28, luft: 16, skrift: 'ui-rounded', skala: 1, vegg: 1, pynt: 'ingen', glass: 1 };
 export const StilCtx = createContext<Stil>(VANLIG);
 export const useStil = () => useContext(StilCtx);
 

@@ -17,6 +17,8 @@ import { byttUt, delBunke, fliser, hendelseNaa, kopierTil, lagBunke, lagreMinSta
 // Blyanten (Tor 28.12.2026): utseendene som bilder og høyst fem valg først. Alt annet ligger under «Flere valg», og har en standard som virker.
 
 const FORST = 5;
+/** Tegnes likt for alle flisene under «Flere valg», også når flisa har dem i sin egen liste */
+const FELLESVALG = new Set(['navn', 'ikon', 'farge', 'skrift', 'visTittel', 'naarLaast', 'naarBesok', 'hvem', 'trykk', 'hold', 'tom']);
 const UTSEENDE = new Set(['utseende', 'stil', 'form', 'visning']);
 export const SYMBOLER = ['star.fill', 'heart.fill', 'house.fill', 'tram.fill', 'car.fill', 'airplane', 'cart.fill', 'fork.knife', 'cup.and.saucer.fill', 'pawprint.fill', 'leaf.fill', 'snowflake', 'sun.max.fill', 'moon.fill', 'music.note', 'film.fill', 'gamecontroller.fill', 'figure.run', 'dumbbell.fill', 'hammer.fill', 'lightbulb.fill', 'bed.double.fill', 'gift.fill', 'calendar', 'checklist', 'book.fill', 'camera.fill', 'person.2.fill'];
 
@@ -30,7 +32,7 @@ function Innhold({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: () => vo
   useLager();
   const nav = useNav(), valg = valgFor(f), [flere, settFlere] = useState(false);
   const sett = (v: { id: string; navn: string; slag: string }, x: unknown) => { const a = settValg(f, { [v.id]: x }); if (v.slag !== 'tekst') boble(`${v.navn} er endret`, a); };
-  const bilder = t.valg.filter((v) => v.slag === 'ett' && UTSEENDE.has(v.id)), andre = t.valg.filter((v) => !bilder.includes(v)), forst = andre.slice(0, FORST - bilder.length), rest = andre.slice(FORST - bilder.length);
+  const mine = t.valg.filter((v) => !FELLESVALG.has(v.id)), bilder = mine.filter((v) => v.slag === 'ett' && UTSEENDE.has(v.id)), andre = mine.filter((v) => !bilder.includes(v)), forst = andre.slice(0, FORST - bilder.length), rest = andre.slice(FORST - bilder.length);
   // «Vis bare når …» i en egen flis: han velger selv hva som skal stå der ellers
   const visNaar = !!((valg.beskrivelse as { vis?: unknown[] } | undefined)?.vis?.length);
   return (
@@ -41,7 +43,7 @@ function Innhold({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: () => vo
         {forst.map((v) => <Valgrad key={v.id} v={v} verdi={valg[v.id]} sett={(x) => sett(v, x)} />)}
         {visNaar ? <Tomvalg key="tom" f={f} t={t} valg={valg} sett={sett} navn="Når den ikke skal vises" staar="Bare navnet" /> : null}
         {f.type === 'egen' && lagEgen ? <Lenke tekst="Bygg om flisa" ikon="wand.and.stars" trykk={() => lagEgen(f)} /> : null}
-        {!t.valg.length ? <Felles f={f} t={t} valg={valg} hva="farge" sett={sett} /> : null}
+        {!mine.length ? <Felles f={f} t={t} valg={valg} hva="farge" sett={sett} /> : null}
         <Lenke tekst={flere ? 'Vis færre valg' : 'Flere valg'} ikon={flere ? 'chevron.up' : 'chevron.down'} trykk={() => settFlere(!flere)} />
       </Gruppe>
       {flere ? (
@@ -130,7 +132,7 @@ export const FAVORITT: Record<string, { navn: string; handling: string; data?: R
 type Sett = (v: { id: string; navn: string; slag: string }, x: unknown) => void;
 
 function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<string, unknown>; hva: 'farge' | 'alt'; sett: Sett }) {
-  const c = useFarger(), aapen = useAapen(), kalender = useKilde(hva === 'alt' ? 'kalender' : '§').data as Hendelse[] | undefined, eget = (id: string) => t.valg.some((v) => v.id === id), s = (id: string, navn: string, x: unknown, slag = 'ett') => sett({ id, navn, slag }, x);
+  const c = useFarger(), aapen = useAapen(), kalender = useKilde(hva === 'alt' ? 'kalender' : '§').data as Hendelse[] | undefined, eget = (id: string) => !FELLESVALG.has(id) && t.valg.some((v) => v.id === id), s = (id: string, navn: string, x: unknown, slag = 'ett') => sett({ id, navn, slag }, x);
   const str = (id: string, std = '') => (typeof valg[id] === 'string' ? (valg[id] as string) : std), tall = (id: string) => (typeof valg[id] === 'number' ? (valg[id] as number) : undefined);
   const ett = (id: string, navn: string, mulige: Mulig[], std = '') => (eget(id) ? null : <EttValg key={id} navn={navn} mulige={mulige} valgt={str(id, std)} sett={(x) => s(id, navn, x)} />);
   const farge = eget('farge') ? null : <View key="farge" style={{ padding: 14, gap: 10 }}><Tk>Farge</Tk><Fargevalg tom="Fra temaet" valgt={str('farge') || undefined} sett={(x) => s('farge', 'Farge', x)} /></View>;
@@ -143,9 +145,9 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
       <Gruppe navn="Utseende">
         {eget('navn') ? null : <Tekstfelt key="navn" navn="Navn" hint={t.navn} verdi={str('navn')} sett={(x) => s('navn', 'Navn', x, 'tekst')} />}
         {farge}
-        {ett('skrift', 'Skrift', [{ v: 'liten', navn: 'Liten' }, { v: '', navn: 'Vanlig' }, { v: 'stor', navn: 'Stor' }])}
+        {ett('skrift', 'Skrift', [{ v: 'liten', navn: 'Liten' }, { v: 'vanlig', navn: 'Vanlig' }, { v: 'stor', navn: 'Stor' }], 'vanlig')}
         {eget('visTittel') ? null : <Bryterrad key="vt" navn="Vis tittelen" paa={valg.visTittel !== false} sett={(x) => s('visTittel', 'Tittelen', x)} />}
-        <View key="symbol" style={{ padding: 14, gap: 10 }}><Tk>Symbol</Tk><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[t.ikon, ...SYMBOLER.filter((x) => x !== t.ikon)].map((x) => { const p = (str('symbol') || t.ikon) === x; return <Pressable key={x} onPress={() => { tikk(); s('symbol', 'Symbol', x === t.ikon ? null : x); }} accessibilityRole="button" accessibilityLabel={x} accessibilityState={{ selected: p }} style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: p ? c.bla : c.fyll }}><Ikon navn={x} str={20} farge={p ? '#fff' : c.tekst} /></Pressable>; })}</View></View>
+        <View key="symbol" style={{ padding: 14, gap: 10 }}><Tk>Symbol</Tk><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[t.ikon, ...SYMBOLER.filter((x) => x !== t.ikon)].map((x) => { const p = (str('ikon') || t.ikon) === x; return <Pressable key={x} onPress={() => { tikk(); s('ikon', 'Symbol', x === t.ikon ? null : x); }} accessibilityRole="button" accessibilityLabel={x} accessibilityState={{ selected: p }} style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: p ? c.bla : c.fyll }}><Ikon navn={x} str={20} farge={p ? '#fff' : c.tekst} /></Pressable>; })}</View></View>
       </Gruppe>
       <Gruppe navn="Når den vises" fot={aapen ? undefined : 'Åpne veggen for å endre hva som vises når den er låst.'}>
         {aapen ? <EttValg key="l" navn="Når veggen er låst" mulige={NAARLAAST} valgt={naarLaast(valg, t.kunNaer)} sett={(x) => s('naarLaast', 'Når veggen er låst', x)} /> : <Rad key="l" navn="Når veggen er låst" verdi={NAARLAAST.find((x) => x.v === naarLaast(valg, t.kunNaer))!.navn} dempet />}

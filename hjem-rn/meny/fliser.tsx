@@ -4,6 +4,7 @@ import type { Flis } from '../bro';
 import { Flate, Ikon, Knapp, T } from '../felles';
 import { useKilde } from '../fliser/data';
 import type { FlisProps, FlisType } from '../fliser/typer';
+import { useStil } from '../tema/stil';
 import { tikk } from './deler';
 import { finnType } from './katalog';
 import { useLager } from './lager';
@@ -17,15 +18,15 @@ import { veggvalg } from './veggvalg';
 function Moduser(p: FlisProps) {
   useLager();
   const kalender = useKilde('kalender').data, naa = stemningNaa(), alle = stemninger(), valgte = Array.isArray(p.valg.vis) && p.valg.vis.length ? alle.filter((m) => (p.valg.vis as string[]).includes(m.id)) : alle;
-  const topp = p.visTittel ? 30 : 0, B = p.bredde - 32, H = p.hoyde - 32 - topp, kol = Math.max(2, Math.min(p.stor ? 4 : p.b === 1 ? 2 : 4, Math.floor((B + 8) / 124))), rader = Math.max(1, Math.floor((H + 8) / 64));
-  const n = Math.min(valgte.length, kol * rader), rad = Math.ceil(n / kol), hh = Math.min(p.stor ? 150 : 116, (H - (rad - 1) * 8) / rad), bb = (B - (kol - 1) * 8) / kol, hoy = hh > 84;
+  const topp = p.visTittel ? 30 : 0, { luft, pynt } = useStil(), B = p.bredde - 2 * luft, H = p.hoyde - 2 * luft - topp, kol = Math.max(2, Math.min(p.stor ? 4 : p.b === 1 ? 2 : 4, Math.floor((B + 8) / 124))), rader = Math.max(1, Math.floor((H + 8) / 64));
+  const n = Math.min(valgte.length, kol * rader), rad = Math.ceil(n / kol), hh = Math.min(p.stor ? 150 : 116, (H - (rad - 1) * 8) / rad), bb = Math.floor((B - (kol - 1) * 8) / kol), hoy = hh > 84;
   // Den som er på, er alltid med
   const vis = [...valgte].sort((a, b) => Number(b.id === naa) - Number(a.id === naa)).slice(0, n).sort((a, b) => valgte.indexOf(a) - valgte.indexOf(b));
   return (
     <Flate farge="#33305C" ikon="sparkles" tittel={p.visTittel ? 'Moduser' : undefined}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{vis.map((m) => (
         <Pressable key={m.id} onPress={() => { tikk(); kjorStemning(m.id, { kalender }); }} accessibilityRole="button" accessibilityLabel={m.navn} accessibilityState={{ selected: naa === m.id }}
-          style={({ pressed }) => [{ width: bb, height: hh, borderRadius: 18, borderCurve: 'continuous', backgroundColor: m.farge, borderWidth: 2.5, borderColor: naa === m.id ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center', flexDirection: hoy ? 'column' : 'row', gap: hoy ? 6 : 7, paddingHorizontal: 6 }, pressed && { opacity: 0.6 }]}>
+          style={({ pressed }) => [{ width: bb, height: hh, borderRadius: 18, borderCurve: 'continuous', backgroundColor: pynt !== 'ingen' ? 'rgba(255,255,255,.17)' : m.farge, borderWidth: 2.5, borderColor: naa === m.id ? '#fff' : 'transparent', alignItems: 'center', justifyContent: 'center', flexDirection: hoy ? 'column' : 'row', gap: hoy ? 6 : 7, paddingHorizontal: 6 }, pressed && { opacity: 0.6 }]}>
           <Ikon navn={m.ikon} str={hoy ? 30 : 20} /><T maxFontSizeMultiplier={1} style={{ fontSize: hoy ? 17 : 16, fontWeight: '700', textAlign: 'center', flexShrink: 1 }}>{m.navn}</T>
           {p.stor && hh > 120 ? <T style={{ fontSize: 14, textAlign: 'center', color: 'rgba(255,255,255,.85)' }}>{m.under}</T> : null}
         </Pressable>))}</View>
