@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "HjemRN",
+    "slug": "hjem-rn",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "no.sparhell.hjem.rn"
+    },
+    "plugins": [
+      [
+        "expo-brownfield",
+        {
+          "ios": {
+            "targetName": "HjemRN",
+            "bundleIdentifier": "no.sparhell.hjem.rn.bibliotek"
+          }
+        }
+      ]
+    ]
+  }
+}
