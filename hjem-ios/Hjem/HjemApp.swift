@@ -25,7 +25,13 @@ struct HjemApp: App {
             }
             .environmentObject(store)
             // Spotify åpner Hjemme igjen etter at musikken er startet
-            .onOpenURL { SpotifyStyrer.shared.svar($0) }
+            .onOpenURL { u in
+                // hjemme://… går til React Native. Hvem som helst kan lage en slik lenke, så den er bare et ønske: den utfører ingenting her.
+                guard u.scheme?.lowercased() == "hjemme" else { SpotifyStyrer.shared.svar(u); return }
+                let felt = URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                RNBro.shared.siNår(["type": "hendelse", "hva": "lenke", "sted": String((u.host() ?? "").prefix(60)), "sti": String(u.path().prefix(200)),
+                                    "felt": Dictionary(felt.prefix(12).map { ($0.name, String(($0.value ?? "").prefix(300))) }) { a, _ in a }])
+            }
             .onChange(of: [store.erFastVegg, store.speiler, store.innlogget]) { _, _ in startNærhet() }
             // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (designreglene 7b)
             .overlay(alignment: .top) { Feilbanner().environmentObject(store) }

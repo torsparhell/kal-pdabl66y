@@ -75,6 +75,19 @@ final class BildeVistTester: XCTestCase {
 }
 
 final class FingerTidTester: XCTestCase {
+    /// Tor 28.12.2026: på iPhone er låsen en bryter som står til han velger noe annet. iPaden på veggen er som før.
+    func testLåsen() {
+        XCTAssertEqual(LåsRegel.les(nil, telefon: true), LåsRegel(finger: false, husk: true))
+        XCTAssertEqual(LåsRegel.les(nil, telefon: false), LåsRegel(finger: true, husk: false))
+        XCTAssertEqual(LåsRegel.les(LåsRegel.Rad(finger: true, husk: nil), telefon: true), LåsRegel(finger: true, husk: true), "bare det som står i raden, endres")
+    }
+
+    func testReglerFraServeren() {
+        XCTAssertEqual(HjemRegel.tall(nil, 12, 3...300), 12)
+        XCTAssertEqual(HjemRegel.tall(1000.0, 12, 3...300), 300, "holdes innenfor grensene")
+        XCTAssertEqual(HjemRegel.tall("tull", 12, 3...300), 12)
+    }
+
     private let nå = Date(timeIntervalSince1970: 1_800_000_000)
     func testStandard() {
         XCTAssertEqual(FingerTid.til(minutter: FingerTid.standard(telefon: true), standard: 15, fra: nå), nå.addingTimeInterval(900))

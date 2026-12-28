@@ -18,7 +18,7 @@ final class Naerhet: NSObject, ObservableObject {
     static let minuttStandard = FingerTid.standard(telefon: erTelefon)
     private static func tall(_ nøkkel: String, _ standard: Int) -> Int { UserDefaults.standard.object(forKey: nøkkel) as? Int ?? standard }
     /// Uten signal så lenge: lås igjen
-    private static let glemEtter: TimeInterval = 12
+    private static var glemEtter: TimeInterval { HjemRegel.naerGlem.verdi }
 
     @Published private(set) var nær = false
     /// Besøk (Tor 27.12.2026): veggen står låst, verken Bluetooth eller fingeren åpner
@@ -152,12 +152,33 @@ final class Naerhet: NSObject, ObservableObject {
     private var sperretTil = Date.distantPast
 
     func lås() {
+        valgt = false
         lukk()
-        sperretTil = Date().addingTimeInterval(60)
+        sperretTil = Date().addingTimeInterval(HjemRegel.naerSperre.verdi)
         vurder()
     }
 
+    // MARK: Låsen som en bryter (Tor 28.12.2026: «la den stå som jeg velger til jeg velger noe annet»)
+
+    /// Hvordan låsen virker her. Fra serveren (RNTillatt), med standarden per enhet.
+    var regel: LåsRegel { RNTillatt.shared.lås }
+    /// Elisabeth er logget inn på denne enheten og profilen hennes vises: da gjelder låsen hennes som før
+    private var hennes: Bool { Vegg.shared.profil == "Elisabeth" && ElisabethOkt.shared.innlogget }
+    /// Det han sist valgte med låseknappen. Verken profilbytte, Besøk eller omstart endrer det.
+    private var valgt = UserDefaults.standard.object(forKey: "naer.valgt") as? Bool ?? (Naerhet.erTelefon && (UserDefaults.standard.object(forKey: "naer.til") as? Date ?? .distantPast) > Date()) {
+        didSet { if valgt != oldValue { UserDefaults.standard.set(valgt, forKey: "naer.valgt") } }
+    }
+    private var husker: Bool { regel.husk && !hennes }
+    /// Åpnet med knappen eller fingeren, og gjelder fortsatt
+    private var holdt: Bool { husker ? valgt : Date() < fingerTil }
+    /// Symbolet på låseknappen når den er låst, og det skjermleseren sier
+    var ikon: String { regel.finger || hennes ? "touchid" : "lock.fill" }
+    var låsOppTekst: String { regel.finger || hennes ? "Lås opp med fingeren" : "Lås opp" }
+    /// Regelen på serveren er endret
+    func nyRegel() { if vises { vurder(); objectWillChange.send() } }
+
     private func åpneEnStund() {
+        valgt = true
         åpnet = Date()
         fingerTil = frist(fra: Date())
         sperretTil = .distantPast
@@ -198,10 +219,16 @@ final class Naerhet: NSObject, ObservableObject {
         // Er tiden ute mens appen lå i bakgrunnen, låses det før noe tegnes
         NotificationCenter.default.addObserver(self, selector: #selector(framme), name: UIApplication.willEnterForegroundNotification, object: nil)
     }
-    @objc private func framme() { vurder() }
+    @objc private func framme() { if innlogget { vurder() } }
 
     func medFinger() {
-        guard !nær, !besøk, RNBro.shared.modus?.skjul != true, rydder != nil else { return }
+        guard !nær, !besøk, RNBro.shared.modus?.skjul != true, vises else { return }
+        // Bryteren: ett trykk. Swift må selv ha sett trykket, så koden over nett aldri åpner den alene.
+        if !regel.finger, !hennes {
+            guard Berøring.shared.trykket else { return }
+            åpneEnStund()
+            return
+        }
         let lås = LAContext()
         lås.localizedFallbackTitle = ""
         Task {
@@ -222,13 +249,15 @@ final class Naerhet: NSObject, ObservableObject {
     private var rydder: Task<Void, Never>?
     /// En vegg er framme på denne skjermen
     private var vises = false
+    private var innlogget = false
 
     /// `speil`: veggen vist på iPhone Duo. Da åpner bare låseknappen; Bluetooth er veggskjermens.
     func start(vegg: Bool, speil: Bool = false, innlogget: Bool = true) {
         vises = vegg || speil
+        self.innlogget = innlogget
         // Telefonen er brettet sammen, eller systemet tar bilde av appen i den ytre størrelsen når han bytter app:
         // tiden fra fingeren går videre, i stedet for at det låses med en gang (Tor 28.12.2026)
-        if !vises, innlogget, Self.erTelefon, lytter == nil, Date() < fingerTil { return }
+        if !vises, innlogget, Self.erTelefon, lytter == nil, nær, holdt { return }
         if !vegg, lytter != nil || !speil {
             rydder?.cancel(); rydder = nil; lytter?.stopScan()
             if lytter != nil { lagreSpor() }
@@ -243,7 +272,8 @@ final class Naerhet: NSObject, ObservableObject {
             rydder = Task {
                 while !Task.isCancelled {
                     vurder()
-                    if !vises, Date() >= fingerTil { rydder = nil; return }
+                    // Står låsen til han velger noe annet, er det ingen tid å følge når veggen ikke er framme
+                    if !vises, husker || !holdt { rydder = nil; return }
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
@@ -259,12 +289,12 @@ final class Naerhet: NSObject, ObservableObject {
         var ny = hvem
         if let h = hvem, (best[h] ?? -999) <= Double(min(inn, ut)) { ny = nil }
         // Tydelig sterkest, så den ikke bytter fram og tilbake når begge står der
-        if let f = l.first, f.value > Double(inn), l.count < 2 || f.value - l[1].value > 6 { ny = f.key }
+        if let f = l.first, f.value > Double(inn), l.count < 2 || f.value - l[1].value > HjemRegel.naerForskjell.verdi { ny = f.key }
         if ny != hvem { hvem = ny }
     }
 
     /// Grovt hvor nær en knyttet enhet er. Aldri hvilken.
-    var nivå: String { signal.map { $0 > Self.tall(Self.innNøkkel, Self.innStandard) ? "naer" : $0 > -75 ? "i rommet" : "langt unna" } ?? "ingen" }
+    var nivå: String { signal.map { $0 > Self.tall(Self.innNøkkel, Self.innStandard) ? "naer" : Double($0) > HjemRegel.naerRommet.verdi ? "i rommet" : "langt unna" } ?? "ingen" }
 
     func vurder() {
         let grense = Date().addingTimeInterval(-Self.glemEtter)
@@ -296,7 +326,7 @@ final class Naerhet: NSObject, ObservableObject {
         let bt = UserDefaults.standard.object(forKey: Self.btNøkkel) as? Bool ?? true
         finnHvem(inn, Self.tall(Self.utNøkkel, Self.utStandard), bt)
         // En modus med «skjul» («Festen») gjelder som Besøk, til den går ut
-        let ny = !besøk && RNBro.shared.modus?.skjul != true && (Date() < fingerTil || (bt && Date() > sperretTil && (sterkest ?? -999) > Double(grenseNå)))
+        let ny = !besøk && RNBro.shared.modus?.skjul != true && (holdt || (bt && Date() > sperretTil && (sterkest ?? -999) > Double(grenseNå)))
         if seteller != sett.count { seteller = sett.count }
         if ny != nær { nær = ny }
     }

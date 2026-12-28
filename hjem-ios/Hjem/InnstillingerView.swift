@@ -31,7 +31,7 @@ struct InnstillingerView: View {
                 if Vegger.erPad, store.erFastVegg { DenneSkjermen() }
 
                 if store.hvem == "Tor", store.erFastVegg || UIDevice.current.userInterfaceIdiom == .phone { ProveValg() }
-                if store.hvem == "Tor", Naerhet.erTelefon, !store.erFastVegg { FingerRad() }
+                if store.hvem == "Tor", Naerhet.erTelefon, !store.erFastVegg, !Naerhet.shared.regel.husk { FingerRad() }
 
                 Section {
                     if let s = store.sted {

@@ -412,7 +412,10 @@ struct ElisabethSide: View {
 final class RNTast {
     static let shared = RNTast()
     private var følger: NSObjectProtocol?
-    func lytt(_ på: Bool) {
+    /// `alle`: også de andre tastene, med tallet systemet bruker for tasten. Ellers bare 1–4.
+    private var alle = false
+    func lytt(_ på: Bool, alle: Bool = false) {
+        self.alle = alle
         if let følger { NotificationCenter.default.removeObserver(følger) }
         følger = nil
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
@@ -423,8 +426,9 @@ final class RNTast {
     private func koble() {
         let taster: [GCKeyCode: String] = [.one: "1", .two: "2", .three: "3", .four: "4", .keypad1: "1", .keypad2: "2", .keypad3: "3", .keypad4: "4"]
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { _, _, kode, nede in
-            guard nede, let nr = taster[kode] else { return }
-            Task { @MainActor in RNBro.shared.si(["type": "hendelse", "hva": "tast", "id": nr]) }
+            guard nede else { return }
+            let kjent = taster[kode], rå = "k\(kode.rawValue)"
+            Task { @MainActor in if let nr = kjent ?? (RNTast.shared.alle ? rå : nil) { RNBro.shared.si(["type": "hendelse", "hva": "tast", "id": nr]) } }
         }
     }
 }
