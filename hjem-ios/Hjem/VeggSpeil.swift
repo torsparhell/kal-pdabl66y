@@ -276,6 +276,11 @@ final class VeggSynk: ObservableObject {
                     }
                 case "postgres_changes":
                     let data = payload["data"] as? [String: Any]
+                    // En slettet rad har bare id-en, i «old_record»
+                    if data?["type"] as? String == "DELETE" {
+                        if let id = (data?["old_record"] as? [String: Any])?["id"] as? String { RNBro.shared.slettet(id) }
+                        continue
+                    }
                     guard let rad = data?["record"] as? [String: Any] else { continue }
                     motta(rad: rad)
                 default: break
@@ -297,7 +302,7 @@ final class VeggSynk: ObservableObject {
         if rad["id"] as? String == SpotifyStyrer.rad, let data = rad["data"],
            let raw = try? JSONSerialization.data(withJSONObject: data) { SpotifyStyrer.shared.ta(raw); return }
         if let id = rad["id"] as? String, id.hasPrefix("hjem.prove"), let data = rad["data"],
-           let raw = try? JSONSerialization.data(withJSONObject: data) { ProveData.shared.ta(id, raw); return }
+           let raw = try? JSONSerialization.data(withJSONObject: data) { ProveData.shared.ta(id, raw, tid: rad["updated_at"] as? String); return }
         guard let id = rad["id"] as? String, id.hasPrefix("hjem.vegg."), let data = rad["data"],
               let raw = try? JSONSerialization.data(withJSONObject: data),
               (try? JSONDecoder().decode(Avsender.self, from: raw))?.fra != enhet else { return }

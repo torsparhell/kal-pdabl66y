@@ -42,6 +42,10 @@ final class RNBro: ObservableObject {
     /// Endret her, ikke sendt ennå. Overlever at appen lukkes.
     private var usendt: Set<String>
     private var sender = false
+    /// Teller endringer her: en henting som gikk samtidig, kan ha lest det gamle (som i VeggSynk)
+    private(set) var endringer = 0
+    /// Tidsstemplene på det denne skjermen har skrevet: ekkoet fra sanntid skal ikke legge en eldre verdi tilbake
+    private var egneTider: [String] = []
     private var klar = false
     private let lager = UserDefaults.standard
 
@@ -215,6 +219,7 @@ final class RNBro: ObservableObject {
     }
 
     private func merk(_ id: String) {
+        endringer += 1
         usendt.insert(id)
         lagreLokalt()
         Task { await send() }
@@ -228,13 +233,16 @@ final class RNBro: ObservableObject {
             let v = rader[id]
             do {
                 if let v {
-                    let body = try JSONSerialization.data(withJSONObject: ["id": id, "data": ["v": v], "updated_at": Dato.iso()])
+                    let tid = Dato.iso()
+                    egneTider = egneTider.suffix(30) + [tid]
+                    let body = try JSONSerialization.data(withJSONObject: ["id": id, "data": ["v": v], "updated_at": tid])
                     try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id")],
                                               body: body, prefer: "resolution=merge-duplicates,return=minimal")
                 } else {
                     try await API.shared.rest("DELETE", "hjem_innstillinger", query: [URLQueryItem(name: "id", value: "eq." + id)], prefer: "return=minimal")
                 }
                 // Endret igjen mens den ble sendt: da sendes den en gang til
+                endringer += 1
                 if likt(v, rader[id]) { usendt.remove(id); lagreLokalt() }
                 si(["type": "lagret"])
             } catch {
@@ -254,12 +262,21 @@ final class RNBro: ObservableObject {
     }
 
     /// En rad fra serveren
-    func ta(_ id: String, _ raw: Data) {
+    func ta(_ id: String, _ raw: Data, tid: String? = nil) {
+        if let d = tid.flatMap(Dato.tidspunkt), egneTider.contains(where: { Dato.tidspunkt($0) == d }) { return }
         guard id.hasPrefix(Self.egne), !usendt.contains(id), let o = try? JSONSerialization.jsonObject(with: raw) as? [String: Any], let v = o["v"],
               !likt(v, rader[id]) else { return }
         rader[id] = v
         lagreLokalt()
         si(["type": "rad", "id": id, "v": v])
+    }
+
+    /// Slettet på en annen skjerm eller av chatten
+    func slettet(_ id: String) {
+        guard id.hasPrefix(Self.egne), !usendt.contains(id), rader[id] != nil else { return }
+        rader[id] = nil
+        lagreLokalt()
+        si(["type": "borte", "id": id])
     }
 
     /// Alle radene er hentet: det som er slettet på en annen skjerm, blir borte her også

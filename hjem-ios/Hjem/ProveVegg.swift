@@ -72,10 +72,10 @@ final class ProveData: ObservableObject {
         }
     }
 
-    func ta(_ id: String, _ raw: Data) {
+    func ta(_ id: String, _ raw: Data, tid: String? = nil) {
         if id == Self.oppsettId { les(raw) }
         if id == "hjem.prove.rn" { RNKode.shared.ta(raw) }
-        RNBro.shared.ta(id, raw)
+        RNBro.shared.ta(id, raw, tid: tid)
         if id == Self.valgId, let v = try? JSONDecoder().decode(Rad<String>.self, from: raw).v {
             ipad = v
             UserDefaults.standard.set(v, forKey: "hjem.prove.ipad")
@@ -85,9 +85,16 @@ final class ProveData: ObservableObject {
     func hent() async {
         guard API.shared.isLoggedIn else { return }
         do {
+            let nr = RNBro.shared.endringer
             let rader = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
                 URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "id", value: "like.hjem.prove*"),
             ])
+            // Noe ble endret her mens den hentet: svaret kan være eldre, og ny flis ville blitt meldt som slettet
+            guard nr == RNBro.shared.endringer else {
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { await hent() }
+                return
+            }
             for r in rader { ta(r.id, r.data.raw) }
             RNBro.shared.hentet(Set(rader.map(\.id)))
         } catch {
