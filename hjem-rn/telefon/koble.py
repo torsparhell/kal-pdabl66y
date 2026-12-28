@@ -29,17 +29,21 @@ bytt('bevegelse.tsx',
 
 # Elisabeths profil: bryterne til Tor bestemmer, og det som er av, blir liggende i raden
 V = 'meny/vegg.ts'
-bytt(V, ("import { boble } from './butikk';\n", "import { medSkjulte, utenKrasj } from '../telefon/skjulte';\nimport { hennes, styrbare, tillattFor } from '../telefon/tilgang';\nimport { boble } from './butikk';\n"))
+bytt(V, ("import { kl } from './tid';\n", "import { kl } from './tid';\nimport { medSkjulte, utenKrasj } from '../telefon/skjulte';\nimport { styrbare, tillattFor } from '../telefon/tilgang';\n"))
 mellom(V, "/** Flistypene en profil kan bygge med", "/** Flisene denne profilen kan velge mellom", """/** Flistypene en profil kan bygge med: «Elisabeths fliser» (telefon/tilgang.ts), som Tor setter fra telefonen. null: alle. */
 export const tillatte = (p: Profil = profil()): string[] | null => (p === 'Elisabeth' ? styrbare().filter((t) => tillattFor(t.type, p)).map((t) => t.type) : null);
 export const erTillatt = (type: string, p: Profil = profil()) => tillattFor(type, p);
 """)
 bytt(V,
-  ("  if (h === 'alle') return true;\n", "  // Hennes egne er bare hennes. Ellers gjelder bryteren hennes foran «bare Tor», men ikke foran det som er valgt på flisa.\n  if (T && hennes(T)) return p === 'Elisabeth';\n  if (p === 'Elisabeth' && T) { if (!tillattFor(type, p)) return false; if (h === 'Tor' && valg.hvem !== 'Tor') return true; }\n  if (h === 'alle') return true;\n"),
+  ("  if (h === 'alle') return true;\n", "  // Bryteren til Tor gjelder foran «bare Tor», men ikke foran det som er valgt på flisa\n  if (p === 'Elisabeth' && T) { if (!tillattFor(type, p)) return false; if (h === 'Tor' && valg.hvem !== 'Tor') return true; }\n  if (h === 'alle') return true;\n"),
   ("export function fliser(naer = les().naer): Flis[] { const v = visning()?.fliser; return lov(v && naer === les().naer ? v : fliserUten(naer)); }", "export function fliser(naer = les().naer): Flis[] { const v = visning()?.fliser; return utenKrasj(lov(v && naer === les().naer ? v : fliserUten(naer))); }"),
   ("  if (v?.fliser && her) { settVisning({ ...v, fliser: f }); return; }\n", "  if (v?.fliser && her) { settVisning({ ...v, fliser: f }); return; }\n  // Fliser denne profilen ikke ser nå, skal ikke forsvinne fra raden\n  if (her) f = medSkjulte(fliserUten(naer), f, (x) => forHvem(x.type, valgFor(x)));\n"))
 bytt('meny/laast.tsx', ("return t.profil === 'Tor' && (t.aapen ?? t.naer)", "return (t.profil === 'Tor' || t.profil === 'Elisabeth') && (t.aapen ?? t.naer)"))
 
+# Smartflisa viser bare det profilen har tilgang til
+bytt('smart/Smart.tsx',
+  ("import { katalogFor, profil } from '../meny/vegg';", "import { erTillatt, katalogFor, profil } from '../meny/vegg';"),
+  (".filter((t) => t && !erElisabeths(t) &&", ".filter((t) => t && erTillatt(t) && !erElisabeths(t) &&"))
 # Valgene bak ikonet på telefonen: uten det som bare gjelder en flis som står på en vegg
 bytt('meny/Endre.tsx',
   ("export function Flisvalg({ f, t, lukk, lagEgen }: {", "export function Flisvalg({ f, t, lukk, lagEgen, kladd }: { /** En kladd på telefonen, ikke på en vegg ennå */ kladd?: boolean;"),

@@ -1,7 +1,7 @@
 import { les } from '../bro';
 import type { FlisType } from '../fliser/typer';
 import { boble } from '../meny/butikk';
-import { katalog } from '../meny/katalog';
+import { bareProfil, katalog } from '../meny/katalog';
 import { lesRaa, skrivRaa } from './raa';
 
 // Hva Elisabeths profil kan bygge med (Tor 28.12.2026 kl. 12.42). Én bryter per app og én per flis. Tor styrer det fra telefonen sin.
@@ -34,7 +34,7 @@ const KILDE: [RegExp, string][] = [
 ];
 const KATEGORI: Partial<Record<FlisType['kategori'], string>> = { Oss: 'oss', 'Penger og post': 'budsjett', 'Musikk og bilder': 'musikk', 'Mat og lister': 'lister', 'Tid og vær': 'vegg' };
 const kildeapp = (k: string) => KILDE.find(([r]) => r.test(k))?.[1];
-export const hennes = (t?: FlisType) => (t as { bareProfil?: string } | undefined)?.bareProfil === 'Elisabeth';
+export const hennes = (t?: FlisType) => bareProfil(t) === 'Elisabeth';
 /** Nye fliser finner appen sin selv. En app som er av fra start, går foran, så ingenting nytt slipper gjennom ved en glipp. */
 export function appFor(t: FlisType): string {
   if (FLIS[t.type]) return FLIS[t.type];
