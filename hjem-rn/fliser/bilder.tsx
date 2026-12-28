@@ -42,7 +42,7 @@ function Bilder(p: FlisProps) {
 
   if (k.status !== 'klar' || !n) {
     const navn = { google: 'Google Foto', telefon: 'bildene på telefonen' }[kilde] ?? 'bildene';
-    return <Ramme p={p} stil={{ slag: 'system' }} ikon="photo.on.rectangle.angled" tittel="Bilder" aksent="#A03BB0">{k.status !== 'klar' ? <Vent kilde={k} navn={navn} koble="bilder" ikon="photo.on.rectangle.angled" tekst="Velg album bak blyanten, så går bildene av seg selv" p={p} /> : <Tomt tekst={utvalg === 'monster' ? 'Fant ingen bilder av Monster ennå.' : 'Ingen bilder i albumet ennå.'} />}</Ramme>;
+    return <Ramme p={p} stil={{ slag: 'system' }} ikon="photo.on.rectangle.angled" tittel="Bilder" aksent="#A03BB0">{k.status !== 'klar' ? <Vent kilde={k} navn={navn} koble="bilder" ikon="photo.on.rectangle.angled" tekst="Velg album bak blyanten, så går bildene av seg selv" p={p} /> : <Tomt tekst={utvalg === 'monster' ? 'Fant ingen bilder av Monster ennå.' : 'Ingen bilder i albumet ennå.'} />}{kilde === 'google' ? <View style={{ flexDirection: 'row' }}><Kn tekst="Velg bilder" ikon="plus" trykk={() => gjor('bilder.velg', { kilde })} /></View> : null}</Ramme>;
   }
   const merke = (b: Foto) => [paa(p.valg.sted) ? b.sted : '', paa(p.valg.dato) && b.dato ? datoTekst(b.dato, true) : ''].filter(Boolean);
 
@@ -59,6 +59,7 @@ function Bilder(p: FlisProps) {
         <View style={[st.rad, { position: 'absolute', left: 16, top: 14, right: 150 }]} pointerEvents="box-none">
           <Kn tekst={rute ? 'Ett bilde' : 'Album'} ikon={rute ? 'photo' : 'square.grid.3x3.fill'} trykk={() => settRute(!rute)} />
           <Kn tekst="Selfie" ikon="camera.fill" trykk={() => gjor('bilder.selfie', { kilde, album })} />
+          {kilde === 'google' ? <Kn tekst="Velg bilder" ikon="plus" trykk={() => gjor('bilder.velg', { kilde })} /> : null}
           {laast && !rute ? <Kn tekst="Spill av" ikon="play.fill" trykk={() => settLaast(null)} /> : null}
         </View>
         {!rute ? (
@@ -110,7 +111,7 @@ function Bilder(p: FlisProps) {
   const b = hent(0), m = merke(b), under = paa(p.valg.teksten);
   return (
     <Ramme p={p} stil={{ slag: 'naken' }} luft={0} gap={0} ytre={under ? { backgroundColor: '#1C1C1E' } : undefined}>
-      <Animated.View pointerEvents="none" style={{ flex: 1, overflow: 'hidden', transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }] }}><Utsnitt bilde={b} b={B} h={under && m.length ? H - 44 : H} /></Animated.View>
+      <Animated.View pointerEvents="none" style={{ flex: 1, overflow: 'hidden', transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }] }}><Utsnitt bilde={b} b={B} h={under && m.length ? H - 44 : H} hele={p.b === 3 && p.h === 4} /></Animated.View>
       {m.length && under ? <View style={{ height: 44, justifyContent: 'center', paddingHorizontal: 18, backgroundColor: '#1C1C1E' }} pointerEvents="none"><Tx str={17} v="600">{m.join(' · ')}</Tx></View> : null}
       {m.length && !under ? (
         <>

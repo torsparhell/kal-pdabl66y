@@ -59,31 +59,31 @@ const rgb = (f: number[]) => `rgb(${f.join(',')})`;
 export function Fargevalg({ e, gjor }: { e: Enhet; gjor: Gjor }) {
   const b = useBlekk();
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ height: 44, flexGrow: 0 }}>
       {FARGER.filter((x) => (x.k ? e.kan.includes('kelvin') : e.kan.includes('farge'))).map((x) => (
         <Pressable key={x.navn} onPress={() => { trykkLett(); settLys(gjor, e, { paa: true, ...(x.k ? { kelvin: x.k } : { farge: x.f }) }, `${e.navn} lyser ${x.navn.toLowerCase()}`); }} accessibilityRole="button" accessibilityLabel={`${x.navn} lys`} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: x.k ? kelvinFarge(x.k) : rgb(x.f!), borderWidth: 2, borderColor: b.strek }} />
         </Pressable>
       ))}
-    </View>
+    </ScrollView>
   );
 }
 
 /** Ei lampe i den store visningen: navn, av/på, dimming og farge */
-export function LysKort({ e, egne, gjor }: { e: Enhet; egne: Egne; gjor: Gjor }) {
+export function LysKort({ e, egne, gjor, rom }: { e: Enhet; egne: Egne; gjor: Gjor; /** Rommet har bare denne lampa: ett kort for begge */ rom?: string }) {
   const b = useBlekk(), paa = erPaa(e), [farger, settFarger] = useState(false);
   return (
     <View style={{ gap: 6, opacity: borte(e) ? 0.5 : 1 }}>
       <View style={st.rad}>
         <Pressable onPress={() => { trykkLett(); settLys(gjor, e, { paa: !paa }); }} disabled={borte(e)} accessibilityRole="switch" accessibilityState={{ checked: paa }} accessibilityLabel={lysnavn(e, egne)} style={({ pressed }) => [st.rad, { flex: 1, minHeight: 44 }, pressed && { opacity: 0.6 }]}>
-          <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: paa ? lysfarge(e) : b.felt }}><Ikon navn={ikon(e, egne)} str={20} farge={paa ? '#1C1C1E' : b.blekk} /></View>
-          <Tx str={19} v="600" stil={{ flex: 1 }}>{lysnavn(e, egne)}</Tx>
+          <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: paa ? lysfarge(e) : b.felt }}><Ikon navn={rom ? romIkon(rom) : ikon(e, egne)} str={20} farge={paa ? '#1C1C1E' : b.blekk} /></View>
+          <Tx str={rom ? 22 : 19} v={rom ? '700' : '600'} stil={{ flex: 1 }}>{rom ?? lysnavn(e, egne)}</Tx>
           {borte(e) ? <Tx str={15} svak>Svarer ikke</Tx> : null}
         </Pressable>
         {kanFarge(e) && paa ? <Kn ikon="paintpalette.fill" navn={`Farge på ${lysnavn(e, egne)}`} valgt={farger} trykk={() => settFarger(!farger)} /> : null}
       </View>
-      {kanStyrke(e) && !borte(e) ? <Skyver navn={`Lysstyrke ${lysnavn(e, egne)}`} verdi={styrke(e) / 100} farge={paa ? lysfarge(e) : '#FFC58A'} tekst={(v) => (v < 0.01 ? 'Av' : `${Math.round(v * 100)} %`)} slipp={(v) => settLys(gjor, e, v < 0.03 ? { paa: false } : { paa: true, styrke: Math.round(v * 100) })} /> : null}
-      {farger && paa ? <Fargevalg e={e} gjor={gjor} /> : null}
+      {/* Fargene står der skyveren var, så kortet beholder høyden */}
+      {farger && paa ? <Fargevalg e={e} gjor={gjor} /> : kanStyrke(e) && !borte(e) ? <Skyver navn={`Lysstyrke ${lysnavn(e, egne)}`} verdi={styrke(e) / 100} farge={paa ? lysfarge(e) : '#FFC58A'} tekst={(v) => (v < 0.01 ? 'Av' : `${Math.round(v * 100)} %`)} slipp={(v) => settLys(gjor, e, v < 0.03 ? { paa: false } : { paa: true, styrke: Math.round(v * 100) })} /> : null}
     </View>
   );
 }
@@ -91,6 +91,7 @@ export function LysKort({ e, egne, gjor }: { e: Enhet; egne: Egne; gjor: Gjor })
 /** Ett rom med alle lampene sine */
 export function RomKort({ navn, lys, egne, gjor }: { navn: string; lys: Enhet[]; egne: Egne; gjor: Gjor }) {
   const b = useBlekk(), paa = lys.filter(erPaa);
+  if (lys.length === 1) return <View style={{ backgroundColor: b.felt, borderRadius: 22, borderCurve: 'continuous', padding: 14 }}><LysKort e={lys[0]} egne={egne} gjor={gjor} rom={navn} /></View>;
   return (
     <View style={{ backgroundColor: b.felt, borderRadius: 22, borderCurve: 'continuous', padding: 14, gap: 12 }}>
       <View style={st.rad}><Ikon navn={romIkon(navn)} str={22} farge={b.blekk} /><Tx str={22} v="700" stil={{ flex: 1 }}>{navn}</Tx><Kn tekst={paa.length ? 'Slå av' : 'Slå på'} trykk={() => settFlere(gjor, lys.filter((e) => !borte(e)), !paa.length, `${navn}: lyset er ${paa.length ? 'av' : 'på'}`)} /></View>

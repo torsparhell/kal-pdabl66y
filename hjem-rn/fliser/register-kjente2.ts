@@ -21,6 +21,8 @@ import { sporsmaal } from './sporsmaal';
 import { toppliste } from './toppliste';
 import type { FlisType } from './typer';
 
+export { STARTVALG } from './kjente2/verktoy';
+
 /** Flisene i gruppa «kjente2»: de som fantes fra før, musikk, og Gjester og Moro */
 export const liste: FlisType[] = [handle, huske, beskjed, bilder, smarthus, spotify, lysshow, profil, nedtelling, egenListe, notat, timer, gjestenett, gjestebok, krittavle, toppliste, sporsmaal, hvaskalvise, dennedagen, himmel, lytte];
 export default liste;

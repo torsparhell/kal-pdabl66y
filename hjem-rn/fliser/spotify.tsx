@@ -1,14 +1,15 @@
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { type Laat, useKilde } from './data';
 import type { FlisProps, FlisType } from './typer';
 import { Lysshow } from './lysshow-del';
 import { HorerTegn, LYSVALG, Panel, showValg, useMikrofon } from './lysshow';
-import { FELLES_VALG, Ikon, Kn, paa, passe, Ramme, Skyver, st, Symbolknapp, tekstValg, trykkLett, Tx, useAngre, useBlekk, useLokke, useNa, Vent } from './kjente2/verktoy';
+import { erMer, FELLES_VALG, FYLL, Ikon, Kn, paa, passe, Ramme, Skyver, st, Symbolknapp, tekstValg, Toning, trykkLett, Tx, useAngre, useBlekk, useLokke, useNa, Vent } from './kjente2/verktoy';
 
-type L = Laat & { hentet?: number; farger?: string[]; hjerte?: boolean };
-type Liste = { id: string; navn: string; bilde?: string };
+type L = Laat & { /** Det appen har å si, for eksempel at Spotify ikke svarer. Står i stedet for artisten. */ melding?: string; venter?: boolean; hentet?: number; farger?: string[]; hjerte?: boolean };
+type Liste = { id: string; navn: string; bilde?: string; antall?: number };
 type Send = (hva: string, data?: Record<string, unknown>, tekst?: string) => void;
 
 function Spotify(p: FlisProps) {
@@ -17,10 +18,11 @@ function Spotify(p: FlisProps) {
   const send: Send = (hva, data = {}, tekst) => { gjor(`musikk.${hva}`, data, tekst); };
   const look = tekstValg(p.valg.utseende, 'livlig'), show = look === 'lysshow', mik = useMikrofon(p, show), spiller = !!laat?.spiller, lav = p.h === 1 && !p.stor;
   const fav = Array.isArray(p.valg.favoritter) ? (p.valg.favoritter as string[]) : [], brikkelister = fav.length ? lister.filter((l) => fav.includes(l.id)) : lister;
+  const mer = erMer(p, ['livlig', 'tradisjonell']), br = mer && paa(p.valg.brikker, true) && brikkelister.length > 0;
   useEffect(() => { if (!p.stor) settPanel(false); }, [p.stor]);
   // Omslaget bak, uskarpt, gir flisa farge uten at noen må regne den ut
   const fyller = look === 'omslag' && laat?.omslag;
-  const bak = show ? <Lysshow b={p.bredde} h={p.hoyde} {...showValg(p, laat)} mikrofon={mik.horer} spiller={spiller} /> : fyller ? <><Image source={{ uri: laat.omslag }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={p.stor ? 40 : 0} transition={700} /><View style={[StyleSheet.absoluteFill, { backgroundColor: p.stor ? 'rgba(0,0,0,.45)' : 'rgba(0,0,0,.38)' }]} /></> : undefined;
+  const bak = show ? <Lysshow b={p.bredde} h={p.hoyde} {...showValg(p, laat)} mikrofon={mik.horer} spiller={spiller}>{p.stor ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.42)' }]} pointerEvents="none" /> : <Toning h={lav ? p.hoyde : 230} sterk={0.88} />}</Lysshow> : fyller ? <><Image source={{ uri: laat.omslag }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={p.stor ? 40 : 0} transition={700} /><View style={[StyleSheet.absoluteFill, { backgroundColor: p.stor ? 'rgba(0,0,0,.45)' : 'rgba(0,0,0,.12)' }]} />{p.stor ? null : <><LinearGradient colors={['rgba(0,0,0,.7)', 'rgba(0,0,0,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 60 }} />{lav || p.b > 1 ? <LinearGradient colors={['rgba(0,0,0,.92)', 'rgba(0,0,0,.8)', 'rgba(0,0,0,.35)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} /> : <Toning h={210} sterk={0.95} />}</>}</> : undefined;
   const stil = look === 'tradisjonell' ? { slag: 'system' as const } : show || fyller ? { slag: 'naken' as const } : { slag: 'farge' as const, farger: ['#521A3D', '#AE3D57'] as [string, string] };
   const uten = !!fyller || (show && lav);
   const cover = (s: number) => look === 'plate' ? <Plate omslag={laat?.omslag} str={s} gaar={spiller} /> : <Omslag omslag={laat?.omslag} str={s} />;
@@ -34,23 +36,23 @@ function Spotify(p: FlisProps) {
     inni = (
       <View style={{ flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
         {uten ? null : cover(s)}
-        <View style={{ flex: 1, gap: 4, justifyContent: 'center' }}><Tekst laat={laat} b={B * (p.b > 1 ? 0.55 : 1) - (uten ? 0 : s + 12)} maks={p.b > 1 ? 30 : 21} hoy={p.b > 1 ? 44 : 50} skygge={uten} />{p.b > 1 ? <Framdrift laat={laat} /> : null}<Knapper laat={laat} send={send} lav /></View>
-        {p.b > 1 && paa(p.valg.brikker, true) && brikkelister.length ? <View style={{ width: B * 0.3 }}><Brikker lister={brikkelister} n={p.h > 1 ? 5 : 2} send={send} /></View> : null}
+        <View style={{ flex: 1, gap: 4, justifyContent: 'center' }}><Tekst laat={laat} b={B * (p.b > 1 ? 0.55 : 1) - (uten ? 0 : s + 12)} maks={p.b > 1 ? 30 : 21} hoy={p.b > 1 ? 44 : 50} skygge={uten} />{p.b > 1 && mer ? <Framdrift laat={laat} /> : null}<Knapper laat={laat} send={send} lav /></View>
+        {p.b > 1 && br ? <View style={{ width: B * 0.3 }}><Brikker lister={brikkelister} n={p.h > 1 ? 5 : 2} send={send} /></View> : null}
       </View>
     );
-  } else if (p.b > 1) {
+  } else if (p.b > 1 && mer) {
     const s = Math.min(H, B * 0.42);
     inni = (
       <View style={{ flex: 1, flexDirection: 'row', gap: 20, alignItems: 'center' }}>
         {uten ? <View style={{ width: 0 }} /> : cover(s)}
-        <View style={{ flex: 1, gap: 12 }}><Tekst laat={laat} b={B - (uten ? 0 : s + 20)} maks={38} hoy={96} skygge={uten || show} /><Framdrift laat={laat} /><Knapper laat={laat} send={send} />{paa(p.valg.brikker, true) && brikkelister.length ? <Brikker lister={brikkelister} n={3} send={send} /> : null}</View>
+        <View style={{ flex: 1, gap: 12 }}><Tekst laat={laat} b={B - (uten ? 0 : s + 20)} maks={38} hoy={96} skygge={uten || show} /><Framdrift laat={laat} /><Knapper laat={laat} send={send} />{br ? <Brikker lister={brikkelister} n={3} send={send} /> : null}</View>
       </View>
     );
   } else if (look === 'stripe') {
     inni = <><View style={[st.rad, { gap: 12 }]}>{cover(84)}<View style={{ flex: 1 }}><Tekst laat={laat} b={B - 96} maks={22} hoy={84} /></View></View><Framdrift laat={laat} /><Knapper laat={laat} send={send} lav /><View style={{ flex: 1, justifyContent: 'flex-end' }}>{paa(p.valg.brikker, true) ? <Brikker lister={brikkelister} n={p.h > 2 ? 6 : 2} send={send} /> : null}</View></>;
   } else {
-    const s = Math.min(B, H - 58 - 54 - 5 - 28 - (p.h > 2 && paa(p.valg.brikker, true) && brikkelister.length ? 104 : 0));
-    inni = <><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{uten || s < 50 ? null : cover(s)}</View><Tekst laat={laat} b={B} maks={24} hoy={54} skygge={uten || show} /><Framdrift laat={laat} /><Knapper laat={laat} send={send} />{p.h > 2 && paa(p.valg.brikker, true) && brikkelister.length ? <Brikker lister={brikkelister} n={2} send={send} /> : null}</>;
+    const s = Math.min(B, H - 58 - 54 - 5 - 28 - (p.h > 2 && br ? 104 : 0));
+    inni = <><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{uten || s < 50 ? null : cover(s)}</View><Tekst laat={laat} b={B} maks={24} hoy={54} skygge={uten || show} /><Framdrift laat={laat} /><Knapper laat={laat} send={send} />{p.h > 2 && br ? <Brikker lister={brikkelister} n={2} send={send} /> : null}</>;
   }
   return (
     <Ramme p={p} stil={stil} bak={bak} ikon="music.note" tittel="Spotify" under={bobla}
@@ -79,10 +81,10 @@ function Plate({ omslag, str, gaar }: { omslag?: string; str: number; gaar: bool
 
 /** Lange titler får mindre skrift i stedet for å kuttes */
 function Tekst({ laat, b, maks, hoy, skygge }: { laat?: L; b: number; maks: number; hoy: number; skygge?: boolean }) {
-  const navn = laat?.navn || 'Trykk på Spill', artist = laat?.artist ?? '', sk = skygge ? { textShadowColor: 'rgba(0,0,0,.7)', textShadowRadius: 8 } : undefined;
+  const navn = laat?.navn || 'Trykk på Spill', artist = laat?.melding ?? laat?.artist ?? '', sk = skygge ? { textShadowColor: 'rgba(0,0,0,.7)', textShadowRadius: 8 } : undefined;
   let str = maks;
   while (str > 13 && Math.ceil((navn.length * str * 0.56) / b) * str * 1.22 + (artist ? Math.max(14, str * 0.7) * 1.22 : 0) > hoy) str -= 1;
-  return <View style={{ minHeight: Math.min(hoy, 40), justifyContent: 'center' }}><Tx str={str} v="800" stil={sk}>{navn}</Tx>{artist ? <Tx str={Math.max(14, str * 0.7)} v="500" svak stil={sk}>{artist}</Tx> : null}</View>;
+  return <View style={{ minHeight: Math.min(hoy, 40), justifyContent: 'center' }}><Tx str={str} v="800" stil={sk}>{navn}</Tx>{artist ? <Tx str={Math.max(14, str * 0.7)} v="500" svak={!laat?.melding} farge={laat?.melding ? '#FFB340' : undefined} stil={sk}>{artist}</Tx> : null}</View>;
 }
 
 function Framdrift({ laat, tider }: { laat?: L; tider?: boolean }) {
@@ -99,7 +101,7 @@ function Knapper({ laat, send, lav, stor }: { laat?: L; send: Send; lav?: boolea
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: lav ? 'flex-start' : 'center', gap: stor ? 28 : lav ? 6 : 18 }}>
       {kn('backward.fill', 'Forrige', 'forrige')}
-      <Pressable onPress={() => { trykkLett(); send(spiller ? 'pause' : 'spill'); }} accessibilityRole="button" accessibilityLabel={spiller ? 'Pause' : 'Spill'} style={({ pressed }) => [{ width: d, height: d, borderRadius: d / 2, backgroundColor: b.blekk, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.6 }]}><Ikon navn={spiller ? 'pause.fill' : 'play.fill'} str={d * 0.44} farge={b.motsatt} /></Pressable>
+      <Pressable disabled={laat?.venter} onPress={() => { trykkLett(); send(spiller ? 'pause' : 'spill'); }} accessibilityRole="button" accessibilityLabel={spiller ? 'Pause' : 'Spill'} style={({ pressed }) => [{ width: d, height: d, borderRadius: d / 2, backgroundColor: b.blekk, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.6 }]}>{laat?.venter ? <ActivityIndicator color={b.motsatt} /> : <Ikon navn={spiller ? 'pause.fill' : 'play.fill'} str={d * 0.44} farge={b.motsatt} />}</Pressable>
       {kn('forward.fill', 'Neste', 'neste')}
     </View>
   );
@@ -123,10 +125,11 @@ function Stor({ p, laat, send, lister, lk, cover, panel }: { p: FlisProps; laat?
           <View style={{ gap: 10 }}>
             {tittel('Spillelister')}
             {lk.status !== 'klar' ? <View style={{ flexDirection: 'row' }}><Kn tekst="Logg inn hos Spotify" ikon="person.crop.circle" sterk trykk={() => send('loggInn')} /></View> : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{lister.slice(0, 9).map((l) => <Pressable key={l.id} onPress={() => { trykkLett(); send('spilleliste', { id: l.id }, `Spiller ${l.navn}`); }} accessibilityRole="button" accessibilityLabel={`Spill ${l.navn}`} style={({ pressed }) => [{ width: rute, gap: 6 }, pressed && { opacity: 0.6 }]}><Omslag omslag={l.bilde} str={Math.min(rute, 116)} /><Tx str={16} v="600">{l.navn}</Tx></Pressable>)}</View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{lister.map((l) => <Pressable key={l.id} onPress={() => { trykkLett(); send('spilleliste', { id: l.id }, `Spiller ${l.navn}`); }} accessibilityRole="button" accessibilityLabel={`Spill ${l.navn}`} style={({ pressed }) => [{ width: rute, gap: 6 }, pressed && { opacity: 0.6 }]}><Omslag omslag={l.bilde} str={Math.min(rute, 116)} /><Tx str={16} v="600">{l.navn}</Tx>{l.antall ? <Tx str={14} svak>{l.antall === 1 ? '1 låt' : `${l.antall} låter`}</Tx> : null}</Pressable>)}</View>
           </View>
           {ht.length ? <View style={{ gap: 10 }}>{tittel('Spill på')}<View style={st.brikker}>{ht.map((x) => <Kn key={x.id} tekst={x.navn} ikon="hifispeaker.fill" valgt={x.valgt} trykk={() => send('hoyttaler', { id: x.id })} />)}</View>{naa?.volum !== undefined ? <Skyver navn="Volum" ikon="speaker.wave.2.fill" verdi={naa.volum} tekst={(v) => `${Math.round(v * 100)}`} slipp={(volum) => send('volum', { id: naa.id, volum })} /> : null}</View> : null}
           {ko.length ? <View style={{ gap: 8 }}>{tittel('Etterpå')}{ko.slice(0, 6).map((x) => <Pressable key={x.id} onPress={() => { trykkLett(); send('hoppTil', { id: x.id }); }} accessibilityRole="button" accessibilityLabel={`Spill ${x.navn}`} style={({ pressed }) => [st.rad, { minHeight: 52, gap: 12 }, pressed && { opacity: 0.6 }]}><Omslag omslag={x.omslag} str={46} /><View style={{ flex: 1 }}><Tx str={18} v="600">{x.navn}</Tx><Tx str={15} svak>{x.artist}</Tx></View><Ikon navn="play.fill" str={16} farge={b.svak} /></Pressable>)}</View> : null}
+          {lk.status === 'klar' ? <View style={{ flexDirection: 'row' }}><Kn tekst="Logg ut av Spotify" ikon="rectangle.portrait.and.arrow.right" trykk={() => send('loggUt')} /></View> : null}
         </View>
       </ScrollView>
     </View>
@@ -140,6 +143,6 @@ export const spotify: FlisType = {
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'livlig', mulige: [{ v: 'livlig', navn: 'Farget' }, { v: 'tradisjonell', navn: 'Rolig' }, { v: 'omslag', navn: 'Omslaget fyller flisa' }, { v: 'plate', navn: 'Snurrende plate' }, { v: 'stripe', navn: 'Tett' }, { v: 'lysshow', navn: 'Lysshow' }] },
     { id: 'brikker', navn: 'Spillelister som knapper', slag: 'bryter', standard: true },
     { id: 'favoritter', navn: 'Hvilke spillelister', slag: 'fra', kilde: 'spillelister', flere: true },
-    ...LYSVALG, ...FELLES_VALG,
+    FYLL, ...LYSVALG, ...FELLES_VALG,
   ],
 };

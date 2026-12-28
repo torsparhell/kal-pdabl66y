@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, useColorScheme, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, PanResponder, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, useColorScheme, View, type ViewStyle } from 'react-native';
 import { useRolig } from '../../bevegelse';
 import { Ikon } from '../../felles';
 import { type Kilde, type Kvittering, utfor } from '../data';
@@ -61,6 +61,15 @@ export const FELLES_VALG: Valg[] = [
   { id: 'farge', navn: 'Farge', slag: 'farge' },
   { id: 'skrift', navn: 'Skrift', slag: 'ett', standard: 'vanlig', mulige: [{ v: 'liten', navn: 'Liten' }, { v: 'vanlig', navn: 'Vanlig' }, { v: 'stor', navn: 'Stor' }] },
 ];
+
+/** Fliser som sto på veggen fra før, ser ut som før til han velger noe annet. «Legg til» skriver STARTVALG på nye fliser. Samme felt som i kjente1. */
+export const FYLL: Valg = { id: 'fyll', navn: 'Innhold', slag: 'ett', standard: 'for', mulige: [{ v: 'for', navn: 'Som før' }, { v: 'mer', navn: 'Fyll hele flisa' }] };
+export const STARTVALG = { fyll: 'mer' };
+/** Får flisa fylles med mer enn før? Ja i stor visning, når han har valgt det, og i utseender som ikke fantes før. */
+export const erMer = (p: FlisProps, gamle: string[]) => p.stor || p.valg.fyll === 'mer' || (typeof p.valg.utseende === 'string' && p.valg.utseende !== '' && !gamle.includes(p.valg.utseende));
+
+/** Mørk toning under tekst som ligger oppå et bilde eller et mønster */
+export function Toning({ h, sterk = 0.86 }: { h: number; sterk?: number }) { return <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', `rgba(0,0,0,${sterk * 0.8})`, `rgba(0,0,0,${sterk})`]} locations={[0, 0.45, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h }} />; }
 
 export const tekstValg = (v: unknown, standard = '') => (typeof v === 'string' && v ? v : standard);
 export const paa = (v: unknown, standard = false) => (typeof v === 'boolean' ? v : standard);
@@ -208,23 +217,45 @@ export function Skyver({ verdi, slipp, farge, navn, hoyde = 44, ikon, tekst, lod
 const hoyden = (sett: (h: number) => void) => (e: LayoutChangeEvent) => sett(Math.ceil(e.nativeEvent.layout.height));
 const RESTEN = 22;
 
-/** Bare hele rader. Får ikke alle plass, står «og N til», og trykk der maksimerer flisa. */
-export function HeleRader({ rader, maksimer, gap = 0, resten = (n) => `og ${n} til`, midt }: { rader: { id: string; rad: ReactNode }[]; maksimer: () => void; gap?: number; resten?: (n: number) => string; midt?: boolean }) {
+/** Bare hele rader, så mange som får plass. Overskriften sier hvor mange det er, og trykk på flisa viser alle. */
+export function HeleRader({ rader, gap = 0, midt }: { rader: { id: string; rad: ReactNode }[]; gap?: number; midt?: boolean }) {
   const [plass, settPlass] = useState(0);
   const [hoyder, settHoyder] = useState<Record<string, number>>({});
   const alle = rader.map((r) => hoyder[r.id]);
-  const maalt = plass > 0 && alle.every((h) => h !== undefined);
-  const antall = (tak: number) => { let n = 0; for (let sum = 0; n < alle.length && sum + alle[n] + (n ? gap : 0) <= tak + 1; n++) sum += alle[n] + (n ? gap : 0); return n; };
-  let n = maalt ? antall(plass) : 0;
-  if (maalt && n < alle.length) n = antall(plass - RESTEN);
-  const igjen = maalt ? alle.length - n : 0;
+  let n = 0;
+  if (plass > 0 && alle.every((h) => h !== undefined)) for (let sum = 0; n < alle.length && sum + alle[n] + (n ? gap : 0) <= plass + 1; n++) sum += alle[n] + (n ? gap : 0);
   return (
     <View style={{ flex: 1, overflow: 'hidden', justifyContent: midt ? 'center' : 'flex-start' }} onLayout={hoyden(settPlass)} pointerEvents="box-none">
       {rader.map((r, i) => (
         <View key={r.id} onLayout={hoyden((h) => settHoyder((f) => (f[r.id] === h ? f : { ...f, [r.id]: h })))}
           style={i < n ? { marginTop: i ? gap : 0 } : st.skjult} pointerEvents={i < n ? 'box-none' : 'none'} accessibilityElementsHidden={i >= n}>{r.rad}</View>
       ))}
-      {igjen ? <Resten tekst={resten(igjen)} trykk={maksimer} /> : null}
+    </View>
+  );
+}
+
+/** Kort som aldri klippes: hele kort fordeles på sider under hverandre. Får ikke alle plass, står det nederst hva som kommer. */
+export function KortRull({ kort, b, h, kol = 1, gap = 14 }: { kort: { id: string; navn: string; del: ReactNode }[]; b: number; h: number; kol?: number; gap?: number }) {
+  const f = useBlekk(), [hoyder, sett] = useState<Record<string, number>>({}), [side, settSide] = useState(0), rull = useRef<ScrollViewInstance>(null), bredde = (b - (kol - 1) * gap) / kol;
+  const klar = kort.every((k) => hoyder[k.id] !== undefined);
+  const fordel = (H: number) => {
+    const sider: (typeof kort)[][] = [[...Array(kol)].map(() => [])]; let i = 0, brukt = 0;
+    for (const k of kort) { const y = hoyder[k.id] ?? 0; if (brukt && brukt + gap + y > H) { i++; brukt = 0; if (i === kol) { sider.push([...Array(kol)].map(() => [])); i = 0; } } sider[sider.length - 1][i].push(k); brukt += (brukt ? gap : 0) + y; }
+    return sider;
+  };
+  let sider = fordel(h), H = h;
+  if (sider.length > 1) { H = h - 52; sider = fordel(H); }
+  const til = side + 1 < sider.length ? side + 1 : 0, neste = sider[til]?.flat() ?? [];
+  return (
+    <View style={{ width: b, height: h }}>
+      <ScrollView ref={rull} style={{ height: H }} pagingEnabled scrollEnabled={sider.length > 1} showsVerticalScrollIndicator={false} onMomentumScrollEnd={(e) => settSide(Math.round(e.nativeEvent.contentOffset.y / H))}>
+        {sider.map((s, i) => <View key={i} style={{ minHeight: H, flexDirection: 'row', gap, opacity: klar ? 1 : 0 }}>{s.map((kolonne, j) => <View key={j} style={{ width: bredde, gap }}>{kolonne.map((k) => <View key={k.id} onLayout={hoyden((y) => sett((g) => (g[k.id] === y ? g : { ...g, [k.id]: y })))}>{k.del}</View>)}</View>)}</View>)}
+      </ScrollView>
+      {sider.length > 1 ? (
+        <Pressable onPress={() => { trykkLett(); rull.current?.scrollTo({ y: til * H, animated: true }); settSide(til); }} accessibilityRole="button" accessibilityLabel={`Vis ${neste.map((k) => k.navn).join(', ')}`} style={({ pressed }) => [st.rad, { height: 44, marginTop: 8, justifyContent: 'center', borderRadius: 22, backgroundColor: f.felt }, pressed && { opacity: 0.6 }]}>
+          <Ikon navn={til ? 'chevron.down' : 'chevron.up'} str={16} farge={f.blekk} /><Tx str={17} v="600">{neste.map((k) => k.navn).join(', ')}</Tx>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

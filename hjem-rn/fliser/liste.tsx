@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import type { FlisProps, FlisType } from './typer';
 import { SKREVNE, skrevet } from './huske';
-import { dagnokkel, FELLES_VALG, Felt, glod, HeleRader, iKolonner, Ikon, Kn, paa, Person, Ramme, Skjold, type Stil, st, Symbolknapp, tekstValg, tone, trykkLett, Tx, UKEDAG, useAngre, useBlekk, useNa } from './kjente2/verktoy';
+import { dagnokkel, erMer, FELLES_VALG, Felt, FYLL, glod, HeleRader, iKolonner, Ikon, Kn, paa, Person, Ramme, Skjold, type Stil, st, Symbolknapp, tekstValg, tone, trykkLett, Tx, UKEDAG, useAngre, useBlekk, useNa } from './kjente2/verktoy';
 
 type Rad = { id: string; tekst: string; ferdig: boolean; hvem?: string };
 const FARGE = '#1F7A4D';
@@ -26,6 +27,7 @@ function Liste(p: FlisProps) {
   const [ny, settNy] = useState(''), [skriver, settSkriver] = useState(false);
   const na = useNa(60000);
   const look = tekstValg(p.valg.utseende, 'farge'), f = tekstValg(p.valg.farge, FARGE), hvem = paa(p.valg.hvem);
+  const mer = erMer(p, ['farge']);
   const lagre = (r: Rad[]) => p.settValg({ rader: r });
   // Lista begynner på nytt av seg selv. Samme svar på alle skjermene, så det gjør ikke noe om to gjør det samtidig.
   const nullstill = tekstValg(p.valg.nullstill, 'aldri'), naa = nullstill === 'aldri' ? '' : periode(na, nullstill, Number(tekstValg(p.valg.ukestart, '1')));
@@ -39,7 +41,7 @@ function Liste(p: FlisProps) {
   const igjen = rader.filter((r) => !r.ferdig).length;
   const rad = (r: Rad, str = 21) => <Punkt r={r} str={str} hvem={hvem} stor={p.stor} neon={look === 'neon'} kryss={() => kryss(r)} slett={() => slett(r)} bytt={() => bytt(r)} />;
   // Lav flis har ikke plass til både rader og felt: der åpner pluss feltet
-  const kol = p.b > 1 && rader.length > 1 ? 2 : 1, visFelt = p.stor || p.h > 1 || skriver || !rader.length;
+  const kol = p.b > 1 && mer && rader.length > 1 ? 2 : 1, visFelt = !mer || p.stor || p.h > 1 || skriver || !rader.length;
   const punkter = iKolonner(rader, kol, (r) => rad(r));
   if (rader.length && !igjen && p.h > 1) punkter.push({ id: 'ferdig', rad: <Tx str={20} v="700" stil={{ paddingTop: 6 }}>Alt er gjort!</Tx> });
   const hoy = p.h > 1 || p.stor;
@@ -48,26 +50,36 @@ function Liste(p: FlisProps) {
       {hoy ? <View style={st.brikker}>{MALER.map((m) => <Kn key={m.navn} tekst={m.navn} ikon={m.ikon} trykk={() => p.settValg({ rader: m.punkter.map((tekst, i) => ({ id: nyId() + i, tekst, ferdig: false })), ...(tekstValg(p.valg.navn) ? {} : { navn: m.navn }) })} />)}</View> : null}
     </View>
   );
-  const halv = Math.max(4, Math.ceil(rader.length / 2));
+  // Stor visning: radene deler høyden, så lista er lesbar tvers over rommet
+  const storKol = rader.length > 7 ? 2 : 1, per = Math.ceil(rader.length / storKol), radH = Math.max(48, Math.min(104, (p.hoyde - 32 - 28 - 52) / Math.max(1, per)));
   return (
     <Ramme p={p} stil={stil} aksent={look === 'tradisjonell' ? f : undefined} ikon="checklist" tittel="Liste" under={bobla} luft={look === 'tavle' ? 20 : 16}
-      hoyre={rader.length ? <View style={[st.rad, { gap: 18 }]}><Tx str={16} v="700" svak tall>{`${rader.length - igjen} av ${rader.length}`}</Tx>{visFelt && !skriver ? null : <View style={{ paddingRight: 6 }}><Symbolknapp ikon={skriver ? 'checkmark' : 'plus'} navn={skriver ? 'Ferdig' : 'Legg til'} trykk={() => { leggTil(); settSkriver(!skriver); }} /></View>}</View> : undefined}>
+      hoyre={rader.length ? <View style={[st.rad, { gap: 18 }]}><Tx str={16} v="700" svak tall>{`${rader.length - igjen} av ${rader.length}`}</Tx>{(visFelt && !skriver) ? null : <View style={{ paddingRight: 6 }}><Symbolknapp ikon={skriver ? 'checkmark' : 'plus'} navn={skriver ? 'Ferdig' : 'Legg til'} trykk={() => { leggTil(); settSkriver(!skriver); }} /></View>}</View> : undefined}>
       {!rader.length ? maler : p.stor ? (
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Framdrift andel={(rader.length - igjen) / rader.length} />
-          <View style={{ flexDirection: 'row', gap: 30, paddingTop: 10 }}>{[0, 1].map((i) => <View key={i} style={{ flex: 1 }}>{rader.slice(i * halv, i ? undefined : halv).map((r) => <View key={r.id}>{rad(r, rader.length < 13 ? 30 : 23)}</View>)}</View>)}</View>
-          {!igjen ? <Tx str={28} v="800" stil={{ paddingTop: 10 }}>Alt er gjort!</Tx> : null}
-        </ScrollView>
-      ) : skriver && p.h === 1 ? <View style={{ flex: 1 }} /> : <HeleRader rader={punkter} maksimer={p.maksimer} resten={(n) => `og ${Math.max(1, rader.length - (punkter.length - n) * kol)} til`} />}
+        <View style={{ flex: 1, flexDirection: 'row', gap: 30 }}>
+          <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <View style={{ flexDirection: 'row', gap: 26 }}>{Array.from({ length: storKol }, (_, i) => <View key={i} style={{ flex: 1 }}>{rader.slice(i * per, (i + 1) * per).map((r) => <View key={r.id} style={{ height: radH, justifyContent: 'center' }}>{rad(r, Math.min(40, radH * 0.5))}</View>)}</View>)}</View>
+          </ScrollView>
+          <View style={{ width: 270, alignItems: 'center', justifyContent: 'center', gap: 18 }}>
+            <Ferdigring andel={(rader.length - igjen) / rader.length} tekst={igjen ? String(igjen) : ''} />
+            {!igjen ? <Tx str={30} v="800" midt>Alt er gjort!</Tx> : null}
+            {rader.some((r) => r.ferdig) ? <Kn tekst="Fjern kryssene" ikon="arrow.counterclockwise" trykk={() => { lagre(rader.map((r) => ({ ...r, ferdig: false }))); vis('Alle kryssene er borte', () => lagre(rader)); }} /> : null}
+          </View>
+        </View>
+      ) : skriver && p.h === 1 ? <View style={{ flex: 1 }} /> : <HeleRader rader={punkter} />}
       {visFelt ? <Skjold stil={st.rad}>
-        <Felt value={ny} onChangeText={settNy} onSubmitEditing={leggTil} onBlur={leggTil} submitBehavior="submit" placeholder="Legg til" autoFocus={skriver} returnKeyType="done" accessibilityLabel="Legg til i lista" style={{ flex: 1 }} />
-        {p.stor && rader.some((r) => r.ferdig) ? <Kn tekst="Fjern kryssene" ikon="arrow.counterclockwise" trykk={() => { lagre(rader.map((r) => ({ ...r, ferdig: false }))); vis('Alle kryssene er borte', () => lagre(rader)); }} /> : null}
+        {mer ? null : <Ikon navn="plus" str={20} farge={look === 'farge' ? '#fff' : undefined} />}
+        <Felt value={ny} onChangeText={settNy} onSubmitEditing={leggTil} onBlur={leggTil} submitBehavior="submit" placeholder="Legg til" autoFocus={skriver} returnKeyType="done" accessibilityLabel="Legg til i lista" style={[{ flex: 1 }, !mer && { backgroundColor: 'transparent', paddingHorizontal: 0 }]} />
       </Skjold> : null}
     </Ramme>
   );
 }
 
-function Framdrift({ andel }: { andel: number }) { const b = useBlekk(); return <View style={{ height: 10, borderRadius: 5, backgroundColor: b.felt, overflow: 'hidden' }}><View style={{ width: `${andel * 100}%`, height: 10, borderRadius: 5, backgroundColor: b.mork ? '#7BE3A5' : '#2E9E4F' }} /></View>; }
+/** Ringen fylles etter hvert som det krysses av. Tallet i midten er det som er igjen. */
+function Ferdigring({ andel, tekst }: { andel: number; tekst: string }) {
+  const b = useBlekk(), r = 108, o = 2 * Math.PI * r;
+  return <View style={{ width: 250, height: 250, alignItems: 'center', justifyContent: 'center' }}><Svg width={250} height={250} style={{ position: 'absolute' }}><Circle cx={125} cy={125} r={r} stroke={b.felt} strokeWidth={24} fill="none" />{andel ? <Circle cx={125} cy={125} r={r} stroke={b.mork ? '#7BE3A5' : '#2E9E4F'} strokeWidth={24} strokeLinecap="round" fill="none" strokeDasharray={`${o * andel} ${o}`} transform="rotate(-90 125 125)" /> : null}</Svg>{tekst ? <><Tx str={84} v="800" tall stil={{ lineHeight: 90 }}>{tekst}</Tx><Tx str={20} svak>igjen</Tx></> : <Ikon navn="checkmark" str={96} farge={b.blekk} />}</View>;
+}
 
 function Punkt({ r, str, hvem, stor, neon, kryss, slett, bytt }: { r: Rad; str: number; hvem: boolean; stor: boolean; neon: boolean; kryss: () => void; slett: () => void; bytt: () => void }) {
   const b = useBlekk();
@@ -91,6 +103,6 @@ export const liste: FlisType = {
     { id: 'nullstill', navn: 'Begynn på nytt', slag: 'ett', standard: 'aldri', mulige: [{ v: 'aldri', navn: 'Aldri' }, { v: 'dag', navn: 'Hver dag' }, { v: 'uke', navn: 'Hver uke' }] },
     { id: 'ukestart', navn: 'Uka begynner på', slag: 'ett', standard: '1', mulige: [1, 2, 3, 4, 5, 6, 0].map((n) => ({ v: String(n), navn: UKEDAG[n] })) },
     { id: 'hvem', navn: 'Hvem gjør hva', slag: 'bryter', standard: false },
-    ...FELLES_VALG,
+    FYLL, ...FELLES_VALG,
   ],
 };

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { type Punkt, useKilde } from './data';
 import type { FlisProps, FlisType } from './typer';
-import { dagerMellom, dagnokkel, FELLES_VALG, fristTekst, glod, HeleRader, Ikon, paa, Person, Ramme, type Stil, Symbolknapp, tekstValg, Tomt, Tx, useAngre, useBlekk, useBorte, useNa, Vent } from './kjente2/verktoy';
+import { dagerMellom, dagnokkel, erMer, FELLES_VALG, fristTekst, FYLL, glod, HeleRader, iKolonner, Ikon, paa, Person, Ramme, type Stil, Symbolknapp, tekstValg, Tomt, Tx, useAngre, useBlekk, useBorte, useNa, Vent } from './kjente2/verktoy';
 
 type Husk = Punkt & { gjentas?: string };
 export const NEON = '#FF5FC1';
@@ -20,21 +20,20 @@ function Huske(p: FlisProps) {
   const vis = tekstValg(p.valg.vis, 'alle');
   const rader = alle.filter((r) => !borte.erBorte(r.id)).map((r, i) => ({ r, i })).sort((a, b) => (a.r.frist ?? '9').localeCompare(b.r.frist ?? '9') || a.i - b.i).map((x) => x.r)
     .filter((r) => p.stor || vis === 'alle' || (!!r.frist && dagerMellom(idag, r.frist) <= (vis === 'idag' ? 0 : 6)));
+  const mer = erMer(p, ['tradisjonell', 'livlig']);
   const kryss = async (r: Husk) => { borte.ta(r.id); const s = await gjor('huskeliste.kryss', { id: r.id }, 'Krysset av'); if (!s.ok) borte.tilbake(r.id); };
   const stil: Stil = skrevet(look) ?? (look === 'livlig' ? { slag: 'farge', farger: ['#244057', '#40708C'] } : { slag: 'system' });
-  const rad = (r: Husk, str = 22) => <Rad r={r} lav={p.h === 1 && !p.stor} str={str} idag={idag} hvem={paa(p.valg.hvem)} trykk={() => kryss(r)} neon={look === 'neon'} />;
+  const rad = (r: Husk, str = 22) => <Rad r={r} lav={mer && p.h === 1 && !p.stor} str={str} idag={idag} hvem={paa(p.valg.hvem)} trykk={() => kryss(r)} neon={look === 'neon'} />;
   const tom = vis === 'alle' || p.stor ? 'Ingenting å huske.' : vis === 'idag' ? 'Ingenting å huske i dag.' : 'Ingenting å huske denne uka.';
   let inni: ReactNode;
   if (k.status !== 'klar') inni = <Vent kilde={k} navn="huskelista" koble="huskeliste" ikon="pin.fill" tekst="Det dere må huske, det som haster øverst" p={p} />;
   else if (!rader.length) inni = <Tomt tekst={tom} />;
-  else if (p.stor) inni = <Stor rader={rader} idag={idag} rad={rad} />;
+  else if (p.stor) inni = <Stor rader={rader} idag={idag} rad={rad} h={p.hoyde - 60} />;
   else {
-    const kol = p.b > 1 && rader.length > 1 ? 2 : 1, par = Array.from({ length: Math.ceil(rader.length / kol) }, (_, i) => rader.slice(i * kol, i * kol + kol));
-    inni = <HeleRader maksimer={p.maksimer} resten={(n) => `og ${rader.length - (par.length - n) * kol} til`}
-      rader={par.map((x) => ({ id: x[0].id, rad: <View style={{ flexDirection: 'row', gap: 16 }}>{x.map((r) => <View key={r.id} style={{ flex: 1 }}>{rad(r)}</View>)}{x.length < kol ? <View style={{ flex: 1 }} /> : null}</View> }))} />;
+    inni = <HeleRader rader={iKolonner(rader, p.b > 1 && mer ? 2 : 1, (r) => rad(r))} />;
   }
   return (
-    <Ramme p={p} stil={stil} aksent={look === 'tradisjonell' ? '#8E8E93' : undefined} ikon="pin.fill" tittel="Huskeliste" under={bobla} luft={look === 'tavle' ? 20 : 16}
+    <Ramme p={p} stil={stil} aksent={look === 'tradisjonell' ? '#8E8E93' : undefined} ikon="pin.fill" tittel={rader.length ? `Huskeliste · ${rader.length}` : 'Huskeliste'} under={bobla} luft={look === 'tavle' ? 20 : 16}
       hoyre={k.status === 'klar' ? <Symbolknapp ikon="plus" navn="Legg til noe å huske" trykk={() => gjor('huskeliste.ny', {})} /> : undefined}>
       {inni}
     </Ramme>
@@ -60,24 +59,21 @@ function Rad({ r, lav, str, idag, hvem, trykk, neon }: { r: Husk; lav: boolean; 
   );
 }
 
-/** Maksimert: fire bolker etter når det skal skje */
-function Stor({ rader, idag, rad }: { rader: Husk[]; idag: string; rad: (r: Husk, str?: number) => ReactNode }) {
-  const b = useBlekk();
-  const n = (r: Husk) => (r.frist ? dagerMellom(idag, r.frist) : Infinity);
+/** Maksimert: bolker etter når det skal skje. De deler hele flata, og skriften vokser med plassen. */
+function Stor({ rader, idag, rad, h }: { rader: Husk[]; idag: string; rad: (r: Husk, str?: number) => ReactNode; h: number }) {
+  const b = useBlekk(), n = (r: Husk) => (r.frist ? dagerMellom(idag, r.frist) : Infinity);
   const deler = [
     { navn: 'I dag', ikon: 'sun.max.fill', rader: rader.filter((r) => n(r) <= 0) }, { navn: 'De neste dagene', ikon: 'calendar', rader: rader.filter((r) => n(r) > 0 && n(r) < 7) },
     { navn: 'Senere', ikon: 'clock.fill', rader: rader.filter((r) => n(r) >= 7 && n(r) < Infinity) }, { navn: 'Uten dato', ikon: 'pin.fill', rader: rader.filter((r) => n(r) === Infinity) },
-  ].filter((d) => d.rader.length);
+  ].filter((d) => d.rader.length), rekker = Array.from({ length: Math.ceil(deler.length / 2) }, (_, i) => deler.slice(i * 2, i * 2 + 2)), bh = (h - (rekker.length - 1) * 14) / rekker.length;
   return (
-    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-        {deler.map((d) => (
-          <View key={d.navn} style={{ flexGrow: 1, flexBasis: '46%', backgroundColor: b.felt, borderRadius: 20, borderCurve: 'continuous', padding: 18, gap: 8, minHeight: 240 }}>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingBottom: 4 }}><Ikon navn={d.ikon} str={20} farge={b.blekk} /><Tx str={22} v="700">{d.navn}</Tx></View>
-            {d.rader.map((r) => <View key={r.id}>{rad(r, rader.length < 11 ? 30 : 24)}</View>)}
-          </View>
-        ))}
-      </View>
+    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ minHeight: h, gap: 14 }}>
+      {rekker.map((r, i) => <View key={i} style={{ flexGrow: 1, minHeight: bh, flexDirection: 'row', gap: 14 }}>{r.map((d) => { const m = Math.max(...r.map((x) => x.rader.length)), str = Math.max(22, Math.min(38, (bh - 80) / m / 1.75)); return (
+        <View key={d.navn} style={{ flex: 1, backgroundColor: b.felt, borderRadius: 22, borderCurve: 'continuous', padding: 18, gap: 10 }}>
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Ikon navn={d.ikon} str={24} farge={b.blekk} /><Tx str={26} v="800">{d.navn}</Tx></View>
+          {d.rader.map((x) => <View key={x.id}>{rad(x, str)}</View>)}
+        </View>
+      ); })}</View>)}
     </ScrollView>
   );
 }
@@ -89,6 +85,6 @@ export const huske: FlisType = {
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'tradisjonell', mulige: [{ v: 'tradisjonell', navn: 'Rolig' }, { v: 'livlig', navn: 'Farget' }, ...SKREVNE] },
     { id: 'vis', navn: 'Vis', slag: 'ett', standard: 'alle', mulige: [{ v: 'alle', navn: 'Alt' }, { v: 'uke', navn: 'Denne uka' }, { v: 'idag', navn: 'Bare i dag' }] },
     { id: 'hvem', navn: 'Vis hvem som skal gjøre det', slag: 'bryter', standard: false },
-    ...FELLES_VALG,
+    FYLL, ...FELLES_VALG,
   ],
 };

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useKilde, utfor } from './data';
 import type { FlisProps, FlisType, Valg } from './typer';
 import { FARGEVALG, Lysshow, type ShowStil, STILER, type Vilt } from './lysshow-del';
-import { FELLES_VALG, FONT, Ikon, Kn, paa, passe, Ramme, Skjold, st, tekstValg, Tx } from './kjente2/verktoy';
+import { FELLES_VALG, FONT, Ikon, Kn, paa, passe, Ramme, Skjold, st, tekstValg, Toning, Tx } from './kjente2/verktoy';
 
 type Laat = { navn: string; artist: string; omslag?: string; spiller: boolean; farger?: string[] };
 
@@ -62,6 +62,7 @@ function LysshowFlis(p: FlisProps) {
   return (
     <Ramme p={{ ...p, visTittel: false }} stil={{ slag: 'naken' }} luft={0}>
       <Lysshow b={p.bredde} h={p.hoyde} {...v} mikrofon={mik.horer} spiller={igang} sluk={paa(p.valg.sluk, true)}>
+        {visLaat ? <Toning h={p.stor ? 190 : lav ? 110 : 140} sterk={0.9} /> : null}
         <View style={{ flex: 1, padding: 16, justifyContent: 'space-between' }} pointerEvents="box-none">
           <View style={[st.rad, { justifyContent: 'space-between' }]} pointerEvents="box-none">
             {!igang && p.visTittel ? <View style={st.rad}><Ikon navn="sparkles" str={16} farge="rgba(255,255,255,.8)" /><Tx str={15} v="700" svak>{tekstValg(p.valg.navn, 'Lysshow').toUpperCase()}</Tx></View> : <View />}

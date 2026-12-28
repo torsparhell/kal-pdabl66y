@@ -11,6 +11,14 @@ Alt under er navn brukt med `useKilde('navn')` og `utfor('navn.handling', data)`
 
 Fliser med de gamle feltene fra Swift (`kilde`, `album`, `sekunder`, `tilfeldig`, `poster`, `utseende`) leser dem med samme navn. **Obs:** «ett»-valg lagres som tekst, så `sekunder` blir `"60"` og ikke `60`. Flisene godtar begge. Skal Swift lese raden, må broen gjøre om til tall. `utseende` har nye verdier; Swift regner alt annet enn «tradisjonell» som livlig.
 
+## Fliser som alt står på veggen
+De ser ut som før til han velger noe annet. Feltet `fyll` er det samme som i kjente1: mangler det, er det «Som før». «Legg til» skriver `STARTVALG` (`{ fyll: 'mer' }`, eksportert fra `register-kjente2.ts`) på nye fliser. Et utseende som ikke fantes før, gir også full flis. Stor visning er alltid full.
+
+Det Swift-flisene gjør i dag, som broen må ta med:
+- `hus`: den samme lista som `MacData.lys` gir (lampene han har valgt, ellers alle som svarer), hentet på nytt hvert halve minutt. En lampe som ikke svarer, vises dempet.
+- `musikk`: `melding` (det appen har å si, i stedet for artisten) og `venter` (Spill venter på Spotify). `spillelister`: `antall` låter.
+- `bilder`: mangler tilgang til Bilder, send `feil` med teksten, ikke `laast`. Nye bilder fra telefonen hentes hvert femte minutt.
+
 ## Felter lagt til på kildene som finnes
 | Kilde | Nytt felt | Hvor |
 |---|---|---|
@@ -54,6 +62,7 @@ Fliser med de gamle feltene fra Swift (`kilde`, `album`, `sekunder`, `tilfeldig`
 | `huskeliste.kryss` / `.ny` | `{id}` / – | `.ny` åpner `NyttAHuske` |
 | `beskjed.hjerte` / `.fest` / `.sett` / `.fjern` / `.spill` / `.ny` | `{id, paa?}`; `.ny {bilde?}` | `.ny` åpner dagens side for ny beskjed. Ingenting sendes før han trykker der |
 | `bilder.selfie` | `{kilde, album}` eller `{til: "gjestebok"}` | svarer med `id` |
+| `bilder.velg` | `{kilde: "google"}` | åpner bildevelgeren til Google Foto |
 | `bilder.hjerte`, `vegg.visBilde` | `{id, paa}`, `{id}` | |
 | `hus.lys` | `{id, paa?, styrke? 0–100, farge? [r,g,b], kelvin?, overgang? s}` | |
 | `hus.flereLys` | `{lys: [samme felter]}` | ett kall, også brukt til å sette tilbake |
@@ -61,7 +70,7 @@ Fliser med de gamle feltene fra Swift (`kilde`, `album`, `sekunder`, `tilfeldig`
 | `hus.stovsuger` | `{id, hva: start, hjem, pause, finn, rom, rom?}` | |
 | `hus.musikk` | `{id, hva: spill, neste, forrige, volum, volum? 0–1}` | |
 | `hus.tidsplan` | `{id, paa}` | |
-| `musikk.spill` / `.pause` / `.neste` / `.forrige` / `.spilleliste` / `.hoppTil` / `.hoyttaler` / `.volum` / `.onske` / `.loggInn` | `{id}`, `{id, volum}`, `{tekst}` | `.onske` søker og legger i køen |
+| `musikk.spill` / `.pause` / `.neste` / `.forrige` / `.spilleliste` / `.hoppTil` / `.hoyttaler` / `.volum` / `.onske` / `.loggInn` / `.loggUt` | `{id}`, `{id, volum}`, `{tekst}` | `.onske` søker og legger i køen |
 | `tv.spill` | `{id, navn}` | Plex eller TV-en i Home Assistant |
 | `lydbok.spill` / `.pause` / `.spol` / `.sovetimer` | `{id, hoyttaler?}`, `{id, til}`, `{id, minutter}` eller `{id, kapittel: true}` | |
 | `varsel.sett` | `{id, tid, tekst}` | lokalt varsel |

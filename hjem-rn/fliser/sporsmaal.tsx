@@ -53,8 +53,12 @@ function Sporsmaal(p: FlisProps) {
     return (
       <Ramme p={p} stil={stil} ikon="heart.fill" tittel="Dagens spørsmål" aksent="#D4589B" under={bobla}>
         <View style={{ flex: 1, flexDirection: 'row', gap: 30 }}>
-          <View style={{ flex: 1.2, justifyContent: 'center', gap: 26 }}><Tx str={q.length < 34 ? 54 : 44} v="800" font={look === 'kort' ? FONT.serif : undefined}>{q}</Tx>{begge ? resultat(28) : velg}{!naa ? <View style={{ flexDirection: 'row' }}><Kn tekst="Et annet spørsmål" ikon="arrow.triangle.2.circlepath" trykk={() => p.settValg({ hopp: hopp + 1 })} /></View> : null}</View>
-          <ScrollView style={{ flex: 0.8 }} showsVerticalScrollIndicator={false}><View style={{ gap: 12, paddingTop: 44 }}>
+          <View style={{ flex: 1.35, gap: 18 }}>
+            <Krymp tekst={q} storrelser={[92, 80, 70, 60, 52, 44, 36]} v="800" midt font={look === 'kort' ? FONT.serif : undefined} />
+            {hvem ? velg : <View style={{ flexDirection: 'row', gap: 16 }}>{HVEM.map((x) => <Svarkort key={x} navn={x} svar={naa?.[x]} vis={begge} svarNaa={() => settHvem(x)} />)}</View>}
+            <View style={{ minHeight: 44, justifyContent: 'center' }}>{begge ? (lik(naa?.Tor, naa?.Elisabeth) ? <View style={st.rad}><Ikon navn="heart.fill" str={34} farge={look === 'farge' ? '#fff' : '#E0559A'} /><Tx str={30} v="800">Dere er enige!</Tx></View> : null) : !naa ? <View style={{ flexDirection: 'row' }}><Kn tekst="Et annet spørsmål" ikon="arrow.triangle.2.circlepath" trykk={() => p.settValg({ hopp: hopp + 1 })} /></View> : <Tx str={18} svak>Svarene vises når begge har svart</Tx>}</View>
+          </View>
+          <ScrollView style={{ flex: 0.8 }} showsVerticalScrollIndicator={false}><View style={{ gap: 12 }}>
             <Tx str={22} v="700">Før</Tx>{for_.length ? <Tx str={17} svak>{`Enige ${enige} av ${for_.length} ganger`}</Tx> : <Tx str={18} svak>Når begge har svart, samles svarene her, så dere kan le av dem om et år.</Tx>}
             {for_.slice(0, 40).map(([d, s]) => <Gammel key={d} d={d} s={s} />)}
           </View></ScrollView>
@@ -69,9 +73,21 @@ function Sporsmaal(p: FlisProps) {
   return <Ramme p={p} stil={stil} ikon="heart.fill" tittel="Dagens spørsmål" aksent="#D4589B" under={bobla}><Krymp tekst={q} storrelser={lav ? [32, 28, 25, 22, 19] : [56, 48, 40, 34, 29, 25, 22]} v="800" font={look === 'kort' ? FONT.serif : undefined} midt={!lav} />{bunn}</Ramme>;
 }
 
+/** Ett stort kort per person: svaret, at det er svart, eller knappen */
+function Svarkort({ navn, svar, vis, svarNaa }: { navn: string; svar?: string; vis: boolean; svarNaa: () => void }) {
+  const b = useBlekk();
+  return (
+    <View style={{ flex: 1, height: 250, borderRadius: 24, borderCurve: 'continuous', backgroundColor: b.felt, padding: 18, gap: 12, alignItems: 'center', justifyContent: 'center' }}>
+      <Person navn={navn} str={76} />
+      {vis && svar ? <Krymp tekst={svar} storrelser={[44, 36, 30, 25, 21, 18]} v="800" midt /> : <Tx str={26} v="700">{navn}</Tx>}
+      {vis ? null : svar ? <View style={st.rad}><Ikon navn="checkmark.circle.fill" str={26} farge={b.blekk} /><Tx str={20} v="600">Har svart</Tx></View> : <Kn tekst="Svar" ikon="heart.fill" str={22} sterk trykk={svarNaa} />}
+    </View>
+  );
+}
+
 function Gammel({ d, s }: { d: string; s: Svar }) {
   const b = useBlekk();
-  return <View style={{ backgroundColor: b.felt, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 6 }}><Tx str={18} v="700">{s.q}</Tx>{HVEM.map((x) => <View key={x} style={st.rad}><Person navn={x} str={24} /><Tx str={17} stil={{ flex: 1 }}>{s[x]}</Tx></View>)}<Tx str={14} svak>{datoTekst(d, true)}</Tx></View>;
+  return <View style={{ backgroundColor: b.felt, borderRadius: 18, borderCurve: 'continuous', padding: 14, gap: 6 }}><Tx str={22} v="700">{s.q}</Tx>{HVEM.map((x) => <View key={x} style={st.rad}><Person navn={x} str={28} /><Tx str={20} stil={{ flex: 1 }}>{s[x]}</Tx></View>)}<Tx str={14} svak>{datoTekst(d, true)}</Tx></View>;
 }
 
 export const sporsmaal: FlisType = {

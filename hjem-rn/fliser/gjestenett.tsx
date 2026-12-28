@@ -4,7 +4,7 @@ import { useKilde } from './data';
 import type { FlisProps, FlisType } from './typer';
 import { NEON } from './huske';
 import { WifiKode } from './kjente2/qr';
-import { Bakbilde, FELLES_VALG, Felt, glod, Ikon, Kn, passe, Ramme, Skjold, type Stil, tekstValg, tone, Tx, useBlekk } from './kjente2/verktoy';
+import { Bakbilde, erMer, FELLES_VALG, Felt, FYLL, glod, Ikon, Kn, passe, Ramme, Skjold, type Stil, tekstValg, tone, Tx, useBlekk } from './kjente2/verktoy';
 
 const FARGE = '#3A3A3C';
 
@@ -16,10 +16,10 @@ function Gjestenett(p: FlisProps) {
   const stil: Stil = look === 'neon' ? { slag: 'neon', farge: NEON } : look === 'velkommen' ? { slag: 'farge', farger: ['#0F6E6E', '#2BA59B'] } : { slag: 'farge', farger: [f, tone(f, 1.12, 14)] };
   const bak = bilde ? <Bakbilde adresse={bilde} mork={0.5} /> : undefined;
   if (!nett || endrer) return <Ramme p={p} stil={stil} bak={bak} ikon="wifi" tittel="Gjestenett"><Skjema p={p} nett={nett} passord={passord} info={info} ferdig={() => settEndrer(false)} /></Ramme>;
-  const hoy = p.h > 1 && p.b === 1 && !p.stor, B = p.bredde - 32, H = p.hoyde - 32;
+  const mer = erMer(p, ['vanlig']), hoy = mer && p.h > 1 && p.b === 1 && !p.stor, B = p.bredde - 32, H = p.hoyde - 32;
   // Når Besøk er på, blir koden så stor som flisa tåler
-  const str = p.stor ? Math.min(H, 560) : hoy ? Math.min(B, H - (besok ? 60 : 84)) : Math.min(H, besok ? B * 0.6 : B * 0.5);
-  const lys = look === 'neon' ? glod(NEON) : undefined, visHilsen = besok || look === 'velkommen', plass = hoy ? B : B - str - 18;
+  const str = p.stor ? Math.min(H, 560) : hoy ? Math.min(B, H - (besok ? 60 : 84)) : Math.min(H, !mer ? p.bredde * 0.5 : besok ? B * 0.6 : B * 0.5);
+  const lys = look === 'neon' ? glod(NEON) : undefined, visHilsen = (besok && mer) || look === 'velkommen', plass = hoy ? B : B - str - 18;
   return (
     <Ramme p={{ ...p, visTittel: false }} stil={stil} bak={bak}>
       <View style={{ flex: 1, flexDirection: hoy ? 'column' : 'row', alignItems: 'center', justifyContent: hoy ? 'center' : 'flex-start', gap: p.stor ? 34 : hoy ? 12 : 18 }}>
@@ -28,9 +28,9 @@ function Gjestenett(p: FlisProps) {
           {p.stor ? <><Mer hilsen={hilsen} navn={navn} nett={nett} passord={passord} info={info} lys={lys} /><View style={{ paddingTop: 10 }}><Kn tekst="Endre" ikon="pencil" trykk={() => settEndrer(true)} /></View></> : (
             <>
               {visHilsen && !hoy ? <Tx str={passe(hilsen, plass, 40, 20)} v="800" stil={lys}>{hilsen}</Tx> : null}
-              <Tx str={passe(visHilsen && hoy ? hilsen : navn, plass, p.h > 1 || p.b > 1 ? 28 : 21, 17)} v="700" stil={lys} midt={hoy}>{visHilsen && hoy ? hilsen : navn}</Tx>
+              <Tx str={passe(visHilsen && hoy ? hilsen : navn, plass, !mer ? 20 : p.h > 1 || p.b > 1 ? 28 : 21, 17)} v="700" stil={lys} midt={hoy}>{visHilsen && hoy ? hilsen : navn}</Tx>
               <Tx str={17} svak midt={hoy}>{nett}</Tx>
-              {p.b > 1 ? <Tx str={17} svak>Pek med kameraet på telefonen</Tx> : null}
+              {p.b > 1 && mer ? <Tx str={17} svak>Pek med kameraet på telefonen</Tx> : null}
               {info && p.b > 1 && p.h > 1 ? <Tx str={20} stil={{ paddingTop: 10 }}>{info}</Tx> : null}
             </>
           )}
@@ -80,6 +80,6 @@ export const gjestenett: FlisType = {
     { id: 'nett', navn: 'Nett', slag: 'tekst', hint: 'Navnet på wifi' }, { id: 'passord', navn: 'Passord', slag: 'tekst', hint: 'Tomt hvis nettet er åpent' },
     { id: 'hilsen', navn: 'Hilsen ved besøk', slag: 'tekst', hint: 'Velkommen!' }, { id: 'info', navn: 'Godt å vite', slag: 'tekst', hint: 'Kaffe, håndklær og sånt', flere: true },
     { id: 'bilde', navn: 'Bilde bak', slag: 'bilde' },
-    ...FELLES_VALG,
+    FYLL, ...FELLES_VALG,
   ],
 };

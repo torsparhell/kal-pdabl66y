@@ -18,26 +18,24 @@ const BRED = 1000;
 
 function Krittavle(p: FlisProps) {
   const look = tekstValg(p.valg.utseende, 'gronn'), t = TAVLER[look] ?? TAVLER.gronn, streker = (Array.isArray(p.valg.streker) ? p.valg.streker : []) as Strek[];
-  const [nr, settNr] = useState(0), { vis, bobla } = useAngre();
-  const kant = 9, plass = p.stor ? 150 : p.h > 1 ? 54 : 0, b = p.bredde - kant * 2, h = p.hoyde - kant * 2 - (p.stor ? 0 : plass);
-  const farger = p.stor ? t.farger : t.farger.slice(0, p.b > 1 ? 5 : 4);
+  const nr = Math.min(t.farger.length - 1, Number(p.valg.penn) || 0), settNr = (penn: number) => p.settValg({ penn }), { vis, bobla } = useAngre();
+  const kant = 9, b = p.bredde - kant * 2, h = p.hoyde - kant * 2;
   const visk = () => { p.settValg({ streker: [] }); vis('Tavla er visket', () => p.settValg({ streker })); };
   const verktoy = (
     <>
-      {farger.map((c, i) => <Farge key={c} c={c} valgt={i === nr} trykk={() => settNr(i)} str={p.stor ? 38 : 28} />)}
+      {t.farger.map((c, i) => <Farge key={c} c={c} valgt={i === nr} trykk={() => settNr(i)} str={38} />)}
       <Kn ikon="arrow.uturn.backward" navn="Angre siste strek" av={!streker.length} trykk={() => p.settValg({ streker: streker.slice(0, -1) })} />
-      {p.stor || p.b > 1 ? <Kn tekst="Visk" ikon="eraser.fill" av={!streker.length} trykk={visk} /> : <Kn ikon="eraser.fill" navn="Visk tavla" av={!streker.length} trykk={visk} />}
+      <Kn tekst="Visk" ikon="eraser.fill" av={!streker.length} trykk={visk} />
     </>
   );
   return (
     <Ramme p={{ ...p, visTittel: false }} stil={{ slag: 'naken', blekk: t.tekst }} luft={kant} gap={0} ytre={{ backgroundColor: t.kant }} under={bobla}>
       <Skjold stil={{ flex: 1, backgroundColor: t.flate, borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden' }}>
-        <Flate b={b} h={p.stor ? p.hoyde - kant * 2 : h} t={t} streker={streker} farge={t.farger[nr] ?? t.farger[0]} neon={look === 'neon'} ferdig={(s) => p.settValg({ streker: [...streker, s].slice(-500) })} />
+        <Flate b={b} h={h} t={t} streker={streker} farge={t.farger[nr] ?? t.farger[0]} neon={look === 'neon'} ferdig={(s) => p.settValg({ streker: [...streker, s].slice(-500) })} />
         {!streker.length ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h, alignItems: 'center', justifyContent: 'center' }}><Tx str={p.stor ? 44 : 26} farge={t.tekst} font={t.kritt ? FONT.kritt : FONT.hand} stil={{ opacity: 0.6 }}>Tegn her</Tx></View> : null}
       </Skjold>
-      {plass && !p.stor ? <View style={[st.rad, { height: plass, gap: p.b > 1 ? 6 : 0, paddingTop: 6, justifyContent: 'space-between' }]} pointerEvents="box-none">{verktoy}<Kn ikon="arrow.up.left.and.arrow.down.right" navn="Stor tavle" trykk={p.maksimer} str={16} /></View> : null}
       {p.stor ? <View style={[st.rad, { position: 'absolute', left: 22, bottom: 20, gap: 8, padding: 6, borderRadius: 30, backgroundColor: look === 'hvit' ? 'rgba(0,0,0,.07)' : 'rgba(0,0,0,.4)' }]}>{verktoy}</View> : null}
-      {!plass ? <View style={{ position: 'absolute', right: kant + 2, bottom: kant + 2, flexDirection: 'row', gap: 4 }}>{streker.length ? <Kn ikon="arrow.uturn.backward" navn="Angre siste strek" trykk={() => p.settValg({ streker: streker.slice(0, -1) })} str={15} /> : null}<Kn ikon="arrow.up.left.and.arrow.down.right" navn="Stor tavle" trykk={p.maksimer} str={15} /></View> : null}
+      {!p.stor ? <View style={{ position: 'absolute', right: kant + 2, bottom: kant + 2, flexDirection: 'row', gap: 4 }}>{streker.length ? <Kn ikon="arrow.uturn.backward" navn="Angre siste strek" trykk={() => p.settValg({ streker: streker.slice(0, -1) })} str={15} /> : null}<Kn ikon="arrow.up.left.and.arrow.down.right" navn="Stor tavle" trykk={p.maksimer} str={15} /></View> : null}
     </Ramme>
   );
 }

@@ -4,7 +4,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Konfetti } from '../konfetti';
 import type { FlisProps, FlisType } from './typer';
 import { Manedsrute } from './kjente2/dato';
-import { Bakbilde, dagerMellom, dagnokkel, fraDag, FELLES_VALG, Felt, Ikon, Kn, MND, paa, passe, Ramme, Skjold, type Stil, storBokstav, tekstValg, tone, Tx, UKEDAG, useBlekk, useNa, useRolig } from './kjente2/verktoy';
+import { Bakbilde, dagerMellom, dagnokkel, erMer, fraDag, FELLES_VALG, Felt, FYLL, Ikon, Kn, MND, paa, passe, Ramme, Skjold, type Stil, storBokstav, tekstValg, tone, Tx, UKEDAG, useBlekk, useNa, useRolig } from './kjente2/verktoy';
 
 const FARGE = '#5E3AA8';
 const flertall = (n: number, en: string, flere: string) => (n === 1 ? en : flere);
@@ -47,8 +47,8 @@ function Nedtelling(p: FlisProps) {
   const stil: Stil = { slag: 'farge', farger: [f, tone(f, 1.12, 14)] };
   const uten: FlisProps = { ...p, visTittel: false };
   const B = p.stor ? p.bredde * 0.5 : p.bredde - 32, H = (p.stor ? p.hoyde - 60 : p.hoyde) - 32;
-  const tittel = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Ikon navn={symbol} str={20} /><Tx str={passe(navn, B - 34, p.h > 1 ? 26 : 20)} v="600" midt stil={{ flexShrink: 1 }}>{navn}</Tx></View>;
-  const o = { t, b: B, h: H, tittel, navn, symbol };
+  const tittel = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Ikon navn={symbol} str={20} /><Tx str={passe(navn, B - 34, p.h > 1 && erMer(p, ['tall']) ? 26 : 20)} v="600" midt stil={{ flexShrink: 1 }}>{navn}</Tx></View>;
+  const mer = erMer(p, ['tall']), o = { t, b: B, h: H, tittel, navn, symbol, mer };
   const figur = look === 'kalenderblad' ? <Blad {...o} /> : look === 'ring' ? <Ring {...o} /> : look === 'flipp' ? <Flipp {...o} /> : look === 'sand' ? <Sand {...o} /> : look === 'tog' ? <Tog {...o} /> : <Tall {...o} />;
   return (
     <Ramme p={uten} stil={stil} bak={bilde ? <Bakbilde adresse={bilde} mork={0.5} /> : undefined} under={fest ? <Konfetti tekst={tekstValg(p.valg.hilsen, 'Gratulerer!')} lukk={() => settFest(false)} /> : undefined}>
@@ -64,7 +64,7 @@ function Nedtelling(p: FlisProps) {
   );
 }
 
-type Figur = { t: Tell; b: number; h: number; tittel: ReactNode; navn: string; symbol: string };
+type Figur = { t: Tell; b: number; h: number; tittel: ReactNode; navn: string; symbol: string; mer?: boolean };
 const hel = (t: Tell) => (t.d === 0 ? t.tall : `${t.tall} ${t.ord}`);
 
 /** Bred og lav flis: tallet til venstre, ordene ved siden av */
@@ -73,7 +73,9 @@ function Bred({ t, b, tall, bredde, navn, symbol }: { t: Tell; b: number; tall: 
   return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 26 }}>{tall}<View style={{ flexShrink: 1 }}><View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Ikon navn={symbol} str={26} /><Tx str={passe(navn, plass - 36, 40, 20)} v="700" stil={{ flexShrink: 1 }}>{navn}</Tx></View>{t.ord ? <Tx str={28} svak>{t.ord}</Tx> : null}</View></View>;
 }
 
-function Tall({ t, b, h, tittel, navn, symbol }: Figur) {
+function Tall({ t, b, h, tittel, navn, symbol, mer }: Figur) {
+  // Som før: samme mål som flisa hadde
+  if (!mer) { const s = Math.min((h + 32) * 0.42, (b + 32) * 0.4, 170) * (t.d === 0 ? 0.55 : 1); return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{tittel}<Tx str={s} v="800" tall midt stil={{ lineHeight: s * 1.12 }}>{t.tall}</Tx>{t.ord ? <Tx str={20} midt>{t.ord}</Tx> : null}</View>; }
   if (b > h * 3) { const s = passe(t.tall, b * 0.42, 132, 40); return <Bred {...{ t, b, navn, symbol }} bredde={s * t.tall.length * 0.6} tall={<Tx str={s} v="800" tall stil={{ lineHeight: s * 1.05 }}>{t.tall}</Tx>} />; }
   const stor = Math.min(h * 0.5, passe(t.tall, b * (t.d === 0 ? 0.95 : 0.8), 200, 40));
   return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{tittel}<Tx str={stor} v="800" tall midt stil={{ lineHeight: stor * 1.12 }}>{t.tall}</Tx>{t.ord ? <Tx str={h > 220 ? 26 : 20} midt>{t.ord}</Tx> : null}</View>;
@@ -199,6 +201,6 @@ export const nedtelling: FlisType = {
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'tall', mulige: [{ v: 'tall', navn: 'Stort tall' }, { v: 'kalenderblad', navn: 'Kalenderblad' }, { v: 'ring', navn: 'Ring' }, { v: 'flipp', navn: 'Flipptall' }, { v: 'sand', navn: 'Timeglass' }, { v: 'tog', navn: 'Tog mot stasjonen' }] },
     { id: 'dato', navn: 'Dato', slag: 'dato' }, { id: 'hilsen', navn: 'På dagen', slag: 'tekst', hint: 'Gratulerer!' },
     { id: 'bilde', navn: 'Bilde bak', slag: 'bilde' }, { id: 'fra', navn: 'Tell fra (ring, sand og tog)', slag: 'dato' }, { id: 'timer', navn: 'Timer det siste døgnet', slag: 'bryter', standard: false },
-    ...FELLES_VALG,
+    FYLL, ...FELLES_VALG,
   ],
 };

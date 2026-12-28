@@ -25,7 +25,7 @@ export function Scener({ hus, egne, gjor, h, kol, antall = 99, fjern }: { hus: E
         <View key={r} style={{ flexDirection: 'row', gap: 8 }}>
           {alle.slice(r * kol, r * kol + kol).map((s, i) => (
             <Pressable key={s.id} onPress={() => { trykkLett(); kjor(s); }} accessibilityRole="button" accessibilityLabel={s.navn} style={({ pressed }) => [{ flex: 1, height: h, borderRadius: 18, borderCurve: 'continuous', backgroundColor: SCENEFARGE[(r * kol + i) % SCENEFARGE.length], alignItems: 'center', justifyContent: 'center', gap: 5 }, pressed && { opacity: 0.6, transform: [{ scale: 0.97 }] }]}>
-              <Ikon navn={s.ikon} str={h > 80 ? 32 : 24} /><Tx str={h > 80 ? 19 : 16} v="700" farge="#fff" midt>{s.navn}</Tx>
+              <Ikon navn={s.ikon} str={h > 80 ? 32 : 24} /><Tx str={h > 80 ? 19 : kol > 3 ? 15 : 16} v="700" farge="#fff" midt>{s.navn}</Tx>
               {fjern && s.egen ? <Pressable onPress={() => fjern(s.egen!)} accessibilityRole="button" accessibilityLabel={`Slett ${s.navn}`} style={{ position: 'absolute', right: 0, top: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="minus.circle" str={18} farge="rgba(255,255,255,.8)" /></Pressable> : null}
             </Pressable>
           ))}
