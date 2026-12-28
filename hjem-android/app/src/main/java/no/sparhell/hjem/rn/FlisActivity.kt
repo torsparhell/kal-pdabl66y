@@ -24,7 +24,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,7 +64,7 @@ class FlisActivity : AppCompatActivity() {
         Krasj.start(applicationContext)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             // React Native går ett steg tilbake, eller sier fra når det ikke er flere. Kjører ingenting der, lukkes siden.
-            override fun handleOnBackPressed() { if (!klar || rn.kode.stoppet || rn.kode.bytter || !HjemRN.tilbake()) finish() }
+            override fun handleOnBackPressed() { if (!klar || rn.kode.stoppet || rn.kode.starterOm || !HjemRN.tilbake()) finish() }
         })
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, i ->
             val k = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()); val t = resources.displayMetrics.density.toDouble()
@@ -99,8 +98,8 @@ class FlisActivity : AppCompatActivity() {
                     Button(onClick = { rn.kode.provIgjen() }) { Text("Prøv igjen") }
                     TextButton(onClick = { finish() }) { Text("Tilbake") }
                 }
-                rn.kode.bytter -> CircularProgressIndicator()
-                else -> key(rn.kode.runde) { Flate() }
+                rn.kode.starterOm -> CircularProgressIndicator()
+                else -> Flate()
             }
         }
     }

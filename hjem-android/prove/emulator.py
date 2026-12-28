@@ -156,8 +156,8 @@ if os.path.exists("/tmp/kode/utgaver.json"):
     http("/_/sett", rad(U["feilsha"])); time.sleep(8); krev(finn("Over nett") is None and finn("Populære") is not None, "kode med feil sha256 brukes ikke")
     http("/_/sett", rad(U["ny"])); time.sleep(12); krev(finn("Over nett") is None and finn("Populære") is not None, "ny kode er hentet, og siden står urørt")
     stopp(); start(); aapne(); lista(); krev(vent("Over nett", 40) is not None, "ny kode hentet over nett vises etter omstart"); bilde("14-kode-over-nett")
-    http("/_/sett", rad(U["odelagt"])); time.sleep(15); stopp(); start(); aapne(); time.sleep(15); lista(); krev(vent("Populære", 60) is not None and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
-    krev("er tatt ut" in http("/_/logg"), "og det står i feilloggen")
+    http("/_/sett", rad(U["odelagt"])); time.sleep(15); stopp(); start(); aapne(); time.sleep(25); bilde("15a-etter-krasj"); krev(vent("Populære", 60) is not None and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
+    krev("kom ikke i gang" in http("/_/logg"), "og det står i feilloggen"); tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "og tilbakeknappen går fortsatt til forsiden")
 
 # Elisabeths profil: bare oppdiktede data, og huset er av
 stopp(); profil("Elisabeth"); start(); bilde("16-forsiden-elisabeth"); aapne(); lista(); time.sleep(4); bilde("17-fliser-elisabeth")

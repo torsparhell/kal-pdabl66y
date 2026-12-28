@@ -25,7 +25,7 @@ class KodeTest {
     private val logg = mutableListOf<String>()
     private val nett = HashMap<String, ByteArray>()
     private var hentet = 0
-    private class Vert : RNVert { override val motor = "a1"; override var kode: String? = null; var starter = 0; override fun start() { starter++ }; override fun riv(grunn: String, ferdig: () -> Unit) = ferdig() }
+    private class Vert : RNVert { override val motor = "a1"; override var kode: String? = null; var starter = 0; override fun start() { starter++ }; var omstarter = 0; override fun omstart() { omstarter++ } }
     private var vert = Vert()
     @After fun rydd() { mappe.deleteRecursively() }
 
@@ -43,7 +43,7 @@ class KodeTest {
 
     @Test fun nyKodeGjelderFraNesteStart() {
         val (sha, d) = fil('x'); nett["https://x/$sha"] = d
-        medKode { k -> assertNull(vert.kode); k.oppe(); hent(k, sha); assertNull(vert.kode); assertEquals(0, k.runde); assertEquals(1, vert.starter) }
+        medKode { k -> assertNull(vert.kode); k.oppe(); hent(k, sha); assertNull(vert.kode); assertEquals(1, vert.starter) }
         medKode { k -> assertEquals("$sha.hbc", File(vert.kode!!).name); assertEquals(3000, File(vert.kode!!).length().toInt()); k.oppe(); assertEquals(sha, k.iBruk); k.ta(rad(utgave(sha))); assertEquals(1, hentet) }
         // Ny versjon av appen begynner med koden som fulgte med
         medKode("2") { k -> assertEquals("innebygd", k.iBruk) }
@@ -51,7 +51,7 @@ class KodeTest {
     private suspend fun hent(k: RNKode, sha: String) { k.ta(rad(utgave(sha))); vent { logg.any { "gjelder fra neste start: ${sha.take(12)}" in it } } }
     @Test fun feilShaBrukesAldri() {
         val (sha, _) = fil('x'); nett["https://x/$sha"] = fil('y').second
-        medKode { k -> k.ta(rad(utgave(sha))); vent { logg.any { "stemmer ikke" in it } }; assertEquals("innebygd", k.iBruk); assertEquals(0, k.runde) }
+        medKode { k -> k.ta(rad(utgave(sha))); vent { logg.any { "stemmer ikke" in it } }; assertEquals("innebygd", k.iBruk) }
     }
     @Test fun koden_til_iphone_brukes_aldri() {
         val (sha, d) = fil('x'); nett["https://x/$sha"] = d
@@ -70,16 +70,16 @@ class KodeTest {
         repeat(2) { medKode { k -> assertEquals(sha, k.iBruk) } }   // appen dør før siden er oppe
         medKode { k -> assertEquals("innebygd", k.iBruk); assertFalse(k.stoppet); k.ta(rad(utgave(sha))); delay(80); assertEquals("innebygd", k.iBruk); assertEquals(1, hentet) }
     }
-    @Test fun feilFoerSidenErTegnetGirEttNyttForsokOgSaaTilbake() {
+    @Test fun feilFoerSidenErTegnetStarterAppenPaaNyttOgSaaTilbake() {
         val (sha, d) = fil('x'); nett["https://x/$sha"] = d
         medKode { k -> k.oppe(); hent(k, sha) }
+        repeat(2) { medKode { k -> assertEquals(sha, k.iBruk); k.feilet(true); k.feilet(true); k.lukket(); assertEquals(1, vert.omstarter); assertFalse(k.stoppet) } }
         medKode { k ->
-            k.feilet(false); vent { k.runde == 1 }; assertEquals(sha, k.iBruk)
-            k.feilet(false); vent { k.runde == 2 }; assertEquals("innebygd", k.iBruk)
+            assertEquals("innebygd", k.iBruk); assertTrue(logg.any { "kom ikke i gang" in it })
             // Den innebygde feiler også: stopper med «Prøv igjen», aldri i ring
-            k.feilet(true); vent { k.runde == 3 }; k.feilet(true); assertTrue(k.stoppet)
-            k.provIgjen(); vent { k.runde == 4 }; assertFalse(k.stoppet)
+            k.feilet(true); assertTrue(k.stoppet); assertEquals(0, vert.omstarter); k.provIgjen(); assertEquals(1, vert.omstarter)
         }
+        medKode { k -> assertFalse(k.stoppet); k.oppe(); k.feilet(false); assertFalse(k.stoppet) }
     }
     @Test fun skadetFilPaaTelefonenGirDenInnebygde() {
         val (sha, d) = fil('x'); nett["https://x/$sha"] = d
@@ -90,7 +90,7 @@ class KodeTest {
     @Test fun radenSlettetGirDenInnebygde() {
         val (sha, d) = fil('x'); nett["https://x/$sha"] = d
         medKode { k -> hent(k, sha); k.oppe() }
-        medKode { k -> assertEquals(sha, k.iBruk); k.oppe(); k.ta(null); assertEquals(0, k.runde) }
+        medKode { k -> assertEquals(sha, k.iBruk); k.oppe(); k.ta(null) }
         medKode { k -> assertEquals("innebygd", k.iBruk) }
     }
     @Test fun lukketFoerDenErOppeTellerIkkeSomFeil() { repeat(4) { medKode { k -> assertFalse(k.stoppet); k.lukket() } } }

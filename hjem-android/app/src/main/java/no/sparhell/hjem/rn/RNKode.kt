@@ -3,7 +3,6 @@ package no.sparhell.hjem.rn
 import android.content.SharedPreferences
 import android.util.Base64
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
@@ -22,7 +21,8 @@ interface RNVert {
     /** Fila som kjøres. null: den som fulgte med appen. */
     var kode: String?
     fun start()
-    fun riv(grunn: String, ferdig: () -> Unit)
+    /** Starter appen på nytt, rett til siden */
+    fun omstart()
 }
 
 /**
@@ -44,22 +44,18 @@ class RNKode(
 ) {
     data class Utgave(val kode: String, val sha: String, val motor: String, val bro: Int, val tilBro: Int)
 
-    /** Øker når det er ny kode å vise */
-    var runde by mutableIntStateOf(0); private set
     /** Startet ikke, heller ikke med koden som fulgte med appen */
     var stoppet by mutableStateOf(false); private set
     var startet by mutableStateOf(false); private set
-    /** Den gamle koden rives, eller ingenting er startet ennå */
-    var bytter by mutableStateOf(false); private set
+    /** Appen er på vei til å starte på nytt */
+    var starterOm by mutableStateOf(false); private set
 
     private var kjort = false
     /** Biblioteket er satt i gang */
     private var rnStartet = false
     private var bygg = ""
-    private var feil = 0
     private var henter: String? = null
     private var onsket: String? = null
-    var foerBytte: () -> Unit = {}
 
     private fun fil(sha: String) = File(mappe, "$sha.hbc")
     private val aktiv: String? get() = lager.getString(AKTIV, null)?.split(' ')?.takeIf { it.size == 3 && it[1] == vert.motor && it[2] == BRO.toString() }?.get(0)
@@ -73,7 +69,7 @@ class RNKode(
         this.bygg = bygg
         // Ny utgave av appen: begynn med koden som fulgte med
         if (lager.getString("bygg", null) != "$bygg ${vert.motor}") {
-            lager.edit().clear().putString("bygg", "$bygg ${vert.motor}").commit()
+            lager.edit().remove(AKTIV).remove(PROVER).remove(GANGER).remove(DARLIG).remove(INNHOLD).putString("bygg", "$bygg ${vert.motor}").commit()
             mappe.listFiles()?.forEach { it.delete() }
         }
         val prover = lager.getString(PROVER, null)
@@ -107,34 +103,23 @@ class RNKode(
     fun oppe() { kjort = true; lager.edit().remove(PROVER).remove(GANGER).commit() }
 
     /** Siden ble lukket før den rakk å si at den virker. Det er ikke et mislykket forsøk. */
-    fun lukket() { if (!kjort && startet && !stoppet && feil == 0) lager.edit().remove(PROVER).remove(GANGER).commit() }
+    fun lukket() { if (!kjort && startet && !stoppet && !starterOm) lager.edit().remove(PROVER).remove(GANGER).commit() }
 
-    /** Koden kastet en feil. Før siden er tegnet: ett nytt forsøk, så tilbake til koden som fulgte med. */
+    /**
+     * Koden kastet en feil. Kode over nett som ikke har tegnet siden ennå: appen starter på nytt, og andre gangen tas den ut i
+     * `start`. React Native lages aldri på nytt i samme prosess; det hang i emulatoren (28.12.2026).
+     */
     fun feilet(dod: Boolean) {
-        if (!startet || stoppet) return
-        if (kjort) { if (dod) { stoppet = true }; return }
-        feil++
-        val n = feil; val sha = iBruk
-        if (n < 2) { bytt(); feil = n; return }
-        if (sha == INNEBYGD) { if (dod) stoppet = true; return }
-        logg("vegg.rn.byttet", "Koden feilet to ganger før siden var tegnet, og er tatt ut: ${sha.take(12)}")
-        forkast(sha)
-        bytt()
+        if (!startet || stoppet || starterOm) return
+        if (!kjort && iBruk != INNEBYGD) omstart() else if (dod) stoppet = true
     }
 
     /** «Prøv igjen» på siden som sier at noe stoppet */
     fun provIgjen() {
-        stoppet = false
-        if (rnStartet) bytt() else { startet = false; start(bygg) }
+        lager.edit().remove(PROVER).remove(GANGER).commit()
+        if (rnStartet) omstart() else { stoppet = false; startet = false; start(bygg) }
     }
-
-    private fun bytt() {
-        bytter = true
-        foerBytte()
-        kjort = false; feil = 0
-        velg()
-        vert.riv("bytter kode") { scope.launch(hoved) { vert.start(); bytter = false; runde++ } }
-    }
+    private fun omstart() { starterOm = true; vert.omstart() }
 
     /** Raden er slettet, eller har ikke noe for Android: koden som fulgte med, fra neste start av appen */
     fun tilInnebygd() {

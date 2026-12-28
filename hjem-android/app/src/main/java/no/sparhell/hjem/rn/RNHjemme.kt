@@ -45,7 +45,7 @@ class RNHjemme private constructor(private val app: Application) {
         override val motor get() = HjemRN.MOTOR
         override var kode: String? get() = HjemRN.kode; set(v) { HjemRN.kode = v }
         override fun start() = HjemRN.start(app)
-        override fun riv(grunn: String, ferdig: () -> Unit) = HjemRN.riv(grunn, ferdig)
+        override fun omstart() = OmstartActivity.start(side ?: app)
     }, scope, ::hentKode, ::logg)
 
     private val telefon = object : RNTelefon {
@@ -73,7 +73,6 @@ class RNHjemme private constructor(private val app: Application) {
         oppe = { kode.oppe() }, feilet = { kode.feilet(dod = false) })
 
     init {
-        kode.foerBytte = { bro.nyKode() }
         HjemRN.feil = { e -> scope.launch(Dispatchers.Main) { logg("vegg.rn.kode", "${e.javaClass.simpleName}: ${e.message}".take(1000)); kode.feilet(dod = true) } }
         HjemRN.lytt { json -> scope.launch(Dispatchers.Main) { bro.ta(json) } }
     }

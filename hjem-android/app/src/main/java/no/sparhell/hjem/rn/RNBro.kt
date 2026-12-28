@@ -116,8 +116,8 @@ class RNBro(
     }
     fun meldTilstand() { if (!klar) return; val t = tilstand(); if (t == sistMeldt) return; sistMeldt = t; si(t) }
 
-    /** Ny kode starter, eller siden er borte: den gamle får ikke mer */
-    fun nyKode() { klar = false; sistMeldt = null; dybde = 0; data.stopp() }
+    /** Siden er borte og får ikke mer */
+    fun slutt() { klar = false; sistMeldt = null; dybde = 0; data.stopp() }
 
     // ---------- fra React Native ----------
 
@@ -200,8 +200,7 @@ class RNBro(
         return ut
     }
 
-    fun slutt() { nyKode() }
-    fun tomAlt() { nyKode(); vegger = emptyMap(); tillatt = Tillatt(); rader.tomAlt() }
+    fun tomAlt() { slutt(); vegger = emptyMap(); tillatt = Tillatt(); rader.tomAlt() }
 
     companion object {
         val PROFILER = listOf("Tor", "Elisabeth")

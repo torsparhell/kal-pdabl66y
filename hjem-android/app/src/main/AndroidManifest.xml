@@ -41,5 +41,11 @@
             android:theme="@style/Theme.Hjem.Fliser"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|layoutDirection|locale"
             android:windowSoftInputMode="adjustResize" />
+        <!-- Bare når React Native stoppet på en feil -->
+        <activity
+            android:name=".rn.OmstartActivity"
+            android:exported="false"
+            android:process=":omstart"
+            android:theme="@style/Theme.Hjem.Fliser" />
     </application>
 </manifest>

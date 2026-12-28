@@ -23,7 +23,7 @@ import org.json.JSONObject
 
 /**
  * React Native i Hjemme for Android (Tor 28.12.2026). Erstatter vertsklassen i malen fra expo-brownfield, som bare kan laste
- * koden som fulgte med appen. Samme ansvar som ReactNativeHostManager på iPhone: laster, bytter og river siden. Hva som skal
+ * koden som fulgte med appen. Samme ansvar som ReactNativeHostManager på iPhone. Hva som skal
  * kjøres, og kontrollen av koden, bestemmes i appen (RNKode.kt).
  */
 object HjemRN {
@@ -32,25 +32,19 @@ object HjemRN {
     /** Koden som følger med. Bilder og skrifter leses alltid herfra, også når koden er hentet over nett. */
     private const val INNEBYGD = "assets://index.android.bundle"
 
-    /** Kode hentet over nett (hele stien). null: den som fulgte med appen. Leses på nytt hver gang siden startes. */
+    /** Kode hentet over nett (hele stien). null: den som fulgte med appen. Leses når React Native starter. */
     @Volatile var kode: String? = null
     /** Koden kastet en feil, eller lot seg ikke laste. Kommer på en annen tråd enn hovedtråden. */
     @Volatile var feil: ((Throwable) -> Unit)? = null
 
     private var vert: ReactHost? = null
 
-    private var lastet = false
-
-    /** Hver kode får sin egen vert. Den forrige er revet helt ned først, så de to aldri kan røre hverandre. */
+    /** Én gang i hver prosess. Annen kode krever at appen starter på nytt. */
     @OptIn(UnstableReactNativeAPI::class)
     fun start(app: Application) {
         if (vert != null) return
-        if (!lastet) {
-            lastet = true
-            loadReactNative(app)
-            ApplicationLifecycleDispatcher.onApplicationCreate(app)
-        }
-        var denne: ReactHost? = null
+        loadReactNative(app)
+        ApplicationLifecycleDispatcher.onApplicationCreate(app)
         val laster = object : JSBundleLoader() {
             override fun loadScript(delegate: JSBundleLoaderDelegate): String {
                 val fil = kode
@@ -67,21 +61,13 @@ object HjemRN {
                 jsMainModulePath = "index",
                 jsBundleLoader = laster,
                 reactPackages = PackageList(app).packages,
-                // En sen feil fra kode som alt er byttet ut, gjelder ikke den nye
-                exceptionHandler = { e -> if (denne == null || denne === vert) feil?.invoke(e) },
+                exceptionHandler = { e -> feil?.invoke(e) },
                 turboModuleManagerDelegateBuilder = DefaultTurboModuleManagerDelegate.Builder(),
             ),
             deler,
             false,
             false,
-        ).also { denne = it }
-    }
-
-    /** River koden som kjører. Neste side starter med det `kode` peker på da. */
-    fun riv(grunn: String, ferdig: () -> Unit) {
-        val v = vert ?: return ferdig()
-        vert = null
-        v.destroy(grunn, null) { v.invalidate(); ferdig() }
+        )
     }
 
     /** En side som tegnes av React Native. `lukk` må kalles når den går bort, ellers fortsetter den. */
