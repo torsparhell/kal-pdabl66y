@@ -43,6 +43,11 @@ def tid(s):
 HJELPEJOBBER = ("velg-maskin", "mac-vakt", "designsjekk", "plan", "rydd", "maal")
 
 
+def jobbnavn(j):
+    """Navnet på jobben. I det felles Apple-oppsettet (felles-apple.yml) heter jobbene «bygg / testflight» hos GitHub."""
+    return j["name"].rsplit(" / ", 1)[-1]
+
+
 def en_maskin(j):
     """Hvor én jobb går (eller står i kø), eller None når GitHub ikke har sagt det ennå."""
     navn = j.get("runner_name") or ""
@@ -62,7 +67,7 @@ def en_maskin(j):
 def maskin(jobber):
     """Linja «Byggemaskin»: hentet fra jobbene som faktisk bygger (runner og labels på hver av dem), aldri fra hjelpejobbene.
     Går byggejobbene på flere maskiner, nevnes alle."""
-    bygg = [j for j in jobber if j["name"] not in HJELPEJOBBER and j.get("conclusion") != "skipped"]
+    bygg = [j for j in jobber if jobbnavn(j) not in HJELPEJOBBER and j.get("conclusion") != "skipped"]
     steder = []
     for j in bygg:
         m = en_maskin(j)
@@ -71,7 +76,7 @@ def maskin(jobber):
     if steder:
         venter = [j["name"] for j in bygg if en_maskin(j) is None]
         return " + ".join(steder) + (f" (jobben {', '.join(venter)} er ikke startet ennå)" if venter else "")
-    valg = [j for j in jobber if j["name"] == "velg-maskin"]
+    valg = [j for j in jobber if jobbnavn(j) == "velg-maskin"]
     if valg and valg[0]["status"] != "completed":
         return "ikke valgt ennå (maskinvalget venter på MacBooken) – si til Tor at du ikke vet ennå"
     return "ikke valgt ennå – si til Tor at du ikke vet ennå"
@@ -92,7 +97,7 @@ def venter_opplasting(r):
 def mac_tjeneste(jobber):
     """Meldingen om en byggetjeneste på MacBooken som har stoppet, fra maskinvalget eller prøvebygget. Ellers None."""
     for j in jobber:
-        if j["name"] in ("velg-maskin", "plan") or (j.get("runner_name") or "").startswith("torsmbp"):
+        if jobbnavn(j) in ("velg-maskin", "plan") or (j.get("runner_name") or "").startswith("torsmbp"):
             try:
                 for a in api(f"/check-runs/{j['id']}/annotations"):
                     if a.get("title") == "Mac-tjeneste" and a.get("annotation_level") == "warning":

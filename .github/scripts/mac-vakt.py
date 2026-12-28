@@ -6,7 +6,8 @@
     en time hos GitHub mens Macen var ledig.)
 Flytting = kjøringen startes på nytt (workflow_dispatch); «concurrency» avbryter denne. Et prøvebygg tar bare med appene som
 ikke er grønne ennå. Høyst én flytting: vakta går bare når velg-maskin.py sier flytt=ja, og det sier den aldri om et flyttet
-bygg, om [ikke-mac] eller om bygg køen har startet. Er opplastingen til TestFlight i gang, flyttes ingenting.
+bygg eller om [ikke-mac]. Bygg køen har startet (fra 28.12.2026 velges de som en vanlig push), flyttes bare fra Macen til
+GitHub når Macen blir borte, aldri fra GitHub til Macen (er_flyttet regner alle automatisk startede bygg som flyttet). Er opplastingen til TestFlight i gang, flyttes ingenting.
 
 Miljø: ACTIONS_TOKEN (github.token, actions: write), RUNNER_TOKEN (runnerstatus), REPO, RUN_ID, WORKFLOW, REF,
 ANSLAG_MAC og ANSLAG_GITHUB (minutter til siste jobb bør ha startet), APPER og ANDROID (JSON, bare prøvebygg).

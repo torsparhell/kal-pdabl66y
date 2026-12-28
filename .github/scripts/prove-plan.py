@@ -2,8 +2,8 @@
 """Hvilke Apple-apper et prøvebygg skal kompilere (Tor 18.12.2026: «sett opp prøvebuilds for alt mac og iphone»).
 
 Leser de endrede filene (én per linje på stdin) og hver <app>-ios.yml / <app>-mac.yml: en app er med når en endret fil
-treffer `paths:` i appens egen workflow – samme regel som bestemmer hva som bygges på main. PROJECT og SCHEME hentes
-fra workflowen. Skriver matrisen som JSON til $GITHUB_OUTPUT (apper=...) og en liste til $GITHUB_STEP_SUMMARY.
+treffer `paths:` i appens egen workflow – samme regel som bestemmer hva som bygges på main. prosjekt og scheme hentes
+fra workflowen (feltene under with: – før 28.12.2026 PROJECT og SCHEME). Skriver matrisen som JSON til $GITHUB_OUTPUT (apper=...) og en liste til $GITHUB_STEP_SUMMARY.
 Moonbum (voidlink-ios) er ikke med: kildekoden ligger i forken og hentes først i det vanlige bygget.
 """
 import glob, json, os, re, sys
@@ -21,8 +21,8 @@ EDGE = re.compile(r"^((regnskap|budsjett)-ios/supabase/|supabase/functions/|test
 def les(fil):
     """(PROJECT, SCHEME, paths) fra appens egen workflow."""
     tekst = open(fil, encoding="utf-8").read()
-    prosjekt = re.search(r"^\s+PROJECT:\s*(\S+)", tekst, re.M)
-    skjema = re.search(r"^\s+SCHEME:\s*(\S+)", tekst, re.M)
+    prosjekt = re.search(r"^\s+(?:PROJECT|prosjekt):\s*(\S+)", tekst, re.M)
+    skjema = re.search(r"^\s+(?:SCHEME|scheme):\s*(\S+)", tekst, re.M)
     push = workflow_stier.les(fil)[1] or {}
     return (prosjekt.group(1) if prosjekt else None), (skjema.group(1) if skjema else None), push.get("paths") or []
 
