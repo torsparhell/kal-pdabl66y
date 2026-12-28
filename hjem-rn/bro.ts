@@ -28,6 +28,8 @@ export type Tilstand = {
   /** Åpen: e-post og penger er synlige nå (`naer` er hvilket oppsett som vises) */
   aapen?: boolean; besok?: boolean; enhet?: 'ipad' | 'iphone'; profiler?: { id: string; navn: string; ikon: string; bunn: string; tekst: string }[];
   innstillinger?: Innstilling[]; kan?: string[]; kilder?: string[]; innlogget?: boolean; frakoblet?: string | null; naerhet?: string; mork?: boolean; aktivModus?: string | null; versjon?: string; bro?: number;
+  /** Kamera, klokke og systemets søyle på en vanlig side på telefonen */
+  kant?: { topp?: number; bunn?: number; venstre?: number; hoyre?: number; soyle?: { b: number; topp: number } };
   /** Hvorfor en Smartflis viser det den viser */
   smart: Record<string, { viser: string; navn: string; grunn: string }>;
   /** Når noen sist rørte skjermen, også inne i en flis Swift tegner */
@@ -93,6 +95,21 @@ export function start() {
   return () => abo.remove();
 }
 
+/** Er veggen full: en flis ut og en ny inn i ett. Begge ligger i den samme raden, så veggen aldri står halvveis. Lagre innholdet
+ *  i den nye først. Svaret er Angre, som setter tilbake begge. null: flisa er borte alt. */
+export function byttFlis(ut: string, ny: Pick<Flis, 'id' | 'type'> & Partial<Flis>): (() => void) | null {
+  const for_ = fliser(), { naer, profil, vegg } = t, gammel = for_.find((a) => a.id === ut);
+  if (!gammel) return null;
+  lagreFliser([...for_.filter((a) => a.id !== ut), { ...ny, x: gammel.x, y: gammel.y, b: gammel.b, h: gammel.h } as Flis]);
+  return () => lagreFliser(for_, naer, profil, vegg);
+}
+
+/** Veggene slik de er på serveren nå. Feiler uten nett. */
+export const ferske = (rader: string[]): Promise<Record<string, Flis[] | null>> => be('ferske', { rader });
+export const lukkSide = () => si({ type: 'lukkSide' });
+/** Systemets tilbakesveip virker bare når `n` er 0 */
+export const settDybde = (n: number) => si({ type: 'dybde', n });
+
 /** «Legg til» i toppmenyen når den tegnes her */
 export function aapneLeggTil() { sett({ leggTil: t.leggTil + 1 }); }
 
@@ -114,7 +131,7 @@ function lagre(id: string, v: unknown) {
   const grunn = t.rader[P + id];
   sett({ rader: { ...t.rader, [P + id]: v } });
   // grunn: det endringen bygger på, så appen kan slå den sammen med det som kom fra den andre skjermen imens
-  si({ type: 'lagre', id: P + id, v, ...((id.startsWith('innhold.') || id.startsWith('lager.')) && grunn ? { grunn } : {}) });
+  si({ type: 'lagre', id: P + id, v, ...((id.startsWith('innhold.') || id.startsWith('lager.') || id.startsWith('vegg.')) && grunn ? { grunn } : {}) });
 }
 /** Til menyene og koblingen: rader under «hjem.prove.rn.» */
 export const lagreRad = lagre;

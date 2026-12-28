@@ -55,7 +55,7 @@ final class RNData {
     /// Kildene slik de er nå, i samme form som React Native får dem
     func forWidget(_ navn: Set<String>) -> [String: [String: Any]] {
         var ut: [String: [String: Any]] = [:]
-        for n in navn.intersection(Self.navn) { ut[n] = Self.tors.contains(n) && Vegg.shared.profil != "Tor" ? ["status": "mangler"] : les(n) }
+        for n in navn.intersection(Self.navn) { ut[n] = !RNBro.shared.kanBruke(n) ? ["status": "mangler"] : les(n) }
         return ut
     }
     private func bruk() {

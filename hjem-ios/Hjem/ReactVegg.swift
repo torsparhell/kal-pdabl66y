@@ -363,15 +363,62 @@ struct RNSidevisning: View {
     let side: String
     @ObservedObject private var kode = RNKode.shared
     @State private var klar = false
+    @Environment(\.dismiss) private var lukk
+    /// Når siden ikke kommer i gang, må systemets tilbakeknapp finnes
+    private var tegnes: Bool { klar && kode.startet && !kode.stoppet }
     var body: some View {
         Group {
             if kode.stoppet {
                 ContentUnavailableView { Label("Siden startet ikke", systemImage: "exclamationmark.triangle") } actions: {
                     Button { kode.prøvIgjen() } label: { KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise") }
                 }
-            } else if klar, kode.startet { Flate(side: side).id(kode.runde).ignoresSafeArea(.container, edges: .bottom) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            } else if klar, kode.startet { Flate(side: side).id(kode.runde).ignoresSafeArea() } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
+        .toolbar(tegnes ? .hidden : .automatic, for: .navigationBar)
+        .background { GeometryReader { g in Color.clear.onChange(of: g.safeAreaInsets, initial: true) { _, i in RNBro.shared.kant = Self.kant(i) } } }
+        .background { Tilbakesveip() }
+        .onReceive(RNBro.shared.lukkSide) { lukk() }
+        .onDisappear { RNBro.shared.kant = [:]; RNBro.shared.dybde = 0 }
         .task { await ProveData.shared.hent(); kode.start(); klar = true }
+    }
+    private static func kant(_ i: EdgeInsets) -> [String: Any] {
+        var o: [String: Any] = ["topp": i.top, "bunn": i.bottom, "venstre": i.leading, "hoyre": i.trailing]
+        // Systemets søyle til høyre på iPhone Duo: kamera og klokke øverst i den
+        if i.trailing > 40 {
+            let linje = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.statusBarManager?.statusBarFrame.maxY ?? 0
+            o["soyle"] = ["b": i.trailing, "topp": max(linje, i.top)]
+        }
+        return o
+    }
+    /// Uten navigasjonslinje slår systemet av sveip tilbake. Her virker det, men bare på det første steget i siden.
+    private struct Tilbakesveip: UIViewControllerRepresentable {
+        @ObservedObject private var bro = RNBro.shared
+        final class Vert: UIViewController, UIGestureRecognizerDelegate {
+            private weak var gammel: UIGestureRecognizerDelegate?
+            private weak var nav: UINavigationController?
+            override func viewDidAppear(_ a: Bool) {
+                super.viewDidAppear(a)
+                guard let n = navigationController, nav == nil else { return }
+                nav = n; gammel = n.interactivePopGestureRecognizer?.delegate
+                n.interactivePopGestureRecognizer?.delegate = self
+                sett()
+            }
+            override func viewDidDisappear(_ a: Bool) {
+                super.viewDidDisappear(a)
+                nav?.interactivePopGestureRecognizer?.delegate = gammel
+                nav?.interactivePopGestureRecognizer?.isEnabled = true
+                nav?.interactiveContentPopGestureRecognizer?.isEnabled = true
+                nav = nil
+            }
+            func sett() {
+                let på = RNBro.shared.dybde == 0
+                nav?.interactivePopGestureRecognizer?.isEnabled = på
+                nav?.interactiveContentPopGestureRecognizer?.isEnabled = på
+            }
+            func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { RNBro.shared.dybde == 0 && (nav?.viewControllers.count ?? 0) > 1 }
+        }
+        func makeUIViewController(context: Context) -> Vert { Vert() }
+        func updateUIViewController(_ v: Vert, context: Context) { v.sett() }
     }
     private struct Flate: UIViewRepresentable {
         let side: String

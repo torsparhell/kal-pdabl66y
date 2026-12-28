@@ -138,6 +138,25 @@ final class FlettingTester: XCTestCase {
         let her: [String: Any] = ["logg": [["id": "a", "n": 1], ["id": "b", "n": 1]]], der: [String: Any] = ["logg": [["id": "a", "n": 1], ["id": "c", "n": 1]]]
         XCTAssertEqual(Set((Fletting.flett(g, her, der)["logg"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }), ["a", "b", "c"])
     }
+    private func flis(_ id: String, _ x: Int, _ y: Int, _ b: Int = 1, _ h: Int = 1) -> [String: Any] { ["id": id, "type": id, "x": x, "y": y, "b": b, "h": h] }
+    private func plass(_ l: [[String: Any]], _ id: String) -> [Int]? { l.first { $0["id"] as? String == id }.map { f in ["x", "y", "b", "h"].map { (f[$0] as? NSNumber)?.intValue ?? -1 } } }
+
+    func testToNyeFliserSamtidigBeholdesOgLiggerIkkeOppaaHverandre() {
+        let g = [flis("a", 0, 0)], ut = Fletting.flettVegg(g, g + [flis("b", 1, 0)], g + [flis("c", 1, 0, 2, 2)])
+        XCTAssertEqual(Set(ut.compactMap { $0["id"] as? String }), ["a", "b", "c"])
+        XCTAssertEqual(plass(ut, "b"), [1, 0, 1, 1])
+        XCTAssertEqual(plass(ut, "c"), [0, 1, 2, 2])
+    }
+    func testPlassenFolgerFlisaSomEtt() {
+        let ut = Fletting.flettVegg([flis("a", 0, 0)], [flis("a", 2, 0)], [flis("a", 0, 3)])
+        XCTAssertEqual(plass(ut, "a"), [2, 0, 1, 1])
+    }
+    func testTattBortHerOgFlyttetEnAnnenDer() {
+        let ut = Fletting.flettVegg([flis("a", 0, 0), flis("b", 1, 0)], [flis("b", 1, 0)], [flis("a", 0, 0), flis("b", 2, 2)])
+        XCTAssertEqual(ut.compactMap { $0["id"] as? String }, ["b"])
+        XCTAssertEqual(plass(ut, "b"), [2, 2, 1, 1])
+    }
+
     func testAvkryssingerSlåsSammenFeltForFelt() {
         lik(Fletting.flett(["kryss": ["x": 1]], ["kryss": ["x": 1, "y": 2]], ["kryss": ["x": 1, "z": 3]]), ["kryss": ["x": 1, "y": 2, "z": 3]])
     }
