@@ -253,7 +253,7 @@ class Funksjonstester {
         assertEquals("a", d.nesteTur(d.oppgave("vask")!!, "b")); assertEquals("b", d.nesteTur(d.oppgave("vask")!!, "a"))
         assertTrue(d.gjelder(d.oppgave("vask")!!, "b") && !d.gjelder(d.oppgave("vask")!!, "a")); assertTrue(!d.gjelder(d.oppgave("stov")!!, "b"))
         assertEquals(13, d.snitt("vask"))
-        val f = d.copy(oppsett = Oppsett(ferieFra = idag.minusDays(10), ferieTil = idag.minusDays(1)))
+        val f = d.copy(oppsett = Oppsett(ferieFra = idag.minusDays(15), ferieTil = idag.minusDays(6)))
         assertEquals("Ti feriedager legges til", "3 dager over", statusTekst(f.status(f.oppgave("vask")!!, idag)))
         assertEquals(9, d.copy(oppsett = Oppsett(noyaktighet = "rolig")).intervall(d.oppgave("vask")!!)); assertEquals(5, d.copy(oppsett = Oppsett(noyaktighet = "grundig")).intervall(d.oppgave("vask")!!))
     }
