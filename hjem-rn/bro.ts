@@ -72,9 +72,9 @@ function lagre(id: string, v: unknown) { sett({ rader: { ...t.rader, [P + id]: v
 function slett(id: string) { const r = { ...t.rader }; delete r[P + id]; sett({ rader: r }); si({ type: 'slett', id: P + id }); }
 
 // Oppsettet: ett for hver profil, og for Tor ett når han er nær
-const nokkel = (naer: boolean) => `vegg.${t.profil}.${t.profil === 'Tor' && naer ? 'naer' : 'borte'}`;
+const nokkel = (naer: boolean, profil = t.profil) => `vegg.${profil}.${profil === 'Tor' && naer ? 'naer' : 'borte'}`;
 export function fliser(naer = t.naer): Flis[] { return t.rader[P + nokkel(naer)] ?? (naer === t.naer ? t.start : []); }
-export function lagreFliser(f: Flis[], naer = t.naer) { lagre(nokkel(naer), f); }
+export function lagreFliser(f: Flis[], naer = t.naer, profil = t.profil) { lagre(nokkel(naer, profil), f); }
 /** Hvordan en flis maksimeres. Tor prøver ut tre måter (28.12.2026); chatten bytter ved å skrive raden. */
 export function storValg(): 'knapp' | 'tittel' | 'overalt' { const v = t.rader[P + 'valg.stor']; return v === 'tittel' || v === 'overalt' ? v : 'knapp'; }
 /** Bare Tor har to oppsett. Det andre finnes først når det er lagret. */
