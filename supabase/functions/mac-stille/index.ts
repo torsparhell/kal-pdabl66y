@@ -10,9 +10,14 @@ const UTSTEDER = "https://token.actions.githubusercontent.com";
 const JWKS = createRemoteJWKSet(new URL(`${UTSTEDER}/.well-known/jwks`));
 const REPO = "torsparhell/kal-pdabl66y";
 
-/** Bare jobbene i felles-apple.yml på main i vårt eget repo (appenes workflows kaller den). */
+/** Bare jobbene i felles-apple.yml på main i vårt eget repo (appenes workflows kaller den), og skjermbildene
+ *  (skjermbilder-ios.yml på grenene skjermbilder/…, Tor 28.12.2026). */
 export function slipperInn(k: Record<string, unknown>): boolean {
-  return k.repository === REPO && k.ref === "refs/heads/main" && k.job_workflow_ref === `${REPO}/.github/workflows/felles-apple.yml@refs/heads/main`;
+  if (k.repository !== REPO) return false;
+  const ref = String(k.ref ?? "");
+  if (ref === "refs/heads/main" && k.job_workflow_ref === `${REPO}/.github/workflows/felles-apple.yml@refs/heads/main`) return true;
+  return (ref === "refs/heads/main" || ref.startsWith("refs/heads/skjermbilder/")) &&
+    k.job_workflow_ref === `${REPO}/.github/workflows/skjermbilder-ios.yml@${ref}`;
 }
 
 const svar = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
