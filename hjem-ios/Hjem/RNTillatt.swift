@@ -1,0 +1,41 @@
+import Foundation
+
+/// Det React Native får lov til utover det som ligger i appen, lest fra raden «hjem.tillatt» på serveren. Koden over nett kan
+/// ikke skrive raden (den kan bare skrive «hjem.prove.rn.» og «hjem.rn.valg.»). Slik kan nye kilder og apper legges til uten
+/// nytt bygg: {"v": {"kilder": {"moter": {"tabell": "…", "valg": {"select": "…"}, "hvert": 300, "kunTor": true}},
+/// "tabeller": ["…"], "apper": ["…"]}}
+@MainActor
+final class RNTillatt {
+    static let shared = RNTillatt()
+    static let rad = "hjem.tillatt"
+    struct Kilde: Codable, Equatable { var tabell: String; var valg: [String: String]; var hvert: Double?; var kunTor: Bool? }
+    private struct Innhold: Codable, Equatable { var kilder: [String: Kilde]?; var tabeller: [String]?; var apper: [String]? }
+    private struct Rad: Decodable { var v: Innhold }
+    private var innhold = UserDefaults.standard.data(forKey: "hjem.rn.tillatt").flatMap { try? JSONDecoder().decode(Innhold.self, from: $0) } ?? Innhold()
+
+    /// Aldri, uansett hva raden sier: Elisabeths data, innlogginger, nøkler og innholdet i e-post
+    private static func aldri(_ t: String) -> Bool {
+        ["vaner", "elisabeth", "config", "ctx", "brev_", "konto", "token", "nokkel", "hjem_innstillinger", "symptom", "hard75"].contains { t.lowercased().contains($0) }
+    }
+    var kilder: [String: Kilde] { (innhold.kilder ?? [:]).filter { !Self.aldri($0.value.tabell) && $0.value.tabell.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "/") } } }
+    var tabeller: Set<String> { Set((innhold.tabeller ?? []).filter { !Self.aldri($0) }) }
+    var apper: Set<String> { Set(innhold.apper ?? []) }
+
+    func ta(_ raw: Data) {
+        guard let ny = try? JSONDecoder().decode(Rad.self, from: raw).v, ny != innhold else { return }
+        innhold = ny
+        UserDefaults.standard.set(try? JSONEncoder().encode(ny), forKey: "hjem.rn.tillatt")
+        RNBro.shared.si(["type": "tillatt", "kilder": Array(kilder.keys).sorted()])
+    }
+
+    /// Adressen til en av Tors apper, med mål når appen har det. Swift bygger den, så koden aldri kan åpne noe annet.
+    static func adresse(_ app: String, _ maal: [String: Any]) -> URL? {
+        var c = URLComponents()
+        c.scheme = app
+        c.host = ""
+        if let sted = maal["sted"] as? String, sted.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) { c.host = sted }
+        let felt = (maal["felt"] as? [String: String] ?? [:]).filter { $0.value.count < 500 }
+        if !felt.isEmpty { c.queryItems = felt.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        return c.url ?? URL(string: app + "://")
+    }
+}

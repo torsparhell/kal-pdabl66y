@@ -74,7 +74,7 @@ public enum GjorelisteUtlogging {
 }
 
 @MainActor
-private final class Holder: ObservableObject {
+final class Holder: ObservableObject {
     static let shared = Holder()
     /// Gjøreliste- og husarbeidsflisa deler lista: den som våkner først, henter for begge
     var sist = Date.distantPast
