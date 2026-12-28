@@ -1,6 +1,7 @@
 import Felles
 import Photos
 import SwiftUI
+import Vision
 
 /// Bilde-flisa: bilder fra et album i Bilder-appen på iPaden (tomt valg = Favoritter), fra Google Foto
 /// eller fra telefonen (TelefonBilder), i loop.
@@ -80,6 +81,21 @@ enum VeggBilde: Hashable {
     case ipad(PHAsset)
     case fil(URL)
 
+    /// Det samme etter omstart
+    var id: String {
+        switch self {
+        case .ipad(let b): b.localIdentifier
+        case .fil(let url): url.lastPathComponent
+        }
+    }
+    /// Et bilde som er beskåret eller endret, får nytt utsnitt
+    var motivId: String {
+        switch self {
+        case .ipad(let b): "\(b.localIdentifier) \(Int(b.modificationDate?.timeIntervalSince1970 ?? 0))"
+        case .fil(let url): url.lastPathComponent
+        }
+    }
+
     func last(side: CGFloat) async -> UIImage? {
         switch self {
         case .ipad(let b): await Album.last(b, side: side)
@@ -114,27 +130,147 @@ extension VeggFlis {
     }
 }
 
-/// Ett bilde ligger klart per bildeflis, så «Borte» ikke venter når den kommer fram (Tor 27.12.2026)
+/// Det bildeflisene viser. Deles av alle flisene med samme kilde, og huskes når appen starter på nytt (Tor 28.12.2026):
+/// et bilde som skal stå i en time, står i en time, også når han bytter app eller veggen tegnes på nytt.
 @MainActor
 enum BildeForrad {
-    static var siste: [String: UIImage] = [:]
+    /// Et bilde som er lest inn, og det viktigste i det. Det ligger klart, så «Borte» ikke venter når den kommer fram (27.12.2026).
+    struct Klar { let id: String; let bilde: UIImage; let motiv: Bildemotiv }
+    static var siste: [String: Klar] = [:]
     /// Lengste side: så stor som skjermen på iPaden (2160 × 1620)
     static let side: CGFloat = 2160
+    /// Bildene som ikke er vist i denne runden, så ingen kommer to ganger før alle er vist. `gjelder`: utvalget de er trukket fra.
+    private static var poser: [String: (gjelder: String, ider: [String])] = [:]
+
+    private static func plass(_ nøkkel: String) -> String { "vegg.bilder.vist." + nøkkel }
+    static func vist(_ nøkkel: String) -> BildeVist? {
+        UserDefaults.standard.data(forKey: plass(nøkkel)).flatMap { try? JSONDecoder().decode(BildeVist.self, from: $0) }
+    }
+    /// Et nytt bilde er framme. Tiden regnes fra nå.
+    static func noter(_ nøkkel: String, _ id: String) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(BildeVist(id: id, byttet: .now)), forKey: plass(nøkkel))
+    }
+
+    /// Neste bilde i runden. nil: runden er ferdig.
+    static func trekk(_ nøkkel: String, gjelder: String) -> String? {
+        guard var p = poser[nøkkel], p.gjelder == gjelder, !p.ider.isEmpty else { return nil }
+        let id = p.ider.removeFirst()
+        poser[nøkkel] = p
+        return id
+    }
+    static func nyRunde(_ nøkkel: String, gjelder: String, _ ider: [String], tilfeldig: Bool) {
+        if let p = poser[nøkkel], p.gjelder == gjelder, !p.ider.isEmpty { return }
+        let nå = vist(nøkkel)?.id
+        poser[nøkkel] = (gjelder, BildeVist.neste(ider, etter: nå, tilfeldig: tilfeldig).filter { ider.count == 1 || $0 != nå })
+    }
+
+    static func last(_ b: VeggBilde) async -> Klar? {
+        guard let bilde = await b.last(side: side) else { return nil }
+        return Klar(id: b.id, bilde: bilde, motiv: await Motivfinner.shared.finn(b.motivId, bilde))
+    }
+
     static func hent(_ fliser: [VeggFlis]) async {
         for f in fliser {
             // Spør aldri om tilgang her; det gjør flisa selv
             guard !f.fraIpad || PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized,
                   siste[f.bildeNøkkel] == nil else { continue }
-            let liste = f.bilder()
-            guard let b = (f.tilfeldig ?? true) ? liste.randomElement() : liste.first else { continue }
-            siste[f.bildeNøkkel] = await b.last(side: Self.side)
+            let liste = f.bilder(), nå = vist(f.bildeNøkkel)
+            guard let b = liste.first(where: { $0.id == nå?.id }) ?? ((f.tilfeldig ?? true) ? liste.randomElement() : liste.first),
+                  let klar = await last(b), siste[f.bildeNøkkel] == nil else { continue }
+            siste[f.bildeNøkkel] = klar
+            if vist(f.bildeNøkkel) == nå, klar.id != nå?.id { noter(f.bildeNøkkel, klar.id) }
+        }
+    }
+}
+
+/// Finner det viktigste i et bilde, på enheten: ansikter først, så katt eller hund, ellers det øyet ser på først. Regnes ut én
+/// gang per bilde, ett om gangen og i liten størrelse, så iPad 9 (3 GB) har plass. Bare rutene lagres.
+actor Motivfinner {
+    static let shared = Motivfinner()
+    private static let fil = URL.applicationSupportDirectory.appending(path: "bildemotiv.json")
+    private var kjente: [String: Bildemotiv]?
+    private var lagret = Date.distantPast
+    private var logget = false
+
+    func finn(_ id: String, _ bilde: UIImage) -> Bildemotiv {
+        var alle = kjente ?? (try? Data(contentsOf: Self.fil)).flatMap { try? JSONDecoder().decode([String: Bildemotiv].self, from: $0) } ?? [:]
+        defer { kjente = alle }
+        if let m = alle[id] { return m }
+        do {
+            let m = try Self.les(bilde)
+            if alle.count > 4000 { for n in Array(alle.keys.prefix(1000)) { alle[n] = nil } }
+            alle[id] = m
+            // Skjer det ofte, skrives det sjeldnere. Går noe tapt, regnes det ut på nytt.
+            if Date().timeIntervalSince(lagret) > 30 {
+                lagret = Date()
+                try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+                try? JSONEncoder().encode(alle).write(to: Self.fil, options: .atomic)
+            }
+            return m
+        } catch {
+            // Bildet midtstilles som før, og prøves igjen neste gang
+            if !logget { logget = true; Feillogg.logg("vegg.bilder.motiv", "\(error)") }
+            return .ingen
+        }
+    }
+
+    static func les(_ bilde: UIImage) throws -> Bildemotiv {
+        try autoreleasepool {
+            let piksler = max(bilde.size.width, bilde.size.height) * bilde.scale, k = bilde.scale * 1024 / max(1, piksler)
+            let lite = piksler > 1024 ? bilde.preparingThumbnail(of: CGSize(width: bilde.size.width * k, height: bilde.size.height * k)) ?? bilde : bilde
+            guard let cg = lite.cgImage else { return .ingen }
+            let leser = VNImageRequestHandler(cgImage: cg, orientation: retning(lite.imageOrientation))
+            // Vision regner fra nederste venstre hjørne
+            func snu(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height) }
+            func største(_ r: [CGRect]) -> [CGRect] { Array(r.sorted { $0.width * $0.height > $1.width * $1.height }.prefix(12)) }
+            let ansikt = VNDetectFaceRectanglesRequest()
+            try leser.perform([ansikt])
+            let hoder = (ansikt.results ?? []).filter { $0.confidence > 0.5 }.map { Bildeutsnitt.medHår(snu($0.boundingBox)) }
+            if !hoder.isEmpty { return Bildemotiv(ruter: største(hoder), ansikter: true) }
+            let dyr = VNRecognizeAnimalsRequest()
+            try leser.perform([dyr])
+            let katter = (dyr.results ?? []).filter { $0.confidence > 0.5 }.map { snu($0.boundingBox) }
+            if !katter.isEmpty { return Bildemotiv(ruter: største(katter)) }
+            let blikk = VNGenerateAttentionBasedSaliencyImageRequest()
+            try leser.perform([blikk])
+            return Bildemotiv(ruter: største((blikk.results?.first?.salientObjects ?? []).map { snu($0.boundingBox) }))
+        }
+    }
+
+    private static func retning(_ o: UIImage.Orientation) -> CGImagePropertyOrientation {
+        switch o {
+        case .up: .up
+        case .down: .down
+        case .left: .left
+        case .right: .right
+        case .upMirrored: .upMirrored
+        case .downMirrored: .downMirrored
+        case .leftMirrored: .leftMirrored
+        case .rightMirrored: .rightMirrored
+        @unknown default: .up
+        }
+    }
+}
+
+/// Bildet fyller flisa, med det viktigste innenfor. Følger med når flisa skifter form.
+struct UtsnittBilde: View {
+    let klar: BildeForrad.Klar
+
+    var body: some View {
+        GeometryReader { g in
+            let r = Bildeutsnitt.ramme(bilde: klar.bilde.size, flis: g.size, motiv: klar.motiv)
+            Image(uiImage: klar.bilde).resizable()
+                .frame(width: r.width, height: r.height)
+                .offset(x: r.minX, y: r.minY)
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+                .clipped()
         }
     }
 }
 
 struct BilderInnhold: View {
     let flis: VeggFlis
-    @State private var bilde: UIImage?
+    @State private var bilde: BildeForrad.Klar?
     @State private var melding: String?
     @State private var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     @ObservedObject private var google = GoogleFoto.shared
@@ -144,12 +280,13 @@ struct BilderInnhold: View {
         GeometryReader { g in
             ZStack {
                 (flis.full ? Color.black : Color(.secondarySystemGroupedBackground))
-                if let bilde = bilde ?? BildeForrad.siste[flis.bildeNøkkel] {
-                    Image(uiImage: bilde).resizable()
-                        .aspectRatio(contentMode: flis.full ? .fit : .fill)
-                        .frame(width: g.size.width, height: g.size.height)
-                        .id(bilde)
-                        .transition(.opacity)
+                if let klar = bilde ?? BildeForrad.siste[flis.bildeNøkkel] {
+                    Group {
+                        if flis.full { Image(uiImage: klar.bilde).resizable().aspectRatio(contentMode: .fit) } else { UtsnittBilde(klar: klar) }
+                    }
+                    .frame(width: g.size.width, height: g.size.height)
+                    .id(klar.id)
+                    .transition(.opacity)
                 } else if let melding {
                     Text(melding).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
                 }
@@ -183,12 +320,12 @@ struct BilderInnhold: View {
                 return
             }
         }
+        let nøkkel = flis.bildeNøkkel, sekunder = max(1, flis.sekunder ?? 20), gjelder = omstart
         while !Task.isCancelled {
-            var liste = flis.bilder()
-            if flis.tilfeldig ?? true { liste.shuffle() }
+            let liste = flis.bilder()
             if liste.isEmpty {
                 bilde = nil
-                BildeForrad.siste[flis.bildeNøkkel] = nil
+                BildeForrad.siste[nøkkel] = nil
                 if flis.fraGoogle {
                     melding = google.feil ?? "Ingen bilder fra Google Foto ennå. Hold på flisa, trykk blyanten og velg bilder."
                 } else if flis.fraTelefon {
@@ -200,20 +337,52 @@ struct BilderInnhold: View {
                 continue
             }
             melding = nil
-            var vist = 0
-            for b in liste {
+            let finnes = Dictionary(liste.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            BildeForrad.nyRunde(nøkkel, gjelder: gjelder, liste.map(\.id), tilfeldig: flis.tilfeldig ?? true)
+            // Runden går til alle er vist; så leses albumet på nytt
+            while !Task.isCancelled {
+                let vist = BildeForrad.vist(nøkkel)
+                if let vist, let b = finnes[vist.id], vist.igjen(sekunder: sekunder, nå: .now) > 0, await vis(b, nøkkel) {
+                    try? await Task.sleep(for: .seconds(max(0.05, vist.igjen(sekunder: sekunder, nå: .now))))
+                    continue
+                }
                 guard !Task.isCancelled else { return }
-                guard let ny = await b.last(side: BildeForrad.side) else { continue }
-                guard !Task.isCancelled else { return }
-                vist += 1
-                BildeForrad.siste[flis.bildeNøkkel] = ny
-                withAnimation(.easeInOut(duration: 1)) { bilde = ny }
-                try? await Task.sleep(for: .seconds(flis.sekunder ?? 20))
+                if await !bytt(nøkkel, gjelder: gjelder, finnes, etter: vist) { break }
             }
-            // Ingen av bildene kunne hentes: ikke spinn
-            // Heller ikke når et bilde alt står framme og nettet er borte: da gikk løkka rundt uten pause
-            if vist == 0 { try? await Task.sleep(for: .seconds(60)) }
         }
+    }
+
+    private func sett(_ klar: BildeForrad.Klar) {
+        guard bilde?.id != klar.id else { return }
+        withAnimation(bilde == nil ? nil : .easeInOut(duration: 1)) { bilde = klar }
+    }
+
+    /// Bildet som alt gjelder. Er det framme fra før, skjer det ingenting.
+    private func vis(_ b: VeggBilde, _ nøkkel: String) async -> Bool {
+        if let klar = BildeForrad.siste[nøkkel], klar.id == b.id { sett(klar); return true }
+        guard let klar = await BildeForrad.last(b), !Task.isCancelled else { return false }
+        BildeForrad.siste[nøkkel] = klar
+        sett(klar)
+        return true
+    }
+
+    /// Neste bilde i runden som lar seg hente. false: ingen igjen.
+    private func bytt(_ nøkkel: String, gjelder: String, _ finnes: [String: VeggBilde], etter vist: BildeVist?) async -> Bool {
+        var prøvd = false
+        while !Task.isCancelled, let id = BildeForrad.trekk(nøkkel, gjelder: gjelder) {
+            prøvd = true
+            guard let b = finnes[id], let klar = await BildeForrad.last(b) else { continue }
+            guard !Task.isCancelled else { return false }
+            // En annen flis med samme kilde byttet imens: da gjelder det bildet
+            guard BildeForrad.vist(nøkkel) == vist else { return true }
+            BildeForrad.siste[nøkkel] = klar
+            BildeForrad.noter(nøkkel, id)
+            sett(klar)
+            return true
+        }
+        // Ingen av bildene kunne hentes (nettet er borte): ikke spinn
+        if prøvd { try? await Task.sleep(for: .seconds(60)) }
+        return false
     }
 }
 

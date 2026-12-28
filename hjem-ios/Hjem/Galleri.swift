@@ -221,12 +221,16 @@ struct BildeGalleri<Knapper: View>: View {
         let liste = await kilde.bilder()
         if liste.isEmpty { tomt = await kilde.hvorforTomt() }
         bilder = liste
-        valgt = ((flis.tilfeldig ?? true) ? liste.randomElement() : liste.first)?.id
+        // Det som står på flisa, også i fullskjerm
+        let vist = BildeForrad.vist(flis.bildeNøkkel)?.id
+        valgt = (liste.first { $0.id == vist } ?? ((flis.tilfeldig ?? true) ? liste.randomElement() : liste.first))?.id
     }
 
     private func videre() async {
         guard !album, !selfie else { return }
-        try? await Task.sleep(for: .seconds(max(10, flis.sekunder ?? 20)))
+        let sekunder = max(10, flis.sekunder ?? 20), vist = BildeForrad.vist(flis.bildeNøkkel)
+        if let valgt, valgt != vist?.id { BildeForrad.noter(flis.bildeNøkkel, valgt) }
+        try? await Task.sleep(for: .seconds(vist?.id == valgt ? max(1, vist?.igjen(sekunder: sekunder, nå: .now) ?? 0) : Double(sekunder)))
         guard !Task.isCancelled, let bilder, bilder.count > 1 else { return }
         let i = bilder.firstIndex { $0.id == valgt } ?? 0
         var neste = (i + 1) % bilder.count
