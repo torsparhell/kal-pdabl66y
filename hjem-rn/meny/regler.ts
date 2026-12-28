@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { husk, les, si, useTilstand } from '../bro';
 import { type Hendelse, type Laat, useKilde, utfor, type Vaersted, type Vakt } from '../fliser/data';
-import { fliser as veggFliser, kjorStemning, oppsettFliser, settVisning, stemninger, vis, visning, veggId, type VeggStil } from './vegg';
+import { fliser as veggFliser, kjorStemning, oppsettFliser, settVisning, stemninger, visning, veggId, type VeggStil } from './vegg';
 import type { TemaId } from '../tema/temaer';
 import { TEMAER } from '../tema/temaer';
 import { boble } from './butikk';
@@ -62,13 +62,15 @@ export const NAAR: Naar[] = [
 /** Alt som gjelder veggen, legges oppå. Regelens eget oppsett tas bort igjen når den går tilbake. */
 function oppaa(r: Regel, navn: string, ikon: string, e: { fliser?: ReturnType<typeof veggFliser>; stil?: Partial<VeggStil>; stor?: string }) {
   const for_ = visning(), fra = 'regel:' + r.id;
-  vis({ ...(for_ ?? {}), navn, ikon, fra, ...e, fliser: e.fliser ?? for_?.fliser, stil: { ...for_?.stil, ...e.stil } }, `${navn}, fordi ${NAAR.find((n) => n.id === r.naar)?.tekst(r.naarV) ?? ''}`);
-  return () => { if (visning()?.fra === fra) settVisning(for_?.fra === fra ? null : for_); };
+  // Ingen boble: stripa på veggen forklarer hvorfor, og har «Gå tilbake» og «Slå av regelen»
+  settVisning({ navn, ikon, fra, grunn: grunnFor(r, navn), stor: e.stor, fliser: e.fliser ?? for_?.fliser, stil: { ...for_?.stil, ...e.stil }, til: for_?.til, for_: for_?.fra === fra ? for_.for_ : for_ });
+  return () => { if (visning()?.fra === fra) settVisning(visning()?.for_ ?? null); };
 }
+const grunnFor = (r: Regel, navn: string) => `${navn} fordi ${NAAR.find((n) => n.id === r.naar)?.tekst(r.naarV) ?? 'en regel er på'}`;
 const flisnavn = (t: string) => finnType(t)?.navn ?? les().typer.find((x) => x.type === t)?.navn ?? 'flisa';
 
 export const SAA: Saa[] = [
-  { id: 'stemning', navn: 'Bytt stemning', ikon: 'sparkles', farge: '#5E3AA8', felt: [{ id: 'stemning', navn: 'Stemning', slag: 'stemning', standard: 'morgen' }], tekst: (v) => `bytt til ${stemninger().find((s) => s.id === v.stemning)?.navn ?? ''}`, gjor: async (v, r) => { const a = await kjorStemning(v.stemning, true); boble(`${stemninger().find((s) => s.id === v.stemning)?.navn}, fordi ${NAAR.find((n) => n.id === r.naar)?.tekst(r.naarV) ?? ''}`, a); return a; } },
+  { id: 'stemning', navn: 'Bytt stemning', ikon: 'sparkles', farge: '#5E3AA8', felt: [{ id: 'stemning', navn: 'Stemning', slag: 'stemning', standard: 'morgen' }], tekst: (v) => `bytt til ${stemninger().find((s) => s.id === v.stemning)?.navn ?? ''}`, gjor: (v, r) => kjorStemning(v.stemning, { grunn: grunnFor(r, stemninger().find((s) => s.id === v.stemning)?.navn ?? 'Veggen'), fra: 'regel:' + r.id, kalender: sist.kalender }) },
   { id: 'overst', navn: 'Legg en flis øverst', ikon: 'arrow.up.to.line', farge: '#1C4E80', felt: [{ id: 'flis', navn: 'Flis', slag: 'flis', standard: '' }], tekst: (v) => `legg ${flisnavn(v.flis)} øverst`, gjor: (v, r) => { const l = veggFliser(), f = l.find((x) => x.type === v.flis || x.id === v.flis); if (!f || (f.x === 0 && f.y === 0)) return; const etter = plasser(l, { ...f, x: 0, y: 0 }); if (etter) return oppaa(r, `${flisnavn(f.type)} ligger øverst`, 'arrow.up.to.line', { fliser: etter }); } },
   { id: 'stor', navn: 'Gjør en flis stor', ikon: 'arrow.up.left.and.arrow.down.right', farge: '#0F6E6E', felt: [{ id: 'flis', navn: 'Flis', slag: 'flis', standard: '' }], tekst: (v) => `gjør ${flisnavn(v.flis)} stor`, gjor: (v, r) => { const f = veggFliser().find((x) => x.type === v.flis || x.id === v.flis); if (f) return oppaa(r, `${flisnavn(f.type)} er stor`, 'arrow.up.left.and.arrow.down.right', { stor: f.id }); } },
   { id: 'oppsett', navn: 'Vis en lagret vegg', ikon: 'bookmark.fill', farge: '#1F7A4D', felt: [{ id: 'oppsett', navn: 'Vegg', slag: 'oppsett', standard: '' }], tekst: (v) => (v.oppsett ? `vis ${hent<{ navn?: string } | null>(v.oppsett.replace(':', '.'), null)?.navn ?? 'veggen'}` : 'vis en lagret vegg'), gjor: (v, r) => { const f = oppsettFliser(v.oppsett); if (f) return oppaa(r, hent<{ navn?: string } | null>('lagret.' + v.oppsett.slice(7), null)?.navn ?? 'Veggen', 'bookmark.fill', { fliser: f }); } },
@@ -84,6 +86,13 @@ export const SAA: Saa[] = [
 
 export const regler = () => hent<Regel[]>('regler', []);
 export const settRegler = (r: Regel[]) => skriv('regler', r);
+/** «Slå av denne regelen» fra stripa på veggen */
+export function slaaAvRegel(id: string) {
+  const for_ = regler(), v = visning();
+  settRegler(for_.map((r) => (r.id === id ? { ...r, paa: false } : r)));
+  if (v?.fra === 'regel:' + id) settVisning(v.for_ ?? null);
+  boble('Regelen er av', () => { settRegler(for_); if (v) settVisning(v); });
+}
 export const standardV = (f: Felt[]): Verdier => Object.fromEntries(f.map((x) => [x.id, x.slag === 'flis' ? veggFliser()[0]?.type ?? katalog()[0]?.type ?? '' : x.standard]));
 /** Forslag han kan slå på med ett trykk */
 export const FORSLAG: Omit<Regel, 'id' | 'paa' | 'vegg'>[] = [
@@ -132,7 +141,7 @@ export function useRegler(naa: number, ekte: boolean) {
       husk('regel.' + r.id, naaPaa ? 'paa' : 'av');
       if (naaPaa) Promise.resolve(SAA.find((s) => s.id === r.saa)!.gjor(r.saaV, r)).then((a) => { angrer.current[r.id] = a || undefined; }).catch(() => {});
       // Etter en omstart er angre borte; da tas bare det regelen la oppå veggen bort
-      else if (r.tilbake) { const a = angrer.current[r.id]; if (a) a(); else if (visning()?.fra === 'regel:' + r.id) settVisning(null); delete angrer.current[r.id]; }
+      else if (r.tilbake) { const a = angrer.current[r.id]; if (a) a(); else if (visning()?.fra === 'regel:' + r.id) settVisning(visning()?.for_ ?? null); delete angrer.current[r.id]; }
     }
   }, [paa, ekte, l.map((r) => r.id).join()]);
 }

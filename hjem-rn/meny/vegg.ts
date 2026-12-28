@@ -1,11 +1,12 @@
 import { type Flis, fliser as broFliser, husk, innhold, lagreFliser as broLagre, lagreInnhold, les, nyId, si, slettInnhold } from '../bro';
-import { utfor } from '../fliser/data';
+import { type Hendelse, utfor } from '../fliser/data';
 import { hoytidstema, tema, type TemaId, temaFarge, temaStil } from '../tema/temaer';
 import { type Stil, VANLIG } from '../tema/stil';
 import { boble } from './butikk';
 import { finnType, tegnesHer } from './katalog';
 import { alle, hent, lagButikk, skriv } from './lager';
-import { medStr, pakk, settOpp, storste } from './plass';
+import { ledig, medStr, pakk, plasser, settOpp, storste } from './plass';
+import { kl } from './tid';
 import { veggvalg } from './veggvalg';
 
 // Hele veggen: utseende, midlertidige oppsett, lagrede vegger, historikk, stemninger og profiler.
@@ -74,26 +75,54 @@ export type Visning = {
   navn: string; ikon: string; fliser?: Flis[]; stil?: Partial<VeggStil>;
   /** Går tilbake av seg selv */
   til?: number;
-  /** Hvem som satte den på: «stemning:film», «regel:abc», «prov», «besok» */
+  /** Hvem som satte den på: «stemning:film», «regel:abc», «prov», «sendt» */
   fra: string;
   /** Flisa som står stor */
   stor?: string;
+  /** Slutter når kalenderhendelsen er over. `til` følger med hvis den flyttes. */
+  hendelse?: string;
+  /** Det veggen går tilbake til når denne er over. Uten: hans egen vegg. */
+  for_?: Visning | null;
+  /** Hvorfor den vises, når en regel satte den på */
+  grunn?: string;
+  /** Det som skal settes tilbake når den er over: skjermens lysstyrke og Besøk */
+  skjerm?: boolean; besok?: boolean;
 };
 const visrad = (v = veggId()) => `vis.${v}`;
-export function visning(naa = Date.now()): Visning | null { const v = hent<Visning | null>(visrad(), null); return v && (!v.til || v.til > naa) ? v : null; }
+/** Regnes ut hver gang fra raden, så veggen er riktig også etter strømbrudd */
+export function visning(naa = Date.now()): Visning | null {
+  let v = hent<Visning | null>(visrad(), null);
+  while (v?.til && v.til <= naa) v = v.for_ ?? null;
+  return v;
+}
+const kort = (v: Visning | null, n = 2): Visning | null => (v ? { ...v, for_: n ? kort(v.for_ ?? null, n - 1) : null } : null);
 export function settVisning(v: Visning | null, vegg = veggId()) { skriv(visrad(vegg), v); }
 /** Viser noe midlertidig. Angre går til det som sto der. */
 export function vis(v: Visning, tekst: string, ogsaa?: () => void) {
   const for_ = visning();
-  settVisning(v);
+  settVisning({ ...v, for_: kort(for_) });
   boble(tekst, () => { settVisning(for_); ogsaa?.(); });
 }
 export function tilbake() {
   const v = visning();
   if (!v) return;
-  settVisning(null);
-  boble('Veggen er som før', () => settVisning(v));
+  settVisning(v.for_ ?? null);
+  ryddEtter(v);
+  boble(v.for_ ? `Tilbake til ${v.for_.navn}` : 'Veggen er som før', () => settVisning(v));
 }
+/** Skjermen og Besøk går tilbake når det midlertidige er over */
+export function ryddEtter(v: Visning) {
+  if (v.skjerm) si({ type: 'lysstyrke', v: 1 });
+  if (v.besok) si({ type: 'besok', paa: false });
+}
+/** Ett trykk til: en time lenger */
+export function forleng(minutter = 60) {
+  const v = visning();
+  if (!v?.til) return;
+  settVisning({ ...v, til: v.til + minutter * 60000, hendelse: undefined });
+  boble(`${v.navn} til ${kl(v.til + minutter * 60000)}`, () => settVisning(v));
+}
+export function settSlutt(til?: number, hendelse?: string) { const v = visning(); if (v) settVisning({ ...v, til, hendelse }); }
 /** Gjør det midlertidige til hans vegg. Den gamle ligger i historikken. */
 export function behold() {
   const v = visning();
@@ -140,7 +169,7 @@ const skrivValg = (id: string, type: string, e: Record<string, unknown>) => {
   lagreInnhold(id, { type, ...e } as never);
 };
 /** Det som er innhold, ikke utseende: skal aldri smitte til andre fliser */
-const INNHOLD = new Set(['type', 'rader', 'tekst', 'dato', 'slutt', 'igjen', 'lengde', 'nett', 'passord', 'punkter', 'bilde', 'navn', 'fliser', 'vist']);
+const INNHOLD = new Set(['type', 'rader', 'tekst', 'dato', 'slutt', 'igjen', 'lengde', 'nett', 'passord', 'punkter', 'bilde', 'navn', 'fliser', 'vist', 'forrige', 'visSlutt', 'visHendelse']);
 export function settValg(f: Flis, endring: Record<string, unknown>, tekst?: string) {
   const for_ = valgFor(f), gamle = Object.fromEntries(Object.keys(endring).map((k) => [k, for_[k] ?? null]));
   const maal = [valgId(f)];
@@ -177,33 +206,77 @@ export function iTid(valg: Record<string, unknown>, d: Date): boolean {
   const ukedag = (d.getDay() + 6) % 7;
   return dager.includes(over && t < til! ? (ukedag + 6) % 7 : ukedag);
 }
+/** «Vis til» er passert */
+export const utlopt = (v: Record<string, unknown>, naa: number) => typeof v.visSlutt === 'number' && v.visSlutt > 0 && v.visSlutt <= naa;
+/** Flisa som tar plassen: en valgt flis, den som var der før, eller ingen */
+function istedet(f: Flis, v: Record<string, unknown>, hva: unknown): Flis | null {
+  const for_ = v.forrige as { id: string; type: string } | undefined;
+  if (hva === 'tom') return null;
+  if (typeof hva === 'string' && hva && hva !== 'for') return { ...f, id: `${f.id}-${hva}`, type: hva };
+  return for_ ? { ...f, id: for_.id, type: for_.type } : null;
+}
 /** Flisene som skal stå på veggen nå. I Rediger vises alle. `tomme`: id-ene til flisene som er tomme. */
 export function synlige(f: Flis[], naa: number, tomme: Set<string>, rediger: boolean): Flis[] {
   if (rediger) return f;
-  const ut = f.filter((x) => { const v = valgFor(x); return iTid(v, new Date(naa)) && !(v.tom === 'skjul' && tomme.has(x.id)); });
-  return veggvalg().pakk && ut.length < f.length ? pakk(ut) : ut;
+  let borte = false;
+  const ut = f.flatMap((x) => {
+    const v = valgFor(x), ute = utlopt(v, naa);
+    const hva = ute ? v.istedet ?? 'for' : !iTid(v, new Date(naa)) ? v.istedet ?? 'tom' : tomme.has(x.id) && v.tom ? (v.tom === 'annen' ? v.tomFlis ?? 'tom' : 'tom') : null;
+    if (hva === null) return [x];
+    const n = istedet(x, v, hva);
+    if (!n) borte = true;
+    return n ? [n] : [];
+  });
+  return borte && (veggvalg().pakk || f.some((x) => valgFor(x).tom === 'skjul')) ? pakk(ut) : ut;
 }
 
 // ---------- Legge til, ta bort, bunker ----------
 export type Bort = { id: string; type: string; b: number; h: number; tid: number };
 export const tattBort = () => hent<Bort[]>('tattbort', []);
-export function leggTil(type: string, b: number, h: number, valg: Record<string, unknown>, hit?: { x: number; y: number; b: number; h: number } | null, brukId?: string): string | null {
-  const for_ = fliser(), { naer, vegg } = les(), p = profil(), id = brukId ?? (tegnesHer(type) ? nyId() : type);
-  if (for_.some((f) => f.id === id)) return null;
-  const etter = hit ? [...for_, { id, type, ...hit }] : medStr(for_, { id, type, x: 0, y: 0, b, h });
-  if (!etter) return null;
-  if (Object.keys(valg).length || !brukId) skrivValg(id === type ? `${type}@${veggId()}.${p}` : id, type, valg);
-  lagreFliser(etter);
-  if (brukId) skriv('tattbort', tattBort().filter((x) => x.id !== brukId));
-  boble(`${finnType(type)?.navn ?? 'Flisa'} er lagt til`, () => lagreFliser(for_, naer, p, vegg));
+/** Finner alltid en plass: ønsket størrelse, det største som er ledig, ellers blir den største flisa litt mindre */
+export function finnPlass(for_: Flis[], ny: Flis): { etter: Flis[]; mindre?: Flis } | null {
+  const p = ledig(for_, ny.b, ny.h);
+  if (p) return { etter: [...for_, { ...ny, ...p }] };
+  for (let a = ny.b * ny.h - 1; a > 0; a--) for (let b = ny.b; b >= 1; b--) {
+    if (a % b || a / b > ny.h) continue;
+    const q = ledig(for_, b, a / b);
+    if (q) return { etter: [...for_, { ...ny, ...q, b, h: a / b }] };
+  }
+  const stor = for_.filter((f) => f.b * f.h > 1 && !valgFor(f).fast).sort((x, y) => y.b * y.h - x.b * x.h)[0];
+  if (!stor) return null;
+  const liten = stor.h > 1 ? { ...stor, h: Math.ceil(stor.h / 2) } : { ...stor, b: 1 }, uten = for_.map((f) => (f.id === stor.id ? liten : f));
+  const r = finnPlass(uten, { ...ny, b: 1, h: Math.min(ny.h, 2) });
+  return r && { etter: r.etter, mindre: stor };
+}
+export const navnPaa = (f: { id: string; type: string }) => { const v = valgFor(f as Flis).navn; return (typeof v === 'string' && v) || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa'; };
+/** Ett trykk i «Legg til»: flisa er på veggen med en gang */
+export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b?: number; h?: number; hit?: { x: number; y: number; b: number; h: number } | null; id?: string } = {}): string | null {
+  const T = finnType(type), for_ = fliser(), { naer, vegg } = les(), p = profil(), id = o.id ?? (tegnesHer(type) ? nyId() : type);
+  if (for_.some((f) => f.id === id)) { boble(`${navnPaa({ id, type })} er alt på veggen`); return null; }
+  const ny = { id, type, x: 0, y: 0, b: o.b ?? T?.b ?? 1, h: o.h ?? T?.h ?? 2 }, hit = o.hit && !for_.some((a) => a.x < o.hit!.x + o.hit!.b && o.hit!.x < a.x + a.b && a.y < o.hit!.y + o.hit!.h && o.hit!.y < a.y + a.h) ? o.hit : null;
+  // Valgte han størrelsen selv, kan andre fliser flyttes. Ellers får de stå.
+  const flyttet = o.b ? medStr(for_, ny) : null, r = hit ? { etter: [...for_, { ...ny, ...hit }] } : flyttet ? { etter: flyttet } : finnPlass(for_, ny);
+  if (!r) { boble('Veggen er full. Ta bort en flis først'); return null; }
+  if (tegnesHer(type) && !o.id) skrivValg(id, type, valg);
+  lagreFliser(r.etter);
+  if (o.id) skriv('tattbort', tattBort().filter((x) => x.id !== o.id));
+  const m = 'mindre' in r ? r.mindre : undefined;
+  boble(`${navnPaa({ id, type })} er lagt til${m ? `. ${navnPaa(m)} ble mindre` : ''}`, () => lagreFliser(for_, naer, p, vegg));
   return id;
+}
+/** Setter en annen flis på samme plass, og husker hva som sto der */
+export function byttUt(f: Flis, type: string) {
+  const for_ = fliser(), { naer, vegg } = les(), p = profil(), id = tegnesHer(type) ? nyId() : type;
+  if (for_.some((x) => x.id === id)) { boble(`${navnPaa({ id, type })} er alt på veggen`); return; }
+  if (tegnesHer(type)) skrivValg(id, type, { forrige: { id: f.id, type: f.type } });
+  lagreFliser(for_.map((x) => (x.id === f.id ? { ...f, id, type } : x)));
+  boble(`${navnPaa({ id, type })} i stedet for ${navnPaa(f)}`, () => lagreFliser(for_, naer, p, vegg));
 }
 export function taBort(f: Flis) {
   const for_ = fliser(), borte = tattBort(), { naer, vegg } = les(), p = profil();
   lagreFliser(for_.filter((a) => a.id !== f.id));
   if (tegnesHer(f.type)) skriv('tattbort', [{ id: f.id, type: f.type, b: f.b, h: f.h, tid: Date.now() }, ...borte.filter((x) => x.id !== f.id)].slice(0, 40));
-  const navn = (valgFor(f).navn as string) || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa';
-  boble(`${navn} er tatt bort`, () => { lagreFliser(for_, naer, p, vegg); skriv('tattbort', borte); });
+  boble(`${navnPaa(f)} er tatt bort`, () => { lagreFliser(for_, naer, p, vegg); skriv('tattbort', borte); });
 }
 export function slettForGodt(b: Bort) {
   const for_ = tattBort(), i = innhold(b.id) ?? hent<object | null>('innhold.' + b.id, null);
@@ -300,38 +373,69 @@ export type Stemning = {
   /** Lys i prosent. 0 = av, null = rør ikke */
   lys?: number | null; varmt?: boolean;
   musikk?: { gjor: 'spill' | 'pause'; liste?: string; volum?: number } | null;
-  skjerm?: number | null; stille?: boolean;
+  skjerm?: number | null;
+  /** Besøks regler: det som er skjult for gjester, er skjult så lenge den varer */
+  besok?: boolean;
+  /** Når den slutter. Uten: til han slår den av. «hendelse»: når det som står i kalenderen nå, er over. */
+  slutt?: 'hendelse' | 'timer' | 'kl'; timer?: number; kl?: number;
+  /** Laget av ham selv */
+  egen?: boolean;
 };
 export const STEMNINGER: Stemning[] = [
   { id: 'hverdag', navn: 'Hverdag', ikon: 'house.fill', farge: '#1C4E80', under: 'Din vanlige vegg', lys: null, musikk: null, skjerm: null },
   { id: 'morgen', navn: 'Morgen', ikon: 'sunrise.fill', farge: '#A85A14', under: 'Været, dagen og det du må ha med', oppsett: 'morgen', stil: { bak: { slag: 'himmel' } }, lys: 60, musikk: null },
-  { id: 'sen', navn: 'Sen vakt', ikon: 'moon.fill', farge: '#3B3A78', under: 'Vakta stort og alt annet stille', oppsett: 'sen', lys: 20, varmt: true, musikk: { gjor: 'pause' }, skjerm: 40, stille: true },
-  { id: 'film', navn: 'Film', ikon: 'film.fill', farge: '#3A3A3C', under: 'Mørkt og rolig', oppsett: 'film', stil: { bak: { slag: 'flyt' } }, lys: 8, varmt: true, musikk: { gjor: 'pause' }, skjerm: 20, stille: true },
-  { id: 'gjester', navn: 'Gjester', ikon: 'person.2.fill', farge: '#8E2F63', under: 'Velkommen, nettet og musikk', oppsett: 'gjester', lys: 70, varmt: true, musikk: { gjor: 'spill', volum: 25 } },
-  { id: 'fest', navn: 'Fest', ikon: 'party.popper.fill', farge: '#A8432A', under: 'Musikk og farger', oppsett: 'fest', stil: { bak: { slag: 'omslag' }, glass: true }, lys: 50, musikk: { gjor: 'spill', volum: 45 } },
+  { id: 'sen', navn: 'Sen vakt', ikon: 'moon.fill', farge: '#3B3A78', under: 'Vakta stort og alt annet stille', oppsett: 'sen', lys: 20, varmt: true, musikk: { gjor: 'pause' }, skjerm: 40 },
+  { id: 'film', navn: 'Film', ikon: 'film.fill', farge: '#3A3A3C', under: 'Mørkt og rolig', oppsett: 'film', stil: { bak: { slag: 'flyt' } }, lys: 8, varmt: true, musikk: { gjor: 'pause' }, skjerm: 20 },
+  { id: 'gjester', navn: 'Gjester', ikon: 'person.2.fill', farge: '#8E2F63', under: 'Velkommen, nettet og musikk', oppsett: 'gjester', lys: 70, varmt: true, musikk: { gjor: 'spill', volum: 25 }, besok: true, slutt: 'hendelse' },
+  { id: 'fest', navn: 'Fest', ikon: 'party.popper.fill', farge: '#A8432A', under: 'Lysshow over hele veggen', oppsett: 'fest', stil: { bak: { slag: 'omslag' }, glass: true }, lys: 50, musikk: { gjor: 'spill', volum: 45 }, besok: true, slutt: 'hendelse' },
   { id: 'ferie', navn: 'Ferie', ikon: 'airplane', farge: '#0F6E6E', under: 'Uten jobb og post', oppsett: 'ferie', stil: { bak: { slag: 'aarstid' } }, lys: null, musikk: null },
-  { id: 'bortreist', navn: 'Bortreist', ikon: 'suitcase.fill', farge: '#5E5040', under: 'Lyset av og skjermen mørk', oppsett: 'bortreist', lys: 0, musikk: { gjor: 'pause' }, skjerm: 10, stille: true },
+  { id: 'bortreist', navn: 'Bortreist', ikon: 'suitcase.fill', farge: '#5E5040', under: 'Lyset av og skjermen mørk', oppsett: 'bortreist', lys: 0, musikk: { gjor: 'pause' }, skjerm: 10 },
 ];
-export const stemninger = (): Stemning[] => { const e = hent<Record<string, Partial<Stemning>>>('stemninger', {}); return STEMNINGER.map((s) => ({ ...s, ...e[s.id] })); };
-export function endreStemning(id: string, endring: Partial<Stemning>) { const e = hent<Record<string, object>>('stemninger', {}); skriv('stemninger', { ...e, [id]: { ...e[id], ...endring } }); }
+type Endringer = Record<string, Partial<Stemning> & { borte?: boolean }>;
+const endringer = () => hent<Endringer>('stemninger', {});
+/** De ferdige og hans egne */
+export const stemninger = (): Stemning[] => { const e = endringer(); return [...STEMNINGER.map((s) => ({ ...s, ...e[s.id] })), ...Object.entries(e).filter(([, v]) => v.egen && !v.borte).map(([id, v]) => ({ id, navn: 'Ny modus', ikon: 'star.fill', farge: '#5E3AA8', under: 'Laget av deg', lys: null, musikk: null, skjerm: null, ...v }) as Stemning)]; };
+export function endreStemning(id: string, endring: Partial<Stemning>) { const e = endringer(); skriv('stemninger', { ...e, [id]: { ...e[id], ...endring } }); }
+/** Ny modus av veggen slik den er nå, eller med lysshow. Den kan brukes med en gang. */
+export function nyModus(navn: string, e: Partial<Stemning> = {}): string {
+  const id = nyId(), for_ = endringer();
+  let oppsett = e.oppsett;
+  if (!oppsett) { const l = nyId(); skriv('lagret.' + l, { navn, ikon: 'star.fill', fliser: fliser(), tid: Date.now() } satisfies Lagret); oppsett = 'lagret:' + l; }
+  skriv('stemninger', { ...for_, [id]: { navn, ikon: 'star.fill', farge: '#5E3AA8', under: 'Laget av deg', ...e, oppsett, egen: true } });
+  boble(`${navn} er laget`, () => skriv('stemninger', for_));
+  return id;
+}
+export function slettModus(id: string) { const for_ = endringer(), { [id]: _, ...rest } = for_; skriv('stemninger', rest); boble(`${for_[id]?.navn ?? 'Modusen'} er slettet`, () => skriv('stemninger', for_)); }
 export const stemningNaa = () => { const f = visning()?.fra; return f?.startsWith('stemning:') ? f.slice(9) : 'hverdag'; };
 export const oppsettFliser = (o?: string): Flis[] | undefined => { if (!o) return undefined; const f = o.startsWith('lagret:') ? hent<Lagret | null>('lagret.' + o.slice(7), null)?.fliser : fraMal(o); return f?.length ? f : undefined; };
 
-/** Veggen, lyset og musikken skifter sammen. Angre setter alt tilbake. */
-export async function kjorStemning(id: string, stille?: boolean): Promise<() => void> {
+/** Det som pågår i kalenderen, eller starter innen tre timer */
+export function hendelseNaa(l: Hendelse[] | undefined, naa = Date.now()): Hendelse | undefined {
+  return l?.filter((h) => !h.heldag && h.slutt > naa && h.start < naa + 3 * 3600000 && h.slutt - h.start < 24 * 3600000).sort((a, b) => a.start - b.start)[0];
+}
+export function sluttFor(s: Stemning, kalender?: Hendelse[], naa = Date.now()): { til?: number; hendelse?: string } {
+  if (s.slutt === 'timer') return { til: naa + (s.timer ?? 4) * 3600000 };
+  if (s.slutt === 'kl') { const k = s.kl ?? 2, d = new Date(naa); d.setHours(Math.floor(k), Math.round((k % 1) * 60), 0, 0); return { til: d.getTime() <= naa ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, d.getHours(), d.getMinutes()).getTime() : d.getTime() }; }
+  const h = s.slutt === 'hendelse' ? hendelseNaa(kalender, naa) : undefined;
+  return h ? { til: h.slutt, hendelse: h.id } : {};
+}
+
+/** Ett trykk: veggen, lyset og musikken skifter sammen. Angre setter alt tilbake. `grunn`: en regel gjorde det, da forklarer stripa hvorfor. */
+export async function kjorStemning(id: string, o: { kalender?: Hendelse[]; grunn?: string; fra?: string } = {}): Promise<() => void> {
   const s = stemninger().find((x) => x.id === id), for_ = visning();
   if (!s) return () => {};
-  settVisning(id === 'hverdag' ? null : { navn: s.navn, ikon: s.ikon, fliser: oppsettFliser(s.oppsett), stil: s.stil, fra: 'stemning:' + id });
-  const angrer: (() => void)[] = [() => settVisning(for_)];
-  const alt = () => { while (angrer.length) angrer.pop()!(); };
-  if (!stille) boble(s.navn, alt);
-  if (s.skjerm != null) { si({ type: 'lysstyrke', v: Math.max(0.05, s.skjerm / 100) }); angrer.push(() => si({ type: 'lysstyrke', v: 1 })); }
-  else if (for_?.fra.startsWith('stemning:')) si({ type: 'lysstyrke', v: 1 });
-  const svar = await Promise.all([
-    s.lys == null ? null : utfor('hus.lysnivaa', { prosent: s.lys, varmt: !!s.varmt }),
-    s.musikk ? utfor(s.musikk.gjor === 'pause' ? 'musikk.pause' : 'musikk.spill', { liste: s.musikk.liste, volum: s.musikk.volum }) : null,
-  ]);
-  svar.forEach((k) => k?.angre && angrer.push(k.angre));
-  if (!stille && svar.some((k) => k && !k.ok)) boble(`${s.navn}: ${[svar[0] && !svar[0].ok ? 'lyset' : '', svar[1] && !svar[1].ok ? 'musikken' : ''].filter(Boolean).join(' og ')} svarte ikke`, alt);
+  const besokFor = !!(les() as { besok?: boolean }).besok, setterBesok = !!s.besok && !besokFor;
+  const lagt: Visning = { navn: s.navn, ikon: s.ikon, fliser: oppsettFliser(s.oppsett), stil: s.stil, fra: o.fra ?? 'stemning:' + id, grunn: o.grunn, for_: kort(for_), skjerm: s.skjerm != null, besok: setterBesok, ...sluttFor(s, o.kalender) };
+  if (for_ && id === 'hverdag') ryddEtter(for_);
+  settVisning(id === 'hverdag' ? null : lagt);
+  const angrer: (() => void)[] = [() => { settVisning(for_); if (id !== 'hverdag') ryddEtter(lagt); }], alt = () => { while (angrer.length) angrer.pop()!(); };
+  if (!o.grunn) boble(id !== 'hverdag' && lagt.til ? `${s.navn} til ${kl(lagt.til)}` : s.navn, alt);
+  if (setterBesok && id !== 'hverdag') si({ type: 'besok', paa: true });
+  if (s.skjerm != null) si({ type: 'lysstyrke', v: Math.max(0.05, s.skjerm / 100) });
+  const lys = s.lys == null ? null : utfor('hus.lysnivaa', { prosent: s.lys, varmt: !!s.varmt }), mus = s.musikk ? utfor(s.musikk.gjor === 'pause' ? 'musikk.pause' : 'musikk.spill', { liste: s.musikk.liste, volum: s.musikk.volum }) : null;
+  const [l, m] = await Promise.all([lys, mus]);
+  for (const k of [l, m]) if (k?.angre) angrer.push(k.angre);
+  const svikt = [l && !l.ok ? 'lyset' : '', m && !m.ok ? 'musikken' : ''].filter(Boolean).join(' og ');
+  if (svikt) boble(`${s.navn}: ${svikt} svarte ikke`, alt);
   return alt;
 }
