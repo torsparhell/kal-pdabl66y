@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, View } from 'react-native';
+import { Animated, Easing, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Konfetti } from '../konfetti';
 import type { FlisProps, FlisType } from './typer';
+import { Manedsrute } from './kjente2/dato';
 import { Bakbilde, dagerMellom, dagnokkel, fraDag, FELLES_VALG, Felt, Ikon, Kn, MND, paa, passe, Ramme, Skjold, type Stil, storBokstav, tekstValg, tone, Tx, UKEDAG, useBlekk, useNa, useRolig } from './kjente2/verktoy';
 
 const FARGE = '#5E3AA8';
@@ -167,25 +168,11 @@ function Tog({ t, b, h, tittel, navn }: Figur) {
 
 /** Navn og dato velges rett på flisa. Hvert trykk lagres med en gang. */
 function Velg({ p, dato, na, ferdig, har }: { p: FlisProps; dato: string; na: number; ferdig: () => void; har: boolean }) {
-  const b = useBlekk(), valgt = fraDag(dato), idag = dagnokkel(na);
-  const [m, settM] = useState({ a: valgt.getFullYear(), m: valgt.getMonth() });
-  const bla = (n: number) => settM((x) => { const d = new Date(x.a, x.m + n, 1); return { a: d.getFullYear(), m: d.getMonth() }; });
-  const forste = (new Date(m.a, m.m, 1).getDay() + 6) % 7, antall = new Date(m.a, m.m + 1, 0).getDate();
   return (
     <Skjold stil={{ flex: 1, justifyContent: 'center', gap: 12 }}>
       <Tx str={26} v="700">Hva gleder du deg til?</Tx>
       <Felt defaultValue={tekstValg(p.valg.navn)} placeholder="Navn, for eksempel Ferie" accessibilityLabel="Navn" onChangeText={(v) => p.settValg({ navn: v })} />
-      <View style={{ backgroundColor: b.felt, borderRadius: 20, borderCurve: 'continuous', padding: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}><Kn ikon="chevron.left" navn="Forrige måned" trykk={() => bla(-1)} /><Tx str={20} v="700" midt stil={{ flex: 1 }}>{`${storBokstav(MND[m.m])} ${m.a}`}</Tx><Kn ikon="chevron.right" navn="Neste måned" trykk={() => bla(1)} /></View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingTop: 6 }}>
-          {['ma', 'ti', 'on', 'to', 'fr', 'lø', 'sø'].map((x) => <View key={x} style={{ width: '14.28%' }}><Tx str={14} v="600" svak midt>{x}</Tx></View>)}
-          {Array.from({ length: forste }, (_, i) => <View key={'t' + i} style={{ width: '14.28%', height: 44 }} />)}
-          {Array.from({ length: antall }, (_, i) => {
-            const d = `${m.a}-${String(m.m + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`, paa_ = har && d === dato;
-            return <Pressable key={d} onPress={() => p.settValg({ dato: d })} accessibilityRole="button" accessibilityLabel={`${i + 1}. ${MND[m.m]}`} accessibilityState={{ selected: paa_ }} style={{ width: '14.28%', height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: paa_ ? '#fff' : d === idag ? b.strek : 'transparent' }}><Tx str={18} v="600" farge={paa_ ? '#000' : undefined}>{i + 1}</Tx></View></Pressable>;
-          })}
-        </View>
-      </View>
+      <Manedsrute valgt={har ? dato : undefined} start={dato} idag={dagnokkel(na)} velg={(d) => p.settValg({ dato: d })} />
       {har ? <View style={{ flexDirection: 'row' }}><Kn tekst="Ferdig" ikon="checkmark" sterk trykk={ferdig} /></View> : <Tx str={16} svak>Til da teller flisa ned til neste merkedag.</Tx>}
     </Skjold>
   );

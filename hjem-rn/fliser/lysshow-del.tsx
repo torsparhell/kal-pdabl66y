@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { type Enhet, useKilde, utfor } from './data';
 import { useRolig } from './kjente2/verktoy';
 import { erPaa, slikNa } from './kjente2/hjemmet/hus';
@@ -130,9 +130,9 @@ function Gnist({ i, b, h, d, f, gaar }: { i: number } & Omit<Del, 'vilt'>) {
 }
 
 function Sirkel({ b, h, d, f, gaar, omslag, vilt }: Del & { omslag?: string }) {
-  const r = Math.min(b, h) * 0.25, n = 48, w = (Math.PI * 2 * r) / n * 0.62, lengde = Math.min(b, h) * 0.24, snurr = useGang(vilt === 'fest' ? 26000 : 60000, gaar);
+  const r = Math.min(b, h) * 0.22, n = 48, w = (Math.PI * 2 * r) / n * 0.62, lengde = Math.min(b, h) * 0.24, snurr = useGang(vilt === 'fest' ? 26000 : 60000, gaar);
   return (
-    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', bottom: h * 0.12 }]}>
       <Animated.View style={{ position: 'absolute', width: r * 3.4, height: r * 3.4, opacity: mellom(d.niva, 0.25, 0.6), transform: [{ scale: mellom(d.slag, 1, 1.12) }] }}><Glo str={r * 3.4} c={f[1]} id="sirkel" /></Animated.View>
       <Animated.View style={{ width: r * 2, height: r * 2, transform: [{ rotate: snurr.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
         {Array.from({ length: n }, (_, i) => { const j = i < n / 2 ? i : n - 1 - i; return (
@@ -168,8 +168,13 @@ function Slor({ i, b, h, d, f, gaar }: { i: number } & Omit<Del, 'vilt'>) {
   return (
     <Animated.View style={{ position: 'absolute', left: (i / 6) * b - w * 0.25, top: -h * 0.04 + (i % 2) * h * 0.06, width: w, height: H, transformOrigin: 'bottom', opacity: mellom(d.band[(i * 4) % N], 0.28, 0.95), transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.22, w * 0.22] }) }, { skewX: `${i % 2 ? 14 : -12}deg` }, { scaleY: mellom(d.band[(i * 4 + 1) % N], 0.72, 1.16) }] }}>
       <Svg width={w} height={H} viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Defs><RadialGradient id={'slor' + i} cx="50" cy="78" rx="50" ry="78" fx="50" fy="84" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c} stopOpacity={0.9} /><Stop offset="0.4" stopColor={c} stopOpacity={0.42} /><Stop offset="1" stopColor={c} stopOpacity={0} /></RadialGradient></Defs>
+        <Defs>
+          <RadialGradient id={'slor' + i} cx="50" cy="58" rx="50" ry="42" fx="50" fy="68" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c} stopOpacity={0.75} /><Stop offset="0.5" stopColor={c} stopOpacity={0.3} /><Stop offset="1" stopColor={c} stopOpacity={0} /></RadialGradient>
+          <SvgGradient id={'straale' + i} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c} stopOpacity={0} /><Stop offset="0.6" stopColor={c} stopOpacity={0.34} /><Stop offset="0.78" stopColor="#fff" stopOpacity={0.3} /><Stop offset="1" stopColor={c} stopOpacity={0} /></SvgGradient>
+        </Defs>
         <Rect x={0} y={0} width={100} height={100} fill={`url(#slor${i})`} />
+        {/* Strålene som gjør at det ser ut som et teppe og ikke som en sky */}
+        {Array.from({ length: 11 }, (_, k) => <Rect key={k} x={14 + k * 6.6} y={12 + ((k * 7 + i * 5) % 13)} width={1.4 + ((k + i) % 3)} height={64 - ((k * 5) % 14)} fill={`url(#straale${i})`} />)}
       </Svg>
     </Animated.View>
   );
@@ -263,7 +268,7 @@ export function Lysshow({ b, h, stil, farger, vilt, mikrofon, spiller, omslag, o
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: dempet }]} accessibilityElementsHidden>
         <LinearGradient colors={['#0A0C22', '#150B2B']} style={StyleSheet.absoluteFill} />
         {/* Fargene fra omslaget kommer av seg selv når bildet ligger uskarpt bak */}
-        {farger === 'omslag' && omslag ? <><Image source={{ uri: omslag }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={60} /><View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5,6,15,.58)' }]} /></> : null}
+        {farger === 'omslag' && omslag && stil !== 'nordlys' && stil !== 'tog' ? <><Image source={{ uri: omslag }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={60} /><View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5,6,15,.66)' }]} /></> : null}
         {stil === 'soyler' ? <Soyler {...o} /> : stil === 'bolger' ? <Bolger {...o} /> : stil === 'partikler' ? <Partikler {...o} /> : stil === 'sirkel' ? <Sirkel {...o} omslag={omslag} /> : stil === 'tog' ? <Tog {...o} /> : stil === 'flyt' ? <Flyt {...o} /> : <Nordlys {...o} />}
       </Animated.View>
       {children}

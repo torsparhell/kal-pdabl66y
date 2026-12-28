@@ -29,7 +29,7 @@ function Spotify(p: FlisProps) {
   let inni: ReactNode;
   if (k.status !== 'klar') inni = <Vent kilde={k} navn="Spotify" koble="musikk" ikon="music.note" tekst="Låta som spiller, med spill, pause og spillelistene dine" p={p} />;
   else if (p.stor) inni = <Stor {...{ p, laat, send, lister: brikkelister, lk, cover, panel: panel ? <Panel p={p} mikrofon={mik} /> : null }} />;
-  else if (lav || look === 'stripe') {
+  else if (lav || (look === 'stripe' && p.b > 1)) {
     const s = Math.min(H, 110);
     inni = (
       <View style={{ flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
@@ -46,9 +46,11 @@ function Spotify(p: FlisProps) {
         <View style={{ flex: 1, gap: 12 }}><Tekst laat={laat} b={B - (uten ? 0 : s + 20)} maks={38} hoy={96} skygge={uten || show} /><Framdrift laat={laat} /><Knapper laat={laat} send={send} />{paa(p.valg.brikker, true) && brikkelister.length ? <Brikker lister={brikkelister} n={3} send={send} /> : null}</View>
       </View>
     );
+  } else if (look === 'stripe') {
+    inni = <><View style={[st.rad, { gap: 12 }]}>{cover(84)}<View style={{ flex: 1 }}><Tekst laat={laat} b={B - 96} maks={22} hoy={84} /></View></View><Framdrift laat={laat} /><Knapper laat={laat} send={send} lav /><View style={{ flex: 1, justifyContent: 'flex-end' }}>{paa(p.valg.brikker, true) ? <Brikker lister={brikkelister} n={p.h > 2 ? 6 : 2} send={send} /> : null}</View></>;
   } else {
-    const s = Math.min(B, H - 58 - 76 - 5 - 24);
-    inni = <><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{uten || s < 50 ? null : cover(s)}</View><Tekst laat={laat} b={B} maks={25} hoy={62} skygge={uten || show} /><Framdrift laat={laat} /><Knapper laat={laat} send={send} />{p.h > 2 && paa(p.valg.brikker, true) && brikkelister.length ? <Brikker lister={brikkelister} n={2} send={send} /> : null}</>;
+    const s = Math.min(B, H - 58 - 54 - 5 - 28);
+    inni = <><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{uten || s < 50 ? null : cover(s)}</View><Tekst laat={laat} b={B} maks={24} hoy={54} skygge={uten || show} /><Framdrift laat={laat} /><Knapper laat={laat} send={send} />{p.h > 2 && paa(p.valg.brikker, true) && brikkelister.length ? <Brikker lister={brikkelister} n={2} send={send} /> : null}</>;
   }
   return (
     <Ramme p={p} stil={stil} bak={bak} ikon="music.note" tittel="Spotify" under={bobla}
