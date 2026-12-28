@@ -10,7 +10,6 @@ MOTOR=$(bash android-bygg/motor.sh)
 LAGER="${HJEM_RN_LAGER:-$HOME/.cache/hjem-rn-android}"; FERDIG="$LAGER/$MOTOR-${ABI//,/_}"; UT="$RN/artifacts/android/maven"
 
 if [ ! -f "$FERDIG/ferdig.txt" ]; then
-  # Kort sti: Windows og CMake tåler ikke lange
   K="${HJEM_RN_BYGG:-${RUNNER_TEMP:-/tmp}}/hr"; rm -rf "$K"; mkdir -p "$K"
   cp -R package.json package-lock.json app.json tsconfig.json assets android-bygg "$K/"
   cd "$K"
