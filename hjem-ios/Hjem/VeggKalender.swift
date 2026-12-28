@@ -131,6 +131,12 @@ struct VeggKalenderInnhold: View {
         var id: String { "\(dag.timeIntervalSince1970) \(hendelse.id)" }
     }
 
+    /// Så mange hendelser, med så mye luft mellom. Tettere før noe utelates.
+    private struct Forsøk: Hashable {
+        let antall: Int, luft: Double
+        static func alle(_ mest: Int) -> [Forsøk] { (1...max(1, mest)).reversed().flatMap { n in [8.0, 3.0].map { Forsøk(antall: n, luft: $0) } } }
+    }
+
     /// Bare dager med innhold (Tor 27.12.2026): aldri «Ingenting». Lave fliser viser den neste, høyere de tre neste.
     private var rader: [Rad] {
         let kal = Calendar.current
@@ -156,13 +162,11 @@ struct VeggKalenderInnhold: View {
                 // Neste hendelse vises helt eller ikke i det hele tatt (Tor 28.12.2026). Bare det som mangler i dag, meldes.
                 let idag = alle.filter { Calendar.current.isDateInToday($0.dag) }.count
                 ViewThatFits(in: .vertical) {
-                    ForEach((1...min(alle.count, 14)).reversed(), id: \.self) { n in
-                        // Tettere før noe utelates
-                        ForEach([8.0, 3.0], id: \.self) { luft in
-                            VStack(alignment: .leading, spacing: luft) {
-                                ForEach(alle.prefix(n)) { rad($0) }
-                                if n < idag { Text("\(idag - n) til i dag").font(.footnote).foregroundStyle(.secondary) }
-                            }
+                    // Én liste med egne id-er: en ForEach i en ForEach her gir like id-er, og da stopper SwiftUI appen (krasjrapport 500)
+                    ForEach(Forsøk.alle(min(alle.count, 14)), id: \.self) { f in
+                        VStack(alignment: .leading, spacing: f.luft) {
+                            ForEach(alle.prefix(f.antall)) { rad($0) }
+                            if f.antall < idag { Text("\(idag - f.antall) til i dag").font(.footnote).foregroundStyle(.secondary) }
                         }
                     }
                 }

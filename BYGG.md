@@ -57,6 +57,13 @@ Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 m
 7. **Tester (Tor 22.12.2026):** prøvebygget kjører også testene av regnereglene i det du har endret (`tester/`; Edge på Linux). Rødt: rett koden, aldri testen, med mindre Tor har endret regelen. Retter du en regnefeil, legg til en test som er rød uten rettingen.
 8. Moonbum (`voidlink-ios`) og Brev for Windows prøvebygges ikke her (Moonbums kode ligger i forken; Windows har sitt eget bygg).
 
+## Send først, prøv ved siden av (Tor 28.12.2026)
+Tor vil ha nye versjoner kjapt og heller teste selv enn å vente på prøver. **Grensen er 5 minutter:** tar prøvene etter prøvebygget lenger enn det (simulator, gjennomgang, lange kjøringer), send versjonen med en gang prøvebygget er grønt, og la prøvene gå videre.
+1. **Si det før han installerer:** «Prøvene går fortsatt, den kan krasje», hva som ikke er prøvd, og hvilken versjon han går tilbake til i TestFlight.
+2. **Følg opp i samme chat:** grønt: én linje. Rødt: si straks hva han ikke skal bruke, rett, og send ny versjon.
+3. **Vent likevel på prøvene når feilen ikke kan angres ved å gå tilbake til forrige versjon:** data kan slettes eller overskrives (også synk og nytt lagringsformat), noe sendes eller betales, sikkerhet og innlogging, bil/lås/hus, eller Edge/database som den gamle appen også bruker. Si da hvorfor det venter.
+4. Gjelder Tors egne apper, ikke Elisabeths eller andres. Prøvebygget og sjekkene i `send.py` hoppes aldri over.
+
 ## Én sjekk per chat, ingen dørklokke (Tor 15.12.2026)
 Bakgrunn: 15.12.2026 gikk det 28 byggesjekker på én time for to–tre push (hver chat sjekket selv, ofte hvert 2.–3. minutt). Dørklokke-ordningen samme dag virket ikke: å lage, slå av eller ringe på påminnelser i andre chatter krever godkjenning fra Tor, og han er sjelden i chatten da. Derfor brukes bare det som alltid går uten spørsmål: **én vanlig `send_later` i chatten som pushet.**
 1. **Etter push:** ÉN `send_later` med `bygg-status.py <app>`, satt til tallet `feil-sjekk.py` gir. Ingen påminnelser i andre chatter, ingen 24-timers påminnelser, aldri `update_trigger`, `fire_trigger` eller `delete_trigger` på byggesjekker.
