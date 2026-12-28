@@ -32,7 +32,7 @@ extension RNBro {
             // Navngitte Edge-funksjoner. Lista ligger på serveren («hjem.tillatt»).
             guard let navn = o["navn"] as? String, RNTillatt.shared.funksjoner.contains(navn), let data = o["data"] as? [String: Any], JSONSerialization.isValidJSONObject(data) else { svarFeil(nr, "Ikke tillatt"); return true }
             Task {
-                do { svar(nr, try JSONSerialization.jsonObject(with: try await API.shared.egenFunksjon(navn, data), options: .fragmentsAllowed)) }
+                do { svar(nr, try JSONSerialization.jsonObject(with: try await API.shared.egenFunksjon(navn, data, tid: min(120, max(5, o["tid"] as? Double ?? 40))), options: .fragmentsAllowed)) }
                 catch APIError.http(let kode, let tekst) where (400..<500).contains(kode) || kode == 503 { svar(nr, ["feil": tekst, "status": kode]) }
                 catch { svarFeil(nr, hjemFeiltekst(error)) }
             }

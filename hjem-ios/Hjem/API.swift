@@ -152,14 +152,14 @@ final class API: @unchecked Sendable {
     func funksjon(_ handling: String, _ body: [String: Any] = [:]) async throws -> Data { try await egenFunksjon("hjem/" + handling, body) }
 
     /// En annen Edge-funksjon enn «hjem», med den samme innloggingen
-    func egenFunksjon(_ sti: String, _ body: [String: Any] = [:]) async throws -> Data {
+    func egenFunksjon(_ sti: String, _ body: [String: Any] = [:], tid: TimeInterval = 40) async throws -> Data {
         guard let s = session else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
             var req = URLRequest(url: Config.url.appendingPathComponent("functions/v1/" + sti))
             req.httpMethod = "POST"
-            req.timeoutInterval = 40
+            req.timeoutInterval = tid
             req.setValue(Config.key, forHTTPHeaderField: "apikey")
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")

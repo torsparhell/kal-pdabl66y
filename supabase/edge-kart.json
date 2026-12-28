@@ -167,14 +167,6 @@
    "flat": true
   },
   {
-   "slug": "hjem-flis",
-   "mappe": "supabase/functions/hjem-flis",
-   "verify_jwt": true,
-   "delt": [
-    "hjem-rn/egne/skjema"
-   ]
-  },
-  {
    "slug": "hjem",
    "mappe": "supabase/functions/hjem",
    "verify_jwt": true
@@ -371,6 +363,24 @@
    "slug": "vekk-visning",
    "mappe": "supabase/functions/vekk-visning",
    "verify_jwt": true
+  },
+  {
+   "slug": "hjem-flis",
+   "mappe": "supabase/functions/hjem-flis",
+   "verify_jwt": true,
+   "delt": [
+    "supabase/functions/_hjemki",
+    "hjem-rn/egne/skjema"
+   ]
+  },
+  {
+   "slug": "hjem-regi",
+   "mappe": "supabase/functions/hjem-regi",
+   "verify_jwt": false,
+   "delt": [
+    "supabase/functions/_hjemki",
+    "hjem-rn/smart/regi"
+   ]
   }
  ]
 }

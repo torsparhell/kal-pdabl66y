@@ -86,6 +86,12 @@ const EGNE: Record<string, (d: D) => Promise<Kvittering> | Kvittering> = {
     return uri ? spotify('POST', 'me/player/queue', { uri }) : { ok: false, feil: 'Fant ikke sangen' };
   },
   'innstilling.sett': (d) => ok(be('sett', { nokkel: d.id, verdi: d.verdi })), 'innstilling.side': (d) => ok(be('aapneSide', { navn: d.id })), 'innstilling.trykk': (d) => (d.id === 'posisjon' ? app('posisjon') : { ok: false, feil: 'Finnes ikke her' }),
+  // Claude på veggen. Av til Tor slår den på (hjem_ki_valg i databasen).
+  'ki.tenk': async () => {
+    const r = (await be('funksjon', { navn: 'hjem-regi', data: {}, tid: 100 }, 120000)) as D;
+    kiStatus();
+    return r?.feil ? { ok: false, feil: s(r.feil) } : { ok: true };
+  },
   'tilgang.be': (d) => ok(be('beOmTilgang', { hva: d.id }, 0)), 'tilgang.aapne': () => ok(be('aapneSide', { navn: 'tilganger' })),
 };
 
@@ -106,7 +112,7 @@ async function utforAlt(handling: string, data: D): Promise<Kvittering> {
 /** Lages av noe appen alt sender */
 const AVLEDET: Record<string, string> = { biler: 'hus', printer: 'hus', rom: 'hus', lys: 'hus', sparemaal: 'pengeframdrift', budsjettposter: 'pengeframdrift', vaersteder: 'vaer', avsendere: 'post', postkontoer: 'post', prosjekter: 'gjoremal', posisjon: 'hjemsted' };
 /** Bor her, ikke i appen */
-const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver', 'stovsugerkart']);
+const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver', 'stovsugerkart', 'ki.status']);
 
 const unike = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => ({ id: x, navn: x }));
 function avled(navn: string) {
@@ -172,6 +178,11 @@ async function gjoryen() {
   } catch { sett('gjory', { ...(naa.gjory?.data ? { data: naa.gjory.data } : {}), status: 'feil', feil: 'Fikk ikke hentet Gjøry' }); }
 }
 
+async function kiStatus() {
+  try { sett('ki.status', { status: 'klar', data: await be('rest', { metode: 'POST', tabell: 'rpc/hjem_ki_status', valg: {}, kropp: {} }) }); }
+  catch { if (naa['ki.status']?.status !== 'klar') sett('ki.status', { status: 'feil', feil: 'Fikk ikke hentet' }); }
+}
+
 /** Navngitte lister om huset fra serveren */
 async function husMer() {
   for (const n of ['hus.strom', 'hus.tidsplan']) {
@@ -222,6 +233,7 @@ function forste(n: string) {
   if (n === 'lyd') sett(n, { status: 'henter' });
   if (n === 'tast') si({ type: 'tast', paa: true });
   if (n.startsWith('musikk.')) spotifyMer();
+  if (n === 'ki.status') kiStatus();
   if (n === 'gjory' || n.startsWith('gjory.')) gjoryen();
   if (n === 'stovsugerkart') app('hus.bilde', { navn: 'stovsugerkart' }).then((r: D) => sett(n, r.ok && r.adresse ? { status: 'klar', data: r.adresse } : { status: 'mangler' })).catch(() => sett(n, { status: 'mangler' }));
   if (n === 'hus.strom' || n === 'hus.tidsplan') husMer();
