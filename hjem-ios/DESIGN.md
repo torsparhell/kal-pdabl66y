@@ -160,7 +160,7 @@
 - Velger Tor «Prøve» på den indre skjermen mens iPaden viser vanlig, er de bevisst ulike; speil-regelen over gjelder ellers.
 
 ## React Native-skjermen (Tor 28.12.2026: «hele poenget mitt var jo at jeg ønsket å kunne lage helt nye funksjoner over nett»)
-- Alternativ for den indre skjermen på iPhone Duo (`ReactVegg.swift`): Innstillinger → «Veggskjerm» → «Indre skjerm» → «React Native (prøve)». Vanlig vegg er standard.
+- Alternativ for den indre skjermen på iPhone Duo (`ReactVegg.swift`): Innstillinger → «Veggskjerm» → «Indre skjerm» → «React Native (prøve)». iPaden byttes med «iPaden viser» på samme sted, også fra iPhone. Vanlig vegg er standard.
 - Koden ligger i `hjem-rn/` og kan byttes over nett (raden `hjem.prove.rn`). Tor godtar at Gjøreliste, Almanakk og Jobb kan se litt annerledes ut her.
 - Toppmenyen er den samme Swift-linja som på veggen, med «Rediger», «Legg til», Nær/Borte og «Ferdig».
 - Nye fliser (skissen Tor godkjente 28.12): nedtelling med konfetti på dagen (én gang per dag på hver skjerm, trykk for å lukke), egen liste (husarbeid, handle eller tom – ikke koblet til Gjøreliste og handlelista), notat, kjøkkentimer og gjestenett med QR-kode.

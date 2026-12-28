@@ -120,6 +120,7 @@ private struct ProveValg: View {
             Picker("iPaden viser", selection: Binding(get: { data.ipad }, set: { data.settIpad($0) })) {
                 Text("Vanlig").tag("vanlig")
                 Text("Prøve").tag("prove")
+                Text("React Native (prøve)").tag("rn")
             }
             if let f = data.feil { Text(f).font(.footnote).foregroundStyle(.orange) }
         } header: {

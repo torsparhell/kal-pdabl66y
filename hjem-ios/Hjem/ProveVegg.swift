@@ -52,7 +52,7 @@ final class ProveData: ObservableObject {
     private static let oppsettId = "hjem.prove", valgId = "hjem.prove.valg"
 
     @Published private(set) var oppsett = ProveOppsett()
-    /// «vanlig» eller «prove»: det iPaden viser
+    /// «vanlig», «prove» eller «rn» (React Native): det iPaden viser
     @Published private(set) var ipad: String = UserDefaults.standard.string(forKey: "hjem.prove.ipad") ?? "vanlig"
     @Published private(set) var feil: String?
 
@@ -124,7 +124,7 @@ struct VeggValg: View {
     var body: some View {
         let egen = UIDevice.current.userInterfaceIdiom == .phone && !speil.isEmpty
         Group {
-            if egen, speil == "rn" {
+            if (egen ? speil : data.ipad) == "rn" {
                 ReactVegg(innstillinger: innstillinger)
             } else if (egen ? speil : data.ipad) == "prove" {
                 ProveVegg(innstillinger: innstillinger)
