@@ -1,0 +1,42 @@
+name: Hjem Android → emulator (midlertidig)
+on:
+  push:
+    branches: ["hjem-android-prove-emulator"]
+permissions: { contents: read, actions: read }
+concurrency: { group: hjem-android-emulator, cancel-in-progress: true }
+jobs:
+  # Selve appen i en emulator, mot en oppdiktet server på samme maskin. Går på GitHub, som har emulatoren; bygget er fra PC-en.
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          K=$(cat hjem-android/prove/kjoring.txt)
+          gh run download "$K" -n Hjem-prove-apk -D apk; gh run download "$K" -n hjem-rn-kode-prove -D kode
+      - name: Start emulatoren
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          B="$ANDROID_HOME/cmdline-tools/latest/bin"; I="system-images;android-35;google_apis;x86_64"
+          "$B/sdkmanager" --install "$I" emulator platform-tools > /dev/null
+          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$B/avdmanager" create avd -n prove -k "$I" -d pixel_6 --force
+          C="$ANDROID_AVD_HOME/prove.avd/config.ini"; sed -i '/^disk.dataPartition.size/d' "$C"; echo 'disk.dataPartition.size=4G' >> "$C"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd prove -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          sleep 15; kill -0 $! || { cat emulator.log; exit 1; }
+          timeout 360 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done' || { tail -60 emulator.log; df -h / ; exit 1; }
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Prøv appen
+        run: |
+          mv kode /tmp/kode; node hjem-android/prove/server.mjs 8787 /tmp/kode > server.log 2>&1 &
+          sleep 1; python3 hjem-android/prove/emulator.py apk/app-prove.apk bilder
+      # Chatten når ikke lageret for artefakter, så små utgaver av bildene (oppdiktede data) står også i loggen
+      - name: Bildene i loggen
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 hjem-android/prove/bilder.py bilder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Hjem-emulator, retention-days: 7, path: bilder/ }
