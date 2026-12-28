@@ -37,6 +37,7 @@ jobs:
           if ! env GEM_HOME="$MILJO/gems" PATH="$MILJO/bin:$PATH" "$MILJO/gems/bin/pod" --version >/dev/null 2>&1; then
             curl -fsSL https://micro.mamba.pm/api/micromamba/osx-arm64/latest | tar -xj bin/micromamba
             MAMBA_ROOT_PREFIX="$PWD/mamba" ./bin/micromamba create -y -p "$MILJO" -c conda-forge "ruby=3.3" make pkg-config libffi yaml
+            mkdir -p "$MILJO/gems/bin"
             PATH="$MILJO/bin:$PATH" GEM_HOME="$MILJO/gems" "$MILJO/bin/gem" install --no-document --bindir "$MILJO/gems/bin" cocoapods
           fi
           echo "$MILJO/bin" >> "$GITHUB_PATH"
