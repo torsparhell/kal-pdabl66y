@@ -311,7 +311,7 @@ private struct MikrofonMerke: View {
     @ObservedObject private var tale = Tale.shared
     var body: some View {
         if lytter.paa || tale.paa {
-            Button { lytter.stopp(); tale.stopp() } label: { Label(tale.paa ? "Hører på deg" : "Følger musikken", systemImage: "mic.fill").font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 44) }
+            Button { lytter.stopp(); tale.stopp() } label: { KnappEtikett(tekst: tale.paa ? "Hører på deg" : "Følger musikken", symbol: "mic.fill", hoyde: 44).font(.footnote.weight(.semibold)).padding(.horizontal, 12) }
                 .buttonStyle(.plain).foregroundStyle(.white).background(.orange.gradient, in: .capsule).padding(16)
                 .accessibilityHint("Slår av mikrofonen")
         }
