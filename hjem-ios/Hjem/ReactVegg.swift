@@ -138,6 +138,10 @@ struct ReactVegg: View {
         .background { Color(.systemGroupedBackground).ignoresSafeArea() }
         .modifier(VeggHenting())
         .sheet(item: $bro.datovalg) { DatoArk(valg: $0) }
+        .sheet(item: $bro.flisvalg) { f in
+            // «?? f»: innholdet står mens arket glir ned
+            FlisInnstillinger(type: f.type, flis: Binding(get: { bro.flisvalg ?? f }, set: { if let ny = $0 { bro.endret(ny) } })) { bro.taBort(f.type) }
+        }
         .onAppear { vegg.rediger = false; følgNærhet(); kode.start() }
         .onChange(of: nærhet.nær) { følgNærhet() }
         .onChange(of: vegg.profil) { følgNærhet(); bro.meldTilstand() }

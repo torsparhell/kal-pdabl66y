@@ -81,6 +81,16 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 }
 
 final class HjemAppDelegate: NSObject, UIApplicationDelegate {
+    /// React Native spør etter vinduet her når appen går i bakgrunnen (RCTKeyWindow). Uten dette krasjet Hjemme da
+    /// (Tor 28.12.2026: «-[SwiftUI.AppDelegate window]: unrecognized selector»). Ikke ta det bort.
+    @objc var window: UIWindow? {
+        get {
+            let scener = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            return scener.compactMap { $0.keyWindow }.first ?? scener.first?.windows.first
+        }
+        set {}
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let t = deviceToken.map { String(format: "%02x", $0) }.joined()
         Task { @MainActor in Varsler.shared.nyttToken(t) }

@@ -20,11 +20,11 @@ export type Tilstand = {
   klar: boolean; profil: string; naer: boolean; rediger: boolean;
   start: Flis[]; typer: FlisType[];
   rader: Record<string, any>; husk: Record<string, string>;
-  leggTil: number; feil: { tekst: string; kode: string } | null;
+  leggTil: number; taBort: { id: string } | null; feil: { tekst: string; kode: string } | null;
 };
 
 const P = 'hjem.prove.rn.';
-let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, leggTil: 0, feil: null };
+let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, leggTil: 0, taBort: null, feil: null };
 const lyttere = new Set<() => void>();
 const svar = new Map<number, (v: any, feil?: string) => void>();
 let nr = 0;
@@ -48,6 +48,9 @@ export function start() {
       case 'rad': sett({ rader: { ...t.rader, [o.id]: o.v } }); break;
       case 'borte': { const r = { ...t.rader }; delete r[o.id]; sett({ rader: r }); break; }
       case 'leggTil': sett({ leggTil: t.leggTil + 1 }); break;
+      // Valgene i flisas innstillinger. Plass og størrelse er det som står her.
+      case 'flis': lagreFliser(fliser().map((f) => (f.id === o.flis.type ? { ...o.flis, id: f.id, x: f.x, y: f.y, b: f.b, h: f.h } : f))); break;
+      case 'taBort': sett({ taBort: { id: o.id } }); break;
       case 'svar': svar.get(o.nr)?.(o.svar, o.feil); svar.delete(o.nr); break;
       case 'ikkeLagret': sett({ feil: { tekst: o.tekst, kode: String(o.kode) } }); break;
       case 'lagret': if (t.feil) sett({ feil: null }); break;
@@ -56,6 +59,9 @@ export function start() {
   si({ type: 'start' });
   return () => abo.remove();
 }
+
+/** Bestillingen fra Swift er utført. Ellers kom den igjen når siden tegnes på nytt (telefonen brettes sammen og ut). */
+export function utfort(hva: 'leggTil' | 'taBort') { sett(hva === 'leggTil' ? { leggTil: 0 } : { taBort: null }); }
 
 /** Lagres med en gang på enheten, og på serveren når den svarer */
 function lagre(id: string, v: unknown) { sett({ rader: { ...t.rader, [P + id]: v } }); si({ type: 'lagre', id: P + id, v }); }

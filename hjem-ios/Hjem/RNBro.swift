@@ -22,6 +22,8 @@ final class RNBro: ObservableObject {
     /// Det React Native viser foran de ekte flisene (angre-boble, feilbanner)
     @Published private(set) var foran: [CGRect] = []
     @Published var datovalg: Dato_?
+    /// Ekte flis som stilles inn nå, med den samme siden som på den vanlige veggen
+    @Published var flisvalg: VeggFlis?
 
     private var rader: [String: Any] = [:]
     /// Endret her, ikke sendt ennå. Overlever at appen lukkes.
@@ -56,10 +58,18 @@ final class RNBro: ObservableObject {
         si(["type": "svar", "nr": d.id, "svar": d.dato.timeIntervalSince1970 * 1000])
     }
 
+    /// Valg endret i flisas innstillinger. React Native eier oppsettet og lagrer det.
+    func endret(_ f: VeggFlis) {
+        flisvalg = f
+        guard let d = try? JSONEncoder().encode(f), let o = try? JSONSerialization.jsonObject(with: d) else { return }
+        si(["type": "flis", "flis": o])
+    }
+    func taBort(_ t: FlisType) { si(["type": "taBort", "id": t.rawValue]) }
+
     // MARK: Fra React Native
 
     /// Ny kode starter: den gamle siden får ikke mer
-    func nyKode() { klar = false; rammer = []; foran = []; fang = false }
+    func nyKode() { klar = false; rammer = []; foran = []; fang = false; flisvalg = nil }
 
     func ta(_ json: String) {
         guard let o = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let hva = o["type"] as? String else { return }
@@ -110,6 +120,10 @@ final class RNBro: ObservableObject {
             }
         case "dato":
             datovalg = Dato_(id: nr, dato: (o["verdi"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now)
+        case "innstillinger":
+            guard let f = o["flis"], let d = try? JSONSerialization.data(withJSONObject: f), let flis = try? JSONDecoder().decode(VeggFlis.self, from: d),
+                  Vegg.shared.profil == "Tor" || !flis.type.kunTor else { return }
+            flisvalg = flis
         case "rediger": Vegg.shared.rediger = o["paa"] as? Bool ?? false
         case "lyd": AudioServicesPlaySystemSound(1005)
         case "feil": Feillogg.logg("vegg.rn.kode", String((o["tekst"] as? String ?? "").prefix(1500)))

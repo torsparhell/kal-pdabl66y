@@ -312,7 +312,12 @@ struct VeggRutenett<Innhold: View>: View {
                     .task(id: før.map(\.id)) { try? await Task.sleep(for: .seconds(8)); if !Task.isCancelled { vegg.angre = nil } }
             }
         }
-        .sheet(item: $valgt) { FlisInnstillinger(type: $0) }
+        .sheet(item: $valgt) { type in
+            FlisInnstillinger(type: type, flis: Binding(
+                get: { vegg.fliser.first { $0.type == type } },
+                set: { ny in if let ny, let i = vegg.fliser.firstIndex(where: { $0.type == type }) { vegg.fliser[i] = ny } }
+            )) { vegg.taBort(type) }
+        }
         .sheet(isPresented: $vegg.visLeggTil) { LeggTilArk(innhold: innhold).environmentObject(store).environmentObject(MacData.shared) }
         .fullScreenCover(item: $full) { f in
             FullFlis(flis: f) { innhold(f) }.environmentObject(store).environmentObject(MacData.shared)
@@ -450,20 +455,17 @@ struct Vugging: ViewModifier {
     }
 }
 
-private struct FlisInnstillinger: View {
+/// Siden bak blyanten. Den samme på den vanlige veggen og i React Native-veggen (RNBro.flisvalg).
+struct FlisInnstillinger: View {
     let type: FlisType
-    @ObservedObject private var vegg = Vegg.shared
+    @Binding var flis: VeggFlis?
+    var taBort: () -> Void
     @ObservedObject private var kalendere = VeggKalender.shared.lager
     @Environment(\.dismiss) private var dismiss
 
-    private var flis: VeggFlis? { vegg.fliser.first { $0.type == type } }
-
     private func felt<V>(_ sti: WritableKeyPath<VeggFlis, V?>, _ standard: V) -> Binding<V> {
         Binding(get: { flis?[keyPath: sti] ?? standard },
-                set: { ny in
-                    guard let i = vegg.fliser.firstIndex(where: { $0.type == type }) else { return }
-                    vegg.fliser[i][keyPath: sti] = ny
-                })
+                set: { flis?[keyPath: sti] = $0 })
     }
 
     var body: some View {
@@ -524,7 +526,7 @@ private struct FlisInnstillinger: View {
                     }
                 }
                 Section {
-                    Button("Ta bort fra veggen", role: .destructive) { dismiss(); vegg.taBort(type) }
+                    Button("Ta bort fra veggen", role: .destructive) { dismiss(); taBort() }
                 }
             }
             .navigationTitle(type.navn)

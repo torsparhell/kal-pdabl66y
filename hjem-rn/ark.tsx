@@ -6,9 +6,12 @@ import { fraDag, dagen, STANDARD } from './nyeFliser';
 
 // Arkene er Apples: grupperte lister, systemskrift og systemets egen arkvisning.
 
-const IKON: Record<string, string> = {
-  klokke: 'clock', vaer: 'cloud.sun', gjoremal: 'checkmark.circle', kalender: 'calendar', prikkalender: 'calendar', brev: 'envelope', handle: 'cart',
-  beskjed: 'message', bilder: 'photo', jobb: 'tram', sparemal: 'target', formue: 'chart.line.uptrend.xyaxis', budsjett: 'creditcard', husarbeid: 'house', smarthus: 'lightbulb',
+// Samme farger som flisene har på veggen (VeggFarge i HjemView.swift), så lista ser lik ut for nye og gamle (Tor 28.12.2026)
+const APP: Record<string, [ikon: string, farge: string]> = {
+  klokke: ['clock.fill', '#383D7A'], vaer: ['cloud.sun.fill', '#2F7FC1'], gjoremal: ['checkmark.circle.fill', '#2E8B57'], husarbeid: ['sparkles', '#1F9D8A'],
+  kalender: ['calendar', '#C2410C'], prikkalender: ['calendar.day.timeline.left', '#D32F2F'], brev: ['envelope.fill', '#1F87D1'], handle: ['cart.fill', '#339954'],
+  beskjed: ['message.fill', '#DB4D87'], bilder: ['photo.on.rectangle.angled', '#A03BB0'], jobb: ['tram.fill', '#8A4AAD'], sparemal: ['target', '#E85454'],
+  formue: ['chart.line.uptrend.xyaxis', '#0A8278'], budsjett: ['creditcard.fill', '#7554CC'], smarthus: ['lightbulb.fill', '#CC8014'],
 };
 
 function useFarger() {
@@ -90,7 +93,7 @@ export function LeggTilArk({ paa, lukk, ny, fraFor, app }: { paa: Flis[]; lukk: 
         ))}
       </Gruppe>
       <Gruppe navn="Fra appene">
-        {t.typer.filter((x) => !brukt.has(x.type) && (t.profil === 'Tor' || !x.kunTor) && (!x.kunNaer || t.naer)).map((x) => <Rad key={x.type} ikon={IKON[x.type] ?? 'square.grid.2x2'} navn={x.navn} trykk={() => app(x.type)} />)}
+        {t.typer.filter((x) => !brukt.has(x.type) && (t.profil === 'Tor' || !x.kunTor) && (!x.kunNaer || t.naer)).map((x) => <Rad key={x.type} ikon={APP[x.type]?.[0] ?? 'square.grid.2x2'} farge={APP[x.type]?.[1]} navn={x.navn} trykk={() => app(x.type)} />)}
       </Gruppe>
     </Ark>
   );

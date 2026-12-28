@@ -5,6 +5,7 @@ import SwiftUI
 
 @main
 struct SkjermbildeApp: App {
+    @UIApplicationDelegateAdaptor(HjemAppDelegate.self) private var appDelegate
     var body: some Scene { WindowGroup { SkjermbildeRot(app: "hjem", scener: SBHjem.scener) } }
 }
 
@@ -36,10 +37,26 @@ enum SBHjem {
         fflush(stdout)
     }
 
+    /// Krasjet 28.12.2026: React Native spør appens delegat etter «window» når appen går i bakgrunnen.
+    /// Og: innstillingene til en ekte flis skal gå til React Native og tilbake.
+    static func prøvFlisvalg() async {
+        let vindu = Selector(("window")), d = UIApplication.shared.delegate as? NSObject
+        print("RN vindu: svarer \(d?.responds(to: vindu) == true), fikk \(d?.perform(vindu)?.takeUnretainedValue() is UIWindow)")
+        Vegg.shared.rediger = true
+        try? await Task.sleep(for: .seconds(3))
+        RNBro.shared.ta(#"{"type":"innstillinger","flis":{"id":"klokke","type":"klokke","x":1,"y":3,"b":2,"h":1}}"#)
+        if var f = RNBro.shared.flisvalg { f.utseende = "livlig"; RNBro.shared.endret(f) }
+        await skriv("flisvalg")
+        print("RN flisvalg kom tilbake: \(RNBro.shared.rammer.contains { $0.flis.type == .klokke && $0.flis.utseende == "livlig" && $0.flis.b == 2 })")
+        fflush(stdout)
+        Vegg.shared.rediger = false
+    }
+
     static var scener: [SBScene] {
         [
             SBScene("vegg", sider: 1, for_: { legg(fest: false) }, etter: { await skriv("vegg") }) { vegg },
             SBScene("rediger", sider: 1, etter: { Vegg.shared.rediger = true; await skriv("rediger") }) { vegg },
+            SBScene("flisvalg", sider: 1, etter: { await prøvFlisvalg() }) { vegg },
             SBScene("legg-til", sider: 1, etter: { Vegg.shared.visLeggTil = true; await skriv("legg-til") }) { vegg },
         ]
     }

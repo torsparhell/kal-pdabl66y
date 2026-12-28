@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { EndreArk, LeggTilArk } from './ark';
-import { andreOppsett, type Flis, fliser, husk, innhold, type Innhold, lagreFliser, lagreInnhold, les, nyId, si, start, useTilstand } from './bro';
+import { andreOppsett, type Flis, fliser, husk, innhold, type Innhold, lagreFliser, lagreInnhold, les, nyId, si, start, useTilstand, utfort } from './bro';
 import { Ikon, Knapp, T } from './felles';
 import { Konfetti } from './konfetti';
 import { dagen, NyFlis, STANDARD, useNa } from './nyeFliser';
@@ -54,7 +54,7 @@ function Vegg() {
   const alle = fliser();
   const cb = (mal.b - 2 * LUFT - LUFT * (KOL - 1)) / KOL, ch = (mal.h - LUFT - LUFT * (RAD - 1)) / RAD;
 
-  useEffect(() => { if (t.leggTil) settLeggTil(true); }, [t.leggTil]);
+  useEffect(() => { if (t.leggTil) { settLeggTil(true); utfort('leggTil'); } }, [t.leggTil]);
   useEffect(() => {
     if (!boble) return;
     const u = setTimeout(() => settBoble(null), 6000);
@@ -100,6 +100,13 @@ function Vegg() {
     settBoble({ tekst: `${navn} er tatt bort`, angre: () => lagreFliser(for_, naer) });
   };
 
+  useEffect(() => {
+    if (!t.taBort) return;
+    const f = fliser().find((a) => a.id === t.taBort?.id);
+    utfort('taBort');
+    if (f) taBort(f);
+  }, [t.taBort]);
+
   const ingenPlass = () => settBoble({ tekst: 'Veggen er full. Ta bort en flis først' });
   const leggPaa = (id: string, i: Innhold): boolean => {
     const { b, h } = STANDARD[i.type];
@@ -121,7 +128,7 @@ function Vegg() {
         return (
           <View key={f.id} pointerEvents={erNy(f) || t.rediger ? 'box-none' : 'none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, zIndex: dra?.id === f.id ? 1 : 0 }}>
             {erNy(f) ? <View style={{ flex: 1 }} pointerEvents={t.rediger ? 'none' : 'auto'}><NyFlis id={f.id} b={r.b} h={r.h} /></View> : null}
-            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={erNy(f) ? () => settEndre(f.id) : undefined} /> : null}
+            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={() => (erNy(f) ? settEndre(f.id) : si({ type: 'innstillinger', flis: f }))} /> : null}
           </View>
         );
       }) : null}
@@ -165,7 +172,7 @@ function Vegg() {
 }
 
 /** Minus oppe til venstre, blyant oppe til høyre og dra-hjørne nede til høyre, som på den vanlige veggen */
-function Rediger({ f, settDra, slipp, taBort, endre }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre?: () => void }) {
+function Rediger({ f, settDra, slipp, taBort, endre }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre: () => void }) {
   const naa = useRef({ f, slipp, endre });
   naa.current = { f, slipp, endre };
   const lag = (hjorne: boolean) => PanResponder.create({
@@ -173,7 +180,7 @@ function Rediger({ f, settDra, slipp, taBort, endre }: { f: Flis; settDra: (d: D
     onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, g) => settDra({ id: naa.current.f.id, dx: g.dx, dy: g.dy, hjorne }),
     onPanResponderRelease: (_, g) => {
-      if (Math.abs(g.dx) + Math.abs(g.dy) < 8) { settDra(null); if (!hjorne) naa.current.endre?.(); return; }
+      if (Math.abs(g.dx) + Math.abs(g.dy) < 8) { settDra(null); if (!hjorne) naa.current.endre(); return; }
       naa.current.slipp(naa.current.f, { id: naa.current.f.id, dx: g.dx, dy: g.dy, hjorne }, g.dx, g.dy);
     },
     onPanResponderTerminate: () => settDra(null),
@@ -183,7 +190,7 @@ function Rediger({ f, settDra, slipp, taBort, endre }: { f: Flis; settDra: (d: D
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <View {...flytt.panHandlers} style={st.kant} accessibilityLabel="Dra for å flytte" />
       <Pressable onPress={taBort} accessibilityRole="button" accessibilityLabel="Ta bort" style={[st.merke, { left: 6, top: 6 }]}><Ikon navn="minus" /></Pressable>
-      {endre ? <Pressable onPress={endre} accessibilityRole="button" accessibilityLabel="Endre" style={[st.merke, { right: 6, top: 6 }]}><Ikon navn="pencil" /></Pressable> : null}
+      <Pressable onPress={endre} accessibilityRole="button" accessibilityLabel="Endre" style={[st.merke, { right: 6, top: 6 }]}><Ikon navn="pencil" /></Pressable>
       <View {...str.panHandlers} accessibilityLabel="Dra for å endre størrelse" style={[st.merke, { right: 6, bottom: 6 }]}><Ikon navn="arrow.up.left.and.arrow.down.right" str={16} /></View>
     </View>
   );

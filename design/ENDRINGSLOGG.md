@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-28 | Hjemme iPhone og iPad | React Native-veggen: blyant på alle flisene (velg kalendere i Almanakk osv.), og fargede ikoner på appene i «Legg til» | Tor 28.12.2026 kl. 08.04 og 08.07. Angres: `git revert` av commiten «Hjem: innstillinger for flisene» | se git | Prøve |
 | 2026-12-28 | Jobb iPhone | FIDO-kunngjøringer: knapper og bokser for å godkjenne skjules aldri av mobilvisningen, og ukvitterte får oransje ramme | Tor kunne ikke godkjenne kunngjøringer i FIDO. Angres: `git revert` av commiten «Jobb iOS: FIDO-kvittering» | se git | Til utprøving |
 | 2026-12-28 | Hjemme iPhone og iPad | Nytt valg «React Native (prøve)» for den indre skjermen og for iPaden. Nye fliser: nedtelling med konfetti, egne lister, notat, kjøkkentimer og gjestenett, med dra, størrelse og «Legg til». Vanlig vegg er uendret | Tor: helt nye funksjoner skal kunne komme over nett | se git | Prøve |
 | 2026-12-28 | Jobb iPhone | Tog: Sanntid/Trafikk fast øverst, søk som knapp. Søylen på alle nettsidene uten oppdater-knapp og ⋯-meny, Tilbake bare når den gjør noe. Mobilvisning i Innstillinger. Høyst sju sider i sidemenyen, av = bak de tre prikkene. TPO: dra ned i stedet for knapp, «Kalendere» som flytende pille. GTPS: «Velg lok» ved tittelen, «Vis alle» borte | Tor 28.12.2026, skisse av Tog-siden og ja til resten. Angres: `git revert` av commiten «Jobb iOS: færre knapper» | se git | Bygges |
