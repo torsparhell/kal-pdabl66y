@@ -1,12 +1,27 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import { Animated, Easing, Pressable, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Konfetti } from '../konfetti';
 import type { FlisProps, FlisType } from './typer';
-import { Bakbilde, dagerMellom, dagnokkel, fraDag, FELLES_VALG, Ikon, Kn, MND, paa, passe, Ramme, type Stil, storBokstav, tekstValg, tone, Tx, UKEDAG, useBlekk, useNa, useRolig } from './kjente2/verktoy';
+import { Bakbilde, dagerMellom, dagnokkel, fraDag, FELLES_VALG, Felt, Ikon, Kn, MND, paa, passe, Ramme, Skjold, type Stil, storBokstav, tekstValg, tone, Tx, UKEDAG, useBlekk, useNa, useRolig } from './kjente2/verktoy';
 
 const FARGE = '#5E3AA8';
 const flertall = (n: number, en: string, flere: string) => (n === 1 ? en : flere);
+
+/** Første påskedag, etter den vanlige kirkeregelen */
+function paske(aar: number) {
+  const a = aar % 19, b = Math.floor(aar / 100), c = aar % 100, d = Math.floor(b / 4), e = b % 4, g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return `${aar}-${String(Math.floor(n / 31)).padStart(2, '0')}-${String((n % 31) + 1).padStart(2, '0')}`;
+}
+/** Uten egen dato teller flisa ned til neste merkedag, så den er i bruk fra første stund */
+export function merkedag(na: number) {
+  const idag = dagnokkel(na), aar = Number(idag.slice(0, 4));
+  return [aar, aar + 1].flatMap((a) => [
+    { navn: 'Første påskedag', dato: paske(a), ikon: 'sun.max.fill' }, { navn: '17. mai', dato: `${a}-05-17`, ikon: 'flag.fill' }, { navn: 'Sankthans', dato: `${a}-06-23`, ikon: 'flame.fill' },
+    { navn: 'Halloween', dato: `${a}-10-31`, ikon: 'moon.stars.fill' }, { navn: 'Julaften', dato: `${a}-12-24`, ikon: 'gift.fill' }, { navn: 'Nyttårsaften', dato: `${a}-12-31`, ikon: 'party.popper.fill' },
+  ]).filter((x) => x.dato > idag).sort((x, y) => x.dato.localeCompare(y.dato))[0];
+}
 
 /** Tallet, ordet under og hvor mye av ventetiden som er igjen (1 = alt, 0 = framme) */
 function tell(p: FlisProps, na: number) {
@@ -23,13 +38,13 @@ function tell(p: FlisProps, na: number) {
 type Tell = NonNullable<ReturnType<typeof tell>>;
 
 function Nedtelling(p: FlisProps) {
-  const na = useNa(60000), t = tell(p, na);
-  const [fest, settFest] = useState(false);
-  const look = tekstValg(p.valg.utseende, 'tall'), bilde = tekstValg(p.valg.bilde), navn = tekstValg(p.valg.navn, 'Nedtelling');
-  const f = tekstValg(p.valg.farge, FARGE), symbol = tekstValg(p.valg.ikon, 'party.popper.fill');
+  const na = useNa(60000), egen = tekstValg(p.valg.dato), merke = merkedag(na);
+  const t = tell(egen ? p : { ...p, valg: { ...p.valg, dato: merke.dato, fra: '' } }, na)!;
+  const [fest, settFest] = useState(false), [endrer, settEndrer] = useState(false);
+  const look = tekstValg(p.valg.utseende, 'tall'), bilde = tekstValg(p.valg.bilde), navn = tekstValg(p.valg.navn, egen ? 'Nedtelling' : merke.navn);
+  const f = tekstValg(p.valg.farge, FARGE), symbol = tekstValg(p.valg.ikon, egen ? 'party.popper.fill' : merke.ikon);
   const stil: Stil = { slag: 'farge', farger: [f, tone(f, 1.12, 14)] };
   const uten: FlisProps = { ...p, visTittel: false };
-  if (!t) return <Ramme p={uten} stil={stil}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 }}><Ikon navn="calendar" str={38} /><Tx str={22} v="700">{navn}</Tx><Tx svak midt>Velg en dato bak blyanten</Tx></View></Ramme>;
   const B = p.stor ? p.bredde * 0.5 : p.bredde - 32, H = (p.stor ? p.hoyde - 60 : p.hoyde) - 32;
   const tittel = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Ikon navn={symbol} str={20} /><Tx str={passe(navn, B - 34, p.h > 1 ? 26 : 20)} v="600" midt stil={{ flexShrink: 1 }}>{navn}</Tx></View>;
   const o = { t, b: B, h: H, tittel, navn, symbol };
@@ -39,7 +54,9 @@ function Nedtelling(p: FlisProps) {
       {p.stor ? (
         <View style={{ flex: 1, flexDirection: 'row', gap: 20 }}>
           <View style={{ width: B, justifyContent: 'center' }}>{figur}</View>
-          <View style={{ flex: 1, justifyContent: 'center', gap: 14 }}><Mer t={t} na={na} /><View style={{ flexDirection: 'row' }}><Kn tekst="Prøv feiringen" ikon="party.popper.fill" trykk={() => settFest(true)} /></View></View>
+          {endrer || !egen ? <Velg p={p} dato={egen || t.dato} na={na} ferdig={() => settEndrer(false)} har={!!egen} /> : (
+            <View style={{ flex: 1, justifyContent: 'center', gap: 14 }}><Mer t={t} na={na} /><View style={{ flexDirection: 'row', gap: 8 }}><Kn tekst="Endre" ikon="pencil" trykk={() => settEndrer(true)} /><Kn tekst="Prøv feiringen" ikon="party.popper.fill" trykk={() => settFest(true)} /></View></View>
+          )}
         </View>
       ) : figur}
     </Ramme>
@@ -139,6 +156,32 @@ function Tog({ t, b, h, tittel, navn }: Figur) {
   );
 }
 
+/** Navn og dato velges rett på flisa. Hvert trykk lagres med en gang. */
+function Velg({ p, dato, na, ferdig, har }: { p: FlisProps; dato: string; na: number; ferdig: () => void; har: boolean }) {
+  const b = useBlekk(), valgt = fraDag(dato), idag = dagnokkel(na);
+  const [m, settM] = useState({ a: valgt.getFullYear(), m: valgt.getMonth() });
+  const bla = (n: number) => settM((x) => { const d = new Date(x.a, x.m + n, 1); return { a: d.getFullYear(), m: d.getMonth() }; });
+  const forste = (new Date(m.a, m.m, 1).getDay() + 6) % 7, antall = new Date(m.a, m.m + 1, 0).getDate();
+  return (
+    <Skjold stil={{ flex: 1, justifyContent: 'center', gap: 12 }}>
+      <Tx str={26} v="700">Hva gleder du deg til?</Tx>
+      <Felt defaultValue={tekstValg(p.valg.navn)} placeholder="Navn, for eksempel Ferie" accessibilityLabel="Navn" onChangeText={(v) => p.settValg({ navn: v })} />
+      <View style={{ backgroundColor: b.felt, borderRadius: 20, borderCurve: 'continuous', padding: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}><Kn ikon="chevron.left" navn="Forrige måned" trykk={() => bla(-1)} /><Tx str={20} v="700" midt stil={{ flex: 1 }}>{`${storBokstav(MND[m.m])} ${m.a}`}</Tx><Kn ikon="chevron.right" navn="Neste måned" trykk={() => bla(1)} /></View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingTop: 6 }}>
+          {['ma', 'ti', 'on', 'to', 'fr', 'lø', 'sø'].map((x) => <View key={x} style={{ width: '14.28%' }}><Tx str={14} v="600" svak midt>{x}</Tx></View>)}
+          {Array.from({ length: forste }, (_, i) => <View key={'t' + i} style={{ width: '14.28%', height: 44 }} />)}
+          {Array.from({ length: antall }, (_, i) => {
+            const d = `${m.a}-${String(m.m + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`, paa_ = har && d === dato;
+            return <Pressable key={d} onPress={() => p.settValg({ dato: d })} accessibilityRole="button" accessibilityLabel={`${i + 1}. ${MND[m.m]}`} accessibilityState={{ selected: paa_ }} style={{ width: '14.28%', height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: paa_ ? '#fff' : d === idag ? b.strek : 'transparent' }}><Tx str={18} v="600" farge={paa_ ? '#000' : undefined}>{i + 1}</Tx></View></Pressable>;
+          })}
+        </View>
+      </View>
+      {har ? <View style={{ flexDirection: 'row' }}><Kn tekst="Ferdig" ikon="checkmark" sterk trykk={ferdig} /></View> : <Tx str={16} svak>Til da teller flisa ned til neste merkedag.</Tx>}
+    </Skjold>
+  );
+}
+
 /** Maksimert: det samme sagt på andre måter, så det blir lett å planlegge */
 function Mer({ t, na }: { t: Tell; na: number }) {
   const f = useBlekk(), n = Math.abs(t.d), d = fraDag(t.dato), uker = Math.floor(n / 7), rest = n % 7;
@@ -157,8 +200,8 @@ export const nedtelling: FlisType = {
   type: 'nedtelling', navn: 'Nedtelling', ikon: 'party.popper.fill', farge: FARGE, under: 'Dager til noe gøy, eller dager siden', kategori: 'Moro', b: 2, h: 2, populær: 82,
   kilder: [], Flis: Nedtelling,
   valg: [
-    { id: 'dato', navn: 'Dato', slag: 'dato' }, { id: 'hilsen', navn: 'På dagen', slag: 'tekst', hint: 'Gratulerer!' },
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'tall', mulige: [{ v: 'tall', navn: 'Stort tall' }, { v: 'kalenderblad', navn: 'Kalenderblad' }, { v: 'ring', navn: 'Ring' }, { v: 'flipp', navn: 'Flipptall' }, { v: 'sand', navn: 'Timeglass' }, { v: 'tog', navn: 'Tog mot stasjonen' }] },
+    { id: 'dato', navn: 'Dato', slag: 'dato' }, { id: 'hilsen', navn: 'På dagen', slag: 'tekst', hint: 'Gratulerer!' },
     { id: 'bilde', navn: 'Bilde bak', slag: 'bilde' }, { id: 'fra', navn: 'Tell fra (ring, sand og tog)', slag: 'dato' }, { id: 'timer', navn: 'Timer det siste døgnet', slag: 'bryter', standard: false },
     ...FELLES_VALG,
   ],

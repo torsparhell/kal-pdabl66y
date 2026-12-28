@@ -1,9 +1,14 @@
 import { beskjed } from './beskjed';
 import { bilder } from './bilder';
+import { gjestenett } from './gjestenett';
 import { handle } from './handle';
 import { huske } from './huske';
+import { liste as egenListe } from './liste';
+import { nedtelling } from './nedtelling';
+import { notat } from './notat';
+import { timer } from './timer';
 import type { FlisType } from './typer';
 
-/** Flisene i gruppa «kjente2»: de som fantes fra før, og Gjester og Moro */
-export const liste: FlisType[] = [handle, huske, beskjed, bilder];
+/** Flisene i gruppa «kjente2»: de som fantes fra før, musikk, og Gjester og Moro */
+export const liste: FlisType[] = [handle, huske, beskjed, bilder, nedtelling, egenListe, notat, timer, gjestenett];
 export default liste;
