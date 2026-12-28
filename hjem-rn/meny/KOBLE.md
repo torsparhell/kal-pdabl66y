@@ -1,5 +1,5 @@
 # Slik tas menyene og flisene i bruk
-Alle gruppene er flettet i `flis/meny`: kjente1, kjente2, nye, egne, hus, elisabeth og smart. Endringene i gruppenes egne filer ligger i grenen. Prøvd i nettleseren med oppdiktede data, og `tsc` er grønn. Ikke prøvd på en ekte iPad.
+Alle gruppene er flettet i `flis/meny`: kjente1, kjente2, nye, egne, hus, elisabeth, smart og helse. Endringene i gruppenes egne filer ligger i grenen. Prøvd i nettleseren med oppdiktede data, og `tsc` er grønn. Ikke prøvd på en ekte iPad.
 
 ## 1. Flett og legg på lappen
 ```
@@ -37,6 +37,8 @@ Har en gruppe nyere commits enn det som er flettet her, flett grenen etterpå. P
 - **Lister:** `Rulleliste` fra `fliser/rulleliste.tsx`, eller `useRull` fra `meny/rull`. Aldri «+3 til». Bryteren er raden `lister.rull` (av), og hver liste kan følge Innstillinger, være på eller være av.
 - **Elisabeths private fliser:** `bareProfil: 'Elisabeth'`. De vises aldri i Tors meny, ferdige vegger eller Smartflisa, og tegnes ikke når hans profil er framme.
 - **Hus:** `husTom` og `husMulige` fra `hus-krok.ts`. En tom flis skjuler seg bare når Tor har valgt det.
+- **Helse:** bare Tor, av i Smartflisa, og tallene blir på iPaden. Verken forhåndsvisningen eller «Legg til» ber om tilgang: det gjør bare knappen «Slå på Helse» på flisa. Swift-delen står i `fliser/KILDER-helse.md`.
+- «Legg til» tegner radene etter hvert som han ruller, og selve flisa bare i «Se først».
 - Utseender: et `ett`-valg med id `utseende`, `stil`, `form` eller `visning` vises som levende bilder bak blyanten.
 
 ## 4. Broen
