@@ -20,11 +20,11 @@ export type Tilstand = {
   klar: boolean; profil: string; naer: boolean; rediger: boolean;
   start: Flis[]; typer: FlisType[];
   rader: Record<string, any>; husk: Record<string, string>;
-  leggTil: number; taBort: { id: string } | null; feil: { tekst: string; kode: string } | null;
+  leggTil: number; taBort: { id: string } | null; trykk: { id: string } | null; feil: { tekst: string; kode: string } | null;
 };
 
 const P = 'hjem.prove.rn.';
-let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, leggTil: 0, taBort: null, feil: null };
+let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, leggTil: 0, taBort: null, trykk: null, feil: null };
 const lyttere = new Set<() => void>();
 const svar = new Map<number, (v: any, feil?: string) => void>();
 let nr = 0;
@@ -51,6 +51,8 @@ export function start() {
       // Valgene i flisas innstillinger. Plass og størrelse er det som står her.
       case 'flis': lagreFliser(fliser().map((f) => (f.id === o.flis.type ? { ...o.flis, id: f.id, x: f.x, y: f.y, b: f.b, h: f.h } : f))); break;
       case 'taBort': sett({ taBort: { id: o.id } }); break;
+      // Trykk i en ekte flis som ikke traff en knapp
+      case 'trykk': sett({ trykk: { id: o.id } }); break;
       case 'svar': svar.get(o.nr)?.(o.svar, o.feil); svar.delete(o.nr); break;
       case 'ikkeLagret': sett({ feil: { tekst: o.tekst, kode: String(o.kode) } }); break;
       case 'lagret': if (t.feil) sett({ feil: null }); break;
@@ -61,7 +63,7 @@ export function start() {
 }
 
 /** Bestillingen fra Swift er utført. Ellers kom den igjen når siden tegnes på nytt (telefonen brettes sammen og ut). */
-export function utfort(hva: 'leggTil' | 'taBort') { sett(hva === 'leggTil' ? { leggTil: 0 } : { taBort: null }); }
+export function utfort(hva: 'leggTil' | 'taBort' | 'trykk') { sett(hva === 'leggTil' ? { leggTil: 0 } : { [hva]: null }); }
 
 /** Lagres med en gang på enheten, og på serveren når den svarer */
 function lagre(id: string, v: unknown) { sett({ rader: { ...t.rader, [P + id]: v } }); si({ type: 'lagre', id: P + id, v }); }
@@ -71,6 +73,8 @@ function slett(id: string) { const r = { ...t.rader }; delete r[P + id]; sett({ 
 const nokkel = (naer: boolean) => `vegg.${t.profil}.${t.profil === 'Tor' && naer ? 'naer' : 'borte'}`;
 export function fliser(naer = t.naer): Flis[] { return t.rader[P + nokkel(naer)] ?? (naer === t.naer ? t.start : []); }
 export function lagreFliser(f: Flis[], naer = t.naer) { lagre(nokkel(naer), f); }
+/** Hvordan en flis maksimeres. Tor prøver ut tre måter (28.12.2026); chatten bytter ved å skrive raden. */
+export function storValg(): 'knapp' | 'tittel' | 'overalt' { const v = t.rader[P + 'valg.stor']; return v === 'tittel' || v === 'overalt' ? v : 'knapp'; }
 /** Bare Tor har to oppsett. Det andre finnes først når det er lagret. */
 export function andreOppsett(): Flis[] | null { return t.profil === 'Tor' ? t.rader[P + nokkel(!t.naer)] ?? null : null; }
 

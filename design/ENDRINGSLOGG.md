@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-28 | Hjemme iPhone og iPad | React Native-veggen: en flis kan maksimeres over hele veggen, med «Minimer» og tilbake av seg selv etter 15 minutter. Knapp, tittel eller hele flisa prøves ut (raden hjem.prove.rn.valg.stor) | Tor 28.12.2026 kl. 09.10. Angres: slett raden hjem.prove.rn, og `git revert` av «Hjem: maksimer en flis» | se git | Prøve |
 | 2026-12-28 | Hjemme iPhone og iPad | React Native-veggen: blyant på alle flisene (velg kalendere i Almanakk osv.), og fargede ikoner på appene i «Legg til» | Tor 28.12.2026 kl. 08.04 og 08.07. Angres: `git revert` av commiten «Hjem: innstillinger for flisene» | se git | Prøve |
 | 2026-12-28 | Jobb iPhone | FIDO-kunngjøringer: knapper og bokser for å godkjenne skjules aldri av mobilvisningen, og ukvitterte får oransje ramme | Tor kunne ikke godkjenne kunngjøringer i FIDO. Angres: `git revert` av commiten «Jobb iOS: FIDO-kvittering» | se git | Til utprøving |
 | 2026-12-28 | Hjemme iPhone og iPad | Nytt valg «React Native (prøve)» for den indre skjermen og for iPaden. Nye fliser: nedtelling med konfetti, egne lister, notat, kjøkkentimer og gjestenett, med dra, størrelse og «Legg til». Vanlig vegg er uendret | Tor: helt nye funksjoner skal kunne komme over nett | se git | Prøve |
