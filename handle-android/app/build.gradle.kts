@@ -10,7 +10,7 @@ val nokkelPassord = System.getenv("HANDLE_KEYSTORE_PASSWORD")
 
 android {
     namespace = "no.sparhell.handle"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "no.sparhell.handle"
