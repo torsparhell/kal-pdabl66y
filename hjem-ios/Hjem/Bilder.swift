@@ -189,16 +189,19 @@ struct BilderInnhold: View {
                 continue
             }
             melding = nil
+            var vist = 0
             for b in liste {
                 guard !Task.isCancelled else { return }
                 guard let ny = await b.last(side: 2000) else { continue }
                 guard !Task.isCancelled else { return }
+                vist += 1
                 BildeForrad.siste[flis.bildeNøkkel] = ny
                 withAnimation(.easeInOut(duration: 1)) { bilde = ny }
                 try? await Task.sleep(for: .seconds(flis.sekunder ?? 20))
             }
             // Ingen av bildene kunne hentes: ikke spinn
-            if bilde == nil { try? await Task.sleep(for: .seconds(60)) }
+            // Heller ikke når et bilde alt står framme og nettet er borte: da gikk løkka rundt uten pause
+            if vist == 0 { try? await Task.sleep(for: .seconds(60)) }
         }
     }
 }
