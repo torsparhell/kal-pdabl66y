@@ -46,7 +46,7 @@ final class SpotifyStyrer: NSObject, ObservableObject {
     /// Korte nøkler til spillelistene, per profil
     private var nøkler: [String: (nøkkel: String, utløper: Date)] = [:]
 
-    private static let omslagsfil = URL.cachesDirectory.appending(path: "spotify-omslag.jpg")
+    static let omslagsfil = URL.cachesDirectory.appending(path: "spotify-omslag.jpg")
 
     private override init() {
         super.init()

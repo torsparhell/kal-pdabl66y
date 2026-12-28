@@ -12,9 +12,9 @@ import SwiftUI
 final class RNData {
     static let shared = RNData()
     static let navn = ["vakter", "kalender", "kalendere", "gjoremal", "handleliste", "huskeliste", "vaer", "beskjeder", "hus", "musikk", "spillelister",
-                       "bilder", "album", "post", "penger", "skjerm", "posisjoner"]
+                       "bilder", "album", "gjoremaltall", "post", "penger", "skjerm", "posisjoner"]
     /// Det bare Tors profil får
-    private static let tors: Set<String> = ["vakter", "kalender", "kalendere", "gjoremal", "post", "penger", "moter", "posisjoner"]
+    private static let tors: Set<String> = ["gjoremaltall", "vakter", "kalender", "kalendere", "gjoremal", "post", "penger", "moter", "posisjoner"]
 
     private var ønsket: Set<String> = []
     private var sendt: [String: Data] = [:]
@@ -54,7 +54,7 @@ final class RNData {
         if !ønsket.isDisjoint(with: ["hus", "penger"]) { hør(MacData.shared) }
         if ønsket.contains("penger") { hør(VeggBudsjett.shared) }
         if ønsket.contains("post") { hør(VeggBrev.shared) }
-        if ønsket.contains("gjoremal") { lyttere.append(GjorelisteBro.endret.sink { [weak self] in Task { @MainActor in self?.endret() } }) }
+        if !ønsket.isDisjoint(with: ["gjoremal", "gjoremaltall"]) { lyttere.append(GjorelisteBro.endret.sink { [weak self] in Task { @MainActor in self?.endret() } }) }
         for n in oppgaver.keys where !ønsket.contains(n) { oppgaver[n]?.cancel(); oppgaver[n] = nil }
         for n in ønsket { hold(n) }
     }
@@ -64,7 +64,7 @@ final class RNData {
         if tving { oppgaver[n]?.cancel(); oppgaver[n] = nil }
         guard oppgaver[n] == nil else { return }
         let jobb: (@MainActor () async -> Double)? = switch n {
-        case "gjoremal": { await GjorelisteBro.hold { HjemOkt(tilgang: try await API.shared.token(), utloper: Date().timeIntervalSince1970 + 120, epost: await API.shared.email) }; return 60 }
+        case "gjoremal", "gjoremaltall": { await GjorelisteBro.hold { HjemOkt(tilgang: try await API.shared.token(), utloper: Date().timeIntervalSince1970 + 120, epost: await API.shared.email) }; return 60 }
         case "vakter": { await JobbFraTelefon.shared.hold(); return 60 }
         case "musikk": { await SpotifyStyrer.shared.hold(); return 30 }
         case "spillelister": { await SpotifyStyrer.shared.hentLister(); return 1800 }
@@ -170,6 +170,7 @@ final class RNData {
         case "gjoremal":
             guard let d = GjorelisteBro.data() else { return GjorelisteBro.feil.map { ["status": "feil", "feil": $0] } ?? ["status": "henter"] }
             return klar(d)
+        case "gjoremaltall": return GjorelisteBro.tall().map { klar($0) } ?? ["status": "henter"]
         case "handleliste":
             return klar(HandleLager.felles.varer.map { ["id": $0.id, "tekst": $0.tekst, "ferdig": false, "av": $0.laget_av ?? ""] })
         case "huskeliste":

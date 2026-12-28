@@ -31,6 +31,7 @@ struct InnstillingerView: View {
 
                 if store.hvem == "Tor", store.erFastVegg || UIDevice.current.userInterfaceIdiom == .phone { ProveValg() }
                 if store.hvem == "Tor", Naerhet.erTelefon, !store.erFastVegg { FingerRad() }
+                if store.hvem == "Tor" { BilRad() }
 
                 Section {
                     if let s = store.sted {
@@ -56,6 +57,8 @@ struct InnstillingerView: View {
                 } footer: {
                     Text("Varsel om beskjeder til deg og nye ting på handle- og huskelista.")
                 }
+
+                Section { NavigationLink { TilgangerSide() } label: { Label("Tilganger", systemImage: "hand.raised") } }
 
                 if store.hvem == "Tor" { JobbStatusRad() }
 

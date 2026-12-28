@@ -77,8 +77,22 @@ final class Berøring {
         v.addGestureRecognizer(Lytter())
     }
 
+    private var nede: Date?
+    private var løftet = Date.distantPast, varighet = 0.0
+
+    /// En ekte finger er (eller var nettopp) på skjermen, så lenge. Koden over nett kan ikke late som.
+    func trykket(minst: Double) -> Bool {
+        if let nede, Date().timeIntervalSince(nede) >= minst { return true }
+        return Date().timeIntervalSince(løftet) < 1.5 && varighet >= minst
+    }
+    fileprivate func løft() {
+        if let nede { varighet = Date().timeIntervalSince(nede); løftet = Date() }
+        nede = nil
+    }
+
     fileprivate func rørt() {
         sist = Date()
+        if nede == nil { nede = sist }
         RNBro.shared.rørt()
     }
 
@@ -89,7 +103,17 @@ final class Berøring {
             delaysTouchesEnded = false
             delegate = self
         }
-        override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent) { Berøring.shared.rørt(); state = .failed }
+        override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent) { Berøring.shared.rørt() }
+        // Blir stående som «mulig» til fingeren løftes, så den aldri tar trykket fra noe annet
+        override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent) { ferdig(e) }
+        override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent) { ferdig(e) }
+        private func ferdig(_ e: UIEvent) {
+            guard !(e.allTouches ?? []).contains(where: { ![.ended, .cancelled].contains($0.phase) }) else { return }
+            Berøring.shared.løft()
+            state = .failed
+        }
+        override func canPrevent(_ g: UIGestureRecognizer) -> Bool { false }
+        override func canBePrevented(by g: UIGestureRecognizer) -> Bool { false }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
     }
 }

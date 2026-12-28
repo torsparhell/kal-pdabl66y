@@ -79,6 +79,9 @@ struct HAEntitet: Decodable, Identifiable, Equatable {
     var state: String
     var navn: String
     var attr: [String: JSONValue]?
+    /// Rommet og etasjen fra Home Assistant, hva slags ting det er, og hva den kan styres med
+    var rom: String?, etasje: String?, slag: String?
+    var kan: [String]?
 
     var domene: String { String(id.split(separator: ".").first ?? "") }
     var utilgjengelig: Bool { state == "unavailable" || state == "unknown" }
@@ -661,6 +664,22 @@ final class MacData: ObservableObject {
     func settLokalt(_ id: String, state: String) {
         guard case .klar(var l) = ha, let i = l.firstIndex(where: { $0.id == id }) else { return }
         l[i].state = state
+        ha = .klar(l)
+    }
+
+    /// Det en skyvebryter gjør, vises med en gang
+    func visLokalt(_ ider: [String], tjeneste: String, _ data: [String: Any]) {
+        guard case .klar(var l) = ha else { return }
+        for i in l.indices where ider.contains(l[i].id) {
+            if tjeneste == "turn_off" { l[i].state = "off" }
+            if tjeneste == "turn_on", ["light", "fan", "switch", "input_boolean"].contains(l[i].domene) { l[i].state = "on" }
+            if tjeneste == "toggle" { l[i].state = l[i].state == "on" ? "off" : "on" }
+            var a = l[i].attr ?? [:]
+            if let v = data["brightness_pct"] as? Double { a["brightness"] = .n((v * 2.55).rounded()); if v == 0 { l[i].state = "off" } }
+            if let v = data["rgb_color"] as? [Double] { a["rgb_color"] = .a(v.map { .n($0) }) }
+            for k in ["color_temp_kelvin", "volume_level", "temperature", "percentage"] { if let v = data[k] as? Double { a[k] = .n(v) } }
+            l[i].attr = a
+        }
         ha = .klar(l)
     }
 

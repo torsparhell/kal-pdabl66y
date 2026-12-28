@@ -201,7 +201,7 @@ final class Naerhet: NSObject, ObservableObject {
     @objc private func framme() { vurder() }
 
     func medFinger() {
-        guard !nær, !besøk, rydder != nil else { return }
+        guard !nær, !besøk, RNBro.shared.modus?.skjul != true, rydder != nil else { return }
         let lås = LAContext()
         lås.localizedFallbackTitle = ""
         Task {
@@ -250,6 +250,9 @@ final class Naerhet: NSObject, ObservableObject {
         }
     }
 
+    /// Grovt hvor nær en knyttet enhet er. Aldri hvilken.
+    var nivå: String { signal.map { $0 > Self.tall(Self.innNøkkel, Self.innStandard) ? "naer" : $0 > -75 ? "i rommet" : "langt unna" } ?? "ingen" }
+
     func vurder() {
         let grense = Date().addingTimeInterval(-Self.glemEtter)
         sett = sett.filter { $0.value.tid > grense }
@@ -278,7 +281,8 @@ final class Naerhet: NSObject, ObservableObject {
         let inn = Self.tall(Self.innNøkkel, Self.innStandard)
         let grenseNå = nær ? min(inn, Self.tall(Self.utNøkkel, Self.utStandard)) : inn
         let bt = UserDefaults.standard.object(forKey: Self.btNøkkel) as? Bool ?? true
-        let ny = !besøk && (Date() < fingerTil || (bt && Date() > sperretTil && (sterkest ?? -999) > Double(grenseNå)))
+        // En modus med «skjul» («Festen») gjelder som Besøk, til den går ut
+        let ny = !besøk && RNBro.shared.modus?.skjul != true && (Date() < fingerTil || (bt && Date() > sperretTil && (sterkest ?? -999) > Double(grenseNå)))
         if seteller != sett.count { seteller = sett.count }
         if ny != nær { nær = ny }
     }

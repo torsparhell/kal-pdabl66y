@@ -17,22 +17,42 @@ final class RNBro: ObservableObject {
     static let apper: Set<String> = ["gjoreliste", "almanakk", "brev", "jobb", "budsjett", "moter", "regnskap", "loft"]
     static let husDomener: Set<String> = ["light", "vacuum", "climate", "media_player"]
     static let husTjenester: [String: Set<String>] = [
-        "light": ["turn_on", "turn_off", "toggle"], "vacuum": ["start", "pause", "return_to_base", "locate"], "climate": ["turn_on", "turn_off"],
-        "media_player": ["media_play_pause", "media_next_track", "media_previous_track", "volume_set", "volume_up", "volume_down"],
+        "light": ["turn_on", "turn_off", "toggle"], "vacuum": ["start", "stop", "pause", "return_to_base", "locate", "set_fan_speed", "rom"],
+        "climate": ["turn_on", "turn_off", "set_temperature", "set_hvac_mode", "set_preset_mode"],
+        "media_player": ["turn_on", "turn_off", "media_play", "media_pause", "media_play_pause", "media_next_track", "media_previous_track", "volume_set", "volume_up", "volume_down", "select_source"],
+        "scene": ["turn_on"], "fan": ["turn_on", "turn_off", "set_percentage"], "select": ["select_option"], "input_boolean": ["turn_on", "turn_off"], "switch": ["turn_on", "turn_off"],
     ]
+    /// Tallene som kan følge med, og grensene
+    private static let husTall: [String: ClosedRange<Double>] = [
+        "brightness_pct": 0...100, "brightness_step_pct": -100...100, "color_temp_kelvin": 1000...10_000, "transition": 0...60, "temperature": 5...30,
+        "volume_level": 0...1, "percentage": 0...100,
+    ]
+    private static let husTekst: Set<String> = ["effect", "hvac_mode", "preset_mode", "fan_speed", "source", "option"]
+    private static let husLister: [String: (antall: ClosedRange<Int>, maks: Double)] = ["rgb_color": (3...3, 255), "hs_color": (2...2, 360), "rom": (1...20, 200)]
 
     /// Det som får gå videre til Home Assistant: en fast tjeneste, og bare navngitte enheter av samme slag. Alt annet
-    /// (area_id, device_id, «all», lister med noe annet i, flere navn i én tekst) stopper hele kallet.
+    /// (area_id, device_id, «all», lister med noe annet i, flere navn i én tekst) stopper hele kallet. Edge-funksjonen
+    /// «hjem» sjekker det samme en gang til, og har lista over hvilke brytere («switch») som er lov.
     static func trygtHuskall(_ o: [String: Any]) -> [String: Any]? {
         guard let domene = o["domene"] as? String, let tjeneste = o["tjeneste"] as? String, husTjenester[domene]?.contains(tjeneste) == true,
-              let data = o["data"] as? [String: Any], Set(data.keys).isSubset(of: ["entity_id", "volume_level"]) else { return nil }
+              let data = o["data"] as? [String: Any] else { return nil }
         let ider = data["entity_id"] as? [String] ?? (data["entity_id"] as? String).map { [$0] } ?? []
         guard !ider.isEmpty, ider.count <= 50, ider.allSatisfy({ $0.wholeMatch(of: #/[a-z_]+\.[a-z0-9_]+/#) != nil && $0.hasPrefix(domene + ".") }) else { return nil }
+        guard !ider.contains(where: { sperret($0, "") }) else { return nil }
         var trygt: [String: Any] = ["entity_id": ider]
-        if tjeneste == "volume_set" {
-            guard let v = data["volume_level"] as? Double, (0...1).contains(v) else { return nil }
-            trygt["volume_level"] = v
+        for (k, v) in data where k != "entity_id" {
+            if let r = husTall[k] {
+                guard let t = v as? Double, t.isFinite, r.contains(t) else { return nil }
+                trygt[k] = t
+            } else if husTekst.contains(k) {
+                guard let t = v as? String, !t.isEmpty, t.count <= 60 else { return nil }
+                trygt[k] = t
+            } else if let f = husLister[k] {
+                guard let t = v as? [Double], f.antall.contains(t.count), t.allSatisfy({ (0...f.maks).contains($0) }) else { return nil }
+                trygt[k] = t
+            } else { return nil }
         }
+        if tjeneste == "volume_set", trygt["volume_level"] == nil { return nil }
         return ["domene": domene, "tjeneste": tjeneste, "data": trygt]
     }
 
@@ -41,7 +61,7 @@ final class RNBro: ObservableObject {
         let id = (e["id"] as? String ?? "").lowercased(), navn = (e["navn"] as? String ?? "").lowercased()
         let domene = id.split(separator: ".").first.map(String.init) ?? ""
         guard domene == "sensor" else { return husDomener.contains(domene) }
-        return !["lock", "laas", "las_", "lås", "door", "dor", "dør", "port", "gate", "garage", "garasje"].contains { id.contains($0) || navn.contains($0) }
+        return !sperret(id, navn)
     }
 
     private let stemme = AVSpeechSynthesizer()
@@ -86,6 +106,18 @@ final class RNBro: ObservableObject {
     @Published var visInnstillinger = false
     @Published var visVegger = false
     @Published var visProfil: Profilvalg?
+    enum Side: Identifiable {
+        case tilganger, spillelister, hendelse(String), nyHendelse(Date)
+        var id: String {
+            switch self {
+            case .tilganger: "tilganger"
+            case .spillelister: "spillelister"
+            case .hendelse(let i): "h" + i
+            case .nyHendelse(let d): "n\(d.timeIntervalSince1970)"
+            }
+        }
+    }
+    @Published var visSide: Side?
     struct Profilvalg: Identifiable { let id: String }
 
     /// Flisene på oppsettet som vises, også dem som ikke tegnes akkurat nå (en annen er maksimert)

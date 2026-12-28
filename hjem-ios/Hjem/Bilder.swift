@@ -214,6 +214,9 @@ actor Motivfinner {
         }
     }
 
+    /// Det som alt er regnet ut
+    func kjent(_ id: String) -> Bildemotiv? { kjente?[id] }
+
     static func les(_ bilde: UIImage) throws -> Bildemotiv {
         try autoreleasepool {
             let piksler = max(bilde.size.width, bilde.size.height) * bilde.scale, k = bilde.scale * 1024 / max(1, piksler)

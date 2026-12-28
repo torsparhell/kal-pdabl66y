@@ -77,6 +77,7 @@ final class ProveData: ObservableObject {
     func ta(_ id: String, _ raw: Data, tid: String? = nil) {
         if id == Self.oppsettId { les(raw) }
         if id == "hjem.prove.rn" { RNKode.shared.ta(raw) }
+        if id == RNTillatt.rad { RNTillatt.shared.ta(raw) }
         RNBro.shared.ta(id, raw, tid: tid)
         if id == Self.valgId {
             Vegger.shared.ta(id, raw)
@@ -99,7 +100,7 @@ final class ProveData: ObservableObject {
         do {
             let nr = RNBro.shared.endringer
             let rader = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
-                URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "id", value: "like.hjem.prove*"),
+                URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "or", value: "(id.like.hjem.prove*,id.like.hjem.rn.valg.*,id.eq.hjem.tillatt)"),
             ])
             // Noe ble endret her mens den hentet: svaret kan være eldre, og ny flis ville blitt meldt som slettet
             guard nr == RNBro.shared.endringer else {
