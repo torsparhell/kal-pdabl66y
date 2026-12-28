@@ -160,14 +160,24 @@ enum VeggProve {
         // Edge-funksjonene og databasefunksjonene
         if adr.contains("functions/v1/hjem/ha-status") {
             var e: [[String: Any]] = alt.map { ["id": "light.l\($0)", "state": $0 % 2 == 0 ? "on" : "off", "navn": "Oppdiktet lampe \($0)", "attr": ["brightness": 120]] }
-            if antall > 0 { e += [["id": "vacuum.v", "state": "docked", "navn": "Oppdiktet støvsuger"], ["id": "climate.tesla_hvac", "state": "off", "navn": "Kan ikke slås på"], ["id": "climate.oppdiktet", "state": "off", "navn": "Oppdiktet bil", "attr": ["current_temperature": 20]],
-                                  ["id": "sensor.tesla_battery_level", "state": "71", "navn": "Batteri"], ["id": "media_player.m", "state": "playing", "navn": "Oppdiktet høyttaler"]] }
-            return tekst(antall > 0 && del != "bil-uten" ? ["entiteter": e, "bil": ["klima": "climate.oppdiktet", "batteri": "sensor.tesla_battery_level"]] : ["entiteter": e])
+            guard antall > 0 else { return tekst(["entiteter": e]) }
+            e.append(["id": "vacuum.v", "state": "docked", "navn": "Oppdiktet støvsuger"])
+            e.append(["id": "climate.tesla_hvac", "state": "off", "navn": "Kan ikke slås på"])
+            e.append(["id": "climate.oppdiktet", "state": "off", "navn": "Oppdiktet bil", "attr": ["current_temperature": 20]])
+            e.append(["id": "sensor.tesla_battery_level", "state": "71", "navn": "Batteri"])
+            e.append(["id": "media_player.m", "state": "playing", "navn": "Oppdiktet høyttaler"])
+            var ut: [String: Any] = ["entiteter": e]
+            if del != "bil-uten" { ut["bil"] = ["klima": "climate.oppdiktet", "batteri": "sensor.tesla_battery_level"] }
+            return tekst(ut)
         }
         // Alt som ville nådd bilen eller huset, stopper her og noteres. Ingenting når den virkelige bilen.
         if adr.contains("functions/v1/hjem/ha-tjeneste") || adr.hasSuffix("functions/v1/hjem/bil") {
-            let k = kropp(r), d = k["data"] as? [String: Any]
-            sendt.append(adr.hasSuffix("/bil") ? "signert \(k["handling"] as? String ?? "-") \((k["signatur"] as? String ?? "").count > 40)" : "gammel \(k["domene"] as? String ?? "-").\(k["tjeneste"] as? String ?? "-") \(d?["entity_id"] as? String ?? "-")")
+            let k = kropp(r)
+            func felt(_ n: String) -> String { k[n] as? String ?? "-" }
+            if adr.hasSuffix("/bil") { sendt.append("signert \(felt("handling")) \(felt("signatur").count > 40)") } else {
+                let enhet: String = (k["data"] as? [String: Any])?["entity_id"] as? String ?? "-"
+                sendt.append("gammel \(felt("domene")).\(felt("tjeneste")) \(enhet)")
+            }
             return adr.hasSuffix("/bil") ? "{\"svar\":\"Bilen varmes\",\"tilstand\":\"heat_cool\",\"ok\":true}" : "{\"ok\":true}"
         }
         if adr.contains("functions/v1/hjem/bil-meld-inn") { return del == "bil-signert" ? "{\"kjent\":true}" : "{\"kjent\":false}"
