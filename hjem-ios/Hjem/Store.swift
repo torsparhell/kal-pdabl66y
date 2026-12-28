@@ -3,6 +3,7 @@ import Felles
 import SwiftUI
 import Security
 #if os(iOS)
+import GjorelisteKjerne
 import UIKit
 import WidgetKit
 #else
@@ -42,7 +43,7 @@ final class Store: ObservableObject {
     @Published var visning: String = UserDefaults.standard.string(forKey: "visning") ?? "auto" {
         didSet { UserDefaults.standard.set(visning, forKey: "visning"); oppdaterSkjermlas() }
     }
-    /// Selve veggskjermen (iPaden): Bluetooth, klokka og skjermen alltid på
+    /// Selve veggskjermen (iPaden): Bluetooth og skjermen alltid på
     var erFastVegg: Bool { visning == "vegg" }
     /// Den indre skjermen på iPhone Duo er åpen og viser iPad-veggen (Tor 28.12.2026, VeggSpeil.swift)
     @Published var speiler = false
@@ -128,10 +129,23 @@ final class Store: ObservableObject {
         await sendVentende()
         let handleSendt = await HandleLager.felles.sendForUtlogging()
         let gjoremalSendt = await MacData.shared.sendForUtlogging()
-        return ventende.isEmpty && handleSendt && gjoremalSendt
+        #if os(iOS)
+        let flisaSendt = await GjorelisteUtlogging.send()
+        #else
+        let flisaSendt = true
+        #endif
+        return ventende.isEmpty && handleSendt && gjoremalSendt && flisaSendt
     }
     /// Handlelista har sin egen kø (felles/Handle), som også tømmes ved utlogging (kontroll 22.12.2026)
-    private var antallVentende: Int { ventende.count + HandleLager.felles.antallVenter + MacData.shared.antallVenter }
+    private var antallVentende: Int { ventende.count + HandleLager.felles.antallVenter + MacData.shared.antallVenter + flisaVenter }
+    /// Endringer gjort i Gjøreliste-flisa på veggen
+    private var flisaVenter: Int {
+        #if os(iOS)
+        GjorelisteUtlogging.antallVenter
+        #else
+        0
+        #endif
+    }
     var harVentende: Bool { antallVentende > 0 }
     /// «1 endring» / «3 endringer» – til knappene i valgboksen
     var ventendeTekst: String { antallVentende == 1 ? "1 endring" : "\(antallVentende) endringer" }
@@ -367,6 +381,23 @@ final class Store: ObservableObject {
                                   felter: Self.jsonFelter(["done": ny, "done_at": tid.map { $0 as Any } ?? NSNull(), "updated_at": Dato.iso()])))
     }
 
+    /// Krysset av på veggens huskeliste, der raden forsvinner med en gang: angre-boblen vises så lenge den står her
+    @Published private(set) var angreHusk: ListeRad?
+
+    func kryssAvHusk(_ r: ListeRad) async {
+        guard let nå = liste.first(where: { $0.id == r.id }), !nå.done else { return }
+        withAnimation(.snappy) { angreHusk = nå }
+        await veksle(nå)
+        try? await Task.sleep(for: .seconds(6))
+        if angreHusk?.id == r.id { withAnimation(.snappy) { angreHusk = nil } }
+    }
+
+    func angreKryss() async {
+        guard let r = angreHusk else { return }
+        withAnimation(.snappy) { angreHusk = nil }
+        if let nå = liste.first(where: { $0.id == r.id }), nå.done { await veksle(nå) }
+    }
+
     /// Raden som nettopp ble slettet; angre-boblen vises mens den står her (Tor 1.12.2026: angre-boble, ikke risting)
     @Published var angreRad: ListeRad?
 
@@ -560,8 +591,12 @@ final class Store: ObservableObject {
         innlogget = false
         endringsNr += 1   // en henting som er underveis, skal ikke legge lista tilbake etterpå
         synlige = []; merketSett = []
-        liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBunke = []; angreBeskjed = nil
+        liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBunke = []; angreBeskjed = nil; angreHusk = nil
         HandleLager.felles.tomAlt()
+        #if os(iOS)
+        GjorelisteUtlogging.loggUt()   // flisa har egen liste og kø på disken (feiljakt 27.12.2026)
+        SpotifyStyrer.shared.loggUt()
+        #endif
         MacData.shared.tom()   // gjøremål, sparing og avkryssingen i angre-boblen hører til kontoen (kontroll 22.12.2026)
         HjemCache.slett()
     }

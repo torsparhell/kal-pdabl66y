@@ -18,7 +18,6 @@ struct SettingsView: View {
 struct VeggAlmanakk: View {
     var skjulte: Set<String> = []
     @Environment(\.flisBredde) private var bredde
-    @Environment(\.veggLaast) private var laast
     @ObservedObject private var vegg = VeggKalender.shared
     @ObservedObject private var lager = VeggKalender.shared.lager
     @State private var ny: EventDraft?
@@ -32,8 +31,6 @@ struct VeggAlmanakk: View {
             // Full bredde er som den indre skjermen (måned og dag side om side), ellers som den ytre
             .environment(\.horizontalSizeClass, bredde == 3 ? .regular : .compact)
             .dynamicTypeSize(.large)
-            // Låst: bare til å se på. Hendelseskortet og ny hendelse fører videre til e-post, vedlegg og kalendere
-            .allowsHitTesting(!laast)
             .environment(\.visKalendernavn, false)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .onAppear { vegg.bareEgne(skjulte) }
@@ -54,25 +51,63 @@ struct VeggPrikkKalender: View {
         let maned = CalendarMath.startOfMonth(idag)
         let start = CalendarMath.monday(of: maned)
         let slutt = CalendarMath.add(.month, 1, to: maned)
-        VStack(alignment: .leading, spacing: 6) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(idag.formatted(.dateTime.weekday(.wide).locale(Dato.norsk)).uppercased())
-                    .font(.footnote.weight(.bold)).foregroundStyle(.red)
-                Text("\(cal.component(.day, from: idag))").font(.system(.largeTitle, weight: .light))
+        // Aldri en halv uke: det som ikke får plass, forenkles i denne rekkefølgen
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 6) { stor(idag); måned(start, slutt, maned, idag); liste }
+            VStack(alignment: .leading, spacing: 6) { lav(idag); måned(start, slutt, maned, idag); liste }
+            VStack(alignment: .leading, spacing: 6) { lav(idag); måned(start, slutt, maned, idag) }
+            VStack(alignment: .leading, spacing: 6) { lav(idag); uke(CalendarMath.monday(of: idag), maned, idag); liste }
+            VStack(alignment: .leading, spacing: 6) { lav(idag); uke(CalendarMath.monday(of: idag), maned, idag) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder private func stor(_ idag: Date) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(idag.formatted(.dateTime.weekday(.wide).locale(Dato.norsk)).uppercased())
+                .font(.footnote.weight(.bold)).foregroundStyle(.red)
+            Text("\(CalendarMath.cal.component(.day, from: idag))").font(.system(.largeTitle, weight: .light))
+        }
+        Text(idag.formatted(.dateTime.month(.wide).year().locale(Dato.norsk))).font(.headline).foregroundStyle(.red)
+    }
+
+    private func lav(_ idag: Date) -> some View {
+        Text(idag.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Dato.norsk))).font(.headline).foregroundStyle(.red)
+    }
+
+    /// Minst én rad må få plass, ellers brukes en utgave uten lista
+    private var liste: some View {
+        VStack(alignment: .leading, spacing: 6) { VeggKalenderInnhold(skjulte: skjulte) }
+            .frame(minHeight: 0, idealHeight: 80, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func rutenett(@ViewBuilder _ dager: () -> some View) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 4) {
+            ForEach(Array(["M", "T", "O", "T", "F", "L", "S"].enumerated()), id: \.offset) {
+                Text($0.element).font(.caption).foregroundStyle(.secondary)
             }
-            Text(idag.formatted(.dateTime.month(.wide).year().locale(Dato.norsk))).font(.headline).foregroundStyle(.red)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 4) {
-                ForEach(Array(["M", "T", "O", "T", "F", "L", "S"].enumerated()), id: \.offset) {
-                    Text($0.element).font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(0..<42, id: \.self) { i in
-                    let d = CalendarMath.add(.day, i, to: start)
-                    if d < slutt || i % 7 != 0 && CalendarMath.add(.day, -(i % 7), to: d) < slutt {
-                        rute(d, idag: d == idag, utenfor: !cal.isDate(d, equalTo: maned, toGranularity: .month))
-                    }
+            dager()
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func måned(_ start: Date, _ slutt: Date, _ maned: Date, _ idag: Date) -> some View {
+        rutenett {
+            ForEach(0..<42, id: \.self) { i in
+                let d = CalendarMath.add(.day, i, to: start)
+                if d < slutt || i % 7 != 0 && CalendarMath.add(.day, -(i % 7), to: d) < slutt {
+                    rute(d, idag: d == idag, utenfor: !CalendarMath.cal.isDate(d, equalTo: maned, toGranularity: .month))
                 }
             }
-            VeggKalenderInnhold(skjulte: skjulte)
+        }
+    }
+
+    private func uke(_ mandag: Date, _ maned: Date, _ idag: Date) -> some View {
+        rutenett {
+            ForEach(0..<7, id: \.self) { i in
+                let d = CalendarMath.add(.day, i, to: mandag)
+                rute(d, idag: d == idag, utenfor: !CalendarMath.cal.isDate(d, equalTo: maned, toGranularity: .month))
+            }
         }
     }
 

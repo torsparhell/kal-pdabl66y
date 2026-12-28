@@ -233,8 +233,7 @@ final class VeggSynk: ObservableObject {
         ws.resume()
         let emne = "realtime:vegg"
         let config: [String: Any] = ["broadcast": ["self": false], "presence": ["key": ""],
-                                     "postgres_changes": [["event": "*", "schema": "public", "table": "hjem_innstillinger"],
-                                                          ["event": "*", "schema": "public", "table": "hjem_vegg_opplas"]]]
+                                     "postgres_changes": [["event": "*", "schema": "public", "table": "hjem_innstillinger"]]]
         Self.sendTil(ws, ["topic": emne, "event": "phx_join", "payload": ["config": config, "access_token": nøkkel], "ref": "1"])
         harSvart = true
         let hjerte = Task {
@@ -269,22 +268,16 @@ final class VeggSynk: ObservableObject {
                     koblet = true
                 case "phx_error", "phx_close": return koblet
                 case "system":
-                    // Først nå er tabellene med
+                    // Først nå er tabellen med
                     guard payload["status"] as? String == "ok" else { return false }
                     if forbindelse !== ws {
                         forbindelse = ws
                         Task { await hent() }   // det som skjedde mens vi ikke hørte
-                        Naerhet.shared.klokkaRopte()
                     }
                 case "postgres_changes":
                     let data = payload["data"] as? [String: Any]
                     guard let rad = data?["record"] as? [String: Any] else { continue }
-                    if data?["table"] as? String == "hjem_vegg_opplas" {
-                        // Kvitteringen er også en endring: da er det ikke noe nytt å hente
-                        if let bedt = rad["bedt"] as? String, bedt != rad["tatt"] as? String { Naerhet.shared.klokkaRopte() }
-                    } else {
-                        motta(rad: rad)
-                    }
+                    motta(rad: rad)
                 default: break
                 }
             }
@@ -301,6 +294,8 @@ final class VeggSynk: ObservableObject {
 
     /// En rad fra sanntid
     private func motta(rad: [String: Any]) {
+        if rad["id"] as? String == SpotifyStyrer.rad, let data = rad["data"],
+           let raw = try? JSONSerialization.data(withJSONObject: data) { SpotifyStyrer.shared.ta(raw); return }
         if let id = rad["id"] as? String, id.hasPrefix("hjem.prove"), let data = rad["data"],
            let raw = try? JSONSerialization.data(withJSONObject: data) { ProveData.shared.ta(id, raw); return }
         guard let id = rad["id"] as? String, id.hasPrefix("hjem.vegg."), let data = rad["data"],

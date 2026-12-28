@@ -87,6 +87,8 @@ private struct FlisApp: Identifiable {
         FlisApp(navn: "Jobb", symbol: "tram.fill", farge: .indigo, typer: [.jobb]),
         FlisApp(navn: "Brev", symbol: "envelope.fill", farge: .blue, typer: [.brev]),
         FlisApp(navn: "Hjemmet", symbol: "house.fill", farge: .orange, typer: [.smarthus, .handle, .beskjed]),
+        FlisApp(navn: "Huskeliste", symbol: "pin.fill", farge: .teal, typer: [.huske]),
+        FlisApp(navn: "Spotify", symbol: "music.note", farge: .pink, typer: [.spotify]),
         FlisApp(navn: "Vær", symbol: "cloud.sun.fill", farge: .cyan, typer: [.vaer]),
         FlisApp(navn: "Klokke", symbol: "clock.fill", farge: .gray, typer: [.klokke]),
         FlisApp(navn: "Bilder", symbol: "photo.fill", farge: .pink, typer: [.bilder]),
@@ -136,6 +138,8 @@ private struct FlisStorrelser<Innhold: View>: View {
     let app: FlisApp
     let typer: [FlisType]
     var innhold: (VeggFlis) -> Innhold
+    /// Settes av React Native-veggen, som har sitt eget oppsett. nil = rett på den vanlige veggen.
+    var velg: ((VeggFlis) -> Void)?
     var ferdig: () -> Void
     @ObservedObject private var vegg = Vegg.shared
     @State private var valgt = 0
@@ -178,6 +182,7 @@ private struct FlisStorrelser<Innhold: View>: View {
             Button {
                 guard alle.indices.contains(valgt) else { return }
                 var f = alle[valgt]
+                if let velg { velg(f); ferdig(); return }
                 let andre = vegg.fliser.filter { !$0.full }
                 // Ledig plass hvis det finnes; ellers flyttes de som ligger i veien (kan angres)
                 f = vegg.ledig(f, andre) ?? f
@@ -190,6 +195,21 @@ private struct FlisStorrelser<Innhold: View>: View {
         .padding()
         .navigationTitle(app.navn)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Den samme størrelsessiden, åpnet rett på én flis fra «Legg til» i React Native-veggen (Tor 28.12.2026)
+struct FlisStorrelseArk: View {
+    let type: FlisType
+    var velg: (VeggFlis) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            FlisStorrelser(app: FlisApp.alle.first { $0.typer.contains(type) } ?? FlisApp(navn: type.navn, symbol: "square.grid.2x2", farge: .gray, typer: [type]),
+                           typer: [type], innhold: { VeggInnholdAlene(flis: $0) }, velg: velg) { dismiss() }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } } }
+        }
     }
 }
 
@@ -223,7 +243,7 @@ struct ProfilUtseende {
     }
 }
 
-/// Begge profilene i toppmenyen, hver med egen farge og eget ikon. I redigering rister de og åpner Profil.
+/// Begge profilene i toppmenyen deler plassen som er til overs, hver med egen tegning, farge og ikon (Tor 28.12.2026). I redigering rister de og åpner Profil.
 struct ProfilVelger: View {
     var kort = false
     @ObservedObject private var vegg = Vegg.shared
@@ -236,26 +256,30 @@ struct ProfilVelger: View {
     private struct Valgt: Identifiable { let id: String }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 10) {
             ForEach(Vegg.profiler, id: \.self) { p in
                 let aktiv = vegg.profil == p, f = ProfilUtseende.farge(p)
                 Button { if vegg.rediger { endre = Valgt(id: p) } else { vegg.profil = p } } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Image(systemName: ProfilUtseende.ikon(p))
                         if !kort { Text(ProfilUtseende.navn(p)).fixedSize() }
-                        if vegg.rediger { Image(systemName: "pencil") }
+                        if vegg.rediger { Image(systemName: "pencil").font(.headline) }
                     }
-                    .font(.headline)
+                    .font(.title2.weight(.bold))
                     .foregroundStyle(f.tekst)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
-                    .background(f.bunn, in: .capsule)
-                    .overlay { if aktiv { Capsule().strokeBorder(Color.primary, lineWidth: 3) } }
-                    .opacity(aktiv || vegg.rediger ? 1 : 0.45)
-                    .contentShape(.capsule)
+                    .shadow(color: f.bunn, radius: 3)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 56)
+                    .background { ProfilTegning(profil: p, farge: f) }
+                    .clipShape(.rect(cornerRadius: 20))
+                    .overlay { if aktiv { RoundedRectangle(cornerRadius: 20).strokeBorder(.white, lineWidth: 3) } }
+                    .saturation(aktiv || vegg.rediger ? 1 : 0.6)
+                    .opacity(aktiv || vegg.rediger ? 1 : 0.5)
+                    .contentShape(.rect(cornerRadius: 20))
                 }
                 .buttonStyle(.plain)
-                .modifier(Vugging(på: vegg.rediger && !roligere, grader: 2))
+                .modifier(Vugging(på: vegg.rediger && !roligere, grader: 0.5))
                 .accessibilityLabel(vegg.rediger ? "Rediger profilen \(ProfilUtseende.navn(p))" : ProfilUtseende.navn(p))
                 .accessibilityAddTraits(aktiv ? .isSelected : [])
             }

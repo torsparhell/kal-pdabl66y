@@ -2,7 +2,6 @@ import Combine
 import SwiftUI
 import Felles
 import GjorelisteKjerne
-import EventKit
 
 struct HjemView: View {
     @EnvironmentObject var store: Store
@@ -74,6 +73,8 @@ struct AngreBobler: View {
         if let o = data.angreOppgave {
             // Gjøremål krysset av: samme boble som beskjeder og listerader (fl-hjem-01)
             boble("«\(o.t)» er krysset av") { data.angreFullfor() }
+        } else if let r = store.angreHusk {
+            boble("«\(r.tekst)» er krysset av") { Task { await store.angreKryss() } }
         } else if let b = store.angreBeskjed {
             boble("Beskjeden \(b.fra.map { "fra \($0) " } ?? "")er fjernet") { store.angreFjern() }
         } else if let r = store.angreRad {
@@ -564,13 +565,13 @@ struct VeggView: View {
             else { KalenderFlis(skjulte: Set(f.skjulte ?? [])) }
         case .smarthus: Flis(tittel: "Hjemmet", ikon: "house.fill", farger: VeggFarge.smarthus) { SmarthusFlisInnhold(flis: f) }
         case .prikkalender: Flis(tittel: nil, ikon: nil) { VeggPrikkKalender(skjulte: Set(f.skjulte ?? [])) }
-        case .brev: BrevFlis()
+        case .brev: BrevFlis(antall: f.antall ?? 5)
+        case .spotify: SpotifyFlis(flis: f)
+        case .huske: HuskeFlis()
         case .handle: HandleFlis()
         case .beskjed: BeskjedFlis()
         case .bilder: BilderInnhold(flis: f)
-        case .jobb:
-            // Brede, høye fliser viser Dagsverk-skjermen fra Jobb, som trenger lys bunn
-            Flis(tittel: "Jobb", ikon: "tram.fill", farger: f.b >= 2 && f.h >= 3 && JobbDeling.les() != nil ? nil : VeggFarge.jobb) { VeggJobbInnhold(sluttid: f.sluttid ?? "nederst") }
+        case .jobb: JobbFlis(flis: f)
         case .sparemal: Flis(tittel: "Sparemål", ikon: "target", farger: VeggFarge.sparemal) { VeggSparemalInnhold(flis: f) }
         case .formue: Flis(tittel: "Formue", ikon: "chart.line.uptrend.xyaxis", farger: VeggFarge.formue) { VeggFormueInnhold(maneder: f.maneder ?? 12, kompakt: f.stil == "kompakt") }
         case .budsjett: Flis(tittel: (f.visning ?? "igjen") == "igjen" ? "Igjen denne måneden" : "Budsjett denne måneden", ikon: "creditcard", farger: VeggFarge.budsjett) { VeggBudsjettInnhold(flis: f) }
@@ -767,7 +768,8 @@ private struct GjoremalFlis: View {
 }
 
 private struct BrevFlis: View {
-    var body: some View { Flis(tittel: "Brev", ikon: "envelope", farger: VeggFarge.brev) { VeggBrevInnhold() } }
+    var antall = 5
+    var body: some View { Flis(tittel: "Brev", ikon: "envelope", farger: VeggFarge.brev) { VeggBrevInnhold(ønsket: antall) } }
 }
 
 private struct BeskjedFlis: View {
@@ -777,7 +779,13 @@ private struct BeskjedFlis: View {
             Flis(tittel: "Beskjed fra \(b.fra ?? "?") · \(Dato.naar(b.created_at))", ikon: "heart.fill", farge: .pink,
                  bakgrunn: AnyShapeStyle(Color.pink.opacity(b.sett_at == nil ? 0.10 : 0.05)),
                  farger: VeggFarge.beskjed) {
-                if let t = b.tekst, !t.isEmpty { Text(t).font(.largeTitle.weight(.semibold)) }
+                if let t = b.tekst, !t.isEmpty {
+                    // En lang beskjed krymper før den kuttes; får den ikke plass da heller, kan den rulles
+                    ViewThatFits(in: .vertical) {
+                        ForEach([Font.largeTitle, .title, .title2, .title3], id: \.self) { Text(t).font($0.weight(.semibold)) }
+                        ScrollView { Text(t).font(.title3.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
+                }
                 if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable() }
                 if store.beskjeder.count > 1 {
                     Text("+ \(store.beskjeder.count - 1) eldre").font(.subheadline).foregroundStyle(.secondary)
@@ -794,6 +802,46 @@ private struct BeskjedFlis: View {
     }
 }
 
+/// Huskelista som egen flis (Tor 28.12.2026): den samme lista som på telefonen og «Husk» til Siri. Det som haster, øverst.
+private struct HuskeFlis: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.flisBlekk) private var blekk
+
+    var body: some View {
+        let rader = store.liste.filter { $0.liste == "huske" && !$0.done }
+            .sorted { ($0.frist ?? "9", $0.created_at) < ($1.frist ?? "9", $1.created_at) }
+        Flis(tittel: "Huskeliste", ikon: "pin.fill", farger: VeggFarge.huske) {
+            if rader.isEmpty {
+                Text("Ingenting å huske.").font(.title2).foregroundStyle(.secondary)
+            } else {
+                SomFårPlass(antall: rader.count) { n in ForEach(rader.prefix(n)) { rad($0) } }
+            }
+        }
+        .dynamicTypeSize(.large ... .xLarge)
+    }
+
+    private func rad(_ r: ListeRad) -> some View {
+        Button { Task { await store.kryssAvHusk(r) } } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "circle").font(.title3).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(r.tekst).font(.title3.weight(.medium)).multilineTextAlignment(.leading)
+                    if let f = r.frist, f != Dato.idag {
+                        Text(Dato.fristTekst(f)).font(.subheadline).foregroundStyle(f < Dato.idag ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(blekk)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: 40)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Kryss av \(r.tekst)")
+    }
+}
+
 private struct HandleFlis: View {
     @EnvironmentObject var store: Store
     var body: some View {
@@ -803,9 +851,10 @@ private struct HandleFlis: View {
                 Text("Ingenting å handle.").font(.title2).foregroundStyle(.secondary)
             } else {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(h.map(\.tekst).joined(separator: " · "))
-                        .font(.title2.weight(.medium))
-                    Spacer()
+                    // Hele varer: får ikke alle plass, står «og N til» i stedet for en kuttet linje
+                    SomFårPlass(antall: h.count, maks: 40) { n in
+                        Text(h.prefix(n).map(\.tekst).joined(separator: " · ")).font(.title2.weight(.medium))
+                    }
                     Text("\(h.count)").font(.title.weight(.bold)).foregroundStyle(.green).monospacedDigit()
                 }
             }
@@ -862,6 +911,8 @@ enum VeggFarge {
     static let beskjed = [Color(red: 0.62, green: 0.14, blue: 0.40), Color(red: 0.86, green: 0.30, blue: 0.53)]
     static let handle = [Color(red: 0.10, green: 0.42, blue: 0.24), Color(red: 0.20, green: 0.60, blue: 0.33)]
     static let budsjett = [Color(red: 0.30, green: 0.20, blue: 0.62), Color(red: 0.46, green: 0.33, blue: 0.80)]
+    static let huske = [Color(red: 0.14, green: 0.25, blue: 0.34), Color(red: 0.25, green: 0.44, blue: 0.55)]
+    static let spotify = [Color(red: 0.32, green: 0.10, blue: 0.24), Color(red: 0.68, green: 0.24, blue: 0.34)]
     static let smarthus = [Color(red: 0.55, green: 0.30, blue: 0.04), Color(red: 0.80, green: 0.50, blue: 0.08)]
 }
 
@@ -902,7 +953,6 @@ struct Klokkelinje: View {
                     .fixedSize()
                 }
             }
-            Spacer(minLength: 8)
             ProfilVelger(kort: kort)
             if !vegg.rediger {
                 if vegg.profil == "Tor" && !nærhet.besøk {
@@ -918,9 +968,18 @@ struct Klokkelinje: View {
             }
             Button(action: innstillinger) { Image(systemName: "gearshape").frame(width: 28, height: 36) }
                 .accessibilityLabel("Innstillinger")
-            // Besøk helt til høyre: bare bryteren, uten tekst og ramme (Tor 27.12.2026). På = veggen står låst
+            // Besøk helt til høyre. Av: hva bryteren gjør, så det ikke glemmes (Tor 28.12.2026). På: bare bryteren,
+            // så gjestene ikke ser at noe er skjult (Tor 27.12.2026).
             if !vegg.rediger {
                 Divider().frame(height: 24)
+                if !nærhet.besøk {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text("Besøk")
+                        Text("Holder veggen låst").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .fixedSize()
+                    .accessibilityHidden(true)
+                }
                 Toggle("Besøk", isOn: $nærhet.besøk).labelsHidden().tint(.orange)
             }
         }

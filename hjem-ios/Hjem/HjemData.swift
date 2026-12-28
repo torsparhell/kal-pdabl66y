@@ -155,7 +155,9 @@ final class MacData: ObservableObject {
 
     @Published var oppgaver: [Oppgave] = []
     /// iPad-veggen viser alle gjøremål med frist i dag eller før, ikke bare prosjektet hjem (Tor 27.12.2026)
-    var alleIDag = false
+    var alleIDag: Bool { alleIDagTeller > 0 }
+    /// Så mange visninger som trenger det nå
+    var alleIDagTeller = 0
     @Published var festede = Festede()
     @Published var sparing: Kobling<SparingData> = .henter
     @Published var sparemal: [Sparemal] = []

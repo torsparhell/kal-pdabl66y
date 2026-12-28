@@ -72,8 +72,7 @@ jobs:
             with urllib.request.urlopen(req, timeout=20) as r:
                 return json.load(r)
         hoved = os.environ["BUNDLE_ID"]
-        for bid, navn in [(hoved, os.environ["APP_NAVN"]), (hoved + ".watchkitapp", "Hjem Watch"),
-                          (hoved + ".watchkitapp.widgets", "Hjem Watch Widgets")]:
+        for bid, navn in [(hoved, os.environ["APP_NAVN"])]:
             funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]
             if any(b["attributes"]["identifier"] == bid for b in funnet):
                 print("Bundle-ID-en finnes allerede:", bid)
@@ -88,13 +87,8 @@ jobs:
       etter_arkiv: |
         # Legg rettighetene (delt nøkkelring) inn i arkivet
         APP="$ARCHIVE/Products/Applications/Hjem.app"
-        # React Native-rammeverkene (28.12.2026)
+        # React Native og Spotify (28.12.2026)
         for f in "$APP"/Frameworks/*.framework; do [ -d "$f" ] && codesign --force --sign - "$f"; done
-        # Klokkeappen (27.12.2026): innerst signeres først
-        if [ -d "$APP/Watch/HjemKlokke.app" ]; then
-          codesign --force --sign - --generate-entitlement-der "$APP/Watch/HjemKlokke.app/PlugIns/HjemKlokkeWidgets.appex"
-          codesign --force --sign - --generate-entitlement-der "$APP/Watch/HjemKlokke.app"
-        fi
         if [ -d "$APP/PlugIns/HjemWidgets.appex" ]; then
           codesign --force --sign - --generate-entitlement-der --entitlements hjem-ios/HjemWidgets.entitlements "$APP/PlugIns/HjemWidgets.appex"
         fi

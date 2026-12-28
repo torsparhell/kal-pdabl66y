@@ -7,23 +7,25 @@ struct HjemApp: App {
     @UIApplicationDelegateAdaptor(HjemAppDelegate.self) private var appDelegate
     @StateObject var store = Store.shared
     @Environment(\.scenePhase) var fase
-    @StateObject private var lås = Laas.shared
 
-    init() { Krasjrapport.start(app: "hjem"); Feillogg.tilgang = { try? await API.shared.token() }; Store.koblHandle(); KlokkeBro.shared.start() }
+    init() {
+        Krasjrapport.start(app: "hjem"); Feillogg.tilgang = { try? await API.shared.token() }; Store.koblHandle()
+        // Svarene fra nettet skal ikke mellomlagres på disken: veggen henter hele døgnet, og appen har sine egne kopier (krasjrapport 463)
+        URLCache.shared = URLCache(memoryCapacity: 8_000_000, diskCapacity: 0)
+    }
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.innlogget, let f = lås.flis {
-                    // Låst: bare flisa finnes. Ingen vegg, ark eller innstillinger bak
-                    LaastVegg(flis: f)
-                } else if store.innlogget {
+                if store.innlogget {
                     HjemView()
                 } else {
                     LoginView()
                 }
             }
             .environmentObject(store)
+            // Spotify åpner Hjemme igjen etter at musikken er startet
+            .onOpenURL { SpotifyStyrer.shared.svar($0) }
             .onChange(of: [store.erFastVegg, store.speiler]) { _, _ in startNærhet() }
             // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (designreglene 7b)
             .overlay(alignment: .top) { Feilbanner().environmentObject(store) }
@@ -50,7 +52,7 @@ struct HjemApp: App {
         }
     }
 
-    /// Bluetooth og klokka hører bare veggskjermen på. Speilet på iPhone Duo åpnes med låseknappen.
+    /// Bluetooth hører bare veggskjermen på. Speilet på iPhone Duo åpnes med låseknappen.
     private func startNærhet() {
         Naerhet.shared.start(vegg: store.erFastVegg && store.innlogget, speil: store.speiler && store.innlogget)
     }

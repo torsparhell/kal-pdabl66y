@@ -11,8 +11,6 @@
 		AB2700000000000000000011 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000001 /* Support.swift */; };
 		AB2700000000000000000013 /* WeatherStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000003 /* WeatherStore.swift */; };
 		AB2700000000000000000012 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2700000000000000000002 /* Theme.swift */; };
-		DD0000000000000000000015 /* HjemKlokkeWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000002 /* HjemKlokkeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		DD0000000000000000000051 /* HjemKlokke.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000001 /* HjemKlokke.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -22,20 +20,6 @@
 			proxyType = 1;
 			remoteGlobalIDString = 1690FCDDB90DB7FF50CF1C59;
 			remoteInfo = HjemWidgets;
-		};
-		DD0000000000000000000017 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = CC0000000000000000000009 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = DD0000000000000000000030;
-			remoteInfo = HjemKlokkeWidgets;
-		};
-		DD0000000000000000000053 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = CC0000000000000000000009 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = DD0000000000000000000010;
-			remoteInfo = HjemKlokke;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -51,28 +35,6 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		DD0000000000000000000014 /* Embed Foundation Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				DD0000000000000000000015 /* HjemKlokkeWidgets.appex in Embed Foundation Extensions */,
-			);
-			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		DD0000000000000000000050 /* Embed Watch Content */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
-			dstSubfolderSpec = 16;
-			files = (
-				DD0000000000000000000051 /* HjemKlokke.app in Embed Watch Content */,
-			);
-			name = "Embed Watch Content";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -80,16 +42,6 @@
 			isa = PBXTargetDependency;
 			target = 1690FCDDB90DB7FF50CF1C59 /* HjemWidgets */;
 			targetProxy = 9152E3F27651276CFCA157C7 /* PBXContainerItemProxy */;
-		};
-		DD0000000000000000000016 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = DD0000000000000000000030 /* HjemKlokkeWidgets */;
-			targetProxy = DD0000000000000000000017 /* PBXContainerItemProxy */;
-		};
-		DD0000000000000000000052 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = DD0000000000000000000010 /* HjemKlokke */;
-			targetProxy = DD0000000000000000000053 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -102,10 +54,6 @@
 		AB2700000000000000000001 /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Support.swift; path = "../almanakk-ios/Almanakk/Support.swift"; sourceTree = "<group>"; };
 		AB2700000000000000000003 /* WeatherStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WeatherStore.swift; path = "../almanakk-ios/Almanakk/Services/WeatherStore.swift"; sourceTree = "<group>"; };
 		AB2700000000000000000002 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Theme.swift; path = "../almanakk-ios/Almanakk/Theme.swift"; sourceTree = "<group>"; };
-		DD0000000000000000000001 /* HjemKlokke.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HjemKlokke.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		DD0000000000000000000002 /* HjemKlokkeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HjemKlokkeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		DD0000000000000000000006 /* HjemKlokke-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "HjemKlokke-Info.plist"; sourceTree = "<group>"; };
-		DD0000000000000000000007 /* HjemKlokkeWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "HjemKlokkeWidgets-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -116,8 +64,6 @@
 		AB2700000000000000000004 /* FellesKalender */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesKalender; path = ../felles/Kalender; sourceTree = "<group>"; };
 		AB2700000000000000000005 /* KalenderModeller */ = {isa = PBXFileSystemSynchronizedRootGroup; name = KalenderModeller; path = ../almanakk-ios/Almanakk/Models; sourceTree = "<group>"; };
 		AB2700000000000000000006 /* FellesKalenderSkjermer */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesKalenderSkjermer; path = ../felles/KalenderSkjermer; sourceTree = "<group>"; };
-		DD0000000000000000000003 /* HjemKlokke */ = {isa = PBXFileSystemSynchronizedRootGroup; path = HjemKlokke; sourceTree = "<group>"; };
-		DD0000000000000000000004 /* HjemKlokkeWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = HjemKlokkeWidgets; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -128,24 +74,11 @@
 				FE0000000000000000000023,
 				FE0000000000000000000003,
 				FE0000000000000000000013,
+				FE0000000000000000000033,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		2BCAEE281296154ACFF14027 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		DD0000000000000000000012 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		DD0000000000000000000032 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -162,10 +95,6 @@
 				78F3F26F8D9B6A5E7E82452E /* HjemWidgets-Info.plist */,
 				D6DDCE4FFF1695F890BEF3C0 /* HjemWidgets.entitlements */,
 				CC0000000000000000000002 /* Hjem */,
-				DD0000000000000000000003 /* HjemKlokke */,
-				DD0000000000000000000004 /* HjemKlokkeWidgets */,
-				DD0000000000000000000006 /* HjemKlokke-Info.plist */,
-				DD0000000000000000000007 /* HjemKlokkeWidgets-Info.plist */,
 				DE1700000000000000000002 /* FellesHandle */,
 				DE1700000000000000000001 /* Delt */,
 				CC0000000000000000000012 /* Hjem-Info.plist */,
@@ -184,8 +113,6 @@
 			children = (
 				E1A2C1AA56AC991FB76031FC /* HjemWidgets.appex */,
 				CC0000000000000000000001 /* Hjem.app */,
-				DD0000000000000000000001 /* HjemKlokke.app */,
-				DD0000000000000000000002 /* HjemKlokkeWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -201,13 +128,11 @@
 				CC0000000000000000000003 /* Frameworks */,
 				CC0000000000000000000008 /* Resources */,
 				FFA34620B5E8CEEC453819A4 /* Embed Foundation Extensions */,
-				DD0000000000000000000050 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				FC400FDB08ECC7DD324C62CF /* PBXTargetDependency */,
-				DD0000000000000000000052 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				CC0000000000000000000002 /* Hjem */,
@@ -222,6 +147,7 @@
 				FE0000000000000000000002,
 				FE0000000000000000000012,
 				FE0000000000000000000022,
+				FE0000000000000000000032,
 			);
 			productName = Hjem;
 			productReference = CC0000000000000000000001 /* Hjem.app */;
@@ -248,52 +174,6 @@
 			);
 			productName = HjemWidgets;
 			productReference = E1A2C1AA56AC991FB76031FC /* HjemWidgets.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
-		DD0000000000000000000010 /* HjemKlokke */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = DD0000000000000000000018 /* Build configuration list for PBXNativeTarget "HjemKlokke" */;
-			buildPhases = (
-				DD0000000000000000000011 /* Sources */,
-				DD0000000000000000000012 /* Frameworks */,
-				DD0000000000000000000013 /* Resources */,
-				DD0000000000000000000014 /* Embed Foundation Extensions */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				DD0000000000000000000016 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				DD0000000000000000000003 /* HjemKlokke */,
-			);
-			name = HjemKlokke;
-			packageProductDependencies = (
-			);
-			productName = HjemKlokke;
-			productReference = DD0000000000000000000001 /* HjemKlokke.app */;
-			productType = "com.apple.product-type.application";
-		};
-		DD0000000000000000000030 /* HjemKlokkeWidgets */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = DD0000000000000000000034 /* Build configuration list for PBXNativeTarget "HjemKlokkeWidgets" */;
-			buildPhases = (
-				DD0000000000000000000031 /* Sources */,
-				DD0000000000000000000032 /* Frameworks */,
-				DD0000000000000000000033 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				DD0000000000000000000004 /* HjemKlokkeWidgets */,
-			);
-			name = HjemKlokkeWidgets;
-			packageProductDependencies = (
-			);
-			productName = HjemKlokkeWidgets;
-			productReference = DD0000000000000000000002 /* HjemKlokkeWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -323,7 +203,7 @@
 			);
 			mainGroup = CC0000000000000000000004;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = ( FE0000000000000000000001, FE0000000000000000000011, FE0000000000000000000021, );
+			packageReferences = ( FE0000000000000000000001, FE0000000000000000000011, FE0000000000000000000021, FE0000000000000000000031, );
 			preferredProjectObjectVersion = 77;
 			productRefGroup = CC0000000000000000000005 /* Products */;
 			projectDirPath = "";
@@ -331,8 +211,6 @@
 			targets = (
 				CC0000000000000000000006 /* Hjem */,
 				1690FCDDB90DB7FF50CF1C59 /* HjemWidgets */,
-				DD0000000000000000000010 /* HjemKlokke */,
-				DD0000000000000000000030 /* HjemKlokkeWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -346,20 +224,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AE33DC990DFAABC73377CCCF /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		DD0000000000000000000013 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		DD0000000000000000000033 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -380,20 +244,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		307858DF6251B29C514D8E40 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		DD0000000000000000000011 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		DD0000000000000000000031 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -568,120 +418,6 @@
 			};
 			name = Release;
 		};
-		DD0000000000000000000019 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 58JTXHRBED;
-				GENERATE_INFOPLIST_FILE = YES;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				INFOPLIST_FILE = "HjemKlokke-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Hjemme;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = no.sparhell.hjem;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem.watchkitapp;
-				MARKETING_VERSION = 0.5.1;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
-			};
-			name = Debug;
-		};
-		DD0000000000000000000020 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 58JTXHRBED;
-				GENERATE_INFOPLIST_FILE = YES;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				INFOPLIST_FILE = "HjemKlokke-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Hjemme;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = no.sparhell.hjem;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem.watchkitapp;
-				MARKETING_VERSION = 0.5.1;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
-			};
-			name = Release;
-		};
-		DD0000000000000000000035 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 58JTXHRBED;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "HjemKlokkeWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Hjemme;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem.watchkitapp.widgets;
-				MARKETING_VERSION = 0.5.1;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
-			};
-			name = Debug;
-		};
-		DD0000000000000000000036 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 58JTXHRBED;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "HjemKlokkeWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Hjemme;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.hjem.watchkitapp.widgets;
-				MARKETING_VERSION = 0.5.1;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -712,25 +448,21 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		DD0000000000000000000018 /* Build configuration list for PBXNativeTarget "HjemKlokke" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				DD0000000000000000000019 /* Debug */,
-				DD0000000000000000000020 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		DD0000000000000000000034 /* Build configuration list for PBXNativeTarget "HjemKlokkeWidgets" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				DD0000000000000000000035 /* Debug */,
-				DD0000000000000000000036 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 /* End XCConfigurationList section */
+		FE0000000000000000000031 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/spotify/ios-sdk";
+			requirement = {
+				kind = revision;
+				revision = 0b3e54771738ad5e64f22c8e5e19ca76d6becc6c;
+			};
+		};
+		FE0000000000000000000032 = {
+			isa = XCSwiftPackageProductDependency;
+			package = FE0000000000000000000031;
+			productName = SpotifyiOS;
+		};
+		FE0000000000000000000033 = {isa = PBXBuildFile; productRef = FE0000000000000000000032; };
 		FE0000000000000000000011 = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = GjorelisteKjerne;

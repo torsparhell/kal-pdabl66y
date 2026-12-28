@@ -84,11 +84,12 @@ private struct BudsjettFeil: View {
 /// Så mange rader som faktisk får plass, ellers «og N til». Aldri halve rader eller kuttet tekst.
 struct SomFårPlass<Rader: View>: View {
     let antall: Int
+    var maks = 14
     @ViewBuilder var rader: (Int) -> Rader
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            ForEach((0...min(antall, 14)).reversed(), id: \.self) { n in
+            ForEach((0...min(antall, maks)).reversed(), id: \.self) { n in
                 VStack(alignment: .leading, spacing: 8) {
                     rader(n)
                     if n < antall { Text("og \(antall - n) til").font(.footnote).foregroundStyle(.secondary) }
@@ -264,7 +265,6 @@ struct VeggSparemalInnhold: View {
     @ObservedObject private var data = MacData.shared
     @Environment(\.flisBredde) private var bredde
     @State private var visSparing = false
-    @Environment(\.veggLaast) private var laast
     @Environment(\.flisBlekk) private var blekk
 
     var body: some View {
@@ -273,10 +273,8 @@ struct VeggSparemalInnhold: View {
             let spalter = bredde > 1 ? 2 : 1
             if mål.isEmpty, case .klar = data.sparing {
                 Text("Ingen sparemål ennå.").font(.headline)
-                if !laast {
-                    Button("Lag sparemål", systemImage: "plus") { visSparing = true }
-                        .buttonStyle(.bordered).tint(blekk)
-                }
+                Button("Lag sparemål", systemImage: "plus") { visSparing = true }
+                    .buttonStyle(.bordered).tint(blekk)
             }
             if case .feil(let f) = data.sparing { Text(f).font(.callout) }
             if case .klar = data.sparing, !mål.isEmpty {
@@ -361,14 +359,14 @@ struct VeggJobbInnhold: View {
     var sluttid = "nederst"
     @ObservedObject private var vegg = VeggKalender.shared
     @ObservedObject private var lager = VeggKalender.shared.lager
+    @ObservedObject private var jobb = JobbFraTelefon.shared
     @Environment(\.flisHoyde) private var høyde
     @Environment(\.flisBredde) private var bredde
 
     var body: some View {
         TimelineView(.everyMinute) { ctx in
             VStack(alignment: .leading, spacing: 4) {
-                // Nøkkelringen leses hvert minutt; iCloud henter endringene av seg selv
-                if let d = JobbFraTelefon.les(), let v = d.vakter.first(where: { $0.slutt > ctx.date }) {
+                if let d = jobb.deling, let v = d.vakter.first(where: { $0.slutt > ctx.date }) {
                     fraJobb(v, d, ctx.date)
                 } else if let e = neste(ctx.date) {
                     vakt(e, ctx.date)
@@ -514,42 +512,67 @@ struct VeggJobbInnhold: View {
     }
 }
 
-/// Det Jobb har delt gjennom iCloud-nøkkelringen. Feiler lesingen, logges bare statuskoden (aldri innhold),
-/// én gang per kode mens appen går.
+/// Det Jobb har delt gjennom iCloud-nøkkelringen. Leses hvert minutt mens noe viser det, aldri mens skjermen tegnes
+/// (utpakking og JSON hver gang ga hakking, feiljakt 27.12.2026). Feiler lesingen, logges bare statuskoden (aldri
+/// innhold), én gang per kode mens appen går.
 @MainActor
-enum JobbFraTelefon {
-    private static var logget: OSStatus?
+final class JobbFraTelefon: ObservableObject {
+    static let shared = JobbFraTelefon()
+    @Published private(set) var deling: JobbDeling?
+    @Published private(set) var status: OSStatus?
+    private var lest = Date.distantPast
 
-    static func les() -> JobbDeling? {
-        let svar = JobbDeling.lesMedStatus()
-        if svar.status == errSecSuccess {
-            logget = nil
-        } else if svar.status != logget {
-            logget = svar.status
-            Feillogg.logg("vegg.jobbdeling", "Ingenting fra Jobb (kode \(svar.status))")
+    /// Kalles fra .task: iCloud henter endringene av seg selv, så det holder å lese på nytt
+    func hold() async {
+        while !Task.isCancelled {
+            if Date().timeIntervalSince(lest) > 50 { les() }
+            try? await Task.sleep(for: .seconds(60))
         }
-        return svar.deling
+    }
+
+    private func les() {
+        lest = Date()
+        let svar = JobbDeling.lesMedStatus()
+        if svar.deling != deling { deling = svar.deling }
+        guard svar.status != status else { return }
+        status = svar.status
+        if svar.status != errSecSuccess { Feillogg.logg("vegg.jobbdeling", "Ingenting fra Jobb (kode \(svar.status))") }
+    }
+}
+
+struct JobbFlis: View {
+    let flis: VeggFlis
+    @ObservedObject private var jobb = JobbFraTelefon.shared
+
+    var body: some View {
+        // Brede, høye fliser viser Dagsverk-skjermen fra Jobb, som trenger lys bunn
+        Flis(tittel: "Jobb", ikon: "tram.fill", farger: flis.b >= 2 && flis.h >= 3 && jobb.deling != nil ? nil : VeggFarge.jobb) {
+            VeggJobbInnhold(sluttid: flis.sluttid ?? "nederst")
+        }
+        .task { await jobb.hold() }
     }
 }
 
 /// Raden i Innstillinger som sier om noe har kommet fram fra Jobb
 struct JobbStatusRad: View {
+    @ObservedObject private var jobb = JobbFraTelefon.shared
+
     var body: some View {
-        let svar = JobbDeling.lesMedStatus()
         Section {
-            if let d = svar.deling {
+            if let d = jobb.deling {
                 Text(d.hentet.map { "Fra Jobb: hentet \($0.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Dato.norsk)))" }
                      ?? "Fra Jobb: mottatt uten tidspunkt")
             } else {
-                Text("Ingenting fra Jobb (kode \(String(svar.status)))")
+                Text(jobb.status.map { "Ingenting fra Jobb (kode \(String($0)))" } ?? "Ser etter noe fra Jobb")
             }
         } header: {
             Text("Jobb")
         } footer: {
-            if svar.deling == nil {
+            if jobb.deling == nil {
                 Text("iCloud-nøkkelring må være på, med samme Apple-konto som telefonen med Jobb.")
             }
         }
+        .task { await jobb.hold() }
     }
 }
 

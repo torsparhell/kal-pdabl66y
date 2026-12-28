@@ -127,8 +127,11 @@ final class GoogleFoto: NSObject, ObservableObject, ASWebAuthenticationPresentat
         throw GoogleFotoFeilmelding(kode: 0, tekst: "Valget tok for lang tid. Prøv igjen.")
     }
 
-    private func hentBildene(_ økt: String, token: String) async throws {
+    private func hentBildene(_ økt: String, token gammelt: String) async throws {
         status = .henter(0, 0)
+        // Valget kan ha tatt en halvtime, og nøkkelen varer en time: start med en fersk
+        var token = gammelt
+        if let lagret = Self.lagretNøkkel(), let fersk = try? await GoogleAuth.forny(lagret) { token = fersk }
         var valgte: [URL] = []
         var side: String?
         repeat {
@@ -154,10 +157,11 @@ final class GoogleFoto: NSObject, ObservableObject, ASWebAuthenticationPresentat
         // Fire om gangen
         for start in stride(from: 0, to: valgte.count, by: 4) {
             try Task.checkCancellation()
+            let nøkkel = token
             await withTaskGroup(of: Int.self) { gruppe in
                 for i in start..<min(start + 4, valgte.count) {
                     let url = valgte[i], fil = ny.appendingPathComponent(String(format: "%04d.jpg", i))
-                    gruppe.addTask { await GoogleFoto.lastNed(url, token: token, til: fil) }
+                    gruppe.addTask { await GoogleFoto.lastNed(url, token: nøkkel, til: fil) }
                 }
                 for await svar in gruppe {
                     if svar == 200 { ferdige += 1 } else { feilet += 1; kode = svar }
@@ -166,10 +170,15 @@ final class GoogleFoto: NSObject, ObservableObject, ASWebAuthenticationPresentat
             }
         }
         try Task.checkCancellation()
-        guard ferdige > 0 else { throw GoogleFotoFeilmelding(kode: kode, tekst: "Ingen av bildene kunne lastes ned (\(kode)).") }
+        // Kode 0: en nedlasting som feiler, sier ingenting om innloggingen. Den skal ikke slettes (feiljakt 27.12.2026)
+        guard ferdige > 0 else { throw GoogleFotoFeilmelding(kode: 0, tekst: "Ingen av bildene kunne lastes ned (\(kode)).") }
 
-        try? fm.removeItem(at: Self.mappe)
-        try fm.moveItem(at: ny, to: Self.mappe)
+        // Byttes i ett, så de gamle bildene står hvis flyttingen feiler
+        if fm.fileExists(atPath: Self.mappe.path) {
+            _ = try fm.replaceItemAt(Self.mappe, withItemAt: ny)
+        } else {
+            try fm.moveItem(at: ny, to: Self.mappe)
+        }
         var mappe = Self.mappe
         var verdier = URLResourceValues()
         verdier.isExcludedFromBackup = true

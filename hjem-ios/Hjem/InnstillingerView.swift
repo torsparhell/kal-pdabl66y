@@ -1,6 +1,5 @@
 import SwiftUI
 import Felles
-import EventKit
 
 struct InnstillingerView: View {
     @EnvironmentObject var store: Store
@@ -54,8 +53,6 @@ struct InnstillingerView: View {
                 } footer: {
                     Text("Varsel om beskjeder til deg og nye ting på handle- og huskelista.")
                 }
-
-                KalenderValg()
 
                 if store.hvem == "Tor" { JobbStatusRad() }
 
@@ -129,38 +126,6 @@ private struct ProveValg: View {
             Text("iPaden bytter først når den har denne versjonen.")
         }
         .task { await data.hent() }
-    }
-}
-
-/// Hvilke kalendere på denne enheten som vises på veggen (design-review 1.12.2026)
-struct KalenderValg: View {
-    @State private var kalendere: [EKCalendar] = []
-    @State private var skjult = Set(UserDefaults.standard.stringArray(forKey: "skjulteKalendere") ?? [])
-
-    var body: some View {
-        Section {
-            if kalendere.isEmpty {
-                Text("Ingen kalendere funnet, eller Hjem har ikke tilgang ennå.").foregroundStyle(.secondary)
-            }
-            ForEach(kalendere, id: \.calendarIdentifier) { k in
-                Toggle(isOn: Binding(get: { !skjult.contains(k.calendarIdentifier) }, set: { vis in
-                    if vis { skjult.remove(k.calendarIdentifier) } else { skjult.insert(k.calendarIdentifier) }
-                    UserDefaults.standard.set(Array(skjult), forKey: "skjulteKalendere")
-                    NotificationCenter.default.post(name: .EKEventStoreChanged, object: nil)
-                })) {
-                    Label { Text(k.title) } icon: { Circle().fill(Color(cgColor: k.cgColor)).frame(width: 12, height: 12) }
-                }
-            }
-        } header: {
-            Text("Kalendere på veggen")
-        } footer: {
-            Text("Gjelder kalenderen på iPaden. Kalenderne hentes fra kontoene som er lagt inn på denne enheten.")
-        }
-        .task {
-            if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
-                kalendere = EKEventStore().calendars(for: .event).sorted { $0.title < $1.title }
-            }
-        }
     }
 }
 

@@ -10,5 +10,20 @@
 	<string>Brukes til å ta selfier i bildegalleriet på veggskjermen.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Veggskjermen merker når et Apple-produkt er helt nær, og viser da e-posten.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>spotify</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>no.sparhell.hjem</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>no.sparhell.hjem.spotify</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

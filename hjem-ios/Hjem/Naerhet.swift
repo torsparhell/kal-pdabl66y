@@ -18,7 +18,7 @@ final class Naerhet: NSObject, ObservableObject {
     private static let glemEtter: TimeInterval = 12
 
     @Published private(set) var nær = false
-    /// Besøk (Tor 27.12.2026): veggen står låst, verken Bluetooth, fingeren eller klokka åpner
+    /// Besøk (Tor 27.12.2026): veggen står låst, verken Bluetooth eller fingeren åpner
     @Published var besøk = UserDefaults.standard.bool(forKey: "naer.besok") {
         didSet {
             UserDefaults.standard.set(besøk, forKey: "naer.besok")
@@ -75,6 +75,7 @@ final class Naerhet: NSObject, ObservableObject {
         (UserDefaults.standard.data(forKey: sporNøkkel).flatMap { try? JSONDecoder().decode([Spor].self, from: $0) } ?? []).map { ($0.id, $0) },
         uniquingKeysWith: { a, _ in a })
     private var lagret = Date()
+    private var sisteRådata: [UUID: Data] = [:]
 
     private static let tjenesteNavn = [
         "180A": "enhetsinfo", "180D": "pulsmåler", "180F": "batteri", "1812": "tastatur eller mus", "1816": "sykkelsensor",
@@ -92,7 +93,11 @@ final class Naerhet: NSObject, ObservableObject {
         s.sterkest = max(s.sterkest, rssi)
         if let t = data[CBAdvertisementDataTxPowerLevelKey] as? NSNumber { s.sendestyrke = t.intValue }
         if let k = data[CBAdvertisementDataIsConnectable] as? NSNumber { s.kanKobles = k.boolValue }
-        if let m = data[CBAdvertisementDataManufacturerDataKey] as? Data { s.rådata = m.map { String(format: "%02X", $0) }.joined() }
+        // Bare når den er ny: pakkene kommer flere ganger i sekundet fra hver enhet
+        if let m = data[CBAdvertisementDataManufacturerDataKey] as? Data, m != sisteRådata[id] {
+            sisteRådata[id] = m
+            s.rådata = m.map { String(format: "%02X", $0) }.joined()
+        }
         let uuider = (data[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? [])
             + Array((data[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data] ?? [:]).keys)
         for u in uuider.map(\.uuidString) {
@@ -107,6 +112,7 @@ final class Naerhet: NSObject, ObservableObject {
         if spor.count > 600 {
             let behold = spor.values.sorted { ($0.ganger, $0.sist) > ($1.ganger, $1.sist) }.prefix(500)
             spor = Dictionary(uniqueKeysWithValues: behold.map { ($0.id, $0) })
+            sisteRådata = sisteRådata.filter { spor[$0.key] != nil }
         }
         UserDefaults.standard.set(try? JSONEncoder().encode(Array(spor.values)), forKey: Self.sporNøkkel)
         lagret = Date()
@@ -139,7 +145,6 @@ final class Naerhet: NSObject, ObservableObject {
         return nil
     }
 
-    private var klokke: Task<Void, Never>?
     /// «Lås nå» holder også Bluetooth ute en stund, ellers åpner klokka på armen straks igjen
     private var sperretTil = Date.distantPast
 
@@ -153,49 +158,6 @@ final class Naerhet: NSObject, ObservableObject {
         fingerTil = Date().addingTimeInterval(TimeInterval(Self.tall(Self.minuttNøkkel, Self.minuttStandard) * 60))
         sperretTil = .distantPast
         vurder()
-    }
-
-    private struct Forespørsel: Decodable { let handling: String?; let bedt: String? }
-
-    /// Når serveren sist ble spurt, og et spørsmål som kom mens veggen sto på besøk (åpner ikke senere heller)
-    private var spurtSist = Date.distantPast
-    private var avslått: String?
-    private var spør = false, spørIgjen = false
-
-    /// Serveren sier fra at klokka har bedt om noe (VeggSynk). Bare veggskjermen svarer, ikke speilet på iPhone Duo.
-    func klokkaRopte() {
-        guard lytter != nil else { return }
-        Task { await hørKlokka() }
-    }
-
-    /// Henter det klokka har bedt om, og kvitterer så den vet at veggen fikk det
-    private func hørKlokka() async {
-        // Et rop mens et spørsmål er i gang, kan gjelde noe nyere enn svaret: spør en gang til etterpå
-        guard !spør else { spørIgjen = true; return }
-        spør = true
-        defer {
-            spør = false
-            if spørIgjen { spørIgjen = false; klokkaRopte() }
-        }
-        spurtSist = Date()
-        do {
-            let minutter = Self.tall(Self.minuttNøkkel, Self.minuttStandard)
-            let data = try await API.shared.rest("POST", "rpc/hjem_vegg_opplas_les", body: JSONEncoder().encode(["p_minutter": minutter]))
-            let f = try JSONDecoder().decode(Forespørsel.self, from: data)
-            guard let handling = f.handling, let bedt = f.bedt else { return }
-            guard bedt != avslått else { return }
-            switch handling {
-            case "las": lås()
-            // På besøk åpner ikke klokka, og den får heller ikke svar om at veggen er åpen
-            case "apne" where besøk: avslått = bedt; return
-            case "apne": åpneEnStund()
-            default: return
-            }
-            _ = try await API.shared.rest("POST", "rpc/hjem_vegg_opplas_tatt", body: JSONEncoder().encode(["p_bedt": bedt]))
-        } catch {
-            // Prøves igjen om tre sekunder; hovedskjermen viser alt at den er frakoblet
-            spurtSist = .distantPast
-        }
     }
 
     /// Hvorfor det ikke lyttes (tom når alt virker)
@@ -226,25 +188,16 @@ final class Naerhet: NSObject, ObservableObject {
     private var sett: [UUID: (snitt: Double, tid: Date, enhet: Enhet)] = [:]
     private var rydder: Task<Void, Never>?
 
-    /// `speil`: veggen vist på iPhone Duo. Da åpner bare låseknappen; Bluetooth og klokka er veggskjermens.
+    /// `speil`: veggen vist på iPhone Duo. Da åpner bare låseknappen; Bluetooth er veggskjermens.
     func start(vegg: Bool, speil: Bool = false) {
         if !vegg, lytter != nil || !speil {
-            rydder?.cancel(); rydder = nil; klokke?.cancel(); lytter?.stopScan()
+            rydder?.cancel(); rydder = nil; lytter?.stopScan()
             if lytter != nil { lagreSpor() }
             lytter = nil
             sett = [:]; NaerhetListe.shared.tøm(); signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
         }
         if vegg, lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
-            klokke = Task {
-                while !Task.isCancelled {
-                    // Serveren sier fra selv når klokka trykkes (28.12.2026). Er forbindelsen nede, spørres det hvert
-                    // 3. sekund: klokka gir opp etter ti. Ellers hvert minutt, som reserve.
-                    let mellom: TimeInterval = VeggSynk.shared.direkte ? 60 : 3
-                    if UIApplication.shared.applicationState == .active, Date().timeIntervalSince(spurtSist) >= mellom - 0.5 { await hørKlokka() }
-                    try? await Task.sleep(for: .seconds(3))
-                }
-            }
         }
         if vegg || speil, rydder == nil {
             rydder = Task {

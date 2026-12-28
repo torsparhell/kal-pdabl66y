@@ -175,7 +175,7 @@ struct BildeGalleri<Knapper: View>: View {
             .clipShape(.rect(cornerRadius: 28))
         }
         .task(id: "\(flis.bildeNøkkel)|\(flis.fraTelefon ? telefon.utgave : 0)") { await last() }
-        // Også en låst skjerm får de nye bildene fra telefonen
+        // Nye bilder fra telefonen kommer med mens galleriet står framme
         .task(id: flis.fraTelefon) {
             while flis.fraTelefon && !Task.isCancelled {
                 await telefon.oppdater(eldreEnn: 60)

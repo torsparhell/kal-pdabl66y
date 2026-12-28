@@ -29,6 +29,8 @@ final class VeggKalender: ObservableObject {
     private struct Nøkkel: Decodable { let access_token: String; let expires_in: Double }
 
     func hent() async {
+        // Uten innlogging er det ingenting å hente, og det er ikke en feil (app_feil 769–773: simulatorprøvene er ikke logget inn)
+        guard API.shared.isLoggedIn else { return }
         do {
             let data = try await API.shared.rest("POST", "rpc/brev_kontoer_synk", body: Data("{}".utf8))
             var ny: String?
@@ -116,7 +118,6 @@ struct VeggKalenderInnhold: View {
 
     /// Trykk på en hendelse: Almanakks eget hendelseskort (Tor 27.12.2026)
     @State private var valgt: Valgt?
-    @Environment(\.veggLaast) private var laast
     private struct Valgt: Identifiable { let id: String }
 
     private struct Rad: Identifiable {
@@ -175,7 +176,7 @@ struct VeggKalenderInnhold: View {
         if r.forst {
             Text(dagnavn(r.dag)).font(.title3.weight(.bold))
         }
-        Button { if !laast { valgt = Valgt(id: e.id) } } label: {
+        Button { valgt = Valgt(id: e.id) } label: {
             if almanakk {
                 DayEventRow(event: e, dag: r.dag)
                     .environment(\.visKalendernavn, false)

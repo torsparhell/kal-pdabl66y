@@ -3,7 +3,7 @@ import SwiftUI
 /// Veggen som rutenett, 3 kolonner × 4 rader (Tor godkjente skissen 27.12.2026). Seks faste størrelser.
 /// Hold på en flis: flytt (dra), endre størrelse, legg til og ta bort. Alt lagres med en gang.
 enum FlisType: String, Codable, CaseIterable, Identifiable {
-    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett, profil, husarbeid, smarthus
+    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett, profil, husarbeid, smarthus, spotify, huske
     var id: String { rawValue }
     var navn: String {
         switch self {
@@ -23,6 +23,8 @@ enum FlisType: String, Codable, CaseIterable, Identifiable {
         case .profil: "Profil"
         case .husarbeid: "Husarbeid"
         case .smarthus: "Hjemmet"
+        case .spotify: "Spotify"
+        case .huske: "Huskeliste"
         }
     }
     /// Viser Tors egne ting. Elisabeths profil får dem ikke før hennes egen innhenting er satt opp (Tor 27.12.2026)
@@ -72,7 +74,7 @@ struct VeggFlis: Codable, Identifiable, Equatable {
     var utseende: String?
 
     var harStiler: Bool { ![.bilder, .kalender, .prikkalender, .profil].contains(type) }
-    var tradisjonell: Bool { (utseende ?? ([.vaer, .jobb, .sparemal, .formue, .gjoremal, .husarbeid].contains(type) ? "livlig" : "tradisjonell")) == "tradisjonell" }
+    var tradisjonell: Bool { (utseende ?? ([.vaer, .jobb, .sparemal, .formue, .gjoremal, .husarbeid, .spotify].contains(type) ? "livlig" : "tradisjonell")) == "tradisjonell" }
 
     var id: FlisType { type }
     var full: Bool { b == 3 && h == 4 }

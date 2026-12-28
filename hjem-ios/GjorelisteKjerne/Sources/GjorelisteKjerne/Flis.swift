@@ -35,15 +35,52 @@ public struct GjorelisteFlis: View {
     }
 }
 
+/// Det Hjem trenger når den logger ut: flisa har sin egen liste og kø på disken (feiljakt 27.12.2026)
+@MainActor
+public enum GjorelisteUtlogging {
+    /// Endringer gjort i flisa som ikke er sendt. Flisa kan være borte fra veggen med noe i køen på disken.
+    public static var antallVenter: Int { Holder.shared.store?.ko.count ?? paaDisken }
+    /// Leses én gang: uten flisa på skjermen endrer den seg ikke
+    private static var paaDisken = LocalCache.read()?.ko?.count ?? 0
+
+    /// Sender det som venter, og sier om alt kom fram
+    public static func send() async -> Bool {
+        guard antallVenter > 0 else { return true }
+        guard API.vert != nil, (try? await API.shared.brukVert()) != nil else { return false }
+        let s = Holder.shared.store ?? Store()
+        await s.ventPaKo()
+        await s.sendKo()
+        s.saveCache()
+        LocalCache.flush()
+        paaDisken = s.ko.count
+        return s.ko.isEmpty
+    }
+
+    public static func loggUt() {
+        GjoreLive.shared.stopp()
+        if let s = Holder.shared.store { s.loggedIn = false; s.ko = []; s.tasks = [] }
+        Holder.shared.store = nil
+        Holder.shared.sist = .distantPast
+        API.shared.glemVert()
+        LocalCache.clear()
+        paaDisken = 0
+    }
+}
+
 @MainActor
 private final class Holder: ObservableObject {
     static let shared = Holder()
+    /// Gjøreliste- og husarbeidsflisa deler lista: den som våkner først, henter for begge
+    var sist = Date.distantPast
     @Published var store: Store?
     @Published var feil: String?
 
     /// Kobler til med Hjems innlogging og henter nytt jevnlig; sanntid gjør at avkryssinger synes med en gang
     func hold() async {
         while !Task.isCancelled {
+            let siden = Date().timeIntervalSince(sist)
+            guard siden >= 59 || siden < 0 else { try? await Task.sleep(for: .seconds(60 - siden)); continue }
+            sist = Date()
             do {
                 try await API.shared.brukVert()
                 if store == nil {
@@ -58,7 +95,8 @@ private final class Holder: ObservableObject {
                 feil = "Får ikke kontakt med Gjøreliste"
                 Feillogg.logg("vegg.gjoreliste", "\(error)")
             }
-            try? await Task.sleep(for: .seconds(60))
+            // Avbrutt midt i: neste flis henter med en gang
+            if Task.isCancelled { sist = .distantPast }
         }
     }
 }

@@ -24,6 +24,8 @@ final class RNBro: ObservableObject {
     @Published var datovalg: Dato_?
     /// Ekte flis som stilles inn nå, med den samme siden som på den vanlige veggen
     @Published var flisvalg: VeggFlis?
+    /// Flis fra «Legg til» som skal få en størrelse, på den samme siden som på den vanlige veggen
+    @Published var størrelse: FlisType?
 
     private var rader: [String: Any] = [:]
     /// Endret her, ikke sendt ennå. Overlever at appen lukkes.
@@ -68,12 +70,15 @@ final class RNBro: ObservableObject {
         guard let d = try? JSONEncoder().encode(f), let o = try? JSONSerialization.jsonObject(with: d) else { return }
         si(["type": "flis", "flis": o])
     }
+    func valgt(_ f: VeggFlis) { si(["type": "nyFlis", "flis": ["type": f.type.rawValue, "b": f.b, "h": f.h]]) }
+    /// Et trykk i en ekte flis som ikke traff noe annet. React Native avgjør om det betyr noe (maksimer, Tor 28.12.2026).
+    func trykk(_ t: FlisType) { si(["type": "trykk", "id": t.rawValue]) }
     func taBort(_ t: FlisType) { si(["type": "taBort", "id": t.rawValue]) }
 
     // MARK: Fra React Native
 
     /// Ny kode starter: den gamle siden får ikke mer
-    func nyKode() { klar = false; rammer = []; foran = []; fang = false; flisvalg = nil }
+    func nyKode() { klar = false; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil }
 
     func ta(_ json: String) {
         guard let o = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let hva = o["type"] as? String else { return }
@@ -128,6 +133,10 @@ final class RNBro: ObservableObject {
             guard let f = o["flis"], let d = try? JSONSerialization.data(withJSONObject: f), let flis = try? JSONDecoder().decode(VeggFlis.self, from: d),
                   Vegg.shared.profil == "Tor" || !flis.type.kunTor else { return }
             flisvalg = flis
+        case "velgStorrelse":
+            guard let t = (o["flis"] as? String).flatMap(FlisType.init(rawValue:)), t != .profil,
+                  Vegg.shared.profil == "Tor" || !t.kunTor, !t.kunNær || Vegg.shared.oppsett == .nær else { return }
+            størrelse = t
         case "rediger": Vegg.shared.rediger = o["paa"] as? Bool ?? false
         case "lyd": AudioServicesPlaySystemSound(1005)
         case "feil": Feillogg.logg("vegg.rn.kode", String((o["tekst"] as? String ?? "").prefix(1500)))
@@ -230,8 +239,10 @@ final class RNVert: UIViewController {
         weak var vert: RNVert?
         override func hitTest(_ p: CGPoint, with event: UIEvent?) -> UIView? {
             guard let vert, bounds.contains(p) else { return nil }
-            if !vert.fang, !vert.foran.contains(where: { $0.contains(p) }), let f = vert.fliser.values.first(where: { $0.view.frame.contains(p) }) {
-                return f.view.hitTest(convert(p, to: f.view), with: event)
+            // Øverste flis først: en maksimert flis dekker de andre
+            if !vert.fang, !vert.foran.contains(where: { $0.contains(p) }),
+               let f = subviews.reversed().first(where: { $0 !== vert.side && !$0.isHidden && $0.frame.contains(p) }) {
+                return f.hitTest(convert(p, to: f), with: event)
             }
             return vert.side.hitTest(convert(p, to: vert.side), with: event)
         }
@@ -267,7 +278,10 @@ final class RNVert: UIViewController {
         self.fang = fang
         self.foran = foran
         let nå = Set(rammer.map { $0.flis.type.rawValue })
+        // Én flis dekker hele veggen: de andre skjules, så de står ferdige når den minimeres. Ellers rives de.
+        let maksimert = view.bounds.width > 1 && rammer.contains { $0.b * $0.h > 0.85 * view.bounds.width * view.bounds.height }
         for (n, v) in fliser where !nå.contains(n) {
+            if maksimert { v.view.isHidden = true; continue }
             v.willMove(toParent: nil); v.view.removeFromSuperview(); v.removeFromParent()
             fliser[n] = nil; sist[n] = nil
         }
@@ -285,13 +299,29 @@ final class RNVert: UIViewController {
             }()
             if sist[n] != r.flis || sisteSkala != skala {
                 sist[n] = r.flis
+                let type = r.flis.type
                 v.rootView = AnyView(VeggInnholdAlene(flis: r.flis)
+                    // Knapper, lister og rulling i flisa går foran. Mens React Native fanger trykkene, kommer ingen hit.
+                    .contentShape(.rect)
+                    .gesture(TapGesture().onEnded { RNBro.shared.trykk(type) })
                     .environmentObject(Store.shared).environmentObject(MacData.shared)
                     .environment(\.veggSkala, skala)
                     .dynamicTypeSize(.xxLarge ... .accessibility3))
             }
             let ramme = CGRect(x: r.x, y: r.y, width: r.b, height: r.h)
-            if v.view.frame != ramme { v.view.frame = ramme }
+            let varSkjult = v.view.isHidden
+            if varSkjult { v.view.isHidden = false }
+            guard v.view.frame != ramme else { continue }
+            // Maksimering og minimering glir. Under draing (fang) følger flisa fingeren, og en ny flis settes rett på plass.
+            if fang || varSkjult || v.view.frame.isEmpty || UIAccessibility.isReduceMotionEnabled {
+                v.view.frame = ramme
+            } else {
+                view.insertSubview(v.view, belowSubview: side)   // foran de andre mens den vokser og krymper
+                UIView.animate(springDuration: 0.45, bounce: 0.15, options: [.allowUserInteraction, .beginFromCurrentState]) {
+                    v.view.frame = ramme
+                    v.view.layoutIfNeeded()
+                }
+            }
         }
         sisteSkala = skala
     }
