@@ -28,6 +28,10 @@ export type Kort = {
   tegn?: (p: FlisProps, naa: number) => ReactNode;
   /** Eller: vis hele flisa slik den er ellers på veggen */
   heleFlisa?: boolean;
+  /** Id-en på veggen, når det kan være flere av samme slag (lister, notater, egne fliser) */
+  flisId?: string;
+  /** Trenger bare en lav rad når det står sammen med andre kort */
+  lav?: boolean;
 };
 export type Kortinnhold = {
   ikon: string;

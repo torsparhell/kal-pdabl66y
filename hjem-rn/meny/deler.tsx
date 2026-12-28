@@ -5,6 +5,7 @@ import { useRolig } from '../bevegelse';
 import { si } from '../bro';
 import { Ikon } from '../felles';
 import { angre, bobleB, meldBobleramme, skjulBoble, viktigB } from './butikk';
+import { useTastatur } from './tastatur';
 import { kl } from './tid';
 
 // Byggeklossene i menyene. Arkene er Apples: grupperte lister, systemskrift og systemets egen arkvisning.
@@ -35,7 +36,7 @@ export const useNav = () => useContext(NavCtx);
 /** `fast`: siden ordner rullingen selv */
 export function Ark({ tittel, lukk, children, fast }: { tittel: string; lukk: () => void; children: ReactNode; fast?: boolean }) {
   const f = useFarger(), rolig = useRolig(), { width, height } = useWindowDimensions();
-  const [sider, settSider] = useState<Side[]>([]), [bredde, settBredde] = useState(0), [rull, settRull] = useState(true);
+  const [sider, settSider] = useState<Side[]>([]), [bredde, settBredde] = useState(0), [hoyde, settHoyde] = useState(0), tast = useTastatur(), [rull, settRull] = useState(true);
   const x = useRef(new Animated.Value(0)).current;
   const gli = (fra: number) => { if (rolig) return; x.setValue(fra); Animated.timing(x, { toValue: 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); };
   const nav: Nav = {
@@ -48,7 +49,7 @@ export function Ark({ tittel, lukk, children, fast }: { tittel: string; lukk: ()
   return (
     <Modal visible animationType={rolig ? 'none' : 'slide'} transparent={!!prov} presentationStyle={prov ? undefined : 'pageSheet'} onRequestClose={() => (topp ? nav.tilbake() : lukk())} supportedOrientations={['portrait', 'landscape']}>
       {prov ? <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.4)' }]} onPress={lukk} accessibilityLabel="Lukk arket" /> : null}
-      <View style={[{ flex: 1, backgroundColor: f.bak }, prov]} onLayout={(e) => settBredde(e.nativeEvent.layout.width)}>
+      <View style={[{ flex: 1, backgroundColor: f.bak }, prov]} onLayout={(e) => { settBredde(e.nativeEvent.layout.width); settHoyde(e.nativeEvent.layout.height); }}>
         <View style={st.topp}>
           {topp ? (
             <Pressable onPress={nav.tilbake} accessibilityRole="button" accessibilityLabel={`Tilbake til ${forrige}`} style={[st.side, { flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'flex-start' }]}><Ikon navn="chevron.left" str={19} farge={f.bla} /><Text style={{ color: f.bla, fontSize: 17, flexShrink: 1 }}>{forrige}</Text></Pressable>
@@ -63,7 +64,8 @@ export function Ark({ tittel, lukk, children, fast }: { tittel: string; lukk: ()
             {sider.map((s, i) => <View key={i} style={[StyleSheet.absoluteFill, i !== sider.length - 1 && { display: 'none' }]}>{s.fast ? s.el : <Rull paa={rull}>{s.el}</Rull>}</View>)}
           </Animated.View>
         </NavCtx.Provider>
-        <Bobla />
+        {/* Angre skal kunne trykkes også mens han søker. På iPaden står arket midt på skjermen. */}
+        <Bobla bunn={22 + (tast === null ? 0 : Math.max(0, height - tast - (width > 700 && hoyde < height ? (height - hoyde) / 2 : 0)))} />
       </View>
     </Modal>
   );
@@ -194,12 +196,12 @@ export function Tekstfelt({ navn, verdi, sett, hint, flere, fast, uten }: { navn
     </View>
   );
 }
-export function Sokefelt({ verdi, sett, hint = 'Søk', fokus }: { fokus?: boolean; verdi: string; sett: (v: string) => void; hint?: string }) {
+export function Sokefelt({ verdi, sett, hint = 'Søk', fokus, vedFokus }: { fokus?: boolean; /** Tastaturet er oppe for dette feltet */ vedFokus?: (paa: boolean) => void; verdi: string; sett: (v: string) => void; hint?: string }) {
   const f = useFarger();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: f.fyll, borderRadius: 14, paddingLeft: 12, minHeight: 44 }}>
       <Ikon navn="magnifyingglass" str={17} farge={f.svak} />
-      <TextInput value={verdi} onChangeText={sett} placeholder={hint} placeholderTextColor={f.svak} autoCorrect={false} returnKeyType="search" autoFocus={fokus} accessibilityLabel={hint} style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 17, color: f.tekst }} />
+      <TextInput value={verdi} onChangeText={sett} placeholder={hint} placeholderTextColor={f.svak} autoCorrect={false} returnKeyType="search" autoFocus={fokus} onFocus={() => vedFokus?.(true)} onBlur={() => vedFokus?.(false)} accessibilityLabel={hint} style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 17, color: f.tekst }} />
       {verdi ? <Pressable onPress={() => sett('')} accessibilityRole="button" accessibilityLabel="Tøm søket" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="xmark.circle.fill" str={18} farge={f.svak} /></Pressable> : null}
     </View>
   );

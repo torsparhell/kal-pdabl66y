@@ -2,7 +2,8 @@ import type { Gjoremal, Hendelse, Vakt } from '../../fliser/data';
 import { gjoremalkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
 import { alleGivere, delAv, erHelseflis, type Kort, meldInn, samle, situasjonen } from '../kort';
 import { loftkort } from '../loft';
-import { BYTTETID, type Inn, laertPoeng, lesLaert, type Minne, rekkefolge, sjeldnere, steg, tilRegi, TOMT, trykket } from '../motor';
+import { fordel, type Maal } from '../blanding';
+import { BYTTETID, type Inn, laertPoeng, lesLaert, type Minne, rekkefolge, sjeldnere, steg, stegFlere, tilRegi, TOMT, trykket } from '../motor';
 import { dagstak, KI_STANDARD, kostnad, lesKiValg, lesPlan, lesRegi, lesVegg, melding, mellom, perMaaned, type Regi, SENDES, SYSTEM, utenTall, vask, VERKTOY } from '../regi/regi';
 import { lesOppsett, passer, regeltekst, STANDARD } from '../regler';
 declare const require: any, process: any;
@@ -75,6 +76,7 @@ lik('ødelagt læring', lesLaert({ a: 1, b: { trykk: 'x' }, c: { trykk: 1, sist:
 }
 const m1: Minne = { viser: 'a', siden: kl(0, 10), stod: {} }, to = [kort('a', 40), kort('b', 80)];
 lik('ikke før det er gått 20 minutter', [19, 20].map((x) => steg(inn(kl(0, 10, x), to, { minne: m1 }), { roligSiden: 0 }).valgt!.kort.id), ['a', 'b']);
+lik('bildene er bare fyll, og viker straks noe annet kommer', steg(inn(kl(0, 10, 1), [kort('a', 20), kort('b', 40)], { minne: m1 }), { roligSiden: 0 }).valgt!.kort.id, 'b');
 lik('ikke mens noen rører skjermen', steg(inn(kl(0, 12), to, { minne: m1 }), { roligSiden: kl(0, 12) - 10000 }).valgt!.kort.id, 'a');
 lik('ikke mens flisa er stor', steg(inn(kl(0, 12), to, { minne: m1 }), { roligSiden: 0, stor: true }).valgt!.kort.id, 'a');
 lik('låses veggen, forsvinner det med en gang', steg(inn(kl(0, 10, 1), [kort('a', 90, { naer: true }), kort('b', 10)], { minne: m1, aapen: false }), { roligSiden: kl(0, 10, 1), stor: true }).valgt!.kort.id, 'b');
@@ -84,6 +86,28 @@ lik('ingen kort', steg(inn(kl(0, 10), []), { roligSiden: 0 }).valgt, null);
 meldInn({ flis: 'krasj', navn: '', farge: '', ikon: '', kilder: [], kort: () => { throw new Error('x'); } });
 lik('en flis som feiler, tar ikke med seg de andre', samle(['krasj', 'vaer'], { vaer: { status: 'klar', data: vaer(kl(0, 12), () => 3) } }, s(kl(0, 12))).length > 0, true);
 lik('kilden mangler: ingen kort, ingen gjetting', samle(alleGivere().map((g) => g.flis), { vaer: { status: 'mangler' }, vakter: { status: 'laast', data: [vakt(kl(1, 4))] } }, s(kl(0, 12))), []);
+
+// ---- Flere kort i samme flis (Tor 28.12.2026, skisse C) ----
+const M: Record<string, Maal> = { jobb: { min: 150, ideell: 240, maks: 310 }, rad: { min: 92, ideell: 92, maks: 116 }, kal: { min: 150, ideell: 210, maks: 280 }, bilde: { min: 170, ideell: 350, maks: Infinity } };
+const del = (l: string[], plass: number, fast = false) => fordel(l, plass, (k) => M[k], fast).map((b) => [b.kort, b.hoyde]), sum = (l: unknown[][]) => l.reduce((a, b) => a + (b[1] as number), 0) + (l.length - 1) * 10;
+lik('Jobb, værrad og kalender i tre ruter', del(['jobb', 'rad', 'kal'], 530), [['jobb', 240], ['rad', 92], ['kal', 178]]);
+lik('det som ikke får plass, hoppes over', del(['jobb', 'bilde', 'rad'], 350).map((x) => x[0]), ['jobb', 'rad']);
+lik('uten noe mer å vise: bare så høy som den trenger', del(['jobb'], 710), [['jobb', 310]]);
+lik('fast størrelse: fyller alltid ramma', [sum(del(['jobb'], 710, true)), sum(del(['jobb', 'rad'], 710, true)) >= 708], [710, true]);
+lik('aldri høyere enn ramma', [100, 170, 350, 530, 710].every((h) => [false, true].every((f) => sum(del(['jobb', 'rad', 'kal', 'bilde'], h, f)) <= h)), true);
+{
+  const l = [kort('j', 78, { flis: 'jobb' }), kort('v', 40, { flis: 'vaer' }), kort('v2', 39, { flis: 'vaer' }), kort('k', 44, { flis: 'kalender' }), kort('g', 50, { flis: 'gjoremal' }), kort('b', 20, { flis: 'bilder', heleFlisa: true })];
+  const o = { roligSiden: 0, plass: (x: { kort: Kort }[]) => x.slice(0, 3).map((y) => y.kort.id) }; let m: Minne = TOMT; const sett = new Set<string>(); let topp = 0, like = 0, tett = 0, sist = '', tid = -Infinity;
+  for (let i = 0; i < 720; i++) { const naa = kl(0, 8) + i * 60000, r = stegFlere(inn(naa, l, { minne: m }), o); m = r.minne; const v = [m.viser!, ...m.ogsaa!]; v.forEach((x) => sett.add(x)); if (m.viser !== 'j') topp++; if (v.includes('v') && v.includes('v2')) like++; if (v.join() !== sist) { if (i && naa - tid < BYTTETID) tett++; sist = v.join(); tid = naa; } }
+  lik('flere: det viktigste står øverst hele dagen, aldri to fra samme flis, aldri for tett', [topp, like, tett], [0, 0, 0]);
+  lik('og så: resten slipper til etter tur', sett.size >= 5, true);
+  const r = stegFlere(inn(kl(0, 8), l), { ...o, paaVeggen: new Set(['gjoremal', 'bilder']), plass: (x) => x.map((y) => y.kort.id) });
+  lik('står flisa på veggen fra før, er den sist i køen, og hele flisa vises ikke to ganger', r.minne.ogsaa, ['k', 'v', 'g']);
+  const laast = stegFlere(inn(kl(0, 8, 1), [...l.slice(0, 2), kort('p', 60, { flis: 'brev', naer: true })], { minne: { viser: 'j', siden: kl(0, 8), stod: {}, ogsaa: ['p', 'v'], ogsaaSiden: kl(0, 8) }, aapen: false }), o);
+  lik('låses veggen, er posten borte med en gang', laast.minne.ogsaa, ['v']);
+}
+const vkt = vakt(kl(1, 6)), etter: Hendelse[] = [{ ...kal[0], id: 'e', tittel: 'Trening', start: kl(1, 16), slutt: kl(1, 17) }, { ...kal[0], id: 'f', tittel: 'Før vakta', start: kl(1, 5), slutt: kl(1, 5, 30) }];
+lik('«Etter vakta» viser bare det som kommer når vakta er over', kalenderkort(etter, s(kl(0, 20), [vkt])).find((k) => k.id === 'kalender:ettervakt')?.vis?.under, 'Trening');
 
 // ---- Regissøren ----
 const raa = [{ id: 'loft:stille:markløft', flis: 'loft', emne: 'Markløft', status: 'har stått stille på 140 kg lenge', viktig: 'mye', passer: ['kveld'] }, { id: 'vaer:na', flis: 'vaer', emne: 'Været ute nå', status: '', viktig: 'rart', passer: [] }];

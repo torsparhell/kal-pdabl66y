@@ -1,3 +1,4 @@
+import { laasIkon } from '../bro';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { LaastValg, TingKnapper, TittelFelt } from '../dra/fest';
@@ -38,7 +39,7 @@ function SkjultInni({ p, navn, besok }: { p: FlisProps; navn: string | null; bes
     <View style={{ flex: 1, flexDirection: lav && navn ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
       <Ikon navn={navn || besok ? 'envelope.fill' : 'lock.fill'} str={navn && lav ? 40 : Math.min(p.hoyde * 0.34, 110)} farge={t.sterk} />
       <Tx style={{ fontSize: fs, lineHeight: fs * 1.2, fontWeight: navn ? '800' : '600', flexShrink: 1, textAlign: lav && navn ? 'left' : 'center' }}>{navn ?? (besok ? 'E-post' : 'Festet e-post')}</Tx>
-      {p.stor && !besok ? <Knp tekst="Lås opp" ikon="touchid" sterk trykk={() => { utfor('skjerm.laasOpp'); }} /> : null}
+      {p.stor && !besok ? <Knp tekst="Lås opp" ikon={laasIkon()} sterk trykk={() => { utfor('skjerm.laasOpp'); }} /> : null}
     </View>
   );
 }

@@ -18,7 +18,11 @@ final class RNTillatt {
         /// En React Native-side som vanlig side på telefonen, med navnet i menyen: {"side": "fliser", "navn": "Fliser", "ikon": "square.grid.2x2"}
         var telefon: Telefonside?
         /// Målinger fra Apple Helse: {"sovnpoeng": {"hk": "HKQuantityTypeIdentifier…", "slag": "snitt", "enhet": "count", "dager": 120}}
-        var helse: [String: RNHelse.Maaling]? }
+        var helse: [String: RNHelse.Maaling]?
+        /// Låsen på «iphone» og «ipad», og tallene i HjemRegel og HjemValg (standardverdiene)
+        var laas: [String: LåsRegel.Rad]?; var regler: [String: Double]?
+        /// Flere React Native-sider på telefonen
+        var sider: [Telefonside]? }
     private struct Rad: Decodable { var v: Innhold }
     private var innhold = UserDefaults.standard.data(forKey: "hjem.rn.tillatt").flatMap { try? JSONDecoder().decode(Innhold.self, from: $0) } ?? Innhold()
 
@@ -38,16 +42,22 @@ final class RNTillatt {
     var tabeller: Set<String> { Set((innhold.tabeller ?? []).filter { !Self.aldri($0) }) }
     var skrivbare: Set<String> { Set((innhold.skrivbare ?? []).filter { !Self.aldri($0) }) }
     var rpc: Set<String> { Set((innhold.rpc ?? []).filter { !Self.aldri($0) }) }
-    var funksjoner: Set<String> { Set((innhold.funksjoner ?? []).filter { !Self.aldri($0) && !["hjem", "budsjett", "nettkall"].contains($0) }).union(["hjem-flis"]) }
+    /// Også understiene («hjem/ha-tjeneste») er sperret: de ville gått utenom reglene for huset
+    var funksjoner: Set<String> { Set((innhold.funksjoner ?? []).filter { !Self.aldri($0) && !["hjem", "budsjett", "nettkall"].contains($0.lowercased().split(separator: "/").first.map(String.init) ?? "") && !$0.contains("..") && !$0.contains("%") && !$0.hasPrefix("/") }).union(["hjem-flis"]) }
     var helse: [String: RNHelse.Maaling] { innhold.helse ?? [:] }
     var hennesTabeller: Set<String> { Set(innhold.elisabeth ?? []) }
     var telefon: Telefonside? { innhold.telefon.flatMap { $0.side.count < 40 && !$0.navn.isEmpty ? $0 : nil } }
     var apper: Set<String> { Set(innhold.apper ?? []) }
+    var lås: LåsRegel { LåsRegel.les(innhold.laas?[Naerhet.erTelefon ? "iphone" : "ipad"], telefon: Naerhet.erTelefon) }
+    /// Alle sidene på telefonen, den gamle først
+    var sider: [Telefonside] { ([telefon].compactMap { $0 } + (innhold.sider ?? []).filter { $0.side.count < 40 && !$0.navn.isEmpty }).reduce(into: []) { ut, s in if !ut.contains(where: { $0.side == s.side }) { ut.append(s) } } }
 
     func ta(_ raw: Data) {
         guard let ny = try? JSONDecoder().decode(Rad.self, from: raw).v, ny != innhold else { return }
         innhold = ny
         UserDefaults.standard.set(try? JSONEncoder().encode(ny), forKey: "hjem.rn.tillatt")
+        UserDefaults.standard.set(ny.regler ?? [:], forKey: HjemRegel.nøkkel)
+        Naerhet.shared.nyRegel()
         RNBro.shared.si(["type": "tillatt", "kilder": Array(kilder.keys).sorted()])
     }
 

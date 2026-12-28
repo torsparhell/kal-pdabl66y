@@ -40,8 +40,10 @@ enum HjemValg: String, CaseIterable {
         case .holdTid: "Hold så lenge for å redigere (sekunder)"
         }
     }
+    /// Standarden kan endres på serveren (HjemRegel)
+    var fraServeren: Double { HjemRegel.tall(UserDefaults.standard.dictionary(forKey: HjemRegel.nøkkel)?[rawValue], standard, lov) }
     static func tall(_ v: HjemValg) -> Double {
-        let t = UserDefaults.standard.object(forKey: "valg." + v.rawValue) as? Double ?? v.standard
+        let t = UserDefaults.standard.object(forKey: "valg." + v.rawValue) as? Double ?? v.fraServeren
         return min(v.lov.upperBound, max(v.lov.lowerBound, t))
     }
 }
@@ -113,6 +115,8 @@ enum RNInnstillinger {
             ut.append(Valg(id: v.rawValue, navn: v.navn, gruppe: "Tider", slag: .tall(v.lov), standard: v.standard,
                            les: { HjemValg.tall(v) }, sett: { l.set($0, forKey: "valg." + v.rawValue) }))
         }
+        // Låsen står til han velger noe annet: da er det ingen tid å velge
+        if Naerhet.shared.regel.husk { ut.removeAll { $0.id == "laasMinutter" } }
         return ut.filter { $0.enhet == "alle" || $0.enhet == (Vegger.erPad ? "ipad" : "iphone") }
     }
 

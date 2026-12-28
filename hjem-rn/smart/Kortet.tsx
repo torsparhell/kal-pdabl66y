@@ -4,17 +4,20 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Knp, Ramme, Tx, useToner } from '../egne/deler';
 import { Ikon } from '../felles';
 import type { FlisProps } from '../fliser/typer';
-import { fliser } from '../meny/vegg';
+import { fliser, fliserUten } from '../meny/vegg';
 import { RNFlis } from '../meny/RNFlis';
 import { giver, type Kort, type Kortinnhold } from './kort';
 
 // Tegner ett kort som en helt vanlig flis: ramme, tittel og innhold. Ingen merker, prikker eller knapper for selve smartheten.
 
+/** Flisa slik den står på veggen, i det oppsettet som vises eller i det andre */
+export const paaVeggen = (type: string, id?: string) => [...fliser(), ...fliserUten(true), ...fliserUten(false)].find((x) => x.type === type && (!id || x.id === id));
+
 const BOKSTAV = 0.56;
 export function Kortflis({ k, p, naa, trykk, livlig = true }: { k: Kort; p: FlisProps; naa: number; /** Han brukte knappen på kortet */ trykk: (h: NonNullable<Kortinnhold['handling']>) => void; livlig?: boolean }) {
   if (k.heleFlisa) {
     // Flisa slik den er på veggen, med hans valg. Står den ikke der, med standarden.
-    const f = fliser().find((x) => x.type === k.flis) ?? { id: k.flis, type: k.flis, x: 0, y: 0, b: p.b, h: p.h };
+    const f = paaVeggen(k.flis, k.flisId) ?? { id: k.flis, type: k.flis, x: 0, y: 0, b: p.b, h: p.h };
     return <RNFlis f={{ ...f, b: p.b, h: p.h }} b={p.bredde} h={p.hoyde} stor={p.stor} maksimer={p.maksimer} />;
   }
   const g = giver(k.flis);

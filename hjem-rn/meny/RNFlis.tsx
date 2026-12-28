@@ -4,7 +4,7 @@ import type { Flis } from '../bro';
 import { Flate, Ikon, T } from '../felles';
 import { type Kilde, useKilde } from '../fliser/data';
 import type { FlisType } from '../fliser/typer';
-import { StilCtx } from '../tema/stil';
+import { StilCtx, useStil } from '../tema/stil';
 import { Vern } from './deler';
 import { bareProfil, finnType } from './katalog';
 import { RullCtx, rullPaa } from './rull';
@@ -28,17 +28,25 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
   const venter = f.type === 'egen' && tom && !stor;
   // Elisabeths egne fliser låser seg selv, strengere enn dette
   const skjult = bareProfil(vis) ? false : venter || syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
+  // Smartflisa er flere kort med luft imellom: hvert kort har sin egen kant og pynt (Kortramme)
+  const flereKort = vis.type === 'smart' && !skjult;
   return (
     <StilCtx.Provider value={stil}><SpolCtx.Provider value={kanSpoles(vis)}><RullCtx.Provider value={!stor && rullPaa(valg)}>
-      <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 ? farge : undefined, opacity: til !== null && !kanSpoles(vis) ? 0.28 : stor ? 1 : stil.glass }}>
+      <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 && !flereKort ? farge : undefined, opacity: til !== null && !kanSpoles(vis) ? 0.28 : stor ? 1 : stil.glass }}>
         <Vern navn={'flis.' + vis.type} ved={<Flate farge={farge} ikon={ikon} tittel={navn}><T>Flisa stoppet på en feil. Den er meldt fra om.</T></Flate>}>
           {skjult ? (syn === 'litt' && !venter ? <Litt t={vis} navn={navn} ikon={ikon} farge={farge} hoyde={h} /> : <Skjult navn={navn} ikon={ikon} farge={farge} hoyde={h} />)
             : <V id={f.id} bredde={b} hoyde={h} b={stor ? 3 : f.b} h={stor ? 4 : f.h} stor={stor} maksimer={maksimer} valg={medTema(vis.type, annen ? {} : valg)} settValg={(e) => { if (!annen) settValg(f, e); }} visTittel={valg.visTittel !== false} />}
         </Vern>
-        <Temapynt s={stil} />
+        {flereKort ? null : <Temapynt s={stil} />}
       </View>
     </RullCtx.Provider></SpolCtx.Provider></StilCtx.Provider>
   );
+}
+
+/** Hjørnene og pynten fra temaet rundt ett kort i Smartflisa */
+export function Kortramme({ farge, children }: { farge?: string; children: ReactNode }) {
+  const s = useStil();
+  return <View style={{ flex: 1, borderRadius: s.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: s.hjorne < 28 ? farge : undefined }}>{children}<Temapynt s={s} /></View>;
 }
 
 /** Pynten og kanten fra temaet. Ligger over ramma, uansett hvem som tegnet den, og stopper aldri et trykk. */

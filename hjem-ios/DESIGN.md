@@ -12,6 +12,9 @@
 - **Toppmenyen** (skisse A): Tor, Elisabeth, lås, Rediger, innstillinger, Besøk. Klokka er borte som standard. I Rediger dras alt til ny plass; lås, klokke og veggvelger kan skjules og hentes fram fra «Skjult:». Innstillinger, Ferdig og Besøk kan flyttes, aldri skjules. Lagres for hver vegg. Plassen velges i Innstillinger: alltid (standard), når noen rører skjermen (plassen står, så flisene ikke hopper), nederst, eller skjult bak en strek øverst. I Rediger og Besøk vises den alltid.
 - **Bilen:** å låse og lukke virker også på låst vegg, å åpne krever åpen vegg. «Lukk» og Angre for bagasjerommet vises bare når bilen kan lukke selv.
 - **Fliser Swift tegner** viser Angre i den samme bobla, og står i «Nylig gjort».
+- **Smartflisa** viser flere kort under hverandre: det viktigste øverst med den høyden det trenger, resten til andre fliser. Ramma er det meste den bruker, med mindre «Fast størrelse» er på (av som standard). Alle fliser kan hukes av. (Tor kl. 18.47, skisse C)
+- **«Legg til»** er delt etter appen flisa kommer fra. Mens han søker, vises bare feltet og treffene. Tastaturet krymper aldri veggen.
+- **Låsen på iPhone er en vanlig bryter** (Tor kl. 18.49, fra appen med bro 5): ett trykk låser eller låser opp, uten finger, og den står til han velger noe annet, også når appen startes igjen. Profilbytte og Besøk endrer ikke valget. iPaden på veggen er som før. Regelen ligger på serveren.
 - **Per flis:** «Når veggen er låst» (Skjul, Litt, Vis alltid) og «Vis tittel». E-post og penger er skjult som standard, så de ikke synes ved et uhell.
 - **Alle flisene skal etter hvert tegnes i React Native** og kan endres over nett. Swift leverer data, handlinger, innlogging, lås, Bluetooth og bilder. Swift-flisene er reserve til de nye er godkjent.
 - **Husarbeid vises ett sted:** står Husarbeid på veggen, er det ikke i Gjøreliste.
@@ -236,3 +239,10 @@
 - **Fliser fra telefonen:** én rad, «Fliser til iPaden», i den vanlige ytre visningen. Raden vises når siden er slått på fra serveren. iPaden kvitterer, og han kan angre.
 - **Kjøkkentimeren** ringer uansett hvilken vegg og profil som vises. En stor flis minimeres 15 minutter etter siste berøring.
 - Mac: egne fliser («Lag din egen») som regner av tellere og datoer, står i menylinja. Mac får ikke egen widget; det krever en ny bundle-ID.
+
+## Låsen på iPhone, Smartflisa med flere kort og «Legg til» i mapper (Tor 28.12.2026 kl. 18.39–18.50)
+- Tor: «Jeg orker ikke måtte bruke tommelen for å låse opp på iPhone, la den da bare være rett låst eller ulåst og la den stå som jeg velger til jeg velger noe annet». Gjelder begge skjermene på iPhone Duo. Erstatter 15 minutter og fingeren der. Besøk holder fortsatt skjult så lenge det er på. Er Elisabeth logget inn på telefonen, gjelder låsen hennes som før på hennes profil.
+- Hvordan låsen virker, står i raden `hjem.tillatt` (`laas`), som koden over nett ikke kan skrive. Neste endring i låsen trenger ikke et bygg.
+- Tor: «ja bygg C med knappen». Smartflisa blander flere fliser i én ramme, med bryteren «Fast størrelse».
+- Tor: «det var vanskelig å finne nye fliser da de ikke lå i noen mapper etter appen de kommer fra». «Populære» og «Min rekkefølge» finnes fortsatt.
+- Tor: «UIet er ubrukelig med tastatur oppe». Bare søkefeltet og treffene står igjen mens han søker, og «Angre» ligger over tastaturet.

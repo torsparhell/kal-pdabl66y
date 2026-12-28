@@ -26,7 +26,7 @@ export type Tilstand = {
   /** React Native tegner toppmenyen selv. Appen slår den av igjen når koden feiler. */
   egenTopp: boolean;
   /** Åpen: e-post og penger er synlige nå (`naer` er hvilket oppsett som vises) */
-  aapen?: boolean; besok?: boolean; enhet?: 'ipad' | 'iphone'; profiler?: { id: string; navn: string; ikon: string; bunn: string; tekst: string }[];
+  aapen?: boolean; besok?: boolean; /** Hvordan låsen virker her (fra bro 5). Uten: den spør om fingeren. */ laas?: { finger: boolean; husk: boolean }; enhet?: 'ipad' | 'iphone'; profiler?: { id: string; navn: string; ikon: string; bunn: string; tekst: string }[];
   innstillinger?: Innstilling[]; kan?: string[]; /** Handlingene appen kan utføre (`utfor`), med dens egne navn */ kall?: string[]; kilder?: string[]; innlogget?: boolean; frakoblet?: string | null; naerhet?: string; /** Profilen til den som er tett ved skjermen. Åpner ingenting. */ hvem?: string | null; mork?: boolean; aktivModus?: string | null; versjon?: string; bro?: number;
   /** Kamera, klokke og systemets søyle på en vanlig side på telefonen */
   kant?: { topp?: number; bunn?: number; venstre?: number; hoyre?: number; soyle?: { b: number; topp: number } };
@@ -111,6 +111,9 @@ export const ferske = (rader: string[]): Promise<Record<string, Flis[] | null>> 
 export const lukkSide = () => si({ type: 'lukkSide' });
 /** Systemets tilbakesveip virker bare når `n` er 0 */
 export const settDybde = (n: number) => si({ type: 'dybde', n });
+
+/** Symbolet på låsen når den er låst: fingeren, eller en vanlig bryter (iPhone fra bro 5) */
+export const laasIkon = () => (t.laas?.finger === false ? 'lock.fill' : 'touchid');
 
 export function aapneInnst() { sett({ innst: (t.innst ?? 0) + 1 }); }
 /** «Legg til» i toppmenyen når den tegnes her */

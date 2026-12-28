@@ -10,16 +10,18 @@ import { type Kilde, useKilde, utfor } from '../fliser/data';
 import type { FlisProps, FlisType } from '../fliser/typer';
 import { boble } from '../meny/butikk';
 import { bareProfil, finnType } from '../meny/katalog';
-import { useAapen } from '../meny/laast';
+import { naarLaast, useAapen } from '../meny/laast';
 import { useLager } from '../meny/lager';
 import { erSpolt } from '../meny/tid';
-import { erTillatt, katalogFor, profil } from '../meny/vegg';
+import { erTillatt, fliser, fliserUten, katalogFor, navnPaa, profil, valgFor } from '../meny/vegg';
 import { useNa } from '../nyeFliser';
-import { Kortflis } from './Kortet';
+import { fordel } from './blanding';
+import { Flere, maalFor } from './Flere';
+import { Kortflis, paaVeggen } from './Kortet';
 import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
 import './kjente';
 import { kiValg, laert, likte, meldKort, minnet, regien, settMinne, visSjeldnere } from './lager';
-import { rekkefolge, steg, tell, type Valgt } from './motor';
+import { rekkefolge, steg, stegFlere, tell, type Valgt } from './motor';
 import { lesOppsett, passer, regelgrunn, type SmartOppsett } from './regler';
 
 // Smartflisa: én flis som viser det som passer nå. På veggen ser den ut som en helt vanlig flis (Tor 28.12.2026 kl. 12.30).
@@ -28,11 +30,32 @@ import { lesOppsett, passer, regelgrunn, type SmartOppsett } from './regler';
 /** Aldri med fra start: post, penger, helse og alt som er Elisabeths. Han kan slå på post, penger og helse selv. */
 const UTE = new Set(['brev', 'epost', 'sparemal', 'formue', 'budsjett', 'kasserer', 'smart', 'bunke', 'moduser', 'egen', 'profil']);
 export const erElisabeths = (type: string) => /^e-|elisabeth|vaner|symptom/i.test(type);
-/** Flisene som kan være med, og om de er det */
+/** Innholdet ligger på hver enkelt flis. De kan bare være med når de står på veggen, og da hver for seg: «liste#id». */
+const EGET = new Set(['liste', 'notat', 'nedtelling', 'timer', 'egen', 'epost']);
+export const typen = (n: string) => n.split('#')[0];
+const idTil = (n: string): string | undefined => n.split('#')[1];
+export const navnet = (n: string) => { const id = idTil(n); return id ? navnPaa({ id, type: typen(n) }) : giver(n)?.navn ?? finnType(n)?.navn ?? n; };
+/** Flisene som alltid har kunnet være med: de har egne kort, eller står i reglene */
+const faste = (o: SmartOppsett) => [...alleGivere().map((g) => g.flis), ...o.regler.map((r) => r.flis), o.ellers];
+/** Alle flisene han kan huke av (Tor 28.12.2026: «det var veldig få fliser den kunne bruke») */
 export function kanVaereMed(oppsett: SmartOppsett): string[] {
-  return [...new Set([...alleGivere().map((g) => g.flis), ...oppsett.regler.map((r) => r.flis), oppsett.ellers])].filter((t) => t && erTillatt(t) && !erElisabeths(t) && !['smart', 'bunke', 'profil'].includes(t) && (giver(t) || finnType(t)));
+  const egne = [...new Map([...fliser(), ...fliserUten(true), ...fliserUten(false)].filter((f) => EGET.has(f.type)).map((f) => [f.id, f])).values()].map((f) => `${f.type}#${f.id}`);
+  return [...new Set([...faste(oppsett), ...katalogFor().map((t) => t.type).filter((t) => !EGET.has(t)), ...egne])].filter((n) => { const t = typen(n), T = finnType(t); return !!t && erTillatt(t) && !erElisabeths(t) && !bareProfil(T) && !['smart', 'bunke'].includes(t) && !!(giver(t) || T); });
 }
-export const erMed = (valg: Record<string, unknown>, type: string) => { const m = valg.med as Record<string, boolean> | undefined, v = m && typeof m === 'object' ? m[type] : undefined; return typeof v === 'boolean' ? v : !UTE.has(type) && !erHelseflis(type, finnType(type)?.kilder); };
+/** Uten eget valg er bare de faste med, og aldri post, penger, helse eller moduser */
+export const erMed = (valg: Record<string, unknown>, n: string, o: SmartOppsett) => { const m = valg.med as Record<string, boolean> | undefined, v = m && typeof m === 'object' ? m[n] : undefined, t = typen(n); return typeof v === 'boolean' ? v : faste(o).includes(n) && !UTE.has(t) && !erHelseflis(t, finnType(t)?.kilder); };
+/** Hele flisa er skjult når veggen er låst, om han ikke har valgt noe annet på den */
+const skjultLaast = (type: string, id?: string) => { const f = paaVeggen(type, id); return naarLaast(f ? valgFor(f) : {}, finnType(type)?.kunNaer) !== 'alltid'; };
+/** Flisene han har huket av, og som ikke har egne kort: da vises hele flisa. Mangler den data eller er tom, er den ikke med. */
+function helefliser(med: string[], har: Set<string>, d: Record<string, Kilde<unknown>>): Kort[] {
+  return med.flatMap((n): Kort[] => {
+    const t = typen(n), T = finnType(t), id = idTil(n);
+    if (!T || giver(t) || har.has(t)) return [];
+    const k = T.kilder.map((x) => d[x]).filter((x) => !!x), tom = (x: Kilde<unknown>) => x.data == null || (Array.isArray(x.data) && !x.data.length);
+    if (k.length && (k[0].status !== 'klar' || k.every(tom))) return [];
+    return [{ id: `flis:${n}`, flis: t, flisId: id, tittel: navnet(n), vekt: 32, grunn: `Du har valgt at ${navnet(n)} er med.`, naer: skjultLaast(t, id), heleFlisa: true }];
+  });
+}
 
 /** Kortene fra reglene hans: hele flisa, som i Swift. Den øverste teller mest. */
 function regelkort(o: SmartOppsett, d: Record<string, Kilde<unknown>>, naa: number): Kort[] {
@@ -40,8 +63,8 @@ function regelkort(o: SmartOppsett, d: Record<string, Kilde<unknown>>, naa: numb
   const t = { naa, vakter: (d.vakter?.data as any[] | undefined) ?? [], spiller: !!(d.musikk?.data as { spiller?: boolean } | undefined)?.spiller, antall: { handle: antall('handleliste', (x) => !x.ferdig), huske: antall('huskeliste', (x) => !x.ferdig), beskjed: antall('beskjeder', (x) => !x.sett) } };
   const navn = (f: string) => finnType(f)?.navn ?? giver(f)?.navn ?? f;
   // Har flisa egne kort, er regelen en grunn til å løfte dem, ikke enda et kort
-  const ut = o.regler.flatMap((r, i): Kort[] => (!finnType(r.flis) || giver(r.flis) || !passer(r, t) ? [] : [{ id: `flis:${r.flis}`, flis: r.flis, tittel: navn(r.flis), vekt: Math.max(40, 68 - i * 5), grunn: regelgrunn(r, navn(r.flis)), naer: !!finnType(r.flis)?.kunNaer, heleFlisa: true, send: erHelseflis(r.flis, finnType(r.flis)?.kilder) ? undefined : { emne: navn(r.flis), status: r.naar === 'spiller' ? 'musikken er på' : r.naar === 'liste' ? 'det står noe der' : '' } }]));
-  if (finnType(o.ellers) && !ut.some((k) => k.flis === o.ellers)) ut.push({ id: `flis:${o.ellers}`, flis: o.ellers, tittel: navn(o.ellers), vekt: 20, grunn: 'Ingenting annet er viktigere akkurat nå.', naer: !!finnType(o.ellers)?.kunNaer, heleFlisa: true });
+  const ut = o.regler.flatMap((r, i): Kort[] => (!finnType(r.flis) || giver(r.flis) || !passer(r, t) ? [] : [{ id: `flis:${r.flis}`, flis: r.flis, tittel: navn(r.flis), vekt: Math.max(40, 68 - i * 5), grunn: regelgrunn(r, navn(r.flis)), naer: skjultLaast(r.flis), heleFlisa: true, send: erHelseflis(r.flis, finnType(r.flis)?.kilder) ? undefined : { emne: navn(r.flis), status: r.naar === 'spiller' ? 'musikken er på' : r.naar === 'liste' ? 'det står noe der' : '' } }]));
+  if (finnType(o.ellers) && !ut.some((k) => k.flis === o.ellers)) ut.push({ id: `flis:${o.ellers}`, flis: o.ellers, tittel: navn(o.ellers), vekt: 20, grunn: 'Ingenting annet er viktigere akkurat nå.', naer: skjultLaast(o.ellers), heleFlisa: true });
   return ut;
 }
 /** Regler på fliser som har egne kort: løfter alle kortene derfra litt mens regelen passer */
@@ -54,42 +77,63 @@ function medRegler(l: Kort[], o: SmartOppsett, naa: number, vakter: any[], spill
 export function SmartFlis({ p, bare }: { p: FlisProps; bare?: string }) {
   useLager();
   const o = lesOppsett(p.valg.smart), tor = profil() === 'Tor';
-  const med = bare ? [bare] : kanVaereMed(o).filter((t) => erMed(p.valg, t) && (tor || (!giver(t)?.kunTor && !finnType(t)?.kunTor)));
+  const med = bare ? [bare] : kanVaereMed(o).filter((t) => erMed(p.valg, t, o) && (tor || (!giver(t)?.kunTor && !finnType(typen(t))?.kunTor)));
   // Kildene til kortene, og de reglene trenger. Uten Claude hentes ikke noe for fliser som ikke er med.
-  const kilder = [...new Set(['vakter', ...med.flatMap((t) => giver(t)?.kilder ?? []), ...(bare ? [] : o.regler.filter((r) => med.includes(r.flis)).flatMap((r) => (r.naar === 'spiller' ? ['musikk'] : r.flis === 'handle' ? ['handleliste'] : r.flis === 'huske' ? ['huskeliste'] : r.flis === 'beskjed' ? ['beskjeder'] : [])))])].sort();
+  const kilder = [...new Set(['vakter', ...med.flatMap((t) => giver(t)?.kilder ?? (faste(o).includes(t) ? [] : finnType(typen(t))?.kilder ?? [])), ...(bare ? [] : o.regler.filter((r) => med.includes(r.flis)).flatMap((r) => (r.naar === 'spiller' ? ['musikk'] : r.flis === 'handle' ? ['handleliste'] : r.flis === 'huske' ? ['huskeliste'] : r.flis === 'beskjed' ? ['beskjeder'] : [])))])].sort();
   return <MedKilder key={kilder.join()} navn={kilder}>{(d) => <Motor p={p} bare={bare} med={med} o={{ regler: o.regler.filter((r) => med.includes(r.flis)), ellers: med.includes(o.ellers) ? o.ellers : '' }} d={d} />}</MedKilder>;
 }
 
+/** Kildene kommer én etter én når skjermen starter. Så lenge velges det på nytt for hver, ellers ble det første stående i 20 minutter. */
+const START = 60000;
 function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: string[]; o: SmartOppsett; d: Record<string, Kilde<unknown>> }) {
-  const naa = useNa(60000), aapen = useAapen(), skjerm = useKilde('skjerm').data, rolig = useRolig(), rort = useRef(0), t = useTilstand();
+  const naa = useNa(60000), aapen = useAapen(), skjerm = useKilde('skjerm').data, rolig = useRolig(), rort = useRef(0), oppe = useRef(Date.now()), t = useTilstand();
   const vakter = d.vakter?.data as any[] | undefined, fest = typeof p.valg.festKort === 'string' ? p.valg.festKort : null;
   const inn = (tid: number) => {
     const s = situasjonen(tid, vakter);
     const kort = [...medRegler(samle(med, d, s), o, tid, vakter ?? [], !!(d.musikk?.data as { spiller?: boolean } | undefined)?.spiller), ...(bare ? [] : regelkort(o, d, tid))];
+    if (!bare) kort.push(...helefliser(med, new Set(kort.map((k) => k.flis)), d));
     return { kort, s, laert: laert(), minne: minnet(p.id), regi: regien(tid), aapen, fest };
   };
-  const [viser, settViser] = useState<Valgt | null>(() => steg(inn(Date.now()), { roligSiden: 0 }).valgt);
+  // Flere kort under hverandre når ramma er høy nok. Stor visning og «Smart» på én flis viser ett.
+  const flere = !bare && !p.stor && p.hoyde >= 300, fast = p.valg.fastStr === true;
+  const biter = (l: Kort[]) => fordel(l, p.hoyde, (k) => maalFor(k, k === l[0], p), fast);
+  const ta = (i: ReturnType<typeof inn>, o: { roligSiden: number; stor?: boolean; straks?: boolean }) => {
+    if (!flere) { const r = steg(i, o); return { ...r, kort: r.valgt ? [r.valgt.kort] : [] }; }
+    let kort: Kort[] = [];
+    const r = stegFlere(i, { ...o, paaVeggen: new Set(fliser().filter((f) => f.id !== p.id).map((f) => f.type)), plass: (l) => { kort = biter(l.map((v) => v.kort)).map((b) => b.kort); return kort.map((k) => k.id); } });
+    return { ...r, kort };
+  };
+  const [vist, settVist] = useState<{ valgt: Valgt | null; kort: Kort[] }>(() => { const r = ta(inn(Date.now()), { roligSiden: 0 }); return { valgt: r.valgt, kort: r.kort }; });
+  const viser = vist.valgt, trykket = useRef<Kort | null>(null), /** Kortet han trykket på, mens flisa er stor. Rekkefølgen i flisa er den samme etterpå. */ storKort = useRef<string | null>(null);
+  const finn = (i: ReturnType<typeof inn>, id: string) => rekkefolge({ ...i, fest: null }).find((x) => x.kort.id === id);
   const vurder = (straks = false) => {
     if (erSpolt() || t.rediger || draAktiv()) return;
-    const i = inn(Date.now()), r = steg(i, { roligSiden: Math.max(rort.current, skjerm?.sistRort ?? 0), stor: p.stor, straks });
-    if (r.minne !== i.minne) settMinne(p.id, r.minne);
-    settViser(r.valgt);
+    const i = inn(Date.now()), eget = p.stor && storKort.current ? finn(i, storKort.current) : undefined;
+    if (eget) { settVist({ valgt: eget, kort: [eget.kort] }); return; }
+    const r = ta(i, { roligSiden: Math.max(rort.current, skjerm?.sistRort ?? 0), stor: p.stor, straks: straks || (!p.stor && Date.now() - oppe.current < START && Date.now() - rort.current > 5000) });
+    if (JSON.stringify(r.minne) !== JSON.stringify(i.minne)) settMinne(p.id, r.minne);
+    settVist({ valgt: r.valgt, kort: r.kort });
   };
   const v = useRef(vurder); v.current = vurder;
   const merke = Object.entries(d).map(([k, x]) => `${k}${x.status}${x.hentet ?? ''}${Array.isArray(x.data) ? x.data.length : ''}`).join();
-  useEffect(() => { v.current(); }, [naa, merke, aapen, fest, p.stor, JSON.stringify(p.valg.med), JSON.stringify(p.valg.smart)]);
+  useEffect(() => { v.current(); }, [naa, merke, aapen, fest, p.stor, fast, Math.round(p.hoyde), Math.round(p.bredde), JSON.stringify(p.valg.med), JSON.stringify(p.valg.smart)]);
   // Lista til Claude, bare når det er slått på. Den er den samme fra alle smartflisene.
   useEffect(() => { if (!bare && !erSpolt()) meldKort(d, situasjonen(Date.now(), vakter), katalogFor().filter((x) => !bareProfil(x)).map((x) => x.type)); }, [naa, merke, kiValg().paa]);
   // Å gjøre kortet stort er et tegn på at han liker det
   const sist = useRef(p.stor);
-  useEffect(() => { if (p.stor && !sist.current && viser) likte(viser.kort.id); sist.current = p.stor; }, [p.stor]);
+  useEffect(() => {
+    if (p.stor && !sist.current && viser) { const k = trykket.current; const v = k && k.id !== viser.kort.id ? finn(inn(Date.now()), k.id) : undefined; if (v) { storKort.current = v.kort.id; settVist({ valgt: v, kort: [v.kort] }); } likte((v ?? viser).kort.id); }
+    if (!p.stor) storKort.current = null;
+    trykket.current = null; sist.current = p.stor;
+  }, [p.stor]);
   const brukt = async (k: Kort, h: NonNullable<Kortinnhold['handling']>) => { likte(k.id); const s = await utfor(h.navn, h.data); boble(s.ok ? (h.navn === 'app.aapne' ? 'Åpner appen' : 'Gjort') : s.feil ?? 'Det gikk ikke', s.ok ? s.angre : undefined); };
-  const bytt = (id: string) => { const i = inn(Date.now()), k = rekkefolge({ ...i, fest: null }).find((x) => x.kort.id === id); if (!k) return; settMinne(p.id, { ...tell(i.minne, i.s.naa), viser: id, siden: i.s.naa }); settViser(k); likte(id); };
+  const bytt = (id: string) => { const i = inn(Date.now()), k = finn(i, id); if (!k) return; storKort.current = null; settMinne(p.id, { ...tell(i.minne, i.s.naa), viser: id, siden: i.s.naa }); settVist({ valgt: k, kort: [k.kort] }); likte(id); };
   const livlig = p.valg.utseende !== 'tradisjonell';
   return (
     <View style={{ flex: 1 }} onTouchStart={() => { rort.current = Date.now(); }}>
       {!viser ? <Tom livlig={livlig} />
         : p.stor ? <Stor p={p} v={viser} alle={rekkefolge(inn(naa))} naa={naa} livlig={livlig} brukt={brukt} bytt={bytt} neste={() => v.current(true)} />
+        : flere ? <Toning nokkel={vist.kort.map((k) => k.id).join()} rolig={rolig}><Flere biter={biter(vist.kort)} p={p} naa={naa} livlig={livlig} trykk={brukt} rort={(k) => { trykket.current = k; }} /></Toning>
         : <Toning nokkel={viser.kort.id} rolig={rolig}><Kortflis k={viser.kort} p={p} naa={naa} livlig={livlig} trykk={(h) => brukt(viser.kort, h)} /></Toning>}
     </View>
   );
@@ -149,7 +193,7 @@ function Sidepanel({ v, alle, festet, bytt, fest, sjeldnere }: { v: Valgt; alle:
 }
 
 export const smart: FlisType = {
-  type: 'smart', navn: 'Smartflis', ikon: 'sparkles', farge: '#33305C', under: 'Viser det som passer akkurat nå', kategori: 'Hjemme', b: 1, h: 2, populær: 95, kilder: [],
+  type: 'smart', navn: 'Smartflis', ikon: 'sparkles', farge: '#33305C', under: 'Viser det som passer nå, fra flere fliser', kategori: 'Hjemme', b: 1, h: 2, populær: 95, kilder: [],
   valg: [{ id: 'utseende', navn: 'Utseende', slag: 'ett', mulige: [{ v: 'livlig', navn: 'Livlig' }, { v: 'tradisjonell', navn: 'Tradisjonell' }], standard: 'livlig' }],
   Flis: (p) => <SmartFlis p={p} />,
 };
