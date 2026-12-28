@@ -42,10 +42,18 @@ def vent(tekst, tid=40, helt=False):
         time.sleep(0.4)
     return None
 RN = r"BridgelessReact|AndroidRuntime|FATAL|ExpoModules|Expo|ReactNative|F DEBUG"
+def dodsfall():
+    """Hvorfor det stoppet: starten på et krasj, og det React Native sa"""
+    l = [x[6:300] for x in adb("logcat", "-d", "*:W").split("\n")]
+    for i, x in enumerate(l):
+        if re.search(r"F DEBUG.*(signal|Abort)|F libc|AndroidRuntime: (FATAL|Caused|java)", x): print("  " + x)
+        if re.search(r"F DEBUG.* #[0-2][0-9] ", x): print("  " + re.sub(r"/data/app/\S+!", "", x)[30:])
+        if re.search(r"ExpoModulesCore: \S|ReactNativeJS|E ExpoModules|unknown:ReactNative: [A-Z]|SoftException", x) and "\tat" not in x: print("  " + x)
+    print(end="", flush=True)
 def krev(ok, hva):
     if len(feil) > 7: print("For mange feil"); sys.exit(1)
     print(("OK   " if ok else "FEIL ") + hva, flush=True)
-    if not ok: feil.append(hva); bilde(f"feil-{len(feil)}"); print("\n".join(l[6:230] for l in adb("logcat", "-d", "*:W").split("\n") if re.search(RN, l) and "setter" not in l)[-3500:]); adb("logcat", "-c")
+    if not ok: feil.append(hva); bilde(f"feil-{len(feil)}"); dodsfall(); adb("logcat", "-c")
     return ok
 def trykk(tekst, tid=30, helt=False):
     b = vent(tekst, tid, helt)
@@ -58,7 +66,10 @@ def velg(sok, navn):
     for _ in range(4):
         if vent("Populære", 8): break
         tilbake()
-    trykk("Søk", helt=True); time.sleep(.6); sh(f"input text {sok}"); time.sleep(1.5)
+    if not finn("Søk i flisene"): trykk("Søk", helt=True)
+    for _ in range(4):
+        time.sleep(2); sh(f"input text {sok}"); time.sleep(1.5)
+        if finn(sok, True): break
     b = vent(navn, 15); krev(b is not None, f"søk finner {navn}")
     if b: sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2 - 60}"); time.sleep(1.5)
 def lista():
@@ -77,7 +88,7 @@ def aapne():
 B, H = [int(x) for x in re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]]
 print("Installerer", adb("install", "-r", "-g", APK, tid=300).strip()[-60:])
 def profil(hvem): sh(f"run-as {P} sh -c 'mkdir -p files; echo http://10.0.2.2:8787 {hvem} > files/prove.txt'")
-profil("Tor")
+profil("Tor"); sh(f"cmd locale set-app-locales {P} --locales nb-NO")
 # Alt går til prøveserveren, som ikke slipper noe videre: appen kan ikke nå den ekte databasen herfra
 sh("settings put global http_proxy 10.0.2.2:8787")
 for n in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {n} 0")
