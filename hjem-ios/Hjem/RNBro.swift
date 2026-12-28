@@ -124,6 +124,15 @@ final class RNBro: ObservableObject {
     func hold(_ t: FlisType) { si(["type": "hold", "id": t.rawValue]) }
     func taBort(_ t: FlisType) { si(["type": "taBort", "id": t.rawValue]) }
 
+    /// Et nytt ark kommer ikke fram før det forrige er helt lukket. Venter høyst to sekunder.
+    private func ingenArk() async {
+        for _ in 0..<20 {
+            let rot = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+            if rot?.presentedViewController == nil { return }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// Åpnes oppå arket React Native viser. Et SwiftUI-ark fra veggen kommer ikke fram mens et annet ark er oppe.
     private func velgDato(_ d: Dato_) {
         var topp = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
@@ -202,7 +211,7 @@ final class RNBro: ObservableObject {
         case "velgStorrelse":
             guard let t = (o["flis"] as? String).flatMap(FlisType.init(rawValue:)), t != .profil,
                   Vegg.shared.profil == "Tor" || !t.kunTor, !t.kunNær || Vegg.shared.oppsett == .nær else { return }
-            størrelse = t
+            Task { await ingenArk(); størrelse = t }
         case "rediger": Vegg.shared.rediger = o["paa"] as? Bool ?? false
         case "lyd": AudioServicesPlaySystemSound(Self.lyder[o["navn"] as? String ?? ""] ?? 1005)
         case "les_opp":
