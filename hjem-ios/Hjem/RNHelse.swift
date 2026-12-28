@@ -93,7 +93,7 @@ final class RNHelse {
         }
         if let k = t as? HKCategoryType {
             let l = try await HKSampleQueryDescriptor(predicates: [.categorySample(type: k, predicate: tid)], sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)], limit: 6000).result(for: lager)
-            return ["prover": l.reversed().map { ["fra": ms($0.startDate), "til": ms($0.endDate), "v": $0.value, "kilde": $0.sourceRevision.source.name] as [String: Any] }]
+            return ["prover": l.reversed().map { ["fra": ms($0.startDate), "til": ms($0.endDate), "v": $0.value, "kilde": $0.sourceRevision.source.bundleIdentifier] as [String: Any] }]
         }
         guard let q = t as? HKQuantityType, let e = m.enhet, Self.enheter.contains(e) else { throw RNHandlinger.Feil("Ukjent enhet") }
         let enhet = HKUnit(from: e), gang = m.gang ?? 1

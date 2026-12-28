@@ -1,5 +1,5 @@
 import { gjoryHandling, hentGjory } from './koble-gjory';
-import { alleInnhold, be, hor, lagreRad, les, P, settTilpass, si, slettRad, useTilstand } from './bro';
+import { alleInnhold, be, hor, lagreRad, husk, les, P, settTilpass, si, slettRad, useTilstand } from './bro';
 import { type Kilde, type Kvittering, settKilde, settOnsker, settUtforer } from './fliser/data';
 import { husHandling, paaNett, settHus } from './koble-hus';
 
@@ -86,6 +86,9 @@ const EGNE: Record<string, (d: D) => Promise<Kvittering> | Kvittering> = {
     return uri ? spotify('POST', 'me/player/queue', { uri }) : { ok: false, feil: 'Fant ikke sangen' };
   },
   'innstilling.sett': (d) => ok(be('sett', { nokkel: d.id, verdi: d.verdi })), 'innstilling.side': (d) => ok(be('aapneSide', { navn: d.id })), 'innstilling.trykk': (d) => (d.id === 'posisjon' ? app('posisjon') : { ok: false, feil: 'Finnes ikke her' }),
+  // Apples ark kommer bare etter et trykk. Målet for vekta blir på denne skjermen.
+  'helse.slaaPaa': (d) => app('helse.be', { maalinger: Array.isArray(d.maalinger) ? d.maalinger : HELSE }),
+  'helse.maal': (d) => { husk('helse.vektMaal', typeof d.vekt === 'number' ? String(d.vekt) : ''); helsen(); return { ok: true }; },
   // Claude på veggen. Av til Tor slår den på (hjem_ki_valg i databasen).
   'ki.tenk': async () => {
     const r = (await be('funksjon', { navn: 'hjem-regi', data: {}, tid: 100 }, 120000)) as D;
@@ -152,7 +155,7 @@ function bilform(x: D): D {
 }
 
 /** Målingene flisene for Helse bruker. Appen leser dem på enheten; de skal aldri i lageret, i en KI eller til serveren. */
-const HELSE = ['skritt', 'distanse', 'energi', 'trening', 'hvilepuls', 'hrv', 'kondisjon', 'vekt', 'sovn', 'ringer'], FASE = ['', 'ukjent', 'vaaken', 'kjerne', 'dyp', 'rem'];
+const HELSE = ['skritt', 'distanse', 'energi', 'trening', 'hvilepuls', 'hrv', 'kondisjon', 'vekt', 'sovn', 'ringer', 'applePoeng'], FASE = ['', 'ukjent', 'vaaken', 'kjerne', 'dyp', 'rem'];
 function helsen() {
   const k = Object.fromEntries(HELSE.map((n) => [n, naa['helse.' + n] as (D & { tilgang?: boolean }) | undefined])), alle = Object.values(k);
   if (alle.some((x) => x?.status === 'laast')) return sett('helse', { status: 'laast' });
