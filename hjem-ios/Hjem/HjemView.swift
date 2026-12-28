@@ -114,7 +114,7 @@ private struct FliserSeksjon: View {
     var body: some View {
         Section {
             if Naerhet.erTelefon, let side {
-                NavigationLink { RNSidevisning(side: side.side).navigationTitle(side.navn).navigationBarTitleDisplayMode(.inline) } label: { Label(side.navn, systemImage: side.ikon) }
+                NavigationLink { RNSidevisning(side: side.side) } label: { Label(side.navn, systemImage: side.ikon) }
             }
         }
         .task { await ProveData.shared.hent(); side = RNTillatt.shared.telefon }

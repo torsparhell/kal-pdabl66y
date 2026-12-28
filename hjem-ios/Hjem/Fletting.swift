@@ -45,4 +45,37 @@ enum Fletting {
         }
         return rader
     }
+
+    /// Flisene på en vegg, endret på to skjermer samtidig: hver flis for seg, etter id. Plassen følger flisa som ett: enten den
+    /// herfra eller den derfra, aldri litt av hver. Havner to oppå hverandre, flytter den som kom derfra til et ledig sted, eller
+    /// blir mindre. Ingen flis går tapt.
+    static func flettVegg(_ b: [[String: Any]]?, _ m: [[String: Any]], _ t: [[String: Any]], kol: Int = 3, rad: Int = 4) -> [[String: Any]] {
+        func medId(_ l: [[String: Any]]) -> [[String: Any]] { l.map { f in f["id"] is String ? f : f.merging(["id": f["type"] as? String ?? ""]) { a, _ in a } } }
+        func kart(_ l: [[String: Any]]) -> [String: [String: Any]] { Dictionary(l.map { ($0["id"] as? String ?? "", $0) }, uniquingKeysWith: { a, _ in a }) }
+        func plass(_ f: [String: Any]?) -> [Int]? { f.map { f in ["x", "y", "b", "h"].map { (f[$0] as? NSNumber)?.intValue ?? 0 } } }
+        let b = medId(b ?? []), m = medId(m), t = medId(t), før = kart(b), her = kart(m), der = kart(t)
+        var derfra: Set<String> = []
+        var ut = flettListe(b, m, t).map { f -> [String: Any] in
+            let id = f["id"] as? String ?? ""
+            var f = f
+            let flyttetHer = her[id] != nil && plass(her[id]) != plass(før[id])
+            let kilde = flyttetHer ? her[id] : der[id] ?? her[id]
+            if !flyttetHer, der[id] != nil, plass(der[id]) != plass(før[id]) { derfra.insert(id) }
+            for n in ["x", "y", "b", "h"] { f[n] = kilde?[n] }
+            return f
+        }
+        func over(_ a: [Int], _ c: [Int]) -> Bool { a[0] < c[0] + c[2] && c[0] < a[0] + a[2] && a[1] < c[1] + c[3] && c[1] < a[1] + a[3] }
+        func krasj(_ i: Int) -> Bool { ut.indices.contains { $0 != i && over(plass(ut[$0])!, plass(ut[i])!) } }
+        // De som kom derfra, viker først
+        for i in ut.indices.sorted(by: { derfra.contains(ut[$0]["id"] as? String ?? "") && !derfra.contains(ut[$1]["id"] as? String ?? "") }) where krasj(i) {
+            let p = plass(ut[i])!, andre = ut.indices.filter { $0 != i }.compactMap { plass(ut[$0]) }
+            let mål = [(p[2], p[3]), (p[2], 1), (1, p[3]), (1, 1)].filter { $0.0 <= p[2] && $0.1 <= p[3] && $0.0 > 0 && $0.1 > 0 }
+            let ledig = mål.lazy.compactMap { bb, hh -> [Int]? in
+                for y in 0..<max(1, rad - hh + 1) { for x in 0..<max(1, kol - bb + 1) where !andre.contains(where: { over($0, [x, y, bb, hh]) }) { return [x, y, bb, hh] } }
+                return nil
+            }.first
+            if let l = ledig { for (n, v) in zip(["x", "y", "b", "h"], l) { ut[i][n] = v } }
+        }
+        return ut
+    }
 }

@@ -11,7 +11,7 @@ import UserNotifications
 extension RNBro {
     /// Hva denne versjonen av appen kan, så koden over nett kan spørre i stedet for å gjette
     static let kan = ["sett", "valg", "abonner", "utfor", "tilgang", "aapneSide", "valglister", "lyd", "varsle", "lytt", "tale", "bakgrunn", "bakLag",
-                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "hennes", "helse"]
+                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "hennes", "helse", "ferske", "kant", "veggfletting"]
 
     func svar(_ nr: Int, _ v: Any = true) { if nr != 0 { si(["type": "svar", "nr": nr, "svar": v]) } }
 
@@ -19,6 +19,10 @@ extension RNBro {
     func taMer(_ hva: String, _ o: [String: Any], _ nr: Int) -> Bool {
         switch hva {
         case "oppe": RNKode.shared.oppe()
+        case "ferske":
+            Task { do { svar(nr, try await ferske(o["rader"] as? [String] ?? [])) } catch { svarFeil(nr, (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error)) } }
+        case "lukkSide": lukkSide.send()
+        case "dybde": dybde = max(0, o["n"] as? Int ?? 0)
         case "puls": RNPuls.shared.svarte()
         case "rest":
             Task {
@@ -30,7 +34,7 @@ extension RNBro {
             }
         case "funksjon":
             // Navngitte Edge-funksjoner. Lista ligger på serveren («hjem.tillatt»).
-            guard let navn = o["navn"] as? String, RNTillatt.shared.funksjoner.contains(navn), let data = o["data"] as? [String: Any], JSONSerialization.isValidJSONObject(data) else { svarFeil(nr, "Ikke tillatt"); return true }
+            guard let navn = o["navn"] as? String, RNTillatt.shared.funksjoner.contains(navn), navn != "hjem-regi" || Vegg.shared.profil == "Tor", let data = o["data"] as? [String: Any], JSONSerialization.isValidJSONObject(data) else { svarFeil(nr, "Ikke tillatt"); return true }
             Task {
                 do { svar(nr, try JSONSerialization.jsonObject(with: try await API.shared.egenFunksjon(navn, data, tid: min(120, max(5, o["tid"] as? Double ?? 40))), options: .fragmentsAllowed)) }
                 catch APIError.http(let kode, let tekst) where (400..<500).contains(kode) || kode == 503 { svar(nr, ["feil": tekst, "status": kode]) }
@@ -180,6 +184,9 @@ enum RNHandlinger {
             let kilde = h.hasPrefix("gjoremal.") ? "gjoremal" : h.hasPrefix("hendelse.") ? "kalender" : h.hasPrefix("post.") ? "post" : "bare Tor"
             if !RNBro.shared.kanBruke(kilde) || (kilde == "bare Tor" && Vegg.shared.profil != "Tor") { throw Feil("Bare på Tors profil") }
         }
+        // Alt som gjør noe, følger kilden det hører til (Tor bestemmer hva Elisabeths profil kan bruke)
+        let hører = ["handle": "handleliste", "huske": "huskeliste", "beskjed": "beskjeder", "spotify": "musikk", "bilde": "bilder", "bilder": "bilder", "hus": "hus", "gjoremal": "gjoremal", "hendelse": "kalender", "post": "post", "bil": "bil", "posisjon": "posisjoner"]
+        if let k = hører[String(h.prefix { $0 != "." })], !RNBro.shared.kanBruke(k) { throw Feil("Ikke tillatt på denne profilen") }
         let lager = Store.shared, handle = HandleLager.felles
         switch h {
         // Gjøreliste og husarbeid

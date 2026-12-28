@@ -61,7 +61,9 @@ struct InnstillingerView: View {
 
                 Section {
                     NavigationLink { TilgangerSide() } label: { Label("Tilganger", systemImage: "hand.raised") }
-                    NavigationLink { ElisabethSide() } label: { Label("Elisabeths fliser", systemImage: "person.crop.circle") }
+                    // Hva profilen hennes kan bruke: bare Tor, bare fra telefonen (Tor 28.12.2026)
+                    if store.hvem == "Tor", Naerhet.erTelefon { NavigationLink { RNSidevisning(side: "tilgang") } label: { Label("Elisabeths fliser", systemImage: "person.crop.circle.badge.checkmark") } }
+                    NavigationLink { ElisabethSide() } label: { Label("Elisabeths innlogging", systemImage: "person.crop.circle") }
                     Toggle("Klokke i toppmenyen", isOn: $toppKlokke)
                 }
 

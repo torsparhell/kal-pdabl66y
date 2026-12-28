@@ -118,7 +118,7 @@ final class RNBro: ObservableObject {
     private var grunnlag: [String: Any] = [:]
     static let innhold = egne + "innhold."
     /// Innholdet i flisene og det de lagrer selv: her slås endringer fra to skjermer sammen
-    static func flettes(_ id: String) -> Bool { id.hasPrefix(innhold) || id.hasPrefix(egne + "lager.") }
+    static func flettes(_ id: String) -> Bool { id.hasPrefix(VeggNokkel.rn) || id.hasPrefix(innhold) || id.hasPrefix(egne + "lager.") }
     /// Fritt lager for valg koden over nett finner på selv, felles for skjermene. Trenger aldri nytt bygg.
     static let valg = "hjem.rn.valg."
     static func egen(_ id: String) -> Bool { (id.hasPrefix(egne) || id.hasPrefix(valg)) && id.count < 160 }
@@ -174,7 +174,7 @@ final class RNBro: ObservableObject {
                 "innlogget": Store.shared.innlogget, "frakoblet": Store.shared.frakoblet as Any? ?? NSNull(),
                 "naerhet": Naerhet.shared.nivå, "mork": mørk, "lytter": Lytter.shared.paa, "tale": Tale.shared.paa,
                 "kode": RNKode.shared.info,
-                "versjon": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "bro": RNKode.bro]
+                "kant": kant, "versjon": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "bro": RNKode.bro]
     }
 
     private static func hex(_ f: Color) -> String {
@@ -228,6 +228,12 @@ final class RNBro: ObservableObject {
     func lyd(_ tall: [Double]) { if klar { BrownfieldMessaging.sendMessage(["lyd": tall]) } }
     func tale(_ tekst: String?, ferdig: Bool) { si(["type": "tale", "tekst": tekst as Any? ?? NSNull(), "ferdig": ferdig]) }
     var mørk: Bool { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.traitCollection.userInterfaceStyle == .dark }
+
+    /// Hvor kamera, klokke og systemets søyle ligger på en vanlig side på telefonen, i punkter
+    var kant: [String: Any] = [:] { didSet { if !NSDictionary(dictionary: oldValue).isEqual(to: kant) { meldTilstand() } } }
+    /// Hvor mange steg inn siden er. Systemets tilbakesveip virker bare på det første.
+    @Published var dybde = 0
+    let lukkSide = PassthroughSubject<Void, Never>()
 
     /// Et nytt ark kommer ikke fram før det forrige er helt lukket. Venter høyst to sekunder.
     func ingenArk() async {
@@ -287,22 +293,22 @@ final class RNBro: ObservableObject {
             if let nr = o["runde"] as? Int, nr != runde { runde = nr }
         case "fang": fang = o["paa"] as? Bool ?? false
         case "lagre":
-            guard let id = o["id"] as? String, Self.egen(id), var v = o["v"], id != Self.hennesRad || Vegg.shared.profil == "Tor" else { return svarFeil(nr, "Ikke tillatt") }
+            guard let id = o["id"] as? String, Self.egen(id), var v = o["v"], id != Self.hennesRad || Self.kanGiTilgang else { return svarFeil(nr, "Ikke tillatt") }
             // Plass til valg og innhold, ikke til filer
             guard let d = try? JSONSerialization.data(withJSONObject: ["v": v]), d.count < (id.hasPrefix(Self.valg) ? 60_000 : 250_000) else { return svarFeil(nr, "For stort") }
             if id.hasPrefix(VeggNokkel.rn) { v = medLåsvalg(v, id) }
             if id.hasPrefix(Self.innhold) || id.hasPrefix(Self.egne + "minstd.") { v = medLåstInnhold(v, id) }
             if nr != 0 { si(["type": "svar", "nr": nr, "svar": true]) }
             // «grunn»: det React Native så da endringen ble gjort. Kom det noe fra den andre skjermen imens, beholdes begge.
-            if Self.flettes(id), let m = v as? [String: Any], let g = o["grunn"] as? [String: Any], let her = rader[id] as? [String: Any], !likt(g, her) {
-                rader[id] = Fletting.flett(g, m, her)
+            if Self.flettes(id), let g = o["grunn"], let her = rader[id], !likt(g, her), let ny = Self.slåSammen(id, g, v, her) {
+                rader[id] = ny
                 si(["type": "rad", "id": id, "v": rader[id] ?? v])
             } else {
                 rader[id] = v
             }
             merk(id)
         case "slett":
-            guard let id = o["id"] as? String, Self.egen(id), id != Self.hennesRad || Vegg.shared.profil == "Tor" else { return svarFeil(nr, "Ikke tillatt") }
+            guard let id = o["id"] as? String, Self.egen(id), id != Self.hennesRad || Self.kanGiTilgang else { return svarFeil(nr, "Ikke tillatt") }
             if nr != 0 { si(["type": "svar", "nr": nr, "svar": true]) }
             rader[id] = nil
             merk(id)
@@ -314,7 +320,7 @@ final class RNBro: ObservableObject {
         case "les":
             // Bare det som ikke er e-post eller penger. Parenteser i «select» kan hente rader fra andre tabeller.
             let valg = (o["valg"] as? [String: String] ?? [:]).map { URLQueryItem(name: $0.key, value: $0.value) }
-            guard let tabell = o["tabell"] as? String, Self.lesbare.contains(tabell) || RNTillatt.shared.tabeller.contains(tabell),
+            guard let tabell = o["tabell"] as? String, kanBrukeTabell(tabell), Self.lesbare.contains(tabell) || RNTillatt.shared.tabeller.contains(tabell),
                   !valg.contains(where: { $0.name == "select" && ($0.value ?? "").contains("\u{28}") }) else {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
@@ -368,6 +374,7 @@ final class RNBro: ObservableObject {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
             }
+            guard kanBruke("hus") else { return svarFeil(nr, "Ikke tillatt") }
             guard let data = hva == "ha-status" ? [:] : Self.trygtHuskall(o["data"] as? [String: Any] ?? [:]) else {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
@@ -445,14 +452,26 @@ final class RNBro: ObservableObject {
     /// av: [kilder]}. Bare Tors profil kan endre raden. Hennes egne apper er ikke med: dem styrer hun selv.
     static let hennesRad = valg + "elisabeth"
     /// Av til han slår det på: e-post, penger, jobb og forening, huset og bilen
-    private static let hennesAv: Set<String> = RNData.tors.union(["hus", "biler"])
+    private static let hennesAv: Set<String> = RNData.tors.union(["hus", "biler", "bilag", "loft", "okter", "frikjop", "avvik", "seogse", "printer", "romstasjon", "stovsugerkart", "ki", "bil", "regnskap"])
+    /// Bare på Tors egen telefon, aldri på veggen, der alle kan velge profilen hans
+    static var kanGiTilgang: Bool { Vegg.shared.profil == "Tor" && Naerhet.erTelefon }
     func kanBruke(_ kilde: String) -> Bool {
         if Vegg.shared.profil == "Tor" { return true }
         // Helse er bare Tors, uansett valg
         if kilde.hasPrefix(RNHelse.foran) { return false }
         let r = rader[Self.hennesRad] as? [String: Any]
         if (r?["av"] as? [String])?.contains(kilde) == true { return false }
-        return (r?["paa"] as? [String])?.contains(kilde) == true || !(Self.hennesAv.contains(kilde) || kilde.hasPrefix("epost:"))
+        if (r?["paa"] as? [String])?.contains(kilde) == true { return true }
+        // «loft.okter» følger «loft». En kilde fra serveren som ikke er vurdert, er av når den bare er for Tor.
+        let grunn = String(kilde.prefix { $0 != "." && $0 != ":" })
+        if grunn != kilde, !kilde.hasPrefix("elisabeth."), !kanBruke(grunn) { return false }
+        return !(Self.hennesAv.contains(kilde) || kilde.hasPrefix("epost:") || RNTillatt.shared.kilder[kilde]?.kunTor == true)
+    }
+    /// Kilden en tabell hører til. En ukjent tabell er bare for Tor.
+    func kanBrukeTabell(_ t: String) -> Bool {
+        if Vegg.shared.profil == "Tor" || t.hasPrefix("gjory_") || Self.lesbare.contains(t) { return true }
+        let navn = RNTillatt.shared.kilder.filter { $0.value.tabell == t }.map(\.key)
+        return !navn.isEmpty && navn.allSatisfy(kanBruke)
     }
     func kanHa(_ type: FlisType) -> Bool { Vegg.shared.profil == "Tor" || ((rader[Self.hennesRad] as? [String: Any])?["fliser"] as? [String: Bool])?[type.rawValue] ?? !type.kunTor }
 
@@ -478,12 +497,32 @@ final class RNBro: ObservableObject {
 
     /// Noe er sendt hit fra en telefon (raden «hjem.rn.valg.sendt.<vegg>» = {id, tid, …}): si fra at det er mottatt. Formatet
     /// er det samme for iPhone og Android.
-    private func kvitter(_ id: String, _ v: Any) {
-        guard Store.shared.erFastVegg, Vegger.erPad, let vegg = Vegger.shared.rnId, id == Self.valg + "sendt." + vegg, let o = v as? [String: Any], let sending = o["id"] as? String else { return }
+    /// Radene kan komme i en annen rekkefølge enn de ble skrevet, så svaret venter til flisene faktisk ligger her:
+    /// `venter` = {rad: [flis-id]} som skal stå på veggen, `borte` = {rad: [flis-id]} som ikke skal det.
+    private func kvitter() {
+        guard Store.shared.erFastVegg, Vegger.erPad, let vegg = Vegger.shared.rnId, let o = rader[Self.valg + "sendt." + vegg] as? [String: Any], let sending = o["id"] as? String else { return }
         let rad = Self.valg + "mottatt." + vegg
         guard (rader[rad] as? [String: Any])?["id"] as? String != sending else { return }
+        func står(_ rad: String) -> Set<String> { Set((rader[rad] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String ?? $0["type"] as? String }) }
+        guard (o["venter"] as? [String: [String]] ?? [:]).allSatisfy({ står($0.key).isSuperset(of: $0.value) }),
+              (o["borte"] as? [String: [String]] ?? [:]).allSatisfy({ står($0.key).isDisjoint(with: $0.value) }) else { return }
         rader[rad] = ["id": sending, "tid": (Date().timeIntervalSince1970 * 1000).rounded(), "framme": UIApplication.shared.applicationState == .active, "viser": ProveData.shared.ipad]
+        si(["type": "rad", "id": rad, "v": rader[rad] ?? NSNull()])
         merk(rad)
+    }
+
+    /// Veggene slik de er på serveren akkurat nå, så telefonen bygger på det som faktisk henger der
+    func ferske(_ id: [String]) async throws -> [String: Any] {
+        guard !id.isEmpty, id.count <= 12, id.allSatisfy({ $0.hasPrefix(VeggNokkel.rn) && $0.count < 120 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_") } }) else { throw RNHandlinger.Feil("Ugyldig") }
+        await send()
+        guard usendt.isDisjoint(with: id) else { throw RNHandlinger.Feil("Fikk ikke sendt det som er endret her") }
+        let d = try await API.shared.rest("GET", "hjem_innstillinger", query: [URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "id", value: "in.(" + id.map { "\"" + $0 + "\"" }.joined(separator: ",") + ")")])
+        let funnet = Dictionary((try JSONSerialization.jsonObject(with: d) as? [[String: Any]] ?? []).compactMap { r in (r["id"] as? String).map { ($0, r["data"] ?? NSNull()) } }, uniquingKeysWith: { a, _ in a })
+        var ut: [String: Any] = [:]
+        for n in id {
+            if let data = funnet[n], let raw = try? JSONSerialization.data(withJSONObject: data) { ta(n, raw); ut[n] = (data as? [String: Any])?["v"] ?? NSNull() } else { ut[n] = NSNull() }
+        }
+        return ut
     }
 
     /// En e-post han har festet på veggen, med «Vis alltid» på akkurat den flisa
@@ -575,7 +614,7 @@ final class RNBro: ObservableObject {
         while let id = usendt.first {
             let v = rader[id]
             do {
-                if let v = v as? [String: Any], Self.flettes(id) {
+                if let v, Self.flettes(id) {
                     try await sendInnhold(id, v)
                     si(["type": "lagret"])
                     continue
@@ -603,12 +642,21 @@ final class RNBro: ObservableObject {
 
     /// Innholdet i en ny flis: leser det som ligger på serveren, slår sammen, og skriver bare hvis ingen har skrevet imens.
     /// Uten dette vant den siste skjermen hele lista når den andre hadde vært uten nett (Tor 28.12.2026).
-    private func sendInnhold(_ id: String, _ mitt: [String: Any]) async throws {
+    /// Slår sammen to utgaver av en rad: fliser på en vegg etter id, innhold felt for felt. nil: formene passer ikke sammen.
+    private static func slåSammen(_ id: String, _ g: Any?, _ m: Any, _ t: Any) -> Any? {
+        if let m = m as? [[String: Any]], let t = t as? [[String: Any]] {
+            return id.hasPrefix(VeggNokkel.rn) ? Fletting.flettVegg(g as? [[String: Any]], m, t) : nil
+        }
+        guard let m = m as? [String: Any], let t = t as? [String: Any] else { return nil }
+        return Fletting.flett(g as? [String: Any], m, t)
+    }
+    private func sendInnhold(_ id: String, _ mitt: Any) async throws {
         for _ in 0..<5 {
             let d = try await API.shared.rest("GET", "hjem_innstillinger", query: [URLQueryItem(name: "select", value: "data,updated_at"), URLQueryItem(name: "id", value: "eq." + id)])
             let rad = (try JSONSerialization.jsonObject(with: d) as? [[String: Any]])?.first
-            let deres = (rad?["data"] as? [String: Any])?["v"] as? [String: Any]
-            let ut = deres.map { Fletting.flett(grunnlag[id] as? [String: Any], mitt, $0) } ?? mitt
+            let deres = (rad?["data"] as? [String: Any])?["v"]
+            // Uten kjent grunnlag for en vegg gjelder det han ser her, ellers kom flisene han har tatt bort tilbake
+            let ut = id.hasPrefix(VeggNokkel.rn) && grunnlag[id] == nil ? mitt : deres.flatMap { Self.slåSammen(id, grunnlag[id], mitt, $0) } ?? mitt
             let tid = Dato.iso()
             egneTider = egneTider.suffix(30) + [tid]
             let felt: [String: Any] = ["data": ["v": ut], "updated_at": tid]
@@ -630,8 +678,8 @@ final class RNBro: ObservableObject {
             if likt(mitt, rader[id]) {
                 usendt.remove(id)
                 rader[id] = ut
-            } else if let nå = rader[id] as? [String: Any] {
-                rader[id] = Fletting.flett(mitt, nå, ut)   // endret igjen imens: sendes en gang til
+            } else if let nå = rader[id] {
+                rader[id] = Self.slåSammen(id, mitt, nå, ut) ?? nå   // endret igjen imens: sendes en gang til
             }
             lagreLokalt()
             if let nå = rader[id], !likt(nå, mitt) { si(["type": "rad", "id": id, "v": nå]) }
@@ -655,7 +703,7 @@ final class RNBro: ObservableObject {
               !likt(v, rader[id]) else { return }
         if Self.flettes(id) { grunnlag[id] = v }
         rader[id] = v
-        kvitter(id, v)
+        if id.hasPrefix(Self.valg + "sendt.") || id.hasPrefix(VeggNokkel.rn) { kvitter() }
         if id == Self.hennesRad { RNData.shared.tillatelserEndret() }
         lagreLokalt()
         si(["type": "rad", "id": id, "v": v])

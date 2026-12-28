@@ -63,7 +63,7 @@ enum RNRest {
             guard ElisabethOkt.shared.aapen || (metode == "GET" && ElisabethOkt.shared.delerNå(o["kilde"] as? String ?? "")) else { throw RNHandlinger.Feil("Lås opp veggen på Elisabeths profil") }
         } else {
             let les = skrivbare.union(RNBro.lesbare).union(t.tabeller).union(t.skrivbare).union(t.rpc.map { "rpc/" + $0 }), skriv = skrivbare.union(t.skrivbare).union(t.rpc.map { "rpc/" + $0 })
-            guard (metode == "GET" ? les : skriv).contains(tabell) else { throw RNHandlinger.Feil("Ikke tillatt") }
+            guard RNBro.shared.kanBrukeTabell(tabell), (metode == "GET" ? les : skriv).contains(tabell) else { throw RNHandlinger.Feil("Ikke tillatt") }
         }
         // En oppdatering eller sletting uten vilkår ville truffet alle radene
         if ["PATCH", "DELETE"].contains(metode), !sporring.contains(where: { !["select", "order", "limit", "on_conflict"].contains($0.name) && !($0.value ?? "").isEmpty }) { throw RNHandlinger.Feil("Mangler vilkår") }
