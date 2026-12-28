@@ -10,6 +10,7 @@ import { Ark, Brikke, Brikker, Bryterrad, Dager, Fargevalg, Gruppe, KlRad, Lenke
 import { finnType, populaere } from './katalog';
 import { NAARLAAST, naarLaast, useAapen } from './laast';
 import { useLager } from './lager';
+import { erListe } from './rull';
 import { Forhaandsvisning } from './RNFlis';
 import { dagord, kl } from './tid';
 import { byttUt, delBunke, fliser, hendelseNaa, katalogFor, kopierTil, lagBunke, lagreMinStandard, navnPaa, settValg, stemninger, tilbakestill, valgFor, visPaa } from './vegg';
@@ -18,7 +19,7 @@ import { byttUt, delBunke, fliser, hendelseNaa, katalogFor, kopierTil, lagBunke,
 
 const FORST = 5;
 /** Tegnes likt for alle flisene under «Flere valg», også når flisa har dem i sin egen liste */
-const FELLESVALG = new Set(['navn', 'ikon', 'farge', 'skrift', 'visTittel', 'naarLaast', 'naarBesok', 'hvem', 'trykk', 'hold', 'tom']);
+const FELLESVALG = new Set(['navn', 'ikon', 'farge', 'skrift', 'visTittel', 'naarLaast', 'naarBesok', 'hvem', 'trykk', 'hold', 'tom', 'rull']);
 const UTSEENDE = new Set(['utseende', 'stil', 'form', 'visning']);
 export const SYMBOLER = ['star.fill', 'heart.fill', 'house.fill', 'tram.fill', 'car.fill', 'airplane', 'cart.fill', 'fork.knife', 'cup.and.saucer.fill', 'pawprint.fill', 'leaf.fill', 'snowflake', 'sun.max.fill', 'moon.fill', 'music.note', 'film.fill', 'gamecontroller.fill', 'figure.run', 'dumbbell.fill', 'hammer.fill', 'lightbulb.fill', 'bed.double.fill', 'gift.fill', 'calendar', 'checklist', 'book.fill', 'camera.fill', 'person.2.fill'];
 
@@ -132,7 +133,7 @@ export const FAVORITT: Record<string, { navn: string; handling: string; data?: R
 };
 type Hva = 'farge' | 'utseende' | 'vises' | 'trykk' | 'stor' | 'nytt';
 const SIDER: { id: Hva; navn: string; under: string; ikon: string; farge: string }[] = [
-  { id: 'utseende', navn: 'Utseende', under: 'Navn, farge, skrift og symbol', ikon: 'paintpalette.fill', farge: '#7A2B5C' },
+  { id: 'utseende', navn: 'Utseende', under: 'Navn, farge, skrift og lister', ikon: 'paintpalette.fill', farge: '#7A2B5C' },
   { id: 'vises', navn: 'Når den vises', under: 'Låst, besøk, hvem, tider og slutt', ikon: 'eye', farge: '#1C4E80' },
   { id: 'trykk', navn: 'Trykk og plass', under: 'Hva et trykk gjør, og lås plassen', ikon: 'hand.tap.fill', farge: '#0F6E6E' },
   { id: 'stor', navn: 'Når den er stor', under: 'Hvor lenge, og hva den viser', ikon: 'arrow.up.left.and.arrow.down.right', farge: '#5E3AA8' },
@@ -160,6 +161,7 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
         {farge}
         {ett('skrift', 'Skrift', [{ v: 'liten', navn: 'Liten' }, { v: 'vanlig', navn: 'Vanlig' }, { v: 'stor', navn: 'Stor' }], 'vanlig')}
         {eget('visTittel') ? null : <Bryterrad key="vt" navn="Vis tittelen" paa={valg.visTittel !== false} sett={(x) => s('visTittel', 'Tittelen', x)} />}
+        {erListe(t) ? <EttValg key="rull" navn="Rull i lista" mulige={[{ v: '', navn: 'Som i Innstillinger' }, { v: 'paa', navn: 'På' }, { v: 'av', navn: 'Av' }]} valgt={str('rull')} sett={(x) => s('rull', 'Rull i lista', x || null)} /> : null}
         <View key="symbol" style={{ padding: 14, gap: 10 }}><Tk>Symbol</Tk><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[t.ikon, ...SYMBOLER.filter((x) => x !== t.ikon)].map((x) => { const p = (str('ikon') || t.ikon) === x; return <Pressable key={x} onPress={() => { tikk(); s('ikon', 'Symbol', x === t.ikon ? null : x); }} accessibilityRole="button" accessibilityLabel={x} accessibilityState={{ selected: p }} style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: p ? c.bla : c.fyll }}><Ikon navn={x} str={20} farge={p ? '#fff' : c.tekst} /></Pressable>; })}</View></View>
       </Gruppe>
   );

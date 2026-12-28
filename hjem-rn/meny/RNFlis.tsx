@@ -7,6 +7,7 @@ import type { FlisType } from '../fliser/typer';
 import { StilCtx } from '../tema/stil';
 import { Vern } from './deler';
 import { finnType } from './katalog';
+import { RullCtx, rullPaa } from './rull';
 import { harEgetLitt, Litt, Skjult, useAapen, useSynlighet } from './laast';
 import { tommeB, useLager } from './lager';
 import { kanSpoles, SpolCtx, useSpol } from './tid';
@@ -27,7 +28,7 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
   const venter = f.type === 'egen' && tom && !stor;
   const skjult = venter || syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
   return (
-    <StilCtx.Provider value={stil}><SpolCtx.Provider value={kanSpoles(vis)}>
+    <StilCtx.Provider value={stil}><SpolCtx.Provider value={kanSpoles(vis)}><RullCtx.Provider value={!stor && rullPaa(valg)}>
       <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 ? farge : undefined, opacity: til !== null && !kanSpoles(vis) ? 0.28 : stor ? 1 : stil.glass }}>
         <Vern navn={'flis.' + vis.type} ved={<Flate farge={farge} ikon={ikon} tittel={navn}><T>Flisa stoppet på en feil. Den er meldt fra om.</T></Flate>}>
           {skjult ? (syn === 'litt' && !venter ? <Litt t={vis} navn={navn} ikon={ikon} farge={farge} hoyde={h} /> : <Skjult navn={navn} ikon={ikon} farge={farge} hoyde={h} />)
@@ -35,7 +36,7 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
         </Vern>
         <Temapynt s={stil} />
       </View>
-    </SpolCtx.Provider></StilCtx.Provider>
+    </RullCtx.Provider></SpolCtx.Provider></StilCtx.Provider>
   );
 }
 

@@ -63,7 +63,7 @@ function useSider(): Side[] {
     { id: 'lyd', navn: 'Lyd og stille tider', ikon: 'speaker.wave.2.fill', farge: '#A8432A', ord: 'stemme pling natt sover', el: <Lydside /> },
     { id: 'overgang', navn: 'Overganger', ikon: 'square.on.square.dashed', farge: '#0F6E6E', ord: 'åpning animasjon fart sprett vend', el: <Overgangsside /> },
     { id: 'feiring', navn: 'Feiringer', ikon: 'party.popper.fill', farge: '#8E2F63', ord: 'konfetti bursdag', el: <Feiringside /> },
-    ...['besok', 'naer', 'fingre', 'stor', 'varsle', 'rediger', 'topp', 'hvem', 'spol'].map((id) => gs(id)),
+    ...['besok', 'naer', 'lister', 'fingre', 'stor', 'varsle', 'rediger', 'topp', 'hvem', 'spol'].map((id) => gs(id)),
     { id: 'dra', navn: 'Dra mellom fliser', ikon: 'hand.draw.fill', farge: '#A8432A', verdi: dra ? 'På' : 'Av', ord: 'e-post gjøreliste lag flis slippe', el: <DraInnstillinger /> },
     { id: 'gjort', navn: 'Det siste som er gjort', ikon: 'arrow.uturn.backward', farge: '#5E5040', ord: 'angre', el: <Gjortside /> },
     { id: 'tilgang', navn: 'Tilganger', ikon: 'hand.raised.fill', farge: '#2F6FA8', ord: Object.values(TILGANGER).map((t) => t.navn).join(' '), el: <Tilgangside /> },
