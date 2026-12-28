@@ -581,7 +581,12 @@ struct DagsverkSkjerm: UIViewRepresentable {
     let html: String
 
     func makeCoordinator() -> Sist { Sist() }
-    final class Sist { var html = "" }
+    final class Sist: NSObject, WKNavigationDelegate {
+        var html = ""
+        var side = ""
+        /// Systemet kan stoppe nettsidemotoren når det er lite minne. Uten dette ble flisa stående blank.
+        func webViewWebContentProcessDidTerminate(_ v: WKWebView) { v.loadHTMLString(side, baseURL: nil) }
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
@@ -589,6 +594,7 @@ struct DagsverkSkjerm: UIViewRepresentable {
         cfg.defaultWebpagePreferences.allowsContentJavaScript = false
         cfg.dataDetectorTypes = []
         let v = WKWebView(frame: .zero, configuration: cfg)
+        v.navigationDelegate = context.coordinator
         v.isOpaque = false
         v.backgroundColor = .clear
         v.scrollView.backgroundColor = .clear
@@ -598,10 +604,11 @@ struct DagsverkSkjerm: UIViewRepresentable {
     func updateUIView(_ v: WKWebView, context: Context) {
         guard context.coordinator.html != html else { return }
         context.coordinator.html = html
-        v.loadHTMLString("""
+        context.coordinator.side = """
             <!doctype html><html lang="nb"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width,initial-scale=1">
             <style>a,button{pointer-events:none}</style></head><body style="margin:0">\(html)</body></html>
-            """, baseURL: nil)
+            """
+        v.loadHTMLString(context.coordinator.side, baseURL: nil)
     }
 }
