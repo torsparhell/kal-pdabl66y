@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, type TextProps, View, type ViewStyle } from 'react-native';
+import { symbol } from './ikoner';
 import { useStil } from './tema/stil';
 
 export const FARGER = ['#5E3AA8', '#1F7A4D', '#8A6A00', '#A8432A', '#1C4E80', '#8E2F63', '#0F6E6E', '#3A3A3C'];
@@ -16,7 +17,7 @@ export function T(p: TextProps) {
 }
 
 export function Ikon({ navn, str = 18, farge = '#fff' }: { navn: string; str?: number; farge?: string }) {
-  return <SymbolView name={navn as any} size={str} tintColor={farge} />;
+  return <SymbolView {...symbol(navn)} size={str} tintColor={farge} />;
 }
 
 function lysere(hex: string) {
