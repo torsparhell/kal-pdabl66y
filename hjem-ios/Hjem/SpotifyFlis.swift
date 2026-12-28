@@ -40,6 +40,7 @@ final class SpotifyStyrer: NSObject, ObservableObject {
     private var kobler = Date.distantPast
     private var etterpå: Handling?
     private var omslagFor: String?
+    private var listerFor: String?
     private var spurtKlient = Date.distantPast
     private var ark: ASWebAuthenticationSession?
     /// Korte nøkler til spillelistene, per profil
@@ -227,6 +228,8 @@ final class SpotifyStyrer: NSObject, ObservableObject {
         spiller = på
         posisjon = p
         målt = Date()
+        // Spotify svarer igjen: feilen fra forrige trykk skal ikke bli stående der artisten er
+        if på { melding = nil }
         guard omslagFor != ny.uri else { return }
         omslagFor = ny.uri
         fjern?.imageAPI?.fetchImage(forItem: spor, with: CGSize(width: 600, height: 600)) { [weak self] bilde, _ in
@@ -247,7 +250,9 @@ final class SpotifyStyrer: NSObject, ObservableObject {
     func hentLister() async {
         let profil = Vegg.shared.profil
         guard Self.lagret("lister." + profil) != nil else { lister = .loggInn; return }
-        if case .klar = lister {} else { lister = .henter }
+        // Den andre profilens lister skal ikke stå mens de nye hentes
+        if case .klar = lister, listerFor == profil {} else { lister = .henter }
+        listerFor = profil
         do {
             var alle: [Spilleliste] = []
             var fra = 0
