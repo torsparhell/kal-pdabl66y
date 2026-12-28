@@ -20,12 +20,12 @@ export function Regelside() {
   useLager();
   const nav = useNav(), mine = regler().filter((r) => r.vegg === veggId()), finnes = (t: string) => katalog().some((x) => x.type === t) || fliser().some((f) => f.type === t);
   const like = (f: (typeof FORSLAG)[number]) => mine.some((r) => r.naar === f.naar && r.saa === f.saa), forslag = FORSLAG.filter((f) => !like(f) && (!f.saaV.flis || finnes(f.saaV.flis)));
-  const ny = (r: Omit<Regel, 'id' | 'vegg'>) => { const for_ = regler(), n = { ...r, id: nyId(), vegg: veggId() }; settRegler([...for_, n]); boble('Regelen er på', () => settRegler(for_)); return n.id; };
+  const ny = (r: Omit<Regel, 'id' | 'vegg'>) => { const for_ = regler(), n = { ...r, id: nyId(), vegg: veggId() }; settRegler([...for_, n]); if (n.paa) boble('Regelen er på', () => settRegler(for_)); return n.id; };
   return (
     <>
       {mine.length ? <Gruppe navn="Mine regler">{mine.map((r) => <Regelrad key={r.id} r={r} trykk={() => nav.aapne('Regel', <Rediger id={r.id} />)} />)}</Gruppe>
         : <Tk svak style={{ paddingHorizontal: 16 }}>Veggen endrer seg aldri av seg selv før du slår på en regel her.</Tk>}
-      <Gruppe><Lenke tekst="Ny regel" ikon="plus.circle.fill" trykk={() => nav.aapne('Når …', <VelgNaar ny={(n) => { const s = SAA[0], id = ny({ paa: false, naar: n.id, naarV: standardV(n.felt), saa: s.id, saaV: standardV(s.felt), tilbake: true }); nav.tilbake(); nav.aapne('Så …', <VelgSaa velg={(x) => { settRegler(regler().map((r) => (r.id === id ? { ...r, paa: true, saa: x.id, saaV: standardV(x.felt) } : r))); nav.tilbake(); nav.aapne('Regel', <Rediger id={id} />); }} />); }} />)} /></Gruppe>
+      <Gruppe><Lenke tekst="Ny regel" ikon="plus.circle.fill" trykk={() => nav.aapne('Når', <VelgNaar ny={(n) => { const s = SAA[0], id = ny({ paa: false, naar: n.id, naarV: standardV(n.felt), saa: s.id, saaV: standardV(s.felt), tilbake: true }); nav.tilbake(); nav.aapne('Så', <VelgSaa velg={(x) => { settRegler(regler().map((r) => (r.id === id ? { ...r, paa: true, saa: x.id, saaV: standardV(x.felt) } : r))); boble('Regelen er på', () => settRegler(regler().filter((r) => r.id !== id))); nav.tilbake(); nav.aapne('Regel', <Rediger id={id} />); }} />); }} />)} /></Gruppe>
       {forslag.length ? <Gruppe navn="Ideer" fot="Ett trykk slår på.">{forslag.map((f, i) => { const [a, b] = setning(f); return <Rad key={i} ikon={SAA.find((s) => s.id === f.saa)!.ikon} farge={SAA.find((s) => s.id === f.saa)!.farge} navn={`${a},`} under={b} trykk={() => { tikk(); ny({ ...f, paa: true }); }} hoyre={<Ikon navn="plus.circle.fill" str={24} farge="#4193FF" />} />; })}</Gruppe> : null}
     </>
   );
@@ -54,8 +54,8 @@ function Rediger({ id }: { id: string }) {
   return (
     <>
       <View style={{ padding: 18, borderRadius: 26, backgroundColor: s.farge, gap: 4 }}><Tk s={20} style={{ color: 'rgba(255,255,255,.9)' }}>{a},</Tk><Tk s={24} fet style={{ color: '#fff' }}>{b}</Tk></View>
-      <Gruppe navn="Når"><Rad ikon={n.ikon} farge={n.farge} navn={n.navn} pil trykk={() => nav.aapne('Når …', <VelgNaar ny={(x) => { sett({ naar: x.id, naarV: standardV(x.felt) }); nav.tilbake(); }} />)} />{n.felt.map((x) => <Feltrad key={n.id + x.id} f={x} v={r.naarV} sett={(v) => sett({ naarV: { ...r.naarV, ...v } })} />)}</Gruppe>
-      <Gruppe navn="Så"><Rad ikon={s.ikon} farge={s.farge} navn={s.navn} pil trykk={() => nav.aapne('Så …', <VelgSaa velg={(x) => { sett({ saa: x.id, saaV: standardV(x.felt) }); nav.tilbake(); }} />)} />{s.felt.map((x) => <Feltrad key={s.id + x.id} f={x} v={r.saaV} sett={(v) => sett({ saaV: { ...r.saaV, ...v } })} />)}</Gruppe>
+      <Gruppe navn="Når"><Rad ikon={n.ikon} farge={n.farge} navn={n.navn} pil trykk={() => nav.aapne('Når', <VelgNaar ny={(x) => { sett({ naar: x.id, naarV: standardV(x.felt) }); nav.tilbake(); }} />)} />{n.felt.map((x) => <Feltrad key={n.id + x.id} f={x} v={r.naarV} sett={(v) => sett({ naarV: { ...r.naarV, ...v } })} />)}</Gruppe>
+      <Gruppe navn="Så"><Rad ikon={s.ikon} farge={s.farge} navn={s.navn} pil trykk={() => nav.aapne('Så', <VelgSaa velg={(x) => { sett({ saa: x.id, saaV: standardV(x.felt) }); nav.tilbake(); }} />)} />{s.felt.map((x) => <Feltrad key={s.id + x.id} f={x} v={r.saaV} sett={(v) => sett({ saaV: { ...r.saaV, ...v } })} />)}</Gruppe>
       <Gruppe>
         <Bryterrad navn="Gå tilbake når det er over" paa={r.tilbake} sett={(x) => sett({ tilbake: x })} />
         <Bryterrad navn="Regelen er på" paa={r.paa} sett={(x) => sett({ paa: x })} />

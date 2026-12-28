@@ -33,7 +33,7 @@ export const dagtekst = (d?: number[]) => (!d?.length || d.length === 7 ? 'hver 
 const klt = (n: number) => `${String(Math.floor(n)).padStart(2, '0')}.${String(Math.round((n % 1) * 60)).padStart(2, '0')}`;
 
 export const NAAR: Naar[] = [
-  { id: 'kl', navn: 'Klokka blir …', ikon: 'clock.fill', farge: '#1C4E80', felt: [{ id: 'kl', navn: 'Klokka', slag: 'kl', standard: 7 }, { id: 'dager', navn: 'Dager', slag: 'dager', standard: [] }], tekst: (v) => `klokka er ${klt(v.kl)} ${dagtekst(v.dager)}`,
+  { id: 'kl', navn: 'Klokka er', ikon: 'clock.fill', farge: '#1C4E80', felt: [{ id: 'kl', navn: 'Klokka', slag: 'kl', standard: 7 }, { id: 'dager', navn: 'Dager', slag: 'dager', standard: [] }], tekst: (v) => `klokka er ${klt(v.kl)} ${dagtekst(v.dager)}`,
     aktiv: (v, k) => { const d = new Date(k.naa), t = d.getHours() + d.getMinutes() / 60, u = (d.getDay() + 6) % 7; return t >= v.kl && t < v.kl + 1 && (!v.dager?.length || v.dager.includes(u)); } },
   { id: 'vakt', navn: 'Jeg har vakt i morgen', ikon: 'tram.fill', farge: '#5E3AA8', kilde: 'vakter', felt: [{ id: 'slag', navn: 'Vakt', slag: 'ett', mulige: SLAG, standard: 'tidlig' }, { id: 'fra', navn: 'Fra klokka kvelden før', slag: 'kl', standard: 18 }], tekst: (v) => `det er ${slagnavn(v.slag)} i morgen, fra kl. ${klt(v.fra)}`,
     aktiv: (v, k) => { const d = new Date(k.naa), m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); return d.getHours() + d.getMinutes() / 60 >= v.fra && k.vakter.some((x) => dag(x.start) === dag(m) && passer(x, v.slag)); } },
@@ -45,7 +45,7 @@ export const NAAR: Naar[] = [
     aktiv: (_, k) => { const d = new Date(k.naa), ig = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime(); return k.vakter.some((x) => dag(x.start) === dag(ig)) && !k.vakter.some((x) => dag(x.start) === dag(k.naa) || (x.slutt > k.naa && x.start < k.naa)); } },
   { id: 'avtale', navn: 'En avtale nærmer seg', ikon: 'calendar', farge: '#C2410C', kilde: 'kalender', felt: [{ id: 'min', navn: 'Tid før', slag: 'tall', min: 10, maks: 120, steg: 10, enhet: 'min', standard: 30 }], tekst: (v) => `en avtale starter om ${v.min} min`,
     aktiv: (v, k) => k.kalender.some((h) => !h.heldag && h.start > k.naa && h.start - k.naa <= v.min * 60000) },
-  { id: 'vaer', navn: 'Været blir …', ikon: 'cloud.rain.fill', farge: '#2F6FA8', kilde: 'vaer', felt: [{ id: 'hva', navn: 'Vær', slag: 'ett', mulige: [{ v: 'regn', navn: 'Regn' }, { v: 'sno', navn: 'Snø' }, { v: 'kaldt', navn: 'Under null' }, { v: 'varmt', navn: 'Over 20°' }], standard: 'regn' }], tekst: (v) => ({ regn: 'det regner de neste tre timene', sno: 'det snør de neste tre timene', kaldt: 'det er under null ute', varmt: 'det er over 20 grader ute' }[v.hva as string] ?? ''),
+  { id: 'vaer', navn: 'Været er', ikon: 'cloud.rain.fill', farge: '#2F6FA8', kilde: 'vaer', felt: [{ id: 'hva', navn: 'Vær', slag: 'ett', mulige: [{ v: 'regn', navn: 'Regn' }, { v: 'sno', navn: 'Snø' }, { v: 'kaldt', navn: 'Under null' }, { v: 'varmt', navn: 'Over 20°' }], standard: 'regn' }], tekst: (v) => ({ regn: 'det regner de neste tre timene', sno: 'det snør de neste tre timene', kaldt: 'det er under null ute', varmt: 'det er over 20 grader ute' }[v.hva as string] ?? ''),
     aktiv: (v, k) => { const w = k.vaer; if (!w) return false; if (v.hva === 'kaldt') return w.naa.temp < 0; if (v.hva === 'varmt') return w.naa.temp > 20; const n = w.timer.filter((t) => t.tid > k.naa - T && t.tid < k.naa + 3 * T && t.nedbor > 0.1); return v.hva === 'sno' ? n.some((t) => t.temp <= 0.5 || /snow|snø/.test(t.symbol)) : n.some((t) => t.temp > 0.5); } },
   { id: 'musikk', navn: 'Musikken spiller', ikon: 'music.note', farge: '#AE3D57', kilde: 'musikk', felt: [], tekst: () => 'musikken spiller', aktiv: (_, k) => !!k.laat?.spiller },
   { id: 'timer', navn: 'Timeren ringer', ikon: 'timer', farge: '#A8432A', felt: [], tekst: () => 'timeren ringer', aktiv: (_, k) => k.timer },
@@ -62,7 +62,7 @@ export const NAAR: Naar[] = [
 /** Alt som gjelder veggen, legges oppå. Regelens eget oppsett tas bort igjen når den går tilbake. */
 function oppaa(r: Regel, navn: string, ikon: string, e: { fliser?: ReturnType<typeof veggFliser>; stil?: Partial<VeggStil>; stor?: string }) {
   const for_ = visning(), fra = 'regel:' + r.id;
-  // Ingen boble: stripa på veggen forklarer hvorfor, og har «Gå tilbake» og «Slå av regelen»
+  // Ingen boble: stripa i Rediger og i den store flisa forklarer hvorfor, og har «Gå tilbake» og «Slå av regelen»
   settVisning({ navn, ikon, fra, grunn: grunnFor(r, navn), stor: e.stor, fliser: e.fliser ?? for_?.fliser, stil: { ...for_?.stil, ...e.stil }, til: for_?.til, for_: for_?.fra === fra ? for_.for_ : for_ });
   return () => { if (visning()?.fra === fra) settVisning(visning()?.for_ ?? null); };
 }
@@ -70,7 +70,7 @@ const grunnFor = (r: Regel, navn: string) => `${navn} fordi ${NAAR.find((n) => n
 const flisnavn = (t: string) => finnType(t)?.navn ?? les().typer.find((x) => x.type === t)?.navn ?? 'flisa';
 
 export const SAA: Saa[] = [
-  { id: 'stemning', navn: 'Bytt stemning', ikon: 'sparkles', farge: '#5E3AA8', felt: [{ id: 'stemning', navn: 'Stemning', slag: 'stemning', standard: 'morgen' }], tekst: (v) => `bytt til ${stemninger().find((s) => s.id === v.stemning)?.navn ?? ''}`, gjor: (v, r) => kjorStemning(v.stemning, { grunn: grunnFor(r, stemninger().find((s) => s.id === v.stemning)?.navn ?? 'Veggen'), fra: 'regel:' + r.id, kalender: sist.kalender }) },
+  { id: 'stemning', navn: 'Bytt modus', ikon: 'sparkles', farge: '#5E3AA8', felt: [{ id: 'stemning', navn: 'Modus', slag: 'stemning', standard: 'morgen' }], tekst: (v) => `bytt til ${stemninger().find((s) => s.id === v.stemning)?.navn ?? ''}`, gjor: (v, r) => kjorStemning(v.stemning, { grunn: grunnFor(r, stemninger().find((s) => s.id === v.stemning)?.navn ?? 'Veggen'), fra: 'regel:' + r.id, kalender: sist.kalender }) },
   { id: 'overst', navn: 'Legg en flis øverst', ikon: 'arrow.up.to.line', farge: '#1C4E80', felt: [{ id: 'flis', navn: 'Flis', slag: 'flis', standard: '' }], tekst: (v) => `legg ${flisnavn(v.flis)} øverst`, gjor: (v, r) => { const l = veggFliser(), f = l.find((x) => x.type === v.flis || x.id === v.flis); if (!f || (f.x === 0 && f.y === 0)) return; const etter = plasser(l, { ...f, x: 0, y: 0 }); if (etter) return oppaa(r, `${flisnavn(f.type)} ligger øverst`, 'arrow.up.to.line', { fliser: etter }); } },
   { id: 'stor', navn: 'Gjør en flis stor', ikon: 'arrow.up.left.and.arrow.down.right', farge: '#0F6E6E', felt: [{ id: 'flis', navn: 'Flis', slag: 'flis', standard: '' }], tekst: (v) => `gjør ${flisnavn(v.flis)} stor`, gjor: (v, r) => { const f = veggFliser().find((x) => x.type === v.flis || x.id === v.flis); if (f) return oppaa(r, `${flisnavn(f.type)} er stor`, 'arrow.up.left.and.arrow.down.right', { stor: f.id }); } },
   { id: 'oppsett', navn: 'Vis en lagret vegg', ikon: 'bookmark.fill', farge: '#1F7A4D', felt: [{ id: 'oppsett', navn: 'Vegg', slag: 'oppsett', standard: '' }], tekst: (v) => (v.oppsett ? `vis ${hent<{ navn?: string } | null>(v.oppsett.replace(':', '.'), null)?.navn ?? 'veggen'}` : 'vis en lagret vegg'), gjor: (v, r) => { const f = oppsettFliser(v.oppsett); if (f) return oppaa(r, hent<{ navn?: string } | null>('lagret.' + v.oppsett.slice(7), null)?.navn ?? 'Veggen', 'bookmark.fill', { fliser: f }); } },
@@ -86,7 +86,7 @@ export const SAA: Saa[] = [
 
 export const regler = () => hent<Regel[]>('regler', []);
 export const settRegler = (r: Regel[]) => skriv('regler', r);
-/** «Slå av denne regelen» fra stripa på veggen */
+/** «Slå av denne regelen» fra stripa */
 export function slaaAvRegel(id: string) {
   const for_ = regler(), v = visning();
   settRegler(for_.map((r) => (r.id === id ? { ...r, paa: false } : r)));

@@ -26,7 +26,7 @@ function Liten({ tekst, ikon, trykk, sterk }: { tekst: string; ikon?: string; tr
 
 // ---------- Hvorfor ser jeg dette? ----------
 export const STRIPE = 48;
-/** Skal stripa stå? App legger av plass under flisene, så den aldri dekker noe. */
+/** Det midlertidige som vises nå. Stripa tegnes bare i Rediger og når en flis er stor: forsiden skal være ren (Tor 28.12.2026 kl. 12.30). */
 export function useStripe(): Visning | null { useLager(); return visning(); }
 /** Én rolig linje: hva som vises, hvorfor, hvor lenge, og veien tilbake. Aldri en popup. */
 export function Stripe() {
@@ -45,7 +45,7 @@ export function Stripe() {
     </View>
   );
 }
-/** Det samme for en flis som bytter innhold selv (Smartflis): et lite tegn som bretter seg ut når han trykker */
+/** Det samme for en flis som bytter innhold selv (Smartflis). Bare i den store flisa, aldri på veggen. Et lite tegn som bretter seg ut når han trykker. */
 export function Hvorfor({ tekst, tilbake: til, slaaAv }: { tekst: string; tilbake?: () => void; slaaAv?: () => void }) {
   const [paa, sett] = useState(false);
   useEffect(() => { if (!paa) return; const u = setTimeout(() => sett(false), 12000); return () => clearTimeout(u); }, [paa]);
@@ -154,7 +154,12 @@ export function Hurtigrad({ rediger }: { rediger: () => void }) {
     ...modus.map((m) => ({ navn: m.navn, ikon: m.ikon, gjor: () => { kjorStemning(m.id, { kalender }); } })),
     { navn: 'Spol fram', ikon: 'clock.arrow.circlepath', gjor: visSpol }, { navn: 'Alle veggene', ikon: 'square.grid.3x3.fill', gjor: () => oversiktB.sett(true) }, { navn: 'Rediger', ikon: 'square.grid.2x2', gjor: rediger },
   ];
-  return <View style={s.hurtig}>{valg.slice(0, 6).map((v) => <Liten key={v.navn} tekst={v.navn} ikon={v.ikon} trykk={lukk(v.gjor)} />)}</View>;
+  return (
+    <View style={s.hurtig}>
+      {i?.grunn ? <Text style={{ color: 'rgba(255,255,255,.8)', fontSize: 16, textAlign: 'center' }}>{i.grunn}</Text> : null}
+      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{valg.slice(0, 6).map((v) => <Liten key={v.navn} tekst={v.navn} ikon={v.ikon} trykk={lukk(v.gjor)} />)}</View>
+    </View>
+  );
 }
 
 // ---------- Bevegelsene ----------
@@ -203,5 +208,5 @@ const s = StyleSheet.create({
   liten: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: 'rgba(255,255,255,.17)' },
   stripe: { height: STRIPE - 8, marginHorizontal: 10, marginBottom: 8, borderRadius: 20, backgroundColor: 'rgba(38,38,46,.92)', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 4 },
   spol: { height: SPOLHOYDE - 8, marginHorizontal: 10, marginBottom: 8, borderRadius: 26, borderWidth: 2, backgroundColor: 'rgba(24,24,32,.97)', paddingHorizontal: 16, paddingTop: 8, gap: 2 },
-  hurtig: { position: 'absolute', bottom: 18, alignSelf: 'center', flexDirection: 'row', gap: 8, padding: 10, borderRadius: 30, backgroundColor: 'rgba(24,24,32,.97)', zIndex: 42, maxWidth: '96%' },
+  hurtig: { position: 'absolute', bottom: 18, alignSelf: 'center', gap: 8, padding: 10, borderRadius: 30, backgroundColor: 'rgba(24,24,32,.97)', zIndex: 42, maxWidth: '96%' },
 });

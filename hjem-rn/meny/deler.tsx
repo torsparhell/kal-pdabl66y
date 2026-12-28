@@ -127,7 +127,7 @@ export function Segment({ mulige, valgt, sett, stil }: { mulige: { v: string; na
     <View accessibilityRole="tablist" style={[{ flexDirection: 'row', backgroundColor: f.fyll, borderRadius: 14, padding: 3 }, stil]}>
       {mulige.map((m) => (
         <Pressable key={m.v} accessibilityRole="tab" accessibilityLabel={m.navn} accessibilityState={{ selected: valgt === m.v }} onPress={() => { tikk(); sett(m.v); }} hitSlop={{ top: 4, bottom: 4 }}
-          style={[{ flex: 1, minHeight: 38, borderRadius: 11, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }, valgt === m.v && { backgroundColor: f.valgt }]}>
+          style={[{ flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minHeight: 38, borderRadius: 11, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 }, valgt === m.v && { backgroundColor: f.valgt }]}>
           {m.ikon ? <Ikon navn={m.ikon} str={15} farge={f.tekst} /> : null}<Tk s={15} fet={valgt === m.v} style={{ textAlign: 'center' }}>{m.navn}</Tk>
         </Pressable>
       ))}
