@@ -20,11 +20,11 @@ export type Tilstand = {
   klar: boolean; profil: string; naer: boolean; rediger: boolean;
   start: Flis[]; typer: FlisType[];
   rader: Record<string, any>; husk: Record<string, string>;
-  leggTil: number; taBort: { id: string } | null; trykk: { id: string } | null; nyFlis: { type: string; b: number; h: number } | null; feil: { tekst: string; kode: string } | null;
+  leggTil: number; taBort: { id: string } | null; trykk: { id: string } | null; hold: { id: string } | null; nyFlis: { type: string; b: number; h: number } | null; feil: { tekst: string; kode: string } | null;
 };
 
 const P = 'hjem.prove.rn.';
-let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, leggTil: 0, taBort: null, trykk: null, nyFlis: null, feil: null };
+let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, leggTil: 0, taBort: null, trykk: null, hold: null, nyFlis: null, feil: null };
 const lyttere = new Set<() => void>();
 const svar = new Map<number, (v: any, feil?: string) => void>();
 let nr = 0;
@@ -53,6 +53,7 @@ export function start() {
       case 'taBort': sett({ taBort: { id: o.id } }); break;
       // Trykk i en ekte flis som ikke traff en knapp
       case 'trykk': sett({ trykk: { id: o.id } }); break;
+      case 'hold': sett({ hold: { id: o.id } }); break;
       // Størrelsen er valgt for en flis fra «Legg til»
       case 'nyFlis': sett({ nyFlis: o.flis }); break;
       case 'svar': svar.get(o.nr)?.(o.svar, o.feil); svar.delete(o.nr); break;
@@ -65,7 +66,7 @@ export function start() {
 }
 
 /** Bestillingen fra Swift er utført. Ellers kom den igjen når siden tegnes på nytt (telefonen brettes sammen og ut). */
-export function utfort(hva: 'leggTil' | 'taBort' | 'trykk' | 'nyFlis') { sett(hva === 'leggTil' ? { leggTil: 0 } : { [hva]: null }); }
+export function utfort(hva: 'leggTil' | 'taBort' | 'trykk' | 'hold' | 'nyFlis') { sett(hva === 'leggTil' ? { leggTil: 0 } : { [hva]: null }); }
 
 /** Lagres med en gang på enheten, og på serveren når den svarer */
 function lagre(id: string, v: unknown) { sett({ rader: { ...t.rader, [P + id]: v } }); si({ type: 'lagre', id: P + id, v }); }

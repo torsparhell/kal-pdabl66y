@@ -124,6 +124,9 @@ function Vegg() {
     if (valg === 'overalt' && !stor && !t.rediger && fliser().some((a) => a.id === id)) maksimer(id);
   }, [t.trykk]);
   const kanStor = !stor && !t.rediger;
+  // Hold på en flis: rediger, som på den vanlige veggen
+  const hold = () => { if (stor || t.rediger) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); si({ type: 'rediger', paa: true }); };
+  useEffect(() => { if (t.hold) { utfort('hold'); hold(); } }, [t.hold]);
 
   // De ekte flisene: si fra til Swift hvor de skal stå. Bobla og feilbanneret ligger foran dem.
   const ekte = mal.b ? alle.filter((f) => !erNy(f) && (!stor || erStor(f))).map((f) => { const { id, ...flis } = f; return { flis: { ...flis, type: f.type, ...(erStor(f) ? { x: 0, y: 0, b: KOL, h: RAD } : {}) }, ...ramme(f) }; }) : [];
@@ -223,7 +226,7 @@ function Vegg() {
         return (
           <View key={f.id} pointerEvents={stor && !erStor(f) ? 'none' : 'box-none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, opacity: stor && !erStor(f) ? 0 : 1, zIndex: dra?.id === f.id ? 1 : 0 }}>
             {erNy(f) ? (
-              <Pressable style={{ flex: 1 }} accessible={false} pointerEvents={t.rediger ? 'none' : 'auto'} disabled={!kanStor || valg !== 'overalt'} onPress={() => maksimer(f.id)}>
+              <Pressable style={{ flex: 1 }} accessible={false} pointerEvents={t.rediger ? 'none' : 'auto'} disabled={!kanStor} delayLongPress={600} onLongPress={hold} onPress={() => { if (valg === 'overalt') maksimer(f.id); }}>
                 <NyFlis id={f.id} b={r.b} h={r.h} />
               </Pressable>
             ) : null}
