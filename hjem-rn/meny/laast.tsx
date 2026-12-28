@@ -17,7 +17,8 @@ export const naarLaast = (valg: Record<string, unknown>, kunNaer?: boolean): Naa
   return v === 'skjul' || v === 'litt' || v === 'alltid' ? v : kunNaer ? 'skjul' : 'alltid';
 };
 export function useSynlighet(valg: Record<string, unknown>, kunNaer?: boolean): Synlighet {
-  const aapen = useAapen(), v = naarLaast(valg, kunNaer);
+  // Eget valg for Besøk, hvis han vil ha det ulikt
+  const aapen = useAapen(), besok = !!(useTilstand() as { besok?: boolean }).besok, v = naarLaast(besok && valg.naarBesok ? { naarLaast: valg.naarBesok } : valg, kunNaer);
   return aapen || v === 'alltid' ? 'alt' : v === 'litt' ? 'litt' : 'skjult';
 }
 
