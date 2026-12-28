@@ -56,14 +56,14 @@ def rull(opp=True, ms=300): sh(f"input swipe {B // 2} {int(H * (.75 if opp else 
 def velg(sok, navn):
     """Fra hvor som helst på siden: til lista, søk og trykk på flisa"""
     for _ in range(4):
-        if finn("Populære"): break
+        if vent("Populære", 8): break
         tilbake()
     trykk("Søk", helt=True); time.sleep(.6); sh(f"input text {sok}"); time.sleep(1.2); tilbake() if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") else None
     b = vent(navn, 15); krev(b is not None, f"søk finner {navn}")
     if b: sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2 - 60}"); time.sleep(1.5)
 def lista():
     for _ in range(4):
-        if finn("Populære"): return
+        if vent("Populære", 8): return
         tilbake()
 def start(): sh(f"am start -W -n {P}/.MainActivity"); time.sleep(2)
 def stopp(): sh(f"am force-stop {P}")
@@ -104,7 +104,8 @@ tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "tilbakeknappen går 
 
 # Velg, tilpass, plasser, send
 velg("nedtel", "Nedtelling"); time.sleep(1); bilde("05-tilpass"); krev(finn("Størrelse") is not None, "siden Tilpass")
-trykk("Alle valgene"); time.sleep(1.5); bilde("06-alle-valgene"); tilbake(); krev(vent("Størrelse", 10) is not None, "tilbake lukker arket, ikke siden")
+trykk("Alle valgene"); time.sleep(1.5); bilde("06-alle-valgene")
+trykk("Velg dato"); time.sleep(1.5); bilde("06b-dato"); krev(vent("OK", 8, True) is not None, "datovelgeren åpner"); tilbake(); krev(vent("Velg dato", 8) is not None, "og lukkes med tilbake"); tilbake(); krev(vent("Størrelse", 10) is not None, "tilbake lukker arket, ikke siden")
 trykk("Liten", helt=True); trykk("Videre"); time.sleep(2); bilde("07-plasser")
 for_ = {f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]}
 trykk("Send", helt=True); b = vent("Ligger på iPaden", 45); bilde("08-ligger-paa-ipaden"); krev(b is not None, "iPaden har kvittert")

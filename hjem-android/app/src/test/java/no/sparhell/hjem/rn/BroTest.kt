@@ -67,6 +67,7 @@ class BroTest {
         override fun husk(): Kart = h
         override fun husk(navn: String, verdi: String?) { h[navn] = verdi }
         override fun lukkSide() { lukket++ }
+        override suspend fun velgDato(ms: Double) = ms + 1
         override suspend fun rest(metode: String, tabell: String, valg: Map<String, String>): Any? { lest += tabell; return listOf(mapOf("id" to "1")) }
         override fun logg(sted: String, melding: String) {}
     }
@@ -217,6 +218,7 @@ class BroTest {
         assertEquals(listOf("gjory_rom"), lest)
     }
 
+    @Test fun datoen() { si("""{"type":"dato","nr":2,"verdi":1000}"""); assertEquals(1001.0, svar(2)["svar"]) }
     @Test fun lukkSideOgHusk() {
         si("""{"type":"husk","navn":"telefon","verdi":"{}"}"""); si("""{"type":"dybde","n":2}"""); si("""{"type":"lukkSide"}""")
         assertEquals(1, lukket); assertEquals(2, bro.dybde); assertEquals("{}", telefon.husk()["telefon"])

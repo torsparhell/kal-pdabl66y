@@ -1,5 +1,6 @@
 package no.sparhell.hjem.rn
 
+import android.app.DatePickerDialog
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -39,12 +40,17 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import no.sparhell.handlefelles.HandleLager
 import no.sparhell.hjem.Api
 import no.sparhell.hjem.BuildConfig
 import no.sparhell.hjem.HjemTema
 import no.sparhell.hjem.Krasj
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.coroutines.resume
 
 /** Siden «Fliser til iPaden»: velg, lag, se på og send fliser til veggen. Tegnes av React Native (hjem-rn/telefon). */
 class FlisActivity : AppCompatActivity() {
@@ -105,6 +111,16 @@ class FlisActivity : AppCompatActivity() {
         // Tastaturet skyver siden opp, ellers dekker det feltet han skriver i
         AndroidView({ c -> FrameLayout(c).also { f -> if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) framme(); side[0] = HjemRN.side(this, mapOf("side" to "fliser")).also { f.addView(it.view, FrameLayout.LayoutParams(-1, -1)) } } }, Modifier.fillMaxSize().imePadding())
         DisposableEffect(Unit) { onDispose { side[0]?.lukk() } }
+    }
+
+    suspend fun velgDato(ms: Double): Double = suspendCancellableCoroutine { c ->
+        val naa = Instant.ofEpochMilli(ms.toLong()).atZone(ZoneId.systemDefault())
+        val d = DatePickerDialog(this, { _, aar, maaned, dag ->
+            if (c.isActive) c.resume(naa.with(LocalDate.of(aar, maaned + 1, dag)).toInstant().toEpochMilli().toDouble())
+        }, naa.year, naa.monthValue - 1, naa.dayOfMonth)
+        d.setOnDismissListener { if (c.isActive) c.resume(ms) }
+        c.invokeOnCancellation { runOnUiThread { d.dismiss() } }
+        d.show()
     }
 
     private fun framme() { HjemRN.framme(this) { finish() } }
