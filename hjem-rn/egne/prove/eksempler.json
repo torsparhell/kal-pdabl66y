@@ -1,0 +1,1192 @@
+{
+ "naa": 1798455600000,
+ "tidssone": "Europe/Oslo",
+ "logg": [
+  {
+   "id": "a",
+   "t": "vask",
+   "n": 1,
+   "tid": 1798452000000
+  },
+  {
+   "id": "b",
+   "t": "vask",
+   "n": 2,
+   "tid": 1798369200000
+  },
+  {
+   "id": "c",
+   "t": "vask",
+   "n": 5,
+   "tid": 1794999600000
+  }
+ ],
+ "_om": "Loggen gjelder den første telleren i hver flis. Lages av kjor.sh med SKRIV=1.",
+ "data": {
+  "gjoremal": {
+   "status": "klar",
+   "data": [
+    {
+     "id": "1",
+     "tekst": "Vaske badet",
+     "husarbeid": true,
+     "poeng": 30,
+     "rom": "Badet"
+    },
+    {
+     "id": "2",
+     "tekst": "Støvsuge",
+     "husarbeid": true,
+     "poeng": 20,
+     "gjort": 1798452000000
+    },
+    {
+     "id": "3",
+     "tekst": "Annet",
+     "husarbeid": false,
+     "frist": "2026-12-29"
+    }
+   ]
+  },
+  "vaer": {
+   "status": "henter"
+  },
+  "post": {
+   "status": "laast"
+  },
+  "vakter": {
+   "status": "klar",
+   "data": [
+    {
+     "id": "b",
+     "tittel": "Sen",
+     "slag": "sen",
+     "start": 1798542000000,
+     "slutt": 1798570800000
+    },
+    {
+     "id": "a",
+     "tittel": "Over",
+     "slag": "dag",
+     "start": 1798369200000,
+     "slutt": 1798452000000
+    }
+   ]
+  }
+ },
+ "eksempler": [
+  {
+   "nr": 0,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Fontenen til Monster",
+    "symbol": "dråpe",
+    "farge": "turkis",
+    "tellere": [
+     {
+      "id": "vask",
+      "navn": "Fontenen vasket"
+     }
+    ],
+    "regler": [
+     {
+      "naar": [
+       {
+        "verdi": {
+         "slag": "teller",
+         "teller": "vask",
+         "hva": "dagerSiden"
+        },
+        "er": "minst",
+        "tall": 7
+       }
+      ],
+      "farge": "gul",
+      "tekst": "Klar for en vask"
+     }
+    ],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "teller",
+       "teller": "vask",
+       "hva": "dagerSiden"
+      }
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Vasket nå",
+      "symbol": "hake",
+      "handling": {
+       "gjor": "tell",
+       "teller": "vask",
+       "antall": 1
+      }
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "teller",
+       "teller": "vask",
+       "hva": "dagerSiden"
+      }
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Vasket nå",
+      "symbol": "hake",
+      "handling": {
+       "gjor": "tell",
+       "teller": "vask",
+       "antall": 1
+      }
+     },
+     {
+      "kloss": "graf",
+      "teller": "vask",
+      "per": "maaned",
+      "antall": 6
+     },
+     {
+      "kloss": "historikk",
+      "teller": "vask"
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "turkis",
+    "symbol": "dråpe"
+   },
+   "verdier": [
+    {
+     "verdi": {
+      "slag": "teller",
+      "teller": "vask",
+      "hva": "dagerSiden"
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 0,
+      "slag": "dager"
+     }
+    },
+    {
+     "verdi": {
+      "slag": "teller",
+      "teller": "vask",
+      "hva": "dagerSiden"
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 0,
+      "slag": "dager"
+     }
+    }
+   ]
+  },
+  {
+   "nr": 1,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Vann i dag",
+    "symbol": "dråpe",
+    "farge": "blå",
+    "tellere": [
+     {
+      "id": "glass",
+      "navn": "Glass vann"
+     }
+    ],
+    "regler": [
+     {
+      "naar": [
+       {
+        "verdi": {
+         "slag": "teller",
+         "teller": "glass",
+         "hva": "antall",
+         "periode": "idag"
+        },
+        "er": "minst",
+        "tall": 8
+       }
+      ],
+      "farge": "grønn",
+      "tekst": "Målet er nådd"
+     }
+    ],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "ring",
+      "verdi": {
+       "slag": "teller",
+       "teller": "glass",
+       "hva": "antall",
+       "periode": "idag"
+      },
+      "mal": 8,
+      "enhet": "glass"
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Et glass",
+      "symbol": "dråpe",
+      "handling": {
+       "gjor": "tell",
+       "teller": "glass",
+       "antall": 1
+      }
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "ring",
+      "verdi": {
+       "slag": "teller",
+       "teller": "glass",
+       "hva": "antall",
+       "periode": "idag"
+      },
+      "mal": 8,
+      "enhet": "glass"
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Et glass",
+      "symbol": "dråpe",
+      "handling": {
+       "gjor": "tell",
+       "teller": "glass",
+       "antall": 1
+      }
+     },
+     {
+      "kloss": "graf",
+      "teller": "glass",
+      "per": "dag",
+      "antall": 14
+     },
+     {
+      "kloss": "historikk",
+      "teller": "glass"
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "blå",
+    "symbol": "dråpe"
+   },
+   "verdier": [
+    {
+     "verdi": {
+      "slag": "teller",
+      "teller": "glass",
+      "hva": "antall",
+      "periode": "idag"
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 1,
+      "slag": "tall"
+     }
+    },
+    {
+     "verdi": {
+      "slag": "teller",
+      "teller": "glass",
+      "hva": "antall",
+      "periode": "idag"
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 1,
+      "slag": "tall"
+     }
+    }
+   ]
+  },
+  {
+   "nr": 2,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Kaffe denne uka",
+    "symbol": "kopp",
+    "farge": "rust",
+    "tellere": [
+     {
+      "id": "kaffe",
+      "navn": "Kopper kaffe"
+     }
+    ],
+    "regler": [],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "teller",
+       "teller": "kaffe",
+       "hva": "antall",
+       "periode": "uke"
+      },
+      "enhet": "kopper"
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "En kopp",
+      "symbol": "kopp",
+      "handling": {
+       "gjor": "tell",
+       "teller": "kaffe",
+       "antall": 1
+      }
+     },
+     {
+      "kloss": "graf",
+      "teller": "kaffe",
+      "per": "dag",
+      "antall": 7
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "teller",
+       "teller": "kaffe",
+       "hva": "antall",
+       "periode": "uke"
+      },
+      "enhet": "kopper"
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "En kopp",
+      "symbol": "kopp",
+      "handling": {
+       "gjor": "tell",
+       "teller": "kaffe",
+       "antall": 1
+      }
+     },
+     {
+      "kloss": "graf",
+      "teller": "kaffe",
+      "per": "dag",
+      "antall": 14
+     },
+     {
+      "kloss": "graf",
+      "teller": "kaffe",
+      "per": "uke",
+      "antall": 8
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "rust",
+    "symbol": "kopp"
+   },
+   "verdier": [
+    {
+     "verdi": {
+      "slag": "teller",
+      "teller": "kaffe",
+      "hva": "antall",
+      "periode": "uke"
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 1,
+      "slag": "tall"
+     }
+    },
+    {
+     "verdi": {
+      "slag": "teller",
+      "teller": "kaffe",
+      "hva": "antall",
+      "periode": "uke"
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 1,
+      "slag": "tall"
+     }
+    }
+   ]
+  },
+  {
+   "nr": 3,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Før vi går",
+    "symbol": "nøkkel",
+    "farge": "lilla",
+    "tellere": [],
+    "regler": [],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "avkryssing",
+      "nullstill": "dag",
+      "punkter": [
+       {
+        "id": "lys",
+        "tekst": "Lysene er av"
+       },
+       {
+        "id": "mat",
+        "tekst": "Monster har mat"
+       },
+       {
+        "id": "vindu",
+        "tekst": "Vinduene er lukket"
+       }
+      ]
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "avkryssing",
+      "nullstill": "dag",
+      "punkter": [
+       {
+        "id": "lys",
+        "tekst": "Lysene er av"
+       },
+       {
+        "id": "mat",
+        "tekst": "Monster har mat"
+       },
+       {
+        "id": "vindu",
+        "tekst": "Vinduene er lukket"
+       }
+      ]
+     },
+     {
+      "kloss": "tekst",
+      "tekst": "Neste avtale",
+      "str": "liten"
+     },
+     {
+      "kloss": "liste",
+      "kilde": "kalender",
+      "hvor": [
+       {
+        "felt": "start",
+        "er": "idag"
+       }
+      ],
+      "under": "start"
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "lilla",
+    "symbol": "nøkkel"
+   },
+   "verdier": []
+  },
+  {
+   "nr": 4,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Husarbeid igjen",
+    "symbol": "vask",
+    "farge": "grønn",
+    "tellere": [],
+    "regler": [],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "gjoremal",
+       "hva": "antall",
+       "hvor": [
+        {
+         "felt": "husarbeid",
+         "er": "lik",
+         "verdi": true
+        },
+        {
+         "felt": "gjort",
+         "er": "lik",
+         "verdi": false
+        }
+       ]
+      },
+      "enhet": "igjen"
+     },
+     {
+      "kloss": "liste",
+      "kilde": "gjoremal",
+      "under": "rom",
+      "hvor": [
+       {
+        "felt": "husarbeid",
+        "er": "lik",
+        "verdi": true
+       },
+       {
+        "felt": "gjort",
+        "er": "lik",
+        "verdi": false
+       }
+      ]
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "gjoremal",
+       "hva": "antall",
+       "hvor": [
+        {
+         "felt": "husarbeid",
+         "er": "lik",
+         "verdi": true
+        },
+        {
+         "felt": "gjort",
+         "er": "lik",
+         "verdi": false
+        }
+       ]
+      },
+      "enhet": "igjen"
+     },
+     {
+      "kloss": "tekst",
+      "tekst": "Poeng i dag:",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "gjoremal",
+       "hva": "sum",
+       "felt": "poeng",
+       "hvor": [
+        {
+         "felt": "gjortTid",
+         "er": "idag"
+        }
+       ]
+      }
+     },
+     {
+      "kloss": "liste",
+      "kilde": "gjoremal",
+      "under": "rom",
+      "hvor": [
+       {
+        "felt": "husarbeid",
+        "er": "lik",
+        "verdi": true
+       },
+       {
+        "felt": "gjort",
+        "er": "lik",
+        "verdi": false
+       }
+      ]
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "grønn",
+    "symbol": "vask"
+   },
+   "verdier": [
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "gjoremal",
+      "hva": "antall",
+      "hvor": [
+       {
+        "felt": "husarbeid",
+        "er": "lik",
+        "verdi": true
+       },
+       {
+        "felt": "gjort",
+        "er": "lik",
+        "verdi": false
+       }
+      ]
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 1,
+      "slag": "tall"
+     }
+    },
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "gjoremal",
+      "hva": "antall",
+      "hvor": [
+       {
+        "felt": "husarbeid",
+        "er": "lik",
+        "verdi": true
+       },
+       {
+        "felt": "gjort",
+        "er": "lik",
+        "verdi": false
+       }
+      ]
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 1,
+      "slag": "tall"
+     }
+    },
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "gjoremal",
+      "hva": "sum",
+      "felt": "poeng",
+      "hvor": [
+       {
+        "felt": "gjortTid",
+        "er": "idag"
+       }
+      ]
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 20,
+      "slag": "tall"
+     }
+    }
+   ]
+  },
+  {
+   "nr": 5,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Ute nå",
+    "symbol": "termometer",
+    "farge": "blå",
+    "tellere": [],
+    "regler": [
+     {
+      "naar": [
+       {
+        "verdi": {
+         "slag": "kilde",
+         "kilde": "vaer",
+         "hva": "forste",
+         "felt": "temp"
+        },
+        "er": "hoyst",
+        "tall": 0
+       }
+      ],
+      "farge": "lilla",
+      "symbol": "snø",
+      "tekst": "Det kan være glatt"
+     },
+     {
+      "naar": [
+       {
+        "verdi": {
+         "slag": "kilde",
+         "kilde": "vaer",
+         "hva": "forste",
+         "felt": "temp"
+        },
+        "er": "minst",
+        "tall": 20
+       }
+      ],
+      "farge": "gul",
+      "symbol": "sol"
+     }
+    ],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "vaer",
+       "hva": "forste",
+       "felt": "temp"
+      },
+      "enhet": "grader"
+     },
+     {
+      "kloss": "graf",
+      "kilde": "vaer",
+      "felt": "temp",
+      "antall": 12
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "vaer",
+       "hva": "forste",
+       "felt": "temp"
+      },
+      "enhet": "grader"
+     },
+     {
+      "kloss": "graf",
+      "kilde": "vaer",
+      "felt": "temp",
+      "antall": 24
+     },
+     {
+      "kloss": "liste",
+      "kilde": "vaerdager",
+      "under": "maks"
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "blå",
+    "symbol": "termometer"
+   },
+   "verdier": [
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "vaer",
+      "hva": "forste",
+      "felt": "temp"
+     },
+     "svar": {
+      "tilstand": "henter",
+      "v": null
+     }
+    },
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "vaer",
+      "hva": "forste",
+      "felt": "temp"
+     },
+     "svar": {
+      "tilstand": "henter",
+      "v": null
+     }
+    }
+   ]
+  },
+  {
+   "nr": 6,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Neste vakt",
+    "symbol": "tog",
+    "farge": "lilla",
+    "tellere": [],
+    "regler": [],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "tekst",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "vakter",
+       "hva": "forste",
+       "felt": "start",
+       "hvor": [
+        {
+         "felt": "start",
+         "er": "fremover"
+        }
+       ]
+      },
+      "str": "stor"
+     },
+     {
+      "kloss": "tekst",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "vakter",
+       "hva": "forste",
+       "felt": "tittel",
+       "hvor": [
+        {
+         "felt": "start",
+         "er": "fremover"
+        }
+       ]
+      }
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "liste",
+      "kilde": "vakter",
+      "under": "start",
+      "maks": 10
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Åpne Jobb",
+      "symbol": "tog",
+      "handling": {
+       "gjor": "aapne",
+       "app": "jobb"
+      }
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "lilla",
+    "symbol": "tog"
+   },
+   "verdier": [
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "vakter",
+      "hva": "forste",
+      "felt": "start",
+      "hvor": [
+       {
+        "felt": "start",
+        "er": "fremover"
+       }
+      ]
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 1798542000000,
+      "slag": "tid"
+     }
+    },
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "vakter",
+      "hva": "forste",
+      "felt": "tittel",
+      "hvor": [
+       {
+        "felt": "start",
+        "er": "fremover"
+       }
+      ]
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": "Sen",
+      "slag": "tekst"
+     }
+    }
+   ]
+  },
+  {
+   "nr": 7,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Til sommeren",
+    "symbol": "sol",
+    "farge": "gul",
+    "tellere": [],
+    "regler": [],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "dato",
+       "dato": "2027-06-21",
+       "hva": "til"
+      }
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "dato",
+       "dato": "2027-06-21",
+       "hva": "til"
+      }
+     },
+     {
+      "kloss": "bilde",
+      "hvilket": "dagens"
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "gul",
+    "symbol": "sol"
+   },
+   "verdier": [
+    {
+     "verdi": {
+      "slag": "dato",
+      "dato": "2027-06-21",
+      "hva": "til"
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 175,
+      "slag": "dager"
+     }
+    },
+    {
+     "verdi": {
+      "slag": "dato",
+      "dato": "2027-06-21",
+      "hva": "til"
+     },
+     "svar": {
+      "tilstand": "klar",
+      "v": 175,
+      "slag": "dager"
+     }
+    }
+   ]
+  },
+  {
+   "nr": 8,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Lys som står på",
+    "symbol": "lyn",
+    "farge": "gul",
+    "tellere": [],
+    "regler": [],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "hus",
+       "hva": "antall",
+       "hvor": [
+        {
+         "felt": "slag",
+         "er": "lik",
+         "verdi": "lys"
+        },
+        {
+         "felt": "tilstand",
+         "er": "lik",
+         "verdi": "on"
+        }
+       ]
+      },
+      "enhet": "lys er på"
+     },
+     {
+      "kloss": "liste",
+      "kilde": "hus",
+      "under": "rom",
+      "hvor": [
+       {
+        "felt": "slag",
+        "er": "lik",
+        "verdi": "lys"
+       },
+       {
+        "felt": "tilstand",
+        "er": "lik",
+        "verdi": "on"
+       }
+      ]
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "tall",
+      "verdi": {
+       "slag": "kilde",
+       "kilde": "hus",
+       "hva": "antall",
+       "hvor": [
+        {
+         "felt": "slag",
+         "er": "lik",
+         "verdi": "lys"
+        },
+        {
+         "felt": "tilstand",
+         "er": "lik",
+         "verdi": "on"
+        }
+       ]
+      },
+      "enhet": "lys er på"
+     },
+     {
+      "kloss": "liste",
+      "kilde": "hus",
+      "under": "rom",
+      "hvor": [
+       {
+        "felt": "slag",
+        "er": "lik",
+        "verdi": "lys"
+       },
+       {
+        "felt": "tilstand",
+        "er": "lik",
+        "verdi": "on"
+       }
+      ]
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "gul",
+    "symbol": "lyn"
+   },
+   "verdier": [
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "hus",
+      "hva": "antall",
+      "hvor": [
+       {
+        "felt": "slag",
+        "er": "lik",
+        "verdi": "lys"
+       },
+       {
+        "felt": "tilstand",
+        "er": "lik",
+        "verdi": "on"
+       }
+      ]
+     },
+     "svar": {
+      "tilstand": "mangler",
+      "v": null
+     }
+    },
+    {
+     "verdi": {
+      "slag": "kilde",
+      "kilde": "hus",
+      "hva": "antall",
+      "hvor": [
+       {
+        "felt": "slag",
+        "er": "lik",
+        "verdi": "lys"
+       },
+       {
+        "felt": "tilstand",
+        "er": "lik",
+        "verdi": "on"
+       }
+      ]
+     },
+     "svar": {
+      "tilstand": "mangler",
+      "v": null
+     }
+    }
+   ]
+  },
+  {
+   "nr": 9,
+   "beskrivelse": {
+    "v": 1,
+    "navn": "Tomt for noe?",
+    "symbol": "kurv",
+    "farge": "grønn",
+    "tellere": [],
+    "regler": [],
+    "vis": [],
+    "liten": [
+     {
+      "kloss": "knapp",
+      "tekst": "Melk",
+      "handling": {
+       "gjor": "vare",
+       "tekst": "Melk"
+      }
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Kaffe",
+      "handling": {
+       "gjor": "vare",
+       "tekst": "Kaffe"
+      }
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Kattemat",
+      "handling": {
+       "gjor": "vare",
+       "tekst": "Kattemat"
+      }
+     }
+    ],
+    "stor": [
+     {
+      "kloss": "knapp",
+      "tekst": "Melk",
+      "handling": {
+       "gjor": "vare",
+       "tekst": "Melk"
+      }
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Kaffe",
+      "handling": {
+       "gjor": "vare",
+       "tekst": "Kaffe"
+      }
+     },
+     {
+      "kloss": "knapp",
+      "tekst": "Kattemat",
+      "handling": {
+       "gjor": "vare",
+       "tekst": "Kattemat"
+      }
+     },
+     {
+      "kloss": "liste",
+      "kilde": "handleliste",
+      "hvor": [
+       {
+        "felt": "ferdig",
+        "er": "lik",
+        "verdi": false
+       }
+      ]
+     }
+    ]
+   },
+   "utseende": {
+    "farge": "grønn",
+    "symbol": "kurv"
+   },
+   "verdier": []
+  }
+ ]
+}
