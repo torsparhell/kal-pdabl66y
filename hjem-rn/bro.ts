@@ -20,11 +20,13 @@ export type Tilstand = {
   klar: boolean; profil: string; naer: boolean; rediger: boolean;
   start: Flis[]; typer: FlisType[];
   rader: Record<string, any>; husk: Record<string, string>;
+  /** React Native tegner toppmenyen selv. Appen slår den av igjen når koden feiler. */
+  egenTopp: boolean;
   leggTil: number; taBort: { id: string } | null; trykk: { id: string } | null; hold: { id: string } | null; nyFlis: { type: string; b: number; h: number } | null; feil: { tekst: string; kode: string } | null;
 };
 
 const P = 'hjem.prove.rn.';
-let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, leggTil: 0, taBort: null, trykk: null, hold: null, nyFlis: null, feil: null };
+let t: Tilstand = { klar: false, profil: 'Tor', naer: false, rediger: false, start: [], typer: [], rader: {}, husk: {}, egenTopp: false, leggTil: 0, taBort: null, trykk: null, hold: null, nyFlis: null, feil: null };
 const lyttere = new Set<() => void>();
 const svar = new Map<number, (v: any, feil?: string) => void>();
 let nr = 0;
@@ -53,6 +55,7 @@ export function start() {
       case 'taBort': sett({ taBort: { id: o.id } }); break;
       // Trykk i en ekte flis som ikke traff en knapp
       case 'trykk': sett({ trykk: { id: o.id } }); break;
+      case 'topp': sett({ egenTopp: !!o.egen }); break;
       case 'hold': sett({ hold: { id: o.id } }); break;
       // Størrelsen er valgt for en flis fra «Legg til»
       case 'nyFlis': sett({ nyFlis: o.flis }); break;
@@ -96,8 +99,10 @@ export function slettInnhold(id: string) { slett('innhold.' + id); }
 export function husk(navn: string, verdi: string) { sett({ husk: { ...t.husk, [navn]: verdi } }); si({ type: 'husk', navn, verdi }); }
 export function velgDato(verdi: number): Promise<number> {
   const n = ++nr;
-  return new Promise((ok) => { svar.set(n, (v) => ok(v)); si({ type: 'dato', nr: n, verdi }); });
+  return new Promise((ok) => { svar.set(n, (v) => ok(v ?? verdi)); si({ type: 'dato', nr: n, verdi }); });
 }
+/** Tegn egen toppmeny bare når `egenTopp` i tilstanden er sann, ellers blir det to når appen slår den av */
+export function settTopp(egen: boolean) { sett({ egenTopp: egen }); si({ type: 'topp', egen }); }
 /** Ber appen om noe og venter på svaret: «les», «hjem», «leggPaaListe» og «aapneApp» (se README) */
 export function be(type: string, felt: Record<string, unknown> = {}): Promise<any> {
   const n = ++nr;

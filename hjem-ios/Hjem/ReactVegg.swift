@@ -104,12 +104,25 @@ final class RNKode: ObservableObject {
             Feillogg.logg("vegg.rn.byttet", "Ny kode hentet, brukes neste gang veggen vises: \(sha.prefix(12))")
             return
         }
+        bytt()
+        if ReactNativeHostManager.kode != nil { Feillogg.logg("vegg.rn.byttet", "Ny kode i bruk: \(sha.prefix(12))") }
+    }
+
+    private func bytt() {
         ReactNativeHostManager.shared.cleanupPreviousInstance()
         RNBro.shared.nyKode()
         velg()
         ReactNativeHostManager.shared.initializeInstance()
         runde += 1
-        if ReactNativeHostManager.kode != nil { Feillogg.logg("vegg.rn.byttet", "Ny kode i bruk: \(sha.prefix(12))") }
+    }
+
+    /// Raden «hjem.prove.rn» er slettet: tilbake til koden som fulgte med appen
+    func tilInnebygd() {
+        ønsket = nil
+        guard aktiv != nil else { return }
+        lager.removeObject(forKey: Self.aktivNøkkel)
+        if startet, !stoppet, ReactNativeHostManager.kode != nil { bytt() }
+        Feillogg.logg("vegg.rn.byttet", "Tilbake til koden som fulgte med appen")
     }
 
     /// Prøver på nytt etter at ingen kode kom i gang

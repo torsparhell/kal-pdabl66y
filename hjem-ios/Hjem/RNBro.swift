@@ -17,6 +17,34 @@ final class RNBro: ObservableObject {
 
     static let apper: Set<String> = ["gjoreliste", "almanakk", "brev", "jobb", "budsjett", "moter", "regnskap", "loft"]
     static let husDomener: Set<String> = ["light", "vacuum", "climate", "media_player"]
+    static let husTjenester: [String: Set<String>] = [
+        "light": ["turn_on", "turn_off", "toggle"], "vacuum": ["start", "pause", "return_to_base", "locate"], "climate": ["turn_on", "turn_off"],
+        "media_player": ["media_play_pause", "media_next_track", "media_previous_track", "volume_set", "volume_up", "volume_down"],
+    ]
+
+    /// Det som får gå videre til Home Assistant: en fast tjeneste, og bare navngitte enheter av samme slag. Alt annet
+    /// (area_id, device_id, «all», lister med noe annet i, flere navn i én tekst) stopper hele kallet.
+    static func trygtHuskall(_ o: [String: Any]) -> [String: Any]? {
+        guard let domene = o["domene"] as? String, let tjeneste = o["tjeneste"] as? String, husTjenester[domene]?.contains(tjeneste) == true,
+              let data = o["data"] as? [String: Any], Set(data.keys).isSubset(of: ["entity_id", "volume_level"]) else { return nil }
+        let ider = data["entity_id"] as? [String] ?? (data["entity_id"] as? String).map { [$0] } ?? []
+        guard !ider.isEmpty, ider.count <= 50, ider.allSatisfy({ $0.wholeMatch(of: #/[a-z_]+\.[a-z0-9_]+/#) != nil && $0.hasPrefix(domene + ".") }) else { return nil }
+        var trygt: [String: Any] = ["entity_id": ider]
+        if tjeneste == "volume_set" {
+            guard let v = data["volume_level"] as? Double, (0...1).contains(v) else { return nil }
+            trygt["volume_level"] = v
+        }
+        return ["domene": domene, "tjeneste": tjeneste, "data": trygt]
+    }
+
+    /// Lys, støvsuger, varme, musikk og målere. Aldri noe som sier om dører og porter er låst.
+    static func synligForKoden(_ e: [String: Any]) -> Bool {
+        let id = (e["id"] as? String ?? "").lowercased(), navn = (e["navn"] as? String ?? "").lowercased()
+        let domene = id.split(separator: ".").first.map(String.init) ?? ""
+        guard domene == "sensor" else { return husDomener.contains(domene) }
+        return !["lock", "laas", "las_", "lås", "door", "dor", "dør", "port", "gate", "garage", "garasje"].contains { id.contains($0) || navn.contains($0) }
+    }
+
     /// Systemets lyder
     static let lyder: [String: SystemSoundID] = ["ring": 1005, "pling": 1013, "ferdig": 1025, "tikk": 1104]
     private let stemme = AVSpeechSynthesizer()
@@ -240,8 +268,7 @@ final class RNBro: ObservableObject {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
             }
-            let data = hva == "ha-status" ? [:] : o["data"] as? [String: Any] ?? [:]
-            if hva == "ha-tjeneste", !Self.husDomener.contains(data["domene"] as? String ?? "") {
+            guard let data = hva == "ha-status" ? [:] : Self.trygtHuskall(o["data"] as? [String: Any] ?? [:]) else {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
             }
@@ -249,13 +276,8 @@ final class RNBro: ObservableObject {
                 do {
                     let d = try await API.shared.funksjon(hva, data)
                     var svar = try JSONSerialization.jsonObject(with: d) as? [String: Any] ?? [:]
-                    // Bare det som kan styres herfra, og målere. Aldri om dører og porter er låst.
-                    if let alle = svar["entiteter"] as? [[String: Any]] {
-                        svar["entiteter"] = alle.filter { e in
-                            let domene = (e["id"] as? String ?? "").split(separator: ".").first.map(String.init) ?? ""
-                            return Self.husDomener.contains(domene) || domene == "sensor"
-                        }
-                    }
+                    svar["r"] = nil   // hele svaret fra Home Assistant kan ha andre enheter i seg
+                    if let alle = svar["entiteter"] as? [[String: Any]] { svar["entiteter"] = alle.filter(Self.synligForKoden) }
                     si(["type": "svar", "nr": nr, "svar": svar])
                 } catch {
                     si(["type": "svar", "nr": nr, "feil": hjemFeiltekst(error)])
@@ -275,7 +297,8 @@ final class RNBro: ObservableObject {
             guard Vegg.shared.rediger, Vegg.shared.profil == "Tor" else { return }
             Vegg.shared.oppsett = o["v"] as? String == "naer" ? .nær : .borte
         case "feil":
-            egenTopp = false   // menyen skal alltid finnes, også når koden har feilet
+            // Menyen skal alltid finnes, også når koden har feilet. React Native slutter å tegne sin, så det ikke blir to.
+            if egenTopp { egenTopp = false; si(["type": "topp", "egen": false]) }
             Feillogg.logg("vegg.rn.kode", String((o["tekst"] as? String ?? "").prefix(1500)))
         case "proevIgjen": Task { await send() }
         default: break
@@ -349,8 +372,11 @@ final class RNBro: ObservableObject {
         si(["type": "rad", "id": id, "v": v])
     }
 
+    func har(_ id: String) -> Bool { rader[id] != nil }
+
     /// Slettet på en annen skjerm eller av chatten
     func slettet(_ id: String) {
+        if id == "hjem.prove.rn" { RNKode.shared.tilInnebygd(); return }
         guard id.hasPrefix(Self.egne), !usendt.contains(id), rader[id] != nil else { return }
         rader[id] = nil
         lagreLokalt()
@@ -359,6 +385,7 @@ final class RNBro: ObservableObject {
 
     /// Alle radene er hentet: det som er slettet på en annen skjerm, blir borte her også
     func hentet(_ finnes: Set<String>) {
+        if !finnes.contains("hjem.prove.rn") { RNKode.shared.tilInnebygd() }
         for id in rader.keys where !finnes.contains(id) && !usendt.contains(id) {
             rader[id] = nil
             si(["type": "borte", "id": id])

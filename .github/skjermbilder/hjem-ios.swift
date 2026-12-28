@@ -141,6 +141,25 @@ enum SBHjem {
             try? await Task.sleep(for: .seconds(6))
             noter("tilbake: ekte fliser \(RNBro.shared.rammer.count)")
         } catch { noter("bytte feilet: \(error)") }
+        // Slettes raden, brukes koden som fulgte med
+        RNBro.shared.slettet("hjem.prove.rn")
+        try? await Task.sleep(for: .seconds(5))
+        noter("raden slettet: kode \(ReactNativeHostManager.kode == nil ? "innebygd" : "FEIL"), ekte fliser \(RNBro.shared.rammer.count)")
+        // Egne endringer via sanntid: ekko av eldre egen skriving brukes ikke, andres brukes, og sletting når fram
+        let rad = "hjem.prove.rn.innhold.sb"
+        func fra(_ t: String) -> Data { Data("{\"v\":{\"type\":\"notat\",\"tekst\":\"\(t)\"}}".utf8) }
+        RNBro.shared.ta(rad, fra("en"), tid: "2026-01-01T10:00:00.000Z")
+        let inn = RNBro.shared.har(rad)
+        RNBro.shared.slettet(rad)
+        noter("sanntid: ny rad \(inn), borte etter sletting \(!RNBro.shared.har(rad))")
+        // Huset: bare navngitte enheter av samme slag
+        func hus(_ d: String, _ t: String, _ data: [String: Any]) -> Bool { RNBro.trygtHuskall(["domene": d, "tjeneste": t, "data": data]) != nil }
+        noter("huset tillatt: \(hus("light", "turn_on", ["entity_id": "light.stue"])) \(hus("media_player", "volume_set", ["entity_id": ["media_player.stue"], "volume_level": 0.3]))")
+        noter("huset avvist: " + [
+            hus("lock", "unlock", ["entity_id": "lock.dor"]), hus("light", "turn_on", ["entity_id": "lock.dor"]), hus("light", "turn_on", ["entity_id": ["light.stue", "lock.dor"]]),
+            hus("light", "turn_on", ["entity_id": "light.stue,lock.dor"]), hus("light", "turn_on", ["entity_id": "all"]), hus("light", "turn_on", ["entity_id": "light.stue", "area_id": "gang"]),
+            hus("light", "turn_on", ["device_id": "x"]), hus("light", "turn_on", [:]), hus("switch", "turn_on", ["entity_id": "switch.port"]), hus("climate", "set_temperature", ["entity_id": "climate.bil"]),
+        ].map { $0 ? "FEIL" : "nei" }.joined(separator: " "))
         // Toppmenyen overlatt til React Native, og tilbake ved feil
         RNBro.shared.ta(#"{"type":"topp","egen":true}"#)
         let skjult = RNBro.shared.egenTopp
