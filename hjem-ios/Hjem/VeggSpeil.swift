@@ -265,6 +265,12 @@ final class VeggSynk: ObservableObject {
                 }
                 v.registrert(id, info)
                 UserDefaults.standard.set(info.navn, forKey: "hjem.vegger.navn")
+                // Endret på telefonen etter at iPaden sist var framme: det nyeste på de gamle radene følger med over
+                if v.hadde {
+                    for n in Self.nøkler where n != Self.utseendeNøkkel {
+                        if let raw = v.rader[n], let før = UserDefaults.standard.string(forKey: "synk." + n), før == lokal(n) { bruk(n, raw) }
+                    }
+                }
                 // Hadde iPaden en vegg fra før, beholder den alt. De gamle radene står urørt.
                 if v.hadde { RNBro.shared.kopier(fra: nil, til: id, bareNye: true) }
                 try await skriv(VeggNokkel.rad(ProveData.valgNøkkel, id), Self.tekst(v.hadde ? ProveData.shared.ipad : "vanlig") ?? "\"vanlig\"")
