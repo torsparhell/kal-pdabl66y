@@ -11,6 +11,8 @@ import SwiftUI
 final class RNBro: ObservableObject {
     static let shared = RNBro()
     static let egne = "hjem.prove.rn."
+    /// Tabellene koden over nett kan lese. Aldri hjem_innstillinger (sparemål), budsjett eller e-post.
+    static let lesbare: Set<String> = ["hjem_liste", "hjem_beskjed", "hjem_fullfort"]
 
     /// Ekte flis som React Native har satt av plass til
     struct Ramme: Decodable, Equatable { var flis: VeggFlis; var x: Double, y: Double, b: Double, h: Double }
@@ -150,8 +152,13 @@ final class RNBro: ObservableObject {
             h[n] = o["verdi"] as? String
             lager.set(h, forKey: "hjem.rn.husk")
         case "les":
-            guard let tabell = o["tabell"] as? String, tabell.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { return }
+            // Bare det som ikke er e-post eller penger. Parenteser i «select» kan hente rader fra andre tabeller.
             let valg = (o["valg"] as? [String: String] ?? [:]).map { URLQueryItem(name: $0.key, value: $0.value) }
+            guard let tabell = o["tabell"] as? String, Self.lesbare.contains(tabell),
+                  !valg.contains(where: { $0.name == "select" && ($0.value ?? "").contains("(") }) else {
+                si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
+                return
+            }
             Task {
                 do {
                     let d = try await API.shared.rest("GET", tabell, query: valg)
@@ -165,7 +172,7 @@ final class RNBro: ObservableObject {
             datovalg = Dato_(id: nr, dato: (o["verdi"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now)
         case "innstillinger":
             guard let f = o["flis"], let d = try? JSONSerialization.data(withJSONObject: f), let flis = try? JSONDecoder().decode(VeggFlis.self, from: d),
-                  Vegg.shared.profil == "Tor" || !flis.type.kunTor else { return }
+                  Vegg.shared.profil == "Tor" || !flis.type.kunTor, !flis.type.kunNær || Vegg.shared.oppsett == .nær else { return }
             flisvalg = flis
         case "velgStorrelse":
             guard let t = (o["flis"] as? String).flatMap(FlisType.init(rawValue:)), t != .profil,
