@@ -45,7 +45,8 @@ function Flis(p: FlisProps) {
       ) : (
         <>{forst.length ? <Rad stil={{ gap: 14 }}>{forst.slice(0, 2).map((x) => dunk(x.slag, 58))}<View style={{ flex: 1 }}><Tx str={21} vekt="800">{hode}</Tx><Tx str={17}>{ute ? 'Satt ut' : Stor(naar(dag, na))}</Tx></View></Rad> : <><Tx str={23} vekt="800">{hode}</Tx><Knapper>{['Restavfall', 'Papir', 'Plast', 'Matavfall'].map(nyRunde)}</Knapper></>}
           {sattUt ? <Rad>{sattUt}</Rad> : null}
-          <Rader p={p} rader={[...pakker.map((x) => ({ id: 'p' + x.id, rad: pakkerad(x) })), ...alle.filter((x) => x.dato !== dag).slice(0, 5).map((x) => ({ id: nokkel(x), rad: tomrad(x) }))]} /></>
+          {!alle.length && !pakker.length ? <View style={{ flex: 1, flexDirection: 'row', gap: 14, alignItems: 'center', justifyContent: 'center' }}>{['Restavfall', 'Papir', 'Matavfall'].map((x) => dunk(x, f === 'midt' ? 96 : 76))}</View> : null}
+          {alle.length || pakker.length ? <Rader p={p} rader={[...pakker.map((x) => ({ id: 'p' + x.id, rad: pakkerad(x) })), ...alle.filter((x) => x.dato !== dag).slice(0, 5).map((x) => ({ id: nokkel(x), rad: tomrad(x) }))]} /> : null}</>
       )}
     </Ramme>
   );

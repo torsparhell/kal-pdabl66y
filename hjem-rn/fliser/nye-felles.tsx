@@ -72,7 +72,7 @@ export function useSkjerm() {
  *  «litt» er flisas egen, trygge utgave. «skjul» tar veggen seg av; blir flisa tegnet likevel, vises den som «litt». */
 export function useAapent(p: FlisProps, std: 'skjul' | 'litt' | 'alltid') {
   const s = useSkjerm();
-  return (s.naer && !s.besok) || valgt<string>(p, 'naarLaast', std) === 'alltid';
+  return (s.naer && !s.besok) || valgt(p, 'naarLaast', std) === 'alltid';
 }
 
 // ---------- Boble med Angre, inni flisa ----------
@@ -236,11 +236,13 @@ export function Rader({ rader, p, luft = 4 }: { rader: { id: string; rad: ReactN
   let n = klar ? passer(plass) : 0;
   if (klar && n < rader.length) n = passer(plass - RESTEN);
   const igjen = rader.length - n;
+  // Får alle plass, deles litt av den ledige høyden mellom dem
+  const ledig = klar && !igjen && n > 1 ? Math.min(14, Math.floor((plass - rader.reduce((x, r) => x + h[r.id], 0) - luft * (n - 1)) / n)) : 0;
   return (
     <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }} onLayout={hoyden(settPlass)}>
       {rader.map((r, i) => (
         <View key={r.id} onLayout={hoyden((x) => settH((f) => (f[r.id] === x ? f : { ...f, [r.id]: x })))} pointerEvents={i < n ? 'auto' : 'none'} accessibilityElementsHidden={i >= n}
-          style={i < n ? { marginTop: i ? luft : 0 } : s.skjult}>{r.rad}</View>
+          style={i < n ? { marginTop: i ? luft + Math.max(0, ledig) : 0 } : s.skjult}>{r.rad}</View>
       ))}
       {klar && igjen ? (
         <Pressable onPress={p.maksimer} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${n ? `og ${igjen} til` : `Vis alle ${igjen}`}. Viser alt`} style={{ height: RESTEN, justifyContent: 'center' }}>
@@ -263,6 +265,16 @@ export function Kolonne({ tittel, children, del = 1, fast }: { tittel?: string; 
   );
 }
 export const Kort = ({ children, stil }: { children: ReactNode; stil?: ViewStyle }) => <View style={[s.kort, stil]}>{children}</View>;
+
+/** Den brede, høye flisa (2×2): bilde eller tall til venstre, resten til høyre */
+export function Delt({ venstre, hoyre, del = 1 }: { venstre: ReactNode; hoyre: ReactNode; del?: number }) {
+  return <View style={{ flex: 1, flexDirection: 'row', gap: 24, minHeight: 0 }}><View style={{ flex: del, minWidth: 0, gap: 8, justifyContent: 'center' }}>{venstre}</View><View style={{ flex: 1, minWidth: 0, gap: 8 }}>{hoyre}</View></View>;
+}
+
+/** Lite å vise i en høy flis: ett bilde og kort tekst midt i, i stedet for en tom flate */
+export function Midt({ bilde, hode, under, children }: { bilde: ReactNode; hode: string; under?: string; children?: ReactNode }) {
+  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>{bilde}<Tx str={28} vekt="800" midt>{hode}</Tx>{under ? <Tx str={18} midt>{under}</Tx> : null}{children}</View>;
+}
 
 /** Kilden mangler: hva flisa skal vise, og hva som må kobles til. Aldri oppdiktede tall. */
 export function KobleTil({ p, ikon, hva, hvordan }: { p: FlisProps; ikon: string; hva: string; hvordan: string }) {
@@ -325,7 +337,7 @@ export function Toning({ ved, children, stil }: { ved: unknown; children: ReactN
 
 export const bytt = <X extends { id: string }>(l: X[], id: string, f: (x: X) => X) => l.map((x) => (x.id === id ? f(x) : x));
 export const uten = <X extends { id: string }>(l: X[], id: string) => l.filter((x) => x.id !== id);
-export const valgt = <X extends string>(p: FlisProps, id: string, std: X): X => (typeof p.valg[id] === 'string' ? (p.valg[id] as X) : std);
+export const valgt = (p: FlisProps, id: string, std: string): string => (typeof p.valg[id] === 'string' ? (p.valg[id] as string) : std);
 export const tall = (p: FlisProps, id: string, std: number) => (typeof p.valg[id] === 'number' ? (p.valg[id] as number) : std);
 export const bryter = (p: FlisProps, id: string, std: boolean) => (typeof p.valg[id] === 'boolean' ? (p.valg[id] as boolean) : std);
 

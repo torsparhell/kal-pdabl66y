@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { type LayoutChangeEvent, View } from 'react-native';
 import { useNa } from '../nyeFliser';
-import { form, Kn, KobleTil, Kolonne, Kolonner, Rad, Rader, Ramme, statusTekst, Tx, useAapent, valgt } from './nye-felles';
+import { Delt, form, Kn, KobleTil, Kolonne, Kolonner, Rad, Rader, Ramme, statusTekst, Tx, useAapent, valgt } from './nye-felles';
 import { avstand, avstandTekst, hjemTekst, Merke, Rundt, SistSett, sistSett, Sporliste, Sporrad, stedTekst, usePosisjoner } from './sporing';
 import type { FlisProps, FlisType } from './typer';
 
@@ -36,12 +36,16 @@ function Flis(p: FlisProps) {
           </View>
           {neste}
         </Rad>
+      ) : f === 'bred' ? (
+        <Rad stil={{ flex: 1, gap: 14 }}>{ting.slice(0, 3).map((x) => <View key={x.id} style={{ flex: 1, flexDirection: 'row', gap: 10, alignItems: 'center' }}><Merke x={x} str={44} /><View style={{ flex: 1 }}><Tx str={16} vekt="700" svak>{x.navn}</Tx><Tx str={19} vekt="800">{aapent ? stedTekst(x, hjem) : hjemTekst(x)}</Tx>{aapent ? <SistSett tid={x.tid} na={na} str={14} /> : null}</View></View>)}{ting.length > 3 ? <Kn tekst={`og ${ting.length - 3} til`} trykk={p.maksimer} /> : null}</Rad>
+      ) : f === 'midt' && rundt ? (
+        <Delt venstre={kart()} hoyre={<Rader p={p} rader={ting.map((x) => ({ id: x.id, rad: <Sporrad x={x} na={na} aapent={aapent} hjem={hjem} /> }))} />} />
       ) : f === 'stor' ? (
         <Kolonner>
           {rundt ? kart(1.1) : null}
           <Kolonne><Sporliste ting={ting} na={na} aapent={aapent} hjem={hjem} />{!aapent ? <Tx str={16} svak>Stedene vises når veggen er låst opp.</Tx> : null}</Kolonne>
         </Kolonner>
-      ) : valgt(p, 'utseende', 'liste') === 'rundt' && rundt && f !== 'bred' ? (
+      ) : valgt(p, 'utseende', 'liste') === 'rundt' && rundt ? (
         <>
           {kart()}
           <Rad stil={{ minHeight: 44 }}>

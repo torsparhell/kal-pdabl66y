@@ -4,24 +4,26 @@ import { Animated, Easing, Pressable, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { type Enhet, useKilde } from './data';
-import { form, Ikon, isoDag, klokka, Kn, Knapper, KobleTil, Kolonne, Kolonner, Kort, naar, Rad, Ramme, statusTekst, Stolpe, tall, Tx, useAapent, useGjor, valgt } from './nye-felles';
+import { Delt, form, Ikon, isoDag, klokka, Kn, Knapper, KobleTil, Kolonne, Kolonner, Kort, naar, Rad, Ramme, Ring, statusTekst, Stolpe, tall, Tx, useAapent, useGjor, valgt } from './nye-felles';
 import { dogn, nesteVakt } from './nye-vakt';
 import { Sporliste, usePosisjoner } from './sporing';
 import type { FlisProps, FlisType } from './typer';
 
 // Bilen fra Home Assistant: batteri, rekkevidde, lading, varme, og lås, bagasjerom, frunk og ladeport (Tor 28.12.2026 kl. 12.02).
 // Lås er ett trykk. Det som åpner bilen, må holdes inne et halvt sekund mens ringen fylles.
+/** Skjermen må godkjennes én gang: han trykker på en fysisk knapp hjemme innen to minutter */
+export type Styring = { tilstand: 'ingen' | 'venter' | 'godkjent' | 'avvist'; til?: number; grunn?: string };
 const num = (e: Enhet | undefined, n: string) => (typeof e?.attr[n] === 'number' ? (e.attr[n] as number) : undefined);
 const HOLD = 500, OMKRETS = 2 * Math.PI * 20;
 const HoldRing = Animated.createAnimatedComponent(Circle);
 
-/** Hold inne til ringen er full. Med VoiceOver er dobbelttrykket nok, for det er alltid med vilje. */
+/** Hold inne til ringen er full. Ringen er bare det han ser: Swift måler holdet selv før noe sendes til bilen. */
 function HoldKn({ tekst, ikon, under, gjor, lys, bred }: { tekst: string; ikon: string; under?: string; gjor: () => void; lys?: boolean; bred?: boolean }) {
   const v = useRef(new Animated.Value(0)).current, [holder, sett] = useState(false);
   const inn = () => { sett(true); Haptics.selectionAsync(); v.setValue(0); Animated.timing(v, { toValue: 1, duration: HOLD, easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => { if (!finished) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); sett(false); v.setValue(0); gjor(); }); };
   const ut = () => { v.stopAnimation(); v.setValue(0); sett(false); };
   return (
-    <Pressable onPressIn={inn} onPressOut={ut} accessibilityRole="button" accessibilityLabel={tekst} accessibilityHint="Hold inne" onAccessibilityTap={gjor}
+    <Pressable onPress={() => {}} onPressIn={inn} onPressOut={ut} accessibilityRole="button" accessibilityLabel={tekst} accessibilityHint="Hold inne i et halvt sekund"
       style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 16, paddingLeft: 4, minHeight: 52, borderRadius: 26, backgroundColor: lys ? '#FFE08A' : holder ? 'rgba(255,255,255,.34)' : 'rgba(255,255,255,.2)', alignSelf: bred ? 'stretch' : 'auto' }}>
       <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
         <Svg width={44} height={44} style={{ position: 'absolute' }}><Circle cx={22} cy={22} r={20} stroke={lys ? 'rgba(0,0,0,.2)' : 'rgba(255,255,255,.3)'} strokeWidth={4} fill="none" /><HoldRing cx={22} cy={22} r={20} stroke={lys ? '#1C1C1E' : '#fff'} strokeWidth={4} fill="none" strokeDasharray={`${OMKRETS} ${OMKRETS}`} strokeDashoffset={v.interpolate({ inputRange: [0, 1], outputRange: [OMKRETS, 0] })} transform="rotate(-90 22 22)" /></Svg>
@@ -60,8 +62,14 @@ function Ovenfra({ b, varm, lader, bak, foran }: { b: number; varm?: boolean; la
   );
 }
 
+/** Teller ned mens skjermen venter på den fysiske knappen */
+function Venter({ til, kort }: { til?: number; kort: boolean }) {
+  const na = useNa(1000), sek = til ? Math.max(0, Math.ceil((til - na) / 1000)) : null;
+  return <Rad stil={{ minHeight: 44, gap: 10, flexShrink: 1 }}><Ring andel={sek == null ? 1 : sek / 120} str={42} tykk={5} farge="#FFE08A">{sek == null ? <Ikon navn="hand.tap.fill" str={20} /> : <Tx str={15} vekt="800">{sek}</Tx>}</Ring><Tx str={kort ? 15 : 17} vekt="700" style={{ flexShrink: 1 }}>Trykk på en av lysknappene hjemme</Tx></Rad>;
+}
+
 function Flis(p: FlisProps) {
-  const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('hus'), styring = useKilde('bil.styring').data as { paa: boolean } | undefined, v = nesteVakt(useKilde('vakter').data, na), pos = usePosisjoner(), aapent = useAapent(p, 'litt');
+  const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('hus'), styring = useKilde('bil.styring').data as Styring | undefined, v = nesteVakt(useKilde('vakter').data, na), pos = usePosisjoner(), aapent = useAapent(p, 'litt');
   const biler = (k.data ?? []).filter((x) => x.slag === 'bil'), [nr, settNr] = useState(0), oensket = valgt(p, 'bil', '');
   const bil = biler[(Math.max(0, biler.findIndex((x) => x.id === oensket)) + nr) % Math.max(1, biler.length)];
   const farge = '#175A66', til = '#247068';
@@ -71,7 +79,9 @@ function Flis(p: FlisProps) {
   const gaa = v ? dogn(v, { sovn: 8, klar: 45, reise: tall(p, 'reise', 60) }).gaa : 0, nok = rekk == null || rekk >= tall(p, 'km', 80), snart = gaa > na && gaa - na < 45 * 60000;
   const status = !svarer ? 'Bilen svarer ikke' : ankomst && ankomst > na ? `Framme ${klokka(ankomst)}` : lader ? (full ? `Lader, full ${klokka(full)}` : 'Lader') : gaa > na && gaa - na < 20 * 3600000 ? (!nok ? 'Trenger lading før vakta' : snart && !varm ? 'Klar, men kald' : 'Klar til vakta') : bil.tilstand === 'kjører' ? 'Kjører' : 'Parkert';
   // Styringen er av til han slår den på for denne skjermen, og delene som åpner bilen vises bare når veggen er åpen
-  const paa = styring?.paa === true, slaaPaa = !paa && aapent ? <Kn ikon="car.fill" tekst="Styr bilen herfra" navn="Styr bilen fra denne skjermen" trykk={() => { g.kjor('Bilen kan styres fra denne skjermen', 'bil.styring', { paa: true }); }} /> : null;
+  const paa = styring?.tilstand === 'godkjent', venter = styring?.tilstand === 'venter', avvist = styring?.tilstand === 'avvist';
+  const beOm = () => { g.kjor('Trykk på en av lysknappene hjemme', 'bil.styring', { paa: true }); };
+  const slaaPaa = paa || !aapent ? null : venter ? <Venter til={styring?.til} kort={f === 'liten'} /> : <Kn ikon="car.fill" tekst={avvist ? 'Prøv igjen' : 'Styr bilen herfra'} navn="Styr bilen fra denne skjermen" trykk={beOm} />;
   const kan = (h: string) => paa && svarer && bil.kan.includes(h), gjor = (tekst: string, h: string, data = {}) => { g.kjor(tekst, `bil.${h}`, { id: bil.id, ...data }); };
   const varme = kan('varme') ? <Kn paa={varm} ikon={varm ? 'thermometer.sun.fill' : 'thermometer.medium'} tekst={f === 'liten' ? (varm ? 'Varm' : 'Varme') : varm ? 'Slå av varmen' : 'Varm bilen'} navn={varm ? 'Slå av varmen' : 'Varm bilen'} trykk={() => gjor(varm ? 'Varmen er slått av' : 'Bilen varmes opp', 'varme', { paa: !varm })} /> : null;
   const laas = !aapent || laast === undefined ? null : laast ? (kan('laasOpp') ? <HoldKn ikon="lock.fill" tekst="Lås opp" under={f === 'liten' ? undefined : 'Låst'} gjor={() => gjor('Bilen er låst opp', 'laasOpp')} /> : null) : kan('laas') ? <Kn sterk ikon="lock.open.fill" tekst="Lås" trykk={() => gjor('Bilen er låst', 'laas')} /> : null;
@@ -86,7 +96,7 @@ function Flis(p: FlisProps) {
       {f === 'liten' ? (
         <><Rad stil={{ flex: 1 }}><View style={{ flex: 1 }}>{prosent}<Tx str={15}>{status}</Tx></View>{tegning(116)}</Rad><Rad>{varme}{laas}{slaaPaa}</Rad></>
       ) : f === 'bred' ? (
-        <Rad stil={{ flex: 1, gap: 18 }}>{tegning(210)}<View style={{ flex: 1 }}>{prosent}<Tx str={17}>{status}</Tx><Tx str={15} svak>{linje}</Tx></View><View style={{ gap: 6 }}>{varme}{laas}{slaaPaa}</View></Rad>
+        <Rad stil={{ flex: 1, gap: 18 }}>{tegning(venter ? 150 : 210)}<View style={{ flex: 1 }}>{prosent}<Tx str={17}>{status}</Tx><Tx str={15} svak>{linje}</Tx></View><View style={{ gap: 6, maxWidth: 210 }}>{varme}{laas}{slaaPaa}</View></Rad>
       ) : f === 'stor' ? (
         <Kolonner>
           <Kolonne del={1.9} fast>
@@ -101,7 +111,7 @@ function Flis(p: FlisProps) {
               </View>
             </View>
             <Knapper>{varme}{slaaPaa}</Knapper>
-            {!paa && aapent ? <Tx str={16} svak>Slår på varme, lås, bagasjerom, frunk og ladeport på denne skjermen.</Tx> : paa && !aapent ? <Tx str={16} svak>Lås og luker vises når veggen er låst opp.</Tx> : null}
+            {!paa && aapent ? <Tx str={17} svak>{venter ? 'Da vet bilen at det er deg. Det gjøres én gang for hver skjerm.' : avvist ? `Skjermen ble ikke godkjent: ${styring?.grunn ?? 'ukjent grunn'}` : 'Varme, lås, bagasjerom, frunk og ladeport. Skjermen godkjennes med en av lysknappene hjemme.'}</Tx> : paa && !aapent ? <Tx str={16} svak>Lås og luker vises når veggen er låst opp.</Tx> : null}
           </Kolonne>
           <Kolonne tittel="Lading">
             <Kort><Stolpe andel={(batteri ?? 0) / 100} farge="#8CF0A8" tykk={14} /><Tx str={19}>{lader ? (full ? `Full ${klokka(full)}` : 'Lader nå') : 'Lader ikke'}</Tx>{lader && (effekt != null || kmt != null) ? <Tx str={17} svak>{[effekt != null ? `${effekt.toFixed(1).replace('.', ',')} kW` : '', kmt != null ? `${Math.round(kmt)} km i timen` : ''].filter(Boolean).join(' · ')}</Tx> : null}</Kort>
@@ -110,11 +120,13 @@ function Flis(p: FlisProps) {
             {sist && !svarer ? <Tx str={16} svak>{`Sist hørt fra ${naar(isoDag(sist), na)} ${klokka(sist)}`}</Tx> : null}
           </Kolonne>
         </Kolonner>
+      ) : f === 'midt' ? (
+        <Delt del={1.25} venstre={<View style={{ alignItems: 'center' }}>{tegning(340)}</View>} hoyre={<><View style={{ flex: 1, justifyContent: 'center' }}><Tx str={64} vekt="800">{batteri != null ? `${Math.round(batteri)} %` : '–'}</Tx><Tx str={22} vekt="700">{status}</Tx><Tx str={17}>{linje}</Tx></View><Knapper>{varme}{laas}{luke('bagasjerom', 'Bagasjerom', 'suitcase.fill')}{slaaPaa}</Knapper></>} />
       ) : (
         <>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{tegning(Math.min(p.bredde - 40, Math.max(120, (p.hoyde - 230) / 0.42)))}</View>
           <Rad stil={{ gap: 14 }}>{prosent}<View style={{ flex: 1 }}><Tx str={18} vekt="700">{status}</Tx><Tx str={16}>{linje}</Tx></View></Rad>
-          <Knapper>{varme}{laas}{p.h > 2 || f === 'midt' ? luke('bagasjerom', 'Bagasjerom', 'suitcase.fill') : null}{slaaPaa}</Knapper>
+          <Knapper>{varme}{laas}{p.h > 2 ? luke('bagasjerom', 'Bagasjerom', 'suitcase.fill') : null}{slaaPaa}</Knapper>
         </>
       )}
     </Ramme>

@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { form, Ikon, klokka, KobleTil, isoDag, naar, Rad, Rader, Ramme, statusTekst, Tx, valgt } from './nye-felles';
+import { form, Ikon, klokka, KobleTil, isoDag, Midt, naar, Rad, Rader, Ramme, statusTekst, Tx, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // På min strekning: avvik der han kjører og pendler. Rolig når alt går som normalt.
@@ -28,6 +28,7 @@ function Flis(p: FlisProps) {
   return (
     <Ramme p={p} farge={alle.length ? '#6B4A12' : '#1F5E4B'} til={alle.length ? '#8A6420' : '#2D7A5E'} ikon="tram.fill" tittel="På min strekning">
       {k.status !== 'klar' && !k.data ? <KobleTil p={p} ikon="tram.fill" hva="Avvik der du kjører" hvordan={statusTekst(k, 'Koble til trafikkmeldingene, og velg banene bak blyanten.')} />
+        : !alle.length && p.h > 1 && !p.stor ? <Midt bilde={<Ikon navn="checkmark.circle.fill" str={96} farge="#B9F5C8" />} hode="Alt går som normalt" under={`Sjekket ${klokka(k.hentet ?? na)}`} />
         : !alle.length ? (
           <Rad stil={{ flex: 1, gap: 14, justifyContent: p.stor ? 'center' : undefined }}>
             <Ikon navn="checkmark.circle.fill" str={p.stor ? 80 : 46} farge="#B9F5C8" />

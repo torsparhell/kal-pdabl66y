@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { View } from 'react-native';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
-import { dagerFra, form, Hopp, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, Kort, naar, nyId, pluss, Rad, Rader, Ramme, Stor, stokk, tall, Tx, useGjor, useLager, useSkjerm, uten, valgt } from './nye-felles';
+import { dagerFra, Delt, form, Hopp, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, Kort, naar, nyId, pluss, Rad, Rader, Ramme, Stor, stokk, tall, Tx, useGjor, useLager, useSkjerm, uten, valgt } from './nye-felles';
 import { type Bilde, useKilde } from './data';
 import type { FlisProps, FlisType } from './typer';
 
@@ -67,6 +67,8 @@ function Flis(p: FlisProps) {
             {bilder.length > 1 ? <Rad>{stokk(bilder, idag).slice(0, 3).map((x) => <Image key={x.id} source={x.adresse} style={{ flex: 1, aspectRatio: 1, borderRadius: 16 }} contentFit="cover" />)}</Rad> : null}
           </Kolonne>
         </Kolonner>
+      ) : f === 'midt' ? (
+        <Delt venstre={<View style={{ alignItems: 'center' }}>{kattb(250)}</View>} hoyre={<><Tx str={36} vekt="800">{hode}</Tx><Tx str={18}>{av}</Tx>{skaaler}<Rader p={p} rader={rader.map((x) => ({ id: x.id, rad: logg(x) }))} /><Knapper>{knapp('mat', true)}{knapp('sand')}</Knapper></>} />
       ) : (
         <>
           <View style={{ alignItems: 'center' }}>{kattb(p.h > 2 ? 210 : 116)}</View>

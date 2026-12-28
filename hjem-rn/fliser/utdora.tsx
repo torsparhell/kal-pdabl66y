@@ -50,8 +50,9 @@ function Flis(p: FlisProps) {
     );
   };
   // Bare hele ruter: resten står i den store visningen
-  const lav = f === 'liten' || f === 'bred', pr = f === 'liten' ? 3 : f === 'bred' ? 6 : f === 'hoy' ? (p.h > 2 ? 3 : 2) : 4, antall = lav ? pr : pr * (f === 'hoy' && p.h > 2 ? 3 : 2);
-  const str = Math.min(Math.floor((p.bredde - 28 - (pr - 1) * 8 - 1) / pr), lav ? 108 : f === 'hoy' && p.h < 3 ? 122 : 150), vises = [...igjen, ...ting.filter((x) => tatt.includes(x.id))].slice(0, antall);
+  const lav = f === 'liten' || f === 'bred', pr = f === 'liten' ? 3 : f === 'bred' ? 6 : f === 'hoy' ? (p.h > 2 && ting.length > 6 ? 3 : 2) : ting.length > 6 ? 4 : 3, antall = lav ? pr : pr * (f === 'hoy' && p.h > 2 ? 3 : 2);
+  // Tittel, overskrift og knapperad er trukket fra høyden før rutene deler resten
+  const rader = Math.ceil(Math.min(antall, ting.length) / pr), str = Math.min(Math.floor((p.bredde - 28 - (pr - 1) * 8 - 1) / pr), lav ? 108 : Math.floor(((p.hoyde - (p.visTittel ? 54 : 28) - 26 - 44 - 20) / rader - 8) / 0.86)), vises = [...igjen, ...ting.filter((x) => tatt.includes(x.id))].slice(0, antall);
   const lys = hus?.some((x) => x.slag === 'lys' && x.tilstand === 'on'), stov = hus?.find((x) => x.slag === 'stovsuger' && x.kan.includes('start')), liste = valgt(p, 'utseende', 'ruter') === 'liste';
   return (
     <Ramme p={p} farge={alt ? '#1B6B3E' : '#7A3E10'} til={alt ? '#2A7F4B' : '#9A5718'} ikon="door.left.hand.open" tittel={f === 'liten' && !alt ? hode : 'Ut døra'} g={g}>

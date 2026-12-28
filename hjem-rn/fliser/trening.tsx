@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { dagerFra, form, Hopp, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, lengde, mandag, naar, pluss, Rad, Rader, Ramme, Ring, statusTekst, Stor, tall, Tx, uke, useGjor, valgt } from './nye-felles';
+import { dagerFra, Delt, form, Hopp, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, lengde, mandag, naar, pluss, Rad, Rader, Ramme, Ring, statusTekst, Stor, tall, Tx, uke, useGjor, valgt } from './nye-felles';
 import { nesteVakt } from './nye-vakt';
 import type { FlisProps, FlisType } from './typer';
 
@@ -32,7 +32,8 @@ function Flis(p: FlisProps) {
             <Kolonne tittel={kort ? 'Lett, for vakta er snart' : 'Tre som passer nå'}>{valgene(true)}<Rad>{start}</Rad>{pt ? <Kort><Rad><Ikon navn="heart.fill" str={24} farge="#FFB3D1" /><View style={{ flex: 1 }}><Tx str={19} vekt="700">Trening sammen</Tx><Tx str={17}>{`${Stor(naar(isoDag(pt.start), na))} ${klokka(pt.start)}`}</Tx></View></Rad></Kort> : null}</Kolonne>
             <Kolonne tittel="Siste økter">{alle.slice(0, 8).map((o) => <View key={o.id}>{okt(o)}</View>)}</Kolonne>
           </Kolonner>
-        ) : <>{ringer(f === 'midt' ? 80 : 62)}<Tx str={24} vekt="800">{hode}</Tx><Tx str={16} svak>{sist}</Tx><Rader p={p} rader={forslag.map((x, i) => ({ id: x[0], rad: valgene(false)[i] }))} /><Rad>{start}</Rad></>}
+        ) : f === 'midt' ? <Delt venstre={<>{ringer(86)}<Tx str={32} vekt="800">{hode}</Tx><Tx str={17} svak>{sist}</Tx></>} hoyre={<View style={{ flex: 1, justifyContent: 'center', gap: 10 }}>{valgene(true)}<Rad>{start}</Rad></View>} />
+        : <>{ringer(62)}<Tx str={24} vekt="800">{hode}</Tx><Tx str={16} svak>{sist}</Tx><Rader p={p} rader={forslag.map((x, i) => ({ id: x[0], rad: valgene(false)[i] }))} /><Rad>{start}</Rad></>}
     </Ramme>
   );
 }

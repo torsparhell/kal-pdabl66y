@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { bryter, form, Ikon, isoDag, Kn, KobleTil, naar, Rad, Rader, Ramme, statusTekst, Stor, Tx, useAapent, useGjor } from './nye-felles';
+import { bryter, form, Ikon, isoDag, Kn, KobleTil, Midt, naar, Rad, Rader, Ramme, statusTekst, Stor, Tx, useAapent, useGjor } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Kasserer-kø: bilagene som venter på Tor. «Litt»: bare antallet. Hvem, hva og beløp vises når veggen er åpen. Alt gjøres i Regnskap.
@@ -23,6 +23,7 @@ function Flis(p: FlisProps) {
   return (
     <Ramme p={p} farge="#2F4E46" til="#456C5E" ikon="doc.text.fill" tittel="Bilag" g={g}>
       {f === 'liten' || f === 'bred' ? <Rad stil={{ flex: 1, gap: 16 }}><Bunke antall={n} str={100} /><View style={{ flex: 1 }}><Tx str={22} vekt="800">{hode}</Tx>{aapent && n ? <Tx str={16}>{`Eldst: ${alle[0].navn}`}</Tx> : null}</View>{f === 'bred' ? <Kn ikon="arrow.up.forward.app.fill" tekst="Åpne Regnskap" trykk={() => app()} /> : null}</Rad>
+        : !p.stor && (!aapent || !n) ? <Midt bilde={<Bunke antall={n} str={140} />} hode={hode} />
         : <><Rad stil={{ gap: 16 }}><Bunke antall={n} str={p.stor ? 120 : 84} /><Tx str={p.stor ? 38 : 22} vekt="800" style={{ flex: 1 }}>{hode}</Tx>{p.stor ? <Kn sterk ikon="arrow.up.forward.app.fill" tekst="Åpne Regnskap" trykk={() => app()} /> : null}</Rad>
           {aapent ? <Rader p={p} luft={p.stor ? 8 : 4} rader={alle.map((b) => ({ id: b.id, rad: rad(b) }))} /> : n ? <Tx str={17} svak>Bilagene vises når veggen er låst opp.</Tx> : null}</>}
     </Ramme>

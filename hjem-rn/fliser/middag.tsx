@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { bryter, dagerFra, Felt, FLATE, form, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, naar, nyId, pluss, Rad, Rader, Ramme, stokk, Stor, Tx, ukedag, useGjor, useLager, uten } from './nye-felles';
+import { bryter, dagerFra, Delt, Felt, FLATE, form, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, naar, nyId, pluss, Rad, Rader, Ramme, stokk, Stor, Tx, ukedag, useGjor, useLager, uten } from './nye-felles';
 import { type Rett, RETTER } from './nye-retter';
 import type { FlisProps, FlisType } from './typer';
 
@@ -41,7 +41,7 @@ function Flis(p: FlisProps) {
     <Ramme p={p} farge="#8F3A12" til="#B5621B" ikon="fork.knife" tittel="Middag" g={g}>
       {f === 'liten' ? (
         i?.r ? <Rad stil={{ flex: 1, gap: 12 }}><View style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: FLATE, alignItems: 'center', justifyContent: 'center' }}><Ikon navn={i.r.ikon} str={38} farge="#FFE0B0" /></View><View style={{ flex: 1 }}><Tx str={24} vekt="800">{i.r.navn}</Tx><Tx str={16}>{i.hvem ? `${i.hvem} lager, ${i.r.min} min` : `Tar ${i.r.min} min`}</Tx></View></Rad>
-          : <><Tx str={21} vekt="800">{sen(idag) ? 'Noe raskt i kveld?' : 'Hva frister i kveld?'}</Tx><View style={{ flex: 1 }} /><Knapper>{tre.slice(0, 2).map((r) => forslag(r))}{byttKn}</Knapper></>
+          : <><Tx str={21} vekt="800">{sen(idag) ? 'Noe raskt i kveld?' : 'Hva frister i kveld?'}</Tx><View style={{ flex: 1 }} /><Rad stil={{ gap: 6 }}>{tre.slice(0, 2).map((r) => <Kn key={r.id} fyll tekst={r.navn} trykk={() => velg(r)} />)}{byttKn}</Rad></>
       ) : f === 'bred' ? (
         <Rad stil={{ flex: 1, gap: 18 }}>
           <View style={{ flex: 1 }}>{i?.r ? <><Tx str={30} vekt="800">{i.r.navn}</Tx><Tx str={17}>{i.hvem ? `${i.hvem} lager, ${i.r.min} min` : `Tar ${i.r.min} min`}</Tx></> : <Tx str={26} vekt="800">Hva frister i kveld?</Tx>}{im?.r ? <Tx str={16} svak>{`I morgen: ${im.r.navn}`}</Tx> : null}</View>
@@ -64,9 +64,11 @@ function Flis(p: FlisProps) {
             </Kolonne>
           ) : l.v.retter.length ? <Kolonne tittel="Egne retter">{l.v.retter.map((r) => <Rad key={r.id} stil={{ minHeight: 44 }}><Tx str={19} style={{ flex: 1 }}>{r.navn}</Tx><Kn ikon="xmark" navn={`Ta bort ${r.navn}`} trykk={() => l.gjor(`${r.navn} er tatt bort`, (x) => ({ ...x, retter: uten(x.retter, r.id) }))} /></Rad>)}</Kolonne> : null}
         </Kolonner>
+      ) : f === 'midt' ? (
+        <Delt venstre={<>{i?.r ? <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: FLATE, alignItems: 'center', justifyContent: 'center' }}><Ikon navn={i.r.ikon} str={46} farge="#FFE0B0" /></View> : null}<Tx str={34} vekt="800">{i?.r?.navn ?? 'Hva frister i kveld?'}</Tx>{i?.r ? <><Tx str={18}>{i.hvem ? `${i.hvem} lager, ${i.r.min} min` : `Tar ${i.r.min} min`}</Tx><Rad><Kn ikon="cart.fill" tekst="Til handlelista" trykk={() => handle(i.r!)} /></Rad></> : <Knapper>{tre.map((r) => forslag(r, true))}{byttKn}</Knapper>}</>} hoyre={<Rader p={p} rader={uke.slice(1).map((x) => ({ id: x, rad: ukerad(x) }))} />} />
       ) : (
         <>
-          <Tx str={f === 'midt' ? 34 : 27} vekt="800">{i?.r?.navn ?? 'Hva frister i kveld?'}</Tx>
+          <Tx str={27} vekt="800">{i?.r?.navn ?? 'Hva frister i kveld?'}</Tx>
           {i?.r ? <Tx str={17}>{i.hvem ? `${i.hvem} lager, ${i.r.min} min` : `Tar ${i.r.min} min`}</Tx> : null}
           {i?.r ? <Rad><Kn ikon="cart.fill" tekst="Til handlelista" trykk={() => handle(i.r!)} /></Rad> : <Knapper>{tre.map((r) => forslag(r, true))}{byttKn}</Knapper>}
           <Rader p={p} rader={uke.slice(1).map((x) => ({ id: x, rad: ukerad(x) }))} />

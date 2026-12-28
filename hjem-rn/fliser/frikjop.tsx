@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { form, isoDag, Kn, Kolonne, Kolonner, Kort, mandag, MND, naar, pluss, Rad, Ramme, Ring, Stor, tall, Tx, uke, useGjor, useLager } from './nye-felles';
+import { Delt, form, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, mandag, Midt, MND, naar, pluss, Rad, Ramme, Ring, Stor, tall, Tx, uke, useGjor, useLager } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Frikjøp: 930-dagene, og orgperm for seg fordi arbeidsgiveren betaler dem. Fra TPO når det er koblet til, ellers trykker han dagene selv.
@@ -42,6 +42,7 @@ function Flis(p: FlisProps) {
   return (
     <Ramme p={p} farge="#1F4E6B" til="#2E7480" ikon="calendar.badge.checkmark" tittel="Frikjøp" g={g}>
       {tom && (f === 'liten' || f === 'bred') ? <><Tx str={21} vekt="800">Hvilke dager har du frikjøp?</Tx><View style={{ flex: 1 }} /><Rad><Kn sterk ikon="calendar" tekst="Trykk på dagene" trykk={p.maksimer} /></Rad></>
+        : tom && f !== 'stor' ? <Midt bilde={<Ikon navn="calendar.badge.checkmark" str={90} farge="#8CF0A8" />} hode="Hvilke dager har du frikjøp?"><Kn sterk ikon="calendar" tekst="Trykk på dagene" trykk={p.maksimer} /></Midt>
         : f === 'liten' ? <Rad stil={{ flex: 1, gap: 14 }}>{stort(96)}<View style={{ flex: 1 }}><Tx str={18} vekt="700">{tallTekst}</Tx><Tx str={16} svak>{nesteTekst}</Tx></View></Rad>
         : f === 'bred' ? <Rad stil={{ flex: 1, gap: 18 }}>{stort(108)}<View style={{ flex: 1 }}><Tx str={20} vekt="700">{tallTekst}</Tx><Tx str={17} svak>{nesteTekst}</Tx></View><View style={{ gap: 4 }}>{kommer.slice(0, 4).map(([d, v]) => <Rad key={d}>{farge(v)}<Tx str={17}>{Stor(naar(d, na))}</Tx></Rad>)}</View></Rad>
         : f === 'stor' ? (
@@ -55,7 +56,8 @@ function Flis(p: FlisProps) {
               {kommer.length ? <Tx str={18} vekt="700" svak>Kommer</Tx> : null}{kommer.slice(0, 10).map(([d, v]) => <Rad key={d} stil={{ minHeight: 36 }}>{farge(v, 18)}<Tx str={19} style={{ flex: 1 }}>{Stor(naar(d, na))}</Tx><Tx str={16} svak>{S[v][0]}</Tx></Rad>)}
             </Kolonne>
           </Kolonner>
-        ) : <><Rad stil={{ gap: 12 }}>{stort(76)}<View style={{ flex: 1 }}><Tx str={17} vekt="700">{tallTekst}</Tx><Tx str={15} svak>{nesteTekst}</Tx></View></Rad><View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>{mnd(0, p.h > 2 ? 30 : 21, false)}{p.h > 2 ? mnd(1, 24, false) : null}</View>{p.h > 2 ? forklar : null}</>}
+        ) : f === 'midt' ? <Delt venstre={<><Rad stil={{ gap: 14 }}>{stort(120)}<Tx str={20} vekt="700" style={{ flex: 1 }}>{tallTekst}</Tx></Rad>{kommer.slice(0, 4).map(([d, v]) => <Rad key={d}>{farge(v)}<Tx str={17}>{Stor(naar(d, na))}</Tx></Rad>)}</>} hoyre={<View style={{ flex: 1, justifyContent: 'center' }}>{mnd(0, 40, false)}</View>} />
+        : <><Rad stil={{ gap: 12 }}>{stort(76)}<View style={{ flex: 1 }}><Tx str={17} vekt="700">{tallTekst}</Tx><Tx str={15} svak>{nesteTekst}</Tx></View></Rad><View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>{mnd(0, p.h > 2 ? 30 : 21, false)}{p.h > 2 ? mnd(1, 24, false) : null}</View>{p.h > 2 ? forklar : null}</>}
     </Ramme>
   );
 }

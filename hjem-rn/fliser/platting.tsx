@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { type Vaersted, useKilde } from './data';
-import { bytt, dagerFra, Felt, form, Hopp, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, Kryss, naar, nyId, Rad, Rader, Ramme, Stolpe, Stor, Tx, useAapent, useGjor, useLager, uten, valgt } from './nye-felles';
+import { bytt, dagerFra, Delt, Felt, form, Hopp, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, Kryss, naar, nyId, Rad, Rader, Ramme, Stolpe, Stor, Tx, useAapent, useGjor, useLager, uten, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Plattingen: legges planke for planke etter hvert som stegene blir gjort. Sparingen vises i prosent, og bare når det er åpent.
@@ -45,7 +45,7 @@ function Flis(p: FlisProps) {
       ) : f === 'stor' ? (
         <Kolonner>
           <Kolonne del={1.2} fast>
-            <View style={{ alignItems: 'center' }}>{tegn(390)}</View>
+            <View style={{ alignItems: 'center' }}>{tegn(346)}</View>
             <Rad stil={{ gap: 16 }}><Tx str={54} vekt="800">{prosent}</Tx><Tx str={21} style={{ flex: 1 }}>{status}</Tx></Rad>
             {spart != null ? <Kort><Tx str={17}>{`${Math.round(spart * 100)} % er spart`}</Tx><Stolpe andel={spart} farge="#FFD166" /></Kort> : null}
             {igjen > 0 ? <Tx str={18} svak>{`${igjen} dager til ${naar(sommer, na)}`}</Tx> : null}
@@ -59,6 +59,8 @@ function Flis(p: FlisProps) {
             {bilder.map((x) => <View key={x.id} style={{ gap: 4 }}><Image source={x.adresse} style={{ width: '100%', aspectRatio: 1.5, borderRadius: 16 }} contentFit="cover" /><Tx str={15} svak>{Stor(naar(x.dato, na))}</Tx></View>)}
           </Kolonne>
         </Kolonner>
+      ) : f === 'midt' ? (
+        <Delt venstre={<><View style={{ alignItems: 'center' }}>{tegn(310)}</View><Rad stil={{ gap: 14 }}><Tx str={42} vekt="800">{prosent}</Tx><View style={{ flex: 1 }}>{spart != null ? <Tx str={16}>{`${Math.round(spart * 100)} % spart`}</Tx> : null}{torre.length ? <Tx str={16} svak>{`Tørt nok ute ${naar(torre[0].dato, na)}`}</Tx> : null}</View></Rad></>} hoyre={<Rader p={p} rader={steg.filter((x) => !x.ferdig).map((x) => ({ id: x.id, rad: rad('steg')(x) }))} />} />
       ) : (
         <><View style={{ alignItems: 'center' }}>{tegn(Math.min(p.bredde - 40, p.h > 2 ? 420 : 250))}</View><Rad stil={{ gap: 12 }}><Tx str={34} vekt="800">{prosent}</Tx><Tx str={16} style={{ flex: 1 }}>{torre.length ? `Tørt nok til å jobbe ute ${naar(torre[0].dato, na)}` : status}</Tx></Rad><Rader p={p} rader={steg.filter((x) => !x.ferdig).map((x) => ({ id: x.id, rad: rad('steg')(x) }))} /></>
       )}

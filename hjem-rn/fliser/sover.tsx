@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { form, klokka, Kn, Knapper, lengde, Rad, Ramme, Ring, Tx, useGjor, useLager, useSkjerm } from './nye-felles';
+import { form, Ikon, klokka, Kn, Knapper, lengde, Ramme, Ring, Tx, useGjor, useLager, useSkjerm } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Stille i huset: «Tor sover til 14.00». Raden lager.sover leses av alle veggene, og den som spiller lyd eller leser opp, skal være stille så lenge den gjelder.
@@ -10,11 +10,11 @@ const TIME = 3600000;
 type Sover = { fra?: number; til?: number; hvem?: string };
 
 /** Halvmåne og stjerner bak innholdet */
-function Himmel({ natt }: { natt: boolean }) {
+function Himmel({ natt, maane }: { natt: boolean; maane: boolean }) {
   return (
-    <Svg width="100%" height="100%" viewBox="0 0 350 170" preserveAspectRatio="xMaxYMin slice">
-      {natt ? <><Path d="M318 26a34 34 0 1 0 14 54a28 28 0 1 1 -14 -54z" fill="#FFE9A8" opacity={0.9} />{[[40, 22], [92, 140], [150, 18], [214, 44], [246, 128], [190, 150], [16, 96]].map(([x, y], i) => <Circle key={i} cx={x} cy={y} r={i % 3 ? 1.6 : 2.6} fill="#fff" opacity={0.6} />)}</>
-        : <Circle cx={330} cy={14} r={56} fill="#FFE08A" opacity={0.25} />}
+    <Svg width="100%" height="100%" viewBox="0 0 350 170" preserveAspectRatio="xMaxYMid slice">
+      {natt ? <>{maane ? <Path d="M318 26a34 34 0 1 0 14 54a28 28 0 1 1 -14 -54z" fill="#FFE9A8" opacity={0.9} /> : null}{[[40, 22], [92, 140], [150, 18], [214, 44], [246, 128], [190, 150], [16, 96]].map(([x, y], i) => <Circle key={i} cx={x} cy={y} r={i % 3 ? 1.6 : 2.6} fill="#fff" opacity={maane ? 0.5 : 0.25} />)}</>
+        : <Path d="M318 26a34 34 0 1 0 14 54a28 28 0 1 1 -14 -54z" fill="#fff" opacity={0.16} />}
     </Svg>
   );
 }
@@ -29,7 +29,7 @@ function Flis(p: FlisProps) {
   const vaken = <Kn sterk ikon="sun.max.fill" tekst="Våken nå" trykk={() => l.gjor('God morgen!', (x) => ({ ...x, til: Date.now() }))} />;
   const valg = <Knapper>{(p.stor || f === 'midt' ? [1, 2, 4, 6, 8] : etterNatt ? [6, 7] : [2, 8]).map((n) => <Kn key={n} tekst={`${n} timer`.replace('1 timer', '1 time')} ikon={p.h === 1 && p.b === 1 ? undefined : 'moon.fill'} trykk={() => start(n)} />)}</Knapper>;
   return (
-    <Ramme p={p} farge={natt ? '#151A3C' : '#3C4A78'} til={natt ? '#2B2F66' : '#5B6BA0'} ikon="moon.zzz.fill" tittel="Stille i huset" g={g} bak={<Himmel natt={natt} />}>
+    <Ramme p={p} farge={natt ? '#151A3C' : '#3C4A78'} til={natt ? '#2B2F66' : '#5B6BA0'} ikon="moon.zzz.fill" tittel="Stille i huset" g={g} bak={natt || (p.h === 1 && !p.stor) ? <Himmel natt={natt} maane={p.h === 1 && !p.stor} /> : undefined}>
       {natt ? (
         f === 'liten' || f === 'bred' ? (
           <><Tx str={24} vekt="800" style={{ marginRight: 74 }}>{`${hvem} sover til ${klokka(til)}`}</Tx><View style={{ flex: 1 }} /><Knapper>{forleng}{vaken}</Knapper></>
@@ -44,7 +44,8 @@ function Flis(p: FlisProps) {
         )
       ) : (
         <View style={{ flex: 1, justifyContent: p.h === 1 && !p.stor ? 'space-between' : 'center', gap: 12, alignItems: p.stor ? 'center' : undefined }}>
-          <View><Tx str={p.stor ? 44 : 22} vekt="800" midt={p.stor}>{etterNatt ? 'Hjemme fra nattevakt?' : 'Skal noen sove?'}</Tx>{p.h > 1 || p.stor || p.b > 1 ? <Tx str={p.stor ? 21 : 17} midt={p.stor}>Da er veggene stille, og alle ser hvor lenge.</Tx> : null}</View>
+          {p.stor || p.h > 1 ? <View style={{ alignItems: p.stor ? 'center' : 'flex-start' }}><Ikon navn="moon.zzz.fill" str={p.stor ? 150 : 84} farge="#FFE9A8" /></View> : null}
+          <View><Tx str={p.stor ? 44 : p.h > 1 ? 28 : 22} vekt="800" midt={p.stor}>{etterNatt ? 'Hjemme fra nattevakt?' : 'Skal noen sove?'}</Tx>{p.h > 1 || p.stor || p.b > 1 ? <Tx str={p.stor ? 21 : 17} midt={p.stor}>Da er veggene stille, og alle ser hvor lenge.</Tx> : null}</View>
           {valg}
         </View>
       )}

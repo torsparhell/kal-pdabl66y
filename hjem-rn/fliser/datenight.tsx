@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { utfor } from './data';
-import { dagerFra, Felt, form, FLATE, Ikon, isoDag, klokka, Kn, Kolonne, Kolonner, Kort, lengde, naar, nyId, Rad, Ramme, Stor, stokk, tall, Tx, useAapent, useGjor, useSkjerm, uten } from './nye-felles';
+import { dagerFra, Felt, form, FLATE, Ikon, isoDag, klokka, Kn, Kolonne, Kolonner, Kort, lengde, Midt, naar, nyId, Rad, Ramme, Stor, stokk, tall, Tx, useAapent, useGjor, useSkjerm, uten } from './nye-felles';
 import { type Ide, IDEER, type Luke, useOss } from './nye-oss';
 import type { FlisProps, FlisType } from './typer';
 
@@ -40,7 +40,9 @@ function Flis(p: FlisProps) {
   const rytme = siden === null ? '' : siden >= uker ? 'Passer fint nå' : `Neste passer om ${uker - siden === 1 ? 'en uke' : `${uker - siden} uker`}`;
   return (
     <Ramme p={p} farge="#5B1F5E" til="#B0483F" ikon="wineglass.fill" tittel="Date Night-forslag" g={g}>
-      {!aapent && !p.stor ? (
+      {!aapent && p.h > 1 && !p.stor ? (
+        <Midt bilde={<Ikon navn="wineglass.fill" str={100} farge="#FFD0A8" />} hode={satt ? Stor(naar(satt.iso, na)) : hode} under={satt ? 'Satt av til dere to' : luke ? hvem : 'Ingen kveld ennå'} />
+      ) : !aapent && !p.stor ? (
         <Rad stil={{ flex: 1, gap: 14 }}><Ikon navn="wineglass.fill" str={56} farge="#FFD0A8" /><View style={{ flex: 1 }}><Tx str={24} vekt="800">{satt ? Stor(naar(satt.iso, na)) : hode}</Tx><Tx str={16}>{satt ? 'Satt av til dere to' : luke ? hvem : 'Ingen kveld ennå'}</Tx></View></Rad>
       ) : f === 'liten' ? (
         satt ? <Rad stil={{ flex: 1, gap: 14 }}><Ikon navn="heart.fill" str={52} farge="#FFD0A8" /><View style={{ flex: 1 }}><Tx str={24} vekt="800">{Stor(naar(satt.iso, na))}</Tx><Tx str={17}>{satt.tekst}</Tx></View></Rad>
@@ -53,7 +55,7 @@ function Flis(p: FlisProps) {
             <Tx str={40} vekt="800">{luke ? `${hode} ${tid}` : 'Finn en kveld'}</Tx>
             <Tx str={20}>{luke ? [hvem, `${lengde(luke.til - luke.fra)} sammen`, vaer ? (vaer.vaatt ? 'regn, så inne passer best' : `opphold og ${Math.round(vaer.maks)}°`) : ''].filter(Boolean).join(' · ') : 'Vaktene er ikke hentet ennå. Trykk på dagene dere har fri i flisa «Oss to».'}</Tx>
             {lukene.length > 1 ? <Rad stil={{ flexWrap: 'wrap' }}>{lukene.map((x) => <Kn key={x.iso} tekst={Stor(naar(x.iso, na))} paa={x.iso === luke?.iso} ikon={x.hvem === 'begge' ? 'heart.fill' : undefined} trykk={() => settDag(x.iso)} />)}</Rad> : null}
-            <Rad stil={{ flex: 1, alignItems: 'stretch', gap: 14, maxHeight: 280 }}>{tre.map(forslag)}</Rad>
+            <Rad stil={{ flex: 1, alignItems: 'stretch', gap: 14, maxHeight: 340 }}>{tre.map(forslag)}</Rad>
             <Rad>{andre}</Rad>
           </Kolonne>
           <Kolonne tittel="Ønskelista vår">
@@ -68,7 +70,7 @@ function Flis(p: FlisProps) {
       ) : (
         <>
           <Tx str={f === 'midt' ? 30 : 24} vekt="800">{satt ? `${Stor(naar(satt.iso, na))}: ${satt.tekst}` : hode}</Tx>
-          <Tx str={16}>{satt ? 'Satt av. Her er flere ideer til neste gang' : luke ? `${hvem}, ${tid}` : 'Vaktene er ikke hentet ennå. Her er noen ideer'}</Tx>
+          <Tx str={16}>{satt ? luke ? `Satt av. Neste ledige er ${naar(luke.iso, na)}` : 'Satt av. Her er flere ideer' : luke ? `${hvem}, ${tid}` : 'Vaktene er ikke hentet ennå. Her er noen ideer'}</Tx>
           <View style={{ flex: 1, gap: 8, flexDirection: f === 'midt' ? 'row' : 'column' }}>{tre.map(forslag)}</View>
           <Rad>{andre}</Rad>
         </>

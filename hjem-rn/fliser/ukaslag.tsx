@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { type Gjoremal, useKilde } from './data';
-import { bryter, Felt, form, Hopp, Ikon, isoDag, Kn, KobleTil, Kolonne, Kolonner, Kort, Kryss, mandag, naar, nyId, Rad, Rader, Ramme, Ring, statusTekst, stokk, Stor, tall, Tx, uke, useGjor, useLager, useSkjerm, uten } from './nye-felles';
+import { bryter, Delt, Felt, form, Hopp, Ikon, isoDag, Kn, KobleTil, Kolonne, Kolonner, Kort, Kryss, mandag, naar, nyId, Rad, Rader, Ramme, Ring, statusTekst, stokk, Stor, tall, Tx, uke, useGjor, useLager, useSkjerm, uten } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Husarbeid sammen: poengene deres mot et felles mål. Laget vinner. Bidragene kan vises, men aldri som en taper.
@@ -47,8 +47,10 @@ function Flis(p: FlisProps) {
           </Kolonne>
           <Kolonne tittel="Gjort denne uka">{gjort.length ? gjort.map((x) => <Rad key={x.id} stil={{ minHeight: 44 }}><Ikon navn="checkmark.circle.fill" str={22} farge={FARGER[x.av ?? ''] ?? '#B9F5C8'} /><View style={{ flex: 1 }}><Tx str={18}>{x.tekst}</Tx><Tx str={15} svak>{[Stor(naar(isoDag(x.gjort!), na)), x.av].filter(Boolean).join(', ')}</Tx></View><Tx str={18} vekt="800" style={{ color: '#FFE08A' }}>{`+${poeng(x)}`}</Tx></Rad>) : <Tx str={18} svak>Det første dere gjør, står her.</Tx>}</Kolonne>
         </Kolonner>
+      ) : f === 'midt' ? (
+        <Delt venstre={<View style={{ alignItems: 'center', gap: 8 }}>{ring(210)}<Tx str={24} vekt="800" midt>{hode}</Tx>{sammen}</View>} hoyre={<><Rader p={p} rader={tre.map((x) => ({ id: x.id, rad: oppgave(x) }))} />{andre ? <Rad>{andre}</Rad> : null}</>} />
       ) : (
-        <><Rad stil={{ gap: 14 }}>{ring(f === 'midt' ? 150 : 116)}<View style={{ flex: 1, gap: 4 }}><Tx str={f === 'midt' ? 28 : 19} vekt="800">{hode}</Tx>{sammen}</View></Rad><Rader p={p} rader={tre.map((x) => ({ id: x.id, rad: oppgave(x) }))} />{andre ? <Rad>{andre}</Rad> : null}</>
+        <><Rad stil={{ gap: 14 }}>{ring(116)}<View style={{ flex: 1, gap: 4 }}><Tx str={19} vekt="800">{hode}</Tx>{sammen}</View></Rad><Rader p={p} rader={tre.map((x) => ({ id: x.id, rad: oppgave(x) }))} />{andre ? <Rad>{andre}</Rad> : null}</>
       )}
     </Ramme>
   );

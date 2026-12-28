@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { Felt, form, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, lengde, naar, nyId, Rad, Ramme, Ring, statusTekst, Tx, useGjor, useLager, uten, valgt } from './nye-felles';
+import { Delt, Felt, form, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, lengde, naar, nyId, Rad, Ramme, Ring, statusTekst, Tx, useGjor, useLager, uten, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // 3D-printeren (Bambu Lab, fra Home Assistant). Bare følge med: ingen start, stopp eller pause, det krever en modus som ødelegger Bambu-appen.
@@ -28,7 +28,7 @@ function Flis(p: FlisProps) {
   const hode = venter ? 'Ferdig, hentes' : igang ? (u.tilstand === 'pause' ? 'Satt på pause' : u.ferdig ? `Ferdig ${isoDag(u.ferdig) === isoDag(na) ? '' : `${naar(isoDag(u.ferdig), na)} `}${klokka(u.ferdig)}` : 'Skriver ut') : 'Ledig';
   const under = igang || venter ? u!.navn : neste ? `Neste: ${neste.tekst}` : 'Klar for noe nytt', hentet = venter ? <Kn sterk ikon="checkmark" tekst="Hentet" trykk={() => l.gjor('Plata er tom', (x) => ({ ...x, hentet: nokkel }))} /> : null;
   const figur = (str: number, slag = valgt(p, 'utseende', 'lag')) => (slag === 'lag' ? <Lag andel={andel} str={str} farge={farge} /> : <Ring andel={andel} str={str} tykk={Math.max(9, str * 0.08)} farge={farge}>{igang ? <Tx str={str * 0.25} vekt="800">{`${Math.round(u?.prosent ?? 0)} %`}</Tx> : <Ikon navn={venter ? 'checkmark' : 'cube.fill'} str={str * 0.36} />}</Ring>);
-  const prosent = igang && u.prosent != null ? `${Math.round(u.prosent)} %` : '';
+  const prosent = igang && u.prosent != null && (p.stor || valgt(p, 'utseende', 'lag') === 'lag') ? `${Math.round(u.prosent)} %` : '';
   const spoler = (str: number) => <Rad stil={{ gap: str * 0.3 }}>{u?.filament?.map((x) => <View key={x.spor} accessibilityLabel={`Spor ${x.spor}: ${x.navn}`} style={{ width: str, height: str, borderRadius: str / 2, backgroundColor: x.farge.slice(0, 7), borderWidth: x.iBruk ? 4 : 2, borderColor: x.iBruk ? '#fff' : 'rgba(255,255,255,.5)' }} />)}</Rad>;
   const kofelt = <Felt hint="Neste utskrift" ferdig={(t) => l.gjor(`${t} står i kø`, (x) => ({ ...x, ko: [...x.ko, { id: nyId(), tekst: t }] }))} />;
   return (
@@ -51,6 +51,8 @@ function Flis(p: FlisProps) {
               {l.v.ko.map((x, i) => <Rad key={x.id} stil={{ minHeight: 44 }}><Tx str={19} vekt={i ? '500' : '700'} style={{ flex: 1 }}>{x.tekst}</Tx><Kn ikon="checkmark" navn={`${x.tekst} er skrevet ut`} trykk={() => l.gjor(`${x.tekst} er tatt av køen`, (v) => ({ ...v, ko: uten(v.ko, x.id) }))} /></Rad>)}{kofelt}
             </Kolonne>
           </Kolonner>
+        ) : f === 'midt' ? (
+          <Delt venstre={<View style={{ alignItems: 'center' }}>{figur(270)}</View>} hoyre={<><View style={{ flex: 1, justifyContent: 'center', gap: 4 }}>{prosent ? <Tx str={64} vekt="800">{prosent}</Tx> : null}<Tx str={24} vekt="800">{hode}</Tx><Tx str={18}>{under}</Tx></View>{spoler(34)}{hentet ? <Rad>{hentet}</Rad> : null}</>} />
         ) : (
           <><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{figur(Math.min(p.bredde - 90, p.hoyde - 190))}</View><Rad stil={{ gap: 12 }}>{prosent ? <Tx str={36} vekt="800">{prosent}</Tx> : null}<View style={{ flex: 1 }}><Tx str={20} vekt="800">{hode}</Tx><Tx str={16}>{under}</Tx></View></Rad><Rad>{spoler(26)}<View style={{ flex: 1 }} />{hentet}</Rad></>
         )}

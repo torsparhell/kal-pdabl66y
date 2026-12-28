@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { type LayoutChangeEvent, View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { bryter, form, Hopp, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, Rad, Ramme, statusTekst, tall, Tx, useAapent, useGjor, useSkjerm, valgt } from './nye-felles';
+import { bryter, Delt, form, Hopp, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, Midt, Rad, Ramme, statusTekst, tall, Tx, useAapent, useGjor, useSkjerm, valgt } from './nye-felles';
 import { Merke, Rundt, SistSett, Sporliste, stedTekst, Strekning, togplass, usePosisjoner, velgKilde } from './sporing';
 import type { FlisProps, FlisType } from './typer';
 
@@ -28,6 +28,7 @@ function Flis(p: FlisProps) {
   const sett = !aapent ? null : paaToget ? <Tx str={15} svak>Anslag etter dagsverket</Tx> : pos ? <SistSett tid={pos.tid} na={na} str={f === 'stor' ? 18 : 15} /> : null;
   // En lapp på veggen, ikke en melding til telefonen. Tor trenger den ikke selv.
   const lapp = profil !== 'Tor' ? <Rad><Kn ikon="note.text" tekst="Lapp: Ring når du kan" trykk={() => g.kjor('Lappen til Tor henger på veggen', 'beskjeder.ny', { til: 'Tor', fra: profil, tekst: 'Ring når du kan' })} /></Rad> : null;
+  const kart = <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={maal}>{aapent && hjem && !paaToget && str > 120 ? <Rundt ting={egen} hjem={hjem} str={str} na={na} /> : null}</View>;
   const start = tog?.fra ? tog.punkter.indexOf(tog.fra) : 0;
   return (
     <Ramme p={p} farge="#2B3A8C" til="#5146A8" ikon="figure.walk" tittel="Hvor er Tor nå" g={g}>
@@ -51,7 +52,7 @@ function Flis(p: FlisProps) {
                   <Rad key={x.tid} stil={{ minHeight: 32 }}><Tx str={20} vekt="800" style={{ width: 66 }}>{klokka(x.tid)}</Tx><Tx str={20} vekt={x === tog.til ? '800' : '500'} style={{ flex: 1 }}>{x.sted}</Tx></Rad>
                 ))}
               </Kort>
-            ) : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={maal}>{aapent && hjem && !paaToget && str > 120 ? <Rundt ting={egen} hjem={hjem} str={str} na={na} /> : null}</View>}
+            ) : kart}
             {lapp}
           </Kolonne>
           <Kolonne tittel="Alt som spores">
@@ -60,14 +61,18 @@ function Flis(p: FlisProps) {
             {!aapent ? <Tx str={16} svak>Stedene vises når veggen er låst opp.</Tx> : null}
           </Kolonne>
         </Kolonner>
+      ) : p.h > 1 && !p.stor && !aapent ? (
+        <Midt bilde={<Merke x={merke} str={110} />} hode={hode}>{lapp}</Midt>
+      ) : f === 'midt' ? (
+        <Delt venstre={<><Merke x={merke} str={76} /><Tx str={34} vekt="800">{hode}</Tx>{under ? <Tx str={20}>{under}</Tx> : null}{sett}{lapp}</>} hoyre={linje ? <View style={{ flex: 1, justifyContent: 'center', gap: 16 }}>{linje}{tog!.punkter.slice(start, start + 4).map((x) => <Rad key={x.tid}><Tx str={18} vekt="800" style={{ width: 60 }}>{klokka(x.tid)}</Tx><Tx str={18} style={{ flex: 1 }}>{x.sted}</Tx></Rad>)}</View> : kart} />
       ) : (
         <>
           <Rad stil={{ gap: 12 }}>
             <Merke x={merke} str={f === 'bred' ? 44 : 56} />
-            <View style={{ flex: 1 }}><Tx str={f === 'midt' ? 34 : 25} vekt="800">{hode}</Tx>{under ? <Tx str={f === 'midt' ? 20 : 17}>{under}</Tx> : null}</View>
+            <View style={{ flex: 1 }}><Tx str={25} vekt="800">{hode}</Tx>{under ? <Tx str={17}>{under}</Tx> : null}</View>
           </Rad>
           {linje}
-          {f !== 'bred' ? <><View style={{ flex: 1 }} />{lapp}{sett}</> : linje ? null : sett}
+          {f !== 'bred' ? <>{paaToget && aapent && p.h > 2 ? <View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>{tog.punkter.slice(start, start + 5).map((x) => <Rad key={x.tid}><Tx str={18} vekt="800" style={{ width: 60 }}>{klokka(x.tid)}</Tx><Tx str={18} style={{ flex: 1 }}>{x.sted}</Tx></Rad>)}</View> : kart}{lapp}{sett}</> : linje ? null : sett}
         </>
       )}
     </Ramme>

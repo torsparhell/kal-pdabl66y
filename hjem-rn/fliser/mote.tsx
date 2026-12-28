@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { form, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, Kryss, lengde, MND, naar, Rad, Rader, Ramme, statusTekst, Stor, tall, Tx, useAapent, useGjor, useLager } from './nye-felles';
+import { form, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, Kryss, lengde, Midt, MND, naar, Rad, Rader, Ramme, statusTekst, Stor, tall, Tx, useAapent, useGjor, useLager } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Neste møte: tid, sted og saker fra Møter, og det han vil ha gjort før. «Litt»: bare tid og antall saker.
@@ -32,7 +32,8 @@ function Flis(p: FlisProps) {
             <Kolonne del={1.4} tittel={antall}>{aapent ? saker.map(sak).map((x) => <View key={x.id}>{x.rad}</View>) : <Tx str={19} svak>Sakene vises når veggen er låst opp.</Tx>}</Kolonne>
             {alle.length > 1 ? <Kolonne tittel="Senere">{alle.slice(1, tall(p, 'antall', 6) + 1).map((x) => <Kort key={x.id}><Tx str={18} vekt="700">{`${Stor(naar(isoDag(x.start), na))} ${klokka(x.start)}`}</Tx><Tx str={17}>{aapent ? x.navn : 'Møte'}</Tx></Kort>)}</Kolonne> : null}
           </Kolonner>
-        ) : <><Rad stil={{ gap: 14 }}>{blad(76)}<View style={{ flex: 1 }}><Tx str={21} vekt="800">{hode}</Tx><Tx str={17}>{navn}</Tx></View></Rad>{aapent && m.sted ? <Tx str={16} svak>{m.sted}</Tx> : null}{aapent && saker.length ? <Rader p={p} rader={saker.map(sak)} /> : <Tx str={19} vekt="700">{antall}</Tx>}</>}
+        ) : !aapent ? <Midt bilde={blad(120)} hode={hode} under={antall} />
+        : <><Rad stil={{ gap: 14 }}>{blad(76)}<View style={{ flex: 1 }}><Tx str={21} vekt="800">{hode}</Tx><Tx str={17}>{navn}</Tx></View></Rad>{aapent && m.sted ? <Tx str={16} svak>{m.sted}</Tx> : null}{aapent && saker.length ? <Rader p={p} rader={saker.map(sak)} /> : <Tx str={19} vekt="700">{antall}</Tx>}</>}
     </Ramme>
   );
 }

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { type Vaersted, useKilde } from './data';
-import { bytt, dagerFra, dato, Felt, form, Ikon, isoDag, Kn, Knapper, Kolonne, Kolonner, Kort, Kryss, mandag, naar, nyId, pluss, Rad, Rader, Ramme, Ring, Stor, Tx, uke, useGjor, useLager, useSkjerm, uten, valgt } from './nye-felles';
+import { bytt, dagerFra, dato, Delt, Felt, form, Ikon, isoDag, Kn, Knapper, Kolonne, Kolonner, Kort, Kryss, mandag, naar, nyId, pluss, Rad, Rader, Ramme, Ring, Stor, Tx, uke, useGjor, useLager, useSkjerm, uten, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Ferien: dager igjen, vær der, pakkeliste, plan og reisemål dere stemmer på. Starter med ett trykk; datoen finstilles i stor visning.
@@ -11,10 +11,10 @@ type Punkt = { id: string; tekst: string; ferdig: boolean };
 type Lager = { sted: string; fra: string; til: string; pakk: Punkt[]; plan: Punkt[]; onsker: { id: string; tekst: string; stemmer: string[] }[] };
 const PAKK = ['Pass', 'Ladere', 'Toalettmappe', 'Sko til å gå i', 'Regnjakke', 'Medisiner'].map((tekst, i) => ({ id: 'p' + i, tekst, ferdig: false }));
 
-function Landskap({ slag }: { slag: string }) {
+function Landskap({ slag, stor }: { slag: string; stor: boolean }) {
   return (
     <Svg width="100%" height="100%" viewBox="0 0 350 170" preserveAspectRatio="xMidYMax slice">
-      <Circle cx={292} cy={40} r={26} fill="#FFE08A" opacity={0.5} />
+      <Circle cx={292} cy={40} r={26} fill="#FFE08A" opacity={stor ? 0.18 : 0.5} />
       {slag === 'by' ? <Path d="M0 170 V120 H30 V90 H60 V126 H92 V70 H124 V130 H170 V98 H206 V130 H240 V84 H274 V120 H312 V100 H350 V170Z" fill="#fff" opacity={0.13} />
         : slag === 'vinter' ? <><Path d="M0 170 L80 78 L140 140 L214 58 L350 170Z" fill="#fff" opacity={0.16} /><Path d="M190 84 L214 58 L240 80 L224 78 L214 88 L204 78Z" fill="#fff" opacity={0.5} /></>
           : <><Path d="M0 140 Q44 124 88 140 T176 140 T264 140 T352 140 V170 H0Z" fill="#fff" opacity={0.16} /><Path d="M0 154 Q44 142 88 154 T176 154 T264 154 T352 154 V170 H0Z" fill="#fff" opacity={0.16} /></>}
@@ -41,7 +41,7 @@ function Flis(p: FlisProps) {
   const forste = mandag(idag), uker = !tom && !her ? Math.min(9, Math.ceil(n / 7) + 1) : 0;
   const flytt = (d: number, felt: 'begge' | 'til') => l.gjor(null, (v) => (felt === 'til' ? (pluss(v.til, d) < v.fra ? v : { ...v, til: pluss(v.til, d) }) : { ...v, fra: pluss(v.fra, d), til: pluss(v.til, d) }));
   return (
-    <Ramme p={p} farge={slag === 'vinter' ? '#2D5F8C' : slag === 'by' ? '#4A3F86' : '#0F6A80'} til={slag === 'vinter' ? '#47789F' : slag === 'by' ? '#8A4F7B' : '#1F7F78'} ikon="airplane" tittel="Ferien" g={g} bak={<Landskap slag={slag} />}>
+    <Ramme p={p} farge={slag === 'vinter' ? '#2D5F8C' : slag === 'by' ? '#4A3F86' : '#0F6A80'} til={slag === 'vinter' ? '#47789F' : slag === 'by' ? '#8A4F7B' : '#1F7F78'} ikon="airplane" tittel="Ferien" g={g} bak={<Landskap slag={slag} stor={p.stor} />}>
       {f === 'liten' ? (tom ? <><Tx str={21} vekt="800">{hode}</Tx><View style={{ flex: 1 }} /><Rad stil={{ gap: 6 }}>{starter.slice(0, 2).map(([navn, d, lang]) => <Kn key={navn} fyll tekst={navn} trykk={() => sett(navn, d, lang)} />)}</Rad></> : <View style={{ flex: 1, justifyContent: 'center' }}><Tx str={her ? 27 : 46} vekt="800">{hode}</Tx><Tx str={17}>{under}</Tx>{varmt ? <Tx str={15} svak>{varmt}</Tx> : null}</View>)
         : f === 'bred' ? <Rad stil={{ flex: 1, gap: 18 }}><View style={{ flex: 1, gap: 6 }}><Tx str={tom ? 26 : 54} vekt="800">{hode}</Tx>{tom ? start : <Tx str={18}>{under}</Tx>}</View>{tom ? null : <View style={{ gap: 6 }}>{varmt ? <Tx str={18} vekt="700">{varmt}</Tx> : null}<Tx str={17}>{`Pakket ${pakket} av ${l.v.pakk.length}`}</Tx></View>}</Rad>
         : f === 'stor' ? (
@@ -69,6 +69,8 @@ function Flis(p: FlisProps) {
               {ledige.length ? <Kort><Rad><Ikon navn="calendar" str={22} /><Tx str={18} style={{ flex: 1 }}>{`Uker uten vakt: ${ledige.map(uke).join(', ')}`}</Tx></Rad></Kort> : null}
             </Kolonne>
           </Kolonner>
+        ) : f === 'midt' && !tom ? (
+          <Delt venstre={<><Tx str={her ? 40 : 76} vekt="800">{hode}</Tx><Tx str={20}>{under}</Tx>{varmt ? <Tx str={18} svak>{varmt}</Tx> : null}</>} hoyre={<><Rad><Ring andel={pakket / Math.max(1, l.v.pakk.length)} str={40} tykk={6} farge="#FFE08A" /><Tx str={18} vekt="700">{`Pakket ${pakket} av ${l.v.pakk.length}`}</Tx></Rad><Rader p={p} rader={l.v.pakk.filter((x) => !x.ferdig).map((x) => ({ id: x.id, rad: kryss('pakk')(x) }))} /></>} />
         ) : (
           <><Tx str={tom ? 26 : her ? 32 : 58} vekt="800">{hode}</Tx>{tom ? start : <Tx str={18}>{under}</Tx>}{varmt ? <Tx str={17} svak>{varmt}</Tx> : null}
             {tom ? <View style={{ flex: 1 }} /> : <><Rad stil={{ marginTop: 4 }}><Ring andel={pakket / Math.max(1, l.v.pakk.length)} str={36} tykk={6} farge="#FFE08A" /><Tx str={17} vekt="700">{`Pakket ${pakket} av ${l.v.pakk.length}`}</Tx></Rad><Rader p={p} rader={l.v.pakk.filter((x) => !x.ferdig).map((x) => ({ id: x.id, rad: kryss('pakk')(x) }))} /></>}</>
