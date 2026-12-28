@@ -184,7 +184,7 @@ enum VeggProve {
         func u(_ sha: String, _ bro: Int) -> [String: Any] { ["bro": bro, "sha": sha, "motor": motor, "kode": "https://oppdiktet.invalid/rest/v1/rpc/hjem_rn_kode?sha=\(sha)"] }
         let smartL = f("smart", 0, 1, 1, 3), smartN = f("smart", 0, 0, 1, 4)
         let l = [f("klokke", 0, 0, 1, 1), smartL, f("bilder", 1, 0, 2, 4, ["sekunder": 3600, "kilde": "telefon"])]
-        let n = [smartN, f("vaer", 1, 0, 1, 2), f("kalender", 2, 0, 1, 2), f("liste", 1, 2, 1, 2), f("handle", 2, 2, 1, 2)]
+        let n = [smartN, f("vaer", 1, 0, 1, 2), f("kalender", 2, 0, 1, 2), f("liste", 1, 2, 1, 2), f("handle", 2, 2, 1, 1)]
         var ut: [[String: Any]] = [["id": "hjem.prove.rn", "data": ["v": u(String(repeating: "a", count: 64), 3).merging(["utgaver": [u(kodeSha, 4)]]) { a, _ in a }]]]
         for v in ["", "gang."] {
             ut.append(["id": "hjem.prove.rn.vegg.\(v)Tor.borte", "data": ["v": med(l)]])
@@ -235,33 +235,51 @@ enum VeggProve {
     @MainActor static var tast = CGRect.zero
     @MainActor static func bilde(_ n: String) async { si("BILDE \(n)"); await vent(4) }
 
+    /// Skjermen snus på ordentlig, så tastaturet også ligger riktig
+    @MainActor static func snu() async {
+        guard del.hasPrefix("rn"), let v = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        UIDevice.current.setValue(UIDeviceOrientation.landscapeLeft.rawValue, forKey: "orientation")
+        v.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { si("snu: \($0)") }
+        await vent(3)
+        si("retning \(v.effectiveGeometry.interfaceOrientation.rawValue), skjerm \(Int(v.screen.bounds.width))x\(Int(v.screen.bounds.height))")
+    }
+    @MainActor static func forste(_ navn: String, _ vente: Double = 2) async {
+        func let2(_ v: UIView) -> Bool { if (v.accessibilityLabel ?? "") == navn, v.accessibilityActivate() { return true }; for u in v.subviews where let2(u) { return true }; return false }
+        if !alleVinduer().contains(where: { let2($0) }) { si("fikk ikke trykket «\(navn)»") }
+        await vent(vente)
+    }
     @MainActor static func bilder() async {
         NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { n in
             let r = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
             MainActor.assumeIsolated { tast = r }
         }
+        await snu()
         si("kode \(kodeNavn) \(kodeSha.prefix(8)), \(kodeFil.count) byte, i bruk \(RNKode.shared.info)")
         await vent(4)
         await bilde("01-vegg-aapen")
         if await fokus("Legg til") { await bilde("02-liste-paa-veggen-tastatur"); await ned() }
         RNBro.shared.leggTil(); await vent(4)
         await bilde("03-leggtil")
-        if await fokus("Søk i flisene") { await bilde("04-leggtil-tastatur"); await skriv("vær"); await bilde("05-leggtil-sok"); await ned(); await bilde("06-leggtil-sok-uten-tastatur") }
-        await trykk("Tøm søket"); await trykk("Jobb"); await bilde("07-leggtil-jobb"); await trykk("Alle")
-        await trykk("Min rekkefølge"); await bilde("08-leggtil-min"); await trykk("Populære")
+        if await fokus("Søk i flisene") { await bilde("04-leggtil-tastatur"); await skriv("vær"); await bilde("05-leggtil-sok"); await trykk("Himmelen i kveld", 1); await bilde("06-leggtil-lagt-til"); await ned() }
+        await trykk("Tøm søket")
+        await trykk("Home Assistant"); await bilde("07-leggtil-app"); await trykk("Alle")
+        await trykk("Min rekkefølge"); await bilde("08-leggtil-min"); await trykk("Populære"); await trykk("Apper")
         await trykk("Ferdig", 2)
         RNBro.shared.si(["type": "innstillinger"]); await vent(3)
         if await fokus("Søk i innstillinger") { await skriv("lås"); await bilde("09-innstillinger-tastatur"); await ned() }
         await trykk("Ferdig", 2)
         Vegg.shared.rediger = true; await vent(2)
         await bilde("10-rediger")
-        await trykk("Endre", 3); await bilde("11-blyanten")
-        await trykk("Flere valg"); await bilde("12-blyanten-mer")
-        if await fokus("Navn") { await bilde("13-blyanten-tastatur"); await ned() }
+        await forste("Endre", 3); await bilde("11-smart-blyant")
+        await trykk("Viser det beste fra"); await bilde("12-smart-fliser")
+        if await fokus("Søk i flisene") { await skriv("sp"); await bilde("13-smart-fliser-tastatur"); await ned() }
+        await trykk("Spotify", 1)
+        await trykk("Ferdig", 2)
+        await trykk("Endre", 3); await trykk("Flere valg"); await trykk("Utseende"); if await fokus("Navn") { await bilde("14-blyant-navn-tastatur"); await ned() }
         await trykk("Ferdig", 2)
         Vegg.shared.rediger = false; await vent(1)
-        Naerhet.shared.lås(); await vent(5)
-        await bilde("14-laast")
+        Naerhet.shared.lås(); await vent(6)
+        await bilde("15-laast")
         si("kode i bruk til slutt \(RNKode.shared.info)")
     }
 

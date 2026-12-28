@@ -18,7 +18,7 @@ def lag(retning):
         d = plistlib.load(f)
     for k in [k for k in d if k.startswith("UISupportedInterfaceOrientations")]:
         del d[k]
-    d["UISupportedInterfaceOrientations"] = [RETNING[retning]]
+    d["UISupportedInterfaceOrientations"] = list(RETNING.values()) if retning == "begge" else [RETNING[retning]]
     d["UIRequiresFullScreen"] = True
     with open(ut + "/Info.plist", "wb") as f:
         plistlib.dump(d, f)
@@ -65,7 +65,10 @@ def bilder(udid, del_, tatt):
             time.sleep(0.6)
             os.makedirs(f"{UTMAPPE}/{del_}", exist_ok=True)
             fil = f"{UTMAPPE}/{del_}/{l.split(': BILDE ')[1].strip()}.png"
-            r = sim("io", udid, "screenshot", "--type=png", fil)
+            for valg in ([], ["--display=internal"], ["--display=external"], ["--display=1"], ["--display=2"], ["--display=0"]):
+                r = sim("io", udid, "screenshot", *valg, "--type=png", fil)
+                if not r.returncode and os.path.getsize(fil) > 60000:
+                    break
             if r.returncode:
                 print("Skjermbilde feilet:", r.stderr[-300:])
 
@@ -119,12 +122,12 @@ def kjor(udid, del_, app, lenge="0", ny=True, kode=""):
 svar = {}
 KODER = os.environ.get("VP_KODER", "foer").split()
 sim("boot", PAD); sim("bootstatus", PAD, "-b"); sim("ui", PAD, "appearance", "light")
-app = lag("liggende")
+app = lag("begge")
 for k in KODER:
     svar[f"iPad {k}"] = kjor(PAD, "rn-bilder", app, "120", kode=k)
 sim("shutdown", PAD)
 sim("boot", DUO); sim("bootstatus", DUO, "-b"); sim("ui", DUO, "appearance", "light")
-for k in KODER:
+for k in KODER[-1:] if os.environ.get("VP_KORT") else KODER:
     svar[f"iPhone Duo {k}"] = kjor(DUO, "speil-rn-bilder", APP, "120", kode=k)
 print("IPAD: " + ", ".join(f"{k} {'OK' if v else 'STOPPET'}" for k, v in svar.items()))
 sys.exit(0 if all(svar.values()) else 1)
