@@ -1,0 +1,5 @@
+-- Gjøry: kopien fra Tody (Tor 28.12.2026). Kjørt i oqdjxiokzjepznvhbvkn 28.12.2026 (migrasjonen «gjory_speil»).
+-- gjory_speil(p_token, p) tar imot rom, oppgaver og historikk fra Tody-skriptet på PC-en, med samme nøkkel som tody_lagre. Den sletter aldri noe.
+-- Også: typen «faste_maneder», og gjory_historikk.person kan være «ukjent» (historikk der Tody ikke har navnet).
+-- Koden: select pg_get_functiondef('public.gjory_speil'::regproc);
+-- Angre: drop function public.gjory_speil(text, jsonb);

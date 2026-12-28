@@ -323,6 +323,29 @@ class Funksjonstester {
     }
 
     @Test
+    fun faste_maneder_regnes_ut_som_i_kalenderen() {
+        fun D(s: String) = java.time.LocalDate.parse(s)
+        fun d(sist: String?, vararg m: Int) = Data(oppgaver = listOf(Oppgave("x", "r0", "Dekkskift", FASTE, maneder = m.toList())),
+            historikk = listOfNotNull(sist?.let { Gjort("h", "x", "a", D(it).atTime(12, 0).atZone(Klokke.sone).toInstant(), 1) }))
+        fun s(sist: String?, naa: String, vararg m: Int) = d(sist, *m).let { it.status(it.oppgaver[0], D(naa)) }
+        assertEquals("Neste er 1. mars", 63, s("2026-10-25", "2026-12-28", 3, 10).dagerIgjen)
+        assertEquals("Oktober gikk uten at den ble gjort", -58, s("2025-06-09", "2026-12-28", 4, 10).dagerIgjen)
+        assertEquals("Gjort for sent teller likevel", 94, s("2026-11-19", "2026-12-28", 4, 10).dagerIgjen)
+        assertEquals("Bare én måned i året", 277, s("2026-11-19", "2026-12-28", 10).dagerIgjen)
+        assertEquals("Hele måneden", Tilstand.BOR_GJORES, s("2026-10-25", "2027-03-17", 3, 10).tilstand)
+        assertEquals("Ny oppgave venter til måneden kommer", Tilstand.VENTER, s(null, "2026-12-28", 3).tilstand)
+        assertEquals("Mar og okt", hverTekst(d(null, 3, 10).oppgaver[0]))
+    }
+
+    @Test
+    fun faste_maneder_velges_i_endre_og_historikk_uten_navn_vises() {
+        val d = prove(); visMed(d.copy(historikk = d.historikk + Gjort("gml", "opp", "ukjent", naa, 1)))
+        trykk("Kjøkken"); trykk("Vaske ovnen"); trykk("Endre"); trykk("Faste måneder"); assertEquals(FASTE, data().oppgave("ovn")!!.type); assertEquals(listOf(idag.monthValue), data().oppgave("ovn")!!.maneder)
+        trykk("Fast intervall"); assertEquals(null, data().oppgave("ovn")!!.maneder); trykkB("Tilbake"); trykkB("Tilbake")
+        trykk("Gjort"); trykk("Oversikt"); assertTrue("Søylen for «Uten navn»", finnes("Uten navn"))
+    }
+
+    @Test
     fun hentingen_blar_forbi_tusen_rader() {
         fun rad(i: Int) = """{"id":"h$i","oppgave_id":"o","person":"a","tid":"2027-01-01T10:00:00+00:00","innsats":1}"""
         nettForTest = { m, s, _ -> if (m != "GET") 201 to "" else 200 to when {

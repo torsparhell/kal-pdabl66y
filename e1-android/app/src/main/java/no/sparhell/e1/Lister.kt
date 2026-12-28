@@ -92,7 +92,7 @@ fun GjortSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit, onOppgave: (Str
             fun vekt(l: List<Gjort>) = l.sumOf { d.vekt(it.innsats) }
             val grupper: List<Pair<String, List<Gjort>>> = when (orden) {
                 1 -> rader.groupBy { g -> d.oppgave(g.oppgaveId)?.let { d.romFor(it)?.navn } ?: "Uten rom" }.toSortedMap().toList()
-                2 -> rader.groupBy { d.person(it.person)?.navn ?: it.person }.toSortedMap().toList()
+                2 -> rader.groupBy { (d.person(it.person) ?: UKJENT).navn }.toSortedMap().toList()
                 else -> rader.groupBy { it.tid.dato() }.map { dagTekst(it.key) to it.value }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -130,8 +130,8 @@ fun GjortSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit, onOppgave: (Str
 @Composable
 private fun Oversikt(d: Data, m: LocalDate, idag: LocalDate, person: String?, modifier: Modifier) {
     val k = LocalDrakt.current
-    val med = d.personer.filter { person == null || it.id == person }
-    val verdier = remember(d.historikk, d.oppsett, m, person, d.personer) { perDag(d, m, med) }
+    val med = remember(d.historikk, d.personer, m, person) { if (person != null) d.personer.filter { it.id == person } else d.personerI(d.historikk.filter { g -> val t = g.tid.dato(); t.year == m.year && t.month == m.month }) }
+    val verdier = remember(d.historikk, d.oppsett, m, med) { perDag(d, m, med) }
     val farger = med.map { mork(hexFarge(it.farge), 0.92f) }
     val sum = verdier.sumOf { it.sum() }
     val til = if (m.year == idag.year && m.month == idag.month) idag.dayOfMonth else m.lengthOfMonth()

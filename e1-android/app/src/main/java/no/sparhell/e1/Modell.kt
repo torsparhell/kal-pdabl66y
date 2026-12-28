@@ -1,5 +1,6 @@
 package no.sparhell.e1
 
+import no.sparhell.felles.Norsk
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -24,6 +25,11 @@ data class Rom(val id: String, val navn: String, val type: String, val rekkefolg
 
 const val FAST = "fast"
 const val NAR_SOM_HELST = "nar_som_helst"
+/** Gjøres i bestemte måneder, for eksempel dekkskift i mars og oktober. Månedene står i [Oppgave.maneder]. */
+const val FASTE = "faste_maneder"
+
+/** Historikk der det ikke står hvem som gjorde det. */
+val UKJENT = Person("ukjent", "Uten navn", "", "#D8CCD4", 99)
 
 data class Oppgave(
     val id: String, val romId: String, val navn: String, val type: String = FAST,
@@ -40,7 +46,8 @@ data class Oppgave(
     val forfallSatt: LocalDate? = null,
     val pauseSiden: LocalDate? = null, val arkivert: Boolean = false, val kilde: String? = null,
 ) {
-    val dager: Int get() = when (enhet) { "uker" -> hver * 7; "maneder" -> hver * 30; else -> hver }
+    val harFrist: Boolean get() = type != NAR_SOM_HELST
+    val dager: Int get() = if (type == FASTE) 360 / (maneder?.size ?: 1).coerceAtLeast(1) else when (enhet) { "uker" -> hver * 7; "maneder" -> hver * 30; else -> hver }
 }
 
 data class Gjort(val id: String, val oppgaveId: String, val person: String, val tid: Instant, val innsats: Int)
@@ -69,6 +76,8 @@ data class Data(
     fun oppgave(id: String) = oppgaver.firstOrNull { it.id == id }
     fun romFor(o: Oppgave) = rom.firstOrNull { it.id == o.romId }
     fun person(id: String?) = personer.firstOrNull { it.id == id }
+    /** Personene, og «Uten navn» når noe i lista ikke har noen av dem. */
+    fun personerI(l: List<Gjort>): List<Person> = if (l.any { g -> person(g.person) == null }) personer + UKJENT else personer
     fun iRom(romId: String) = aktive.filter { it.romId == romId }
 
     /** Intervallet slik det gjelder nå: «Rolig» strekker det, «Grundig» korter det inn. */
@@ -76,8 +85,20 @@ data class Data(
         "rolig" -> ceil(o.dager * 1.25).toInt(); "grundig" -> floor(o.dager * 0.8).toInt(); else -> o.dager
     }.coerceAtLeast(1)
 
+    /** Faste måneder: hele måneden er tiden den bør gjøres. Er måneden over uten at den er gjort, er den over fristen fra siste dag. */
+    private fun fastFrist(o: Oppgave, idag: LocalDate): LocalDate {
+        val m = o.maneder?.takeIf { it.isNotEmpty() } ?: return idag
+        val sist = gjort(o.id).firstOrNull()?.tid?.dato()
+        var s = idag.withDayOfMonth(1); while (s.monthValue !in m) s = s.minusMonths(1)
+        val denne = s == idag.withDayOfMonth(1)
+        if (if (sist == null) denne else sist < s) return if (denne) idag else s.plusMonths(1).minusDays(1)
+        var n = s.plusMonths(1); while (n.monthValue !in m) n = n.plusMonths(1)
+        return n
+    }
+
     /** Når oppgaven bør gjøres. Feriedager teller ikke. */
     fun frist(o: Oppgave, idag: LocalDate, ferieFor: LocalDate? = null): LocalDate {
+        if (o.type == FASTE && o.forfall == null) return fastFrist(o, idag)
         val hver = intervall(o).toLong()
         val sist = gjort(o.id).firstOrNull()?.tid?.dato()
         var frist = o.forfall ?: sist?.plusDays(hver) ?: idag
@@ -91,7 +112,7 @@ data class Data(
         }
         // En sesongoppgave kan tidligst forfalle den dagen sesongen begynner.
         val m = o.maneder
-        if (m != null && m.size < 12 && idag.monthValue in m) {
+        if (o.type == FAST && m != null && m.size < 12 && idag.monthValue in m) {
             var s = idag.withDayOfMonth(1); while (s.minusMonths(1).monthValue in m) s = s.minusMonths(1)
             frist = maxOf(frist, s)
         }
@@ -101,7 +122,7 @@ data class Data(
     fun status(o: Oppgave, idag: LocalDate): Status {
         if (o.type == NAR_SOM_HELST) return Status(Tilstand.NAR_SOM_HELST, null, 0, 0)
         if (o.pauseSiden != null) return Status(Tilstand.PAUSE, null, 0, 0)
-        if (o.maneder != null && idag.monthValue !in o.maneder) return Status(Tilstand.UTENFOR_SESONG, null, 0, 0)
+        if (o.type == FAST && o.maneder != null && idag.monthValue !in o.maneder) return Status(Tilstand.UTENFOR_SESONG, null, 0, 0)
         val frist = frist(o, idag)
         val igjen = ChronoUnit.DAYS.between(idag, frist).toInt()
         val fra = oppsett.ferieFra; val til = oppsett.ferieTil
@@ -150,7 +171,10 @@ fun statusTekst(s: Status): String = when (s.tilstand) {
     Tilstand.VENTER -> if (s.dagerIgjen == 1) "Om 1 dag" else "Om ${s.dagerIgjen} dager"
 }
 
-fun hverTekst(o: Oppgave): String = when (o.enhet) {
+fun manedKort(i: Int): String = java.time.Month.of(i).getDisplayName(java.time.format.TextStyle.SHORT, Norsk).removeSuffix(".")
+
+fun hverTekst(o: Oppgave): String = if (o.type == FASTE) (o.maneder ?: emptyList()).map { manedKort(it) }.let { l -> if (l.size > 1) l.dropLast(1).joinToString(", ") + " og " + l.last() else l.joinToString() }.replaceFirstChar { it.uppercase() }
+    else when (o.enhet) {
     "uker" -> if (o.hver == 1) "Hver uke" else "${o.hver} uker"
     "maneder" -> if (o.hver == 1) "Hver måned" else "${o.hver} måneder"
     else -> if (o.hver == 1) "Hver dag" else "${o.hver} dager"

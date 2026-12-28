@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.3.0",
+    "dato": "28.12.2026",
+    "punkter": [
+      "Oppgaver kan nå høre til faste måneder, for eksempel dekkskift i mars og oktober.",
+      "Historikken går helt tilbake til 2023. Det som er så gammelt at navnet mangler, står som «Uten navn»."
+    ]
+  },
+  {
     "versjon": "0.2.1",
     "dato": "28.12.2026",
     "punkter": [

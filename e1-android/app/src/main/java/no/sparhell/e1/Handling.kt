@@ -69,7 +69,7 @@ object Handling {
         val foer = naa(ctx, id) ?: return
         var ny = f(foer)
         if (ny == foer) return
-        if (ny.dager != foer.dager && Lager.last(ctx).gjort(id).isNotEmpty()) ny = ny.copy(forfall = null, forfallSatt = null)
+        if ((ny.dager != foer.dager || ny.type != foer.type || (ny.type == FASTE && ny.maneder != foer.maneder)) && Lager.last(ctx).gjort(id).isNotEmpty()) ny = ny.copy(forfall = null, forfallSatt = null)
         if (ny.paOmgang && (ny.tur == null || (ny.hvem.isNotEmpty() && ny.tur !in ny.hvem))) ny = ny.copy(tur = ny.hvem.firstOrNull() ?: Valg.hvem(Lager.last(ctx)))
         if (!ny.paOmgang) ny = ny.copy(tur = null)
         Lager.lagre(ctx, ny)

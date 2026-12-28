@@ -57,9 +57,9 @@ private fun StatusFane(d: Data, o: Oppgave, idag: LocalDate) {
     val ctx = LocalContext.current.applicationContext; val k = LocalDrakt.current
     val s = d.status(o, idag)
     var velgDag by rememberSaveable { mutableStateOf(false) }
-    if (o.type == FAST) { Spacer(Modifier.height(10.dp)); DagerSidenGraf(d, o, idag, idag) }
+    if (o.harFrist) { Spacer(Modifier.height(10.dp)); DagerSidenGraf(d, o, idag, idag) }
     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        Tallfelt("Hvor ofte", Modifier.weight(1f)) { Text(if (o.type == FAST) hverTekst(o) else "Når som helst", color = k.blekk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
+        Tallfelt("Hvor ofte", Modifier.weight(1f)) { Text(if (o.harFrist) hverTekst(o) else "Når som helst", color = k.blekk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
         if (d.oppsett.innsatsPa) Tallfelt("Innsats", Modifier.weight(1f)) { Hjerter(o.innsats, k.plomme, Modifier.padding(top = 3.dp), av = 3, storrelse = 20.dp) }
         Tallfelt("Frist", Modifier.weight(1f)) { Text(statusTekst(s), color = k.blekk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
     }
@@ -69,7 +69,7 @@ private fun StatusFane(d: Data, o: Oppgave, idag: LocalDate) {
     }
     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Snarvei(Icons.Outlined.EventAvailable, "Gjort før", Modifier.weight(1f)) { velgDag = true }
-        if (o.type == FAST) {
+        if (o.harFrist) {
             Snarvei(if (o.pauseSiden == null) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (o.pauseSiden == null) "Pause" else "Fortsett", Modifier.weight(1f)) { Handling.pause(ctx, o.id) }
             Snarvei(Icons.Outlined.NotificationsActive, "Trengs nå", Modifier.weight(1f)) { Handling.trengsNaa(ctx, o.id) }
         }
@@ -97,11 +97,19 @@ private fun NotatFane(o: Oppgave) {
 }
 
 @Composable
+private fun Maneder(valgt: List<Int>, endre: ((Oppgave) -> Oppgave) -> Unit) = Rekke(Modifier.padding(top = 8.dp)) {
+    for (i in 1..12) Valgknapp(manedKort(i), i in valgt) {
+        endre { x -> val l = x.maneder ?: emptyList(); val ny = if (i in l) l - i else (l + i).sorted(); if (ny.isEmpty()) x else x.copy(maneder = ny) }
+    }
+}
+
+@Composable
 private fun EndreFane(d: Data, o: Oppgave, onBorte: () -> Unit) {
     val ctx = LocalContext.current.applicationContext; val k = LocalDrakt.current
     fun endre(f: (Oppgave) -> Oppgave) = Handling.endre(ctx, o.id, f)
     Etikett("Navn"); AutoFelt("navn-${o.id}", o.navn, "Navnet på oppgaven") { t -> endre { it.copy(navn = t) } }
-    Etikett("Type"); Rekke { Valgknapp("Fast intervall", o.type == FAST) { endre { it.copy(type = FAST) } }; Valgknapp("Når som helst", o.type == NAR_SOM_HELST) { endre { it.copy(type = NAR_SOM_HELST) } } }
+    Etikett("Type"); Rekke { Valgknapp("Fast intervall", o.type == FAST) { endre { if (it.type == FASTE) it.copy(type = FAST, maneder = null) else it.copy(type = FAST) } }
+        Valgknapp("Faste måneder", o.type == FASTE) { endre { it.copy(type = FASTE, maneder = it.maneder ?: listOf(Klokke.idag().monthValue)) } }; Valgknapp("Når som helst", o.type == NAR_SOM_HELST) { endre { it.copy(type = NAR_SOM_HELST) } } }
     if (o.type == FAST) {
         Etikett("Hvor ofte")
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,12 +121,9 @@ private fun EndreFane(d: Data, o: Oppgave, onBorte: () -> Unit) {
         Etikett("Sesong")
         val m = LocalDate.now().monthValue
         Rekke { Valgknapp("Hele året", o.maneder == null) { endre { it.copy(maneder = null) } }; Valgknapp("Bare noen måneder", o.maneder != null) { endre { if (it.maneder == null) it.copy(maneder = listOf(m)) else it } } }
-        if (o.maneder != null) Rekke(Modifier.padding(top = 8.dp)) {
-            for (i in 1..12) Valgknapp(java.time.Month.of(i).getDisplayName(java.time.format.TextStyle.SHORT, Norsk).removeSuffix("."), i in o.maneder) {
-                endre { x -> val l = x.maneder ?: emptyList(); val ny = if (i in l) l - i else (l + i).sorted(); if (ny.isEmpty()) x else x.copy(maneder = ny) }
-            }
-        }
+        if (o.maneder != null) Maneder(o.maneder, ::endre)
     }
+    if (o.type == FASTE) { Etikett("Måneder"); Maneder(o.maneder ?: emptyList(), ::endre) }
     if (d.oppsett.innsatsPa) {
         Etikett("Innsats")
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,8 +157,8 @@ private fun HistorikkFane(d: Data, o: Oppgave, idag: LocalDate) {
     var maned by rememberSaveable { mutableStateOf(idag.withDayOfMonth(1).toString()) }
     val m = LocalDate.parse(maned)
     ManedVelger(m, idag, l.lastOrNull()?.tid?.dato() ?: idag) { maned = it.toString() }
-    if (o.type == FAST) DagerSidenGraf(d, o, if (m.plusMonths(1).isAfter(idag)) idag else m.plusMonths(1).minusDays(1), idag)
-    else DagGraf(remember(l, maned) { perDag(d.copy(historikk = l), m, d.personer) }, d.personer.map { mork(hexFarge(it.farge), 0.92f) })
+    if (o.harFrist) DagerSidenGraf(d, o, if (m.plusMonths(1).isAfter(idag)) idag else m.plusMonths(1).minusDays(1), idag)
+    else DagGraf(remember(l, maned) { perDag(d.copy(historikk = l), m, d.personerI(l)) }, d.personerI(l).map { mork(hexFarge(it.farge), 0.92f) })
     val snitt = d.snitt(o.id)
     if (snitt != null) Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(LiteBlad).background(k.rose).padding(horizontal = 16.dp, vertical = 11.dp)) {
         Text(if (snitt <= 1) "I snitt hver dag" else "I snitt hver $snitt. dag", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)

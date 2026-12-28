@@ -1583,3 +1583,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Angre: revert commiten «Gjøreliste og Hjem: fontenen øverst …».
 - Også: gjøremålslinja øverst i innboksen i Brev viser forfalt fontene først (bare databasen, `2026-12-28-brev_fontenen_forst.sql`). Angre: kjør de forrige versjonene av `brev_neste_gjoremal` og `brev_fullfor_oppgave`.
 - 28.12 kl. 04: Hjemme har fått prøveveggen (alternativ, ikke standard), valg i Innstillinger → «Veggskjerm». Angre: velg «Vanlig», eller revert commiten «Hjemme: prøvevegg styrt fra serveren».
+
+## 28.12.2026 – Gjøry: ny Android-app for husarbeid (Tor, natt)
+- Hva: rom, oppgaver med måler og hjerter, stablede grafer måned for måned, historikk. Egne farger, former og tegninger. 0.3.0: oppgaver i faste måneder, og «Uten navn» i grafene for historikk uten person.
+- Hvorfor: Tors bestilling 28.12. Prøveapp ved siden av Tody.
+- Angre: revert commitene som begynner med «Gjøry (e1)».

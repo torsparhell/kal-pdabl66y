@@ -212,6 +212,13 @@ jobs:
           elif [ "$SKRUDD_PAA" = "ja" ]; then echo "::error::Nøkkelen til Google Play mangler. Ingenting er sendt."; exit 1
           else echo "::notice::Ikke valgt å sende til Google Play – bare lagt ut som release."; fi
 
+      # Navnet i Google Play skal være det samme som på telefonen (app_navn). Går det ikke, sendes utgaven likevel.
+      - name: Navnet i Google Play
+        if: env.TIL_PLAY == 'ja'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 trening/ny-app/play_navn.py e1 || echo "::warning::Fikk ikke byttet navnet i Google Play"
+
       - name: Last opp til Google Play (intern testing)
         if: env.TIL_PLAY == 'ja'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5

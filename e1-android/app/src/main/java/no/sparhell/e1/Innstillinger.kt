@@ -103,7 +103,7 @@ fun RedigerAlleSkjerm(d: Data, onTilbake: () -> Unit, onOppgave: (String) -> Uni
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp)) {
             d.aktiveRom.forEach { r ->
                 item(key = r.id) { Text(r.navn, Modifier.padding(top = 20.dp, bottom = 4.dp), color = k.rose, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
-                items(d.iRom(r.id).sortedBy { it.navn.lowercase() }, key = { it.id }) { o -> Linje(o.navn, if (o.type == FAST) hverTekst(o) else "Når som helst") { onOppgave(o.id) } }
+                items(d.iRom(r.id).sortedBy { it.navn.lowercase() }, key = { it.id }) { o -> Linje(o.navn, if (o.harFrist) hverTekst(o) else "Når som helst") { onOppgave(o.id) } }
             }
         }
     }
