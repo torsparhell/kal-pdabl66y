@@ -22,8 +22,9 @@ if [ ! -f "$FERDIG/ferdig.txt" ]; then
   cd "$RN"
   mkdir -p "$LAGER"
   # De tre nyeste beholdes
-  ls -dt "$LAGER"/*/ 2>/dev/null | tail -n +3 | while read -r g; do rm -rf "$g"; done
+  ls -dt "$LAGER"/*/ 2>/dev/null | tail -n +3 | while read -r g; do rm -rf "$g"; done || true
   rm -rf "$FERDIG"; mkdir -p "$FERDIG"; cp -R "$K/artifacts/maven/." "$FERDIG/"; echo ok > "$FERDIG/ferdig.txt"
+  ls "$FERDIG/no/sparhell/hjem/hjemrn/1.0.0"; du -sh "$FERDIG"
   rm -rf "$K" || true
 fi
 rm -rf "$UT"; mkdir -p "$UT"; cp -R "$FERDIG/." "$UT/"
