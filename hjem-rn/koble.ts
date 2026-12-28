@@ -104,15 +104,16 @@ async function utforAlt(handling: string, data: D): Promise<Kvittering> {
 
 // ---------- Kilder ----------
 /** Lages av noe appen alt sender */
-const AVLEDET: Record<string, string> = { biler: 'hus', printer: 'hus', rom: 'hus', lys: 'hus', sparemaal: 'pengeframdrift', budsjettposter: 'pengeframdrift', vaersteder: 'vaer', avsendere: 'post', postkontoer: 'post', prosjekter: 'gjoremal' };
+const AVLEDET: Record<string, string> = { biler: 'hus', printer: 'hus', rom: 'hus', lys: 'hus', sparemaal: 'pengeframdrift', budsjettposter: 'pengeframdrift', vaersteder: 'vaer', avsendere: 'post', postkontoer: 'post', prosjekter: 'gjoremal', posisjon: 'hjemsted' };
 /** Bor her, ikke i appen */
-const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver']);
+const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver', 'stovsugerkart']);
 
 const unike = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => ({ id: x, navn: x }));
 function avled(navn: string) {
   const fra = naa[AVLEDET[navn]];
   if (!fra) return;
   if (fra.status !== 'klar') { sett(navn, { status: fra.status, feil: fra.feil }); return; }
+  if (navn === 'posisjon') { sett(navn, { status: 'klar', data: fra.data }); return; }
   const l = (Array.isArray(fra.data) ? fra.data : []) as D[], klar = (data: unknown) => sett(navn, { status: 'klar', data }), navnene = (slag: string, id = 'id') => l.filter((x) => x.slag === slag).map((x) => ({ id: x[id], navn: x.navn }));
   switch (navn) {
     case 'biler': return klar(navnene('bil'));
@@ -222,6 +223,7 @@ function forste(n: string) {
   if (n === 'tast') si({ type: 'tast', paa: true });
   if (n.startsWith('musikk.')) spotifyMer();
   if (n === 'gjory' || n.startsWith('gjory.')) gjoryen();
+  if (n === 'stovsugerkart') app('hus.bilde', { navn: 'stovsugerkart' }).then((r: D) => sett(n, r.ok && r.adresse ? { status: 'klar', data: r.adresse } : { status: 'mangler' })).catch(() => sett(n, { status: 'mangler' }));
   if (n === 'hus.strom' || n === 'hus.tidsplan') husMer();
 }
 

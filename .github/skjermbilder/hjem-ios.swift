@@ -202,7 +202,7 @@ enum SBHjem {
         noter("huset avvist: " + [
             hus("lock", "unlock", ["entity_id": "lock.dor"]), hus("light", "turn_on", ["entity_id": "lock.dor"]), hus("light", "turn_on", ["entity_id": ["light.stue", "lock.dor"]]),
             hus("light", "turn_on", ["entity_id": "light.stue,lock.dor"]), hus("light", "turn_on", ["entity_id": "all"]), hus("light", "turn_on", ["entity_id": "light.stue", "area_id": "gang"]),
-            hus("light", "turn_on", ["device_id": "x"]), hus("light", "turn_on", [:]), hus("switch", "turn_on", ["entity_id": "switch.port"]), hus("climate", "set_temperature", ["entity_id": "climate.bil"]),
+            hus("light", "turn_on", ["device_id": "x"]), hus("light", "turn_on", [:]), hus("switch", "turn_on", ["entity_id": "switch.port"]), hus("homeassistant", "turn_off", ["entity_id": "homeassistant.alt"]), hus("automation", "trigger", ["entity_id": "automation.plantelys"]),
         ].map { $0 ? "FEIL" : "nei" }.joined(separator: " "))
         // Toppmenyen overlatt til React Native, og tilbake ved feil
         RNBro.shared.ta(#"{"type":"topp","egen":true}"#)
@@ -267,9 +267,24 @@ enum SBHjem {
         try? await Task.sleep(for: .seconds(1))
     }
 
+    /// Toppmenyen i React Native (skisse A 28.12.2026): rekkefølgen og det skjulte følger raden, og appens meny kommer tilbake
+    static func prøvMeny(_ rediger: Bool) async {
+        try? await Task.sleep(for: .seconds(3))
+        noter("menyen tegnes av React Native: \(RNBro.shared.egenTopp)")
+        if rediger {
+            Vegg.shared.rediger = true
+            let rad: [String: Any] = ["v": ["orden": ["besok", "innst", "profil.Tor", "profil.Elisabeth", "laas", "klokke", "rediger"], "skjult": ["klokke", "laas"]]]
+            if let d = try? JSONSerialization.data(withJSONObject: rad) { RNBro.shared.ta("hjem.rn.valg.topp." + (Vegger.shared.rnId ?? "gang"), d) }
+        }
+        await skriv(rediger ? "meny i Rediger" : "meny")
+    }
+
     static var scener: [SBScene] {
         [
             SBScene("vegg", sider: 1, for_: { legg(fest: false) }, etter: { await skriv("vegg") }) { vegg },
+            SBScene("meny", sider: 1, etter: { await prøvMeny(false) }) { vegg },
+            SBScene("meny-rediger", sider: 1, etter: { await prøvMeny(true) }) { vegg },
+            SBScene("elisabeth-kode", sider: 1) { AnyView(NavigationStack { ElisabethSide() }) },
             SBScene("rediger", sider: 1, etter: { Vegg.shared.rediger = true; await skriv("rediger") }) { vegg },
             SBScene("hull", sider: 1, for_: { leggHull() }, etter: { await prøvHull() }) { vegg },
             SBScene("vegger", sider: 1, etter: { await prøvVegger() }) { vegg },
