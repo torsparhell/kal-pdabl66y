@@ -151,7 +151,7 @@ final class MacData: ObservableObject {
     static let shared = MacData()
 
     /// Ved utlogging: sparesaldo, julegaver, gjøremål og lys skal ikke bli stående på skjermen
-    func tom() { angreOppgave = nil; ventendeFullfor = []; oppgaver = []; sparing = .henter; jul = .henter; ha = .henter; sparemal = []; festede = Festede() }
+    func tom() { angreOppgave = nil; ventendeFullfor = []; oppgaver = []; sparing = .henter; jul = .henter; ha = .henter; sparemal = []; sparemalLest = false; festede = Festede() }
 
     @Published var oppgaver: [Oppgave] = []
     /// iPad-veggen viser alle gjøremål med frist i dag eller før, ikke bare prosjektet hjem (Tor 27.12.2026)
@@ -202,11 +202,20 @@ final class MacData: ObservableObject {
         await lastJul()
     }
 
+    /// Sparemålene er lest fra serveren minst én gang (tom liste betyr da at det ikke finnes noen)
+    @Published private(set) var sparemalLest = false
+
     func lastInnstillinger() async {
-        guard let rader = try? await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
+        do { try await hentInnstillinger() } catch {
+            if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("innstillinger.hent", hjemFeilkode(error), feil: error) }
+        }
+    }
+
+    private func hentInnstillinger() async throws {
+        let rader = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
             URLQueryItem(name: "select", value: "*"),
             URLQueryItem(name: "id", value: "in.(festede_oppgaver,ha-standard,sparemal)"),
-        ]) else { return }
+        ])
         for r in rader {
             switch r.id {
             case "festede_oppgaver": if let f = r.data.som(Festede.self), f != festede { festede = f }
@@ -219,6 +228,7 @@ final class MacData: ObservableObject {
             default: break
             }
         }
+        if !sparemalLest { sparemalLest = true }
     }
 
     func lastOppgaver() async {
@@ -500,6 +510,16 @@ final class MacData: ObservableObject {
     /// Lagrer bare det denne enheten har endret (nye, endrede og slettede mål), lagt oppå det som ligger på
     /// serveren nå. Før ble hele den lokale lista skrevet, og andres endringer forsvant (gk-hjem-06).
     func lagreSparemal(_ m: [Sparemal]) async {
+        // Aldri lest fra serveren: da ville det nye målet blitt skrevet over alle de andre
+        if !sparemalLest {
+            do { try await hentInnstillinger() } catch {
+                feil("Sparing", error, sted: "sparemal.les") { await MacData.shared.lagreSparemal(m) }
+                return
+            }
+            let har = Set(m.map(\.id))
+            await lagreSparemal(lastetSparemal.filter { !har.contains($0.id) } + m)
+            return
+        }
         let grunnlag = lastetSparemal
         sparemal = m
         await lastInnstillinger()

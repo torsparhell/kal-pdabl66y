@@ -271,7 +271,7 @@ struct VeggSparemalInnhold: View {
         BareNær {
             let mål = data.sparemal.filter { !(flis.skjulte ?? []).contains($0.id) }
             let spalter = bredde > 1 ? 2 : 1
-            if mål.isEmpty, case .klar = data.sparing {
+            if mål.isEmpty, data.sparemalLest, case .klar = data.sparing {
                 Text("Ingen sparemål ennå.").font(.headline)
                 Button("Lag sparemål", systemImage: "plus") { visSparing = true }
                     .buttonStyle(.bordered).tint(blekk)
