@@ -45,9 +45,12 @@ function Temapynt({ s }: { s: Stil }) {
 }
 
 /** Levende forhåndsvisning i riktig form, krympet til plassen */
-export const Forhaandsvisning = memo(function Forhaandsvisning({ t, b, h, valg, bredde, hoyde }: { t: FlisType; b: number; h: number; valg: Record<string, unknown>; bredde: number; hoyde: number }) {
+/** Størrelsen på én rute på veggen flisa skal stå på. Standard er iPaden (1080 × 760). */
+export type Rute = { b: number; h: number; luft: number };
+export const RUTE: Rute = { b: 346, h: 170, luft: 10 };
+export const Forhaandsvisning = memo(function Forhaandsvisning({ t, b, h, valg, bredde, hoyde, rute = RUTE }: { t: FlisType; b: number; h: number; valg: Record<string, unknown>; bredde: number; hoyde: number; rute?: Rute }) {
   useLager();
-  const rb = 346 * b + 10 * (b - 1), rh = 170 * h + 10 * (h - 1), k = Math.min(1, bredde / rb, hoyde / rh), stil = flisStil(t.type, valg), V = t.Flis, aapen = useAapen();
+  const rb = rute.b * b + rute.luft * (b - 1), rh = rute.h * h + rute.luft * (h - 1), k = Math.min(1, bredde / rb, hoyde / rh), stil = flisStil(t.type, valg), V = t.Flis, aapen = useAapen();
   if (bredde < 10) return null;
   return (
     <View style={{ width: rb * k, height: rh * k }} pointerEvents="none" accessible accessibilityLabel={`Slik blir ${t.navn}`}>

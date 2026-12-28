@@ -25,10 +25,11 @@ export const SYMBOLER = ['star.fill', 'heart.fill', 'house.fill', 'tram.fill', '
 export function Endre({ f, lukk, aapne }: { f: Flis; lukk: () => void; /** Åpner flisa stor: egne fliser endres der */ aapne?: (id: string) => void }) {
   const t = finnType(f.type);
   if (!t) return null;
-  return <Ark tittel={navnPaa(f)} lukk={lukk}><Innhold f={f} t={t} lukk={lukk} lagEgen={aapne && ((x) => { lukk(); aapne(x.id); })} /></Ark>;
+  return <Ark tittel={navnPaa(f)} lukk={lukk}><Flisvalg f={f} t={t} lukk={lukk} lagEgen={aapne && ((x) => { lukk(); aapne(x.id); })} /></Ark>;
 }
 
-function Innhold({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: () => void; lagEgen?: (f: Flis) => void }) {
+/** Alle valgene for én flis, uten arket rundt. Flisa trenger ikke å stå på en vegg: valgene ligger på id-en. */
+export function Flisvalg({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: () => void; lagEgen?: (f: Flis) => void }) {
   useLager();
   const nav = useNav(), valg = valgFor(f), [flere, settFlere] = useState(false);
   const sett = (v: { id: string; navn: string; slag: string }, x: unknown) => { const a = settValg(f, { [v.id]: x }); if (v.slag !== 'tekst') boble(`${v.navn} er endret`, a); };

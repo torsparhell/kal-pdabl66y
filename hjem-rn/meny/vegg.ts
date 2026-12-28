@@ -320,6 +320,20 @@ export function kopierTil(f: Flis, vegg: string): boolean {
   boble(`Lagt på ${veggNavn(vegg)}`, () => skriv(nokkel, for_));
   return true;
 }
+/** Raden med flisene til en vegg, hvilken som helst. Uten `naer`: Tors åpne oppsett. */
+export const veggrad = (vegg: string, p: string = profil(), naer = true) => `vegg.${vegg}.${p}.${p === 'Tor' && naer ? 'naer' : 'borte'}`;
+export const fliserPaa = (vegg: string, p?: string, naer?: boolean) => hent<Flis[]>(veggrad(vegg, p, naer), []);
+/** Ny flis rett på en annen vegg, for eksempel fra telefonen. Samme regler som «Legg til»: den får alltid plass hvis det går. */
+export function leggPaaVegg(vegg: string, type: string, valg: Record<string, unknown> = {}, o: { b?: number; h?: number; profil?: string; naer?: boolean } = {}): { id: string; angre: () => void } | null {
+  const T = finnType(type), rad = veggrad(vegg, o.profil, o.naer), for_ = hent<Flis[]>(rad, []), id = nyId();
+  const r = finnPlass(for_, { id, type, x: 0, y: 0, b: o.b ?? T?.b ?? 1, h: o.h ?? T?.h ?? 2 });
+  if (!r) { boble(`${veggNavn(vegg)} er full`); return null; }
+  skrivValg(id, type, { ...nyeValg(type), ...valg });
+  skriv(rad, r.etter);
+  const angre = () => skriv(rad, for_);
+  boble(`${navnPaa({ id, type })} er sendt til ${veggNavn(vegg)}`, angre);
+  return { id, angre };
+}
 /** Viser flisa stor på en annen vegg nå, i ti minutter */
 export function visPaa(f: Flis, vegg: string) {
   const rad = visrad(vegg), for_ = hent<Visning | null>(rad, null), id = 'send-' + f.id;
