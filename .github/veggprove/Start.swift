@@ -3,6 +3,7 @@
 // den ekte appen, med OPPDIKTEDE data. Alle nettkall svares lokalt (SBNett i skjermbilder/Motor.swift).
 
 import GjorelisteKjerne
+import CryptoKit
 import SwiftUI
 import UIKit
 
@@ -103,6 +104,7 @@ enum VeggProve {
             return tekst(["properties": ["timeseries": rader]])
         }
         let alt = 0..<antall, nå = ISO8601DateFormatter().string(from: Date()), idag = String(nå.prefix(10))
+        if adr.contains("rpc/hjem_rn_kode"), adr.contains(kodeSha) { return String(data: kodeFil, encoding: .utf8) }
         // Kalenderen og e-posten rett fra Google, som på iPaden
         if adr.contains("rpc/brev_kontoer_synk") { return tekst([["konto_id": konto, "etikett": "Oppdiktet", "epost": "oppdiktet@eksempel.invalid", "type": "gmail"]]) }
         if adr.contains("brev-google-tilgang") { return tekst(["access_token": "oppdiktet", "expires_in": 3600]) }
@@ -158,6 +160,7 @@ enum VeggProve {
         if adr.contains("sparemal") { return tekst([["id": "sparemal", "data": ["mal": alt.map { ["id": "m\($0)", "navn": "Oppdiktet mål \($0)", "konto": "alle", "belop": 5000.0 * Double($0)] as [String: Any] }]]]) }
         if adr.contains("hjem.prove*") {
             guard del.contains("rn") else { return "[]" }
+            if del.contains("bilder") { return tekst(bildeRader()) }
             func med(_ f: [[String: Any]]) -> [[String: Any]] { f.map { $0.merging(["id": $0["type"] ?? ""]) { $1 } } }
             // «rn-swift»: flisene i React Native-veggen tegnes av Swift
             let typer: [String] = del.contains("rn-swift") ? ["klokke", "vaer", "jobb", "bilder", "kalender", "brev", "husarbeid"] : []
@@ -166,6 +169,100 @@ enum VeggProve {
         }
         guard adr.contains("like.hjem.vegg") else { return nil }
         return tekst([["id": "hjem.vegg.fliser", "data": ["v": borte, "fra": "x"]], ["id": "hjem.vegg.fliser.naer", "data": ["v": nær, "fra": "x"]]] as [[String: Any]])
+    }
+
+    // MARK: Bilder med tastaturet oppe (Tor 28.12.2026)
+
+    static let kodeNavn = ProcessInfo.processInfo.environment["VP_KODE"] ?? "foer"
+    static let kodeFil: Data = Bundle.main.url(forResource: "kode-\(kodeNavn)", withExtension: "txt").flatMap { try? Data(contentsOf: $0) } ?? Data()
+    static let kodeSha = SHA256.hash(data: kodeFil).map { String(format: "%02x", $0) }.joined()
+
+    /// Koden over nett ligger i raden i samme form som på serveren, med den gamle utgaven ved siden av
+    nonisolated static func bildeRader() -> [[String: Any]] {
+        func med(_ f: [[String: Any]]) -> [[String: Any]] { f.map { $0.merging(["id": $0["type"] ?? ""]) { a, _ in a } } }
+        let motor = ProcessInfo.processInfo.environment["VP_MOTOR"] ?? ""
+        func u(_ sha: String, _ bro: Int) -> [String: Any] { ["bro": bro, "sha": sha, "motor": motor, "kode": "https://oppdiktet.invalid/rest/v1/rpc/hjem_rn_kode?sha=\(sha)"] }
+        let smartL = f("smart", 0, 1, 1, 3), smartN = f("smart", 0, 0, 1, 4)
+        let l = [f("klokke", 0, 0, 1, 1), smartL, f("bilder", 1, 0, 2, 4, ["sekunder": 3600, "kilde": "telefon"])]
+        let n = [smartN, f("vaer", 1, 0, 1, 2), f("kalender", 2, 0, 1, 2), f("liste", 1, 2, 1, 2), f("handle", 2, 2, 1, 2)]
+        var ut: [[String: Any]] = [["id": "hjem.prove.rn", "data": ["v": u(String(repeating: "a", count: 64), 3).merging(["utgaver": [u(kodeSha, 4)]]) { a, _ in a }]]]
+        for v in ["", "gang."] {
+            ut.append(["id": "hjem.prove.rn.vegg.\(v)Tor.borte", "data": ["v": med(l)]])
+            ut.append(["id": "hjem.prove.rn.vegg.\(v)Tor.naer", "data": ["v": med(n)]])
+        }
+        for v in ["liste", "liste@gang.Tor"] { ut.append(["id": "hjem.prove.rn.innhold.\(v)", "data": ["v": ["type": "liste", "navn": "Oppdiktet liste", "rader": (0..<4).map { ["id": "r\($0)", "tekst": "Oppdiktet punkt \($0)", "ferdig": false] as [String: Any] }] as [String: Any]] as [String: Any]]) }
+        return ut
+    }
+
+    @MainActor static func alleVinduer() -> [UIWindow] { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden } }
+    @MainActor static func let_<T>(_ v: UIView, _ treff: (UIView) -> T?) -> T? {
+        guard !v.isHidden, v.alpha > 0.01 else { return nil }
+        for u in v.subviews.reversed() { if let t = let_(u, treff) { return t } }
+        return treff(v)
+    }
+    @MainActor static func finn<T>(_ treff: (UIView) -> T?) -> T? {
+        for v in alleVinduer().sorted(by: { $0.windowLevel > $1.windowLevel }) {
+            var kjede = [v.rootViewController].compactMap { $0 }
+            while let n = kjede.last?.presentedViewController { kjede.append(n) }
+            for k in kjede.reversed() { if let t = let_(k.view, treff) { return t } }
+        }
+        return nil
+    }
+    @MainActor static func felt(_ navn: String) -> UIView? {
+        finn { v in
+            if let t = v as? UITextField, (t.placeholder ?? t.attributedPlaceholder?.string ?? "").contains(navn) || (t.accessibilityLabel ?? "").contains(navn) { return t }
+            if let t = v as? UITextView, (t.accessibilityLabel ?? "").contains(navn) { return t }
+            return nil
+        }
+    }
+    @MainActor static func fokus(_ navn: String) async -> Bool {
+        guard let t = felt(navn) else { si("fant ikke feltet \(navn)"); return false }
+        let ok = t.becomeFirstResponder(); await vent(2.5)
+        let r = t.convert(t.bounds, to: nil)
+        si("felt «\(navn)» i fokus \(ok), y \(Int(r.minY))–\(Int(r.maxY)), tastaturet fra y \(Int(tast.minY)) (høyde \(Int(tast.height)))\(r.maxY > tast.minY ? " DEKKET" : "")")
+        return ok
+    }
+    @MainActor static func skriv(_ t: String) async {
+        if let k = finn({ v -> UIKeyInput? in v.isFirstResponder ? v as? UIKeyInput : nil }) { k.insertText(t) } else { si("ingen har fokus") }
+        await vent(1.5)
+    }
+    @MainActor static func ned() async { for v in alleVinduer() { v.endEditing(true) }; await vent(1.2) }
+    @MainActor static func trykk(_ navn: String, _ vente: Double = 1.5) async {
+        let ok = finn { v in (v.accessibilityLabel ?? "") == navn && v.accessibilityActivate() ? true : nil } ?? false
+        if !ok { si("fikk ikke trykket «\(navn)»") }
+        await vent(vente)
+    }
+    @MainActor static var tast = CGRect.zero
+    @MainActor static func bilde(_ n: String) async { si("BILDE \(n)"); await vent(4) }
+
+    @MainActor static func bilder() async {
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { n in
+            let r = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
+            MainActor.assumeIsolated { tast = r }
+        }
+        si("kode \(kodeNavn) \(kodeSha.prefix(8)), \(kodeFil.count) byte, i bruk \(RNKode.shared.info)")
+        await vent(4)
+        await bilde("01-vegg-aapen")
+        if await fokus("Legg til") { await bilde("02-liste-paa-veggen-tastatur"); await ned() }
+        RNBro.shared.leggTil(); await vent(4)
+        await bilde("03-leggtil")
+        if await fokus("Søk i flisene") { await bilde("04-leggtil-tastatur"); await skriv("vær"); await bilde("05-leggtil-sok"); await ned(); await bilde("06-leggtil-sok-uten-tastatur") }
+        await trykk("Tøm søket"); await trykk("Jobb"); await bilde("07-leggtil-jobb"); await trykk("Alle")
+        await trykk("Min rekkefølge"); await bilde("08-leggtil-min"); await trykk("Populære")
+        await trykk("Ferdig", 2)
+        RNBro.shared.si(["type": "innstillinger"]); await vent(3)
+        if await fokus("Søk i innstillinger") { await skriv("lås"); await bilde("09-innstillinger-tastatur"); await ned() }
+        await trykk("Ferdig", 2)
+        Vegg.shared.rediger = true; await vent(2)
+        await bilde("10-rediger")
+        await trykk("Endre", 3); await bilde("11-blyanten")
+        await trykk("Flere valg"); await bilde("12-blyanten-mer")
+        if await fokus("Navn") { await bilde("13-blyanten-tastatur"); await ned() }
+        await trykk("Ferdig", 2)
+        Vegg.shared.rediger = false; await vent(1)
+        Naerhet.shared.lås(); await vent(5)
+        await bilde("14-laast")
+        si("kode i bruk til slutt \(RNKode.shared.info)")
     }
 
     // MARK: Gangen i prøven
@@ -259,6 +356,7 @@ enum VeggProve {
         guard await åpne() else { return }
         si(tilstand())
         guard Vegg.shared.oppsett == .nær else { si("FEIL: Nær vises ikke"); return }
+        if del.contains("bilder") { await bilder(); si("FERDIG"); return }
         if lenge > 0 { await vent(lenge); si("etter \(Int(lenge)) s: \(tilstand())") }
         // Låst og åpnet igjen, som når klokka går og kommer
         for _ in 0..<2 { Naerhet.shared.lås(); await vent(2); Naerhet.shared.prøveÅpne(); await vent(2) }

@@ -38,6 +38,8 @@ jobs:
 
   ipad:
     needs: maskin
+    permissions:
+      contents: write   # bildene legges i grenen veggprove-ut/tastatur
     runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 75
     steps:
@@ -62,6 +64,9 @@ jobs:
         run: |
           cp .github/skjermbilder/Motor.swift hjem-ios/Hjem/SkjermbildeMotor.swift
           cp .github/veggprove/Start.swift hjem-ios/Hjem/VeggProve.swift
+          cp .github/veggprove/kode-*.txt hjem-ios/Hjem/
+          echo "VP_MOTOR=$(cd hjem-rn && cat package-lock.json app.json skript/*.sh skript/*.py | shasum -a 256 | cut -c1-12)" >> "$GITHUB_ENV"
+          echo "VP_KODER=$(cd .github/veggprove && ls kode-*.txt | sed 's/kode-//; s/.txt//' | tr '\n' ' ')" >> "$GITHUB_ENV"
           [ "$(grep -c '^@main' hjem-ios/Hjem/HjemApp.swift)" = 1 ] && sed -i '' '/^@main/d' hjem-ios/Hjem/HjemApp.swift
           # Åpner veggen som fingeren gjør. Bare her; appen har ingen slik vei.
           printf '\nextension Naerhet { func prøveÅpne() { åpneEnStund() } }\n' >> hjem-ios/Hjem/Naerhet.swift
@@ -104,6 +109,14 @@ jobs:
         env:
           VP_LENGE: "310"   # fem minutter åpen, i hver av veggene
         run: python3 .github/veggprove/kjor.py
+      - name: Legg bildene i en gren
+        if: always()
+        run: |
+          D="$RUNNER_TEMP/vp-bilder"; [ -d "$D" ] || exit 0
+          for f in "$D"/*/*.png; do sips --resampleHeightWidthMax 1620 "$f" >/dev/null 2>&1 || true; done
+          G="$RUNNER_TEMP/vp-gren"; rm -rf "$G"; mkdir "$G"; cp -R "$D"/. "$G"/; cd "$G"
+          git init -q -b ut; git add .; git -c user.name=prove -c user.email=prove@eksempel.invalid commit -qm "Bilder fra prøven ${{ github.run_id }} [skip ci]"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ut:refs/heads/veggprove-ut/tastatur
       - name: Slett simulatoren
         if: always() && env.UDID != ''
         run: |

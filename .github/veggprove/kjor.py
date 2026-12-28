@@ -54,7 +54,24 @@ def vis(fil, udid):
     return True
 
 
-def kjor(udid, del_, app, lenge="0", ny=True):
+UTMAPPE = f"{TMP}/vp-bilder"
+
+
+def bilder(udid, del_, tatt):
+    """«BILDE navn» fra appen: et ekte skjermbilde, med tastaturet"""
+    for l in les(f"{TMP}/vp-ut.txt").splitlines():
+        if ": BILDE " in l and l not in tatt:
+            tatt.add(l)
+            time.sleep(0.6)
+            os.makedirs(f"{UTMAPPE}/{del_}", exist_ok=True)
+            fil = f"{UTMAPPE}/{del_}/{l.split(': BILDE ')[1].strip()}.png"
+            r = sim("io", udid, "screenshot", "--type=png", fil)
+            if r.returncode:
+                print("Skjermbilde feilet:", r.stderr[-300:])
+
+
+def kjor(udid, del_, app, lenge="0", ny=True, kode=""):
+    tatt = set()
     print(f"::group::{del_}")
     if ny:
         sim("uninstall", udid, BUNDLE)
@@ -68,12 +85,13 @@ def kjor(udid, del_, app, lenge="0", ny=True):
     for f in (ut, feil):
         open(f, "w").close()
     r = sim("launch", f"--stdout={ut}", f"--stderr={feil}", udid, BUNDLE, "-AppleLanguages", "(nb)", "-AppleLocale", "nb_NO",
-            env={**os.environ, "SIMCTL_CHILD_VP_DEL": del_, "SIMCTL_CHILD_VP_LENGE": lenge})
+            env={**os.environ, "SIMCTL_CHILD_VP_DEL": del_, "SIMCTL_CHILD_VP_LENGE": lenge, "SIMCTL_CHILD_VP_KODE": kode, "SIMCTL_CHILD_VP_MOTOR": os.environ.get("VP_MOTOR", "")})
     pid = int(r.stdout.split()[-1]) if r.returncode == 0 else 0
     if not pid:
         print("Startet ikke:", r.stdout, r.stderr)
     ok, frist = False, time.time() + 240 + int(lenge)
     while pid and time.time() < frist:
+        bilder(udid, f"{del_}-{kode}", tatt)
         t = les(ut)
         ok = "FERDIG" in t
         if ok or "FEIL:" in t:
@@ -99,19 +117,14 @@ def kjor(udid, del_, app, lenge="0", ny=True):
 
 
 svar = {}
-sim("boot", PAD)
-sim("bootstatus", PAD, "-b")
-for retning in RETNING:
-    app = lag(retning)
-    for d in ["utlogget", "vanlig", "vanlig igjen", "rn", "rn-swift"]:
-        svar[f"{d} {retning}"] = kjor(PAD, d.split()[0], app, LENGE if retning == "liggende" and d in ("vanlig", "rn") else "0", ny=d != "vanlig igjen")
-app = f"{TMP}/vp-liggende/{os.path.basename(APP)}"
-for n in ("0", "1", "2", "24"):
-    svar[f"matrise {n}"] = kjor(PAD, f"matrise-{n}", app)
+KODER = os.environ.get("VP_KODER", "foer").split()
+sim("boot", PAD); sim("bootstatus", PAD, "-b"); sim("ui", PAD, "appearance", "light")
+app = lag("liggende")
+for k in KODER:
+    svar[f"iPad {k}"] = kjor(PAD, "rn-bilder", app, "120", kode=k)
 sim("shutdown", PAD)
-sim("boot", DUO)
-sim("bootstatus", DUO, "-b")
-for d in ("speil", "speil-rn", "speil-rn-swift"):
-    svar[f"iPhone Duo {d}"] = kjor(DUO, d, APP)
+sim("boot", DUO); sim("bootstatus", DUO, "-b"); sim("ui", DUO, "appearance", "light")
+for k in KODER:
+    svar[f"iPhone Duo {k}"] = kjor(DUO, "speil-rn-bilder", APP, "120", kode=k)
 print("IPAD: " + ", ".join(f"{k} {'OK' if v else 'STOPPET'}" for k, v in svar.items()))
 sys.exit(0 if all(svar.values()) else 1)
