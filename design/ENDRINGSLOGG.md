@@ -1578,3 +1578,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: forfalte fontene-oppgaver står aller øverst i alle lister, widgeter og fliser. Historikk viser også husarbeid som gjentas, med «Angre». Nettsiden: «Dagens hjemmeting» står 20 sekunder etter full ring. Se gjoreliste-ios/DESIGN.md nederst.
 - Hvorfor: Tors bestilling 28.12.
 - Angre: revert commiten «Gjøreliste og Hjem: fontenen øverst …».
+- Også: gjøremålslinja øverst i innboksen i Brev viser forfalt fontene først (bare databasen, `2026-12-28-brev_fontenen_forst.sql`). Angre: kjør de forrige versjonene av `brev_neste_gjoremal` og `brev_fullfor_oppgave`.
