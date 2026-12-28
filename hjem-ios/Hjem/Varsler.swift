@@ -90,6 +90,15 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         []
     }
+
+    /// Han trykket på varselet eller en knapp på det. Varslene fra fliser meldes til React Native, som avgjør hva det betyr.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
+        let id = r.notification.request.identifier, knapp = r.actionIdentifier, data = r.notification.request.content.userInfo["rn"] as? [String: String] ?? [:]
+        guard id.hasPrefix("rn."), knapp != UNNotificationDismissActionIdentifier else { return }
+        await MainActor.run {
+            RNBro.shared.siNår(["type": "hendelse", "hva": "varsel", "id": String(id.dropFirst(3)), "knapp": knapp.hasPrefix("rn.") ? String(knapp.dropFirst(3)) : "", "data": data])
+        }
+    }
 }
 
 final class HjemAppDelegate: NSObject, UIApplicationDelegate {

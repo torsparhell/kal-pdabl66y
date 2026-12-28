@@ -48,12 +48,12 @@ struct LåstFlis: ViewModifier {
                     Button { nærhet.medFinger() } label: {
                         ZStack {
                             if valg == .skjul { Color(.secondarySystemGroupedBackground) } else { Color.clear }
-                            Label(flis.type.navn, systemImage: "touchid").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
+                            Label(flis.type.navn, systemImage: nærhet.ikon).font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(flis.type.navn) er skjult. Lås opp med fingeren")
+                    .accessibilityLabel("\(flis.type.navn) er skjult. \(nærhet.låsOppTekst)")
                 }
             }
             .clipShape(.rect(cornerRadius: flis.tall("hjorne", 0...60) ?? 28))

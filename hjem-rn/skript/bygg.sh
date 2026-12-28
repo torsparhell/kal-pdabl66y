@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)/Contents/Developer}"
 
 # Motoren: det som ikke kan endres over nett. Kode som hentes, må være laget for samme motor.
-MOTOR=$(cat package-lock.json app.json skript/*.sh skript/*.py | shasum -a 256 | cut -c1-12)
+# Bare pakkene med innebygd kode teller (publiser/motor.py), så en ren JavaScript-pakke kan sendes over nett.
+MOTOR=$(python3 publiser/motor.py)
 ALT=$( { echo "$MOTOR"; xcodebuild -version; git ls-files -s . ; } | shasum -a 256 | cut -c1-16)
 LAGER="$HOME/Library/Caches/hjem-rn"; FERDIG="$LAGER/$ALT"; UT="artifacts/HjemRNPakke-release"
 

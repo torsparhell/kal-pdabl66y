@@ -16,7 +16,7 @@ final class RNKode: ObservableObject {
     /// Øk den når koden som følger med appen, eller broen, er nyere enn det som ligger på nettet. Kode over nett for et annet
     /// tall (uten tall: 1) brukes ikke, ellers ville gammel nettkode slått ut den nye i appen (28.12.2026). Raden kan ha flere
     /// utgaver, én for hver versjon som er i bruk («utgaver»), og «tilBro» sier at den også passer for nyere apper.
-    static let bro = 4
+    static let bro = 5
     private struct Rad: Decodable {
         struct V: Decodable { var ene: Utgave?; var utgaver: [Utgave]
             enum Felt: String, CodingKey { case utgaver }
@@ -296,6 +296,8 @@ struct ReactVegg: View {
         // Svarer ikke React Native, kommer menyen i appen tilbake, så han alltid når låsen og innstillingene
         .task { await RNPuls.shared.følg() }
         .task(id: kode.runde) { try? await Task.sleep(for: .seconds(20)); await Skjermstatus.meld() }
+        // React Native løfter selv veggen så feltet han skriver i, synes (meny/tastatur.ts)
+        .ignoresSafeArea(.keyboard)
         .background { VeggBakgrunn(valg: bro.bakgrunn).ignoresSafeArea() }
         .preferredColorScheme(bro.bakgrunn.modus == "mork" ? .dark : bro.bakgrunn.modus == "lys" ? .light : nil)
         .modifier(VeggHenting())
@@ -323,7 +325,7 @@ struct ReactVegg: View {
         .onChange(of: nærhet.besøk) { bro.meldTilstand() }
         .onChange(of: nærhet.hvem) { bro.meldTilstand() }
         .onAppear { vegg.rediger = false; følgNærhet(); kode.veggen(true); kode.start() }
-        .onChange(of: nærhet.nær) { følgNærhet(); bro.meldTilstand() }
+        .onChange(of: nærhet.nær) { følgNærhet(); bro.meldTilstand(); bro.si(["type": "hendelse", "hva": nærhet.nær ? "aapnet" : "laast"]) }
         .onChange(of: vegg.profil) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.rediger) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.oppsett) { bro.meldTilstand() }
