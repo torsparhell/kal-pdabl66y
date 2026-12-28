@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Lager skallet til en app til Elisabeth: reserven som ligger klar, eller en hun har bestilt (23.12.2026).   python3 trening/ny-app/lag.py e1
 
+Skal den ta over en tom app som alt ligger i Google Play (for eksempel en ledig venneapp): lag.py e2 no.sparhell.app04
+
 Lager <nøkkel>-android/ og .github/workflows/<nøkkel>-android.yml. Ingen lister skal endres: chatten, byggejobben og databasen henter
 appene fra tabellen elisabeth_apper, og sjekkene kjenner igjen e<tall>-android. Gradle-filene og workflowen kommer fra Mat, så rettinger
 der følger med til neste app. Oppskriften på resten står i README.md ved siden av."""
@@ -22,7 +24,7 @@ def en(t, fra, til):
     return t.replace(fra, til)
 
 
-def lag(a, ut):
+def lag(a, ut, pakke=None):
     """Alt lages i en midlertidig mappe ved siden av, og flyttes på plass når det er helt ferdig. Et avbrudd etterlater aldri en halv app."""
     if not re.fullmatch(r"e[1-9][0-9]{0,2}", a):
         sys.exit("Nøkkelen er e og et tall (select * from elisabeth_nye_apper_venter();)")
@@ -32,6 +34,11 @@ def lag(a, ut):
     ferdig[1].parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".lager-{a}-", dir=ut) as tmp:
         app, wf = bygg(a, pathlib.Path(tmp))
+        if pakke:   # tar over en tom app som alt ligger i Google Play (28.12.2026). Alt annet heter fortsatt etter nøkkelen.
+            g, r = app / "app/build.gradle.kts", app / "README.md"
+            g.write_text(en(g.read_text(encoding="utf-8"), f'applicationId = "no.sparhell.{a}"', f'applicationId = "{pakke}"'), encoding="utf-8")
+            wf.write_text(en(wf.read_text(encoding="utf-8"), f"packageName: no.sparhell.{a}\n", f"packageName: {pakke}\n"), encoding="utf-8")
+            r.write_text(en(r.read_text(encoding="utf-8"), f"- Pakkenavn `no.sparhell.{a}` (kan aldri endres).", f"- Pakkenavn i Google Play `{pakke}` (kan aldri endres; appen tok over en tom venneapp). I koden heter pakka `no.sparhell.{a}`."), encoding="utf-8")
         os.rename(app, ferdig[0])
         try:
             os.rename(wf, ferdig[1])
@@ -108,8 +115,8 @@ seg gjennom `NyApp()`. De er sperre i `.github/workflows/{a}-android.yml`: fjern
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and not re.fullmatch(r"no\.sparhell\.[a-z][a-z0-9]*", sys.argv[2])):
         sys.exit(__doc__)
-    for p in lag(sys.argv[1], ROT):
+    for p in lag(sys.argv[1], ROT, *sys.argv[2:]):
         print(p.relative_to(ROT))
     print("Neste steg står i trening/ny-app/README.md")
