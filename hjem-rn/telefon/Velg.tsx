@@ -53,7 +53,7 @@ export function Velg({ vegg, filter, settFilter, velg, fortsett, tilVegg, tilbak
         {kats.map((k) => <Brikke key={k} navn={v.navn?.[k] || k} valgt={filter.kat === k} trykk={() => til({ kat: filter.kat === k ? '' : k })} />)}
       </ScrollView></View>
       <FlatList ref={liste as never} key={n} data={vis} numColumns={n} keyExtractor={(x) => (x === 'egen' ? '§egen' : x.n)} columnWrapperStyle={{ gap: 12, paddingHorizontal: PLASS }} contentContainerStyle={{ gap: 14, paddingBottom: 90 }}
-        initialNumToRender={n * 5} maxToRenderPerBatch={n * 2} windowSize={3} removeClippedSubviews keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+        initialNumToRender={5} maxToRenderPerBatch={3} windowSize={3} removeClippedSubviews keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         contentOffset={{ x: 0, y: forst.current }} onScroll={(e) => settFilter({ y: Math.round(e.nativeEvent.contentOffset.y) })} scrollEventThrottle={250}
         ListHeaderComponent={kl.length && !filter.sok && !filter.kat ? <Fortsett l={kl} b={b} fortsett={fortsett} /> : undefined}
         ListEmptyComponent={<View style={{ alignItems: 'center', padding: 30 }}><Tk svak>Ingen fliser passer</Tk></View>}

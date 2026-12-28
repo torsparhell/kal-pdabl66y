@@ -38,7 +38,7 @@ export function Skall({ tittel, under, tilbake, midt = [], hoved, valgt, childre
         {!m.soyle && (hoved || valgt) ? (
           <View style={{ paddingHorizontal: LUFT, paddingTop: 8, paddingBottom: Math.max(12, m.bunn), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: f.strek }}>
             {[hoved, valgt].filter((k): k is Knapp => !!k).map((k) => (
-              <Pressable key={k.navn} onPress={() => { tikk(); k.trykk(); }} disabled={k.av} accessibilityRole="button" accessibilityState={{ disabled: !!k.av }} style={({ pressed }) => [{ minHeight: 50, borderRadius: 25, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: k === hoved ? f.bla : f.fyll }, (pressed || k.av) && { opacity: k.av ? 0.4 : 0.6 }]}>
+              <Pressable key={k.navn} onPress={() => { tikk(); k.trykk(); }} disabled={k.av} accessibilityRole="button" accessibilityLabel={k.navn} accessibilityState={{ disabled: !!k.av }} style={({ pressed }) => [{ minHeight: 50, borderRadius: 25, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: k === hoved ? f.bla : f.fyll }, (pressed || k.av) && { opacity: k.av ? 0.4 : 0.6 }]}>
                 <Ikon navn={k.ikon} str={18} farge={k === hoved ? '#fff' : f.tekst} /><Text style={{ fontSize: 18, fontWeight: '600', color: k === hoved ? '#fff' : f.tekst }}>{k.navn}</Text>
               </Pressable>))}
           </View>

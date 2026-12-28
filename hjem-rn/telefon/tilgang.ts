@@ -23,7 +23,7 @@ export const APPER: App[] = [
 const FLIS: Record<string, string> = {
   egen: 'egen', epost: 'brev', kasserer: 'forening', frikjop: 'forening', mote: 'forening', formue: 'budsjett', sparemal: 'budsjett', hvorertor: 'jobb', vaktdogn: 'jobb', strekning: 'jobb',
   prikkalender: 'almanakk', husarbeid: 'gjoreliste', ukaslag: 'gjoreliste', toppliste: 'gjoreliste', liste: 'lister', notat: 'lister', huske: 'lister', middag: 'lister', timer: 'lister', lysshow: 'musikk', lytte: 'musikk',
-  dennedagen: 'bilder', trening: 'loft', loftet: 'loft', himmel: 'vaer', moduser: 'vegg', smart: 'vegg', utdora: 'vegg', klokke: 'vegg', sover: 'vegg', nedtelling: 'vegg', printer: 'hjemmet', bilen: 'bilen', monster: 'oss',
+  dennedagen: 'bilder', trening: 'loft', loftet: 'loft', himmel: 'vaer', moduser: 'vegg', smart: 'vegg', utdora: 'vegg', klokke: 'vegg', sover: 'vegg', nedtelling: 'vegg', printer: 'hjemmet', bilen: 'bilen', monster: 'oss', ossto: 'oss', datenight: 'oss', hvaskalvise: 'oss', hvorer: 'hjemmet',
 };
 /** Appen som eier en kilde. Slike data sendes bare når minst én flis fra appen er på. */
 const KILDE: [RegExp, string][] = [
