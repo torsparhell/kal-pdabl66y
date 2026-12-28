@@ -44,7 +44,7 @@ export function NyFlis({ id, b, h, stor, maksimer }: { id: string; b: number; h:
   }
 }
 
-/** Høyden på raden «og N til». Lav, så en liten flis har plass til en rad i tillegg; trykkflaten er 44. */
+/** Høyden på «og N til» og «Les resten». Trykkflaten er 44. */
 const RESTEN = 28;
 /** Skriftstørrelsene et notat prøver, størst først */
 const NOTATSTR = [22, 19, 17];
@@ -78,27 +78,29 @@ function Resten({ tekst, trykk }: { tekst: string; trykk: () => void }) {
   );
 }
 
-/** Bare hele rader, og «og N til» for resten. De skjulte radene måles fortsatt, så tallet stemmer når noe endres. */
-function HeleRader({ rader, maksimer }: { rader: { id: string; rad: ReactNode }[]; maksimer: () => void }) {
+/** Bare hele rader. Hvor mange som ikke fikk plass, meldes med `skjult`. De skjulte radene måles fortsatt, så tallet stemmer når noe endres. */
+function HeleRader({ rader, skjult }: { rader: { id: string; rad: ReactNode }[]; skjult: (n: number) => void }) {
   const [plass, settPlass] = useState(0);
   const [hoyder, settHoyder] = useState<Record<string, number>>({});
   const alle = rader.map((r) => hoyder[r.id]);
   const maalt = plass > 0 && alle.every((h) => h !== undefined);
-  const antall = (hoyde: number) => { let n = 0, sum = 0; while (n < alle.length && sum + alle[n] <= hoyde) sum += alle[n++]; return n; };
-  const n = !maalt ? 0 : antall(plass) === alle.length ? alle.length : antall(plass - RESTEN);
+  let n = 0;
+  if (maalt) for (let sum = 0; n < alle.length && sum + alle[n] <= plass; n++) sum += alle[n];
+  const igjen = maalt ? alle.length - n : 0;
+  useEffect(() => { skjult(igjen); }, [igjen]);
   return (
     <View style={{ flex: 1, overflow: 'hidden' }} onLayout={hoyden(settPlass)}>
       {rader.map((r, i) => (
         <View key={r.id} onLayout={hoyden((h) => settHoyder((f) => (f[r.id] === h ? f : { ...f, [r.id]: h })))}
           style={i < n ? undefined : st.skjult} pointerEvents={i < n ? 'auto' : 'none'} accessibilityElementsHidden={i >= n}>{r.rad}</View>
       ))}
-      {maalt && n < rader.length ? <Resten tekst={`og ${rader.length - n} til`} trykk={maksimer} /> : null}
     </View>
   );
 }
 
 function Liste({ id, i, stor, maksimer }: { id: string; i: Innhold; stor: boolean; maksimer: () => void }) {
   const [ny, settNy] = useState('');
+  const [skjult, settSkjult] = useState(0);
   const rader = i.rader ?? [];
   const lagre = (r: Rad[]) => lagreInnhold(id, { rader: r });
   const leggTil = () => {
@@ -119,11 +121,13 @@ function Liste({ id, i, stor, maksimer }: { id: string; i: Innhold; stor: boolea
   return (
     <Flate farge={farge(i)} ikon="checklist" tittel={i.navn || 'Liste'}>
       {stor ? <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{punkter.map((p) => <View key={p.id}>{p.rad}</View>)}</ScrollView>
-        : <HeleRader rader={punkter} maksimer={maksimer} />}
+        : <HeleRader rader={punkter} skjult={settSkjult} />}
       <View style={st.rad}>
         <Ikon navn="plus" str={20} />
         <TextInput value={ny} onChangeText={settNy} onSubmitEditing={leggTil} onBlur={leggTil} submitBehavior="submit" placeholder="Legg til"
           placeholderTextColor="rgba(255,255,255,.75)" returnKeyType="done" maxFontSizeMultiplier={1.2} style={st.felt} accessibilityLabel="Legg til i lista" />
+        {/* På samme linje, så en liten flis også har plass til en rad */}
+        {!stor && skjult ? <Resten tekst={`og ${skjult} til`} trykk={maksimer} /> : null}
       </View>
     </Flate>
   );
