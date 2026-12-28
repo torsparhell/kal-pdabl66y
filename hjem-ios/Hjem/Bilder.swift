@@ -17,6 +17,13 @@ enum Album {
     static let navnMerke = "navn:"
     static var harTilgang: Bool { [.authorized, .limited].contains(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
 
+    /// Hjerte på et bilde i biblioteket, som i Bilder
+    nonisolated static func favoritt(_ id: String, _ på: Bool) async -> Bool {
+        let b = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil)
+        guard b.firstObject != nil else { return false }
+        return (try? await PHPhotoLibrary.shared().performChanges { b.enumerateObjects { a, _, _ in PHAssetChangeRequest(for: a).isFavorite = på } }) != nil
+    }
+
     static func samling(_ id: String) -> PHAssetCollection? {
         if id.hasPrefix(navnMerke) { return alle().first { $0.localizedTitle == String(id.dropFirst(navnMerke.count)) } }
         return PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject

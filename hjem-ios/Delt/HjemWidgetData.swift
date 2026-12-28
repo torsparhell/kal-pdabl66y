@@ -17,16 +17,17 @@ struct HjemWidgetData: Codable, Equatable {
     /// Lagres i en egen delt nøkkelring-gruppe (bare denne enheten), ikke i en app-gruppe:
     /// appen signeres i skyen ved opplasting, og det tåler ikke app-grupper (1.12.2026).
     static let gruppe = "58JTXHRBED.no.sparhell.hjem.widget"
-    private static var sok: [String: Any] {
+    private static func sok(_ konto: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "no.sparhell.hjem.widget",
-         kSecAttrAccount as String: "widget", kSecAttrAccessGroup as String: gruppe]
+         kSecAttrAccount as String: konto, kSecAttrAccessGroup as String: gruppe]
     }
-    static func lesData() -> Data? {
-        var q = sok; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+    static func lesData(_ konto: String = "widget") -> Data? {
+        var q = sok(konto); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var r: AnyObject?
         return SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess ? r as? Data : nil
     }
-    static func skriv(_ d: Data) {
+    static func skriv(_ d: Data, _ konto: String = "widget") {
+        let sok = sok(konto)
         let st = SecItemUpdate(sok as CFDictionary, [kSecValueData as String: d] as CFDictionary)
         if st == errSecItemNotFound {
             var q = sok; q[kSecValueData as String] = d; q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -37,5 +38,18 @@ struct HjemWidgetData: Codable, Equatable {
         guard let d = lesData(),
               let v = try? JSONDecoder().decode(HjemWidgetData.self, from: d) else { return HjemWidgetData() }
         return v
+    }
+}
+
+/// Flisene han har laget selv, til widgeten. Samme lager som over, i en egen oppføring.
+enum EgneFliser {
+    static func les() -> [EgenFlisData] { HjemWidgetData.lesData("egne").flatMap { try? JSONDecoder().decode([EgenFlisData].self, from: $0) } ?? [] }
+    static func skriv(_ f: [EgenFlisData]) { if let d = try? JSONEncoder().encode(f) { HjemWidgetData.skriv(d, "egne") } }
+    /// Et trykk i widgeten, til appen sender det
+    static func trykk(_ id: String, _ t: EgenFlisData.Trykk) {
+        var alle = les()
+        guard let i = alle.firstIndex(where: { $0.id == id }) else { return }
+        alle[i].trykk.append(t)
+        skriv(alle)
     }
 }

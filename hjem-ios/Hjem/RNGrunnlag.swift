@@ -2,6 +2,7 @@ import CoreGraphics
 import Felles
 import LocalAuthentication
 import SwiftUI
+import WidgetKit
 
 // Det nye fliser trenger for å kunne lages over nett (Tor 28.12.2026: «poenget er å slippe den jævla byggingen»): lese og
 // skrive i tabellene som er åpnet for dem, huset med rom, filer, og Elisabeths egen innlogging.
@@ -291,6 +292,49 @@ private extension CGSize {
     func krympet(til maks: CGFloat) -> CGSize {
         let k = min(1, maks / max(width, height, 1))
         return CGSize(width: (width * k).rounded(), height: (height * k).rounded())
+    }
+}
+
+/// Holder widgetene med hans egne fliser ferske
+@MainActor
+final class EgneWidgeter {
+    static let shared = EgneWidgeter()
+    private var venter: Task<Void, Never>?
+
+    /// Appen er framme: send det som er trykket i widgeten, og si hvilke kilder de trenger
+    func framme() {
+        guard Vegg.shared.profil == "Tor" else { return }
+        var lagret = EgneFliser.les()
+        let egne = RNBro.shared.egneFliser(), finnes = Set(egne.map(\.id))
+        var endret = false
+        for i in lagret.indices where !lagret[i].trykk.isEmpty && finnes.contains(lagret[i].id) {
+            RNBro.shared.tell(lagret[i].id, lagret[i].trykk); lagret[i].trykk = []; endret = true
+        }
+        if endret { EgneFliser.skriv(lagret) }
+        if egne.isEmpty, lagret.isEmpty { return }
+        RNData.shared.ønskTilWidget(egne.reduce(into: Set<String>()) { $0.formUnion(EgenFlis.kilder($1.valg["beskrivelse"] as? [String: Any] ?? [:])) })
+        planlegg()
+    }
+    func planlegg() {
+        venter?.cancel()
+        venter = Task { try? await Task.sleep(for: .seconds(2)); guard !Task.isCancelled else { return }; skriv() }
+    }
+    private func skriv() {
+        let sto = EgneFliser.les()
+        let ny = RNBro.shared.egneFliser().prefix(20).compactMap { f -> EgenFlisData? in
+            guard let b = f.valg["beskrivelse"] as? [String: Any] else { return nil }
+            var o: [String: Any] = ["beskrivelse": b]
+            for n in ["logg", "for", "kryss"] { o[n] = f.valg[n] }
+            // Post og penger følger valget på akkurat denne flisa, ikke om veggen er åpen nå: widgeten kan stå på låseskjermen
+            var data = RNData.shared.forWidget(EgenFlis.kilder(b))
+            if f.valg["naarLaast"] as? String != Låst.alltid.rawValue { for n in ["post", "penger", "moter"] where data[n] != nil { data[n] = ["status": "laast"] } }
+            o["data"] = data
+            guard JSONSerialization.isValidJSONObject(o), let d = try? JSONSerialization.data(withJSONObject: o, options: .sortedKeys), d.count < 400_000 else { return nil }
+            return EgenFlisData(id: f.id, navn: b["navn"] as? String ?? "Flis", json: String(decoding: d, as: UTF8.self), trykk: sto.first { $0.id == f.id }?.trykk ?? [])
+        }
+        guard ny != sto else { return }
+        EgneFliser.skriv(ny)
+        WidgetCenter.shared.reloadTimelines(ofKind: "HjemEgen")
     }
 }
 

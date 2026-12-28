@@ -154,3 +154,34 @@ final class FlettingTester: XCTestCase {
     }
     func testVanligeListerErstattes() { lik(Fletting.flett(["v": [1, 2]], ["v": [1, 2, 3]], ["v": [1, 2]]), ["v": [1, 2, 3]]) }
 }
+
+/// De samme eksemplene som prøver React Native-utgaven (hjem-rn/egne/prove), så widgeten og veggen alltid sier det samme
+final class EgenFlisTester: XCTestCase {
+    func testLikVeggen() throws {
+        let fil = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../../hjem-rn/egne/prove/eksempler.json").standardized
+        let o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fil)) as? JSONRad)
+        var kal = Calendar(identifier: .gregorian); kal.timeZone = try XCTUnwrap(TimeZone(identifier: o["tidssone"] as? String ?? ""))
+        let nå = Date(timeIntervalSince1970: (try XCTUnwrap(EgenFlis.tall(o["naa"]))) / 1000), data = o["data"] as? [String: JSONRad] ?? [:]
+        let eks = o["eksempler"] as? [JSONRad] ?? []
+        XCTAssertGreaterThan(eks.count, 5)
+        for e in eks {
+            let b = try XCTUnwrap(e["beskrivelse"] as? JSONRad), navn = b["navn"] as? String ?? ""
+            let teller = (b["tellere"] as? [JSONRad])?.first?["id"] as? String
+            let logg = (o["logg"] as? [JSONRad] ?? []).map { g in var x = g; x["t"] = teller ?? "vask"; return x }
+            let f = try XCTUnwrap(EgenFlis(beskrivelse: b, valg: ["logg": logg], data: data, nå: nå, kal: kal), navn)
+            let u = e["utseende"] as? JSONRad ?? [:]
+            XCTAssertEqual(f.utseende.farge, u["farge"] as? String, navn); XCTAssertEqual(f.utseende.symbol, u["symbol"] as? String, navn); XCTAssertEqual(f.utseende.tekst, u["tekst"] as? String, navn)
+            for v in e["verdier"] as? [JSONRad] ?? [] {
+                let s = f.regn(try XCTUnwrap(v["verdi"] as? JSONRad)), fasit = try XCTUnwrap(v["svar"] as? JSONRad)
+                XCTAssertEqual(s.tilstand.rawValue, fasit["tilstand"] as? String, navn)
+                XCTAssertEqual(s.tall, EgenFlis.tall(fasit["v"]), "\(navn): \(v)")
+                XCTAssertEqual(s.tekst, fasit["v"] as? String, navn)
+                if s.tilstand == .klar { XCTAssertEqual(s.slag.rawValue, fasit["slag"] as? String, navn) }
+            }
+            // Alle klossene lar seg tegne i alle størrelsene, og høyst det som får plass
+            for st in [EgenFlis.Størrelse.liten, .middels, .stor] { let d = f.deler(st); XCTAssertLessThanOrEqual(d.vis.count, 7); XCTAssertLessThanOrEqual(d.knapper.count, 2) }
+        }
+    }
+    func testUkjentUtgaveAvvises() { XCTAssertNil(EgenFlis(beskrivelse: ["v": 2, "navn": "x", "liten": [["kloss": "symbol", "symbol": "sol"]]])); XCTAssertNil(EgenFlis(beskrivelse: ["v": 1, "navn": "x"])) }
+    func testTallMedNorskSkrivemåte() { XCTAssertEqual(EgenFlis.tallTekst(1234567), "1\u{00A0}234\u{00A0}567"); XCTAssertEqual(EgenFlis.tallTekst(-2.25), "−2,2"); XCTAssertEqual(EgenFlis.tallTekst(0), "0") }
+}

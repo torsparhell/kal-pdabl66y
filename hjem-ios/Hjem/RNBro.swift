@@ -15,43 +15,21 @@ final class RNBro: ObservableObject {
     static let lesbare: Set<String> = ["hjem_liste", "hjem_beskjed", "hjem_fullfort"]
 
     static let apper: Set<String> = ["gjoreliste", "almanakk", "brev", "jobb", "budsjett", "moter", "regnskap", "loft"]
-    static let husTjenester: [String: Set<String>] = [
-        "light": ["turn_on", "turn_off", "toggle"], "vacuum": ["start", "stop", "pause", "return_to_base", "locate", "set_fan_speed", "rom"],
-        "climate": ["turn_on", "turn_off", "set_temperature", "set_hvac_mode", "set_preset_mode"],
-        "media_player": ["turn_on", "turn_off", "media_play", "media_pause", "media_play_pause", "media_next_track", "media_previous_track", "volume_set", "volume_up", "volume_down", "select_source"],
-        "scene": ["turn_on"], "fan": ["turn_on", "turn_off", "set_percentage"], "select": ["select_option"], "input_boolean": ["turn_on", "turn_off"], "switch": ["turn_on", "turn_off"],
-    ]
-    /// Tallene som kan følge med, og grensene
-    private static let husTall: [String: ClosedRange<Double>] = [
-        "brightness_pct": 0...100, "brightness_step_pct": -100...100, "color_temp_kelvin": 1000...10_000, "transition": 0...60, "temperature": 5...30,
-        "volume_level": 0...1, "percentage": 0...100,
-    ]
-    private static let husTekst: Set<String> = ["effect", "hvac_mode", "preset_mode", "fan_speed", "source", "option"]
-    private static let husLister: [String: (antall: ClosedRange<Int>, maks: Double)] = ["rgb_color": (3...3, 255), "hs_color": (2...2, 360), "rom": (1...20, 200)]
+    /// Aldri herfra, uansett hva koden ber om. Bilen har sin egen vei (`Bilnøkkel`).
+    private static let husAldri: Set<String> = ["lock", "cover", "alarm_control_panel", "homeassistant", "hassio", "shell_command", "python_script", "automation", "button", "persistent_notification", "notify", "rest_command"]
 
-    /// Det som får gå videre til Home Assistant: en fast tjeneste, og bare navngitte enheter av samme slag. Alt annet
-    /// (area_id, device_id, «all», lister med noe annet i, flere navn i én tekst) stopper hele kallet. Edge-funksjonen
-    /// «hjem» sjekker det samme en gang til, og har lista over hvilke brytere («switch») som er lov.
+    /// Første sjekk av det som skal til Home Assistant: et navngitt slag, bare navngitte enheter av det samme slaget, og enkle
+    /// verdier. Hele lista over tjenester, felt og grenser ligger i Edge-funksjonen «hjem» (hus.ts), så noe nytt der ikke
+    /// trenger et nytt bygg av appen. Alt annet (area_id, «all», lister med noe annet i) stopper hele kallet her.
     static func trygtHuskall(_ o: [String: Any]) -> [String: Any]? {
-        guard let domene = o["domene"] as? String, let tjeneste = o["tjeneste"] as? String, husTjenester[domene]?.contains(tjeneste) == true,
-              let data = o["data"] as? [String: Any] else { return nil }
+        guard let domene = o["domene"] as? String, let tjeneste = o["tjeneste"] as? String, domene.wholeMatch(of: #/[a-z_]{2,30}/#) != nil, tjeneste.wholeMatch(of: #/[a-z_]{2,40}/#) != nil,
+              !husAldri.contains(domene), let data = o["data"] as? [String: Any] else { return nil }
         let ider = data["entity_id"] as? [String] ?? (data["entity_id"] as? String).map { [$0] } ?? []
-        guard !ider.isEmpty, ider.count <= 50, ider.allSatisfy({ $0.wholeMatch(of: #/[a-z_]+\.[a-z0-9_]+/#) != nil && $0.hasPrefix(domene + ".") }) else { return nil }
-        guard !ider.contains(where: { sperret($0, "") }) else { return nil }
-        var trygt: [String: Any] = ["entity_id": ider]
-        for (k, v) in data where k != "entity_id" {
-            if let r = husTall[k] {
-                guard let t = v as? Double, t.isFinite, r.contains(t) else { return nil }
-                trygt[k] = t
-            } else if husTekst.contains(k) {
-                guard let t = v as? String, !t.isEmpty, t.count <= 60 else { return nil }
-                trygt[k] = t
-            } else if let f = husLister[k] {
-                guard let t = v as? [Double], f.antall.contains(t.count), t.allSatisfy({ (0...f.maks).contains($0) }) else { return nil }
-                trygt[k] = t
-            } else { return nil }
-        }
-        if tjeneste == "volume_set", trygt["volume_level"] == nil { return nil }
+        guard !ider.isEmpty, ider.count <= 50, ider.allSatisfy({ $0.wholeMatch(of: #/[a-z_]+\.[a-z0-9_]+/#) != nil && $0.hasPrefix(domene + ".") && !sperret($0, "") }) else { return nil }
+        guard !data.keys.contains(where: { ["area_id", "device_id", "floor_id", "label_id", "target"].contains($0) }) else { return nil }
+        var trygt = data
+        trygt["entity_id"] = ider
+        guard JSONSerialization.isValidJSONObject(trygt), let d = try? JSONSerialization.data(withJSONObject: trygt), d.count < 4000 else { return nil }
         return ["domene": domene, "tjeneste": tjeneste, "data": trygt]
     }
 
@@ -184,7 +162,11 @@ final class RNBro: ObservableObject {
                 "besok": Naerhet.shared.besøk, "aapen": Naerhet.shared.nær, "profiler": profiler,
                 "enhet": UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",
                 "vegg": Vegger.shared.rnId as Any? ?? NSNull(), "veggNavn": Vegger.shared.navn,
-                "vegger": Vegger.shared.sortert.map { ["id": $0, "navn": Vegger.shared.alle[$0]?.navn ?? "", "vist": $0 == Vegger.shared.vist] as [String: Any] },
+                "vegger": Vegger.shared.sortert.map { i -> [String: Any] in
+                    // Målet på skjermen (punkter) og hva den viser, så fliser kan lages og sendes dit fra telefonen
+                    let mål = Vegger.shared.mål(i)
+                    return ["id": i, "navn": Vegger.shared.alle[i]?.navn ?? "", "vist": i == Vegger.shared.vist, "b": mål.width, "h": mål.height, "viser": Vegger.shared.viser(i)]
+                },
                 "apning": UserDefaults.standard.string(forKey: Apning.nøkkel) ?? Apning.vend.rawValue,
                 "aktivModus": modus?.navn as Any? ?? NSNull(),
                 "innstillinger": RNInnstillinger.json(), "kan": Self.kan, "kilder": RNData.navn,
@@ -458,6 +440,36 @@ final class RNBro: ObservableObject {
         let v = Naerhet.shared.besøk ? valg["naarBesok"] as? String ?? valg["naarLaast"] as? String : valg["naarLaast"] as? String
         return (v ?? f["laast"] as? String).flatMap(Låst.init(rawValue:))
     }
+    /// Flisene han har laget selv («Lag din egen»), på alle veggene, til widgeten
+    func egneFliser() -> [(id: String, valg: [String: Any])] {
+        rader.compactMap { k, v -> (id: String, valg: [String: Any])? in
+            guard k.hasPrefix(Self.innhold), let o = v as? [String: Any], o["type"] as? String == "egen", o["beskrivelse"] is [String: Any] else { return nil }
+            return (String(k.dropFirst(Self.innhold.count)), o)
+        }.sorted { $0.id < $1.id }
+    }
+    /// Trykk fra widgeten inn i loggen til flisa. Hvert trykk har sin id, så det aldri telles to ganger.
+    func tell(_ id: String, _ trykk: [EgenFlisData.Trykk]) {
+        let rad = Self.innhold + id
+        guard !trykk.isEmpty, var v = rader[rad] as? [String: Any] else { return }
+        var logg = v["logg"] as? [[String: Any]] ?? []
+        let finnes = Set(logg.compactMap { $0["id"] as? String })
+        for t in trykk where !finnes.contains(t.id) { logg.append(["id": t.id, "t": t.t, "n": t.n, "tid": t.tid]) }
+        v["logg"] = logg
+        rader[rad] = v
+        si(["type": "rad", "id": rad, "v": v])
+        merk(rad)
+    }
+
+    /// Noe er sendt hit fra en telefon (raden «hjem.rn.valg.sendt.<vegg>» = {id, tid, …}): si fra at det er mottatt. Formatet
+    /// er det samme for iPhone og Android.
+    private func kvitter(_ id: String, _ v: Any) {
+        guard Store.shared.erFastVegg, Vegger.erPad, let vegg = Vegger.shared.rnId, id == Self.valg + "sendt." + vegg, let o = v as? [String: Any], let sending = o["id"] as? String else { return }
+        let rad = Self.valg + "mottatt." + vegg
+        guard (rader[rad] as? [String: Any])?["id"] as? String != sending else { return }
+        rader[rad] = ["id": sending, "tid": (Date().timeIntervalSince1970 * 1000).rounded(), "framme": UIApplication.shared.applicationState == .active, "viser": ProveData.shared.ipad]
+        merk(rad)
+    }
+
     /// En e-post han har festet på veggen, med «Vis alltid» på akkurat den flisa
     func erFestet(_ id: String) -> Bool {
         flisvalgNå().contains { f, valg in
@@ -627,6 +639,7 @@ final class RNBro: ObservableObject {
               !likt(v, rader[id]) else { return }
         if Self.flettes(id) { grunnlag[id] = v }
         rader[id] = v
+        kvitter(id, v)
         lagreLokalt()
         si(["type": "rad", "id": id, "v": v])
     }

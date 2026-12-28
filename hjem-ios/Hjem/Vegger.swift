@@ -196,6 +196,14 @@ final class Vegger: ObservableObject {
 
     struct Rute { let x, y, b, h: Double; let farge: Color }
 
+    /// Målet på den iPaden, i punkter
+    func mål(_ id: String) -> CGSize {
+        struct Mål: Decodable { let b: Double; let h: Double }
+        struct Pakke: Decodable { let v: Mål }
+        let raw = rader[alle[id]?.gammel == true ? "hjem.vegg.skjerm" : VeggNokkel.rad("hjem.vegg.skjerm", id)]
+        return raw.flatMap { try? JSONDecoder().decode(Pakke.self, from: $0).v }.map { CGSize(width: $0.b, height: $0.h) } ?? CGSize(width: 1080, height: 810)
+    }
+
     func viser(_ id: String) -> String {
         let n = alle[id]?.gammel == true ? "hjem.prove.valg" : VeggNokkel.rad(ProveData.valgNøkkel, id)
         return rader[n].flatMap { try? JSONDecoder().decode(Pakke<String>.self, from: $0).v } ?? "vanlig"

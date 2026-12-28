@@ -357,6 +357,33 @@ private struct VeggBakgrunn: View {
     }
 }
 
+/// En React Native-side for seg selv, som en vanlig side på telefonen (Tor 28.12.2026: velge og lage fliser på telefonen).
+/// Koden får `side` i oppstartsverdiene og avgjør selv hva den tegner. Vises bare når serveren sier det («hjem.tillatt»).
+struct RNSidevisning: View {
+    let side: String
+    @ObservedObject private var kode = RNKode.shared
+    @State private var klar = false
+    var body: some View {
+        Group {
+            if kode.stoppet {
+                ContentUnavailableView { Label("Siden startet ikke", systemImage: "exclamationmark.triangle") } actions: {
+                    Button { kode.prøvIgjen() } label: { KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise") }
+                }
+            } else if klar, kode.startet { Flate(side: side).id(kode.runde).ignoresSafeArea(.container, edges: .bottom) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+        }
+        .task { await ProveData.shared.hent(); kode.start(); klar = true }
+    }
+    private struct Flate: UIViewRepresentable {
+        let side: String
+        func makeUIView(context: Context) -> UIView {
+            let v = (try? ReactNativeHostManager.shared.loadView(moduleName: "main", initialProps: ["side": side], launchOptions: nil)) ?? UIView()
+            v.backgroundColor = .clear
+            return v
+        }
+        func updateUIView(_ v: UIView, context: Context) {}
+    }
+}
+
 /// Swift-sidene React Native kan åpne
 private struct RNSide: View {
     let side: RNBro.Side

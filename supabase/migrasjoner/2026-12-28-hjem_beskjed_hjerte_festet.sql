@@ -1,0 +1,2 @@
+-- Hjerte, festet lapp, talebeskjed og bilde på beskjedene (Tor 28.12.2026). Valgfrie: eldre apper, Android og nettsiden overser dem.
+alter table public.hjem_beskjed add column if not exists hjerte boolean, add column if not exists festet boolean, add column if not exists lyd text check (lyd is null or lyd ~ '^[a-z0-9-]{1,70}\.m4a$'), add column if not exists bilde text check (bilde is null or bilde ~ '^[a-z0-9-]{1,70}\.jpg$');

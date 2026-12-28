@@ -10,7 +10,7 @@ import UserNotifications
 extension RNBro {
     /// Hva denne versjonen av appen kan, så koden over nett kan spørre i stedet for å gjette
     static let kan = ["sett", "valg", "abonner", "utfor", "tilgang", "aapneSide", "valglister", "lyd", "varsle", "lytt", "tale", "bakgrunn", "bakLag",
-                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny"]
+                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering"]
 
     func svar(_ nr: Int, _ v: Any = true) { if nr != 0 { si(["type": "svar", "nr": nr, "svar": v]) } }
 
@@ -67,7 +67,6 @@ extension RNBro {
                 case "spillelister": visSide = .spillelister
                 case "nyVare": visSide = .nyVare
                 case "nyttAHuske": visSide = .nyttAHuske
-                case "nyBeskjed": visSide = .nyBeskjed
                 case "elisabeth": visSide = .elisabeth
                 case "sparing": guard Vegg.shared.profil == "Tor", Naerhet.shared.nær else { svarFeil(nr, "Lås opp veggen først"); return }; visSide = .sparing
                 default: svarFeil(nr, "ukjent"); return
@@ -236,12 +235,19 @@ enum RNHandlinger {
         case "huske.angre": lager.angreSletting(); return [:]
         // Beskjeder. Avsenderen er alltid profilen som vises.
         case "beskjed.send":
-            try trengerTekst(1000)
+            // En talebeskjed eller et bilde kan stå uten tekst. Fila er alt lagt i den private mappa med «fil.send».
+            let lyd = d["lyd"] as? String, bilde = d["bilde"] as? String
+            if lyd == nil, bilde == nil { try trengerTekst(1000) }
+            guard tekst.count <= 1000 else { throw Feil("For lang") }
             let til = d["til"] as? String ?? "Alle"
             guard ["Alle", "Tor", "Elisabeth"].contains(til) else { throw Feil("Ukjent mottaker") }
-            _ = await lager.send(fra: Vegg.shared.profil, til: til, tekst: tekst, tegning: nil)
+            _ = await lager.send(fra: Vegg.shared.profil, til: til, tekst: tekst.isEmpty ? nil : tekst, tegning: nil, lyd: lyd, bilde: bilde)
             guard let ny = lager.beskjeder.first?.id else { return [:] }
             return angre("beskjed.fjern", ["id": ny]).merging(["id": ny]) { a, _ in a }
+        case "beskjed.hjerte", "beskjed.fest":
+            let på = d["paa"] as? Bool ?? true
+            guard await lager.merk(id, h == "beskjed.hjerte" ? "hjerte" : "festet", på) else { throw Feil("Fant ikke beskjeden") }
+            return angre(h, ["id": id, "paa": !på])
         case "beskjed.sett":
             guard let b = lager.beskjeder.first(where: { $0.id == id }) else { throw Feil("Fant ikke beskjeden") }
             await lager.merkSett(b)
@@ -316,12 +322,17 @@ enum RNHandlinger {
         case "spotify.pause": if SpotifyStyrer.shared.spiller { SpotifyStyrer.shared.spillEllerPause() }; return [:]
         case "spotify.neste": SpotifyStyrer.shared.neste(); return [:]
         case "spotify.forrige": SpotifyStyrer.shared.forrige(); return [:]
+        case "spotify.api":
+            return ["svar": try await SpotifyStyrer.shared.api(d["metode"] as? String ?? "GET", d["sti"] as? String ?? "", d["sporring"] as? [String: String] ?? [:], d["kropp"])]
         case "spotify.loggInn": Task { await SpotifyStyrer.shared.loggInn() }; return [:]
         // Filer og bilder
         case "fil.send": return try await RNFiler.send(d["adresse"] as? String ?? "")
         case "fil.hent": return try await RNFiler.hent(id)
         case "fil.slett": try await RNFiler.slett(id); return [:]
         case "hus.bilde": return try await RNFiler.hus(d["navn"] as? String ?? "")
+        case "bilde.hjerte":
+            guard await Album.favoritt(id, d["paa"] as? Bool ?? true) else { throw Feil("Fikk ikke endret bildet") }
+            return angre("bilde.hjerte", ["id": id, "paa": !(d["paa"] as? Bool ?? true)])
         case "bilde.hent":
             var f = VeggFlis(type: .bilder, x: 0, y: 0, b: 1, h: 1)
             f.album = d["album"] as? String; f.kilde = d["kilde"] as? String

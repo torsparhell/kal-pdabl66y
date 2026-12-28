@@ -21,6 +21,9 @@ final class RNData {
     private static let låste: Set<String> = ["post", "postantall", "penger", "pengeframdrift", "formuehistorikk", "formueretning"]
 
     private var ønsket: Set<String> = []
+    /// Det React Native har bedt om, og det widgetene trenger
+    private var fraSiden: Set<String> = []
+    private var tilWidget: Set<String> = []
     private var sendt: [String: Data] = [:]
     private var hentet: [String: Date] = [:]
     private var lyttere: [AnyCancellable] = []
@@ -38,7 +41,23 @@ final class RNData {
     // MARK: Hvilke
 
     func ønsk(_ navn: [String]) {
-        let ny = Set(navn.filter { Self.navn.contains($0) || $0.hasPrefix("epost:") || RNTillatt.shared.kilder[$0] != nil })
+        fraSiden = Set(navn.filter { Self.navn.contains($0) || $0.hasPrefix("epost:") || $0.hasPrefix("bilder.") || RNTillatt.shared.kilder[$0] != nil })
+        bruk()
+    }
+    func ønskTilWidget(_ navn: Set<String>) {
+        let ny = navn.intersection(Self.navn)
+        guard ny != tilWidget else { return }
+        tilWidget = ny
+        bruk()
+    }
+    /// Kildene slik de er nå, i samme form som React Native får dem
+    func forWidget(_ navn: Set<String>) -> [String: [String: Any]] {
+        var ut: [String: [String: Any]] = [:]
+        for n in navn.intersection(Self.navn) { ut[n] = Self.tors.contains(n) && Vegg.shared.profil != "Tor" ? ["status": "mangler"] : les(n) }
+        return ut
+    }
+    private func bruk() {
+        let ny = fraSiden.union(tilWidget)
         guard ny != ønsket else { return }
         for n in ønsket.subtracting(ny) { sendt[n] = nil }
         ønsket = ny
@@ -92,6 +111,14 @@ final class RNData {
             return 120
         }
         case "bilder": { await RNData.shared.hentBilder(); return 3600 }
+        // Et eget album i en flis: bilder.<ipad|google|telefon>.<album>
+        case _ where n.hasPrefix("bilder.") && RNTillatt.shared.kilder[n] == nil: {
+            let d = n.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            var f = VeggFlis(type: .bilder, x: 0, y: 0, b: 1, h: 1)
+            f.kilde = d.count > 1 ? d[1] : "ipad"; f.album = d.count > 2 ? d[2] : ""
+            RNData.shared.egne[n] = await RNData.shared.bilder(f, antall: 6, tilfeldig: true)
+            return 3600
+        }
         case "posisjoner", "hjemsted": { await RNData.shared.hentPosisjoner(); return 60 }
         case "bil.styring": { await Bilnøkkel.shared.hent(); return 3600 }
         case _ where n.hasPrefix("epost:"): { await RNData.shared.hentEpost(n); return 900 }
@@ -179,6 +206,7 @@ final class RNData {
             }
             guard let d = try? JSONSerialization.data(withJSONObject: o, options: .sortedKeys), d != sendt[n] else { continue }
             sendt[n] = d
+            if tilWidget.contains(n) { EgneWidgeter.shared.planlegg() }
             if let h = hentet[n] { o["hentet"] = h.timeIntervalSince1970 * 1000 }
             RNBro.shared.si(o)
         }
@@ -213,8 +241,9 @@ final class RNData {
             return klar([Self.vaer(v)])
         case "beskjeder":
             return klar(Store.shared.beskjeder.map { b in
-                var o: [String: Any] = ["id": b.id, "fra": b.fra ?? "", "sett": b.sett_at != nil, "tid": Self.ms(Dato.tidspunkt(b.created_at) ?? .now), "tegning": b.tegning != nil]
-                o["til"] = b.til; o["tekst"] = b.tekst
+                var o: [String: Any] = ["id": b.id, "fra": b.fra ?? "", "sett": b.sett_at != nil, "tid": Self.ms(Dato.tidspunkt(b.created_at) ?? .now)]
+                o["til"] = b.til; o["tekst"] = b.tekst; o["hjerte"] = b.hjerte; o["festet"] = b.festet; o["lyd"] = b.lyd; o["bilde"] = b.bilde
+                if let t = b.tegning, let d = try? JSONEncoder().encode(t), let x = try? JSONSerialization.jsonObject(with: d) { o["tegning"] = x }
                 return o
             })
         case "hus":
@@ -230,6 +259,7 @@ final class RNData {
                                     "posisjon": s.posisjon.rounded(), "lengde": s.laat?.lengde ?? 0, "malt": Self.ms(s.målt), "venter": s.venter]
             if s.omslag != nil, let l = s.laat { o["omslag"] = SpotifyStyrer.omslagsfil.absoluteString + "?" + String(l.uri.hashValue) }
             o["melding"] = s.melding
+            o["farger"] = s.omslagsfarger()
             return klar(o)
         case "spillelister":
             switch SpotifyStyrer.shared.lister {

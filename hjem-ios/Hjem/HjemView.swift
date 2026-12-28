@@ -40,6 +40,11 @@ struct HjemView: View {
             .navigationTitle(vegg ? "" : Dato.overskrift())
             .toolbar {
                 // På veggen ligger tannhjulet i redigeringslinja (Tor 27.12.2026)
+                if !klokkelinje, Naerhet.erTelefon, let t = RNTillatt.shared.telefon {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink { RNSidevisning(side: t.side).navigationTitle(t.navn).navigationBarTitleDisplayMode(.inline) } label: { Label(t.navn, systemImage: t.ikon) }
+                    }
+                }
                 if !klokkelinje {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { visInnst = true } label: { Label("Innstillinger", systemImage: "gearshape") }

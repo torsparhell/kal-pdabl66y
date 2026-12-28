@@ -516,9 +516,9 @@ final class Store: ObservableObject {
         return b.til == hvem || (b.til == "Alle" && b.fra != hvem)
     }
 
-    func send(fra: String, til: String, tekst: String?, tegning: Tegning?) async -> Bool {
-        let ny = NyBeskjed(fra: fra, til: til, tekst: tekst, tegning: tegning)
-        let b = Beskjed(id: ny.id, fra: fra, til: til, tekst: tekst, tegning: tegning, sett_at: nil, arkivert: false, created_at: Dato.iso())
+    func send(fra: String, til: String, tekst: String?, tegning: Tegning?, lyd: String? = nil, bilde: String? = nil) async -> Bool {
+        let ny = NyBeskjed(fra: fra, til: til, tekst: tekst, tegning: tegning, lyd: lyd, bilde: bilde)
+        let b = Beskjed(id: ny.id, fra: fra, til: til, tekst: tekst, tegning: tegning, sett_at: nil, lyd: lyd, bilde: bilde, arkivert: false, created_at: Dato.iso())
         withAnimation(.snappy) { beskjeder.insert(b, at: 0) }
         iKoIBakgrunnen(VentendeEndring(art: .settInn, tabell: "hjem_beskjed", radId: ny.id, felter: Self.json(ny)))
         return true
@@ -584,6 +584,17 @@ final class Store: ObservableObject {
                                           body: kropp, prefer: "return=minimal")
             merketSett.formUnion(ids)
         } catch {}
+    }
+
+    /// Hjerte på en beskjed, eller en lapp som er festet øverst
+    func merk(_ id: String, _ felt: String, _ på: Bool) async -> Bool {
+        guard let i = beskjeder.firstIndex(where: { $0.id == id }) else { return false }
+        if felt == "hjerte" { beskjeder[i].hjerte = på } else { beskjeder[i].festet = på }
+        // Rett til serveren: køen her regner en oppdatert beskjed som arkivert
+        do { try await API.shared.oppdater("hjem_beskjed", id: id, [felt: på, "updated_at": Dato.iso()]); return true } catch {
+            if let i = beskjeder.firstIndex(where: { $0.id == id }) { if felt == "hjerte" { beskjeder[i].hjerte = !på } else { beskjeder[i].festet = !på } }
+            return false
+        }
     }
 
     /// Beskjeden er lest, sagt med et trykk på flisa

@@ -46,6 +46,7 @@ struct HjemApp: App {
                 while !Task.isCancelled {
                     await store.last()
                     await VeggSynk.shared.oppdater()
+                    EgneWidgeter.shared.framme()
                     // Veggen hvert 30. s, ellers hvert minutt: telefonen får push om nye beskjeder (gk-hjem-08: før hvert 20. s).
                     try? await Task.sleep(for: .seconds(store.erVegg ? 30 : 60))
                 }
