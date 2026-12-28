@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AltIOrden, FELLES, form, GOD, type HusEnhet, Ikon, Kn, Kolonne, Kolonner, Kort, Mangler, maalt, navnet, OBS, Rad, Rader, Ramme, Ring, Stolpe, svarer, SVARER_IKKE, tallvalg, tilhorer, TOM, Tx, useGjor, useHus, valgt, velg } from './hus-felles';
+import { AltIOrden, FELLES, form, GOD, type HusEnhet, Ikon, Kn, Kolonne, Kolonner, Kort, Mangler, maalt, navnet, OBS, plass, Rad, radhoyde, Rader, Ramme, Ring, Stolpe, svarer, SVARER_IKKE, tallvalg, tilhorer, TOM, Tx, useGjor, useHus, valgt, velg } from './hus-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Det Hermann trenger av stell: vann, støvpose, børster, filter og mopp. Rolig «Alt i orden» til noe må gjøres.
@@ -26,15 +26,16 @@ export function stell(hus: HusEnhet[], v: HusEnhet, grense: number): Stell[] {
 const pst = (x: Stell) => `${Math.round((x.andel ?? 0) * 100)} %`;
 
 function Flis(p: FlisProps) {
-  const hus = useHus(), g = useGjor(hus.kilde.data), f = form(p), [gjort, settGjort] = useState<Record<string, number>>({});
+  const hus = useHus(), g = useGjor(hus.kilde.data), f = form(p), { B, H } = plass(p), [gjort, settGjort] = useState<Record<string, number>>({});
   const v = velg(p, hus.alle.filter((e) => e.slag === 'stovsuger')), grense = tallvalg(p, 'grense', 10), look = valgt<string>(p, 'utseende', 'stolper');
   // Det han har merket som gjort, regnes som nytt til måleren er oppdatert
   const alle = v ? stell(hus.alle, v, grense).map((x) => (x.andel !== undefined && gjort[x.id] === x.andel ? { ...x, andel: 1, trenger: false } : x)) : [], maa = alle.filter((x) => x.trenger), slites = alle.filter((x) => x.andel !== undefined).sort((a, b) => a.andel! - b.andel!);
   const ferdig = (x: Stell) => { settGjort((m) => ({ ...m, [x.id]: x.andel! })); g.senere(`${x.navn} er ${x.ferdig === 'Byttet' ? 'ny' : 'ren'}`, 'hus.stovsuger', { id: v!.id, hva: 'nullstill', del: x.del }, { angret: () => settGjort((m) => { const n = { ...m }; delete n[x.id]; return n; }) }); };
   const alt = v && alle.length > 0 && !maa.length;
   if (alt && !p.stor && valgt<string>(p, 'tom', 'staa') === 'skjul') return null;
-  const Knappen = ({ x }: { x: Stell }) => (x.del ? <Kn ikon="checkmark" tekst={x.ferdig} navn={`${x.navn}: ${x.ferdig}`} trykk={() => ferdig(x)} /> : null);
-  const maaRad = (x: Stell) => ({ id: x.id, rad: <Kort stil={{ paddingVertical: 8, paddingHorizontal: 12 }}><Rad stil={{ gap: 12, minHeight: 46 }}><Ikon navn={x.ikon} str={26} farge={OBS} /><View style={{ flex: 1 }}><Tx str={18} vekt="800">{x.andel === undefined ? x.gjor : `${x.navn} ${pst(x)}`}</Tx>{x.andel === undefined ? null : <Tx str={15} svak>{x.gjor}</Tx>}</View><Knappen x={x} /></Rad></Kort> });
+  const Knappen = ({ x }: { x: Stell }) => (x.del && p.stor ? <Kn ikon="checkmark" tekst={x.ferdig} navn={`${x.navn}: ${x.ferdig}`} trykk={() => ferdig(x)} /> : null);
+  const iOrden = alle.filter((x) => x.andel === undefined && !x.trenger), hMaa = radhoyde(H - 34 - iOrden.length * 54, maa.length, 62, 170, 26);
+  const maaRad = (x: Stell) => ({ id: x.id, rad: <Kort stil={{ paddingVertical: 8, paddingHorizontal: p.stor ? 16 : 12 }}><Rad stil={{ gap: p.stor ? 16 : 12, minHeight: p.stor ? hMaa : 46 }}><Ikon navn={x.ikon} str={p.stor ? 38 : 26} farge={OBS} /><View style={{ flex: 1 }}><Tx str={p.stor ? 21 : 18} vekt="800">{x.andel === undefined ? x.gjor : `${x.navn} ${pst(x)}`}</Tx>{x.andel === undefined ? null : <Tx str={15} svak>{x.gjor}</Tx>}</View><Knappen x={x} /></Rad></Kort> });
   const slitRad = (x: Stell) => ({ id: x.id, rad: <View style={{ gap: 5, paddingVertical: 3 }}><Rad><Tx str={17} vekt="600" style={{ flex: 1 }}>{x.navn}</Tx><Tx str={17} vekt="800">{pst(x)}</Tx></Rad><Stolpe andel={x.andel!} farge={x.trenger ? OBS : GOD} /></View> });
   const ringer = (l: Stell[], str: number) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'center' }}>{l.map((x) => <View key={x.id} style={{ alignItems: 'center', gap: 4, width: str + 34 }}><Ring str={str} tykk={str * 0.1} andel={x.andel!} farge={x.trenger ? OBS : GOD}><Ikon navn={x.ikon} str={str * 0.26} /><Tx str={str * 0.2} vekt="800">{pst(x)}</Tx></Ring><Tx str={15} vekt="600" midt>{x.navn}</Tx></View>)}</View>;
   const slitasje = (antall: number) => (look === 'ringer' ? ringer(slites.slice(0, antall), p.stor ? 104 : 74) : <Rader p={p} luft={6} rader={slites.map(slitRad)} />);
@@ -42,20 +43,20 @@ function Flis(p: FlisProps) {
   const inni = !v || !alle.length ? <Mangler p={p} hus={hus} ikon="wrench.and.screwdriver.fill" hva={v && !svarer(v) ? SVARER_IKKE : 'Vann, støvpose, børster og filter'} finner={v ? 'Støvsugeren sender ikke disse målene nå' : 'Fant ingen støvsuger i Home Assistant'} />
     : f === 'stor' ? (
       <Kolonner>
-        <Kolonne tittel={maa.length ? 'Trenger deg' : 'Nå'}>{maa.length ? maa.map((x) => <View key={x.id}>{maaRad(x).rad}</View>) : <View style={{ height: 300 }}><AltIOrden p={p} under={nest} /></View>}{alle.filter((x) => x.andel === undefined && !x.trenger).map((x) => <Rad key={x.id} stil={{ minHeight: 40 }}><Ikon navn="checkmark.circle.fill" str={22} farge={GOD} /><Tx str={18} vekt="600" style={{ flex: 1 }}>{x.navn}</Tx><Tx str={16} svak>I orden</Tx></Rad>)}</Kolonne>
-        <Kolonne del={1.2} tittel="Så mye er igjen av delene">{look === 'ringer' ? ringer(slites, 104) : slites.map((x) => <Rad key={x.id} stil={{ gap: 18, minHeight: Math.max(56, Math.min(100, (p.hoyde - 130) / slites.length - 10)) }}><View style={{ flex: 1 }}>{slitRad(x).rad}</View><View style={{ width: 122 }}><Knappen x={x} /></View></Rad>)}</Kolonne>
+        <Kolonne tittel={maa.length ? 'Trenger deg' : 'Nå'}>{maa.length ? maa.map((x) => <View key={x.id}>{maaRad(x).rad}</View>) : <View style={{ height: H - 60 - iOrden.length * 54 }}><AltIOrden p={p} under={nest} /></View>}{iOrden.map((x) => <Rad key={x.id} stil={{ minHeight: 44 }}><Ikon navn="checkmark.circle.fill" str={22} farge={GOD} /><Tx str={18} vekt="600" style={{ flex: 1 }}>{x.navn}</Tx><Tx str={16} svak>I orden</Tx></Rad>)}</Kolonne>
+        <Kolonne del={1.2} tittel="Så mye er igjen av delene">{look === 'ringer' ? ringer(slites, slites.length > 6 ? 104 : 140) : slites.map((x) => <Rad key={x.id} stil={{ gap: 18, minHeight: Math.max(56, Math.min(100, (p.hoyde - 130) / slites.length - 10)) }}><View style={{ flex: 1 }}>{slitRad(x).rad}</View><View style={{ width: 122 }}><Knappen x={x} /></View></Rad>)}</Kolonne>
       </Kolonner>
     ) : maa.length ? (f === 'liten' ? (
       <View style={{ flex: 1, justifyContent: 'center', gap: 8 }}>
         <Rad stil={{ gap: 12 }}><Ikon navn={maa[0].ikon} str={38} farge={OBS} /><View style={{ flex: 1 }}><Tx str={maa[0].andel === undefined && maa[0].gjor.length > 24 ? 19 : 22} vekt="800">{maa[0].andel === undefined ? maa[0].gjor : `${maa[0].navn} ${pst(maa[0])}`}</Tx>{maa[0].andel === undefined ? null : <Tx str={15} svak>{maa[0].gjor}</Tx>}</View></Rad>
-        <Rad><Knappen x={maa[0]} />{maa.length > 1 ? <Kn tekst={`og ${maa.length - 1} til`} trykk={p.maksimer} /> : null}</Rad>
-      </View>
-    ) : f === 'bred' ? <Rad stil={{ flex: 1, gap: 10 }}>{maa.slice(0, 2).map((x) => <Kort key={x.id} stil={{ flex: 1, justifyContent: 'center', gap: 6 }}><Rad stil={{ gap: 12 }}><Ikon navn={x.ikon} str={30} farge={OBS} /><Tx str={18} vekt="800" style={{ flex: 1 }}>{x.andel === undefined ? x.gjor : `${x.navn} ${pst(x)}`}</Tx></Rad>{x.del ? <Rad><Knappen x={x} /></Rad> : null}</Kort>)}{maa.length > 2 ? <Kn tekst={`og ${maa.length - 2} til`} trykk={p.maksimer} /> : null}</Rad>
+              </View>
+    ) : f === 'bred' ? <Rad stil={{ flex: 1, gap: 10 }}>{maa.slice(0, p.b).map((x) => <Kort key={x.id} stil={{ flex: 1, justifyContent: 'center', gap: 6 }}><Rad stil={{ gap: 12 }}><Ikon navn={x.ikon} str={30} farge={OBS} /><Tx str={18} vekt="800" style={{ flex: 1 }}>{x.andel === undefined ? x.gjor : `${x.navn} ${pst(x)}`}</Tx></Rad>{x.andel === undefined ? null : <Tx str={15} svak>{x.gjor}</Tx>}</Kort>)}</Rad>
     : <><View style={maa.length * 72 > p.hoyde * 0.5 ? { flex: 1 } : { height: maa.length * 68 }}><Rader p={p} luft={6} rader={maa.map(maaRad)} /></View>{maa.length * 72 <= p.hoyde * 0.5 ? <View style={{ flex: 1, marginTop: 6 }}>{slitasje(p.b > 1 ? 5 : 2)}</View> : null}</>)
+    : f === 'liten' && look === 'ringer' && slites.length ? ringer(slites.slice(0, Math.min(3, Math.floor(B / 128))), Math.min(80, H - 28))
     : f === 'liten' ? <AltIOrden p={p} under={nest} />
     : f === 'bred' ? <Rad stil={{ flex: 1, gap: 20 }}><View style={{ flex: 1, alignSelf: 'stretch' }}><AltIOrden p={p} under={nest} /></View><View style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center' }}>{look === 'ringer' ? ringer(slites.slice(0, 3), 64) : <Rader p={p} rader={slites.map(slitRad)} />}</View></Rad>
     : <><View style={{ height: 92 }}><AltIOrden p={{ ...p, h: 1 }} under={nest} /></View><View style={{ flex: 1 }}>{slitasje(p.b > 1 ? 5 : p.h > 2 ? 4 : 2)}</View></>;
-  return <Ramme p={p} farge={maa.length ? '#7A5A12' : '#256B5A'} til={maa.length ? '#A87B1C' : '#2F8C70'} ikon="wrench.and.screwdriver.fill" tittel={!v || maa.length ? `${v ? navnet(v) : 'Hermann'} trenger stell` : `Stell av ${navnet(v)}`} g={g}>{inni}</Ramme>;
+  return <Ramme p={p} farge={maa.length ? '#7A5A12' : '#256B5A'} til={maa.length ? '#A87B1C' : '#2F8C70'} ikon="wrench.and.screwdriver.fill" tittel={!v || maa.length ? `${v ? navnet(v) : 'Hermann'} trenger stell` : `Stell av ${navnet(v)}`} antall={!p.stor && maa.length > 1 ? maa.length : undefined} g={g}>{inni}</Ramme>;
 }
 
 export const hermannstell: FlisType = {

@@ -37,6 +37,8 @@ export const paaNa = (e: HusEnhet) => svarer(e) && !AV.includes(e.tilstand);
 export const erTv = (e: HusEnhet) => e.slag === 'tv' || (e.slag === 'musikk' && e.attr.device_class === 'tv');
 /** Plantelys følger sin egen plan og tas aldri med når lysene slås av samlet */
 export const erPlantelys = (e: HusEnhet) => /plant|vekstlys|grow/i.test(`${e.id} ${e.navn}`);
+/** Uttak som alltid skal stå på: de kan aldri slås av herfra, heller ikke når de er valgt */
+export const alltidPaa = (e: HusEnhet) => /frys|kjøl|kjol|fridge|freezer|ruter|router|modem|nettverk|server|alarm|(^|[ ._])(nas|wifi|poe)([ ._]|$)/i.test(`${e.id} ${e.navn}`);
 /** Målere av ett slag. Enheten etter device_class; mangler den, teller navnet på måleren. */
 export const malere = (hus: HusEnhet[], klasse: string, ord?: RegExp) => hus.filter((e) => e.slag === 'maler' && (e.attr.device_class === klasse || (!!ord && ord.test(e.id))));
 const etternavn = (id: string) => id.slice(id.indexOf('.') + 1);
@@ -159,7 +161,7 @@ function bland(hex: string, lys: number) {
 /** Plassen inni ramma, under tittelen. `knapper`: den store har knapper øverst til høyre, også uten tittel. */
 export const plass = (p: FlisProps, knapper = false) => ({ B: p.bredde - 2 * kant(p), H: p.hoyde - 2 * kant(p) - (p.visTittel ? (p.stor ? 42 : 26) : p.stor && knapper ? 58 : 0) });
 
-export function Ramme({ p, farge, til, ikon, tittel, g, bak, hoyre, children, stil }: { p: FlisProps; farge: string; til?: string; ikon: string; tittel: string; g?: Gjor; bak?: ReactNode; hoyre?: ReactNode; children: ReactNode; stil?: ViewStyle }) {
+export function Ramme({ p, farge, til, ikon, tittel, antall: i_alt, g, bak, hoyre, children, stil }: { p: FlisProps; farge: string; til?: string; ikon: string; tittel: string; /** Hvor mange det er i alt, i overskriften */ antall?: number; g?: Gjor; bak?: ReactNode; hoyre?: ReactNode; children: ReactNode; stil?: ViewStyle }) {
   const mork = useColorScheme() === 'dark', egen = /^#[0-9a-f]{6}$/i.test(String(p.valg.farge ?? '')) ? String(p.valg.farge) : undefined;
   const a = bland(egen ?? farge, mork ? -0.22 : 0), b = bland(egen ?? til ?? farge, mork ? -0.14 : til && !egen ? 0 : 0.1), navn = typeof p.valg.navn === 'string' && p.valg.navn.trim() ? p.valg.navn.trim() : tittel;
   return (
@@ -168,7 +170,7 @@ export function Ramme({ p, farge, til, ikon, tittel, g, bak, hoyre, children, st
       {p.visTittel ? (
         <View style={[s.rad, { height: p.stor ? 28 : 20, marginRight: p.stor ? 0 : 34 }]}>
           <Ikon navn={ikon} str={p.stor ? 22 : 16} farge={SVAK} />
-          <Tx str={p.stor ? 20 : 15} vekt="700" svak style={{ flexShrink: 1 }}>{navn.toUpperCase()}</Tx>
+          <Tx str={p.stor ? 20 : 15} vekt="700" svak style={{ flexShrink: 1 }}>{navn.toUpperCase() + (i_alt ? ` · ${i_alt}` : '')}</Tx>
           {p.stor && hoyre ? <><View style={{ flex: 1 }} />{hoyre}</> : null}
         </View>
       ) : p.stor && hoyre ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>{hoyre}</View> : null}
@@ -191,11 +193,11 @@ export const Knapper = ({ children, stil }: { children: ReactNode; stil?: ViewSt
 export const Merke = ({ ikon, tekst, farge }: { ikon?: string; tekst: string; farge?: string }) => <View style={[s.rad, { gap: 5 }]}>{ikon ? <Ikon navn={ikon} str={16} farge={farge ?? SVAK} /> : null}<Tx str={16} vekt="600" svak={!farge} style={farge ? { color: farge } : undefined}>{tekst}</Tx></View>;
 
 /** Bryter som på iPhone. Hele raden kan trykkes. */
-export function BryterRad({ ikon, navn, under, paa, trykk, borte }: { ikon?: string; navn: string; under?: string; paa: boolean; trykk: () => void; borte?: boolean }) {
+export function BryterRad({ ikon, navn, under, paa, trykk, borte, hoy = 44 }: { hoy?: number; ikon?: string; navn: string; under?: string; paa: boolean; trykk: () => void; borte?: boolean }) {
   return (
-    <Pressable onPress={borte ? () => {} : trykk} accessibilityRole="switch" accessibilityState={{ checked: paa, disabled: borte }} accessibilityLabel={navn} style={({ pressed }) => [s.rad, { minHeight: 44, gap: 10 }, pressed && !borte && { opacity: 0.6 }]}>
+    <Pressable onPress={borte ? () => {} : trykk} accessibilityRole="switch" accessibilityState={{ checked: paa, disabled: borte }} accessibilityLabel={navn} style={({ pressed }) => [s.rad, { minHeight: hoy, gap: 10 }, pressed && !borte && { opacity: 0.6 }]}>
       {ikon ? <Ikon navn={ikon} str={22} farge={paa ? '#fff' : SVAK} /> : null}
-      <View style={{ flex: 1 }}><Tx str={18} vekt="600">{navn}</Tx>{under ? <Tx str={15} svak>{under}</Tx> : null}</View>
+      <View style={{ flex: 1 }}><Tx str={hoy > 60 ? 22 : 18} vekt="600">{navn}</Tx>{under ? <Tx str={15} svak>{under}</Tx> : null}</View>
       {borte ? null : <View style={{ width: 50, height: 30, borderRadius: 15, padding: 2, backgroundColor: paa ? '#34C759' : 'rgba(0,0,0,.28)', alignItems: paa ? 'flex-end' : 'flex-start' }}><View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: '#fff' }} /></View>}
     </Pressable>
   );
@@ -229,6 +231,8 @@ export function Skyver({ verdi, min, maks, steg = 1, slipp, navn, ikon, tekst, a
 export function Rader({ rader, p, luft = 4 }: { rader: { id: string; rad: ReactNode }[]; p: FlisProps; luft?: number }) {
   return p.stor ? <Rull luft={luft}>{rader.map((r) => <View key={r.id}>{r.rad}</View>)}</Rull> : <NyeRader rader={rader} p={p} luft={luft} />;
 }
+/** Radhøyden i den store: radene deler høyden, men blir aldri for lave eller for høye */
+export const radhoyde = (hoyde: number, antall: number, min: number, maks: number, luft = 10) => Math.max(min, Math.min(maks, Math.floor(hoyde / Math.max(1, antall)) - luft));
 export const Rull = ({ children, luft = 10 }: { children: ReactNode; luft?: number }) => <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: luft, paddingBottom: 10 }} showsVerticalScrollIndicator={false}>{children}</ScrollView>;
 export function Kolonner({ children }: { children: ReactNode }) { return <View style={{ flex: 1, flexDirection: 'row', gap: 22, minHeight: 0 }}>{children}</View>; }
 export function Kolonne({ tittel, children, del = 1, fast }: { tittel?: string; children: ReactNode; del?: number; fast?: boolean }) {

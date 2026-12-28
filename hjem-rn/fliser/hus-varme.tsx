@@ -105,18 +105,18 @@ function Flis(p: FlisProps) {
   const maalNaa = (x: HusEnhet) => (attr(x, 'current_temperature') !== undefined && svarer(x) && x.tilstand !== 'off' ? `${grader(attr(x, 'current_temperature'))} nå` : undefined);
   const kortet = (x: HusEnhet, str: number) => (
     <View key={x.id} style={{ alignItems: 'center', justifyContent: 'center', gap: 6, flex: 1 }}>
-      <Tx str={p.stor ? 22 : 18} vekt="700" midt>{navnet(x)}</Tx><Skive e={x} g={g} trykk={p.stor ? undefined : p.maksimer} str={str} />
+      <Tx str={p.stor ? 22 : 18} vekt="700" midt>{navnet(x)}</Tx><View style={{ marginBottom: -str * 0.09 }}><Skive e={x} g={g} trykk={p.stor ? undefined : p.maksimer} str={str} /></View>
       <Tx str={p.stor ? 18 : 16} vekt="600" svak midt>{[maalNaa(x), status(x)].filter(Boolean).join(' · ')}</Tx>{knapper(x)}
     </View>
   );
   const inni = !e ? <Mangler p={p} hus={hus} ikon="thermometer.medium" hva="Målt og ønsket temperatur" finner="Fant ingen varme eller varmepumpe i Home Assistant" />
-    : p.stor ? <><View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>{alle.slice(0, 4).map((x) => kortet(x, Math.min(390, B / Math.min(4, alle.length) - 24, H - 180)))}</View>{Ute || alle.length > 4 ? <Rad stil={{ gap: 22, justifyContent: 'center' }}>{Ute}{alle.slice(4).map((x) => <Merke key={x.id} tekst={`${navnet(x)} ${grader(attr(x, 'current_temperature'))}`} />)}</Rad> : null}</>
+    : p.stor ? <><View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>{alle.slice(0, 4).map((x) => kortet(x, Math.min(470, B / Math.min(4, alle.length) - 24, H - (Ute || alle.length > 4 ? 166 : 132))))}</View>{Ute || alle.length > 4 ? <Rad stil={{ gap: 22, justifyContent: 'center' }}>{Ute}{alle.slice(4).map((x) => <Merke key={x.id} tekst={`${navnet(x)} ${grader(attr(x, 'current_temperature'))}`} />)}</Rad> : null}</>
     : look === 'skinne' ? <Rader p={p} luft={8} rader={alle.map((x) => ({ id: x.id, rad: <View>{alle.length > 1 && p.h > 1 ? <Tx str={17} vekt="700">{navnet(x)}</Tx> : null}<Skinne e={x} g={g} /></View> }))} />
     : f === 'liten' ? <Rad stil={{ flex: 1, gap: 14 }}><Skive e={e} g={g} trykk={p.stor ? undefined : p.maksimer} str={Math.min(136, H + 6)} /><View style={{ flex: 1, gap: 4, justifyContent: 'center' }}><Tx str={18} vekt="800">{navnet(e)}</Tx><Tx str={15} vekt="600" svak>{maalNaa(e) ?? status(e)}</Tx>{knapper(e, true) ?? Ute}</View></Rad>
     : f === 'bred' ? <Rad stil={{ flex: 1, gap: 18 }}>{alle.slice(0, 2).map((x) => <Rad key={x.id} stil={{ flex: 1, gap: 14 }}><Skive e={x} g={g} trykk={p.stor ? undefined : p.maksimer} str={Math.min(136, H + 6)} /><View style={{ flex: 1, gap: 4 }}><Tx str={18} vekt="800">{navnet(x)}</Tx><Tx str={15} vekt="600" svak>{[maalNaa(x), status(x)].filter(Boolean).join(' · ')}</Tx>{knapper(x, true)}</View></Rad>)}{alle.length < 2 && Ute ? Ute : null}</Rad>
     : f === 'hoy' ? <View style={{ flex: 1, justifyContent: 'space-between', alignItems: 'center' }}>{alle.slice(0, p.h > 2 ? 2 : 1).map((x) => kortet(x, Math.min(B - 40, p.h > 2 && alle.length > 1 ? H / 2 - 120 : H - (Ute ? 138 : 112))))}{Ute}</View>
     : <><View style={{ flex: 1, flexDirection: 'row' }}>{alle.slice(0, 2).map((x) => kortet(x, Math.min(B / 2 - 30, H - (Ute ? 138 : 112))))}{alle.length === 1 && Ute ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Tx str={64} vekt="800">{kort(ute!)}°</Tx><Tx str={20} svak>ute</Tx></View> : null}</View>{alle.length > 1 && Ute ? <View style={{ alignItems: 'center' }}>{Ute}</View> : null}</>;
-  return <Ramme p={p} farge="#8A3B1C" til="#C4622B" ikon="thermometer.medium" tittel="Varme" g={g}>{inni}</Ramme>;
+  return <Ramme p={p} farge="#8A3B1C" til="#C4622B" ikon="thermometer.medium" tittel="Varme" antall={!p.stor && alle.length > (look === 'skinne' ? (p.h > 1 ? 2 : 1) : p.b > 1 || p.h > 2 ? 2 : 1) ? alle.length : undefined} g={g}>{inni}</Ramme>;
 }
 
 export const varme: FlisType = {
