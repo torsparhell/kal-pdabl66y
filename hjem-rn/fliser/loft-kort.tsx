@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { endringTekst, kg, Kropp, Kurve, LOFT } from './loft-deler';
 import { type Loft, type LoftOvelse, MUSKLER } from './loft-regn';
-import { Ikon, isoDag, naar, Plakat, Rad, Stor, Tx } from './nye-felles';
+import { dato, Ikon, isoDag, naar, Plakat, Rad, Stor, Tx } from './nye-felles';
 import type { FlisProps } from './typer';
 
 // Kortene til den smarte Løft-flisa. Motoren (gruppe «smart») spør `passer` for hvert kort og tegner det beste med `Kort`.
@@ -16,11 +16,26 @@ const lag = <D,>(k: LoftKort<D>) => k;
 const gjelder = (l: Loft, na: number) => l.ovelser.filter((o) => o.beste.kg > 0 && dager(o.sist.dato, na) < 45);
 const kurve = (o: LoftOvelse) => (b: number) => <View style={{ width: b, height: b * 0.7 }}><Kurve ganger={o.ganger.slice(-12)} verdi={(g) => Math.round(g.e1rm)} b={b} h={b * 0.7} /></View>;
 
+/** Øvelsen med kurven. I den brede, lave flisa står teksten til venstre og kurven fyller hele høyre halvdel. */
+function MedKurve({ p, d, over, stort, under }: { p: FlisProps; d: LoftOvelse; over: string; stort: string; under?: string }) {
+  if (p.stor || p.h > 1 || p.b === 1) return <Plakat p={p} bilde={kurve(d)} over={over} stort={stort} under={under} />;
+  const b = Math.floor((p.bredde - 28) * 0.5), str = Math.min(46, (p.bredde - 48 - b) / (stort.length * 0.58)), h = Math.max(60, p.hoyde - 28 - (p.visTittel ? 30 : 0) - 24), g = d.ganger.slice(-12);
+  return (
+    <Rad stil={{ flex: 1, gap: 20 }}>
+      <View style={{ flex: 1, minWidth: 0 }}><Tx str={18} vekt="700">{over}</Tx><Tx str={str} vekt="800">{stort}</Tx>{under ? <Tx str={under.length > 60 ? 15 : 17}>{under}</Tx> : null}</View>
+      <View style={{ width: b }}>
+        <Kurve ganger={g} verdi={(x) => Math.round(x.e1rm)} b={b} h={h} />
+        {g.length > 1 ? <Rad stil={{ justifyContent: 'space-between' }}><Tx str={15} svak>{dato(isoDag(g[0].dato))}</Tx><Tx str={15} svak>{dato(isoDag(g[g.length - 1].dato))}</Tx></Rad> : null}
+      </View>
+    </Rad>
+  );
+}
+
 export const LOFTKORT: LoftKort[] = [
   lag<LoftOvelse>({
     id: 'framgang', navn: 'Øvelse med framgang', ikon: 'chart.line.uptrend.xyaxis',
     passer: (l, na) => { const o = gjelder(l, na).filter((x) => (x.endring ?? 0) > 0).sort((a, b) => b.endring! / b.beste.e1rm - a.endring! / a.beste.e1rm)[0]; return o ? { poeng: Math.min(85, 50 + Math.round((o.endring! / o.beste.e1rm) * 300)), hvorfor: `Du har økt ${o.endring} kg i ${o.navn.toLowerCase()} siste måned`, nokkel: `framgang:${o.navn}:${Math.round(o.beste.e1rm)}`, data: o } : null; },
-    Kort: ({ p, d }) => <Plakat p={p} bilde={kurve(d)} over={d.navn} stort={`${Math.round(d.beste.e1rm)} kg`} under={endringTekst(d.endring)} />,
+    Kort: ({ p, d }) => <MedKurve p={p} d={d} over={d.navn} stort={`${Math.round(d.beste.e1rm)} kg`} under={endringTekst(d.endring)} />,
   }),
   lag<LoftOvelse>({
     id: 'rekord', navn: 'Rekord innen rekkevidde', ikon: 'trophy.fill',
@@ -31,7 +46,7 @@ export const LOFTKORT: LoftKort[] = [
   lag<LoftOvelse>({
     id: 'stille', navn: 'Øvelse som har stått stille', ikon: 'arrow.up.right',
     passer: (l, na) => { const o = gjelder(l, na).filter((x) => x.stille).sort((a, b) => b.stille!.ganger - a.stille!.ganger)[0]; return o ? { poeng: 46, hvorfor: `${o.navn} har ligget jevnt de siste ${o.stille!.ganger} gangene. Her er et lite steg videre`, nokkel: `stille:${o.navn}:${o.sist.dato}`, data: o } : null; },
-    Kort: ({ p, d }) => <Plakat p={p} bilde={kurve(d)} over={`Neste steg i ${d.navn.toLowerCase()}`} stort={d.neste.kg ? `${kg(d.neste.kg)} kg × ${d.neste.reps}` : `${d.neste.reps} reps`} under={d.neste.hvorfor} />,
+    Kort: ({ p, d }) => <MedKurve p={p} d={d} over={`Neste steg i ${d.navn.toLowerCase()}`} stort={d.neste.kg ? `${kg(d.neste.kg)} kg × ${d.neste.reps}` : `${d.neste.reps} reps`} under={d.neste.hvorfor} />,
   }),
   lag<{ navn: string; hvorfor: string; muskler: string[]; ovelser: LoftOvelse[] }>({
     id: 'forslag', navn: 'Forslag til økt', ikon: 'dumbbell.fill',
