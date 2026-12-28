@@ -125,6 +125,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FE0000000000000000000023,
 				FE0000000000000000000003,
 				FE0000000000000000000013,
 			);
@@ -220,6 +221,7 @@
 			packageProductDependencies = (
 				FE0000000000000000000002,
 				FE0000000000000000000012,
+				FE0000000000000000000022,
 			);
 			productName = Hjem;
 			productReference = CC0000000000000000000001 /* Hjem.app */;
@@ -321,7 +323,7 @@
 			);
 			mainGroup = CC0000000000000000000004;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = ( FE0000000000000000000001, FE0000000000000000000011, );
+			packageReferences = ( FE0000000000000000000001, FE0000000000000000000011, FE0000000000000000000021, );
 			preferredProjectObjectVersion = 77;
 			productRefGroup = CC0000000000000000000005 /* Products */;
 			projectDirPath = "";
@@ -733,6 +735,16 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = GjorelisteKjerne;
 		};
+		FE0000000000000000000021 = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../hjem-rn/artifacts/HjemRNPakke-release";
+		};
+		FE0000000000000000000022 = {
+			isa = XCSwiftPackageProductDependency;
+			package = FE0000000000000000000021;
+			productName = "HjemRNPakke-release";
+		};
+		FE0000000000000000000023 = {isa = PBXBuildFile; productRef = FE0000000000000000000022; };
 		FE0000000000000000000001 = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../felles;

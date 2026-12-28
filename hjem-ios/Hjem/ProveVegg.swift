@@ -74,6 +74,7 @@ final class ProveData: ObservableObject {
 
     func ta(_ id: String, _ raw: Data) {
         if id == Self.oppsettId { les(raw) }
+        if id == "hjem.prove.rn" { RNKode.shared.ta(raw) }
         if id == Self.valgId, let v = try? JSONDecoder().decode(Rad<String>.self, from: raw).v {
             ipad = v
             UserDefaults.standard.set(v, forKey: "hjem.prove.ipad")
@@ -121,7 +122,9 @@ struct VeggValg: View {
     var body: some View {
         let egen = UIDevice.current.userInterfaceIdiom == .phone && !speil.isEmpty
         Group {
-            if (egen ? speil : data.ipad) == "prove" {
+            if egen, speil == "rn" {
+                ReactVegg(innstillinger: innstillinger)
+            } else if (egen ? speil : data.ipad) == "prove" {
                 ProveVegg(innstillinger: innstillinger)
             } else {
                 VeggView(innstillinger: innstillinger)
@@ -170,7 +173,7 @@ private struct ProveVegg: View {
         for (navn, r) in endringer.sorted(by: { $0.key < $1.key }) where !funnet.contains(navn) && r.skjul != true {
             guard let t = FlisType(rawValue: navn), t != .profil, let x = r.x, let y = r.y, let b = r.b, let h = r.h,
                   vegg.profil == "Tor" || !t.kunTor, !t.kunNær || vegg.oppsett == .nær else { continue }
-            ut.append(plass(VeggFlis(type: t, x: Int(x), y: Int(y), b: max(1, Int(b.rounded())), h: max(1, Int(h.rounded()))), r))
+            ut.append(plass(VeggFlis(type: t, x: rute(x), y: rute(y), b: max(1, rute(b)), h: max(1, rute(h))), r))
         }
         for fri in o.fri ?? [] where fri.erstatter == nil {
             let e = fri.ramme ?? .init()
@@ -179,10 +182,13 @@ private struct ProveVegg: View {
         return ut
     }
 
+    /// Et urimelig tall fra serveren skal ikke krasje appen
+    private func rute(_ v: Double) -> Int { Int(min(12, max(-12, v)).rounded()) }
+
     private func plass(_ grunn: VeggFlis, _ r: ProveOppsett.Flis) -> Plass {
         var f = grunn
-        f.b = max(1, Int((r.b ?? Double(f.b)).rounded()))
-        f.h = max(1, Int((r.h ?? Double(f.h)).rounded()))
+        f.b = max(1, rute(r.b ?? Double(f.b)))
+        f.h = max(1, rute(r.h ?? Double(f.h)))
         if let v = r.utseende { f.utseende = v } else if r.farger != nil { f.utseende = "livlig" }
         if let v = r.sluttid { f.sluttid = v }
         if let v = r.stil { f.stil = v }
@@ -206,7 +212,7 @@ private struct ProveVegg: View {
                 let cb = (g.size.width - luft * 2) / 3, ch = (g.size.height - luft * 3) / 4
                 ZStack(alignment: .topLeading) {
                     ForEach(plasser) { p in
-                        let b = max(20, cb * p.b + luft * (p.b - 1)), h = max(20, ch * p.h + luft * (p.h - 1))
+                        let b = min(9999, max(20, cb * p.b + luft * (p.b - 1))), h = min(9999, max(20, ch * p.h + luft * (p.h - 1)))
                         ramme(p, b: b, h: h)
                             .offset(x: p.x * (cb + luft), y: p.y * (ch + luft))
                     }

@@ -126,6 +126,16 @@ jobs:
           UDID=$(xcrun simctl create "Skjermbilder $APP $GITHUB_RUN_ID" $VALG)
           echo "UDID=$UDID" >> "$GITHUB_ENV"; echo "$VALG → $UDID"
 
+      # React Native-delen av Hjemme (Tor 28.12.2026). Uendret kode ligger ferdig på Macen.
+      - name: Node til React Native-delen
+        if: env.APP == 'hjem-ios'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: React Native-biblioteket
+        if: env.APP == 'hjem-ios'
+        run: bash hjem-rn/skript/bygg.sh
+
       - name: Bygg for simulatoren (uten signering og TestFlight)
         run: |
           set -o pipefail

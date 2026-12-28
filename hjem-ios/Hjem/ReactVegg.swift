@@ -1,0 +1,147 @@
+import CryptoKit
+import Felles
+import HjemRNBibliotek
+import SwiftUI
+
+// Prøveveggen i React Native (Tor 28.12.2026): koden kan byttes over nett, så nye funksjoner ikke trenger nytt bygg.
+// Raden «hjem.prove.rn» i hjem_innstillinger peker på koden: {"v": {"kode": adresse, "sha": sha256, "motor": …}}.
+// Bare Tor kan skrive raden, og koden kjøres bare når innholdet stemmer med sha og er laget for motoren i appen.
+
+@MainActor
+final class RNKode: ObservableObject {
+    static let shared = RNKode()
+
+    struct Utgave: Decodable, Equatable { var kode: String, sha: String, motor: String }
+    private struct Rad: Decodable { var v: Utgave }
+
+    /// Øker når det er ny kode å vise
+    @Published private(set) var runde = 0
+    /// Startet ikke, heller ikke med koden som fulgte med appen
+    @Published private(set) var stoppet = false
+
+    private static let innebygd = "innebygd", aktivNøkkel = "hjem.rn.aktiv", prøverNøkkel = "hjem.rn.prover", dårligNøkkel = "hjem.rn.darlig"
+    @Published private(set) var startet = false
+    private var henter: String?
+    private let lager = UserDefaults.standard
+
+    private static var mappe: URL {
+        let m = URL.applicationSupportDirectory.appending(path: "hjem-rn")
+        try? FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+        return m
+    }
+    private static func fil(_ sha: String) -> URL { mappe.appending(path: sha + ".jsbundle") }
+
+    private init() {
+        BrownfieldMessaging.addListener { melding in
+            guard melding["type"] as? String == "klar" else { return }
+            Task { @MainActor in RNKode.shared.klar() }
+        }
+    }
+
+    /// Siden er oppe: koden virker
+    private func klar() { lager.removeObject(forKey: Self.prøverNøkkel) }
+
+    /// Kalles før siden tegnes. Kode som to ganger ikke kom i gang (appen krasjet), brukes ikke mer.
+    func start() {
+        guard !startet else { return }
+        startet = true
+        if let p = lager.dictionary(forKey: Self.prøverNøkkel), let sha = p["sha"] as? String, (p["ganger"] as? Int ?? 0) >= 2 {
+            Feillogg.logg("vegg.rn.start", "Koden kom ikke i gang: \(sha)")
+            lager.removeObject(forKey: Self.prøverNøkkel)
+            if sha == Self.innebygd { stoppet = true; return }
+            lager.set(sha, forKey: Self.dårligNøkkel)
+            lager.removeObject(forKey: Self.aktivNøkkel)
+        }
+        velg()
+        ReactNativeHostManager.shared.initialize()
+    }
+
+    /// Peker biblioteket på koden som skal kjøre, og noterer forsøket til siden melder at den er oppe
+    private func velg() {
+        var sha = Self.innebygd
+        if let a = lager.dictionary(forKey: Self.aktivNøkkel) as? [String: String], let s = a["sha"], a["motor"] == ReactNativeHostManager.motor,
+           FileManager.default.fileExists(atPath: Self.fil(s).path) { sha = s }
+        ReactNativeHostManager.kode = sha == Self.innebygd ? nil : Self.fil(sha)
+        let p = lager.dictionary(forKey: Self.prøverNøkkel)
+        let ganger = p?["sha"] as? String == sha ? (p?["ganger"] as? Int ?? 0) : 0
+        lager.set(["sha": sha, "ganger": ganger + 1], forKey: Self.prøverNøkkel)
+    }
+
+    /// Prøver på nytt etter at ingen kode kom i gang
+    func prøvIgjen() {
+        stoppet = false
+        startet = false
+        start()
+    }
+
+    /// Ny rad fra serveren
+    func ta(_ raw: Data) {
+        guard let u = try? JSONDecoder().decode(Rad.self, from: raw).v else {
+            Feillogg.logg("vegg.rn.lesing", "Raden lot seg ikke lese")
+            return
+        }
+        guard u.motor == ReactNativeHostManager.motor, u.sha != lager.string(forKey: Self.dårligNøkkel), henter != u.sha,
+              (lager.dictionary(forKey: Self.aktivNøkkel) as? [String: String])?["sha"] != u.sha,
+              u.sha.count == 64, u.sha.allSatisfy(\.isHexDigit), let url = URL(string: u.kode), url.scheme == "https" else { return }
+        henter = u.sha
+        Task {
+            defer { henter = nil }
+            do {
+                let (d, svar) = try await URLSession.shared.data(from: url)
+                guard (svar as? HTTPURLResponse)?.statusCode == 200,
+                      SHA256.hash(data: d).map({ String(format: "%02x", $0) }).joined() == u.sha else {
+                    Feillogg.logg("vegg.rn.henting", "Koden stemmer ikke med sha: \(u.sha)")
+                    return
+                }
+                try d.write(to: Self.fil(u.sha), options: .atomic)
+                lager.set(["sha": u.sha, "motor": u.motor], forKey: Self.aktivNøkkel)
+                for f in (try? FileManager.default.contentsOfDirectory(at: Self.mappe, includingPropertiesForKeys: nil)) ?? []
+                where f != Self.fil(u.sha) && f != ReactNativeHostManager.kode { try? FileManager.default.removeItem(at: f) }
+                // Siden er framme: bytt med en gang, uten å starte appen på nytt
+                if startet, !stoppet {
+                    ReactNativeHostManager.shared.cleanupPreviousInstance()
+                    velg()
+                    ReactNativeHostManager.shared.initializeInstance()
+                    runde += 1
+                }
+            } catch {
+                if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.rn.henting", "\(error)") }
+            }
+        }
+    }
+}
+
+struct ReactVegg: View {
+    var innstillinger: () -> Void
+    @ObservedObject private var kode = RNKode.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Klokkelinje(innstillinger: innstillinger, prøve: true)
+            if kode.stoppet {
+                ContentUnavailableView {
+                    Label("Prøveskjermen startet ikke", systemImage: "exclamationmark.triangle")
+                } actions: {
+                    Button { kode.prøvIgjen() } label: { KnappEtikett(tekst: "Prøv igjen", symbol: "arrow.clockwise") }
+                }
+            } else if kode.startet {
+                ReactFlate().id(kode.runde)
+            }
+        }
+        .background { Color(.systemGroupedBackground).ignoresSafeArea() }
+        .modifier(VeggHenting())
+        .onAppear { kode.start() }
+    }
+}
+
+private struct ReactFlate: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        do {
+            return try ReactNativeHostManager.shared.loadView(moduleName: "main", initialProps: nil, launchOptions: nil)
+        } catch {
+            Feillogg.logg("vegg.rn.visning", "\(error)")
+            return UIView()
+        }
+    }
+    func updateUIView(_ v: UIView, context: Context) {}
+}

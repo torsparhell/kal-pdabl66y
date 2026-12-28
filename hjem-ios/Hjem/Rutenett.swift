@@ -151,7 +151,15 @@ final class Vegg: ObservableObject {
     }
 
     private static func les(_ nøkkel: String) -> [VeggFlis]? {
-        UserDefaults.standard.data(forKey: nøkkel).flatMap { try? JSONDecoder().decode([VeggFlis].self, from: $0) }
+        guard let d = UserDefaults.standard.data(forKey: nøkkel) else { return nil }
+        // En flis denne versjonen ikke kjenner, faller ut alene. Før falt hele oppsettet tilbake til standarden.
+        struct Kanskje: Decodable {
+            var flis: VeggFlis?
+            init(from d: Decoder) throws { flis = try? VeggFlis(from: d) }
+        }
+        guard let alle = try? JSONDecoder().decode([Kanskje].self, from: d) else { return nil }
+        let kjente = alle.compactMap(\.flis)
+        return kjente.isEmpty && !alle.isEmpty ? nil : kjente
     }
     private static func lagre(_ f: [VeggFlis], _ nøkkel: String) {
         UserDefaults.standard.set(try? JSONEncoder().encode(f), forKey: nøkkel)

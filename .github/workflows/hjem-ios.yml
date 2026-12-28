@@ -54,6 +54,7 @@ jobs:
       app: hjem-ios
       prosjekt: hjem-ios/Hjem.xcodeproj
       scheme: Hjem
+      for_bygg: bash hjem-rn/skript/bygg.sh
       registrer: |
         export BUNDLE_ID=no.sparhell.hjem
         export APP_NAVN=Hjem
@@ -87,6 +88,8 @@ jobs:
       etter_arkiv: |
         # Legg rettighetene (delt nøkkelring) inn i arkivet
         APP="$ARCHIVE/Products/Applications/Hjem.app"
+        # React Native-rammeverkene (28.12.2026)
+        for f in "$APP"/Frameworks/*.framework; do [ -d "$f" ] && codesign --force --sign - "$f"; done
         # Klokkeappen (27.12.2026): innerst signeres først
         if [ -d "$APP/Watch/HjemKlokke.app" ]; then
           codesign --force --sign - --generate-entitlement-der "$APP/Watch/HjemKlokke.app/PlugIns/HjemKlokkeWidgets.appex"

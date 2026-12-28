@@ -114,6 +114,7 @@ private struct ProveValg: View {
                 Picker("Indre skjerm", selection: $speil) {
                     Text("Som iPaden").tag("")
                     Text("Ny (prøve)").tag("prove")
+                    Text("React Native (prøve)").tag("rn")
                 }
             }
             Picker("iPaden viser", selection: Binding(get: { data.ipad }, set: { data.settIpad($0) })) {

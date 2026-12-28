@@ -172,6 +172,16 @@ jobs:
           [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export TESTER_BYGG="$HOME/Library/Caches/kal-tester"
           tester/kjor.sh --endret <<<"$FILER"
 
+      # React Native-delen av Hjemme (Tor 28.12.2026). Uendret kode ligger ferdig på Macen.
+      - name: Node til React Native-delen
+        if: matrix.app.app == 'hjem-ios'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: React Native-biblioteket
+        if: matrix.app.app == 'hjem-ios'
+        run: bash hjem-rn/skript/bygg.sh
+
       - name: Kompiler ${{ matrix.app.app }} (uten signering)
         if: matrix.app.app != 'tester'
         env:
