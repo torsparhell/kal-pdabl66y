@@ -413,7 +413,7 @@ private struct RNSide: View {
         case .sparing:
             NavigationStack { SparingView().navigationTitle("Sparing").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } } }
                 .environmentObject(MacData.shared).environmentObject(Store.shared)
-        case .elisabeth: NavigationStack { ElisabethSide(ferdig: lukk).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } } }
+        case .elisabeth: NavigationStack { ElisabethSide(ferdig: { lukk() }).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } } }
         case .nyHendelse(let d, let tittel):
             EventEditorView(draft: { var u = EventDraft.at(d); u.title = tittel; return u }()).environmentObject(kalender.lager).environmentObject(kalender.lager.settings).environmentObject(kalender.vær)
         }
