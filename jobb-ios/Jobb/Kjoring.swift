@@ -6,7 +6,8 @@ import Foundation
 /// og avgangstiden når toget står på en stasjon (avviket er da det toget hadde da det kom dit).
 ///
 /// Starter av seg selv når en «Kjør»-oppgave i dagsverket begynner om under 90 min, og henter toget fra TOPAS
-/// hvert minutt til oppgaven er ferdig. Som «Varsle når toget går herfra» holder posisjonen i bakgrunnen
+/// hvert minutt til oppgaven er ferdig. Går toget før tiden i dagsverket, vises det på klokka med en gang TOPAS melder
+/// avgangen, også når oppgaven før ikke er ferdig (Tor 28.12.2026). Som «Varsle når toget går herfra» holder posisjonen i bakgrunnen
 /// appen våken imens, så live-aktiviteten (og klokka) oppdateres uten at Jobb er åpen. Ingen server, ingen KI.
 @MainActor
 final class Kjoring: NSObject, CLLocationManagerDelegate {
@@ -106,10 +107,9 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
     private func sjekk() async {
         // Regn ut økta på nytt, så neste «Kjør» tar over når denne er ferdig
         LiveAktivitet.oppdater(JobbWidgetData.les())
-        guard let o = oppgave, o.start <= Date(), !henter else {
-            if oppgave?.start ?? .distantFuture > Date() { LiveAktivitet.kjorer = nil }
-            return
-        }
+        // Fra 90 min før: følg med på om toget går tidlig. Mellom to tog kan oppgaven ligge lenger fram enn det.
+        guard let o = oppgave, o.start.addingTimeInterval(-90 * 60) <= Date() else { LiveAktivitet.kjorer = nil; return }
+        guard !henter else { return }
         henter = true; defer { henter = false }
         // TOPAS bruker togets ruteDato; et tog som startet før midnatt har gårsdagens. Samme tognummer kan finnes
         // begge dagene (feiljakt 2026-12-12-gk-jobb-11): velg avgangen som går fra stasjonen din på tiden i dagsverket.
@@ -121,6 +121,12 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
             if stops == nil || (Self.dekker(o, s) && !Self.dekker(o, stops ?? [])) { stops = s }
         }
         guard o.samme(oppgave) else { return }
+        // Før tiden i dagsverket vises toget bare når det faktisk har gått fra stasjonen din. Uten svar (tunnel)
+        // beholdes det som står, som ellers under kjøringen.
+        if o.start > Date() {
+            if let stops, !Self.harGaatt(o, stops) { LiveAktivitet.kjorer = nil; return }
+            if stops == nil, LiveAktivitet.kjorer == nil { return }
+        }
         if let stops {
             sistSvar = Date()
             (ventet, framme) = Self.ankomst(o, stops)
@@ -173,6 +179,22 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
                   let plan = TogVarsel.tid(s, ["scheduledDepartureTime", "scheduledArrivalTime"]) else { return false }
             return abs(plan.timeIntervalSince(o.start)) < 90 * 60
         }
+    }
+
+    /// Har toget gått fra stasjonen du kjører fra? Avgangen må være planlagt nær tiden i dagsverket, så gårsdagens tog med
+    /// samme nummer aldri teller. Kjører en annen toget fram til deg, teller det først når det går fra stasjonen din.
+    private static func harGaatt(_ o: Oppgave, _ stops: [[String: Any]]) -> Bool {
+        func avstand(_ s: [String: Any]) -> TimeInterval {
+            guard let plan = TogVarsel.tid(s, ["scheduledDepartureTime"]) else { return .infinity }
+            return abs(plan.timeIntervalSince(o.start))
+        }
+        let navngitt = o.fra.isEmpty ? nil : stops.firstIndex {
+            TogVarsel.navn($0).localizedCaseInsensitiveCompare(o.fra) == .orderedSame && avstand($0) < 90 * 60
+        }
+        // Skrives stasjonen ulikt i dagsverket og TOPAS: den som har avgang på samme tid
+        guard let i = navngitt ?? stops.firstIndex(where: { avstand($0) <= 3 * 60 }) else { return false }
+        return stops[i]["actualDepartureTime"] is String
+            || stops[(i + 1)...].contains { $0["actualArrivalTime"] is String || $0["actualDepartureTime"] is String }
     }
 
     /// Går toget denne dagen i tidsrommet oppgaven starter? Brukes når stasjonsnavnet ikke er likt i dagsverket og TOPAS.
