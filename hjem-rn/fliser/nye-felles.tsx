@@ -103,7 +103,8 @@ const lyttere = new Set<() => void>();
 const meld = () => lyttere.forEach((l) => l());
 const TOMT = {};
 
-export type Lager<D> = { v: D; klar: boolean; status: Kilde<D>['status']; gjor: (tekst: string | null, f: (naa: D) => D) => void };
+export type Lager<D> = { v: D; klar: boolean; status: Kilde<D>['status']; /** `ogsaa` kjøres sammen med Angre, for det som ble gjort et annet sted samtidig */
+  gjor: (tekst: string | null, f: (naa: D) => D, ogsaa?: () => void) => void };
 export function useLager<D extends object>(navn: string, standard: D, g: Gjor): Lager<D> {
   const k = useKilde('lager.' + navn) as Kilde<D>;
   const o = useSyncExternalStore((l) => { lyttere.add(l); return () => { lyttere.delete(l); }; }, () => venter[navn]);
@@ -124,13 +125,13 @@ export function useLager<D extends object>(navn: string, standard: D, g: Gjor): 
     if (!svar.ok) g.vis({ tekst: `Lagret ikke: ${svar.feil ?? 'ukjent feil'}`, knapp: 'Prøv igjen', angre: () => { send(ny, tekst, angre); } });
     else if (tekst) g.vis({ tekst, angre });
   };
-  const gjor = (tekst: string | null, f: (naa: D) => D) => {
+  const gjor = (tekst: string | null, f: (naa: D) => D, ogsaa?: () => void) => {
     if (!klar) return;
     Haptics.selectionAsync();
     const for_ = les() as Record<string, unknown>, ny = f(for_ as D) as Record<string, unknown>;
     // Angre setter bare tilbake det som ble endret, så noe annet som kom imens, blir stående
     const endret = Object.keys({ ...for_, ...ny }).filter((n) => for_[n] !== ny[n]);
-    send(ny as D, tekst, () => { const t = { ...les() } as Record<string, unknown>; for (const n of endret) t[n] = for_[n]; send(t as D, null); });
+    send(ny as D, tekst, () => { ogsaa?.(); const t = { ...les() } as Record<string, unknown>; for (const n of endret) t[n] = for_[n]; send(t as D, null); });
   };
   return { v: les(), klar, status: k.status, gjor };
 }
