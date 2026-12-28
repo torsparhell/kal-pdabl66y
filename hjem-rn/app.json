@@ -15,7 +15,7 @@
         "expo-brownfield",
         {
           "ios": {
-            "targetName": "HjemRN",
+            "targetName": "HjemRNBibliotek",
             "bundleIdentifier": "no.sparhell.hjem.rn.bibliotek"
           }
         }
