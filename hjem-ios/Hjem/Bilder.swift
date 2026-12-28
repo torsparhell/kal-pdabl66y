@@ -85,7 +85,7 @@ enum VeggBilde: Hashable {
         case .ipad(let b): await Album.last(b, side: side)
         // Filene fra Google er alt skalert ned (høyst 2048 × 1536). Små ruter får små bilder, ellers går minnet fullt.
         case .fil(let url):
-            await Task.detached {
+            await Task.detached { () -> UIImage? in
                 guard let hel = UIImage(contentsOfFile: url.path) else { return nil }
                 let lengst = max(hel.size.width * hel.scale, hel.size.height * hel.scale)
                 guard lengst > side else { return hel.preparingForDisplay() }

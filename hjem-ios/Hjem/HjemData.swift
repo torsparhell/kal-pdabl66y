@@ -216,6 +216,7 @@ final class MacData: ObservableObject {
             URLQueryItem(name: "select", value: "*"),
             URLQueryItem(name: "id", value: "in.(festede_oppgaver,ha-standard,sparemal)"),
         ])
+        var lest = true
         for r in rader {
             switch r.id {
             case "festede_oppgaver": if let f = r.data.som(Festede.self), f != festede { festede = f }
@@ -224,11 +225,12 @@ final class MacData: ObservableObject {
                 if let m = r.data.som(SparemalListe.self) {
                     lastetSparemal = m.mal
                     if m.mal != sparemal { sparemal = m.mal }
-                }
+                } else { lest = false }
             default: break
             }
         }
-        if !sparemalLest { sparemalLest = true }
+        // Raden finnes, men er i en form denne versjonen ikke kjenner: da skal den ikke skrives over
+        if sparemalLest != lest { sparemalLest = lest }
     }
 
     func lastOppgaver() async {
@@ -516,6 +518,7 @@ final class MacData: ObservableObject {
                 feil("Sparing", error, sted: "sparemal.les") { await MacData.shared.lagreSparemal(m) }
                 return
             }
+            guard sparemalLest else { feil("Sparing", APIError.http(0, "Sparemålene lot seg ikke lese. Oppdater Hjemme."), sted: "sparemal.les"); return }
             let har = Set(m.map(\.id))
             await lagreSparemal(lastetSparemal.filter { !har.contains($0.id) } + m)
             return

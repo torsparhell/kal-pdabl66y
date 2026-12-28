@@ -49,6 +49,7 @@ final class VeggKalender: ObservableObject {
                     ny = "\(k.etikett): \(ErrorText.describe(error))"
                 }
             }
+            if Task.isCancelled { return }
             feil = ny
             await lager.reload(around: Date())
         } catch {
