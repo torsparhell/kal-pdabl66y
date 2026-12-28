@@ -3,63 +3,10 @@
 // Ut   { forslag: [beskrivelse, …] }         to ulike for en ny flis, én når en flis endres. Alltid kontrollert med skjemaet.
 // Claude får bare setningen hans, beskrivelsen og NAVNENE på kildene og feltene. Aldri noe fra kalenderen, e-posten eller pengene.
 // Skjemaet er det samme som veggen bruker: hjem-rn/egne/skjema (feltet «delt» i supabase/edge-kart.json).
-// Bare Tor (is_owner()), verify_jwt = true. Dagstaket står i ki_grense («hjem-flis»). Lagrer ingenting.
+// Bare Tor (is_owner()), verify_jwt = true. Modellen og dagstaket kommer fra databasen (hjem_ki_start), så Tor kan bytte uten utlegging.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { Avvist, HAIKU, spor as sporClaude, type Valg } from "../_hjemki/ki.ts";
 import { type Beskrivelse, forklaring, lesBeskrivelse, ulikeTall } from "../skjema/skjema.ts";
-
-// KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
-// spør databasen (ki_kvote) før hvert Claude-kall. Over grensa per time/døgn (tabellen ki_grense) blir kallet ikke
-// sendt, og funksjonen får svar 429 som en vanlig feil. Svarer ikke databasen, går kallet som før.
-// Logger hvert Claude-kall i ki_kall: modell, tokens, status og feil (Tor 20.12.2026: kredittvakta skal se hva ALT koster,
-// og om API-et avviser kall fordi kreditten er tom eller nøkkelen trekker fra feil sted). Logging stopper aldri selve kallet.
-function kiLogg(funksjon: string, init: RequestInit, svar: Response) {
-  try {
-    let modell: string | undefined;
-    try { modell = JSON.parse(typeof init.body === "string" ? init.body : "{}").model; } catch { /* ikke JSON */ }
-    const kopi = (svar.headers.get("content-type") ?? "").includes("json") ? svar.clone() : null;
-    const jobb = (async () => {
-      let usage: unknown = null, feil: string | null = null, feiltype: string | null = null;
-      if (kopi) {
-        const j = await kopi.json().catch(() => null);
-        usage = j?.usage ?? null; modell = j?.model ?? modell;
-        if (!svar.ok) { feil = j?.error?.message ?? null; feiltype = j?.error?.type ?? null; }
-      }
-      const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-      await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kall_logg`, {
-        method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ p: { funksjon, modell, status: svar.status, usage, feil, feiltype } }), signal: AbortSignal.timeout(5000),
-      });
-    })().catch(() => {});
-    (globalThis as any).EdgeRuntime?.waitUntil?.(jobb); // deno-lint-ignore no-explicit-any
-  } catch { /* logging skal aldri stoppe noe */ }
-}
-
-async function kiFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
-  try {
-    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
-      method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_funksjon: funksjon }),
-      signal: AbortSignal.timeout(5000), // svarer ikke databasen på 5 s, går KI-kallet videre (catch under)
-    });
-    if (r.ok && (await r.json()) === false) {
-      return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
-        { status: 429, headers: { "Content-Type": "application/json" } });
-    }
-  } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
-  const svar = await fetch(url, init);
-  kiLogg(funksjon, init, svar);
-  return svar;
-}
-
-
-// Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
-// Kall som setter sin egen signal, beholder den.
-const _fetch = globalThis.fetch;
-// deno-lint-ignore no-explicit-any
-const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
-
-const MODELL = "claude-haiku-5-5";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -152,11 +99,11 @@ export async function lagForslag(onske: string, naa: Beskrivelse | null, spor: (
   const s = await spor(m, antall), en = kontroller(s.forslag, antall, naa ? "" : onske);
   if (en.gode.length || !en.feil.length) return en;
   // Ingen gyldige: Claude får se hva som var feil, én gang
-  m.push({ role: "assistant", content: s.innhold }, { role: "user", content: [{ type: "tool_result", tool_use_id: s.id, is_error: true, content: `Ugyldig: ${en.feil.join(". ")}. Rett det og send på nytt.` }] });
+  const rett = `Ugyldig: ${en.feil.join(". ")}. Rett det og send på nytt.`;
+  if (s.id) m.push({ role: "assistant", content: s.innhold }, { role: "user", content: [{ type: "tool_result", tool_use_id: s.id, is_error: true, content: rett }] });
+  else m[0] = { role: "user", content: `${m[0].content}\n\nForrige svar var ikke gyldig. ${rett}` };
   return kontroller((await spor(m, antall)).forslag, antall, naa ? "" : onske);
 }
-
-class Avvist extends Error { constructor(public status: number, hva: string) { super(hva); } }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -175,25 +122,26 @@ Deno.serve(async (req) => {
     const lest = inn.naa == null ? null : lesBeskrivelse(inn.naa);
     if (lest && !lest.ok) return svar(400, { feil: "Flisa som skal endres, kunne ikke leses" });
 
+    // Modellen han har valgt, og dagstaket. Svarer ikke databasen, brukes Haiku; KI-sperra gjelder uansett.
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const { data: start } = await db.rpc("hjem_ki_start", { p_hva: "flis" });
+    if (start?.lov === false) return svar(429, { feil: "Dagens forslag er brukt opp. Prøv igjen i morgen, eller ta en ferdig flis" });
+    const valg: Valg = start?.modell ? { modell: start.modell, tving: start.tving === true } : { modell: HAIKU, tving: true };
+    const ferdig = (p: object) => (start?.id ? db.rpc("hjem_ki_ferdig", { p_id: start.id, p }) : null);
+    let brukt = valg.modell;
     const spor = async (messages: Beskjed[], antall: number) => {
-      const r = await kiFetch("hjem-flis", "https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: MODELL, max_tokens: 4000, system: SYSTEM, tools: [verktoy(antall)], tool_choice: { type: "tool", name: "fliser" }, messages }),
-        signal: AbortSignal.timeout(25000),
-      });
-      const j = await r.json().catch(() => null);
-      if (r.status === 429 && j?.error?.type === "ki_sperre") throw new Avvist(429, "Dagens forslag er brukt opp. Prøv igjen i morgen, eller ta en ferdig flis");
-      if (!r.ok) throw new Avvist(502, `Claude svarte ${r.status}`);
-      const b = (j?.content ?? []).find((c: { type: string }) => c.type === "tool_use");
-      return { id: String(b?.id ?? ""), forslag: b?.input?.forslag, innhold: j?.content ?? [] };
+      const s = await sporClaude({ funksjon: "hjem-flis", nokkel, valg: brukt === valg.modell ? valg : { modell: HAIKU, tving: true }, system: SYSTEM, verktoy: verktoy(antall), messages, maks: 4000 });
+      brukt = s.brukt;
+      return { id: s.id, forslag: (s.inn as { forslag?: unknown } | undefined)?.forslag, innhold: s.innhold };
     };
     const idag = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
-    const { gode, feil } = await lagForslag(onske, lest?.ok ? lest.b : null, spor, idag);
+    let gode: Beskrivelse[], feil: string[];
+    try { ({ gode, feil } = await lagForslag(onske, lest?.ok ? lest.b : null, spor, idag)); } catch (e) { await ferdig({ ok: false, brukt, feil: String((e as Error)?.message ?? e).slice(0, 200) }); throw e; }
+    await ferdig({ ok: gode.length > 0, brukt, ...(gode.length ? {} : { feil: feil.join(". ").slice(0, 200) }) });
     if (!gode.length) return svar(422, { feil: "Det ble ikke en flis av det. Si det gjerne på en annen måte", detalj: feil.join(". ").slice(0, 300) });
     return svar(200, { forslag: gode });
   } catch (e) {
-    if (e instanceof Avvist) return svar(e.status, { feil: e.message });
+    if (e instanceof Avvist) return svar(e.status, { feil: e.status === 429 ? "Dagens forslag er brukt opp. Prøv igjen i morgen, eller ta en ferdig flis" : e.message });
     return svar(500, { feil: String((e as Error)?.message ?? e).slice(0, 300) });
   }
 });
