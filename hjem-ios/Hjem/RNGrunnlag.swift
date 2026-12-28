@@ -1,3 +1,6 @@
+import UIKit
+import CryptoKit
+import Combine
 import CoreGraphics
 import Felles
 import GameController
@@ -57,7 +60,7 @@ enum RNRest {
         let t = RNTillatt.shared
         if henne {
             guard hennes.contains(tabell) || t.hennesTabeller.contains(tabell) else { throw RNHandlinger.Feil("Ikke tillatt") }
-            guard ElisabethOkt.shared.aapen || (metode == "GET" && ElisabethOkt.shared.delt.contains(o["kilde"] as? String ?? "")) else { throw RNHandlinger.Feil("Lås opp veggen på Elisabeths profil") }
+            guard ElisabethOkt.shared.aapen || (metode == "GET" && ElisabethOkt.shared.delerNå(o["kilde"] as? String ?? "")) else { throw RNHandlinger.Feil("Lås opp veggen på Elisabeths profil") }
         } else {
             let les = skrivbare.union(RNBro.lesbare).union(t.tabeller).union(t.skrivbare).union(t.rpc.map { "rpc/" + $0 }), skriv = skrivbare.union(t.skrivbare).union(t.rpc.map { "rpc/" + $0 })
             guard (metode == "GET" ? les : skriv).contains(tabell) else { throw RNHandlinger.Feil("Ikke tillatt") }
@@ -74,7 +77,7 @@ enum RNRest {
         let prefer = metode == "GET" ? nil : "return=representation" + (sporring.contains { $0.name == "on_conflict" } ? ",resolution=merge-duplicates" : "")
         let d = henne ? try await ElisabethOkt.shared.rest(metode, tabell, sporring, kropp, prefer) : try await API.shared.rest(metode, tabell, query: sporring, body: kropp, prefer: prefer)
         // Profilen kan være byttet mens svaret var på vei
-        if henne, !ElisabethOkt.shared.aapen, !ElisabethOkt.shared.delt.contains(o["kilde"] as? String ?? "") { throw RNHandlinger.Feil("Låst") }
+        if henne, !ElisabethOkt.shared.aapen, !ElisabethOkt.shared.delerNå(o["kilde"] as? String ?? "") { throw RNHandlinger.Feil("Låst") }
         return d.isEmpty ? [Any]() : try JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)
     }
 }
@@ -93,9 +96,90 @@ final class ElisabethOkt: ObservableObject {
     private var fornyer: Task<SupabaseOkt, Error>?
 
     var innlogget: Bool { okt != nil }
-    var aapen: Bool { innlogget && Vegg.shared.profil == "Elisabeth" && Naerhet.shared.nær }
+    /// At profilen hennes er valgt, beviser ikke at det er hun: alle kan trykke på navnet, og fingeren kan være Tors. Koden velger
+    /// hun selv når hun logger inn. Hun kan slå den av, og da holder det at veggen er åpen på profilen hennes.
+    enum Kode: Codable, Equatable { case av, paa(salt: Data, sum: Data) }
+    @Published private(set) var kode: Kode?
+    @Published private var ulåst = false
+    private var feiltrykk = 0
+    private var venterTil = Date.distantPast
+    private var følger: [AnyCancellable] = []
+    private var vakt: Task<Void, Never>?
+    static let stengerEtter: TimeInterval = 15 * 60
 
-    private init() { les() }
+    private var vedVeggen: Bool { innlogget && Vegg.shared.profil == "Elisabeth" && Naerhet.shared.nær && !Naerhet.shared.besøk }
+    private var ligger: Bool { Date().timeIntervalSince(max(Berøring.shared.sist, åpnet)) > Self.stengerEtter }
+    private var åpnet = Date.distantPast
+    var aapen: Bool {
+        guard vedVeggen, let kode else { return false }
+        return kode == .av || (ulåst && !ligger)
+    }
+    /// Det hun har delt, vises også på Tors profil, men aldri når det er besøk
+    func delerNå(_ kilde: String) -> Bool { innlogget && delt.contains(kilde) && !Naerhet.shared.besøk }
+
+    private init() {
+        les()
+        for o in [Naerhet.shared.objectWillChange.eraseToAnyPublisher(), Vegg.shared.objectWillChange.map { _ in }.eraseToAnyPublisher()] {
+            følger.append(o.sink { [weak self] _ in Task { @MainActor in self?.vurder() } })
+        }
+        følger.append(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in MainActor.assumeIsolated { self?.steng() } })
+    }
+    /// Låst, byttet profil, besøk eller lenge uten berøring: koden må til igjen
+    private func vurder() { if ulåst, !vedVeggen || ligger { steng() } }
+    func steng() {
+        guard ulåst else { return }
+        ulåst = false
+        vakt?.cancel(); vakt = nil
+        RNData.shared.tømHenne()
+    }
+    private func åpne() {
+        åpnet = .now; feiltrykk = 0; ulåst = true
+        vakt?.cancel()
+        vakt = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); self?.vurder() } }
+        RNData.shared.vurderLåsen()
+    }
+    private static func sum(_ kode: String, _ salt: Data) -> Data {
+        // Mange runder, så en kort kode ikke kan gjettes fort av den som får tak i nøkkelringen
+        var d = Data(SHA256.hash(data: salt + Data(kode.utf8)))
+        for _ in 0..<100_000 { d = Data(SHA256.hash(data: d + salt)) }
+        return d
+    }
+    static func gyldig(_ k: String) -> Bool { (4...8).contains(k.count) && k.allSatisfy(\.isNumber) }
+    /// nil: riktig kode. Ellers hva som er galt.
+    func laasOpp(_ k: String) async -> String? {
+        guard case .paa(let salt, let fasit) = kode else { return "Velg en kode først" }
+        guard Date() >= venterTil else { return "For mange forsøk. Vent \(Int(venterTil.timeIntervalSinceNow) + 1) sekunder." }
+        guard Vegg.shared.profil == "Elisabeth", Naerhet.shared.nær else { return "Velg profilen Elisabeth og lås opp veggen først" }
+        guard !Naerhet.shared.besøk else { return "Slå av Besøk først" }
+        let s = await Task.detached { Self.sum(k, salt) }.value
+        guard s == fasit else {
+            feiltrykk += 1
+            if feiltrykk >= 5 { venterTil = Date().addingTimeInterval(60 * Double(min(30, feiltrykk - 4))) }
+            return "Feil kode"
+        }
+        åpne()
+        return nil
+    }
+    /// Ny kode, eller av (nil). Bare rett etter innlogging eller når hun alt har låst opp.
+    func settKode(_ k: String?) async -> Bool {
+        guard innlogget, kode == nil || kode == .av && aapen || ulåst && aapen else { return false }
+        if let k {
+            guard Self.gyldig(k) else { return false }
+            let salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
+            kode = .paa(salt: salt, sum: await Task.detached { Self.sum(k, salt) }.value)
+        } else { kode = .av }
+        lagreKode()
+        if vedVeggen { åpne() }
+        return true
+    }
+    private static var kodeOppslag: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "no.sparhell.hjem.elisabeth", kSecAttrAccount as String: "kode", kSecUseDataProtectionKeychain as String: true]
+    }
+    private func lagreKode() {
+        SecItemDelete(Self.kodeOppslag as CFDictionary)
+        guard let kode, let d = try? JSONEncoder().encode(kode) else { return }
+        SecItemAdd(Self.kodeOppslag.merging([kSecValueData as String: d, kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]) { $1 } as CFDictionary, nil)
+    }
 
     private static var oppslag: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "no.sparhell.hjem.elisabeth", kSecAttrAccount as String: "okt", kSecUseDataProtectionKeychain as String: true]
@@ -107,6 +191,10 @@ final class ElisabethOkt: ObservableObject {
         guard SecItemCopyMatching(q as CFDictionary, &ut) == errSecSuccess, let d = ut as? Data else { return }
         okt = try? JSONDecoder().decode(SupabaseOkt.self, from: d)
         epost = okt?.email
+        var k = Self.kodeOppslag
+        k[kSecReturnData as String] = true
+        var kd: CFTypeRef?
+        if SecItemCopyMatching(k as CFDictionary, &kd) == errSecSuccess, let d = kd as? Data { kode = try? JSONDecoder().decode(Kode.self, from: d) }
     }
     private func sett(_ ny: SupabaseOkt?) {
         okt = ny
@@ -115,7 +203,7 @@ final class ElisabethOkt: ObservableObject {
         guard let ny, let d = try? JSONEncoder().encode(ny) else { return }
         var q = Self.oppslag
         q[kSecValueData as String] = d
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         SecItemAdd(q as CFDictionary, nil)
     }
 
@@ -127,6 +215,7 @@ final class ElisabethOkt: ObservableObject {
     }
     func loggUt() {
         sett(nil)
+        kode = nil; ulåst = false; lagreKode()
         delt = []
         UserDefaults.standard.removeObject(forKey: Self.deltNøkkel)
         RNData.shared.tømHenne()
@@ -182,14 +271,50 @@ final class ElisabethOkt: ObservableObject {
 
 /// Innlogging for Elisabeth. Hun skriver selv, og React Native ser aldri feltene.
 struct ElisabethSide: View {
+    /// Lukker siden når koden er riktig
+    var ferdig: () -> Void = {}
     @ObservedObject private var okt = ElisabethOkt.shared
     @State private var epost = ""
     @State private var passord = ""
     @State private var feil: String?
     @State private var logger = false
+    @State private var kode = ""
+    @State private var nyKode = false
+
+    /// Bare tall, som koden på en telefon
+    private func felt(_ navn: String, _ gjor: @escaping () -> Void) -> some View {
+        SecureField(navn, text: $kode).keyboardType(.numberPad).textContentType(.oneTimeCode).onSubmit(gjor)
+    }
+    private func settKode() {
+        let k = kode
+        kode = ""; feil = nil
+        Task { if await okt.settKode(k) { nyKode = false } else { feil = "Koden må ha 4 til 8 tall" } }
+    }
+    private func laasOpp() {
+        guard !kode.isEmpty else { return }
+        let k = kode
+        kode = ""
+        Task { feil = await okt.laasOpp(k); if feil == nil { ferdig() } }
+    }
 
     var body: some View {
         Form {
+            if okt.innlogget, okt.kode == nil || nyKode {
+                Section {
+                    felt("Ny kode, 4 til 8 tall", settKode)
+                    Button("Lagre koden", action: settKode).disabled(!ElisabethOkt.gyldig(kode))
+                    if let feil { Text(feil).foregroundStyle(.orange) }
+                } header: { Text("Velg en kode") } footer: { Text("Koden åpner flisene dine på denne skjermen. De lukkes når veggen låses, når profilen byttes og etter 15 minutter uten berøring.") }
+                Section { Button("Bruk uten kode") { Task { if await okt.settKode(nil) { nyKode = false } } } } footer: { Text("Da vises flisene dine så snart noen velger profilen Elisabeth på en åpen vegg.") }
+            } else if okt.innlogget, !okt.aapen, okt.kode != .av {
+                Section {
+                    felt("Koden din", laasOpp)
+                    Button("Lås opp", action: laasOpp).disabled(kode.isEmpty)
+                    if let feil { Text(feil).foregroundStyle(.orange) }
+                } footer: { Text("Har du glemt koden, logger du ut og inn igjen.") }
+            } else if okt.innlogget, okt.aapen {
+                Section { Button(okt.kode == .av ? "Bruk kode" : "Endre eller slå av koden") { feil = nil; nyKode = true } }
+            }
             if okt.innlogget {
                 Section {
                     LabeledContent("Logget inn", value: okt.epost ?? "Elisabeth")

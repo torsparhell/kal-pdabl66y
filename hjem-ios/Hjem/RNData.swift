@@ -319,7 +319,7 @@ final class RNData {
                 if v == "elisabeth" {
                     let e = ElisabethOkt.shared
                     guard e.innlogget else { egne[n] = nil; return ["status": "mangler"] }
-                    guard e.aapen || e.delt.contains(n) else { egne[n] = nil; return ["status": "laast"] }
+                    guard e.aapen || e.delerNå(n) else { egne[n] = nil; return ["status": "laast"] }
                 } else if åpning(v) != .alltid { return ["status": "laast"] }
             }
             if let d = egne[n] { return klar(d) }
@@ -506,7 +506,7 @@ final class RNData {
     private func hentEgen(_ n: String, _ k: RNTillatt.Kilde) async {
         let henne = k.vern == "elisabeth", sporring = k.valg.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         // Hennes hentes bare når de kan vises
-        func kanVises() -> Bool { !henne || ElisabethOkt.shared.aapen || ElisabethOkt.shared.delt.contains(n) }
+        func kanVises() -> Bool { !henne || ElisabethOkt.shared.aapen || ElisabethOkt.shared.delerNå(n) }
         guard kanVises() else { return }
         do {
             let d = henne ? try await ElisabethOkt.shared.rest("GET", k.tabell, sporring, nil, nil) : try await API.shared.rest("GET", k.tabell, query: sporring)

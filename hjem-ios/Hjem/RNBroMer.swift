@@ -372,6 +372,7 @@ enum RNHandlinger {
             guard Naerhet.shared.nær else { throw Feil("Lås opp veggen først") }
             Task { await Bilnøkkel.shared.godkjenn() }
             return [:]
+        case "elisabeth.loggInn", "elisabeth.laasOpp": RNBro.shared.visSide = .elisabeth; return [:]
         case "elisabeth.del":
             guard ElisabethOkt.shared.del(d["kilde"] as? String ?? "", d["paa"] as? Bool ?? false) else { throw Feil("Bare Elisabeth kan dele, på sin egen profil") }
             return angre("elisabeth.del", ["kilde": d["kilde"] ?? "", "paa": !(d["paa"] as? Bool ?? false)])
