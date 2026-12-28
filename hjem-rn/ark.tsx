@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
-import { alleInnhold, type Flis, type Innhold, innhold, lagreInnhold, les, slettInnhold, velgDato } from './bro';
+import { alleInnhold, type Flis, type Innhold, iBruk, innhold, lagreInnhold, les, slettInnhold, velgDato } from './bro';
 import { FARGER, Ikon } from './felles';
 import { fraDag, dagen, STANDARD } from './nyeFliser';
 
@@ -90,7 +90,7 @@ export function LeggTilArk({ paa, lukk, ny, fraFor, app }: { paa: Flis[]; lukk: 
       <Gruppe navn="Tatt bort før">
         {alleInnhold().filter(([id, i]) => !brukt.has(id) && STANDARD[i.type]).map(([id, i]) => (
           <Rad key={id} ikon={STANDARD[i.type].ikon} farge={i.farge ?? STANDARD[i.type].farge} navn={i.navn || i.tekst || STANDARD[i.type].navn} trykk={() => fraFor(id)}
-            hoyre={<Pressable accessibilityRole="button" accessibilityLabel="Slett for godt" hitSlop={10} onPress={() => { slettInnhold(id); tegn((x) => x + 1); }}><Ikon navn="trash" str={20} farge={f.svak} /></Pressable>} />
+            hoyre={iBruk(id) ? undefined : <Pressable accessibilityRole="button" accessibilityLabel="Slett for godt" hitSlop={10} onPress={() => { slettInnhold(id); tegn((x) => x + 1); }}><Ikon navn="trash" str={20} farge={f.svak} /></Pressable>} />
         ))}
       </Gruppe>
       <Gruppe navn="Fra appene">

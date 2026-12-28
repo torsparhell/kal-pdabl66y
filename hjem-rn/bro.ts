@@ -80,6 +80,11 @@ export function storValg(): 'knapp' | 'tittel' | 'overalt' { const v = t.rader[P
 /** Bare Tor har to oppsett. Det andre finnes først når det er lagret. */
 export function andreOppsett(): Flis[] | null { return t.profil === 'Tor' ? t.rader[P + nokkel(!t.naer)] ?? null : null; }
 
+/** Ligger innholdet på en av de andre veggene (Nær, Borte eller den andre profilen)? */
+export function iBruk(id: string): boolean {
+  return Object.entries(t.rader).some(([k, v]) => k.startsWith(P + 'vegg.') && Array.isArray(v) && v.some((f: Flis) => f.id === id));
+}
+
 export function innhold(id: string): Innhold | undefined { return t.rader[P + 'innhold.' + id]; }
 export function alleInnhold(): [string, Innhold][] {
   return Object.entries(t.rader).filter(([k]) => k.startsWith(P + 'innhold.')).map(([k, v]) => [k.slice((P + 'innhold.').length), v]);
