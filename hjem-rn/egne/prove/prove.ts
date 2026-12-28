@@ -1,12 +1,14 @@
 // balanse-ok: klammen som mangler makker, står i et mønster (leter etter «object Object» i feilteksten)
 import { MALER } from '../maler';
-import { type Alt, dagerMellom, type Gang, hentRader, LOGG_TAK, medGang, minnet, naarTekst, radene, regn, soyler, stemmer, tallTekst, utseendet, vises } from '../regn';
+import { type Alt, celleTekst, dagerMellom, kurve, type Gang, hentRader, LOGG_TAK, medGang, minnet, naarTekst, radene, regn, soyler, stemmer, tallTekst, utseendet, vises } from '../regn';
 import { type Beskrivelse, erNaer, forklaring, KATALOG, kildene, lesBeskrivelse, SYMBOLER, type Verdi, WIDGET } from '../skjema/skjema';
 declare const require: any, process: any;
 const G = globalThis as any, fs = require('fs');
 
 let feil = 0, ok = 0;
 const lik = (navn: string, a: unknown, b: unknown) => { if (JSON.stringify(a) === JSON.stringify(b)) ok++; else { feil++; console.log(`FEIL ${navn}: fikk ${JSON.stringify(a)}, ventet ${JSON.stringify(b)}`); } };
+/** Et annet riktig svar på «dager siden vi vasket fontenen» */
+const FONTENE2: Beskrivelse = { v: 1, navn: 'Siste fontenevask', symbol: 'katt', farge: 'blå', tellere: [{ id: 'fontene', navn: 'Fontenen vasket' }], vis: [], regler: [], liten: [{ kloss: 'ring', verdi: { slag: 'teller', teller: 'fontene', hva: 'dagerSiden' }, mal: 7, enhet: 'dager' }, { kloss: 'knapp', tekst: 'Ren igjen', symbol: 'dråpe', handling: { gjor: 'tell', teller: 'fontene', antall: 1 } }], stor: [{ kloss: 'ring', verdi: { slag: 'teller', teller: 'fontene', hva: 'dagerSiden' }, mal: 7, enhet: 'dager' }, { kloss: 'knapp', tekst: 'Ren igjen', symbol: 'dråpe', handling: { gjor: 'tell', teller: 'fontene', antall: 1 } }, { kloss: 'historikk', teller: 'fontene' }] };
 const kopi = <X,>(x: X): X => JSON.parse(JSON.stringify(x));
 
 // Malene
@@ -71,6 +73,12 @@ lik('tekst', [tallTekst(12345.6), tallTekst(-2.25), tallTekst(3), naarTekst(naa 
 lik('widgeten kjenner alle klossene', Object.keys(WIDGET).length, 11);
 lik('forklaringen har alle symbolene', Object.keys(SYMBOLER).every((s) => forklaring().includes(s)), true);
 
+// Kurven: merkene står ved det høyeste og laveste i dataene, med riktig fortegn
+const kr = (t: number[]) => { const rader = radene('vaer', [{ naa: { tid: naa, temp: t[0] }, timer: t.slice(1).map((temp, i) => ({ tid: naa + (i + 1) * time, temp })) }], naa); const x = kurve(rader, 'temp', 24); return [x.v, celleTekst('vaer', 'temp', x.rader[x.hoyest], naa), celleTekst('vaer', 'temp', x.rader[x.lavest], naa)]; };
+lik('kurve fra minus til pluss', kr([-3.4, -1, 3, 2]), [[-3, -1, 3, 2], '3°', '−3°']);
+lik('kurve bare i minus', kr([-7, -12.6, -4]), [[-7, -13, -4], '−4°', '−13°']);
+lik('flat kurve', kr([0, 0]), [[0, 0], '0°', '0°']);
+
 // Eksempler som Swift-utgaven kan prøves mot
 const eks = MALER.map((b, i) => { const a = alt(tre.map((x) => ({ ...x, t: b.tellere[0]?.id ?? 'vask' })), data); return { nr: i, beskrivelse: b, utseende: utseendet(b, a), verdier: [...b.liten, ...b.stor].flatMap((x) => ('verdi' in x && x.verdi ? [{ verdi: x.verdi, svar: regn(x.verdi, a) }] : [])) }; });
 const fil = JSON.stringify({ naa, tidssone: 'Europe/Oslo', logg: tre, _om: 'Loggen gjelder den første telleren i hver flis. Lages av kjor.sh med SKRIV=1.', data, eksempler: eks }, null, 1) + '\n';
@@ -92,13 +100,23 @@ if (process.env.SKRIV) fs.writeFileSync(process.env.EKSEMPLER, fil); else lik('e
   G.eier = true;
   lik('tomt ønske', (await kall({ onske: '  ' }))[0], 400);
   lik('ødelagt flis', (await kall({ onske: 'x', naa: { v: 1 } }))[0], 400);
-  svarene = [[MALER[0], MALER[1]]];
-  let [st, s] = await kall({ onske: 'Dager siden vi vasket fontenen' }); lik('to forslag', [st, s.forslag.map((f: any) => f.navn)], [200, [MALER[0].navn, MALER[1].navn]]);
+  svarene = [[MALER[0], FONTENE2]];
+  let [st, s] = await kall({ onske: 'Dager siden vi vasket fontenen' }); lik('to forslag', [st, s.forslag.map((f: any) => f.navn)], [200, [MALER[0].navn, FONTENE2.navn]]);
   lik('Haiku, logget', [sendt[0].model, sendt.some((x) => x.logg?.funksjon === 'hjem-flis')], ['claude-haiku-5-5', true]);
   svarene = [[MALER[0], { ...MALER[1], kode: 1 }]]; [st, s] = await kall({ onske: 'x' }); lik('den gyldige brukes', [st, s.forslag.length], [200, 1]);
   svarene = [[{ v: 1 }], [MALER[2], MALER[3]]]; [st, s] = await kall({ onske: 'x' }); lik('retter én gang', [st, s.forslag.length, sendt.filter((x) => x.model).length], [200, 2, 2]);
   svarene = [undefined, 'tull']; [st, s] = await kall({ onske: 'x' }); lik('aldri gyldig', [st, typeof s.feil], [422, 'string']);
   svarene = [[MALER[0]]]; [st, s] = await kall({ onske: 'gjør den blå', naa: MALER[0] }); lik('endring gir ett', [st, s.forslag.length, sendt[0].messages[0].content.includes('vask')], [200, 1, true]);
+  // Forslag som er gyldige, men ikke svarer på ønsket
+  const O = 'dager siden vi vasket fontenen', uten = { ...MALER[0], liten: [MALER[0].liten[0]], stor: [MALER[0].liten[0]] };
+  lik('dager siden: riktig, begge', [MALER[0], FONTENE2].map((b) => E.passerIkke(O, b)), [null, null]);
+  lik('dager siden: vannglass, nedtelling og uten knapp avvises', [MALER[1], MALER[7], uten].map((b) => !!E.passerIkke(O, b)), [true, true, true]);
+  lik('dager til', [E.passerIkke('dager til sommeren', MALER[7]), !!E.passerIkke('dager til sommeren', MALER[0])], [null, true]);
+  lik('tell', [E.passerIkke('tell kaffekoppene mine', MALER[2]), !!E.passerIkke('tell kaffekoppene mine', MALER[7])], [null, true]);
+  lik('andre ønsker slipper gjennom', MALER.every((b) => E.passerIkke('noe fint til gangen', b) === null), true);
+  svarene = [[MALER[0], MALER[1]]]; [st, s] = await kall({ onske: O }); lik('bare det som passer', [st, s.forslag.map((f: any) => f.navn)], [200, [MALER[0].navn]]);
+  svarene = [[MALER[1], MALER[2]], [MALER[0], FONTENE2]]; [st, s] = await kall({ onske: O }); lik('passer ingen, spør vi én gang til', [st, s.forslag.length, sendt.filter((x) => x.model).length, JSON.stringify(sendt).includes('viser ikke dager siden')], [200, 2, 2, true]);
+  svarene = [[MALER[1]], [MALER[1]]]; lik('passer aldri', (await kall({ onske: O }))[0], 422);
   kvote = false; [st, s] = await kall({ onske: 'x' }); lik('dagstaket', [st, s.feil.includes('i morgen'), sendt.filter((x) => x.model).length], [429, true, 0]);
   lik('meldingen har bare ønsket og dagen', E.melding('ØNSKE', null, '2026-12-28').replace(/ØNSKE|2026-12-28/g, '').length < 200, true);
   console.log(feil ? `${feil} feil, ${ok} riktige` : `Alt riktig (${ok} prøver)`); process.exit(feil ? 1 : 0);

@@ -7,7 +7,7 @@ import { type Bilde, type Kilde, utfor, useKilde } from '../fliser/data';
 import { Ikon } from '../felles';
 import { useNa } from '../nyeFliser';
 import { Knp, Ramme, Rund, TITTEL, Tx, useToner } from './deler';
-import { type Alt, celleTekst, dagstart, type Gang, hentRader, LOGG_TAK, medGang, minnet, naarTekst, regn, soyler, type Svar, tallTekst, ukestart, utseendet, vises } from './regn';
+import { type Alt, celleTekst, dagstart, type Gang, hentRader, kurve, LOGG_TAK, medGang, minnet, naarTekst, regn, soyler, type Svar, tallTekst, ukestart, utseendet, vises } from './regn';
 import { type Beskrivelse, erNaer, FARGENAVN, type Handling, KATALOG, kildene, type Kloss, SYMBOLER, type Verdi } from './skjema/skjema';
 
 // Tegner en egen flis fra beskrivelsen. Høyden på hver kloss regnes ut på forhånd: det som ikke får plass, tas ikke med,
@@ -15,7 +15,7 @@ import { type Beskrivelse, erNaer, FARGENAVN, type Handling, KATALOG, kildene, t
 
 export type NaarLaast = 'skjul' | 'litt' | 'alltid';
 type Boks = { b: number; h: number };
-type Ting = { a: Alt; bs: Beskrivelse; stor: boolean; gjor: (k: Extract<Kloss, { kloss: 'knapp' }>, n: string) => void; angrer: string | null; angre: () => void; kryss: (id: string) => void; taBort: (id: string) => void; leggInn: (teller: string, dager: number) => void };
+type Ting = { /** Telleren er aldri brukt: da er knappen det viktigste, og den fyller flisa */ tom?: boolean; a: Alt; bs: Beskrivelse; stor: boolean; gjor: (k: Extract<Kloss, { kloss: 'knapp' }>, n: string) => void; angrer: string | null; angre: () => void; kryss: (id: string) => void; taBort: (id: string) => void; leggInn: (teller: string, dager: number) => void };
 
 /** Én kilde per ledd, så flisa kan bruke så mange beskrivelsen har uten å bryte reglene for hooks */
 export function MedKilder({ navn, har = {}, children }: { navn: string[]; har?: Record<string, Kilde<unknown>>; children: (d: Record<string, Kilde<unknown>>) => ReactNode }) {
@@ -117,22 +117,22 @@ function tekstAv(d: Extract<Kloss, { kloss: 'tekst' }>, a: Alt): string {
 /** Minste høyde, hvor mye den gjerne vil vokse, og det meste den kan bruke */
 function krav(d: Del, b: number, t: Ting): { min: number; vekt: number; maks: number } {
   switch (d.kloss) {
-    case 'tall': return { min: 84 + (d.under ? 20 : 0), vekt: 3, maks: t.stor ? 420 : 330 };
+    case 'tall': return { min: 84 + (d.under ? 20 : 0), vekt: 3, maks: t.stor ? 380 : 330 };
     case 'ring': return { min: 100, vekt: 3, maks: t.stor ? 420 : 340 };
     case 'framdrift': return { min: 58, vekt: 0, maks: 58 };
     case 'symbol': return { min: 48, vekt: 1, maks: 150 };
     case 'bilde': return { min: 90, vekt: 4, maks: 9999 };
     case 'tekst': { const fs = TEKSTSTR[d.str ?? 'vanlig'], h = linjer(tekstAv(d, t.a) || 'Ingen', fs, b) * fs * 1.28; return { min: h, vekt: 0, maks: h }; }
-    case 'knapper': { const r = knapperader(d.liste, b); return { min: r * 44 + (r - 1) * 8, vekt: d.liste.length > 1 ? 1 : 0, maks: r * 64 + (r - 1) * 8 }; }
-    case 'liste': { const m = listemaal(d, b, t, 1), o = d.over ? 24 : 0; return m.length ? { min: m[0].h + (m.length > 1 ? 24 : 0) + o, vekt: 3, maks: Math.min(...STR.slice(0, 3).map((z) => (z > 1.9 && !t.stor ? 9999 : sum(listemaal(d, b, t, z)))), sum(m) * (t.stor ? 2.5 : 1.9)) + o + 2 } : { min: RAD + o, vekt: 0, maks: RAD + o }; }
-    case 'avkryssing': return { min: Math.min(2, d.punkter.length) * KRYSS + (d.punkter.length > 2 ? 24 : 0), vekt: 3, maks: d.punkter.length * KRYSS * (t.stor ? 2.2 : 1.9) };
-    case 'graf': return { min: 60, vekt: 2, maks: 230 };
-    case 'historikk': { const n = t.a.minne.logg.filter((g) => g.t === d.teller).length; return t.stor ? { min: 110, vekt: 3, maks: 60 + Math.max(1, n) * 48 } : { min: RAD, vekt: 2, maks: Math.max(1, n) * RAD + 4 }; }
+    case 'knapper': { const r = t.stor || t.tom ? Math.ceil(d.liste.length / storKol(d.liste, b)) : knapperader(d.liste, b); if (t.tom) return { min: r * 44 + (r - 1) * 12, vekt: 3, maks: r * 260 }; return t.stor ? { min: r * STORKNAPP + (r - 1) * 12, vekt: 2, maks: r * 116 + (r - 1) * 12 } : { min: r * 44 + (r - 1) * 8, vekt: d.liste.length > 1 ? 1 : 0, maks: r * 64 + (r - 1) * 8 }; }
+    case 'liste': { const m = listemaal(d, b, t, 1), o = d.over ? 24 : 0; return m.length ? { min: m[0].h + o, vekt: 3, maks: t.stor ? 9999 : Math.max(...STR.map((z) => (z > 1.9 ? 0 : sum(listemaal(d, b, t, z)))).filter((x) => x < 9999)) + o + 2 } : { min: RAD + o, vekt: 0, maks: RAD + o }; }
+    case 'avkryssing': return { min: Math.min(2, d.punkter.length) * KRYSS, vekt: 3, maks: t.stor ? 9999 : d.punkter.length * KRYSS * 1.9 };
+    case 'graf': return { min: 60, vekt: 2, maks: t.stor ? 330 : 230 };
+    case 'historikk': { const n = t.a.minne.logg.filter((g) => g.t === d.teller).length; return t.stor ? (n ? { min: 170, vekt: 3, maks: 70 + n * 56 } : { min: 60, vekt: 0, maks: 60 }) : { min: RAD, vekt: 2, maks: Math.max(1, n) * RAD + 4 }; }
   }
 }
 const sum = (m: { h: number }[]) => m.reduce((s, x) => s + x.h, 0);
 /** Det største av disse som gir plass til alt. Ellers 1, og da vises færre hele rader. */
-const STR = [2.5, 2.2, 1.9, 1.7, 1.5, 1.35, 1.2, 1.1, 1];
+const STR = [3, 2.7, 2.4, 2.1, 1.9, 1.7, 1.5, 1.35, 1.2, 1.1, 1];
 function listemaal(d: Listekloss, b: number, t: Ting, z: number) {
   const { rader } = hentRader(d.kilde, d.hvor, t.a), k = KATALOG[d.kilde], smal = b < 260;
   return rader.slice(0, d.maks ?? 50).map((r) => {
@@ -143,6 +143,7 @@ function listemaal(d: Listekloss, b: number, t: Ting, z: number) {
   });
 }
 function knapperader(k: { tekst: string }[], b: number) { let r = 1, x = 0; for (const e of k) { const w = Math.min(b, knappB(e.tekst)); if (x && x + 8 + w > b) { r++; x = w; } else x += (x ? 8 : 0) + w; } return r; }
+const STORKNAPP = 76, storKol = (k: { tekst: string; symbol?: string }[], b: number) => Math.min(k.length, Math.max(1, Math.floor((b + 12) / (Math.max(...k.map((x) => x.tekst.length * 16 + (x.symbol ? 34 : 0))) + 48))));
 const knappB = (tekst: string) => tekst.length * 10 + 58;
 
 /** Tar med så mye som får plass, i den rekkefølgen de står, og deler ut resten av høyden */
@@ -171,12 +172,14 @@ function Flaten({ t, b, h }: { t: Ting; b: number; h: number }) {
   // Middels størrelse: fyll på med det den store viser og den lille ikke har
   if (!t.stor && (b > 400 || h > 220)) { const har = new Set(liten.map(merke)); d = [...liten, ...alle.filter((x) => !har.has(merke(x)) && !(HELT.has(x.kloss) && x.kloss !== 'bilde' && liten.some((y) => HELT.has(y.kloss))))]; }
   // En graf uten en eneste gang er bare en tom flate
-  d = d.filter((x) => x.kloss !== 'graf' || !x.teller || t.a.minne.logg.some((g) => g.t === x.teller));
+  d = d.filter((x) => (x.kloss !== 'graf' && (x.kloss !== 'historikk' || t.stor)) || !x.teller || t.a.minne.logg.some((g) => g.t === x.teller));
   // Mangler alt den lille visningen bygger på, sies det én gang
   const borte = t.bs.liten.map((x) => ('kilde' in x && x.kilde ? x.kilde : 'verdi' in x && x.verdi?.slag === 'kilde' ? x.verdi.kilde : null)).map((k) => (k ? { k, s: hentRader(k, undefined, t.a).tilstand } : null));
   const foerste = borte[0];
-  if (foerste && borte.every((x) => x && x.s !== 'klar')) return <View style={{ width: b, height: h }}><Mangler tilstand={foerste.s} navn={stedsnavn(foerste.k)} str={h > 220 ? 26 : 20} /></View>;
+  if (foerste && borte.every((x) => x && x.s !== 'klar')) return <View style={{ width: b, height: h }}><Mangler tilstand={foerste.s} navn={stedsnavn(foerste.k)} str={t.stor ? 44 : h > 220 ? 26 : 20} /></View>;
   const helt = d.find((x) => HELT.has(x.kloss) && x.kloss !== 'bilde') ?? d.find((x) => HELT.has(x.kloss)), andre = d.filter((x) => x !== helt);
+  const hv = helt && 'verdi' in helt && helt.verdi ? regn(helt.verdi, t.a) : null, tom = hv?.tilstand === 'klar' && hv.v === null && hv.slag === 'dager';
+  if (tom && !t.tom) return <Flaten t={{ ...t, tom }} b={b} h={h} />;
   const bred = b / Math.max(1, h) > 1.3;
   const kol = (x: Del[], bb: number, hh: number, midt: boolean) => {
     const f = fordel(x, bb, hh, t);
@@ -185,9 +188,11 @@ function Flaten({ t, b, h }: { t: Ting; b: number; h: number }) {
   if (!bred || !andre.length) return kol(helt ? [helt, ...andre] : d, b, h, !helt || !andre.length);
   if (helt) {
     const lav = h < 200, gap = b > 500 ? 28 : 14;
-    const venstre = lav ? [helt] : [helt, ...andre.filter((x) => x.kloss === 'knapper' || x.kloss === 'tekst')], hoyre = andre.filter((x) => !venstre.includes(x));
+    // Er det ikke noe å vise til høyre ennå, står knappen der, stor
+    const innhold = andre.some((x) => x.kloss !== 'knapper' && x.kloss !== 'tekst' && !(x.kloss === 'historikk' && !t.a.minne.logg.some((g) => g.t === x.teller)));
+    const venstre = lav || ((t.stor || t.tom) && !innhold) ? [helt] : [helt, ...andre.filter((x) => x.kloss === 'knapper' || x.kloss === 'tekst')], hoyre = andre.filter((x) => !venstre.includes(x));
     if (!hoyre.length) return kol([helt, ...andre], b, h, true);
-    const vb = Math.round((b - gap) * (b > 500 ? 0.38 : 0.44));
+    const vb = Math.round((b - gap) * (b > 500 ? (innhold ? 0.38 : 0.46) : 0.44));
     return <View style={{ flexDirection: 'row', gap }}>{kol(venstre, vb, h, true)}{kol(hoyre, b - gap - vb, h, true)}</View>;
   }
   // Uten et stort tall: to like spalter. Knappene hører til den første, med mindre de er alt den har.
@@ -229,14 +234,24 @@ function Tegn({ d, b, h, t, midt }: { d: Del; t: Ting; midt?: boolean } & Boks) 
     case 'bilde': return <Bildet d={d} t={t} />;
     case 'historikk': return <Historikk teller={d.teller} b={b} h={h} t={t} />;
     case 'knapper': return (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: midt ? 'center' : 'flex-start' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.stor ? 12 : 8, justifyContent: midt ? 'center' : 'flex-start' }}>
         {d.liste.map((k, i) => {
+          const sk = storKol(d.liste, b), sr = Math.ceil(d.liste.length / sk);
+          const hh = (h - (sr - 1) * 12) / sr;
+          const mal = t.stor || t.tom ? { width: (b - (sk - 1) * 12) / sk, minHeight: t.tom ? hh : Math.min(116, hh), borderRadius: Math.min(40, hh / 2) } : { minWidth: Math.min(b, 96), maxWidth: b, minHeight: Math.max(44, Math.min(64, (h + 8) / knapperader(d.liste, b) - 8)), borderRadius: 32 };
           const n = JSON.stringify(k.handling) + i, angrer = t.angrer === n;
-          return <Knp key={n} liten={b < knappB(k.tekst)} sterk={!angrer} tekst={angrer ? 'Angre' : k.tekst} ikon={angrer ? 'arrow.uturn.backward' : k.symbol ? SYMBOLER[k.symbol] : undefined} trykk={() => (angrer ? t.angre() : t.gjor(k, n))} stil={{ minWidth: Math.min(b, 96), maxWidth: b, minHeight: Math.max(44, Math.min(64, (h + 8) / knapperader(d.liste, b) - 8)), borderRadius: 32 }} />;
+          return <Knp key={n} liten={b < knappB(k.tekst)} sterk={!angrer} tekst={angrer ? 'Angre' : k.tekst} ikon={angrer ? 'arrow.uturn.backward' : k.symbol ? SYMBOLER[k.symbol] : undefined} trykk={() => (angrer ? t.angre() : t.gjor(k, n))} stil={mal} str={t.tom ? Math.max(17, Math.min(t.stor ? 40 : 26, hh * 0.32, (b / sk - 70) / (k.tekst.length * 0.62))) : t.stor ? 27 : 17} />;
         })}
       </View>
     );
   }
+}
+
+/** En setning i stedet for et tall: like stor skrift i hele, så stor som det er plass til */
+function Setning({ tekst, b, h, stor }: { tekst: string; stor: boolean } & Boks) {
+  const lengst = Math.max(...tekst.split(' ').map((o) => o.length));
+  const fs = [84, 68, 56, 46, 38, 32, 28, 24, 21].find((x) => (stor || x < 50) && lengst * x * 0.62 <= b && linjer(tekst, x, b) * x * 1.15 <= h) ?? 19;
+  return <View style={{ flex: 1, justifyContent: 'center' }}><Tx style={{ fontSize: fs, lineHeight: fs * 1.15, fontWeight: '800' }}>{tekst}</Tx></View>;
 }
 
 function Tall({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'tall' }>; t: Ting } & Boks) {
@@ -245,15 +260,16 @@ function Tall({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'tall' }>; t: Ting } 
   let tekst = verdiTekst(s, d.verdi, t.a), enhet = d.enhet ?? '';
   if (s.slag === 'dager') {
     const til = d.verdi.slag === 'dato' && d.verdi.hva === 'til', n = Number(s.v);
-    if (s.v === null) { tekst = 'Ikke'; enhet = 'gjort ennå'; } else if (n === 0) { tekst = 'I dag'; enhet = ''; } else { tekst = tallTekst(Math.abs(n)); enhet = `${Math.abs(n) === 1 ? 'dag' : 'dager'} ${til === n > 0 ? 'igjen' : 'siden'}`; }
+    if (s.v === null) return <Setning tekst="Ikke gjort ennå" b={b} h={h} stor={t.stor} />; else if (n === 0) { tekst = 'I dag'; enhet = ''; } else { tekst = tallTekst(Math.abs(n)); enhet = `${Math.abs(n) === 1 ? 'dag' : 'dager'} ${til === n > 0 ? 'igjen' : 'siden'}`; }
   }
-  const rest = (enhet ? 26 : 0) + (d.under ? 22 : 0);
+  // Enheten følger tallet, så den kan leses på samme avstand
+  const es = Math.max(20, Math.min(44, h * 0.13)), rest = (enhet ? es * 1.3 : 0) + (d.under ? es * 1.05 : 0);
   const fs = Math.max(26, Math.min((h - rest) / 1.02, b / (tekst.length * 0.6), t.stor ? 300 : 220));
   return (
     <View style={{ flex: 1, justifyContent: 'center' }} accessible accessibilityLabel={[tekst, enhet, d.under].filter(Boolean).join(' ')}>
       <Tx maxFontSizeMultiplier={1} style={{ fontSize: fs, lineHeight: fs * 1.02, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{tekst}</Tx>
-      {enhet ? <Tx style={{ fontSize: 20, lineHeight: 26, fontWeight: '600' }}>{enhet}</Tx> : null}
-      {d.under ? <Tx svak style={{ fontSize: 16, lineHeight: 22 }}>{d.under}</Tx> : null}
+      {enhet ? <Tx style={{ fontSize: es, lineHeight: es * 1.3, fontWeight: '600' }}>{enhet}</Tx> : null}
+      {d.under ? <Tx svak style={{ fontSize: es * 0.8, lineHeight: es * 1.05 }}>{d.under}</Tx> : null}
     </View>
   );
 }
@@ -261,6 +277,7 @@ function Tall({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'tall' }>; t: Ting } 
 function Ring({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'ring' }>; t: Ting } & Boks) {
   const f = useToner(), s = regn(d.verdi, t.a);
   if (s.tilstand !== 'klar') return <Mangler tilstand={s.tilstand} navn={kortnavn(d.verdi)} />;
+  if (s.v === null && s.slag === 'dager') return <Setning tekst="Ikke gjort ennå" b={b} h={h} stor={t.stor} />;
   const n = typeof s.v === 'number' ? s.v : 0, str = Math.min(b, h), tykk = Math.max(9, str * 0.1), r = (str - tykk) / 2, omkrets = 2 * Math.PI * r;
   const inni = `${tallTekst(n)}`, fs = Math.min(str * 0.34, (str * 0.62) / (inni.length * 0.6));
   return (
@@ -303,8 +320,10 @@ function Liste({ d, b, h: hele, t }: { d: Listekloss; t: Ting } & Boks) {
   if (tilstand !== 'klar') return <Mangler tilstand={tilstand} navn={stedsnavn(d.kilde)} />;
   const z = STR.find((x) => (t.stor || x <= 1.9) && sum(listemaal(d, b, t, x)) <= h + 2), maal = listemaal(d, b, t, z ?? 1), s = z ?? 1;
   if (!maal.length) return <View style={{ flex: 1 }}>{over}<View style={st.mangler}><Ikon navn="checkmark.circle.fill" str={20} farge={f.svak} /><Tx svak style={{ fontSize: 18 }}>Ingenting nå</Tx></View></View>;
+  // I den store deles plassen som er til overs, mellom radene
+  const luft = t.stor && z ? Math.min((h - sum(maal)) / maal.length, 34) : 0;
   const rad = (m: (typeof maal)[number], i: number) => (
-    <View key={m.r.id + i} style={{ height: m.h, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+    <View key={m.r.id + i} style={{ height: m.h + luft, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: f.sterk, opacity: 0.85 }} />
       <View style={{ flex: 1 }}>
         <Tx style={{ fontSize: 19 * s, lineHeight: 24 * s, fontWeight: '600' }}>{m.x}</Tx>
@@ -315,8 +334,9 @@ function Liste({ d, b, h: hele, t }: { d: Listekloss; t: Ting } & Boks) {
   );
   if (t.stor && !z) return <View style={{ flex: 1 }}>{over}<ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>{maal.map(rad)}</ScrollView></View>;
   let n = maal.length;
-  if (!z) { n = 0; for (let brukt = 24; n < maal.length && brukt + maal[n].h <= h + 1; n++) brukt += maal[n].h; }
-  return <View style={{ flex: 1 }}>{over}{maal.slice(0, n).map(rad)}{n < maal.length ? <Tx svak style={{ fontSize: 16, lineHeight: 24, fontWeight: '600' }}>{n ? `og ${maal.length - n} til` : `${maal.length} i lista`}</Tx> : null}</View>;
+  // Så mange hele rader som får plass, og ikke noe mer (Tor vil ikke ha «og N til»). Trykk på flisa viser resten.
+  if (!z) { n = 0; for (let brukt = 0; n < maal.length && brukt + maal[n].h <= h + 1; n++) brukt += maal[n].h; }
+  return <View style={{ flex: 1, justifyContent: 'center' }}>{over}{maal.slice(0, n).map(rad)}</View>;
 }
 
 function erKrysset(tid: number | undefined, bs: Beskrivelse, id: string, naa: number): boolean {
@@ -328,9 +348,9 @@ function erKrysset(tid: number | undefined, bs: Beskrivelse, id: string, naa: nu
 function Kryss({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'avkryssing' }>; t: Ting } & Boks) {
   const f = useToner();
   const kol = b > 420 && d.punkter.length > 3 ? 2 : 1, bb = (b - (kol - 1) * 12) / kol;
-  const radh = (x: number) => Math.max(KRYSS * x, ...d.punkter.map((p) => linjer(p.tekst, 19 * x, bb - 38) * 24 * x + 8)), rader_ = Math.ceil(d.punkter.length / kol);
+  const radh = (x: number) => (x > 1 && d.punkter.some((p) => linjer(p.tekst, 19 * x, bb - 38) > linjer(p.tekst, 19, bb - 38)) ? 9999 : 0) || Math.max(KRYSS * x, ...d.punkter.map((p) => linjer(p.tekst, 19 * x, bb - 38) * 24 * x + 8)), rader_ = Math.ceil(d.punkter.length / kol);
   const z = STR.find((x) => (t.stor || x <= 1.9) && radh(x) * rader_ <= h + 1), s = z ?? 1, hr = radh(s), alt = !!z;
-  const vis = t.stor || alt ? d.punkter : d.punkter.slice(0, Math.max(1, Math.max(1, Math.floor((h - 24) / hr)) * kol));
+  const vis = t.stor || alt ? d.punkter : d.punkter.slice(0, Math.max(1, Math.floor((h + 1) / hr)) * kol);
   const rader = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 }}>
       {vis.map((p) => {
@@ -345,7 +365,7 @@ function Kryss({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'avkryssing' }>; t: 
     </View>
   );
   if (t.stor && !alt) return <ScrollView showsVerticalScrollIndicator={false}>{rader}</ScrollView>;
-  return <View>{rader}{vis.length < d.punkter.length ? <Tx svak style={{ fontSize: 16, lineHeight: 24, fontWeight: '600' }}>{`og ${d.punkter.length - vis.length} til`}</Tx> : null}</View>;
+  return <View style={{ flex: 1, justifyContent: 'center' }}>{rader}</View>;
 }
 
 function Soyler({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'graf' }>; t: Ting } & Boks) {
@@ -368,16 +388,18 @@ function Soyler({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'graf' }>; t: Ting 
 function Linje({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'graf' }>; t: Ting } & Boks) {
   const f = useToner(), { tilstand, rader } = hentRader(d.kilde!, d.hvor, t.a);
   if (tilstand !== 'klar') return <Mangler tilstand={tilstand} navn={stedsnavn(d.kilde!)} />;
-  const r = rader.filter((x) => typeof x[d.felt!] === 'number').slice(0, d.antall ?? 24);
-  if (r.length < 2) return <Tx svak style={{ fontSize: 17 }}>For få tall til en graf</Tx>;
-  const v = r.map((x) => Number(x[d.felt!])), min = Math.min(...v), maks = Math.max(...v), spenn = maks - min || 1, gh = h - 44;
-  const p = v.map((y, i) => [6 + (i / (v.length - 1)) * (b - 12), 22 + (1 - (y - min) / spenn) * (gh - 4)]);
+  const k = kurve(rader, d.felt!, d.antall ?? 24), v = k.v, r = k.rader;
+  if (v.length < 2) return <Tx svak style={{ fontSize: 17 }}>For få tall til en graf</Tx>;
+  const m = t.stor ? 22 : 15, topp = m * 1.4, bunn = h - 22 - topp, spenn = v[k.hoyest] - v[k.lavest] || 1;
+  const p = v.map((y, i) => [8 + (i / (v.length - 1)) * (b - 16), topp + (1 - (y - v[k.lavest]) / spenn) * (bunn - topp)]);
   const strek = p.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(''), tidfelt = Object.entries(KATALOG[d.kilde!].felt).find(([, x]) => x.slag === 'tid')?.[0];
-  const im = v.indexOf(maks), kl = (i: number) => (tidfelt && r[i][tidfelt] ? naarTekst(Number(r[i][tidfelt]), t.a.naa).replace(/^I (dag|morgen) (?=\d)/, '') : '');
+  const kl = (i: number) => (tidfelt && r[i][tidfelt] ? naarTekst(Number(r[i][tidfelt]), t.a.naa).replace(/^I (dag|morgen) (?=\d)/, '') : '');
+  // Høyeste over kurven og laveste under, med samme fortegn og enhet som det store tallet
+  const merker = v[k.hoyest] === v[k.lavest] ? [k.hoyest] : [k.hoyest, k.lavest];
   return (
-    <View style={{ flex: 1 }} accessible accessibilityLabel={`Fra ${tallTekst(v[0])} til ${tallTekst(v[v.length - 1])}, høyest ${tallTekst(maks)}, lavest ${tallTekst(min)}`}>
-      <Svg width={b} height={h - 20}><Path d={`${strek}L${b - 6} ${h - 20}L6 ${h - 20}Z`} fill={f.bunn} /><Path d={strek} stroke={f.sterk} strokeWidth={3} fill="none" strokeLinejoin="round" strokeLinecap="round" /><Circle cx={p[im][0]} cy={p[im][1]} r={5} fill={f.sterk} /></Svg>
-      <Tx maxFontSizeMultiplier={1} style={{ position: 'absolute', top: Math.max(0, p[im][1] - 24), left: Math.min(b - 44, Math.max(0, p[im][0] - 14)), fontSize: 15, lineHeight: 18, fontWeight: '800' }}>{tallTekst(maks)}</Tx>
+    <View style={{ flex: 1 }} accessible accessibilityLabel={`Fra ${tallTekst(v[0])} til ${tallTekst(v[v.length - 1])}, høyest ${tallTekst(v[k.hoyest])}, lavest ${tallTekst(v[k.lavest])}`}>
+      <Svg width={b} height={h - 20}><Path d={`${strek}L${b - 6} ${h - 20}L6 ${h - 20}Z`} fill={f.bunn} /><Path d={strek} stroke={f.sterk} strokeWidth={3} fill="none" strokeLinejoin="round" strokeLinecap="round" />{merker.map((i) => <Circle key={i} cx={p[i][0]} cy={p[i][1]} r={5} fill={f.sterk} />)}</Svg>
+      {merker.map((i, n) => { const x = celleTekst(d.kilde!, d.felt!, r[i], t.a.naa), w = x.length * m * 0.62 + 4; return <Tx key={i} maxFontSizeMultiplier={1} style={{ position: 'absolute', width: w, textAlign: 'center', top: n ? p[i][1] + 5 : p[i][1] - m * 1.3 - 5, left: Math.min(b - w, Math.max(0, p[i][0] - w / 2)), fontSize: m, lineHeight: m * 1.3, fontWeight: '800' }}>{x}</Tx>; })}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>{[0, v.length - 1].map((i) => <Tx key={i} svak maxFontSizeMultiplier={1} style={{ fontSize: 14, lineHeight: 20 }}>{kl(i)}</Tx>)}</View>
     </View>
   );
@@ -393,28 +415,28 @@ function Bildet({ d, t }: { d: Extract<Kloss, { kloss: 'bilde' }>; t: Ting }) {
 
 function Historikk({ teller, b, h, t }: { teller: string; t: Ting } & Boks) {
   const [dager, settDager] = useState(1);
-  const mine = t.a.minne.logg.filter((g) => g.t === teller).reverse(), rh = t.stor ? 48 : RAD;
+  const mine = t.a.minne.logg.filter((g) => g.t === teller).reverse(), rh = t.stor ? 56 : RAD;
   const rad = (g: Gang) => (
     <View key={g.id} style={{ height: rh, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Tx style={{ fontSize: 18, fontWeight: '600', flex: 1 }}>{naarTekst(g.tid, t.a.naa)}{g.n !== 1 ? `  +${tallTekst(g.n)}` : ''}</Tx>
-      {g.av && b > 220 ? <Tx svak style={{ fontSize: 16 }}>{g.av}</Tx> : null}
+      <Tx style={{ fontSize: t.stor ? 23 : 18, fontWeight: '600', flex: 1 }}>{naarTekst(g.tid, t.a.naa)}{g.n !== 1 ? `  +${tallTekst(g.n)}` : ''}</Tx>
+      {g.av && b > 220 ? <Tx svak style={{ fontSize: t.stor ? 20 : 16 }}>{g.av}</Tx> : null}
       {t.stor ? <Rund ikon="minus" navn={`Ta bort ${naarTekst(g.tid, t.a.naa)}`} trykk={() => t.taBort(g.id)} /> : null}
     </View>
   );
-  if (!t.stor) return mine.length ? <View>{mine.slice(0, Math.max(1, Math.floor(h / rh))).map(rad)}</View> : <Tx svak style={{ fontSize: 17 }}>Ingen ganger ennå</Tx>;
+  if (!t.stor) return mine.length ? <View>{mine.slice(0, Math.max(1, Math.floor(h / rh))).map(rad)}</View> : null;
   return (
     <View style={{ flex: 1, gap: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>
         {t.angrer === 'historikk' ? <Knp tekst="Angre" ikon="arrow.uturn.backward" trykk={t.angre} /> : (
           <>
             <Rund ikon="minus" navn="En dag nærmere" trykk={() => settDager(Math.max(1, dager - 1))} />
-            <Tx style={{ fontSize: 17, fontWeight: '600', minWidth: 124, textAlign: 'center' }}>{dager === 1 ? 'I går' : `${dager} dager siden`}</Tx>
+            <Tx style={{ fontSize: 20, fontWeight: '600', minWidth: 150, textAlign: 'center' }}>{dager === 1 ? 'I går' : `${dager} dager siden`}</Tx>
             <Rund ikon="plus" navn="En dag før" trykk={() => settDager(Math.min(365, dager + 1))} />
             <Knp tekst="Legg til" trykk={() => { t.leggInn(teller, dager); settDager(1); }} />
           </>
         )}
       </View>
-      {mine.length ? <ScrollView showsVerticalScrollIndicator={false}>{mine.slice(0, LOGG_TAK).map(rad)}</ScrollView> : <Tx svak style={{ fontSize: 17 }}>Ingen ganger ennå</Tx>}
+      {mine.length ? <ScrollView showsVerticalScrollIndicator={false}>{mine.slice(0, LOGG_TAK).map(rad)}</ScrollView> : null}
     </View>
   );
 }

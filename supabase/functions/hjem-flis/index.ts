@@ -113,15 +113,33 @@ const verktoy = (antall: number) => ({
 export function melding(onske: string, naa: Beskrivelse | null, idag: string): string {
   return naa
     ? `I dag er det ${idag}.\nFlisa slik den er:\n${JSON.stringify(naa)}\n\nTor vil endre dette: «${onske}»\nGi den hele flisa etter endringen, ett forslag. La alt annet stå. Behold id-ene til tellere og punkter, for historikken henger på dem.`
-    : `I dag er det ${idag}.\nTor vil ha: «${onske}»\nGi to forslag som er tydelig ulike, for eksempel ett stort tall og en ring med graf. Ulik farge.`;
+    : `I dag er det ${idag}.\nTor vil ha: «${onske}»\nGi to forslag som er tydelig ulike, for eksempel ett stort tall, og en ring eller en graf. Begge skal svare på det han ba om. Ulik farge.`;
+}
+
+const alleVerdier = (b: Beskrivelse) => [...b.liten, ...b.stor].flatMap((k) => ("verdi" in k && k.verdi ? [k.verdi] : []));
+/** Svarer flisa på det han ba om? Bare det ordene i ønsket sier sikkert; er vi i tvil, slipper den gjennom. */
+export function passerIkke(onske: string, b: Beskrivelse): string | null {
+  const o = onske.toLowerCase(), v = alleVerdier(b), forst = alleVerdier({ ...b, stor: [] });
+  if (/\bdag(er)? siden\b|\bhvor lenge (er det )?siden\b|\bnår (vi|jeg|noen) sist\b/.test(o)) {
+    const siden = forst.filter((x) => (x.slag === "teller" && x.hva === "dagerSiden") || (x.slag === "dato" && x.hva === "siden"));
+    if (!siden.length && !forst.some((x) => x.slag === "kilde")) return `«${b.navn}» viser ikke dager siden. «liten» må ha et tall med hva: dagerSiden (eller dato med siden)`;
+    for (const s of siden) if (s.slag === "teller" && ![...b.liten, ...b.stor].some((k) => k.kloss === "knapp" && k.handling.gjor === "tell" && k.handling.teller === s.teller)) return `«${b.navn}» mangler knappen som teller «${s.teller}»`;
+  } else if (/\bdager (igjen )?til\b|\bhvor lenge (er det )?til\b|\btell(e)? ned\b|\bnedtelling\b/.test(o)) {
+    if (!v.some((x) => (x.slag === "dato" && x.hva === "til") || (x.slag === "kilde" && x.hva === "forste"))) return `«${b.navn}» teller ikke ned. Bruk en dato med hva: til`;
+  } else if (/^tell\b|\bhvor mange ganger\b/.test(o)) {
+    if (!v.some((x) => (x.slag === "teller" && x.hva === "antall") || (x.slag === "kilde" && x.hva === "antall"))) return `«${b.navn}» teller ikke noe. Bruk en teller med hva: antall`;
+  }
+  return null;
 }
 
 /** Svaret fra Claude → gyldige fliser, og hva som var feil i resten */
-export function kontroller(raa: unknown, antall: number): { gode: Beskrivelse[]; feil: string[] } {
+export function kontroller(raa: unknown, antall: number, onske = ""): { gode: Beskrivelse[]; feil: string[] } {
   const gode: Beskrivelse[] = [], feil: string[] = [];
   for (const f of (Array.isArray(raa) ? raa : []).slice(0, antall)) {
     const l = lesBeskrivelse(f);
-    if (l.ok) gode.push(l.b); else feil.push(l.feil);
+    if (!l.ok) { feil.push(l.feil); continue; }
+    const nei = passerIkke(onske, l.b);
+    if (nei) feil.push(nei); else gode.push(l.b);
   }
   if (!gode.length && !feil.length) feil.push("«forslag» er tom");
   return { gode, feil };
@@ -131,11 +149,11 @@ export function kontroller(raa: unknown, antall: number): { gode: Beskrivelse[];
 type Beskjed = { role: string; content: any };
 export async function lagForslag(onske: string, naa: Beskrivelse | null, spor: (m: Beskjed[], antall: number) => Promise<{ id: string; forslag: unknown; innhold: unknown }>, idag: string): Promise<{ gode: Beskrivelse[]; feil: string[] }> {
   const antall = naa ? 1 : 2, m: Beskjed[] = [{ role: "user", content: melding(onske, naa, idag) }];
-  const s = await spor(m, antall), en = kontroller(s.forslag, antall);
+  const s = await spor(m, antall), en = kontroller(s.forslag, antall, naa ? "" : onske);
   if (en.gode.length || !en.feil.length) return en;
   // Ingen gyldige: Claude får se hva som var feil, én gang
   m.push({ role: "assistant", content: s.innhold }, { role: "user", content: [{ type: "tool_result", tool_use_id: s.id, is_error: true, content: `Ugyldig: ${en.feil.join(". ")}. Rett det og send på nytt.` }] });
-  return kontroller((await spor(m, antall)).forslag, antall);
+  return kontroller((await spor(m, antall)).forslag, antall, naa ? "" : onske);
 }
 
 class Avvist extends Error { constructor(public status: number, hva: string) { super(hva); } }

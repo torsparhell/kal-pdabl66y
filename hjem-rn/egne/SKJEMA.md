@@ -25,11 +25,11 @@ Fasiten er `skjema/skjema.ts` (kontroll, `KATALOG`, `SYMBOLER`, `FARGENAVN`, `WI
 | `symbol` | `symbol` | Vises |
 | `ring` | `verdi`, `mal`, `enhet?` | Vises |
 | `framdrift` | `verdi`, `mal`, `enhet?` | Vises som stolpe |
-| `liste` | `kilde`, `hvor?`, `under?` (felt), `maks?` | Vises: bare hele rader, så «og N til» |
+| `liste` | `kilde`, `hvor?`, `under?` (felt), `maks?` | Vises: så mange hele rader som får plass, aldri «og N til» |
 | `knapp` | `tekst`, `symbol?`, `handling` | De to første. `tell` skjer i widgeten, de andre åpner Hjemme |
 | `avkryssing` | `punkter: [{id, tekst}]`, `nullstill` (aldri, dag, uke) | Framdrift: «2 av 3» |
 | `graf` | `teller`, `per`, `antall?` eller `kilde`, `felt`, `hvor?`, `antall?` | Tall. Teller: antallet i perioden vi er i. Kilde: den første verdien |
-| `historikk` | `teller` | Tekst: «Sist I går», eller «Ingen ganger ennå» |
+| `historikk` | `teller` | Tekst: «Sist I går», eller «Ikke gjort ennå» |
 | `bilde` | `hvilket` (dagens, siste) | Hoppes over |
 
 **Widgeten bruker `liten`.** Liten widget: den første klossen som ikke er en knapp, pluss høyst én knapp. Middels: resten av `liten` og to knapper. Stor: fyll på fra `stor` med det som ikke alt vises. Er alt hoppet over: symbolet og navnet. Menylinja: symbolet og verdien i den første `tall`, `ring` eller `framdrift`, ellers bare symbolet.
