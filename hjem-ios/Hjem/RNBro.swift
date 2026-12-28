@@ -189,7 +189,7 @@ final class RNBro: ObservableObject {
             // Bare det som ikke er e-post eller penger. Parenteser i «select» kan hente rader fra andre tabeller.
             let valg = (o["valg"] as? [String: String] ?? [:]).map { URLQueryItem(name: $0.key, value: $0.value) }
             guard let tabell = o["tabell"] as? String, Self.lesbare.contains(tabell),
-                  !valg.contains(where: { $0.name == "select" && ($0.value ?? "").contains("(") }) else {
+                  !valg.contains(where: { $0.name == "select" && ($0.value ?? "").contains("\u{28}") }) else {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
             }
