@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FIDO-drakt
 // @description  Mobilvennlig utseende på FIDO (Bane NOR). Endrer bare utseendet – all henting og lagring skjer i FIDO selv.
-// @version      0.9.0
+// @version      0.9.1
 // @match        https://fido.banenor.no/*
 // @run-at       document-start
 // @noframes
@@ -229,6 +229,11 @@
   .bekjentgjoring.fd-uten-tillegg > .block > .label { font-size: 12px !important; font-weight: 400 !important; opacity: .7; width: auto !important; flex-shrink: 0; }
   .bekjentgjoring .kvittering .kvittert { display: none !important; }
   .bekjentgjoring > .block.kvittering:not(:has(input:not([type=hidden]))) { display: none !important; }
+  /* Det du kvitterer med skal ALDRI skjules av drakten, uansett hva FIDO kaller feltet eller om det er en knapp
+     eller en avkrysningsboks (Tor 28.12.2026: kunne ikke godkjenne kunngjøringer). Klassene settes i tagAnnouncements. */
+  .bekjentgjoring.bekjentgjoring .fd-styring.fd-styring.fd-styring.fd-styring { display: flex !important; order: 3; flex: 1 1 100% !important; flex-wrap: wrap !important; align-items: center !important; gap: 4px 10px !important; width: auto !important; font-size: 15px !important; }
+  .bekjentgjoring.bekjentgjoring .fd-kontroll.fd-kontroll.fd-kontroll.fd-kontroll { display: inline-block !important; min-height: 44px !important; font-size: 15px !important; }
+  .bekjentgjoring.bekjentgjoring input[type=checkbox].fd-kontroll.fd-kontroll.fd-kontroll.fd-kontroll { width: 28px !important; height: 28px !important; min-height: 0 !important; flex-shrink: 0; }
   /* kunngjøringsrader i ruten: rykket inn under stasjonen */
   /* FIDO gir detaljcellen høyde 0 – uten dette legger åpne kunngjøringer seg oppå stasjonene under */
   .routeTable tbody tr:not(.togendring):not(:has(> td.stasjon)) > td { display: block !important; width: auto !important; height: auto !important; max-height: none !important; padding: 0 12px 0 22px !important; }
@@ -291,8 +296,17 @@
         b.classList.toggle('fd-tom', !val);
       });
       k.classList.toggle('fd-uten-tillegg', !k.querySelector(':scope > .block.fd-k-tillegg:not(.fd-tom)'));
-      const cb = k.querySelector('.kvittering input[type=checkbox]');
-      const ukvittert = !!cb && !cb.checked && cb.offsetParent !== null;
+      // Kvitteringen: vis alt du kan trykke på, så sant FIDO ikke selv har skjult det (inline display:none)
+      const skjultAvFido = (el) => { for (let e = el; e && e !== k; e = e.parentElement) if (e.style.display === 'none' || e.hidden) return true; return false; };
+      const styring = [...k.querySelectorAll('input:not([type=hidden]), button, [role=button], [role=checkbox], .kvittering a, [class*=kvitter] a')]
+        .filter((el) => !el.closest('.traseLenke') && !skjultAvFido(el));
+      const behold = new Set();
+      styring.forEach((el) => { for (let e = el.parentElement; e && e !== k; e = e.parentElement) behold.add(e); });
+      k.querySelectorAll('.fd-styring').forEach((e) => { if (!behold.has(e)) e.classList.remove('fd-styring'); });
+      k.querySelectorAll('.fd-kontroll').forEach((e) => { if (!styring.includes(e)) e.classList.remove('fd-kontroll'); });
+      behold.forEach((e) => e.classList.add('fd-styring'));
+      styring.forEach((e) => e.classList.add('fd-kontroll'));
+      const ukvittert = styring.some((el) => el.type !== 'checkbox' || !el.checked);
       k.classList.toggle('fd-ukvittert', ukvittert);
     });
   }
