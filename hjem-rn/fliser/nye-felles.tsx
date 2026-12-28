@@ -168,10 +168,10 @@ export function Ramme({ p, farge, til, ikon, tittel, g, bak, children, stil }: {
 
 function BobleVis({ tekst, angre, knapp, lukk }: Boble & { lukk: () => void }) {
   return (
-    <View style={s.boble} accessibilityLiveRegion="polite">
+    <Pressable onPress={() => {}} accessible={false} style={s.boble} accessibilityLiveRegion="polite">
       <Tx str={16} vekt="600" style={{ flex: 1 }}>{tekst}</Tx>
       {angre ? <Kn tekst={knapp ?? 'Angre'} ikon={knapp ? 'arrow.clockwise' : 'arrow.uturn.backward'} trykk={() => { lukk(); angre(); }} /> : null}
-    </View>
+    </Pressable>
   );
 }
 
