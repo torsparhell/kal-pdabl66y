@@ -103,14 +103,21 @@ enum VeggProve {
         await m.lastHA(); await b.meldInn(tving: true)
         si("bil \(m.tesla?.id ?? "ingen"), batteri \(m.teslaBatteri?.state ?? "-"), innmeldt \(b.godkjent)")
         sendt = []
-        await m.varmBilen(true); let utenFinger = sendt; let feil = Store.shared.feil?.tekst ?? "-"
+        await m.varmBilen(true)
+        let utenFinger: [String] = sendt
+        let feil: String = Store.shared.feil?.tekst ?? "-"
         Berøring.shared.prøveTrykk(); await m.varmBilen(true)
         Berøring.shared.prøveTrykk(); await m.varmBilen(false)
         si("sendt uten finger \(utenFinger) («\(feil)»), alt \(sendt)")
-        let på = "gammel climate.turn_on climate.oppdiktet", av = "gammel climate.turn_off climate.oppdiktet"
-        let ventet = del == "bil-uten" ? [] : del == "bil-signert" ? ["signert klimaPaa true", "signert klimaAv true"] : [på, på, av]
-        let enhet = del == "bil-uten" ? nil : "climate.oppdiktet"
-        si(sendt == ventet && m.tesla?.id == enhet && b.godkjent == (del == "bil-signert") && (del != "bil-signert" || feil == "Trykk på knappen") ? "FERDIG" : "FEIL: ventet \(ventet)")
+        let signert = del == "bil-signert", uten = del == "bil-uten"
+        var ventet: [String] = []
+        if signert { ventet = ["signert klimaPaa true", "signert klimaAv true"] }
+        if !signert, !uten { ventet = ["gammel climate.turn_on climate.oppdiktet", "gammel climate.turn_on climate.oppdiktet", "gammel climate.turn_off climate.oppdiktet"] }
+        let enhet: String? = uten ? nil : "climate.oppdiktet"
+        guard sendt == ventet else { si("FEIL: ventet \(ventet)"); return }
+        guard m.tesla?.id == enhet, b.godkjent == signert else { si("FEIL: enhet eller innmelding"); return }
+        guard !signert || feil == "Trykk på knappen" else { si("FEIL: uten finger ga «\(feil)»"); return }
+        si("FERDIG")
     }
 
     nonisolated static func svar(_ r: URLRequest) -> String? {
