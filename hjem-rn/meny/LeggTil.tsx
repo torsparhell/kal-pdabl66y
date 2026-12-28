@@ -28,7 +28,7 @@ const kildenavn = (k: string) => KILDENAVN[k] ?? k.charAt(0).toUpperCase() + k.s
 function useMangler() { const k = useKilde('kilder').data as Record<string, string> | undefined; return (t: FlisType) => [...new Set(t.kilder.filter((x) => k?.[x] === 'mangler').map(kildenavn))]; }
 
 /** Fliser appen tegner selv, og som ikke finnes her ennå */
-const appfliser = (): FlisType[] => les().typer.filter((x) => !katalog().some((k) => k.type === x.type)).map((x) => ({ type: x.type, navn: x.navn, ikon: 'app.fill', farge: '#55606C', under: 'Tegnes av appen', kategori: 'Hjemme', b: 1, h: 2, populær: 2, kunTor: x.kunTor, kunNaer: x.kunNaer, kilder: [], valg: [], Flis: () => null }));
+const appfliser = (): FlisType[] => les().typer.filter((x) => !katalog().some((k) => k.type === x.type)).map((x) => ({ type: x.type, navn: x.navn, ikon: 'app.fill', farge: '#55606C', under: 'Tegnes av appen', kategori: 'Hjemme', b: 1, h: 2, populær: 40, kunTor: x.kunTor, kunNaer: x.kunNaer, kilder: [], valg: [], Flis: () => null }));
 
 export function LeggTil({ lukk, hit, lagEgen }: { lukk: () => void; /** Den tomme plassen han trykket på */ hit?: { x: number; y: number; b: number; h: number } | null; /** Siden «Lag din egen flis» (gruppen «egne») */ lagEgen?: () => void }) {
   return <Ark tittel="Legg til" lukk={lukk} fast><Liste hit={hit} lagEgen={lagEgen} /></Ark>;

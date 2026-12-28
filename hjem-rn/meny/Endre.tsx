@@ -12,7 +12,7 @@ import { NAARLAAST, naarLaast, useAapen } from './laast';
 import { useLager } from './lager';
 import { Forhaandsvisning } from './RNFlis';
 import { dagord, kl } from './tid';
-import { byttUt, delBunke, fliser, hendelseNaa, kopierTil, lagBunke, lagreMinStandard, navnPaa, settValg, tilbakestill, valgFor, visPaa } from './vegg';
+import { byttUt, delBunke, fliser, hendelseNaa, kopierTil, lagBunke, lagreMinStandard, navnPaa, settValg, stemninger, tilbakestill, valgFor, visPaa } from './vegg';
 
 // Blyanten (Tor 28.12.2026): utseendene som bilder og høyst fem valg først. Alt annet ligger under «Flere valg», og har en standard som virker.
 
@@ -104,8 +104,8 @@ export function Bildevalg({ navn, verdi, sett }: { navn: string; verdi?: string;
   );
 }
 function FraKilde({ v, verdi, sett }: { v: Valg & { slag: 'fra' }; verdi: unknown; sett: (x: unknown) => void }) {
-  const egne = v.kilde === '§fliser', k = useKilde(egne ? '§' : v.kilde) as { status: string; data?: unknown }, [alle, settAlle] = useState(false);
-  const l: Mulig[] = egne ? [{ v: '', navn: 'Ingenting' }, ...populaere(katalog(), {}).map((t) => ({ v: t.type, navn: t.navn }))] : Array.isArray(k.data) ? k.data.map((x) => (typeof x === 'string' ? { v: x, navn: x } : { v: String((x as { id?: string }).id ?? ''), navn: String((x as { navn?: string }).navn ?? (x as { tittel?: string }).tittel ?? (x as { id?: string }).id ?? '') })).filter((x, i, a) => x.v && a.findIndex((y) => y.v === x.v) === i) : [];
+  const egne = v.kilde === '§fliser' || v.kilde === 'moduser', k = useKilde(egne ? '§' : v.kilde) as { status: string; data?: unknown }, [alle, settAlle] = useState(false);
+  const l: Mulig[] = v.kilde === 'moduser' ? stemninger().map((m) => ({ v: m.id, navn: m.navn })) : egne ? [{ v: '', navn: 'Ingenting' }, ...populaere(katalog(), {}).map((t) => ({ v: t.type, navn: t.navn }))] : Array.isArray(k.data) ? k.data.map((x) => (typeof x === 'string' ? { v: x, navn: x } : { v: String((x as { id?: string }).id ?? ''), navn: String((x as { navn?: string }).navn ?? (x as { tittel?: string }).tittel ?? (x as { id?: string }).id ?? '') })).filter((x, i, a) => x.v && a.findIndex((y) => y.v === x.v) === i) : [];
   const valgt = v.flere ? (Array.isArray(verdi) ? (verdi as string[]) : []) : typeof verdi === 'string' ? verdi : '';
   return (
     <View style={{ padding: 14, gap: 10 }}>
@@ -120,9 +120,9 @@ function FraKilde({ v, verdi, sett }: { v: Valg & { slag: 'fra' }; verdi: unknow
 const TRYKK: Mulig[] = [{ v: '', navn: 'Gjør den stor' }, { v: 'app', navn: 'Åpne appen' }, { v: 'favoritt', navn: 'Favoritten' }, { v: 'ingen', navn: 'Ingenting' }];
 const HOLD: Mulig[] = [{ v: '', navn: 'Rediger' }, ...TRYKK.slice(1), { v: 'stor', navn: 'Gjør den stor' }];
 /** Flisene som har en app å åpne, og hva favoritten gjør. Andre får ikke valget. */
-export const APPER: Record<string, string> = { gjoremal: 'gjoreliste', husarbeid: 'gjoreliste', kalender: 'almanakk', prikkalender: 'almanakk', brev: 'brev', jobb: 'jobb', budsjett: 'budsjett', formue: 'budsjett', sparemal: 'budsjett', mote: 'moter', moter: 'moter', trening: 'loft' };
+export const APPER: Record<string, string> = { gjoremal: 'gjoreliste', husarbeid: 'gjoreliste', kalender: 'almanakk', prikkalender: 'almanakk', brev: 'brev', jobb: 'jobb', budsjett: 'budsjett', formue: 'budsjett', sparemal: 'budsjett', mote: 'moter', kasserer: 'regnskap', trening: 'loft' };
 export const FAVORITT: Record<string, { navn: string; handling: string; data?: Record<string, unknown> }> = {
-  spotify: { navn: 'Spill eller pause', handling: 'musikk.bytt' }, musikk: { navn: 'Spill eller pause', handling: 'musikk.bytt' }, smarthus: { navn: 'Alle lys av', handling: 'hus.alleAv' }, bil: { navn: 'Varm opp bilen', handling: 'bil.varm' }, bilen: { navn: 'Varm opp bilen', handling: 'bil.varm' }, stovsuger: { navn: 'Start støvsugeren', handling: 'stovsuger.start' },
+  spotify: { navn: 'Spill eller pause', handling: 'musikk.bytt' }, musikk: { navn: 'Spill eller pause', handling: 'musikk.bytt' }, smarthus: { navn: 'Alle lys av', handling: 'hus.lysAv' }, bilen: { navn: 'Varm opp bilen', handling: 'bil.varme', data: { paa: true } }, stovsuger: { navn: 'Start støvsugeren', handling: 'hus.stovsuger', data: { gjor: 'start' } },
 };
 type Sett = (v: { id: string; navn: string; slag: string }, x: unknown) => void;
 

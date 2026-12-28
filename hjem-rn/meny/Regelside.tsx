@@ -75,7 +75,7 @@ function Feltrad({ f, v, sett }: { f: Felt; v: Verdier; sett: (v: Verdier) => vo
     case 'tekst': return <Tekstfelt navn={f.navn} verdi={x} sett={(n) => sett({ [f.id]: n })} />;
     default: {
       const l: { v: string; navn: string; ikon?: string; farge?: string }[] = f.slag === 'flis' ? fliser().map((y) => { const t = katalog().find((k) => k.type === y.type); return { v: y.type, navn: t?.navn ?? y.type, ikon: t?.ikon, farge: t?.farge }; }).filter((y, i, a) => a.findIndex((z) => z.v === y.v) === i)
-        : f.slag === 'stemning' ? stemninger().map((s) => ({ v: s.id, navn: s.navn, ikon: s.ikon, farge: s.farge })) : f.slag === 'tema' ? TEMAER.map((t) => ({ v: t.id, navn: t.navn, ikon: t.ikon })) : f.slag === 'oppsett' ? lagrede().map(([k, y]) => ({ v: 'lagret:' + k, navn: y.navn, ikon: y.ikon })) : lister.map((y) => ({ v: y.id, navn: y.navn }));
+        : f.slag === 'stemning' ? stemninger().map((s) => ({ v: s.id, navn: s.navn, ikon: s.ikon, farge: s.farge })) : f.slag === 'tema' ? TEMAER.map((t) => ({ v: t.id, navn: t.navn, ikon: t.ikon })) : f.slag === 'oppsett' ? lagrede().map(([k, y]) => ({ v: 'lagret:' + k, navn: y.navn, ikon: y.ikon })) : (lister as { id: string; navn: string }[]).map((y) => ({ v: y.id, navn: y.navn }));
       return <View style={{ padding: 14, gap: 10 }}><Tk>{f.navn}</Tk>{l.length ? <Brikker>{(alle ? l : l.slice(0, 12)).map((y) => <Brikke key={y.v} navn={y.navn} ikon={y.ikon} valgt={x === y.v} farge={y.farge} trykk={() => sett({ [f.id]: y.v })} />)}{l.length > 12 ? <Brikke navn={alle ? 'Vis færre' : 'Vis flere'} trykk={() => settAlle(!alle)} /> : null}</Brikker> : <Tk s={15} svak>Lagre en vegg under «Lagrede vegger» først.</Tk>}</View>;
     }
   }

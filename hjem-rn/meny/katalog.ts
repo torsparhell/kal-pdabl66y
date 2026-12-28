@@ -21,7 +21,7 @@ export function bruk(): Record<string, number> {
   for (const [, v] of alle<Flis[]>('vegg.')) if (Array.isArray(v)) for (const f of v) n[f.type] = (n[f.type] ?? 0) + 1;
   return n;
 }
-export const poeng = (t: FlisType, b: Record<string, number>) => t.populær + (b[t.type] ?? 0);
+export const poeng = (t: FlisType, b: Record<string, number>) => t.populær + Math.min(6, b[t.type] ?? 0) * 3;
 export const populaere = (l: FlisType[], b: Record<string, number>) => [...l].sort((x, y) => poeng(y, b) - poeng(x, b) || x.navn.localeCompare(y.navn, 'nb'));
 /** Hans egen rekkefølge. Fliser som er kommet til etterpå, legger seg foran den første som er mindre populær. */
 export function minRekkefolge(l: FlisType[], orden: string[], b: Record<string, number>): { t: FlisType; ny: boolean }[] {
