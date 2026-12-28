@@ -3,7 +3,7 @@
 Tor 22.12.2026: kontorserveren lagrer ikke de private e-postene, så de skal finnes hjemme også. Gjelder
 torsparhell-Gmail og tor-adressen på sparhell.no.
 Tor 23.12.2026: **foreningens konto er også med** (`kasserer`, fra 1.3.0), fordi det er der han søker oftest. Det erstatter den
-første avgrensningen «ikke foreningens konto». Tre kontoer: `gmail`, `sparhell` og `kasserer`.
+første avgrensningen «ikke foreningens konto». Fra 1.7.0 (Tor 28.12.2026) også den gamle `batblib`, der tidligere tor@sparhell-e-post ligger: fire kontoer, `gmail`, `sparhell`, `kasserer` og `batblib`.
 
 Fra 1.4.0 er også **meldingene i Beeper** med (Tor 23.12.2026), se «Meldingene fra Beeper» under.
 
