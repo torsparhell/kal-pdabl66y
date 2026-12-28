@@ -9,6 +9,7 @@ final class Innstillinger: ObservableObject {
 
     /// Sidene i den rekkefølgen de står i menyen. Innstillinger står alltid sist.
     @Published var rekkefolge: [Site] { didSet { d.set(rekkefolge.map(\.rawValue), forKey: "innst.rekkefolge") } }
+    /// Sidene som er slått av i menyen. De ligger bak de tre prikkene, ingen side er helt borte (Tor 28.12.2026)
     @Published var skjult: Set<Site> { didSet { d.set(skjult.map(\.rawValue), forKey: "innst.skjult") } }
     /// Tog-fanen: merker fra FIDO per stasjon
     @Published var fidoKpluss: Bool { didSet { d.set(fidoKpluss, forKey: "innst.fido.kpluss"); endret() } }
@@ -34,9 +35,16 @@ final class Innstillinger: ObservableObject {
             d.set(Array(sk), forKey: "innst.skjult")
             d.set(true, forKey: "innst.fireFaner")
         }
+        // Én gang (Tor 28.12.2026): bryteren betyr «står i sidemenyen», ikke «skjult». Fem på, resten bak de tre prikkene
+        if !d.bool(forKey: "innst.femFaner") {
+            let fem: [Site] = [.dagsverk, .tog, .fido, .vognopptak, .tpo]
+            r = fem + r.filter { !fem.contains($0) }
+            d.set(r.map(\.rawValue), forKey: "innst.rekkefolge")
+            d.set(alle.filter { !fem.contains($0) }.map(\.rawValue), forKey: "innst.skjult")
+            d.set(true, forKey: "innst.femFaner")
+        }
         rekkefolge = r
-        // Sirkulærer er skjult som standard, så menyen har like mange sider som før Innstillinger kom
-        skjult = Set((d.stringArray(forKey: "innst.skjult") ?? ["sirkulaerer"]).compactMap(Site.init(rawValue:)))
+        skjult = Set((d.stringArray(forKey: "innst.skjult") ?? []).compactMap(Site.init(rawValue:)))
         fidoKpluss = d.object(forKey: "innst.fido.kpluss") as? Bool ?? true
         fidoUbetjent = d.object(forKey: "innst.fido.ubetjent") as? Bool ?? false
         fidoKunngjoringer = d.object(forKey: "innst.fido.kunngj") as? Bool ?? false
@@ -44,8 +52,24 @@ final class Innstillinger: ObservableObject {
         kiNokkel = KINokkel.finnes
     }
 
+    /// Så mange sider får plass i sidemenyen på den ytre skjermen, i tillegg til de tre prikkene
+    static let maksIMenyen = 5
     /// Lokhjelp er skjult så lenge API-nøkkelen mangler
-    var synlige: [Site] { rekkefolge.filter { !skjult.contains($0) && ($0 != .lokhjelp || kiNokkel) } + [.innstillinger] }
+    private var tilgjengelige: [Site] { rekkefolge.filter { $0 != .lokhjelp || kiNokkel } }
+    var iMenyen: [Site] { Array(tilgjengelige.filter { !skjult.contains($0) }.prefix(Self.maksIMenyen)) }
+    var bakPrikkene: [Site] { let m = iMenyen; return tilgjengelige.filter { !m.contains($0) } }
+    var synlige: [Site] { iMenyen + bakPrikkene + [.innstillinger] }
+
+    /// Slå en side av eller på i sidemenyen. Er det fullt, flyttes den nederste av de andre bak de tre prikkene.
+    func settIMenyen(_ site: Site, _ pa: Bool) {
+        var ny = Set(tilgjengelige).subtracting(iMenyen)
+        if pa {
+            if let ut = iMenyen.last(where: { $0 != site }), !iMenyen.contains(site), iMenyen.count >= Self.maksIMenyen { ny.insert(ut) }
+            ny.remove(site)
+        } else { ny.insert(site) }
+        // Lokhjelp uten nøkkel beholder valget sitt
+        skjult = ny.union(skjult.subtracting(tilgjengelige))
+    }
     private func endret() { onChange?() }
 }
 
@@ -97,11 +121,8 @@ struct InnstillingerPage: View {
         Section {
             ForEach(innst.rekkefolge) { site in
                 Toggle(isOn: Binding(
-                    get: { !innst.skjult.contains(site) && (site != .lokhjelp || innst.kiNokkel) },
-                    set: { vis in
-                        if vis { innst.skjult.remove(site) } else { innst.skjult.insert(site) }
-                        if !vis, store.selected == site { store.selected = innst.synlige.first ?? .dagsverk }
-                    })) {
+                    get: { innst.iMenyen.contains(site) },
+                    set: { vis in withAnimation { innst.settIMenyen(site, vis) } })) {
                     Label(site.title, systemImage: site.symbol)
                 }
                 // Lokhjelp kan ikke slås på før API-nøkkelen er lagt inn (seksjonen «Lokhjelp (KI)» under)
@@ -109,10 +130,22 @@ struct InnstillingerPage: View {
             }
             .onMove { innst.rekkefolge.move(fromOffsets: $0, toOffset: $1) }
         } header: {
-            Text("Sider i menyen")
+            Text("Sider i sidemenyen")
         } footer: {
-            Text("Dra i håndtaket for å endre rekkefølgen. Slå av en side for å skjule den. På den ytre skjermen står de fire øverste som faner, og resten under «Mer»."
+            Text("Høyst \(Innstillinger.maksIMenyen) på. Resten ligger bak de tre prikkene.\nDra i håndtaket for å endre rekkefølgen."
                  + (innst.kiNokkel ? "" : " Lokhjelp kommer fram når du har lagt inn API-nøkkelen lenger ned."))
+        }
+
+        // Lå før bak de tre prikkene øverst i hver fane (Tor 28.12.2026)
+        Section {
+            Toggle(isOn: Binding(get: { store.fidoDrakt }, set: { store.settFidoDrakt($0) })) { Label("FIDO", systemImage: Site.fido.symbol) }
+            Toggle(isOn: Binding(get: { store.spMobil }, set: { store.settSpMobil($0) })) { Label("SharePoint", systemImage: Site.vognopptak.symbol) }
+            Toggle(isOn: Binding(get: { store.gtpsMobil }, set: { store.settGtpsMobil($0) })) { Label("GTPS", systemImage: Site.gtps.symbol) }
+            Toggle(isOn: Binding(get: { store.lokMobil }, set: { store.settLokMobil($0) })) { Label("Lok", systemImage: Site.lok.symbol) }
+        } header: {
+            Text("Mobilvisning")
+        } footer: {
+            Text("Av viser den vanlige nettsiden.")
         }
 
         // Lå før under ⋯ → «Flere valg» i hver fane (Tor 21.12.2026: «en meny inni en meny, virkelig?!»)
@@ -206,7 +239,7 @@ struct InnstillingerPage: View {
         } header: {
             Text("Lokhjelp (KI)")
         } footer: {
-            Text((innst.kiNokkel ? "" : "Fanen Lokhjelp kommer fram i menyen når nøkkelen er lagt inn. ")
+            Text((innst.kiNokkel ? "" : "Lokhjelp kommer fram når nøkkelen er lagt inn. ")
                  + "Svarene skrives av Claude (Anthropic) med din egen API-nøkkel og koster noen øre per spørsmål.\n"
                  + "Kontroller alltid svaret mot håndboka.")
         }

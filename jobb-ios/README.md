@@ -13,8 +13,8 @@
 
 - **Innlogging:** alle fanene deler innlogging, og den huskes mellom gangene. Passord taster du selv. iCloud-nøkkelringen foreslår passordene som i Safari.
 - **Lenker mellom sidene** åpnes i riktig fane. Trykker du på «FIDO for 5071» i TOPAS, havner du i FIDO-fanen.
-- **Fanene og knappene** ligger i Apples egne beholdere (TabView, NavigationStack og verktøylinje). Derfor flytter iOS dem ut på høyre side på iPhone Duo, mens de ligger nederst og øverst på vanlige iPhoner. Trykker du på fanen du står i, går du til startsiden. Under prikke-menyen (⋯) finner du åpne i Safari og telefonliste.
-- **Telefonlisten** hentes automatisk fra SharePoint én gang i døgnet. Kilden er den nyeste PDF-en «Telefonliste lokpersonale», som leses i SharePoint-fanen der du er innlogget. Navn og numre lagres bare på telefonen, ikke i koden. Under *Mer → Oppdater telefonliste* kan du hente den på nytt.
+- **Fanene og knappene** ligger i Apples egne beholdere (TabView, NavigationStack og verktøylinje). Derfor flytter iOS dem ut på høyre side på iPhone Duo, mens de ligger nederst og øverst på vanlige iPhoner. Trykker du på fanen du står i, går du til startsiden. Dra ned for å oppdatere. Høyst fem sider står i sidemenyen (velges i Innstillinger), resten ligger bak de tre prikkene.
+- **Telefonlisten** hentes automatisk fra SharePoint én gang i døgnet. Kilden er den nyeste PDF-en «Telefonliste lokpersonale», som leses i SharePoint-fanen der du er innlogget. Navn og numre lagres bare på telefonen, ikke i koden. Under *Innstillinger → Telefonliste og koder* kan du hente den på nytt.
 
 ## Når en side ikke lar seg åpne, og filer appen ikke kan vise (0.4.16)
 - **Uten nett:** får en fane ikke åpnet siden sin, står det «Fikk ikke åpnet …» med grunnen og knappen «Prøv igjen», i stedet for en blank side. Appen prøver også selv når den kommer fram igjen. Dagsverk viser den lagrede kopien som før.
@@ -24,13 +24,13 @@
 Har du sagt nei til varsler for Jobb i iOS, kommer ingen togvarsler. Valgarket på en stasjon i Tog sier da «Varsler er slått av for Jobb» og har valget «Slå på varsler i Innstillinger» øverst. Den samme raden står i Innstillinger under «Live-aktivitet under vakta», bare så lenge varsler er av.
 
 ## Del en PDF, og lagret kopi uten nett (0.4.18)
-- **Del:** viser en fane en PDF eller en annen fil (for eksempel et vognopptak i SharePoint), har prikke-menyen (⋯) valget «Del» øverst. Appen henter fila med innloggingen du alt har og åpner iPhones delingsark: Skriv ut, Arkiver i Filer, AirDrop. Fila slettes fra telefonen etterpå. Sirkulærer som TOPAS viser inne i sin egen side, er ikke filer for appen og får ikke «Del».
+- **Del:** viser en fane en PDF eller en annen fil (for eksempel et vognopptak i SharePoint), står knappen «Del» i søylen. Appen henter fila med innloggingen du alt har og åpner iPhones delingsark: Skriv ut, Arkiver i Filer, AirDrop. Fila slettes fra telefonen etterpå. Sirkulærer som TOPAS viser inne i sin egen side, er ikke filer for appen og får ikke «Del».
 - **Dagsverk uten nett:** får ikke appen hentet nytt, står det «Lagret kopi fra … – uten nett» nederst i kopien, med knappen «Prøv igjen». Er kopien over ett døgn gammel, er linja oransje.
 
 ## Innsett og uttak (0.4.19)
 Støtten er klar til nettsiden for å registrere innsett og uttak av lok kommer:
 - **Ny fane «Innsett og uttak».** Adressen står ikke i appen (koden er offentlig). Skriv den inn under Innstillinger → Interne adresser → «Innsett og uttak». Før den er lagt inn, sier fanen «Legg inn adressen i Innstillinger» med knappen «Legg inn».
-- **Dagsverk:** oppgaver med uttak har knappen «Registrer uttak», og oppgaver med innsett «Registrer innsett». Knappen åpner fanen. Har du skjult fanen i Innstillinger, tas den fram igjen når du trykker.
+- **Dagsverk:** oppgaver med uttak har knappen «Registrer uttak», og oppgaver med innsett «Registrer innsett». Knappen åpner fanen. Står den ikke i sidemenyen, åpnes den bak de tre prikkene.
 - **Venter til nettsiden finnes:** «Fullført»-knapp og mobilvennlig utgave av siden.
 
 ## Lokhjelp (0.4.20)

@@ -65,11 +65,16 @@ final class WebStore: NSObject, ObservableObject {
     /// Kartknappene i søylen (Tor 13.12.2026, skisse «Kartknappene flyttes til søylen»): lokarket i GTPS,
     /// og om mobilvisningen er på i GTPS og FIDO (meldt av skriptene)
     @Published var visGtpsVelger = false
-    @Published var gtpsMobil = true
-    @Published var fidoDrakt = true
-    /// «Mobilvisning» i Lokparkering og SharePoint (bryteren under «Flere valg», 21.12.2026)
-    @Published var lokMobil = true
-    @Published var spMobil = true
+    @Published var gtpsMobil = MobilValg.pa(.gtps)
+    @Published var fidoDrakt = MobilValg.pa(.fido)
+    /// «Mobilvisning» i Lokparkering og SharePoint (bryterne i Innstillinger, 28.12.2026)
+    @Published var lokMobil = MobilValg.pa(.lok)
+    @Published var spMobil = MobilValg.pa(.vognopptak)
+    /// Fanene der nettvinduet har noe å gå tilbake til
+    @Published var harTilbake: Set<Site> = []
+    private var tilbakeVakt: [Site: NSKeyValueObservation] = [:]
+    /// Sist en fane ble oppdatert med dra ned (både systemets og `dra-ned.js` kan melde det samme draget)
+    private var sistDratt: [Site: Date] = [:]
     /// TOPAS-fanene som viser vanlig TOPAS (ikke skallet): «Kompakt visning» står da øverst i søylen (13.12.2026)
     @Published var topasOriginal: Set<Site> = []
     /// Langt trykk på et tog i Dagsverk: Apples valgark (13.12.2026)
@@ -403,7 +408,24 @@ final class WebStore: NSObject, ObservableObject {
         }
     }
 
-    func back(_ site: Site) { if view(for: site).canGoBack { view(for: site).goBack() } }
+    /// Er det noe å gå tilbake til? TOPAS-skallet dekker nettsiden, så historikken bak det teller ikke – pilen gjorde
+    /// ingenting der (Tor 28.12.2026). Vises vanlig TOPAS (APC, Hendelser), går pilen til skallet igjen.
+    func kanTilbake(_ site: Site) -> Bool {
+        if site.topasView != nil { return topasOriginal.contains(site) || (delbar[site] != nil && harTilbake.contains(site)) }
+        return harTilbake.contains(site)
+    }
+    func back(_ site: Site) {
+        if topasOriginal.contains(site) { return kompaktVisning(site) }
+        if view(for: site).canGoBack { view(for: site).goBack() }
+    }
+
+    /// Dra ned i en side som ruller inne i seg selv (TOPAS-skallet, Lok, SharePoint), meldt av `dra-ned.js`
+    private func draNed(_ site: Site) {
+        guard Date().timeIntervalSince(sistDratt[site] ?? .distantPast) > 2 else { return }
+        sistDratt[site] = Date()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        reload(site)
+    }
 
     /// Hent telefonlisten fra SharePoint (i SharePoint-fanen, der innloggingen er).
     /// Kjøres når appen starter/kommer fram og lista er eldre enn et døgn, eller når du ber om det.
@@ -619,10 +641,8 @@ final class WebStore: NSObject, ObservableObject {
     }
 
     /// «Registrer uttak» / «Registrer innsett» på en oppgave i Dagsverk: åpne fanen «Innsett og uttak».
-    /// Er fanen skjult i Innstillinger, tas den fram igjen – ellers ville knappen ikke gjort noe.
+    /// Står den ikke i sidemenyen, åpnes den bak de tre prikkene.
     func visInnsettUttak() {
-        let innst = Innstillinger.shared
-        if innst.skjult.contains(.innsettuttak) { innst.skjult.remove(.innsettuttak) }
         selected = .innsettuttak
     }
 
@@ -829,6 +849,7 @@ final class WebStore: NSObject, ObservableObject {
         // Dra ned for å laste siden på nytt, som i Safari (design-review 30.11.2026)
         let rc = UIRefreshControl()
         rc.addAction(UIAction { [weak self, weak rc] _ in
+            self?.sistDratt[site] = Date()
             self?.reload(site)
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(0.8))
@@ -836,6 +857,12 @@ final class WebStore: NSObject, ObservableObject {
             }
         }, for: .valueChanged)
         v.scrollView.refreshControl = rc
+        tilbakeVakt[site] = v.observe(\.canGoBack, options: [.initial, .new]) { [weak self] wv, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if wv.canGoBack { self.harTilbake.insert(site) } else { self.harTilbake.remove(site) }
+            }
+        }
         return v
     }
 
@@ -852,6 +879,12 @@ final class WebStore: NSObject, ObservableObject {
         ucc.addUserScript(WKUserScript(
             source: "if (location.hostname === 'gtps2.cargonet.no' || location.hostname === 'fido.banenor.no') { window.__jobbNativ = true; }",
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        // «Mobilvisning» av eller på (Innstillinger): skriptene leser valget her, også etter omstart av appen
+        if let m = MobilValg.nettsted(site) {
+            ucc.addUserScript(WKUserScript(
+                source: "if (location.hostname\(m.vert)) { try { sessionStorage.\(MobilValg.pa(site) ? "removeItem('\(m.nokkel)')" : "setItem('\(m.nokkel)', '1')"); } catch (e) {} }",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        }
         // Hvilken TOPAS-visning denne fanen skal vise (skallet skjuler da sin egen meny)
         if let view = site.topasView {
             // Skjul vanlig TOPAS fra første stund; skallet (i egen shadow-host) vises likevel.
@@ -876,7 +909,7 @@ final class WebStore: NSObject, ObservableObject {
             source: "if (location.hostname === 'tog.personell.vy.no') { window.__jobbTlf = \(tlfJSON); }",
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
 
-        // Lokparkering og SharePoint-snarveien (isolert verden): appen har tittelen og «Mobilvisning» under «Flere valg»,
+        // Lokparkering og SharePoint-snarveien (isolert verden): appen har tittelen, og «Mobilvisning» står i Innstillinger,
         // så skriptene tegner ikke egen topplinje eller flytende knapp (kodegjennomgang 21.12.2026)
         ucc.addUserScript(WKUserScript(
             source: "if (/(^|\\.)cnlok\\.org$/.test(location.hostname) || location.hostname === 'nsbas.sharepoint.com') { window.__jobbNativ = true; }",
@@ -928,7 +961,8 @@ final class WebStore: NSObject, ObservableObject {
     }
 
     /// Meldinger fra TOPAS-skallet: bytt fane, eller vis et tog i Tog-fanen.
-    func handle(_ body: Any, opphav: String? = nil) {
+    func handle(_ body: Any, opphav: String? = nil, fra webView: WKWebView? = nil) {
+        let side = webView.flatMap { site(of: $0) }
         guard let msg = body as? [String: Any] else { return }
         // Bare jobbsidene får styre appen (kodegjennomgang 21.12.2026): en annen side som havner i en fane
         // (lenke, innloggingsside) kan bare melde innlogging for sitt eget domene, sjekket under.
@@ -971,6 +1005,7 @@ final class WebStore: NSObject, ObservableObject {
             return
         }
         // Kartknappene i søylen og Apples valgark (13.12.2026)
+        if msg["draNed"] != nil, let s = side { draNed(s); return }
         if let on = msg["gtpsMobil"] as? Bool { if on != gtpsMobil { gtpsMobil = on }; return }
         if let on = msg["fidoDrakt"] as? Bool { if on != fidoDrakt { fidoDrakt = on }; return }
         if let d = msg["topasOriginal"] as? [String: Any], let vis = d["vis"] as? String, let s = Site.fromTopasView(vis) {
@@ -1378,7 +1413,8 @@ final class MessageProxy: NSObject, WKScriptMessageHandler {
         let body = message.body
         // Hvilket nettsted meldingen faktisk kommer fra (ikke det siden selv påstår) – feiljakt 12.12
         let opphav = message.frameInfo.securityOrigin.host
-        Task { @MainActor in self.store?.handle(body, opphav: opphav) }
+        let vindu = message.webView
+        Task { @MainActor in self.store?.handle(body, opphav: opphav, fra: vindu) }
     }
 }
 
@@ -1438,6 +1474,21 @@ struct GtpsSeksjon: Identifiable {
     let lok: [GtpsLok]
 }
 
+/// «Mobilvisning» per nettsted, lagret på telefonen. Skriptene leser den samme nøkkelen i sessionStorage som før.
+enum MobilValg {
+    static func pa(_ s: Site) -> Bool { UserDefaults.standard.object(forKey: "innst.mobil.\(s.rawValue)") as? Bool ?? true }
+    static func sett(_ s: Site, _ on: Bool) { UserDefaults.standard.set(on, forKey: "innst.mobil.\(s.rawValue)") }
+    static func nettsted(_ s: Site) -> (vert: String, nokkel: String)? {
+        switch s {
+        case .gtps: (" === 'gtps2.cargonet.no'", "gtps-mobil-av")
+        case .fido: (" === 'fido.banenor.no'", "fido-drakt-av")
+        case .lok: (".endsWith('cnlok.org')", "lok-mobil-av")
+        case .vognopptak: (" === 'nsbas.sharepoint.com'", "sp-snarvei-av")
+        default: nil
+        }
+    }
+}
+
 struct GtpsListe {
     var lok: [GtpsLok] = []
     var seksjoner: [GtpsSeksjon] = []
@@ -1455,8 +1506,15 @@ extension WebStore {
     // GTPS
     func gtpsVisAlle() { kallSkript(.gtps, "window.__jobbGtpsVisAlle && window.__jobbGtpsVisAlle()") }
 
+    /// Lagre valget, og la skriptet som kjøres ved neste sidelasting følge det
+    private func lagreMobil(_ site: Site, _ on: Bool) {
+        MobilValg.sett(site, on)
+        if let v = views.alle[site] { installScripts(in: v.configuration.userContentController, for: site) }
+    }
+
     func settGtpsMobil(_ on: Bool) {
         gtpsMobil = on
+        lagreMobil(.gtps, on)
         kallSkript(.gtps, "window.__jobbGtpsMobil && window.__jobbGtpsMobil(\(on ? "true" : "false"))")
     }
 
@@ -1501,17 +1559,20 @@ extension WebStore {
     // Lokparkering og SharePoint: skriptene ligger i den isolerte verdenen
     func settLokMobil(_ on: Bool) {
         lokMobil = on
+        lagreMobil(.lok, on)
         views[.lok]?.evaluateJavaScript("window.__jobbLokMobil && window.__jobbLokMobil(\(on ? "true" : "false"))", in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     func settSpMobil(_ on: Bool) {
         spMobil = on
+        lagreMobil(.vognopptak, on)
         views[.vognopptak]?.evaluateJavaScript("window.__jobbSpMobil && window.__jobbSpMobil(\(on ? "true" : "false"))", in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     // FIDO
     func settFidoDrakt(_ on: Bool) {
         fidoDrakt = on
+        lagreMobil(.fido, on)
         kallSkript(.fido, "window.__jobbDrakt && window.__jobbDrakt(\(on ? "true" : "false"))")
     }
 

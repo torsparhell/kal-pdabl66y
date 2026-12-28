@@ -327,6 +327,10 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .tseg { display: flex; background: var(--surf2); border-radius: 10px; padding: 3px; margin: 0 0 8px; }
   .tseg button { flex: 1; height: 32px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--mut); background: none; }
   .tseg button.on { background: var(--acc); color: var(--bg); }
+  .tfast { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0; }
+  .tfast .tseg { margin: 0; } .tfast .tseg button { position: relative; } .tfast .tseg button::after { content: ''; position: absolute; inset: -6px 0; }
+  .tfast .tseg button.on { background: #ff9f0a; color: #1a1000; }
+  .tfast ~ .cols { top: 46px; }
   .trafikk { border-left: 3px solid var(--acc); margin-left: 6px; }
   .tr-st { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 0 2px 10px; position: relative; }
   .tr-st::before { content: ''; position: absolute; left: -6px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--acc); }
@@ -1368,9 +1372,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const liste = mineTog();
     let h = NATIV ? '<div style="height:6px"></div>' : '<div class="hdr"><h1>Tog</h1></div>';
     h += errBox();
-    if (liste) return h + liste + (NATIV ? '<div class="xs dim" style="padding:0 4px 8px">Andre tog: skriv tognummeret i søkefeltet.</div>' : '');
+    if (liste) return h + liste + (NATIV ? '<div class="xs dim" style="padding:0 4px 8px">Andre tog: ' + (S.togListe ? 'skriv tognummeret i søkefeltet.' : 'trykk på søkeknappen og skriv tognummeret.') + '</div>' : '');
     if (!S.plan && S.loading) return h + '<div class="empty">Henter</div>';
-    return h + `<div class="empty">${NATIV ? 'Ingen kjøreoppgaver i dagsverket. Skriv et tognummer i søkefeltet for å se et tog.' : 'Ingen tog valgt. Trykk på en kjøreoppgave i dagsverket.'}</div>`;
+    return h + `<div class="empty">${NATIV ? 'Ingen kjøreoppgaver i dagsverket. Søk på et tognummer for å se et tog.' : 'Ingen tog valgt. Trykk på en kjøreoppgave i dagsverket.'}</div>`;
   }
 
   function renderTog() {
@@ -1402,7 +1406,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const sider = [['Sanntid (TOPAS)', '/train-info/realtime/timetable'], ['APC', '/train-info/realtime/apc'], ['Hendelser', '/train-info/events'], ['Kjøretøy', '/train-info/rollingstock'], ['Personell', '/train-info/personnel']];
       h += `<div class="togmeny">${sider.map(([t, path]) => `<button class="tk" data-act="orig" data-path="${esc(path + hash)}">${esc(t)}</button>`).join('')}</div>`;
     }
-    h += `<div class="tseg">${[['sanntid', 'Sanntid'], ['trafikk', 'Trafikk']].map(([v, t]) => `<button data-act="togfane" data-v="${v}"${S.togFane === v ? ' class="on"' : ''}>${t}</button>`).join('')}</div>`;
+    // iPhone-appen: valget står fast øverst, også når du ruller (Tor 28.12.2026, skisse). Android har det her som før.
+    const seg = `<div class="tseg">${[['sanntid', 'Sanntid'], ['trafikk', 'Trafikk']].map(([v, t]) => `<button data-act="togfane" data-v="${v}"${S.togFane === v ? ' class="on"' : ''}>${t}</button>`).join('')}</div>`;
+    if (NATIV) h = `<div class="tfast">${seg}</div>` + h; else h += seg;
     h += errBox();
     if (S.togFane === 'trafikk') return h + renderTrafikk(d);
     // driftsmeldinger for toget

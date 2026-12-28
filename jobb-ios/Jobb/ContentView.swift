@@ -11,11 +11,11 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var bredde
     @State private var backgroundSince: Date? = .distantPast   // første start teller som «lenge borte»
 
-    /// Ytre skjerm: høyst fire faner + «Mer» (designreglene: 4 faner, Tor 21.12.2026: Dagsverk, Tog, FIDO, SharePoint).
-    /// Med flere ble systemets fanemeny så høy at den la seg over knappene. Indre skjerm har alle i sidepanelet.
+    /// Ytre skjerm: sidene som er slått på i Innstillinger, høyst fem, og resten bak de tre prikkene (Tor 28.12.2026;
+    /// før fire). Med seks legger systemets fanemeny seg over knappene i GTPS. Indre skjerm har alle i sidepanelet.
     private var smal: Bool { bredde == .compact }
-    private var faste: [Site] { Array(innst.synlige.filter { $0 != .innstillinger }.prefix(4)) }
-    private var iMer: [Site] { innst.synlige.filter { $0 != .innstillinger && !faste.contains($0) } }
+    private var faste: [Site] { innst.iMenyen }
+    private var iMer: [Site] { innst.bakPrikkene }
 
     /// Trykk på fanen du allerede står i = gå til startsiden for den siden.
     private var selection: Binding<Site> {
@@ -45,7 +45,7 @@ struct ContentView: View {
                 }
             }
         }
-        // En side som ikke står blant de fire fanene, åpnes under «Mer» (varsel, Almanakk, knapper i appen)
+        // En side som ikke står blant fanene, åpnes under «Mer» (varsel, Almanakk, knapper i appen)
         .onChange(of: store.selected, initial: true) { _, valgt in
             if smal, valgt != .innstillinger, !faste.contains(valgt) {
                 store.merValgt = valgt
@@ -57,7 +57,7 @@ struct ContentView: View {
         // fire fanene hadde ingen fane på ytre skjerm.
         .onChange(of: smal) { _, erSmal in
             if erSmal {
-                // Indre → ytre: Innstillinger og sidene utenfor de fire fanene vises under «Mer»
+                // Indre → ytre: Innstillinger og sidene utenfor fanene vises under «Mer»
                 if store.selected == .innstillinger { store.merValgt = .innstillinger }
                 else if !faste.contains(store.selected) {
                     store.merValgt = store.selected
@@ -132,7 +132,7 @@ extension ContentView {
     }
 }
 
-/// «Mer» på den ytre skjermen: sidene som ikke står blant de fire fanene, og Innstillinger.
+/// «Mer» på den ytre skjermen: sidene som er slått av i menyen, og Innstillinger.
 /// Valgt side vises i stedet for lista; trykk på «Mer» igjen går tilbake.
 struct MerSide: View {
     @ObservedObject var store: WebStore
@@ -169,7 +169,7 @@ struct MerSide: View {
                         }
                         .buttonStyle(.plain)
                     } footer: {
-                        Text("De fire første sidene under Innstillinger → Sider i menyen står som faner. Resten ligger her.")
+                        Text("Velg hvilke sider som står i sidemenyen under Innstillinger.")
                     }
                 }
                 .listStyle(.insetGrouped)
@@ -334,28 +334,17 @@ struct SitePage: View {
         }
     }
 
+    /// Bare knapper som gjør noe akkurat nå (Tor 28.12.2026). Oppdatering er dra ned (GTPS henter selv hvert 30. sekund),
+    /// «Til start» er trykk på fanen, og «Mobilvisning» står i Innstillinger.
     @ToolbarContentBuilder private var verktoy: some ToolbarContent {
-        // Dagsverk: ingen knapper i søylen – dra ned for å oppdatere, dagene blas i siden (Tor 21.12.2026)
-        // Vanlig TOPAS vises: tilbake til skallet øverst i søylen (erstatter «Skall»-pillen, 13.12.2026). Tom ellers.
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if site.topasView != nil, store.topasOriginal.contains(site) {
-                Button { store.kompaktVisning(site) } label: {
-                    Label("Kompakt visning", systemImage: "rectangle.compress.vertical")
-                }
+        // Pilen går først tilbake i nettsiden (fra vanlig TOPAS: til skallet), og ellers til lista bak de tre prikkene.
+        // Er det ingen av delene, vises den ikke.
+        if store.kanTilbake(site) || merTilbake != nil {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    if store.kanTilbake(site) { store.back(site) } else { merTilbake?() }
+                } label: { Label("Tilbake", systemImage: "chevron.backward") }
             }
-        }
-        // Bak «Mer»: pilen går først tilbake i nettsiden, og til lista når det ikke er noe å gå tilbake til
-        if site != .dagsverk || merTilbake != nil {
-        ToolbarItem(placement: .topBarLeading) {
-            Button {
-                if let merTilbake, !store.view(for: site).canGoBack { merTilbake() }
-                else { store.back(site) }
-            } label: { Label("Tilbake", systemImage: "chevron.backward") }
-        }
-        }
-        if site != .dagsverk {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { store.reload(site) } label: { Label("Last inn på nytt", systemImage: "arrow.clockwise") }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if site == .gtps {
@@ -363,42 +352,13 @@ struct SitePage: View {
                 Button { store.visGtpsVelger = true } label: { Label("Velg lok", systemImage: "tram.fill") }
                 Button { store.gtpsVisAlle() } label: { Label("Vis alle", systemImage: "arrow.up.left.and.arrow.down.right") }
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                // Bare når fanen viser en PDF eller en annen fil (skisse 10, 12.12.2026)
-                if store.delbar[site] != nil {
-                    Button { store.del(site) } label: { Label("Del", systemImage: "square.and.arrow.up") }
-                }
-                Button { store.goHome(site) } label: { Label("Til start", systemImage: "house") }
-                if let url = store.views.alle[site]?.url {
-                    Button { UIApplication.shared.open(url) } label: { Label("Åpne i Safari", systemImage: "safari") }
-                }
-                // Mobilvisningen (var en flytende knapp i siden, 13.12.2026)
-                if site == .gtps {
-                    Toggle(isOn: Binding(get: { store.gtpsMobil }, set: { store.settGtpsMobil($0) })) {
-                        Label("Mobilvisning", systemImage: "iphone")
-                    }
-                } else if site == .fido {
-                    Toggle(isOn: Binding(get: { store.fidoDrakt }, set: { store.settFidoDrakt($0) })) {
-                        Label("Mobilvisning i FIDO", systemImage: "iphone")
-                    }
-                } else if site == .lok {
-                    Toggle(isOn: Binding(get: { store.lokMobil }, set: { store.settLokMobil($0) })) {
-                        Label("Mobilvisning", systemImage: "iphone")
-                    }
-                } else if site == .vognopptak {
-                    Toggle(isOn: Binding(get: { store.spMobil }, set: { store.settSpMobil($0) })) {
-                        Label("Mobilvisning", systemImage: "iphone")
-                    }
-                }
-                if site == .vognopptak && store.spPdf != nil {
-                    Button { store.atcHidden = false } label: { Label("ATC-tabell", systemImage: "tablecells") }
-                }
-            } label: {
-                Label("Flere valg", systemImage: "ellipsis.circle")
+            // Bare når fanen viser en PDF eller en annen fil (skisse 10, 12.12.2026)
+            if store.delbar[site] != nil {
+                Button { store.del(site) } label: { Label("Del", systemImage: "square.and.arrow.up") }
             }
-        }
+            if site == .vognopptak, store.spPdf != nil {
+                Button { store.atcHidden = false } label: { Label("ATC-tabell", systemImage: "tablecells") }
+            }
         }
     }
 }
@@ -542,6 +502,8 @@ private struct TogSok: ViewModifier {
         if aktiv {
             content
                 .searchable(text: $tekst, isPresented: $apen, prompt: "Tognummer")
+                // Bare en søkeknapp til den trykkes – feltet tok en hel linje hele tiden (Tor 28.12.2026)
+                .searchToolbarBehavior(.minimize)
                 .keyboardType(.numbersAndPunctuation)
                 .autocorrectionDisabled()
                 .onSubmit(of: .search) {

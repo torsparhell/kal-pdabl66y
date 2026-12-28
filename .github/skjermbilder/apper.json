@@ -33,5 +33,12 @@
     "kildemappe": "ny1-ios/Ny1",
     "hovedfil": "ny1-ios/Ny1/Ny1App.swift",
     "bundle": "no.sparhell.ny1"
+  },
+  "jobb-ios": {
+    "prosjekt": "jobb-ios/Jobb.xcodeproj",
+    "skjema": "Jobb",
+    "kildemappe": "jobb-ios/Jobb",
+    "hovedfil": "jobb-ios/Jobb/JobbApp.swift",
+    "bundle": "no.sparhell.jobb"
   }
 }
