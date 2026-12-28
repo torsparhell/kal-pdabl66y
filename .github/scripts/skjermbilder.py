@@ -38,13 +38,15 @@ def plan(tekst):
 
 
 def maskin():
-    """MacBooken, med GitHub som reserve (Tor 28.12.2026): [ikke-mac] i commit-meldingen (Tor i møte), eller Macen av."""
+    """MacBooken, med GitHub som reserve (Tor 28.12.2026): Tor i møte, [ikke-mac] i commit-meldingen, eller Macen av."""
     import importlib
     v = importlib.import_module("velg-maskin")
     try:
         run = v.M.hent("/actions/runs/" + os.environ["RUN_ID"])
         if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
             sted, grunn = "github", "[ikke-mac] i commit-meldingen"
+        elif v.i_mote():
+            sted, grunn = "github", "Tor sitter i møte (kalenderen)"
         elif v.M.macer():
             sted, grunn = "mac", "Macen er på"
         else:

@@ -5,8 +5,8 @@
 # bilde av hver skjerm med OPPDIKTEDE data – ytre og indre skjerm, lyst og mørkt. Bildene lastes opp som artefakt
 # (ikke release, ikke commit). Ingenting signeres, ingenting sendes til TestFlight, og appen i repoet endres ikke.
 #
-# Kjører på MacBooken (Tor 28.12.2026). GitHub er reserve når Macen er av, og når [ikke-mac] står i
-# commit-meldingen: skriv det når Tor er i møte (kalenderen leses ikke her, mac-stille slipper bare inn byggene på main). Hver kjøring lager sin egen simulator og sletter den etterpå, så Tors egne simulatorer aldri røres,
+# Kjører på MacBooken (Tor 28.12.2026). GitHub er reserve når Macen er av, og når Tor er i møte (leses
+# fra kalenderen), eller [ikke-mac] står i commit-meldingen. Hver kjøring lager sin egen simulator og sletter den etterpå, så Tors egne simulatorer aldri røres,
 # og simulatoren kjører uten vindu.
 #
 # Start:  python3 .github/scripts/skjermbilder.py start gjoreliste-ios      (pusher til grenen skjermbilder/gjoreliste-ios)
@@ -42,6 +42,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write   # GitHubs bevis til Edge-funksjonen mac-stille (sitter Tor i møte?)
     outputs:
       apper: ${{ steps.p.outputs.apper }}
       runs_on: ${{ steps.m.outputs.runs_on }}
