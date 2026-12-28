@@ -138,7 +138,7 @@ final class ElisabethOkt: ObservableObject {
         vakt = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); self?.vurder() } }
         RNData.shared.vurderLåsen()
     }
-    private static func sum(_ kode: String, _ salt: Data) -> Data {
+    nonisolated private static func sum(_ kode: String, _ salt: Data) -> Data {
         // Mange runder, så en kort kode ikke kan gjettes fort av den som får tak i nøkkelringen
         var d = Data(SHA256.hash(data: salt + Data(kode.utf8)))
         for _ in 0..<100_000 { d = Data(SHA256.hash(data: d + salt)) }
