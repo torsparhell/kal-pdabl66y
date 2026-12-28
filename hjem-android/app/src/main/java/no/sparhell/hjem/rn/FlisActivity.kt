@@ -103,7 +103,7 @@ class FlisActivity : AppCompatActivity() {
     private fun Flate() {
         val side = remember { arrayOfNulls<HjemRN.Side>(1) }
         // Tastaturet skyver siden opp, ellers dekker det feltet han skriver i
-        AndroidView({ c -> FrameLayout(c).also { f -> side[0] = HjemRN.side(this, mapOf("side" to "fliser")).also { f.addView(it.view, FrameLayout.LayoutParams(-1, -1)) } } }, Modifier.fillMaxSize().imePadding())
+        AndroidView({ c -> FrameLayout(c).also { f -> if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) framme(); side[0] = HjemRN.side(this, mapOf("side" to "fliser")).also { f.addView(it.view, FrameLayout.LayoutParams(-1, -1)) } } }, Modifier.fillMaxSize().imePadding())
         DisposableEffect(Unit) { onDispose { side[0]?.lukk() } }
     }
 

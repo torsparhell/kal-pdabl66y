@@ -41,9 +41,11 @@ def vent(tekst, tid=40, helt=False):
         if b: return b
         time.sleep(0.4)
     return None
+RN = r"BridgelessReact|AndroidRuntime|FATAL|ExpoModules|Expo|ReactNative|F DEBUG"
 def krev(ok, hva):
+    if len(feil) > 7: print("For mange feil"); sys.exit(1)
     print(("OK   " if ok else "FEIL ") + hva, flush=True)
-    if not ok: feil.append(hva); bilde(f"feil-{len(feil)}")
+    if not ok: feil.append(hva); bilde(f"feil-{len(feil)}"); print("\n".join(l[6:230] for l in adb("logcat", "-d", "*:W").split("\n") if re.search(RN, l) and "setter" not in l)[-3500:]); adb("logcat", "-c")
     return ok
 def trykk(tekst, tid=30, helt=False):
     b = vent(tekst, tid, helt)
@@ -51,13 +53,25 @@ def trykk(tekst, tid=30, helt=False):
     return b
 def tilbake(): sh("input keyevent 4"); time.sleep(1)
 def rull(opp=True, ms=300): sh(f"input swipe {B // 2} {int(H * (.75 if opp else .35))} {B // 2} {int(H * (.35 if opp else .75))} {ms}"); time.sleep(0.6)
+def velg(sok, navn):
+    """Fra hvor som helst på siden: til lista, søk og trykk på flisa"""
+    for _ in range(4):
+        if finn("Populære"): break
+        tilbake()
+    trykk("Søk", helt=True); time.sleep(.6); sh(f"input text {sok}"); time.sleep(1.2); tilbake() if "mInputShown=true" in sh("dumpsys input_method | grep mInputShown") else None
+    b = vent(navn, 15); krev(b is not None, f"søk finner {navn}")
+    if b: sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2 - 60}"); time.sleep(1.5)
+def lista():
+    for _ in range(4):
+        if finn("Populære"): return
+        tilbake()
 def start(): sh(f"am start -W -n {P}/.MainActivity"); time.sleep(2)
 def stopp(): sh(f"am force-stop {P}")
 def aapne():
     for _ in range(6):
         if finn("Fliser til iPaden"): break
         rull()
-    t0 = time.time(); trykk("Fliser til iPaden"); b = vent("Til iPaden", 60); tider.setdefault("fra trykk til siden står", round(time.time() - t0, 1)); return b
+    t0 = time.time(); trykk("Fliser til iPaden"); b = vent("Tilbake", 60, True); tider.setdefault("fra trykk til siden står", round(time.time() - t0, 1)); return b
 
 
 B, H = [int(x) for x in re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]]
@@ -89,7 +103,7 @@ for _ in range(9): rull(False, 150)
 tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "tilbakeknappen går til forsiden"); aapne()
 
 # Velg, tilpass, plasser, send
-trykk("Nedtelling"); time.sleep(2); bilde("05-tilpass"); krev(finn("Størrelse") is not None, "siden Tilpass")
+velg("nedtel", "Nedtelling"); time.sleep(1); bilde("05-tilpass"); krev(finn("Størrelse") is not None, "siden Tilpass")
 trykk("Alle valgene"); time.sleep(1.5); bilde("06-alle-valgene"); tilbake(); krev(vent("Størrelse", 10) is not None, "tilbake lukker arket, ikke siden")
 trykk("Liten", helt=True); trykk("Videre"); time.sleep(2); bilde("07-plasser")
 for_ = {f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]}
@@ -100,8 +114,7 @@ trykk("Angre"); time.sleep(3); krev({f["id"] for f in rader()["hjem.prove.rn.veg
 
 # Full vegg: bytt ut én flis i ett
 stopp(); start(); aapne(); krev(True, "siden åpnes igjen etter at appen er lukket")
-while finn("Tilbake", helt=True) and not finn("Populære"): tilbake()
-trykk("Terning") if finn("Terning") else trykk("Nedtelling"); trykk("Videre"); trykk("Kjøkken"); time.sleep(2); bilde("09-full-vegg")
+velg("nedtel", "Nedtelling"); trykk("Videre"); trykk("Kjøkken"); time.sleep(2); bilde("09-full-vegg")
 foer = rader()["hjem.prove.rn.vegg.kjokken.Tor.borte"]
 b = vent("Endre", 3) or vent("Notat", 3) or vent("Klokke", 3)
 if b: sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}"); time.sleep(1.5); bilde("10-byttes-ut")
@@ -110,8 +123,7 @@ krev(len(etter) == len(foer) and len({f["id"] for f in etter} - {f["id"] for f i
 
 # Uten nett
 stopp(); start(); aapne()
-while finn("Tilbake", helt=True) and not finn("Populære"): tilbake()
-trykk("Nedtelling"); trykk("Videre"); time.sleep(1); sh("cmd connectivity airplane-mode enable"); time.sleep(3)
+velg("nedtel", "Nedtelling"); trykk("Videre"); time.sleep(1); sh("cmd connectivity airplane-mode enable"); time.sleep(3)
 trykk("Gang") if finn("Gang") else None
 trykk("Send", helt=True); b = vent("Sendes når telefonen er på nett", 30); bilde("12-uten-nett"); krev(b is not None, "sier at den sendes når telefonen er på nett")
 for_ = {f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]}
@@ -121,21 +133,21 @@ krev(len({f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]} - for_)
 # Kode over nett
 if os.path.exists("/tmp/kode/utgaver.json"):
     U = json.load(open("/tmp/kode/utgaver.json")); rad = lambda *u: {"hjem.prove.rn": {"v": 1, "utgaver": [], "android": {"utgaver": list(u)}}}
-    while finn("Tilbake", helt=True) and not finn("Populære"): tilbake()
+    lista()
     http("/_/sett", rad(U["feilsha"])); time.sleep(8); krev(finn("Over nett") is None and finn("Populære") is not None, "kode med feil sha256 brukes ikke")
     http("/_/sett", rad(U["ny"])); krev(vent("Over nett", 60) is not None, "ny kode hentet over nett vises uten omstart"); time.sleep(2); bilde("14-kode-over-nett")
-    stopp(); start(); aapne(); krev(vent("Over nett", 40) is not None, "og etter omstart")
+    stopp(); start(); aapne(); lista(); krev(vent("Over nett", 40) is not None, "og etter omstart")
     http("/_/sett", rad(U["odelagt"])); time.sleep(20); krev(vent("Populære", 60) is not None and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
     krev("er tatt ut" in http("/_/logg"), "og det står i feilloggen")
 
 # Elisabeths profil: bare oppdiktede data, og huset er av
-stopp(); profil("Elisabeth"); start(); bilde("16-forsiden-elisabeth"); aapne(); time.sleep(4); bilde("17-fliser-elisabeth")
+stopp(); profil("Elisabeth"); start(); bilde("16-forsiden-elisabeth"); aapne(); lista(); time.sleep(4); bilde("17-fliser-elisabeth")
 n0 = http("/_/logg").count("ha-status"); time.sleep(3)
 for _ in range(5): rull()
 krev(http("/_/logg").count("ha-status") == n0, "huset hentes ikke for Elisabeth")
 
 # Mørkt, og liggende
-stopp(); profil("Tor"); sh("cmd uimode night yes"); start(); aapne(); time.sleep(4); bilde("18-morkt"); sh("cmd uimode night no")
+stopp(); profil("Tor"); sh("cmd uimode night yes"); start(); aapne(); lista(); time.sleep(4); bilde("18-morkt"); sh("cmd uimode night no")
 sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); time.sleep(4); bilde("19-liggende"); sh("settings put system user_rotation 0"); time.sleep(2)
 tider["minne"] = re.findall(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {P}"))
 l = http("/_/logg"); print("\n".join(x for x in l.split("\n") if "app_feil" in x or "krasj" in x)[-6000:])

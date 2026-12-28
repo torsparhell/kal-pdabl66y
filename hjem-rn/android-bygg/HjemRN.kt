@@ -39,11 +39,18 @@ object HjemRN {
 
     private var vert: ReactHost? = null
 
+    private var lastet = false
+
+    /** Hver kode får sin egen vert. Den forrige er revet helt ned først, så de to aldri kan røre hverandre. */
     @OptIn(UnstableReactNativeAPI::class)
     fun start(app: Application) {
         if (vert != null) return
-        loadReactNative(app)
-        ApplicationLifecycleDispatcher.onApplicationCreate(app)
+        if (!lastet) {
+            lastet = true
+            loadReactNative(app)
+            ApplicationLifecycleDispatcher.onApplicationCreate(app)
+        }
+        var denne: ReactHost? = null
         val laster = object : JSBundleLoader() {
             override fun loadScript(delegate: JSBundleLoaderDelegate): String {
                 val fil = kode
@@ -60,19 +67,21 @@ object HjemRN {
                 jsMainModulePath = "index",
                 jsBundleLoader = laster,
                 reactPackages = PackageList(app).packages,
-                exceptionHandler = { e -> feil?.invoke(e) },
+                // En sen feil fra kode som alt er byttet ut, gjelder ikke den nye
+                exceptionHandler = { e -> if (denne == null || denne === vert) feil?.invoke(e) },
                 turboModuleManagerDelegateBuilder = DefaultTurboModuleManagerDelegate.Builder(),
             ),
             deler,
             false,
             false,
-        )
+        ).also { denne = it }
     }
 
     /** River koden som kjører. Neste side starter med det `kode` peker på da. */
     fun riv(grunn: String, ferdig: () -> Unit) {
         val v = vert ?: return ferdig()
-        v.destroy(grunn, null) { ferdig() }
+        vert = null
+        v.destroy(grunn, null) { v.invalidate(); ferdig() }
     }
 
     /** En side som tegnes av React Native. `lukk` må kalles når den går bort, ellers fortsetter den. */
