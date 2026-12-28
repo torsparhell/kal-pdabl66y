@@ -1,0 +1,36 @@
+# Velger byggemaskin for Android-appene (Tor 28.12.2026): Windows-PC-en (torspc) når den er på og ledig, ellers GitHub.
+# Brukes av alle *-android.yml. [ikke-pc] i commit-meldingen tvinger GitHub. Feiler sjekken, brukes GitHub.
+name: Velg maskin for Android
+on:
+  workflow_call:
+    secrets:
+      RUNNER_TOKEN: { required: false }
+    outputs:
+      runs_on: { description: "JSON til fromJSON() i runs-on", value: "${{ jobs.velg.outputs.runs_on }}" }
+permissions:
+  contents: read
+jobs:
+  velg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      runs_on: ${{ steps.velg.outputs.runs_on }}
+    steps:
+      - id: velg
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          MELDING: ${{ github.event.head_commit.message }}
+        run: |
+          valg='"ubuntu-latest"'; hvor='GitHub (ubuntu-latest)'; grunn='PC-en er av eller opptatt'
+          if printf '%s' "$MELDING" | grep -q '\[ikke-pc\]'; then grunn='[ikke-pc] i commit-meldingen'
+          elif [ -z "$GH_TOKEN" ]; then grunn='RUNNER_TOKEN mangler'
+          else
+            svar=$(curl -s -m 30 -w '\n%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runners?per_page=100" || true)
+            kode=$(printf '%s' "$svar" | tail -n1); data=$(printf '%s' "$svar" | sed '$d')
+            ledig=$(printf '%s' "$data" | jq '[.runners[]? | select((.name|ascii_downcase)=="torspc" and .status=="online" and .busy==false)] | length' 2>/dev/null || echo 0)
+            [ "$kode" = "200" ] || grunn="fikk ikke lest runner-lista (HTTP $kode)"
+            if [ "${ledig:-0}" -ge 1 ]; then valg='["self-hosted","Windows","X64"]'; hvor='Windows-PC-en (torspc)'; grunn='på og ledig'; fi
+          fi
+          echo "runs_on=$valg" >> "$GITHUB_OUTPUT"
+          echo "Byggemaskin: $hvor – $grunn" | tee -a "$GITHUB_STEP_SUMMARY"

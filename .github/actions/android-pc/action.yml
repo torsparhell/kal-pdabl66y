@@ -1,0 +1,35 @@
+# Gjør Windows-PC-en (torspc) klar til å bygge Android (Tor 28.12.2026: alle Android-apper bygges på PC-en først).
+# Bruker verktøyene venner-pc/oppsett.ps1 la inn (Java 17, Gradle 8.14.3, Android SDK, git, jq, python) – leser dem, endrer dem aldri.
+# På GitHubs maskiner gjør den ingenting; der brukes setup-java og setup-gradle som før.
+# lager: «test» og «signering» har hvert sitt Gradle-lager, så det testene legger igjen, ikke leses når appen signeres.
+name: Android på PC-en
+inputs:
+  lager: { description: "test eller signering", required: true }
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Windows'
+      shell: powershell
+      env:
+        LAGER: ${{ inputs.lager }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $V = $null
+        foreach ($d in [IO.DriveInfo]::GetDrives()) {
+          if ($d.DriveType -ne 'Fixed' -or -not $d.IsReady) { continue }
+          $k = "$($d.Name)venner-bygg\verktoy"
+          if ((Test-Path "$k\jdk\bin\java.exe") -and (Test-Path "$k\gradle\bin\gradle.bat") -and (Test-Path "$k\android\platforms\android-36\android.jar")) { $V = $k; break }
+        }
+        if (-not $V) { Write-Host '::error::Fant ikke Android-verktøyene på PC-en (venner-bygg\verktoy). Kjør på nytt med [ikke-pc] i commit-meldingen for å bruke GitHub.'; exit 1 }
+        $L = "$env:RUNNER_TOOL_CACHE\android-lager\$env:LAGER"
+        foreach ($m in 'gradle', 'hjem') { New-Item -ItemType Directory -Force "$L\$m" | Out-Null }
+        # Lav prioritet, så PC-en kan brukes imens. Skrives på nytt hver gang, og gamle oppstartsskript fjernes.
+        Remove-Item "$L\gradle\init.d", "$L\gradle\init.gradle", "$L\gradle\init.gradle.kts" -Recurse -Force -ErrorAction SilentlyContinue
+        [IO.File]::WriteAllText("$L\gradle\gradle.properties", "org.gradle.workers.max=12`norg.gradle.priority=low`n")
+        $ny = [ordered]@{ JAVA_HOME = "$V\jdk"; ANDROID_HOME = "$V\android"; ANDROID_SDK_ROOT = "$V\android"; ANDROID_USER_HOME = "$L\hjem\.android"
+          GRADLE_USER_HOME = "$L\gradle"; JAVA_TOOL_OPTIONS = "-Duser.home=$($L -replace '\\', '/')/hjem"; PYTHONUTF8 = '1' }
+        $utf8 = New-Object Text.UTF8Encoding $false
+        [IO.File]::AppendAllText($env:GITHUB_ENV, (($ny.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n") + "`n", $utf8)
+        # Den siste linja havner først i PATH
+        [IO.File]::AppendAllText($env:GITHUB_PATH, (@("$V\python\tools", "$V\jq", "$V\gradle\bin", "$V\jdk\bin", "$V\git\bin") -join "`n") + "`n", $utf8)
+        Write-Host "Byggemaskin: Windows-PC-en ($env:RUNNER_NAME). Verktøy: $V. Lager: $env:LAGER."
