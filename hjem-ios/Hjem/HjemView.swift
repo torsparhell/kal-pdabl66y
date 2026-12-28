@@ -1052,6 +1052,7 @@ struct Klokkelinje: View {
                 Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
                     .font(.headline).monospacedDigit().fixedSize()
             }
+            if !vegg.rediger { VeggKnapp() }
             if vegg.rediger {
                 leggTil
                 // Elisabeth har bare ett oppsett: nærhet gjelder Tors e-post og penger

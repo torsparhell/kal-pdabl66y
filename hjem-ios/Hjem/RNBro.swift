@@ -74,6 +74,7 @@ final class RNBro: ObservableObject {
     @Published private(set) var egenTopp = false
     /// Det React Native ber om å få åpnet
     @Published var visInnstillinger = false
+    @Published var visVegger = false
     @Published var visProfil: Profilvalg?
     struct Profilvalg: Identifiable { let id: String }
 
@@ -91,6 +92,8 @@ final class RNBro: ObservableObject {
     /// Tidsstemplene på det denne skjermen har skrevet: ekkoet fra sanntid skal ikke legge en eldre verdi tilbake
     private var egneTider: [String] = []
     private var klar = false
+    /// Radene er lest fra serveren siden appen startet
+    private(set) var lest = false
     private let lager = UserDefaults.standard
 
     private init() {
@@ -123,6 +126,8 @@ final class RNBro: ObservableObject {
         return ["type": "tilstand", "profil": v.profil, "naer": v.oppsett == .nær, "rediger": v.rediger, "start": start, "typer": typer,
                 "besok": Naerhet.shared.besøk, "aapen": Naerhet.shared.nær, "profiler": profiler,
                 "enhet": UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",
+                "vegg": Vegger.shared.rnId as Any? ?? NSNull(), "veggNavn": Vegger.shared.navn,
+                "vegger": Vegger.shared.sortert.map { ["id": $0, "navn": Vegger.shared.alle[$0]?.navn ?? "", "vist": $0 == Vegger.shared.vist] as [String: Any] },
                 "apning": UserDefaults.standard.string(forKey: Apning.nøkkel) ?? Apning.vend.rawValue,
                 "versjon": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "bro": RNKode.bro]
     }
@@ -304,6 +309,8 @@ final class RNBro: ObservableObject {
         case "topp": egenTopp = o["egen"] as? Bool ?? false
         case "profil": if let p = profil(o) { Vegg.shared.profil = p }
         case "aapneProfil": if let p = profil(o) { visProfil = Profilvalg(id: p) }
+        case "velgVegg": if let id = o["id"] as? String { VeggSynk.shared.bytt(til: id) }   // bare på iPhone; iPaden har sin egen
+        case "aapneVegger": if !Vegger.erPad { visVegger = true }
         case "aapneInnstillinger": visInnstillinger = true
         case "besok": if let på = o["paa"] as? Bool, på != Naerhet.shared.besøk { Naerhet.shared.besøk = på }
         case "laas": Naerhet.shared.lås()
@@ -471,6 +478,46 @@ final class RNBro: ObservableObject {
 
     func har(_ id: String) -> Bool { rader[id] != nil }
 
+    // MARK: Flere vegger
+
+    private static let oppsettene = Vegg.profiler.flatMap { p in (p == "Tor" ? ["borte", "naer"] : ["borte"]).map { (p, $0) } }
+
+    /// Oppsettene på en vegg, uten vegg-id i nøkkelen: «Tor.borte» → flisene
+    func oppsett(_ vegg: String?) -> [String: Any] {
+        var ut: [String: Any] = [:]
+        for (p, o) in Self.oppsettene { ut[p + "." + o] = rader[VeggNokkel.rnRad(vegg, p, o)] }
+        return ut
+    }
+    func tomt() -> [String: Any] { Dictionary(uniqueKeysWithValues: Self.oppsettene.map { ($0.0 + "." + $0.1, [Any]()) }) }
+
+    /// Oppsettene legges på veggen. Et som mangler, tas bort, så standarden gjelder.
+    func legg(_ nye: [String: Any], på vegg: String?) {
+        for (p, o) in Self.oppsettene {
+            let id = VeggNokkel.rnRad(vegg, p, o), v = nye[p + "." + o]
+            guard !likt(v, rader[id]) else { continue }
+            rader[id] = v
+            si(v.map { ["type": "rad", "id": id, "v": $0] } ?? ["type": "borte", "id": id])
+            merk(id)
+        }
+    }
+
+    func kopier(fra: String?, til: String, bareNye: Bool) {
+        var nye = oppsett(fra)
+        if bareNye { nye.merge(oppsett(til)) { _, alt in alt } }
+        legg(nye, på: til)
+    }
+
+    /// Flisene på en React Native-vegg, til miniatyrene
+    func ruter(_ id: String) -> [Vegger.Rute]? {
+        let farger = ["nedtelling": "#5E3AA8", "liste": "#1F7A4D", "notat": "#8A6A00", "timer": "#A8432A", "gjestenett": "#3A3A3C"]
+        return (rader[id] as? [[String: Any]])?.compactMap { f in
+            guard let x = f["x"] as? Double, let y = f["y"] as? Double, let b = f["b"] as? Double, let h = f["h"] as? Double, let type = f["type"] as? String else { return nil }
+            let egen = (f["id"] as? String).flatMap { rader[Self.innhold + $0] as? [String: Any] }?["farge"] as? String
+            let farge = FlisType(rawValue: type)?.miniFarge ?? Color(hex: egen ?? farger[type] ?? "#3A3A3C")
+            return .init(x: x, y: y, b: b, h: h, farge: farge)
+        }
+    }
+
     /// Slettet på en annen skjerm eller av chatten
     func slettet(_ id: String) {
         if id == "hjem.prove.rn" { RNKode.shared.tilInnebygd(); return }
@@ -483,6 +530,7 @@ final class RNBro: ObservableObject {
 
     /// Alle radene er hentet: det som er slettet på en annen skjerm, blir borte her også
     func hentet(_ finnes: Set<String>) {
+        lest = true
         if !finnes.contains("hjem.prove.rn") { RNKode.shared.tilInnebygd() }
         for id in rader.keys where !finnes.contains(id) && !usendt.contains(id) {
             rader[id] = nil

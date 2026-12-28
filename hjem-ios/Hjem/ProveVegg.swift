@@ -50,6 +50,8 @@ struct ProveOppsett: Decodable, Equatable {
 final class ProveData: ObservableObject {
     static let shared = ProveData()
     private static let oppsettId = "hjem.prove", valgId = "hjem.prove.valg"
+    /// Det samme valget på hver vegg (Vegger.swift)
+    static let valgNøkkel = "hjem.vegg.valg"
 
     @Published private(set) var oppsett = ProveOppsett()
     /// «vanlig», «prove» eller «rn» (React Native): det iPaden viser
@@ -76,11 +78,21 @@ final class ProveData: ObservableObject {
         if id == Self.oppsettId { les(raw) }
         if id == "hjem.prove.rn" { RNKode.shared.ta(raw) }
         RNBro.shared.ta(id, raw, tid: tid)
-        if id == Self.valgId, let v = try? JSONDecoder().decode(Rad<String>.self, from: raw).v {
-            ipad = v
-            UserDefaults.standard.set(v, forKey: "hjem.prove.ipad")
+        if id == Self.valgId {
+            Vegger.shared.ta(id, raw)
+            // Den felles raden gjelder bare til veggene har hver sin
+            if Vegger.shared.rnId == nil, let v = try? JSONDecoder().decode(Rad<String>.self, from: raw).v { sett(v) }
         }
     }
+
+    private func sett(_ v: String) {
+        guard v != ipad else { return }
+        ipad = v
+        UserDefaults.standard.set(v, forKey: "hjem.prove.ipad")
+    }
+
+    /// En annen vegg vises, eller valget på den er endret
+    func byttetVegg() { if let v = Vegger.shared.vist { sett(Vegger.shared.viser(v)) } }
 
     func hent() async {
         guard API.shared.isLoggedIn else { return }
@@ -107,15 +119,17 @@ final class ProveData: ObservableObject {
         guard v != før else { return }
         ipad = v
         feil = nil
+        let id = Vegger.shared.rnId.map { VeggNokkel.rad(Self.valgNøkkel, $0) } ?? Self.valgId
         Task {
             do {
-                let body = try JSONSerialization.data(withJSONObject: ["id": Self.valgId, "data": ["v": v], "updated_at": Dato.iso()])
+                let body = try JSONSerialization.data(withJSONObject: ["id": id, "data": ["v": v], "updated_at": Dato.iso()])
                 try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id")],
                                           body: body, prefer: "resolution=merge-duplicates,return=minimal")
                 UserDefaults.standard.set(v, forKey: "hjem.prove.ipad")
+                Vegger.shared.ta(id, try JSONSerialization.data(withJSONObject: ["v": v]))
             } catch {
                 ipad = før
-                feil = "iPaden ble ikke byttet: \(hjemFeiltekst(error)) (\(hjemFeilkode(error)))"
+                feil = "Veggen ble ikke byttet: \(hjemFeiltekst(error)) (\(hjemFeilkode(error)))"
                 Feillogg.logg("vegg.prove.valg", "\(error)")
             }
         }

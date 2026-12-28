@@ -88,6 +88,40 @@ enum SBHjem {
         Vegg.shared.rediger = false
     }
 
+    /// Flere vegger: navn på rader, bytte, endringer som ikke er sendt, og en vegg som slettes mens den vises
+    static func prøvVegger() async {
+        noter("vegger nøkler: \(VeggNokkel.rad("hjem.vegg.fliser.naer.Elisabeth", "a1")) \(VeggNokkel.tolk("hjem.vegger.a1.fliser.naer").map { "\($0.vegg)|\($0.n ?? "-")" } ?? "nil") \(VeggNokkel.tolk("hjem.vegger.a1").map { "\($0.vegg)|\($0.n ?? "-")" } ?? "nil") \(VeggNokkel.tolk("hjem.vegg.fliser") == nil) \(VeggNokkel.rnRad(nil, "Tor", "borte")) \(VeggNokkel.rnRad("a1", "Tor", "naer")) \(VeggNokkel.ledigNavn(["iPad", "iPad 2"]))")
+        func d(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: ["v": o, "fra": "x"]) }
+        func f(_ t: String, _ x: Int, _ y: Int, _ b: Int, _ h: Int) -> [String: Any] { ["type": t, "x": x, "y": y, "b": b, "h": h] }
+        let gamle: [String: Data] = ["hjem.vegg.fliser": d([f("klokke", 0, 0, 1, 1)]), "hjem.vegg.skjerm": d(["b": 1080, "h": 810])]
+        let v = Vegger.shared
+        v.hentet(gamle)
+        let førOppdatert = "\(v.navn) \(v.serverRad("hjem.vegg.fliser")) rn \(v.rnId ?? "nil")"
+        var nye = gamle
+        nye["hjem.vegger.gang"] = d(["navn": "Gang", "laget": "2026-12-28T09:00:00Z", "enhet": "A"])
+        nye["hjem.vegger.gang.fliser"] = d([f("klokke", 0, 0, 1, 1), f("vaer", 1, 0, 2, 2)])
+        nye["hjem.vegger.b2"] = d(["navn": "Kjøkken", "laget": "2026-12-28T10:00:00Z", "enhet": "B"])
+        nye["hjem.vegger.b2.fliser"] = d([f("handle", 0, 0, 1, 4), f("brev", 1, 0, 1, 2), f("bilder", 2, 0, 1, 2)])
+        nye["hjem.vegger.c3"] = d(["navn": "Kjøkken", "laget": "2026-12-28T11:00:00Z", "enhet": "C"])
+        v.hentet(nye)
+        noter("vegger: gammel iPad «\(førOppdatert)», nå \(v.sortert) viser \(v.vist ?? "nil") \(v.serverRad("hjem.vegg.fliser"))")
+        VeggSynk.shared.bytt(til: "b2")
+        let b2 = Vegg.shared.fliser(for: "hjem.vegg.fliser").map(\.type.rawValue)
+        // Endres uten nett, og telefonen går til en annen vegg og tilbake
+        Vegg.shared.bruk([VeggFlis(type: .huske, x: 0, y: 0, b: 1, h: 1)], for: "hjem.vegg.fliser")
+        VeggSynk.shared.bytt(til: "gang")
+        let gang = Vegg.shared.fliser(for: "hjem.vegg.fliser").map(\.type.rawValue)
+        VeggSynk.shared.bytt(til: "b2")
+        noter("vegger bytte: b2 \(b2), gang \(gang), b2 igjen \(Vegg.shared.fliser(for: "hjem.vegg.fliser").map(\.type.rawValue)), miniatyr \(v.ruter("gang").count) ruter, usendt \(UserDefaults.standard.dictionary(forKey: "hjem.vegger.parkert")?.keys.sorted() ?? [])")
+        try? await Task.sleep(for: .seconds(1))
+        RNBro.shared.visVegger = true
+        try? await Task.sleep(for: .seconds(2))
+        noter("veggarket: \(await lest().filter { ["Vegger", "Gang", "Kjøkken", "Ferdig"].contains($0) })")
+        v.slettet("hjem.vegger.b2")
+        noter("vegg slettet mens den vises: nå \(v.vist ?? "nil"), igjen \(v.sortert)")
+        RNBro.shared.visVegger = false
+    }
+
     static func prøvTopp() async {
         Naerhet.shared.besøk = false
         try? await Task.sleep(for: .seconds(2))
@@ -203,6 +237,7 @@ enum SBHjem {
             SBScene("rediger", sider: 1, etter: { Vegg.shared.rediger = true; await skriv("rediger") }) { vegg },
             SBScene("flisvalg", sider: 1, etter: { await prøvFlisvalg() }) { vegg },
             SBScene("hull", sider: 1, for_: { leggHull() }, etter: { await prøvHull() }) { vegg },
+            SBScene("vegger", sider: 1, etter: { await prøvVegger() }) { vegg },
             SBScene("topp", sider: 1, etter: { await prøvTopp() }) { vegg },
             SBScene("legg-til", sider: 1, etter: { Vegg.shared.visLeggTil = true; await skriv("legg-til") }) { vegg },
         ]

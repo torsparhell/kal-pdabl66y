@@ -204,6 +204,7 @@ struct ReactVegg: View {
         .sheet(item: $bro.størrelse) { t in
             FlisStorrelseArk(type: t) { bro.valgt($0) }.environmentObject(store).environmentObject(MacData.shared)
         }
+        .sheet(isPresented: $bro.visVegger) { VeggerArk() }
         .sheet(item: $bro.visProfil) { ProfilSide(profil: $0.id) }
         .onChange(of: bro.visInnstillinger) { if bro.visInnstillinger { bro.visInnstillinger = false; innstillinger() } }
         // Navn, ikon og farge på profilene lagres rett i UserDefaults, også fra den andre skjermen. Bare det som er nytt, sendes.

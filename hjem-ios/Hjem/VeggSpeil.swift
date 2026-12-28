@@ -37,7 +37,8 @@ struct VeggSpeil: View {
 /// Holder veggen lik på iPaden og iPhone Duo: fliser, plass, størrelse og valg i hver flis, for «Nær» og «Borte» og begge
 /// profilene, og åpning, besøk og profilenes utseende. Ligger i hjem_innstillinger (id «hjem.vegg.…»), og endringer kommer
 /// med sanntid. Hva som er framme akkurat nå (Nær/Borte og profil) er hver skjerm sitt.
-/// iPaden er fasit: bare den legger inn første utgave, så telefonen aldri skriver over veggen med standarden.
+/// Hver iPad har sin egen vegg (Vegger.swift); her synkes den som vises. iPaden er fasit: bare den legger inn første utgave,
+/// så telefonen aldri skriver over veggen med standarden.
 @MainActor
 final class VeggSynk: ObservableObject {
     static let shared = VeggSynk()
@@ -62,9 +63,15 @@ final class VeggSynk: ObservableObject {
     private var sender = false
     /// Teller sendinger: en henting som gikk samtidig, kan ha lest det gamle
     private var sendt = 0
+    /// Endret på en vegg telefonen har gått bort fra, og ikke sendt ennå: rad → verdien. Overlever at appen lukkes.
+    private var parkert: [String: String] = UserDefaults.standard.dictionary(forKey: "hjem.vegger.parkert") as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(parkert, forKey: "hjem.vegger.parkert") }
+    }
     /// Rader fra en nyere versjon som ikke lot seg lese her. De skrives aldri over.
     private var ukjente: Set<String> = []
     private var avvist = false
+    /// Radene iPaden skal legge inn for første gang. Står til de er skrevet.
+    private var mangler: Set<String> = []
     private var bruker = false
     private var lytter: AnyCancellable?
     /// Forbindelsen som er i gang, og om serveren har svart på siste livstegn
@@ -76,7 +83,7 @@ final class VeggSynk: ObservableObject {
     private var erVeggskjerm: Bool { UIDevice.current.userInterfaceIdiom == .pad && Store.shared.erFastVegg }
 
     private init() {
-        if let d = UserDefaults.standard.data(forKey: Self.skjermNøkkel), let s = try? JSONDecoder().decode(Skjerm.self, from: d) {
+        if let d = UserDefaults.standard.data(forKey: Vegger.lokal(Self.skjermNøkkel)), let s = try? JSONDecoder().decode(Skjerm.self, from: d) {
             skjerm = CGSize(width: s.b, height: s.h)
         }
         // Åpning og profilenes navn, ikon og farge lagres rett i UserDefaults fra flere skjermer
@@ -122,10 +129,13 @@ final class VeggSynk: ObservableObject {
         }
     }
 
+    /// Raden på serveren. Utseendet er felles for alle veggene.
+    private func rad(_ n: String) -> String { n == Self.utseendeNøkkel ? n : Vegger.shared.serverRad(n) }
+
     /// Det begge skjermene sist var enige om. Er det som ligger her noe annet, er det en endring som skal sendes.
-    private func sist(_ n: String) -> String? { UserDefaults.standard.string(forKey: "synk." + n) }
+    private func sist(_ n: String) -> String? { UserDefaults.standard.string(forKey: "synk." + rad(n)) }
     private func settSist(_ n: String, _ t: String?) {
-        if sist(n) != t { UserDefaults.standard.set(t, forKey: "synk." + n) }
+        if sist(n) != t { UserDefaults.standard.set(t, forKey: "synk." + rad(n)) }
     }
 
     // MARK: Ut
@@ -139,7 +149,7 @@ final class VeggSynk: ObservableObject {
     }
 
     private func lagreSkjerm() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(Skjerm(b: skjerm.width, h: skjerm.height)), forKey: Self.skjermNøkkel)
+        UserDefaults.standard.set(try? JSONEncoder().encode(Skjerm(b: skjerm.width, h: skjerm.height)), forKey: Vegger.lokal(Self.skjermNøkkel))
     }
 
     /// Noe på veggen er endret her. Flere endringer på rappen sendes samlet.
@@ -159,24 +169,146 @@ final class VeggSynk: ObservableObject {
         guard !sender, !avvist, API.shared.isLoggedIn else { return }
         sender = true
         defer { sender = false }
-        var nye = første
-        while let n = Self.nøkler.first(where: { n in
-            !ukjente.contains(n) && (nye.contains(n) || (sist(n) != nil && sist(n) != lokal(n)))
+        guard await sendParkert() else { return }
+        mangler.formUnion(første)
+        // En iPad som ikke er registrert ennå, har ingen egne rader å skrive i
+        let nøkler = erVeggskjerm && Vegger.shared.vist == nil ? [Self.utseendeNøkkel] : Self.nøkler
+        while let n = nøkler.first(where: { n in
+            !ukjente.contains(rad(n)) && (mangler.contains(n) || (sist(n) != nil && sist(n) != lokal(n)))
         }) {
-            nye.remove(n)
-            guard let t = lokal(n), let v = try? JSONSerialization.jsonObject(with: Data(t.utf8)) else { return }
+            guard let t = lokal(n) else { return }
+            let id = rad(n)
             do {
-                let body = try JSONSerialization.data(withJSONObject: ["id": n, "data": ["v": v, "fra": enhet], "updated_at": Dato.iso()])
-                sendt += 1
-                try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id")],
-                                          body: body, prefer: "resolution=merge-duplicates,return=minimal")
-                sendt += 1
-                settSist(n, t)
+                try await skriv(id, t)
+                // Veggen kan være byttet imens: noter på raden som ble skrevet
+                UserDefaults.standard.set(t, forKey: "synk." + id)
+                mangler.remove(n)
             } catch {
                 meld(error, "sending")
                 return
             }
         }
+    }
+
+    private func skriv(_ id: String, _ t: String) async throws {
+        let v = try JSONSerialization.jsonObject(with: Data(t.utf8), options: .fragmentsAllowed)
+        let data = try JSONSerialization.data(withJSONObject: ["v": v, "fra": enhet])
+        let body = try JSONSerialization.data(withJSONObject: ["id": id, "data": ["v": v, "fra": enhet], "updated_at": Dato.iso()])
+        sendt += 1
+        try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id")],
+                                  body: body, prefer: "resolution=merge-duplicates,return=minimal")
+        sendt += 1
+        Vegger.shared.ta(id, data)
+    }
+
+    // MARK: Flere vegger
+
+    private func sendParkert() async -> Bool {
+        while let (id, t) = parkert.first {
+            // Veggen er slettet: da er det ingenting å endre
+            if let v = VeggNokkel.tolk(id)?.vegg, Vegger.shared.alle[v] == nil { parkert[id] = nil; continue }
+            do {
+                try await skriv(id, t)
+                if parkert[id] == t { parkert[id] = nil }
+            } catch {
+                meld(error, "sending")
+                return false
+            }
+        }
+        return true
+    }
+
+    static func fliser(_ raw: Data) -> [VeggFlis]? { try? JSONDecoder().decode(Pakke<[VeggFlis]>.self, from: raw).v }
+
+    /// iPhone: vis en annen vegg. Det som er endret og ikke sendt på den forrige, sendes likevel.
+    func bytt(til id: String) {
+        guard !Vegger.erPad, Vegger.shared.alle[id] != nil, id != Vegger.shared.vist else { return }
+        venter?.cancel()
+        for n in Self.nøkler where n != Self.utseendeNøkkel {
+            if let s = sist(n), let t = lokal(n), s != t { parkert[rad(n)] = t; settSist(n, t) }
+        }
+        bruker = true
+        defer { bruker = false }
+        Vegger.shared.sett(vist: id)
+        Vegg.shared.lesPåNytt()
+        skjerm = CGSize(width: 1080, height: 810)
+        if let d = UserDefaults.standard.data(forKey: Vegger.lokal(Self.skjermNøkkel)), let s = try? JSONDecoder().decode(Skjerm.self, from: d) {
+            skjerm = CGSize(width: s.b, height: s.h)
+        }
+        // Det serveren sist hadde, legges inn med en gang
+        for n in Self.nøkler where n != Self.utseendeNøkkel { if parkert[rad(n)] == nil, let raw = Vegger.shared.rader[rad(n)] { bruk(n, raw) } }
+        ProveData.shared.byttetVegg()
+        RNBro.shared.meldTilstand()
+        Task { await send() }
+    }
+
+    /// iPaden får sin egen vegg første gang den har nett. Den som fantes fra før, blir «Gang» og beholder alt.
+    private func registrer() async {
+        guard erVeggskjerm, RNBro.shared.lest else { return }
+        let v = Vegger.shared
+        if let id = v.vist {
+            // Raden er slettet mens iPaden fortsatt henger her: legg den inn igjen
+            if v.alle[id] == nil { v.registrert(id, .init(navn: UserDefaults.standard.string(forKey: "hjem.vegger.navn") ?? "iPad", laget: Dato.iso(), enhet: enhet)); sendInfo() }
+            return
+        }
+        for _ in 0..<3 {
+            let (id, info) = v.forslag(enhet: enhet)
+            do {
+                let verdi = try JSONSerialization.jsonObject(with: JSONEncoder().encode(info))
+                let body = try JSONSerialization.data(withJSONObject: ["id": VeggNokkel.info(id), "data": ["v": verdi, "fra": enhet], "updated_at": Dato.iso()])
+                let svar = try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id"), URLQueryItem(name: "select", value: "id")],
+                                                     body: body, prefer: "resolution=ignore-duplicates,return=representation")
+                // Tomt svar: en annen iPad tok den samme id-en akkurat nå. Er det ikke denne iPaden selv, prøves en ny.
+                if (try JSONSerialization.jsonObject(with: svar) as? [Any])?.isEmpty != false, v.alle[id]?.enhet != enhet {
+                    v.ta(VeggNokkel.info(id), try JSONSerialization.data(withJSONObject: ["v": ["navn": info.navn, "laget": info.laget, "enhet": "annen"]]))
+                    continue
+                }
+                v.registrert(id, info)
+                UserDefaults.standard.set(info.navn, forKey: "hjem.vegger.navn")
+                // Hadde iPaden en vegg fra før, beholder den alt. De gamle radene står urørt.
+                if v.hadde { RNBro.shared.kopier(fra: nil, til: id, bareNye: true) }
+                try await skriv(VeggNokkel.rad(ProveData.valgNøkkel, id), Self.tekst(v.hadde ? ProveData.shared.ipad : "vanlig") ?? "\"vanlig\"")
+                ProveData.shared.byttetVegg()
+                RNBro.shared.meldTilstand()
+                return
+            } catch {
+                meld(error, "registrering")
+                return
+            }
+        }
+    }
+
+    /// Navnet på veggen er endret
+    func sendInfo() {
+        guard let id = Vegger.shared.vist, let info = Vegger.shared.alle[id], let t = Self.tekst(info) else { return }
+        UserDefaults.standard.set(info.navn, forKey: "hjem.vegger.navn")
+        parkert[VeggNokkel.info(id)] = t
+        Task { await send() }
+    }
+
+    /// Oppsettet på denne skjermen, til Angre
+    struct Kopi { var fliser: [String: [VeggFlis]]; var rn: [String: Any]; var viser: String }
+    func kopi() -> Kopi {
+        Kopi(fliser: Dictionary(uniqueKeysWithValues: Vegg.alleNøkler.map { ($0, Vegg.shared.fliser(for: $0)) }),
+             rn: RNBro.shared.oppsett(Vegger.shared.rnId), viser: ProveData.shared.ipad)
+    }
+    func legg(_ k: Kopi) {
+        for (n, f) in k.fliser { Vegg.shared.bruk(f, for: n) }
+        RNBro.shared.legg(k.rn, på: Vegger.shared.rnId)
+        ProveData.shared.settIpad(k.viser)
+        endret()
+    }
+    /// nil: tom vegg
+    func startMed(_ id: String?) {
+        let v = Vegger.shared
+        var k = Kopi(fliser: [:], rn: [:], viser: id.map(v.viser) ?? ProveData.shared.ipad)
+        let gammel = id.map { v.alle[$0]?.gammel == true } ?? false
+        for n in Vegg.alleNøkler {
+            guard let id else { k.fliser[n] = []; continue }
+            k.fliser[n] = v.rader[gammel ? n : VeggNokkel.rad(n, id)].flatMap(Self.fliser)
+        }
+        k.rn = id == nil ? RNBro.shared.tomt() : RNBro.shared.oppsett(gammel ? nil : id)
+        legg(k)
     }
 
     private func meld(_ error: Error, _ hvor: String) {
@@ -198,12 +330,14 @@ final class VeggSynk: ObservableObject {
         let nr = sendt
         do {
             let rader = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
-                URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "id", value: "like.hjem.vegg.*"),
+                URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "id", value: "like.hjem.vegg*"),
             ])
             guard nr == sendt else { return }
+            Vegger.shared.hentet(Dictionary(rader.map { ($0.id, $0.data.raw) }, uniquingKeysWith: { a, _ in a }))
+            await registrer()
             for r in rader { ta(r.id, r.data.raw) }
             let finnes = Set(rader.map(\.id))
-            await send(første: erVeggskjerm ? Set(Self.nøkler).subtracting(finnes) : [])
+            await send(første: erVeggskjerm ? Set(Self.nøkler.filter { !finnes.contains(rad($0)) }) : [])
         } catch {
             meld(error, "henting")
         }
@@ -279,7 +413,7 @@ final class VeggSynk: ObservableObject {
                     let data = payload["data"] as? [String: Any]
                     // En slettet rad har bare id-en, i «old_record»
                     if data?["type"] as? String == "DELETE" {
-                        if let id = (data?["old_record"] as? [String: Any])?["id"] as? String { RNBro.shared.slettet(id) }
+                        if let id = (data?["old_record"] as? [String: Any])?["id"] as? String { RNBro.shared.slettet(id); veggSlettet(id) }
                         continue
                     }
                     guard let rad = data?["record"] as? [String: Any] else { continue }
@@ -314,14 +448,32 @@ final class VeggSynk: ObservableObject {
            let raw = try? JSONSerialization.data(withJSONObject: data) { SpotifyStyrer.shared.ta(raw); return }
         if let id = rad["id"] as? String, id.hasPrefix("hjem.prove"), let data = rad["data"],
            let raw = try? JSONSerialization.data(withJSONObject: data) { ProveData.shared.ta(id, raw, tid: rad["updated_at"] as? String); return }
-        guard let id = rad["id"] as? String, id.hasPrefix("hjem.vegg."), let data = rad["data"],
-              let raw = try? JSONSerialization.data(withJSONObject: data),
-              (try? JSONDecoder().decode(Avsender.self, from: raw))?.fra != enhet else { return }
+        guard let id = rad["id"] as? String, id.hasPrefix("hjem.vegg"), let data = rad["data"],
+              let raw = try? JSONSerialization.data(withJSONObject: data) else { return }
+        Vegger.shared.ta(id, raw)
+        guard (try? JSONDecoder().decode(Avsender.self, from: raw))?.fra != enhet else { return }
         ta(id, raw)
     }
 
-    private func ta(_ n: String, _ raw: Data) {
-        guard Self.nøkler.contains(n) else { return }
+    private func veggSlettet(_ id: String) {
+        guard VeggNokkel.tolk(id) != nil else { return }
+        Vegger.shared.slettet(id)
+        // Slettet mens iPaden henger her: den legger seg inn igjen
+        if erVeggskjerm { Task { await hent() } }
+    }
+
+    /// En rad fra serveren. Bare de som gjelder veggen som vises, brukes her.
+    private func ta(_ id: String, _ raw: Data) {
+        guard parkert[id] == nil else { return }
+        if id == Self.utseendeNøkkel { bruk(id, raw); return }
+        // En iPad som ikke er registrert, skal ikke få flisene til den gamle veggen
+        if erVeggskjerm, Vegger.shared.vist == nil { return }
+        if let t = VeggNokkel.tolk(id), let n = t.n, t.vegg == Vegger.shared.vist, n == ProveData.valgNøkkel { ProveData.shared.byttetVegg(); return }
+        guard let n = Self.nøkler.first(where: { $0 != Self.utseendeNøkkel && rad($0) == id }) else { return }
+        bruk(n, raw)
+    }
+
+    private func bruk(_ n: String, _ raw: Data) {
         // Endret her og ikke sendt ennå: den endringen er nyest og går ut
         let her = lokal(n)
         if let s = sist(n), s != her { return }
@@ -329,7 +481,7 @@ final class VeggSynk: ObservableObject {
         defer { bruker = false }
         func pakke<T: Codable>(_ t: T.Type) -> T? {
             let p = try? JSONDecoder().decode(Pakke<T>.self, from: raw)
-            if p == nil { ukjente.insert(n) } else { ukjente.remove(n) }
+            if p == nil { ukjente.insert(rad(n)) } else { ukjente.remove(rad(n)) }
             return p?.v
         }
         switch n {

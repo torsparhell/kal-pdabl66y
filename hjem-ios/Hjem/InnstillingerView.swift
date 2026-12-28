@@ -27,6 +27,8 @@ struct InnstillingerView: View {
                     Text("Veggskjerm holder skjermen på.")
                 }
 
+                if Vegger.erPad, store.erFastVegg { DenneSkjermen() }
+
                 if store.hvem == "Tor", store.erFastVegg || UIDevice.current.userInterfaceIdiom == .phone { ProveValg() }
 
                 Section {
@@ -103,6 +105,7 @@ struct InnstillingerView: View {
 /// Prøveveggen (Tor 28.12.2026): hva iPhone Duo og iPaden viser
 private struct ProveValg: View {
     @ObservedObject private var data = ProveData.shared
+    @ObservedObject private var vegger = Vegger.shared
     @AppStorage("hjem.prove.speil") private var speil = ""
 
     var body: some View {
@@ -114,7 +117,7 @@ private struct ProveValg: View {
                     Text("React Native (prøve)").tag("rn")
                 }
             }
-            Picker("iPaden viser", selection: Binding(get: { data.ipad }, set: { data.settIpad($0) })) {
+            Picker(vegger.navn.isEmpty ? "iPaden viser" : "«\(vegger.navn)» viser", selection: Binding(get: { data.ipad }, set: { data.settIpad($0) })) {
                 Text("Vanlig").tag("vanlig")
                 Text("Prøve").tag("prove")
                 Text("React Native (prøve)").tag("rn")

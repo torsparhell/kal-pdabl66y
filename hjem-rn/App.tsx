@@ -165,8 +165,8 @@ function Vegg() {
     lagreFliser(for_.filter((a) => a.id !== f.id));
     const navn = erNy(f) ? innhold(f.id)?.navn || STANDARD[f.type as Innhold['type']].navn : t.typer.find((x) => x.type === f.type)?.navn ?? 'Flisa';
     // Angre gjelder veggen flisa sto på, også når profilen er byttet imens
-    const { naer, profil } = t;
-    settBoble({ tekst: `${navn} er tatt bort`, angre: () => lagreFliser(for_, naer, profil) });
+    const { naer, profil, vegg } = t;
+    settBoble({ tekst: `${navn} er tatt bort`, angre: () => lagreFliser(for_, naer, profil, vegg) });
   };
 
   useEffect(() => {
@@ -207,14 +207,14 @@ function Vegg() {
     const ny = t.nyFlis;
     if (!ny) return;
     utfort('nyFlis');
-    const for_ = fliser(), { naer, profil } = t;
+    const for_ = fliser(), { naer, profil, vegg } = t;
     if (for_.some((a) => a.id === ny.type)) return;
     const etter = medStr(for_, { id: ny.type, type: ny.type, x: 0, y: 0, b: klem(ny.b, 1, KOL), h: klem(ny.h, 1, RAD) });
     if (!etter) { settBoble({ tekst: 'Ikke plass til den størrelsen. Ta bort en flis først' }); return; }
     lagreFliser(etter);
     // Måtte noen flyttes, skal det kunne angres
     if (for_.some((a) => { const b = etter.find((e) => e.id === a.id); return b?.x !== a.x || b?.y !== a.y; })) {
-      settBoble({ tekst: 'Andre fliser er flyttet for å få plass', angre: () => lagreFliser(for_, naer, profil) });
+      settBoble({ tekst: 'Andre fliser er flyttet for å få plass', angre: () => lagreFliser(for_, naer, profil, vegg) });
     }
   }, [t.nyFlis]);
 

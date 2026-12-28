@@ -156,7 +156,9 @@ final class Vegg: ObservableObject {
     }
 
     private static func les(_ nøkkel: String) -> [VeggFlis]? {
-        guard let d = UserDefaults.standard.data(forKey: nøkkel) else { return nil }
+        // iPhone: første gang etter oppdateringen ligger den gamle veggen under det gamle navnet
+        guard let d = UserDefaults.standard.data(forKey: Vegger.lokal(nøkkel))
+                ?? (Vegger.lokal(nøkkel) == "v.\(VeggNokkel.første).\(nøkkel)" ? UserDefaults.standard.data(forKey: nøkkel) : nil) else { return nil }
         // En flis denne versjonen ikke kjenner, faller ut alene. Før falt hele oppsettet tilbake til standarden.
         struct Kanskje: Decodable {
             var flis: VeggFlis?
@@ -167,7 +169,7 @@ final class Vegg: ObservableObject {
         return kjente.isEmpty && !alle.isEmpty ? nil : kjente
     }
     private static func lagre(_ f: [VeggFlis], _ nøkkel: String) {
-        UserDefaults.standard.set(try? JSONEncoder().encode(f), forKey: nøkkel)
+        UserDefaults.standard.set(try? JSONEncoder().encode(f), forKey: Vegger.lokal(nøkkel))
         VeggSynk.shared.endret()
     }
 
@@ -181,6 +183,15 @@ final class Vegg: ObservableObject {
         if n == Self.nøkkel(Self.nærNøkkel, profil) { return nære }
         let p = Self.profiler.first { n.hasSuffix(".\($0)") } ?? "Tor"
         return n.hasPrefix(Self.nærNøkkel) ? Self.lesNære(p) : Self.les(n) ?? Self.startFor(p)
+    }
+
+    /// iPhone viser en annen vegg
+    func lesPåNytt() {
+        withAnimation(.snappy) {
+            borte = Self.les(Self.nøkkel(Self.nøkkel, profil)) ?? Self.startFor(profil)
+            nære = Self.lesNære(profil)
+        }
+        angre = nil
     }
 
     /// Fliser flyttet på den andre skjermen
