@@ -1177,18 +1177,50 @@ extension Store {
         }
     }
     /// Skriver ett valg til Historikk med en gang (vises før det er sendt).
-    func loggHendelse(_ tekst: String, symbol: String, taskId: String?, angre: HendelseAngre? = nil) async {
+    @discardableResult
+    func loggHendelse(_ tekst: String, symbol: String, taskId: String?, angre: HendelseAngre? = nil, tid gjort: Date? = nil) async -> String {
         let id = UUID().uuidString.lowercased()
-        let tid = ISO8601DateFormatter().string(from: Date())
+        let tid = ISO8601DateFormatter().string(from: gjort ?? Date())
         hendelser.insert(Hendelse(id: id, tid: tid, task_id: taskId, tekst: tekst, symbol: symbol, angre: angre, angret: false), at: 0)
         var f: [String: Any] = ["id": id, "tid": tid, "tekst": tekst, "symbol": symbol]
         if let taskId { f["task_id"] = taskId }
         if let angre, let d = try? JSONEncoder().encode(angre), let o = try? JSONSerialization.jsonObject(with: d) { f["angre"] = o }
         await iKo(.settInn("gjoreliste_hendelser", id, f))
+        return id
+    }
+    /// Raden i Historikk for et husarbeid som gjentas (samme på nettsiden og i databasen, hjem_fullfor_oppgave).
+    static let husarbeidSymbol = "house"
+    /// Oppgaven uten avkryssingen på `dag`: var det den siste, kommer datoen og «Ikke nå» tilbake slik de var.
+    /// Er den gjort igjen senere, tas bare dagen (og poengene) ut, og neste gang står.
+    static func utenAvkryssing(_ cur: TaskRow, forrige p: TaskRow, dag: String, today: String) -> TaskRow {
+        var n = cur
+        var log = cur.log ?? []
+        guard let i = log.lastIndex(of: dag) else { return cur }   // alt tatt ut
+        log.remove(at: i)
+        n.log = log
+        if log.sorted() == (p.log ?? []).sorted() {
+            n.next = p.next; n.snooze = p.snooze; n.snooze_grunn = p.snooze_grunn
+        } else if !log.contains(where: { $0 >= dag }) {
+            // Flere avkryssinger angret i en annen rekkefølge: regnes fra den siste som står igjen, som i removeChore
+            let next = log.max().flatMap { l in cur.e.map { Day.add(l, $0) } } ?? today
+            n.next = next
+            n.snooze = next > today ? next : nil
+        }
+        return n
     }
     /// Angre et valg fra Historikk: oppgaven tilbake slik den var, og en oppgave valget laget strøkes igjen.
     func angreHendelse(_ h: Hendelse) async {
         guard let a = h.angre, h.angret != true else { return }
+        // Husarbeid som gjentas (Tor 28.12.2026): bare avkryssingen tas tilbake, aldri tittel eller notat
+        if h.symbol == Self.husarbeidSymbol {
+            if let p = a.forrige, let cur = tasks.first(where: { $0.id == p.id }), let dag = lokalDag(h.tid) {
+                await apply(Self.utenAvkryssing(cur, forrige: p, dag: dag, today: today), undoText: nil, prev: cur)
+            }
+            if let i = hendelser.firstIndex(where: { $0.id == h.id }) { hendelser[i].angret = true }
+            await iKo(.oppdater("gjoreliste_hendelser", h.id, ["angret": true]))
+            Haptikk.valg()
+            return
+        }
         if let ny = a.ny_id, let t = tasks.first(where: { $0.id == ny }), t.dropped != true, t.done != true {
             await drop(t)
         }
@@ -1370,7 +1402,7 @@ extension Store {
         case "stryk":
             await drop(cur)
         case "gjort":
-            await complete(cur)
+            await complete(cur, historikk: false)
         case "ny_oppgave":
             if let nyT = v.t { nyId = await add(nyT) }
         default:
@@ -1458,7 +1490,7 @@ extension Store {
                     await ikkeNaa(cur)
                 }
             case "stryk": await drop(cur)
-            case "gjort": await complete(cur)
+            case "gjort": await complete(cur, historikk: false)
             default: break
             }
             await loggHendelse(hendelseTekst(cur, v), symbol: v.symbol, taskId: t.id, angre: HendelseAngre(forrige: cur, ny_id: nil))

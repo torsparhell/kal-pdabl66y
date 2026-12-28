@@ -193,6 +193,8 @@ struct UndoItem: Identifiable {
     var bonusWin: String? = nil
     /// Tidspunktet avkryssingen fikk i kombo-rekken, så et angre ikke teller mot komboen (feiljakt 2026-12-12-gk-gjore-12).
     var kombo: Date? = nil
+    /// Raden avkryssingen fikk i Historikk. Angres den i boblen, var den aldri gjort, og raden tas bort igjen.
+    var hendelse: String? = nil
     /// Egen angre-handling for ting som ikke bare er en endret oppgave (for eksempel en ny oppgave).
     var action: (@MainActor () async -> Void)? = nil
 }
@@ -1156,7 +1158,7 @@ final class Store: ObservableObject {
     }
     func openList(ignoringTime: Bool = false) -> [TaskRow] {
         // Bøtte og forfallsdag regnes ut én gang per oppgave, ikke i hver sammenligning (4.12.2026)
-        tasks.filter(ignoringTime ? isOpenIgnoringTime : isOpen)
+        fontenenForst(tasks.filter(ignoringTime ? isOpenIgnoringTime : isOpen)
             .map { (t: $0, b: bucket($0), d: dueOf($0)) }
             .sorted { x, y in
                 if x.b != y.b { return x.b < y.b }
@@ -1165,7 +1167,7 @@ final class Store: ObservableObject {
                 if (a.i ?? 0) != (b.i ?? 0) { return (a.i ?? 0) > (b.i ?? 0) }
                 return (a.m ?? 0) < (b.m ?? 0)
             }
-            .map(\.t)
+            .map(\.t))
     }
     func urgentCount(_ list: [TaskRow]) -> Int { list.filter { bucket($0) == 0 }.count }
     func topCount(_ list: [TaskRow]) -> Int { min(list.count, max(5, min(urgentCount(list), 7))) }
@@ -1428,7 +1430,8 @@ final class Store: ObservableObject {
     private var lukker: Set<String> = []
 
     /// `nar`: når avkryssingen ble gjort, hvis det var tidligere (fra widgeten). Da føres den på den dagen.
-    func complete(_ t: TaskRow, fromReminders: Bool = false, nar: Date? = nil) async {
+    /// `historikk`: false når den som kaller selv fører avkryssingen i Historikk («Claude foreslår»).
+    func complete(_ t: TaskRow, fromReminders: Bool = false, nar: Date? = nil, historikk: Bool = true) async {
         guard !lukker.contains(t.id) else { return }
         lukker.insert(t.id)
         Task { @MainActor [weak self] in
@@ -1459,6 +1462,12 @@ final class Store: ObservableObject {
         await apply(n, undoText: fromReminders ? nil : tekst, prev: cur)
         if let w = spill.winId, undoItem != nil { undoItem?.bonusWin = w }
         if undoItem != nil { undoItem?.kombo = kombo }
+        // Husarbeid som gjentas, blir aldri «gjort», så avkryssingen føres i Historikk med oppgaven slik den var (Tor 28.12.2026)
+        if historikk, cur.e != nil, isChore(cur) || Self.fonteneOppgaver.contains(cur.id) {
+            let h = await loggHendelse(Self.todyTittel(cur.t).0, symbol: Self.husarbeidSymbol, taskId: cur.id,
+                                       angre: HendelseAngre(forrige: cur, ny_id: nil), tid: tid)
+            if !fromReminders, undoItem?.prev?.id == cur.id { undoItem?.hendelse = h }
+        }
         // Dette krysset fylte Hjemme-ringen: «Dagens hjemmeting» blir stående litt, så lista ikke forsvinner
         // idet du krysser av (Tor 27.12.2026)
         if !fromReminders, ringFor.gjort < ringFor.mal, hjemmeStatus().gjort >= ringFor.mal { holdHjemmeting() }
@@ -1576,6 +1585,10 @@ final class Store: ObservableObject {
         if let w = item.bonusWin {
             wins.removeAll { $0.id == w }
             await iKo(.slett("wins", w))
+        }
+        if let h = item.hendelse {
+            hendelser.removeAll { $0.id == h }
+            await iKo(.slett("gjoreliste_hendelser", h))
         }
         if let a = item.action { await a(); return }
         if let cid = item.choreId { await removeChore(cid); return }

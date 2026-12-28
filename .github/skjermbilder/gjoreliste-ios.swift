@@ -129,6 +129,8 @@ enum SBGjoreliste {
         // Husarbeid
         let hus = ["Støvsug · stue (Tody)", "Vask toalettet · bad nede (Tody)", "Bytt sengetøy · soverom (Tody)", "Tørk støv av hyllene og vinduskarmene · arbeidsrom (Tody)", "Vask gulvet · kjøkken (Tody)", "Rens sluket · bad oppe (Tody)"]
         for (i, t) in hus.enumerated() { ny("tody-oppdiktet-\(i)", t, alder: 4 + i, ["m": 10 + i * 5, "e": 7, "next": dag(-i)]) }
+        // Forfalt fontene: skal stå aller øverst (Tor 28.12.2026)
+        ny("fontrens", "Rengjør fontenen", alder: 30, ["e": 14, "next": dag(-1), "snooze": dag(-1), "imp": 1])
         // Gjort i dag og tidligere
         for i in 1...6 { ny("d\(i)", ["Betal kontingenten", "Svar på invitasjonen", "Send referatet fra forrige møte til alle som var der og til de som meldte forfall", "Vann blomstene", "Bestill togbilletter", "Oppdater kalenderen"][i - 1], alder: 5, ["done": true, "done_at": tid(0, "0\(i):10:00"), "c": "a"]) }
         for i in 1...9 { ny("e\(i)", "Oppdiktet oppgave gjort tidligere nummer \(i)", alder: 12, ["done": true, "done_at": tid(-((i + 1) / 2), "10:0\(i):00")]) }
@@ -238,7 +240,7 @@ enum SBGjoreliste {
                 side("Lagt bort") { Section { ForEach(store.lagtBortList()) { t in TaskRowView(task: t, lead: false, bred: false) {} } } }
             },
             SBScene("husarbeid", sider: 2, for_: fyll) {
-                side("Husarbeid") { Section("Husarbeid") { ForEach(store.choreList()) { t in TaskRowView(task: t, lead: false, bred: false) {} } } }
+                side("Husarbeid") { Section("Husarbeid") { ForEach(store.husarbeidListe()) { t in TaskRowView(task: t, lead: false, bred: false) {} } } }
             },
             SBScene("ny-oppgave", sider: 1, for_: fyll) { ark { NewTaskSheet() } },
             SBScene("sortering", sider: 1, for_: fyll) { ark { SorteringView() } },

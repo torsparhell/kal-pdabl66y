@@ -132,10 +132,27 @@ extension Store {
             if x.s != y.s { return x.s > y.s }
             return (x.t.created_at ?? "") < (y.t.created_at ?? "")
         }.map(\.t)
-        guard let frozen = frozenOrder else { return s }
+        guard let frozen = frozenOrder else { return fontenenForst(s) }
         let pos = Dictionary(frozen.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-        return s.enumerated().sorted { (pos[$0.element.id] ?? 10_000 + $0.offset) < (pos[$1.element.id] ?? 10_000 + $1.offset) }.map(\.element)
+        return fontenenForst(s.enumerated().sorted { (pos[$0.element.id] ?? 10_000 + $0.offset) < (pos[$1.element.id] ?? 10_000 + $1.offset) }.map(\.element))
     }
+
+    // MARK: Fontenen øverst (Tor 28.12.2026)
+    // De tre fontene-oppgavene står alltid øverst i alle lister når de er forfalt, til de er krysset av.
+    // Samme regel på nettsiden (fonteneNa) og i Hjem (Oppgave.fontenenForst).
+
+    func fonteneNaa(_ t: TaskRow) -> Bool {
+        Self.fonteneOppgaver.contains(t.id) && isOpen(t) && dueOf(t) <= today
+    }
+    /// Samme liste med de forfalte fontene-oppgavene først (den som har ventet lengst øverst). Resten står som før.
+    func fontenenForst(_ list: [TaskRow]) -> [TaskRow] {
+        let f = list.filter(fonteneNaa)
+        guard !f.isEmpty else { return list }
+        return f.sorted { (dueOf($0), $0.id) < (dueOf($1), $1.id) } + list.filter { !fonteneNaa($0) }
+    }
+    func fonteneForfalt() -> [TaskRow] { fontenenForst(tasks.filter(fonteneNaa)) }
+    /// Hele husarbeidslista, med fontenen øverst når den er forfalt.
+    func husarbeidListe() -> [TaskRow] { fonteneForfalt() + ranked(openList().filter(isChore)) }
     func todoList() -> [TaskRow] {
         var open = openList()
         // Står i lista mens «Claude foreslår» er åpen, selv om et valg la den bort (Tor 19.12.2026)
@@ -211,6 +228,7 @@ extension Store {
             if isOpenIgnoringTime(t) {
                 if notBefore(t) != nil { s.senere += 1; continue }
                 s.idag += 1
+                if fonteneNaa(t) { s.husarbeid += 1 }   // står også øverst i Husarbeid
                 if isChore(t) { s.husarbeid += 1 } else {
                     s.gjoremal += 1
                     s.prosjekt[t.p ?? "inn", default: 0] += 1

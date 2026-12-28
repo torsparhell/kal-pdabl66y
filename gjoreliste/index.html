@@ -792,7 +792,13 @@ function bucket(t){
   if(d)return 4;
   return 5;
 }
+/* Fontenen øverst i alle lister når den er forfalt, til den er krysset av (Tor 28.12.2026), likt appene */
+function fonteneNa(t){return FONTENE.has(t.id)&&!t.purrDeleg&&isOpen(t)&&dueOf(t)<=TODAY}
+function fontenenForst(l){const f=l.filter(fonteneNa);if(!f.length)return l;return f.sort((a,b)=>dueOf(a)+a.id<dueOf(b)+b.id?-1:1).concat(l.filter(t=>!fonteneNa(t)))}
+function fonteneForfalt(){return fontenenForst(allTasks().filter(fonteneNa))}
+function husListe(){return fonteneForfalt().concat(ranked(openList().filter(isChore)))}
 function sorter(a,b){
+  const fa=fonteneNa(a),fb=fonteneNa(b);if(fa!==fb)return fa?-1:1;
   const x=bucket(a),y=bucket(b);if(x!==y)return x-y;
   const da=dueOf(a)||"9999",dbb=dueOf(b)||"9999";if(da!==dbb)return da<dbb?-1:1;
   if((b.i||0)!==(a.i||0))return (b.i||0)-(a.i||0);
@@ -879,7 +885,7 @@ function ranked(list){
   const sc=new Map(list.map(t=>[t.id,score(t)]));
   let l=list.slice().sort((a,b)=>(sc.get(b.id)-sc.get(a.id))||(((ROWS.tasks[a.id]||{}).created_at||"")<((ROWS.tasks[b.id]||{}).created_at||"")?-1:1));
   if(FROZEN){const pos=new Map(FROZEN.map((id,i)=>[id,i]));l=l.map((t,i)=>[t,pos.has(t.id)?pos.get(t.id):1e4+i]).sort((x,y)=>x[1]-y[1]).map(x=>x[0])}
-  return l;
+  return fontenenForst(l);
 }
 /* «(Tody)» blir et lite hus-ikon, så husarbeidet får plass på én linje (Tor 19.12.2026). Tittelen i databasen er uendret. */
 function ringer(t){return !!(ROWS.tasks[t.id]||{}).ring&&!st(t.id).done&&!st(t.id).drop}
@@ -1249,18 +1255,21 @@ function sorteringsRunde(){
 /* ---------- handlinger ---------- */
 /* Sperre mot dobbelttrykk (feiljakt gj-b21-03): samme oppgave kan ikke krysses av to ganger mens raden lukkes. */
 const LUKKER=new Set();
-function complete(t,li){
+/* utenHistorikk: den som kaller, fører selv avkryssingen i Historikk («Claude foreslår») */
+function complete(t,li,utenHistorikk){
   if(LUKKER.has(t.id))return;LUKKER.add(t.id);setTimeout(()=>LUKKER.delete(t.id),1500);
   LASTACT=Date.now();
   const go=()=>{
     let prev;
     if(t.purr){prev=put(t.id,{snooze:add(TODAY,3),purred:TODAY,log:(st(t.id).log||[]).concat(TODAY)});toast("Purret. Jeg minner deg på nytt "+fmt(add(TODAY,3))+".",()=>restore(t.id,prev));return}
     if(t.purrDeleg){prev=put(t.id,{delegPurr:add(TODAY,3),log:(st(t.id).log||[]).concat(TODAY)});toast("Sjekket. Ny påminnelse "+fmt(add(TODAY,3))+".",()=>restore(t.id,prev));return}
-    const sp=spillVedLukk(t,true),ringFor=hjemmeStatus();
-    if(t.e){prev=put(t.id,{next:add(TODAY,t.e),snooze:add(TODAY,t.e),log:(st(t.id).log||[]).concat(TODAY)})}
+    const sp=spillVedLukk(t,true),ringFor=hjemmeStatus(),forrige=Object.assign({},ROWS.tasks[t.id]);let hend=null;
+    if(t.e){prev=put(t.id,{next:add(TODAY,t.e),snooze:add(TODAY,t.e),log:(st(t.id).log||[]).concat(TODAY)});
+      /* Husarbeid som gjentas, blir aldri «gjort»: avkryssingen føres i Historikk med oppgaven slik den var (Tor 28.12.2026) */
+      if(!utenHistorikk&&(FONTENE.has(t.id)||isChore(t)))hend=loggHendelse(String(t.t).replace(/\s*\(Tody\)\s*$/,""),"house",t.id,{forrige})}
     else prev=put(t.id,{done:true,doneAt:new Date().toISOString()});
     /* Dette krysset fylte Hjemme-ringen: «Dagens hjemmeting» blir stående litt (Tor 27.12.2026) */
-    if(ringFor.gjort<ringFor.mal&&hjemmeStatus().gjort>=ringFor.mal){HJEMHOLD=Date.now()+20000;setTimeout(render,20200)}
+    if(ringFor.gjort<ringFor.mal&&hjemmeStatus().gjort>=ringFor.mal){HJEMHOLD=Date.now()+20000;render();/* put() tegnet før HJEMHOLD var satt */setTimeout(render,20200)}
     const n=doneDates()[TODAY]||0;
     const left=openList().filter(x=>bucket(x)===0).length;
     let msg=PRAISE[Math.floor(Math.random()*PRAISE.length)];
@@ -1268,7 +1277,7 @@ function complete(t,li){
     else if(n%5===0)msg=n+" gjort i dag. Sterkt.";
     confetti();
     if(sp.tekst)msg=sp.tekst+"!";
-    toast(msg+" +"+ptsTask(t)+" poeng",()=>{restore(t.id,prev);fjernBonus(sp.winId,sp.tid)});
+    toast(msg+" +"+ptsTask(t)+" poeng",()=>{if(hend){HENDELSER=HENDELSER.filter(h=>h.id!==hend);koLegg({op:"delete",table:"gjoreliste_hendelser",id:hend})}restore(t.id,prev);fjernBonus(sp.winId,sp.tid)});
     return sp;
   };
   if(li&&!matchMedia("(prefers-reduced-motion: reduce)").matches){li.classList.add("leaving");li.querySelector(".chk").classList.add("on");setTimeout(go,300);return null}
@@ -1540,7 +1549,7 @@ function vNaaBred(root,a,ax,nb){
   // poengtoppen øverst i sidepanelet
   const top=document.querySelector("header.top");if(top)side.appendChild(top);
   const o=SET(),todo=todoList(),chores=choreList();
-  const lists=[["idag","I dag",todo.length+chores.length],["gjoremal","Gjøremål",todo.filter(t=>!isChore(t)).length],["husarbeid","Husarbeid",openList().filter(isChore).length]];
+  const lists=[["idag","I dag",todo.length+chores.length],["gjoremal","Gjøremål",todo.filter(t=>!isChore(t)).length],["husarbeid","Husarbeid",husListe().length]];
   const lt=laterTodayW().length;if(lt)lists.push(["senereidag","Senere i dag",lt]);
   lists.push(["lagtbort","Lagt bort",lagtBortList().length],["gjort","Gjort i dag",doneTodayW().length]);
   const nav=document.createElement("nav");nav.className="wlists";nav.setAttribute("aria-label","Lister");
@@ -1568,12 +1577,13 @@ function vNaaBred(root,a,ax,nb){
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};mid.appendChild(b)}};
   const all=(list,empty,lead)=>{if(!list.length){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}mid.appendChild(ul(list,lead))};
   if(WLIST==="idag"){
+    const fo=fonteneForfalt();if(fo.length)mid.appendChild(ul(fo));
     {const sk=sidenKort();if(sk)mid.appendChild(sk)}
     {const hj=dagensHjemmeting();if(hj.length){sec("Dagens hjemmeting",hj,0,()=>{},"");const b=hjemmeBytt(hj.length);if(b)mid.appendChild(b)}}
-    {const klar=klarOppgaver(todo);sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar.some(k=>k.id===t.id)),showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
+    {const resten=todo.filter(t=>!fo.includes(t)),klar=klarOppgaver(resten);sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",resten.filter(t=>!klar.some(k=>k.id===t.id)),showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
     const tb=o.innbokser?tellerBox():null;if(tb){mid.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");mid.appendChild(tb)}}
   else if(WLIST==="gjoremal")all(todo.filter(t=>!isChore(t)),"Alt er gjort. Ta fri.",!!o.forste_stor);
-  else if(WLIST==="husarbeid")all(ranked(openList().filter(isChore)),"Ikke noe husarbeid nå.");
+  else if(WLIST==="husarbeid")all(husListe(),"Ikke noe husarbeid nå.");
   else if(WLIST==="senereidag")all(laterTodayW(),"Ingenting senere i dag.");
   else if(WLIST==="lagtbort")all(lagtBortList(),"Ingenting er lagt bort.");
   else if(WLIST==="gjort"){const d=doneTodayW();if(!d.length)mid.insertAdjacentHTML("beforeend",'<div class="empty">Ingenting gjort ennå i dag. Den første gir poeng.</div>');
@@ -1643,18 +1653,19 @@ function vNaa(root){
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.title=left+" til i lista";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};root.appendChild(b)}
     else if(shown>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis færre";b.onclick=()=>{setMore(0);render()};root.appendChild(b)}
   };
+  const fo=fonteneForfalt();if(fo.length){const u=document.createElement("ul");u.className="list";fo.forEach(t=>u.appendChild(card(t)));root.appendChild(u)}
   {const sk=sidenKort();if(sk)root.appendChild(sk)}
   /* «Dagens hjemmeting» øverst til Hjemme-ringen er full, og kortet «Klar til å trykke» midt i lista (Tor 18.12.2026).
      Husarbeid-seksjonen nederst er erstattet av raden «Husarbeid» under. */
   {const hj=dagensHjemmeting();if(hj.length){/* Stokke-knappen til høyre i overskriften erstatter «Vis N andre» (Tor 19.12.2026) */
     const h=document.createElement("h2");h.className="hjemh";h.textContent="Dagens hjemmeting";const b=hjemmeBytt(hj.length);if(b)h.appendChild(b);root.appendChild(h);const u=document.createElement("ul");u.className="list";hj.forEach(t=>u.appendChild(card(t)));root.appendChild(u)}}
-  {const todo=todoList(),klar=klarOppgaver(todo);
+  {const todo=todoList().filter(t=>!fo.includes(t)),klar=klarOppgaver(todo);
    section(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar.some(k=>k.id===t.id)),showMore,v=>showMore=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
   {const tb=o.innbokser?tellerBox():null;if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}
   {const later=allTasks().filter(t=>isOpenRaw(t)&&notYet(t)).sort((a,b)=>st(a.id).kl<st(b.id).kl?-1:1);
    if(later.length){root.insertAdjacentHTML("beforeend",'<div class="grp">Senere i dag</div>');const u=document.createElement("ul");u.className="list";u.style.opacity=".6";later.forEach(t=>u.appendChild(card(t)));root.appendChild(u)}}
   // Lagt bort: én rad nederst som åpner samme liste som i sidepanelet på bred skjerm (Tor 12.12.2026)
-  {const ch=o.tody_samlet?[]:choreList();if(ch.length){const d=document.createElement("details");d.className="help";d.open=HUSAPEN;d.innerHTML="<summary>Husarbeid ("+ch.length+")</summary>";d.ontoggle=()=>{HUSAPEN=d.open};
+  {const ch=o.tody_samlet?[]:husListe();if(ch.length){const d=document.createElement("details");d.className="help";d.open=HUSAPEN;d.innerHTML="<summary>Husarbeid ("+ch.length+")</summary>";d.ontoggle=()=>{HUSAPEN=d.open};
     const u=document.createElement("ul");u.className="list";ch.forEach(t=>u.appendChild(card(t)));d.appendChild(u);root.appendChild(d)}}
   const sn=lagtBortList();
   if(sn.length){const d=document.createElement("details");d.className="help";d.open=BORTAPEN;d.innerHTML="<summary>Lagt bort ("+sn.length+")</summary>";d.ontoggle=()=>{BORTAPEN=d.open};
@@ -1876,9 +1887,18 @@ async function lastHendelser(){try{const {data}=await sb.from("gjoreliste_hendel
   egne.forEach(o=>{const i=data.findIndex(h=>h.id===o.id);if(o.op==="insert"){if(i<0)data.push(Object.assign({},o.row))}else if(i>=0)Object.assign(data[i],o.row)});
   data.sort((a,b)=>+new Date(b.tid)-+new Date(a.tid));HENDELSER=data}}catch(e){}}
 function loggHendelse(tekst,symbol,taskId,angre){const id=(crypto.randomUUID?crypto.randomUUID():String(Date.now())),tid=new Date().toISOString();
-  HENDELSER.unshift({id,tid,task_id:taskId,tekst,symbol,angre:angre||null});koLegg({op:"insert",table:"gjoreliste_hendelser",id,row:{id,tid,task_id:taskId,tekst,symbol,angre:angre||null}})}
+  HENDELSER.unshift({id,tid,task_id:taskId,tekst,symbol,angre:angre||null});koLegg({op:"insert",table:"gjoreliste_hendelser",id,row:{id,tid,task_id:taskId,tekst,symbol,angre:angre||null}});return id}
+/* Husarbeid som gjentas, uten avkryssingen på «dag» (likt Store.utenAvkryssing i appene): var det den siste, kommer datoen tilbake
+   slik den var. Er den gjort igjen senere, tas bare dagen ut. Gir feltene som skal endres, eller null. */
+function utenAvkryssing(r,f,dag){const L=(r.log||[]).slice(),i=L.lastIndexOf(dag);if(i<0)return null;L.splice(i,1);const u={log:L},lik=a=>JSON.stringify((a||[]).slice().sort());
+  if(lik(L)===lik(f.log)){u.next=f.next??null;u.snooze=f.snooze??null;u.snooze_grunn=f.snooze_grunn??null}
+  else if(!L.some(x=>x>=dag)){const n=L.length&&r.e?add(L.slice().sort().pop(),r.e):TODAY;u.next=n;u.snooze=n>TODAY?n:null}
+  return u}
 /* Angre et valg fra Historikk (Tor 19.12.2026): oppgaven tilbake slik den var, og en oppgave valget laget strøkes igjen */
 function angreHendelse(h){const a=h.angre;if(!a||h.angret)return;
+  if(h.symbol==="house"){const r=a.forrige&&ROWS.tasks[a.forrige.id],u=r&&utenAvkryssing(r,a.forrige,lokalDag(h.tid));
+    if(u){Object.assign(r,u);koLegg({op:"update",table:"tasks",id:r.id,row:Object.assign({},u,{updated_at:new Date().toISOString()})});rebuild()}
+    h.angret=true;koLegg({op:"update",table:"gjoreliste_hendelser",id:h.id,row:{angret:true}});render();return}
   if(a.ny_id&&ROWS.tasks[a.ny_id]&&!st(a.ny_id).drop&&!st(a.ny_id).done){const t=allTasks().find(x=>x.id===a.ny_id);if(t)stryk(t)}
   const f=a.forrige;if(f&&ROWS.tasks[f.id]){const r=ROWS.tasks[f.id],nu=new Date().toISOString();
     /* «Delt opp»: stegene som ikke er gjort tas bort igjen; «nye forslag»: forslagene tilbake slik de var (feiljakt 20.12.2026) */
@@ -1954,7 +1974,7 @@ function siUtfor(t,r){const V=r.valg||[];const vent=(r.valgte||[]).map(i=>V[i]).
       else if(row.snooze!==v.til){const p=put(t.id,{snooze:v.til},true),w=utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>{angreUtsatt(w);restore(t.id,p)})}
       else continue}
     else if(v.type==="stryk")stryk(t);
-    else if(v.type==="gjort")complete(t);
+    else if(v.type==="gjort")complete(t,null,true);
     loggHendelse(hendelseTekst(t,v),SY[v.type],t.id,{forrige})}}
 /* Er alt som er igjen valgt, lukkes boksen som med Ferdig, så ventende valg blir utført (fe-gjoreliste-11) */
 function siSveip(r,nr,t){r.bortsveipet=(r.bortsveipet||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{bortsveipet:r.bortsveipet}});
@@ -1982,7 +2002,7 @@ function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!ro
   else if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const to=ikkeNaaDato(),p=put(t.id,{snooze:to},true),w=utsattPoeng(t,to);toast("Lagt bort: noen dager.",()=>{angreUtsatt(w);restore(t.id,p)})}
     else{const p=put(t.id,{snooze:v.til},true),w=utsattPoeng(t,v.til);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>{angreUtsatt(w);restore(t.id,p)})}}
   else if(v.type==="stryk")stryk(t);
-  else if(v.type==="gjort")complete(t);
+  else if(v.type==="gjort")complete(t,null,true);
   else if(v.type==="ny_oppgave"&&v.t){const id=nyId;const nr2={id,t:v.t,w:v.w||null,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};
     addRow("tasks",Object.assign({created_at:nu(),done:false,dropped:false,log:[],docs:[],src:[]},nr2));koLegg({op:"insert",table:"tasks",id,row:nr2});toast("Lagt til.",()=>removeTask(id))}
   render()} /* boksen lukker seg ikke av seg selv – Ferdig (Tor 19.12.2026) */
@@ -2156,7 +2176,7 @@ function vNettbrett(root){
   const m=(DATA.meetings||[]).filter(x=>diff(x.d,TODAY)>=0&&!meetOver(x)).sort((a,b)=>(a.d+(a.time||""))<(b.d+(b.time||""))?-1:1)[0];
   if(m)side.insertAdjacentHTML("beforeend",'<div class="nbboks"><div class="nbetikett">Neste møte · '+esc(m.d===TODAY?"i dag":fmt(m.d))+(m.time?" · "+esc(m.time):"")+'</div><div class="nbmt">'+esc(m.t)+'</div></div>');
   // husarbeid: de tre øverste, trykk = gjort
-  const ch=ranked(openList().filter(isChore)).slice(0,3);
+  const ch=husListe().slice(0,3);
   if(ch.length){side.insertAdjacentHTML("beforeend",'<div class="nbetikett" style="padding:0 6px">Husarbeid</div>');const g=document.createElement("div");g.className="nbhus";
     ch.forEach(t=>{const b=document.createElement("button");b.textContent=t.t;b.setAttribute("aria-label",t.t+" – merk som gjort");
       b.innerHTML+='<span class="chk" hidden></span>';b.onclick=()=>complete(t,b);g.appendChild(b)});side.appendChild(g)}

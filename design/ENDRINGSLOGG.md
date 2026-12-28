@@ -1573,3 +1573,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hvorfor: Tor vil feilsøke og utvikle iPad-veggen fra telefonen.
 - Angre: revert commiten «Hjemme: iPad-veggen live på den indre skjermen til iPhone Duo».
 - 28.12 kl. 03.13: veggskjermen får beskjed fra serveren når klokka trykkes, i stedet for å spørre hvert 3. sekund. Ikke noe synlig er endret. På besøk sier klokka ikke lenger at veggen er åpen. Angre: revert commiten «Hjemme: klokka åpner veggen uten stadige spørsmål».
+
+## 28.12.2026 – Gjøreliste og Hjem: fontenen øverst, husarbeid som gjentas i Historikk (Tor, natt)
+- Hva: forfalte fontene-oppgaver står aller øverst i alle lister, widgeter og fliser. Historikk viser også husarbeid som gjentas, med «Angre». Nettsiden: «Dagens hjemmeting» står 20 sekunder etter full ring. Se gjoreliste-ios/DESIGN.md nederst.
+- Hvorfor: Tors bestilling 28.12.
+- Angre: revert commiten «Gjøreliste og Hjem: fontenen øverst …».

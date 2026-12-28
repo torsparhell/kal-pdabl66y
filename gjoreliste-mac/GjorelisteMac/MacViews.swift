@@ -286,7 +286,7 @@ struct MacMainView: View {
             case .gjoremal:
                 rows(store.todoList().filter { !store.isChore($0) }, leadFirst: store.settings.forste_stor, empty: "Alt er gjort. Ta fri.")
             case .husarbeid:
-                rows(store.ranked(store.openList().filter(store.isChore)), empty: "Ikke noe husarbeid nå.")
+                rows(store.husarbeidListe(), empty: "Ikke noe husarbeid nå.")
             case .senereIDag:
                 rows(store.laterToday(), empty: "Ingenting senere i dag.")
             case .lagtBort:
@@ -389,10 +389,20 @@ struct MacMainView: View {
 
     @ViewBuilder
     private var todaySections: some View {
-        let todo = filtered(store.todoList())
+        // Fontenen står øverst av alt når den er forfalt, til den er krysset av (Tor 28.12.2026), også når han er borte
+        let fontene = filtered(store.fonteneForfalt())
+        let todo = filtered(store.todoList()).filter { t in !fontene.contains { $0.id == t.id } }
         // Kortet «Klar til å trykke» midt i lista, og «Dagens hjemmeting» øverst (Tor 18.12.2026).
         // Hele husarbeidslista ligger i sidepanelet («Husarbeid»).
         let klar = ui.search.isEmpty ? store.klarOppgaver(todo) : []
+        if !fontene.isEmpty {
+            Section {
+                ForEach(fontene) { t in
+                    MacTaskRow(task: t, lead: false).modifier(hoyde(t.id)).tag(t.id)
+                }
+            }
+            .animation(.spring(duration: 0.45), value: fontene.map(\.id))
+        }
         SidenSistKort()
         let hjemme = ui.search.isEmpty ? store.dagensHjemmeting() : []
         if !hjemme.isEmpty {

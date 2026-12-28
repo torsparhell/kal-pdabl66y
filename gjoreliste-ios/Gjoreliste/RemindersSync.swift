@@ -214,6 +214,12 @@ final class RemindersSync {
         return na > (antall(forrige) ?? Int.max)
     }
 
+    /// Er en avkryssing angret siden sist (færre ganger i loggen)?
+    private func angret(_ forrige: String?, _ t: TaskRow) -> Bool {
+        guard t.e != nil, let f = forrige, f.hasPrefix("logg:"), let for_ = Int(f.dropFirst(5)) else { return false }
+        return (t.log ?? []).count < for_
+    }
+
     /// Utvalgte påminnelser i Tors egne lister (f.eks. fontenen og NLF-kontingenten i «Påminnelser») holdes
     /// i takt med én oppgave hver, begge veier:
     /// - Krysser han av påminnelsen, blir oppgaven gjort (gjentakende: neste gang).
@@ -264,6 +270,10 @@ final class RemindersSync {
                 }
             }
 
+            // Angret i Gjøreliste (boblen eller Historikk): påminnelsen flyttes tilbake til dagen oppgaven igjen står på.
+            // Uten dette dro steg 3 oppgaven fram til påminnelsens nye dato, og Angre ble borte (Tor 28.12.2026).
+            if ferdige.isEmpty, angret(k.sist_oppgave, t), let r = apne.first, !flyttTilbake(r, til: s.dueOf(t)) { continue }
+
             // 3. Samme neste gang som påminnelsen (Apple-datoen er fasit for disse)
             //    Ikke når påminnelsen står på en dag oppgaven alt er gjort (eller tidligere): da henger Påminnelser etter
             //    (f.eks. en regel krysseAv ikke kan flytte), og oppgaven skulle ellers blitt dratt tilbake til forfall.
@@ -292,6 +302,22 @@ final class RemindersSync {
     private static let isoBrok: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
+
+    /// Flytter en åpen påminnelse tilbake til en tidligere dag (klokkeslettet beholdes). Står den alt der eller før, røres den ikke.
+    /// Svarer false når den ikke lot seg lagre; da prøves det igjen ved neste synk.
+    private func flyttTilbake(_ r: EKReminder, til dag: String) -> Bool {
+        guard let comps = r.dueDateComponents, let due = Calendar.current.date(from: comps), Day.iso(due) > dag else { return true }
+        // Dagen settes i kalenderen, ikke i sekunder, så sommertid ikke flytter klokkeslettet
+        var c = Calendar.current.dateComponents([.year, .month, .day], from: Day.parse(dag))
+        if comps.hour != nil { c.hour = comps.hour; c.minute = comps.minute }
+        r.dueDateComponents = c
+        let flytt = (Calendar.current.date(from: c) ?? due).timeIntervalSince(due)
+        for a in r.alarms ?? [] where a.absoluteDate != nil {
+            let nyA = EKAlarm(absoluteDate: a.absoluteDate!.addingTimeInterval(flytt))
+            r.removeAlarm(a); r.addAlarm(nyA)
+        }
+        do { try ek.save(r, commit: true); return true } catch { return false }
+    }
 
     /// Krysser av som Apples app: en gjentakende påminnelse får en avkrysset kopi, og selve påminnelsen
     /// flyttes til neste gang etter i dag (EventKit ville ellers avsluttet hele serien).

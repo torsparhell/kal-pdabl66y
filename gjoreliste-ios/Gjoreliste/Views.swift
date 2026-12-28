@@ -195,7 +195,8 @@ struct MainView: View {
 
     /// Radene i den rekkefølgen hovedlista viser dem, for å finne den øverste som synes
     private func rekkefolge() -> [String] {
-        store.dagensHjemmeting().map(\.id) + store.todoList().map(\.id) + store.choreList().map(\.id)
+        store.fonteneForfalt().map(\.id) + store.dagensHjemmeting().map(\.id) + store.todoList().filter { !store.fonteneNaa($0) }.map(\.id)
+            + store.choreList().map(\.id)
     }
 
     /// Ruller tilbake dit Tor var: ved bytte mellom ytre og indre skjerm til raden som sto øverst på den andre
@@ -419,7 +420,7 @@ struct MainView: View {
         case .gjoremal:
             rows(store.todoList().filter { !store.isChore($0) }, leadFirst: store.settings.forste_stor, empty: "Alt er gjort. Ta fri.")
         case .husarbeid:
-            rows(store.ranked(store.openList().filter(store.isChore)), empty: "Ikke noe husarbeid nå.")
+            rows(store.husarbeidListe(), empty: "Ikke noe husarbeid nå.")
         case .senereIDag:
             rows(store.laterToday(), empty: "Ingenting senere i dag.")
         case .lagtBort:
@@ -496,11 +497,23 @@ struct MainView: View {
     @ViewBuilder
     private func todaySections(bred: Bool) -> some View {
         // To lister: gjøremål og husarbeid, hver sortert etter score (eller én samleliste, se Innstillinger).
-        let todo = store.todoList()
+        // Fontenen står øverst av alt når den er forfalt, til den er krysset av (Tor 28.12.2026)
+        let fontene = store.fonteneForfalt()
+        let todo = store.todoList().filter { t in !fontene.contains { $0.id == t.id } }
         // Regnes én gang per tegning, ikke fire ganger (gk-gjoreliste-1-07)
         let husarbeid = store.choreList()
+        let husListe = store.settings.tody_samlet ? [] : fontene + husarbeid
         // Kortet «Klar til å trykke» står midt i lista, ikke som egen rad i tillegg (Tor 18.12.2026)
         let klar = store.klarOppgaver(todo)
+        if !fontene.isEmpty {
+            Section {
+                ForEach(fontene) { t in
+                    TaskRowView(task: t, lead: false, bred: bred) { selected = t }
+                        .modifier(SporRad(id: t.id))
+                }
+            }
+            .animation(.spring(duration: 0.45), value: fontene.map(\.id))
+        }
         SidenSistKort()
         // «Dagens hjemmeting» (Tor 18.12.2026): 2–3 husarbeid øverst til Hjemme-ringen er full. Erstatter
         // husarbeid-seksjonen nederst; hele husarbeidslista ligger i sidepanelet og i raden «Husarbeid» under.
@@ -550,13 +563,13 @@ struct MainView: View {
         let bortlagt = store.lagtBortList().count
         if !bred {
             Section {
-                if !store.settings.tody_samlet && !husarbeid.isEmpty {
+                if !husListe.isEmpty {
                     NavigationLink {
-                        List { listSection("Husarbeid", husarbeid, extra: $extraChores, empty: "Ikke noe husarbeid nå.", bred: false) }
+                        List { listSection("Husarbeid", husListe, extra: $extraChores, empty: "Ikke noe husarbeid nå.", bred: false) }
                             .navigationTitle("Husarbeid")
                     } label: {
                         Label("Husarbeid", systemImage: "house")
-                            .badge(husarbeid.count)
+                            .badge(husListe.count)
                     }
                 }
                 if bortlagt > 0 {

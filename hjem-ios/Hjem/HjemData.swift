@@ -14,6 +14,16 @@ struct Oppgave: Codable, Identifiable, Equatable {
     var p: String?
     var d: String?
     var dropped: Bool?
+    var next: String?
+    var snooze: String?
+
+    /// De tre fontene-oppgavene står alltid øverst når de er forfalt, til de er krysset av (Tor 28.12.2026).
+    /// Samme regel som i Gjøreliste (Store.fonteneNaa).
+    var fonteneNaa: Bool {
+        guard ["fontvann", "fontrens", "fontfilter"].contains(id) else { return false }
+        return (next ?? d ?? "") <= Dato.idag && (snooze ?? "") <= Dato.idag
+    }
+    static func fontenenForst(_ l: [Oppgave]) -> [Oppgave] { l.filter(\.fonteneNaa) + l.filter { !$0.fonteneNaa } }
 }
 
 struct Festede: Codable, Equatable {
@@ -226,27 +236,27 @@ final class MacData: ObservableObject {
         guard !deler.isEmpty else { oppgaver = []; return }
         do {
             let hentet = try await API.shared.hent([Oppgave].self, "tasks", query: [
-                URLQueryItem(name: "select", value: "id,t,p,d,dropped"),
+                URLQueryItem(name: "select", value: "id,t,p,d,dropped,next,snooze"),
                 URLQueryItem(name: "done", value: "eq.false"),
                 URLQueryItem(name: "or", value: "(" + deler.joined(separator: ",") + ")"),
                 URLQueryItem(name: "order", value: "d.asc.nullslast"),
             ])
             // Leses ETTER hentingen: krysset han av mens den gikk, kom raden tilbake på skjermen (kontroll 22.12.2026)
             let skjult = Set(ventendeFullfor)
-            let o = hentet.filter { $0.dropped != true && !skjult.contains($0.id) }   // det som står i angre-vinduet, kommer ikke tilbake
+            let o = Oppgave.fontenenForst(hentet.filter { $0.dropped != true && !skjult.contains($0.id) })   // det som står i angre-vinduet, kommer ikke tilbake
             if o != oppgaver { withAnimation(.snappy) { oppgaver = o } }
         } catch {}
     }
 
     /// Alle åpne oppgaver i gjørelista (for å feste dem på huben)
     func alleApneOppgaver() async throws -> [Oppgave] {
-        try await API.shared.hent([Oppgave].self, "tasks", query: [
-            URLQueryItem(name: "select", value: "id,t,p,d,dropped"),
+        Oppgave.fontenenForst(try await API.shared.hent([Oppgave].self, "tasks", query: [
+            URLQueryItem(name: "select", value: "id,t,p,d,dropped,next,snooze"),
             URLQueryItem(name: "done", value: "eq.false"),
             URLQueryItem(name: "dropped", value: "is.false"),
             URLQueryItem(name: "order", value: "d.asc.nullslast"),
             URLQueryItem(name: "limit", value: "500"),
-        ])
+        ]))
     }
 
     /// Teksten på en feilside: hva som skjedde og feilkoden. Lagres i app_feil, så Claude finner den igjen.

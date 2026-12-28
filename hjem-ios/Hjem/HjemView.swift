@@ -734,15 +734,23 @@ private struct GjoremalFlis: View {
     var body: some View {
         let huske = store.liste.filter { $0.liste == "huske" && ($0.frist ?? "9") <= Dato.idag && !$0.done }
             .sorted { $0.created_at < $1.created_at }
-        let oppgaver = data.oppgaver.filter { !bareHus || $0.p == "hjem" }
+        let alle = data.oppgaver.filter { !bareHus || $0.p == "hjem" }
         let rader = høyde >= 3 ? 9 : (høyde == 2 ? 4 : 1)
-        let plass = max(0, rader - huske.prefix(3).count)
-        let flere = huske.count + oppgaver.count - huske.prefix(3).count - oppgaver.prefix(plass).count
+        // Fontenen aller øverst når den er forfalt (Tor 28.12.2026)
+        let fontene = alle.filter(\.fonteneNaa).prefix(rader)
+        let oppgaver = alle.filter { !$0.fonteneNaa }
+        let visHuske = huske.prefix(min(3, rader - fontene.count))
+        let plass = max(0, rader - fontene.count - visHuske.count)
+        let flere = huske.count + alle.count - fontene.count - visHuske.count - oppgaver.prefix(plass).count
         Flis(tittel: "Gjøremål", ikon: "checklist") {
-            if huske.isEmpty && oppgaver.isEmpty {
+            if huske.isEmpty && alle.isEmpty {
                 Text("Ingenting å gjøre i dag.").font(.title2).foregroundStyle(.secondary)
             }
-            ForEach(huske.prefix(3)) { r in
+            ForEach(fontene) { o in
+                OppgaveRad(o: o).environmentObject(data).font(.title2.weight(.medium))
+                Divider()
+            }
+            ForEach(visHuske) { r in
                 ListeRadView(rad: r, visFrist: false).font(.title2.weight(.medium))
                 Divider()
             }

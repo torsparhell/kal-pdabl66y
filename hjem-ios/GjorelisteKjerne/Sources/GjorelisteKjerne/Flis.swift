@@ -169,7 +169,9 @@ private struct Innhold: View {
         let dagens = store.dagensHjemmeting()
         let alle = dagens + store.choreList().filter { t in !dagens.contains { $0.id == t.id } }
         let start = alle.isEmpty ? 0 : bla % alle.count
-        let rekke = Array(alle[start...] + alle[..<start])
+        // Fontenen står fast øverst når den er forfalt (Tor 28.12.2026); bare resten blar og snurrer
+        let fast = store.fonteneForfalt()
+        let rekke = fast + Array(alle[start...] + alle[..<start])
         let spalter = b > 1 ? 2 : 1
         let maksRader = min((rekke.count + spalter - 1) / spalter, 16)
         return VStack(alignment: .leading, spacing: 8) {
@@ -203,11 +205,11 @@ private struct Innhold: View {
                             .opacity(spinn == nil ? 1 : 0)
                             .allowsHitTesting(spinn == nil)
                             .overlay { if let spinn { hjulene(spinn, spalter: spalter) } }
-                            if vist > 0, vist < rekke.count {
-                                Button { snurr(rekke, vist: vist, start: start) } label: {
+                            if vist > fast.count, vist < rekke.count {
+                                Button { snurr(rekke, vist: vist, start: start, fast: fast.count) } label: {
                                     HStack(spacing: 6) {
                                         Image(systemName: "dice.fill")
-                                        Text("Vis \(Self.tallord(vist)) andre")
+                                        Text("Vis \(Self.tallord(vist - fast.count)) andre")
                                     }
                                     .font(.subheadline.weight(.bold)).fixedSize()
                                 }
@@ -233,17 +235,20 @@ private struct Innhold: View {
     }
 
     /// Spilleautomaten (Tor 27.12.2026): hver rad snurrer, hjulene stopper etter tur, og så kommer konfettien
-    private func snurr(_ rekke: [TaskRow], vist: Int, start: Int) {
+    /// `fast`: så mange rader øverst som står stille (fontenen)
+    private func snurr(_ rekke: [TaskRow], vist: Int, start: Int, fast: Int) {
         guard spinn == nil else { return }
-        guard !rolig else { bla = start + vist; return }
+        let resten = Array(rekke.dropFirst(fast)), nye = vist - fast
+        guard !rolig else { bla = start + nye; return }
         konfetti = nil
         spinn = (0..<vist).map { i in
             // Først den som lander, så tilfeldige, og sist den som står der nå
-            [rekke[(vist + i) % rekke.count]] + (0..<(8 + i * 4)).compactMap { _ in rekke.randomElement() } + [rekke[i]]
+            i < fast ? [rekke[i]]
+                : [resten[(nye + i - fast) % resten.count]] + (0..<(8 + i * 4)).compactMap { _ in resten.randomElement() } + [rekke[i]]
         }
         Task {
             try? await Task.sleep(for: .seconds(1.0 + Double(vist - 1) * 0.35))
-            bla = start + vist
+            bla = start + nye
             spinn = nil
             let denne = UUID()
             konfetti = denne
@@ -307,13 +312,14 @@ private struct Innhold: View {
     }
 
     private var stor: some View {
-        let hjemme = store.dagensHjemmeting()
+        // Fontenen øverst når den er forfalt (Tor 28.12.2026)
+        let hjemme = store.fonteneForfalt() + store.dagensHjemmeting()
         let liste = store.openList().filter { t in (!bareHus || t.p == "hjem") && !hjemme.contains { $0.id == t.id } }
         // Hvor mange rader det er plass til etter toppen
         let plass = h == 4 ? max(3, 9 - hjemme.count) : (h == 3 ? max(1, 4 - hjemme.count) : 0)
         return VStack(alignment: .leading, spacing: 10) {
             if tradisjonell { HeroView() }
-            ForEach(hjemme.prefix(h == 2 ? 2 : 3)) { rad($0) }
+            ForEach(hjemme.prefix(h == 2 ? 2 : 3 + store.fonteneForfalt().count)) { rad($0) }
             if plass > 0, !liste.isEmpty {
                 Divider()
                 ForEach(liste.prefix(b == 1 ? plass : plass * 2)) { rad($0) }
