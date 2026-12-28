@@ -25,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,8 @@ class FlisActivity : AppCompatActivity() {
             // Åpnes siden rett etter at systemet har tatt appen, er innloggingen ikke lest ennå
             if (!Api.klar) withContext(Dispatchers.IO) { Api.init(applicationContext); HandleLager.init(applicationContext) }
             if (!Api.innlogget) { finish(); return@launch }
+            // Når systemet åpner denne siden uten forsiden først
+            if (HandleLager.tilgang == null) HandleLager.tilgang = { if (!Api.innlogget) null else Api.token() ?: throw java.io.IOException("uten nett") }
             rn = RNHjemme.hent(applicationContext)
             rn.side = this@FlisActivity
             rn.kode.start(BuildConfig.VERSION_NAME + " " + BuildConfig.VERSION_CODE)
@@ -98,10 +101,10 @@ class FlisActivity : AppCompatActivity() {
 
     @Composable
     private fun Flate() {
-        var side: HjemRN.Side? = null
+        val side = remember { arrayOfNulls<HjemRN.Side>(1) }
         // Tastaturet skyver siden opp, ellers dekker det feltet han skriver i
-        AndroidView({ c -> FrameLayout(c).also { f -> side = HjemRN.side(this, mapOf("side" to "fliser")).also { f.addView(it.view, FrameLayout.LayoutParams(-1, -1)) } } }, Modifier.fillMaxSize().imePadding())
-        DisposableEffect(Unit) { onDispose { side?.lukk() } }
+        AndroidView({ c -> FrameLayout(c).also { f -> side[0] = HjemRN.side(this, mapOf("side" to "fliser")).also { f.addView(it.view, FrameLayout.LayoutParams(-1, -1)) } } }, Modifier.fillMaxSize().imePadding())
+        DisposableEffect(Unit) { onDispose { side[0]?.lukk() } }
     }
 
     private fun framme() { HjemRN.framme(this) { finish() } }

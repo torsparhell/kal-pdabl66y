@@ -66,7 +66,7 @@ class RNBro(
         val t = Tillatt.av(Json.kart(nye[Rad.TILLATT])?.get("v"))
         if (t != tillatt) { tillatt = t; si(mapOf("type" to "tillatt", "kilder" to t.kilder.keys.sorted())); data.paaNytt() }
         val v = nye.filterKeys { it.startsWith(Rad.VEGGER) || it.startsWith("hjem.vegg.") || it == "hjem.prove.valg" }
-        if (v != vegger) { vegger = v; startrader().forEach { (id, f) -> if (id !in rader.rader) si(mapOf("type" to "rad", "id" to id, "v" to f)) }; meldTilstand() }
+        if (v != vegger) { vegger = v; rader.lagre(); startrader().forEach { (id, f) -> if (id !in rader.rader) si(mapOf("type" to "rad", "id" to id, "v" to f)) }; meldTilstand() }
     }
     fun taAndre(id: String, d: Any?) = taAndre(vegger + mapOf(Rad.TILLATT to (if (id == Rad.TILLATT) d else null)).filterValues { it != null } + (if (id == Rad.TILLATT) emptyMap() else mapOf(id to d)))
 

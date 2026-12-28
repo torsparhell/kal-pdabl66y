@@ -22,7 +22,6 @@ import no.sparhell.hjem.BuildConfig
 import no.sparhell.hjem.Dato
 import no.sparhell.hjem.Feillogg
 import no.sparhell.hjem.VaerTjeneste
-import no.sparhell.hjem.rn.HjemRN
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -69,7 +68,7 @@ class RNHjemme private constructor(private val app: Application) {
     }
 
     private var frakoblet: String? = null
-    val bro = RNBro(scope, telefon, Nett, Lager(File(app.filesDir, FIL), scope), Kilder(), HjemRN::send, Dato::iso, ::feiltekst,
+    val bro = RNBro(scope, telefon, Nett, Lager(File(app.filesDir, FIL), scope), Kilder(), { HjemRN.send(it) }, Dato::iso, { feiltekst(it) },
         oppe = { kode.oppe() }, feilet = { kode.feilet(dod = false) })
 
     init {

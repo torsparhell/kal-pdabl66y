@@ -80,7 +80,7 @@ class RNRader(
         }
     }
 
-    private fun lagre() = lager.skriv(mapOf("rader" to LinkedHashMap(r), "usendt" to usendt.toList(), "grunnlag" to HashMap(grunnlag)))
+    fun lagre() = lager.skriv(mapOf("rader" to LinkedHashMap(r), "usendt" to usendt.toList(), "grunnlag" to HashMap(grunnlag)))
     private fun merk(id: String) { endringer++; usendt += id; lagre(); scope.launch { send() } }
 
     /** `grunn`: det siden så da endringen ble gjort. Kom det noe fra en annen skjerm imens, beholdes begge. */
