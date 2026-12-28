@@ -34,6 +34,8 @@ jobs:
         run: |
           MILJO="$HOME/.cocoapods-env"
           rm -rf "$HOME/.gem-cocoapods"
+          mkdir -p "$MILJO/gems/bin"
+          ln -sf "$MILJO/bin/ruby" "$MILJO/gems/bin/ruby"
           if ! env GEM_HOME="$MILJO/gems" PATH="$MILJO/bin:$PATH" "$MILJO/gems/bin/pod" --version >/dev/null 2>&1; then
             curl -fsSL https://micro.mamba.pm/api/micromamba/osx-arm64/latest | tar -xj bin/micromamba
             MAMBA_ROOT_PREFIX="$PWD/mamba" ./bin/micromamba create -y -p "$MILJO" -c conda-forge "ruby=3.3" make pkg-config libffi yaml
