@@ -24,7 +24,7 @@ import type { Flis } from '../bro';
 
 /** Navnene på kildene, til «Mangler: …» */
 export const KILDENAVN: Record<string, string> = {
-  vakter: 'Jobb', kalender: 'Almanakk', gjoremal: 'Gjøreliste', handleliste: 'Handle', huskeliste: 'Huskeliste', vaer: 'været', beskjeder: 'beskjedene', hus: 'Home Assistant', musikk: 'Spotify', spillelister: 'Spotify', bilder: 'bilder', post: 'Brev', penger: 'Budsjett', moter: 'Møter', skjerm: 'skjermen',
+  vakter: 'Jobb', kalender: 'Almanakk', gjoremal: 'Gjøreliste', handleliste: 'Handle', huskeliste: 'Huskeliste', vaer: 'været', beskjeder: 'beskjedene', hus: 'Home Assistant', musikk: 'Spotify', spillelister: 'Spotify', bilder: 'bilder', post: 'Brev', penger: 'Budsjett', moter: 'Møter', skjerm: 'skjermen', helse: 'Apple Helse', loft: 'Løft',
 };
 const kildenavn = (k: string) => KILDENAVN[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/([A-ZÆØÅ])/g, ' $1').toLowerCase();
 /** Broen forteller hvilke kilder som finnes, uten at noe hentes: { bil: 'mangler', … }. Uten den kilden sier lista ingenting. */
@@ -49,6 +49,8 @@ export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: 
   const plass = useRef(hit), ref = useRef<ComponentRef<typeof ScrollView>>(null), y = useRef(0), topp = useRef(0), hoyde = useRef(600), rull: Rull = { ref, y, topp, hoyde }, boks = useRef<ComponentRef<typeof View>>(null);
   const min = v.sorter === 'min', b = bruk(), paa = paaVeggen ?? fliser(), p = profil(), skjult = new Set(v.skjult ?? []);
   const lov = [...katalog(), ...egneMaler(), ...appfliser()].filter((t) => t.type !== 'bunke' && t.type !== 'egen' && erTillatt(t.type.split(':')[0]) && !skjult.has(t.type) && (t.Flis.length === 0 && t.under === 'Tegnes av appen' ? p === 'Tor' || !t.kunTor : p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
+  // Bare radene som er i nærheten av skjermen tegnes. Resten kommer når han ruller.
+  const [antallRader, settAntallRader] = useState(24);
   const katnavn = (k: Kategori) => v.navn?.[k] || k;
   const s = sok.trim().toLowerCase(), treff = lov.filter((t) => (!kat || t.kategori === kat) && (!s || `${t.navn} ${t.under} ${katnavn(t.kategori)}`.toLowerCase().includes(s)));
   const kats = [...(v.katOrden ?? []), ...KATEGORIER.filter((k) => !v.katOrden?.includes(k))].filter((k) => lov.some((t) => t.kategori === k)) as Kategori[];
@@ -66,7 +68,7 @@ export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: 
   };
   return (
     <View ref={boks} style={{ flex: 1 }} onLayout={(e) => { hoyde.current = e.nativeEvent.layout.height; boks.current?.measureInWindow?.((_x, wy) => { topp.current = wy; }); }}>
-      <ScrollView ref={ref} scrollEnabled={!laast} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} stickyHeaderIndices={[0]} contentContainerStyle={{ padding: 16, paddingTop: 0, paddingBottom: 90, gap: 12 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={ref} scrollEnabled={!laast} onScroll={(e) => { const n = e.nativeEvent; y.current = n.contentOffset.y; if (n.contentOffset.y + n.layoutMeasurement.height * 2 > n.contentSize.height && antallRader < lov.length) settAntallRader(antallRader + 24); }} scrollEventThrottle={16} stickyHeaderIndices={[0]} contentContainerStyle={{ padding: 16, paddingTop: 0, paddingBottom: 90, gap: 12 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {/* Står fast, så han ser flisa komme på plass */}
         <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', backgroundColor: f.bak, paddingBottom: 8, paddingTop: 4 }}>
           {uten ? null : <Miniatyr f={paa} b={132} />}
@@ -90,7 +92,7 @@ export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: 
             <Pressable onPress={() => trykk(t)} accessibilityRole="button" accessibilityLabel={`Legg til ${t.navn}`} style={({ pressed }) => [st.radInni, pressed && { opacity: 0.5 }]}><Merke ikon={t.ikon} farge={t.farge} /><Tk style={{ flex: 1 }}>{t.navn}{ny ? <Tk s={14} fet style={{ color: '#34A853' }}>{'  Ny'}</Tk> : null}</Tk>{hake(t)}</Pressable>
             <Pressable onPress={() => { const for_ = v.skjult; settListeValg({ skjult: [...(v.skjult ?? []), t.type] }); boble(`${t.navn} er skjult i lista`, () => settListeValg({ skjult: for_ })); }} accessibilityRole="button" accessibilityLabel={`Skjul ${t.navn} i lista`} style={{ width: 44, height: 52, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="eye.slash" str={18} farge={f.svak} /></Pressable>
           </View>
-        )} /> : treff.length ? <Gruppe>{(min ? minRekkefolge(treff, v.orden ?? [], b).map((x) => x.t) : populaere(treff, b)).map(rad)}</Gruppe>
+        )} /> : treff.length ? <Gruppe>{(min ? minRekkefolge(treff, v.orden ?? [], b).map((x) => x.t) : populaere(treff, b)).slice(0, antallRader).map(rad)}</Gruppe>
           : <View style={{ alignItems: 'center', gap: 12, padding: 24 }}><Tk svak>Ingen fliser passer</Tk>{lagEgen && erTillatt('egen') ? <Brikke navn="Lag den selv" ikon="wand.and.stars" valgt trykk={lagEgen} /> : null}</View>}
         {!s ? <Gruppe><Lenke tekst="Navn og rekkefølge på kategoriene" ikon="slider.horizontal.3" trykk={() => nav.aapne('Kategorier', <Kategorier />)} /></Gruppe> : null}
       </ScrollView>
