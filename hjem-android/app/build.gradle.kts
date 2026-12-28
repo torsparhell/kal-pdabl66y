@@ -79,6 +79,7 @@ dependencies {
 
     // React Native: «Fliser til iPaden» (hjem-rn/android-bygg)
     implementation("no.sparhell.hjem:hjemrn:1.0.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
 
     // Tester med oppdiktede data (src/test, kjøres av hjem-android-prove.yml). Ingenting av dette er med i appen.
     testImplementation(bom)

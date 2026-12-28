@@ -29,6 +29,9 @@ object Api {
     val http: OkHttpClient = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
     lateinit var prefs: SharedPreferences
         private set
+    /** Appens egen kontekst, når den er startet */
+    @Volatile var app: Context? = null
+        private set
 
     /** Tilgangs- og fornyelsesnøkkelen, kryptert med en nøkkel i Android Keystore. */
     private lateinit var hemmelig: SharedPreferences
@@ -40,6 +43,7 @@ object Api {
     @Synchronized
     fun init(c: Context) {
         if (klar) return
+        app = c.applicationContext
         prefs = c.getSharedPreferences("hjem", Context.MODE_PRIVATE)
         hemmelig = kryptert(c)
         // Flytt nøklene fra de gamle, ukrypterte innstillingene (før 0.3.4), så ingen logges ut.
