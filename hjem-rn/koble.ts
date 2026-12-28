@@ -138,6 +138,23 @@ function bilform(x: D): D {
   return { ...x, attr: { ...a, ...(bagasje ? { bagasjerom: bagasje } : {}), ...(a.batteri != null ? { battery_level: a.batteri } : {}) }, kan: [...k] };
 }
 
+/** Målingene flisene for Helse bruker. Appen leser dem på enheten; de skal aldri i lageret, i en KI eller til serveren. */
+const HELSE = ['skritt', 'distanse', 'energi', 'trening', 'hvilepuls', 'hrv', 'kondisjon', 'vekt', 'sovn', 'ringer'], FASE = ['', 'ukjent', 'vaaken', 'kjerne', 'dyp', 'rem'];
+function helsen() {
+  const k = Object.fromEntries(HELSE.map((n) => [n, naa['helse.' + n] as (D & { tilgang?: boolean }) | undefined])), alle = Object.values(k);
+  if (alle.some((x) => x?.status === 'laast')) return sett('helse', { status: 'laast' });
+  if (alle.every((x) => !x || x.status === 'henter')) return sett('helse', { status: 'henter' });
+  const klare = Object.entries(k).filter(([, x]) => x?.status === 'klar'), d = (n: string) => (k[n]?.status === 'klar' ? k[n]!.data : undefined) as D | undefined;
+  sett('helse', { status: 'klar', data: {
+    tilstand: klare.length ? 'paa' : alle.some((x) => x?.tilgang === false) ? 'av' : 'finnesIkke',
+    dag: Object.fromEntries(klare.filter(([, x]) => (x!.data as D).dag).map(([n, x]) => [n, (x!.data as D).dag])),
+    vekt: d('vekt')?.prover, ringer: d('ringer')?.ringer,
+    // 0 er bare «i senga», ikke søvn
+    sovn: d('sovn')?.prover?.filter((x: D) => FASE[x.v]).map((x: D) => ({ fra: x.fra, til: x.til, fase: FASE[x.v], kilde: x.kilde })),
+    vektMaal: Number(les().husk['helse.vektMaal']) || undefined,
+  } });
+}
+
 /** Navngitte lister om huset fra serveren */
 async function husMer() {
   for (const n of ['hus.strom', 'hus.tidsplan']) {
@@ -196,14 +213,14 @@ export function koble() {
   settTilpass((navn, k) => {
     if (navn === 'hus' && Array.isArray(k.data)) { const data = (k.data as D[]).map((x) => (x.slag === 'bil' ? bilform(x) : x)); settHus(data); k = { ...k, data }; }
     naa[navn] = k;
-    queueMicrotask(() => { for (const [n, fra] of Object.entries(AVLEDET)) if (fra === navn && onsket.includes(n)) avled(n); });
+    queueMicrotask(() => { for (const [n, fra] of Object.entries(AVLEDET)) if (fra === navn && onsket.includes(n)) avled(n); if (navn.startsWith('helse.') && onsket.includes('helse')) helsen(); });
     return k;
   });
   settUtforer((h, d) => utforAlt(h, d as D));
   settOnsker((navn) => {
     onsket = navn.filter((n) => n && !n.startsWith('§'));
     // Bare det flisene på veggen trenger nå, hentes
-    si({ type: 'abonner', kilder: [...new Set(onsket.filter((n) => !LOKALE.has(n) && !n.startsWith('lager.')).map((n) => AVLEDET[n] ?? n))].sort() });
+    si({ type: 'abonner', kilder: [...new Set(onsket.filter((n) => !LOKALE.has(n) && !n.startsWith('lager.')).flatMap((n) => (n === 'helse' ? HELSE.map((x) => 'helse.' + x) : [AVLEDET[n] ?? n])))].sort() });
     for (const n of startet) if (!onsket.includes(n)) { startet.delete(n); if (n === 'tast') si({ type: 'tast', paa: false }); }
     // Etter tegningen: flisene ber om kildene mens de tegnes
     queueMicrotask(() => { lokale(); for (const n of onsket) { if (AVLEDET[n]) avled(n); if (!startet.has(n)) { startet.add(n); forste(n); } } });

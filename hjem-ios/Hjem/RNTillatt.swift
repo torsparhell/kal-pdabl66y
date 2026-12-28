@@ -16,7 +16,9 @@ final class RNTillatt {
         /// Tabeller en flis kan skrive i, databasefunksjoner og Edge-funksjoner den kan kalle, og flere av Elisabeths egne tabeller
         var skrivbare: [String]?; var rpc: [String]?; var funksjoner: [String]?; var elisabeth: [String]?
         /// En React Native-side som vanlig side på telefonen, med navnet i menyen: {"side": "fliser", "navn": "Fliser", "ikon": "square.grid.2x2"}
-        var telefon: Telefonside? }
+        var telefon: Telefonside?
+        /// Målinger fra Apple Helse: {"sovnpoeng": {"hk": "HKQuantityTypeIdentifier…", "slag": "snitt", "enhet": "count", "dager": 120}}
+        var helse: [String: RNHelse.Maaling]? }
     private struct Rad: Decodable { var v: Innhold }
     private var innhold = UserDefaults.standard.data(forKey: "hjem.rn.tillatt").flatMap { try? JSONDecoder().decode(Innhold.self, from: $0) } ?? Innhold()
 
@@ -29,6 +31,7 @@ final class RNTillatt {
     var skrivbare: Set<String> { Set((innhold.skrivbare ?? []).filter { !Self.aldri($0) }) }
     var rpc: Set<String> { Set((innhold.rpc ?? []).filter { !Self.aldri($0) }) }
     var funksjoner: Set<String> { Set((innhold.funksjoner ?? []).filter { !Self.aldri($0) && !["hjem", "budsjett", "nettkall"].contains($0) }).union(["hjem-flis"]) }
+    var helse: [String: RNHelse.Maaling] { innhold.helse ?? [:] }
     var hennesTabeller: Set<String> { Set(innhold.elisabeth ?? []) }
     var telefon: Telefonside? { innhold.telefon.flatMap { $0.side.count < 40 && !$0.navn.isEmpty ? $0 : nil } }
     var apper: Set<String> { Set(innhold.apper ?? []) }

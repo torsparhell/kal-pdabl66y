@@ -16,14 +16,15 @@ final class RNBro: ObservableObject {
 
     static let apper: Set<String> = ["gjoreliste", "almanakk", "brev", "jobb", "budsjett", "moter", "regnskap", "loft"]
     /// Aldri herfra, uansett hva koden ber om. Bilen har sin egen vei (`Bilnøkkel`).
-    private static let husAldri: Set<String> = ["lock", "cover", "alarm_control_panel", "homeassistant", "hassio", "shell_command", "python_script", "automation", "button", "persistent_notification", "notify", "rest_command"]
+    private static let husAldri: Set<String> = ["lock", "cover", "alarm_control_panel", "homeassistant", "hassio", "shell_command", "python_script", "button", "persistent_notification", "notify", "rest_command"]
 
     /// Første sjekk av det som skal til Home Assistant: et navngitt slag, bare navngitte enheter av det samme slaget, og enkle
     /// verdier. Hele lista over tjenester, felt og grenser ligger i Edge-funksjonen «hjem» (hus.ts), så noe nytt der ikke
     /// trenger et nytt bygg av appen. Alt annet (area_id, «all», lister med noe annet i) stopper hele kallet her.
     static func trygtHuskall(_ o: [String: Any]) -> [String: Any]? {
         guard let domene = o["domene"] as? String, let tjeneste = o["tjeneste"] as? String, domene.wholeMatch(of: #/[a-z_]{2,30}/#) != nil, tjeneste.wholeMatch(of: #/[a-z_]{2,40}/#) != nil,
-              !husAldri.contains(domene), let data = o["data"] as? [String: Any] else { return nil }
+              // Automatikk kan bare slås av og på, aldri settes i gang
+              !husAldri.contains(domene), domene != "automation" || ["turn_on", "turn_off"].contains(tjeneste), let data = o["data"] as? [String: Any] else { return nil }
         let ider = data["entity_id"] as? [String] ?? (data["entity_id"] as? String).map { [$0] } ?? []
         guard !ider.isEmpty, ider.count <= 50, ider.allSatisfy({ $0.wholeMatch(of: #/[a-z_]+\.[a-z0-9_]+/#) != nil && $0.hasPrefix(domene + ".") && !sperret($0, "") }) else { return nil }
         guard !data.keys.contains(where: { ["area_id", "device_id", "floor_id", "label_id", "target"].contains($0) }) else { return nil }
@@ -447,6 +448,8 @@ final class RNBro: ObservableObject {
     private static let hennesAv: Set<String> = RNData.tors.union(["hus", "biler"])
     func kanBruke(_ kilde: String) -> Bool {
         if Vegg.shared.profil == "Tor" { return true }
+        // Helse er bare Tors, uansett valg
+        if kilde.hasPrefix(RNHelse.foran) { return false }
         let r = rader[Self.hennesRad] as? [String: Any]
         if (r?["av"] as? [String])?.contains(kilde) == true { return false }
         return (r?["paa"] as? [String])?.contains(kilde) == true || !(Self.hennesAv.contains(kilde) || kilde.hasPrefix("epost:"))

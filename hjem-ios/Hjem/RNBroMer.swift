@@ -11,7 +11,7 @@ import UserNotifications
 extension RNBro {
     /// Hva denne versjonen av appen kan, så koden over nett kan spørre i stedet for å gjette
     static let kan = ["sett", "valg", "abonner", "utfor", "tilgang", "aapneSide", "valglister", "lyd", "varsle", "lytt", "tale", "bakgrunn", "bakLag",
-                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "hennes"]
+                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "hennes", "helse"]
 
     func svar(_ nr: Int, _ v: Any = true) { if nr != 0 { si(["type": "svar", "nr": nr, "svar": v]) } }
 
@@ -356,6 +356,11 @@ enum RNHandlinger {
         case "hus":
             guard RNBro.shared.kanBruke("hus") else { throw Feil("Ikke tillatt på denne profilen") }
             return try await RNHusStyrer.shared.kall(d)
+        case "helse.be":
+            // Spør bare når han legger til en flis som trenger målingen
+            try await RNHelse.shared.be(d["maalinger"] as? [String] ?? [])
+            for n in d["maalinger"] as? [String] ?? [] { await RNData.shared.oppdater(RNHelse.foran + n) }
+            return [:]
         case "hus.data":
             // Navngitte lister på serveren (strøm, tidsplaner). Nye trenger ikke nytt bygg.
             guard RNBro.shared.kanBruke("hus"), let n = d["navn"] as? String, n.count < 40 else { throw Feil("Ikke tillatt på denne profilen") }

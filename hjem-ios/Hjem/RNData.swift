@@ -37,11 +37,13 @@ final class RNData {
     /// Festede e-poster (`epost:<konto>:<id>`), bare i minnet
     private var eposter: [String: [String: Any]] = [:]
     private var hjemsted: [String: Any]?
+    /// Målinger fra Helse, bare i minnet og bare så lenge veggen er åpen på Tors profil
+    private var helse: [String: [String: Any]] = [:]
 
     // MARK: Hvilke
 
     func ønsk(_ navn: [String]) {
-        fraSiden = Set(navn.filter { Self.navn.contains($0) || $0.hasPrefix("epost:") || $0.hasPrefix("bilder.") || RNTillatt.shared.kilder[$0] != nil })
+        fraSiden = Set(navn.filter { Self.navn.contains($0) || $0.hasPrefix("epost:") || $0.hasPrefix("bilder.") || RNHelse.shared.maaling($0) != nil || RNTillatt.shared.kilder[$0] != nil })
         bruk()
     }
     func ønskTilWidget(_ navn: Set<String>) {
@@ -122,6 +124,7 @@ final class RNData {
         case "posisjoner", "hjemsted": { await RNData.shared.hentPosisjoner(); return 60 }
         case "bil.styring": { await Bilnøkkel.shared.hent(); return 3600 }
         case _ where n.hasPrefix("epost:"): { await RNData.shared.hentEpost(n); return 900 }
+        case _ where n.hasPrefix(RNHelse.foran): { let s = await RNHelse.shared.hent(n); if RNHelse.kanVises { RNData.shared.helse[n] = s }; return 300 }
         default: RNTillatt.shared.kilder[n].map { k in { await RNData.shared.hentEgen(n, k); return max(15, k.hvert ?? 300) } }
         }
         guard let jobb else { return }
@@ -177,7 +180,8 @@ final class RNData {
     /// Kalles når oppsettet er endret, så det som ikke lenger er lov, tas bort med en gang
     func vurderLåsen() {
         if Vegg.shared.profil != "Tor" { eposter = [:] }
-        let n = ønsket.filter { Self.låste.contains($0) || $0.hasPrefix("epost:") || $0.hasPrefix("elisabeth") || RNTillatt.shared.kilder[$0]?.vern != nil }
+        if !RNHelse.kanVises { helse = [:] }
+        let n = ønsket.filter { Self.låste.contains($0) || $0.hasPrefix("epost:") || $0.hasPrefix("elisabeth") || $0.hasPrefix(RNHelse.foran) || RNTillatt.shared.kilder[$0]?.vern != nil }
         if !n.isEmpty { send(n) }
     }
     /// Tor har endret hva Elisabeths profil kan bruke: gjelder med en gang
@@ -299,6 +303,12 @@ final class RNData {
             UIDevice.current.isBatteryMonitoringEnabled = true
             if UIDevice.current.batteryLevel >= 0 { o["batteri"] = Int((UIDevice.current.batteryLevel * 100).rounded()) }
             return klar(o)
+        case _ where n.hasPrefix(RNHelse.foran):
+            guard RNHelse.kanVises else { return ["status": "laast"] }
+            if let s = helse[n], s["status"] as? String != "laast" { return s }
+            // Åpnet igjen: hent på nytt med en gang. Er en henting i gang, ventes det på den.
+            if hentet[n] != nil { hentet[n] = nil; Task { @MainActor in self.hold(n, tving: true) } }
+            return ["status": "henter"]
         case _ where n.hasPrefix("epost:"):
             let d = n.split(separator: ":").map(String.init)
             guard d.count == 3, Naerhet.shared.nær || RNBro.shared.erFestet(d[2]) else { eposter[n] = nil; return ["status": "laast"] }
