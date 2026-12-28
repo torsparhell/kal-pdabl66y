@@ -162,7 +162,7 @@ class RNBro(
             "dato" -> scope.launch { telefon.velgDato(o["verdi"] as? Double ?: System.currentTimeMillis().toDouble())?.let { svar(nr, it) } }
             "lukkSide" -> telefon.lukkSide()
             "puls" -> {}
-            "proevIgjen" -> scope.launch { rader.send() }
+            "proevIgjen" -> scope.launch { rader.proevIgjen() }
             "feil" -> { telefon.logg("vegg.rn.kode", (o["tekst"] as? String ?: "").take(1500)); feilet() }
             "logg" -> (o["tekst"] as? String)?.let { telefon.logg("vegg.rn.kode", it.take(1000)) }
             "topp", "tast", "fang", "rammer" -> svar(nr)

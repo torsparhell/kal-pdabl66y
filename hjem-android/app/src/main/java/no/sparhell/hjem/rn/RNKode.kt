@@ -136,13 +136,12 @@ class RNKode(
         vert.riv("bytter kode") { scope.launch(hoved) { vert.start(); bytter = false; runde++ } }
     }
 
-    /** Raden er slettet, eller har ikke noe for Android: tilbake til koden som fulgte med */
+    /** Raden er slettet, eller har ikke noe for Android: koden som fulgte med, fra neste start av appen */
     fun tilInnebygd() {
         onsket = null
         if (aktiv == null) return
         lager.edit().remove(AKTIV).commit()
         logg("vegg.rn.byttet", "Tilbake til koden som fulgte med appen")
-        if (startet && !stoppet && vert.kode != null) bytt()
     }
 
     private fun beste(v: Any?): Utgave? = utgaver(v).filter { u -> u.motor == vert.motor && BRO in u.bro..u.tilBro && u.sha != lager.getString(DARLIG, null) }.maxByOrNull { it.bro }
@@ -177,9 +176,8 @@ class RNKode(
         lager.edit().putString(AKTIV, "$sha ${vert.motor} $BRO").putString(INNHOLD, sum(hbc)).commit()
         val iBruk = iBruk
         mappe.listFiles()?.forEach { if (it.nameWithoutExtension != sha && it.nameWithoutExtension != iBruk) it.delete() }
-        logg("vegg.rn.byttet", "Ny kode hentet: ${sha.take(12)}")
-        // Er siden framme, byttes den med en gang. Ellers brukes den nye neste gang.
-        if (startet && !stoppet) bytt()
+        logg("vegg.rn.byttet", "Ny kode hentet, gjelder fra neste start: ${sha.take(12)}")
+        // Brukes neste gang appen startes. Å bytte mens siden er framme, gikk ikke trygt i React Native på Android (emulatoren 28.12.2026).
     }
 
     companion object {

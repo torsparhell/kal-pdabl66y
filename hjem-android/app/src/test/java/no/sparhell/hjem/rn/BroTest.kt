@@ -23,6 +23,8 @@ import java.io.IOException
 private class FalskNett : RadNett {
     override var innlogget = true
     var nede = false
+    /** Raden serveren sier nei til */
+    var nei: String? = null
     val rader = LinkedHashMap<String, Pair<Any, String>>()
     var tid = 0
     /** Kjøres rett før neste betingede skriving: en annen skjerm kommer imellom */
@@ -33,7 +35,7 @@ private class FalskNett : RadNett {
     private fun rad(id: String) = rader[id]?.let { mapOf("id" to id, "data" to mapOf("v" to it.first), "updated_at" to it.second) }
     override suspend fun hent(id: String): List<Kart> { sjekk(); return if (id.startsWith("eq.")) listOfNotNull(rad(id.drop(3))) else rader.keys.filter { "\"$it\"" in id }.mapNotNull(::rad) }
     override suspend fun hentAlle(): List<Kart> { sjekk(); return rader.keys.mapNotNull(::rad) }
-    override suspend fun skriv(id: String, v: Any, tid: String) { sjekk(); rader[id] = v to tid }
+    override suspend fun skriv(id: String, v: Any, tid: String) { sjekk(); if (id == nei) throw no.sparhell.hjem.ApiFeil(403, "nei"); rader[id] = v to tid }
     override suspend fun skrivHvis(id: String, v: Any, tid: String, lest: String?): Boolean {
         sjekk(); imellom?.let { imellom = null; it() }
         if (rader[id]?.second != lest) return false
@@ -223,6 +225,12 @@ class BroTest {
         si("""{"type":"husk","navn":"telefon","verdi":"{}"}"""); si("""{"type":"dybde","n":2}"""); si("""{"type":"lukkSide"}""")
         assertEquals(1, lukket); assertEquals(2, bro.dybde); assertEquals("{}", telefon.husk()["telefon"])
         si("ikke json"); si("[]"); si("""{"type":"finnesIkke","nr":6}"""); assertEquals("ukjent", svar(6)["feil"])
+    }
+    @Test fun enAvvistRadStopperIkkeDeAndre() {
+        hentAlt(); nett.nei = "hjem.prove.rn.fav.Tor.a"
+        si("""{"type":"lagre","id":"hjem.prove.rn.fav.Tor.a","v":{"id":"a"}}"""); si("""{"type":"lagre","id":"hjem.prove.rn.fav.Tor.b","v":{"id":"b"}}""")
+        assertNotNull(nett.rader["hjem.prove.rn.fav.Tor.b"]); assertNull(nett.rader["hjem.prove.rn.fav.Tor.a"]); assertEquals("ikkeLagret", sagt.last { it["type"] in listOf("lagret", "ikkeLagret") }["type"])
+        nett.nei = null; si("""{"type":"proevIgjen"}"""); assertNotNull(nett.rader["hjem.prove.rn.fav.Tor.a"]); assertEquals(0, bro.rader.antallVenter)
     }
     @Test fun utloggingTommerAlt() { bro.tomAlt(); assertTrue(bro.rader.rader.isEmpty()); assertFalse("klokke" in Json.tekst(minne.v)) }
 }

@@ -20,6 +20,8 @@ class Proveoppsett : ContentProvider() {
         RNKode.proveadresse = "$adresse/"
         Api.init(c)
         Api.prefs.edit().putString("hvem", hvem).putBoolean("varsler", false).commit()
+        // Handlelista har fast adresse i den delte koden og kan ikke pekes mot prøveserveren. Her er det den ville husket fra sist.
+        c.getSharedPreferences("handle-lager", android.content.Context.MODE_PRIVATE).edit().putString("buffer", """{"varer":[${listOf("Melk", "Brød", "Epler", "Kaffe").mapIndexed { i, t -> """{"id":"h$i","liste":"handle","tekst":"$t","done":false,"created_at":"2026-01-01T00:00:0$i+00:00","laget_av":"Tor"}""" }.joinToString(",")}],"oppdatert":${System.currentTimeMillis()}}""").commit()
         if (!Api.innlogget) thread { runCatching { runBlocking { Api.loggInn("prove@example.com", "oppdiktet") } }.onFailure { android.util.Log.w("no.sparhell.prove", "Innloggingen gikk ikke", it) } }.join(10_000)
         return true
     }

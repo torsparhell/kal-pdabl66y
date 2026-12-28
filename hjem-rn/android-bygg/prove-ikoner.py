@@ -6,7 +6,7 @@ kart = dict((a or b, m) for a, b, m in re.findall(r"(?:'([a-z0-9.]+)'|\b([a-z0-9
 feil = [f"finnes ikke hos Google: {k} → {m}" for k, m in kart.items() if m not in google]
 def har(s): return s in kart or re.sub(r"\.fill$", "", s) in kart
 # Ord som også er vanlige ord i koden
-VANLIGE = {"left", "right", "sum", "ring", "alt", "app", "number", "square"}
+VANLIGE = {"function", "left", "right", "sum", "ring", "alt", "app", "number", "square"}
 for p in glob.glob("**/*.ts*", recursive=True):
     if "node_modules" in p or "/prove" in p or p.startswith("ikon"): continue
     for s in set(re.findall(r"""['"`]([a-z0-9][a-z0-9.]+)['"`]""", open(p, encoding="utf-8").read())):

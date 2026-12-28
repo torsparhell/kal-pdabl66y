@@ -62,6 +62,8 @@ class RNRader(
     /** Det serveren sist hadde, så endringer fra to skjermer kan slås sammen */
     private val grunnlag = HashMap<String, Any>()
     private var sender = false
+    /** Rader serveren har sagt nei til, med grunnen. De venter til de endres eller han prøver igjen; resten sendes. */
+    private val avvist = LinkedHashMap<String, Kart>()
     /** Teller endringer her: en henting som gikk samtidig, kan ha lest det gamle */
     var endringer = 0; private set
     private val egneTider = ArrayDeque<String>()
@@ -81,7 +83,7 @@ class RNRader(
     }
 
     fun lagre() = lager.skriv(mapOf("rader" to LinkedHashMap(r), "usendt" to usendt.toList(), "grunnlag" to HashMap(grunnlag)))
-    private fun merk(id: String) { endringer++; usendt += id; lagre(); scope.launch { send() } }
+    private fun merk(id: String) { endringer++; avvist.remove(id); usendt += id; lagre(); scope.launch { send() } }
 
     /** `grunn`: det siden så da endringen ble gjort. Kom det noe fra en annen skjerm imens, beholdes begge. */
     fun sett(id: String, v: Any, grunn: Any?) {
@@ -92,6 +94,7 @@ class RNRader(
         merk(id)
     }
     fun slett(id: String) { r.remove(id); merk(id) }
+    suspend fun proevIgjen() { avvist.clear(); send() }
 
     /** Fliser på en vegg slås sammen etter id, innhold felt for felt. null: formene passer ikke sammen. */
     private fun slaaSammen(id: String, g: Any?, m: Any, t: Any): Any? {
@@ -107,21 +110,23 @@ class RNRader(
         sender = true
         try {
             while (true) {
-                val id = usendt.firstOrNull() ?: return
+                val id = usendt.firstOrNull { it !in avvist } ?: run { avvist.values.firstOrNull()?.let(si); return }
                 val v = r[id]
                 try {
                     when {
-                        v != null && Rad.flettes(id) -> { sendInnhold(id, v); si(mapOf("type" to "lagret")); continue }
+                        v != null && Rad.flettes(id) -> { sendInnhold(id, v); if (avvist.isEmpty()) si(mapOf("type" to "lagret")); continue }
                         v != null -> nett.skriv(id, v, nyTid())
                         else -> nett.slett(id)
                     }
                     endringer++
                     // Endret igjen mens den ble sendt: da sendes den en gang til
                     if (v == r[id]) { usendt -= id; if (v == null) grunnlag.remove(id); lagre() }
-                    si(mapOf("type" to "lagret"))
+                    if (avvist.isEmpty()) si(mapOf("type" to "lagret"))
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     val (tekst, kode) = feiltekst(e)
-                    si(mapOf("type" to "ikkeLagret", "tekst" to tekst, "kode" to kode))
+                    val melding: Kart = mapOf("type" to "ikkeLagret", "tekst" to tekst, "kode" to kode)
+                    if (e is ApiFeil && e.kode in 400..499 && e.kode !in listOf(401, 408, 409, 429)) { avvist[id] = melding; logg("vegg.rn.lagring", "$id: $kode"); continue }
+                    si(melding)
                     if (e !is java.io.IOException) logg("vegg.rn.lagring", "$id: $kode")
                     return
                 }
@@ -153,8 +158,10 @@ class RNRader(
         if (tid != null && egneTider.any { sammeTid(it, tid) }) return
         val v = Json.kart(data)?.get("v") ?: return
         if (!Rad.egen(id) || id in usendt || v == org.json.JSONObject.NULL) return
-        if (Rad.flettes(id)) grunnlag[id] = v
-        if (v == r[id]) return
+        // Også når innholdet er likt: ellers bygger neste sammenslåing på noe serveren hadde før
+        val nytt = Rad.flettes(id) && grunnlag[id] != v
+        if (nytt) grunnlag[id] = v
+        if (v == r[id]) { if (nytt) lagre(); return }
         r[id] = v
         lagre()
         si(mapOf("type" to "rad", "id" to id, "v" to v))
@@ -199,5 +206,5 @@ class RNRader(
         }
     }
 
-    fun tomAlt() { r.clear(); usendt.clear(); grunnlag.clear(); egneTider.clear(); lest = false; endringer++; lagre() }
+    fun tomAlt() { r.clear(); avvist.clear(); usendt.clear(); grunnlag.clear(); egneTider.clear(); lest = false; endringer++; lagre() }
 }

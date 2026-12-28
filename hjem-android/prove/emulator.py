@@ -63,9 +63,7 @@ def tilbake(): sh("input keyevent 4"); time.sleep(1)
 def rull(opp=True, ms=300): sh(f"input swipe {B // 2} {int(H * (.75 if opp else .35))} {B // 2} {int(H * (.35 if opp else .75))} {ms}"); time.sleep(0.6)
 def velg(sok, navn):
     """Fra hvor som helst på siden: til lista, søk og trykk på flisa"""
-    for _ in range(4):
-        if vent("Populære", 8): break
-        tilbake()
+    lista()
     if not finn("Søk i flisene"): trykk("Søk", helt=True)
     for _ in range(4):
         time.sleep(2); sh(f"input text {sok}"); time.sleep(1.5)
@@ -73,9 +71,11 @@ def velg(sok, navn):
     b = vent(navn, 15); krev(b is not None, f"søk finner {navn}")
     if b: sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2 - 60}"); time.sleep(1.5)
 def lista():
-    for _ in range(4):
-        if vent("Populære", 8): return
-        tilbake()
+    """Til første side. Går ett steg tilbake om gangen, og åpner siden igjen hvis han havnet på forsiden."""
+    for _ in range(6):
+        if vent("Populære", 12): return
+        if finn("Husk i dag") or finn("Fliser til iPaden"): aapne()
+        else: tilbake()
 def start(): sh(f"am start -W -n {P}/.MainActivity"); time.sleep(2)
 def stopp(): sh(f"am force-stop {P}")
 def aapne():
@@ -103,6 +103,7 @@ bilde("02-raden-paa-forsiden")
 krev(aapne() is not None, "siden er tegnet av React Native"); time.sleep(4); bilde("03-fliser")
 if feil: print("\n".join(l[:260] for l in adb("logcat", "-d", "*:W").split("\n") if re.search(r"sparhell|AndroidRuntime|React|Hermes|SoLoader|FATAL|expo|F DEBUG", l) and "InputManager" not in l)[:14000]); print(http("/_/logg")[-4000:]); sys.exit(1)
 
+pid = sh(f"pidof {P}").strip()
 # Fart: rulling i lista, slik en finger gjør det
 sh(f"dumpsys gfxinfo {P} reset")
 for _ in range(8): rull(ms=180)
@@ -112,6 +113,12 @@ for _ in range(9): rull(False, 150)
 
 # Tilbakeknappen: fra første side til forsiden
 tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "tilbakeknappen går til forsiden"); aapne()
+
+# Åpne og lukke mange ganger, også mens den ennå tegner
+for i in range(12):
+    aapne(); time.sleep((i % 4) * .7); tilbake()
+    if not vent("Fliser til iPaden", 20): break
+krev(sh(f"pidof {P}").strip() == pid and "FATAL" not in adb("logcat", "-d", "*:E"), "åpnet og lukket tolv ganger i samme prosess uten krasj"); lista()
 
 # Velg, tilpass, plasser, send
 velg("nedtel", "Nedtelling"); time.sleep(1); bilde("05-tilpass"); krev(finn("Størrelse") is not None, "siden Tilpass")
@@ -147,9 +154,9 @@ if os.path.exists("/tmp/kode/utgaver.json"):
     U = json.load(open("/tmp/kode/utgaver.json")); rad = lambda *u: {"hjem.prove.rn": {"v": 1, "utgaver": [], "android": {"utgaver": list(u)}}}
     lista()
     http("/_/sett", rad(U["feilsha"])); time.sleep(8); krev(finn("Over nett") is None and finn("Populære") is not None, "kode med feil sha256 brukes ikke")
-    http("/_/sett", rad(U["ny"])); krev(vent("Over nett", 60) is not None, "ny kode hentet over nett vises uten omstart"); time.sleep(2); bilde("14-kode-over-nett")
-    stopp(); start(); aapne(); lista(); krev(vent("Over nett", 40) is not None, "og etter omstart")
-    http("/_/sett", rad(U["odelagt"])); time.sleep(20); krev(vent("Populære", 60) is not None and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
+    http("/_/sett", rad(U["ny"])); time.sleep(12); krev(finn("Over nett") is None and finn("Populære") is not None, "ny kode er hentet, og siden står urørt")
+    stopp(); start(); aapne(); lista(); krev(vent("Over nett", 40) is not None, "ny kode hentet over nett vises etter omstart"); bilde("14-kode-over-nett")
+    http("/_/sett", rad(U["odelagt"])); time.sleep(15); stopp(); start(); aapne(); time.sleep(15); lista(); krev(vent("Populære", 60) is not None and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
     krev("er tatt ut" in http("/_/logg"), "og det står i feilloggen")
 
 # Elisabeths profil: bare oppdiktede data, og huset er av
