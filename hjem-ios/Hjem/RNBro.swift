@@ -23,7 +23,6 @@ final class RNBro: ObservableObject {
     @Published private(set) var fang = false
     /// Det React Native viser foran de ekte flisene (angre-boble, feilbanner)
     @Published private(set) var foran: [CGRect] = []
-    @Published var datovalg: Dato_?
     /// Ekte flis som stilles inn nå, med den samme siden som på den vanlige veggen
     @Published var flisvalg: VeggFlis?
     /// Flis fra «Legg til» som skal få en størrelse, på den samme siden som på den vanlige veggen
@@ -96,7 +95,6 @@ final class RNBro: ObservableObject {
     }
     func leggTil() { si(["type": "leggTil"]) }
     func ferdigMedDato(_ d: Dato_) {
-        datovalg = nil
         si(["type": "svar", "nr": d.id, "svar": d.dato.timeIntervalSince1970 * 1000])
     }
 
@@ -113,6 +111,17 @@ final class RNBro: ObservableObject {
         si(["type": "trykk", "id": t.rawValue, "x": Double(p.x), "y": Double(p.y), "b": Double(str.width), "h": Double(str.height)])
     }
     func taBort(_ t: FlisType) { si(["type": "taBort", "id": t.rawValue]) }
+
+    /// Åpnes oppå arket React Native viser. Et SwiftUI-ark fra veggen kommer ikke fram mens et annet ark er oppe.
+    private func velgDato(_ d: Dato_) {
+        var topp = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+        while let neste = topp?.presentedViewController, !neste.isBeingDismissed { topp = neste }
+        guard let topp else { si(["type": "svar", "nr": d.id, "feil": "Fikk ikke åpnet datoen"]); return }
+        let ark = UIHostingController(rootView: DatoArk(valg: d, lukk: { [weak topp] in topp?.dismiss(animated: true) }))
+        ark.modalPresentationStyle = .pageSheet
+        ark.sheetPresentationController?.detents = [.medium(), .large()]
+        topp.present(ark, animated: true)
+    }
 
     // MARK: Fra React Native
 
@@ -173,7 +182,7 @@ final class RNBro: ObservableObject {
                 }
             }
         case "dato":
-            datovalg = Dato_(id: nr, dato: (o["verdi"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now)
+            velgDato(Dato_(id: nr, dato: (o["verdi"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now))
         case "innstillinger":
             guard let f = o["flis"], let d = try? JSONSerialization.data(withJSONObject: f), let flis = try? JSONDecoder().decode(VeggFlis.self, from: d),
                   Vegg.shared.profil == "Tor" || !flis.type.kunTor, !flis.type.kunNær || Vegg.shared.oppsett == .nær else { return }

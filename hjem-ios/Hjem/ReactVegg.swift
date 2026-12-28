@@ -177,7 +177,6 @@ struct ReactVegg: View {
         }
         .background { Color(.systemGroupedBackground).ignoresSafeArea() }
         .modifier(VeggHenting())
-        .sheet(item: $bro.datovalg) { DatoArk(valg: $0) }
         .sheet(item: $bro.flisvalg) { f in
             // «?? f»: innholdet står mens arket glir ned
             FlisInnstillinger(type: f.type, flis: Binding(get: { bro.flisvalg ?? f }, set: { if let ny = $0 { bro.endret(ny) } })) { bro.taBort(f.type) }
@@ -207,9 +206,9 @@ struct ReactVegg: View {
 }
 
 /// Datoen til en nedtelling, med systemets egen kalender. Lagres når arket lukkes.
-private struct DatoArk: View {
+struct DatoArk: View {
     @State var valg: RNBro.Dato_
-    @Environment(\.dismiss) private var lukk
+    var lukk: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -221,7 +220,6 @@ private struct DatoArk: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button { lukk() } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") } } }
         }
-        .presentationDetents([.medium, .large])
         .onDisappear { RNBro.shared.ferdigMedDato(valg) }
     }
 }
