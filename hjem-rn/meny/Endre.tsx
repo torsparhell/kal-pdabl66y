@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { type Flis, les, velgDato } from '../bro';
 import { type Hendelse, useKilde } from '../fliser/data';
+import { husMulige } from '../fliser/hus-krok';
 import type { FlisType, Valg } from '../fliser/typer';
 import { Ikon } from '../felles';
 import { boble } from './butikk';
@@ -111,8 +112,8 @@ export function Bildevalg({ navn, verdi, sett }: { navn: string; verdi?: string;
   );
 }
 function FraKilde({ v, verdi, sett }: { v: Valg & { slag: 'fra' }; verdi: unknown; sett: (x: unknown) => void }) {
-  const egne = v.kilde === '§fliser' || v.kilde === 'moduser', k = useKilde(egne ? '§' : v.kilde) as { status: string; data?: unknown }, [alle, settAlle] = useState(false);
-  const l: Mulig[] = v.kilde === 'moduser' ? stemninger().map((m) => ({ v: m.id, navn: m.navn })) : egne ? [{ v: '', navn: 'Ingenting' }, ...populaere(katalogFor(), {}).map((t) => ({ v: t.type, navn: t.navn }))] : Array.isArray(k.data) ? k.data.map((x) => (typeof x === 'string' ? { v: x, navn: x } : { v: String((x as { id?: string }).id ?? ''), navn: String((x as { navn?: string }).navn ?? (x as { tittel?: string }).tittel ?? (x as { id?: string }).id ?? '') })).filter((x, i, a) => x.v && a.findIndex((y) => y.v === x.v) === i) : [];
+  const egne = v.kilde === '§fliser' || v.kilde === 'moduser', husvalg = v.kilde.startsWith('hus.'), k = useKilde(egne ? '§' : husvalg ? 'hus' : v.kilde) as { status: string; data?: unknown }, [alle, settAlle] = useState(false);
+  const l: Mulig[] = v.kilde === 'moduser' ? stemninger().map((m) => ({ v: m.id, navn: m.navn })) : egne ? [{ v: '', navn: 'Ingenting' }, ...populaere(katalogFor(), {}).map((t) => ({ v: t.type, navn: t.navn }))] : Array.isArray(k.data) ? (husvalg ? husMulige(v.kilde, k.data as Parameters<typeof husMulige>[1]) : k.data as unknown[]).map((x) => (typeof x === 'string' ? { v: x, navn: x } : { v: String((x as { id?: string }).id ?? ''), navn: String((x as { navn?: string }).navn ?? (x as { tittel?: string }).tittel ?? (x as { id?: string }).id ?? '') })).filter((x, i, a) => x.v && a.findIndex((y) => y.v === x.v) === i) : [];
   const valgt = v.flere ? (Array.isArray(verdi) ? (verdi as string[]) : []) : typeof verdi === 'string' ? verdi : '';
   return (
     <View style={{ padding: 14, gap: 10 }}>

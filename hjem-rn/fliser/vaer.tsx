@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { useVaerVed } from '../meny/tid';
 import { useNa } from '../nyeFliser';
 import { bryter, dagerMellom, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, kl, liste, merInnhold, midnatt, type Props, type Rad, Rader, Ramme, Stor, Sym, TIME, to, Tx, UKEDAG, useTema, v, varighet } from './deler-kjente1';
 import { useKilde, type Vaersted, type Vaertime, type Vakt } from './data';
@@ -128,7 +129,7 @@ function viktige(s: Vaersted, na: number, vakt?: Vakt): { id: string; ikon: stri
 }
 
 function Vaer(p: Props) {
-  const na = useNa(60000), k = useKilde('vaer'), naer = useKilde('nedbor90'), vk = useKilde('vakter');
+  const na = useNa(60000), k = useVaerVed(useKilde('vaer'), na), naer = useKilde('nedbor90'), vk = useKilde('vakter');
   const stil = v(p, 'stil', 'standard'), W = p.bredde - 32;
   const alle = k.data ?? [], valgt = liste(p, 'steder'), steder = valgt.length ? valgt.map((n) => alle.find((s) => s.sted === n)).filter((s): s is Vaersted => !!s) : alle;
   const s = steder[0], andre = steder[1], natt = !!s && erNatt(s.naa.symbol);

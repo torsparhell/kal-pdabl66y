@@ -13,7 +13,7 @@ import { finnType } from './katalog';
 import { lagButikk, useLager } from './lager';
 import { regler, slaaAvRegel } from './regler';
 import { dagord, hurtigvalg, kl, LENGST, omord, spolTil, stor, tilbakeTilNaa, useSpol, visSpol } from './tid';
-import { behold, fliser, fliserUten, flisStil, forleng, historikk, kjorStemning, lagrede, prov, profil, settVisning, stemninger, stemningNaa, tilbake, useEgenProfil, valgFor, visning, visStil, type Visning } from './vegg';
+import { behold, fliserUten, flisStil, forleng, historikk, kjorStemning, lagrede, prov, profil, settVisning, stemninger, stemningNaa, tilbake, useEgenProfil, valgFor, visning, visStil, type Visning } from './vegg';
 import { hent } from './lager';
 import { veggvalg } from './veggvalg';
 

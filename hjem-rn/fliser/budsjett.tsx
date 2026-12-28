@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
-import { bryter, dagerMellom, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, kr, liste, merInnhold, midnatt, OgFlere, type Props, type Rad, Rader, Ramme, Ring, Stolpe, Sym, Tx, useSynlig, useTema, v } from './deler-kjente1';
+import { bryter, dagerMellom, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, kr, liste, merInnhold, midnatt, type Props, type Rad, Rader, Ramme, Ring, Stolpe, Sym, Tx, useSynlig, useTema, v } from './deler-kjente1';
 import { useKilde } from './data';
 import { andel, Form, Litt, PENGEFARGE, type Post, pst, Soyler, symbol } from './pengedeler-kjente1';
 import type { FlisType } from './typer';
@@ -41,7 +41,7 @@ function Innhold({ p, poster, lav, visning, na }: { p: Props; poster: Post[]; la
     lonn = n === 0 ? 'Lønn i dag' : n === 1 ? 'Lønn i morgen' : `${n} dager til lønn`;
   }
   const lonnRad = lonn ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Sym navn="calendar.badge.clock" str={17} farge={t.svak} /><Tx s={16} w="600" svak>{lonn}</Tx></View> : null;
-  const flere = (n: number) => <OgFlere n={n} trykk={p.maksimer} />, H = p.hoyde - 32 - (p.visTittel ? 28 : 0) - (lonn && !lav ? 32 : 0);
+  const H = p.hoyde - 32 - (p.visTittel ? 28 : 0) - (lonn && !lav ? 32 : 0);
   if (p.stor) {
     const med = poster.filter((m) => m.mal), satt = med.reduce((s, m) => s + (m.mal ?? 0), 0), igjen = med.reduce((s, m) => s + m.naa, 0), d = new Date(na), dager = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), gaatt = (d.getDate() - 1) / dager;
     return (
@@ -59,10 +59,10 @@ function Innhold({ p, poster, lav, visning, na }: { p: Props; poster: Post[]; la
   }
   if (stil === 'ett') {
     const [m, ...resten] = poster;
-    return <View style={{ flex: 1, gap: 14 }}><View style={{ gap: 5 }}><Tx s={lav ? 42 : 60} w="800" fast numberOfLines={1} adjustsFontSizeToFit>{tekst(m)}</Tx><Tx s={lav ? 17 : 19} w="700">{m.navn}</Tx><Stolpe andel={andel(m)} hoyde={14} farge={farge(m, 0)} /></View>{lav ? null : <Rader rader={resten.map((q, i) => ({ id: q.id, rad: <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Sym navn={symbol(q.navn, q.slag)} str={16} farge={farge(q, i + 1)} /><Tx s={16} w="600" style={{ flex: 1 }}>{q.navn}</Tx><Tx s={16} w="700">{tekst(q)}</Tx></View> }))} rest={flere} mellom={10} />}{lav ? null : lonnRad}</View>;
+    return <View style={{ flex: 1, gap: 14 }}><View style={{ gap: 5 }}><Tx s={lav ? 42 : 60} w="800" fast numberOfLines={1} adjustsFontSizeToFit>{tekst(m)}</Tx><Tx s={lav ? 17 : 19} w="700">{m.navn}</Tx><Stolpe andel={andel(m)} hoyde={14} farge={farge(m, 0)} /></View>{lav ? null : <Rader rader={resten.map((q, i) => ({ id: q.id, rad: <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Sym navn={symbol(q.navn, q.slag)} str={16} farge={farge(q, i + 1)} /><Tx s={16} w="600" style={{ flex: 1 }}>{q.navn}</Tx><Tx s={16} w="700">{tekst(q)}</Tx></View> }))} mellom={10} />}{lav ? null : lonnRad}</View>;
   }
   if (lav || (kompakt && p.b > 1)) return <><View style={{ flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center' }}>{poster.slice(0, 3 * p.b).map(liten)}</View>{lav ? null : lonnRad}</>;
-  return <><Rader rader={poster.map((m, i) => rad(m, i))} spalter={p.b > 1 ? 2 : 1} mellom={kompakt ? 9 : 15} rest={flere} fyll={mer} />{lonnRad}</>;
+  return <><Rader rader={poster.map((m, i) => rad(m, i))} spalter={p.b > 1 ? 2 : 1} mellom={kompakt ? 9 : 15} fyll={mer} />{lonnRad}</>;
 }
 
 const flis: FlisType = {

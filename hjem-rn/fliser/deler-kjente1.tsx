@@ -7,6 +7,9 @@ import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, Pressable,
 import Svg, { Circle } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
 import { utfor, useKilde, type Kilde, type Vakt } from './data';
+import { useRull } from '../meny/rull';
+import { useStil } from '../tema/stil';
+import { Rulleliste } from './rulleliste';
 import type { FlisProps, Valg } from './typer';
 
 // Delene flisene i gruppa «kjente1» deler: ramma i Livlig og Tradisjonell, tekst, rader som aldri deles, ringer og Angre.
@@ -72,10 +75,10 @@ export const FELLESVALG: Valg[] = [
 // MARK: Tekst og symboler
 
 export function Tx({ s = 17, w, svak, farge, fast, style, ...p }: TextProps & { s?: number; w?: '400' | '500' | '600' | '700' | '800' | '300'; svak?: boolean; farge?: string; fast?: boolean }) {
-  const t = useTema(), str = s * (fast ? 1 : t.skala);
+  const t = useTema(), st_ = useStil(), str = s * st_.vegg * (fast ? 1 : t.skala);
   return (
     <Text maxFontSizeMultiplier={fast ? 1 : 1.2} {...p}
-      style={[{ color: farge ?? (svak ? t.svak : t.tekst), fontSize: str, lineHeight: Math.round(str * 1.22), fontWeight: w, fontFamily: t.livlig ? 'ui-rounded' : undefined }, style]} />
+      style={[{ color: farge ?? (svak ? t.svak : t.tekst), fontSize: str, lineHeight: Math.round(str * 1.22), fontWeight: w, fontFamily: st_.skrift !== 'ui-rounded' ? st_.skrift : t.livlig ? 'ui-rounded' : undefined }, style]} />
   );
 }
 
@@ -213,11 +216,10 @@ export function Passer({ utgaver }: { utgaver: ReactNode[] }) {
 
 export type Rad = { id: string; rad: ReactNode };
 /** Så mange hele rader som får plass, i én eller flere spalter. `rest` tegnes under når noen ikke fikk plass (får antallet). */
-export function Rader({ rader, spalter = 1, mellom = 8, rest, luft = 16, midt, fyll, antall }: { rader: Rad[]; spalter?: number; mellom?: number; luft?: number; rest?: (n: number) => ReactNode; midt?: boolean; /** Er det luft til overs, fordeles radene utover flata */ fyll?: boolean; antall?: (n: number) => void }) {
+export function Rader({ rader, spalter = 1, mellom = 8, luft = 16, midt, fyll, antall }: { rader: Rad[]; spalter?: number; mellom?: number; luft?: number; midt?: boolean; /** Er det luft til overs, fordeles radene utover flata */ fyll?: boolean; antall?: (n: number) => void }) {
   const [plass, settPlass] = useState(0);
   const [hoyder, settHoyder] = useState<Record<string, number>>({});
-  const [restH, settRestH] = useState(0);
-  const linjer: Rad[][] = [];
+  const rull = useRull(), linjer: Rad[][] = [];
   rader.forEach((r, i) => { if (i % spalter === 0) linjer.push([]); linjer[linjer.length - 1].push(r); });
   const klar = plass > 0 && rader.every((r) => hoyder[r.id] !== undefined);
   const faar = (tak: number) => {
@@ -229,10 +231,10 @@ export function Rader({ rader, spalter = 1, mellom = 8, rest, luft = 16, midt, f
     }
     return n;
   };
-  let n = klar ? faar(plass) : 0;
-  if (klar && rest && n < linjer.length) n = faar(plass - restH - mellom);
+  const n = klar ? faar(plass) : 0;
   const vist = Math.min(rader.length, n * spalter), igjen = rader.length - vist;
-  useEffect(() => { if (klar) antall?.(vist); }, [klar, vist]);
+  useEffect(() => { if (rull) antall?.(rader.length); else if (klar) antall?.(vist); }, [klar, vist, rull, rader.length]);
+  if (rull) return <Rulleliste rull gap={mellom} rader={linjer.map((l) => ({ id: l[0].id, n: l.length, rad: <View style={{ flexDirection: 'row', gap: luft }}>{l.map((r) => <View key={r.id} style={{ flex: 1 }}>{r.rad}</View>)}{Array.from({ length: spalter - l.length }, (_, k) => <View key={k} style={{ flex: 1 }} />)}</View> }))} />;
   return (
     <View style={{ flex: 1, overflow: 'hidden', justifyContent: midt ? 'center' : fyll && klar && !igjen ? 'space-around' : 'flex-start', gap: mellom }} onLayout={maal(settPlass)}>
       {linjer.map((l, i) => (
@@ -241,16 +243,7 @@ export function Rader({ rader, spalter = 1, mellom = 8, rest, luft = 16, midt, f
           {Array.from({ length: spalter - l.length }, (_, k) => <View key={k} style={{ flex: 1 }} />)}
         </View>
       ))}
-      {rest ? <View onLayout={maal(settRestH)} style={klar && igjen ? undefined : st.skjult} pointerEvents={klar && igjen ? 'auto' : 'none'}>{rest(igjen)}</View> : null}
     </View>
-  );
-}
-
-export function OgFlere({ n, trykk }: { n: number; trykk: () => void }) {
-  return (
-    <Pressable onPress={trykk} hitSlop={10} accessibilityRole="button" accessibilityLabel={`og ${n} til. Viser alt`} style={({ pressed }) => [{ minHeight: 24, justifyContent: 'center' }, pressed && { opacity: 0.6 }]}>
-      <Tx s={15} w="600" svak>{`og ${n} til`}</Tx>
-    </Pressable>
   );
 }
 

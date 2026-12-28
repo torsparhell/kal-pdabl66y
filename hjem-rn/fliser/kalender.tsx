@@ -80,7 +80,7 @@ function Almanakk(p: Props) {
     }
     const rader = dagsrader(hendelser, na, relativ, { dager: lav ? 1 : 3 });
     if (!rader.length) return <Tx s={20} w="600">Ingen avtaler de neste 30 dagene</Tx>;
-    return <NesteDager rader={rader} idag={hendelser.filter((x) => paaDag(x, t0) && (x.heldag || x.slutt > na)).length} spalter={1} />;
+    return <NesteDager rader={rader} spalter={1} />;
   };
   return (
     <Ramme hoyre={<Pluss dag={t0} />} p={harTittel ? p : { ...p, visTittel: false }} tittel="Almanakk" ikon="calendar" farger={null} bunn="system" standard="tradisjonell" aksent="#2173F2">
@@ -92,7 +92,7 @@ function Almanakk(p: Props) {
 /** Én dag som en smal spalte: dagen og de hele avtalene som får plass */
 function Kolonne({ dag, hendelser, na, relativ }: { dag: number; hendelser: Hendelse[]; na: number; relativ: boolean }) {
   const h = hendelser.filter((x) => paaDag(x, dag) && x.slutt > na).sort(sorter);
-  return <View style={{ flex: 1, gap: 6 }}><Tx s={17} w="700" farge={dag === midnatt(na) ? '#2173F2' : undefined}>{dag === midnatt(na) ? 'I dag' : dag === midnatt(na, 1) ? 'I morgen' : Stor(UKEDAG[new Date(dag).getDay()])}</Tx>{h.length ? <Rader mellom={4} rest={dag === midnatt(na) && h.length > 1 ? (n) => (n > 0 && n < h.length ? <Tx s={14} w="600" svak>{`${n} til i dag`}</Tx> : null) : undefined} rader={h.map((x) => ({ id: x.id, rad: <Hendelsesrad h={x} dag={dag} na={na} relativ={relativ} enkel str={16} /> }))} /> : <Tx s={16} svak>Ingen avtaler</Tx>}</View>;
+  return <View style={{ flex: 1, gap: 6 }}><Tx s={17} w="700" farge={dag === midnatt(na) ? '#2173F2' : undefined}>{dag === midnatt(na) ? 'I dag' : dag === midnatt(na, 1) ? 'I morgen' : Stor(UKEDAG[new Date(dag).getDay()])}</Tx>{h.length ? <Rader mellom={4} rader={h.map((x) => ({ id: x.id, rad: <Hendelsesrad h={x} dag={dag} na={na} relativ={relativ} enkel str={16} /> }))} /> : <Tx s={16} svak>Ingen avtaler</Tx>}</View>;
 }
 
 /** Ny hendelse, øverst til høyre. Trykkflaten er 44, men linja blir ikke høyere. */
@@ -116,11 +116,8 @@ function Dagsrad({ dag, na, tekst, farge }: { dag: number; na: number; tekst: st
   );
 }
 
-/** De neste avtalene, hele. Får ikke alle i dag plass, står «2 til i dag» – aldri noe tall for andre dager (Tor 28.12.2026). */
-function NesteDager({ rader, idag, spalter }: { rader: Rad[]; idag: number; spalter: number }) {
-  const [vist, settVist] = useState(rader.length), igjen = idag - vist;
-  return <Rader rader={rader} spalter={spalter} mellom={6} antall={settVist} rest={idag > 1 ? () => (igjen > 0 ? <Tx s={15} w="600" svak>{`${igjen} til i dag`}</Tx> : null) : undefined} />;
-}
+/** De neste avtalene, hele. Aldri «og N til» (Tor 28.12.2026 kl. 12.46: bare i Handleliste). */
+function NesteDager({ rader, spalter }: { rader: Rad[]; spalter: number }) { return <Rader rader={rader} spalter={spalter} mellom={6} />; }
 
 /** Valgene Almanakk og Kalender deler */
 export const KALENDERVALG = [

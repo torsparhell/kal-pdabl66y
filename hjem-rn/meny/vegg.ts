@@ -5,7 +5,7 @@ import { type Stil, VANLIG } from '../tema/stil';
 import { boble } from './butikk';
 import { finnType, katalog, startFor, tegnesHer } from './katalog';
 import { alle, hent, lagButikk, skriv } from './lager';
-import { ledig, medStr, pakk, plasser, settOpp, storste } from './plass';
+import { ledig, medStr, pakk, settOpp, storste } from './plass';
 import { kl } from './tid';
 import { veggvalg } from './veggvalg';
 
@@ -234,7 +234,7 @@ export function synlige(f: Flis[], naa: number, tomme: Set<string>, rediger: boo
   let borte = false;
   const ut = f.flatMap((x) => {
     const v = valgFor(x), ute = utlopt(v, naa);
-    const hva = ute ? v.istedet ?? 'for' : !iTid(v, new Date(naa)) ? v.istedet ?? 'tom' : tomme.has(x.id) && v.tom ? (v.tom === 'annen' ? v.tomFlis ?? 'tom' : 'tom') : null;
+    const hva = ute ? v.istedet ?? 'for' : !iTid(v, new Date(naa)) ? v.istedet ?? 'tom' : tomme.has(x.id) && (v.tom === 'skjul' || v.tom === 'annen') ? (v.tom === 'annen' ? v.tomFlis ?? 'tom' : 'tom') : null;
     if (hva === null) return [x];
     const n = istedet(x, v, hva);
     if (!n) borte = true;

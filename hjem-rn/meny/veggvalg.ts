@@ -25,9 +25,9 @@ export const VEGGSTANDARD: VeggValg = {
 /** Gjelder alle veggene. Resten er for hver iPad. */
 const FELLES = new Set<string>(['besokVegg', 'besokMusikk', 'besokLys', 'besokNett', 'besokAv', 'angreTid', 'elisabethKan', 'gjestKan']);
 const rad = (k: string) => `vv.${FELLES.has(k) ? 'felles' : les().vegg ?? 'gang'}`;
-export function veggvalg(): VeggValg { return { ...VEGGSTANDARD, ...hent<Partial<VeggValg>>(rad(''), {}), ...hent<Partial<VeggValg>>('vv.felles', {}) }; }
+export function veggvalg(): VeggValg { return { ...VEGGSTANDARD, ...hent<Partial<VeggValg>>(rad(''), {}), ...hent<Partial<VeggValg>>('vv.felles', {}), rull: hent<boolean>('lister.rull', false) === true }; }
 export function settVeggvalg(endring: Partial<VeggValg>) {
-  for (const [k, v] of Object.entries(endring)) skriv(rad(k), { ...hent<object>(rad(k), {}), [k]: v });
+  for (const [k, v] of Object.entries(endring)) if (k === 'rull') skriv('lister.rull', v); else skriv(rad(k), { ...hent<object>(rad(k), {}), [k]: v });
 }
 
 const HANDLING = [{ v: 'ingen', navn: 'Ingenting' }, { v: 'oversikt', navn: 'Vis alle veggene' }, { v: 'laas', navn: 'Lås veggen' }, { v: 'demp', navn: 'Demp lys og lyd' }, { v: 'spol', navn: 'Spol fram' }];
@@ -60,7 +60,7 @@ export const VEGGGRUPPER: VeggGruppe[] = [
     { id: 'huskStor', navn: 'Husk den store flisa når skjermen låses', slag: 'bryter', standard: false },
     { id: 'fortsett', navn: 'Fortsett på en annen vegg', slag: 'bryter', standard: false },
   ] },
-  { id: 'lister', navn: 'Lister', ikon: 'list.bullet', farge: '#1F7A4D', fot: 'Av: hele rader, og «og N til». På: du kan dra i lista uten å åpne flisa.', valg: [
+  { id: 'lister', navn: 'Lister', ikon: 'list.bullet', farge: '#1F7A4D', fot: 'På: dra i lista uten å åpne flisa. Den siste raden er da kuttet på midten, så det synes at det står mer.', valg: [
     { id: 'rull', navn: 'Rull i listene', slag: 'bryter', standard: false },
   ] },
   { id: 'fingre', navn: 'Bevegelser', ikon: 'hand.draw.fill', farge: '#0F6E6E', fot: 'Alt her har også en knapp på veggen.', valg: [

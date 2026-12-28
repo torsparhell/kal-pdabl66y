@@ -1,17 +1,17 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Animated, type LayoutChangeEvent, PanResponder, Pressable, ScrollView, StyleSheet, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
 import { Ikon, T } from '../felles';
 import { type Enhet, type Kilde, type Kvittering, useKilde, utfor } from './data';
+import { bryter, FLATE, form, type Form, kant, klokka, Kn, Kort, Rad, Rader as NyeRader, Ring } from './nye-felles';
 import type { FlisProps, Valg } from './typer';
 
 // Felles for flisene fra Home Assistant: enhetene med norske navn på tilstandene, svar med en gang når noe trykkes, ramme og knapper.
 
-export { Ikon };
+// Det som var likt i gruppa «nye», hentes derfra, så det bare finnes ett sted
+export { bryter, FLATE, form, type Form, Ikon, kant, klokka, Kn, Kort, Rad, Ring };
 export const SVAK = 'rgba(255,255,255,.82)';
-export const FLATE = 'rgba(255,255,255,.16)';
 /** Oransje i stedet for rødt når noe trenger ham */
 export const OBS = '#FFD27A', GOD = '#B9F5C8';
 
@@ -107,8 +107,6 @@ export function useGjor(raa: HusEnhet[] = []): Gjor {
 
 // ---------- Tid og tall ----------
 const MIN = 60000, TIME = 60 * MIN, DAG = 24 * TIME;
-const to = (n: number) => String(n).padStart(2, '0');
-export const klokka = (ms: number) => { const d = new Date(ms); return `${to(d.getHours())}.${to(d.getMinutes())}`; };
 const MND = ['jan.', 'feb.', 'mars', 'april', 'mai', 'juni', 'juli', 'aug.', 'sep.', 'okt.', 'nov.', 'des.'];
 const UKEDAG = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
 const dogn = (ms: number) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime(); };
@@ -144,7 +142,6 @@ export const ogListe = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(
 // ---------- Valg ----------
 export const valgt = <X extends string>(p: FlisProps, id: string, std: X): X => (typeof p.valg[id] === 'string' && p.valg[id] ? (p.valg[id] as X) : std);
 export const tallvalg = (p: FlisProps, id: string, std: number) => { const v = p.valg[id], n = typeof v === 'string' && v.trim() ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : std; };
-export const bryter = (p: FlisProps, id: string, std: boolean) => (typeof p.valg[id] === 'boolean' ? (p.valg[id] as boolean) : std);
 /** «fra»-valgene lagrer én id eller en liste. Tomt: flisa finner selv. */
 export const valgtIder = (p: FlisProps, id: string): string[] => { const v = p.valg[id]; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : typeof v === 'string' && v ? [v] : []; };
 /** Den han har valgt, ellers den første som svarer */
@@ -159,9 +156,6 @@ function bland(hex: string, lys: number) {
   const n = parseInt(hex.slice(1), 16);
   return '#' + [16, 8, 0].map((d) => { const v = (n >> d) & 255; return Math.max(0, Math.min(255, Math.round(lys > 0 ? v + (255 - v) * lys : v * (1 + lys)))).toString(16).padStart(2, '0'); }).join('');
 }
-export type Form = 'liten' | 'bred' | 'hoy' | 'midt' | 'stor';
-export const form = (p: FlisProps): Form => (p.stor ? 'stor' : p.h === 1 ? (p.b === 1 ? 'liten' : 'bred') : p.b === 1 ? 'hoy' : 'midt');
-export const kant = (p: FlisProps) => (p.stor ? 24 : 14);
 /** Plassen inni ramma, under tittelen. `knapper`: den store har knapper øverst til høyre, også uten tittel. */
 export const plass = (p: FlisProps, knapper = false) => ({ B: p.bredde - 2 * kant(p), H: p.hoyde - 2 * kant(p) - (p.visTittel ? (p.stor ? 42 : 26) : p.stor && knapper ? 58 : 0) });
 
@@ -193,19 +187,7 @@ function BobleVis({ tekst, angre, knapp, lukk, smal }: Boble & { lukk: () => voi
 }
 
 // ---------- Knapper ----------
-export function Kn({ tekst, ikon, trykk, sterk, paa, fyll, av, navn }: { tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; paa?: boolean; fyll?: boolean; av?: boolean; navn?: string }) {
-  const hvit = sterk || paa;
-  return (
-    <Pressable onPress={av ? () => {} : trykk} accessibilityRole="button" accessibilityLabel={navn ?? tekst} accessibilityState={{ selected: paa, disabled: av }}
-      style={({ pressed }) => [s.knapp, !tekst && { width: 44, paddingHorizontal: 0 }, fyll && { flex: 1 }, hvit && { backgroundColor: '#fff' }, (pressed || av) && { opacity: 0.5 }]}>
-      {ikon ? <Ikon navn={ikon} str={17} farge={hvit ? '#1C1C1E' : '#fff'} /> : null}
-      {tekst ? <Tx str={16} vekt="700" midt style={{ color: hvit ? '#1C1C1E' : '#fff', flexShrink: 1 }}>{tekst}</Tx> : null}
-    </Pressable>
-  );
-}
-export const Rad = ({ children, stil }: { children: ReactNode; stil?: ViewStyle }) => <View style={[s.rad, stil]}>{children}</View>;
 export const Knapper = ({ children, stil }: { children: ReactNode; stil?: ViewStyle | false }) => <View style={[s.rad, { flexWrap: 'wrap' }, stil || null]}>{children}</View>;
-export const Kort = ({ children, stil }: { children: ReactNode; stil?: ViewStyle }) => <View style={[s.kort, stil]}>{children}</View>;
 export const Merke = ({ ikon, tekst, farge }: { ikon?: string; tekst: string; farge?: string }) => <View style={[s.rad, { gap: 5 }]}>{ikon ? <Ikon navn={ikon} str={16} farge={farge ?? SVAK} /> : null}<Tx str={16} vekt="600" svak={!farge} style={farge ? { color: farge } : undefined}>{tekst}</Tx></View>;
 
 /** Bryter som på iPhone. Hele raden kan trykkes. */
@@ -243,28 +225,9 @@ export function Skyver({ verdi, min, maks, steg = 1, slipp, navn, ikon, tekst, a
   );
 }
 
-// ---------- Hele rader ----------
-const hoyden = (sett: (h: number) => void) => (e: LayoutChangeEvent) => sett(Math.ceil(e.nativeEvent.layout.height));
-const RESTEN = 28;
-/** Bare hele rader. Resten står som «og 3 til», og et trykk der viser alt. */
+/** Små flater: hele rader, eller rulling når han har slått det på. Stor: alt, med rulling. */
 export function Rader({ rader, p, luft = 4 }: { rader: { id: string; rad: ReactNode }[]; p: FlisProps; luft?: number }) {
-  const [hoyde, settHoyde] = useState(0), [h, settH] = useState<Record<string, number>>({});
-  if (p.stor) return <Rull luft={luft}>{rader.map((r) => <View key={r.id}>{r.rad}</View>)}</Rull>;
-  const klar = hoyde > 0 && rader.every((r) => h[r.id] !== undefined);
-  const passer = (maks: number) => { let n = 0, sum = 0; for (const r of rader) { sum += h[r.id] + (n ? luft : 0); if (sum > maks + 1) break; n++; } return n; };
-  let n = klar ? passer(hoyde) : 0;
-  if (klar && n < rader.length) n = passer(hoyde - RESTEN);
-  const igjen = rader.length - n;
-  return (
-    <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }} onLayout={hoyden(settHoyde)}>
-      {rader.map((r, i) => (
-        <View key={r.id} onLayout={hoyden((x) => settH((f) => (f[r.id] === x ? f : { ...f, [r.id]: x })))} pointerEvents={i < n ? 'auto' : 'none'} accessibilityElementsHidden={i >= n} style={i < n ? { marginTop: i ? luft : 0 } : s.skjult}>{r.rad}</View>
-      ))}
-      {klar && igjen ? (
-        <Pressable onPress={p.maksimer} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Vis alle ${rader.length}`} style={{ height: RESTEN, justifyContent: 'center' }}><Tx str={16} vekt="700" svak>{n ? `og ${igjen} til` : `Vis alle ${igjen}`}</Tx></Pressable>
-      ) : null}
-    </View>
-  );
+  return p.stor ? <Rull luft={luft}>{rader.map((r) => <View key={r.id}>{r.rad}</View>)}</Rull> : <NyeRader rader={rader} p={p} luft={luft} />;
 }
 export const Rull = ({ children, luft = 10 }: { children: ReactNode; luft?: number }) => <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: luft, paddingBottom: 10 }} showsVerticalScrollIndicator={false}>{children}</ScrollView>;
 export function Kolonner({ children }: { children: ReactNode }) { return <View style={{ flex: 1, flexDirection: 'row', gap: 22, minHeight: 0 }}>{children}</View>; }
@@ -298,18 +261,6 @@ export function AltIOrden({ p, under, ikon = 'checkmark' }: { p: FlisProps; unde
 }
 
 // ---------- Tegninger ----------
-export function Ring({ andel, str, tykk = 10, farge = '#fff', children }: { andel: number; str: number; tykk?: number; farge?: string; children?: ReactNode }) {
-  const r = (str - tykk) / 2, o = 2 * Math.PI * r, a = Math.max(0, Math.min(1, andel || 0));
-  return (
-    <View style={{ width: str, height: str, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={str} height={str} style={StyleSheet.absoluteFill}>
-        <Circle cx={str / 2} cy={str / 2} r={r} stroke="rgba(255,255,255,.22)" strokeWidth={tykk} fill="none" />
-        {a > 0 ? <Circle cx={str / 2} cy={str / 2} r={r} stroke={farge} strokeWidth={tykk} fill="none" strokeLinecap="round" strokeDasharray={`${o * a} ${o}`} transform={`rotate(-90 ${str / 2} ${str / 2})`} /> : null}
-      </Svg>
-      {children}
-    </View>
-  );
-}
 export function Stolpe({ andel, farge = '#fff', tykk = 10, merke }: { andel: number; farge?: string; tykk?: number; merke?: number }) {
   const b = (x: number) => `${Math.max(0, Math.min(1, x || 0)) * 100}%` as const;
   return (

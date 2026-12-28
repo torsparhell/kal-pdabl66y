@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { bryter, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, Knapp, Konfettiregn, kr, krKort, liste, merInnhold, MND, OgFlere, type Props, Rader, Ramme, Stolpe, Sym, Tx, useSynlig, v } from './deler-kjente1';
+import { bryter, Data, ett, FELLESVALG, FYLL, farger, FLISFARGE, Knapp, Konfettiregn, kr, krKort, liste, merInnhold, MND, type Props, Rader, Ramme, Stolpe, Sym, Tx, useSynlig, v } from './deler-kjente1';
 import { useKilde, utfor } from './data';
 import { andel, Form, Litt, type Post, pst, Soyler, symbol } from './pengedeler-kjente1';
 import type { FlisType } from './typer';
@@ -32,7 +32,7 @@ function Innhold({ p, maal, lav }: { p: Props; maal: Post[]; lav: boolean }) {
   // Fest én gang når et mål blir nådd mens flisa er framme
   const nadd = maal.filter((m) => andel(m) >= 1).length, forrige = useRef(nadd), [fest, settFest] = useState(0);
   useEffect(() => { if (nadd > forrige.current && v(p, 'fest', true)) settFest((f) => f + 1); forrige.current = nadd; }, [nadd]);
-  const konfetti = fest ? <Konfettiregn key={fest} b={W} h={p.hoyde} /> : null, flere = (n: number) => <OgFlere n={n} trykk={p.maksimer} />;
+  const konfetti = fest ? <Konfettiregn key={fest} b={W} h={p.hoyde} /> : null;
   // Få mål på en stor flis: større rader, fordelt utover
   const mer = merInnhold(p), romslig = mer && H / Math.ceil(maal.length / (p.b > 1 ? 2 : 1)) > 84;
   const rad = (m: Post) => {
@@ -58,14 +58,14 @@ function Innhold({ p, maal, lav }: { p: Props; maal: Post[]; lav: boolean }) {
   if (stil === 'soyler') return <><Soyler poster={maal.slice(0, p.b > 1 ? 7 : 4)} h={H} tekst={(m) => pst(andel(m))} />{konfetti}</>;
   if (stil === 'ett') {
     const [m, ...resten] = maal;
-    return <View style={{ flex: 1, gap: 14 }}><View style={{ gap: 6 }}><Tx s={lav ? 46 : 74} w="800" fast numberOfLines={1} adjustsFontSizeToFit>{tekst(m)}</Tx><Tx s={lav ? 18 : 20} w="700">{m.navn}</Tx><Stolpe andel={andel(m)} hoyde={16} />{!lav && igjen(m) ? <Tx s={15} svak>{igjen(m)}</Tx> : null}</View>{lav ? null : <Rader rader={resten.map((q) => ({ id: q.id, rad: <View style={{ gap: 4 }}><View style={{ flexDirection: 'row' }}><Tx s={15} w="600" style={{ flex: 1 }}>{q.navn}</Tx><Tx s={15} w="700">{tekst(q)}</Tx></View><Stolpe andel={andel(q)} hoyde={6} /></View> }))} rest={flere} mellom={10} />}{konfetti}</View>;
+    return <View style={{ flex: 1, gap: 14 }}><View style={{ gap: 6 }}><Tx s={lav ? 46 : 74} w="800" fast numberOfLines={1} adjustsFontSizeToFit>{tekst(m)}</Tx><Tx s={lav ? 18 : 20} w="700">{m.navn}</Tx><Stolpe andel={andel(m)} hoyde={16} />{!lav && igjen(m) ? <Tx s={15} svak>{igjen(m)}</Tx> : null}</View>{lav ? null : <Rader rader={resten.map((q) => ({ id: q.id, rad: <View style={{ gap: 4 }}><View style={{ flexDirection: 'row' }}><Tx s={15} w="600" style={{ flex: 1 }}>{q.navn}</Tx><Tx s={15} w="700">{tekst(q)}</Tx></View><Stolpe andel={andel(q)} hoyde={6} /></View> }))} mellom={10} />}{konfetti}</View>;
   }
   if (FORMER.includes(stil)) {
     if (lav) return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 }}>{maal.slice(0, p.b > 1 ? Math.min(3, maal.length) : 1).map((m) => <View key={m.id} style={{ flex: 1 }}>{enhet(m, Math.min(H, 112), true)}</View>)}{konfetti}</View>;
     const kol = p.b > 1 ? Math.min(maal.length, 4) : maal.length > 1 ? 2 : 1, rader = Math.max(1, Math.min(Math.ceil(maal.length / kol), Math.floor(H / 150)));
     return <><Rader spalter={kol} mellom={14} rader={maal.map((m) => ({ id: m.id, rad: enhet(m, Math.min((W / kol) * 0.86, H / rader - 66)) }))} midt />{konfetti}</>;
   }
-  return <><Rader rader={maal.map((m) => ({ id: m.id, rad: rad(m) }))} spalter={p.b > 1 ? 2 : 1} mellom={kompakt ? 9 : 15} luft={24} rest={flere} fyll={mer && !lav} />{konfetti}</>;
+  return <><Rader rader={maal.map((m) => ({ id: m.id, rad: rad(m) }))} spalter={p.b > 1 ? 2 : 1} mellom={kompakt ? 9 : 15} luft={24} fyll={mer && !lav} />{konfetti}</>;
 }
 
 const flis: FlisType = {

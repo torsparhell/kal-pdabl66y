@@ -1,3 +1,5 @@
+import { Rulleliste } from '../fliser/rulleliste';
+import { useRull } from '../meny/rull';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -319,7 +321,7 @@ function TekstKloss({ d, t }: { d: Extract<Kloss, { kloss: 'tekst' }>; t: Ting }
 function Symbol({ navn, b, h }: { navn: string } & Boks) { const f = useToner(); return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Ikon navn={SYMBOLER[navn]} str={Math.min(b, h) * 0.86} farge={f.sterk} /></View>; }
 
 function Liste({ d, b, h: hele, t }: { d: Listekloss; t: Ting } & Boks) {
-  const f = useToner(), { tilstand } = hentRader(d.kilde, d.hvor, t.a), h = hele - (d.over ? 24 : 0);
+  const rull = useRull(), f = useToner(), { tilstand } = hentRader(d.kilde, d.hvor, t.a), h = hele - (d.over ? 24 : 0);
   const over = d.over ? <Tx svak style={{ fontSize: 16, lineHeight: 24, fontWeight: '600' }}>{d.over}</Tx> : null;
   if (tilstand !== 'klar') return <Mangler tilstand={tilstand} navn={stedsnavn(d.kilde)} />;
   const z = STR.find((x) => (t.stor || x <= 1.9) && sum(listemaal(d, b, t, x)) <= h + 2), maal = listemaal(d, b, t, z ?? 1), s = z ?? 1;
@@ -337,6 +339,7 @@ function Liste({ d, b, h: hele, t }: { d: Listekloss; t: Ting } & Boks) {
     </View>
   );
   if (t.stor && !z) return <View style={{ flex: 1 }}>{over}<ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>{maal.map(rad)}</ScrollView></View>;
+  if (rull && !z) return <View style={{ flex: 1 }}>{over}<Rulleliste rull rader={maal.map((m, i) => ({ id: m.r.id + i, rad: rad(m, i) }))} /></View>;
   let n = maal.length;
   // Så mange hele rader som får plass, og ikke noe mer (Tor vil ikke ha «og N til»). Trykk på flisa viser resten.
   if (!z) { n = 0; for (let brukt = 0; n < maal.length && brukt + maal[n].h <= h + 1; n++) brukt += maal[n].h; }

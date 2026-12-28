@@ -4,6 +4,8 @@ import { Children, createContext, Fragment, isValidElement, type ReactNode, useC
 import { Animated, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
+import { useRull } from '../meny/rull';
+import { Rulleliste } from './rulleliste';
 import { Ikon as Symbol, T } from '../felles';
 import { type Kilde, type Kvittering, useKilde, utfor } from './data';
 import type { FlisProps } from './typer';
@@ -284,8 +286,9 @@ const hoyden = (sett: (h: number) => void) => (e: LayoutChangeEvent) => sett(Mat
 /** Så mange hele rader som får plass, ikke noe mer (Tor 28.12.2026: aldri «og 3 til»). Resten står i den store flisa. */
 export function Rader({ rader, p, luft = 4 }: { rader: { id: string; rad: ReactNode }[]; p: FlisProps; luft?: number }) {
   const [plass, settPlass] = useState(0);
-  const [h, settH] = useState<Record<string, number>>({});
+  const [h, settH] = useState<Record<string, number>>({}), rull = useRull();
   if (p.stor) return <Kolonner><Kolonne fyll>{rader.map((r) => <View key={r.id}>{r.rad}</View>)}</Kolonne></Kolonner>;
+  if (rull) return <Rulleliste rull gap={luft} rader={rader} />;
   const klar = plass > 0 && rader.every((r) => h[r.id] !== undefined);
   const passer = (hoyde: number) => { let n = 0, sum = 0; for (const r of rader) { sum += h[r.id] + (n ? luft : 0); if (sum > hoyde + 1) break; n++; } return n; };
   const n = klar ? passer(plass) : 0;
