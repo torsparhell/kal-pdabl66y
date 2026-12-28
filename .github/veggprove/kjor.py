@@ -54,6 +54,7 @@ def vis(fil, udid):
     return True
 
 
+VALG = {}
 UTMAPPE = f"{TMP}/vp-bilder"
 
 
@@ -65,9 +66,10 @@ def bilder(udid, del_, tatt):
             time.sleep(0.6)
             os.makedirs(f"{UTMAPPE}/{del_}", exist_ok=True)
             fil = f"{UTMAPPE}/{del_}/{l.split(': BILDE ')[1].strip()}.png"
-            for valg in ([], ["--display=internal"], ["--display=external"], ["--display=1"], ["--display=2"], ["--display=0"]):
+            for valg in ([VALG[udid]] if udid in VALG else ([], ["--display=internal"], ["--display=external"], ["--display=1"], ["--display=2"], ["--display=0"])):
                 r = sim("io", udid, "screenshot", *valg, "--type=png", fil)
                 if not r.returncode and os.path.getsize(fil) > 60000:
+                    VALG[udid] = valg
                     break
             if r.returncode:
                 print("Skjermbilde feilet:", r.stderr[-300:])

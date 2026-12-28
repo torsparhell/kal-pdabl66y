@@ -59,7 +59,7 @@ enum VeggProve {
         l.set(json(borte), forKey: "hjem.vegg.fliser"); l.set(json(nær), forKey: "hjem.vegg.fliser.naer")
         l.set(del.contains("rn") ? "rn" : "vanlig", forKey: "hjem.prove.ipad")
         l.set(del.contains("rn") ? "rn" : "vanlig", forKey: "hjem.prove.speil")
-        l.set(30, forKey: "naer.minutter")   // står åpen gjennom hele prøven
+        l.set(false, forKey: "varsler"); l.set(30, forKey: "naer.minutter")   // står åpen gjennom hele prøven
         l.set(try? JSONEncoder().encode(SpotifyStyrer.Laat(uri: "spotify:track:oppdiktet", navn: "Oppdiktet sang med et ganske langt navn", artist: "Oppdiktet artist", lengde: 200)), forKey: "spotify.laat")
         let mappe = URL.applicationSupportDirectory.appending(path: "Telefonbilder")
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
@@ -201,7 +201,7 @@ enum VeggProve {
         return treff(v)
     }
     @MainActor static func finn<T>(_ treff: (UIView) -> T?) -> T? {
-        for v in alleVinduer().sorted(by: { $0.windowLevel > $1.windowLevel }) {
+        for v in alleVinduer().filter({ $0 !== tastVindu }).sorted(by: { $0.windowLevel > $1.windowLevel }) {
             var kjede = [v.rootViewController].compactMap { $0 }
             while let n = kjede.last?.presentedViewController { kjede.append(n) }
             for k in kjede.reversed() { if let t = let_(k.view, treff) { return t } }
@@ -217,7 +217,11 @@ enum VeggProve {
     }
     @MainActor static func fokus(_ navn: String) async -> Bool {
         guard let t = felt(navn) else { si("fant ikke feltet \(navn)"); return false }
-        let ok = t.becomeFirstResponder(); await vent(2.5)
+        // Simulatoren uten vindu kan ikke snus på ordentlig: tastaturet la seg langs feil kant. Derfor et tegnet tastatur i målene til et
+        // liggende iPad 9 (408 pt), med de samme beskjedene som systemet sender. Appen flytter seg som på en ekte skjerm.
+        (t as? UITextField)?.inputView = UIView(frame: .zero); (t as? UITextView)?.inputView = UIView(frame: .zero)
+        let ok = t.becomeFirstResponder(); await vent(0.8)
+        falskt(true); await vent(2.2)
         let r = t.convert(t.bounds, to: nil)
         si("felt «\(navn)» i fokus \(ok), y \(Int(r.minY))–\(Int(r.maxY)), tastaturet fra y \(Int(tast.minY)) (høyde \(Int(tast.height)))\(r.maxY > tast.minY ? " DEKKET" : "")")
         return ok
@@ -226,7 +230,30 @@ enum VeggProve {
         if let k = finn({ v -> UIKeyInput? in v.isFirstResponder ? v as? UIKeyInput : nil }) { k.insertText(t) } else { si("ingen har fokus") }
         await vent(1.5)
     }
-    @MainActor static func ned() async { for v in alleVinduer() { v.endEditing(true) }; await vent(1.2) }
+    @MainActor static var tastVindu: UIWindow?
+    @MainActor static func falskt(_ oppe: Bool) {
+        guard let sc = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let b = sc.coordinateSpace.bounds, pad = UIDevice.current.userInterfaceIdiom == .pad, h: CGFloat = pad ? 408 : 291
+        let opp = CGRect(x: 0, y: b.height - h, width: b.width, height: h), nede = CGRect(x: 0, y: b.height, width: b.width, height: h)
+        tast = oppe ? opp : nede
+        let info: [AnyHashable: Any] = [UIResponder.keyboardFrameBeginUserInfoKey: oppe ? nede : opp, UIResponder.keyboardFrameEndUserInfoKey: oppe ? opp : nede,
+                                        UIResponder.keyboardAnimationDurationUserInfoKey: 0.25, UIResponder.keyboardAnimationCurveUserInfoKey: 7, UIResponder.keyboardIsLocalUserInfoKey: true]
+        for n in oppe ? [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidShowNotification] : [UIResponder.keyboardWillHideNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
+            NotificationCenter.default.post(name: n, object: nil, userInfo: info)
+        }
+        tastVindu?.isHidden = true; tastVindu = nil
+        guard oppe else { return }
+        let v = UIWindow(windowScene: sc); v.windowLevel = .alert + 10; v.isUserInteractionEnabled = false; v.frame = b; v.backgroundColor = .clear
+        let vc = UIViewController(); vc.view.backgroundColor = .clear; v.rootViewController = vc
+        let flate = UIView(frame: opp); flate.backgroundColor = UIColor(white: 0.82, alpha: 1); vc.view.addSubview(flate)
+        let rader = ["qwertyuiopå", "asdfghjkløæ", "zxcvbnm,."], topp: CGFloat = pad ? 55 : 44, rh = (h - topp - 8) / 4
+        for (y, rad) in rader.enumerated() { let kb = b.width / 12; for (x, c) in rad.enumerated() {
+            let l = UILabel(frame: CGRect(x: CGFloat(x) * kb + CGFloat(y) * kb * 0.4 + 4, y: topp + CGFloat(y) * rh + 4, width: kb - 8, height: rh - 8)); l.text = String(c); l.textAlignment = .center; l.backgroundColor = .white; l.layer.cornerRadius = 6; l.clipsToBounds = true; l.font = .systemFont(ofSize: 22); flate.addSubview(l)
+        } }
+        let m = UILabel(frame: CGRect(x: b.width * 0.22, y: topp + 3 * rh + 4, width: b.width * 0.56, height: rh - 8)); m.backgroundColor = .white; m.layer.cornerRadius = 6; m.clipsToBounds = true; flate.addSubview(m)
+        v.isHidden = false; tastVindu = v
+    }
+    @MainActor static func ned() async { falskt(false); for v in alleVinduer() { v.endEditing(true) }; await vent(1.2) }
     @MainActor static func trykk(_ navn: String, _ vente: Double = 1.5) async {
         let ok = finn { v in (v.accessibilityLabel ?? "") == navn && v.accessibilityActivate() ? true : nil } ?? false
         if !ok { si("fikk ikke trykket «\(navn)»") }
@@ -280,6 +307,7 @@ enum VeggProve {
         Vegg.shared.rediger = false; await vent(1)
         Naerhet.shared.lås(); await vent(6)
         await bilde("15-laast")
+        await vent(65); await bilde("16-laast-etter-et-minutt")
         si("kode i bruk til slutt \(RNKode.shared.info)")
     }
 
