@@ -3,10 +3,12 @@ import { Pressable, ScrollView, View } from 'react-native';
 import type { FlisType, Valg } from '../fliser/typer';
 import { Ark, Tk, tikk, useFarger } from '../meny/deler';
 import { Flisvalg } from '../meny/Endre';
+import { boble } from '../meny/butikk';
 import { finnType } from '../meny/katalog';
 import { useLager } from '../meny/lager';
 import { navnPaa, settValg } from '../meny/vegg';
 import { endre, somFlis, verdier } from './kladd';
+import { favoritter, fjernFavoritt, lagreFavoritt, somLagret } from './favoritt';
 import { Levende } from './levende';
 import { PLASS, Skall, useMaal } from './skall';
 import type { Kladd } from './tilvegg';
@@ -34,15 +36,17 @@ export function Tilpass({ k, tilbake, videre }: { k: Kladd; tilbake: () => void;
       </View>
     </Skall>
   );
+  const fav = favoritter().find((x) => x.id === k.fav), naa = { type: k.type, b: k.b, h: k.h, valg }, erFav = somLagret(fav, naa);
+  const stjerne = () => { if (erFav) { fjernFavoritt(fav!); return; } const for_ = k.fav, r = lagreFavoritt(naa, fav?.id); endre(k.id, { fav: r.id }); boble(fav ? 'Favoritten er oppdatert' : 'Lagret som favoritt', () => { r.angre(); endre(k.id, { fav: for_ }); }); };
   const l = storrelser(t, k), utseender = t.valg.filter((v): v is Valg & { slag: 'ett' } => v.slag === 'ett' && UTSEENDE.has(v.id)), stort = Math.min(m.hoyde * 0.42, 330), fb = 346 * k.b + 10 * (k.b - 1), fh = 170 * k.h + 10 * (k.h - 1), sh = Math.max(150, Math.round(fh * Math.min(1, B / fb, stort / fh))), ub = Math.min(132, Math.floor((B - 24) / 2.7));
   return (
-    <Skall tittel={navnPaa(fl)} under={k.fra ? 'Veggen endres først når du sender' : undefined} tilbake={tilbake} midt={[{ ikon: 'slider.horizontal.3', navn: 'Alle valgene', trykk: () => settValgene(true) }]} hoved={{ ikon: 'arrow.right', navn: 'Videre', trykk: videre }}>
+    <Skall tittel={navnPaa(fl)} under={k.fra ? 'Veggen endres først når du sender' : undefined} tilbake={tilbake} midt={[{ ikon: 'slider.horizontal.3', navn: 'Alle valgene', trykk: () => settValgene(true) }, { ikon: erFav ? 'star.fill' : 'star', navn: erFav ? 'Fjern fra favorittene' : 'Lagre som favoritt', trykk: stjerne, gul: erFav }]} hoved={{ ikon: 'arrow.right', navn: 'Videre', trykk: videre }}>
       <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 90 }}>
         <View style={{ height: sh, alignItems: 'center', justifyContent: 'center' }}><Levende t={t} b={k.b} h={k.h} valg={valg} bredde={B} hoyde={stort} /></View>
         <View style={{ paddingHorizontal: PLASS, gap: 8 }}>
           <Tk s={16} fet>Størrelse</Tk>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{l.map((s) => { const p = s.b === k.b && s.h === k.h; return (
-            <Pressable key={s.navn} onPress={() => { tikk(); endre(k.id, { b: s.b, h: s.h, grep: undefined }); }} accessibilityRole="button" accessibilityLabel={s.navn} accessibilityState={{ selected: p }} style={({ pressed }) => [{ flexGrow: 1, minWidth: 68, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center', gap: 5, backgroundColor: f.rad, borderWidth: 2.5, borderColor: p ? f.bla : 'transparent' }, pressed && { opacity: 0.6 }]}>
+            <Pressable key={s.navn} onPress={() => { tikk(); endre(k.id, { b: s.b, h: s.h, bytt: undefined }); }} accessibilityRole="button" accessibilityLabel={s.navn} accessibilityState={{ selected: p }} style={({ pressed }) => [{ flexGrow: 1, minWidth: 68, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center', gap: 5, backgroundColor: f.rad, borderWidth: 2.5, borderColor: p ? f.bla : 'transparent' }, pressed && { opacity: 0.6 }]}>
               <View style={{ height: 30, justifyContent: 'center' }}><View style={{ width: s.b * 19 + (s.b - 1) * 2, height: Math.min(30, s.h * 13 + (s.h - 1) * 2), borderRadius: 4, backgroundColor: p ? f.bla : f.svak }} /></View><Tk s={14} fet={p}>{s.navn}</Tk>
             </Pressable>); })}</View>
         </View>

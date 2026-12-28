@@ -38,6 +38,16 @@ bytt(V,
   ("  if (h === 'alle') return true;\n", "  // Bryteren til Tor gjelder foran «bare Tor», men ikke foran det som er valgt på flisa\n  if (p === 'Elisabeth' && T) { if (!tillattFor(type, p)) return false; if (h === 'Tor' && valg.hvem !== 'Tor') return true; }\n  if (h === 'alle') return true;\n"),
   ("export function fliser(naer = les().naer): Flis[] { const v = visning()?.fliser; return lov(v && naer === les().naer ? v : fliserUten(naer)); }", "export function fliser(naer = les().naer): Flis[] { const v = visning()?.fliser; return utenKrasj(lov(v && naer === les().naer ? v : fliserUten(naer))); }"),
   ("  if (v?.fliser && her) { settVisning({ ...v, fliser: f }); return; }\n", "  if (v?.fliser && her) { settVisning({ ...v, fliser: f }); return; }\n  // Fliser denne profilen ikke ser nå, skal ikke forsvinne fra raden\n  if (her) f = medSkjulte(fliserUten(naer), f, (x) => forHvem(x.type, valgFor(x)));\n"))
+# En flis som byttes ut, husker valgene til neste gang samme type legges til
+bytt(V,
+  ("import { medSkjulte,", "import { brukHusket, husk as huskValg } from '../telefon/husket';\nimport { medSkjulte,"),
+  ("  if (tegnesHer(type) && !o.id) skrivValg(id, type, { ...nyeValg(type), ...valg });\n", "  if (tegnesHer(type) && !o.id) skrivValg(id, type, { ...nyeValg(type), ...(Object.keys(valg).length ? valg : brukHusket(p, type)) });\n"),
+  ("  if (tegnesHer(type)) skrivValg(id, type, { ...nyeValg(type), forrige: { id: f.id, type: f.type } });\n", "  if (tegnesHer(type)) skrivValg(id, type, { ...nyeValg(type), ...brukHusket(p, type), forrige: { id: f.id, type: f.type } });\n  huskValg(p, f.type, valgFor(f));\n"))
+# Favorittene øverst i «Legg til», den samme raden som på telefonen
+L = 'meny/LeggTil.tsx'
+bytt(L,
+  ("import { boble } from './butikk';\n", "import { leggFavoritt } from '../telefon/favoritt';\nimport { Favorittrad } from '../telefon/Favorittrad';\nimport { boble } from './butikk';\n"),
+  ("        {!s && !kat && lagEgen && erTillatt('egen') ? (\n", "        {!s && !kat && !velg ? <Favorittrad b={200} velg={leggFavoritt} /> : null}\n        {!s && !kat && lagEgen && erTillatt('egen') ? (\n"))
 bytt('meny/laast.tsx', ("return t.profil === 'Tor' && (t.aapen ?? t.naer)", "return (t.profil === 'Tor' || t.profil === 'Elisabeth') && (t.aapen ?? t.naer)"))
 
 # Smartflisa viser bare det profilen har tilgang til

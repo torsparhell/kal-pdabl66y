@@ -1,6 +1,6 @@
 import type { Flis } from '../../bro';
 import { medSkjulte, utenKrasj } from '../skjulte';
-import { angreLegg, forslag, type Kladd, legg } from '../tilvegg';
+import { angreLegg, type Kladd, legg, storsteHer } from '../tilvegg';
 
 // Regnestykkene for sending og skjulte fliser. Kjør: bash telefon/prove/kjor.sh
 let feil = 0;
@@ -13,10 +13,10 @@ const vegg = [F('a', 0, 0, 1, 2), F('b', 1, 0, 2, 2), F('c', 0, 2, 1, 2)], full 
 const l = legg(vegg, K(), 'g', 'borte')!; ok('legges på ledig plass', l.fliser.length === 4 && !krasj(l.fliser));
 ok('de andre står i ro', lik(l.fliser.filter((f) => f.id !== 'ny'), vegg)); ok('egen plass brukes', legg(vegg, K({ plass: { 'g.borte': { x: 2, y: 2 } } }), 'g', 'borte')!.fliser.at(-1)!.x === 2);
 ok('tatt plass gir ny plass', !krasj(legg([...vegg, F('e', 2, 2, 1, 2)], K({ plass: { 'g.borte': { x: 2, y: 2 } } }), 'g', 'borte')!.fliser)); ok('fullt gir ingenting', legg(full, K(), 'g', 'borte') === null);
-const fo = forslag(full, K(), 'g', () => false); ok('to forslag når det er fullt', fo.map((x) => x.slag).join() === 'mindre,bunke'); ok('låste fliser røres ikke', !forslag(full, K(), 'g', () => true).length);
-const m = fo[0] as { slag: 'mindre'; f: Flis; b: number; h: number }, km = K({ grep: { 'g.borte': { slag: 'mindre', id: m.f.id, b: m.b, h: m.h, fra: { b: m.f.b, h: m.f.h } } } }), rm = legg(full, km, 'g', 'borte')!; ok('gjort mindre gir plass', !krasj(rm.fliser) && rm.fliser.length === 5);
-ok('angre er som før', lik(angreLegg(rm.fliser, full, km, 'g', 'borte', rm.min), full)); const imens = [...rm.fliser.filter((f) => f.id !== 'a'), F('z', 0, 0, 1, 1)]; ok('angre beholder det som er gjort imens', lik(angreLegg(imens, full, km, 'g', 'borte', rm.min), [...full.filter((f) => f.id !== 'a'), F('z', 0, 0, 1, 1)]));
-const kb = K({ grep: { 'g.borte': { slag: 'bunke', id: 'a', bunke: 'bu' } } }), rb = legg(full, kb, 'g', 'borte')!; ok('bunke tar plassen', rb.min === 'bu' && !krasj(rb.fliser) && rb.fliser.length === 4); ok('angre bunke', lik(angreLegg(rb.fliser, full, kb, 'g', 'borte', 'bu'), full));
+const B = (...ids: string[]) => ({ bytt: { 'g.borte': ids } }), ks = K(B('a')), rs = legg(full, ks, 'g', 'borte')!; ok('bytter ut flisa han trykket på, på samme plass', !krasj(rs.fliser) && rs.fliser.length === 4 && !rs.fliser.some((f) => f.id === 'a') && rs.fliser.at(-1)!.x === 0 && rs.fliser.at(-1)!.y === 0);
+ok('angre legger den gamle på nøyaktig samme sted', lik(angreLegg(rs.fliser, full, ks, 'g', 'borte', 'ny'), full)); const imens = [...rs.fliser.filter((f) => f.id !== 'c'), F('z', 0, 2, 1, 1)]; ok('angre beholder det som er gjort imens', lik(angreLegg(imens, full, ks, 'g', 'borte', 'ny'), [...full.filter((f) => f.id !== 'c'), F('z', 0, 2, 1, 1)]));
+const kstor = K({ b: 2, h: 2, ...B('a') }); ok('for liten gir ingenting', legg(full, kstor, 'g', 'borte') === null); const sh = storsteHer(full, kstor, 'g', 'borte'); ok('mindre utgave som passer', sh?.b === 1 && sh.h === 2);
+const kto = K({ b: 2, h: 2, ...B('a', 'b') }), rt = legg(full, kto, 'g', 'borte')!; ok('en flis til gir plass', !krasj(rt.fliser) && rt.fliser.length === 3); ok('angre to', lik(angreLegg(rt.fliser, full, kto, 'g', 'borte', 'ny'), full));
 const kh = K({ b: 1, h: 1, fra: { vegg: 'g', id: 'b' } }), rh = legg(full, kh, 'g', 'borte')!; ok('hentet flis har samme id og plass', lik(rh.fliser, full.map((f) => (f.id === 'b' ? { ...f, b: 1, h: 1 } : f)))); ok('angre hentet', lik(angreLegg(rh.fliser, full, kh, 'g', 'borte', 'b'), full));
 ok('hentet, men tatt bort imens', legg(vegg.filter((f) => f.id !== 'b'), kh, 'g', 'borte')!.fliser.length === 3);
 

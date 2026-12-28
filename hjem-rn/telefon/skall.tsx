@@ -7,7 +7,7 @@ import { Bobla, Tk, tikk, useFarger } from '../meny/deler';
 // Rammen rundt sidene på telefonen. På iPhone Duos ytre skjerm står knappene i søylen til høyre. Ellers: tilbake og tittel øverst,
 // hovedknappen med tekst nederst. Innholdet er det samme.
 
-export type Knapp = { ikon: string; navn: string; trykk: () => void; av?: boolean; paa?: boolean };
+export type Knapp = { ikon: string; navn: string; trykk: () => void; av?: boolean; paa?: boolean; gul?: boolean };
 /** Trygge kanter fra appen. `soyle`: bredden på søylen og hvor langt ned klokka og kameraet går. */
 type Kant = { topp?: number; bunn?: number; venstre?: number; hoyre?: number; soyle?: { b: number; topp: number } };
 export function useMaal() {
@@ -25,7 +25,7 @@ export function Skall({ tittel, under, tilbake, midt = [], hoved, valgt, childre
   const rund = (k: Knapp, stor?: boolean) => (
     <Pressable key={k.navn} onPress={() => { tikk(); k.trykk(); }} disabled={k.av} accessibilityRole="button" accessibilityLabel={k.navn} accessibilityState={{ disabled: !!k.av, selected: !!k.paa }} hitSlop={4}
       style={({ pressed }) => [{ width: stor ? 54 : 46, height: stor ? 54 : 46, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: stor || k.paa ? f.bla : f.mork ? f.fyll : '#fff' }, (pressed || k.av) && { opacity: k.av ? 0.35 : 0.6 }]}>
-      <Ikon navn={k.ikon} str={stor ? 23 : 20} farge={stor || k.paa ? '#fff' : f.tekst} />
+      <Ikon navn={k.ikon} str={stor ? 23 : 20} farge={stor || k.paa ? '#fff' : k.gul ? '#E0A100' : f.tekst} />
     </Pressable>
   );
   const hode = <View style={{ flex: 1 }}><Text accessibilityRole="header" style={{ fontSize: 28, fontWeight: '700', color: f.tekst, letterSpacing: -0.4 }}>{tittel}</Text>{typeof under === 'string' ? <Tk s={15} svak>{under}</Tk> : under}</View>;

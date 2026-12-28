@@ -10,6 +10,8 @@ import { useLager } from '../meny/lager';
 import { forHvem, navnPaa, profil } from '../meny/vegg';
 import { KATEGORIER } from '../tema/temaer';
 import { kladder, slett, somFlis, verdier } from './kladd';
+import { type Favoritt, favoritter } from './favoritt';
+import { Favorittrad } from './Favorittrad';
 import { Levende } from './levende';
 import { linje } from './sending';
 import { PLASS, Skall, useMaal } from './skall';
@@ -31,7 +33,7 @@ function useCeller(kat: string, sok: string): Celle[] {
   return rekke.map((t) => maler.find((m) => m.n === t.type) ?? { n: t.type, t });
 }
 
-export function Velg({ vegg, filter, settFilter, velg, fortsett, tilVegg, tilbake, lagEgen }: { vegg: string; filter: Filter; settFilter: (f: Partial<Filter>) => void; velg: (type: string, valg?: Record<string, unknown>) => void; fortsett: (k: Kladd) => void; tilVegg: () => void; tilbake?: () => void; lagEgen: () => void }) {
+export function Velg({ vegg, filter, settFilter, velg, fortsett, tilVegg, tilbake, lagEgen, leggFav, tilpassFav }: { leggFav: (f: Favoritt) => void; tilpassFav: (f: Favoritt) => void; vegg: string; filter: Filter; settFilter: (f: Partial<Filter>) => void; velg: (type: string, valg?: Record<string, unknown>) => void; fortsett: (k: Kladd) => void; tilVegg: () => void; tilbake?: () => void; lagEgen: () => void }) {
   useLager();
   const f = useFarger(), m = useMaal(), [soker, settSoker] = useState(!!filter.sok), v = listeValg(), celler = useCeller(filter.kat, filter.sok), kl = kladder().filter((k) => !k.sender), liste = useRef<FlatList<Celle>>(null), forst = useRef(filter.y);
   const n = Math.max(2, Math.floor(m.bredde / 190)), b = Math.floor((m.bredde - 2 * PLASS - (n - 1) * 12) / n), h = Math.round((b * 170) / 346), venter = linje(vegg);
@@ -55,7 +57,7 @@ export function Velg({ vegg, filter, settFilter, velg, fortsett, tilVegg, tilbak
       <FlatList ref={liste as never} key={n} data={vis} numColumns={n} keyExtractor={(x) => (x === 'egen' ? '§egen' : x.n)} columnWrapperStyle={{ gap: 12, paddingHorizontal: PLASS }} contentContainerStyle={{ gap: 14, paddingBottom: 90 }}
         initialNumToRender={5} maxToRenderPerBatch={3} windowSize={3} removeClippedSubviews keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         contentOffset={{ x: 0, y: forst.current }} onScroll={(e) => settFilter({ y: Math.round(e.nativeEvent.contentOffset.y) })} scrollEventThrottle={250}
-        ListHeaderComponent={kl.length && !filter.sok && !filter.kat ? <Fortsett l={kl} b={b} fortsett={fortsett} /> : undefined}
+        ListHeaderComponent={(kl.length || favoritter().length) && !filter.sok && !filter.kat ? <View style={{ gap: 8 }}><Favorittrad b={b} luft={PLASS} velg={leggFav} tilpass={tilpassFav} />{kl.length ? <Fortsett l={kl} b={b} fortsett={fortsett} /> : null}<View style={{ height: 1, backgroundColor: f.strek, marginHorizontal: PLASS, marginBottom: 10 }} /></View> : undefined}
         ListEmptyComponent={<View style={{ alignItems: 'center', padding: 30 }}><Tk svak>Ingen fliser passer</Tk></View>}
         renderItem={({ item: x }) => (x === 'egen' ? lagKort : (
           <Pressable onPress={() => velg(x.t.type, x.valg)} accessibilityRole="button" accessibilityLabel={`${x.t.navn}. ${x.t.under}`} style={({ pressed }) => [{ width: b, gap: 5 }, pressed && { opacity: 0.6 }]}>
@@ -78,7 +80,6 @@ function Fortsett({ l, b, fortsett }: { l: Kladd[]; b: number; fortsett: (k: Kla
             <View style={{ flexDirection: 'row', alignItems: 'center' }}><Tk s={15} style={{ flex: 1 }}>{navn}</Tk><Pressable onPress={() => slett(k, navn)} accessibilityRole="button" accessibilityLabel={`Slett kladden ${navn}`} style={{ width: 44, height: 40, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="trash" str={17} farge={f.svak} /></Pressable></View>
           </View>); })}
       </ScrollView>
-      <View style={{ height: 1, backgroundColor: f.strek, marginHorizontal: PLASS, marginBottom: 10 }} />
     </View>
   );
 }
