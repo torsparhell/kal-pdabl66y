@@ -34,12 +34,15 @@ jobs:
         run: |
           MILJO="$HOME/.cocoapods-env"
           rm -rf "$HOME/.gem-cocoapods"
-          if ! "$MILJO/bin/pod" --version >/dev/null 2>&1; then
+          if ! env GEM_HOME="$MILJO/gems" PATH="$MILJO/bin:$PATH" "$MILJO/gems/bin/pod" --version >/dev/null 2>&1; then
             curl -fsSL https://micro.mamba.pm/api/micromamba/osx-arm64/latest | tar -xj bin/micromamba
-            MAMBA_ROOT_PREFIX="$PWD/mamba" ./bin/micromamba create -y -p "$MILJO" -c conda-forge cocoapods
+            MAMBA_ROOT_PREFIX="$PWD/mamba" ./bin/micromamba create -y -p "$MILJO" -c conda-forge "ruby=3.3" make pkg-config libffi libyaml
+            PATH="$MILJO/bin:$PATH" GEM_HOME="$MILJO/gems" "$MILJO/bin/gem" install --no-document cocoapods
           fi
           echo "$MILJO/bin" >> "$GITHUB_PATH"
-          "$MILJO/bin/pod" --version
+          echo "$MILJO/gems/bin" >> "$GITHUB_PATH"
+          echo "GEM_HOME=$MILJO/gems" >> "$GITHUB_ENV"
+          GEM_HOME="$MILJO/gems" PATH="$MILJO/gems/bin:$MILJO/bin:$PATH" pod --version
       - name: Pakker
         run: npm ci --no-audit --no-fund
       - name: Bygg biblioteket
