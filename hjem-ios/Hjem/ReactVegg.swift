@@ -77,7 +77,8 @@ final class RNKode: ObservableObject {
     func feilet() {
         guard !kjørt, startet, !stoppet, ReactNativeHostManager.kode != nil else { return }
         feil += 1
-        guard feil >= 2, let sha = aktiv?["sha"] else { return }
+        if feil < 2 { let n = feil; bytt(); feil = n; return }   // ett nytt forsøk først
+        guard let sha = aktiv?["sha"] else { return }
         Feillogg.logg("vegg.rn.byttet", "Koden feilet to ganger før veggen var tegnet, og er tatt ut: \(sha.prefix(12))")
         lager.set(sha, forKey: Self.dårligNøkkel)
         lager.removeObject(forKey: Self.aktivNøkkel)

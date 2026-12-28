@@ -664,7 +664,7 @@ final class RNBro: ObservableObject {
     /// Slettet på en annen skjerm eller av chatten
     func slettet(_ id: String) {
         if id == "hjem.prove.rn" { RNKode.shared.tilInnebygd(); return }
-        guard id.hasPrefix(Self.egne), !usendt.contains(id), rader[id] != nil else { return }
+        guard Self.egen(id), !usendt.contains(id), rader[id] != nil else { return }
         rader[id] = nil
         grunnlag[id] = nil
         lagreLokalt()
