@@ -146,6 +146,7 @@
 - Toppen viser «I morgen 04:10». Flisinnstillingen «Sluttid»: Nederst (standard, liten «til 11:09»), Skjul eller På samme linje.
 
 ## iPhone Duo: den indre skjermen er iPad-veggen (Tor 28.12.2026, FAST REGEL)
+> Endret 28.12.2026 kl. 09.17: hver iPad har sin egen vegg, og telefonen speiler den som er valgt. Se «Egen skjerm per iPad» nederst. Resten av regelen gjelder fortsatt.
 - Tor: «indre skjerm blir en 1-1 speiling av iPad», «all fremtidig utvikling for iPad også blir speilet», «den skal være live og speilet slik at hvis jeg flytter på tiles i indre skjerm skal det skje med en gang på iPaden».
 - Den indre skjermen viser den samme `VeggView`, tegnet i iPadens mål og krympet (`VeggSpeil.swift`). Lag ALDRI en egen iPhone-utgave av veggen, og ikke sjekk `userInterfaceIdiom` i flisene. Bruker du fingerens avstand på skjermen (`.global`), del på `veggSkala`.
 - Live begge veier (`VeggSynk`): fliser, plass, størrelse og valg i flisene for Nær og Borte og begge profilene, åpning, besøk, og profilenes navn, ikon og farge. Får veggen et nytt valg som endrer utseendet, legg det inn der.
@@ -197,3 +198,11 @@
 - Tor: «Trenger ikke nettsideversjon av dette heller». Veggen, flisene og React Native-skjermen skal ikke bygges på nettsiden `hjem/`. Går foran regelen om lik funksjon på alle plattformer. Ikke meld det som en mangel.
 - Android som veggskjerm er også ute for nå.
 - Den gamle nettsiden blir stående som den er.
+
+## Egen skjerm per iPad (Tor 28.12.2026 kl. 09.13, skisse godkjent kl. 09.17: «ja bygg skissen»)
+- Tor: «alle iPadene skal ha sin egen skjerm. iPhone skal da kunne velge hvilkens skjerm den skal speile». Erstatter regelen om én felles vegg.
+- **iPhone Duo:** navnet på veggen er en knapp ved klokka i toppmenyen, bare på iPhone. Trykk viser alle veggene som miniatyrer (fliser i farger, ikke levende innhold) med navn. Den valgte har blå ramme. Ett trykk bytter, og veggen kan redigeres med en gang. Telefonen husker valget.
+- **iPad:** Innstillinger, «Denne skjermen»: Navn. En ny iPad får også «Start med flisene fra» en annen vegg eller «Tom vegg», med Angre.
+- **Eget for hver vegg:** fliser, plass, størrelse, valg i flisa, Nær og Borte, begge profilene, skjermmålet og om den viser vanlig vegg eller React Native.
+- **Felles:** innholdet i lister, notater og nedtellinger, profilenes navn, ikon og farge, åpningen, og Besøk (står det gjester i huset, er alle veggene låst).
+- Dagens iPad beholder alt og heter «Gang». Får veggen et nytt valg som endrer utseendet, legg det inn i `VeggSynk` for veggen som vises (`Vegger.swift`).

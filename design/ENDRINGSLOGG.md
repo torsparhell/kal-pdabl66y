@@ -1599,3 +1599,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: kryss av og legg til på handleliste- og huskeliste-flisa, «+ N eldre» på Beskjeder, ingen blyant uten innstillinger, aldri halve rader i notat og egne lister, åpninger og vugging på React Native-veggen. Se hjem-ios/DESIGN.md nederst.
 - Hvorfor: Tors ja til funnene i feilregisteret.
 - Angre: revert commitene «Hjem: … [bestilt]» for hver del.
+
+## 28.12.2026 – Hjemme: egen vegg for hver iPad (Tor kl. 09.13 og 09.17)
+- Hva: hver iPad har egne fliser og eget navn. iPhone Duo velger hvilken vegg den viser, med miniatyrer. Se hjem-ios/DESIGN.md nederst.
+- Hvorfor: Tor: «alle iPadene skal ha sin egen skjerm».
+- Angre: revert commiten «Hjem: hver iPad har sin egen vegg». De gamle radene (`hjem.vegg.*`) står urørt, så veggen fra før er der fortsatt.

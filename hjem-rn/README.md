@@ -22,11 +22,11 @@ Til appen:
 - `lyd` (`navn`: `ring`, `pling`, `ferdig`, `tikk`), `les_opp` (`tekst`), `lysstyrke` (`v`: 0,05–1, bare iPaden på veggen).
 - Svar kommer som `{"type":"svar","nr":…,"svar":…}` eller med `feil`. `be()` i `bro.ts` venter på det. Fra appen kommer også `hold` (`id`).
 - `lagre` for `hjem.prove.rn.innhold.<id>` kan ha `grunn`: innholdet endringen bygger på. Appen slår sammen med det den andre skjermen har skrevet, punkt for punkt (`RNBro.flett`), og sender `rad` tilbake når noe kom med.
-- `tilstand` har også `apning` (valget i Innstillinger), og hver type i `typer` har `innstillinger` (om blyanten skal vises).
+- `tilstand` har også `apning` (valget i Innstillinger), og hver type i `typer` har `innstillinger` (om blyanten skal vises). `vegg` er id-en til veggen som vises (null: de gamle radene), `vegger` er alle (`[{id, navn, vist}]`). `velgVegg` (`id`) og `aapneVegger` virker bare på iPhone.
 - Koden kan aldri åpne e-posten og pengene selv: det gjør bare fingeren eller en knyttet Bluetooth-enhet.
 
 ## Maksimer en flis (Tor prøver ut, 28.12.2026)
 Raden `hjem.prove.rn.valg.stor` velger måten, og kan byttes over nett: `{"v": "knapp"}` (standard, øverst til høyre), `{"v": "tittel"}` (øverste 44 punkter) eller `{"v": "overalt"}` (krever 0.6.0 eller nyere, som sender «trykk»). «Minimer» øverst til høyre; går tilbake av seg selv etter 15 minutter.
 
 ## Data
-Rader i `hjem_innstillinger`: `hjem.prove.rn.vegg.<Tor|Elisabeth>.<borte|naer>` er flisene (`[{id,type,x,y,b,h}]`, rutenett 3 × 4), og `hjem.prove.rn.innhold.<id>` er innholdet i de nye flisene (`bro.ts`, typen `Innhold`). Formen er `{"v": …}`. Chatten kan lage lister og nedtellinger ved å skrive disse radene; skjermene oppdateres med en gang.
+Rader i `hjem_innstillinger`: `hjem.prove.rn.vegg.<vegg>.<Tor|Elisabeth>.<borte|naer>` er flisene på veggen med den id-en (iPaden i gangen er `gang`; id og navn står i radene `hjem.vegger.<id>`). De gamle radene uten vegg-id leses bare av 0.6.0 og eldre. Flisene er (`[{id,type,x,y,b,h}]`, rutenett 3 × 4), og `hjem.prove.rn.innhold.<id>` er innholdet i de nye flisene (`bro.ts`, typen `Innhold`). Formen er `{"v": …}`. Chatten kan lage lister og nedtellinger ved å skrive disse radene; skjermene oppdateres med en gang.
