@@ -74,7 +74,7 @@ function Fortsett({ l, b, fortsett }: { l: Kladd[]; b: number; fortsett: (k: Kla
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PLASS, gap: 12 }}>
         {l.map((k) => { const t = finnType(k.type)!, navn = navnPaa(somFlis(k)); return (
           <View key={k.id} style={{ width: b, gap: 2 }}>
-            <Pressable onPress={() => fortsett(k)} accessibilityRole="button" accessibilityLabel={`Fortsett med ${navn}`} style={({ pressed }) => [{ height: h, alignItems: 'center' }, pressed && { opacity: 0.6 }]}><Levende t={t} b={k.b} h={k.h} valg={verdier(k)} bredde={b} hoyde={h} stille /></Pressable>
+            <Pressable onPress={() => fortsett(k)} accessibilityRole="button" accessibilityLabel={`Fortsett med ${navn}`} style={({ pressed }) => [{ height: h, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.6 }]}><Levende t={t} b={k.b} h={k.h} valg={verdier(k)} bredde={b} hoyde={h} stille /></Pressable>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}><Tk s={15} style={{ flex: 1 }}>{navn}</Tk><Pressable onPress={() => slett(k, navn)} accessibilityRole="button" accessibilityLabel={`Slett kladden ${navn}`} style={{ width: 44, height: 40, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="trash" str={17} farge={f.svak} /></Pressable></View>
           </View>); })}
       </ScrollView>

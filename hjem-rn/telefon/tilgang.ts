@@ -23,12 +23,12 @@ export const APPER: App[] = [
 const FLIS: Record<string, string> = {
   egen: 'egen', epost: 'brev', kasserer: 'forening', frikjop: 'forening', mote: 'forening', formue: 'budsjett', sparemal: 'budsjett', hvorertor: 'jobb', vaktdogn: 'jobb', strekning: 'jobb',
   prikkalender: 'almanakk', husarbeid: 'gjoreliste', ukaslag: 'gjoreliste', toppliste: 'gjoreliste', liste: 'lister', notat: 'lister', huske: 'lister', middag: 'lister', timer: 'lister', lysshow: 'musikk', lytte: 'musikk',
-  dennedagen: 'bilder', trening: 'loft', loftet: 'loft', himmel: 'vaer', moduser: 'vegg', smart: 'vegg', utdora: 'vegg', klokke: 'vegg', sover: 'vegg', nedtelling: 'vegg', printer: 'hjemmet', monster: 'oss',
+  dennedagen: 'bilder', trening: 'loft', loftet: 'loft', himmel: 'vaer', moduser: 'vegg', smart: 'vegg', utdora: 'vegg', klokke: 'vegg', sover: 'vegg', nedtelling: 'vegg', printer: 'hjemmet', bilen: 'bilen', monster: 'oss',
 };
 /** Appen som eier en kilde. Slike data sendes bare når minst én flis fra appen er på. */
 const KILDE: [RegExp, string][] = [
   [/^(post|epost)/, 'brev'], [/^(penge|penger|formue)/, 'budsjett'], [/^(bilag|moter|frikjop)/, 'forening'], [/^(vakter|dagsverk|avvik|seogse|posisjoner|hjemsted)/, 'jobb'],
-  [/^bil(\.|en|er$|$)/, 'bilen'], [/^(hus|romstasjon|stovsuger|lager\.romkart|printer|lager\.printer)/, 'hjemmet'], [/^(loft|okter)/, 'loft'], [/^gjory/, 'gjory'],
+  [/^bil(\.|en|er$|$)/, 'bilen'], [/^(hus(\.|$)|romstasjon|stovsuger|lager\.romkart|printer|lager\.printer)/, 'hjemmet'], [/^(loft|okter)/, 'loft'], [/^gjory/, 'gjory'],
   [/^(gjoremal|poeng|kjeder|plakat|toppliste)/, 'gjoreliste'], [/^kalender/, 'almanakk'], [/^(handleliste|huskeliste|lager\.middag)/, 'lister'], [/^(musikk|spillelister|lydbok)/, 'musikk'],
   [/^(bilder|album|dennedagen)/, 'bilder'], [/^(vaer|nedbor|nordlys)/, 'vaer'], [/^(lager\.oss|beskjeder)/, 'oss'],
 ];
@@ -55,10 +55,12 @@ export function harTilgang(type: string) { const t = katalog().find((x) => x.typ
 export const tillattFor = (type: string, p: string = les().profil) => p !== 'Elisabeth' || harTilgang(type);
 
 export const styrbare = () => katalog().filter((t) => !hennes(t) && t.type !== 'bunke');
+/** Kilder flisene bruker uten å melde dem i `kilder` */
+const EKSTRA = ['postantall', 'pengeframdrift', 'formueretning', 'dagsverk', 'hjemsted', 'poeng', 'kjeder', 'plakat', 'gjoremaltall', 'kalendere', 'bil.styring'];
 /** Swift kjenner ikke flisene. Den får ferdige lister, og sender aldri data som ikke står der. */
 export function utregnet(v: Tilgang): Tilgang {
   const l = styrbare(), paa = l.filter((t) => flisPaa(t, v)), apper = new Set(paa.map(appFor)), felles = new Set(['skjerm', 'kilder', 'broen']);
-  const alle = [...new Set(l.flatMap((t) => t.kilder))].filter((k) => !felles.has(k)).sort(), brukt = new Set(paa.flatMap((t) => t.kilder));
+  const alle = [...new Set([...l.flatMap((t) => t.kilder), ...EKSTRA])].filter((k) => !felles.has(k)).sort(), brukt = new Set(paa.flatMap((t) => t.kilder));
   // En kilde med en app som er av, sendes ikke, selv om en felles flis (Ut døra) kunne brukt den
   const ok = (k: string) => { const a = kildeapp(k); return a ? apper.has(a) : brukt.has(k); };
   return { apper: v.apper ?? {}, enkelt: v.enkelt ?? {}, fliser: Object.fromEntries(l.map((t) => [t.type, flisPaa(t, v)] as const).sort(([a], [b]) => a.localeCompare(b))), paa: alle.filter(ok), av: alle.filter((k) => !ok(k)) };

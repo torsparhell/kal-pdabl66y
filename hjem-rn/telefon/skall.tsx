@@ -30,7 +30,7 @@ export function Skall({ tittel, under, tilbake, midt = [], hoved, valgt, childre
   );
   const hode = <View style={{ flex: 1 }}><Text accessibilityRole="header" style={{ fontSize: 28, fontWeight: '700', color: f.tekst, letterSpacing: -0.4 }}>{tittel}</Text>{typeof under === 'string' ? <Tk s={15} svak>{under}</Tk> : under}</View>;
   return (
-    <View style={{ flex: 1, backgroundColor: f.bak, flexDirection: 'row', paddingLeft: m.venstre, paddingRight: m.hoyre }}>
+    <View style={{ flex: 1, backgroundColor: f.mork ? '#000' : f.bak, flexDirection: 'row', paddingLeft: m.venstre, paddingRight: m.hoyre }}>
       <View style={{ flex: 1 }}>
         {m.soyle ? <View style={{ flexDirection: 'row', paddingHorizontal: LUFT, paddingTop: Math.max(12, m.topp), paddingBottom: 8 }}>{hode}</View>
           : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: LUFT, paddingTop: m.topp + 8, paddingBottom: 8 }}>{tilbake ? rund({ ikon: Platform.OS === 'android' ? 'arrow.left' : 'chevron.left', navn: 'Tilbake', trykk: tilbake }) : null}{hode}{midt.map((k) => rund(k))}</View>}

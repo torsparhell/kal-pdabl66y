@@ -68,7 +68,7 @@ export function Plasser({ k, vegg, settVegg, tilbake, hent, ferdig }: { k: Kladd
     <Skall tittel={veggnavn(vegg)} tilbake={tilbake} hoved={k ? { ikon: 'paperplane.fill', navn: tilAlle ? 'Send til alle' : 'Send', trykk: sendNaa, av: !kanSende } : undefined}
       under={full ? 'Det er ikke plass. Velg hva du vil gjøre' : opptatt ? 'Det ligger en flis der. Velg hva du vil gjøre' : k ? 'Dra flisa dit du vil ha den' : melding ?? 'Trykk på en flis for å endre den'}>
       <ScrollView scrollEnabled={!dra} contentContainerStyle={{ paddingHorizontal: PLASS, gap: 14, paddingBottom: 90 }}>
-        <View style={{ width: vb * S, height: vh * S, borderRadius: 16, backgroundColor: f.mork ? '#000' : '#DCDCE3', alignSelf: 'center' }}>
+        <View style={{ width: vb * S, height: vh * S, borderRadius: 16, backgroundColor: f.mork ? '#141416' : '#DCDCE3', alignSelf: 'center' }}>
           {maalet && min ? <View style={{ position: 'absolute', ...px({ ...maalet, b: min.b, h: min.h }), borderRadius: 9, borderWidth: 2, borderStyle: 'dashed', borderColor: iVeien(maalet) ? f.svak : f.bla }} /> : null}
           {vis.map((x) => { const nyMin = x.id === min?.id, X = finnType(x.type), stable = nyMin && x.type === 'bunke', st = flisStil(x.type, {}, stil), p = px(x), innh = stable || nyMin ? somFlis(k!) : x; const el = stable || X ? <Levende t={finnType(innh.type) ?? X!} b={x.b} h={x.h} valg={nyMin ? verdier(k!) : verdierPaa(x, vegg)} bredde={p.width} hoyde={p.height} rute={rute} stille merke={false} />
               : <View style={{ flex: 1, borderRadius: 9, backgroundColor: st.farge ?? '#55606C', alignItems: 'center', justifyContent: 'center' }}><Tk s={13} style={{ color: '#fff', textAlign: 'center' }}>{navnPaa(x)}</Tk></View>;
