@@ -166,5 +166,6 @@
 - Nye fliser (skissen Tor godkjente 28.12): nedtelling med konfetti på dagen (én gang per dag på hver skjerm, trykk for å lukke), egen liste (husarbeid, handle eller tom – ikke koblet til Gjøreliste og handlelista), notat, kjøkkentimer og gjestenett med QR-kode.
 - Redigering: dra for å flytte, dra-hjørnet for størrelse, minus for å ta bort (med Angre), blyant for å endre. Blyanten finnes på alle flisene: de ekte åpner den samme innstillingssiden som på den vanlige veggen (kalendere i Almanakk, antall e-poster osv., 28.12 kl. 08.04). Tatt bort innhold ligger under «Legg til» → «Tatt bort før» til det slettes for godt.
 - De ekte flisene tegnes av Swift under React Native-laget (`RNBro.swift`), så de er alltid like som på den vanlige veggen. Elisabeth får aldri Tors fliser, og penger vises bare når han er nær: det passer Swift på.
+- Palett nede til venstre bytter mellom Livlig og Tradisjonell på flisene fra appene, som på den vanlige veggen (Tor 28.12 kl. 08.55). Bilder, Almanakk og Kalender har bare sin egen stil. De nye flisene velger farge bak blyanten.
 - «Legg til»: alle flisene har farget ikon, også de fra appene (Tor 28.12 kl. 08.07: «de «gamle» appene hadde bare grått ikon»).
 - Swift-prøven (`ProveVegg`) fjernes når denne tar over.
