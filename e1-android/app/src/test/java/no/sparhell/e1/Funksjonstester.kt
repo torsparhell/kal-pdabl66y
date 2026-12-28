@@ -316,7 +316,7 @@ class Funksjonstester {
     @Test
     fun uten_nett_ligger_endringene_i_koen_og_avvist_stopper_ikke_resten() {
         visMed(); nettForTest = { _, _, _ -> -1 to "" }
-        rule.runOnUiThread { Handling.gjort(ctx, "benk") }; ventTil { Lager.antallVenter(ctx, "test") == 2 }
+        rule.runOnUiThread { Handling.gjort(ctx, "vask") }; ventTil { Lager.antallVenter(ctx, "test") == 2 }
         Lager.nullstill(); assertEquals("Køen overlever omstart", 2, Lager.antallVenter(ctx, "test"))
         var forste = true; nettForTest = { m, _, _ -> if (m == "GET") 500 to "" else if (forste) { forste = false; 400 to "{}" } else 201 to "" }
         assertTrue(kotlinx.coroutines.runBlocking { Lager.send(ctx) }); assertEquals(0, Lager.antallVenter(ctx, "test"))
