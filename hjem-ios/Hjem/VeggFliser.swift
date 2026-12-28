@@ -111,7 +111,12 @@ struct VeggBudsjettInnhold: View {
             let valgt = flis.poster ?? VeggBudsjett.standard
             let alle = data.kategorier.filter { valgt.contains($0.navn) }
                 .sorted { (valgt.firstIndex(of: $0.navn) ?? 0) < (valgt.firstIndex(of: $1.navn) ?? 0) }
-            if høyde == 1 || flis.stil == "kompakt" && bredde > 1 {
+            if alle.isEmpty, data.feil == nil {
+                if data.kategorier.isEmpty { ProgressView() } else {
+                    Text("Postene som er valgt, finnes ikke i budsjettet denne måneden.").font(.headline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if høyde == 1 || flis.stil == "kompakt" && bredde > 1 {
                 // Lav eller kompakt bred flis: ringene ved siden av hverandre
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(alle.prefix(3 * bredde)) { liten($0) }
@@ -251,6 +256,8 @@ struct VeggFormueInnhold: View {
                 // Stort: flaten går helt ut i kantene av flisa, som i skissen
                 .padding(.horizontal, kompakt ? 0 : -16)
                 .padding(.bottom, kompakt ? 0 : -16)
+            } else if data.feil == nil {
+                if data.kategorier.isEmpty { ProgressView() } else { Text("Ingen tall for formuen ennå.").font(.headline).foregroundStyle(.secondary) }
             }
             BudsjettFeil()
         }
