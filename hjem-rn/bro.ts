@@ -18,7 +18,7 @@ export type Innhold = {
 type FlisType = { type: string; navn: string; kunTor: boolean; kunNaer: boolean; innstillinger?: boolean; stiler?: boolean; livlig?: boolean };
 export type Tilstand = {
   klar: boolean; profil: string; naer: boolean; rediger: boolean;
-  start: Flis[]; typer: FlisType[];
+  start: Flis[]; typer: FlisType[]; apning?: string;
   rader: Record<string, any>; husk: Record<string, string>;
   /** React Native tegner toppmenyen selv. Appen slår den av igjen når koden feiler. */
   egenTopp: boolean;

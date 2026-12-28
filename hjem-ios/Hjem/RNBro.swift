@@ -53,10 +53,14 @@ final class RNBro: ObservableObject {
     struct Ramme: Decodable, Equatable { var flis: VeggFlis; var x: Double, y: Double, b: Double, h: Double
         /// Fargene bak flisa (hex, to eller flere), og hvor synlig den er (0–1). nil = som på den vanlige veggen
         var farger: [String]?, alfa: Double?
+        /// Vuggingen i Rediger, i grader. nil = står stille
+        var vugg: Double?
     }
     struct Dato_: Identifiable { var id: Int; var dato: Date }
 
     @Published private(set) var rammer: [Ramme] = []
+    /// Teller opp når veggen bytter mellom Nær og Borte: da spiller åpningen
+    @Published private(set) var runde = 0
     /// React Native tar alle trykk: redigering, eller noe som dekker hele skjermen
     @Published private(set) var fang = false
     /// Det React Native viser foran de ekte flisene (angre-boble, feilbanner)
@@ -119,6 +123,7 @@ final class RNBro: ObservableObject {
         return ["type": "tilstand", "profil": v.profil, "naer": v.oppsett == .nær, "rediger": v.rediger, "start": start, "typer": typer,
                 "besok": Naerhet.shared.besøk, "aapen": Naerhet.shared.nær, "profiler": profiler,
                 "enhet": UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",
+                "apning": UserDefaults.standard.string(forKey: Apning.nøkkel) ?? Apning.vend.rawValue,
                 "versjon": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "bro": RNKode.bro]
     }
 
@@ -180,7 +185,7 @@ final class RNBro: ObservableObject {
     // MARK: Fra React Native
 
     /// Ny kode starter: den gamle siden får ikke mer
-    func nyKode() { klar = false; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil; visProfil = nil; egenTopp = false; sistMeldt = nil }
+    func nyKode() { klar = false; runde = 0; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil; visProfil = nil; egenTopp = false; sistMeldt = nil }
 
     func ta(_ json: String) {
         guard let o = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let hva = o["type"] as? String else { return }
@@ -204,6 +209,7 @@ final class RNBro: ObservableObject {
             if lov != rammer { rammer = lov }
             let f = (o["foran"] as? [[String: Double]] ?? []).map { CGRect(x: $0["x"] ?? 0, y: $0["y"] ?? 0, width: $0["b"] ?? 0, height: $0["h"] ?? 0) }
             if f != foran { foran = f }
+            if let nr = o["runde"] as? Int, nr != runde { runde = nr }
         case "fang": fang = o["paa"] as? Bool ?? false
         case "lagre":
             guard let id = o["id"] as? String, id.hasPrefix(Self.egne), id.count < 120, let v = o["v"] else { return }
@@ -503,7 +509,30 @@ struct ReactFlate: UIViewControllerRepresentable {
         return RNVert(side: side)
     }
 
-    func updateUIViewController(_ v: RNVert, context: Context) { v.vis(bro.rammer, foran: bro.foran, fang: bro.fang, skala: skala) }
+    func updateUIViewController(_ v: RNVert, context: Context) { v.vis(bro.rammer, foran: bro.foran, fang: bro.fang, skala: skala, runde: bro.runde) }
+}
+
+/// Det som får en ekte flis til å bevege seg, uten at innholdet lages på nytt
+@MainActor
+private final class RNBevegelse: ObservableObject {
+    @Published var runde = 0
+    @Published var vugg = 0.0
+}
+
+/// Åpningen og vuggingen fra den vanlige veggen rundt en ekte flis i React Native-veggen
+private struct RNFlisHylse: View {
+    let plass: Int
+    let midt: CGSize
+    @ObservedObject var bevegelse: RNBevegelse
+    let innhold: AnyView
+    @AppStorage(Apning.nøkkel) private var åpning = Apning.vend.rawValue
+    @Environment(\.accessibilityReduceMotion) private var roligere
+
+    var body: some View {
+        innhold
+            .modifier(ApneFlis(stil: Apning(rawValue: åpning) ?? .vend, runde: bevegelse.runde, plass: plass, midt: midt))
+            .modifier(Vugging(på: bevegelse.vugg > 0 && !roligere, grader: bevegelse.vugg))
+    }
 }
 
 final class RNVert: UIViewController {
@@ -526,6 +555,8 @@ final class RNVert: UIViewController {
     fileprivate var fliser: [String: UIHostingController<AnyView>] = [:]
     private var sist: [String: VeggFlis] = [:]
     private var sisteFarger: [String: [String]] = [:]
+    private var bevegelser: [String: RNBevegelse] = [:]
+    private var sisteRunde = 0
     private var sisteSkala: CGFloat = 0
 
     init(side: UIView) {
@@ -546,7 +577,7 @@ final class RNVert: UIViewController {
         view = f
     }
 
-    func vis(_ rammer: [RNBro.Ramme], foran: [CGRect], fang: Bool, skala: CGFloat) {
+    func vis(_ rammer: [RNBro.Ramme], foran: [CGRect], fang: Bool, skala: CGFloat, runde: Int) {
         loadViewIfNeeded()
         self.fang = fang
         self.foran = foran
@@ -556,7 +587,7 @@ final class RNVert: UIViewController {
         for (n, v) in fliser where !nå.contains(n) {
             if maksimert { v.view.isHidden = true; continue }
             v.willMove(toParent: nil); v.view.removeFromSuperview(); v.removeFromParent()
-            fliser[n] = nil; sist[n] = nil; sisteFarger[n] = nil
+            fliser[n] = nil; sist[n] = nil; sisteFarger[n] = nil; bevegelser[n] = nil
         }
         for r in rammer {
             let n = r.flis.type.rawValue
@@ -570,12 +601,15 @@ final class RNVert: UIViewController {
                 fliser[n] = ny
                 return ny
             }()
+            let bevegelse = bevegelser[n] ?? RNBevegelse()
+            bevegelser[n] = bevegelse
+            if bevegelse.vugg != r.vugg ?? 0 { bevegelse.vugg = min(3, max(0, r.vugg ?? 0)) }
             v.view.alpha = min(1, max(0, r.alfa ?? 1))
             if sist[n] != r.flis || sisteFarger[n] != r.farger || sisteSkala != skala {
                 sist[n] = r.flis
                 sisteFarger[n] = r.farger
                 let type = r.flis.type
-                v.rootView = AnyView(VeggInnholdAlene(flis: r.flis)
+                let innhold = AnyView(VeggInnholdAlene(flis: r.flis)
                     .environment(\.flisFarger, r.farger?.map { Color(hex: $0) })
                     // Knapper, lister og rulling i flisa går foran. Mens React Native fanger trykkene, kommer ingen hit.
                     .contentShape(.rect)
@@ -586,6 +620,8 @@ final class RNVert: UIViewController {
                     .environmentObject(Store.shared).environmentObject(MacData.shared)
                     .environment(\.veggSkala, skala)
                     .dynamicTypeSize(.xxLarge ... .accessibility3))
+                let midt = CGSize(width: view.bounds.midX - r.x - r.b / 2, height: view.bounds.midY - r.y - r.h / 2)
+                v.rootView = AnyView(RNFlisHylse(plass: r.flis.y * 3 + r.flis.x, midt: midt, bevegelse: bevegelse, innhold: innhold))
             }
             let ramme = CGRect(x: r.x, y: r.y, width: r.b, height: r.h)
             let varSkjult = v.view.isHidden
@@ -603,5 +639,14 @@ final class RNVert: UIViewController {
             }
         }
         sisteSkala = skala
+        // Etter at de nye flisene har fått plass og innhold, så de også er med i åpningen
+        if runde != sisteRunde {
+            sisteRunde = runde
+            guard runde > 0 else { return }
+            for (n, v) in fliser {
+                v.view.layoutIfNeeded()
+                bevegelser[n]?.runde += 1
+            }
+        }
     }
 }

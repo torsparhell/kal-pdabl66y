@@ -3,6 +3,7 @@ import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 
 import { type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { EndreArk, LeggTilArk } from './ark';
 import { andreOppsett, type Flis, fliser, husk, innhold, type Innhold, lagreFliser, lagreInnhold, les, nyId, si, start, storValg, useTilstand, utfort } from './bro';
+import { Bevegelse, type Runde, useRolig } from './bevegelse';
 import { Ikon, Knapp, T } from './felles';
 import { Konfetti } from './konfetti';
 import { dagen, NyFlis, STANDARD, useNa } from './nyeFliser';
@@ -89,6 +90,13 @@ function Vegg() {
   /** Flisa som dekker hele veggen, og når den ble det */
   const [stor, settStor] = useState<{ id: string; tid: number } | null>(null);
   const alle = fliser();
+  // Åpningen spilles når veggen bytter mellom Nær og Borte, som på den vanlige veggen
+  const rolig = useRolig();
+  const sistNaer = useRef<boolean | null>(null), runde = useRef<Runde>({ nr: 0, tid: 0 });
+  if (t.klar && sistNaer.current !== t.naer) {
+    if (sistNaer.current !== null) runde.current = { nr: runde.current.nr + 1, tid: Date.now() };
+    sistNaer.current = t.naer;
+  }
   const cb = (mal.b - 2 * LUFT - LUFT * (KOL - 1)) / KOL, ch = (mal.h - LUFT - LUFT * (RAD - 1)) / RAD;
 
   useEffect(() => { if (t.leggTil) { settHit(null); settLeggTil(true); utfort('leggTil'); } }, [t.leggTil]);
@@ -128,12 +136,15 @@ function Vegg() {
   const hold = () => { if (stor || t.rediger) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); si({ type: 'rediger', paa: true }); };
   useEffect(() => { if (t.hold) { utfort('hold'); hold(); } }, [t.hold]);
 
+  /** Vuggingen i Rediger, i grader. Flisa han drar, står rolig. Knappene og ramma vugger ikke, så de er lette å treffe. */
+  const vugg = (f: Flis) => (t.rediger && !rolig && dra?.id !== f.id ? (f.b * f.h > 2 ? 0.35 : 0.8) : 0);
+
   // De ekte flisene: si fra til Swift hvor de skal stå. Bobla og feilbanneret ligger foran dem.
-  const ekte = mal.b ? alle.filter((f) => !erNy(f) && (!stor || erStor(f))).map((f) => { const { id, ...flis } = f; return { flis: { ...flis, type: f.type, ...(erStor(f) ? { x: 0, y: 0, b: KOL, h: RAD } : {}) }, ...ramme(f) }; }) : [];
+  const ekte = mal.b ? alle.filter((f) => !erNy(f) && (!stor || erStor(f))).map((f) => { const { id, ...flis } = f; return { flis: { ...flis, type: f.type, ...(erStor(f) ? { x: 0, y: 0, b: KOL, h: RAD } : {}) }, ...ramme(f), ...(vugg(f) ? { vugg: vugg(f) } : {}) }; }) : [];
   const grep = (f: Flis) => { const r = ramme(f); return valg === 'knapp' ? { x: r.x + r.b - 48 - storHoyre(f), y: r.y, b: 48, h: 48 } : { x: r.x, y: r.y, b: r.b - storHoyre(f), h: 44 }; };
   const foran = [...(stor ? [{ x: 0, y: 0, b: mal.b, h: TOPP }] : []), ...(kanStor && valg !== 'overalt' && mal.b ? alle.filter((f) => !erNy(f)).map(grep) : []),
     ...(boble ? [{ x: 0, y: mal.h - 90, b: mal.b, h: 90 }] : []), ...(t.feil ? [{ x: 0, y: 0, b: mal.b, h: 70 }] : [])];
-  const melding = JSON.stringify({ type: 'rammer', rammer: ekte, foran });
+  const melding = JSON.stringify({ type: 'rammer', rammer: ekte, foran, runde: runde.current.nr });
   useEffect(() => { si(JSON.parse(melding)); }, [melding]);
   useEffect(() => { si({ type: 'fang', paa: t.rediger || visFest }); }, [t.rediger, visFest]);
 
@@ -225,17 +236,19 @@ function Vegg() {
         // zIndex, ikke ny rekkefølge: bytter flisa plass i lista, mister den fingeren midt i draget
         return (
           <View key={f.id} pointerEvents={stor && !erStor(f) ? 'none' : 'box-none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, opacity: stor && !erStor(f) ? 0 : 1, zIndex: dra?.id === f.id ? 1 : 0 }}>
-            {erNy(f) ? (
-              <Pressable style={{ flex: 1 }} accessible={false} pointerEvents={t.rediger ? 'none' : 'auto'} disabled={!kanStor} delayLongPress={600} onLongPress={hold} onPress={() => { if (valg === 'overalt') maksimer(f.id); }}>
-                <NyFlis id={f.id} b={r.b} h={r.h} stor={erStor(f)} maksimer={() => maksimer(f.id)} />
-              </Pressable>
-            ) : null}
-            {kanStor && valg === 'knapp' ? (
-              <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storKnapp, { right: storHoyre(f) }]}>
-                <View style={st.storMerke}><Ikon navn="arrow.up.left.and.arrow.down.right" str={13} /></View>
-              </Pressable>
-            ) : null}
-            {kanStor && valg === 'tittel' ? <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storTittel, { right: storHoyre(f) }]} /> : null}
+            <Bevegelse stil={t.apning ?? 'Vend'} runde={runde.current} plass={f.y * 3 + f.x} midt={{ x: mal.b / 2 - r.x - r.b / 2, y: mal.h / 2 - r.y - r.h / 2 }} vugg={erNy(f) ? vugg(f) : 0} rolig={rolig}>
+              {erNy(f) ? (
+                <Pressable style={{ flex: 1 }} accessible={false} pointerEvents={t.rediger ? 'none' : 'auto'} disabled={!kanStor} delayLongPress={600} onLongPress={hold} onPress={() => { if (valg === 'overalt') maksimer(f.id); }}>
+                  <NyFlis id={f.id} b={r.b} h={r.h} stor={erStor(f)} maksimer={() => maksimer(f.id)} />
+                </Pressable>
+              ) : null}
+              {kanStor && valg === 'knapp' ? (
+                <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storKnapp, { right: storHoyre(f) }]}>
+                  <View style={st.storMerke}><Ikon navn="arrow.up.left.and.arrow.down.right" str={13} /></View>
+                </Pressable>
+              ) : null}
+              {kanStor && valg === 'tittel' ? <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storTittel, { right: storHoyre(f) }]} /> : null}
+            </Bevegelse>
             {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={erNy(f) ? () => settEndre(f.id) : t.typer.find((x) => x.type === f.type)?.innstillinger === false ? undefined : () => si({ type: 'innstillinger', flis: f })} stil={stil(f)} /> : null}
           </View>
         );
