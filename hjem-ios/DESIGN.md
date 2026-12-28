@@ -175,7 +175,9 @@
 - **Besøk:** av = «Besøk» og «Holder veggen låst» til venstre for bryteren. På = bare bryteren (gjestene skal ikke se at noe er skjult).
 - **Spotify-flisa** styrer Spotify-appen på den samme skjermen. Ingen egen «sover»-visning: Spill vekker Spotify, og skjermen er innom den et øyeblikk. Siste låt står alltid. Listeknappen øverst til høyre (fra Medium) åpner spillelistene. Aldri Spotifys logo eller grønnfarge. Hver profil logger inn på sine egne spillelister.
 - **Huskeliste** er en egen flis: den samme lista som på telefonen og «Husk» til Siri. Det som haster øverst, avkryssing med Angre i boblen.
-- **Maksimer** (React Native-veggen, prøves ut): knapp, tittel eller hele flisa, valgt med raden `hjem.prove.rn.valg.stor`. Går tilbake etter 15 minutter.
+- **Maksimer** (React Native-veggen, prøves ut): knapp, tittel eller hele flisa, valgt med raden `hjem.prove.rn.valg.stor`. Går tilbake etter 15 minutter. På Spotify-flisa (Medium og større) står Maksimer 48 punkter til venstre, så den ikke dekker listeknappen.
+- **Hold på en flis** starter redigering også på React Native-veggen.
+- **Kjøkkentimeren** på en liten flis: «Nullstill» er bare et symbol (pil i ring), og «−1» viker for den, så alt får plass på én rad.
 - **Brev-flisa:** «Ingen uleste e-poster.» når den er tom, «Prøv igjen» ved feil, og trykk på en e-post åpner den i Brev.
 - **Aldri halve rader:** Kalender-flisa viser stor dato, så lav dato, så bare denne uka, etter hva som får plass. Handlelista viser hele varer og «og N til». En lang beskjed får mindre skrift, og kan til slutt rulles.
 - «Kalendere på veggen» er tatt ut av Innstillinger: den styrte ingenting på iPhone og iPad. Kalenderne velges bak blyanten på flisa.
