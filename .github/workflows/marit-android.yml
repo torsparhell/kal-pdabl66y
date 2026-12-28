@@ -21,18 +21,31 @@ permissions:
   contents: write
 
 jobs:
+  # Windows-PC-en først, GitHub bare som reserve (Tor 28.12.2026)
+  maskin:
+    uses: ./.github/workflows/android-maskin.yml
+    secrets: { RUNNER_TOKEN: "${{ secrets.RUNNER_TOKEN }}" }
+
   aab:
-    runs-on: ubuntu-latest
+    needs: maskin
+    runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 30
+    env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: core.autocrlf, GIT_CONFIG_VALUE_0: "false" }  # samme linjeskift på PC-en
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
 
+      - uses: ./.github/actions/android-pc
+        with: { lager: signering }
+
       - uses: actions/setup-java@v4
+        if: runner.os != 'Windows'
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        if: runner.os != 'Windows'
         with:
           gradle-version: "8.14.3"
 
@@ -56,6 +69,7 @@ jobs:
           set -o pipefail
           gradle --no-daemon bundleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
           cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/Marit.aab"
+          mkdir -p "$GITHUB_WORKSPACE/ut" && cp "$RUNNER_TEMP/Marit.aab" "$GITHUB_WORKSPACE/ut/Marit.aab"  # til Google Play
 
       - name: Feilsammendrag (kort utdrag for Claude)
         if: failure()
@@ -105,7 +119,7 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: no.sparhell.marit
-          releaseFiles: ${{ runner.temp }}/Marit.aab
+          releaseFiles: ut/Marit.aab
           track: internal
           status: completed
 
