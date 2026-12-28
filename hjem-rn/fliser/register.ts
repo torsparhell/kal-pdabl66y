@@ -12,7 +12,7 @@ import type { FlisType } from './typer';
 /** Registerfilene har hver sin liste, uansett hva den heter */
 const lista = (m: object): FlisType[] => (Object.values(m).find((x) => Array.isArray(x)) as FlisType[] | undefined) ?? [];
 /** Gruppene har satt «populær» på hver sin skala. Her får den mest populære i hver gruppe det samme tallet. */
-const jevn = (l: FlisType[]) => { const m = Math.max(...l.map((t) => t.populær), 0); return m < 20 ? l : l.map((t) => ({ ...t, populær: Math.round((t.populær / m) * 97) })); };
+const jevn = (l: FlisType[]) => { const m = Math.max(...l.map((t) => t.populær), 0); return l.length < 5 ? l : l.map((t) => ({ ...t, populær: Math.round((t.populær / m) * 97) })); };
 const alle = [kjente1, kjente2, nye, egne, meny].flatMap((m) => jevn(lista(m)));
 
 /** Finnes samme type to ganger, gjelder den første */

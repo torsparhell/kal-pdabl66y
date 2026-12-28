@@ -34,7 +34,7 @@ function Moduser(p: FlisProps) {
   );
 }
 export const moduser: FlisType = {
-  type: 'moduser', navn: 'Moduser', ikon: 'sparkles', farge: '#33305C', under: 'Fest, Film, Gjester og dine egne, med ett trykk', kategori: 'Hjemme', b: 1, h: 2, populær: 82, kilder: [],
+  type: 'moduser', navn: 'Moduser', ikon: 'sparkles', farge: '#33305C', under: 'Fest, Film, Gjester og dine egne, med ett trykk', kategori: 'Hjemme', b: 1, h: 2, populær: 74, kilder: [],
   valg: [{ id: 'vis', navn: 'Vis bare disse', slag: 'fra', kilde: 'moduser', flere: true }], Flis: Moduser,
 };
 

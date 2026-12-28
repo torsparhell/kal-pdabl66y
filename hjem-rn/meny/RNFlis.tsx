@@ -8,7 +8,7 @@ import { StilCtx } from '../tema/stil';
 import { Vern } from './deler';
 import { finnType } from './katalog';
 import { harEgetLitt, Litt, Skjult, useAapen, useSynlighet } from './laast';
-import { useLager } from './lager';
+import { tommeB, useLager } from './lager';
 import { kanSpoles, useSpol } from './tid';
 import { flisStil, settValg, valgFor } from './vegg';
 
@@ -16,17 +16,19 @@ import { flisStil, settValg, valgFor } from './vegg';
 
 export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; h: number; stor: boolean; maksimer: () => void; /** Ingen knapper virker: Rediger, eller den som er framme får ikke endre */ laas?: boolean }) {
   useLager();
-  const t = finnType(f.type), valg = valgFor(f), syn = useSynlighet(valg, t?.kunNaer), { til } = useSpol();
+  const t = finnType(f.type), valg = valgFor(f), syn = useSynlighet(valg, t?.kunNaer), { til } = useSpol(), tom = tommeB.bruk().has(f.id);
   // En annen flis i stor visning (valget «Stor visning» bak blyanten)
   const annen = stor && typeof valg.storVisning === 'string' ? finnType(valg.storVisning) : undefined, vis = annen ?? t, stil = flisStil(vis?.type ?? f.type, annen ? {} : valg);
   if (!t || !vis) return <Flate farge="#3A3A3C" stil={{ alignItems: 'center', justifyContent: 'center' }}><Ikon navn="arrow.down.circle" str={34} /><T style={{ textAlign: 'center' }}>Denne flisa kommer med neste oppdatering</T></Flate>;
-  const navn = stil.navn ?? vis.navn, ikon = stil.ikon ?? vis.ikon, farge = stil.farge ?? vis.farge, V = vis.Flis;
-  const skjult = syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
+  const navn = stil.navn ?? ((valg.beskrivelse as { navn?: string } | undefined)?.navn || vis.navn), ikon = stil.ikon ?? vis.ikon, farge = stil.farge ?? vis.farge, V = vis.Flis;
+  // En egen flis som bare skal vises av og til, og som han ikke har valgt noe annet for: navnet, aldri et hull
+  const venter = f.type === 'egen' && tom && !stor;
+  const skjult = venter || syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
   return (
     <StilCtx.Provider value={stil}>
       <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', opacity: til !== null && !kanSpoles(vis) ? 0.28 : 1 }}>
         <Vern navn={'flis.' + vis.type} ved={<Flate farge={farge} ikon={ikon} tittel={navn}><T>Flisa stoppet på en feil. Den er meldt fra om.</T></Flate>}>
-          {skjult ? (syn === 'litt' ? <Litt t={vis} navn={navn} ikon={ikon} farge={farge} hoyde={h} /> : <Skjult navn={navn} ikon={ikon} farge={farge} hoyde={h} />)
+          {skjult ? (syn === 'litt' && !venter ? <Litt t={vis} navn={navn} ikon={ikon} farge={farge} hoyde={h} /> : <Skjult navn={navn} ikon={ikon} farge={farge} hoyde={h} />)
             : <V id={f.id} bredde={b} hoyde={h} b={stor ? 3 : f.b} h={stor ? 4 : f.h} stor={stor} maksimer={maksimer} valg={annen ? {} : valg} settValg={(e) => { if (!annen) settValg(f, e); }} visTittel={valg.visTittel !== false} />}
         </Vern>
       </View>

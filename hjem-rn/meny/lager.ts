@@ -44,3 +44,5 @@ export function lagButikk<T>(start: T) {
     bruk: () => useSyncExternalStore((f) => { l.add(f); return () => { l.delete(f); }; }, () => v),
   };
 }
+/** Id-ene til flisene som ikke har noe å vise nå */
+export const tommeB = lagButikk<Set<string>>(new Set());

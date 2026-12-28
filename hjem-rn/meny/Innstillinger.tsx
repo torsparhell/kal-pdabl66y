@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { si } from '../bro';
+import { useDraValg } from '../dra/innstilling';
+import { DraInnstillinger } from '../dra/innstillinger';
 import { Ikon } from '../felles';
 import { type Kilde, useKilde, utfor } from '../fliser/data';
 import { tema } from '../tema/temaer';
@@ -51,7 +53,7 @@ export function Innstillinger({ lukk }: { lukk: () => void }) { return <Ark titt
 function useSider(): Side[] {
   useLager();
   const g = (id: string) => VEGGGRUPPER.find((x) => x.id === id)!, gs = (id: string, verdi?: string): Side => { const x = g(id); return { id, navn: x.navn, ikon: x.ikon, farge: x.farge, verdi, ord: x.valg.map((v) => v.navn).join(' '), el: <Veggvalgside g={x} /> }; };
-  const n = regler().filter((r) => r.paa).length;
+  const n = regler().filter((r) => r.paa).length, dra = useDraValg().paa;
   return [
     { id: 'tema', navn: 'Tema og bakgrunn', ikon: 'paintpalette.fill', farge: '#7A2B5C', verdi: tema(visStil().tema).navn, ord: 'farger skrift hjørner glass himmel bilde høytid jul', el: <Temaside /> },
     { id: 'modus', navn: 'Moduser', ikon: 'sparkles', farge: '#5E3AA8', verdi: stemninger().find((s) => s.id === stemningNaa())?.navn, ord: 'stemning fest film gjester ferie bortreist morgen sen vakt lys musikk', el: <Modusside /> },
@@ -61,7 +63,8 @@ function useSider(): Side[] {
     { id: 'lyd', navn: 'Lyd og stille tider', ikon: 'speaker.wave.2.fill', farge: '#A8432A', ord: 'stemme pling natt sover', el: <Lydside /> },
     { id: 'overgang', navn: 'Overganger', ikon: 'square.on.square.dashed', farge: '#0F6E6E', ord: 'åpning animasjon fart sprett vend', el: <Overgangsside /> },
     { id: 'feiring', navn: 'Feiringer', ikon: 'party.popper.fill', farge: '#8E2F63', ord: 'konfetti bursdag', el: <Feiringside /> },
-    ...['besok', 'naer', 'fingre', 'stor', 'varsle', 'rediger', 'topp', 'hvem', 'spol', 'dra'].map((id) => gs(id, id === 'dra' ? (veggvalg().dra ? 'På' : 'Av') : undefined)),
+    ...['besok', 'naer', 'fingre', 'stor', 'varsle', 'rediger', 'topp', 'hvem', 'spol'].map((id) => gs(id)),
+    { id: 'dra', navn: 'Dra mellom fliser', ikon: 'hand.draw.fill', farge: '#A8432A', verdi: dra ? 'På' : 'Av', ord: 'e-post gjøreliste lag flis slippe', el: <DraInnstillinger /> },
     { id: 'gjort', navn: 'Det siste som er gjort', ikon: 'arrow.uturn.backward', farge: '#5E5040', ord: 'angre', el: <Gjortside /> },
     { id: 'tilgang', navn: 'Tilganger', ikon: 'hand.raised.fill', farge: '#2F6FA8', ord: Object.values(TILGANGER).map((t) => t.navn).join(' '), el: <Tilgangside /> },
   ];

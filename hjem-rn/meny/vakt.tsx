@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { type Flis, husk, les, si, useTilstand } from '../bro';
 import { type Gjoremal, type Hendelse, type Penger, type Punkt, useKilde, utfor, type Vakt } from '../fliser/data';
+import { kobleDraLagring, draValgFraRad } from '../dra/innstilling';
+import { minnet, vises } from '../egne/regn';
+import { lesBeskrivelse } from '../egne/skjema/skjema';
+import { MedKilder } from '../egne/tegner';
 import { boble } from './butikk';
 import { APPER, FAVORITT } from './Endre';
 import { feir } from './feir';
 import { finnType } from './katalog';
-import { hent, lagButikk, skriv, useLager } from './lager';
+import { hent, lagButikk, skriv, tommeB, useLager } from './lager';
+export { tommeB };
 import { settSover, spill, innenfor } from './lyd';
 import { rort, useRegler } from './regler';
 import { Kildevakt, noeNytt } from './RNFlis';
@@ -17,21 +22,30 @@ import { Hilsen } from './Veggdeler';
 // Det som følger med i bakgrunnen: sluttider, regler, Besøk, hvem som er nær, feiringer og «noe nytt». Alt som endrer veggen selv, er av til Tor slår det på.
 
 type Utvidet = ReturnType<typeof les> & { aapen?: boolean; besok?: boolean; enhet?: string };
-/** Id-ene til flisene som er tomme, og de som har noe nytt */
-export const tommeB = lagButikk<Set<string>>(new Set());
+/** Id-ene til flisene som har noe nytt */
 export const nyttB = lagButikk<Set<string>>(new Set());
 const merker: Record<string, string> = {}, sette: Record<string, string> = {};
 
 /** Han har sett på flisa: gløden er over */
 export function settPaa(id: string) { rort(); if (merker[id] !== undefined) sette[id] = merker[id]; if (nyttB.les().has(id)) { const n = new Set(nyttB.les()); n.delete(id); nyttB.sett(n); } }
 
+kobleDraLagring((v) => skriv('valg.dra', v));
+const settTom = (id: string, tom: boolean) => { if (tom === tommeB.les().has(id)) return; const n = new Set(tommeB.les()); if (tom) n.add(id); else n.delete(id); tommeB.sett(n); };
+/** «Vis bare når …» i en egen flis */
+function EgenVakt({ f, naa }: { f: Flis; naa: number }) {
+  const valg = valgFor(f), r = useMemo(() => (valg.beskrivelse ? lesBeskrivelse(valg.beskrivelse) : null), [valg.beskrivelse]), b = r?.ok ? r.b : null;
+  if (!b?.vis.length) return null;
+  const navn = [...new Set(b.vis.flatMap((v) => ('verdi' in v && v.verdi.slag === 'kilde' ? [v.verdi.kilde as string] : [])))];
+  return <MedKilder navn={navn}>{(data) => <Meld id={f.id} tom={!vises(b, { naa, minne: minnet(valg), data })} />}</MedKilder>;
+}
+function Meld({ id, tom }: { id: string; tom: boolean }) { useEffect(() => { settTom(id, tom); }, [id, tom]); return null; }
+
 /** Følger kildene bare for flisene som har et valg som trenger det */
 export function Flisvakter({ fliser, naa, maksimer }: { fliser: Flis[]; naa: number; maksimer: (id: string) => void }) {
   useLager();
   const v = veggvalg(), l = fliser.filter((f) => { const x = valgFor(f), t = finnType(f.type); return t?.kilder.length && (x.tom || (x.sier ?? v.sier) !== 'ingen'); });
-  return <>{l.map((f) => <Kildevakt key={f.id} t={finnType(f.type)!} meld={({ tom, merke }) => {
-    const har = tommeB.les().has(f.id);
-    if (tom !== har) { const n = new Set(tommeB.les()); if (tom) n.add(f.id); else n.delete(f.id); tommeB.sett(n); }
+  return <>{fliser.filter((f) => f.type === 'egen').map((f) => <EgenVakt key={'e' + f.id} f={f} naa={naa} />)}{l.map((f) => <Kildevakt key={f.id} t={finnType(f.type)!} meld={({ tom, merke }) => {
+    settTom(f.id, tom);
     merker[f.id] = merke;
     // Det som sto der da veggen startet, er ikke nytt
     if (sette[f.id] === undefined) { sette[f.id] = merke; return; }
@@ -61,6 +75,8 @@ export async function favoritt(f: Flis) { const x = FAVORITT[f.type]; settPaa(f.
 export function useVeggvakt(naa: number, ekte: boolean) {
   useLager(); useEgenProfil();
   const t = useTilstand() as Utvidet, v = veggvalg(), aapen = t.aapen ?? t.naer, besok = !!t.besok;
+  const dra = hent<unknown>('valg.dra', null);
+  useEffect(() => draValgFraRad(dra), [dra]);
   useRegler(naa, ekte && t.klar);
 
   // Sover noen? Flisa «Stille i huset» eller kilden «sover»

@@ -12,7 +12,6 @@ export type VeggValg = {
   storTid: number; sier: string; pakk: boolean; spolTid: number; hurtigrad: boolean; feirOfte: string;
   knip: string; toNed: string; dobbel: boolean; tast1: string; tast2: string; bunkeSveip: boolean;
   fastProfil: string; tilbakeProfil: number; fortsett: boolean; huskStor: boolean;
-  dra: boolean; draEpost: boolean; draFlis: boolean;
 };
 export const VEGGSTANDARD: VeggValg = {
   besokVegg: '', besokMusikk: false, besokLys: false, besokNett: false, besokAv: 'aldri',
@@ -22,10 +21,9 @@ export const VEGGSTANDARD: VeggValg = {
   storTid: 15, sier: 'ingen', pakk: false, spolTid: 45, hurtigrad: true, feirOfte: 'dag',
   knip: 'oversikt', toNed: 'ingen', dobbel: false, tast1: '', tast2: '', bunkeSveip: true,
   fastProfil: '', tilbakeProfil: 0, fortsett: false, huskStor: false,
-  dra: false, draEpost: false, draFlis: false,
 };
 /** Gjelder alle veggene. Resten er for hver iPad. */
-const FELLES = new Set<string>(['besokVegg', 'besokMusikk', 'besokLys', 'besokNett', 'besokAv', 'angreTid', 'elisabethKan', 'gjestKan', 'dra', 'draEpost', 'draFlis']);
+const FELLES = new Set<string>(['besokVegg', 'besokMusikk', 'besokLys', 'besokNett', 'besokAv', 'angreTid', 'elisabethKan', 'gjestKan']);
 const rad = (k: string) => `vv.${FELLES.has(k) ? 'felles' : les().vegg ?? 'gang'}`;
 export function veggvalg(): VeggValg { return { ...VEGGSTANDARD, ...hent<Partial<VeggValg>>(rad(''), {}), ...hent<Partial<VeggValg>>('vv.felles', {}) }; }
 export function settVeggvalg(endring: Partial<VeggValg>) {
@@ -83,11 +81,6 @@ export const VEGGGRUPPER: VeggGruppe[] = [
   ] },
   { id: 'spol', navn: 'Spol fram', ikon: 'clock.arrow.circlepath', farge: '#B06A00', valg: [
     { id: 'spolTid', navn: 'Tilbake til nå etter', slag: 'ett', standard: '45', mulige: [{ v: '45', navn: '45 s' }, { v: '120', navn: '2 min' }, { v: '0', navn: 'Når jeg lukker' }] },
-  ] },
-  { id: 'dra', navn: 'Dra mellom fliser', ikon: 'arrow.up.and.down.and.arrow.left.and.right', farge: '#A8432A', valg: [
-    { id: 'dra', navn: 'Dra mellom fliser', slag: 'bryter', standard: false },
-    { id: 'draEpost', navn: 'E-post til Gjøreliste', slag: 'bryter', standard: false, naar: (v) => v.dra },
-    { id: 'draFlis', navn: 'Lag flis av e-post', slag: 'bryter', standard: false, naar: (v) => v.dra },
   ] },
 ];
 /** Tallvalgene ligger som tekst i lista over muligheter */

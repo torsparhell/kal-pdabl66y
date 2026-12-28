@@ -20,10 +20,10 @@ const FORST = 5;
 const UTSEENDE = new Set(['utseende', 'stil', 'form', 'visning']);
 export const SYMBOLER = ['star.fill', 'heart.fill', 'house.fill', 'tram.fill', 'car.fill', 'airplane', 'cart.fill', 'fork.knife', 'cup.and.saucer.fill', 'pawprint.fill', 'leaf.fill', 'snowflake', 'sun.max.fill', 'moon.fill', 'music.note', 'film.fill', 'gamecontroller.fill', 'figure.run', 'dumbbell.fill', 'hammer.fill', 'lightbulb.fill', 'bed.double.fill', 'gift.fill', 'calendar', 'checklist', 'book.fill', 'camera.fill', 'person.2.fill'];
 
-export function Endre({ f, lukk, lagEgen }: { f: Flis; lukk: () => void; /** Egne fliser: åpner byggeklossene (gruppen «egne») */ lagEgen?: (f: Flis) => void }) {
+export function Endre({ f, lukk, aapne }: { f: Flis; lukk: () => void; /** Åpner flisa stor: egne fliser endres der */ aapne?: (id: string) => void }) {
   const t = finnType(f.type);
   if (!t) return null;
-  return <Ark tittel={navnPaa(f)} lukk={lukk}><Innhold f={f} t={t} lukk={lukk} lagEgen={lagEgen} /></Ark>;
+  return <Ark tittel={navnPaa(f)} lukk={lukk}><Innhold f={f} t={t} lukk={lukk} lagEgen={aapne && ((x) => { lukk(); aapne(x.id); })} /></Ark>;
 }
 
 function Innhold({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: () => void; lagEgen?: (f: Flis) => void }) {
@@ -31,13 +31,16 @@ function Innhold({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: () => vo
   const nav = useNav(), valg = valgFor(f), [flere, settFlere] = useState(false);
   const sett = (v: { id: string; navn: string; slag: string }, x: unknown) => { const a = settValg(f, { [v.id]: x }); if (v.slag !== 'tekst') boble(`${v.navn} er endret`, a); };
   const bilder = t.valg.filter((v) => v.slag === 'ett' && UTSEENDE.has(v.id)), andre = t.valg.filter((v) => !bilder.includes(v)), forst = andre.slice(0, FORST - bilder.length), rest = andre.slice(FORST - bilder.length);
+  // «Vis bare når …» i en egen flis: han velger selv hva som skal stå der ellers
+  const visNaar = !!((valg.beskrivelse as { vis?: unknown[] } | undefined)?.vis?.length);
   return (
     <>
       {bilder.length ? null : <View style={{ alignItems: 'center' }}><Forhaandsvisning t={t} b={f.b} h={f.h} valg={valg} bredde={Math.min(420, nav.bredde - 32)} hoyde={210} /></View>}
       {bilder.map((v) => <Utseender key={v.id} v={v as Valg & { slag: 'ett' }} f={f} t={t} valg={valg} sett={(x) => sett(v, x)} />)}
       <Gruppe>
         {forst.map((v) => <Valgrad key={v.id} v={v} verdi={valg[v.id]} sett={(x) => sett(v, x)} />)}
-        {f.type.startsWith('egen') && lagEgen ? <Lenke tekst="Bygg om flisa" ikon="wand.and.stars" trykk={() => lagEgen(f)} /> : null}
+        {visNaar ? <Tomvalg key="tom" f={f} t={t} valg={valg} sett={sett} navn="Når den ikke skal vises" staar="Bare navnet" /> : null}
+        {f.type === 'egen' && lagEgen ? <Lenke tekst="Bygg om flisa" ikon="wand.and.stars" trykk={() => lagEgen(f)} /> : null}
         {!t.valg.length ? <Felles f={f} t={t} valg={valg} hva="farge" sett={sett} /> : null}
         <Lenke tekst={flere ? 'Vis færre valg' : 'Flere valg'} ikon={flere ? 'chevron.up' : 'chevron.down'} trykk={() => settFlere(!flere)} />
       </Gruppe>
@@ -134,7 +137,7 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
   if (hva === 'farge') return farge;
   const naa = Date.now(), h = hendelseNaa(kalender), slutt = tall('visSlutt'), kveld = new Date().setHours(23, 0, 0, 0), helg = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((7 - d.getDay()) % 7), 23).getTime(); })();
   const tider = tall('visFra') !== undefined, apper = APPER[t.type], fav = FAVORITT[t.type], trykk = (l: Mulig[]) => l.filter((x) => (x.v !== 'app' || apper) && (x.v !== 'favoritt' || fav)).map((x) => (x.v === 'favoritt' ? { ...x, navn: fav.navn } : x));
-  const andreFliser = [{ v: 'tom', navn: 'Tom plass' }, ...(valg.forrige ? [{ v: 'for', navn: 'Den som var der før' }] : []), ...populaere(katalog().filter((x) => x.type !== t.type && x.type !== 'bunke'), {}).slice(0, 8).map((x) => ({ v: x.type, navn: x.navn }))];
+  const andreFliser = [{ v: 'tom', navn: 'Tom plass' }, ...(valg.forrige ? [{ v: 'for', navn: 'Den som var der før' }] : []), ...erstatninger(t)];
   return (
     <>
       <Gruppe navn="Utseende">
@@ -155,8 +158,7 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
         {tider ? <KlRad key="tt" navn="Til" verdi={tall('visTil') ?? 10} sett={(x) => s('visTil', 'Tiden', x)} /> : null}
         {tider ? <View key="td" style={{ padding: 14 }}><Dager valgt={(valg.visDager as number[]) ?? []} sett={(x) => s('visDager', 'Dagene', x)} /></View> : null}
         {slutt || tider ? <EttValg key="i" navn="Hva kommer i stedet" mulige={andreFliser} valgt={str('istedet', valg.forrige ? 'for' : 'tom')} sett={(x) => s('istedet', 'Det som kommer i stedet', x)} /> : null}
-        <EttValg key="tom" navn="Når den er tom" mulige={[{ v: '', navn: 'Blir stående' }, { v: 'skjul', navn: 'Skjul den' }, { v: 'annen', navn: 'Vis en annen' }]} valgt={str('tom')} sett={(x) => s('tom', 'Når den er tom', x)} />
-        {str('tom') === 'annen' ? <EttValg key="tf2" navn="Vis i stedet" mulige={andreFliser.slice(1)} valgt={str('tomFlis')} sett={(x) => s('tomFlis', 'Flisa som vises i stedet', x)} /> : null}
+        {t.kilder.length ? <Tomvalg key="tom" f={f} t={t} valg={valg} sett={sett} navn="Når den er tom" staar="Blir stående" /> : null}
       </Gruppe>
       <Gruppe navn="Trykk">
         <EttValg key="tr" navn="Et trykk" mulige={trykk(TRYKK)} valgt={str('trykk')} sett={(x) => s('trykk', 'Et trykk', x)} />
@@ -175,6 +177,13 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
       </Gruppe>
     </>
   );
+}
+
+const erstatninger = (t: FlisType): Mulig[] => populaere(katalog().filter((x) => x.type !== t.type && x.type !== 'bunke' && x.type !== 'egen' && x.type !== 'epost'), {}).slice(0, 8).map((x) => ({ v: x.type, navn: x.navn }));
+/** Hva som står på plassen når flisa ikke har noe å vise. Aldri et hull han ikke har valgt. */
+function Tomvalg({ t, valg, sett, navn, staar }: { f: Flis; t: FlisType; valg: Record<string, unknown>; sett: Sett; navn: string; staar: string }) {
+  const naa = (valg.tom as string) || '', l = erstatninger(t);
+  return <View><EttValg navn={navn} mulige={[{ v: '', navn: staar }, { v: 'annen', navn: 'Vis en annen flis' }, { v: 'skjul', navn: 'Gi plassen til naboene' }]} valgt={naa} sett={(x) => { sett({ id: 'tom', navn, slag: 'ett' }, x || null); if (x === 'annen' && !valg.tomFlis) sett({ id: 'tomFlis', navn: 'Flisa som vises i stedet', slag: 'ett' }, l[0]?.v); }} />{naa === 'annen' ? <EttValg navn="Hva skal vises i stedet" mulige={l} valgt={(valg.tomFlis as string) || ''} sett={(x) => sett({ id: 'tomFlis', navn: 'Flisa som vises i stedet', slag: 'ett' }, x)} /> : null}</View>;
 }
 
 /** Andre vegger, bunker, bytte og standarder */

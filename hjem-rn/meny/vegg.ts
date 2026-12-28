@@ -169,7 +169,7 @@ const skrivValg = (id: string, type: string, e: Record<string, unknown>) => {
   lagreInnhold(id, { type, ...e } as never);
 };
 /** Det som er innhold, ikke utseende: skal aldri smitte til andre fliser */
-const INNHOLD = new Set(['type', 'rader', 'tekst', 'dato', 'slutt', 'igjen', 'lengde', 'nett', 'passord', 'punkter', 'bilde', 'navn', 'fliser', 'vist', 'forrige', 'visSlutt', 'visHendelse']);
+const INNHOLD = new Set(['type', 'rader', 'tekst', 'dato', 'slutt', 'igjen', 'lengde', 'nett', 'passord', 'punkter', 'bilde', 'navn', 'fliser', 'vist', 'beskrivelse', 'utkast', 'logg', 'for', 'kryss', 'post', 'forrige', 'visSlutt', 'visHendelse']);
 export function settValg(f: Flis, endring: Record<string, unknown>, tekst?: string) {
   const for_ = valgFor(f), gamle = Object.fromEntries(Object.keys(endring).map((k) => [k, for_[k] ?? null]));
   const maal = [valgId(f)];
@@ -248,7 +248,7 @@ export function finnPlass(for_: Flis[], ny: Flis): { etter: Flis[]; mindre?: Fli
   const r = finnPlass(uten, { ...ny, b: 1, h: Math.min(ny.h, 2) });
   return r && { etter: r.etter, mindre: stor };
 }
-export const navnPaa = (f: { id: string; type: string }) => { const v = valgFor(f as Flis).navn; return (typeof v === 'string' && v) || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa'; };
+export const navnPaa = (f: { id: string; type: string }) => { const v = valgFor(f as Flis).navn; return (typeof v === 'string' && v) || (valgFor(f as Flis).beskrivelse as { navn?: string } | undefined)?.navn || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa'; };
 /** Ett trykk i «Legg til»: flisa er på veggen med en gang */
 export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b?: number; h?: number; hit?: { x: number; y: number; b: number; h: number } | null; id?: string } = {}): string | null {
   const T = finnType(type), for_ = fliser(), { naer, vegg } = les(), p = profil(), id = o.id ?? (tegnesHer(type) ? nyId() : type);
