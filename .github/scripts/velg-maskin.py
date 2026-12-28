@@ -3,8 +3,9 @@
 
 Regelen: hver app bygges der den blir FERDIG først. Regnestykket (tid per app, køen på Macen, GitHubs faktiske kø) står i
 maskinmodell.py. Et prøvebygg med flere apper kan deles mellom Macen og GitHub.
-Alltid GitHub: [ikke-mac] i commit-meldingen (Tor sitter i møte), Macen av eller uten nett, og bygg opplastingskøen eller en
-planlagt jobb starter (ingen har sjekket om Tor sitter i møte).
+Alltid GitHub: [ikke-mac] i commit-meldingen, Tor sitter i møte etter kalenderen (i_mote, Tor 28.12.2026), og Macen av eller
+uten nett. Bygg opplastingskøen eller en planlagt jobb starter, velges som alle andre når kalenderen er lest; kan den ikke
+leses, går de på GitHub som før (ingen har sjekket om Tor sitter i møte).
 Holder ikke anslaget, flytter mac-vakt.py kjøringen – høyst én gang. Et flyttet bygg kjennes igjen her og går dit det skal.
 Feiler lesingen av køen: Macen når den er ledig, ellers GitHub. Bygget stopper aldri av den grunn.
 
@@ -14,7 +15,7 @@ flytte den), anslag_mac og anslag_github (minutter til siste jobb bør ha starte
 
   python3 .github/scripts/velg-maskin.py --selvtest
 """
-import json, os, sys
+import json, os, sys, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import maskinmodell as M
@@ -23,6 +24,37 @@ MERKER = {"mac": ["self-hosted", "macOS", "ARM64"], "github": "xcode-27"}
 NAVN = {"mac": "MacBooken (torsmbp)", "github": "GitHub (xcode-27)"}
 BOT = "github-actions[bot]"
 FLYTTET = "flyttet av Mac-vakta, fordi det gikk for sent der den sto"
+STILLE = "https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/mac-stille"
+
+
+def i_mote():
+    """Sitter Tor i møte nå? True eller False fra kalenderen, None når den ikke kan leses.
+    Edge-funksjonen mac-stille svarer bare ja eller nei. Ingen nøkkel: jobben viser GitHubs OIDC-bevis (id-token: write i
+    felles-apple.yml). Prøvebygg og andre jobber uten beviset får None og velger som før."""
+    url, nokkel = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"), os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    if not url or not nokkel:
+        return None
+    try:
+        les = lambda req: json.loads(urllib.request.urlopen(req, timeout=10).read())
+        bevis = les(urllib.request.Request(url + "&audience=mac-stille", headers={"Authorization": "Bearer " + nokkel}))["value"]
+        svar = les(urllib.request.Request(STILLE, data=b"{}", method="POST", headers={
+            "Authorization": "Bearer " + bevis, "Content-Type": "application/json", "User-Agent": "velg-maskin"}))
+        return svar["stille"] if isinstance(svar.get("stille"), bool) else None
+    except Exception as e:  # noqa: BLE001
+        print(f"Fikk ikke lest kalenderen ({type(e).__name__}: {e})")
+        return None
+
+
+def bot_rett_for(run, tidligere):
+    """Var forrige kjøring i workflowen også startet av en automatisk jobb, og er den uferdig eller avbrutt nå nettopp?
+    Da er denne enten en flytting av den eller startet oppå den: den går på GitHub og flyttes aldri igjen."""
+    for r in sorted(tidligere, key=lambda r: -r["id"]):
+        if r["id"] >= run["id"]:
+            continue
+        nylig = r["status"] != "completed" or (r.get("conclusion") == "cancelled" and
+                                               M.minutter(M.tid(r["updated_at"]), M.tid(run["created_at"])) < 3)
+        return nylig and (r.get("triggering_actor") or {}).get("login") == BOT
+    return False
 
 
 def flyttet_til(run, tidligere, jobber_i):
@@ -40,16 +72,23 @@ def flyttet_til(run, tidligere, jobber_i):
     return None
 
 
-def tvunget(run):
+def tvunget(run, mote=i_mote):
     """(sted, grunn) når valget er gitt på forhånd, ellers None."""
     if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
         return "github", "[ikke-mac] i commit-meldingen, Macen skal være stille"
+    stille = mote()
+    if stille:
+        return "github", "Tor sitter i møte (kalenderen), Macen skal være stille"
     if run.get("event") == "workflow_dispatch" and (run.get("triggering_actor") or {}).get("login") == BOT:
-        til = flyttet_til(run, M.hent(f"/actions/workflows/{M.apple(run)}/runs?per_page=6")["workflow_runs"],
-                          lambda r: M.hent(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"])
+        tidligere = M.hent(f"/actions/workflows/{M.apple(run)}/runs?per_page=6")["workflow_runs"]
+        til = flyttet_til(run, tidligere, lambda r: M.hent(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"])
         if til:
             return til, FLYTTET
-        return "github", "startet av opplastingskøen eller en planlagt jobb"
+        if bot_rett_for(run, tidligere):
+            return "github", "startet av en automatisk jobb rett etter en annen (flyttes ikke flere ganger)"
+        if stille is None:
+            return "github", "startet av opplastingskøen eller en planlagt jobb, og kalenderen kunne ikke leses"
+        # Kalenderen er lest og Tor sitter ikke i møte (Tor 28.12.2026): velges som en vanlig push
     return None
 
 
@@ -165,8 +204,21 @@ def selvtest():
     os.environ.update(RUN_ID="1")
     meg = {**R(9, BOT), "event": "workflow_dispatch", "path": ".github/workflows/brev-ios.yml"}
     sjekk("flyttet til Macen: vakta går igjen", velg(["brev-ios"], "full")[2], True)
+    ko = {**R(9, BOT), "event": "workflow_dispatch", "path": ".github/workflows/brev-ios.yml"}
+    ferdig = R(8, status="completed", k="success")
+    M.hent = lambda *a, **k: {"workflow_runs": [ko, ferdig], "jobs": J("mac")}
+    sjekk("køen startet bygget, Tor er ikke i møte: velges som en vanlig push", tvunget(ko, lambda: False), None)
+    sjekk("køen startet bygget, kalenderen kan ikke leses: GitHub", tvunget(ko, lambda: None)[0], "github")
+    sjekk("køen startet bygget, Tor er i møte: GitHub", tvunget(ko, lambda: True)[0], "github")
+    M.hent = lambda *a, **k: {"workflow_runs": [ko, R(8, BOT)], "jobs": J("mac")}
+    sjekk("forrige var også startet automatisk og går ennå: GitHub, aldri i ring", tvunget(ko, lambda: False)[0], "github")
     M.hent = lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke spørre"))
-    sjekk("[ikke-mac] går foran alt", tvunget({"head_commit": {"message": "x [ikke-mac]"}, "event": "push"})[0], "github")
+    sjekk("vanlig push, Tor er i møte: GitHub", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: True)[0], "github")
+    sjekk("vanlig push, ikke møte: fritt valg", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: False), None)
+    sjekk("vanlig push, kalenderen kan ikke leses: fritt valg som før", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: None), None)
+    sjekk("[ikke-mac] går foran alt", tvunget({"head_commit": {"message": "x [ikke-mac]"}, "event": "push"}, lambda: 1 / 0)[0], "github")
+    os.environ.pop("ACTIONS_ID_TOKEN_REQUEST_URL", None)
+    sjekk("uten GitHubs bevis (prøvebygg): kalenderen leses ikke", i_mote(), None)
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
     return 1 if feil else 0
 
