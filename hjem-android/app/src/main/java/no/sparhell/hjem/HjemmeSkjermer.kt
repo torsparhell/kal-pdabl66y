@@ -1,5 +1,6 @@
 package no.sparhell.hjem
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -85,6 +86,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -93,6 +95,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import no.sparhell.hjem.rn.FlisActivity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -131,6 +134,13 @@ fun HjemmeRader(d: HjemmeData, aapne: (String) -> Unit) {
     HjemmeRad("Huset", d.husetStatus) { aapne(HjemmeData.HUSET) }
     HorizontalDivider(Modifier.padding(start = 16.dp))
     HjemmeRad("Sparing", d.sparingStatus) { aapne(HjemmeData.SPARING) }
+}
+
+/** Åpner siden der fliser velges, lages og sendes til iPaden (rn/FlisActivity.kt) */
+@Composable
+fun FliserTilIpaden() {
+    val ctx = LocalContext.current
+    HjemmeRad("Fliser til iPaden", "") { ctx.startActivity(Intent(ctx, FlisActivity::class.java)) }
 }
 
 @Composable

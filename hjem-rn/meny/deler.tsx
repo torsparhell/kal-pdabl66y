@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Component, createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, type TextProps, TextInput, useColorScheme, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { useRolig } from '../bevegelse';
-import { si } from '../bro';
+import { les, si } from '../bro';
 import { Ikon } from '../felles';
 import { angre, bobleB, meldBobleramme, skjulBoble, viktigB } from './butikk';
 import { kl } from './tid';
@@ -43,10 +43,11 @@ export function Ark({ tittel, lukk, children, fast }: { tittel: string; lukk: ()
     tilbake: () => { settSider((l) => l.slice(0, -1)); gli(-bredde * 0.25); }, lukk, bredde, rull: settRull,
   };
   const topp = sider[sider.length - 1], forrige = sider.length > 1 ? sider[sider.length - 2].tittel : tittel;
-  // I nettleserprøven finnes ikke systemets arkvisning
-  const prov: ViewStyle | null = NETT ? { width: Math.min(704, width), height: height - (width > 720 ? 40 : 10), flex: undefined, alignSelf: 'center', marginTop: 'auto', borderTopLeftRadius: 36, borderTopRightRadius: 36, overflow: 'hidden' } : null;
+  // I nettleserprøven og på Android finnes ikke systemets arkvisning. Der er arket vårt eget: trykk utenfor eller tilbake lukker det.
+  const kant = Platform.OS === 'android' ? (les() as { kant?: { topp?: number } }).kant?.topp ?? 24 : 0;
+  const prov: ViewStyle | null = NETT || Platform.OS === 'android' ? { width: Math.min(704, width), height: height - kant - (width > 720 ? 40 : 10), flex: undefined, alignSelf: 'center', marginTop: 'auto', borderTopLeftRadius: 36, borderTopRightRadius: 36, overflow: 'hidden' } : null;
   return (
-    <Modal visible animationType={rolig ? 'none' : 'slide'} transparent={!!prov} presentationStyle={prov ? undefined : 'pageSheet'} onRequestClose={() => (topp ? nav.tilbake() : lukk())} supportedOrientations={['portrait', 'landscape']}>
+    <Modal visible animationType={rolig ? 'none' : 'slide'} transparent={!!prov} presentationStyle={prov ? undefined : 'pageSheet'} onRequestClose={() => (topp ? nav.tilbake() : lukk())} statusBarTranslucent navigationBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       {prov ? <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.4)' }]} onPress={lukk} accessibilityLabel="Lukk arket" /> : null}
       <View style={[{ flex: 1, backgroundColor: f.bak }, prov]} onLayout={(e) => settBredde(e.nativeEvent.layout.width)}>
         <View style={st.topp}>

@@ -1,0 +1,2 @@
+import { MaterialSymbols_400Regular_Filled } from '@expo-google-fonts/material-symbols/400Regular_Filled';
+export default { name: 'MaterialSymbols_400Regular_Filled', font: MaterialSymbols_400Regular_Filled };

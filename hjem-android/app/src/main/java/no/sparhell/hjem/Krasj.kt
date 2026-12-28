@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
  * «krasjrapporter» neste gang appen starter. Bare stakkspor, appversjon og telefonmodell – ingen innhold fra appen.
  */
 object Krasj {
-    private const val URL_ = "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/krasjrapporter"
+    private val URL_ get() = Api.URL + "/rest/v1/krasjrapporter"
     private const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
     @Volatile private var installert = false

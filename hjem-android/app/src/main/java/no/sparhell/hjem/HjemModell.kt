@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import no.sparhell.hjem.rn.RNHjemme
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -219,6 +220,7 @@ class HjemModell : ViewModel() {
         if (!innlogget) return
         if (visHjemme && !trykk) viewModelScope.launch { hjemme.hent() }
         sendVentende()
+        RNHjemme.sendVentende()
         no.sparhell.handlefelles.HandleLager.last()   // handlelista hentes av den felles koden
         val nr = endringsNr
         try {
@@ -332,17 +334,19 @@ class HjemModell : ViewModel() {
         sendVentende()
         val handleSendt = no.sparhell.handlefelles.HandleLager.sendForUtlogging()
         hjemme.sendMal(stille = true)
-        ferdig(ventende().length() == 0 && handleSendt && hjemme.antallVenter == 0)
+        RNHjemme.sendVentende()
+        ferdig(ventende().length() == 0 && handleSendt && hjemme.antallVenter == 0 && RNHjemme.antallVenter == 0)
     }
 
     /** «1 endring» / «3 endringer» – til knappene i valgboksen */
     val ventendeTekst get() = if (venterVedUtlogging == 1) "1 endring" else "$venterVedUtlogging endringer"
     /** Handlelista har sin egen kø (felles/HandleAndroid), som også tømmes ved utlogging (kontroll 22.12.2026) */
-    val venterVedUtlogging get() = antallVentende + no.sparhell.handlefelles.HandleLager.antallVenter + hjemme.antallVenter
+    val venterVedUtlogging get() = antallVentende + no.sparhell.handlefelles.HandleLager.antallVenter + hjemme.antallVenter + RNHjemme.antallVenter
 
     fun loggUt() {
         Api.loggUt()
         innlogget = false
+        RNHjemme.tomAlt()
         kalender.oppdater()   // tømmer hendelsene i minnet
         angreJobb?.cancel(); angre = null
         liste = emptyList(); beskjeder = emptyList()

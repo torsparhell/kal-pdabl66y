@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Keyboard, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useRolig } from '../bevegelse';
 import { husk, les, si, start, useTilstand } from '../bro';
 import { Vern } from '../meny/deler';
@@ -41,7 +41,7 @@ function Sider({ lukk }: { lukk: () => void }) {
   useEffect(() => { const u = setTimeout(() => husk('telefon', JSON.stringify({ sider, vegg, filter: { ...filter, sok: '' } } satisfies Husket)), 400); return () => clearTimeout(u); }, [sider, vegg, filter]);
   // Tilbakesveipet til systemet lukker hele siden, så det skal bare virke på den første
   useEffect(() => { si({ type: 'dybde', n: sider.length - 1 }); }, [sider.length]);
-  const frem = (s: Side) => { settSider((l) => [...l, s]); gli(width * 0.35); };
+  const frem = (s: Side) => { if (Platform.OS === 'android') Keyboard.dismiss(); settSider((l) => [...l, s]); gli(width * 0.35); };
   const tilbake = () => {
     if (sider.length < 2) { lukk(); return; }
     const naa = sider[sider.length - 1], k = 'k' in naa ? hentKladd(naa.k) : null;

@@ -14,7 +14,7 @@ data class HjemFeil(val tjeneste: String, val kode: String, val tekst: String, v
  * (kodegjennomgang 21.12.2026, gk-hjem-09). Samme feil høyst én gang i timen.
  */
 object Feillogg {
-    private const val URL_ = "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/app_feil"
+    private val URL_ get() = Api.URL + "/rest/v1/app_feil"
     private const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
     private val sendt = mutableMapOf<String, Long>()
 

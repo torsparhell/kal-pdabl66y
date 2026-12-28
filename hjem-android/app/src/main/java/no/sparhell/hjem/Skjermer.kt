@@ -389,7 +389,9 @@ private fun LazyListScope.kalenderen(m: HjemModell, slaPa: () -> Unit) {
 }
 
 private fun LazyListScope.hjemme(m: HjemModell, aapne: (String) -> Unit) {
-    if (m.visHjemme) seksjon("Hjemme", m) { HjemmeRader(m.hjemme, aapne) }
+    if (m.visHjemme) seksjon("Hjemme", m) { HjemmeRader(m.hjemme, aapne); HorizontalDivider(Modifier.padding(start = 16.dp)); FliserTilIpaden() }
+    // Bare i «Vanlig»: på veggskjerm og e-ink er forsiden som før
+    else if (!m.erVegg) seksjon("Veggen", m) { FliserTilIpaden() }
 }
 
 private fun LazyListScope.lister(m: HjemModell) {

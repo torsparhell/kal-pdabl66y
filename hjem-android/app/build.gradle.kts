@@ -24,6 +24,9 @@ android {
     sourceSets.getByName("main") {
         java.srcDir("../../felles/HandleAndroid")
         kotlin.srcDir("../../felles/HandleAndroid")
+        // Koden til React Native-siden, med bilder og skrifter (hjem-rn/android-bygg/kode.sh)
+        assets.srcDir("rn/assets")
+        res.srcDir("rn/res")
     }
 
     signingConfigs {
@@ -39,8 +42,18 @@ android {
 
     buildTypes {
         release {
+            ndk { abiFilters += "arm64-v8a" }
             isMinifyEnabled = false
             if (nokkelFil != null && nokkelPassord != null) signingConfig = signingConfigs.getByName("release")
+        }
+        // Det samme som gis ut, men for emulatoren og med prøveserveren (src/prove). «debug» kan ikke vise React Native-siden:
+        // biblioteket er bygget mot utgivelsesversjonen av React Native, og feilsøkingsversjonen passer ikke til den.
+        create("prove") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = true
+            ndk { abiFilters.clear(); abiFilters += "x86_64" }
         }
     }
 
@@ -49,7 +62,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { it.maxHeapSize = "3g" }
@@ -71,6 +84,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.security:security-crypto:1.0.0")
 
+    // React Native: «Fliser til iPaden» (hjem-rn/android-bygg)
+    implementation("no.sparhell.hjem:hjemrn:1.0.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+
     // Tester med oppdiktede data (src/test, kjøres av hjem-android-prove.yml). Ingenting av dette er med i appen.
     testImplementation(bom)
     testImplementation("junit:junit:4.13.2")
@@ -83,6 +100,10 @@ dependencies {
     testImplementation("androidx.test.ext:junit:1.2.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// React Native-modulene er bygget mot Android 37 og sier derfor fra seg at appen må være det også. Det er bare en standardverdi:
+// ingen av bibliotekene fra Google krever mer enn 36, og Windows-PC-en har bare 36. Bruker noe virkelig 37, stopper bygget likevel.
+tasks.matching { it.name.startsWith("check") && it.name.endsWith("AarMetadata") }.configureEach { enabled = false }
 
 tasks.withType<Test>().configureEach {
     systemProperty("roborazzi.test.record", "true")
