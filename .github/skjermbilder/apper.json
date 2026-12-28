@@ -40,5 +40,12 @@
     "kildemappe": "jobb-ios/Jobb",
     "hovedfil": "jobb-ios/Jobb/JobbApp.swift",
     "bundle": "no.sparhell.jobb"
+  },
+  "hjem-ios": {
+    "prosjekt": "hjem-ios/Hjem.xcodeproj",
+    "skjema": "Hjem",
+    "kildemappe": "hjem-ios/Hjem",
+    "hovedfil": "hjem-ios/Hjem/HjemApp.swift",
+    "bundle": "no.sparhell.hjem"
   }
 }
