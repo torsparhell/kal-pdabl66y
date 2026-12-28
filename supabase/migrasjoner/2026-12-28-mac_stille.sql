@@ -1,6 +1,6 @@
 -- Skal MacBooken være stille nå? (Tor 28.12.2026) Byggenes maskinvalg spør gjennom Edge-funksjonen mac-stille.
 -- Sant når Tor sitter i et møte: et møte i Møter-appen, eller en avtale med klokkeslett i hans egne kalendere
--- (kasserer og torsparhell). Fra ti minutter før til møtet er slutt. Svarer bare ja eller nei, aldri hva møtet er.
+-- (kasserer og torsparhell, og i privatkalenderen bare dem med SV i tittelen). Fra ti minutter før til møtet er slutt. Svarer bare ja eller nei, aldri hva møtet er.
 create or replace function public.mac_stille()
 returns boolean
 language sql
@@ -15,7 +15,9 @@ as $$
       and now() < least(coalesce(m.slutt, m.start + interval '2 hours'), m.start + interval '8 hours')
   ) or exists (
     select 1 from public.kalender_kjente k
-    where k.kalender_id in ('kasserer@oslo.lokmann.no', 'torsparhell@gmail.com')
+    where (k.kalender_id in ('kasserer@oslo.lokmann.no', 'torsparhell@gmail.com')
+           -- Privatkalenderen («Tor privat»): bare avtaler med bokstavene SV i tittelen (Tor 28.12.2026)
+           or (k.kalender_id = 'batblib@gmail.com' and k.tittel like '%SV%'))
       and k.slettet is null and k.start_tid is not null
       and k.start_tekst like '%T%' and k.slutt_tekst like '%T%'
       and now() >= k.start_tid - interval '10 minutes'
