@@ -7,6 +7,8 @@ final class SmartNå: ObservableObject {
     static let shared = SmartNå()
     /// Flisa (id) → det den viser
     @Published var viser: [String: FlisType] = [:]
+    /// Flisa (id) → hvorfor, med ord
+    @Published var grunn: [String: String] = [:]
 }
 
 /// Neste vakter, fra Jobb hvis de er delt, ellers fra Tors egen jobbkalender. Virker uten nett.
@@ -68,11 +70,11 @@ struct SmartFlis: View {
                 Color(.secondarySystemGroupedBackground).clipShape(.rect(cornerRadius: 28))
             }
         }
-        .animation(roligere ? nil : .easeInOut(duration: 0.7), value: viser)
+        .animation(roligere ? nil : .easeInOut(duration: HjemValg.tall(.smartToning)), value: viser)
         .task {
             while !Task.isCancelled {
                 vurder()
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: .seconds(HjemValg.tall(.smartSjekk)))
             }
         }
         .task(id: bruker("spotify")) { if bruker("spotify") { await spotify.hold() } }
@@ -84,7 +86,7 @@ struct SmartFlis: View {
         .onChange(of: spotify.spiller) { if !spotify.spiller { spilteSist = .now }; vurder() }
         .onChange(of: handle.varer.isEmpty) { vurder() }
         .onChange(of: stor) { vurder() }
-        .onDisappear { SmartNå.shared.viser[id] = nil }
+        .onDisappear { SmartNå.shared.viser[id] = nil; SmartNå.shared.grunn[id] = nil }
     }
 
     private func bruker(_ f: String) -> Bool { oppsett.regler.contains { $0.flis == f } }
@@ -96,13 +98,19 @@ struct SmartFlis: View {
 
     private func vurder(straks: Bool = false) {
         let nå = Date()
-        let t = SmartTilstand(nå: nå, vakter: bruker("jobb") ? VeggVakter.neste(nå) : [], spiller: spotify.spiller || nå.timeIntervalSince(spilteSist) < 60,
+        let t = SmartTilstand(nå: nå, vakter: bruker("jobb") ? VeggVakter.neste(nå) : [], spiller: spotify.spiller || nå.timeIntervalSince(spilteSist) < HjemValg.tall(.musikkStille),
                               antall: ["handle": handle.varer.count, "huske": store.liste.filter { $0.liste == "huske" && !$0.done }.count,
                                        "beskjed": store.beskjeder.filter { $0.sett_at == nil }.count])
         let ny = oppsett.velg(t, lov: lov).flatMap(FlisType.init(rawValue:))
         if ny != viser, let viser, lov(viser.rawValue), !straks, stor || flis.full || Berøring.shared.nylig || arkOppe { return }
         if ny != viser { viser = ny }
         if SmartNå.shared.viser[id] != ny { SmartNå.shared.viser[id] = ny }
+        // Han skal kunne se hvorfor den viser det den viser
+        let grunn = oppsett.regel(t, lov: lov)?.tekst ?? "Ingen av reglene passer nå"
+        if SmartNå.shared.grunn[id] != grunn {
+            SmartNå.shared.grunn[id] = grunn
+            if iRN { RNBro.shared.si(["type": "smart", "id": id, "viser": ny?.rawValue ?? "", "navn": ny?.navn ?? "", "grunn": grunn]) }
+        }
     }
 
     private var arkOppe: Bool {

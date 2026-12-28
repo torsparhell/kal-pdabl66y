@@ -16,10 +16,13 @@ final class Bilnøkkel: ObservableObject {
     @Published private(set) var godkjent = UserDefaults.standard.bool(forKey: "bil.godkjent")
     @Published private(set) var venter = false
     @Published private(set) var melding: String?
+    /// Hva han skal gjøre for å godkjenne skjermen, og når tiden er ute
+    @Published private(set) var tekst: String?
+    @Published private(set) var til: Date?
 
     /// Åpner noe: krever at fingeren holdes
     static let åpner: Set<String> = ["laasOpp", "bagasje", "frunk", "ladeport", "vinduer"]
-    static let andre: Set<String> = ["laas", "klimaPaa", "klimaAv"]
+    static let andre: Set<String> = ["laas", "klimaPaa", "klimaAv", "ladeportIgjen", "vinduerIgjen"]
 
     private static let konto = "bil.nokkel"
 
@@ -59,7 +62,11 @@ final class Bilnøkkel: ObservableObject {
     }
 
     private func kallTjener(_ hva: String, _ data: [String: Any]) async throws -> [String: Any] {
-        try JSONSerialization.jsonObject(with: await API.shared.funksjon(hva, data)) as? [String: Any] ?? [:]
+        do {
+            return try JSONSerialization.jsonObject(with: await API.shared.funksjon(hva, data)) as? [String: Any] ?? [:]
+        } catch APIError.http(let kode, let tekst) where [400, 403, 409, 429, 503].contains(kode) && !tekst.isEmpty {
+            throw RNHandlinger.Feil(tekst)   // serverens egne norske svar
+        }
     }
 
     // MARK: Kommandoer
@@ -80,12 +87,15 @@ final class Bilnøkkel: ObservableObject {
     /// Sender den offentlige nøkkelen, og venter til en bryter hjemme er trykket (høyst to minutter)
     func godkjenn() async {
         guard !venter else { return }
-        venter = true; melding = nil
-        defer { venter = false }
+        venter = true; melding = nil; tekst = nil; til = nil
+        defer { venter = false; tekst = nil; til = nil }
         do {
             guard let n = try nøkkel(lag: true) else { return }
             let navn = Vegger.shared.navn.isEmpty ? UIDevice.current.name : Vegger.shared.navn
-            _ = try await kallTjener("bil-ny-skjerm", ["skjerm": Self.id(n), "navn": String(navn.prefix(40)), "nokkel": n.publicKey.rawRepresentation.base64EncodedString()])
+            let start = try await kallTjener("bil-ny-skjerm", ["skjerm": Self.id(n), "navn": String(navn.prefix(40)), "nokkel": n.publicKey.rawRepresentation.base64EncodedString()])
+            if start["godkjent"] as? Bool == true { await hent(); return }
+            tekst = start["tekst"] as? String
+            til = (start["til"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
             for _ in 0..<28 {
                 try await Task.sleep(for: .seconds(4))
                 let s = try await kallTjener("bil-godkjenn", signert("godkjenn", n))
@@ -96,7 +106,7 @@ final class Bilnøkkel: ObservableObject {
                     return
                 }
             }
-            melding = "Ingen trykket på bryteren. Prøv igjen."
+            melding = "Bryteren ble ikke holdt inne i tide. Prøv igjen."
         } catch {
             guard !erAvbrutt(error) else { return }
             melding = (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error)
@@ -126,7 +136,7 @@ struct BilRad: View {
     var body: some View {
         Section {
             if bil.venter {
-                HStack(spacing: 12) { ProgressView(); Text("Trykk på en av de runde lysbryterne hjemme") }
+                HStack(spacing: 12) { ProgressView(); Text(bil.tekst ?? "Et øyeblikk") }
             } else if bil.godkjent {
                 Label("Denne skjermen kan styre bilen", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {

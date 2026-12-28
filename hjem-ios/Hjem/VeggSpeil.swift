@@ -457,6 +457,7 @@ final class VeggSynk: ObservableObject {
            let raw = try? JSONSerialization.data(withJSONObject: data) { SpotifyStyrer.shared.ta(raw); return }
         if let id = rad["id"] as? String, id.hasPrefix("hjem.prove") || id.hasPrefix(RNBro.valg) || id == RNTillatt.rad, let data = rad["data"],
            let raw = try? JSONSerialization.data(withJSONObject: data) { ProveData.shared.ta(id, raw, tid: rad["updated_at"] as? String); return }
+        if rad["id"] as? String == Skjermstatus.bildeRad, let data = rad["data"], let raw = try? JSONSerialization.data(withJSONObject: data) { Task { await Skjermstatus.bilde(raw) }; return }
         guard let id = rad["id"] as? String, id.hasPrefix("hjem.vegg"), let data = rad["data"],
               let raw = try? JSONSerialization.data(withJSONObject: data) else { return }
         Vegger.shared.ta(id, raw)

@@ -206,7 +206,7 @@ final class Naerhet: NSObject, ObservableObject {
         lås.localizedFallbackTitle = ""
         Task {
             do {
-                let ok = try await lås.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Vis e-posten og pengene på veggen")
+                let ok = try await lås.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: Vegg.shared.profil == "Tor" ? "Vis e-posten og pengene på veggen" : "Vis flisene dine")
                 if ok {
                     åpneEnStund()
                 }

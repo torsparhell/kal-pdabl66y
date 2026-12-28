@@ -245,7 +245,7 @@ struct ReactVegg: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if !bro.egenTopp || kode.stoppet { Klokkelinje(innstillinger: innstillinger) }
+            if !bro.egenTopp || kode.stoppet || !kode.startet { Klokkelinje(innstillinger: innstillinger) }
             // Som på den vanlige veggen
             if let grunn = store.frakoblet {
                 Label(grunn, systemImage: "wifi.slash").font(.headline).foregroundStyle(.orange)
@@ -261,6 +261,10 @@ struct ReactVegg: View {
                 ReactFlate().id(kode.runde)
             }
         }
+        .overlay(alignment: .bottomLeading) { MikrofonMerke() }
+        // Svarer ikke React Native, kommer menyen i appen tilbake, så han alltid når låsen og innstillingene
+        .task { await RNPuls.shared.følg() }
+        .task(id: kode.runde) { try? await Task.sleep(for: .seconds(20)); await Skjermstatus.meld() }
         .background { VeggBakgrunn(valg: bro.bakgrunn).ignoresSafeArea() }
         .preferredColorScheme(bro.bakgrunn.modus == "mork" ? .dark : bro.bakgrunn.modus == "lys" ? .light : nil)
         .modifier(VeggHenting())
@@ -301,6 +305,42 @@ struct ReactVegg: View {
     }
 }
 
+/// Mikrofonen er aldri på uten at det synes, og kan alltid slås av her
+private struct MikrofonMerke: View {
+    @ObservedObject private var lytter = Lytter.shared
+    @ObservedObject private var tale = Tale.shared
+    var body: some View {
+        if lytter.paa || tale.paa {
+            Button { lytter.stopp(); tale.stopp() } label: { Label(tale.paa ? "Hører på deg" : "Følger musikken", systemImage: "mic.fill").font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 44) }
+                .buttonStyle(.plain).foregroundStyle(.white).background(.orange.gradient, in: .capsule).padding(16)
+                .accessibilityHint("Slår av mikrofonen")
+        }
+    }
+}
+
+/// Livstegn fra React Native-siden (Tor 28.12.2026: menyen tegnes der, men skal alltid finnes)
+@MainActor
+final class RNPuls {
+    static let shared = RNPuls()
+    private var venter = 0
+    func svarte() { venter = 0 }
+    func følg() async {
+        venter = 0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(4))
+            guard RNBro.shared.egenTopp, UIApplication.shared.applicationState == .active else { venter = 0; continue }
+            if venter >= 3 {
+                venter = 0
+                RNBro.shared.menyenTilbake()
+                Feillogg.logg("vegg.rn.puls", "React Native svarte ikke på tolv sekunder. Menyen i appen vises.")
+                continue
+            }
+            venter += 1
+            RNBro.shared.si(["type": "puls"])
+        }
+    }
+}
+
 /// Bakgrunnen bak flisene: systemets grå, egne farger, eller et av bildene fra veggen
 private struct VeggBakgrunn: View {
     let valg: RNBro.Bakgrunn
@@ -330,9 +370,69 @@ private struct RNSide: View {
         case .hendelse(let id):
             NavigationStack { EventDetailView(eventID: id, fitsSheet: true) }
                 .environmentObject(kalender.lager).environmentObject(kalender.lager.settings).environmentObject(kalender.vær)
-        case .nyHendelse(let d):
-            EventEditorView(draft: .at(d)).environmentObject(kalender.lager).environmentObject(kalender.lager.settings).environmentObject(kalender.vær)
+        case .rediger(let id): hendelse(id) { Redigering(event: $0) }
+        case .dupliser(let id): hendelse(id) { DupliserArk(event: $0) }
+        case .del(let id): hendelse(id) { e in
+            NavigationStack {
+                ShareLink(item: Kalenderdeling(event: e), preview: SharePreview(e.title, image: Image(systemName: "calendar"))) { Label("Del «\(e.title)»", systemImage: "square.and.arrow.up").font(.title3) }
+                    .buttonStyle(.borderedProminent)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } }
+            }
+            .presentationDetents([.medium])
         }
+        case .slett(let id): hendelse(id) { SlettArk(event: $0) }
+        case .nyVare: HandleNyVare()
+        case .nyttAHuske: HuskeArk().environmentObject(Store.shared)
+        case .sparing:
+            NavigationStack { SparingView().navigationTitle("Sparing").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } } }
+                .environmentObject(MacData.shared).environmentObject(Store.shared)
+        case .elisabeth: NavigationStack { ElisabethSide().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } } }
+        case .nyHendelse(let d, let tittel):
+            EventEditorView(draft: { var u = EventDraft.at(d); u.title = tittel; return u }()).environmentObject(kalender.lager).environmentObject(kalender.lager.settings).environmentObject(kalender.vær)
+        }
+    }
+}
+
+extension RNSide {
+    @ViewBuilder fileprivate func hendelse(_ id: String, @ViewBuilder _ innhold: (CalEvent) -> some View) -> some View {
+        if let e = kalender.lager.event(id) {
+            innhold(e).environmentObject(kalender.lager).environmentObject(kalender.lager.settings).environmentObject(kalender.vær)
+        } else {
+            ContentUnavailableView("Fant ikke hendelsen", systemImage: "calendar")
+        }
+    }
+}
+
+/// Det samme skjemaet som i Almanakk. Gjentakelsen hentes først, så serien ikke mister den.
+private struct Redigering: View {
+    let event: CalEvent
+    @EnvironmentObject private var lager: CalendarStore
+    @State private var utkast: EventDraft?
+    var body: some View {
+        if let utkast { EventEditorView(draft: utkast, focus: .title) } else {
+            ProgressView().task { utkast = .editing(event, recurrence: event.recurring ? await lager.recurrence(for: event) : nil) }
+        }
+    }
+}
+
+/// Serie eller møte med andre: de samme valgene som i Almanakk
+private struct SlettArk: View {
+    let event: CalEvent
+    @EnvironmentObject private var lager: CalendarStore
+    @Environment(\.dismiss) private var lukk
+    @State private var spør = false
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(event.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+            Button("Slett", role: .destructive) { spør = true }.buttonStyle(.borderedProminent)
+            Button("Avbryt") { lukk() }.buttonStyle(.bordered)
+        }
+        .padding()
+        .presentationDetents([.medium])
+        .onAppear { spør = true }
+        .slettValg(event, vises: $spør,
+                   slett: { e, omfang in lager.slettIBakgrunnen(e, scope: omfang, send: SlettValg.senderAvlysning(e)); lukk() },
+                   skjul: { e, serie in lager.skjul(e, serie: serie); lukk() })
     }
 }
 

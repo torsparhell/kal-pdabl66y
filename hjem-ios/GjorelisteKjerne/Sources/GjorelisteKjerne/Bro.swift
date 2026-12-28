@@ -47,6 +47,61 @@ public enum GjorelisteBro {
         return ["poeng": st.p, "gjort": st.n, "hjemmeGjort": h.gjort, "hjemmeMal": h.mal, "mal": m.mal, "naadd": m.nadd, "ukasBeste": s.weekBest()]
     }
 
+    /// Alt toppen av Gjøreliste viser: dagsmålet, ajour og det som er kommet siden sist
+    public static func poeng() -> [String: Any]? {
+        guard let s = Holder.shared.store else { return nil }
+        let st = s.todayStats(), h = s.hjemmeStatus(), m = s.malStatus()
+        var o: [String: Any] = ["idag": st.p, "gjort": st.n, "nadd": m.nadd, "ukasBeste": s.weekBest(), "topp": s.settings.topp,
+                                "maal": ["verdi": m.verdi, "maal": m.mal, "enhet": s.aktiv(.dagsmal) ? "oppgaver" : "poeng", "tekst": m.tekst],
+                                "hjemmeGjort": h.gjort, "hjemmeMaal": h.mal, "andre": s.andreTing(on: s.today).antall]
+        if s.aktiv(.ajour) { o["ajour"] = ["tekst": s.ajourTekst(), "linje": s.ajourLinje()] }
+        if let x = s.sidenSist, x.dag == s.today { o["sidenSist"] = ["pluss": x.pluss, "ny": x.ny] }
+        return o
+    }
+
+    /// Kjedene: oppvask, klesvask, søppel og fontenen, med stegene slik de står i Gjøreliste
+    public static func kjeder() -> [[String: Any]]? {
+        guard let s = Holder.shared.store else { return nil }
+        return Chains.groups.map { g in
+            let alle = Chains.chains(in: g.id)
+            var steg: [[String: Any]] = [], bonus: [[String: Any]] = []
+            for c in alle {
+                let runde = s.displayRun(c)
+                for x in c.steps {
+                    let slag = s.stepKind(x.id, run: runde)
+                    var o: [String: Any] = ["id": x.id, "navn": x.title, "symbol": x.symbol, "poeng": s.stepPoints(x)]
+                    if let slag { o["gjort"] = true; if let m = Chains.kindLabel[slag] { o["merke"] = slag == "elisabeth" ? "Elisabeth" : m } }
+                    steg.append(o)
+                }
+                if c.bonus > 0 {
+                    let tekst = alle.count > 1 ? c.steps.map(\.title).joined(separator: " og ") : "alle \(c.steps.count)"
+                    bonus.append(["tekst": "\(tekst): +\(c.bonus)", "tatt": s.bonusEarned(c, run: runde)])
+                }
+            }
+            return ["id": g.id, "navn": g.name, "symbol": g.symbol, "venter": s.groupHasOpenRun(g.id), "steg": steg, "bonus": bonus]
+        }
+    }
+    /// Ett steg i en kjede. Angre er den vanlige bobla i lista.
+    public static func steg(_ id: String) async -> Bool {
+        guard let s = Holder.shared.store, Chains.step(id) != nil else { return false }
+        await s.logStep(id)
+        sisteSteg = s.undoItem?.id
+        return true
+    }
+    private static var sisteSteg: UUID?
+    public static func angreSteg() async -> Bool {
+        guard let s = Holder.shared.store, let u = s.undoItem, u.id == sisteSteg else { return false }
+        await s.undo(u)
+        return true
+    }
+
+    /// Plakaten på fridager, eller nil når den er nede
+    public static func plakat() -> [String: Any]? {
+        guard let s = Holder.shared.store, let p = s.plakat else { return nil }
+        return ["tittel": p.tittel, "symbol": p.symbol, "oppgaver": s.plakatOppgaver.map { ["id": $0.id, "tittel": $0.t] }]
+    }
+    public static func settPlakat(nede: Bool) { Holder.shared.store?.settPlakat(nede: nede) }
+
     public static func kryss(_ id: String) async -> Bool {
         guard let s = Holder.shared.store, let t = s.tasks.first(where: { $0.id == id }) else { return false }
         await s.complete(t)

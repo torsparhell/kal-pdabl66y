@@ -87,6 +87,18 @@ struct HAEntitet: Decodable, Identifiable, Equatable {
     var utilgjengelig: Bool { state == "unavailable" || state == "unknown" }
     func tall(_ k: String) -> Double? { if case .n(let v)? = attr?[k] { return v }; return nil }
     func tekst(_ k: String) -> String? { if case .s(let v)? = attr?[k] { return v }; return nil }
+
+    /// Slik enheten blir etter tjenesten, til huset har svart
+    mutating func bruk(_ tjeneste: String, _ data: [String: Any]) {
+        if tjeneste == "turn_off" { state = "off" }
+        if tjeneste == "turn_on", ["light", "fan", "switch", "input_boolean"].contains(domene) { state = "on" }
+        if tjeneste == "toggle" { state = state == "on" ? "off" : "on" }
+        var a = attr ?? [:]
+        if let v = data["brightness_pct"] as? Double { a["brightness"] = .n((v * 2.55).rounded()); if v == 0 { state = "off" } }
+        if let v = data["rgb_color"] as? [Double] { a["rgb_color"] = .a(v.map { .n($0) }); a["color_temp_kelvin"] = nil }
+        for k in ["color_temp_kelvin", "volume_level", "temperature", "percentage"] { if let v = data[k] as? Double { a[k] = .n(v) } }
+        attr = a
+    }
 }
 
 extension JSONValue: Equatable {
@@ -668,20 +680,6 @@ final class MacData: ObservableObject {
     }
 
     /// Det en skyvebryter gjør, vises med en gang
-    func visLokalt(_ ider: [String], tjeneste: String, _ data: [String: Any]) {
-        guard case .klar(var l) = ha else { return }
-        for i in l.indices where ider.contains(l[i].id) {
-            if tjeneste == "turn_off" { l[i].state = "off" }
-            if tjeneste == "turn_on", ["light", "fan", "switch", "input_boolean"].contains(l[i].domene) { l[i].state = "on" }
-            if tjeneste == "toggle" { l[i].state = l[i].state == "on" ? "off" : "on" }
-            var a = l[i].attr ?? [:]
-            if let v = data["brightness_pct"] as? Double { a["brightness"] = .n((v * 2.55).rounded()); if v == 0 { l[i].state = "off" } }
-            if let v = data["rgb_color"] as? [Double] { a["rgb_color"] = .a(v.map { .n($0) }) }
-            for k in ["color_temp_kelvin", "volume_level", "temperature", "percentage"] { if let v = data[k] as? Double { a[k] = .n(v) } }
-            l[i].attr = a
-        }
-        ha = .klar(l)
-    }
 
     func veksleLys(_ x: HAEntitet) async {
         // Sier hva lyset skal bli, ikke «veksle»: var tilstanden på skjermen gammel, gikk lyset motsatt vei

@@ -7,9 +7,47 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Veggskjermen viser bilder fra albumet du velger, og lagrer selfier du tar der.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Brukes til å ta selfier i bildegalleriet på veggskjermen.</string>
+	<string>Brukes når du trykker for å ta et bilde til veggen, eller lar en flis lese en kode.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Lagrer bilder du tar på veggen i biblioteket ditt.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Brukes når du dikterer til en flis, tar opp en talebeskjed, eller slår på at lysshowet følger musikken i rommet.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Gjør det du sier om til tekst når du dikterer til en flis.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Brukes til været der dere bor, og til fliser som viser hvor langt det er til noe.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Brukes bare hvis du slår på en flis som skal vite når du kommer hjem, også når appen ikke er framme.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Brukes hvis du legger en flis med påminnelsene dine på veggen.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Brukes hvis du velger noen fra kontaktene dine til en flis, for eksempel en bursdag.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Brukes av fliser som viser skritt og bevegelse fra telefonen.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Brukes hvis du vil spille musikk fra biblioteket ditt i en flis.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Finner høyttalere, TV, skriver og huset på det samme nettet, til fliser som viser eller styrer dem.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_home-assistant._tcp</string>
+		<string>_airplay._tcp</string>
+		<string>_raop._tcp</string>
+		<string>_googlecast._tcp</string>
+		<string>_spotify-connect._tcp</string>
+		<string>_sonos._tcp</string>
+		<string>_ipp._tcp</string>
+		<string>_octoprint._tcp</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>remote-notification</string>
+		<string>bluetooth-central</string>
+		<string>fetch</string>
+	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Veggskjermen merker når et Apple-produkt er helt nær, og viser da e-posten.</string>
+	<string>Veggen merker når en enhet du har knyttet til deg er helt nær, og viser da flisene dine.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>spotify</string>

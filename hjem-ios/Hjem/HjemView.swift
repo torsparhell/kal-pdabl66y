@@ -379,7 +379,7 @@ struct NyttAHuske: View {
 }
 
 /// Feltet som ark fra huskeliste-flisa, så tastaturet aldri dekker det
-private struct HuskeArk: View {
+struct HuskeArk: View {
     @Environment(\.dismiss) private var lukk
     var body: some View {
         NavigationStack {
@@ -1091,6 +1091,7 @@ enum VeggFarge {
 /// Mens flisene redigeres står «Legg til» og Nær/Borte her også (Tor 27.12.2026: alt i toppmenyen).
 struct Klokkelinje: View {
     var innstillinger: () -> Void
+    @AppStorage("topp.klokke") private var klokke = false
     /// Prøveveggen redigeres fra serveren; «Rediger» ville flyttet flisene på den vanlige veggen
     var prøve = false
     @ObservedObject var vegg = Vegg.shared
@@ -1109,9 +1110,12 @@ struct Klokkelinje: View {
 
     private func rad(kort: Bool) -> some View {
         HStack(spacing: 10) {
-            TimelineView(.everyMinute) { ctx in
-                Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
-                    .font(.headline).monospacedDigit().fixedSize()
+            // Borte som standard (Tor 28.12.2026: «jeg trenger ikke klokka i menyen»). Kan slås på i Innstillinger.
+            if klokke {
+                TimelineView(.everyMinute) { ctx in
+                    Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Dato.norsk))
+                        .font(.headline).monospacedDigit().fixedSize()
+                }
             }
             if !vegg.rediger { VeggKnapp() }
             if vegg.rediger {

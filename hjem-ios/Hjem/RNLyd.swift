@@ -1,3 +1,4 @@
+import Combine
 import Accelerate
 import AVFoundation
 import Felles
@@ -84,9 +85,9 @@ private func kobleTil(_ inn: AVAudioInputNode, størrelse: AVAudioFrameCount, _ 
 /// Det mikrofonen hører, som tall til et lysshow: styrke, frekvensbånd og slag. Bare tallene forlater denne klassen. Ingen lyd
 /// lagres eller sendes. Går bare mens React Native har bedt om det, og stopper når appen går i bakgrunnen.
 @MainActor
-final class Lytter {
+final class Lytter: ObservableObject {
     static let shared = Lytter()
-    private(set) var paa = false
+    @Published private(set) var paa = false
     private var motor: AVAudioEngine?
 
     func start(bånd: Int) async throws {
@@ -177,9 +178,9 @@ final class Lydanalyse: @unchecked Sendable {
 
 /// Diktering på enheten, til et tekstfelt i React Native. Starter bare etter et trykk der, og stopper etter fire stille sekunder.
 @MainActor
-final class Tale {
+final class Tale: ObservableObject {
     static let shared = Tale()
-    private(set) var paa = false
+    @Published private(set) var paa = false
     private var motor: AVAudioEngine?
     private var oppgave: SFSpeechRecognitionTask?
     private var forespørsel: SFSpeechAudioBufferRecognitionRequest?

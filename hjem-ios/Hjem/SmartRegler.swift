@@ -60,8 +60,10 @@ struct SmartOppsett: Codable, Equatable {
 
     /// Flisa som skal vises. `lov`: hva profilen og låsen tillater nå.
     func velg(_ t: SmartTilstand, lov: (String) -> Bool) -> String? {
-        regler.first { lov($0.flis) && t.passer($0) }?.flis ?? (lov(ellers) ? ellers : nil)
+        regel(t, lov: lov)?.flis ?? (lov(ellers) ? ellers : nil)
     }
+    /// Regelen som gjelder nå. nil: «Ellers».
+    func regel(_ t: SmartTilstand, lov: (String) -> Bool) -> SmartRegel? { regler.first { lov($0.flis) && t.passer($0) } }
 }
 
 struct SmartTilstand {

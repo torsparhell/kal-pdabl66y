@@ -83,6 +83,8 @@ enum RNInnstillinger {
                  standard: "iPad", les: { Vegger.shared.navn }, sett: { if let v = $0 as? String { Vegger.shared.settNavn(v) } }),
             Valg(id: "apning", navn: "Åpning", gruppe: "Animasjon", slag: .ett(Apning.allCases.map { ($0.rawValue, $0.rawValue) }),
                  standard: Apning.vend.rawValue, les: { l.string(forKey: Apning.nøkkel) ?? Apning.vend.rawValue }, sett: { l.set($0, forKey: Apning.nøkkel) }),
+            Valg(id: "toppKlokke", navn: "Klokke i toppmenyen", gruppe: "Veggskjerm", slag: .bryter,
+                 standard: false, les: { l.bool(forKey: "topp.klokke") }, sett: { l.set($0, forKey: "topp.klokke") }),
             Valg(id: "varsler", navn: "Nye beskjeder og ting på listene", gruppe: "Varsler", slag: .bryter,
                  standard: !Vegger.erPad, les: { Varsler.shared.pa }, sett: { if let v = $0 as? Bool { Varsler.shared.pa = v } }),
             Valg(id: "besok", navn: "Besøk", gruppe: "Låsen på veggen", slag: .bryter,

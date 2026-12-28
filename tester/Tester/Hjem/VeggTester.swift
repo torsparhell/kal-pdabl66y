@@ -129,3 +129,28 @@ final class SmartReglerTester: XCTestCase {
         XCTAssertNotNil(SmartRegel.ny("klokke").fra)
     }
 }
+
+final class FlettingTester: XCTestCase {
+    private func lik(_ a: [String: Any], _ b: [String: Any], _ t: String = "", file: StaticString = #filePath, line: UInt = #line) { XCTAssertEqual(a as NSDictionary, b as NSDictionary, t, file: file, line: line) }
+
+    func testTrykkFraToSkjermerBeholdes() {
+        let g: [String: Any] = ["logg": [["id": "a", "n": 1]]]
+        let her: [String: Any] = ["logg": [["id": "a", "n": 1], ["id": "b", "n": 1]]], der: [String: Any] = ["logg": [["id": "a", "n": 1], ["id": "c", "n": 1]]]
+        XCTAssertEqual(Set((Fletting.flett(g, her, der)["logg"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }), ["a", "b", "c"])
+    }
+    func testAvkryssingerSlåsSammenFeltForFelt() {
+        lik(Fletting.flett(["kryss": ["x": 1]], ["kryss": ["x": 1, "y": 2]], ["kryss": ["x": 1, "z": 3]]), ["kryss": ["x": 1, "y": 2, "z": 3]])
+    }
+    func testSlettetHerBlirBorte() {
+        lik(Fletting.flett(["a": 1, "b": 2], ["a": 1], ["a": 1, "b": 2]), ["a": 1])
+        lik(Fletting.flett(["rader": [["id": "1", "t": "x"]]], ["rader": [[String: Any]]()], ["rader": [["id": "1", "t": "x"]]]), ["rader": [[String: Any]]()])
+    }
+    func testDetSomErEndretHerVinnerIDetSammeFeltet() {
+        lik(Fletting.flett(["navn": "a", "farge": "r"], ["navn": "b", "farge": "r"], ["navn": "c", "farge": "g"]), ["navn": "b", "farge": "g"])
+    }
+    func testLageretDypt() {
+        let g: [String: Any] = ["dager": ["1": ["rett": "a"]]], h: [String: Any] = ["dager": ["1": ["rett": "a"], "2": ["rett": "b"]]], t: [String: Any] = ["dager": ["1": ["rett": "c"]]]
+        lik(Fletting.flett(g, h, t), ["dager": ["1": ["rett": "c"], "2": ["rett": "b"]]])
+    }
+    func testVanligeListerErstattes() { lik(Fletting.flett(["v": [1, 2]], ["v": [1, 2, 3]], ["v": [1, 2]]), ["v": [1, 2, 3]]) }
+}

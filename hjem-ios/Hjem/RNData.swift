@@ -12,9 +12,13 @@ import SwiftUI
 final class RNData {
     static let shared = RNData()
     static let navn = ["vakter", "kalender", "kalendere", "gjoremal", "handleliste", "huskeliste", "vaer", "beskjeder", "hus", "musikk", "spillelister",
-                       "bilder", "album", "gjoremaltall", "post", "penger", "skjerm", "posisjoner"]
+                       "bilder", "album", "gjoremaltall", "post", "penger", "skjerm", "posisjoner", "hjemsted", "poeng", "kjeder", "plakat", "dagsverk",
+                       "postantall", "pengeframdrift", "formuehistorikk", "formueretning", "bil.styring", "handleliste.pleier", "elisabeth"]
     /// Det bare Tors profil får
-    private static let tors: Set<String> = ["gjoremaltall", "vakter", "kalender", "kalendere", "gjoremal", "post", "penger", "moter", "posisjoner"]
+    private static let tors: Set<String> = ["gjoremaltall", "vakter", "kalender", "kalendere", "gjoremal", "post", "penger", "moter", "posisjoner", "hjemsted", "poeng", "kjeder", "plakat", "dagsverk",
+                                             "postantall", "pengeframdrift", "formuehistorikk", "formueretning", "bil.styring"]
+    /// Det som følger låsen, og skal bort med en gang veggen låses
+    private static let låste: Set<String> = ["post", "postantall", "penger", "pengeframdrift", "formuehistorikk", "formueretning"]
 
     private var ønsket: Set<String> = []
     private var sendt: [String: Data] = [:]
@@ -27,11 +31,14 @@ final class RNData {
     private var feil: [String: String] = [:]
     /// Rader fra kilder som er lagt til på serveren, uten nytt bygg
     private var egne: [String: Any] = [:]
+    /// Festede e-poster (`epost:<konto>:<id>`), bare i minnet
+    private var eposter: [String: [String: Any]] = [:]
+    private var hjemsted: [String: Any]?
 
     // MARK: Hvilke
 
     func ønsk(_ navn: [String]) {
-        let ny = Set(navn.filter { Self.navn.contains($0) || RNTillatt.shared.kilder[$0] != nil })
+        let ny = Set(navn.filter { Self.navn.contains($0) || $0.hasPrefix("epost:") || RNTillatt.shared.kilder[$0] != nil })
         guard ny != ønsket else { return }
         for n in ønsket.subtracting(ny) { sendt[n] = nil }
         ønsket = ny
@@ -51,34 +58,43 @@ final class RNData {
         if ønsket.contains("vakter") { hør(JobbFraTelefon.shared) }
         if ønsket.contains("handleliste") { hør(HandleLager.felles) }
         if !ønsket.isDisjoint(with: ["musikk", "spillelister"]) { hør(SpotifyStyrer.shared) }
-        if !ønsket.isDisjoint(with: ["hus", "penger"]) { hør(MacData.shared) }
-        if ønsket.contains("penger") { hør(VeggBudsjett.shared) }
-        if ønsket.contains("post") { hør(VeggBrev.shared) }
-        if !ønsket.isDisjoint(with: ["gjoremal", "gjoremaltall"]) { lyttere.append(GjorelisteBro.endret.sink { [weak self] in Task { @MainActor in self?.endret() } }) }
+        if ønsket.contains("hus") { hør(RNHusdata.shared) }
+        if ønsket.contains("bil.styring") { hør(Bilnøkkel.shared) }
+        if ønsket.contains("elisabeth") || ønsket.contains(where: { $0.hasPrefix("elisabeth.") }) { hør(ElisabethOkt.shared) }
+        if !ønsket.isDisjoint(with: Self.pengekilder) { hør(MacData.shared); hør(VeggBudsjett.shared) }
+        if !ønsket.isDisjoint(with: ["post", "postantall"]) { hør(VeggBrev.shared) }
+        if ønsket.contains("dagsverk") { hør(JobbFraTelefon.shared) }
+        if ønsket.contains("handleliste.pleier") { hør(HandleLager.felles) }
+        if !ønsket.isDisjoint(with: Self.gjørekilder) { lyttere.append(GjorelisteBro.endret.sink { [weak self] in Task { @MainActor in self?.endret() } }) }
         for n in oppgaver.keys where !ønsket.contains(n) { oppgaver[n]?.cancel(); oppgaver[n] = nil }
         for n in ønsket { hold(n) }
     }
+
+    private static let pengekilder: Set<String> = ["penger", "pengeframdrift", "formuehistorikk", "formueretning"]
+    private static let gjørekilder: Set<String> = ["gjoremal", "gjoremaltall", "poeng", "kjeder", "plakat"]
 
     /// Henter det som ikke kommer av seg selv, så lenge en flis ønsker det
     private func hold(_ n: String, tving: Bool = false) {
         if tving { oppgaver[n]?.cancel(); oppgaver[n] = nil }
         guard oppgaver[n] == nil else { return }
         let jobb: (@MainActor () async -> Double)? = switch n {
-        case "gjoremal", "gjoremaltall": { await GjorelisteBro.hold { HjemOkt(tilgang: try await API.shared.token(), utloper: Date().timeIntervalSince1970 + 120, epost: await API.shared.email) }; return 60 }
-        case "vakter": { await JobbFraTelefon.shared.hold(); return 60 }
+        case _ where Self.gjørekilder.contains(n): { await GjorelisteBro.hold { HjemOkt(tilgang: try await API.shared.token(), utloper: Date().timeIntervalSince1970 + 120, epost: await API.shared.email) }; return 60 }
+        case "vakter", "dagsverk": { await JobbFraTelefon.shared.hold(); return 60 }
         case "musikk": { await SpotifyStyrer.shared.hold(); return 30 }
         case "spillelister": { await SpotifyStyrer.shared.hentLister(); return 1800 }
         case "hus": {
-            await MacData.shared.lastHA()
+            await RNHusdata.shared.hent()
             return HjemValg.tall(Date().timeIntervalSince(Berøring.shared.sist) < 30 ? .husAktivt : .husHvert)
         }
-        case "penger": {
+        case _ where Self.pengekilder.contains(n): {
             await MacData.shared.lastInnstillinger()
-            if RNData.shared.åpning("penger") == .alltid { await MacData.shared.lastSparing(); await VeggBudsjett.shared.hent() }
+            if RNData.shared.åpning("penger") != .skjul { await MacData.shared.lastSparing(); await VeggBudsjett.shared.hent() }
             return 120
         }
         case "bilder": { await RNData.shared.hentBilder(); return 3600 }
-        case "posisjoner": { await RNData.shared.hentPosisjoner(); return 60 }
+        case "posisjoner", "hjemsted": { await RNData.shared.hentPosisjoner(); return 60 }
+        case "bil.styring": { await Bilnøkkel.shared.hent(); return 3600 }
+        case _ where n.hasPrefix("epost:"): { await RNData.shared.hentEpost(n); return 900 }
         default: RNTillatt.shared.kilder[n].map { k in { await RNData.shared.hentEgen(n, k); return max(15, k.hvert ?? 300) } }
         }
         guard let jobb else { return }
@@ -95,7 +111,7 @@ final class RNData {
     func oppdater(_ n: String) async {
         switch n {
         case "kalender", "kalendere": await VeggKalender.shared.hent()
-        case "post": await VeggKalender.shared.hent(); await VeggBrev.shared.hent()
+        case "post", "postantall": await VeggKalender.shared.hent(); await VeggBrev.shared.hent()
         case "vaer": await Store.shared.hentVaer(tving: true)
         case "handleliste", "huskeliste", "beskjeder": await Store.shared.last()
         default: hold(n, tving: true)
@@ -111,24 +127,37 @@ final class RNData {
         guard Vegg.shared.profil == "Tor" else { return .skjul }
         if Naerhet.shared.nær { return .alltid }
         var best = Låst.skjul
-        for f in RNBro.shared.fliserNå() {
-            let bruker = Self.bruker(f)
-            guard bruker.contains(kilde), let v = (f["laast"] as? String).flatMap(Låst.init(rawValue:)) else { continue }
+        for (f, valg) in RNBro.shared.flisvalgNå() {
+            guard Self.bruker(f, valg).contains(kilde), let v = RNBro.låst(f, valg) else { continue }
             if v == .alltid { return .alltid }
             if v == .litt { best = .litt }
         }
         return best
     }
-    private static func bruker(_ f: [String: Any]) -> [String] {
-        if let k = f["kilder"] as? [String] { return k }
+    private static func bruker(_ f: [String: Any], _ valg: [String: Any]) -> [String] {
+        if let k = f["kilder"] as? [String] ?? valg["kilder"] as? [String] { return k }
         switch f["type"] as? String {
+        // «Lag din egen»: kildene står i beskrivelsen
+        case "egen":
+            guard let b = valg["beskrivelse"], JSONSerialization.isValidJSONObject(b), let d = try? JSONSerialization.data(withJSONObject: b) else { return [] }
+            let t = String(decoding: d, as: UTF8.self)
+            return ["post", "penger"].filter { t.contains("\"kilde\":\"\($0)\"") }
         case "brev", "post": return ["post"]
         case "sparemal", "formue", "budsjett", "penger": return ["penger"]
         default: return []
         }
     }
     /// Kalles når oppsettet er endret, så det som ikke lenger er lov, tas bort med en gang
-    func vurderLåsen() { if !ønsket.isDisjoint(with: ["post", "penger"]) { send(["post", "penger"]) } }
+    func vurderLåsen() {
+        if Vegg.shared.profil != "Tor" { eposter = [:] }
+        let n = ønsket.filter { Self.låste.contains($0) || $0.hasPrefix("epost:") || $0.hasPrefix("elisabeth") || RNTillatt.shared.kilder[$0]?.vern != nil }
+        if !n.isEmpty { send(n) }
+    }
+    /// Elisabeth er logget ut: ingenting av hennes ligger igjen
+    func tømHenne() {
+        for n in egne.keys where n.hasPrefix("elisabeth.") { egne[n] = nil }
+        vurderLåsen()
+    }
 
     // MARK: Sending
 
@@ -143,7 +172,7 @@ final class RNData {
     private func send(_ navn: Set<String>) {
         for n in navn.intersection(ønsket).sorted() {
             var o: [String: Any] = ["type": "kilde", "navn": n]
-            if Self.tors.contains(n) || RNTillatt.shared.kilder[n]?.kunTor == true, Vegg.shared.profil != "Tor" {
+            if Self.tors.contains(n) || n.hasPrefix("epost:") || RNTillatt.shared.kilder[n]?.kunTor == true, Vegg.shared.profil != "Tor" {
                 o["status"] = "mangler"
             } else {
                 o.merge(les(n)) { $1 }
@@ -189,12 +218,11 @@ final class RNData {
                 return o
             })
         case "hus":
-            switch MacData.shared.ha {
-            case .klar(let e): return klar(e.compactMap(RNHus.enhet))
-            case .henter: return ["status": "henter"]
-            case .ikkeOppsatt: return ["status": "mangler"]
-            case .feil(let f): return ["status": "feil", "feil": f]
-            }
+            let h = RNHusdata.shared
+            if h.status == "klar" { return klar(h.enheter.map(RNHus.enhet)) }
+            var o: [String: Any] = ["status": h.status]
+            o["feil"] = h.feil
+            return o
         case "musikk":
             let s = SpotifyStyrer.shared
             guard s.klient != nil else { return ["status": "mangler"] }
@@ -216,6 +244,21 @@ final class RNData {
             return klar([["id": "", "navn": "Favoritter"]] + Album.alle().map { ["id": $0.localIdentifier, "navn": $0.localizedTitle ?? "Uten navn"] })
         case "post": return post()
         case "penger": return penger()
+        case "poeng": return GjorelisteBro.poeng().map { klar($0) } ?? ["status": "henter"]
+        case "kjeder": return GjorelisteBro.kjeder().map { klar($0) } ?? ["status": "henter"]
+        case "plakat": return GjorelisteBro.tall() == nil ? ["status": "henter"] : klar(GjorelisteBro.plakat() ?? NSNull())
+        case "dagsverk": return JobbFraTelefon.shared.deling.map { klar($0.skjermer) } ?? ["status": "mangler"]
+        case "handleliste.pleier": return klar(HandleLager.felles.kjente.map { ["tekst": $0.tekst, "ganger": $0.ganger] })
+        case "bil.styring":
+            let b = Bilnøkkel.shared
+            var o: [String: Any] = ["tilstand": b.venter ? "venter" : b.godkjent ? "godkjent" : b.melding != nil ? "avvist" : "ingen"]
+            o["til"] = b.til.map(Self.ms); o["tekst"] = b.tekst; o["grunn"] = b.melding
+            return klar(o)
+        case "elisabeth": return klar(["innlogget": ElisabethOkt.shared.innlogget, "aapen": ElisabethOkt.shared.aapen, "delt": ElisabethOkt.shared.delt.sorted()])
+        case "postantall": return åpning("post") == .skjul ? ["status": "laast"] : VeggBrev.shared.hentet ? klar(["antall": VeggBrev.shared.antall]) : ["status": "henter"]
+        case "pengeframdrift": return framdrift()
+        case "formuehistorikk", "formueretning": return formue(n)
+        case "hjemsted": return hjemsted.map { klar($0) } ?? ["status": "mangler"]
         case "posisjoner": return posisjoner.isEmpty ? (feil[n].map { ["status": "feil", "feil": $0] } ?? ["status": "mangler"]) : klar(posisjoner)
         case "skjerm":
             var o: [String: Any] = ["profil": Vegg.shared.profil, "naer": Naerhet.shared.nær, "besok": Naerhet.shared.besøk, "sistRort": Self.ms(Berøring.shared.sist),
@@ -224,7 +267,19 @@ final class RNData {
             UIDevice.current.isBatteryMonitoringEnabled = true
             if UIDevice.current.batteryLevel >= 0 { o["batteri"] = Int((UIDevice.current.batteryLevel * 100).rounded()) }
             return klar(o)
+        case _ where n.hasPrefix("epost:"):
+            let d = n.split(separator: ":").map(String.init)
+            guard d.count == 3, Naerhet.shared.nær || RNBro.shared.erFestet(d[2]) else { eposter[n] = nil; return ["status": "laast"] }
+            if let e = eposter[n] { return e.isEmpty ? ["status": "klar"] : klar(e) }
+            return feil[n].map { ["status": "feil", "feil": $0] } ?? ["status": "henter"]
         default:
+            if let v = RNTillatt.shared.kilder[n]?.vern {
+                if v == "elisabeth" {
+                    let e = ElisabethOkt.shared
+                    guard e.innlogget else { egne[n] = nil; return ["status": "mangler"] }
+                    guard e.aapen || e.delt.contains(n) else { egne[n] = nil; return ["status": "laast"] }
+                } else if åpning(v) != .alltid { return ["status": "laast"] }
+            }
             if let d = egne[n] { return klar(d) }
             return feil[n].map { ["status": "feil", "feil": $0] } ?? ["status": "henter"]
         }
@@ -241,9 +296,18 @@ final class RNData {
             return k < 8 ? "tidlig" : k < 12 ? "dag" : "sen"
         }
         if let d = JobbFraTelefon.shared.deling?.vakter.filter({ $0.slutt > nå }), !d.isEmpty {
-            return d.sorted { $0.start < $1.start }.map { v in
-                ["id": v.dato + v.nummer, "start": ms(v.start), "slutt": ms(v.slutt), "tittel": v.nummer, "slag": slag(v.start, v.slutt, v.nummer), "fra": v.fra, "til": v.til,
-                 "oppgaver": v.oppgaver.map { ["klokke": $0.tid, "sted": $0.strekning, "tekst": $0.tekst] }]
+            return d.sorted { $0.start < $1.start }.map { v -> [String: Any] in
+                let oppgaver = v.oppgaver.map { o -> [String: Any] in
+                    let sted = o.strekning.components(separatedBy: "–").first?.trimmingCharacters(in: .whitespaces) ?? o.strekning
+                    var r: [String: Any] = ["klokke": o.tid, "sted": sted, "strekning": o.strekning, "tekst": o.tekst]
+                    // Klokkeslettet på vaktdagen. Etter midnatt hører det til dagen etter.
+                    if let m = SmartTilstand.minutter(o.tid.replacingOccurrences(of: ".", with: ":")), var t = kal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: v.start) {
+                        if t < v.start.addingTimeInterval(-3600) { t = kal.date(byAdding: .day, value: 1, to: t) ?? t }
+                        r["tid"] = ms(t)
+                    }
+                    return r
+                }
+                return ["id": v.dato + v.nummer, "start": ms(v.start), "slutt": ms(v.slutt), "tittel": v.nummer, "slag": slag(v.start, v.slutt, v.nummer), "fra": v.fra, "til": v.til, "oppgaver": oppgaver]
             }
         }
         return VeggVakter.kalender(nå).map { ["id": $0.id, "start": ms($0.start), "slutt": ms($0.end), "tittel": $0.title, "slag": slag($0.start, $0.end, $0.title)] }
@@ -252,13 +316,17 @@ final class RNData {
     static func kalender() -> [[String: Any]] {
         let lager = VeggKalender.shared.lager, idag = Calendar.current.startOfDay(for: .now)
         var sett: Set<String> = [], ut: [[String: Any]] = []
-        for i in 0..<60 {
+        // En uke tilbake også, til kalenderflisene
+        for i in -7..<60 {
             guard let dag = Calendar.current.date(byAdding: .day, value: i, to: idag) else { continue }
             for e in lager.events(on: dag) where !sett.contains(e.id) {
                 guard let k = lager.calendar(e.calendarKey), k.eier == true else { continue }
                 sett.insert(e.id)
                 var o: [String: Any] = ["id": e.id, "tittel": e.title, "start": ms(e.start), "slutt": ms(e.end), "heldag": e.allDay, "kalender": k.name, "kalenderId": k.id, "farge": k.colorHex]
                 o["sted"] = e.location
+                o["kanEndres"] = lager.kanEndres(e)
+                o["kanFlyttes"] = lager.kanEndres(e) && !e.recurring
+                o["digital"] = e.videoURL != nil
                 ut.append(o)
             }
         }
@@ -302,7 +370,47 @@ final class RNData {
         }
     }
 
+    /// Hvor langt han er kommet, aldri beløp
+    private func framdrift() -> [String: Any] {
+        if åpning("penger") == .skjul { return ["status": "laast"] }
+        let d = MacData.shared
+        var ut: [[String: Any]] = []
+        for m in d.sparemal {
+            let andel: Double = m.belop > 0 ? min(1, max(0, d.saldo(m.konto) / m.belop)) : 0
+            ut.append(["id": m.id, "navn": m.navn, "naa": 0, "slag": "sparemal", "andel": andel])
+        }
+        for k in VeggBudsjett.shared.kategorier {
+            let satt = max(0, k.tilgjengelig - k.aktivitet), andel: Double = satt > 0 ? min(1, max(0, k.tilgjengelig / satt)) : 0
+            ut.append(["id": k.id, "navn": k.navn, "naa": 0, "slag": "budsjett", "andel": andel])
+        }
+        return klar(ut)
+    }
+    private func formue(_ n: String) -> [String: Any] {
+        let alt = åpning("penger"), b = VeggBudsjett.shared
+        if alt == .skjul || (n == "formuehistorikk" && alt != .alltid) { return ["status": "laast"] }
+        if b.formue.isEmpty { return b.feil.map { ["status": "feil", "feil": $0] } ?? ["status": "henter"] }
+        if n == "formuehistorikk" { return klar(b.formue.map { ["maned": $0.maned, "sum": $0.sum] as [String: Any] }) }
+        // Bare retningen
+        let summer = b.formue.map(\.sum), lav = summer.min() ?? 0, bredde = (summer.max() ?? 0) - lav
+        return klar(b.formue.map { f -> [String: Any] in ["maned": f.maned, "sum": bredde > 0 ? ((f.sum - lav) / bredde * 100).rounded() / 100 : 0.5] })
+    }
+
     // MARK: Hentinger
+
+    private func hentEpost(_ n: String) async {
+        let d = n.split(separator: ":").map(String.init)
+        guard d.count == 3, Vegg.shared.profil == "Tor", Naerhet.shared.nær || RNBro.shared.erFestet(d[2]) else { return }
+        do {
+            let e = try await VeggBrev.shared.hentEn(d[2], konto: d[1])
+            guard Naerhet.shared.nær || RNBro.shared.erFestet(d[2]) else { return }
+            eposter[n] = e; feil[n] = nil
+        } catch {
+            guard !erAvbrutt(error) else { return }
+            // Slettet i mellomtiden: klar, uten innhold
+            if case APIError.http(404, _) = error { eposter[n] = [:]; return }
+            feil[n] = hjemFeiltekst(error)
+        }
+    }
 
     /// Bilder som filer React Native kan vise, med midten av det viktigste. Høyst ti om gangen, og bare de siste ligger igjen.
     func hentBilder(album: String = "", kilde: String = "ipad", antall: Int = 6, tilfeldig: Bool = true) async {
@@ -342,7 +450,8 @@ final class RNData {
     private func hentPosisjoner() async {
         do {
             let d = try await API.shared.funksjon("posisjoner")
-            let ny = (try JSONSerialization.jsonObject(with: d) as? [String: Any])?["posisjoner"] as? [[String: Any]] ?? []
+            let svar = try JSONSerialization.jsonObject(with: d) as? [String: Any], ny = svar?["posisjoner"] as? [[String: Any]] ?? []
+            hjemsted = svar?["hjemsted"] as? [String: Any]
             let før = Dictionary(posisjoner.map { ($0["id"] as? String ?? "", $0["hjemme"] as? Bool) }, uniquingKeysWith: { a, _ in a })
             for p in ny {
                 guard let id = p["id"] as? String, let sto = før[id] ?? nil, let nå = p["hjemme"] as? Bool, sto != nå else { continue }
@@ -353,13 +462,18 @@ final class RNData {
     }
 
     private func hentEgen(_ n: String, _ k: RNTillatt.Kilde) async {
+        let henne = k.vern == "elisabeth", sporring = k.valg.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        // Hennes hentes bare når de kan vises
+        func kanVises() -> Bool { !henne || ElisabethOkt.shared.aapen || ElisabethOkt.shared.delt.contains(n) }
+        guard kanVises() else { return }
         do {
-            let d = try await API.shared.rest("GET", k.tabell, query: k.valg.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) })
+            let d = henne ? try await ElisabethOkt.shared.rest("GET", k.tabell, sporring, nil, nil) : try await API.shared.rest("GET", k.tabell, query: sporring)
+            guard kanVises() else { return }
             egne[n] = try JSONSerialization.jsonObject(with: d); feil[n] = nil
         } catch {
             guard !erAvbrutt(error) else { return }
-            feil[n] = hjemFeiltekst(error)
-            if !(error is URLError) { Feillogg.logg("vegg.rn.kilde", "\(n): \(hjemFeilkode(error))") }
+            feil[n] = (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error)
+            if !henne, !(error is URLError) { Feillogg.logg("vegg.rn.kilde", "\(n): \(hjemFeilkode(error))") }
         }
     }
 }
@@ -382,16 +496,12 @@ enum Sol {
     }
 }
 
-/// Husets enheter i formen React Native bruker. Dører, låser og porter er aldri med (`RNBro.synligForKoden`).
+/// Husets enheter i formen React Native bruker. Serveren har alt tatt bort dører, låser og porter (supabase/functions/hjem/hus.ts).
 enum RNHus {
-    static let slag = ["light": "lys", "climate": "varme", "vacuum": "stovsuger", "media_player": "musikk", "scene": "scene", "sensor": "maler",
-                       "binary_sensor": "maler", "switch": "bryter", "fan": "vifte", "select": "valg", "person": "person", "camera": "kamera"]
-
-    static func enhet(_ e: HAEntitet) -> [String: Any]? {
-        guard let s = slag[e.domene], RNBro.synligForKoden(["id": e.id, "navn": e.navn]) || ["switch", "scene", "fan", "select", "binary_sensor", "person", "camera"].contains(e.domene) && !RNBro.sperret(e.id, e.navn) else { return nil }
+    static func enhet(_ e: HAEntitet) -> [String: Any] {
         var attr: [String: Any] = [:]
         for (k, v) in e.attr ?? [:] { attr[k] = v.verdi }
-        var o: [String: Any] = ["id": e.id, "navn": e.navn, "slag": e.slag ?? s, "tilstand": e.state, "attr": attr, "kan": e.kan ?? Array(RNBro.husTjenester[e.domene] ?? []).sorted()]
+        var o: [String: Any] = ["id": e.id, "navn": e.navn, "slag": e.slag ?? "maler", "tilstand": e.state, "attr": attr, "kan": e.kan ?? []]
         o["rom"] = e.rom; o["etasje"] = e.etasje
         return o
     }

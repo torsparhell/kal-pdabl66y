@@ -586,6 +586,15 @@ final class Store: ObservableObject {
         } catch {}
     }
 
+    /// Beskjeden er lest, sagt med et trykk på flisa
+    func merkSett(_ b: Beskjed) async {
+        guard b.sett_at == nil, !merketSett.contains(b.id) else { return }
+        merketSett.insert(b.id)
+        let naa = Dato.iso()
+        if let i = beskjeder.firstIndex(where: { $0.id == b.id }) { beskjeder[i].sett_at = naa }
+        try? await API.shared.oppdater("hjem_beskjed", id: b.id, ["sett_at": naa, "updated_at": naa])
+    }
+
     func loggUt() {
         API.shared.signOut()
         innlogget = false
@@ -596,6 +605,7 @@ final class Store: ObservableObject {
         #if os(iOS)
         GjorelisteUtlogging.loggUt()   // flisa har egen liste og kø på disken (feiljakt 27.12.2026)
         SpotifyStyrer.shared.loggUt()
+        ElisabethOkt.shared.loggUt()
         #endif
         MacData.shared.tom()   // gjøremål, sparing og avkryssingen i angre-boblen hører til kontoen (kontroll 22.12.2026)
         HjemCache.slett()

@@ -5,6 +5,7 @@ struct InnstillingerView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var varsler = Varsler.shared
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("topp.klokke") private var toppKlokke = false
     @State private var henter = false
     @State private var sporLoggUt = false
     @State private var kontoMelding = ""
@@ -58,7 +59,11 @@ struct InnstillingerView: View {
                     Text("Varsel om beskjeder til deg og nye ting på handle- og huskelista.")
                 }
 
-                Section { NavigationLink { TilgangerSide() } label: { Label("Tilganger", systemImage: "hand.raised") } }
+                Section {
+                    NavigationLink { TilgangerSide() } label: { Label("Tilganger", systemImage: "hand.raised") }
+                    NavigationLink { ElisabethSide() } label: { Label("Elisabeths fliser", systemImage: "person.crop.circle") }
+                    Toggle("Klokke i toppmenyen", isOn: $toppKlokke)
+                }
 
                 if store.hvem == "Tor" { JobbStatusRad() }
 

@@ -8,8 +8,12 @@ import Foundation
 final class RNTillatt {
     static let shared = RNTillatt()
     static let rad = "hjem.tillatt"
-    struct Kilde: Codable, Equatable { var tabell: String; var valg: [String: String]; var hvert: Double?; var kunTor: Bool? }
-    private struct Innhold: Codable, Equatable { var kilder: [String: Kilde]?; var tabeller: [String]?; var apper: [String]? }
+    struct Kilde: Codable, Equatable { var tabell: String; var valg: [String: String]; var hvert: Double?; var kunTor: Bool?
+        /// «post» eller «penger»: følger låsen på flisa som bruker den. «elisabeth»: hentes med hennes egen innlogging.
+        var vern: String? }
+    private struct Innhold: Codable, Equatable { var kilder: [String: Kilde]?; var tabeller: [String]?; var apper: [String]?
+        /// Tabeller en flis kan skrive i, databasefunksjoner og Edge-funksjoner den kan kalle, og flere av Elisabeths egne tabeller
+        var skrivbare: [String]?; var rpc: [String]?; var funksjoner: [String]?; var elisabeth: [String]? }
     private struct Rad: Decodable { var v: Innhold }
     private var innhold = UserDefaults.standard.data(forKey: "hjem.rn.tillatt").flatMap { try? JSONDecoder().decode(Innhold.self, from: $0) } ?? Innhold()
 
@@ -17,8 +21,12 @@ final class RNTillatt {
     private static func aldri(_ t: String) -> Bool {
         ["vaner", "elisabeth", "config", "ctx", "brev_", "konto", "token", "nokkel", "hjem_innstillinger", "symptom", "hard75"].contains { t.lowercased().contains($0) }
     }
-    var kilder: [String: Kilde] { (innhold.kilder ?? [:]).filter { !Self.aldri($0.value.tabell) && $0.value.tabell.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "/") } } }
+    var kilder: [String: Kilde] { (innhold.kilder ?? [:]).filter { ($0.value.vern == "elisabeth" ? $0.key.hasPrefix("elisabeth.") && (RNRest.hennes.contains($0.value.tabell) || hennesTabeller.contains($0.value.tabell)) : !Self.aldri($0.value.tabell) && !$0.key.hasPrefix("elisabeth.")) && $0.value.tabell.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "/") } } }
     var tabeller: Set<String> { Set((innhold.tabeller ?? []).filter { !Self.aldri($0) }) }
+    var skrivbare: Set<String> { Set((innhold.skrivbare ?? []).filter { !Self.aldri($0) }) }
+    var rpc: Set<String> { Set((innhold.rpc ?? []).filter { !Self.aldri($0) }) }
+    var funksjoner: Set<String> { Set((innhold.funksjoner ?? []).filter { !Self.aldri($0) && !["hjem", "budsjett", "nettkall"].contains($0) }).union(["hjem-flis"]) }
+    var hennesTabeller: Set<String> { Set(innhold.elisabeth ?? []) }
     var apper: Set<String> { Set(innhold.apper ?? []) }
 
     func ta(_ raw: Data) {
