@@ -15,7 +15,7 @@ export function jobbkort(s: Situasjon): Kort[] {
   const v = s.vakter.find((x) => x.start > s.naa), ut: Kort[] = [];
   if (s.paaVakt) return ut;
   if (v && s.tilVakt <= 72) ut.push({ id: 'jobb:neste', flis: 'jobb', tittel: 'Neste vakt', vekt: s.tilVakt <= 3 ? 95 : s.tilVakt <= 14 ? 78 : s.tilVakt <= 36 ? 58 : 34, grunn: s.tilVakt <= 14 ? 'Du skal snart på vakt.' : 'Det er den neste vakta di.', send: send('Neste vakt', s.tilVakt <= 14 ? 'starter snart' : 'om en stund'),
-    vis: { ikon: 'tram.fill', stort: kl(v.start), under: `${stor(dag(v.start, s.naa))}, ${v.tittel}`, punkter: [{ tekst: 'Starter om', hoyre: varer(s.tilVakt) }, { tekst: 'Slutter', hoyre: kl(v.slutt) }] } });
+    vis: { ikon: 'tram.fill', stort: kl(v.start), under: `${stor(dag(v.start, s.naa))}, ${v.tittel.charAt(0).toLowerCase()}${v.tittel.slice(1)}`, punkter: [{ tekst: 'Starter om', hoyre: varer(s.tilVakt) }, { tekst: 'Slutter', hoyre: kl(v.slutt) }] } });
   if (v && s.tilVakt > 8 && s.tilVakt <= 16 && new Date(v.start).getHours() < 8) ut.push({ id: 'jobb:sov', flis: 'jobb', tittel: 'Tidlig i morgen', vekt: 84, passer: ['kveld'], grunn: 'Vakta starter tidlig, og du bør få nok søvn.', send: send('Når du bør legge deg', 'tidlig vakt neste dag'),
     vis: { ikon: 'moon.zzz.fill', stort: kl(v.start - 9.5 * T), enhet: 'legg deg', under: `Åtte timer søvn, og på jobb ${kl(v.start)}` } });
   if (s.sidenVakt <= 4) ut.push({ id: 'jobb:ferdig', flis: 'jobb', tittel: 'Ferdig på jobb', vekt: 48, grunn: 'Vakta er over.', send: send('Ferdig på jobb', 'nettopp hjemme'),

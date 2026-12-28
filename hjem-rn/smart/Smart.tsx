@@ -18,7 +18,7 @@ import { useNa } from '../nyeFliser';
 import { Kortflis } from './Kortet';
 import { alleGivere, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
 import './kjente';
-import { laert, likte, meldKort, minnet, regien, settMinne, visSjeldnere } from './lager';
+import { kiValg, laert, likte, meldKort, minnet, regien, settMinne, visSjeldnere } from './lager';
 import { rekkefolge, steg, tell, type Valgt } from './motor';
 import { lesOppsett, passer, regelgrunn, type SmartOppsett } from './regler';
 
@@ -79,7 +79,7 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
   const merke = Object.entries(d).map(([k, x]) => `${k}${x.status}${x.hentet ?? ''}${Array.isArray(x.data) ? x.data.length : ''}`).join();
   useEffect(() => { v.current(); }, [naa, merke, aapen, fest, p.stor, JSON.stringify(p.valg.med), JSON.stringify(p.valg.smart)]);
   // Lista til Claude, bare når det er slått på. Den er den samme fra alle smartflisene.
-  useEffect(() => { if (!bare && !erSpolt()) meldKort(d, situasjonen(Date.now(), vakter), katalog().map((x) => x.type)); }, [naa, merke]);
+  useEffect(() => { if (!bare && !erSpolt()) meldKort(d, situasjonen(Date.now(), vakter), katalog().map((x) => x.type)); }, [naa, merke, kiValg().paa]);
   // Å gjøre kortet stort er et tegn på at han liker det
   const sist = useRef(p.stor);
   useEffect(() => { if (p.stor && !sist.current && viser) likte(viser.kort.id); sist.current = p.stor; }, [p.stor]);
@@ -117,10 +117,10 @@ function Tom({ livlig }: { livlig: boolean }) {
 }
 
 function Stor({ p, v, alle, naa, livlig, brukt, bytt, neste }: { p: FlisProps; v: Valgt; alle: Valgt[]; naa: number; livlig: boolean; brukt: (k: Kort, h: NonNullable<Kortinnhold['handling']>) => void; bytt: (id: string) => void; neste: () => void }) {
-  const bred = p.bredde > 760, sb = bred ? 330 : p.bredde, kb = bred ? p.bredde - sb - 10 : p.bredde, kh = bred ? p.hoyde : p.hoyde * 0.56, festet = p.valg.festKort === v.kort.id;
+  const bred = p.bredde > 760, sb = bred ? 330 : p.bredde, kb = bred ? p.bredde - sb - 10 : p.bredde, kh = bred ? p.hoyde : p.hoyde * 0.46, festet = p.valg.festKort === v.kort.id;
   return (
     <View style={{ flex: 1, flexDirection: bred ? 'row' : 'column', gap: 10 }}>
-      <View style={{ width: kb, height: kh }}><Kortflis k={v.kort} p={{ ...p, bredde: kb, hoyde: kh, stor: !!v.kort.heleFlisa, b: 2, h: 2 }} naa={naa} livlig={livlig} trykk={(h) => brukt(v.kort, h)} /></View>
+      <View style={{ width: kb, height: kh }}><Kortflis k={v.kort} p={{ ...p, bredde: kb, hoyde: kh, stor: !!v.kort.heleFlisa, b: kb > 460 ? 2 : 1, h: 2 }} naa={naa} livlig={livlig} trykk={(h) => brukt(v.kort, h)} /></View>
       <View style={{ width: sb, flex: bred ? undefined : 1 }}>
         <Ramme farge="#33305C" livlig={livlig}>
           <Sidepanel v={v} alle={alle} festet={festet} bytt={bytt} fest={() => { const for_ = p.valg.festKort ?? null; p.settValg({ festKort: festet ? null : v.kort.id }); boble(festet ? 'Flisa bytter selv igjen' : `«${v.kort.tittel}» blir stående`, () => p.settValg({ festKort: for_ })); }} sjeldnere={() => { if (festet) p.settValg({ festKort: null }); visSjeldnere(v.kort); setTimeout(neste, 0); }} />

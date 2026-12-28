@@ -20,9 +20,9 @@ export type KiStatus = {
 const penger = (d: number) => (d < 0.005 ? 'under én cent' : d < 1 ? `${Math.max(1, Math.round(d * 100))} cent` : `${d.toFixed(d < 10 ? 2 : 0).replace('.', ',')} dollar`);
 const tekst = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
-function Modeller({ s, valgt, sett, pris }: { s: KiStatus; valgt: string; sett: (id: string, navn: string) => void; pris: (p: Pris) => string }) {
+function Modeller({ s, valgt, sett, pris, navn, fot }: { navn: string; fot: string; s: KiStatus; valgt: string; sett: (id: string, navn: string) => void; pris: (p: Pris) => string }) {
   const f = useFarger();
-  return <>{s.modeller.map((m) => <Rad key={m.id} navn={m.navn} under={m.under} verdi={pris(m)} trykk={() => sett(m.id, m.navn)} hoyre={<View style={{ width: 28, alignItems: 'flex-end' }}>{m.id === valgt ? <Ikon navn="checkmark" str={18} farge={f.bla} /> : null}</View>} />)}</>;
+  return <Gruppe navn={navn} fot={fot}>{s.modeller.map((m) => <Rad key={m.id} navn={m.navn} under={m.under} verdi={pris(m)} trykk={() => sett(m.id, m.navn)} hoyre={<View style={{ width: 28, alignItems: 'flex-end' }}>{m.id === valgt ? <Ikon navn="checkmark" str={18} farge={f.bla} /> : null}</View>} />)}</Gruppe>;
 }
 
 export function KISide() {
@@ -50,8 +50,8 @@ export function KISide() {
       ) : null}
       {!s ? <Gruppe><Rad navn={k.status === 'henter' ? 'Henter modellene' : 'Modeller og priser vises når veggen har nett'} dempet /></Gruppe> : (
         <>
-          {v.paa ? <Gruppe navn="Modell" fot={`Anslått pris i måneden med ${v.tider.length === 1 ? 'ett klokkeslett' : `${v.tider.length} klokkeslett`}, ${s.tokens.regi.n >= 3 ? 'regnet av det den har brukt' : 'før den er målt'}. Prisene er fra ${dato(s)}.`}><Modeller s={s} valgt={modell} sett={(id, n) => sett({ modell: id }, `${n} velger fra neste gang`)} pris={(p) => penger(perMaaned(v, s.tokens.regi, p))} /></Gruppe> : null}
-          <Gruppe navn="Lag din egen flis" fot={`Pris for hver gang du ber om forslag. Høyst ${s.tak.flis} ganger i døgnet, ${s.brukt.flis} brukt det siste døgnet.`}><Modeller s={s} valgt={flis} sett={(id, n) => sett({ flisModell: id }, `${n} lager forslagene`)} pris={(p) => penger(kostnad(s.tokens.flis, p))} /></Gruppe>
+          {v.paa ? <Modeller navn="Modell" fot={`Anslått pris i måneden med ${v.tider.length === 1 ? 'ett klokkeslett' : `${v.tider.length} klokkeslett`}, ${s.tokens.regi.n >= 3 ? 'regnet av det den har brukt' : 'før den er målt'}. Prisene er fra ${dato(s)}.`} s={s} valgt={modell} sett={(id, n) => sett({ modell: id }, `${n} velger fra neste gang`)} pris={(p) => penger(perMaaned(v, s.tokens.regi, p))} /> : null}
+          <Modeller navn="Lag din egen flis" fot={`Pris for hver gang du ber om forslag. Høyst ${s.tak.flis} ganger i døgnet, ${s.brukt.flis} brukt det siste døgnet.`} s={s} valgt={flis} sett={(id, n) => sett({ flisModell: id }, `${n} lager forslagene`)} pris={(p) => penger(kostnad(s.tokens.flis, p))} />
         </>
       )}
       {brytere().vegg && v.paa ? (
@@ -62,7 +62,7 @@ export function KISide() {
         </Gruppe>
       ) : null}
       <Gruppe navn="Det den har lært" fot="Kort du trykker på, kommer oftere. Det brukes også når reglene velger.">
-        <Lenke tekst={Object.keys(laert()).length ? 'Glem hva jeg liker' : 'Den har ikke lært noe ennå'} ikon="arrow.counterclockwise" trykk={() => { if (Object.keys(laert()).length) glemAlt(); }} />
+        {Object.keys(laert()).length ? <Lenke tekst="Glem hva jeg liker" ikon="arrow.counterclockwise" trykk={glemAlt} /> : <Rad navn="Den har ikke lært noe ennå" dempet />}
       </Gruppe>
       <Gruppe navn="Dette sendes til Claude">{SENDES.map((x) => <Rad key={x.felt} navn={x.felt} under={x.hva} />)}</Gruppe>
       <Gruppe navn="Dette sendes aldri">{SENDES_ALDRI.map((x) => <Rad key={x} navn={x} hoyre={<Ikon navn="hand.raised.fill" str={16} farge="#8A8A90" />} />)}</Gruppe>

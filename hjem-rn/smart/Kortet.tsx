@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Knp, Ramme, Tx, useToner } from '../egne/deler';
@@ -19,26 +20,39 @@ export function Kortflis({ k, p, naa, trykk, livlig = true }: { k: Kort; p: Flis
   const g = giver(k.flis);
   return (
     <Ramme farge={g?.farge ?? '#3A3A3C'} livlig={livlig} ikon={k.vis?.ikon ?? g?.ikon} tittel={p.visTittel ? k.tittel : undefined}>
-      {k.tegn ? k.tegn(p, naa) : k.vis ? <Innhold v={k.vis} b={p.bredde - 32} h={p.hoyde - 32 - (p.visTittel ? 26 : 0)} trykk={trykk} /> : null}
+      {k.tegn ? <Forstorret k={k} p={p} naa={naa} /> : k.vis ? <Innhold v={k.vis} b={p.bredde - 32} h={p.hoyde - 32 - (p.visTittel ? 36 : 0)} trykk={trykk} /> : null}
     </Ramme>
+  );
+}
+
+/** Kort som tegner seg selv, er laget for vanlige fliser. I de største får de samme form, bare større, så flata ikke blir tom. */
+function Forstorret({ k, p, naa }: { k: Kort; p: FlisProps; naa: number }) {
+  const z = p.bredde > 460 && p.hoyde > 300 ? Math.max(1, Math.min(2.2, p.bredde / 530, p.hoyde / 230)) : 1, [m, settM] = useState<{ b: number; h: number } | null>(null);
+  if (z === 1) return <>{k.tegn!(p, naa)}</>;
+  return (
+    <View style={{ flex: 1 }} onLayout={(e) => settM({ b: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {m ? <View style={{ position: 'absolute', width: m.b / z, height: m.h / z, left: (m.b - m.b / z) / 2, top: (m.h - m.h / z) / 2, transform: [{ scale: z }] }}>{k.tegn!({ ...p, bredde: p.bredde / z, hoyde: p.hoyde / z, b: 2, h: 2, stor: false }, naa)}</View> : null}
+    </View>
   );
 }
 
 /** Så stor skrift at hele teksten får plass, uten å dele ord */
 function passe(tekst: string, b: number, h: number, maks: number): number {
   const lengst = Math.max(...tekst.split(/\s+/).map((o) => o.length));
-  for (const fs of [170, 140, 116, 96, 80, 66, 56, 46, 38, 32, 27, 23, 20]) if (fs <= maks && lengst * fs * 0.6 <= b && Math.ceil((tekst.length * fs * BOKSTAV) / b) * fs * 1.12 <= h) return fs;
+  for (const fs of [220, 190, 170, 150, 134, 118, 104, 96, 80, 66, 56, 46, 38, 32, 27, 23, 20]) if (fs <= maks && lengst * fs * 0.6 <= b && Math.ceil((tekst.length * fs * BOKSTAV) / b) * fs * 1.12 <= h) return fs;
   return 18;
 }
 
 export function Innhold({ v, b, h, trykk }: { v: Kortinnhold; b: number; h: number; trykk: (h: NonNullable<Kortinnhold['handling']>) => void }) {
-  const lav = h < 190, bred = b > 460, z = b > 800 ? 1.5 : 1, harSide = !!(v.punkter?.length || (v.serie?.length ?? 0) > 1);
+  // Ved siden av hverandre når flata er lav og bred, ellers det store øverst og resten under
+  const lav = h < 190, bred = b > 460 && h < 230, z = b > 800 ? 1.5 : h > 400 ? 1.3 : 1, harSide = !!(v.punkter?.length || (v.serie?.length ?? 0) > 1);
   const hb = bred && harSide ? b * 0.44 : b, sb = bred ? b - hb - 24 : b;
   // I den laveste flisa er det hovedsaken som teller
   const knapp = v.handling && (!lav || bred) ? v.handling : undefined, kh = knapp ? 44 * Math.min(z, 1.3) + 10 : 0;
   const under = v.under ? Math.ceil((v.under.length * 18 * z * BOKSTAV) / hb) * 24 * z : 0, enhet = v.enhet ? 27 * z : 0;
-  const hovedH = bred || lav || !harSide ? h - under - enhet - (lav && bred && harSide ? 0 : kh) : h * 0.42 - under - enhet;
-  const fs = passe(v.stort, hb, Math.max(24, hovedH), lav ? 66 : 170), sideKnapp = lav && bred && harSide;
+  const plass = bred || lav || !harSide ? 0 : 12 + Math.max(((v.serie?.length ?? 0) > 1 ? 110 : 0) + Math.min(v.punkter?.length ?? 0, h > 400 ? 5 : 2) * 32 * z, h * 0.25);
+  const hovedH = h - under - enhet - plass - (lav && bred && harSide ? 0 : kh);
+  const fs = passe(v.stort, hb, Math.max(24, hovedH), lav ? 66 : 220), sideKnapp = lav && bred && harSide;
   const hoved = (
     <View style={{ width: hb, justifyContent: 'center', ...(bred || !harSide || lav ? { flex: bred ? undefined : 1, height: bred ? h : undefined } : {}) }}>
       <Tx maxFontSizeMultiplier={1} style={{ fontSize: fs, lineHeight: fs * 1.12, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{v.stort}</Tx>
@@ -60,15 +74,15 @@ function Side({ v, b, h, z }: { v: Kortinnhold; b: number; h: number; z: number 
   const t = useToner(), rh = 32 * z, serie = v.serie && v.serie.length > 1 ? v.serie : null;
   // Grafen får det meste når den er alene, ellers to femdeler
   const gh = serie ? Math.min(v.punkter?.length ? h * 0.42 : h, 260) : 0, visGraf = gh >= 44;
-  const alle = v.punkter ?? [], n = Math.max(0, Math.floor((h - (visGraf ? gh + 10 : 0)) / rh)), rader = alle.slice(0, n), luft = Math.min(16, rader.length ? (h - (visGraf ? gh + 10 : 0) - rader.length * rh) / rader.length : 0);
+  const alle = v.punkter ?? [], n = Math.max(0, Math.floor((h - (visGraf ? gh + 10 : 0)) / rh)), rader = alle.slice(0, n), luft = Math.min(30, rader.length ? (h - (visGraf ? gh + 10 : 0) - rader.length * rh) / rader.length : 0);
   return (
     <View style={{ height: h, justifyContent: 'center', gap: 10 }}>
       {visGraf ? <Kurve v={serie!} b={b} h={gh} farge={t.sterk} bunn={t.bunn} /> : null}
-      <View>{rader.map((r, i) => (
+      {rader.length ? <View>{rader.map((r, i) => (
         <View key={i} style={{ minHeight: rh + luft, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Tx numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} /* krymper, kuttes ikke */ style={{ flex: 1, fontSize: 18 * z, fontWeight: '600' }}>{r.tekst}</Tx>
           {r.hoyre ? <Tx svak style={{ fontSize: 17 * z, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{r.hoyre}</Tx> : null}
-        </View>))}</View>
+        </View>))}</View> : null}
     </View>
   );
 }

@@ -145,7 +145,7 @@ begin
       from public.hjem_ki_modell m cross join lateral (select * from public.ki_pris p where m.id like p.prefiks || '%' order by length(p.prefiks) desc limit 1) p where m.paa),
     -- Midten av de 20 siste kallene. Før det er tre: anslaget fra prøvene (hjem-rn/smart/prove).
     'tokens', (select jsonb_object_agg(h.hva, case when q.n >= 3 then jsonb_build_object('inn', q.inn, 'ut', q.ut, 'n', q.n) else jsonb_build_object('inn', h.inn, 'ut', h.ut, 'n', q.n) end)
-      from (values ('regi', 'hjem-regi', /*regi-inn*/2200, /*regi-ut*/400), ('flis', 'hjem-flis', /*flis-inn*/5200, /*flis-ut*/1300)) h(hva, funksjon, inn, ut)
+      from (values ('regi', 'hjem-regi', /*regi-inn*/2200, /*regi-ut*/400), ('flis', 'hjem-flis', /*flis-inn*/3500, /*flis-ut*/900)) h(hva, funksjon, inn, ut)
       cross join lateral (select count(*) n, round(percentile_cont(0.5) within group (order by k.inn)) inn, round(percentile_cont(0.5) within group (order by k.ut)) ut
         from (select coalesce(inn, 0) + coalesce(cache_les, 0) + coalesce(cache_skriv, 0) inn, coalesce(ut, 0) ut from public.ki_kall where funksjon = h.funksjon and status = 200 order by tid desc limit 20) k) q),
     'brukt', (select jsonb_object_agg(h, (select count(*) from public.hjem_ki_kjoring where hva = h and startet > now() - interval '24 hours')) from unnest(array['regi', 'flis']) h),
