@@ -67,6 +67,7 @@ en_runde() {
   [ -f "$DATA/ferdig.txt" ] || { echo "::error::$APP ($SKJERM): ble ikke ferdig – bildene som ble tatt, ligger i artefakten, men skjermer mangler"; UFERDIG="$UFERDIG $SKJERM"; }
   echo "$N skjermbilder fra simulatoren"
   cat "$DATA/info.txt" 2>/dev/null | head -100
+  tail -20 "$UT/$APP-$SKJERM-ut.txt" 2>/dev/null
   tail -5 "$UT/$APP-$SKJERM-feil.txt" 2>/dev/null
   mkdir -p "$UT/$SKJERM"
   cp "$DATA"/*.png "$UT/$SKJERM/" 2>/dev/null
