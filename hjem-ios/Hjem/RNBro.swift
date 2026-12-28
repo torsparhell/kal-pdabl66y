@@ -78,6 +78,9 @@ final class RNBro: ObservableObject {
     private var rader: [String: Any] = [:]
     /// Endret her, ikke sendt ennå. Overlever at appen lukkes.
     private var usendt: Set<String>
+    /// Det serveren sist hadde, for innholdet i de nye flisene: med det kan endringer fra to skjermer slås sammen
+    private var grunnlag: [String: Any] = [:]
+    private static let innhold = egne + "innhold."
     private var sender = false
     /// Teller endringer her: en henting som gikk samtidig, kan ha lest det gamle (som i VeggSynk)
     private(set) var endringer = 0
@@ -89,6 +92,8 @@ final class RNBro: ObservableObject {
     private init() {
         usendt = Set(lager.stringArray(forKey: "hjem.rn.usendt") ?? [])
         if let d = lager.data(forKey: "hjem.rn.rader"), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { rader = o }
+        if let d = lager.data(forKey: "hjem.rn.grunnlag"), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { grunnlag = o }
+        else { grunnlag = rader.filter { $0.key.hasPrefix(Self.innhold) && !usendt.contains($0.key) } }
     }
 
     // MARK: Til React Native
@@ -202,7 +207,13 @@ final class RNBro: ObservableObject {
         case "fang": fang = o["paa"] as? Bool ?? false
         case "lagre":
             guard let id = o["id"] as? String, id.hasPrefix(Self.egne), id.count < 120, let v = o["v"] else { return }
-            rader[id] = v
+            // «grunn»: det React Native så da endringen ble gjort. Kom det noe fra den andre skjermen imens, beholdes begge.
+            if id.hasPrefix(Self.innhold), let m = v as? [String: Any], let g = o["grunn"] as? [String: Any], let her = rader[id] as? [String: Any], !likt(g, her) {
+                rader[id] = Self.flett(g, m, her)
+                si(["type": "rad", "id": id, "v": rader[id] ?? v])
+            } else {
+                rader[id] = v
+            }
             merk(id)
         case "slett":
             guard let id = o["id"] as? String, id.hasPrefix(Self.egne), id.count < 120 else { return }
@@ -317,6 +328,7 @@ final class RNBro: ObservableObject {
     private func lagreLokalt() {
         if let d = try? JSONSerialization.data(withJSONObject: rader) { lager.set(d, forKey: "hjem.rn.rader") }
         lager.set(Array(usendt), forKey: "hjem.rn.usendt")
+        if let d = try? JSONSerialization.data(withJSONObject: grunnlag) { lager.set(d, forKey: "hjem.rn.grunnlag") }
     }
 
     private func merk(_ id: String) {
@@ -333,6 +345,11 @@ final class RNBro: ObservableObject {
         while let id = usendt.first {
             let v = rader[id]
             do {
+                if let v = v as? [String: Any], id.hasPrefix(Self.innhold) {
+                    try await sendInnhold(id, v)
+                    si(["type": "lagret"])
+                    continue
+                }
                 if let v {
                     let tid = Dato.iso()
                     egneTider = egneTider.suffix(30) + [tid]
@@ -354,6 +371,79 @@ final class RNBro: ObservableObject {
         }
     }
 
+    /// Innholdet i en ny flis: leser det som ligger på serveren, slår sammen, og skriver bare hvis ingen har skrevet imens.
+    /// Uten dette vant den siste skjermen hele lista når den andre hadde vært uten nett (Tor 28.12.2026).
+    private func sendInnhold(_ id: String, _ mitt: [String: Any]) async throws {
+        for _ in 0..<5 {
+            let d = try await API.shared.rest("GET", "hjem_innstillinger", query: [URLQueryItem(name: "select", value: "data,updated_at"), URLQueryItem(name: "id", value: "eq." + id)])
+            let rad = (try JSONSerialization.jsonObject(with: d) as? [[String: Any]])?.first
+            let deres = (rad?["data"] as? [String: Any])?["v"] as? [String: Any]
+            let ut = deres.map { Self.flett(grunnlag[id] as? [String: Any], mitt, $0) } ?? mitt
+            let tid = Dato.iso()
+            egneTider = egneTider.suffix(30) + [tid]
+            let felt: [String: Any] = ["data": ["v": ut], "updated_at": tid]
+            let svar: Data
+            if let rad, let lest = rad["updated_at"] as? String {
+                // «+» i en adresse leses som mellomrom, så tidssonen skrives som Z
+                svar = try await API.shared.rest("PATCH", "hjem_innstillinger", query: [
+                    URLQueryItem(name: "id", value: "eq." + id), URLQueryItem(name: "updated_at", value: "eq." + lest.replacingOccurrences(of: "+00:00", with: "Z")),
+                    URLQueryItem(name: "select", value: "id")], body: try JSONSerialization.data(withJSONObject: felt), prefer: "return=representation")
+            } else {
+                svar = try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id"), URLQueryItem(name: "select", value: "id")],
+                                                 body: try JSONSerialization.data(withJSONObject: felt.merging(["id": id]) { a, _ in a }),
+                                                 prefer: "resolution=ignore-duplicates,return=representation")
+            }
+            // Tomt svar: noen skrev imellom. Les på nytt og slå sammen igjen.
+            guard (try JSONSerialization.jsonObject(with: svar) as? [Any])?.isEmpty == false else { continue }
+            endringer += 1
+            grunnlag[id] = ut
+            if likt(mitt, rader[id]) {
+                usendt.remove(id)
+                rader[id] = ut
+            } else if let nå = rader[id] as? [String: Any] {
+                rader[id] = Self.flett(mitt, nå, ut)   // endret igjen imens: sendes en gang til
+            }
+            lagreLokalt()
+            if let nå = rader[id], !likt(nå, mitt) { si(["type": "rad", "id": id, "v": nå]) }
+            return
+        }
+        throw APIError.http(409, "Endret på en annen skjerm samtidig")
+    }
+
+    /// Slår sammen to utgaver av det samme innholdet. `b` er det begge startet med, `m` er endret her, `t` på den andre skjermen.
+    /// Punktene i en liste slås sammen hver for seg. Er det samme feltet endret begge steder, vinner det som er endret her.
+    /// Slettet ett sted og endret det andre: punktet blir stående.
+    static func flett(_ b: [String: Any]?, _ m: [String: Any], _ t: [String: Any]) -> [String: Any] {
+        func ulikt(_ x: Any?, _ y: Any?) -> Bool {
+            let x = x is NSNull ? nil : x, y = y is NSNull ? nil : y
+            guard let x, let y else { return x != nil || y != nil }
+            return !(x as AnyObject).isEqual(y)
+        }
+        var ut = t
+        for k in Set(m.keys).union(b?.keys.map { $0 } ?? []) where k != "rader" {
+            if b == nil || ulikt(m[k], b?[k]) { ut[k] = m[k] }
+        }
+        func punkter(_ o: [String: Any]?) -> [[String: Any]] { o?["rader"] as? [[String: Any]] ?? [] }
+        func id(_ p: [String: Any]) -> String { p["id"] as? String ?? "" }
+        guard m["rader"] != nil || t["rader"] != nil else { return ut }
+        let mine = punkter(m), deres = punkter(t)
+        let før = Dictionary(punkter(b).map { (id($0), $0) }, uniquingKeysWith: { a, _ in a })
+        let her = Dictionary(mine.map { (id($0), $0) }, uniquingKeysWith: { a, _ in a })
+        let der = Set(deres.map(id))
+        var rader: [[String: Any]] = []
+        for p in deres {
+            if let mitt = her[id(p)] { rader.append(flett(før[id(p)], mitt, p)) }
+            else if før[id(p)] == nil || ulikt(p, før[id(p)]) { rader.append(p) }   // nytt der, eller slettet her og endret der
+        }
+        // Det som bare finnes her: nytt, eller slettet der og endret her. Settes etter det punktet det sto etter.
+        for (i, p) in mine.enumerated() where !der.contains(id(p)) && (før[id(p)] == nil || ulikt(p, før[id(p)])) {
+            let foran = mine[..<i].reversed().compactMap { q in rader.firstIndex { id($0) == id(q) } }.first
+            rader.insert(p, at: foran.map { $0 + 1 } ?? (i == 0 ? 0 : rader.count))
+        }
+        ut["rader"] = rader
+        return ut
+    }
+
     private func likt(_ a: Any?, _ b: Any?) -> Bool {
         switch (a, b) {
         case (nil, nil): true
@@ -367,6 +457,7 @@ final class RNBro: ObservableObject {
         if let d = tid.flatMap(Dato.tidspunkt), egneTider.contains(where: { Dato.tidspunkt($0) == d }) { return }
         guard id.hasPrefix(Self.egne), !usendt.contains(id), let o = try? JSONSerialization.jsonObject(with: raw) as? [String: Any], let v = o["v"],
               !likt(v, rader[id]) else { return }
+        if id.hasPrefix(Self.innhold) { grunnlag[id] = v }
         rader[id] = v
         lagreLokalt()
         si(["type": "rad", "id": id, "v": v])
@@ -379,6 +470,7 @@ final class RNBro: ObservableObject {
         if id == "hjem.prove.rn" { RNKode.shared.tilInnebygd(); return }
         guard id.hasPrefix(Self.egne), !usendt.contains(id), rader[id] != nil else { return }
         rader[id] = nil
+        grunnlag[id] = nil
         lagreLokalt()
         si(["type": "borte", "id": id])
     }
@@ -388,6 +480,7 @@ final class RNBro: ObservableObject {
         if !finnes.contains("hjem.prove.rn") { RNKode.shared.tilInnebygd() }
         for id in rader.keys where !finnes.contains(id) && !usendt.contains(id) {
             rader[id] = nil
+            grunnlag[id] = nil
             si(["type": "borte", "id": id])
         }
         lagreLokalt()
