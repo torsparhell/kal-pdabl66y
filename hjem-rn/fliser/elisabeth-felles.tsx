@@ -5,7 +5,13 @@ import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop 
 import { useRolig } from '../bevegelse';
 import { Ikon as Symbol, T } from '../felles';
 import { useKilde, utfor } from './data';
+import { bryter, form, type Form, Hopp, isoDag, klokka, MND, Stor } from './nye-felles';
+import { useRull } from '../meny/rull';
+import { Rulleliste } from './rulleliste';
 import type { FlisProps } from './typer';
+
+// Det som er likt i gruppa «nye», hentes derfra. Resten har Elisabeths temaer og er for seg.
+export { bryter, form, type Form, Hopp, isoDag, klokka, MND, Stor };
 
 // Felles for Gjøry-flisene og Elisabeths egne fliser: farger, tegninger, ramme, knapper, hele rader og angreboble.
 
@@ -41,16 +47,13 @@ export function Ikon({ navn, str = 20, farge }: { navn: string; str?: number; fa
 // ---------- Tid ----------
 const DAG = 86400000;
 const to = (n: number) => String(n).padStart(2, '0');
-export const isoDag = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${to(d.getMonth() + 1)}-${to(d.getDate())}`; };
 /** Dagnummer: hele dager, uavhengig av sommertid */
 export const nr = (iso: string) => { const [a, m, d] = iso.slice(0, 10).split('-').map(Number); return Math.round(Date.UTC(a, m - 1, d) / DAG); };
 export const fraNr = (n: number) => new Date(n * DAG).toISOString().slice(0, 10);
 export const pluss = (iso: string, n: number) => fraNr(nr(iso) + n);
-export const klokka = (ms: number) => { const d = new Date(ms); return `${to(d.getHours())}.${to(d.getMinutes())}`; };
 /** Uke etter norsk kalender */
 export const uke = (iso: string) => { const t = nr(iso) + 3 - ukedagNr(iso), a = Number(fraNr(t).slice(0, 4)); return Math.floor((t - Math.round(Date.UTC(a, 0, 1) / DAG)) / 7) + 1; };
 const UKEDAG = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'];
-export const MND = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
 /** 0 = mandag */
 export const ukedagNr = (iso: string) => (((nr(iso) + 3) % 7) + 7) % 7;
 export const ukedag = (iso: string) => UKEDAG[ukedagNr(iso)];
@@ -58,14 +61,10 @@ export const mandag = (iso: string) => pluss(iso, -ukedagNr(iso));
 export const datoTekst = (iso: string) => `${Number(iso.slice(8, 10))}. ${MND[Number(iso.slice(5, 7)) - 1]}`;
 /** «i dag», «i går», «fredag», «9. januar» */
 export function naar(iso: string, idag: string) { const n = nr(iso) - nr(idag); return n === 0 ? 'i dag' : n === -1 ? 'i går' : n === 1 ? 'i morgen' : Math.abs(n) < 7 ? ukedag(iso) : datoTekst(iso); }
-export const Stor = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 export const tallTekst = (x: number, des = 1) => String(Math.round(x * 10 ** des) / 10 ** des).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, x >= 1000 ? '\u00a0' : '');
 
 // ---------- Valg ----------
 export const valgt = (p: FlisProps, id: string, std: string) => (typeof p.valg[id] === 'string' && p.valg[id] ? (p.valg[id] as string) : std);
-export const bryter = (p: FlisProps, id: string, std: boolean) => (typeof p.valg[id] === 'boolean' ? (p.valg[id] as boolean) : std);
-export type Form = 'liten' | 'bred' | 'hoy' | 'midt' | 'stor';
-export const form = (p: FlisProps): Form => (p.stor ? 'stor' : p.h === 1 ? (p.b === 1 ? 'liten' : 'bred') : p.b === 1 ? 'hoy' : 'midt');
 
 // ---------- Skjermen ----------
 /** Er det ikke kjent hvem som er her, er svaret «ikke Elisabeth»: private fliser holder seg lukket. */
@@ -209,8 +208,9 @@ export function HjerteKryss({ tekst, under, paa, trykk, hoyre, str = 18, merke }
 // ---------- Hele rader ----------
 /** Bare hele rader, i én eller flere spalter. Det som ikke får plass, tegnes ikke. Et trykk i flisa viser alt. */
 export function Rader({ rader, p, kol = 1, luft = 6, hele }: { rader: { id: string; rad: ReactNode }[]; p: FlisProps; kol?: number; luft?: number; /** Hele rader også når flisa er stor, i stedet for rulling */ hele?: boolean }) {
-  const [flate, settFlate] = useState({ b: 0, h: 0 }), [h, settH] = useState<Record<string, number>>({});
+  const [flate, settFlate] = useState({ b: 0, h: 0 }), [h, settH] = useState<Record<string, number>>({}), rull = useRull();
   if (p.stor && kol === 1 && !hele) return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: luft, flexGrow: 1 }} showsVerticalScrollIndicator={false}>{rader.map((r) => <View key={r.id} style={{ flexGrow: 1, maxHeight: rader.length < 8 ? 112 : undefined, justifyContent: 'center' }}>{r.rad}</View>)}</ScrollView>;
+  if (rull && !p.stor && kol === 1) return <Rulleliste rull gap={luft} rader={rader} />;
   const alle = rader.slice(0, 14 * kol), sb = (flate.b - 12 * (kol - 1)) / kol, klar = flate.h > 0 && alle.every((r) => h[r.id] !== undefined);
   const spalter: (typeof rader)[] = [], per = Math.ceil(alle.length / kol), hoyd = (sp: typeof rader) => sp.reduce((x, r) => x + (h[r.id] ?? 0), 0) + luft * (sp.length - 1);
   let i = 0;
@@ -271,19 +271,6 @@ export function Stolper({ data, verdi, farge, maal, alle, str = 15 }: { data: { 
       </View>) : null}
     </View>
   );
-}
-/** Et lite hopp når `ved` endrer seg. Av når «Reduser bevegelse» er på. */
-export function Hopp({ ved, children }: { ved: unknown; children: ReactNode }) {
-  const rolig = useRolig(), v = useRef(new Animated.Value(1)).current, forste = useRef(true);
-  useEffect(() => {
-    if (forste.current) { forste.current = false; return; }
-    if (rolig) return;
-    v.setValue(0.75);
-    const a = Animated.spring(v, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true });
-    a.start();
-    return () => { a.stop(); v.setValue(1); };
-  }, [ved]);
-  return <Animated.View style={{ transform: [{ scale: v }] }}>{children}</Animated.View>;
 }
 
 const f = StyleSheet.create({

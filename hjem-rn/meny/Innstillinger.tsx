@@ -6,6 +6,7 @@ import { DraInnstillinger } from '../dra/innstillinger';
 import { Ikon } from '../felles';
 import { type Kilde, useKilde, utfor } from '../fliser/data';
 import { tema } from '../tema/temaer';
+import { KISide } from '../smart/KISide';
 import { boble } from './butikk';
 import { Ark, Brikke, Brikker, Bryterrad, Gruppe, Lenke, Rad, Sokefelt, st, Stepper, Tekstfelt, Tk, useFarger, useNav } from './deler';
 import { EttValg, Valgrad } from './Endre';
@@ -65,6 +66,7 @@ function useSider(): Side[] {
     { id: 'feiring', navn: 'Feiringer', ikon: 'party.popper.fill', farge: '#8E2F63', ord: 'konfetti bursdag', el: <Feiringside /> },
     ...['besok', 'naer', 'lister', 'fingre', 'stor', 'varsle', 'rediger', 'topp', 'hvem', 'spol'].map((id) => gs(id)),
     { id: 'dra', navn: 'Dra mellom fliser', ikon: 'hand.draw.fill', farge: '#A8432A', verdi: dra ? 'På' : 'Av', ord: 'e-post gjøreliste lag flis slippe', el: <DraInnstillinger /> },
+    { id: 'ki', navn: 'Claude på veggen', ikon: 'sparkles', farge: '#A8432A', ord: 'smart modell haiku sonnet når pris', el: <KISide /> },
     { id: 'gjort', navn: 'Det siste som er gjort', ikon: 'arrow.uturn.backward', farge: '#5E5040', ord: 'angre', el: <Gjortside /> },
     { id: 'tilgang', navn: 'Tilganger', ikon: 'hand.raised.fill', farge: '#2F6FA8', ord: Object.values(TILGANGER).map((t) => t.navn).join(' '), el: <Tilgangside /> },
   ];

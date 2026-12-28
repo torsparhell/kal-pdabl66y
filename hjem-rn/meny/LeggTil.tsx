@@ -9,7 +9,7 @@ import { KATEGORIER } from '../tema/temaer';
 import { boble } from './butikk';
 import { Ark, Brikke, Brikker, Gruppe, Lenke, Merke, Rad, Segment, Sokefelt, st, Tekstfelt, Tk, useFarger, useNav } from './deler';
 import { Dralist, type Rull } from './Dralist';
-import { bruk, katalog, listeValg, minRekkefolge, populaere, settListeValg } from './katalog';
+import { bareProfil, bruk, katalog, listeValg, minRekkefolge, populaere, settListeValg } from './katalog';
 import { alle, useLager } from './lager';
 import { Forhaandsvisning } from './RNFlis';
 import { MALER } from '../egne/maler';
@@ -48,7 +48,7 @@ export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: 
   const f = useFarger(), nav = useNav(), v = listeValg(), [sok, settSok] = useState(''), [kat, settKat] = useState<Kategori | null>(null), [laast, settLaast] = useState(false), mangler = useMangler();
   const plass = useRef(hit), ref = useRef<ComponentRef<typeof ScrollView>>(null), y = useRef(0), topp = useRef(0), hoyde = useRef(600), rull: Rull = { ref, y, topp, hoyde }, boks = useRef<ComponentRef<typeof View>>(null);
   const min = v.sorter === 'min', b = bruk(), paa = paaVeggen ?? fliser(), p = profil(), skjult = new Set(v.skjult ?? []);
-  const lov = [...katalog(), ...egneMaler(), ...appfliser()].filter((t) => t.type !== 'bunke' && t.type !== 'egen' && erTillatt(t.type.split(':')[0]) && !skjult.has(t.type) && (t.Flis.length === 0 && t.under === 'Tegnes av appen' ? p === 'Tor' || !t.kunTor : p === 'Tor' || forHvem(t.type, {}, p)));
+  const lov = [...katalog(), ...egneMaler(), ...appfliser()].filter((t) => t.type !== 'bunke' && t.type !== 'egen' && erTillatt(t.type.split(':')[0]) && !skjult.has(t.type) && (t.Flis.length === 0 && t.under === 'Tegnes av appen' ? p === 'Tor' || !t.kunTor : p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
   const katnavn = (k: Kategori) => v.navn?.[k] || k;
   const s = sok.trim().toLowerCase(), treff = lov.filter((t) => (!kat || t.kategori === kat) && (!s || `${t.navn} ${t.under} ${katnavn(t.kategori)}`.toLowerCase().includes(s)));
   const kats = [...(v.katOrden ?? []), ...KATEGORIER.filter((k) => !v.katOrden?.includes(k))].filter((k) => lov.some((t) => t.kategori === k)) as Kategori[];
@@ -105,7 +105,7 @@ function Borte() {
   // Egne lister, notater og nedtellinger fra før denne lista fantes
   const iBruk = new Set(alle<Flis[]>('vegg.').flatMap(([, v]) => (Array.isArray(v) ? v.map((x) => x.id) : []))), nye = tattBort();
   const gamle: Bort[] = alle<Innhold>('innhold.').filter(([id, i]) => i && STANDARD[i.type] && !iBruk.has(id) && !nye.some((n) => n.id === id) && !id.includes('@')).map(([id, i]) => ({ id, type: i.type, b: STANDARD[i.type].b, h: STANDARD[i.type].h, tid: 0 }));
-  const l = [...nye, ...gamle].filter((x) => !paa.has(x.id) && erTillatt(x.type));
+  const l = [...nye, ...gamle].filter((x) => !paa.has(x.id) && erTillatt(x.type) && forHvem(x.type, {}));
   if (!l.length) return null;
   const hva = (x: Bort) => { const i = innhold(x.id), T = katalog().find((t) => t.type === x.type), S = STANDARD[x.type as Innhold['type']]; return { navn: navnPaa(x) !== 'Flisa' ? navnPaa(x) : i?.tekst?.slice(0, 40) || S?.navn || 'Flis', ikon: T?.ikon ?? S?.ikon ?? 'square.fill', farge: i?.farge ?? T?.farge ?? S?.farge }; };
   return (

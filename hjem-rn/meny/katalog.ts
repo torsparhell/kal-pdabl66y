@@ -7,6 +7,8 @@ import { alle, hent, skriv } from './lager';
 let typer: FlisType[] = [];
 export function settKatalog(l: FlisType[]) { typer = l; }
 export const katalog = () => typer;
+/** Flisene som tilhører én profil (Elisabeths egne). De finnes ikke for andre: verken i menyer, maler, moduser, Smartflisa eller på veggen. */
+export const bareProfil = (t?: FlisType) => (t as (FlisType & { bareProfil?: string }) | undefined)?.bareProfil;
 /** Valg som skrives på nye fliser, aldri på dem som alt står på veggen. Fra STARTVALG i registerfilene. */
 let startvalg: Record<string, Record<string, unknown>> = {};
 export function settStartvalg(s: typeof startvalg) { startvalg = s; }

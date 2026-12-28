@@ -9,11 +9,11 @@ import { Ikon } from '../felles';
 import { type Kilde, useKilde, utfor } from '../fliser/data';
 import type { FlisProps, FlisType } from '../fliser/typer';
 import { boble } from '../meny/butikk';
-import { finnType, katalog } from '../meny/katalog';
+import { bareProfil, finnType } from '../meny/katalog';
 import { useAapen } from '../meny/laast';
 import { useLager } from '../meny/lager';
 import { erSpolt } from '../meny/tid';
-import { profil } from '../meny/vegg';
+import { katalogFor, profil } from '../meny/vegg';
 import { useNa } from '../nyeFliser';
 import { Kortflis } from './Kortet';
 import { alleGivere, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
@@ -79,7 +79,7 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
   const merke = Object.entries(d).map(([k, x]) => `${k}${x.status}${x.hentet ?? ''}${Array.isArray(x.data) ? x.data.length : ''}`).join();
   useEffect(() => { v.current(); }, [naa, merke, aapen, fest, p.stor, JSON.stringify(p.valg.med), JSON.stringify(p.valg.smart)]);
   // Lista til Claude, bare når det er slått på. Den er den samme fra alle smartflisene.
-  useEffect(() => { if (!bare && !erSpolt()) meldKort(d, situasjonen(Date.now(), vakter), katalog().map((x) => x.type)); }, [naa, merke, kiValg().paa]);
+  useEffect(() => { if (!bare && !erSpolt()) meldKort(d, situasjonen(Date.now(), vakter), katalogFor().filter((x) => !bareProfil(x)).map((x) => x.type)); }, [naa, merke, kiValg().paa]);
   // Å gjøre kortet stort er et tegn på at han liker det
   const sist = useRef(p.stor);
   useEffect(() => { if (p.stor && !sist.current && viser) likte(viser.kort.id); sist.current = p.stor; }, [p.stor]);

@@ -8,8 +8,9 @@ import type { FlisType, Valg } from '../fliser/typer';
 import { Ikon } from '../felles';
 import { boble } from './butikk';
 import { Ark, Brikke, Brikker, Bryterrad, Dager, Fargevalg, Gruppe, KlRad, Lenke, Rad, Segment, st, Stepper, Tekstfelt, Tk, tikk, useFarger, useNav } from './deler';
-import { finnType, populaere } from './katalog';
+import { bareProfil, finnType, populaere } from './katalog';
 import { NAARLAAST, naarLaast, useAapen } from './laast';
+import { SmartValg } from '../smart/SmartValg';
 import { useLager } from './lager';
 import { erListe } from './rull';
 import { Forhaandsvisning } from './RNFlis';
@@ -42,6 +43,7 @@ export function Flisvalg({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: 
     <>
       {bilder.length ? null : <View style={{ alignItems: 'center' }}><Forhaandsvisning t={t} b={f.b} h={f.h} valg={valg} bredde={Math.min(420, nav.bredde - 32)} hoyde={210} /></View>}
       {bilder.map((v) => <Utseender key={v.id} v={v as Valg & { slag: 'ett' }} f={f} t={t} valg={valg} sett={(x) => sett(v, x)} />)}
+      {f.type === 'smart' ? <SmartValg f={f} /> : null}
       <Gruppe>
         {forst.map((v) => <Valgrad key={v.id} v={v} verdi={valg[v.id]} sett={(x) => sett(v, x)} />)}
         {visNaar ? <Tomvalg key="tom" f={f} t={t} valg={valg} sett={sett} navn="Når den ikke skal vises" staar="Bare navnet" /> : null}
@@ -166,11 +168,12 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
         <View key="symbol" style={{ padding: 14, gap: 10 }}><Tk>Symbol</Tk><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[t.ikon, ...SYMBOLER.filter((x) => x !== t.ikon)].map((x) => { const p = (str('ikon') || t.ikon) === x; return <Pressable key={x} onPress={() => { tikk(); s('ikon', 'Symbol', x === t.ikon ? null : x); }} accessibilityRole="button" accessibilityLabel={x} accessibilityState={{ selected: p }} style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: p ? c.bla : c.fyll }}><Ikon navn={x} str={20} farge={p ? '#fff' : c.tekst} /></Pressable>; })}</View></View>
       </Gruppe>
   );
+  const privat = !!bareProfil(t);
   if (hva === 'vises') return (
-      <Gruppe fot={aapen ? undefined : 'Åpne veggen for å endre hva som vises når den er låst.'}>
-        {aapen ? <EttValg key="l" navn="Når veggen er låst" mulige={NAARLAAST} valgt={naarLaast(valg, t.kunNaer)} sett={(x) => s('naarLaast', 'Når veggen er låst', x)} /> : <Rad key="l" navn="Når veggen er låst" verdi={NAARLAAST.find((x) => x.v === naarLaast(valg, t.kunNaer))!.navn} dempet />}
-        {aapen ? <EttValg key="b" navn="Når vi har besøk" mulige={[{ v: '', navn: 'Som låst' }, ...NAARLAAST]} valgt={str('naarBesok')} sett={(x) => s('naarBesok', 'Når vi har besøk', x || null)} /> : null}
-        <EttValg key="hv" navn="Vises for" mulige={[{ v: 'alle', navn: 'Alle' }, { v: 'Tor', navn: 'Tor' }, { v: 'Elisabeth', navn: 'Elisabeth' }, { v: 'begge', navn: 'Oss to' }, { v: 'Gjest', navn: 'Gjester' }]} valgt={str('hvem', t.kunTor ? 'Tor' : 'alle')} sett={(x) => s('hvem', 'Vises for', x)} />
+      <Gruppe fot={aapen || privat ? undefined : 'Åpne veggen for å endre hva som vises når den er låst.'}>
+        {privat ? null : aapen ? <EttValg key="l" navn="Når veggen er låst" mulige={NAARLAAST} valgt={naarLaast(valg, t.kunNaer)} sett={(x) => s('naarLaast', 'Når veggen er låst', x)} /> : <Rad key="l" navn="Når veggen er låst" verdi={NAARLAAST.find((x) => x.v === naarLaast(valg, t.kunNaer))!.navn} dempet />}
+        {aapen && !privat ? <EttValg key="b" navn="Når vi har besøk" mulige={[{ v: '', navn: 'Som låst' }, ...NAARLAAST]} valgt={str('naarBesok')} sett={(x) => s('naarBesok', 'Når vi har besøk', x || null)} /> : null}
+        {privat ? null : <EttValg key="hv" navn="Vises for" mulige={[{ v: 'alle', navn: 'Alle' }, { v: 'Tor', navn: 'Tor' }, { v: 'Elisabeth', navn: 'Elisabeth' }, { v: 'begge', navn: 'Oss to' }, { v: 'Gjest', navn: 'Gjester' }]} valgt={str('hvem', t.kunTor ? 'Tor' : 'alle')} sett={(x) => s('hvem', 'Vises for', x)} />}
         <EttValg key="vt" navn="Vis til" mulige={[{ v: '', navn: 'Alltid' }, ...(h ? [{ v: 'h', navn: `Avtalen er over, ${kl(h.slutt)}` }] : []), { v: 'k', navn: 'Kl. 23 i kveld' }, { v: 'u', navn: 'Uka er over' }, ...(slutt && slutt > naa && ![kveld, helg, h?.slutt].includes(slutt) ? [{ v: 'n', navn: `${dagord(slutt)} ${kl(slutt)}` }] : []), { v: 'd', navn: 'Velg dato' }]} valgt={!slutt || slutt < naa ? '' : slutt === h?.slutt ? 'h' : slutt === kveld ? 'k' : slutt === helg ? 'u' : 'n'}
           sett={async (x) => { const nyTid = x === 'h' ? h!.slutt : x === 'k' ? kveld : x === 'u' ? helg : x === 'd' ? new Date(await velgDato(naa)).setHours(23, 0, 0, 0) : x === 'n' ? slutt! : null; const a = settValg(f, { visSlutt: nyTid, visHendelse: x === 'h' ? h!.id : null }); boble(nyTid ? `Vises til ${dagord(nyTid)} ${kl(nyTid)}` : 'Vises alltid', a); }} />
         <Bryterrad key="t" navn="Bare til bestemte tider" paa={tider} sett={(x) => { const a = settValg(f, x ? { visFra: 6, visTil: 10 } : { visFra: null, visTil: null, visDager: null }); boble('Tidene er endret', a); }} />

@@ -2,8 +2,8 @@ import { type Flis, fliser as broFliser, husk, innhold, lagreFliser as broLagre,
 import { type Hendelse, utfor } from '../fliser/data';
 import { hoytidstema, tema, type TemaId, temaFarge, temaStil } from '../tema/temaer';
 import { type Stil, VANLIG } from '../tema/stil';
-import { boble } from './butikk';
-import { finnType, katalog, startFor, tegnesHer } from './katalog';
+import { boble, gjortB } from './butikk';
+import { bareProfil, finnType, katalog, startFor, tegnesHer } from './katalog';
 import { alle, hent, lagButikk, skriv } from './lager';
 import { ledig, medStr, pakk, settOpp, storste } from './plass';
 import { kl } from './tid';
@@ -32,6 +32,8 @@ export function profil(): Profil {
 }
 export function velgProfil(p: Profil) {
   const rn = p === 'Oss' || p === 'Gjest' ? p : '';
+  // Lista over det som er gjort, følger ikke med til den neste
+  if (p !== profil()) gjortB.sett([]);
   egen.sett(rn); husk('visProfil', rn);
   if (!rn && les().profil !== p) si({ type: 'profil', id: p });
 }
@@ -144,7 +146,10 @@ export function behold() {
 // ---------- Flisene ----------
 /** Hvem en flis er for. Valget bak blyanten går foran flisas standard. */
 export function forHvem(type: string, valg: Record<string, unknown>, p: Profil = profil()): boolean {
-  const T = finnType(type), kunTor = T ? T.kunTor : les().typer.find((x) => x.type === type)?.kunTor;
+  const T = finnType(type), eier = bareProfil(T);
+  // Går foran alle valg: ingen kan åpne dem for andre bak blyanten
+  if (eier) return eier === p;
+  const kunTor = T ? T.kunTor : les().typer.find((x) => x.type === type)?.kunTor;
   // Flisene Swift tegner: appen passer selv på at Elisabeth ikke får Tors
   const h = T && tegnesHer(type) && typeof valg.hvem === 'string' && valg.hvem ? valg.hvem : kunTor ? 'Tor' : 'alle';
   if (h === 'alle') return true;
@@ -156,7 +161,7 @@ export const tillatte = (p: Profil = profil()): string[] | null => (p === 'Tor' 
 export const settTillatte = (p: Profil, typer: string[] | null) => skriv(`tillatt.${p}`, typer);
 export const erTillatt = (type: string, p: Profil = profil()) => { const l = tillatte(p); return !l || l.includes(type); };
 /** Flisene denne profilen kan velge mellom: tillatt, og for den som er framme */
-export const katalogFor = (p: Profil = profil()) => katalog().filter((t) => erTillatt(t.type, p) && (p === 'Tor' || forHvem(t.type, {}, p)));
+export const katalogFor = (p: Profil = profil()) => katalog().filter((t) => erTillatt(t.type, p) && (p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
 const lov = (f: Flis[]) => f.filter((x) => forHvem(x.type, valgFor(x)));
 /** Det han har satt opp, uten det midlertidige */
 export function fliserUten(naer = les().naer): Flis[] {
