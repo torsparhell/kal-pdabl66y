@@ -12,6 +12,7 @@ const APP: Record<string, [ikon: string, farge: string]> = {
   kalender: ['calendar', '#C2410C'], prikkalender: ['calendar.day.timeline.left', '#D32F2F'], brev: ['envelope.fill', '#1F87D1'], handle: ['cart.fill', '#339954'],
   beskjed: ['message.fill', '#DB4D87'], bilder: ['photo.on.rectangle.angled', '#A03BB0'], jobb: ['tram.fill', '#8A4AAD'], sparemal: ['target', '#E85454'],
   formue: ['chart.line.uptrend.xyaxis', '#0A8278'], budsjett: ['creditcard.fill', '#7554CC'], smarthus: ['lightbulb.fill', '#CC8014'],
+  huske: ['pin.fill', '#40708C'], spotify: ['music.note', '#AE3D57'],
 };
 
 function useFarger() {

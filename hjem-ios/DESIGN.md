@@ -82,12 +82,11 @@
 - Hver profil har egne fliser. Den andre profilen viser bare fellesting (klokke, vær, handleliste, beskjeder, bilder) til egen innhenting er satt opp.
 - Alle kan bytte fritt; sikring vurderes senere. Nærhetsoppsettet gjelder bare Tor.
 
-## Klokkeappen og låseknappen (Tor 27.12.2026, skisse A)
-- Å åpne Hjemme på klokka, også fra urskiven, åpner veggen uten flere trykk. Klokka viser nedtelling og «Lås nå», og sier bare «åpen» når veggskjermen har kvittert.
+## Låseknappen (Tor 27.12.2026, skisse A)
+- Klokkeappen er tatt bort (Tor 28.12.2026: «jeg trenger ikke klokke app for å åpne veggen lengre så bare dropp hele funksjonen»). Bluetooth fra en knyttet enhet og fingeren åpner som før.
 - Øverst på veggen: «Lås opp» (fingeren) eller «Lås nå», bare i Tors profil. Minuttene velges i Innstillinger.
 - Innstillinger på veggen har en levende liste over Bluetooth-enheter i nærheten (seks, så «Se alle»). «Ikke åpne» sperrer enheten fra å åpne skjermen; sperrede står øverst med «Tillat».
 - Historikk (bare på skjermen): besøk, først og sist sett, og alt enheten sender; trykk på raden for detaljer. Valg: Bluetooth åpner for alle, eller bare sett over 10 eller 100 ganger.
-- Veien: klokke → iPhone (egen innlogging) → serveren (`hjem_vegg_opplas`) → veggskjermen. Serveren sier fra med en gang (28.12.2026). Er den direkte forbindelsen nede, spør veggskjermen hvert 3. sekund, ellers hvert minutt som reserve.
 
 ## Fargerik vegg uten topp- og bunnlinje (Tor 27.12.2026, godkjent skisse)
 - Ingen verktøylinje eller bunnlinje på veggen: én tynn klokkelinje med tid, profil, lås, tegning og batteri. Går foran regelen om systemets verktøylinje, bare på veggskjermen.
@@ -96,7 +95,7 @@
 - Formue, Budsjett og Sparemål har valget «Utseende»: Stort (den første skissen, standard) eller Kompakt (Tor 27.12.2026).
 
 ## Bare knyttede enheter åpner (Tor 27.12.2026 kl 16.21)
-- Bluetooth åpner bare for enheter knyttet til kontoen som vises (Tors klokke for Tor). Touch ID og klokke-appen virker som før. Går foran sperrelista og «sett over 10/100 ganger», som er tatt bort.
+- Bluetooth åpner bare for enheter knyttet til kontoen som vises (Tors klokke for Tor). Touch ID virker som før. Går foran sperrelista og «sett over 10/100 ganger», som er tatt bort.
 - Innstillinger: «Åpner skjermen» (knyttede), «Andre enheter i nærheten» med «Knytt», og historikk. Lista oppdateres hele tiden, sterkeste øverst.
 
 ## Alt i toppmenyen (Tor 27.12.2026 kl 16.23)
@@ -113,14 +112,14 @@
 - Husarbeid (egen flis) og Gjøreliste: som Gjøreliste-appen (rom i grått, hus i stedet for «(Tody)», poeng på hver rad).
 - Kalender (før «Liten måned»): Apples tradisjonelle stil. Almanakk-lista bruker Almanakks egne dagsrader.
 - Ny flis «Hjemmet»: lys, støvsuger, bil og musikk; rekkefølgen velges i flisas innstillinger.
-- Besøk: BARE en av/på-bryter i toppmenyen, uten tekst og uten ramme (Tor: det blir rart overfor gjester å vise hvor tydelig vi skjuler noe). På = verken Bluetooth, fingeren eller klokka åpner.
+- Besøk: BARE en av/på-bryter i toppmenyen, uten tekst og uten ramme (Tor: det blir rart overfor gjester å vise hvor tydelig vi skjuler noe). På = verken Bluetooth eller fingeren åpner.
 - Profilknappene har egne farger og ikoner; i Rediger åpner de «Profil». Elisabeth starter i søt goth.
 - Åpninger: Vend (standard), Gli opp, Bølge, Gardin, Kortstokk, Fokus – velges i Innstillinger.
 - Knappen for å tegne/skrive beskjeder er tatt bort (TegneView slettet).
 - Parkert av Tor: «Hey Claude» og Elisabeths Bluetooth-signal.
 
 ## Låst fullskjerm, Google Foto og justeringer (Tor 27.12.2026 kl. 19.31, godkjente skisser)
-- «Lås» i fullskjerm låser flisa: ingen annen vei ut enn «Lås opp» med Touch ID (iPad-koden som reserve). Hold på en flis er fortsatt redigering.
+- Låst fullskjerm er tatt bort (Tor 28.12.2026: «Besøkmodus er bra nok»). Fullskjerm uten lås skal finnes. Hold på en flis er fortsatt redigering.
 - Bildeflisa i fullskjerm: sveip, «Album» (rutenett) og «Selfie».
 - Bildekilde per flis: Bilder på iPaden eller Google Foto (bare bildene man selv velger). Samsung Galleri har ingen åpning for iPad.
 - Jobb: dagslista uten «Dagsverk N», uten vakttiden gjentatt og uten «Varighet».
@@ -139,7 +138,7 @@
 - Brev-flisa: ingen «og N til»; plassen går til utdrag fra e-postene, øverst først (27.12 kl. 20.34).
 
 ## 27.12 kl. 20.37–20.41 (Tor)
-- Fullskjermikonet på flisene er fjernet «for nå». Fullskjerm og lås har dermed ingen inngang før Tor velger en (forslag: trykk på tittelen).
+- Fullskjermikonet på flisene er fjernet «for nå». Fullskjerm har dermed ingen inngang på den vanlige veggen. På React Native-veggen kan flisene maksimeres (se nederst).
 - Jobb: «I morgen 04:10 – 11:09» på én linje der det får plass.
 
 ## Sluttid i Jobb-flisa (Tor 27.12.2026: «Ja bygg det»)
@@ -150,7 +149,7 @@
 - Tor: «indre skjerm blir en 1-1 speiling av iPad», «all fremtidig utvikling for iPad også blir speilet», «den skal være live og speilet slik at hvis jeg flytter på tiles i indre skjerm skal det skje med en gang på iPaden».
 - Den indre skjermen viser den samme `VeggView`, tegnet i iPadens mål og krympet (`VeggSpeil.swift`). Lag ALDRI en egen iPhone-utgave av veggen, og ikke sjekk `userInterfaceIdiom` i flisene. Bruker du fingerens avstand på skjermen (`.global`), del på `veggSkala`.
 - Live begge veier (`VeggSynk`): fliser, plass, størrelse og valg i flisene for Nær og Borte og begge profilene, åpning, besøk, og profilenes navn, ikon og farge. Får veggen et nytt valg som endrer utseendet, legg det inn der.
-- Hver skjerm for seg: om Nær eller Borte er framme, og hvilken profil. Nær/Borte-valget i Rediger og låseknappen er de samme som på iPaden. Bluetooth og klokka virker bare på selve veggskjermen.
+- Hver skjerm for seg: om Nær eller Borte er framme, og hvilken profil. Nær/Borte-valget i Rediger og låseknappen er de samme som på iPaden. Bluetooth virker bare på selve veggskjermen.
 - Den ytre skjermen har sin egen visning og endres bare når Tor sier det. Vil han prøve ut noe der først, flyttes det til den felles veggen bare når han sier det.
 
 ## Prøveveggen (Tor 28.12.2026: «ikke den nye standarden … teste det ut først»)
@@ -169,3 +168,14 @@
 - Palett nede til venstre bytter mellom Livlig og Tradisjonell på flisene fra appene, som på den vanlige veggen (Tor 28.12 kl. 08.55). Bilder, Almanakk og Kalender har bare sin egen stil. De nye flisene velger farge bak blyanten.
 - «Legg til»: alle flisene har farget ikon, også de fra appene (Tor 28.12 kl. 08.07: «de «gamle» appene hadde bare grått ikon»).
 - Swift-prøven (`ProveVegg`) fjernes når denne tar over.
+
+## Runden 28.12.2026 (Tor kl. 09.03: «Skissene er gode, bygg det», og kl. 09.10)
+- **Pluss på tom plass** (React Native-veggen, bare i Rediger): stiplet, mørk plakat med blått pluss. Tomme ruter slås sammen til størst mulige rektangler; et L-formet hull blir flere plakater. Trykk åpner den samme «Legg til», og flisa fyller akkurat den plassen. «Legg til» øverst finner plass selv; for flisene fra appene velges størrelsen først, på den samme siden som på den vanlige veggen (`FlisStorrelser`).
+- **Profilknappene** deler all plassen mellom klokka og knappene til høyre, 56 punkter høye, med egne tegninger (`ProfilTegning.swift`): Tor har fjell, sol og tog, Elisabeth måne, flaggermus og gravsteiner. Tegningen hører til profilen; fargen, ikonet og navnet følger profilsiden. Valgt har hvit ramme, den andre er dempet.
+- **Besøk:** av = «Besøk» og «Holder veggen låst» til venstre for bryteren. På = bare bryteren (gjestene skal ikke se at noe er skjult).
+- **Spotify-flisa** styrer Spotify-appen på den samme skjermen. Ingen egen «sover»-visning: Spill vekker Spotify, og skjermen er innom den et øyeblikk. Siste låt står alltid. Listeknappen øverst til høyre (fra Medium) åpner spillelistene. Aldri Spotifys logo eller grønnfarge. Hver profil logger inn på sine egne spillelister.
+- **Huskeliste** er en egen flis: den samme lista som på telefonen og «Husk» til Siri. Det som haster øverst, avkryssing med Angre i boblen.
+- **Maksimer** (React Native-veggen, prøves ut): knapp, tittel eller hele flisa, valgt med raden `hjem.prove.rn.valg.stor`. Går tilbake etter 15 minutter.
+- **Brev-flisa:** «Ingen uleste e-poster.» når den er tom, «Prøv igjen» ved feil, og trykk på en e-post åpner den i Brev.
+- **Aldri halve rader:** Kalender-flisa viser stor dato, så lav dato, så bare denne uka, etter hva som får plass. Handlelista viser hele varer og «og N til». En lang beskjed får mindre skrift, og kan til slutt rulles.
+- «Kalendere på veggen» er tatt ut av Innstillinger: den styrte ingenting på iPhone og iPad. Kalenderne velges bak blyanten på flisa.

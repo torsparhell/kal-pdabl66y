@@ -2,6 +2,7 @@
 // Viser at React Native-skjermen kommer i gang: klokka tegnes av React Native (Tor 28.12.2026).
 
 import SwiftUI
+import Vision
 
 @main
 struct SkjermbildeApp: App {
@@ -28,6 +29,86 @@ enum SBHjem {
         UserDefaults.standard.set(try? JSONSerialization.data(withJSONObject: rader), forKey: "hjem.rn.rader")
     }
 
+    /// Bare de siste linjene vises i loggen til jobben, så alt samles og skrives til slutt i hver runde
+    static var linjer: [String] = []
+    static func noter(_ t: String) { linjer.append("RN " + t); print("RN " + t); fflush(stdout) }
+
+    static var vindu: UIWindow? {
+        let v = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return v.first(where: \.isKeyWindow) ?? v.first
+    }
+
+    /// Teksten som faktisk står på skjermen (SwiftUI-tekst finnes ikke som UIView-etiketter)
+    static func lest() async -> [String] {
+        guard let v = vindu else { return [] }
+        let f = UIGraphicsImageRendererFormat(); f.scale = 4
+        let bilde = UIGraphicsImageRenderer(bounds: v.bounds, format: f).image { _ in v.drawHierarchy(in: v.bounds, afterScreenUpdates: true) }
+        guard let cg = bilde.cgImage else { return [] }
+        return await Task.detached {
+            let r = VNRecognizeTextRequest()
+            r.recognitionLevel = .accurate
+            r.minimumTextHeight = 0.004
+            do { try VNImageRequestHandler(cgImage: cg).perform([r]) } catch { return ["tekstlesing feilet: \(error)"] }
+            return (r.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        }.value
+    }
+
+    static func plakater() -> [String] {
+        func finn(_ v: UIView) -> [UIView] { (v.accessibilityLabel == "Legg til flis her" ? [v] : []) + v.subviews.flatMap(finn) }
+        return (vindu.map(finn) ?? []).map { "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))" }
+    }
+
+    /// Vegg med hull: en L (kolonnen til høyre og ruta nederst i midten)
+    static func leggHull() {
+        let f = { (type: String, x: Int, y: Int, b: Int, h: Int) in ["id": type, "type": type, "x": x, "y": y, "b": b, "h": h] as [String: Any] }
+        // Som en rad fra serveren: broen har alt lest det som lå på disken
+        let rad: [String: Any] = ["v": [f("klokke", 0, 0, 2, 1), f("spotify", 0, 1, 1, 2), f("handle", 1, 1, 1, 2), f("beskjed", 0, 3, 1, 1)]]
+        if let d = try? JSONSerialization.data(withJSONObject: rad) { RNBro.shared.ta("hjem.prove.rn.vegg.Tor.borte", d) }
+    }
+
+    static func prøvHull() async {
+        try? await Task.sleep(for: .seconds(3))
+        noter("plakater utenfor Rediger: \(plakater().count)")
+        noter("Spotify uten client ID: \(await lest().contains { $0.contains("ikke satt opp") }), klient \(SpotifyStyrer.shared.klient ?? "nil")")
+        Vegg.shared.rediger = true
+        try? await Task.sleep(for: .seconds(2))
+        noter("plakater i Rediger: \(plakater())")
+        // Størrelsen valgt på Swift-siden, som når han velger en app-flis fra «Legg til»
+        RNBro.shared.ta(#"{"type":"velgStorrelse","flis":"huske"}"#)
+        try? await Task.sleep(for: .seconds(2))
+        noter("størrelsessiden: \(await lest().filter { $0.contains("Huske") || $0.contains("Legg til") || $0.contains("Avbryt") })")
+        RNBro.shared.størrelse = nil
+        try? await Task.sleep(for: .seconds(1))
+        RNBro.shared.valgt(VeggFlis(type: .huske, x: 0, y: 0, b: 1, h: 2))
+        try? await Task.sleep(for: .seconds(2))
+        let r = RNBro.shared.rammer.first { $0.flis.type == .huske }
+        noter("huskeflisa: \(r.map { "rute \($0.flis.x),\($0.flis.y) str \($0.flis.b)x\($0.flis.h)" } ?? "mangler"), plakater igjen \(plakater().count)")
+        Vegg.shared.rediger = false
+    }
+
+    static func prøvTopp() async {
+        Naerhet.shared.besøk = false
+        try? await Task.sleep(for: .seconds(2))
+        noter("toppen, Besøk av: \(await lest().prefix(8))")
+        Naerhet.shared.besøk = true
+        try? await Task.sleep(for: .seconds(2))
+        let på = await lest()
+        noter("Besøk på, teksten borte: \(!på.contains { $0.contains("Besøk") || $0.contains("Holder") }), \(på.prefix(6))")
+        Naerhet.shared.besøk = false
+        // Maksimert: de andre skjules og kommer tilbake uten å bygges opp på nytt
+        func flater() -> [ObjectIdentifier] { (vindu.map(alleFlater) ?? []).map { ObjectIdentifier($0) } }
+        func alleFlater(_ v: UIView) -> [UIView] { (String(describing: type(of: v)).contains("_UIHostingView") ? [v] : []) + v.subviews.flatMap(alleFlater) }
+        let før = Set(flater())
+        let klokke = RNBro.shared.rammer.map { r in "{\"flis\":{\"type\":\"\(r.flis.type.rawValue)\",\"x\":\(r.flis.x),\"y\":\(r.flis.y),\"b\":\(r.flis.b),\"h\":\(r.flis.h)},\"x\":\(r.x),\"y\":\(r.y),\"b\":\(r.b),\"h\":\(r.h)}" }
+        RNBro.shared.ta(#"{"type":"rammer","rammer":[{"flis":{"type":"klokke","x":0,"y":0,"b":3,"h":4},"x":10,"y":52,"b":1060,"h":660}],"foran":[]}"#)
+        try? await Task.sleep(for: .seconds(1))
+        RNBro.shared.ta("{\"type\":\"rammer\",\"rammer\":[\(klokke.joined(separator: ","))],\"foran\":[]}")
+        try? await Task.sleep(for: .seconds(1))
+        noter("maksimert og minimert, samme flater: \(før == Set(flater())) (\(før.count))")
+        noter("bro \(RNKode.bro)")
+        print("— SAMLET —"); linjer.forEach { print($0) }; fflush(stdout); linjer = []
+    }
+
     static func skriv(_ hva: String) async {
         try? await Task.sleep(for: .seconds(4))
         func tekster(_ v: UIView) -> [String] { [v.accessibilityLabel].compactMap { $0 } + v.subviews.flatMap(tekster) }
@@ -41,16 +122,16 @@ enum SBHjem {
     /// Og: innstillingene til en ekte flis skal gå til React Native og tilbake.
     static func prøvFlisvalg() async {
         let vindu = Selector(("window")), d = UIApplication.shared.delegate as? NSObject
-        print("RN vindu: svarer \(d?.responds(to: vindu) == true), fikk \(d?.perform(vindu)?.takeUnretainedValue() is UIWindow)")
+        noter("vindu: svarer \(d?.responds(to: vindu) == true), fikk \(d?.perform(vindu)?.takeUnretainedValue() is UIWindow)")
         Vegg.shared.rediger = true
         try? await Task.sleep(for: .seconds(3))
         RNBro.shared.ta(#"{"type":"innstillinger","flis":{"id":"klokke","type":"klokke","x":1,"y":3,"b":2,"h":1}}"#)
         if var f = RNBro.shared.flisvalg { f.utseende = "livlig"; RNBro.shared.endret(f) }
         await skriv("flisvalg")
-        print("RN flisvalg kom tilbake: \(RNBro.shared.rammer.contains { $0.flis.type == .klokke && $0.flis.utseende == "livlig" && $0.flis.b == 2 })")
+        noter("flisvalg kom tilbake: \(RNBro.shared.rammer.contains { $0.flis.type == .klokke && $0.flis.utseende == "livlig" && $0.flis.b == 2 })")
         fflush(stdout)
         // Paletten på klokka: lagret i React Native, og flisa får stilen
-        print("RN stiler: \(VeggFlis(type: .klokke, x: 0, y: 0, b: 1, h: 1).harStiler), kalender \(VeggFlis(type: .kalender, x: 0, y: 0, b: 1, h: 1).harStiler)")
+        noter("stiler: \(VeggFlis(type: .klokke, x: 0, y: 0, b: 1, h: 1).harStiler), kalender \(VeggFlis(type: .kalender, x: 0, y: 0, b: 1, h: 1).harStiler)")
         fflush(stdout)
         Vegg.shared.rediger = false
     }
@@ -60,6 +141,8 @@ enum SBHjem {
             SBScene("vegg", sider: 1, for_: { legg(fest: false) }, etter: { await skriv("vegg") }) { vegg },
             SBScene("rediger", sider: 1, etter: { Vegg.shared.rediger = true; await skriv("rediger") }) { vegg },
             SBScene("flisvalg", sider: 1, etter: { await prøvFlisvalg() }) { vegg },
+            SBScene("hull", sider: 1, for_: { leggHull() }, etter: { await prøvHull() }) { vegg },
+            SBScene("topp", sider: 1, etter: { await prøvTopp() }) { vegg },
             SBScene("legg-til", sider: 1, etter: { Vegg.shared.visLeggTil = true; await skriv("legg-til") }) { vegg },
         ]
     }

@@ -42,6 +42,36 @@ function medNy(alle: Flis[], id: string, type: string, b: number, h: number, fel
   return null;
 }
 
+type Plass = { x: number; y: number; b: number; h: number };
+
+/** De tomme rutene som størst mulige rektangler, aldri oppå hverandre. Et hull formet som en L blir flere. */
+export function tomme(alle: Plass[]): Plass[] {
+  const tatt = [...alle];
+  const fri = (p: Plass) => !tatt.some((a) => a.x < p.x + p.b && p.x < a.x + a.b && a.y < p.y + p.h && p.y < a.y + a.h);
+  const ut: Plass[] = [];
+  for (;;) {
+    let best: Plass | null = null;
+    for (let y = 0; y < RAD; y++) for (let x = 0; x < KOL; x++) for (let h = 1; y + h <= RAD; h++) for (let b = 1; x + b <= KOL; b++) {
+      const p = { x, y, b, h };
+      if (fri(p) && (!best || b * h > best.b * best.h)) best = p;
+    }
+    if (!best) return ut;
+    ut.push(best);
+    tatt.push(best);
+  }
+}
+
+/** Flisa i akkurat den størrelsen: ledig plass først, ellers der de som ligger i veien kan flyttes */
+function medStr(alle: Flis[], f: Flis): Flis[] | null {
+  const p = ledig(alle, f.b, f.h);
+  if (p) return [...alle, { ...f, ...p }];
+  for (let y = 0; y + f.h <= RAD; y++) for (let x = 0; x + f.b <= KOL; x++) {
+    const ut = plasser(alle, { ...f, x, y });
+    if (ut) return ut;
+  }
+  return null;
+}
+
 type Dra = { id: string; dx: number; dy: number; hjorne: boolean };
 type Boble = { tekst: string; angre?: () => void };
 
@@ -51,13 +81,15 @@ function Vegg() {
   const [dra, settDra] = useState<Dra | null>(null);
   const [endre, settEndre] = useState<string | null>(null);
   const [leggTil, settLeggTil] = useState(false);
+  /** Den tomme plassen han trykket på. null: «Legg til» øverst, som finner plass selv. */
+  const [hit, settHit] = useState<Plass | null>(null);
   const [boble, settBoble] = useState<Boble | null>(null);
   /** Flisa som dekker hele veggen, og når den ble det */
   const [stor, settStor] = useState<{ id: string; tid: number } | null>(null);
   const alle = fliser();
   const cb = (mal.b - 2 * LUFT - LUFT * (KOL - 1)) / KOL, ch = (mal.h - LUFT - LUFT * (RAD - 1)) / RAD;
 
-  useEffect(() => { if (t.leggTil) { settLeggTil(true); utfort('leggTil'); } }, [t.leggTil]);
+  useEffect(() => { if (t.leggTil) { settHit(null); settLeggTil(true); utfort('leggTil'); } }, [t.leggTil]);
   useEffect(() => {
     if (!boble) return;
     const u = setTimeout(() => settBoble(null), 6000);
@@ -136,9 +168,14 @@ function Vegg() {
   };
 
   const ingenPlass = () => settBoble({ tekst: 'Veggen er full. Ta bort en flis først' });
+  /** Rett i den tomme plassen. Er den fylt fra en annen skjerm imens, finnes plass som ellers. */
+  const iPlassen = (id: string, type: string): Flis[] | null => {
+    const naa = fliser();
+    return hit && !naa.some((a) => over({ id: '', type: '', ...hit }, a)) ? [...naa, { id, type, ...hit }] : null;
+  };
   const leggPaa = (id: string, i: Innhold): boolean => {
     const { b, h } = STANDARD[i.type];
-    const etter = medNy(fliser(), id, i.type, b, h);
+    const etter = iPlassen(id, i.type) ?? medNy(fliser(), id, i.type, b, h);
     if (!etter) { ingenPlass(); return false; }
     lagreFliser(etter);
     // Tors andre oppsett får den også når det er plass
@@ -148,8 +185,35 @@ function Vegg() {
     return true;
   };
 
+  // Størrelsen er valgt på Swift-siden, der flisa vises før den legges til
+  useEffect(() => {
+    const ny = t.nyFlis;
+    if (!ny) return;
+    utfort('nyFlis');
+    const for_ = fliser(), naer = t.naer;
+    if (for_.some((a) => a.id === ny.type)) return;
+    const etter = medStr(for_, { id: ny.type, type: ny.type, x: 0, y: 0, b: klem(ny.b, 1, KOL), h: klem(ny.h, 1, RAD) });
+    if (!etter) { settBoble({ tekst: 'Ikke plass til den størrelsen. Ta bort en flis først' }); return; }
+    lagreFliser(etter);
+    // Måtte noen flyttes, skal det kunne angres
+    if (for_.some((a) => { const b = etter.find((e) => e.id === a.id); return b?.x !== a.x || b?.y !== a.y; })) {
+      settBoble({ tekst: 'Andre fliser er flyttet for å få plass', angre: () => lagreFliser(for_, naer) });
+    }
+  }, [t.nyFlis]);
+
   return (
     <View style={{ flex: 1 }} pointerEvents="box-none" onLayout={(e: LayoutChangeEvent) => settMal({ b: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {/* Under flisene, så draing ikke forstyrres (Tor 28.12.2026) */}
+      {mal.b && t.klar && t.rediger ? tomme(alle).map((p) => {
+        const r = ramme({ id: '', type: '', ...p });
+        return (
+          <Pressable key={`tom${p.x}${p.y}${p.b}${p.h}`} accessibilityRole="button" accessibilityLabel="Legg til flis her" onPress={() => { settHit(p); settLeggTil(true); }}
+            style={({ pressed }) => [st.tom, { left: r.x, top: r.y, width: r.b, height: r.h }, pressed && { opacity: 0.6 }]}>
+            <View style={st.pluss}><Ikon navn="plus" str={26} farge="#4193FF" /></View>
+          </Pressable>
+        );
+      }) : null}
+
       {mal.b && t.klar ? alle.map((f) => {
         const r = ramme(f);
         // zIndex, ikke ny rekkefølge: bytter flisa plass i lista, mister den fingeren midt i draget
@@ -204,8 +268,10 @@ function Vegg() {
           fraFor={(id) => { settLeggTil(false); leggPaa(id, innhold(id)!); }}
           app={(type) => {
             settLeggTil(false);
-            const etter = medNy(fliser(), type, type, 1, 2);
-            if (etter) lagreFliser(etter); else ingenPlass();
+            const rett = iPlassen(type, type);
+            if (rett) { lagreFliser(rett); return; }
+            // Velg størrelse og se flisa først, på den samme siden som den vanlige veggen. Arket må få lukke seg først.
+            setTimeout(() => si({ type: 'velgStorrelse', flis: type }), 600);
           }} />
       ) : null}
       {endre ? <EndreArk id={endre} lukk={() => settEndre(null)} /> : null}
@@ -275,6 +341,8 @@ const st = StyleSheet.create({
   storMerke: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(60,60,64,.75)', alignItems: 'center', justifyContent: 'center' },
   storTittel: { position: 'absolute', left: 0, right: 0, top: 0, height: 44 },
   minimer: { position: 'absolute', right: LUFT, top: 5, borderRadius: 20, backgroundColor: 'rgba(60,60,64,.95)' },
+  tom: { position: 'absolute', borderRadius: 28, borderCurve: 'continuous', borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(140,140,150,.7)', backgroundColor: 'rgba(44,44,46,.55)', alignItems: 'center', justifyContent: 'center' },
+  pluss: { width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(65,147,255,.2)', alignItems: 'center', justifyContent: 'center' },
   boble: { position: 'absolute', bottom: 22, alignSelf: 'center', maxWidth: '80%', flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingRight: 10, minHeight: 56, borderRadius: 28, backgroundColor: 'rgba(44,44,46,.97)' },
   feil: { position: 'absolute', top: 0, left: LUFT, right: LUFT, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24, backgroundColor: 'rgba(44,44,46,.97)' },
 });

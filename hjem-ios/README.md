@@ -17,7 +17,7 @@ Appen er laget i App Store Connect under navnet «bumhjem» (29.11.2026). På hj
 - Feiler hentingen, vises raden «Uten nett» / «Får ikke kontakt» øverst med hvor gamle dataene er og hvor mange endringer som venter.
 
 ## Veggskjerm på iPad (30.11.2026)
-iPaden viser store fliser: klokke, vær, husk i dag, siste beskjed, kalender (i dag og i morgen) og handleliste. Kalenderen hentes fra kalenderne som er lagt inn på iPaden selv (Innstillinger → Kalender → Kontoer). Første gang spør appen om tilgang til kalenderen.
+iPaden viser store fliser: klokke, vær, husk i dag, siste beskjed, kalender (i dag og i morgen) og handleliste. Kalenderen hentes fra Google med nøklene på serveren (`VeggKalender`), og kalenderne velges bak blyanten på flisa.
 
 ## Veggen på iPhone Duo (28.12.2026)
 Åpnes telefonen, viser den indre skjermen den samme veggen som iPaden, krympet. Flyttes en flis på den ene, flyttes den på den andre (`VeggSynk`, rader «hjem.vegg.…» i `hjem_innstillinger`, sanntid i `VeggSynk.lytt`). iPaden legger inn første utgave, så den må ha åpnet den nye versjonen én gang.
@@ -30,6 +30,12 @@ iPaden viser store fliser: klokke, vær, husk i dag, siste beskjed, kalender (i 
 ## Telefonen i bildeflisa (27.12.2026)
 - Hold på flisa, blyanten, «Kilde: Telefonen». Albumet velges på telefonen (Hjem på Android → Innstillinger → «Album til veggen»).
 - Bildene ligger i den private Storage-bøtta `hjem-veggbilder` og lastes ned til iPaden (hvert 5. minutt mens flisa vises). Det som tas ut av albumet, slettes også på iPaden.
+
+## Spotify-flisa (28.12.2026)
+- Styrer Spotify-appen på den samme skjermen med Spotifys iOS SDK (`github.com/spotify/ios-sdk`, låst til 5.0.1 med revisjon). Krever Spotify-appen installert og logget inn, og Premium på kontoen som eier koblingen.
+- Koblingen lages hos Spotify (developer.spotify.com, Dashboard, Create app). Redirect URI: `no.sparhell.hjem.spotify://svar`. Bundle ID: `no.sparhell.hjem`. Kryss av for iOS og Web API. Andre enn eieren må legges inn under User Management.
+- Client ID legges i `hjem_innstillinger`, raden `spotify`: `{"v": {"klient": "<Client ID>"}}`. Appen finner den selv, uten ny versjon. Client secret skal aldri lagres noe sted.
+- Spillelistene: OAuth med PKCE per profil, `GET /v1/me/playlists`, tilgangene `playlist-read-private playlist-read-collaborative app-remote-control`. Nøklene ligger i nøkkelringen. Innloggingen varer i 180 dager.
 
 ## Varsler (0.3, 2.12.2026)
 - Innstillinger → Varsler → «Nye beskjeder og ting på listene» (på som standard på iPhone, av på iPad/veggskjerm).

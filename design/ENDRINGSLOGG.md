@@ -14,6 +14,9 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-28 | Hjemme iPhone og iPad | Store profilknapper med tegninger, forklaring ved Besøk når den er av, Spotify-flis, Huskeliste som egen flis, pluss på tomme plasser og størrelsesvalg i React Native-veggen | Tor 28.12.2026 kl. 09.03 og 09.10 («Skissene er gode, bygg det»). Angres: `git revert` av commitene «Hjem: … [bestilt]» fra 28.12 | se git | Til utprøving |
+| 2026-12-28 | Hjemme iPhone, iPad og Apple Watch | Klokkeappen og låst fullskjerm er tatt bort | Tor 28.12.2026 kl. 08.59 («bare dropp hele funksjonen») og 09.10 («Besøkmodus er bra nok»). Angres: `git revert` av «Hjem: klokkeåpning og låst fullskjerm ut» | se git | Ferdig |
+| 2026-12-28 | Hjemme iPhone og iPad | Kalender, handleliste og beskjed viser aldri halve rader. Brev har tomtekst, «Prøv igjen» og åpner e-posten i Brev. «Kalendere på veggen» er ute av Innstillinger | Feilregisteret. Angres: som over | se git | Ferdig |
 | 2026-12-28 | Hjemme iPhone og iPad | React Native-veggen: knapp for Livlig/Tradisjonell på flisene i Rediger | Tor 28.12.2026 kl. 08.55. Angres: `git revert` av commiten «Hjem: Livlig og Tradisjonell» | se git | Prøve |
 | 2026-12-28 | Hjemme iPhone og iPad | React Native-veggen: en flis kan maksimeres over hele veggen, med «Minimer» og tilbake av seg selv etter 15 minutter. Knapp, tittel eller hele flisa prøves ut (raden hjem.prove.rn.valg.stor) | Tor 28.12.2026 kl. 09.10. Angres: slett raden hjem.prove.rn, og `git revert` av «Hjem: maksimer en flis» | se git | Prøve |
 | 2026-12-28 | Hjemme iPhone og iPad | React Native-veggen: blyant på alle flisene (velg kalendere i Almanakk osv.), og fargede ikoner på appene i «Legg til» | Tor 28.12.2026 kl. 08.04 og 08.07. Angres: `git revert` av commiten «Hjem: innstillinger for flisene» | se git | Prøve |
