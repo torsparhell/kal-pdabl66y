@@ -194,7 +194,7 @@ class RNKode(
         /** Fila over nett er tekst, så den kan ligge i den samme tabellen som koden til iPhone: denne linja, så koden i base64 */
         const val HODE = "hjem-rn-android 1\n"
 
-        /** Settes bare av testbygget (src/debug), så emulatoren kan hente fra prøveserveren */
+        /** Settes bare av testbygget (src/prove), så emulatoren kan hente fra prøveserveren */
         var proveadresse: String? = null
 
         fun sum(d: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(d).joinToString("") { "%02x".format(it) }

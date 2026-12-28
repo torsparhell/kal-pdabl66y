@@ -23,7 +23,7 @@ class ApiFeil(val kode: Int, melding: String) : Exception(melding)
  * Nøkkelen er den offentlige publishable-nøkkelen; tilgangen styres av innloggingen og RLS.
  */
 object Api {
-    /** Byttes bare ut av testbygget (src/debug), med en oppdiktet server på maskinen som kjører prøven */
+    /** Byttes bare ut av testbygget (src/prove), med en oppdiktet server på maskinen som kjører prøven */
     internal var prove: String? = null
     val URL: String get() = prove ?: "https://oqdjxiokzjepznvhbvkn.supabase.co"
     private const val KEY = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"

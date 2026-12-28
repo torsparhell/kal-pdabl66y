@@ -64,7 +64,7 @@ jobs:
         working-directory: hjem-android
         run: |
           set -o pipefail
-          gradle --no-daemon assembleDebug assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle --no-daemon assembleDebug assembleRelease assembleProve 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Tester og skjermbilder
         working-directory: hjem-android
@@ -93,7 +93,7 @@ jobs:
           grep -oE '<uses-permission[^>]*android:name="[^"]*"' hjem-android/app/build/intermediates/merged_manifests/release/*/AndroidManifest.xml | sed 's/.*name=//' | sort -u | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
-        with: { name: Hjem-prove-apk, retention-days: 3, path: hjem-android/app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: Hjem-prove-apk, retention-days: 3, path: hjem-android/app/build/outputs/apk/prove/app-prove.apk }
 
   # Selve appen i en emulator, mot en oppdiktet server på samme maskin. Går på GitHub, som har emulatoren; bygget er fra PC-en.
   emulator:
@@ -121,7 +121,7 @@ jobs:
       - name: Prøv appen
         run: |
           mv kode /tmp/kode; node hjem-android/prove/server.mjs 8787 /tmp/kode > server.log 2>&1 &
-          sleep 1; python3 hjem-android/prove/emulator.py apk/app-debug.apk bilder
+          sleep 1; python3 hjem-android/prove/emulator.py apk/app-prove.apk bilder
       # Chatten når ikke lageret for artefakter, så små utgaver av bildene (oppdiktede data) står også i loggen
       - name: Bildene i loggen
         if: always()
