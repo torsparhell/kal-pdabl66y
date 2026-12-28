@@ -12,10 +12,25 @@ enum Album {
         return ut.sorted { ($0.localizedTitle ?? "") < ($1.localizedTitle ?? "") }
     }
 
+    /// Album-id-ene er ulike på hver enhet. Mellom iPaden og iPhone Duo sendes derfor navnet, som «navn:Ferie».
+    static let navnMerke = "navn:"
+    static var harTilgang: Bool { [.authorized, .limited].contains(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
+
+    static func samling(_ id: String) -> PHAssetCollection? {
+        if id.hasPrefix(navnMerke) { return alle().first { $0.localizedTitle == String(id.dropFirst(navnMerke.count)) } }
+        return PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject
+    }
+
+    /// Albumet slik det sendes til den andre skjermen
+    static func delt(_ id: String) -> String {
+        guard !id.isEmpty, !id.hasPrefix(navnMerke), harTilgang, let navn = samling(id)?.localizedTitle else { return id }
+        return navnMerke + navn
+    }
+
     static func bilder(_ id: String) -> [PHAsset] {
-        let samling = id.isEmpty
+        let samling: PHAssetCollection? = id.isEmpty
             ? PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumFavorites, options: nil).firstObject
-            : PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject
+            : samling(id)
         guard let samling else { return [] }
         let valg = PHFetchOptions()
         valg.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
@@ -28,7 +43,12 @@ enum Album {
     /// Hvorfor flisa er tom. Loggen får bare antall, aldri noe fra bildene.
     static func hvorforTomt(_ id: String, status: PHAuthorizationStatus) -> String {
         let alt = PHAsset.fetchAssets(with: .image, options: nil).count
-        Feillogg.logg("vegg.bilder", "Tom flis: tilgang \(status == .limited ? "utvalgte" : "full"), \(id.isEmpty ? "Favoritter" : "album"), \(alt) bilder synlige")
+        // Flisa spør hvert minutt: logg bare når noe er endret (feiljakt 2026-12-27-hjem-bildeflis-logg)
+        let tilstand = "Tom flis: tilgang \(status == .limited ? "utvalgte" : "full"), \(id.isEmpty ? "Favoritter" : "album"), \(alt) bilder synlige"
+        if tilstand != UserDefaults.standard.string(forKey: "vegg.bilder.logget") {
+            UserDefaults.standard.set(tilstand, forKey: "vegg.bilder.logget")
+            Feillogg.logg("vegg.bilder", tilstand)
+        }
         if status == .limited {
             return "Hjemme får bare se utvalgte bilder. Gi full tilgang i iPadens Innstillinger, under Hjemme og Bilder."
         }
@@ -215,7 +235,11 @@ struct BilderValg: View {
             }
             Toggle("Tilfeldig rekkefølge", isOn: $tilfeldig)
         }
-        .task { albumene = Album.alle() }
+        .task {
+            albumene = Album.alle()
+            // Valgt på den andre skjermen: finn albumet med samme navn her
+            if album.hasPrefix(Album.navnMerke), let a = Album.samling(album) { album = a.localIdentifier }
+        }
         if kilde == "google" { GoogleFotoValg() }
         if kilde == "telefon" { TelefonValg() }
     }

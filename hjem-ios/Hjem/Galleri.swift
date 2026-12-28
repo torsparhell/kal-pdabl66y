@@ -90,8 +90,7 @@ struct AlbumKilde: Gallerikilde {
     }
 
     func lagre(_ foto: Data) async throws -> (bilde: Galleribilde, melding: String?) {
-        let samling = album.isEmpty ? nil
-            : PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [album], options: nil).firstObject
+        let samling = album.isEmpty ? nil : Album.samling(album)
         // Delte og synkroniserte album tar ikke imot nye bilder
         let iAlbum = samling?.canPerform(.addContent) ?? false
         let favoritt = album.isEmpty

@@ -9,16 +9,22 @@ struct HjemView: View {
     @State private var visInnst = false
     @Environment(\.scenePhase) private var fase
     @Environment(\.horizontalSizeClass) private var bredde
+    @Environment(\.verticalSizeClass) private var høyde
 
-    private var klokkelinje: Bool { store.erVegg && bredde == .regular }
+    /// Den indre skjermen på iPhone Duo viser iPad-veggen (Tor 28.12.2026). Den ytre har sin egen visning.
+    private var indre: Bool { UIDevice.current.userInterfaceIdiom == .phone && bredde == .regular && høyde == .regular }
+    private var vegg: Bool { store.erFastVegg && !indre }
+    private var klokkelinje: Bool { vegg && bredde == .regular }
 
     var body: some View {
         NavigationStack {
             Group {
-                if store.erVegg {
+                if vegg {
                     // Veggskjerm: store fliser som leses med et blikk (Tor 30.11.2026, se hjem-ios/DESIGN.md).
                     // Bare når «Visning: Veggskjerm» er valgt, ikke etter skjermbredden (Tor 12.12.2026, valg A).
                     VeggView(innstillinger: { visInnst = true })
+                        // Målet på veggen, så iPhone Duo tegner den i samme størrelse
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { VeggSynk.shared.meldSkjerm($0) }
                 } else {
                     List {
                         FrakobletSeksjon()
@@ -32,7 +38,7 @@ struct HjemView: View {
                 }
             }
             .refreshable { await store.last(); await MacData.shared.lastAlt(alt: false) }
-            .navigationTitle(store.erVegg ? "" : Dato.overskrift())
+            .navigationTitle(vegg ? "" : Dato.overskrift())
             .toolbar {
                 // På veggen ligger tannhjulet i redigeringslinja (Tor 27.12.2026)
                 if !klokkelinje {
@@ -45,8 +51,12 @@ struct HjemView: View {
             .toolbar(klokkelinje ? .hidden : .automatic, for: .navigationBar)
             .statusBarHidden(klokkelinje)
             .overlay(alignment: .bottom) { AngreBobler() }
-            .sheet(isPresented: $visInnst) { InnstillingerView().environmentObject(store) }
         }
+        // Ligger oppå, så siden på den ytre skjermen står der han forlot den når telefonen lukkes
+        .accessibilityHidden(indre)
+        .overlay { if indre { VeggSpeil(innstillinger: { visInnst = true }) } }
+        .onChange(of: indre, initial: true) { store.speiler = indre }
+        .sheet(isPresented: $visInnst) { InnstillingerView().environmentObject(store) }
         // Sparing, Julegaver, Huset og Gjøremål som på Mac (forslag 20.12.2026)
         .environmentObject(MacData.shared)
         // Hentes på nytt hver gang appen kommer fram (gk-hjem-04: før bare én gang, så tallene ble gamle).
@@ -490,8 +500,10 @@ struct TegningVisning: View, Equatable {
 // Tre kolonner liggende, to stående: klokke og vær · husk i dag og beskjed · kalender og handleliste.
 
 /// Skrift med fast grunnstørrelse som likevel følger Dynamic Type (brukes til de store tallene på veggen).
-private func storSkrift(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-    Font.system(size: UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: size), weight: weight)
+@MainActor private func storSkrift(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    // Speilet på iPhone Duo følger ikke telefonens tekststørrelse, ellers blir det ulikt veggen
+    let trekk = Store.shared.speiler ? UITraitCollection(preferredContentSizeCategory: .large) : nil
+    return Font.system(size: UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: size, compatibleWith: trekk), weight: weight)
 }
 
 struct VeggView: View {
@@ -533,6 +545,8 @@ struct VeggView: View {
         .background(Color(.systemGroupedBackground))
         .dynamicTypeSize(.xxLarge ... .accessibility3)
         .modifier(VeggHenting())
+        // Flyttes en flis på iPaden eller iPhone Duo, flyttes den her med en gang
+        .task { await VeggSynk.shared.lytt() }
     }
 
     @ViewBuilder private func vegginnhold(_ f: VeggFlis) -> some View {

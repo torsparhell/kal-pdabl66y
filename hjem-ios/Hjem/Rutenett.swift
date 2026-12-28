@@ -155,6 +155,32 @@ final class Vegg: ObservableObject {
     }
     private static func lagre(_ f: [VeggFlis], _ nøkkel: String) {
         UserDefaults.standard.set(try? JSONEncoder().encode(f), forKey: nøkkel)
+        VeggSynk.shared.endret()
+    }
+
+    // MARK: Felles for iPaden og iPhone Duo (VeggSynk)
+
+    /// Alle oppsettene, for begge profilene
+    static let alleNøkler: [String] = profiler.flatMap { [Vegg.nøkkel(Vegg.nøkkel, $0), Vegg.nøkkel(Vegg.nærNøkkel, $0)] }
+
+    func fliser(for n: String) -> [VeggFlis] {
+        if n == Self.nøkkel(Self.nøkkel, profil) { return borte }
+        if n == Self.nøkkel(Self.nærNøkkel, profil) { return nære }
+        let p = Self.profiler.first { n.hasSuffix(".\($0)") } ?? "Tor"
+        return n.hasPrefix(Self.nærNøkkel) ? Self.lesNære(p) : Self.les(n) ?? Self.startFor(p)
+    }
+
+    /// Fliser flyttet på den andre skjermen
+    func bruk(_ nye: [VeggFlis], for n: String) {
+        if n == Self.nøkkel(Self.nøkkel, profil) {
+            withAnimation(.spring) { borte = nye }
+            if oppsett == .borte { angre = nil }
+        } else if n == Self.nøkkel(Self.nærNøkkel, profil) {
+            withAnimation(.spring) { nære = nye }
+            if oppsett == .nær { angre = nil }
+        } else {
+            Self.lagre(nye, n)
+        }
     }
 
     private init() {
@@ -237,6 +263,8 @@ struct VeggRutenett<Innhold: View>: View {
     @ViewBuilder var innhold: (VeggFlis) -> Innhold
     @ObservedObject private var nærhet = Naerhet.shared
     @Environment(\.accessibilityReduceMotion) private var roligere
+    /// Fingeren måles på skjermen, flisene i veggens mål. Ulikt bare i speilet på iPhone Duo.
+    @Environment(\.veggSkala) private var skala
     private let luft: CGFloat = 10
 
     var body: some View {
@@ -334,13 +362,14 @@ struct VeggRutenett<Innhold: View>: View {
             .buttonStyle(.plain)
             .accessibilityLabel(f.type.navn)
             .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                .onChanged { dra = (f.type, $0.translation) }
+                .onChanged { dra = (f.type, veggmål($0.translation)) }
                 .onEnded { v in
                     dra = nil
                     guard !f.full else { return }
                     var ny = f
-                    ny.x += Int((v.translation.width / (cb + luft)).rounded())
-                    ny.y += Int((v.translation.height / (ch + luft)).rounded())
+                    let t = veggmål(v.translation)
+                    ny.x += Int((t.width / (cb + luft)).rounded())
+                    ny.y += Int((t.height / (ch + luft)).rounded())
                     vegg.sett(ny)
                 })
             .overlay(alignment: .topLeading) { rundKnapp("minus", "Fjern \(f.type.navn)") { vegg.taBort(f.type) }.padding(4) }
@@ -365,18 +394,20 @@ struct VeggRutenett<Innhold: View>: View {
                     .contentShape(.rect)
                     .highPriorityGesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                         .onChanged { v in
-                            let str = nærmeste(f, v.translation, cb: cb, ch: ch)
+                            let str = nærmeste(f, veggmål(v.translation), cb: cb, ch: ch)
                             if strekk?.str != str { strekk = (f.type, str) }
                         }
                         .onEnded { v in
                             strekk = nil
                             var ny = f
-                            (ny.b, ny.h) = nærmeste(f, v.translation, cb: cb, ch: ch).mål
+                            (ny.b, ny.h) = nærmeste(f, veggmål(v.translation), cb: cb, ch: ch).mål
                             vegg.sett(ny)
                         })
                     .accessibilityHidden(true)
             }
     }
+
+    private func veggmål(_ t: CGSize) -> CGSize { CGSize(width: t.width / skala, height: t.height / skala) }
 
     private func nærmeste(_ f: VeggFlis, _ t: CGSize, cb: CGFloat, ch: CGFloat) -> FlisStr {
         let b = CGFloat(f.b) + t.width / (cb + luft), h = CGFloat(f.h) + t.height / (ch + luft)

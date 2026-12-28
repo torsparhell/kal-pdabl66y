@@ -22,6 +22,7 @@ final class Naerhet: NSObject, ObservableObject {
     @Published var besøk = UserDefaults.standard.bool(forKey: "naer.besok") {
         didSet {
             UserDefaults.standard.set(besøk, forKey: "naer.besok")
+            VeggSynk.shared.endret()
             if besøk { fingerTil = .distantPast }
             vurder()
         }
@@ -178,7 +179,7 @@ final class Naerhet: NSObject, ObservableObject {
     private var fingerTil = Date.distantPast
 
     func medFinger() {
-        guard !nær, !besøk, lytter != nil else { return }
+        guard !nær, !besøk, rydder != nil else { return }
         let lås = LAContext()
         lås.localizedFallbackTitle = ""
         Task {
@@ -198,11 +199,15 @@ final class Naerhet: NSObject, ObservableObject {
     private var sett: [UUID: (snitt: Double, tid: Date, enhet: Enhet)] = [:]
     private var rydder: Task<Void, Never>?
 
-    func start(vegg: Bool) {
-        if !vegg {
-            rydder?.cancel(); klokke?.cancel(); lytter?.stopScan(); lytter = nil
-            lagreSpor(); sett = [:]; NaerhetListe.shared.tøm(); signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
-        } else if lytter == nil {
+    /// `speil`: veggen vist på iPhone Duo. Da åpner bare låseknappen; Bluetooth og klokka er veggskjermens.
+    func start(vegg: Bool, speil: Bool = false) {
+        if !vegg, lytter != nil || !speil {
+            rydder?.cancel(); rydder = nil; klokke?.cancel(); lytter?.stopScan()
+            if lytter != nil { lagreSpor() }
+            lytter = nil
+            sett = [:]; NaerhetListe.shared.tøm(); signal = nil; seteller = 0; nær = false; fingerTil = .distantPast
+        }
+        if vegg, lytter == nil {
             lytter = CBCentralManager(delegate: self, queue: .main)
             klokke = Task {
                 while !Task.isCancelled {
@@ -210,6 +215,8 @@ final class Naerhet: NSObject, ObservableObject {
                     try? await Task.sleep(for: .seconds(3))
                 }
             }
+        }
+        if vegg || speil, rydder == nil {
             rydder = Task {
                 while !Task.isCancelled {
                     vurder()

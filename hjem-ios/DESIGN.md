@@ -11,7 +11,7 @@
 - På Duo: to kolonner med skillet ved bretten; «Ny beskjed» uthevet nederst i søylen.
 
 ## Veggvisning følger innstillingen (Tor 12.12.2026, valg A)
-- Veggvisningen (store fliser) vises **bare når «Visning: Veggskjerm»** er valgt i Innstillinger – ikke etter skjermbredden. Ellers vanlig liste, også på innsiden av iPhone Duo og på en iPad som står på «Vanlig».
+- Veggvisningen (store fliser) vises **bare når «Visning: Veggskjerm»** er valgt i Innstillinger – ikke etter skjermbredden. Ellers vanlig liste, også på en iPad som står på «Vanlig». Innsiden av iPhone Duo viser fra 28.12.2026 alltid iPad-veggen (se nederst).
 - På iPad er standarden «Veggskjerm» så lenge ingenting er valgt, så veggskjermen ikke bytter visning av seg selv.
 - Android gjør det samme: klokka på brede skjermer vises bare med Veggskjerm/E-ink. Nettsiden og Mac-appen hadde ikke breddestyrt veggvisning.
 
@@ -145,3 +145,10 @@
 ## Sluttid i Jobb-flisa (Tor 27.12.2026: «Ja bygg det»)
 
 - Toppen viser «I morgen 04:10». Flisinnstillingen «Sluttid»: Nederst (standard, liten «til 11:09»), Skjul eller På samme linje.
+
+## iPhone Duo: den indre skjermen er iPad-veggen (Tor 28.12.2026, FAST REGEL)
+- Tor: «indre skjerm blir en 1-1 speiling av iPad», «all fremtidig utvikling for iPad også blir speilet», «den skal være live og speilet slik at hvis jeg flytter på tiles i indre skjerm skal det skje med en gang på iPaden».
+- Den indre skjermen viser den samme `VeggView`, tegnet i iPadens mål og krympet (`VeggSpeil.swift`). Lag ALDRI en egen iPhone-utgave av veggen, og ikke sjekk `userInterfaceIdiom` i flisene. Bruker du fingerens avstand på skjermen (`.global`), del på `veggSkala`.
+- Live begge veier (`VeggSynk`): fliser, plass, størrelse og valg i flisene for Nær og Borte og begge profilene, åpning, besøk, og profilenes navn, ikon og farge. Får veggen et nytt valg som endrer utseendet, legg det inn der.
+- Hver skjerm for seg: om Nær eller Borte er framme, og hvilken profil. Nær/Borte-valget i Rediger og låseknappen er de samme som på iPaden. Bluetooth og klokka virker bare på selve veggskjermen.
+- Den ytre skjermen har sin egen visning og endres bare når Tor sier det. Vil han prøve ut noe der først, flyttes det til den felles veggen bare når han sier det.

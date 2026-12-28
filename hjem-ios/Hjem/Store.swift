@@ -42,7 +42,12 @@ final class Store: ObservableObject {
     @Published var visning: String = UserDefaults.standard.string(forKey: "visning") ?? "auto" {
         didSet { UserDefaults.standard.set(visning, forKey: "visning"); oppdaterSkjermlas() }
     }
-    var erVegg: Bool { visning == "vegg" }
+    /// Selve veggskjermen (iPaden): Bluetooth, klokka og skjermen alltid på
+    var erFastVegg: Bool { visning == "vegg" }
+    /// Den indre skjermen på iPhone Duo er åpen og viser iPad-veggen (Tor 28.12.2026, VeggSpeil.swift)
+    @Published var speiler = false
+    /// Veggen vises, på iPaden eller speilet på iPhone Duo
+    var erVegg: Bool { erFastVegg || speiler }
     /// Før 12.12.2026 valgte skjermbredden veggvisningen, så iPaden viste den uten at «Visning» var satt.
     /// Står den på standardverdien, blir standarden «vegg» der, så veggskjermen ikke bytter visning av seg selv.
     private static var standardVisning: String {
@@ -188,7 +193,7 @@ final class Store: ObservableObject {
 
     func oppdaterSkjermlas() {
         #if os(iOS)
-        UIApplication.shared.isIdleTimerDisabled = erVegg
+        UIApplication.shared.isIdleTimerDisabled = erFastVegg
         #endif
     }
 

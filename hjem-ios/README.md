@@ -19,6 +19,9 @@ Appen er laget i App Store Connect under navnet «bumhjem» (29.11.2026). På hj
 ## Veggskjerm på iPad (30.11.2026)
 iPaden viser store fliser: klokke, vær, husk i dag, siste beskjed, kalender (i dag og i morgen) og handleliste. Kalenderen hentes fra kalenderne som er lagt inn på iPaden selv (Innstillinger → Kalender → Kontoer). Første gang spør appen om tilgang til kalenderen.
 
+## Veggen på iPhone Duo (28.12.2026)
+Åpnes telefonen, viser den indre skjermen den samme veggen som iPaden, krympet. Flyttes en flis på den ene, flyttes den på den andre (`VeggSynk`, rader «hjem.vegg.…» i `hjem_innstillinger`, sanntid i `VeggSynk.lytt`). iPaden legger inn første utgave, så den må ha åpnet den nye versjonen én gang.
+
 ## Google Foto i bildeflisa (27.12.2026)
 - Hold på flisa, blyanten, «Kilde: Google Foto», «Velg bilder i Google Foto». Valget gjøres i Googles egen velger (høyst 500 bilder) og lastes ned til iPaden. Nye bilder i et album kommer ikke av seg selv: velg på nytt.
 - Krever «Google Photos Picker API» slått på i Google Cloud-prosjektet, med tilgangen `photospicker.mediaitems.readonly` på samtykkeskjermen.

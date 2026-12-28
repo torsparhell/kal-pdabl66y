@@ -1567,3 +1567,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: Historikk viser også husarbeid krysset av i lista, med «Angre». «Dagens hjemmeting» står 20 sekunder etter krysset som fylte ringen. iPhone, Mac og nettsiden. Se gjoreliste-ios/DESIGN.md nederst.
 - Hvorfor: Tor rakk ikke Angre etter et feiltrykk, lista forsvant, og han fant ikke avkryssingene.
 - Angre: revert commiten «Gjøreliste: husarbeid i Historikk med Angre …».
+
+## 28.12.2026 – Hjemme: iPhone Duo viser iPad-veggen på den indre skjermen (Tor kl. 02.44)
+- Hva: den indre skjermen er iPad-veggen i samme mål, krympet, og flisene er live på begge. Ytre skjerm er uendret. Se hjem-ios/DESIGN.md nederst. Nye filer: VeggSpeil.swift.
+- Hvorfor: Tor vil feilsøke og utvikle iPad-veggen fra telefonen.
+- Angre: revert commiten «Hjemme: iPad-veggen live på den indre skjermen til iPhone Duo».

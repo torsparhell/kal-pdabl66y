@@ -24,7 +24,7 @@ struct HjemApp: App {
                 }
             }
             .environmentObject(store)
-            .onChange(of: store.visning) { _, _ in Naerhet.shared.start(vegg: store.erVegg && store.innlogget) }
+            .onChange(of: [store.erFastVegg, store.speiler]) { _, _ in startNærhet() }
             // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (designreglene 7b)
             .overlay(alignment: .top) { Feilbanner().environmentObject(store) }
             // Grønn helskjerm når noen trykker på en knapp hjemme (Tor 21.12.2026)
@@ -38,15 +38,21 @@ struct HjemApp: App {
                 guard fase == .active else { if fase == .background { FeiringLive.shared.stopp() }; return }
                 FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await MacData.shared.lastOppgaver() })
                 store.oppdaterSkjermlas()
-                Naerhet.shared.start(vegg: store.erVegg && store.innlogget)
+                startNærhet()
                 Varsler.shared.start()
                 while !Task.isCancelled {
                     await store.last()
+                    await VeggSynk.shared.hent()
                     // Veggen hvert 30. s, ellers hvert minutt: telefonen får push om nye beskjeder (gk-hjem-08: før hvert 20. s).
                     try? await Task.sleep(for: .seconds(store.erVegg ? 30 : 60))
                 }
             }
         }
+    }
+
+    /// Bluetooth og klokka hører bare veggskjermen på. Speilet på iPhone Duo åpnes med låseknappen.
+    private func startNærhet() {
+        Naerhet.shared.start(vegg: store.erFastVegg && store.innlogget, speil: store.speiler && store.innlogget)
     }
 }
 

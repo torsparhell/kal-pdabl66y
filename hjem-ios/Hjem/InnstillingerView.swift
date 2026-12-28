@@ -57,7 +57,9 @@ struct InnstillingerView: View {
 
                 if store.hvem == "Tor" { JobbStatusRad() }
 
-                if store.erVegg { ApningValg(); NaerhetRad(); NaerhetEnheter() }
+                if store.erVegg { ApningValg() }
+                // Bluetooth gjelder bare selve veggskjermen, ikke speilet på iPhone Duo
+                if store.erFastVegg { NaerhetRad(); NaerhetEnheter() }
 
                 Section {
                     LabeledContent("Logget inn som", value: API.shared.email ?? "")

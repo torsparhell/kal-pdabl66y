@@ -227,6 +227,8 @@ struct ProfilUtseende {
 struct ProfilVelger: View {
     var kort = false
     @ObservedObject private var vegg = Vegg.shared
+    /// Navn, ikon og farge kan være endret på den andre skjermen
+    @ObservedObject private var synk = VeggSynk.shared
     @State private var endre: Valgt?
     /// Tegner knappene på nytt etter at profilsiden er lukket
     @State private var runde = 0
