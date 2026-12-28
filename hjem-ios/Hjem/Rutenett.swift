@@ -29,6 +29,9 @@ enum FlisType: String, Codable, CaseIterable, Identifiable {
     }
     /// Viser Tors egne ting. Elisabeths profil får dem ikke før hennes egen innhenting er satt opp (Tor 27.12.2026)
     var kunTor: Bool { [.gjoremal, .husarbeid, .kalender, .prikkalender, .brev, .jobb, .sparemal, .formue, .budsjett].contains(self) }
+    /// Har flisa noe å stille inn? Uten det er det ingen blyant, og trykk i Rediger åpner ingenting (Tor 28.12.2026).
+    /// Får en flis et valg i FlisInnstillinger, ta den bort her. Gjelder begge veggene (sendes til React Native i «typer»).
+    var harInnstillinger: Bool { ![.klokke, .vaer, .handle, .beskjed, .huske, .spotify, .husarbeid, .profil].contains(self) }
     /// Penger finnes bare i oppsettet for når Tor er nær (Tor 27.12.2026)
     var kunNær: Bool { self == .sparemal || self == .formue || self == .budsjett }
 }
@@ -373,7 +376,7 @@ struct VeggRutenett<Innhold: View>: View {
 
     /// Minus oppe til venstre, rediger oppe til høyre, stil nede til venstre, dra-hjørne nede til høyre (Tor 27.12.2026)
     private func redigerLag(_ f: VeggFlis, cb: CGFloat, ch: CGFloat) -> some View {
-        Button { valgt = f.type } label: { Color.clear.contentShape(.rect) }
+        Button { if f.type.harInnstillinger { valgt = f.type } } label: { Color.clear.contentShape(.rect) }
             .buttonStyle(.plain)
             .accessibilityLabel(f.type.navn)
             .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
@@ -388,7 +391,9 @@ struct VeggRutenett<Innhold: View>: View {
                     vegg.sett(ny)
                 })
             .overlay(alignment: .topLeading) { rundKnapp("minus", "Fjern \(f.type.navn)") { vegg.taBort(f.type) }.padding(4) }
-            .overlay(alignment: .topTrailing) { rundKnapp("pencil", "Rediger \(f.type.navn)") { valgt = f.type }.padding(4) }
+            .overlay(alignment: .topTrailing) {
+                if f.type.harInnstillinger { rundKnapp("pencil", "Rediger \(f.type.navn)") { valgt = f.type }.padding(4) }
+            }
             .overlay(alignment: .bottomLeading) {
                 if f.harStiler {
                     rundKnapp(f.tradisjonell ? "paintpalette" : "paintpalette.fill",

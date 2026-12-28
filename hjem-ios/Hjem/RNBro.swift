@@ -104,7 +104,7 @@ final class RNBro: ObservableObject {
         let typer = FlisType.allCases.filter { $0 != .profil }.map { t in
             let f = VeggFlis(type: t, x: 0, y: 0, b: 1, h: 1)
             // stiler: kan bytte mellom livlig og tradisjonell. livlig: slik den er til noe er valgt.
-            return ["type": t.rawValue, "navn": t.navn, "kunTor": t.kunTor, "kunNaer": t.kunNær, "stiler": f.harStiler, "livlig": !f.tradisjonell] as [String: Any]
+            return ["type": t.rawValue, "navn": t.navn, "kunTor": t.kunTor, "kunNaer": t.kunNær, "innstillinger": t.harInnstillinger, "stiler": f.harStiler, "livlig": !f.tradisjonell] as [String: Any]
         }
         let profiler = Vegg.profiler.map { p in
             let f = ProfilUtseende.farge(p)
@@ -233,7 +233,7 @@ final class RNBro: ObservableObject {
         case "dato":
             velgDato(Dato_(id: nr, dato: (o["verdi"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now))
         case "innstillinger":
-            guard let f = o["flis"], let d = try? JSONSerialization.data(withJSONObject: f), let flis = try? JSONDecoder().decode(VeggFlis.self, from: d),
+            guard let f = o["flis"], let d = try? JSONSerialization.data(withJSONObject: f), let flis = try? JSONDecoder().decode(VeggFlis.self, from: d), flis.type.harInnstillinger,
                   Vegg.shared.profil == "Tor" || !flis.type.kunTor, !flis.type.kunNær || Vegg.shared.oppsett == .nær else { return }
             flisvalg = flis
         case "velgStorrelse":

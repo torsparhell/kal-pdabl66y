@@ -236,7 +236,7 @@ function Vegg() {
               </Pressable>
             ) : null}
             {kanStor && valg === 'tittel' ? <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storTittel, { right: storHoyre(f) }]} /> : null}
-            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={() => (erNy(f) ? settEndre(f.id) : si({ type: 'innstillinger', flis: f }))} stil={stil(f)} /> : null}
+            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={erNy(f) ? () => settEndre(f.id) : t.typer.find((x) => x.type === f.type)?.innstillinger === false ? undefined : () => si({ type: 'innstillinger', flis: f })} stil={stil(f)} /> : null}
           </View>
         );
       }) : null}
@@ -285,8 +285,8 @@ function Vegg() {
   );
 }
 
-/** Minus oppe til venstre, blyant oppe til høyre, stil nede til venstre og dra-hjørne nede til høyre, som på den vanlige veggen */
-function Rediger({ f, settDra, slipp, taBort, endre, stil }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre: () => void; stil?: { livlig: boolean; bytt: () => void } }) {
+/** Minus oppe til venstre, blyant oppe til høyre (bare når flisa har noe å stille inn), stil nede til venstre og dra-hjørne nede til høyre, som på den vanlige veggen */
+function Rediger({ f, settDra, slipp, taBort, endre, stil }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre?: () => void; stil?: { livlig: boolean; bytt: () => void } }) {
   const naa = useRef({ f, slipp, endre });
   naa.current = { f, slipp, endre };
   const lag = (hjorne: boolean) => PanResponder.create({
@@ -294,7 +294,7 @@ function Rediger({ f, settDra, slipp, taBort, endre, stil }: { f: Flis; settDra:
     onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, g) => settDra({ id: naa.current.f.id, dx: g.dx, dy: g.dy, hjorne }),
     onPanResponderRelease: (_, g) => {
-      if (Math.abs(g.dx) + Math.abs(g.dy) < 8) { settDra(null); if (!hjorne) naa.current.endre(); return; }
+      if (Math.abs(g.dx) + Math.abs(g.dy) < 8) { settDra(null); if (!hjorne) naa.current.endre?.(); return; }
       naa.current.slipp(naa.current.f, { id: naa.current.f.id, dx: g.dx, dy: g.dy, hjorne }, g.dx, g.dy);
     },
     onPanResponderTerminate: () => settDra(null),
@@ -304,7 +304,7 @@ function Rediger({ f, settDra, slipp, taBort, endre, stil }: { f: Flis; settDra:
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <View {...flytt.panHandlers} style={st.kant} accessibilityLabel="Dra for å flytte" />
       <Pressable onPress={taBort} accessibilityRole="button" accessibilityLabel="Ta bort" style={[st.merke, { left: 6, top: 6 }]}><Ikon navn="minus" /></Pressable>
-      <Pressable onPress={endre} accessibilityRole="button" accessibilityLabel="Endre" style={[st.merke, { right: 6, top: 6 }]}><Ikon navn="pencil" /></Pressable>
+      {endre ? <Pressable onPress={endre} accessibilityRole="button" accessibilityLabel="Endre" style={[st.merke, { right: 6, top: 6 }]}><Ikon navn="pencil" /></Pressable> : null}
       {stil ? (
         <Pressable onPress={stil.bytt} accessibilityRole="button" accessibilityLabel={stil.livlig ? 'Bytt til tradisjonell' : 'Bytt til livlig'} style={[st.merke, { left: 6, bottom: 6 }]}>
           <Ikon navn={stil.livlig ? 'paintpalette.fill' : 'paintpalette'} />

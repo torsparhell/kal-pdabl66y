@@ -15,7 +15,7 @@ export type Innhold = {
   slutt?: number | null; igjen?: number | null; lengde?: number;
   nett?: string; passord?: string;
 };
-type FlisType = { type: string; navn: string; kunTor: boolean; kunNaer: boolean; stiler?: boolean; livlig?: boolean };
+type FlisType = { type: string; navn: string; kunTor: boolean; kunNaer: boolean; innstillinger?: boolean; stiler?: boolean; livlig?: boolean };
 export type Tilstand = {
   klar: boolean; profil: string; naer: boolean; rediger: boolean;
   start: Flis[]; typer: FlisType[];
