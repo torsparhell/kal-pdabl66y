@@ -2,8 +2,9 @@ import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Line } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
-import { FLISFARGE, midnatt, Knapp, Stolpe, type Props, Ring, Sym, Tx, useAngre, useTema } from './deler-kjente1';
+import { FLISFARGE, midnatt, Knapp, Stolpe, type Props, Ring, Sym, Tx, useMykt, useAngre, useTema } from './deler-kjente1';
 import { type Gjoremal, useKilde, utfor } from './data';
 
 // Det Gjøreliste- og Husarbeid-flisa deler: poengene, radene med avkryssing og Angre, og hurtigknappene.
@@ -14,6 +15,8 @@ export type Poeng = {
   idag: number; gjort: number; maal?: { verdi: number; maal: number; enhet: 'oppgaver' | 'poeng'; tekst: string }; nadd?: boolean; hjemmePoeng?: number; hjemmeGjort?: number; hjemmeMaal?: number;
   /** Brikkene i toppen: «Ajour 12. jan», andre ting fra de andre appene, og det som kom mens han var borte */
   ajour?: { tekst: string; trend?: number; linje?: string }; andre?: number; sidenSist?: { tekst: string; pluss: number; ny: boolean }; ukasBeste?: number;
+  /** Toppen han har valgt i Gjøreliste: poengtavla eller «Dagens strekning» */
+  topp?: 'tavle' | 'strekning';
   personer?: { navn: string; idag: number; uka: number; siste?: string }[]; lagmaal?: number; premie?: string;
 };
 export type Steg = { id: string; navn: string; symbol: string; poeng?: number; gjort?: boolean; /** «Elisabeth» eller «ikke aktuelt» i stedet for poengene */ merke?: string };
@@ -181,6 +184,40 @@ export function Statusbrikker({ p }: { p: Poeng }) {
   if (!a && !p.andre && !s) return null;
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{p.andre ? <Brikke symbol="checkmark.circle.fill" tekst={`+${p.andre} andre`} farge="#34C759" /> : null}{a ? <Brikke symbol="target" tekst={a.tekst} farge="#30B0C7" pil={a.trend === undefined ? undefined : a.trend < 0 ? 'arrow.down' : a.trend > 0 ? 'arrow.up' : 'arrow.right'} /> : null}{s && s.pluss > 0 ? <Brikke symbol="sparkles" tekst={s.ny ? s.tekst : `Siden sist +${s.pluss}`} farge="#34C759" /> : null}</View>;
 }
+/** «Dagens strekning»: toget kjører mot dagsmålet, med en stasjon for hver fjerdedel (TrackView i Gjøreliste) */
+function Strekning({ andel }: { andel: number }) {
+  const t = useTema(), [b, settB] = useState(0), f = useMykt(Math.min(1, Math.max(0, andel))), farge = t.mork ? GRONN_MORK : GRONN, w = Math.max(0, b - 16), bunn = t.mork ? '#1C1C1E' : '#fff', spor = t.mork ? '#48484A' : '#C7C7CC';
+  return (
+    <View style={{ height: 58 }} onLayout={(h) => settB(h.nativeEvent.layout.width)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {b ? <>
+        <Svg width={b} height={42} style={{ position: 'absolute' }}>
+          <Line x1={8} y1={32} x2={8 + w} y2={32} stroke={spor} strokeWidth={4} strokeLinecap="round" strokeDasharray={[8, 4]} />
+          {f > 0.001 ? <Line x1={8} y1={32} x2={8 + w * f} y2={32} stroke={farge} strokeWidth={4} strokeLinecap="round" /> : null}
+          {[0, 0.25, 0.5, 0.75, 1].map((s) => <Circle key={s} cx={8 + w * s} cy={32} r={6.5} fill={f >= s ? farge : bunn} stroke={f >= s ? farge : spor} strokeWidth={3} />)}
+        </Svg>
+        {[0.25, 0.5, 0.75, 1].map((s) => <View key={s} style={{ position: 'absolute', top: 42, width: 40, left: s === 1 ? b - 40 : 8 + w * s - 20, alignItems: s === 1 ? 'flex-end' : 'center' }}><Tx s={12} w="600" svak fast>{s === 1 ? 'Mål' : String(s * 100)}</Tx></View>)}
+        <View style={{ position: 'absolute', top: 1, left: Math.min(b - 26, Math.max(0, 8 + w * f - 13)) }}><Sym navn="train.side.front.car" str={26} farge={farge} /></View>
+      </> : null}
+    </View>
+  );
+}
+function Strekningstopp({ p, m, stort }: { p: Poeng; m: NonNullable<Poeng['maal']>; stort?: boolean }) {
+  const t = useTema(), neste = (Math.floor(p.idag / 25) + 1) * 25, oppgaver = m.enhet === 'oppgaver';
+  return (
+    <View style={{ gap: 4 }}>
+      <Tx s={15} svak>{`${p.gjort} gjort`}</Tx>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Tx s={stort ? 90 : 58} w="800" fast farge={t.mork ? GRONN_MORK : GRONN} style={{ lineHeight: stort ? 96 : 62, fontVariant: ['tabular-nums'] }}>{p.idag}</Tx>
+        <View style={{ flex: 1 }}>{oppgaver ? <><Tx s={18} w="600" svak>poeng</Tx><Tx s={18} w="600" svak>{`${m.verdi} av ${m.maal} unna`}</Tx></> : <Tx s={18} w="600" svak>{`av ${m.maal}`}</Tx>}</View>
+        <HjemmeRing p={p} str={64} />
+      </View>
+      {p.sidenSist?.ny && p.sidenSist.pluss > 0 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Sym navn="sparkles" str={15} farge="#34C759" /><Tx s={15} w="600" farge="#34C759" style={{ flex: 1 }}>{p.sidenSist.tekst}</Tx></View> : null}
+      <Strekning andel={m.verdi / Math.max(1, m.maal)} />
+      <Tx s={15} svak>{oppgaver ? `${m.tekst}.` : neste >= m.maal ? `${m.maal - p.idag} poeng igjen til målet.` : `Neste stasjon om ${neste - p.idag} poeng.`}</Tx>
+    </View>
+  );
+}
+
 /** Toppen i Tradisjonell, som i appen: tallet, dagsmålet som stripe og brikkene. Trykk på tallet viser ukas beste. */
 export function Hero({ p, stort }: { p: Poeng; stort?: boolean }) {
   const t = useTema(), [beste, sett] = useState(false), m = p.maal;
@@ -190,6 +227,7 @@ export function Hero({ p, stort }: { p: Poeng; stort?: boolean }) {
       <HjemmeRing p={p} farge="#fff" />
     </LinearGradient>
   );
+  if (p.topp === 'strekning' && m) return <Strekningstopp p={p} m={m} stort={stort} />;
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
