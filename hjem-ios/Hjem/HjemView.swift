@@ -22,7 +22,7 @@ struct HjemView: View {
                 if vegg {
                     // Veggskjerm: store fliser som leses med et blikk (Tor 30.11.2026, se hjem-ios/DESIGN.md).
                     // Bare når «Visning: Veggskjerm» er valgt, ikke etter skjermbredden (Tor 12.12.2026, valg A).
-                    VeggView(innstillinger: { visInnst = true })
+                    VeggValg(innstillinger: { visInnst = true })
                         // Målet på veggen, så iPhone Duo tegner den i samme størrelse
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { VeggSynk.shared.meldSkjerm($0) }
                 } else {
@@ -595,10 +595,11 @@ struct Flis<Innhold: View>: View {
     @ViewBuilder var innhold: Innhold
     @Environment(\.colorScheme) var modus
     @Environment(\.flisTradisjonell) private var tradisjonell
+    @Environment(\.flisFarger) private var fraServeren
 
     var body: some View {
         // Tradisjonell: hvit og svart etter systemet, uansett hvilke farger flisa har
-        let farger = tradisjonell ? nil : self.farger
+        let farger = tradisjonell ? nil : fraServeren ?? self.farger
         let bakgrunn = tradisjonell ? AnyShapeStyle(Color(.secondarySystemGroupedBackground)) : self.bakgrunn
         VStack(alignment: .leading, spacing: 8) {
             if let tittel {
@@ -866,8 +867,10 @@ enum VeggFarge {
 
 /// Toppmenyen på veggen: klokke til venstre; profil, lås, rediger, innstillinger og besøk til høyre.
 /// Mens flisene redigeres står «Legg til» og Nær/Borte her også (Tor 27.12.2026: alt i toppmenyen).
-private struct Klokkelinje: View {
+struct Klokkelinje: View {
     var innstillinger: () -> Void
+    /// Prøveveggen redigeres fra serveren; «Rediger» ville flyttet flisene på den vanlige veggen
+    var prøve = false
     @ObservedObject var vegg = Vegg.shared
     @ObservedObject var nærhet = Naerhet.shared
 
@@ -908,7 +911,7 @@ private struct Klokkelinje: View {
                     }
                     .accessibilityLabel(nærhet.nær ? "Lås nå" : "Lås opp")
                 }
-                Button { vegg.rediger = true } label: { KnappEtikett(tekst: "Rediger", symbol: "square.grid.2x2") }
+                if !prøve { Button { vegg.rediger = true } label: { KnappEtikett(tekst: "Rediger", symbol: "square.grid.2x2") } }
             } else {
                 Button { vegg.rediger = false } label: { KnappEtikett(tekst: "Ferdig", symbol: "checkmark") }
                     .buttonStyle(.borderedProminent)

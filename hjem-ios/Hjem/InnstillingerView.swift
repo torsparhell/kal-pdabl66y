@@ -28,6 +28,8 @@ struct InnstillingerView: View {
                     Text("Veggskjerm holder skjermen på.")
                 }
 
+                if store.hvem == "Tor", store.erFastVegg || UIDevice.current.userInterfaceIdiom == .phone { ProveValg() }
+
                 Section {
                     if let s = store.sted {
                         LabeledContent("Posisjon", value: s.navn ?? "Lagret")
@@ -98,6 +100,33 @@ struct InnstillingerView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
             }
         }
+    }
+}
+
+/// Prøveveggen (Tor 28.12.2026): hva iPhone Duo og iPaden viser
+private struct ProveValg: View {
+    @ObservedObject private var data = ProveData.shared
+    @AppStorage("hjem.prove.speil") private var speil = ""
+
+    var body: some View {
+        Section {
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Picker("Indre skjerm", selection: $speil) {
+                    Text("Som iPaden").tag("")
+                    Text("Ny (prøve)").tag("prove")
+                }
+            }
+            Picker("iPaden viser", selection: Binding(get: { data.ipad }, set: { data.settIpad($0) })) {
+                Text("Vanlig").tag("vanlig")
+                Text("Prøve").tag("prove")
+            }
+            if let f = data.feil { Text(f).font(.footnote).foregroundStyle(.orange) }
+        } header: {
+            Text("Veggskjerm")
+        } footer: {
+            Text("iPaden bytter først når den har denne versjonen.")
+        }
+        .task { await data.hent() }
     }
 }
 

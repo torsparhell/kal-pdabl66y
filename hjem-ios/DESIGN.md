@@ -152,3 +152,9 @@
 - Live begge veier (`VeggSynk`): fliser, plass, størrelse og valg i flisene for Nær og Borte og begge profilene, åpning, besøk, og profilenes navn, ikon og farge. Får veggen et nytt valg som endrer utseendet, legg det inn der.
 - Hver skjerm for seg: om Nær eller Borte er framme, og hvilken profil. Nær/Borte-valget i Rediger og låseknappen er de samme som på iPaden. Bluetooth og klokka virker bare på selve veggskjermen.
 - Den ytre skjermen har sin egen visning og endres bare når Tor sier det. Vil han prøve ut noe der først, flyttes det til den felles veggen bare når han sier det.
+
+## Prøveveggen (Tor 28.12.2026: «ikke den nye standarden … teste det ut først»)
+- Alternativ veggskjerm (`ProveVegg.swift`). Vanlig vegg er standard. Velges i Innstillinger → «Veggskjerm»: «Indre skjerm» (bare iPhone Duo: «Som iPaden» eller «Ny (prøve)», Tor 28.12 kl. 03.48) og «iPaden viser» (virker over nett).
+- Ramma styres fra raden `hjem.prove` i `hjem_innstillinger`: plass, størrelse, form, farger, animasjon, vri, innholdsstørrelse, lag bak og foran, og frie fliser (nettside). Flisene er de ekte, med appenes egen kode.
+- Uten endringer viser den samme oppsett som den vanlige veggen. Ingen redigering med fingeren her ennå, så den vanlige veggen aldri flyttes ved et uhell.
+- Velger Tor «Prøve» på den indre skjermen mens iPaden viser vanlig, er de bevisst ulike; speil-regelen over gjelder ellers.

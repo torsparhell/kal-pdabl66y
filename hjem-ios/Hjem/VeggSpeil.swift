@@ -18,7 +18,7 @@ struct VeggSpeil: View {
         GeometryReader { g in
             let mål = synk.skjerm
             let skala = max(0.1, min(g.size.width / mål.width, g.size.height / mål.height))
-            VeggView(innstillinger: innstillinger)
+            VeggValg(innstillinger: innstillinger)
                 .environment(\.veggSkala, skala)
                 .dynamicTypeSize(.large)
                 .frame(width: mål.width, height: mål.height)
@@ -194,6 +194,7 @@ final class VeggSynk: ObservableObject {
 
     private func hent() async {
         guard !avvist, API.shared.isLoggedIn else { return }
+        await ProveData.shared.hent()
         let nr = sendt
         do {
             let rader = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
@@ -300,6 +301,8 @@ final class VeggSynk: ObservableObject {
 
     /// En rad fra sanntid
     private func motta(rad: [String: Any]) {
+        if let id = rad["id"] as? String, id.hasPrefix("hjem.prove"), let data = rad["data"],
+           let raw = try? JSONSerialization.data(withJSONObject: data) { ProveData.shared.ta(id, raw); return }
         guard let id = rad["id"] as? String, id.hasPrefix("hjem.vegg."), let data = rad["data"],
               let raw = try? JSONSerialization.data(withJSONObject: data),
               (try? JSONDecoder().decode(Avsender.self, from: raw))?.fra != enhet else { return }
