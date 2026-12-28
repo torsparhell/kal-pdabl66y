@@ -96,6 +96,7 @@ if (process.env.SKRIV) fs.writeFileSync(process.env.EKSEMPLER, fil); else lik('e
     sendt.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ model: 'claude-haiku-5-5', usage: { input_tokens: 9 }, content: [{ type: 'tool_use', id: 't1', name: 'fliser', input: { forslag: svarene.shift() } }] }), { headers: { 'content-type': 'application/json' } });
   };
+  let start: any = { lov: true, id: 3, modell: 'claude-haiku-5-5', tving: true }; const ki: any[] = []; G.ki = (n: string, p: any) => { ki.push([n, p]); return n === 'hjem_ki_start' ? start : null; };
   const E = require('../../hjem-flis/index.js');
   const kall = async (b: unknown) => { sendt.length = 0; const r = await handterer!(new Request('https://x', { method: 'POST', body: JSON.stringify(b) })); await new Promise((f) => setTimeout(f, 20)); return [r.status, await r.json()] as [number, any]; };
   G.eier = false; lik('bare Tor', (await kall({ onske: 'x' }))[0], 403); lik('ingen kall uten innlogging', sendt.length, 0);
@@ -121,7 +122,11 @@ if (process.env.SKRIV) fs.writeFileSync(process.env.EKSEMPLER, fil); else lik('e
   const ulik = { ...MALER[0], stor: [MALER[2].stor[0]], tellere: [...MALER[0].tellere, ...MALER[2].tellere] };
   svarene = [[ulik], [MALER[0], FONTENE2]]; [st, s] = await kall({ onske: O }); lik('ulike tall i liten og stor avvises', [st, s.forslag.length, sendt.filter((x) => x.model).length], [200, 2, 2]);
   svarene = [[MALER[1]], [MALER[1]]]; lik('passer aldri', (await kall({ onske: O }))[0], 422);
+  start = { ...start, modell: 'claude-sonnet-5-5', tving: false }; svarene = [[MALER[0]]]; await kall({ onske: 'x' }); lik('modellen han valgte, og det meldes ferdig', [sendt[0].model, sendt[0].tool_choice.type, ki.at(-1)], ['claude-sonnet-5-5', 'auto', ['hjem_ki_ferdig', { p_id: 3, p: { ok: true, brukt: 'claude-sonnet-5-5' } }]]);
+  start = { lov: false, grunn: 'tak' }; lik('taket fra databasen', [(await kall({ onske: 'x' }))[0], sendt.length], [429, 0]);
+  start = null; svarene = [[MALER[0]]]; await kall({ onske: 'x' }); lik('databasen svarer ikke: Haiku', sendt[0].model, 'claude-haiku-5-5');
   kvote = false; [st, s] = await kall({ onske: 'x' }); lik('dagstaket', [st, s.feil.includes('i morgen'), sendt.filter((x) => x.model).length], [429, true, 0]);
   lik('meldingen har bare ønsket og dagen', E.melding('ØNSKE', null, '2026-12-28').replace(/ØNSKE|2026-12-28/g, '').length < 200, true);
+  svarene = [[MALER[0], FONTENE2]]; kvote = true; await kall({ onske: O }); console.log('Tegn inn:', sendt[0].system.length + JSON.stringify(sendt[0].tools).length + sendt[0].messages[0].content.length, 'ut:', JSON.stringify({ forslag: [MALER[0], FONTENE2] }).length);
   console.log(feil ? `${feil} feil, ${ok} riktige` : `Alt riktig (${ok} prøver)`); process.exit(feil ? 1 : 0);
 })();

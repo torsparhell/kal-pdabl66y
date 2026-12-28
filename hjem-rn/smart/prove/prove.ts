@@ -1,0 +1,147 @@
+import type { Gjoremal, Hendelse, Vakt } from '../../fliser/data';
+import { gjoremalkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
+import { alleGivere, delAv, type Kort, meldInn, samle, situasjonen } from '../kort';
+import { loftkort } from '../loft';
+import { BYTTETID, type Inn, laertPoeng, lesLaert, type Minne, rekkefolge, sjeldnere, steg, tilRegi, TOMT, trykket } from '../motor';
+import { dagstak, KI_STANDARD, kostnad, lesKiValg, lesPlan, lesRegi, lesVegg, melding, mellom, perMaaned, type Regi, SENDES, SYSTEM, utenTall, vask, VERKTOY } from '../regi/regi';
+import { lesOppsett, passer, regeltekst, STANDARD } from '../regler';
+declare const require: any, process: any;
+const G = globalThis as any;
+let feil = 0, ok = 0;
+const lik = (n: string, a: unknown, b: unknown) => { if (JSON.stringify(a) === JSON.stringify(b)) ok++; else { feil++; console.log(`FEIL ${n}: fikk ${JSON.stringify(a)}, ventet ${JSON.stringify(b)}`); } };
+const T = 3600000, D = 24 * T, kl = (d: number, t: number, m = 0) => new Date(2026, 11, 28 + d, t, m).getTime(); // 28.12.2026 er en mandag
+const vakt = (start: number, timer = 8, tittel = 'Tidligvakt'): Vakt => ({ id: String(start), start, slutt: start + timer * T, tittel, slag: 'tidlig' });
+
+// ---- Reglene, likt med tester/Tester/Hjem i Swift ----
+const tilst = (naa: number, mer = {}) => ({ naa, vakter: [], spiller: false, antall: {}, ...mer });
+const jobb = STANDARD.regler[0];
+lik('vakt: innen 48 timer', [kl(0, 12), kl(-2, 3)].map((n) => passer(jobb, tilst(n, { vakter: [vakt(kl(1, 4))] }))), [true, false]);
+lik('vakt: ikke mens han er på jobb', passer(jobb, tilst(kl(0, 6), { vakter: [vakt(kl(0, 4)), vakt(kl(1, 4))] })), false);
+lik('vakt: ingen vakter', passer(jobb, tilst(kl(0, 6))), false);
+const tid = (fra: string, til: string, t: number, m = 0) => passer({ id: 'x', flis: 'vaer', naar: 'tid', fra, til }, tilst(kl(0, t, m)));
+lik('tid', [tid('06:00', '09:00', 6), tid('06:00', '09:00', 9), tid('22:00', '06:00', 23, 30), tid('22:00', '06:00', 5, 59), tid('22:00', '06:00', 6), tid('07:00', '07:00', 7), tid('tull', '09:00', 7)], [true, false, true, true, false, false, false]);
+lik('spiller og liste', [passer(STANDARD.regler[1], tilst(0, { spiller: true })), passer(STANDARD.regler[2], tilst(0, { antall: { handle: 2 } })), passer(STANDARD.regler[2], tilst(0))], [true, true, false]);
+lik('oppsett: tull gir standarden, ukjent regel faller bort', [lesOppsett('x'), lesOppsett({ regler: [{ id: 'a', flis: 'vaer', naar: 'magi' }, jobb], ellers: 'klokke' }).regler.length], [STANDARD, 1]);
+lik('teksten er som i Swift', STANDARD.regler.map(regeltekst), ['Fra 48 timer før vakt, til den starter', 'Når noe spilles', 'Når det står noe på den']);
+
+// ---- Kortene ----
+const s = (naa: number, v: Vakt[] = []) => situasjonen(naa, v), ider = (k: Kort[]) => k.map((x) => x.id);
+lik('delene av døgnet', [4, 5, 9, 10, 16, 17, 22, 23].map((t) => delAv(kl(0, t))), ['natt', 'morgen', 'morgen', 'dag', 'dag', 'kveld', 'kveld', 'natt']);
+lik('kvelden før tidligvakt', ider(jobbkort(s(kl(0, 19), [vakt(kl(1, 4, 10))]))), ['jobb:neste', 'jobb:sov']);
+lik('leggetid', jobbkort(s(kl(0, 17), [vakt(kl(1, 5))])).find((k) => k.id === 'jobb:sov')!.vis!.stort, '19:30');
+lik('på vakt: ikke noe om vakt', jobbkort(s(kl(0, 8), [vakt(kl(0, 6)), vakt(kl(1, 6))])), []);
+lik('to timer før: haster', jobbkort(s(kl(0, 4), [vakt(kl(0, 6))]))[0].vekt, 95);
+lik('nettopp ferdig, og fri lenge', ider(jobbkort(s(kl(0, 15), [vakt(kl(0, 6)), vakt(kl(3, 6))]))), ['jobb:neste', 'jobb:ferdig', 'jobb:fri']);
+const gj: Gjoremal[] = [{ id: '1', tekst: 'Vanne plantene', minutter: 5, husarbeid: true }, { id: '2', tekst: 'Levere boka', frist: '2026-12-29', husarbeid: false }, { id: '3', tekst: 'Støvsuge', minutter: 25, husarbeid: true, poeng: 20 }, { id: '4', tekst: 'Vaske badet', husarbeid: true, poeng: 30, gjort: kl(0, 8) }];
+lik('gjøremål', ider(gjoremalkort(gj, s(kl(0, 12)))), ['gjoremal:frist', 'gjoremal:liten', 'gjoremal:valg', 'gjoremal:gjort']);
+lik('aldri mas om en frist som er over', gjoremalkort([{ ...gj[1], frist: '2026-12-01' }], s(kl(0, 12)))[0].vis!.under, 'Kan tas når det passer');
+const vaer = (naa: number, temp: (i: number) => number, regn: (i: number) => number = () => 0) => [{ sted: 'Hjemme', naa: { tid: naa, temp: temp(0), nedbor: regn(0), symbol: '' }, timer: Array.from({ length: 24 }, (_, i) => ({ tid: naa + (i + 1) * T, temp: temp(i + 1), nedbor: regn(i + 1), symbol: '' })), dager: [] }];
+lik('vær: regn på vei, ikke når det alt regner', [vaerkort(vaer(kl(0, 12), () => 5, (i) => (i > 2 ? 1 : 0)), s(kl(0, 12))), vaerkort(vaer(kl(0, 12), () => 5, () => 1), s(kl(0, 12)))].map(ider), [['vaer:na', 'vaer:snart'], ['vaer:na']]);
+lik('vær: glatt bare når det er mildt først', [vaerkort(vaer(kl(0, 19), (i) => 3 - i), s(kl(0, 19))), vaerkort(vaer(kl(0, 19), () => -5), s(kl(0, 19)))].map((k) => ider(k).includes('vaer:glatt')), [true, false]);
+lik('minusgrader', vaerkort(vaer(kl(0, 19), () => -5.4), s(kl(0, 19)))[0].vis!.stort, '−5°');
+const kal: Hendelse[] = [{ id: 'a', tittel: 'Hemmelig navn', start: kl(0, 13), slutt: kl(0, 14), heldag: false, kalender: '', kalenderId: '', farge: '' }];
+lik('avtalen haster når den er nær', [kl(0, 12), kl(0, 8)].map((n) => kalenderkort(kal, s(n))[0].vekt), [92, 70]);
+lik('avtaler sendes aldri', kalenderkort(kal, s(kl(0, 12))).some((k) => k.send), false);
+// Løft, med kort på samme form som fliser/loft-kort.tsx
+const LK = [{ id: 'framgang', navn: 'Øvelse med framgang', ikon: 'x', passer: (l: any) => (l.o ? { poeng: 70, hvorfor: 'Du har økt 5 kg i knebøy siste måned', nokkel: 'framgang:Knebøy:100', data: { navn: 'Knebøy' } } : null), Kort: () => null },
+  { id: 'forslag', navn: 'Forslag til økt', ikon: 'x', passer: () => ({ poeng: 78, hvorfor: 'Det er 3 dager siden sist', nokkel: 'n', data: {} }), Kort: () => null }, { id: 'rar', navn: 'Rar', ikon: 'x', passer: () => { throw new Error('x'); }, Kort: () => null }];
+lik('Løft: id, grunn, og et kort som feiler tar ikke med seg de andre', loftkort({ o: 1 }, LK, s(kl(0, 12))).map((k) => [k.id, k.vekt, k.grunn]), [['loft:framgang:knebøy', 70, 'Du har økt 5 kg i knebøy siste måned.'], ['loft:forslag:forslag-til-økt', 78, 'Det er 3 dager siden sist.']]);
+lik('Løft: ikke mas før vakt', loftkort({ o: 1 }, LK, s(kl(0, 20), [vakt(kl(1, 4))])).map((k) => k.vekt), [70, 48]);
+lik('Løft: uten data', loftkort(undefined, LK, s(kl(0, 12))), []);
+
+// ---- Motoren ----
+const kort = (id: string, vekt: number, mer: Partial<Kort> = {}): Kort => ({ id, flis: 'vaer', tittel: id, vekt, grunn: 'Regel.', ...mer });
+const inn = (naa: number, k: Kort[], mer: Partial<Inn> = {}): Inn => ({ kort: k, s: s(naa), laert: {}, minne: TOMT, regi: null, aapen: true, ...mer });
+const foerst = (i: Inn) => rekkefolge(i)[0]?.kort.id;
+lik('viktigst først', foerst(inn(kl(0, 12), [kort('a', 40), kort('b', 60)])), 'b');
+lik('passer ikke nå', foerst(inn(kl(0, 12), [kort('a', 40), kort('b', 60, { passer: ['kveld'] })])), 'a');
+lik('post og penger når den er låst', foerst(inn(kl(0, 12), [kort('a', 40), kort('b', 60, { naer: true })], { aapen: false })), 'a');
+lik('festet vinner, også utenom tiden', foerst(inn(kl(0, 12), [kort('a', 95), kort('b', 10, { passer: ['natt'] })], { fest: 'b' })), 'b');
+lik('trykk løfter, og glemmes', [laertPoeng({ trykk: 3, sist: 0 }, 0), laertPoeng({ trykk: 3, sist: 0 }, 14 * D), laertPoeng(undefined, 0)], [12, 6, 0]);
+lik('vis sjeldnere', foerst(inn(kl(0, 12), [kort('a', 40), kort('b', 60)], { laert: sjeldnere({}, 'b', kl(0, 11)) })), 'a');
+lik('… men det som haster, kommer', foerst(inn(kl(0, 12), [kort('a', 40), kort('b', 95)], { laert: sjeldnere({}, 'b', kl(0, 11)) })), 'b');
+lik('ødelagt læring', lesLaert({ a: 1, b: { trykk: 'x' }, c: { trykk: 1, sist: 2 } }), { c: { trykk: 1, sist: 2 } });
+// Et helt døgn, minutt for minutt: aldri to bytter på under 20 minutter, og mer enn ett kort får vises
+{
+  const l = ['a', 'b', 'c', 'd'].map((x, i) => kort(x, 60 - i * 6)); let m: Minne = TOMT, sist = -Infinity, for_tett = 0; const sett = new Set<string>(), minutt: Record<string, number> = {};
+  for (let i = 0; i < 1440; i++) { const naa = kl(0, 0) + i * 60000, r = steg(inn(naa, l, { minne: m }), { roligSiden: 0 }); if (r.byttet && i) { if (naa - sist < BYTTETID) for_tett++; sist = naa; } m = r.minne; sett.add(r.valgt!.kort.id); minutt[r.valgt!.kort.id] = (minutt[r.valgt!.kort.id] ?? 0) + 1; }
+  lik('et døgn: aldri for tett, og alle slipper til', [for_tett, sett.size], [0, 4]); lik('… men det viktigste mest', minutt.a > minutt.d, true);
+}
+// 14 dager med turnus: alltid noe å vise, og det som haster kommer fram i tide
+{
+  const v = [0, 1, 3, 4, 8, 9, 12].map((d, i) => vakt(kl(d, [4, 5, 14, 21, 6, 6, 22][i]), 8)); let m: Minne = TOMT, tomt = 0, bom = 0;
+  for (let i = 0; i < 14 * 48; i++) { const naa = kl(0, 0) + i * 30 * 60000, sit = s(naa, v), k = [...jobbkort(sit), ...vaerkort(vaer(naa, () => 4), sit), ...gjoremalkort(gj, sit), kort('flis:bilder', 20)], r = steg({ ...inn(naa, k, { minne: m }), s: sit }, { roligSiden: 0 }); m = r.minne; if (!r.valgt) tomt++; if (sit.tilVakt <= 2.5 && !sit.paaVakt && r.valgt?.kort.id !== 'jobb:neste') bom++; }
+  lik('to uker med vakter: aldri tom, og vakta står der før den starter', [tomt, bom], [0, 0]);
+}
+const m1: Minne = { viser: 'a', siden: kl(0, 10), stod: {} }, to = [kort('a', 40), kort('b', 80)];
+lik('ikke før det er gått 20 minutter', [19, 20].map((x) => steg(inn(kl(0, 10, x), to, { minne: m1 }), { roligSiden: 0 }).valgt!.kort.id), ['a', 'b']);
+lik('ikke mens noen rører skjermen', steg(inn(kl(0, 12), to, { minne: m1 }), { roligSiden: kl(0, 12) - 10000 }).valgt!.kort.id, 'a');
+lik('ikke mens flisa er stor', steg(inn(kl(0, 12), to, { minne: m1 }), { roligSiden: 0, stor: true }).valgt!.kort.id, 'a');
+lik('låses veggen, forsvinner det med en gang', steg(inn(kl(0, 10, 1), [kort('a', 90, { naer: true }), kort('b', 10)], { minne: m1, aapen: false }), { roligSiden: kl(0, 10, 1), stor: true }).valgt!.kort.id, 'b');
+lik('kortet som er borte, byttes', steg(inn(kl(0, 10, 1), [kort('b', 10)], { minne: m1 }), { roligSiden: 0 }).valgt!.kort.id, 'b');
+lik('kvelden er over: står til det er lov å bytte', steg(inn(kl(0, 10, 5), [kort('a', 40, { passer: ['kveld'] }), kort('b', 80)], { minne: m1 }), { roligSiden: 0 }).valgt!.kort.id, 'a');
+lik('ingen kort', steg(inn(kl(0, 10), []), { roligSiden: 0 }).valgt, null);
+meldInn({ flis: 'krasj', navn: '', farge: '', ikon: '', kilder: [], kort: () => { throw new Error('x'); } });
+lik('en flis som feiler, tar ikke med seg de andre', samle(['krasj', 'vaer'], { vaer: { status: 'klar', data: vaer(kl(0, 12), () => 3) } }, s(kl(0, 12))).length > 0, true);
+lik('kilden mangler: ingen kort, ingen gjetting', samle(alleGivere().map((g) => g.flis), { vaer: { status: 'mangler' }, vakter: { status: 'laast', data: [vakt(kl(1, 4))] } }, s(kl(0, 12))), []);
+
+// ---- Regissøren ----
+const raa = [{ id: 'loft:stille:markløft', flis: 'loft', emne: 'Markløft', status: 'har stått stille på 140 kg lenge', viktig: 'mye', passer: ['kveld'] }, { id: 'vaer:na', flis: 'vaer', emne: 'Været ute nå', status: '', viktig: 'rart', passer: [] }];
+lik('tallene er borte', [utenTall('140 kg i 3 uker', 50), vask(raa)[0].status, vask(raa)[1].viktig], ['kg i uker', 'har stått stille på kg lenge', 'middels']);
+lik('sendes aldri', vask(['brev', 'epost', 'budsjett', 'formue', 'sparemal', 'kasserer', 'beskjed', 'kalender', 'e-vaner', 'gjory-neste', 'elisabeth', 'mote'].map((f) => ({ ...raa[0], id: f, flis: f }))), []);
+lik('ingen adresser', utenTall('se https://x.no og a@b.no', 50), 'se og');
+const alt = tilRegi([kort('p', 90, { naer: true, send: { emne: 'Penger', status: '' } }), kort('u', 80), kort('v', 50, { send: { emne: 'V', status: '' } })], trykket(trykket({}, 'v', 1), 'v', 1), 1);
+lik('bare kort som sier at de kan sendes, og ikke er skjermet', alt.map((k) => [k.id, k.likt]), [['v', 'ofte']]);
+const best = { dagen: { ukedag: 'mandag', kl: '06:00', vakt: 'i dag' as const }, kort: vask(raa) }, m = melding(best);
+lik('meldingen har ingen id-er og ingen tall fra kortene', [m.koder, /markløft"|loft:|140/.test(m.tekst), m.tekst.includes('k2 | vaer | Været ute nå')], [['loft:stille:markløft', 'vaer:na'], false, true]);
+const p = (o: object = {}, k = 'k1') => ({ kort: [{ id: k, fra: '17:00', til: '22:00', grunn: 'Du har fri i kveld.', ...o }] }), les = (x: unknown) => lesPlan(x, m.koder);
+lik('god plan', les(p()), { ok: true, plan: { kort: [{ id: 'loft:stille:markløft', fra: '17:00', til: '22:00', grunn: 'Du har fri i kveld.' }] } });
+const daarlig: [string, unknown][] = [['kort som ikke finnes', p({}, 'k9')], ['id i stedet for kode', p({}, 'vaer:na')], ['tall i grunnen', p({ grunn: 'Du løftet 140 kg.' })], ['lenke', p({ grunn: 'Se https://x.no nå' })], ['ingen grunn', p({ grunn: '' })], ['lang grunn', p({ grunn: 'a'.repeat(120) })], ['rart klokkeslett', p({ fra: '25:00' })], ['likt fra og til', p({ til: '17:00' })], ['ekstra felt', p({ innhold: 'x' })], ['ukjent felt', { ...p(), kode: 'x' }], ['tom', { kort: [] }], ['to like', { kort: [...p().kort, ...p().kort] }], ['ett dårlig av to', { kort: [...p().kort, ...p({}, 'k7').kort] }], ['ikke noe', null], ['tekst', 'hei'], ['for mange', { kort: Array(13).fill(p().kort[0]) }]];
+for (const [n, x] of daarlig) lik(`avvist: ${n}`, les(x).ok, false);
+const regi = (naa: number): Regi => ({ tid: naa - T, modell: 'x', plan: { kort: [{ id: 'b', fra: '10:00', til: '14:00', grunn: 'Fra Claude.' }, { id: 'borte', fra: '00:00', til: '23:59', grunn: 'Finnes ikke.' }] } });
+lik('planen løfter, med sin grunn', (({ kort: k, grunn, av }) => [k.id, grunn, av])(rekkefolge(inn(kl(0, 12), [kort('a', 60), kort('b', 40)], { regi: regi(kl(0, 12)) }))[0]), ['b', 'Fra Claude.', 'regi']);
+lik('… bare i tidsrommet', foerst(inn(kl(0, 15), [kort('a', 60), kort('b', 40)], { regi: regi(kl(0, 15)) })), 'a');
+lik('… aldri foran det som haster', foerst(inn(kl(0, 12), [kort('a', 92), kort('b', 80)], { regi: regi(kl(0, 12)) })), 'a');
+lik('… og finner aldri på et kort', rekkefolge(inn(kl(0, 12), [kort('a', 60)], { regi: regi(kl(0, 12)) })).length, 1);
+lik('planen fra raden: fersk, gammel, fra framtida, ødelagt', [regi(kl(0, 12)), { ...regi(0), tid: kl(-1, 12) }, { ...regi(0), tid: kl(1, 12) }, { tid: kl(0, 11), plan: { kort: [{ id: 'b' }] } }, null].map((r) => !!lesRegi(r, kl(0, 12))), [true, false, false, false, false]);
+const V = (f: object[]) => ({ navn: 'Fri kveld', grunn: 'Litt av alt.', fliser: f }), T3 = ['vaer', 'loft', 'jobb'];
+lik('forslag til veggen', [V([{ type: 'vaer', x: 0, y: 0, b: 2, h: 2 }, { type: 'loft', x: 2, y: 0, b: 1, h: 4 }]), V([{ type: 'vaer', x: 0, y: 0, b: 2, h: 2 }, { type: 'loft', x: 1, y: 1, b: 1, h: 1 }]), V([{ type: 'vaer', x: 2, y: 0, b: 2, h: 1 }]), V([{ type: 'brev', x: 0, y: 0, b: 1, h: 1 }]), V([])].map((x) => !!lesVegg(x, T3)), [true, false, false, false, false]);
+lik('veggen tas ikke med når ingen har bedt om den', lesPlan({ ...p(), vegg: V([{ type: 'vaer', x: 0, y: 0, b: 1, h: 1 }]) }, m.koder), les(p()));
+lik('over midnatt', [23, 5, 6, 12].map((t) => mellom('22:00', '06:00', t * 60)), [true, true, false, false]);
+lik('valgene: av, og Haiku', [lesKiValg(null), lesKiValg({ paa: 'ja', modell: 'gpt', tider: ['7.30', '07:30', 'x', '25:00'] })], [KI_STANDARD, { ...KI_STANDARD, tider: ['07:30'] }]);
+lik('dagstaket følger tidene', [dagstak(KI_STANDARD), dagstak({ ...KI_STANDARD, tider: ['06:00'] })], [9, 7]);
+lik('lista over det som sendes, dekker feltene', [SENDES.length, Object.keys(vask(raa)[0]).sort()], [7, ['emne', 'flis', 'id', 'passer', 'status', 'viktig']]);
+
+// ---- Edge-funksjonen ----
+(async () => {
+  let h: (r: Request) => Promise<Response>; let kall: any[] = [], rpc: any[] = [], eier = true, start: any, svarene: any[] = [];
+  G.Deno = { env: { get: (n: string) => (n.endsWith('URL') ? 'https://test.invalid' : n === 'SUPABASE_ANON_KEY' ? 'anon' : 'service') }, serve: (f: any) => { h = f; } };
+  G.rpc = async (n: string, a: any, nokkel: string) => { rpc.push([n, a]); if (n === 'is_owner') return { data: nokkel === 'anon' && eier }; if (n === 'hjem_regi_billett') return { data: a.p_billett === 'engang:riktig' }; if (n === 'hjem_ki_start') return { data: start }; return { data: null }; };
+  G.fetch = async (u: string, i: any) => {
+    if (u.includes('/rpc/')) return new Response(u.includes('ki_kvote') ? 'true' : 'null');
+    const b = JSON.parse(i.body); kall.push(b); const r = svarene.shift();
+    return typeof r === 'number' ? new Response('{"error":{"type":"not_found_error"}}', { status: r, headers: { 'content-type': 'application/json' } }) : new Response(JSON.stringify({ model: b.model, usage: {}, content: r }), { headers: { 'content-type': 'application/json' } });
+  };
+  require('../../hjem-regi/index.js');
+  const gaa = async (hoder: Record<string, string> = {}, body = {}) => { kall = []; rpc = []; const r = await h!(new Request('https://x', { method: 'POST', headers: hoder, body: JSON.stringify(body) })); await new Promise((f) => setTimeout(f, 10)); return [r.status, await r.json()] as [number, any]; };
+  const ferdig = () => rpc.find(([n]) => n === 'hjem_ki_ferdig')?.[1].p, bruk = (x: unknown) => [{ type: 'tool_use', id: 't', name: 'plan', input: x }];
+  const god = { lov: true, id: 7, modell: 'claude-haiku-5-5', tving: true, meldt: { tid: Date.now(), dagen: best.dagen, kort: [...raa, { id: 'x', flis: 'brev', emne: 'Hemmelig e-post', status: '' }] } };
+  start = god; eier = false; lik('uten innlogging', [(await gaa())[0], (await gaa({ 'x-hjem-push': 'engang:feil' }))[0], kall.length], [403, 403, 0]);
+  svarene = [bruk(p())]; let r = await gaa({ 'x-hjem-push': 'engang:riktig' }, { kjoring: 7 });
+  lik('fra databasen', [r[0], ferdig().ok, ferdig().regi.plan.kort[0].id, rpc.find(([n]) => n === 'hjem_ki_start')[1]], [200, true, 'loft:stille:markløft', { p_hva: 'regi', p_id: 7 }]);
+  lik('e-post går aldri ut, selv om den står i raden', /Hemmelig|140/.test(JSON.stringify(kall)), false);
+  eier = true; svarene = [bruk(p({}, 'k9'))]; r = await gaa(); lik('dårlig svar lagrer ingen plan', [r[0], ferdig().ok, 'regi' in ferdig()], [422, false, false]);
+  start = { ...god, modell: 'claude-sonnet-5-5', tving: false }; svarene = [[{ type: 'text', text: `Her: ${JSON.stringify(p())}` }]]; r = await gaa();
+  lik('Sonnet uten tvang, svar i teksten', [r[0], kall[0].model, kall[0].tool_choice.type], [200, 'claude-sonnet-5-5', 'auto']);
+  svarene = [404, bruk(p())]; r = await gaa(); lik('modellen er borte: Haiku tar over', [r[0], kall.map((k) => k.model), ferdig().brukt], [200, ['claude-sonnet-5-5', 'claude-haiku-5-5'], 'claude-haiku-5-5']);
+  svarene = [500, 500]; r = await gaa(); lik('ingen svarer: reglene', [r[0], ferdig().ok, r[1].feil.includes('Reglene')], [502, false, true]);
+  start = { lov: false, grunn: 'tak' }; lik('taket', [(await gaa())[0], kall.length], [429, 0]);
+  start = { ...god, meldt: null }; lik('ingen vegg har meldt kort', [(await gaa())[0], kall.length, ferdig().ok], [409, 0, false]);
+
+  // Størrelsen på oppdraget, med så mange kort som kan være der samtidig
+  const mange = vask(Array.from({ length: 16 }, (_, i) => ({ id: `loft:x${i}`, flis: ['loft', 'gjoremal', 'vaer', 'jobb'][i % 4], emne: ['Knebøy', 'Et lite gjøremål', 'Fineste dagen framover', 'Når du bør legge deg'][i % 4], status: ['har stått stille lenge', 'går fort å gjøre', 'tørr og mild', 'tidlig vakt neste dag'][i % 4], viktig: 'middels', passer: ['morgen', 'dag', 'kveld'] })));
+  const tegn = { system: SYSTEM.length, verktoy: JSON.stringify(VERKTOY).length, melding: melding({ ...best, kort: mange }).tekst.length, svar: JSON.stringify({ kort: Array(10).fill(p().kort[0]) }).length };
+  console.log('Tegn:', JSON.stringify(tegn), 'i alt inn', tegn.system + tegn.verktoy + tegn.melding);
+  lik('pris: tre ganger om dagen', perMaaned(KI_STANDARD, { inn: 1e6, ut: 0 }, { inn: 0.1, ut: 0.5 }).toFixed(2), '9.12'); lik('pris: én gang', kostnad({ inn: 2000, ut: 400 }, { inn: 0.1, ut: 0.5 }), 0.0004);
+  console.log(feil ? `${feil} feil, ${ok} riktige` : `Alt riktig (${ok} prøver)`); process.exit(feil ? 1 : 0);
+})();
