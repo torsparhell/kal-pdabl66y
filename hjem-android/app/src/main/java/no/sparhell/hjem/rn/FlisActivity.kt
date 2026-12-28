@@ -74,7 +74,7 @@ class FlisActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             // Åpnes siden rett etter at systemet har tatt appen, er innloggingen ikke lest ennå
-            if (!Api.klar) withContext(Dispatchers.IO) { Api.init(applicationContext); HandleLager.init(applicationContext) }
+            withContext(Dispatchers.IO) { if (!Api.klar) Api.init(applicationContext); HandleLager.init(applicationContext) }
             if (!Api.innlogget) { finish(); return@launch }
             // Når systemet åpner denne siden uten forsiden først
             if (HandleLager.tilgang == null) HandleLager.tilgang = { if (!Api.innlogget) null else Api.token() ?: throw java.io.IOException("uten nett") }

@@ -119,7 +119,7 @@ time.sleep(1); bilde("04-fliser-lenger-ned")
 for _ in range(9): rull(False, 150)
 
 # Tilbakeknappen: fra første side til forsiden
-tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "tilbakeknappen går til forsiden"); aapne()
+tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "tilbakeknappen går til forsiden")
 
 # Åpne og lukke mange ganger, også mens den ennå tegner
 for i in range(12):
@@ -164,7 +164,7 @@ if os.path.exists("/tmp/kode/utgaver.json"):
     http("/_/sett", rad(U["ny"])); time.sleep(12); krev(finn("Over nett") is None and finn("Populære") is not None, "ny kode er hentet, og siden står urørt")
     stopp(); start(); aapne(); lista(); krev(vent("Over nett", 40) is not None, "ny kode hentet over nett vises etter omstart"); bilde("14-kode-over-nett")
     http("/_/sett", rad(U["odelagt"])); time.sleep(15); stopp(); start(); aapne(); time.sleep(25); bilde("15a-etter-krasj"); krev(vent("Populære", 60) is not None and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
-    krev("kom ikke i gang" in http("/_/logg"), "og det står i feilloggen"); tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "og tilbakeknappen går fortsatt til forsiden")
+    krev("kom ikke i gang" in http("/_/logg"), "og det står i feilloggen"); tilbake(); krev(vent("Husk i dag", 15) is not None, "og tilbakeknappen går fortsatt til forsiden")
 
 # Elisabeths profil: bare oppdiktede data, og huset er av
 stopp(); profil("Elisabeth"); start(); bilde("16-forsiden-elisabeth"); aapne(); lista(); time.sleep(4); bilde("17-fliser-elisabeth")
