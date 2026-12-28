@@ -63,6 +63,7 @@ const tjener = http.createServer((q, s) => {
     if (sti === '/functions/v1/hjem/ha-status') return svar({ entiteter: HUS });
     if (sti === '/rest/v1/hjem_liste') { const l = u.searchParams.get('liste') ?? ''; return svar(q.method === 'GET' ? LISTE.filter((x) => (l.startsWith('eq.') ? x.liste === l.slice(3) : l.startsWith('neq.') ? x.liste !== l.slice(4) : true)) : '[]'); }
     if (sti === '/rest/v1/hjem_beskjed') return svar(q.method === 'GET' ? BESKJED : '[]');
+    if (sti === '/rest/v1/rpc/hjem_sparing') return svar({ kontoer: [{ id: '1', navn: 'Oppdiktet', saldo: 1000 }], historikk: [] });
     if (sti !== '/rest/v1/hjem_innstillinger') return svar('[]');
     const p = u.searchParams, prefer = q.headers.prefer ?? '', alle = [...rader].filter(([id, r]) => treff(id, r, p));
     if (q.method === 'GET') return svar(alle.map(([, r]) => r));

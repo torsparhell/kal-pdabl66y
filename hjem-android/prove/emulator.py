@@ -76,7 +76,7 @@ for _ in range(6):
     rull()
 bilde("02-raden-paa-forsiden")
 krev(aapne() is not None, "siden er tegnet av React Native"); time.sleep(4); bilde("03-fliser")
-if feil: print("\n".join(l for l in adb("logcat", "-d", "*:W").split("\n") if re.search(r"sparhell|AndroidRuntime|React|Hermes|SoLoader|FATAL|expo", l))[-9000:]); print(http("/_/logg")[-4000:]); sys.exit(1)
+if feil: print("\n".join(l[:260] for l in adb("logcat", "-d", "*:W").split("\n") if re.search(r"sparhell|AndroidRuntime|React|Hermes|SoLoader|FATAL|expo|F DEBUG", l) and "InputManager" not in l)[:14000]); print(http("/_/logg")[-4000:]); sys.exit(1)
 
 # Fart: rulling i lista, slik en finger gjør det
 sh(f"dumpsys gfxinfo {P} reset")
