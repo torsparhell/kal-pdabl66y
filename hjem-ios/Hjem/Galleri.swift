@@ -272,5 +272,7 @@ private struct GalleriRute: View {
                 ferdig = await bilde.hent(side)
                 feilet = ferdig == nil
             }
+            // Lista husker rutene, men bildene slippes når de er ute av syne: ellers fylte et kvarter med bytter minnet
+            .onDisappear { ferdig = nil }
     }
 }

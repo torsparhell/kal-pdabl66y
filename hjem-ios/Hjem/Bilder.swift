@@ -65,8 +65,10 @@ enum Album {
             let valg = PHImageRequestOptions()
             valg.deliveryMode = .highQualityFormat
             valg.isNetworkAccessAllowed = true
+            // Nøyaktig målet: ellers kan det komme større enn bedt om, og et panorama fylte minnet på iPaden
+            valg.resizeMode = .exact
             PHImageManager.default().requestImage(for: b, targetSize: CGSize(width: side, height: side),
-                                                  contentMode: .aspectFill, options: valg) { bilde, _ in
+                                                  contentMode: .aspectFit, options: valg) { bilde, _ in
                 c.resume(returning: bilde)
             }
         }
@@ -81,8 +83,15 @@ enum VeggBilde: Hashable {
     func last(side: CGFloat) async -> UIImage? {
         switch self {
         case .ipad(let b): await Album.last(b, side: side)
-        // Filene fra Google er alt skalert ned (høyst 2048 × 1536)
-        case .fil(let url): await Task.detached { UIImage(contentsOfFile: url.path)?.preparingForDisplay() }.value
+        // Filene fra Google er alt skalert ned (høyst 2048 × 1536). Små ruter får små bilder, ellers går minnet fullt.
+        case .fil(let url):
+            await Task.detached {
+                guard let hel = UIImage(contentsOfFile: url.path) else { return nil }
+                let lengst = max(hel.size.width * hel.scale, hel.size.height * hel.scale)
+                guard lengst > side else { return hel.preparingForDisplay() }
+                let k = side / lengst
+                return hel.preparingThumbnail(of: CGSize(width: hel.size.width * hel.scale * k, height: hel.size.height * hel.scale * k))
+            }.value
         }
     }
 }
@@ -109,6 +118,8 @@ extension VeggFlis {
 @MainActor
 enum BildeForrad {
     static var siste: [String: UIImage] = [:]
+    /// Lengste side: så stor som skjermen på iPaden (2160 × 1620)
+    static let side: CGFloat = 2160
     static func hent(_ fliser: [VeggFlis]) async {
         for f in fliser {
             // Spør aldri om tilgang her; det gjør flisa selv
@@ -116,7 +127,7 @@ enum BildeForrad {
                   siste[f.bildeNøkkel] == nil else { continue }
             let liste = f.bilder()
             guard let b = (f.tilfeldig ?? true) ? liste.randomElement() : liste.first else { continue }
-            siste[f.bildeNøkkel] = await b.last(side: 2000)
+            siste[f.bildeNøkkel] = await b.last(side: Self.side)
         }
     }
 }
@@ -192,7 +203,7 @@ struct BilderInnhold: View {
             var vist = 0
             for b in liste {
                 guard !Task.isCancelled else { return }
-                guard let ny = await b.last(side: 2000) else { continue }
+                guard let ny = await b.last(side: BildeForrad.side) else { continue }
                 guard !Task.isCancelled else { return }
                 vist += 1
                 BildeForrad.siste[flis.bildeNøkkel] = ny
