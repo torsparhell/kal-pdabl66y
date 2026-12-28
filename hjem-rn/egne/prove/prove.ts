@@ -1,3 +1,4 @@
+// balanse-ok: klammen som mangler makker, står i et mønster (leter etter «object Object» i feilteksten)
 import { MALER } from '../maler';
 import { type Alt, dagerMellom, type Gang, hentRader, LOGG_TAK, medGang, minnet, naarTekst, radene, regn, soyler, stemmer, tallTekst, utseendet, vises } from '../regn';
 import { type Beskrivelse, erNaer, forklaring, KATALOG, kildene, lesBeskrivelse, SYMBOLER, type Verdi, WIDGET } from '../skjema/skjema';
