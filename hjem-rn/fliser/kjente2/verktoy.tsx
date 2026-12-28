@@ -4,6 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, PanResponder, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, useColorScheme, View, type ViewStyle } from 'react-native';
 import { useRolig } from '../../bevegelse';
+import { useTid } from '../../meny/tid';
+import { useStil } from '../../tema/stil';
 import { Ikon } from '../../felles';
 import { type Kilde, type Kvittering, utfor } from '../data';
 import { Rulleliste } from '../rulleliste';
@@ -37,10 +39,10 @@ export type TxProps = { children?: ReactNode; str?: number; v?: TextStyle['fontW
 /** All tekst i flisene. Størrelsen følger «Skrift» bak blyanten. */
 export function Tx({ children, str = 20, v = '400', svak, farge, midt, tall, stil, font, skjult }: TxProps) {
   const b = useBlekk();
-  const s = str * b.skala;
+  const st_ = useStil(), s = str * b.skala * st_.vegg;
   return (
     <Text maxFontSizeMultiplier={str > 34 ? 1 : 1.15} accessibilityElementsHidden={skjult}
-      style={[{ color: farge ?? (svak ? b.svak : b.blekk), fontSize: s, lineHeight: s * 1.22, fontWeight: v, fontFamily: font ?? b.font }, midt && { textAlign: 'center' }, tall && { fontVariant: ['tabular-nums'] }, stil]}>
+      style={[{ color: farge ?? (svak ? b.svak : b.blekk), fontSize: s, lineHeight: s * 1.22, fontWeight: v, fontFamily: font ?? (st_.skrift !== 'ui-rounded' && (b.font === FONT.rund || b.font === FONT.system) ? st_.skrift : b.font) }, midt && { textAlign: 'center' }, tall && { fontVariant: ['tabular-nums'] }, stil]}>
       {children}
     </Text>
   );
@@ -374,18 +376,7 @@ export function Tomt({ tekst, ikon }: { tekst: string; ikon?: string }) {
 
 // MARK: Tid
 
-export function useNa(ms: number, paa = true) {
-  const [na, sett] = useState(Date.now());
-  useEffect(() => {
-    if (!paa) return;
-    let u: ReturnType<typeof setTimeout>;
-    const neste = () => { u = setTimeout(() => { sett(Date.now()); neste(); }, ms - (Date.now() % ms) + 5); };
-    sett(Date.now());
-    neste();
-    return () => clearTimeout(u);
-  }, [ms, paa]);
-  return na;
-}
+export function useNa(ms: number, paa = true) { return useTid(paa ? ms : 3600000).naa; }
 
 const to = (n: number) => String(n).padStart(2, '0');
 export const dagnokkel = (t: number | Date) => { const d = new Date(t); return `${d.getFullYear()}-${to(d.getMonth() + 1)}-${to(d.getDate())}`; };

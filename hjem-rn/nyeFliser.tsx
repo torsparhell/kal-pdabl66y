@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { innhold, type Innhold, lagreInnhold, nyId, type Rad, si } from './bro';
+import { useTid } from './meny/tid';
 import { FARGER, Flate, Ikon, Knapp, T } from './felles';
 
 export const STANDARD: Record<Innhold['type'], { navn: string; ikon: string; farge: string; b: number; h: number }> = {
@@ -14,17 +15,8 @@ export const STANDARD: Record<Innhold['type'], { navn: string; ikon: string; far
   gjestenett: { navn: 'Gjestenett', ikon: 'wifi', farge: FARGER[7], b: 1, h: 1 },
 };
 
-/** Teller sekunder, minutter eller dager uten å tegne oftere enn det trengs */
-export function useNa(ms: number) {
-  const [na, sett] = useState(Date.now());
-  useEffect(() => {
-    let u: ReturnType<typeof setTimeout>;
-    const neste = () => { u = setTimeout(() => { sett(Date.now()); neste(); }, ms - (Date.now() % ms) + 5); };
-    neste();
-    return () => clearTimeout(u);
-  }, [ms]);
-  return na;
-}
+/** Klokka i flisene. Følger «Spol fram» for flisene som har noe å vise fram i tid (meny/tid.ts). */
+export const useNa = (ms: number) => useTid(ms).naa;
 
 export const dagen = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const fraDag = (s: string) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d, 12); };
