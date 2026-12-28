@@ -44,7 +44,7 @@ export const SKRIFTER: { v: string; navn: string }[] = [
 ];
 
 export function temaStil(t: Tema, e: { hjorne?: number; luft?: number; skrift?: string; skala?: number; glass?: boolean } = {}): Stil {
-  return { hjorne: e.hjorne ?? t.hjorne, luft: e.luft ?? t.luft, skrift: e.skrift || t.skrift, skala: e.skala ?? 1, vegg: e.skala ?? 1, kant: t.kant, pynt: t.pynt, glass: e.glass ? 0.8 : 1 };
+  return { hjorne: e.hjorne ?? t.hjorne, luft: e.luft ?? t.luft, skrift: e.skrift || t.skrift, skala: e.skala ?? 1, vegg: e.skala ?? 1, kant: t.kant, pynt: t.pynt, glass: e.glass ? 0.86 : 1 };
 }
 
 /** Første påskedag (Gauss), til høytidene som flytter seg */

@@ -2,7 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, type TextProps, View, type ViewStyle } from 'react-native';
-import { medAlfa, useStil } from './tema/stil';
+import { useStil } from './tema/stil';
 
 export const FARGER = ['#5E3AA8', '#1F7A4D', '#8A6A00', '#A8432A', '#1C4E80', '#8E2F63', '#0F6E6E', '#3A3A3C'];
 
@@ -31,7 +31,7 @@ export function Flate({ farge, ikon, tittel, children, stil }: { farge: string; 
   const ramme: ViewStyle = { borderRadius: st.hjorne, padding: st.luft };
   if (tittel && st.navn) tittel = st.navn;
   return (
-    <LinearGradient colors={[medAlfa(c, st.glass), medAlfa(lysere(c), st.glass)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.flate, ramme, stil]}>
+    <LinearGradient colors={[c, lysere(c)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.flate, ramme, stil]}>
       {tittel ? <View style={s.rad}>{sym ? <Ikon navn={sym} str={16} farge="rgba(255,255,255,.75)" /> : null}<T style={s.tittel}>{tittel.toUpperCase()}</T></View> : null}
       {children}
     </LinearGradient>

@@ -43,7 +43,9 @@ function Meld({ id, tom }: { id: string; tom: boolean }) { useEffect(() => { set
 /** Følger kildene bare for flisene som har et valg som trenger det */
 export function Flisvakter({ fliser, naa, maksimer }: { fliser: Flis[]; naa: number; maksimer: (id: string) => void }) {
   useLager();
-  const v = veggvalg(), l = fliser.filter((f) => { const x = valgFor(f), t = finnType(f.type); return t?.kilder.length && (x.tom || (x.sier ?? v.sier) !== 'ingen'); });
+  const v = veggvalg(), tast = useKilde(v.tast1 || v.tast2 ? 'tast' : '§').data as { nr: string; tid: number } | undefined;
+  useEffect(() => { const type = tast?.nr === '1' ? v.tast1 : tast?.nr === '2' ? v.tast2 : '', f = type && fliser.find((x) => x.type === type); if (f && Date.now() - tast!.tid < 3000) maksimer(f.id); }, [tast?.tid]);
+  const l = fliser.filter((f) => { const x = valgFor(f), t = finnType(f.type); return t?.kilder.length && (x.tom || (x.sier ?? v.sier) !== 'ingen'); });
   return <>{fliser.filter((f) => f.type === 'egen').map((f) => <EgenVakt key={'e' + f.id} f={f} naa={naa} />)}{l.map((f) => <Kildevakt key={f.id} t={finnType(f.type)!} meld={({ tom, merke }) => {
     settTom(f.id, tom);
     merker[f.id] = merke;

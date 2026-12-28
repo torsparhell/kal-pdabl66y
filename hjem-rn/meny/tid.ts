@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import type { Kilde, Vaersted } from '../fliser/data';
 import type { FlisType } from '../fliser/typer';
 import { lagButikk } from './lager';
 import { veggvalg } from './veggvalg';
@@ -20,6 +21,8 @@ let ur: ReturnType<typeof setTimeout> | undefined;
 function vent() { clearTimeout(ur); const s = veggvalg().spolTid; if (s) ur = setTimeout(tilbakeTilNaa, s * 1000); }
 
 export const useSpol = spol.bruk;
+/** Settes av RNFlis for flisene som har noe å vise fram i tid. De andre (timere, spill) får alltid den ekte klokka, så ingenting ringer mens han spoler. */
+export const SpolCtx = createContext(false);
 export const erSpolt = () => spol.les().til !== null;
 export function visSpol() { spol.sett({ paa: true, til: null }); vent(); }
 export function spolTil(tid: number) {
@@ -31,7 +34,7 @@ export function tilbakeTilNaa() { clearTimeout(ur); spol.sett({ paa: false, til:
 
 /** `ms`: hvor ofte flisa trenger ny tid når den viser nå */
 export function useTid(ms = 60000): Tid {
-  const { til } = spol.bruk();
+  const kan = useContext(SpolCtx), s = spol.bruk(), til = kan ? s.til : null;
   const [naa, sett] = useState(Date.now());
   useEffect(() => {
     if (til !== null) return;
@@ -45,10 +48,10 @@ export function useTid(ms = 60000): Tid {
 }
 
 /** Kildene som vet noe om dagene som kommer */
-const FRAM = new Set(['vakter', 'kalender', 'vaer', 'moter', 'middag', 'tomming', 'soppel', 'sol', 'himmel', 'ferie', 'fritid', 'frikjop']);
+const FRAM = new Set(['vakter', 'kalender', 'vaer', 'moter', 'middag', 'tomming', 'soppel', 'avfall', 'hentes', 'oss', 'elisabethLedig', 'vaer.ferie', 'sol', 'himmel', 'ferie', 'fritid', 'frikjop']);
 const ALLTID = new Set(['klokke', 'nedtelling']);
 /** Har flisa noe å vise fram i tid? Ellers dempes den mens veggen er spolt. */
-export const kanSpoles = (t?: FlisType) => !!t && (ALLTID.has(t.type) || t.kilder.some((k) => FRAM.has(k)));
+export const kanSpoles = (t?: FlisType) => !!t && (ALLTID.has(t.type) || t.kilder.some((k) => FRAM.has(k.replace('lager.', ''))));
 
 const DAG = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
 const to = (n: number) => String(n).padStart(2, '0');
@@ -71,4 +74,17 @@ export function hurtigvalg(naa: number, vakter?: { start: number }[]): Hurtig[] 
   const u = d.getDay();
   ut.push(u !== 0 && u !== 6 ? { navn: 'Helga', ikon: 'sun.max.fill', tid: paaDag(6 - u, 11) } : { navn: 'Mandag', ikon: 'briefcase.fill', tid: paaDag(u === 0 ? 1 : 2, 8) });
   return ut;
+}
+
+/** Været slik varselet sier det blir på tidspunktet veggen viser. Uten spoling: det samme som kom inn. */
+export function useVaerVed(k: Kilde<Vaersted[]>, naa: number): Kilde<Vaersted[]> {
+  const { framtid } = useTid();
+  return useMemo(() => {
+    if (!framtid || !k.data) return k;
+    return { ...k, data: k.data.map((s) => { const t = s.timer.filter((x) => x.tid >= naa - 3600000), n = t[0]; 
+      if (n && n.tid - naa < 7 * 3600000) return { ...s, naa: n, timer: t };
+      // Lenger fram enn timene rekker: dagen, og ingen timer
+      const d = s.dager.find((x) => { const [a, m, dd] = x.dato.split('-').map(Number); return new Date(a, m - 1, dd).toDateString() === new Date(naa).toDateString(); });
+      return d ? { ...s, naa: { tid: naa, temp: d.maks, nedbor: d.nedbor, symbol: d.symbol }, timer: [] } : s; }) };
+  }, [k, naa, framtid]);
 }

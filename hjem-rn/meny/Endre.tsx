@@ -48,8 +48,8 @@ function Innhold({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: () => vo
       </Gruppe>
       {flere ? (
         <>
-          {rest.length ? <Gruppe navn="Innhold">{rest.map((v) => <Valgrad key={v.id} v={v} verdi={valg[v.id]} sett={(x) => sett(v, x)} />)}</Gruppe> : null}
-          <Felles f={f} t={t} valg={valg} hva="alt" sett={sett} />
+          {rest.length ? <Gruppe>{rest.map((v) => <Valgrad key={v.id} v={v} verdi={valg[v.id]} sett={(x) => sett(v, x)} />)}</Gruppe> : null}
+          <Gruppe>{SIDER.map((s) => <Rad key={s.id} ikon={s.ikon} farge={s.farge} navn={s.navn} under={s.under} pil trykk={() => nav.aapne(s.navn, <Fellesside f={f} t={t} hva={s.id} />)} />)}</Gruppe>
           <Steder f={f} t={t} lukk={lukk} />
         </>
       ) : null}
@@ -90,7 +90,7 @@ export function Valgrad({ v, verdi, sett }: { v: Valg; verdi: unknown; sett: (x:
 export function EttValg({ navn, mulige, valgt, sett }: { navn: string; mulige: Mulig[]; valgt: string; sett: (x: string) => void }) {
   const tegn = mulige.reduce((a, m) => a + m.navn.length, 0), smalt = useNav().bredde < 520;
   // Korte valg står på samme linje, lange som brikker under navnet
-  if (mulige.length <= 4 && tegn <= (smalt ? 12 : 26) && navn.length < 26) return <View style={[st.rad, { paddingVertical: 4 }]}><Tk style={{ flex: 1 }}>{navn}</Tk><Segment mulige={mulige} valgt={valgt} sett={sett} stil={{ minWidth: Math.max(160, mulige.length * 72) }} /></View>;
+  if (mulige.length <= 4 && tegn <= (smalt ? 12 : 26) && navn.length < 26) return <View style={[st.rad, { paddingVertical: 4 }]}><Tk style={{ flex: 1 }}>{navn}</Tk><Segment mulige={mulige} valgt={valgt} sett={sett} stil={{ minWidth: Math.max(150, tegn * 8.6 + mulige.length * 26) }} /></View>;
   return <View style={{ padding: 14, gap: 10 }}><Tk>{navn}</Tk><Brikker>{mulige.map((m) => <Brikke key={m.v} navn={m.navn} valgt={valgt === m.v} trykk={() => sett(m.v)} />)}</Brikker></View>;
 }
 function Datorad({ navn, verdi, sett }: { navn: string; verdi?: string; sett: (x: string) => void }) {
@@ -129,10 +129,23 @@ export const APPER: Record<string, string> = { gjoremal: 'gjoreliste', husarbeid
 export const FAVORITT: Record<string, { navn: string; handling: string; data?: Record<string, unknown> }> = {
   spotify: { navn: 'Spill eller pause', handling: 'musikk.bytt' }, musikk: { navn: 'Spill eller pause', handling: 'musikk.bytt' }, smarthus: { navn: 'Alle lys av', handling: 'hus.lysAv' }, bilen: { navn: 'Varm opp bilen', handling: 'bil.varme', data: { paa: true } }, stovsuger: { navn: 'Start støvsugeren', handling: 'hus.stovsuger', data: { gjor: 'start' } },
 };
+type Hva = 'farge' | 'utseende' | 'vises' | 'trykk' | 'stor' | 'nytt';
+const SIDER: { id: Hva; navn: string; under: string; ikon: string; farge: string }[] = [
+  { id: 'utseende', navn: 'Utseende', under: 'Navn, farge, skrift og symbol', ikon: 'paintpalette.fill', farge: '#7A2B5C' },
+  { id: 'vises', navn: 'Når den vises', under: 'Låst, besøk, hvem, tider og slutt', ikon: 'eye', farge: '#1C4E80' },
+  { id: 'trykk', navn: 'Trykk og plass', under: 'Hva et trykk gjør, og lås plassen', ikon: 'hand.tap.fill', farge: '#0F6E6E' },
+  { id: 'stor', navn: 'Når den er stor', under: 'Hvor lenge, og hva den viser', ikon: 'arrow.up.left.and.arrow.down.right', farge: '#5E3AA8' },
+  { id: 'nytt', navn: 'Når noe er nytt', under: 'Glød, lyd eller ingenting', ikon: 'sparkle', farge: '#8A6A00' },
+];
+/** Side for seg, så den leser valgene på nytt når noe endres */
+function Fellesside({ f, t, hva }: { f: Flis; t: FlisType; hva: Hva }) {
+  useLager();
+  return <Felles f={f} t={t} valg={valgFor(f)} hva={hva} sett={(v, x) => { const a = settValg(f, { [v.id]: x }); if (v.slag !== 'tekst') boble(`${v.navn} er endret`, a); }} />;
+}
 type Sett = (v: { id: string; navn: string; slag: string }, x: unknown) => void;
 
-function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<string, unknown>; hva: 'farge' | 'alt'; sett: Sett }) {
-  const c = useFarger(), aapen = useAapen(), kalender = useKilde(hva === 'alt' ? 'kalender' : '§').data as Hendelse[] | undefined, eget = (id: string) => !FELLESVALG.has(id) && t.valg.some((v) => v.id === id), s = (id: string, navn: string, x: unknown, slag = 'ett') => sett({ id, navn, slag }, x);
+function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<string, unknown>; hva: Hva; sett: Sett }) {
+  const c = useFarger(), aapen = useAapen(), kalender = useKilde(hva === 'vises' ? 'kalender' : '§').data as Hendelse[] | undefined, eget = (id: string) => !FELLESVALG.has(id) && t.valg.some((v) => v.id === id), s = (id: string, navn: string, x: unknown, slag = 'ett') => sett({ id, navn, slag }, x);
   const str = (id: string, std = '') => (typeof valg[id] === 'string' ? (valg[id] as string) : std), tall = (id: string) => (typeof valg[id] === 'number' ? (valg[id] as number) : undefined);
   const ett = (id: string, navn: string, mulige: Mulig[], std = '') => (eget(id) ? null : <EttValg key={id} navn={navn} mulige={mulige} valgt={str(id, std)} sett={(x) => s(id, navn, x)} />);
   const farge = eget('farge') ? null : <View key="farge" style={{ padding: 14, gap: 10 }}><Tk>Farge</Tk><Fargevalg tom="Fra temaet" valgt={str('farge') || undefined} sett={(x) => s('farge', 'Farge', x)} /></View>;
@@ -140,16 +153,17 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
   const naa = Date.now(), h = hendelseNaa(kalender), slutt = tall('visSlutt'), kveld = new Date().setHours(23, 0, 0, 0), helg = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((7 - d.getDay()) % 7), 23).getTime(); })();
   const tider = tall('visFra') !== undefined, apper = APPER[t.type], fav = FAVORITT[t.type], trykk = (l: Mulig[]) => l.filter((x) => (x.v !== 'app' || apper) && (x.v !== 'favoritt' || fav)).map((x) => (x.v === 'favoritt' ? { ...x, navn: fav.navn } : x));
   const andreFliser = [{ v: 'tom', navn: 'Tom plass' }, ...(valg.forrige ? [{ v: 'for', navn: 'Den som var der før' }] : []), ...erstatninger(t)];
-  return (
-    <>
-      <Gruppe navn="Utseende">
+  if (hva === 'utseende') return (
+      <Gruppe>
         {eget('navn') ? null : <Tekstfelt key="navn" navn="Navn" hint={t.navn} verdi={str('navn')} sett={(x) => s('navn', 'Navn', x, 'tekst')} />}
         {farge}
         {ett('skrift', 'Skrift', [{ v: 'liten', navn: 'Liten' }, { v: 'vanlig', navn: 'Vanlig' }, { v: 'stor', navn: 'Stor' }], 'vanlig')}
         {eget('visTittel') ? null : <Bryterrad key="vt" navn="Vis tittelen" paa={valg.visTittel !== false} sett={(x) => s('visTittel', 'Tittelen', x)} />}
         <View key="symbol" style={{ padding: 14, gap: 10 }}><Tk>Symbol</Tk><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[t.ikon, ...SYMBOLER.filter((x) => x !== t.ikon)].map((x) => { const p = (str('ikon') || t.ikon) === x; return <Pressable key={x} onPress={() => { tikk(); s('ikon', 'Symbol', x === t.ikon ? null : x); }} accessibilityRole="button" accessibilityLabel={x} accessibilityState={{ selected: p }} style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: p ? c.bla : c.fyll }}><Ikon navn={x} str={20} farge={p ? '#fff' : c.tekst} /></Pressable>; })}</View></View>
       </Gruppe>
-      <Gruppe navn="Når den vises" fot={aapen ? undefined : 'Åpne veggen for å endre hva som vises når den er låst.'}>
+  );
+  if (hva === 'vises') return (
+      <Gruppe fot={aapen ? undefined : 'Åpne veggen for å endre hva som vises når den er låst.'}>
         {aapen ? <EttValg key="l" navn="Når veggen er låst" mulige={NAARLAAST} valgt={naarLaast(valg, t.kunNaer)} sett={(x) => s('naarLaast', 'Når veggen er låst', x)} /> : <Rad key="l" navn="Når veggen er låst" verdi={NAARLAAST.find((x) => x.v === naarLaast(valg, t.kunNaer))!.navn} dempet />}
         {aapen ? <EttValg key="b" navn="Når vi har besøk" mulige={[{ v: '', navn: 'Som låst' }, ...NAARLAAST]} valgt={str('naarBesok')} sett={(x) => s('naarBesok', 'Når vi har besøk', x || null)} /> : null}
         <EttValg key="hv" navn="Vises for" mulige={[{ v: 'alle', navn: 'Alle' }, { v: 'Tor', navn: 'Tor' }, { v: 'Elisabeth', navn: 'Elisabeth' }, { v: 'begge', navn: 'Oss to' }, { v: 'Gjest', navn: 'Gjester' }]} valgt={str('hvem', t.kunTor ? 'Tor' : 'alle')} sett={(x) => s('hvem', 'Vises for', x)} />
@@ -162,22 +176,27 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
         {slutt || tider ? <EttValg key="i" navn="Hva kommer i stedet" mulige={andreFliser} valgt={str('istedet', valg.forrige ? 'for' : 'tom')} sett={(x) => s('istedet', 'Det som kommer i stedet', x)} /> : null}
         {t.kilder.length ? <Tomvalg key="tom" f={f} t={t} valg={valg} sett={sett} navn="Når den er tom" staar="Blir stående" /> : null}
       </Gruppe>
-      <Gruppe navn="Trykk">
+  );
+  if (hva === 'trykk') return (
+      <Gruppe>
         <EttValg key="tr" navn="Et trykk" mulige={trykk(TRYKK)} valgt={str('trykk')} sett={(x) => s('trykk', 'Et trykk', x)} />
         <EttValg key="ho" navn="Hold inne" mulige={trykk(HOLD)} valgt={str('hold')} sett={(x) => s('hold', 'Hold inne', x)} />
         <Bryterrad key="fa" navn="Lås plass og størrelse" paa={!!valg.fast} sett={(x) => s('fast', 'Plassen', x)} />
       </Gruppe>
-      <Gruppe navn="Når den er stor">
+  );
+  if (hva === 'stor') return (
+      <Gruppe>
         <EttValg key="st" navn="Blir liten igjen etter" mulige={[{ v: '', navn: 'Som veggen' }, { v: '5', navn: '5 min' }, { v: '15', navn: '15 min' }, { v: '60', navn: '1 time' }, { v: '0', navn: 'Når jeg lukker' }]} valgt={tall('storTid') === undefined ? '' : String(tall('storTid'))} sett={(x) => s('storTid', 'Tiden', x === '' ? null : Number(x))} />
         <EttValg key="sv" navn="Den store viser" mulige={[{ v: '', navn: 'Den samme' }, ...andreFliser.filter((x) => x.v !== 'tom' && x.v !== 'for').slice(0, 6)]} valgt={str('storVisning')} sett={(x) => s('storVisning', 'Den store', x || null)} />
       </Gruppe>
-      <Gruppe navn="Når noe er nytt">
+  );
+  return (
+      <Gruppe>
         <EttValg key="si" navn="Si fra med" mulige={[{ v: '', navn: 'Som veggen' }, { v: 'ingen', navn: 'Ingenting' }, { v: 'glod', navn: 'Svak glød' }, { v: 'lyd', navn: 'Glød og lyd' }, { v: 'stor', navn: 'Blir stor' }]} valgt={str('sier')} sett={(x) => s('sier', 'Si fra', x || null)} />
         <Bryterrad key="sb" navn="Bare til bestemte tider" paa={tall('sierFra') !== undefined} sett={(x) => { const a = settValg(f, x ? { sierFra: 7, sierTil: 22 } : { sierFra: null, sierTil: null }); boble('Tidene er endret', a); }} />
         {tall('sierFra') !== undefined ? <KlRad key="sf" navn="Fra" verdi={tall('sierFra')!} sett={(x) => s('sierFra', 'Tiden', x)} /> : null}
         {tall('sierFra') !== undefined ? <KlRad key="sti" navn="Til" verdi={tall('sierTil') ?? 22} sett={(x) => s('sierTil', 'Tiden', x)} /> : null}
       </Gruppe>
-    </>
   );
 }
 

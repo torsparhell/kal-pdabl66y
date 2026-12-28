@@ -69,10 +69,10 @@ function useSider(): Side[] {
     { id: 'tilgang', navn: 'Tilganger', ikon: 'hand.raised.fill', farge: '#2F6FA8', ord: Object.values(TILGANGER).map((t) => t.navn).join(' '), el: <Tilgangside /> },
   ];
 }
-const FORST = ['tema', 'modus', 'lagret', 'profiler', 'regler'];
+const FORST = ['tema', 'modus', 'lagret', 'profiler', 'regler'], NESTE = ['lyd', 'besok', 'naer', 'overgang', 'feiring'];
 
 function Forside() {
-  const nav = useNav(), sider = useSider(), k = useKilde('innstillinger') as Kilde<InnGruppe[]>, kan = useKan(), [sok, settSok] = useState(''), s = sok.trim().toLowerCase();
+  const nav = useNav(), sider = useSider(), k = useKilde('innstillinger') as Kilde<InnGruppe[]>, kan = useKan(), [sok, settSok] = useState(''), [flere, settFlere] = useState(false), s = sok.trim().toLowerCase();
   const synlig = sider.filter((x) => { const g = VEGGGRUPPER.find((y) => y.id === x.id); return !g || g.valg.some((v) => !v.krever || kan.includes(v.krever)); });
   const rad = (x: Side) => <Rad key={x.id} ikon={x.ikon} farge={x.farge} navn={x.navn} verdi={x.verdi} pil trykk={() => nav.aapne(x.navn, x.el)} />;
   const app = (k.data ?? []).map((g) => ({ ...g, rader: g.rader.filter((r) => r.id !== 'apning') })).filter((g) => g.rader.length);
@@ -92,7 +92,11 @@ function Forside() {
     <>
       <Sokefelt verdi={sok} sett={settSok} hint="Søk i innstillinger" />
       <Gruppe navn="Veggen">{synlig.filter((x) => FORST.includes(x.id)).map(rad)}</Gruppe>
-      <Gruppe>{synlig.filter((x) => !FORST.includes(x.id) && x.id !== 'tilgang').map(rad)}</Gruppe>
+      <Gruppe>
+        {synlig.filter((x) => NESTE.includes(x.id)).map(rad)}
+        {flere ? synlig.filter((x) => ![...FORST, ...NESTE, 'tilgang'].includes(x.id)).map(rad) : null}
+        <Lenke key="flere" tekst={flere ? 'Vis færre valg' : 'Flere valg'} ikon={flere ? 'chevron.up' : 'chevron.down'} trykk={() => settFlere(!flere)} />
+      </Gruppe>
       {app.map((g) => <Appgruppe key={g.id} g={g} />)}
       {k.status !== 'klar' ? <Gruppe navn="Denne enheten" fot={k.status === 'henter' ? undefined : 'Hvem som bruker den, været, varsler, nærhet og konto.'}><Lenke tekst="Åpne appens innstillinger" ikon="gearshape.fill" trykk={() => { nav.lukk(); setTimeout(() => si({ type: 'aapneInnstillinger' }), 600); }} /></Gruppe> : null}
       <Gruppe>{synlig.filter((x) => x.id === 'tilgang').map(rad)}</Gruppe>

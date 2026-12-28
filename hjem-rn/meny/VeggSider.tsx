@@ -112,7 +112,7 @@ export function Modusside() {
     <>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{stemninger().map((s) => { const f = oppsettFliser(s.oppsett); return (
         <View key={s.id} style={{ width: b, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: s.farge, borderWidth: 3, borderColor: naa === s.id ? c.tekst : 'transparent' }}>
-          <Pressable onPress={() => { tikk(); kjorStemning(s.id, { kalender }); }} accessibilityRole="button" accessibilityLabel={`${s.navn}. ${s.under}`} accessibilityState={{ selected: naa === s.id }} style={({ pressed }) => [{ padding: 14, minHeight: 116, gap: 5 }, pressed && { opacity: 0.6 }]}>
+          <Pressable onPress={() => { tikk(); kjorStemning(s.id, { kalender }); }} accessibilityRole="button" accessibilityLabel={`${s.navn}. ${s.under}`} accessibilityState={{ selected: naa === s.id }} style={({ pressed }) => [{ padding: 14, minHeight: 116, gap: 5, flexGrow: 1 }, pressed && { opacity: 0.6 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}><Ikon navn={s.ikon} str={28} /><View style={{ flex: 1 }} />{f ? <View style={{ opacity: 0.9 }}><Miniatyr f={f} b={62} /></View> : null}</View>
             <Tk s={19} fet style={{ color: '#fff' }}>{s.navn}</Tk><Tk s={15} style={{ color: 'rgba(255,255,255,.85)' }}>{s.under}</Tk>
           </Pressable>
@@ -228,7 +228,7 @@ export function Lydside() {
         <Bryterrad navn="Stille om natta" paa={l.stille} sett={(x) => sett({ stille: x })} />
         {l.stille ? <KlRad navn="Fra" verdi={l.fra} sett={(x) => sett({ fra: x })} /> : null}
         {l.stille ? <KlRad navn="Til" verdi={l.til} sett={(x) => sett({ til: x })} /> : null}
-        <Bryterrad navn="Stille når noen sover" under="Følger flisa «Sover nå»" paa={l.naarSover} sett={(x) => sett({ naarSover: x })} />
+        <Bryterrad navn="Stille når noen sover" under="Følger flisa «Stille i huset»" paa={l.naarSover} sett={(x) => sett({ naarSover: x })} />
         <Bryterrad navn="Timeren får ringe likevel" under="Men aldri når noen sover" paa={l.timerLikevel} sett={(x) => sett({ timerLikevel: x })} />
       </Gruppe>
       <Gruppe navn={`Lyder på ${veggNavn()}`} fot="Trykk på en lyd for å høre den.">{HENDELSER.map((h) => <EttValg key={h.id} navn={h.navn} mulige={lyder} valgt={l.valg?.[h.id] ?? h.standard} sett={(x) => { provLyd(x); sett({ valg: { ...l.valg, [h.id]: x } }); }} />)}</Gruppe>

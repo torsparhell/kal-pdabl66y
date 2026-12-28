@@ -9,7 +9,7 @@ import { Vern } from './deler';
 import { finnType } from './katalog';
 import { harEgetLitt, Litt, Skjult, useAapen, useSynlighet } from './laast';
 import { tommeB, useLager } from './lager';
-import { kanSpoles, useSpol } from './tid';
+import { kanSpoles, SpolCtx, useSpol } from './tid';
 import { flisStil, medTema, settValg, valgFor } from './vegg';
 import { Pynt } from '../tema/motiv';
 import type { Stil } from '../tema/stil';
@@ -27,15 +27,15 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
   const venter = f.type === 'egen' && tom && !stor;
   const skjult = venter || syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
   return (
-    <StilCtx.Provider value={stil}>
-      <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 ? farge : undefined, opacity: til !== null && !kanSpoles(vis) ? 0.28 : 1 }}>
+    <StilCtx.Provider value={stil}><SpolCtx.Provider value={kanSpoles(vis)}>
+      <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 ? farge : undefined, opacity: til !== null && !kanSpoles(vis) ? 0.28 : stor ? 1 : stil.glass }}>
         <Vern navn={'flis.' + vis.type} ved={<Flate farge={farge} ikon={ikon} tittel={navn}><T>Flisa stoppet på en feil. Den er meldt fra om.</T></Flate>}>
           {skjult ? (syn === 'litt' && !venter ? <Litt t={vis} navn={navn} ikon={ikon} farge={farge} hoyde={h} /> : <Skjult navn={navn} ikon={ikon} farge={farge} hoyde={h} />)
             : <V id={f.id} bredde={b} hoyde={h} b={stor ? 3 : f.b} h={stor ? 4 : f.h} stor={stor} maksimer={maksimer} valg={medTema(vis.type, annen ? {} : valg)} settValg={(e) => { if (!annen) settValg(f, e); }} visTittel={valg.visTittel !== false} />}
         </Vern>
         <Temapynt s={stil} />
       </View>
-    </StilCtx.Provider>
+    </SpolCtx.Provider></StilCtx.Provider>
   );
 }
 

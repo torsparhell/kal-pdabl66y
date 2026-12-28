@@ -3,7 +3,7 @@ import { type Hendelse, utfor } from '../fliser/data';
 import { hoytidstema, tema, type TemaId, temaFarge, temaStil } from '../tema/temaer';
 import { type Stil, VANLIG } from '../tema/stil';
 import { boble } from './butikk';
-import { finnType, tegnesHer } from './katalog';
+import { finnType, startFor, tegnesHer } from './katalog';
 import { alle, hent, lagButikk, skriv } from './lager';
 import { ledig, medStr, pakk, plasser, settOpp, storste } from './plass';
 import { kl } from './tid';
@@ -255,6 +255,8 @@ export function finnPlass(for_: Flis[], ny: Flis): { etter: Flis[]; mindre?: Fli
   const r = finnPlass(uten, { ...ny, b: 1, h: Math.min(ny.h, 2) });
   return r && { etter: r.etter, mindre: stor };
 }
+/** Startvalgene fra registeret, men hans egen standard går foran */
+const nyeValg = (type: string) => { const m = minStd(type); return Object.fromEntries(Object.entries(startFor(type)).filter(([k]) => m[k] == null)); };
 export const navnPaa = (f: { id: string; type: string }) => { const v = valgFor(f as Flis).navn; return (typeof v === 'string' && v) || (valgFor(f as Flis).beskrivelse as { navn?: string } | undefined)?.navn || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa'; };
 /** Ett trykk i «Legg til»: flisa er på veggen med en gang */
 export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b?: number; h?: number; hit?: { x: number; y: number; b: number; h: number } | null; id?: string } = {}): string | null {
@@ -264,7 +266,7 @@ export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b
   // Valgte han størrelsen selv, kan andre fliser flyttes. Ellers får de stå.
   const flyttet = o.b ? medStr(for_, ny) : null, r = hit ? { etter: [...for_, { ...ny, ...hit }] } : flyttet ? { etter: flyttet } : finnPlass(for_, ny);
   if (!r) { boble('Veggen er full. Ta bort en flis først'); return null; }
-  if (tegnesHer(type) && !o.id) skrivValg(id, type, valg);
+  if (tegnesHer(type) && !o.id) skrivValg(id, type, { ...nyeValg(type), ...valg });
   lagreFliser(r.etter);
   if (o.id) skriv('tattbort', tattBort().filter((x) => x.id !== o.id));
   const m = 'mindre' in r ? r.mindre : undefined;
@@ -275,7 +277,7 @@ export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b
 export function byttUt(f: Flis, type: string) {
   const for_ = fliser(), { naer, vegg } = les(), p = profil(), id = tegnesHer(type) ? nyId() : type;
   if (for_.some((x) => x.id === id)) { boble(`${navnPaa({ id, type })} er alt på veggen`); return; }
-  if (tegnesHer(type)) skrivValg(id, type, { forrige: { id: f.id, type: f.type } });
+  if (tegnesHer(type)) skrivValg(id, type, { ...nyeValg(type), forrige: { id: f.id, type: f.type } });
   lagreFliser(for_.map((x) => (x.id === f.id ? { ...f, id, type } : x)));
   boble(`${navnPaa({ id, type })} i stedet for ${navnPaa(f)}`, () => lagreFliser(for_, naer, p, vegg));
 }

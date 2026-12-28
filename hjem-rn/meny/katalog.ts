@@ -7,6 +7,10 @@ import { alle, hent, skriv } from './lager';
 let typer: FlisType[] = [];
 export function settKatalog(l: FlisType[]) { typer = l; }
 export const katalog = () => typer;
+/** Valg som skrives på nye fliser, aldri på dem som alt står på veggen. Fra STARTVALG i registerfilene. */
+let startvalg: Record<string, Record<string, unknown>> = {};
+export function settStartvalg(s: typeof startvalg) { startvalg = s; }
+export const startFor = (type: string) => startvalg[type] ?? {};
 export const finnType = (type: string) => typer.find((t) => t.type === type);
 /** Fliser Swift tegner fortsatt, selv om de finnes her. Raden er en vei tilbake uten nytt bygg. */
 export const tegnesHer = (type: string) => !!finnType(type) && !hent<string[]>('valg.swift', []).includes(type);

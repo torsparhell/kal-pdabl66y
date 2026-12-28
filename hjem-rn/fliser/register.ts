@@ -1,4 +1,4 @@
-import { settKatalog } from '../meny/katalog';
+import { settKatalog, settStartvalg } from '../meny/katalog';
 import '../meny/maler';
 import * as egne from './register-egne';
 import * as kjente1 from './register-kjente1';
@@ -18,4 +18,5 @@ const alle = [kjente1, kjente2, nye, egne, meny].flatMap((m) => jevn(lista(m)));
 /** Finnes samme type to ganger, gjelder den første */
 export const REGISTER: FlisType[] = alle.filter((t, i) => alle.findIndex((x) => x.type === t.type) === i);
 settKatalog(REGISTER);
+settStartvalg(Object.fromEntries([kjente1, kjente2, nye, egne, meny].flatMap((m) => { const s = (m as { STARTVALG?: Record<string, unknown> }).STARTVALG; return s ? lista(m).map((t) => [t.type, s] as const) : []; })));
 export default REGISTER;

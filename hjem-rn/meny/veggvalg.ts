@@ -30,7 +30,7 @@ export function settVeggvalg(endring: Partial<VeggValg>) {
   for (const [k, v] of Object.entries(endring)) skriv(rad(k), { ...hent<object>(rad(k), {}), [k]: v });
 }
 
-const HANDLING = [{ v: 'ingen', navn: 'Ingenting' }, { v: 'oversikt', navn: 'Vis alle veggene' }, { v: 'laas', navn: 'Lås veggen' }, { v: 'demp', navn: 'Demp lys og lyd' }, { v: 'spol', navn: 'Spol fram' }, { v: 'stor', navn: 'Gjør flisa stor' }];
+const HANDLING = [{ v: 'ingen', navn: 'Ingenting' }, { v: 'oversikt', navn: 'Vis alle veggene' }, { v: 'laas', navn: 'Lås veggen' }, { v: 'demp', navn: 'Demp lys og lyd' }, { v: 'spol', navn: 'Spol fram' }];
 const KAN = [{ v: 'alt', navn: 'Alt' }, { v: 'kryss', navn: 'Bare krysse av' }, { v: 'ingen', navn: 'Ingenting' }];
 
 /** `krever`: vises først når appen sier at den kan det (kilden «broen», se KOBLE.md), så ingen valg er uten virkning */
@@ -62,7 +62,7 @@ export const VEGGGRUPPER: VeggGruppe[] = [
   ] },
   { id: 'fingre', navn: 'Bevegelser', ikon: 'hand.draw.fill', farge: '#0F6E6E', fot: 'Alt her har også en knapp på veggen.', valg: [
     { id: 'knip', navn: 'Knip sammen', slag: 'ett', standard: 'oversikt', mulige: HANDLING },
-    { id: 'toNed', navn: 'To fingre ned', slag: 'ett', standard: 'ingen', mulige: HANDLING.filter((h) => h.v !== 'stor') },
+    { id: 'toNed', navn: 'To fingre ned', slag: 'ett', standard: 'ingen', mulige: HANDLING },
     { id: 'dobbel', navn: 'Dobbelttrykk gjør flisas favoritt', slag: 'bryter', standard: false },
     { id: 'bunkeSveip', navn: 'Sveip for neste flis i en bunke', slag: 'bryter', standard: true },
     { id: 'hurtigrad', navn: 'Hold på bakgrunnen for det som passer nå', slag: 'bryter', standard: true },
