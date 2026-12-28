@@ -1,5 +1,15 @@
 [
   {
+    "versjon": "0.2.0",
+    "dato": "28.12.2026",
+    "punkter": [
+      "Gjøry er her: husarbeidet rom for rom, delt mellom dere to.",
+      "Måleren viser når noe bør gjøres. Trykk på den når det er gjort.",
+      "Grafer måned for måned, for hver oppgave og for dere begge.",
+      "Trykk på knappen med stjernene når du vil ha noe annerledes."
+    ]
+  },
+  {
     "versjon": "0.1.0",
     "dato": "23.12.2026",
     "punkter": [

@@ -1,0 +1,4 @@
+-- Gjøry (Tor 28.12.2026): husarbeid-app til Elisabeth og Tor. Kjørt i oqdjxiokzjepznvhbvkn 28.12.2026 (migrasjonen «gjory_tabeller»).
+-- Egne tabeller, ingen kobling til tasks eller tody. Tilgang: bare de som står i gjory_medlemmer. Hvem det er, står aldri i repoet.
+-- Kolonnene og sjekkene: select * from information_schema.columns where table_name like 'gjory\_%';
+-- Angre: drop table public.gjory_historikk, public.gjory_oppgaver, public.gjory_rom, public.gjory_personer, public.gjory_oppsett, public.gjory_medlemmer cascade; drop function public.gjory_medlem();

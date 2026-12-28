@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -37,12 +38,13 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
 class Funksjonstester {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val naa = java.time.Instant.parse("2027-01-20T11:30:00Z")
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 
     @Before
     fun oppsett() {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
-        settOppAppInfo(ctx)
+        settOppAppInfo(ctx); Lager.nullstill(); Lager.glem(ctx, "test"); Valg.glem(ctx); Valg.settMork(ctx, false); Klokke.naa = { naa }; no.sparhell.felles.angreBoble.value = null
         ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit().putString("id", "test").putString("epost", "test@eksempel.no")
             .putString("access", "falsk").putLong("utloper", Long.MAX_VALUE).commit()
         FellesTema.glem(ctx)
@@ -53,7 +55,7 @@ class Funksjonstester {
         nettForTest = { metode, _, _ -> if (metode == "GET") 200 to "[]" else 201 to "[{}]" }
     }
 
-    @After fun ferdig() { nettForTest = null }
+    @After fun ferdig() { nettForTest = null; Klokke.naa = { java.time.Instant.now() } }
 
     private fun start() { rule.setContent { ElisabethTema { SkjulForSkjermbilde { NyApp() } } }; rule.waitForIdle() }
     private fun finnes(tekst: String) = rule.onAllNodesWithText(tekst, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -63,7 +65,7 @@ class Funksjonstester {
         start()
         assertEquals("e1", AppInfo.nokkel)
         assertTrue("Claude-knappen mangler", finnes("Claude"))
-        rule.onNodeWithContentDescription("Innstillinger").performClick()
+        rule.onNode(androidx.compose.ui.test.hasText("Innstillinger") and androidx.compose.ui.test.hasClickAction()).performClick()
         rule.waitForIdle()
         assertTrue("Kontoen vises ikke", finnes("test@eksempel.no"))
         rule.onNodeWithContentDescription("Tilbake").performClick()
@@ -78,24 +80,6 @@ class Funksjonstester {
     private fun vent(t: String) { rule.waitUntil(10_000) { finnes(t) } }
     private fun tilstand(navn: String, t: String) = rule.onNode(androidx.compose.ui.test.hasText(navn) and androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, t)).assertExists()
 
-    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test
-    fun tom_app_i_skallet() {
-        varsler(false); status("lages"); start(); vent("Appen din lages nå"); vent("Testapp A"); vent("Få varsel når den er klar")
-        tilstand("Bestilt", "Ferdig"); tilstand("Lages", "Pågår"); tilstand("Klar", "Ikke ennå")
-        val bilde = { navn: String -> rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/$navn.png") }
-        val sett = { s: String -> status(s); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }; vent(if (s == "klar") "Appen din er klar" else "Appen din lages nå") }
-        val eget = no.sparhell.felles.Fargetema.valgt.value
-        for ((navn, tema) in listOf("mork" to eget, "lys" to no.sparhell.felles.Tema.LYST)) {
-            rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, tema) }
-            for (s in listOf("bestilt", "lages", "kontroll", "sendes", "klar")) { sett(s); bilde("tom-app-$navn-$s") }
-        }
-        vent("Åpne Google Play")
-        rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, eget) }
-        assertEquals("Navnet i chatten og varslene er hennes", "Testapp A", AppInfo.navn)
-    }
-
     /** Med varslene på, og med dobbelt så stor skrift. */
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
@@ -104,7 +88,7 @@ class Funksjonstester {
         varsler(true); status("lages"); var skrift by androidx.compose.runtime.mutableStateOf(1f)
         rule.setContent {
             val d = androidx.compose.ui.platform.LocalDensity.current
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, skrift)) { ElisabethTema { NyApp() } }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, skrift)) { ElisabethTema { no.sparhell.felles.Startskjerm() } }
         }
         vent("Du får et varsel når den er klar."); rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-varsler-paa.png")
         rule.runOnUiThread { skrift = 2f }; rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-stor-skrift.png")
@@ -235,5 +219,126 @@ class Funksjonstester {
         rule.runOnUiThread { Konto.init(ctx) }
         rule.waitUntil(10_000) { no.sparhell.felles.Fargetema.valgt.value == annet }
         assertTrue(FellesTema.paa.value)
+    }
+
+    // ── Gjøry (28.12.2026). Bare oppdiktede data. ──
+    private val idag get() = Klokke.idag()
+    private val sendt = java.util.Collections.synchronizedList(mutableListOf<Triple<String, String, String?>>())
+    private fun g(o: String, dager: Long, p: String = "a", innsats: Int = 1, nr: Int = 0) = Gjort("g-$o-$dager-$nr", o, p, naa.minusSeconds(dager * 86400 + nr * 600), innsats)
+    private fun prove() = Data(
+        listOf(Person("a", "Anne", "flaggermus", "#C5B2EE", 1), Person("b", "Bo", "maane", "#F0B99F", 2)),
+        listOf("kjokken" to "Kjøkken", "stue" to "Stue", "spisestue" to "Spisestue", "bibliotek" to "Bibliotek", "soverom" to "Soverom", "spillrom" to "Spillrom", "bad" to "Bad", "gang" to "Gang",
+            "inngang" to "Inngang", "vaskerom" to "Vaskerom", "kjeller" to "Kjeller", "hage" to "Hage", "hus" to "Hele huset", "annet" to "Bod").mapIndexed { i, (t, n) -> Rom("r$i", n, t, i) },
+        listOf(Oppgave("opp", "r0", "Ta oppvasken", NAR_SOM_HELST), Oppgave("vask", "r0", "Rengjøre vasken", hver = 7, innsats = 2, paOmgang = true, tur = "b"),
+            Oppgave("benk", "r0", "Tørke benker", hver = 3), Oppgave("ovn", "r0", "Vaske ovnen", hver = 2, enhet = "maneder", innsats = 3), Oppgave("stov", "r1", "Tørke støv", hver = 10, hvem = listOf("a")),
+            Oppgave("gress", "r11", "Klippe gresset", hver = 2, enhet = "uker", maneder = listOf(5, 6, 7, 8))) + (2..10).map { Oppgave("t$it", "r$it", "Oppgave $it", hver = 5) },
+        listOf(g("vask", 20, "b", 2), g("vask", 31, "a", 2), g("vask", 45, "b", 2), g("benk", 3), g("ovn", 10, "a", 3), g("stov", 12), g("opp", 1, "b"), g("opp", 1, "a", nr = 1), g("opp", 5, "a"), g("t2", 6, "b", 3)) + (3..10).map { g("t$it", it.toLong()) },
+        Oppsett(), "b")
+    private fun visMed(d: Data = prove()) {
+        nettForTest = { m, sti, b -> sendt += Triple(m, sti, b); if (sti.contains("gjory_medlemmer")) 500 to "" else if (m == "GET") 200 to "[]" else 201 to "" }
+        sendt.clear(); Lager.erstatt(ctx, d); start()
+    }
+    private fun data() = Lager.data.value!!
+    private fun trykk(t: String) { val n = rule.onAllNodesWithText(t).let { it[0] }; runCatching { n.performScrollTo() }; n.performClick(); rule.waitForIdle() }
+    private fun trykkB(t: String) { rule.onNodeWithContentDescription(t).also { runCatching { it.performScrollTo() } }.performClick(); rule.waitForIdle() }
+    private fun ventTil(f: () -> Boolean) = rule.waitUntil(10_000) { f() }
+
+    @Test
+    fun regnestykkene_for_frist_maaler_og_tur() {
+        val d = prove(); fun s(id: String) = d.status(d.oppgave(id)!!, idag)
+        assertEquals(Tilstand.OVER, s("vask").tilstand); assertEquals("13 dager over", statusTekst(s("vask"))); assertEquals(10, s("vask").ruter)
+        assertEquals(Tilstand.BOR_GJORES, s("benk").tilstand); assertEquals(6, s("benk").ruter)
+        assertEquals("Om 50 dager", statusTekst(s("ovn"))); assertEquals(1, s("ovn").ruter)
+        assertEquals(Tilstand.UTENFOR_SESONG, s("gress").tilstand)
+        assertEquals("a", d.nesteTur(d.oppgave("vask")!!, "b")); assertEquals("b", d.nesteTur(d.oppgave("vask")!!, "a"))
+        assertTrue(d.gjelder(d.oppgave("vask")!!, "b") && !d.gjelder(d.oppgave("vask")!!, "a")); assertTrue(!d.gjelder(d.oppgave("stov")!!, "b"))
+        assertEquals(13, d.snitt("vask"))
+        val f = d.copy(oppsett = Oppsett(ferieFra = idag.minusDays(10), ferieTil = idag.minusDays(1)))
+        assertEquals("Ti feriedager legges til", "3 dager over", statusTekst(f.status(f.oppgave("vask")!!, idag)))
+        assertEquals(9, d.copy(oppsett = Oppsett(noyaktighet = "rolig")).intervall(d.oppgave("vask")!!)); assertEquals(5, d.copy(oppsett = Oppsett(noyaktighet = "grundig")).intervall(d.oppgave("vask")!!))
+    }
+
+    @Test
+    fun grafene_stables_og_teller_per_person_og_dag() {
+        val d = prove(); val v = perDag(d, idag.withDayOfMonth(1), d.personer)
+        assertEquals(1, v[0][18]); assertEquals(1, v[1][18]); assertEquals("Forrige måned er ikke med", 0, v[1][30])
+        assertEquals(v.sumOf { it.sum() }, d.historikk.filter { it.tid.dato().monthValue == 1 && it.tid.dato().year == 2027 }.sumOf { it.innsats })
+        val kurve = dagerSiden(listOf(idag.minusDays(5), idag.minusDays(2)), idag.minusDays(4), idag)
+        assertEquals(listOf(1, 2, 3, 1, 2), kurve.map { it.first }); assertEquals(listOf(false, false, true, false, false), kurve.map { it.second })
+        assertEquals(60, rundtOpp(51)); assertEquals(1500, rundtOpp(1200))
+    }
+
+    @Test
+    fun krysse_av_i_rommet_lagres_bytter_tur_og_kan_angres() {
+        visMed(); trykk("Kjøkken"); assertTrue(finnes("13 dager over")); assertTrue(finnes("Bo sin tur"))
+        trykkB("Gjort: Rengjøre vasken")
+        assertEquals(4, data().gjort("vask").size); assertEquals("b", data().gjort("vask").first().person); assertEquals("a", data().oppgave("vask")!!.tur)
+        assertTrue(finnes("Anne sin tur"))
+        ventTil { sendt.any { it.first == "POST" && it.second.contains("gjory_historikk") } && sendt.any { it.second.contains("gjory_oppgaver") } }
+        assertTrue("Skriver til gjørelista eller Tody", sendt.none { it.second.contains("/tasks") || it.second.contains("/tody") })
+        trykk("Angre"); ventTil { data().gjort("vask").size == 3 }; assertEquals("b", data().oppgave("vask")!!.tur)
+        ventTil { sendt.any { it.first == "DELETE" && it.second.contains("gjory_historikk") } }
+        trykkB("Gjort: Ta oppvasken"); trykkB("Gjort: Ta oppvasken"); assertEquals("Flere ganger samme dag", 5, data().gjort("opp").size)
+    }
+
+    @Test
+    fun endre_oppgaven_lagres_med_en_gang() {
+        visMed(); trykk("Kjøkken"); trykk("Tørke benker"); trykk("Endre")
+        trykkB("Høyere tall"); assertEquals(4, data().oppgave("benk")!!.hver); trykk("uker"); assertEquals(28, data().oppgave("benk")!!.dager)
+        trykkB("Mer innsats"); assertEquals(2, data().oppgave("benk")!!.innsats)
+        trykk("På omgang"); assertEquals("b", data().oppgave("benk")!!.tur); trykk("Anne"); assertEquals(listOf("a"), data().oppgave("benk")!!.hvem); assertTrue(!data().oppgave("benk")!!.paOmgang)
+        trykk("Bare noen måneder"); trykk("mai"); assertTrue(5 in data().oppgave("benk")!!.maneder!!)
+        trykk("Notater"); rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Bruk mild såpe"); trykkB("Tilbake")
+        assertEquals("Skrevet tekst mistes aldri", "Bruk mild såpe", data().oppgave("benk")!!.notat)
+        trykk("Tørke benker"); trykk("Endre"); trykk("Slett"); assertEquals(null, data().oppgave("benk"))
+        trykk("Angre"); ventTil { data().oppgave("benk") != null }; assertEquals("Historikken kom med", 1, data().gjort("benk").size)
+    }
+
+    @Test
+    fun pause_og_trengs_naa() {
+        visMed(); trykk("Kjøkken"); trykk("Vaske ovnen"); trykk("Trengs nå"); assertEquals(Tilstand.BOR_GJORES, data().status(data().oppgave("ovn")!!, idag).tilstand)
+        trykk("Gjort nå"); assertEquals(null, data().oppgave("ovn")!!.forfall); trykk("Pause"); assertEquals(idag, data().oppgave("ovn")!!.pauseSiden)
+        Klokke.naa = { naa.plusSeconds(5 * 86400) }; rule.runOnUiThread { Handling.pause(ctx, "ovn") }
+        assertEquals("Fem dager på pause legges til", idag.plusDays(60), data().frist(data().oppgave("ovn")!!, idag))
+    }
+
+    @Test
+    fun aa_gjore_filtrerer_og_bytte_person() {
+        visMed(); trykk("Å gjøre"); assertTrue(finnes("Rengjøre vasken")); assertTrue("Annes oppgave vises for Bo", !finnes("Tørke støv"))
+        trykk("Anne"); assertTrue(finnes("Tørke støv")); assertTrue(!finnes("Rengjøre vasken")); trykk("Alle"); trykk("Sortert: Dato"); assertTrue(finnes("Sortert: Rom"))
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Gjort: Tørke støv")).performClick(); rule.waitForIdle(); assertEquals("b", data().gjort("stov").first().person)
+    }
+
+    @Test
+    fun uten_nett_ligger_endringene_i_koen_og_avvist_stopper_ikke_resten() {
+        visMed(); nettForTest = { _, _, _ -> -1 to "" }
+        rule.runOnUiThread { Handling.gjort(ctx, "benk") }; ventTil { Lager.antallVenter(ctx, "test") == 2 }
+        Lager.nullstill(); assertEquals("Køen overlever omstart", 2, Lager.antallVenter(ctx, "test"))
+        var forste = true; nettForTest = { m, _, _ -> if (m == "GET") 500 to "" else if (forste) { forste = false; 400 to "{}" } else 201 to "" }
+        assertTrue(kotlinx.coroutines.runBlocking { Lager.send(ctx) }); assertEquals(0, Lager.antallVenter(ctx, "test"))
+    }
+
+    @Test
+    fun hentingen_blar_forbi_tusen_rader() {
+        fun rad(i: Int) = """{"id":"h$i","oppgave_id":"o","person":"a","tid":"2027-01-01T10:00:00+00:00","innsats":1}"""
+        nettForTest = { m, s, _ -> if (m != "GET") 201 to "" else 200 to when {
+            s.contains("gjory_historikk") && s.endsWith("offset=0") -> (0 until 1000).joinToString(",", "[", "]") { rad(it) }
+            s.contains("gjory_historikk") -> "[" + rad(1000) + "]"; s.contains("gjory_medlemmer") -> """[{"user_id":"x","person":"a"}]"""
+            s.contains("gjory_personer") -> """[{"id":"a","navn":"Anne","figur":"maane","farge":"#C5B2EE","rekkefolge":1}]"""
+            s.contains("gjory_oppgaver") -> """[{"id":"o","rom_id":"r","navn":"Test","type":"fast","hver":3,"enhet":"dager","maneder":null,"innsats":1,"hvem":["a"],"pa_omgang":false,"tur":null,"notat":"","forfall":"2027-01-05","pause_siden":null,"arkivert":false}]"""
+            else -> "[]" } }
+        kotlinx.coroutines.runBlocking { Lager.hent(ctx) }
+        assertEquals(1001, data().historikk.size); assertEquals(java.time.LocalDate.of(2027, 1, 5), data().oppgaver.single().forfall); assertEquals("a", data().megSelv)
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun skjermbilder_av_alle_skjermene() {
+        fun bilde(n: String) { rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/gjory-$n.png") }
+        visMed(); bilde("01-hjemme"); trykk("Kjøkken"); bilde("02-rom"); trykkB("Vis tegningen"); bilde("03-rom-tegning")
+        trykk("Rengjøre vasken"); bilde("04-status"); trykk("Endre"); bilde("05-endre"); trykk("Historikk"); bilde("06-historikk"); trykkB("Tilbake"); trykkB("Endre rommet"); bilde("07-endre-rom"); trykkB("Tilbake"); trykkB("Tilbake")
+        trykk("Å gjøre"); bilde("08-aa-gjore"); trykkB("Tilbake"); trykk("Gjort"); bilde("09-gjort"); trykk("Oversikt"); bilde("10-oversikt"); trykkB("Forrige måned"); bilde("11-oversikt-forrige"); trykkB("Tilbake")
+        trykk("Innstillinger"); bilde("12-innstillinger"); trykk("Personer"); bilde("13-person"); trykkB("Tilbake"); trykk("Rediger alle"); bilde("14-rediger-alle"); trykkB("Tilbake"); trykk("Ferie"); bilde("15-ferie"); trykkB("Tilbake"); trykk("Natt"); trykkB("Tilbake"); bilde("16-natt")
     }
 }
