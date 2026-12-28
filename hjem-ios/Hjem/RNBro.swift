@@ -15,7 +15,10 @@ final class RNBro: ObservableObject {
     static let lesbare: Set<String> = ["hjem_liste", "hjem_beskjed", "hjem_fullfort"]
 
     /// Ekte flis som React Native har satt av plass til
-    struct Ramme: Decodable, Equatable { var flis: VeggFlis; var x: Double, y: Double, b: Double, h: Double }
+    struct Ramme: Decodable, Equatable { var flis: VeggFlis; var x: Double, y: Double, b: Double, h: Double
+        /// Fargene bak flisa (hex, to eller flere), og hvor synlig den er (0–1). nil = som på den vanlige veggen
+        var farger: [String]?, alfa: Double?
+    }
     struct Dato_: Identifiable { var id: Int; var dato: Date }
 
     @Published private(set) var rammer: [Ramme] = []
@@ -110,6 +113,8 @@ final class RNBro: ObservableObject {
     func trykk(_ t: FlisType, _ p: CGPoint, _ str: CGSize) {
         si(["type": "trykk", "id": t.rawValue, "x": Double(p.x), "y": Double(p.y), "b": Double(str.width), "h": Double(str.height)])
     }
+    /// Hold på en ekte flis. React Native starter redigering, som på den vanlige veggen.
+    func hold(_ t: FlisType) { si(["type": "hold", "id": t.rawValue]) }
     func taBort(_ t: FlisType) { si(["type": "taBort", "id": t.rawValue]) }
 
     /// Åpnes oppå arket React Native viser. Et SwiftUI-ark fra veggen kommer ikke fram mens et annet ark er oppe.
@@ -336,6 +341,7 @@ final class RNVert: UIViewController {
     fileprivate var foran: [CGRect] = []
     fileprivate var fliser: [String: UIHostingController<AnyView>] = [:]
     private var sist: [String: VeggFlis] = [:]
+    private var sisteFarger: [String: [String]] = [:]
     private var sisteSkala: CGFloat = 0
 
     init(side: UIView) {
@@ -366,7 +372,7 @@ final class RNVert: UIViewController {
         for (n, v) in fliser where !nå.contains(n) {
             if maksimert { v.view.isHidden = true; continue }
             v.willMove(toParent: nil); v.view.removeFromSuperview(); v.removeFromParent()
-            fliser[n] = nil; sist[n] = nil
+            fliser[n] = nil; sist[n] = nil; sisteFarger[n] = nil
         }
         for r in rammer {
             let n = r.flis.type.rawValue
@@ -380,15 +386,19 @@ final class RNVert: UIViewController {
                 fliser[n] = ny
                 return ny
             }()
-            if sist[n] != r.flis || sisteSkala != skala {
+            v.view.alpha = min(1, max(0, r.alfa ?? 1))
+            if sist[n] != r.flis || sisteFarger[n] != r.farger || sisteSkala != skala {
                 sist[n] = r.flis
+                sisteFarger[n] = r.farger
                 let type = r.flis.type
                 v.rootView = AnyView(VeggInnholdAlene(flis: r.flis)
+                    .environment(\.flisFarger, r.farger?.map { Color(hex: $0) })
                     // Knapper, lister og rulling i flisa går foran. Mens React Native fanger trykkene, kommer ingen hit.
                     .contentShape(.rect)
                     .gesture(SpatialTapGesture().onEnded { [weak self] t in
                         RNBro.shared.trykk(type, t.location, self?.fliser[n]?.view.bounds.size ?? .zero)
                     })
+                    .onLongPressGesture(minimumDuration: 0.6) { RNBro.shared.hold(type) }
                     .environmentObject(Store.shared).environmentObject(MacData.shared)
                     .environment(\.veggSkala, skala)
                     .dynamicTypeSize(.xxLarge ... .accessibility3))
