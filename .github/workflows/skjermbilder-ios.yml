@@ -161,7 +161,11 @@ jobs:
           node-version: 22
       - name: React Native-biblioteket
         if: env.APP == 'hjem-ios'
-        run: bash hjem-rn/skript/bygg.sh
+        run: |
+          bash hjem-rn/skript/bygg.sh
+          # Koden pakket slik den hentes over nett, så prøven viser at den faktisk kjører (28.12.2026)
+          cd hjem-rn && { [ -d node_modules ] || npm ci --no-audit --no-fund --ignore-scripts; }
+          npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output ../hjem-ios/Hjem/nettkode.txt
 
       - name: Bygg for simulatoren (uten signering og TestFlight)
         run: |

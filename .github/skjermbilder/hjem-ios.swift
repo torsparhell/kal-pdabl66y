@@ -150,27 +150,30 @@ enum SBHjem {
     static func prøvNettkode() async {
         let fm = FileManager.default, grunn = fm.temporaryDirectory.appending(path: "rnkode")
         try? fm.removeItem(at: grunn)
-        let ekte = grunn.appending(path: "ekte"), lenke = grunn.appending(path: "lenke")
+        // Lenken ligger midt i stien, som /var → /private/var
+        let ekte = grunn.appending(path: "ekte/kode"), lenke = grunn.appending(path: "lenke/kode")
         try? fm.createDirectory(at: ekte, withIntermediateDirectories: true)
-        try? fm.createSymbolicLink(at: lenke, withDestinationURL: ekte)
+        try? fm.createSymbolicLink(at: grunn.appending(path: "lenke"), withDestinationURL: grunn.appending(path: "ekte"))
         try? Data("gammel".utf8).write(to: ekte.appending(path: "gammel.jsbundle"))
         try? Data("i bruk".utf8).write(to: ekte.appending(path: "ibruk.jsbundle"))
         try? RNKode.skriv(Data("ny".utf8), sha: "ny", i: lenke, iBruk: ekte.appending(path: "ibruk.jsbundle"))
         let igjen = ((try? fm.contentsOfDirectory(atPath: ekte.path)) ?? []).sorted()
-        noter("kode over nett: filen finnes \(igjen.contains("ny.jsbundle")), igjen \(igjen)")
+        noter("kode over nett: filen finnes \(igjen.contains("ny.jsbundle")), igjen \(igjen), skrivemåten er ulik \((try? fm.contentsOfDirectory(at: lenke, includingPropertiesForKeys: nil))?.first.map { !$0.path.hasPrefix(lenke.path) } ?? false)")
         func sha(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
         guard let url = Bundle.allFrameworks.compactMap({ $0.url(forResource: "main", withExtension: "jsbundle") }).first, let kode = try? Data(contentsOf: url) else {
             noter("bytte: fant ikke den innebygde koden"); return
         }
-        // Ren tekst: sier fra gjennom broen at den kjører
-        let ren = Data(#"globalThis.expo.modules.ExpoBrownfieldModule.sendMessage({json: JSON.stringify({type: "husk", navn: "renjs", verdi: "ja"})});"#.utf8)
+        // Den ferdig pakkede koden slik den hentes over nett: vanlig JavaScript, ikke ferdig oversatt (lagt inn av workflowen)
+        let ren = Bundle.main.url(forResource: "nettkode", withExtension: "txt").flatMap { try? Data(contentsOf: $0) }
         do {
             try RNKode.shared.bruk(kode, sha: sha(kode))
             try? await Task.sleep(for: .seconds(6))
             noter("bytte mens siden er framme: kode \(ReactNativeHostManager.kode?.lastPathComponent.prefix(8) ?? "innebygd"), i gang \(UserDefaults.standard.object(forKey: "hjem.rn.prover") == nil), ekte fliser \(RNBro.shared.rammer.count)")
-            try RNKode.shared.bruk(ren, sha: sha(ren))
-            try? await Task.sleep(for: .seconds(5))
-            noter("ren JavaScript kjører: \(UserDefaults.standard.dictionary(forKey: "hjem.rn.husk")?["renjs"] as? String ?? "nei")")
+            if let ren {
+                try RNKode.shared.bruk(ren, sha: sha(ren))
+                try? await Task.sleep(for: .seconds(8))
+                noter("nettkode som vanlig JavaScript (\(ren.count / 1000) kB): kode \(ReactNativeHostManager.kode?.lastPathComponent.prefix(8) ?? "innebygd"), i gang \(UserDefaults.standard.object(forKey: "hjem.rn.prover") == nil), ekte fliser \(RNBro.shared.rammer.count)")
+            } else { noter("nettkode: fila mangler i prøven") }
             try RNKode.shared.bruk(kode, sha: sha(kode))
             try? await Task.sleep(for: .seconds(6))
             noter("tilbake: ekte fliser \(RNBro.shared.rammer.count)")
@@ -229,17 +232,19 @@ enum SBHjem {
         noter("stiler: \(VeggFlis(type: .klokke, x: 0, y: 0, b: 1, h: 1).harStiler), kalender \(VeggFlis(type: .kalender, x: 0, y: 0, b: 1, h: 1).harStiler)")
         fflush(stdout)
         Vegg.shared.rediger = false
+        RNBro.shared.flisvalg = nil
+        try? await Task.sleep(for: .seconds(1))
     }
 
     static var scener: [SBScene] {
         [
             SBScene("vegg", sider: 1, for_: { legg(fest: false) }, etter: { await skriv("vegg") }) { vegg },
             SBScene("rediger", sider: 1, etter: { Vegg.shared.rediger = true; await skriv("rediger") }) { vegg },
-            SBScene("flisvalg", sider: 1, etter: { await prøvFlisvalg() }) { vegg },
             SBScene("hull", sider: 1, for_: { leggHull() }, etter: { await prøvHull() }) { vegg },
             SBScene("vegger", sider: 1, etter: { await prøvVegger() }) { vegg },
-            SBScene("topp", sider: 1, etter: { await prøvTopp() }) { vegg },
             SBScene("legg-til", sider: 1, etter: { Vegg.shared.visLeggTil = true; await skriv("legg-til") }) { vegg },
+            SBScene("flisvalg", sider: 1, etter: { await prøvFlisvalg() }) { vegg },
+            SBScene("topp", sider: 1, etter: { await prøvTopp() }) { vegg },
         ]
     }
 
