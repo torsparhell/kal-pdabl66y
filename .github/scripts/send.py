@@ -91,6 +91,9 @@ def main():
     if p.returncode != 0:
         stopp("pushen til main ble avvist: " + p.stderr.strip()[-300:])
     print(f"\n✓ PUSHET til main ({git('rev-parse', '--short', 'HEAD').stdout.strip()}).")
+    # Går ved siden av og holder aldri igjen versjonen (BYGG.md «Send først, prøv ved siden av»)
+    if "hjem-ios" in apper and not uten_bygg and kjor("hjem-ipad.py", "--start") == 0:
+        print("→ iPad-prøven går (rundt 30 min). Si til Tor: «Prøvene går fortsatt, den kan krasje». Svaret: python3 .github/scripts/hjem-ipad.py --svar")
     print(f"→ Chat: ÉN send_later med: python3 .github/scripts/bygg-status.py {' '.join(apper)}\n"
           "→ Code: python3 .github/scripts/byggevakt.py folg (i bakgrunnen).")
 

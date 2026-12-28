@@ -80,6 +80,9 @@ def kategorier():
          "Gjøreliste 15.12 og 18.12.2026, Regnskap 15.12: Label(...) i en .bordered/.borderedProminent-knapp ble vist som bare "
          "symbol i en høy, smal pille når plassen var trang (Tor har sendt samme feil fem ganger). Bruk KnappEtikett "
          "(egen Text + symbol, fixedSize, fast høyde) – ikke Label, og ikke minHeight/maxHeight på knappeteksten."),
+        ("nostet-foreach", "ForEach rett i ForEach inne i ViewThatFits (krasjer)",
+         "Hjemme 0.8.0 (28.12.2026) krasjet på iPaden hver gang: id-ene i den indre ForEach går igjen for hver runde i den ytre, og "
+         "ViewThatFits stopper appen («child view IDs must be unique»). Lag én liste med alle forsøkene og egne id-er, og én ForEach."),
         ("android-blokkerer", "Blokkerer hovedtråden (Android)",
          "runBlocking/Thread.sleep på hovedtråden fryser appen."),
         ("android-uten-nokkel", "Lazy-liste uten key (Android)",
@@ -97,8 +100,51 @@ def filer(mappe):
         yield p, rel
 
 
+def nostet_foreach(tekst):
+    """Linjene der en ForEach ligger rett i en annen ForEach inne i ViewThatFits. En beholder imellom (VStack osv.) er greit;
+    if, switch og Group er ikke en beholder."""
+    ren = re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/', lambda m: re.sub(r"[^\n]", " ", m.group()), tekst)
+    ut, stabel, parenteser, ord_, setning = [], [], [], "", ""
+    for m in re.finditer(r"[^\W\d]\w*|[(){}\n;]|[^\s\w]", ren):
+        t = m.group()
+        if t == "(":
+            parenteser.append(ord_)
+        elif t == ")":
+            ord_ = parenteser.pop() if parenteser else ""
+        elif t == "{":
+            hva = "gjennom" if setning in ("if", "else", "switch", "for", "Group") else ord_
+            if hva == "ForEach":
+                over = []
+                for x, _ in reversed(stabel):
+                    if x not in ("gjennom", "ForEach", "ViewThatFits"):
+                        break
+                    over.append(x)
+                    if x == "ViewThatFits":
+                        break
+                if "ViewThatFits" in over and "ForEach" in over:
+                    ut.append(ren.count("\n", 0, m.start()) + 1)
+            stabel.append((hva, parenteser))
+            parenteser, ord_, setning = [], "", ""
+        elif t == "}":
+            if stabel:
+                parenteser = stabel.pop()[1]
+            ord_ = setning = ""
+        elif t in "\n;":
+            if not parenteser:
+                setning = ""
+        elif t == "in" and not parenteser:
+            setning = ""   # etter «{ n in» begynner innholdet
+        elif re.match(r"[^\W\d]", t):
+            ord_ = t
+            if not setning or setning == "else" and t == "if":
+                setning = t
+    return ut
+
+
 def sjekk_swift(rel, linjer, treff):
     tekst = "\n".join(linjer)
+    for n in nostet_foreach(tekst):
+        treff.append(("nostet-foreach", rel, n, linjer[n - 1].strip()))
     for i, l in enumerate(linjer):
         s = l.strip()
         if s.startswith("//"):
@@ -552,6 +598,15 @@ def main():
         return 0
     for_push_status = 0
     siden = None
+    if "--selvtest" in argv:
+        proever = [("ViewThatFits(in: .vertical) {\n ForEach((1...3).reversed(), id: \\.self) { n in\n  ForEach([8.0, 3.0], id: \\.self) { l in Text(\"\") }\n }\n}", 1),
+                   ("ViewThatFits { ForEach(a.filter { $0.x }) { n in if n > 1 { ForEach(b) { Text($0) } } } }", 1),
+                   ("ViewThatFits { ForEach(a) { n in VStack { ForEach(b.prefix(n)) { rad($0) } } } }", 0),
+                   ("ViewThatFits { VStack { ForEach(a) { n in ForEach(b) { rad($0) } } } }", 0),
+                   ("VStack { ForEach(a) { n in ForEach(b) { rad($0) } } }", 0)]
+        feil = [k for k, n in proever if len(nostet_foreach(k)) != n]
+        print("✓ nostet-foreach" if not feil else f"✗ nostet-foreach: {feil}")
+        return 1 if feil else 0
     if "--siden" in argv:
         i = argv.index("--siden"); siden = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
     args = [a for a in argv if not a.startswith("--")]
@@ -608,6 +663,10 @@ def main():
                                          punkter=punkter, monster=monster, krev_punkter=True)
         if for_push.lokalt():
             if nye_linjer_stopp():
+                for_push_status = 1
+            krasj = [t for t in kjor([ROT / a for a in args] + [ROT / "felles"] if args else mapper) if t[0] == "nostet-foreach"]
+            if krasj:
+                print("STOPP: ForEach rett i ForEach inne i ViewThatFits krasjer appen:\n" + "\n".join(f"   {r}:{n}  {x[:90]}" for _, r, n, x in krasj))
                 for_push_status = 1
             nye_unntak_i_pushen()
             funksjoner_uten_grant()
