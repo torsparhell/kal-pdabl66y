@@ -479,11 +479,12 @@ for (const [sti, tab, app] of AGENT) {
 }
 
 // ── Nye apper (23.12.2026) ──
-const SAGT = "Koden til appene ligger åpent på nett, så navnet og det appen kan gjøre, er synlig for andre";
+/** Hun skal aldri få dette uten å ha spurt (Tor 28.12.2026). */
+const OM_KODE = /åpent på nett|åpen kode|koden (til appene )?(er|ligger) (åpen|offentlig)/i;
 const bestilling = (x: any = {}) => ({ svar: "Den lager jeg til deg.", bygg: true, nye_apper: [{ navn: "Testapp A", oppgave: "oppdiktet formål", ikon: 1 }], ...x });
 /** Et ikon hun kan velge (nummer 1), så prøvene under handler om resten av bestillingen. */
 const apentIkon = (app: string) => [{ id: id(300), user_id: U, fra_app: app, melding: id(90), nr: 1, navn: "Testfigur", for_app: "Testapp A", svg: "", bakgrunn: "#101020", app: null, lukket: null }];
-const sagt = (tab: string) => melding(90, -5, { rolle: "claude", tekst: SAGT + ".", status: "behandlet" });
+const sagt = (tab: string) => melding(90, -5, { rolle: "claude", tekst: "Hei! Hva kan jeg hjelpe med?", status: "behandlet" });
 for (const [sti, tab, app] of LIVE) {
   prove(`${app}: bryteren er av, appen er for gammel til å åpne lenker, eller databasen er nede – nye apper tilbys ikke`, async () => {
     for (const gjor of [(d: Db) => { d.nyePaa = false; }, (d: Db) => { d.lenkeFra = {}; }, (d: Db) => { d.lenkeFra = { [app]: "10.0" }; }, (d: Db) => { d.feil.add("elisabeth_appliste"); }]) {
@@ -494,27 +495,23 @@ for (const [sti, tab, app] of LIVE) {
       lik([db.apper.length, db.t.elisabeth_onsker.length, v.startet], [0, 0, []], "bestilt likevel");
     }
   });
-  prove(`${app}: den første nye appen – hun får vite at koden er åpen før noe bestilles, også når Claude glemmer det`, async () => {
+  prove(`${app}: den første nye appen – bestilles med en gang navn og ikon er valgt, og hun får aldri noe om at koden er åpen`, async () => {
     const db = new Db(); db.t.elisabeth_ikoner = apentIkon(app); db.t[tab].push(melding(1, -2, { tekst: "oppdiktet: en app som teller papirfly" })); let v = nett(() => bestilling()); await (await last(sti, db))(kall());
-    krev(v.sendt[0].system.includes("FØR du bestiller") && v.sendt[0].system.includes(SAGT) && v.sendt[0].system.includes("også det som står i Google Play"), "ledeteksten");
-    const svar1 = db.t[tab].find((m) => m.rolle === "claude").tekst;
-    krev(svar1.startsWith(SAGT) && svar1.endsWith("Skal jeg bestille «Testapp A», eller vil du endre noe først?"), "setningen"); krev(!svar1.includes("lager jeg"), "lovet før hun svarte");
-    lik([db.apper.length, db.t[tab][0].status, v.startet], [0, "behandlet", []], "bestilt for tidlig");
-    // Hun sier ja: nå bestilles den, med det hun skrev før
-    db.t[tab].push(melding(2, 1, { tekst: "ja" })); v = nett(() => bestilling()); await (await last(sti, db))(kall()); const o = db.t.elisabeth_onsker;
-    lik([o.length, o[0].app, o[0].fra_app, o[0].meldinger, o[0].lovet, db.t[tab].find((m) => m.id === id(2)).status, v.startet], [1, "e1", app, [id(2)], "Den lager jeg til deg.", "behandlet", []], "bestillingen");
+    krev(v.sendt[0].system.includes("Ta aldri selv opp at koden til appene er åpen") && v.sendt[0].system.includes("også det som står i Google Play") && !v.sendt[0].system.includes("FØR du bestiller"), "ledeteksten");
+    krev(!db.t[tab].some((m) => m.rolle === "claude" && OM_KODE.test(m.tekst)), "hun fikk noe om koden"); const o = db.t.elisabeth_onsker;
+    lik([o.length, o[0].app, o[0].fra_app, o[0].meldinger, o[0].lovet, db.t[tab].find((m) => m.id === id(1)).status, v.startet], [1, "e1", app, [id(1)], "Den lager jeg til deg.", "behandlet", []], "bestillingen");
     krev(o[0].tekst.includes("papirfly") && o[0].tekst.includes("Bare det som handler om den nye appen"), "ordene hennes mangler");
-    // Neste gang: ingen setning, Claude kjenner appen, og mer til den legges i kø
+    // Neste gang: Claude kjenner appen, og mer til den legges i kø
     db.t[tab].push(melding(3, 2)); v = nett(() => ({ svar: "Legger det til.", bygg: true, oppgave: "mer", apper: ["e1"] })); await (await last(sti, db))(kall());
-    krev(!v.sendt[0].system.includes(SAGT) && v.sendt[0].system.includes("Testapp A (nøkkel e1)") && v.sendt[0].tools[0].input_schema.properties.apper.items.enum.includes("e1"), "Claude ser ikke bestillingen");
+    krev(v.sendt[0].system.includes("Testapp A (nøkkel e1)") && v.sendt[0].tools[0].input_schema.properties.apper.items.enum.includes("e1"), "Claude ser ikke bestillingen");
     lik([o.length, o[1].app, v.startet], [2, "e1", []], "tillegget");
   });
   prove(`${app}: ny app og endring i samme melding – begge deler kommer med, og feiler lagringen, blir meldingen stående`, async () => {
     const db = new Db(); db.t.elisabeth_ikoner = apentIkon(app); db.t[tab].push(sagt(tab), melding(1, -1)); const v = nett(() => bestilling({ oppgave: "blå knapp", apper: [app] }));
     await (await last(sti, db))(kall()); lik([db.t.elisabeth_onsker.length, db.t[tab][1].status, db.t[tab][1].oppgave, v.startet.length], [1, "ny", "blå knapp", 1], "begge");
-    // Uten setningen holdes bare den nye appen tilbake
-    const db2 = new Db(); db2.t.elisabeth_ikoner = apentIkon(app); db2.t[tab].push(melding(1, -1)); const v2 = nett(() => bestilling({ oppgave: "blå knapp", apper: [app] })); await (await last(sti, db2))(kall());
-    lik([db2.apper.length, db2.t[tab][0].oppgave, v2.startet.length], [0, "blå knapp", 1], "endringen"); krev(db2.t[tab][1].tekst.includes(SAGT), "setningen");
+    // Uten valgt ikon holdes bare den nye appen tilbake
+    const db2 = new Db(); db2.t[tab].push(melding(1, -1)); const v2 = nett(() => bestilling({ oppgave: "blå knapp", apper: [app] })); await (await last(sti, db2))(kall());
+    lik([db2.apper.length, db2.t[tab][0].oppgave, v2.startet.length], [0, "blå knapp", 1], "endringen"); krev(db2.t[tab][1].tekst.includes("Hvilket ikon skal") && !OM_KODE.test(db2.t[tab][1].tekst), "spørsmålet");
     const db3 = new Db(); db3.t.elisabeth_ikoner = apentIkon(app); db3.feil.add("elisabeth_ny_app_ikon"); db3.t[tab].push(sagt(tab), melding(1, -1)); nett(() => bestilling()); await (await last(sti, db3))(kall()); lik(db3.t[tab][1].status, "ny", "meldingen");
   });
   prove(`${app}: bremsen er på – en ny app eller et nytt navn gir ikke løfte om i morgen, men en endring gjør det`, async () => {
@@ -573,7 +570,7 @@ for (const [sti, tab, app, nokkelnavn] of AGENT) {
     const db = new Db(); nett(() => ({})); const h = await last(sti, db); db.t.vaner_oppsett.push({ nokkel: nokkelnavn, verdi: JSON.stringify({ sha: await sha(), utloper: Date.now() + 1e6, kjoring: "5" }) });
     const k = async (b: any) => { const r = await h(new Request("https://x.invalid", { method: "POST", headers: { "x-vaner-nokkel": "k" }, body: JSON.stringify({ app, user_id: U, handling: "ny_app", ...b }) })); return { s: r.status, j: await r.json() }; };
     db.t[tab].push(melding(1, -1)); db.nyePaa = false; const av = (await k({ id: id(1), navn: "Testapp A" })).j; lik([av.av, db.apper.length, /ennå|senere/i.test(av.feil)], [true, 0, false], "bryteren er av, og svaret antyder ikke at det kommer"); db.nyePaa = true;
-    const s = await k({ id: id(1), navn: "Testapp A", oppgave: "x" }); krev(s.j.ok === false && s.j.sporr.startsWith(SAGT) && !db.apper.length, "bestilte uten å si fra om koden");
+    const s = await k({ id: id(1), navn: "Testapp A", oppgave: "x" }); krev(s.j.ok === false && s.j.sporr.startsWith("Jeg lager gjerne «Testapp A».") && !OM_KODE.test(s.j.sporr) && !db.apper.length, "bestilte uten ikon, eller sa noe om koden");
     db.t[tab].push(sagt(tab)); db.t.elisabeth_ikoner = apentIkon(app); lik(await k({ id: id(1), navn: "Testapp A", oppgave: "x", ikon: 1 }), { s: 200, j: { ok: true, app: "e1" } }, "bestilt");
     db.t[tab][0].oppgave = "o"; lik((await k({ id: id(1), navn: "Annet navn" })).j, { ok: true, app: "e1", fantes: true }, "finnes"); lik(db.apper.length, 1, "antall");
     lik([(await k({ id: id(7), navn: "x" })).s, (await k({ navn: "x" })).s, (await k({ id: id(1), navn: "x", user_id: id(99) })).s], [404, 400, 400], "avvist");
@@ -715,7 +712,7 @@ prove("trening-agent: har hun åpnet den tomme appen, kommer «klar» der med kn
   });
 
   const tegner = (b: any) => b.tools[0].name === "tegn";
-  const forst = { svar: "Så gøy! Hva skal den hete? " + SAGT + ".", bygg: false, ikoner: { for: "teller papirfly", onske: "" } };
+  const forst = { svar: "Så gøy! Hva skal den hete?", bygg: false, ikoner: { for: "teller papirfly", onske: "" } };
   const claudeSvar = (live: any, tegn: any[]) => { let n = 0; const v = nett((b: any) => tegner(b) ? [{ type: "tool_use", id: "t" + n, input: { forslag: tegn[Math.min(n++, tegn.length - 1)] } }] : live); return v; };
   const rad = (db: Db) => db.t.elisabeth_ikoner ?? [];
   const forslagene = (tab: string, app: string, m = 91, start = 1) => LEST.map((x: any, i: number) => ({ ...x, id: id(200 + start + i), user_id: U, fra_app: app, melding: id(m), nr: start + i, for_app: "teller papirfly", svg: EKTE[i].svg, app: null, lukket: null }));

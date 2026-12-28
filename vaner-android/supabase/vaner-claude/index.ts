@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
       return svar(502, { feil: "Claude svarte ikke" });
     }
     const ord = ubesvart.map((m) => m.tekst).join("\n");
-    // Ny app: hun skal vite at koden er åpen, og ha valgt navn og ett av tre tegnede ikoner, før noe bestilles (../_felles/ikonvalg.ts).
+    // Ny app: hun skal ha valgt navn og ett av tre tegnede ikoner, før noe bestilles (../_felles/ikonvalg.ts).
     const ikon = await forBestilling(admin, bruker.id, "vaner", mine, tolket, samtale, ord, forslag, start + 78_000, MODELL); // appen venter i 90 s
     // Sikkerhetsnett (15.12.2026): svaret lover bygging, men bygg=false og ingenting står i kø eller kjører → bygg likevel.
     if (!tolket.bygg && !tolket.ikoner && !tolket.nyttIkon.length && tolket.svar && loverBygging(tolket.svar, status)) {

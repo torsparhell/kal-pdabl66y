@@ -1,7 +1,7 @@
 // Hun velger app-ikonet til en ny app i chatten (Tor 23.12.2026): alltid tre tegnede forslag, vist i farger og ensfarget. Felles for vaner-claude
 // og trening-claude, og bare i bruk når hun kan bestille nye apper (kanBestille). Tegningene ligger i elisabeth_ikoner, som bare hun kan lese.
 // Kommer ikke tegningene på plass, stopper det aldri bestillingen for godt: etter to mislykkede forsøk tegner byggejobben ikonet.
-import { dispatch, erKlar, forsteGang, NAVN, type App, type NyBestilling, type Utvalg } from "./apper.ts";
+import { dispatch, erKlar, NAVN, type App, type NyBestilling, type Utvalg } from "./apper.ts";
 import type { Tegnet } from "./ikon.ts"; // bare typen: selve tegnekoden lastes først når det skal tegnes
 import { MAKS_FORMER, TEMAER } from "./ikonregler.ts";
 import { kiFetch } from "./ki.ts";
@@ -162,7 +162,7 @@ export async function tegnTre(o: IkonOnske, grunnlag: Forslag | null, frist: num
 /** Alt handleren trenger etterpå. `lagre` legger forslagene i databasen rett før svaret, `knapp` får chatten til å vise dem. */
 export type IkonSteg = { meldingId: string; knapp: string | null; lagre: () => Promise<boolean>; rydd: () => Promise<void> };
 /**
- * Går gjennom det Claude svarte før noe bestilles: hun skal vite at koden er åpen (forsteGang), og hun skal ha valgt et av forslagene.
+ * Går gjennom det Claude svarte før noe bestilles: hun skal ha valgt et av forslagene.
  * Mangler noe, holdes bestillingen tilbake, og hun får spørsmålene samlet i ett svar, med tre forslag når hun ikke har fått dem.
  */
 export async function forBestilling(admin: Db, uid: string, app: App, u: Utvalg, t: Tolket, samtale: { rolle: string; tekst: string }[], ord: string, apne: Forslag[], frist: number, modell: string): Promise<IkonSteg> {
@@ -178,17 +178,16 @@ export async function forBestilling(admin: Db, uid: string, app: App, u: Utvalg,
       if (data === "bestilt" && erKlar(n.app, u)) await dispatch(admin, "trening-claude.yml", "elisabeth-ikon");
     }
   }
-  const vent = forsteGang(u, t.nyeApper, samtale), giOpp = sviktet(samtale) >= 2;
+  const giOpp = sviktet(samtale) >= 2;
   const mangler = t.nyeApper.filter((n) => !n.ikon && !giOpp);
-  if (vent || mangler.length) {
+  if (mangler.length) {
     // Det Claude skrev, lover gjerne at appen blir laget. Bare svaret på en endring hun også ba om, står igjen.
     const navn = t.nyeApper.map((n) => `«${n.navn}»`).join(" og ");
     const mer = t.bygg && Array.isArray(t.apper) && t.apper.length > 0;
     // Har hun forslag foran seg i samtalen, spørres det om dem. Ellers tegnes det tre.
     const harSett = apne.length > 0 && samtale.some((m) => m.rolle === "claude" && m.tekst.includes(VIST));
-    if (mangler.length && !t.ikoner && !harSett) t.ikoner = { for: mangler.map((n) => `${n.navn}: ${n.oppgave}`).join("; ").slice(0, 300), onske: "", juster: null };
-    const hvilket = t.ikoner ? `Hvilket ikon skal ${navn} ha?` : `Hvilket ikon skal ${navn} ha? ${VELG(apne)}`;
-    const spor = !vent ? hvilket : mangler.length && harSett && !t.ikoner ? `${vent} ${VELG(apne)}` : vent;
+    if (!t.ikoner && !harSett) t.ikoner = { for: mangler.map((n) => `${n.navn}: ${n.oppgave}`).join("; ").slice(0, 300), onske: "", juster: null };
+    const spor = t.ikoner ? `Hvilket ikon skal ${navn} ha?` : `Hvilket ikon skal ${navn} ha? ${VELG(apne)}`;
     t.nyeApper = []; t.bygg = mer || t.nyttNavn.length > 0;
     t.svar = t.bygg ? `${t.svar}\n\n${spor}` : spor;
   }
@@ -210,13 +209,13 @@ export async function forBestilling(admin: Db, uid: string, app: App, u: Utvalg,
   return steg;
 }
 /** Bestilling fra byggejobben (live-svaret feilet): samme krav. Gir spørsmålet hun skal få, ellers null med nummeret satt på bestillingen. */
-export async function sporrFraBygg(admin: Db, uid: string, app: App, u: Utvalg, ny: NyBestilling, tekst: string, samtale: { rolle: string; tekst: string }[]): Promise<string | null> {
+export async function sporrFraBygg(admin: Db, uid: string, app: App, ny: NyBestilling, tekst: string, samtale: { rolle: string; tekst: string }[]): Promise<string | null> {
   const apne = await apneForslag(admin, uid, app), rekke = [...samtale].reverse();
   if (!apne.some((f) => f.nr === ny.ikon)) ny.ikon = valgtISamtalen([...rekke, { rolle: "bruker", tekst }], apne);
-  const vent = forsteGang(u, [ny], samtale), giOpp = sviktet(rekke) >= 2;
-  if (!vent && (ny.ikon || giOpp)) return null;
-  const ikon = ny.ikon ? "" : apne.length ? `Hvilket ikon skal den ha? ${VELG(apne)}` : "Når du svarer, får du også tre forslag til ikon å velge mellom.";
-  return [vent ?? `Jeg lager gjerne «${ny.navn}».`, ikon].filter(Boolean).join(" ");
+  const giOpp = sviktet(rekke) >= 2;
+  if (ny.ikon || giOpp) return null;
+  const ikon = apne.length ? `Hvilket ikon skal den ha? ${VELG(apne)}` : "Når du svarer, får du også tre forslag til ikon å velge mellom.";
+  return `Jeg lager gjerne «${ny.navn}». ${ikon}`;
 }
 /**
  * Ikonet hun valgte, til byggejobben. Den samme kjøringen får alltid den samme tegningen, også om hun velger en annen imens (det blir et nytt ønske).

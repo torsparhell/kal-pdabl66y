@@ -99,12 +99,12 @@ export async function nyAppFraBygg(admin: Db, fraApp: App, uid: string, inn: Rec
   }
   const u = await lastApper(admin, uid);
   if (!kanBestille(u, fraApp, m.versjon)) return { status: 200, svar: { ok: false, av: true, feil: "Helt nye apper kan ikke bestilles fra denne chatten" } };
-  // Hun skal vite at koden er åpen, og ha valgt ikon, før noe bestilles. Mangler noe, får byggejobben teksten hun skal ha, og chatten tar resten.
+  // Hun skal ha valgt ikon før noe bestilles. Mangler noe, får byggejobben teksten hun skal ha, og chatten tar resten.
   let q = admin.from(tabellFor(fraApp)).select("rolle, tekst").eq("user_id", uid);
   if (fraApp !== "vaner") q = q.eq("app", fraApp);
   const { data: samtale, error: eS } = await q.order("opprettet", { ascending: false }).limit(30);
   if (eS) throw eS;
-  const sporr = await sporrFraBygg(admin, uid, fraApp, u, ny, m.tekst, samtale ?? []);
+  const sporr = await sporrFraBygg(admin, uid, fraApp, ny, m.tekst, samtale ?? []);
   if (sporr) return { status: 200, svar: { ok: false, sporr } };
   const app = await bestillNyApp(admin, uid, fraApp, ny, ordOmNyApp([...(samtale ?? [])].reverse()), { meldinger: [mid], lovet: "" });
   if (app) await lukkForslag(admin, uid, fraApp);

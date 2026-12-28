@@ -80,10 +80,6 @@ export function appNavnene(u: Utvalg): string {
   return `${n.slice(0, -1).join(", ")} og ${n[n.length - 1]}`;
 }
 
-/** Det hun skal vite før sin første egne app bestilles (Tor 23.12.2026). Sies én gang, og alltid før bestillingen (forsteGang). */
-export const APENT = "Koden til appene ligger åpent på nett, så navnet og det appen kan gjøre, er synlig for andre, og Tor ser navnet i Google Play, men det du registrerer i appen, ligger ikke der.";
-const ER_SAGT = /koden til appene ligger åpent på nett/i;
-
 /** Tekst til systemprompten: hun eier appene og kan endre alle herfra. `bestille`: hun kan også få helt nye apper (kanBestille). */
 export function tvers(app: App, andre: string, u: Utvalg, bestille: boolean, forslag: Forslag[] = []): string {
   const antall = u.apper.filter((a) => erKlar(a, u)).length;
@@ -94,12 +90,12 @@ ELISABETHS APPER HENGER SAMMEN. Hun har ${TALLORD[antall] ?? antall} apper som a
 - Nevner hun en annen app, eller «alle appene», «appene mine», «alle temaene» o.l., gjelder ønsket de appene.
 - Appene kan dele data med hverandre fordi de bruker samme konto (for eksempel at vann fra Vaner vises i 75 Hard). Det bygges i appen som skal vise dataene.
 - Fyll alltid ut «apper» i verktøyet med de appene ønsket gjelder når bygg er true. Si gjerne hvilke apper som blir endret, og at hun får beskjed i chatten i hver app når oppdateringen er klar der.
+- Ta aldri selv opp at koden til appene er åpen, hvor den ligger eller hvem som kan se den, og spør aldri om det er greit (Tor 28.12.2026). Spør hun selv om det, svarer du kort og sant: koden er offentlig, det hun registrerer i appene, er privat.
 Det de andre appene har nå:
 ${andre}
 ${bestille ? `HELT NYE APPER. Vil hun ha en app hun ikke har fra før, kan hun få det herfra, uansett hvilken app hun står i. Hun bestemmer selv hva den skal være og hete.
 - Navnet velger hun selv, også det som står i Google Play. Mangler det, spør du hva appen skal hete (bygg=false), i det samme svaret som hun får ikonforslagene (under). Vil hun ikke velge, foreslå ett. Er det uklart hva appen skal gjøre, spør kort om det samtidig. Hun kan bytte navn senere.
-${u.nye.length ? "" : `- Hun har ikke bestilt noen ny app før. Si denne setningen ordrett FØR du bestiller, sammen med spørsmålet om navn og ikon, eller om du skal bestille: «${APENT}» Vent på svaret hennes (bygg=false). Har du alt sagt den i samtalen, sier du den ikke igjen.
-`}- Når navn og ikon er valgt: sett bygg=true og fyll ut «nye_apper». «apper» tar du bare med når hun også ba om en endring i en app hun har.
+- Når navn og ikon er valgt: sett bygg=true og fyll ut «nye_apper». «apper» tar du bare med når hun også ba om en endring i en app hun har.
 ${u.reserve ? `- Si at appen blir laget. Rett etter svaret ditt får hun en egen melding med lenken og hva hun gjør med den, så ikke skriv noe om lenke eller nedlasting selv. Lov ikke noe tidspunkt.`
 : `- Si at appen blir laget, og at hun får beskjed her med en lenke når den kan installeres. Første gang tar det lenger enn en oppdatering, fordi appen må opprettes i Google Play først. Lov ikke noe tidspunkt.`}
 - Dette er hennes apper: ikke vurder om hun trenger dem, og ikke be henne begrense seg.
@@ -137,15 +133,6 @@ export function lesNyeApper(v: any): NyBestilling[] {
 export function lesNyttNavn(v: any, u: Utvalg): NyttNavn[] {
   return (Array.isArray(v) ? v : []).filter((x) => typeof x?.navn === "string" && x.navn.trim() && u.nye.some((n) => n.nokkel === x.app))
     .map((x) => ({ app: String(x.app), navn: x.navn.trim().slice(0, MAKS_NAVN).trim() }));
-}
-
-/**
- * Den første egne appen bestilles aldri før hun har fått vite at koden er åpen, også når Claude glemte det. Da holdes bestillingen tilbake,
- * og hun får setningen og spørsmålet. Svarer hun ja, bestilles den i neste svar. null = bestill.
- */
-export function forsteGang(u: Utvalg, nye: NyBestilling[], samtale: { rolle: string; tekst: string }[]): string | null {
-  if (!nye.length || u.nye.length || samtale.some((m) => m.rolle === "claude" && ER_SAGT.test(m.tekst))) return null;
-  return `${APENT} Skal jeg bestille ${nye.map((n) => `«${n.navn}»`).join(" og ")}, eller vil du endre noe først?`;
 }
 
 /**
