@@ -189,7 +189,7 @@ final class VeggSynk: ObservableObject {
 
     /// Den faste runden: med direkte forbindelse sendes bare det som eventuelt ligger igjen
     func oppdater() async {
-        if direkte { await send() } else { await hent() }
+        if direkte { await send(); await RNBro.shared.send() } else { await hent() }
     }
 
     private func hent() async {
