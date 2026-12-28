@@ -18,7 +18,7 @@ function Flis(p: FlisProps) {
   const paaToget = !!tog && (kilde === 'tog' || kilde === 'auto');
   const kjorer = !paaToget && pos?.slag === 'bil' && (pos.fart ?? 0) > 3, hjemme = !paaToget && !!pos?.hjemme;
   const ventet = paaToget ? tog.vakt.slutt + tall(p, 'reise', 60) * 60000 : pos?.ventetHjem;
-  const sted = paaToget ? (tog.til && tog.fra ? `På vei mot ${tog.til.sted}` : tog.til ? `Begynner på ${tog.til.sted}` : tog.fra ? `På ${tog.fra.sted}` : 'På vakt') : pos ? (kjorer ? `Kjører, ved ${stedTekst(pos, hjem)}` : stedTekst(pos, hjem)) : '';
+  const sted = paaToget ? (tog.til && tog.fra ? `På vei mot ${tog.til.sted}` : tog.til ? `Begynner på ${tog.til.sted}` : tog.fra ? `På ${tog.fra.sted}` : 'På vakt') : pos ? (kjorer && !pos.ankomst ? `Kjører, ved ${stedTekst(pos, hjem)}` : stedTekst(pos, hjem)) : '';
   const merke = { slag: paaToget ? 'tog' : hjemme ? 'hjemme' : pos?.slag ?? 'person', ikon: hjemme ? 'house.fill' : undefined };
   const hode = hjemme ? 'Hjemme' : ventet ? `Hjemme ca. ${klokka(ventet)}` : aapent ? sted : 'Ute';
   const under = aapent && hode !== sted ? sted : '';

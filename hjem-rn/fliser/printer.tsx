@@ -6,58 +6,59 @@ import { useKilde } from './data';
 import { Felt, form, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, lengde, naar, nyId, Rad, Ramme, Ring, statusTekst, Tx, useGjor, useLager, uten, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
-// 3D-printeren: ring med prosent og når den er ferdig. Pause kan angres; stopp er med vilje ikke her.
-export type Utskrift = { navn: string; tilstand: 'skriver' | 'pause' | 'ferdig' | 'ledig'; prosent?: number; ferdig?: number; lag?: number; lagAv?: number; dyse?: number; plate?: number; filament?: { navn: string; farge: string; igjen?: number }[]; bilde?: string; kan?: string[] };
+// 3D-printeren (Bambu Lab, fra Home Assistant). Bare følge med: ingen start, stopp eller pause, det krever en modus som ødelegger Bambu-appen.
+export type Utskrift = { navn: string; tilstand: 'skriver' | 'pause' | 'ferdig' | 'ledig'; prosent?: number; ferdig?: number; lag?: number; lagAv?: number; dyse?: number; plate?: number; filament?: { spor: number; navn: string; farge: string; igjen?: number; iBruk?: boolean }[]; bilde?: string };
 
-/** Lagene bygges opp etter hvor langt den er kommet */
-function Lag({ andel, str }: { andel: number; str: number }) {
-  const n = 12, ferdig = Math.round(andel * n);
+/** Lyse og mørke filamenter må synes på flisa: lag har alltid en tynn kant */
+function Lag({ andel, str, farge }: { andel: number; str: number; farge: string }) {
+  const n = 12, ferdig = Math.max(andel > 0 ? 1 : 0, Math.round(andel * n));
   return (
     <Svg width={str} height={str} viewBox="0 0 100 100">
-      {Array.from({ length: n }, (_, i) => { const b = 56 - Math.abs(i - 4) * 3; return <Rect key={i} x={50 - b / 2} y={84 - i * 5.6} width={b} height={4.6} rx={2.3} fill={i < ferdig ? '#FFC36B' : 'rgba(255,255,255,.16)'} />; })}
+      {Array.from({ length: n }, (_, i) => { const b = 58 - Math.abs(i - 4) * 3; return <Rect key={i} x={50 - b / 2} y={83 - i * 5.8} width={b} height={5} rx={2.5} fill={i < ferdig ? farge : 'rgba(255,255,255,.1)'} stroke="rgba(255,255,255,.45)" strokeWidth={0.6} />; })}
       <Rect x={12} y={90} width={76} height={5} rx={2.5} fill="#fff" opacity={0.85} />
-      <Path d={`M46 ${76 - ferdig * 5.6} h8 l-4 7z`} fill="#fff" />
+      {andel > 0 && andel < 1 ? <Path d={`M45 ${75 - ferdig * 5.8} h10 v4 l-5 7 l-5 -7z`} fill="#fff" /> : null}
     </Svg>
   );
 }
 
 function Flis(p: FlisProps) {
   const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('printer'), u = k.data as Utskrift | undefined, l = useLager<{ ko: { id: string; tekst: string }[]; hentet?: string }>('printer', { ko: [] }, g);
-  const andel = (u?.prosent ?? 0) / 100, igang = u?.tilstand === 'skriver' || u?.tilstand === 'pause', hentet = u?.tilstand === 'ferdig' && l.v.hentet === `${u.navn}${u.ferdig ?? ''}`;
-  const hode = !u ? '' : u.tilstand === 'ferdig' && !hentet ? 'Klar til henting' : igang ? (u.tilstand === 'pause' ? 'Satt på pause' : u.ferdig ? `Ferdig ${isoDag(u.ferdig) === isoDag(na) ? '' : `${naar(isoDag(u.ferdig), na)} `}${klokka(u.ferdig)}` : 'Skriver ut') : 'Ledig';
-  const neste = l.v.ko[0];
-  const pause = igang && u?.kan?.includes('pause') ? <Kn ikon={u.tilstand === 'pause' ? 'play.fill' : 'pause.fill'} tekst={u.tilstand === 'pause' ? 'Fortsett' : 'Pause'} trykk={() => g.kjor(u.tilstand === 'pause' ? 'Skriver videre' : 'Satt på pause', u.tilstand === 'pause' ? 'printer.fortsett' : 'printer.pause', {})} /> : null;
-  const tomt = u?.tilstand === 'ferdig' && !hentet ? <Kn sterk ikon="checkmark" tekst="Tømt plata" trykk={() => l.gjor('Plata er tom', (x) => ({ ...x, hentet: `${u.navn}${u.ferdig ?? ''}` }))} /> : null;
-  const ring = (str: number) => <Ring andel={igang ? andel : u?.tilstand === 'ferdig' ? 1 : 0} str={str} tykk={Math.max(9, str * 0.07)} farge="#FFC36B"><Tx str={str * 0.26} vekt="800">{igang ? `${Math.round(u?.prosent ?? 0)} %` : ''}</Tx>{igang ? null : <Ikon navn={u?.tilstand === 'ferdig' ? 'checkmark' : 'cube.fill'} str={str * 0.36} />}</Ring>;
-  const koliste = l.v.ko.map((x, i) => <Rad key={x.id} stil={{ minHeight: 44 }}><Tx str={19} vekt={i ? '500' : '700'} style={{ flex: 1 }}>{x.tekst}</Tx><Kn ikon="checkmark" navn={`${x.tekst} er ferdig`} trykk={() => l.gjor(`${x.tekst} er tatt av køen`, (v) => ({ ...v, ko: uten(v.ko, x.id) }))} /></Rad>);
+  const nokkel = u ? `${u.navn}${u.ferdig ? isoDag(u.ferdig) : ''}` : '', igang = u?.tilstand === 'skriver' || u?.tilstand === 'pause', venter = u?.tilstand === 'ferdig' && l.v.hentet !== nokkel, andel = igang ? (u.prosent ?? 0) / 100 : venter ? 1 : 0;
+  const farge = u?.filament?.find((x) => x.iBruk)?.farge.slice(0, 7) ?? '#FFC36B', neste = l.v.ko[0];
+  const hode = venter ? 'Ferdig, hentes' : igang ? (u.tilstand === 'pause' ? 'Satt på pause' : u.ferdig ? `Ferdig ${isoDag(u.ferdig) === isoDag(na) ? '' : `${naar(isoDag(u.ferdig), na)} `}${klokka(u.ferdig)}` : 'Skriver ut') : 'Ledig';
+  const under = igang || venter ? u!.navn : neste ? `Neste: ${neste.tekst}` : 'Klar for noe nytt', hentet = venter ? <Kn sterk ikon="checkmark" tekst="Hentet" trykk={() => l.gjor('Plata er tom', (x) => ({ ...x, hentet: nokkel }))} /> : null;
+  const figur = (str: number, slag = valgt(p, 'utseende', 'lag')) => (slag === 'lag' ? <Lag andel={andel} str={str} farge={farge} /> : <Ring andel={andel} str={str} tykk={Math.max(9, str * 0.08)} farge={farge}>{igang ? <Tx str={str * 0.25} vekt="800">{`${Math.round(u?.prosent ?? 0)} %`}</Tx> : <Ikon navn={venter ? 'checkmark' : 'cube.fill'} str={str * 0.36} />}</Ring>);
+  const prosent = igang && u.prosent != null ? `${Math.round(u.prosent)} %` : '';
+  const spoler = (str: number) => <Rad stil={{ gap: str * 0.3 }}>{u?.filament?.map((x) => <View key={x.spor} accessibilityLabel={`Spor ${x.spor}: ${x.navn}`} style={{ width: str, height: str, borderRadius: str / 2, backgroundColor: x.farge.slice(0, 7), borderWidth: x.iBruk ? 4 : 2, borderColor: x.iBruk ? '#fff' : 'rgba(255,255,255,.5)' }} />)}</Rad>;
   const kofelt = <Felt hint="Neste utskrift" ferdig={(t) => l.gjor(`${t} står i kø`, (x) => ({ ...x, ko: [...x.ko, { id: nyId(), tekst: t }] }))} />;
   return (
-    <Ramme p={p} farge="#33415C" til="#4E6087" ikon="cube.fill" tittel="3D-printeren" g={g}>
-      {!u && f !== 'stor' ? <><KobleTil p={p} ikon="cube.fill" hva={neste ? `Neste: ${neste.tekst}` : 'Prosent og når den er ferdig'} hvordan={statusTekst(k, p.h > 1 ? 'Koble printeren til Home Assistant. Køen kan du føre her nå.' : 'Koble printeren til Home Assistant.')} />{p.h > 1 ? kofelt : null}</>
-        : f === 'liten' ? <Rad stil={{ flex: 1, gap: 14 }}>{ring(p.visTittel ? 98 : 116)}<View style={{ flex: 1, gap: 4 }}><Tx str={20} vekt="800">{hode}</Tx><Tx str={15}>{igang ? u!.navn : neste ? `Neste: ${neste.tekst}` : ''}</Tx>{tomt}</View></Rad>
-        : f === 'bred' ? <Rad stil={{ flex: 1, gap: 18 }}>{ring(110)}<View style={{ flex: 1 }}><Tx str={25} vekt="800">{hode}</Tx><Tx str={17}>{igang ? u!.navn : ''}</Tx>{neste ? <Tx str={16} svak>{`Neste: ${neste.tekst}`}</Tx> : null}</View>{pause}{tomt}</Rad>
+    <Ramme p={p} farge="#33415C" til="#4A5B80" ikon="cube.fill" tittel="3D-printeren" g={g}>
+      {!u && f !== 'stor' ? <><KobleTil p={p} ikon="cube.fill" hva={neste ? `Neste: ${neste.tekst}` : 'Lag for lag, og når den er ferdig'} hvordan={statusTekst(k, 'Printeren kommer fra Home Assistant.')} />{p.h > 1 ? kofelt : null}</>
+        : f === 'liten' ? <Rad stil={{ flex: 1, gap: 12 }}>{figur(p.visTittel ? 100 : 124)}<View style={{ flex: 1, gap: 3 }}>{prosent ? <Tx str={30} vekt="800">{prosent}</Tx> : null}<Tx str={prosent ? 17 : 21} vekt="700">{hode}</Tx>{hentet ?? <Tx str={15} svak>{under}</Tx>}</View></Rad>
+        : f === 'bred' ? <Rad stil={{ flex: 1, gap: 18 }}>{figur(118)}{prosent ? <Tx str={50} vekt="800">{prosent}</Tx> : null}<View style={{ flex: 1, gap: 4 }}><Tx str={23} vekt="800">{hode}</Tx><Tx str={17}>{under}</Tx>{spoler(24)}</View>{hentet}</Rad>
         : f === 'stor' ? (
           <Kolonner>
             <Kolonne del={1.4} fast>
               {u ? <>
-                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{u.bilde ? <Image source={u.bilde} style={{ width: '100%', height: '100%', borderRadius: 24 }} contentFit="cover" accessibilityLabel="Bilde fra printeren" /> : <Lag andel={igang ? andel : u.tilstand === 'ferdig' ? 1 : 0} str={380} />}</View>
-                <Tx str={36} vekt="800">{hode}</Tx><Tx str={20}>{[u.navn, u.ferdig && igang && u.ferdig > na ? `${lengde(u.ferdig - na)} igjen` : '', u.lag && u.lagAv ? `lag ${u.lag} av ${u.lagAv}` : ''].filter(Boolean).join(' · ')}</Tx>
-                <Rad>{pause}{tomt}</Rad>
-              </> : <KobleTil p={p} ikon="cube.fill" hva="Prosent, bilde og når den er ferdig" hvordan={statusTekst(k, 'Koble printeren til Home Assistant. Køen til høyre kan du føre nå.')} />}
+                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{u.bilde ? <Image source={u.bilde} style={{ width: '100%', height: '100%', borderRadius: 24 }} contentFit="cover" accessibilityLabel="Bilde fra printeren" /> : figur(370, 'lag')}</View>
+                <Rad stil={{ gap: 20 }}>{prosent ? <Tx str={70} vekt="800">{prosent}</Tx> : null}<View style={{ flex: 1 }}><Tx str={30} vekt="800">{hode}</Tx><Tx str={20}>{[under, igang && u.ferdig && u.ferdig > na ? `${lengde(u.ferdig - na)} igjen` : '', igang && u.lag && u.lagAv ? `lag ${u.lag} av ${u.lagAv}` : ''].filter(Boolean).join(' · ')}</Tx></View>{hentet}</Rad>
+              </> : <KobleTil p={p} ikon="cube.fill" hva="Lag for lag, og når den er ferdig" hvordan={statusTekst(k, 'Printeren kommer fra Home Assistant. Køen til høyre kan du føre nå.')} />}
             </Kolonne>
-            <Kolonne tittel="I kø">{koliste}{kofelt}
-              {u?.dyse != null || u?.plate != null ? <Kort><Tx str={18}>{[u.dyse != null ? `Dyse ${Math.round(u.dyse)}°` : '', u.plate != null ? `plate ${Math.round(u.plate)}°` : ''].filter(Boolean).join(', ')}</Tx></Kort> : null}
-              {u?.filament?.map((x) => <Rad key={x.navn} stil={{ minHeight: 40 }}><View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: x.farge, borderWidth: 2, borderColor: '#fff' }} /><Tx str={18} style={{ flex: 1 }}>{x.navn}</Tx>{x.igjen != null ? <Tx str={18} vekt="700">{`${Math.round(x.igjen)} %`}</Tx> : null}</Rad>)}
+            <Kolonne>
+              {u?.filament?.length ? <><Tx str={18} vekt="700" svak>Filament</Tx>{u.filament.map((x) => <Rad key={x.spor} stil={{ minHeight: 48, gap: 12 }}><View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: x.farge.slice(0, 7), borderWidth: x.iBruk ? 4 : 2, borderColor: '#fff' }} /><View style={{ flex: 1 }}><Tx str={19} vekt={x.iBruk ? '800' : '500'}>{x.navn}</Tx>{x.iBruk ? <Tx str={15} svak>I bruk</Tx> : null}</View>{x.igjen != null ? <Tx str={18} vekt="700">{`${Math.round(x.igjen)} %`}</Tx> : null}</Rad>)}</> : null}
+              {u?.dyse != null || u?.plate != null ? <Kort><Tx str={18}>{[u.dyse != null ? `Dysa er ${Math.round(u.dyse)}°` : '', u.plate != null ? `plata ${Math.round(u.plate)}°` : ''].filter(Boolean).join(', ')}</Tx></Kort> : null}
+              <Tx str={18} vekt="700" svak>I kø</Tx>
+              {l.v.ko.map((x, i) => <Rad key={x.id} stil={{ minHeight: 44 }}><Tx str={19} vekt={i ? '500' : '700'} style={{ flex: 1 }}>{x.tekst}</Tx><Kn ikon="checkmark" navn={`${x.tekst} er skrevet ut`} trykk={() => l.gjor(`${x.tekst} er tatt av køen`, (v) => ({ ...v, ko: uten(v.ko, x.id) }))} /></Rad>)}{kofelt}
             </Kolonne>
           </Kolonner>
         ) : (
-          <><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{valgt(p, 'utseende', 'ring') === 'lag' ? <Lag andel={igang ? andel : u?.tilstand === 'ferdig' ? 1 : 0} str={Math.min(p.bredde - 60, p.hoyde - 190)} /> : ring(Math.min(p.bredde - 90, p.hoyde - 190))}</View><Tx str={24} vekt="800">{hode}</Tx><Tx str={17}>{igang ? u!.navn : ''}</Tx>{neste ? <Tx str={16} svak>{`Neste: ${neste.tekst}`}</Tx> : null}{pause || tomt ? <Rad>{pause}{tomt}</Rad> : null}</>
+          <><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{figur(Math.min(p.bredde - 90, p.hoyde - 190))}</View><Rad stil={{ gap: 12 }}>{prosent ? <Tx str={36} vekt="800">{prosent}</Tx> : null}<View style={{ flex: 1 }}><Tx str={20} vekt="800">{hode}</Tx><Tx str={16}>{under}</Tx></View></Rad><Rad>{spoler(26)}<View style={{ flex: 1 }} />{hentet}</Rad></>
         )}
     </Ramme>
   );
 }
 
 export const printer: FlisType = {
-  type: 'printer', navn: '3D-printeren', ikon: 'cube.fill', farge: '#33415C', under: 'Prosent, ferdig-tid og kø', kategori: 'Prosjekter', b: 1, h: 1, populær: 58, kilder: ['printer', 'lager.printer'],
-  valg: [{ id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'ring', mulige: [{ v: 'ring', navn: 'Ring' }, { v: 'lag', navn: 'Lag for lag' }] }], Flis,
+  type: 'printer', navn: '3D-printeren', ikon: 'cube.fill', farge: '#33415C', under: 'Lag for lag, ferdig-tid og filament', kategori: 'Prosjekter', b: 1, h: 1, populær: 58, kilder: ['printer', 'lager.printer'],
+  valg: [{ id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'lag', mulige: [{ v: 'lag', navn: 'Lag for lag' }, { v: 'ring', navn: 'Ring' }] }], Flis,
 };

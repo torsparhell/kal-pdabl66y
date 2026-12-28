@@ -9,7 +9,7 @@ import type { FlisProps, FlisType } from './typer';
 const MIN = 60000, TIME = 60 * MIN;
 
 function Flis(p: FlisProps) {
-  const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('vakter'), hus = useKilde('hus');
+  const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('vakter'), hus = useKilde('hus'), styrBil = (useKilde('bil.styring').data as { paa: boolean } | undefined)?.paa;
   const l = useLager<{ flytt: Record<string, number> }>('vaktdogn', { flytt: {} }, g), sover = useLager<{ til?: number; fra?: number; hvem?: string }>('sover', {}, g);
   const vakter = [...(k.data ?? [])].sort((a, b) => a.start - b.start), v = nesteVakt(vakter, na);
   const o = { sovn: tall(p, 'sovn', 8), klar: tall(p, 'klar', 45), reise: tall(p, 'reise', 60) };
@@ -45,7 +45,7 @@ function Flis(p: FlisProps) {
         : <Tx str={stor ? 18 : 16} svak style={{ flex: 1 }}>{dag > siste ? 'Ikke hentet ennå' : 'Fri'}</Tx>}
     </Rad>
   ) }));
-  const varm = hus.data?.find((x) => x.slag === 'bil' && x.kan.includes('varmTil'));
+  const varm = hus.data?.find((x) => x.slag === 'bil' && x.kan.includes('varme') && x.attr.varm !== true);
   const ring = (str: number) => (
     <Dognring d={d} na={na} str={str} tykk={str > 300 ? 30 : str > 150 ? 18 : 11}>
       {str > 150 ? <View style={{ alignItems: 'center', maxWidth: str * 0.66 }}><Tx str={str > 300 ? 22 : 16} vekt="700" svak midt>{over}</Tx><Tx str={str > 300 ? 44 : 27} vekt="800" midt>{hode}</Tx></View> : <Ikon navn={n.ikon} str={str * 0.3} />}
@@ -77,7 +77,7 @@ function Flis(p: FlisProps) {
             <Tx str={20} midt>{`${VAKTNAVN[v.slag]} ${naar(iso, na)}, ${klokka(v.start)}–${klokka(v.slutt)}`}</Tx>
             <Knapper>
               <Kn sterk ikon="moon.fill" tekst="Sover nå" trykk={() => sover.gjor('Stille til du skal opp', () => ({ fra: Date.now(), til: d.opp > na ? d.opp : na + o.sovn * TIME, hvem: 'Tor' }))} />
-              {varm && d.gaa > na ? <Kn ikon="thermometer.sun.fill" tekst={`Varm bil til ${klokka(d.gaa)}`} trykk={() => g.kjor(`Bilen er varm til ${klokka(d.gaa)}`, 'bil.varmTil', { id: varm.id, tid: d.gaa })} /> : null}
+              {varm && styrBil && d.gaa > na && d.gaa - na < TIME ? <Kn ikon="thermometer.sun.fill" tekst="Varm bilen" trykk={() => { g.kjor('Bilen varmes opp', 'bil.varme', { id: varm.id, paa: true }); }} /> : null}
             </Knapper>
           </Kolonne>
           <Kolonne tittel="Fram til du er hjemme igjen">

@@ -13,7 +13,7 @@ import { FLATE, Ikon, klokka, lengde, Rad, Stor, SVAK, Tx } from './nye-felles';
 //   Rundt             tingene plassert rundt hjemmet etter avstand og retning (uten kart)
 //   Sporrad, Merke    én ting i en liste, og symbolet dens
 
-export type Posisjon = { id: string; navn: string; slag: string; lat?: number; lon?: number; sted?: string; tid: number; fart?: number; hjemme?: boolean; ventetHjem?: number; ikon?: string; farge?: string; batteri?: number };
+export type Posisjon = { id: string; navn: string; slag: string; lat?: number; lon?: number; sted?: string; tid: number; fart?: number; hjemme?: boolean; ventetHjem?: number; /** Når den navigerer: hvor, og når den er framme etter dens egen rute */ maal?: string; ankomst?: number; ikon?: string; farge?: string; batteri?: number };
 export type Hjemsted = { lat: number; lon: number };
 
 const MIN = 60000;
@@ -82,6 +82,7 @@ export function SistSett({ tid, na, str = 15 }: { tid: number; na: number; str?:
 /** Hvor den er, med ett ord eller en avstand */
 export function stedTekst(x: Posisjon, hjem?: Hjemsted) {
   if (x.hjemme) return 'Hjemme';
+  if (x.maal && x.ankomst) return `På vei til ${x.maal}, framme ${klokka(x.ankomst)}`;
   if (x.sted) return x.sted;
   const a = avstand(hjem, x);
   return a ? `${avstandTekst(a.m)} hjemmefra` : 'Ukjent sted';
