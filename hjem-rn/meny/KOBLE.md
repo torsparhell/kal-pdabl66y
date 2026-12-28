@@ -1,19 +1,22 @@
 # Slik tas menyene og flisene i bruk
-Alt under er prøvd i nettleseren med flisene fra kjente1, kjente2, nye og egne: grenene er flettet, begge lappene er lagt på, og `tsc` er grønn.
+Alle gruppene er flettet i `flis/meny`: kjente1, kjente2, nye, egne, hus, elisabeth, smart og helse. Endringene i gruppenes egne filer ligger i grenen. Prøvd i nettleseren med oppdiktede data, og `tsc` er grønn. Ikke prøvd på en ekte iPad.
 
-## 1. Flett og legg på lappene
+## 1. Flett og legg på lappen
 ```
-git merge flis/meny flis/kjente1 flis/kjente2 flis/nye     # egne er alt inne i flis/meny
-git apply hjem-rn/meny/koble-veggen.patch                   # App.tsx, bro.ts, nyeFliser.tsx
-git apply hjem-rn/meny/koble-gruppene.patch                 # deler-kjente1, kjente2/verktoy, vaer
-git rm hjem-rn/ark.tsx                                      # meny/ har tatt over
+git merge flis/meny
+git apply hjem-rn/meny/koble-veggen.patch      # App.tsx og bro.ts
+git rm hjem-rn/ark.tsx                         # meny/ har tatt over
 cd hjem-rn && npx tsc --noEmit
 ```
-Slett lappene etterpå. Passer en lapp ikke lenger, står hva den gjør under.
+Slett lappen etterpå. Passer den ikke lenger, står hva den gjør under.
 
-**Nye grupper** (`hus`, `smart`, `elisabeth`): én `import * as x from './register-x'` i `fliser/register.ts`, og `x` i de to listene der. Navnet på eksporten spiller ingen rolle. `STARTVALG` fra en registerfil skrives bare på nye fliser. `populær` jevnes ut mellom gruppene.
+Har en gruppe nyere commits enn det som er flettet her, flett grenen etterpå. Prøvene kjøres med `hjem-rn/egne/prove/kjor.sh` og `hjem-rn/smart/prove/kjor.sh`.
 
-## 2. Hva lappene gjør
+**Ny gruppe:** én `import * as x from './register-x'` i `fliser/register.ts`, og `x` i listene der. Navnet på eksporten spiller ingen rolle. `STARTVALG` fra en registerfil skrives bare på nye fliser. `populær` jevnes ut mellom gruppene.
+
+**Resten av koblingen:** serverkallene, databasen og bryterne til Smartflisa står i `smart/KOBLE.md`, egne fliser i `egne/KOBLE.md`, og kildene og handlingene i `fliser/KILDER-*.md`.
+
+## 2. Hva lappen gjør
 **`bro.ts`:** `lagreRad` og `slettRad` (til `kobleLager`), feltene `aapen`, `besok`, `enhet`, og to nye meldinger fra Swift: `spol` og `innstillinger`.
 
 **`App.tsx`:**
@@ -25,14 +28,17 @@ Slett lappene etterpå. Passer en lapp ikke lenger, står hva den gjør under.
 - `DraLag`, `draAktiv` og `kobleVegg` fra `dra/`, som i `egne/KOBLE.md`. Bryterne lagres i raden `valg.dra`, og `DraInnstillinger` står i Innstillinger. Alle er av.
 - `Stripe` («hvorfor ser jeg dette», «Gå tilbake», «Slå av denne regelen», «+1 time») vises **bare i Rediger og når en flis er stor**. Forsiden er ren.
 
-**`nyeFliser.tsx` og `verktoy.tsx`:** `useNa` følger «Spol fram». **`vaer.tsx`:** `useVaerVed` gir været på det tidspunktet. **`Tx` i begge gruppene:** temaets skrift.
-
 ## 3. For den som lager fliser
 - **Tid:** `useTid(ms)` fra `meny/tid` (eller `useNa`, som er det samme) → `{ naa, framtid }`. Aldri `Date.now()` i det som vises. Veggen stopper alle trykk mens `framtid` er sann. Fliser uten framtidige data dempes: `kanSpoles` ser på `kilder`. Nytt kildenavn med framtid i: legg det i `FRAM` i `tid.ts`. Timere får alltid den ekte klokka.
 - **Låst vegg:** `useSynlighet(valg, kunNaer)` fra `meny/laast` → `'alt' | 'litt' | 'skjult'`. `RNFlis` tegner `Skjult` og `Litt` (bare antall) selv. Vil flisa tegne «litt» selv: `egetLitt('brev')` én gang i fila.
 - **Felles valg i `valg`:** `navn ikon farge skrift visTittel naarLaast naarBesok hvem trykk hold fast storTid storVisning sier sierFra sierTil lik tom tomFlis istedet visFra visTil visDager visSlutt visHendelse forrige`. Bruk ikke disse navnene til noe annet.
 - **Tema:** `valg.farge` er temaets farge når han ikke har valgt selv. Les den, så følger flisa temaet.
 - **Bytter flisa innhold selv** (Smartflis): `Hvorfor` fra `meny/Veggdeler`, bare når `stor`.
+- **Lister:** `Rulleliste` fra `fliser/rulleliste.tsx`, eller `useRull` fra `meny/rull`. Aldri «+3 til». Bryteren er raden `lister.rull` (av), og hver liste kan følge Innstillinger, være på eller være av.
+- **Elisabeths private fliser:** `bareProfil: 'Elisabeth'`. De vises aldri i Tors meny, ferdige vegger eller Smartflisa, og tegnes ikke når hans profil er framme.
+- **Hus:** `husTom` og `husMulige` fra `hus-krok.ts`. En tom flis skjuler seg bare når Tor har valgt det.
+- **Helse:** bare Tor, av i Smartflisa, og tallene blir på iPaden. Verken forhåndsvisningen eller «Legg til» ber om tilgang: det gjør bare knappen «Slå på Helse» på flisa. Swift-delen står i `fliser/KILDER-helse.md`.
+- «Legg til» tegner radene etter hvert som han ruller, og selve flisa bare i «Se først».
 - Utseender: et `ett`-valg med id `utseende`, `stil`, `form` eller `visning` vises som levende bilder bak blyanten.
 
 ## 4. Broen
@@ -46,7 +52,7 @@ Kilder og handlinger: `fliser/KILDER-meny.md`. I tillegg:
 7. `RNBro.flett` slår sammen `innhold.<id>` felt for felt. Radene `vis.*`, `regler`, `stemninger` og `leggtil` skrives hele: sist vinner.
 
 ## 5. Rader (`hjem.prove.rn.…`)
-`stil.<vegg>.<profil>` tema og bakgrunn · `vis.<vegg>` det midlertidige, med `til` og det som lå under · `stemninger` moduser · `lagret.<id>` · `hist.<vegg>.<profil>.<oppsett>` to uker · `regler` · `vv.<vegg>` og `vv.felles` valg for veggen · `lyd.<vegg>` · `leggtil` rekkefølge og kategorier · `minstd.<type>` · `tattbort` · `gjestenavn` · `besok.start` · `sist.stor` · `valg.dra` · `valg.swift`.
+`stil.<vegg>.<profil>` tema og bakgrunn · `vis.<vegg>` det midlertidige, med `til` og det som lå under · `stemninger` moduser · `lagret.<id>` · `hist.<vegg>.<profil>.<oppsett>` to uker · `regler` · `vv.<vegg>` og `vv.felles` valg for veggen · `lyd.<vegg>` · `leggtil` rekkefølge og kategorier · `minstd.<type>` · `tattbort` · `gjestenavn` · `besok.start` · `sist.stor` · `valg.dra` · `valg.swift` · `lister.rull` · `tillatt.<profil>`. Smartflisas rader står i `smart/KOBLE.md`.
 
 ## 6. Til `hjem-ios/DESIGN.md` når dette tas i bruk
 - Ett trykk i «Legg til» = flisa er på veggen. Er veggen full, blir den største litt mindre, med Angre.
