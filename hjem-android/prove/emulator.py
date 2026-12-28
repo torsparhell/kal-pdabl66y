@@ -87,7 +87,14 @@ def aapne():
 
 B, H = [int(x) for x in re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]]
 print("Installerer", adb("install", "-r", "-g", APK, tid=300).strip()[-60:])
-def profil(hvem): sh(f"run-as {P} sh -c 'mkdir -p files; echo http://10.0.2.2:8787 {hvem} > files/prove.txt'")
+def profil(hvem):
+    """Uten fila er ikke testserveren i bruk, så ingenting kjøres før den er lest tilbake"""
+    vil, sa = f"http://10.0.2.2:8787 {hvem}", ""
+    for _ in range(15):
+        sa = sh(f"run-as {P} sh -c 'mkdir -p files; echo {vil} > files/prove.txt; cat files/prove.txt' 2>&1").strip()
+        if sa == vil: return
+        time.sleep(2)
+    print("FEIL prøveoppsettet lot seg ikke skrive:", sa); sys.exit(1)
 profil("Tor"); sh(f"cmd locale set-app-locales {P} --locales nb-NO")
 # Alt går til prøveserveren, som ikke slipper noe videre: appen kan ikke nå den ekte databasen herfra
 sh("settings put global http_proxy 10.0.2.2:8787")

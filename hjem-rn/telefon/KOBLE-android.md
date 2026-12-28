@@ -13,6 +13,8 @@ Ny nøkkel `android` inne i `v`. Det iPhone og iPad leser (`kode`, `sha`, `motor
 ```
 - **Kan ikke blandes:** iPhone leser aldri `android`. Android leser bare `android`, bare med `plattform: "android"`, bare når motoren begynner med `a` (iPhones er 12 sifre uten), og bare en fil som begynner med linja `hjem-rn-android 1`. Hver av de fire er nok alene, og alle er prøvd.
 - **Ta vare på `android` når iPhone-oppføringen byttes,** og omvendt: les raden, endre din del, skriv hele.
+- **Ny kode gjelder fra neste gang appen starter,** ikke med en gang som på iPhone. React Native lages aldri på nytt i samme prosess: det hang og krasjet i emulatoren. Trekkes koden tilbake, gjelder det også fra neste start.
+- Kaster ny kode en feil før siden er tegnet, starter appen på nytt av seg selv. Skjer det to ganger, tas koden ut og brukes aldri igjen, og den som fulgte med appen, tar over.
 - Mangler `android`, eller slettes raden: koden som fulgte med appen.
 - **Eget `bro`-tall.** Android begynner på 1 (`RNKode.BRO`). Det følger ikke tallet på iPhone.
 - iPhone trenger minst én egen oppføring i raden. Ellers logger den «Raden lot seg ikke lese», og beholder det den har.
@@ -23,7 +25,7 @@ Ny nøkkel `android` inne i `v`. Det iPhone og iPad leser (`kode`, `sha`, `motor
 
 ## 2. Broen
 Samme meldinger og svar som `RNBro` på iPhone. `kan`: `abonner oppdater rest ferske kant veggfletting kvittering telefonside hennes kode`.
-- **Rader:** alt siden skriver, ligger på telefonen med en gang og sendes når den er på nett, også etter at appen har vært lukket. Samme fletting og samme prøver som `Fletting.swift`. Bytting av en flis er én skriving av én rad.
+- **Rader:** alt siden skriver, ligger på telefonen med en gang og sendes når den er på nett, også etter at appen har vært lukket. Samme fletting og samme prøver som `Fletting.swift`. Bytting av en flis er én skriving av én rad. En rad serveren sier nei til, stopper ikke de andre.
 - **En vegg uten React Native-rad ennå:** siden får flisene fra den vanlige veggen på akkurat den iPaden, eller standarden. Ellers ville den første sendingen tatt bort resten. *På iPhone brukes flisene fra veggen som vises, også for de andre veggene (`oppsettene` i `kladd.ts` → `les().start`). Se på det før en vegg nummer to tas i bruk.*
 - **Utføres aldri herfra:** trykk i en forhåndsvisning (`utfor`) og skriving i tabeller (`rest` er bare GET).
 
@@ -39,6 +41,7 @@ Vær, handleliste, huskeliste, beskjeder, huset og Gjøry, og kildene i `hjem.ti
 
 ## 5. Før utgivelse (hovedchatten)
 1. `git apply hjem-android/prove/utgivelse.patch`: legger React Native-delen inn i `hjem-android.yml` og `provebygg.yml`. Uten den stopper bygget på main.
-2. Ta med koblingen i `telefon/koble.py` til `App.tsx` for iPhone. I denne grenen er alt i skriptet utenom `App.tsx` kjørt.
-3. Første bygg på main tar ca. 15 min lenger. Biblioteket lages på GitHub (Androids NDK), og hentes ferdig etterpå. Skal det lages på Windows-PC-en, må Tor selv godta vilkårene for NDK der.
-4. Elisabeth skal ikke ha lenke eller beskjed.
+2. Første bygg på main tar ca. 15 min lenger. Biblioteket lages på GitHub (Androids NDK), og hentes ferdig etterpå. Skal det lages på Windows-PC-en, må Tor selv godta vilkårene for NDK der.
+3. Slett prøvegrenene `hjem-android-prove/rn`, `hjem-android-prove/rn1` og `hjem-android-prove-emulator`. Herfra ble slettingen avvist (403).
+4. Prøv på en ekte telefon først. Farten er bare målt i en emulator uten skjermkort, og den sier lite.
+5. Elisabeth skal ikke ha lenke eller beskjed.
