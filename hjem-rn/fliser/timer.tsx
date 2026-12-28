@@ -76,10 +76,18 @@ function Timer(p: FlisProps) {
           <View style={{ flex: 1, justifyContent: 'center', gap: 4 }}>{tallet}<Knapper t={forst} na={na} H={H} smal={visFigur && p.b === 1} /></View>
           {p.b > 1 ? <View style={{ flex: 1, gap: 10, justifyContent: 'center' }}>{chips}{brikker(chips ? 2 : 4)}</View> : null}
         </View>
+      ) : p.b > 1 ? (
+        <View style={{ flex: 1, flexDirection: 'row', gap: 26 }}>
+          <View style={{ flex: 1, gap: 12 }}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', flexDirection: look === 'sand' ? 'row' : 'column', gap: 16 }}>{visFigur ? figuren : null}{!visFigur || look === 'sand' ? tallet : null}</View><Knapper t={forst} na={na} H={H} /></View>
+          <View style={{ flex: 1, gap: 14, justifyContent: 'center' }}>
+            {andre.slice(0, 3).map((t) => <View key={t.id} style={st.rad}><Prikk f={farge(t)} /><Tx str={24} v="600" stil={{ flex: 1 }}>{t.navn}</Tx><Tx str={28} v="800" tall>{gaar(t) && rest(t, na) <= 0 ? 'ferdig' : klokka(rest(t, na))}</Tx></View>)}
+            <Tx str={16} v="700" svak>Start en til</Tx>{brikker(4)}
+          </View>
+        </View>
       ) : (
         <>
           <View style={{ flex: 1, justifyContent: 'center', alignItems: visFigur ? 'center' : 'flex-start', flexDirection: look === 'sand' ? 'row' : 'column', gap: 14 }}>{visFigur ? figuren : null}{!visFigur || look === 'sand' ? <View style={{ justifyContent: 'center', alignSelf: look === 'sand' ? 'center' : undefined }}>{tallet}</View> : null}</View>
-          {chips}<Knapper t={forst} na={na} H={H} />{brikker(p.b > 1 || p.h > 2 ? 4 : 2)}
+          {chips}<Knapper t={forst} na={na} H={H} />{brikker(p.h > 2 ? 4 : 2)}
         </>
       )}
     </Ramme>

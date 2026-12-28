@@ -66,7 +66,14 @@ function Nedtelling(p: FlisProps) {
 type Figur = { t: Tell; b: number; h: number; tittel: ReactNode; navn: string; symbol: string };
 const hel = (t: Tell) => (t.d === 0 ? t.tall : `${t.tall} ${t.ord}`);
 
-function Tall({ t, b, h, tittel }: Figur) {
+/** Bred og lav flis: tallet til venstre, ordene ved siden av */
+function Bred({ t, b, tall, bredde, navn, symbol }: { t: Tell; b: number; tall: ReactNode; bredde: number; navn: string; symbol: string }) {
+  const plass = b - bredde - 26;
+  return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 26 }}>{tall}<View style={{ flexShrink: 1 }}><View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Ikon navn={symbol} str={26} /><Tx str={passe(navn, plass - 36, 40, 20)} v="700" stil={{ flexShrink: 1 }}>{navn}</Tx></View>{t.ord ? <Tx str={28} svak>{t.ord}</Tx> : null}</View></View>;
+}
+
+function Tall({ t, b, h, tittel, navn, symbol }: Figur) {
+  if (b > h * 3) { const s = passe(t.tall, b * 0.42, 132, 40); return <Bred {...{ t, b, navn, symbol }} bredde={s * t.tall.length * 0.6} tall={<Tx str={s} v="800" tall stil={{ lineHeight: s * 1.05 }}>{t.tall}</Tx>} />; }
   const stor = Math.min(h * 0.5, passe(t.tall, b * (t.d === 0 ? 0.95 : 0.8), 200, 40));
   return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{tittel}<Tx str={stor} v="800" tall midt stil={{ lineHeight: stor * 1.12 }}>{t.tall}</Tx>{t.ord ? <Tx str={h > 220 ? 26 : 20} midt>{t.ord}</Tx> : null}</View>;
 }
@@ -77,7 +84,7 @@ function Blad({ t, navn, b, h, symbol }: Figur) {
   return (
     <View style={{ flex: 1, flexDirection: side ? 'row' : 'column', gap: side ? 20 : 12, alignItems: 'center', justifyContent: 'center' }}>
       <View style={{ width: bb, height: bh, borderRadius: 16, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: '#fff' }}>
-        <View style={{ backgroundColor: '#E8743B', height: bh * 0.25, alignItems: 'center', justifyContent: 'center' }}><Tx str={bh * 0.14} v="800" farge="#fff">{MND[d.getMonth()].toUpperCase().slice(0, 4)}</Tx></View>
+        <View style={{ backgroundColor: '#E8743B', height: bh * 0.25, alignItems: 'center', justifyContent: 'center' }}><Tx str={passe(MND[d.getMonth()].toUpperCase(), bb * 0.8, bh * 0.14, 9)} v="800" farge="#fff">{MND[d.getMonth()].toUpperCase()}</Tx></View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Tx str={bh * 0.44} v="800" farge="#1C1C1E" tall stil={{ lineHeight: bh * 0.48 }}>{d.getDate()}</Tx><Tx str={Math.max(12, bh * 0.095)} v="600" farge="#6C6C70">{UKEDAG[d.getDay()]}</Tx></View>
       </View>
       <View style={{ alignItems: side ? 'flex-start' : 'center', flexShrink: 1 }}><View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Ikon navn={symbol} str={18} /><Tx str={passe(navn, plass - 30, 24)} v="600">{navn}</Tx></View><Tx str={passe(hel(t), plass, side ? 44 : 30, 17)} v="800">{hel(t)}</Tx></View>
@@ -98,8 +105,10 @@ function Ring({ t, b, h, tittel }: Figur) {
 }
 
 /** Flipptall som på en gammel stasjonstavle */
-function Flipp({ t, b, h, tittel }: Figur) {
-  const tegn = t.d === 0 ? ['I', 'D', 'A', 'G'] : [...t.tall], bb = Math.min((b - (tegn.length - 1) * 6) / tegn.length, (h - 74) * 0.74, 150), bh = bb * 1.32;
+function Flipp({ t, b, h, tittel, navn, symbol }: Figur) {
+  const tegn = t.d === 0 ? ['I', 'D', 'A', 'G'] : [...t.tall];
+  if (b > h * 3) { const bb = h * 0.74; return <Bred {...{ t, b, navn, symbol }} bredde={tegn.length * (bb + 6)} tall={<View style={{ flexDirection: 'row', gap: 6 }}>{tegn.map((x, i) => <Vend key={i} x={x} b={bb} h={h} />)}</View>} />; }
+  const bb = Math.min((b - (tegn.length - 1) * 6) / tegn.length, (h - 74) * 0.74, 150), bh = bb * 1.32;
   return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }}>{tittel}<View style={{ flexDirection: 'row', gap: 6 }}>{tegn.map((x, i) => <Vend key={i} x={x} b={bb} h={bh} />)}</View>{t.ord ? <Tx str={h > 220 ? 24 : 18} v="600">{t.ord}</Tx> : null}</View>;
 }
 function Vend({ x, b, h }: { x: string; b: number; h: number }) {

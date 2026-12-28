@@ -156,7 +156,7 @@ export function Symbolknapp({ ikon, navn, trykk, str = 21, farge }: { ikon: stri
 export function Felt(p: TextInputProps & { str?: number }) {
   const b = useBlekk();
   const { str = 20, style, ...resten } = p;
-  return <TextInput placeholderTextColor={b.svak} maxFontSizeMultiplier={1.15} {...resten} style={[{ minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderCurve: 'continuous', backgroundColor: b.felt, color: b.blekk, fontSize: str * b.skala, fontFamily: b.font }, style]} />;
+  return <TextInput placeholderTextColor={b.svak} maxFontSizeMultiplier={1.15} {...resten} style={[{ minHeight: 44, minWidth: 0, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderCurve: 'continuous', backgroundColor: b.felt, color: b.blekk, fontSize: str * b.skala, fontFamily: b.font }, style]} />;
 }
 
 /** Trykk her skal ikke maksimere eller minimere flisa */
@@ -227,6 +227,12 @@ export function HeleRader({ rader, maksimer, gap = 0, resten = (n) => `og ${n} t
       {igjen ? <Resten tekst={resten(igjen)} trykk={maksimer} /> : null}
     </View>
   );
+}
+
+/** Deler en liste på kolonner: én rad per rekke, til HeleRader */
+export function iKolonner<T extends { id: string }>(alle: T[], kol: number, rad: (x: T) => ReactNode) {
+  if (kol < 2) return alle.map((x) => ({ id: x.id, rad: rad(x) }));
+  return Array.from({ length: Math.ceil(alle.length / kol) }, (_, i) => alle.slice(i * kol, i * kol + kol)).map((r) => ({ id: r[0].id, rad: <View style={{ flexDirection: 'row', gap: 16 }}>{r.map((x) => <View key={x.id} style={{ flex: 1 }}>{rad(x)}</View>)}{Array.from({ length: kol - r.length }, (_, i) => <View key={i} style={{ flex: 1 }} />)}</View> }));
 }
 
 export function Resten({ tekst, trykk }: { tekst: string; trykk: () => void }) {
