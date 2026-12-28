@@ -17,13 +17,13 @@ type Slag = 'tekst' | 'tall' | 'tid' | 'janei';
 export type Kildekort = { navn: string; naer?: boolean; fra: string; tittel: string; felt: Record<string, { navn: string; slag: Slag }> };
 const t = (navn: string, slag: Slag = 'tekst') => ({ navn, slag });
 export const KATALOG: Record<string, Kildekort> = {
-  vakter: { navn: 'Vaktene til Tor', fra: 'vakter', tittel: 'tittel', felt: { tittel: t('navn'), slag: t('tidlig, dag, sen, natt, reserve eller annet'), start: t('starter', 'tid'), slutt: t('slutter', 'tid') } },
+  vakter: { navn: 'Vaktene', fra: 'vakter', tittel: 'tittel', felt: { tittel: t('navn'), slag: t('tidlig, dag, sen, natt, reserve eller annet'), start: t('starter', 'tid'), slutt: t('slutter', 'tid') } },
   kalender: { navn: 'Kalender', fra: 'kalender', tittel: 'tittel', felt: { tittel: t('navn'), start: t('starter', 'tid'), slutt: t('slutter', 'tid'), heldag: t('hele dagen', 'janei'), kalender: t('kalenderen'), sted: t('sted') } },
   gjoremal: { navn: 'Gjøreliste', fra: 'gjoremal', tittel: 'tekst', felt: { tekst: t('navn'), poeng: t('poeng', 'tall'), rom: t('rom'), prosjekt: t('prosjekt'), frist: t('frist', 'tid'), minutter: t('minutter', 'tall'), husarbeid: t('er husarbeid', 'janei'), gjort: t('er gjort', 'janei'), gjortTid: t('når det ble gjort', 'tid'), av: t('gjort av') } },
   handleliste: { navn: 'Handleliste', fra: 'handleliste', tittel: 'tekst', felt: { tekst: t('vare'), ferdig: t('er kjøpt', 'janei'), kategori: t('kategori'), av: t('lagt til av') } },
   huskeliste: { navn: 'Huskeliste', fra: 'huskeliste', tittel: 'tekst', felt: { tekst: t('navn'), ferdig: t('er gjort', 'janei'), frist: t('frist', 'tid') } },
-  vaer: { navn: 'Været time for time', fra: 'vaer', tittel: 'temp', felt: { tid: t('time', 'tid'), temp: t('grader', 'tall'), nedbor: t('millimeter regn', 'tall'), vind: t('meter i sekundet', 'tall') } },
-  vaerdager: { navn: 'Været dag for dag', fra: 'vaer', tittel: 'maks', felt: { dato: t('dag', 'tid'), min: t('kaldest', 'tall'), maks: t('varmest', 'tall'), nedbor: t('millimeter regn', 'tall') } },
+  vaer: { navn: 'Været time for time', fra: 'vaer', tittel: 'tid', felt: { tid: t('time', 'tid'), temp: t('grader', 'tall'), nedbor: t('millimeter regn', 'tall'), vind: t('meter i sekundet', 'tall') } },
+  vaerdager: { navn: 'Været dag for dag', fra: 'vaer', tittel: 'dato', felt: { dato: t('dag', 'tid'), min: t('kaldest', 'tall'), maks: t('varmest', 'tall'), nedbor: t('millimeter regn', 'tall') } },
   beskjeder: { navn: 'Beskjeder', fra: 'beskjeder', tittel: 'tekst', felt: { fra: t('fra'), tekst: t('beskjeden'), tid: t('når', 'tid'), sett: t('er sett', 'janei') } },
   hus: { navn: 'Huset', fra: 'hus', tittel: 'navn', felt: { navn: t('navn'), slag: t('lys, varme, stovsuger, musikk, bil, printer'), rom: t('rom'), tilstand: t('tilstand, for eksempel on og off'), batteri: t('batteri i prosent', 'tall') } },
   musikk: { navn: 'Musikken', fra: 'musikk', tittel: 'navn', felt: { navn: t('sang'), artist: t('artist'), spiller: t('spilles nå', 'janei') } },
