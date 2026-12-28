@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { Delt, form, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, mandag, Midt, MND, naar, pluss, Rad, Ramme, Ring, Stor, tall, Tx, uke, useGjor, useLager } from './nye-felles';
+import { dagerFra, Delt, form, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, mandag, Midt, MND, naar, omDager, Plakat, pluss, Rad, Ramme, Ring, Stor, tall, Tx, uke, useGjor, useK, useLager, utseende, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Frikjøp: 930-dagene, og orgperm for seg fordi arbeidsgiveren betaler dem. Fra TPO når det er koblet til, ellers trykker han dagene selv.
@@ -29,11 +29,11 @@ function Flis(p: FlisProps) {
     return (
       <View style={{ gap: luft }}>
         <Tx str={trykkbar ? 26 : 16} vekt="800">{`${Stor(MND[m.getMonth()])} ${m.getFullYear()}`}</Tx>
-        {Array.from({ length: 6 }, (_, i) => pluss(start, i * 7)).filter((x) => x.slice(0, 7) <= denne).map((u) => <Rad key={u} stil={{ gap: luft }}>{trykkbar ? <Tx str={14} svak style={{ width: 52 }}>{`Uke ${uke(u)}`}</Tx> : null}{Array.from({ length: 7 }, (_, i) => rute(pluss(u, i), i))}</Rad>)}
+        {Array.from({ length: 6 }, (_, i) => pluss(start, i * 7)).filter((x) => x.slice(0, 7) <= denne).map((u) => <Rad key={u} stil={{ gap: luft }}>{trykkbar ? <Tx str={14} svak style={{ width: 52 * kk }}>{`Uke ${uke(u)}`}</Tx> : null}{Array.from({ length: 7 }, (_, i) => rute(pluss(u, i), i))}</Rad>)}
       </View>
     );
   };
-  const visNeste = !maal && !iAar && !!nesteAar, tallet = maal ? Math.max(0, maal - tatt) : visNeste ? nesteAar : iAar;
+  const kk = useK(), visNeste = !maal && !iAar && !!nesteAar, tallet = maal ? Math.max(0, maal - tatt) : visNeste ? nesteAar : iAar;
   const tallTekst = maal ? `igjen av ${maal} i ${aar}` : visNeste ? `${tallet === 1 ? 'dag' : 'dager'} i ${nesteAarstall}` : `${tallet === 1 ? 'dag' : 'dager'} igjen i ${aar}`, tom = !liste.length;
   const nesteTekst = neste ? `${S[neste[1]][0]} ${naar(neste[0], na)}` : tom ? 'Trykk på dagene dine' : 'Ingen flere er lagt inn';
   const farge = (v: Slag, str = 14) => <View style={{ width: str, height: str, borderRadius: str * 0.35, backgroundColor: S[v][1] }} />;
@@ -42,12 +42,13 @@ function Flis(p: FlisProps) {
   return (
     <Ramme p={p} farge="#1F4E6B" til="#2E7480" ikon="calendar.badge.checkmark" tittel="Frikjøp" g={g}>
       {tom && (f === 'liten' || f === 'bred') ? <><Tx str={21} vekt="800">Hvilke dager har du frikjøp?</Tx><View style={{ flex: 1 }} /><Rad><Kn sterk ikon="calendar" tekst="Trykk på dagene" trykk={p.maksimer} /></Rad></>
+        : valgt(p, 'utseende', 'tall') === 'plakat' && !p.stor && neste ? <Plakat p={p} bilde={(b) => <Ikon navn="calendar.badge.checkmark" str={b * 0.8} farge={S[neste[1]][1]} />} over={neste[1] === 'fri' ? 'Neste frikjøp' : 'Søkt frikjøp'} stort={omDager(dagerFra(na, neste[0]))} under={Stor(naar(neste[0], na))} />
         : tom && f !== 'stor' ? <Midt bilde={<Ikon navn="calendar.badge.checkmark" str={90} farge="#8CF0A8" />} hode="Hvilke dager har du frikjøp?"><Kn sterk ikon="calendar" tekst="Trykk på dagene" trykk={p.maksimer} /></Midt>
         : f === 'liten' ? <Rad stil={{ flex: 1, gap: 14 }}>{stort(96)}<View style={{ flex: 1 }}><Tx str={18} vekt="700">{tallTekst}</Tx><Tx str={16} svak>{nesteTekst}</Tx></View></Rad>
         : f === 'bred' ? <Rad stil={{ flex: 1, gap: 18 }}>{stort(108)}<View style={{ flex: 1 }}><Tx str={20} vekt="700">{tallTekst}</Tx><Tx str={17} svak>{nesteTekst}</Tx></View><View style={{ gap: 4 }}>{kommer.slice(0, 4).map(([d, v]) => <Rad key={d}>{farge(v)}<Tx str={17}>{Stor(naar(d, na))}</Tx></Rad>)}</View></Rad>
         : f === 'stor' ? (
           <Kolonner>
-            <Kolonne del={1.8} fast>
+            <Kolonne del={1.8}>
               <Rad><Kn ikon="chevron.left" navn="Forrige måned" trykk={() => settFlytt(flytt - 1)} /><Kn ikon="chevron.right" navn="Neste måned" trykk={() => settFlytt(flytt + 1)} /></Rad>
               {mnd(flytt, 66, true)}{forklar}<Tx str={16} svak>Trykk på en dag: søkt, frikjøp, orgperm, vanlig.</Tx>
             </Kolonne>
@@ -64,5 +65,5 @@ function Flis(p: FlisProps) {
 
 export const frikjop: FlisType = {
   type: 'frikjop', navn: 'Frikjøp', ikon: 'calendar.badge.checkmark', farge: '#1F4E6B', under: 'Dager igjen, neste dag og måneden', kategori: 'Jobb og reise', b: 1, h: 1, populær: 60, kunTor: true, kilder: ['lager.frikjop', 'frikjop'],
-  valg: [{ id: 'maal', navn: 'Dager i året (0 er uten mål)', slag: 'tall', min: 0, maks: 200, standard: 0 }], Flis,
+  valg: [utseende(['tall', 'Tall og måned'], ['plakat', 'Nedtelling til neste']), { id: 'maal', navn: 'Dager i året (0 er uten mål)', slag: 'tall', min: 0, maks: 200, standard: 0 }], Flis,
 };

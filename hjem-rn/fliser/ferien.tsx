@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { type Vaersted, useKilde } from './data';
-import { bytt, dagerFra, dato, Delt, Felt, form, Ikon, isoDag, Kn, Knapper, Kolonne, Kolonner, Kort, Kryss, mandag, naar, nyId, pluss, Rad, Rader, Ramme, Ring, Stor, Tx, uke, useGjor, useLager, useSkjerm, uten, valgt } from './nye-felles';
+import { bytt, dagerFra, dato, Delt, Felt, form, Ikon, isoDag, Kn, Knapper, Kolonne, Kolonner, Kort, Kryss, mandag, naar, nyId, pluss, Rad, Rader, Ramme, Ring, Stor, Tx, uke, useGjor, useK, useLager, useSkjerm, uten, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Ferien: dager igjen, vær der, pakkeliste, plan og reisemål dere stemmer på. Starter med ett trykk; datoen finstilles i stor visning.
@@ -38,7 +38,7 @@ function Flis(p: FlisProps) {
   const kryss = (liste: 'pakk' | 'plan') => (x: Punkt) => <Kryss key={x.id} tekst={x.tekst} paa={x.ferdig} str={p.stor ? 20 : 17} trykk={() => l.gjor(null, (v) => ({ ...v, [liste]: bytt(v[liste], x.id, (y) => ({ ...y, ferdig: !y.ferdig })) }))} hoyre={p.stor ? <Kn ikon="xmark" navn={`Ta bort ${x.tekst}`} trykk={() => l.gjor(`${x.tekst} er tatt bort`, (v) => ({ ...v, [liste]: uten(v[liste], x.id) }))} /> : undefined} />;
   // Hele uker uten vakt, bare så langt vaktene er hentet
   const siste = vakter?.length ? isoDag(Math.max(...vakter.map((v) => v.start))) : '', ledige = siste ? Array.from({ length: 12 }, (_, i) => pluss(mandag(idag), 7 * (i + 1))).filter((m) => pluss(m, 6) <= siste && !vakter!.some((v) => { const d = isoDag(v.start); return d >= m && d <= pluss(m, 6); })) : [];
-  const forste = mandag(idag), uker = !tom && !her ? Math.min(9, Math.ceil(n / 7) + 1) : 0;
+  const kk = useK(), forste = mandag(idag), uker = !tom && !her ? Math.min(9, Math.ceil(n / 7) + 1) : 0;
   const flytt = (d: number, felt: 'begge' | 'til') => l.gjor(null, (v) => (felt === 'til' ? (pluss(v.til, d) < v.fra ? v : { ...v, til: pluss(v.til, d) }) : { ...v, fra: pluss(v.fra, d), til: pluss(v.til, d) }));
   return (
     <Ramme p={p} farge={slag === 'vinter' ? '#2D5F8C' : slag === 'by' ? '#4A3F86' : '#0F6A80'} til={slag === 'vinter' ? '#47789F' : slag === 'by' ? '#8A4F7B' : '#1F7F78'} ikon="airplane" tittel="Ferien" g={g} bak={<Landskap slag={slag} stor={p.stor} />}>
@@ -55,7 +55,7 @@ function Flis(p: FlisProps) {
                 <Rad><Tx str={17} style={{ flex: 1 }}>{`Til ${dato(til)}`}</Tx><Kn tekst="−1" navn="Hjem en dag før" trykk={() => flytt(-1, 'til')} /><Kn tekst="+1" navn="Hjem en dag seinere" trykk={() => flytt(1, 'til')} /></Rad>
               </>}
               {vaer ? <Kort><Tx str={20} vekt="700">{varmt}</Tx>{vaer.dager.slice(0, 4).map((d) => <Rad key={d.dato}><Tx str={17} style={{ flex: 1 }}>{Stor(naar(d.dato, na))}</Tx><Tx str={17} vekt="700">{`${Math.round(d.min)}° til ${Math.round(d.maks)}°`}</Tx></Rad>)}</Kort> : null}
-              {uker ? <View style={{ gap: 5 }}>{Array.from({ length: uker }, (_, u) => <Rad key={u} stil={{ gap: 5 }}><Tx str={14} svak style={{ width: 52 }}>{`Uke ${uke(pluss(forste, u * 7))}`}</Tx>{Array.from({ length: 7 }, (_, d) => { const iso = pluss(forste, u * 7 + d); return <View key={d} style={{ flex: 1, height: 18, borderRadius: 6, backgroundColor: iso >= fra && iso <= til ? '#FFE08A' : iso < idag ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.28)' }} />; })}</Rad>)}</View> : null}
+              {uker ? <View style={{ gap: 5 }}>{Array.from({ length: uker }, (_, u) => <Rad key={u} stil={{ gap: 5 }}><Tx str={14} svak style={{ width: 52 * kk }}>{`Uke ${uke(pluss(forste, u * 7))}`}</Tx>{Array.from({ length: 7 }, (_, d) => { const iso = pluss(forste, u * 7 + d); return <View key={d} style={{ flex: 1, height: 18, borderRadius: 6, backgroundColor: iso >= fra && iso <= til ? '#FFE08A' : iso < idag ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.28)' }} />; })}</Rad>)}</View> : null}
             </Kolonne>
             <Kolonne>
               <Knapper><Kn paa={fane === 'pakk'} tekst={`Pakket ${pakket} av ${l.v.pakk.length}`} trykk={() => settFane('pakk')} /><Kn paa={fane === 'plan'} tekst="Planen" trykk={() => settFane('plan')} /></Knapper>

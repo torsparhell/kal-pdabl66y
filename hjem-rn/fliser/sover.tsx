@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { form, Ikon, klokka, Kn, Knapper, lengde, Ramme, Ring, Tx, useGjor, useLager, useSkjerm } from './nye-felles';
+import { form, Ikon, klokka, Kn, Knapper, lengde, Plakat, Ramme, Ring, Tx, useGjor, useLager, useSkjerm, utseende, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Stille i huset: «Tor sover til 14.00». Raden lager.sover leses av alle veggene, og den som spiller lyd eller leser opp, skal være stille så lenge den gjelder.
@@ -29,8 +29,10 @@ function Flis(p: FlisProps) {
   const vaken = <Kn sterk ikon="sun.max.fill" tekst="Våken nå" trykk={() => l.gjor('God morgen!', (x) => ({ ...x, til: Date.now() }))} />;
   const valg = <Knapper>{(p.stor || f === 'midt' ? [1, 2, 4, 6, 8] : etterNatt ? [6, 7] : [2, 8]).map((n) => <Kn key={n} tekst={`${n} timer`.replace('1 timer', '1 time')} ikon={p.h === 1 && p.b === 1 ? undefined : 'moon.fill'} trykk={() => start(n)} />)}</Knapper>;
   return (
-    <Ramme p={p} farge={natt ? '#151A3C' : '#3C4A78'} til={natt ? '#2B2F66' : '#5B6BA0'} ikon="moon.zzz.fill" tittel="Stille i huset" g={g} bak={natt || (p.h === 1 && !p.stor) ? <Himmel natt={natt} maane={p.h === 1 && !p.stor} /> : undefined}>
-      {natt ? (
+    <Ramme p={p} farge={natt ? '#151A3C' : '#3C4A78'} til={natt ? '#2B2F66' : '#5B6BA0'} ikon="moon.zzz.fill" tittel="Stille i huset" g={g} bak={natt || (p.h === 1 && !p.stor) ? <Himmel natt={natt} maane={p.h === 1 && !p.stor && !(natt && valgt(p, 'utseende', 'ring') === 'plakat')} /> : undefined}>
+      {natt && valgt(p, 'utseende', 'ring') === 'plakat' && !p.stor ? (
+        <Plakat p={p} bilde={(b) => <Ikon navn="moon.zzz.fill" str={b * 0.8} farge="#FFE9A8" />} over={`${hvem} sover til`} stort={klokka(til)} under={`${lengde(til - na)} igjen`} knapp={<>{forleng}{vaken}</>} />
+      ) : natt ? (
         f === 'liten' || f === 'bred' ? (
           <><Tx str={24} vekt="800" style={{ marginRight: 74 }}>{`${hvem} sover til ${klokka(til)}`}</Tx><View style={{ flex: 1 }} /><Knapper>{forleng}{vaken}</Knapper></>
         ) : (
@@ -54,5 +56,5 @@ function Flis(p: FlisProps) {
 }
 
 export const sover: FlisType = {
-  type: 'sover', navn: 'Stille i huset', ikon: 'moon.zzz.fill', farge: '#3C4A78', under: '«Tor sover til 14.00», og veggene er stille', kategori: 'Hjemme', b: 1, h: 1, populær: 62, kilder: ['lager.sover'], valg: [], Flis,
+  type: 'sover', navn: 'Stille i huset', ikon: 'moon.zzz.fill', farge: '#3C4A78', under: '«Tor sover til 14.00», og veggene er stille', kategori: 'Hjemme', b: 1, h: 1, populær: 62, kilder: ['lager.sover'], valg: [utseende(['ring', 'Måne og ring'], ['plakat', 'Stor klokke'])], Flis,
 };

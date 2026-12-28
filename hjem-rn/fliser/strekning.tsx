@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { form, Ikon, klokka, KobleTil, isoDag, Midt, naar, Rad, Rader, Ramme, statusTekst, Tx, valgt } from './nye-felles';
+import { Boks, form, Ikon, klokka, KobleTil, isoDag, Midt, naar, Plakat, Rad, Rader, Ramme, statusTekst, Tx, utseende, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // På min strekning: avvik der han kjører og pendler. Rolig når alt går som normalt.
@@ -15,8 +15,8 @@ function Flis(p: FlisProps) {
   const rad = (a: Avvik) => {
     const [ikon, navn] = SLAG[a.slag] ?? SLAG.annet;
     return (
-      <Rad stil={{ gap: 12, alignItems: 'flex-start', minHeight: 44, ...(p.stor ? { backgroundColor: 'rgba(255,255,255,.14)', borderRadius: 18, padding: 16 } : {}) }}>
-        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFD166', alignItems: 'center', justifyContent: 'center' }}><Ikon navn={ikon} str={21} farge="#1C1C1E" /></View>
+      <Rad stil={{ gap: 12, alignItems: 'flex-start', minHeight: 44 }}>
+        <Boks str={40} farge="#FFD166" rund><Ikon navn={ikon} str={21} farge="#1C1C1E" /></Boks>
         <View style={{ flex: 1 }}>
           <Tx str={p.stor ? 23 : 18} vekt="800">{`${navn}${a.strekning ? ` ${a.strekning}` : ''}`}</Tx>
           {p.stor || p.b > 1 ? <Tx str={p.stor ? 19 : 16}>{a.tekst}</Tx> : null}
@@ -28,6 +28,7 @@ function Flis(p: FlisProps) {
   return (
     <Ramme p={p} farge={alle.length ? '#6B4A12' : '#1F5E4B'} til={alle.length ? '#8A6420' : '#2D7A5E'} ikon="tram.fill" tittel="På min strekning">
       {k.status !== 'klar' && !k.data ? <KobleTil p={p} ikon="tram.fill" hva="Avvik der du kjører" hvordan={statusTekst(k, 'Koble til trafikkmeldingene, og velg banene bak blyanten.')} />
+        : valgt(p, 'utseende', 'liste') === 'plakat' && !p.stor ? <Plakat p={p} bilde={(b) => <Boks str={b * 0.85} farge={alle.length ? '#FFD166' : '#B9F5C8'} rund><Ikon navn={alle.length ? (SLAG[alle[0].slag] ?? SLAG.annet)[0] : 'checkmark'} str={b * 0.45} farge="#1C1C1E" /></Boks>} over={alle.length ? alle[0].strekning ?? alle[0].bane : undefined} stort={alle.length ? (SLAG[alle[0].slag] ?? SLAG.annet)[1] : 'Alt går som normalt'} under={alle.length ? (alle[0].til ? `Til ${isoDag(alle[0].til) === isoDag(na) ? '' : `${naar(isoDag(alle[0].til), na)} `}${klokka(alle[0].til)}` : undefined) : `Sjekket ${klokka(k.hentet ?? na)}`} />
         : !alle.length && p.h > 1 && !p.stor ? <Midt bilde={<Ikon navn="checkmark.circle.fill" str={96} farge="#B9F5C8" />} hode="Alt går som normalt" under={`Sjekket ${klokka(k.hentet ?? na)}`} />
         : !alle.length ? (
           <Rad stil={{ flex: 1, gap: 14, justifyContent: p.stor ? 'center' : undefined }}>
@@ -42,6 +43,6 @@ function Flis(p: FlisProps) {
 
 export const strekning: FlisType = {
   type: 'strekning', navn: 'På min strekning', ikon: 'tram.fill', farge: '#1F5E4B', under: 'Saktekjøring, forsinkelser og buss for tog', kategori: 'Jobb og reise', b: 1, h: 1, populær: 48, kilder: ['avvik'],
-  valg: [{ id: 'baner', navn: 'Baner og steder', slag: 'tekst', flere: true, hint: 'Hovedbanen, Gardermobanen' }],
+  valg: [utseende(['liste', 'Liste'], ['plakat', 'Ett varsel, stort']), { id: 'baner', navn: 'Baner og steder', slag: 'tekst', flere: true, hint: 'Hovedbanen, Gardermobanen' }],
   Flis,
 };

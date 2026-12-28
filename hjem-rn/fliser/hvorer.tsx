@@ -5,7 +5,7 @@ import { Delt, form, Kn, KobleTil, Kolonne, Kolonner, Rad, Rader, Ramme, statusT
 import { avstand, avstandTekst, hjemTekst, Merke, Rundt, SistSett, sistSett, Sporliste, Sporrad, stedTekst, usePosisjoner } from './sporing';
 import type { FlisProps, FlisType } from './typer';
 
-// «Hvor er …»: han velger bak blyanten hva flisa følger. Flere slike kan stå på veggen, hver med eget navn og symbol.
+// «Hvor er tingene»: han velger bak blyanten hva flisa følger. Flere slike kan stå på veggen, hver med eget navn og symbol.
 
 function valgte(p: FlisProps): string[] {
   const v = p.valg.ting;
@@ -23,7 +23,7 @@ function Flis(p: FlisProps) {
   const neste = ting.length > 1 ? <Kn ikon="chevron.right" navn="Neste ting" trykk={() => settNr(nr + 1)} /> : null;
   const a = forst && !forst.hjemme ? avstand(hjem, forst) : null;
   return (
-    <Ramme p={p} farge="#24507A" til="#2F7A86" ikon="location.fill" tittel={ting.length === 1 ? `Hvor er ${ting[0].navn}` : 'Hvor er …'}>
+    <Ramme p={p} farge="#24507A" til="#2F7A86" ikon="location.fill" tittel={ting.length === 1 ? `Hvor er ${ting[0].navn}` : 'Hvor er tingene'}>
       {!forst ? (
         <KobleTil p={p} ikon="location.magnifyingglass" hva={k.status === 'klar' ? 'Velg hva flisa skal følge' : 'Her ser du hvor ting er'} hvordan={k.status === 'klar' ? 'Trykk Rediger og blyanten.' : statusTekst(k, 'Koble til posisjoner: telefon, bil, nøkler, sekk eller noe annet.')} />
       ) : f === 'liten' ? (
@@ -37,13 +37,13 @@ function Flis(p: FlisProps) {
           {neste}
         </Rad>
       ) : f === 'bred' ? (
-        <Rad stil={{ flex: 1, gap: 14 }}>{ting.slice(0, 3).map((x) => <View key={x.id} style={{ flex: 1, flexDirection: 'row', gap: 10, alignItems: 'center' }}><Merke x={x} str={44} /><View style={{ flex: 1 }}><Tx str={16} vekt="700" svak>{x.navn}</Tx><Tx str={19} vekt="800">{aapent ? stedTekst(x, hjem) : hjemTekst(x)}</Tx>{aapent ? <SistSett tid={x.tid} na={na} str={14} /> : null}</View></View>)}{ting.length > 3 ? <Kn tekst={`og ${ting.length - 3} til`} trykk={p.maksimer} /> : null}</Rad>
+        <Rad stil={{ flex: 1, gap: 14 }}>{ting.slice(0, 3).map((x) => <View key={x.id} style={{ flex: 1, flexDirection: 'row', gap: 10, alignItems: 'center' }}><Merke x={x} str={44} /><View style={{ flex: 1 }}><Tx str={16} vekt="700" svak>{x.navn}</Tx><Tx str={19} vekt="800">{aapent ? stedTekst(x, hjem) : hjemTekst(x)}</Tx>{aapent ? <SistSett tid={x.tid} na={na} str={14} /> : null}</View></View>)}</Rad>
       ) : f === 'midt' && rundt ? (
         <Delt venstre={kart()} hoyre={<Rader p={p} rader={ting.map((x) => ({ id: x.id, rad: <Sporrad x={x} na={na} aapent={aapent} hjem={hjem} /> }))} />} />
       ) : f === 'stor' ? (
         <Kolonner>
           {rundt ? kart(1.1) : null}
-          <Kolonne><Sporliste ting={ting} na={na} aapent={aapent} hjem={hjem} />{!aapent ? <Tx str={16} svak>Stedene vises når veggen er låst opp.</Tx> : null}</Kolonne>
+          <Kolonne>{Sporliste({ ting, na, aapent, hjem })}{!aapent ? <Tx str={16} svak>Stedene vises når veggen er låst opp.</Tx> : null}</Kolonne>
         </Kolonner>
       ) : valgt(p, 'utseende', 'liste') === 'rundt' && rundt ? (
         <>
@@ -60,7 +60,7 @@ function Flis(p: FlisProps) {
 }
 
 export const hvorer: FlisType = {
-  type: 'hvorer', navn: 'Hvor er …', ikon: 'location.fill', farge: '#24507A', under: 'Nøkler, sekk, bil eller noe annet du velger', kategori: 'Hjemme', b: 1, h: 2, populær: 52, kilder: ['posisjoner'],
+  type: 'hvorer', navn: 'Hvor er tingene', ikon: 'location.fill', farge: '#24507A', under: 'Nøkler, sekk, bil eller noe annet du velger', kategori: 'Hjemme', b: 1, h: 2, populær: 52, kilder: ['posisjoner'],
   valg: [
     { id: 'navn', navn: 'Navn', slag: 'tekst', hint: 'Hvor er nøklene' },
     { id: 'ting', navn: 'Følger', slag: 'fra', kilde: 'posisjoner', flere: true },

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { bryter, dagerFra, Delt, Felt, FLATE, form, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, naar, nyId, pluss, Rad, Rader, Ramme, stokk, Stor, Tx, ukedag, useGjor, useLager, uten } from './nye-felles';
+import { bryter, dagerFra, Delt, Felt, FLATE, form, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, naar, nyId, Plakat, pluss, Rad, Rader, Ramme, stokk, Stor, Tx, ukedag, useGjor, useK, useLager, uten, utseende, valgt } from './nye-felles';
 import { type Rett, RETTER } from './nye-retter';
 import type { FlisProps, FlisType } from './typer';
 
@@ -17,7 +17,7 @@ function Flis(p: FlisProps) {
   /** Kommer han hjem etter seks, eller er på jobb da, passer en rask rett */
   const sen = (iso: string) => !!vakter?.some((v) => isoDag(v.start) === iso && new Date(v.slutt).getTime() > new Date(v.start).setHours(17, 30));
   const nylig = new Set([-3, -2, -1, 1, 2, 3].map((n) => l.v.dager[pluss(dag, n)]?.rett));
-  const bunke = stokk(alle, dag).filter((r) => !nylig.has(r.id) && (!sen(dag) || r.min <= 25)), kilde = bunke.length >= 3 ? bunke : alle;
+  const bunke = stokk(alle, dag).filter((r) => r.id !== l.v.dager[dag]?.rett && !nylig.has(r.id) && (!sen(dag) || r.min <= 25)), kilde = bunke.length >= 3 ? bunke : alle;
   const tre = [0, 1, 2].map((i) => kilde[(runde * 3 + i) % kilde.length]);
   const velg = (r: Rett) => l.gjor(`${r.navn} ${naar(dag, na)}`, (x) => ({ ...x, dager: { ...Object.fromEntries(Object.entries(x.dager).filter(([d]) => dagerFra(na, d) > -30)), [dag]: { rett: r.id, hvem: x.dager[dag]?.hvem } } }));
   const hvem = (navn: string) => l.gjor(null, (x) => ({ ...x, dager: { ...x.dager, [dag]: { ...x.dager[dag], hvem: x.dager[dag]?.hvem === navn ? undefined : navn } } }));
@@ -30,16 +30,18 @@ function Flis(p: FlisProps) {
     const x = finn(iso);
     return (
       <Rad stil={{ minHeight: p.stor ? 50 : 34, gap: 10 }}>
-        <Tx str={p.stor ? 18 : 16} vekt="700" svak style={{ width: p.stor ? 88 : 78 }}>{iso === idag ? 'I dag' : Stor(ukedag(iso))}</Tx>
+        <Tx str={p.stor ? 18 : 16} vekt="700" svak style={{ width: (p.stor ? 88 : 78) * kk }}>{iso === idag ? 'I dag' : Stor(ukedag(iso))}</Tx>
         <View style={{ flex: 1 }}><Tx str={p.stor ? 20 : 17} vekt={x ? '700' : '500'} svak={!x}>{x?.r?.navn ?? (sen(iso) ? 'Noe raskt, sen vakt' : 'Ikke valgt')}</Tx>{p.stor && x?.hvem ? <Tx str={15} svak>{`${x.hvem} lager`}</Tx> : null}</View>
         {p.stor ? <Kn paa={iso === dag} ikon={iso === dag ? 'checkmark' : 'pencil'} navn={`Velg middag ${naar(iso, na)}`} trykk={() => { settValgt(iso); settRunde(0); }} /> : null}
       </Rad>
     );
   };
-  const oppskrift = bryter(p, 'oppskrift', true);
+  const kk = useK(), oppskrift = bryter(p, 'oppskrift', true);
   return (
     <Ramme p={p} farge="#8F3A12" til="#B5621B" ikon="fork.knife" tittel="Middag" g={g}>
-      {f === 'liten' ? (
+      {valgt(p, 'utseende', 'uke') === 'plakat' && !p.stor && i?.r ? (
+        <Plakat p={p} bilde={(b) => <Ikon navn={i.r!.ikon} str={b * 0.8} farge="#FFE0B0" />} over="I kveld" stort={i.r.navn} under={i.hvem ? `${i.hvem} lager` : `Tar ${i.r.min} min`} knapp={<Kn ikon="cart.fill" tekst="Til handlelista" trykk={() => handle(i.r!)} />} />
+      ) : f === 'liten' ? (
         i?.r ? <Rad stil={{ flex: 1, gap: 12 }}><View style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: FLATE, alignItems: 'center', justifyContent: 'center' }}><Ikon navn={i.r.ikon} str={38} farge="#FFE0B0" /></View><View style={{ flex: 1 }}><Tx str={24} vekt="800">{i.r.navn}</Tx><Tx str={16}>{i.hvem ? `${i.hvem} lager, ${i.r.min} min` : `Tar ${i.r.min} min`}</Tx></View></Rad>
           : <><Tx str={21} vekt="800">{sen(idag) ? 'Noe raskt i kveld?' : 'Hva frister i kveld?'}</Tx><View style={{ flex: 1 }} /><Rad stil={{ gap: 6 }}>{tre.slice(0, 2).map((r) => <Kn key={r.id} fyll tekst={r.navn} trykk={() => velg(r)} />)}{byttKn}</Rad></>
       ) : f === 'bred' ? (
@@ -60,7 +62,7 @@ function Flis(p: FlisProps) {
           </Kolonne>
           {oppskrift && d?.r?.steg.length ? (
             <Kolonne tittel={`Slik gjør du, ${d.r.min} min`}>
-              {d.r.steg.map((s, n) => <Rad key={n} stil={{ gap: 12, minHeight: 56 }}><Tx str={34} vekt="800" svak style={{ width: 30 }}>{n + 1}</Tx><Tx str={21} style={{ flex: 1 }}>{s.tekst}</Tx>{s.min ? <Kn ikon="timer" tekst={`${s.min} min`} navn={`Start ${s.min} minutter`} trykk={() => g.kjor(`${s.min} minutter går, ferdig ${klokka(Date.now() + s.min! * 60000)}`, 'timer.start', { navn: s.tekst, minutter: s.min })} /> : null}</Rad>)}
+              {d.r.steg.map((s, n) => <Rad key={n} stil={{ gap: 12, minHeight: 56 }}><Tx str={34} vekt="800" svak style={{ width: 30 * kk }}>{n + 1}</Tx><Tx str={21} style={{ flex: 1 }}>{s.tekst}</Tx>{s.min ? <Kn ikon="timer" tekst={`${s.min} min`} navn={`Start ${s.min} minutter`} trykk={() => g.kjor(`${s.min} minutter går, ferdig ${klokka(Date.now() + s.min! * 60000)}`, 'timer.start', { navn: s.tekst, minutter: s.min })} /> : null}</Rad>)}
             </Kolonne>
           ) : l.v.retter.length ? <Kolonne tittel="Egne retter">{l.v.retter.map((r) => <Rad key={r.id} stil={{ minHeight: 44 }}><Tx str={19} style={{ flex: 1 }}>{r.navn}</Tx><Kn ikon="xmark" navn={`Ta bort ${r.navn}`} trykk={() => l.gjor(`${r.navn} er tatt bort`, (x) => ({ ...x, retter: uten(x.retter, r.id) }))} /></Rad>)}</Kolonne> : null}
         </Kolonner>
@@ -80,6 +82,6 @@ function Flis(p: FlisProps) {
 
 export const middag: FlisType = {
   type: 'middag', navn: 'Middag', ikon: 'fork.knife', farge: '#8F3A12', under: 'Uka, tre forslag og varene på handlelista', kategori: 'Mat og lister', b: 1, h: 2, populær: 89, kilder: ['lager.middag'],
-  valg: [{ id: 'oppskrift', navn: 'Vis stegene når den er stor', slag: 'bryter', standard: true }],
+  valg: [utseende(['uke', 'I kveld og uka'], ['plakat', 'Bare i kveld']), { id: 'oppskrift', navn: 'Vis stegene når den er stor', slag: 'bryter', standard: true }],
   Flis,
 };

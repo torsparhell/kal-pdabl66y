@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { dagerFra, Delt, form, Hopp, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, lengde, mandag, naar, pluss, Rad, Rader, Ramme, Ring, statusTekst, Stor, tall, Tx, uke, useGjor, valgt } from './nye-felles';
+import { dagerFra, Delt, form, Hopp, Ikon, isoDag, klokka, Kn, KobleTil, Kolonne, Kolonner, Kort, lengde, mandag, naar, Plakat, pluss, Rad, Rader, Ramme, Ring, statusTekst, Stor, tall, Tx, uke, useGjor, utseende, valgt } from './nye-felles';
 import { nesteVakt } from './nye-vakt';
 import type { FlisProps, FlisType } from './typer';
 
@@ -23,7 +23,8 @@ function Flis(p: FlisProps) {
   const uker = Array.from({ length: 8 }, (_, i) => pluss(forste, -7 * (7 - i))).map((m) => ({ m, n: alle.filter((o) => { const d = isoDag(o.start); return d >= m && d < pluss(m, 7); }).length })), topp = Math.max(maal, ...uker.map((x) => x.n));
   return (
     <Ramme p={p} farge="#8A2F3E" til="#A64F2B" ikon="figure.run" tittel="Trening" g={g}>
-      {f === 'liten' ? <View style={{ flex: 1, justifyContent: 'center', gap: 6 }}>{ringer(Math.min(56, (p.bredde - 28) / Math.max(maal, uka.length) / 1.16))}<Tx str={19} vekt="800">{hode}</Tx><Tx str={15} svak>{pt && dagerFra(na, isoDag(pt.start)) < 3 ? `Sammen ${naar(isoDag(pt.start), na)} ${klokka(pt.start)}` : sist}</Tx></View>
+      {valgt(p, 'utseende', 'ringer') === 'plakat' && !p.stor ? <Plakat p={p} bilde={(b) => <Ring andel={uka.length / maal} str={b} tykk={b * 0.1} farge="#FFD166"><Ikon navn="figure.run" str={b * 0.42} /></Ring>} over="Økter denne uka" stort={`${uka.length} av ${maal}`} under={sist} knapp={start} />
+        : f === 'liten' ? <View style={{ flex: 1, justifyContent: 'center', gap: 6 }}>{ringer(Math.min(56, (p.bredde - 28) / Math.max(maal, uka.length) / 1.16))}<Tx str={19} vekt="800">{hode}</Tx><Tx str={15} svak>{pt && dagerFra(na, isoDag(pt.start)) < 3 ? `Sammen ${naar(isoDag(pt.start), na)} ${klokka(pt.start)}` : sist}</Tx></View>
         : f === 'bred' ? <Rad stil={{ flex: 1, gap: 20 }}><View style={{ flex: 1, gap: 6 }}>{ringer(60)}<Tx str={20} vekt="800">{hode}</Tx><Tx str={15} svak>{sist}</Tx></View><View style={{ flex: 1 }}>{valgene(false)}</View></Rad>
         : f === 'stor' ? (
           <Kolonner>
@@ -40,5 +41,5 @@ function Flis(p: FlisProps) {
 
 export const trening: FlisType = {
   type: 'trening', navn: 'Trening', ikon: 'figure.run', farge: '#8A2F3E', under: 'Ukas økter, og tre som passer vaktene', kategori: 'Hjemme', b: 1, h: 1, populær: 66, kunTor: true, kilder: ['okter'],
-  valg: [{ id: 'maal', navn: 'Økter i uka', slag: 'tall', min: 1, maks: 7, standard: 3 }, { id: 'felles', navn: 'Ord for felles trening i kalenderen', slag: 'tekst', hint: 'PT', standard: 'PT' }], Flis,
+  valg: [utseende(['ringer', 'En ring per økt'], ['plakat', 'Én stor ring']), { id: 'maal', navn: 'Økter i uka', slag: 'tall', min: 1, maks: 7, standard: 3 }, { id: 'felles', navn: 'Ord for felles trening i kalenderen', slag: 'tekst', hint: 'PT', standard: 'PT' }], Flis,
 };

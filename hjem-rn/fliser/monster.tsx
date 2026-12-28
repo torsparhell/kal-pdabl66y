@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { View } from 'react-native';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
-import { dagerFra, Delt, form, Hopp, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, Kort, naar, nyId, pluss, Rad, Rader, Ramme, Stor, stokk, tall, Tx, useGjor, useLager, useSkjerm, uten, valgt } from './nye-felles';
+import { Boks, dagerFra, Delt, form, Hopp, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, Kort, naar, nyId, pluss, Rad, Rader, Ramme, Stor, stokk, tall, Tx, useGjor, useK, useLager, useSkjerm, uten, valgt } from './nye-felles';
 import { type Bilde, useKilde } from './data';
 import type { FlisProps, FlisType } from './typer';
 
@@ -41,11 +41,11 @@ function Flis(p: FlisProps) {
   const bilde = bilder.length && valgt(p, 'utseende', 'tegning') === 'bilde' ? stokk(bilder, idag)[0] : null;
   const kattb = (str: number) => <Hopp ved={mat?.id}>{bilde ? <Image source={bilde.adresse} style={{ width: str, height: str, borderRadius: str * 0.28 }} contentFit="cover" transition={300} accessibilityLabel="Bilde av Monster" /> : <Katt str={str} mett={mett} />}</Hopp>;
   const hode = mat ? `Mat ${naarTid(mat.tid)}` : 'Ikke ført ennå', av = mat ? `av ${mat.av}` : 'Trykk når Monster har fått mat';
-  const skaaler = <Rad stil={{ gap: 6 }}>{Array.from({ length: Math.max(maal, matIdag.length) }, (_, i) => <View key={i} style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: i < matIdag.length ? '#C5F277' : 'rgba(255,255,255,.18)' }}><Ikon navn="fork.knife" str={16} farge={i < matIdag.length ? '#1C1C1E' : 'rgba(255,255,255,.6)'} /></View>)}<Tx str={16} svak>{`${matIdag.length} av ${maal} i dag`}</Tx></Rad>;
+  const skaaler = <Rad stil={{ gap: 6 }}>{Array.from({ length: Math.max(maal, matIdag.length) }, (_, i) => <Boks key={i} str={30} rund farge={i < matIdag.length ? '#C5F277' : 'rgba(255,255,255,.18)'}><Ikon navn="fork.knife" str={16} farge={i < matIdag.length ? '#1C1C1E' : 'rgba(255,255,255,.6)'} /></Boks>)}<Tx str={16} svak>{`${matIdag.length} av ${maal} i dag`}</Tx></Rad>;
   const bursdag = valgt(p, 'bursdag', ''), nesteBursdag = bursdag ? [0, 1].map((a) => `${new Date(na).getFullYear() + a}${bursdag.slice(4)}`).find((x) => x >= idag) : undefined, aar = nesteBursdag ? Number(nesteBursdag.slice(0, 4)) - Number(bursdag.slice(0, 4)) : 0;
-  const vet = valgt(p, 'veterinar', '');
+  const kk = useK(), vet = valgt(p, 'veterinar', '');
   const rader = l.v.hendelser.filter((x) => isoDag(x.tid) >= pluss(idag, p.stor ? -2 : 0)).sort((a, b) => b.tid - a.tid);
-  const logg = (x: Hendelse) => <Rad stil={{ minHeight: p.stor ? 48 : 34, gap: 10 }}><Ikon navn={SLAG[x.slag].ikon} str={20} /><Tx str={18} style={{ flex: 1 }}>{`${SLAG[x.slag].gjort} av ${x.av}`}</Tx><Tx str={18} vekt="800">{naarTid(x.tid)}</Tx>{p.stor ? <Kn ikon="xmark" navn={`Ta bort ${SLAG[x.slag].gjort} ${klokka(x.tid)}`} trykk={() => l.gjor('Tatt bort', (v) => ({ hendelser: uten(v.hendelser, x.id) }))} /> : null}</Rad>;
+  const logg = (x: Hendelse) => <Rad stil={{ minHeight: p.stor ? 48 : 34, gap: 10 }}><Ikon navn={SLAG[x.slag].ikon} str={20} /><View style={{ flex: 1 }}><Tx str={18} vekt="700">{SLAG[x.slag].gjort}</Tx>{p.stor ? <Tx str={16} svak>{`${Stor(naarTid(x.tid))}, ${x.av}`}</Tx> : null}</View>{p.stor ? null : <Tx str={17}>{`${x.av} ${naarTid(x.tid)}`}</Tx>}{p.stor ? <Kn ikon="xmark" navn={`Ta bort ${SLAG[x.slag].gjort} ${klokka(x.tid)}`} trykk={() => l.gjor('Tatt bort', (v) => ({ hendelser: uten(v.hendelser, x.id) }))} /> : null}</Rad>;
   return (
     <Ramme p={p} farge="#5A3E8E" til="#7F5BB5" ikon="pawprint.fill" tittel="Monster" g={g}>
       {f === 'liten' ? (
@@ -54,14 +54,14 @@ function Flis(p: FlisProps) {
         <Rad stil={{ flex: 1, gap: 18 }}>{kattb(104)}<View style={{ flex: 1, gap: 6 }}><Tx str={26} vekt="800">{hode}</Tx><Tx str={16}>{av}</Tx>{skaaler}</View><View style={{ gap: 6 }}>{knapp('mat', true)}{knapp('sand')}</View></Rad>
       ) : f === 'stor' ? (
         <Kolonner>
-          <Kolonne fast>
-            <View style={{ alignItems: 'center' }}>{kattb(270)}</View>
+          <Kolonne>
+            <View style={{ alignItems: 'center' }}>{kattb(300)}</View>
             <Tx str={36} vekt="800" midt>{hode}</Tx><Tx str={19} midt>{av}</Tx>
             <View style={{ alignItems: 'center' }}>{skaaler}</View>
           </Kolonne>
           <Kolonne tittel="Siste dager">{rader.length ? rader.map((x) => <View key={x.id}>{logg(x)}</View>) : <Tx str={18} svak>Trykk på knappene, så står det her hvem som gjorde det.</Tx>}</Kolonne>
           <Kolonne tittel="Før det med ett trykk">
-            {(Object.keys(SLAG) as Slag[]).map((s) => { const x = siste(s); return <Rad key={s}><View style={{ flex: 1 }}>{knapp(s, s === 'mat')}</View><Tx str={16} svak style={{ width: 118 }}>{x ? Stor(naar(isoDag(x.tid), na)) : 'Ikke ført'}</Tx></Rad>; })}
+            {(Object.keys(SLAG) as Slag[]).map((s) => { const x = siste(s); return <Rad key={s}><View style={{ flex: 1 }}>{knapp(s, s === 'mat')}</View><Tx str={16} svak style={{ width: 92 * kk }}>{x ? Stor(naar(isoDag(x.tid), na)) : 'Ikke ført'}</Tx></Rad>; })}
             {nesteBursdag ? <Kort><Rad><Ikon navn="birthday.cake.fill" str={24} /><Tx str={18} style={{ flex: 1 }}>{dagerFra(na, nesteBursdag) === 0 ? `Monster er ${aar} år i dag!` : `Fyller ${aar} om ${dagerFra(na, nesteBursdag)} dager`}</Tx></Rad></Kort> : null}
             {vet && vet >= idag ? <Kort><Rad><Ikon navn="cross.case.fill" str={24} /><Tx str={18} style={{ flex: 1 }}>{`Veterinær ${naar(vet, na)}`}</Tx></Rad></Kort> : null}
             {bilder.length > 1 ? <Rad>{stokk(bilder, idag).slice(0, 3).map((x) => <Image key={x.id} source={x.adresse} style={{ flex: 1, aspectRatio: 1, borderRadius: 16 }} contentFit="cover" />)}</Rad> : null}

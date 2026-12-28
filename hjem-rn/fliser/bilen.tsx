@@ -4,9 +4,9 @@ import { Animated, Easing, Pressable, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { type Enhet, useKilde } from './data';
-import { Delt, form, Ikon, isoDag, klokka, Kn, Knapper, KobleTil, Kolonne, Kolonner, Kort, naar, Rad, Ramme, Ring, statusTekst, Stolpe, tall, Tx, useAapent, useGjor, valgt } from './nye-felles';
+import { Delt, form, Ikon, isoDag, klokka, Kn, Knapper, KobleTil, Kolonne, Kolonner, Kort, naar, Rad, Ramme, Ring, Plakat, statusTekst, Stolpe, Tx, utseende, useAapent, useGjor, valgt } from './nye-felles';
 import { dogn, nesteVakt } from './nye-vakt';
-import { Sporliste, usePosisjoner } from './sporing';
+import { Sporliste, usePosisjoner, useReise } from './sporing';
 import type { FlisProps, FlisType } from './typer';
 
 // Bilen fra Home Assistant: batteri, rekkevidde, lading, varme, og lås, bagasjerom, frunk og ladeport (Tor 28.12.2026 kl. 12.02).
@@ -72,11 +72,12 @@ function Flis(p: FlisProps) {
   const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('hus'), styring = useKilde('bil.styring').data as Styring | undefined, v = nesteVakt(useKilde('vakter').data, na), pos = usePosisjoner(), aapent = useAapent(p, 'litt');
   const biler = (k.data ?? []).filter((x) => x.slag === 'bil'), [nr, settNr] = useState(0), oensket = valgt(p, 'bil', '');
   const bil = biler[(Math.max(0, biler.findIndex((x) => x.id === oensket)) + nr) % Math.max(1, biler.length)];
+  const reise = useReise(p, pos.alle.find((x) => x.slag === 'bil' && (biler.length < 2 || x.navn === bil?.navn)));
   const farge = '#175A66', til = '#247068';
   if (!bil) return <Ramme p={p} farge={farge} til={til} ikon="car.fill" tittel="Bilen"><KobleTil p={p} ikon="car.fill" hva="Batteri, varme og lås" hvordan={statusTekst(k, k.status === 'klar' ? 'Home Assistant sender ikke bilen ennå.' : 'Bilen kommer fra Home Assistant.')} /></Ramme>;
   const at = bil.attr, batteri = num(bil, 'batteri'), rekk = num(bil, 'rekkevidde'), inne = num(bil, 'inne'), ute = num(bil, 'ute'), full = num(bil, 'full'), effekt = num(bil, 'effekt'), kmt = num(bil, 'kmPerTime'), ankomst = num(bil, 'ankomst'), sist = num(bil, 'sist');
   const varm = at.varm === true, lader = at.lader === true, laast = typeof at.laast === 'boolean' ? at.laast : undefined, svarer = at.svarer !== false && bil.tilstand !== 'unavailable', aapen = (n: string) => at[n] === 'åpen';
-  const gaa = v ? dogn(v, { sovn: 8, klar: 45, reise: tall(p, 'reise', 60) }).gaa : 0, nok = rekk == null || rekk >= tall(p, 'km', 80), snart = gaa > na && gaa - na < 45 * 60000;
+  const gaa = v ? dogn(v, { sovn: 8, klar: 45, reise: reise.min }).gaa : 0, nok = rekk == null || rekk >= reise.km, snart = gaa > na && gaa - na < 45 * 60000;
   const status = !svarer ? 'Bilen svarer ikke' : ankomst && ankomst > na ? `Framme ${klokka(ankomst)}` : lader ? (full ? `Lader, full ${klokka(full)}` : 'Lader') : gaa > na && gaa - na < 20 * 3600000 ? (!nok ? 'Trenger lading før vakta' : snart && !varm ? 'Klar, men kald' : 'Klar til vakta') : bil.tilstand === 'kjører' ? 'Kjører' : 'Parkert';
   // Styringen er av til han slår den på for denne skjermen, og delene som åpner bilen vises bare når veggen er åpen
   const paa = styring?.tilstand === 'godkjent', venter = styring?.tilstand === 'venter', avvist = styring?.tilstand === 'avvist';
@@ -93,7 +94,11 @@ function Flis(p: FlisProps) {
   const tegning = (b: number) => <View style={{ opacity: svarer ? 1 : 0.5 }}><Bil b={b} batteri={batteri} varm={varm} lader={lader} /></View>;
   return (
     <Ramme p={p} farge={farge} til={til} ikon="car.fill" tittel={biler.length > 1 ? bil.navn : 'Bilen'} g={g}>
-      {f === 'liten' ? (
+      {valgt(p, 'utseende', 'bil') === 'ring' && !p.stor && p.b * p.h > 1 ? (
+        <Plakat p={p} bilde={(b) => <Ring andel={(batteri ?? 0) / 100} str={b} tykk={b * 0.1} farge={nok ? '#8CF0A8' : '#FFC04D'}><Ikon navn={lader ? 'bolt.car.fill' : 'car.fill'} str={b * 0.38} /></Ring>} over={status} stort={batteri != null ? `${Math.round(batteri)} %` : 'Ukjent'} under={linje} knapp={<>{varme}{laas}{slaaPaa}</>} />
+      ) : valgt(p, 'utseende', 'bil') === 'ring' && f === 'liten' ? (
+        <><Rad stil={{ flex: 1, gap: 12 }}><Ring andel={(batteri ?? 0) / 100} str={62} tykk={8} farge={nok ? '#8CF0A8' : '#FFC04D'}><Ikon navn="car.fill" str={26} /></Ring><View style={{ flex: 1 }}><Tx str={28} vekt="800">{batteri != null ? `${Math.round(batteri)} %` : 'Ukjent'}</Tx><Tx str={15}>{status}</Tx></View></Rad><Rad>{varme}{laas}{slaaPaa}</Rad></>
+      ) : f === 'liten' ? (
         <><Rad stil={{ flex: 1 }}><View style={{ flex: 1 }}>{prosent}<Tx str={15}>{status}</Tx></View>{tegning(116)}</Rad><Rad>{varme}{laas}{slaaPaa}</Rad></>
       ) : f === 'bred' ? (
         <Rad stil={{ flex: 1, gap: 18 }}>{tegning(venter ? 150 : 210)}<View style={{ flex: 1 }}>{prosent}<Tx str={17}>{status}</Tx><Tx str={15} svak>{linje}</Tx></View><View style={{ gap: 6, maxWidth: 210 }}>{varme}{laas}{slaaPaa}</View></Rad>
@@ -115,7 +120,7 @@ function Flis(p: FlisProps) {
           </Kolonne>
           <Kolonne tittel="Lading">
             <Kort><Stolpe andel={(batteri ?? 0) / 100} farge="#8CF0A8" tykk={14} /><Tx str={19}>{lader ? (full ? `Full ${klokka(full)}` : 'Lader nå') : 'Lader ikke'}</Tx>{lader && (effekt != null || kmt != null) ? <Tx str={17} svak>{[effekt != null ? `${effekt.toFixed(1).replace('.', ',')} kW` : '', kmt != null ? `${Math.round(kmt)} km i timen` : ''].filter(Boolean).join(' · ')}</Tx> : null}</Kort>
-            {gaa > na ? <Kort><Rad><Ikon navn="tram.fill" str={24} /><View style={{ flex: 1 }}><Tx str={19} vekt="700">{`Du går ${naar(isoDag(gaa), na)} ${klokka(gaa)}`}</Tx><Tx str={16} svak>{nok ? 'Nok strøm fram og tilbake' : 'Bør lade før det'}</Tx></View></Rad></Kort> : null}
+            {gaa > na ? <Kort><Rad><Ikon navn="tram.fill" str={24} /><View style={{ flex: 1 }}><Tx str={19} vekt="700">{`Du går ${naar(isoDag(gaa), na)} ${klokka(gaa)}`}</Tx><Tx str={16} svak>{nok ? `Nok strøm, turen trenger ${reise.km} km` : `Bør lade, turen trenger ${reise.km} km`}</Tx></View></Rad></Kort> : null}
             {spor.length ? <><Tx str={18} vekt="700" svak>Hvor den er</Tx><Sporliste ting={spor} na={na} aapent={aapent} hjem={pos.hjem} /></> : null}
             {sist && !svarer ? <Tx str={16} svak>{`Sist hørt fra ${naar(isoDag(sist), na)} ${klokka(sist)}`}</Tx> : null}
           </Kolonne>
@@ -136,8 +141,9 @@ function Flis(p: FlisProps) {
 export const bilen: FlisType = {
   type: 'bilen', navn: 'Bilen', ikon: 'car.fill', farge: '#175A66', under: 'Batteri, varme, lås og klar til vakta', kategori: 'Jobb og reise', b: 1, h: 1, populær: 80, kilder: ['hus'],
   valg: [
-    { id: 'bil', navn: 'Vis først', slag: 'fra', kilde: 'biler' }, { id: 'reise', navn: 'Reisetid til jobb', slag: 'tall', min: 0, maks: 180, steg: 5, enhet: 'min', standard: 60 },
-    { id: 'km', navn: 'Klar når den har minst', slag: 'tall', min: 20, maks: 300, steg: 10, enhet: 'km', standard: 80 },
+    utseende(['bil', 'Tegnet bil'], ['ring', 'Batteriring']),
+    { id: 'bil', navn: 'Vis først', slag: 'fra', kilde: 'biler' }, { id: 'reise', navn: 'Reisetid til jobb (0 regner den ut)', slag: 'tall', min: 0, maks: 180, steg: 5, enhet: 'min', standard: 0 },
+    { id: 'km', navn: 'Klar når den har minst (0 regner det ut)', slag: 'tall', min: 0, maks: 300, steg: 10, enhet: 'km', standard: 0 },
   ],
   Flis,
 };

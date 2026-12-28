@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Animated, Easing, View } from 'react-native';
-import Svg, { Circle, Line, Text as SvgTekst } from 'react-native-svg';
+import Svg, { Circle, Line } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
 import { type Vakt, useKilde } from './data';
-import { FLATE, Ikon, klokka, lengde, Rad, Stor, SVAK, Tx } from './nye-felles';
+import { Boks, Fast, FLATE, Ikon, klokka, lengde, Rad, Stor, SVAK, tall, Tx } from './nye-felles';
+import type { FlisProps } from './typer';
 
 // Sporing til alle flisene (Tor 28.12.2026: «flekaibel nok til at jeg kan spore andre ting også i andre fliser»).
 // Alt som har en posisjon, ligger i kilden «posisjoner». `slag` er fri tekst: et ukjent slag får egen farge og et kartmerke.
@@ -48,6 +49,20 @@ export function usePosisjoner() {
   return { status: k.status, feil: k.feil, alle: (k.data ?? []) as Posisjon[], hjem };
 }
 
+/** Reisetid og rekkevidde til jobb. Valget på flisa gjelder; står det på 0, regnes det ut fra hvor bilen, hjemmet og jobben er. */
+export function useReise(p: FlisProps, bil?: { lat?: number; lon?: number }): { min: number; km: number; regnet: boolean } {
+  const hjem = useKilde('hjemsted').data as Hjemsted | undefined, jobb = useKilde('jobbsted').data as (Hjemsted & { minutter?: number }) | undefined;
+  // Veien er lengre enn luftlinja
+  const vei = (a: { lat?: number; lon?: number } | undefined) => { const x = avstand(a, jobb); return x ? (x.m / 1000) * 1.3 : null; };
+  const fra = vei(hjem), naa = vei(bil) ?? fra;
+  return {
+    min: tall(p, 'reise', 0) || jobb?.minutter || (fra != null ? Math.max(10, Math.round((10 + (fra / 70) * 60) / 5) * 5) : 60),
+    // Dit bilen skal, hjem igjen, og en fjerdedel ekstra til kulde
+    km: tall(p, 'km', 0) || (fra != null && naa != null ? Math.ceil(((naa + fra) * 1.25) / 5) * 5 : 80),
+    regnet: !tall(p, 'km', 0) && fra != null,
+  };
+}
+
 // ---------- Toget etter dagsverket ----------
 type Punkt = { tid: number; sted: string };
 export type Togplass = { vakt: Vakt; punkter: Punkt[]; fra?: Punkt; til?: Punkt; andel: number };
@@ -72,7 +87,7 @@ export function velgKilde(alle: Posisjon[], paaVakt: boolean, na: number): Posis
 // ---------- Delene ----------
 export function Merke({ x, str = 44 }: { x: { slag: string; ikon?: string; farge?: string }; str?: number }) {
   const i = slagInfo(x);
-  return <View style={{ width: str, height: str, borderRadius: str / 2, backgroundColor: i.farge, alignItems: 'center', justifyContent: 'center' }}><Ikon navn={i.ikon} str={str * 0.54} farge="#1C1C1E" /></View>;
+  return <Boks str={str} farge={i.farge} rund><Ikon navn={i.ikon} str={str * 0.54} farge="#1C1C1E" /></Boks>;
 }
 
 export function SistSett({ tid, na, str = 15 }: { tid: number; na: number; str?: number }) {
@@ -162,17 +177,17 @@ export function Rundt({ ting, hjem, str, na }: { ting: Posisjon[]; hjem?: Hjemst
     return o;
   };
   return (
-    <View style={{ width: str, height: str }} accessibilityLabel="Tingene rundt hjemmet">
+    <Fast><View style={{ width: str, height: str }} accessibilityLabel="Tingene rundt hjemmet">
       <Svg width={str} height={str} style={{ position: 'absolute' }}>
         <Circle cx={str / 2} cy={str / 2} r={str / 2 - 2} fill="rgba(0,0,0,.16)" />
         {ringer.map((r, i) => <Circle key={r} cx={str / 2} cy={str / 2} r={trinn * (i + 1)} fill="none" stroke="rgba(255,255,255,.28)" strokeWidth={1.5} strokeDasharray="4 6" />)}
         <Line x1={str / 2} y1={4} x2={str / 2} y2={16} stroke={SVAK} strokeWidth={2} />
-        <SvgTekst x={str / 2 + 10} y={17} fill={SVAK} fontSize={13} fontWeight="700">N</SvgTekst>
-        {ringer.map((r, i) => <SvgTekst key={r} x={str / 2 + trinn * (i + 1) * 0.72} y={str / 2 + trinn * (i + 1) * 0.72 + 4} fill={SVAK} fontSize={13} fontWeight="700" textAnchor="middle">{`${r / 1000} km`}</SvgTekst>)}
       </Svg>
+      <View style={{ position: 'absolute', left: str / 2 + 6, top: 2 }}><Tx str={13} vekt="700" svak>N</Tx></View>
+      {ringer.map((r, i) => <View key={r} style={{ position: 'absolute', width: 70, left: str / 2 + trinn * (i + 1) * 0.72 - 35, top: str / 2 + trinn * (i + 1) * 0.72 - 8 }}><Tx str={13} vekt="700" svak midt>{`${r / 1000} km`}</Tx></View>)}
       <View style={{ position: 'absolute', left: str / 2 - 20, top: str / 2 - 20, width: 40, height: 40, borderRadius: 20, backgroundColor: FLATE, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="house.fill" str={22} /></View>
       {med.map(({ x, a }, n) => { const o = plass(radius(a.m), a.retning, n), i = slagInfo(x); return <View key={x.id} style={{ position: 'absolute', left: o.x - 19, top: o.y - 19 }}><Prikk farge={i.farge} ikon={i.ikon} str={38} puster={fersk(x, na) && !!x.fart} /></View>; })}
-    </View>
+    </View></Fast>
   );
 }
 

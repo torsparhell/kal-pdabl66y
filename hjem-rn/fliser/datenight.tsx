@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { utfor } from './data';
-import { dagerFra, Felt, form, FLATE, Ikon, isoDag, klokka, Kn, Kolonne, Kolonner, Kort, lengde, Midt, naar, nyId, Rad, Ramme, Stor, stokk, tall, Tx, useAapent, useGjor, useSkjerm, uten } from './nye-felles';
+import { dagerFra, Felt, form, FLATE, Ikon, isoDag, klokka, Kn, Kolonne, Kolonner, Kort, lengde, Midt, naar, nyId, Plakat, Rad, Ramme, Stor, stokk, tall, Tx, useAapent, useGjor, useK, useSkjerm, uten, utseende, valgt } from './nye-felles';
 import { type Ide, IDEER, type Luke, useOss } from './nye-oss';
 import type { FlisProps, FlisType } from './typer';
 
@@ -24,7 +24,7 @@ function Flis(p: FlisProps) {
     const k = await utfor('kalender.ny', { tittel: `Date Night: ${i.tekst}`, start: fra, slutt: Math.min(luke.til, fra + i.timer * TIME), heldag: false, varsler: [] });
     o.l.gjor(k.ok ? `Satt av ${naar(luke.iso, na)}` : 'Satt av her. Kalenderen svarte ikke', (x) => ({ ...x, avsatt: [...x.avsatt, { id, iso: luke.iso, tekst: i.tekst }] }), k.angre);
   };
-  const satt = o.avsatt[0], siden = o.sist ? Math.floor(-dagerFra(na, o.sist) / 7) : null, uker = tall(p, 'uker', 7);
+  const kk = useK(), satt = o.avsatt[0], siden = o.sist ? Math.floor(-dagerFra(na, o.sist) / 7) : null, uker = tall(p, 'uker', 7);
   const hvem = luke?.hvem === 'begge' ? 'Begge har fri' : luke ? `${luke.hvem} har fri. Spør ${luke.hvem === 'Tor' ? 'Elisabeth' : 'Tor'}` : '';
   const tid = luke ? `${klokka(luke.fra)}–${klokka(luke.til)}` : '';
   const forslag = (i: Ide) => (
@@ -44,6 +44,8 @@ function Flis(p: FlisProps) {
         <Midt bilde={<Ikon navn="wineglass.fill" str={100} farge="#FFD0A8" />} hode={satt ? Stor(naar(satt.iso, na)) : hode} under={satt ? 'Satt av til dere to' : luke ? hvem : 'Ingen kveld ennå'} />
       ) : !aapent && !p.stor ? (
         <Rad stil={{ flex: 1, gap: 14 }}><Ikon navn="wineglass.fill" str={56} farge="#FFD0A8" /><View style={{ flex: 1 }}><Tx str={24} vekt="800">{satt ? Stor(naar(satt.iso, na)) : hode}</Tx><Tx str={16}>{satt ? 'Satt av til dere to' : luke ? hvem : 'Ingen kveld ennå'}</Tx></View></Rad>
+      ) : valgt(p, 'utseende', 'tre') === 'plakat' && !p.stor && tre[0] ? (
+        <Plakat p={p} bilde={(b) => <Ikon navn={tre[0].ikon ?? 'sparkles'} str={b * 0.75} farge="#FFD0A8" />} over={luke ? `${hode} ${tid}` : 'En idé'} stort={tre[0].tekst} under={p.h > 1 ? hvem || undefined : undefined} knapp={<>{luke ? <Kn sterk tekst="Sett av" navn={`Sett av til ${tre[0].tekst}`} trykk={() => { sett(tre[0]); }} /> : null}{andre}</>} />
       ) : f === 'liten' ? (
         satt ? <Rad stil={{ flex: 1, gap: 14 }}><Ikon navn="heart.fill" str={52} farge="#FFD0A8" /><View style={{ flex: 1 }}><Tx str={24} vekt="800">{Stor(naar(satt.iso, na))}</Tx><Tx str={17}>{satt.tekst}</Tx></View></Rad>
           : <><Tx str={24} vekt="800">{hode}</Tx><Tx str={16}>{luke ? `${hvem}, ${tid}` : 'Vaktene er ikke hentet ennå'}</Tx><View style={{ flex: 1 }} /><Kn ikon="sparkles" tekst="Se tre forslag" trykk={p.maksimer} /></>
@@ -51,11 +53,11 @@ function Flis(p: FlisProps) {
         <Rad stil={{ flex: 1, gap: 16 }}><View style={{ flex: 1 }}><Tx str={26} vekt="800">{satt ? Stor(naar(satt.iso, na)) : hode}</Tx><Tx str={16}>{satt ? satt.tekst : luke ? `${hvem}, ${tid}` : 'Vaktene er ikke hentet ennå'}</Tx></View><View style={{ flex: 1.1, gap: 6 }}>{tre.slice(0, 2).map((i) => <Rad key={i.id}><Ikon navn={i.ikon ?? 'sparkles'} str={20} farge="#FFD0A8" /><Tx str={16} style={{ flex: 1 }}>{i.tekst}</Tx></Rad>)}<Kn tekst="Se alle forslag" trykk={p.maksimer} /></View></Rad>
       ) : f === 'stor' ? (
         <Kolonner>
-          <Kolonne del={2.1} fast>
+          <Kolonne del={2.1}>
             <Tx str={40} vekt="800">{luke ? `${hode} ${tid}` : 'Finn en kveld'}</Tx>
             <Tx str={20}>{luke ? [hvem, `${lengde(luke.til - luke.fra)} sammen`, vaer ? (vaer.vaatt ? 'regn, så inne passer best' : `opphold og ${Math.round(vaer.maks)}°`) : ''].filter(Boolean).join(' · ') : 'Vaktene er ikke hentet ennå. Trykk på dagene dere har fri i flisa «Oss to».'}</Tx>
             {lukene.length > 1 ? <Rad stil={{ flexWrap: 'wrap' }}>{lukene.map((x) => <Kn key={x.iso} tekst={Stor(naar(x.iso, na))} paa={x.iso === luke?.iso} ikon={x.hvem === 'begge' ? 'heart.fill' : undefined} trykk={() => settDag(x.iso)} />)}</Rad> : null}
-            <Rad stil={{ flex: 1, alignItems: 'stretch', gap: 14, maxHeight: 340 }}>{tre.map(forslag)}</Rad>
+            <Rad stil={{ alignItems: 'stretch', gap: 14, minHeight: 230 * kk }}>{tre.map(forslag)}</Rad>
             <Rad>{andre}</Rad>
           </Kolonne>
           <Kolonne tittel="Ønskelista vår">
@@ -81,6 +83,6 @@ function Flis(p: FlisProps) {
 
 export const datenight: FlisType = {
   type: 'datenight', navn: 'Date Night-forslag', ikon: 'wineglass.fill', farge: '#5B1F5E', under: 'Kvelder dere begge har fri, og tre ting å finne på', kategori: 'Oss', b: 1, h: 2, populær: 86, kilder: ['lager.oss', 'vakter'],
-  valg: [{ id: 'uker', navn: 'Omtrent hvor ofte', slag: 'tall', min: 1, maks: 12, enhet: 'uker', standard: 7 }],
+  valg: [utseende(['tre', 'Tre forslag'], ['plakat', 'Én idé, stort']), { id: 'uker', navn: 'Omtrent hvor ofte', slag: 'tall', min: 1, maks: 12, enhet: 'uker', standard: 7 }],
   Flis,
 };

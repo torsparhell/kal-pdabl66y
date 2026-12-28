@@ -2,6 +2,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import type { Vakt } from './data';
+import { Fast } from './nye-felles';
 
 // Døgnet rundt en vakt, regnet baklengs fra oppmøte. Brukes av Vaktdøgnet, Stille i huset, Ut døra og Bilen.
 const MIN = 60000, TIME = 60 * MIN;
@@ -45,7 +46,7 @@ export function Dognring({ d, na, str, tykk = 16, children }: { d: Dogn; na: num
         {deler.filter(([a, b]) => b > a).map(([a, b, f]) => <Path key={a} d={bue(a, b)} stroke={f} strokeWidth={tykk} fill="none" />)}
         <Circle cx={c + Math.cos(n) * r} cy={c + Math.sin(n) * r} r={tykk * 0.42} fill="#fff" stroke="#1C1C1E" strokeWidth={2} />
       </Svg>
-      {children}
+      <Fast>{children}</Fast>
     </View>
   );
 }

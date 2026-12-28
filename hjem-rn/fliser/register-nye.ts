@@ -18,10 +18,11 @@ import { printer } from './printer';
 import { sover } from './sover';
 import { strekning } from './strekning';
 import { trening } from './trening';
+import { medSkala } from './nye-felles';
 import type { FlisType } from './typer';
 import { ukaslag } from './ukaslag';
 import { utdora } from './utdora';
 import { vaktdogn } from './vaktdogn';
 
 /** De nye flisene (gruppe «nye», 28.12.2026) */
-export const nyeFlistyper: FlisType[] = [vaktdogn, utdora, monster, middag, ossto, datenight, ukaslag, ferien, bilen, hvorertor, platting, nyheter, mote, trening, sover, frikjop, printer, hentes, folk, hvorer, kasserer, strekning, gjester];
+export const nyeFlistyper: FlisType[] = [vaktdogn, utdora, monster, middag, ossto, datenight, ukaslag, ferien, bilen, hvorertor, platting, nyheter, mote, trening, sover, frikjop, printer, hentes, folk, hvorer, kasserer, strekning, gjester].map((t) => ({ ...t, Flis: medSkala(t.Flis) }));

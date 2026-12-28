@@ -1,23 +1,76 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
-import { Ikon, T } from '../felles';
+import { Ikon as Symbol, T } from '../felles';
 import { type Kilde, type Kvittering, useKilde, utfor } from './data';
 import type { FlisProps } from './typer';
 
 // Felles byggeklosser for de nye flisene: ramme, knapper, ring, hele rader, angreboble og eget lager.
 
-export { Ikon };
+// ---------- Den store flisa vokser til flata er fylt ----------
+// Kolonnene melder hvor høye de er, og alt i dem (tekst, knapper, symboler) får samme forstørrelse: så stor som den høyeste kolonnen tåler.
+const STORST = 1.7;
+/** Tre smale kolonner tåler mindre før ordene deles */
+const STORST_TRE = 1.3;
+type Meld = (id: number, plass: number, innhold: number) => void;
+const Skala = createContext<{ k: number; ferdig: boolean; meld: Meld }>({ k: 1, ferdig: true, meld: () => {} });
+/** Forstørrelsen nå. Alltid 1 i de små flisene. */
+export const useK = () => useContext(Skala).k;
+/** Det inni en ring eller et symbol: størrelsen er allerede bestemt av det rundt */
+export const Fast = ({ children }: { children: ReactNode }) => <Skala.Provider value={FAST}>{children}</Skala.Provider>;
+const FAST = { k: 1, ferdig: true, meld: () => {} };
+/** Sist brukte forstørrelse for hver flis, så den åpner riktig neste gang */
+const husket = new Map<string, number>();
+
+export function medSkala(Flis: (p: FlisProps) => ReactNode) {
+  return function Skalert(p: FlisProps) { return p.stor ? <Voksende p={p} Flis={Flis} /> : <Flis {...p} />; };
+}
+function Voksende({ p, Flis }: { p: FlisProps; Flis: (p: FlisProps) => ReactNode }) {
+  const [k, settK] = useState(husket.get(p.id) ?? 1), [ferdig, settFerdig] = useState(false), [runde, settRunde] = useState(0);
+  const maal = useRef(new Map<number, { plass: number; innhold: number }>()), lo = useRef(1), hi = useRef(STORST), sist = useRef(0);
+  /** Hvor mye plass den trangeste kolonnen har til overs. 1: akkurat full. */
+  const luft = () => Math.min(9, ...[...maal.current.values()].filter((m) => m.innhold > 0 && m.plass > 0).map((m) => m.plass / m.innhold));
+  useEffect(() => {
+    if (ferdig) return;
+    const u = setTimeout(() => {
+      if (maal.current.size > 2) hi.current = Math.min(hi.current, STORST_TRE);
+      const l = luft(), storst = maal.current.size > 2 ? STORST_TRE : STORST, slutt = (v: number) => { husket.set(p.id, v); sist.current = Date.now(); settK(v); settFerdig(true); };
+      if (l === 9) { slutt(1); return; }
+      if (l >= 1) lo.current = Math.max(lo.current, k); else hi.current = Math.min(hi.current, k);
+      if ((l >= 1 && (l < 1.06 || k >= storst - 0.001)) || hi.current - lo.current < 0.04 || runde > 7) { slutt(l >= 1 ? k : lo.current); return; }
+      const gjett = k * Math.pow(l, 0.7);
+      settK(Math.min(storst, gjett >= storst && hi.current === storst ? storst : gjett > lo.current + 0.02 && gjett < hi.current - 0.02 ? gjett : hi.current < storst ? (lo.current + hi.current) / 2 : hi.current));
+      settRunde(runde + 1);
+    }, 60);
+    return () => clearTimeout(u);
+  }, [runde, ferdig]);
+  const meld: Meld = (id, plass, innhold) => {
+    if (!plass) { maal.current.delete(id); return; }
+    maal.current.set(id, { plass, innhold });
+    // Kom det mer eller mindre innhold etterpå, måles det på nytt
+    if (ferdig && Date.now() - sist.current > 900) { const l = luft(); if ((l < 0.98 && k > 1) || (l > 1.3 && k < (maal.current.size > 2 ? STORST_TRE : STORST) - 0.01)) { sist.current = Date.now(); lo.current = 1; hi.current = STORST; settRunde(0); settFerdig(false); } }
+  };
+  return <Skala.Provider value={{ k, ferdig, meld }}><View style={{ flex: 1, opacity: ferdig || husket.has(p.id) ? 1 : 0 }}><Flis {...p} /></View></Skala.Provider>;
+}
+
+export function Ikon({ str = 18, ...p }: { navn: string; str?: number; farge?: string }) { return <Symbol {...p} str={str * useK()} />; }
+/** Farget felt med et symbol eller en bokstav i */
+export function Boks({ str, farge, rund, children }: { str: number; farge: string; rund?: boolean; children: ReactNode }) {
+  const b = str * useK();
+  return <View style={{ width: b, height: b, borderRadius: rund ? b / 2 : b * 0.28, backgroundColor: farge, alignItems: 'center', justifyContent: 'center' }}>{children}</View>;
+}
 export const SVAK = 'rgba(255,255,255,.8)';
 export const FLATE = 'rgba(255,255,255,.16)';
 const MIN = 60000, TIME = 60 * MIN, DAG = 24 * TIME;
 
 /** Rutene har faste mål, så teksten følger bare litt med på skriftstørrelsen i systemet */
 export function Tx({ str = 17, vekt = '500', svak, midt, style, ...p }: TextProps & { str?: number; vekt?: '400' | '500' | '600' | '700' | '800'; svak?: boolean; midt?: boolean }) {
-  return <T maxFontSizeMultiplier={str > 26 ? 1 : 1.1} {...p} style={[{ fontSize: str, lineHeight: Math.round(str * 1.2), fontWeight: vekt, color: svak ? SVAK : '#fff', textAlign: midt ? 'center' : undefined, fontVariant: str > 26 ? ['tabular-nums'] : undefined }, style]} />;
+  // Store overskrifter vokser mindre enn resten
+  const k = useK(), st = str * (str > 40 ? Math.min(k, 1.2) : str > 26 ? Math.min(k, 1.4) : k);
+  return <T maxFontSizeMultiplier={str > 26 ? 1 : 1.1} {...p} style={[{ fontSize: st, lineHeight: Math.round(st * 1.2), fontWeight: vekt, color: svak ? SVAK : '#fff', textAlign: midt ? 'center' : undefined, fontVariant: str > 26 ? ['tabular-nums'] : undefined }, style]} />;
 }
 
 // ---------- Tid ----------
@@ -177,10 +230,10 @@ function BobleVis({ tekst, angre, knapp, lukk }: Boble & { lukk: () => void }) {
 
 // ---------- Knapper og felt ----------
 export function Kn({ tekst, ikon, trykk, sterk, paa, fyll, av, navn }: { tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; paa?: boolean; fyll?: boolean; av?: boolean; navn?: string }) {
-  const hvit = sterk || paa;
+  const hvit = sterk || paa, k = useK();
   return (
     <Pressable onPress={trykk} disabled={av} accessibilityRole="button" accessibilityLabel={navn ?? tekst} accessibilityState={{ selected: paa, disabled: av }}
-      style={({ pressed }) => [s.knapp, !tekst && { width: 44, paddingHorizontal: 0 }, fyll && { flex: 1 }, hvit && { backgroundColor: '#fff' }, (pressed || av) && { opacity: 0.55 }]}>
+      style={({ pressed }) => [s.knapp, { minHeight: 44 * k, borderRadius: 22 * k }, !tekst && { width: 44 * k, paddingHorizontal: 0 }, fyll && { flex: 1 }, hvit && { backgroundColor: '#fff' }, (pressed || av) && { opacity: 0.55 }]}>
       {ikon ? <Ikon navn={ikon} str={17} farge={hvit ? '#1C1C1E' : '#fff'} /> : null}
       {tekst ? <Tx str={16} vekt="700" midt style={{ color: hvit ? '#1C1C1E' : '#fff', flexShrink: 1 }}>{tekst}</Tx> : null}
     </Pressable>
@@ -192,7 +245,7 @@ export const Knapper = ({ children }: { children: ReactNode }) => <View style={[
 
 /** Trykk i skrivefeltet skal ikke minimere flisa */
 export function Felt({ hint, ferdig, start = '', ikon = 'plus' }: { hint: string; ferdig: (t: string) => void; start?: string; ikon?: string }) {
-  const [t, sett] = useState(start);
+  const [t, sett] = useState(start), k = useK();
   const siste = useRef(t);
   siste.current = t;
   const lever = () => { const v = siste.current.trim(); if (!v || v === start) return; siste.current = start; sett(start ? v : ''); ferdig(v); };
@@ -201,10 +254,10 @@ export function Felt({ hint, ferdig, start = '', ikon = 'plus' }: { hint: string
   // Skrevet, men ikke sendt da siden ble lukket: ta vare på det
   useEffect(() => () => l.current(), []);
   return (
-    <Pressable style={s.felt} accessible={false} onPress={() => {}}>
+    <Pressable style={[s.felt, { minHeight: 44 * k, borderRadius: 22 * k }]} accessible={false} onPress={() => {}}>
       <Ikon navn={ikon} str={18} farge={SVAK} />
       <TextInput value={t} onChangeText={sett} onSubmitEditing={lever} onBlur={lever} submitBehavior="submit" placeholder={hint} placeholderTextColor={SVAK} returnKeyType="done"
-        maxFontSizeMultiplier={1.1} style={s.skriv} accessibilityLabel={hint} />
+        maxFontSizeMultiplier={1.1} style={[s.skriv, { fontSize: 18 * k, minHeight: 44 * k }]} accessibilityLabel={hint} />
     </Pressable>
   );
 }
@@ -226,41 +279,47 @@ export function Kryss({ tekst, under, paa, trykk, hoyre, str = 19 }: { tekst: st
 
 // ---------- Hele rader ----------
 const hoyden = (sett: (h: number) => void) => (e: LayoutChangeEvent) => sett(Math.ceil(e.nativeEvent.layout.height));
-/** Bare hele rader. Det som ikke får plass, står som «og 3 til», og et trykk der viser alt. */
+/** Så mange hele rader som får plass, ikke noe mer (Tor 28.12.2026: aldri «og 3 til»). Resten står i den store flisa. */
 export function Rader({ rader, p, luft = 4 }: { rader: { id: string; rad: ReactNode }[]; p: FlisProps; luft?: number }) {
   const [plass, settPlass] = useState(0);
   const [h, settH] = useState<Record<string, number>>({});
-  if (p.stor) return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: luft }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{rader.map((r) => <View key={r.id}>{r.rad}</View>)}</ScrollView>;
+  if (p.stor) return <Kolonner><Kolonne fyll>{rader.map((r) => <View key={r.id}>{r.rad}</View>)}</Kolonne></Kolonner>;
   const klar = plass > 0 && rader.every((r) => h[r.id] !== undefined);
   const passer = (hoyde: number) => { let n = 0, sum = 0; for (const r of rader) { sum += h[r.id] + (n ? luft : 0); if (sum > hoyde + 1) break; n++; } return n; };
-  let n = klar ? passer(plass) : 0;
-  if (klar && n < rader.length) n = passer(plass - RESTEN);
-  const igjen = rader.length - n;
-  // Får alle plass, deles litt av den ledige høyden mellom dem
-  const ledig = klar && !igjen && n > 1 ? Math.min(14, Math.floor((plass - rader.reduce((x, r) => x + h[r.id], 0) - luft * (n - 1)) / n)) : 0;
+  const n = klar ? passer(plass) : 0;
+  // Den ledige høyden deles mellom radene, så lista fyller flata
+  const ledig = n > 1 ? Math.min(20, Math.floor((plass - rader.slice(0, n).reduce((x, r) => x + h[r.id], 0) - luft * (n - 1)) / n)) : 0;
   return (
     <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }} onLayout={hoyden(settPlass)}>
       {rader.map((r, i) => (
         <View key={r.id} onLayout={hoyden((x) => settH((f) => (f[r.id] === x ? f : { ...f, [r.id]: x })))} pointerEvents={i < n ? 'auto' : 'none'} accessibilityElementsHidden={i >= n}
           style={i < n ? { marginTop: i ? luft + Math.max(0, ledig) : 0 } : s.skjult}>{r.rad}</View>
       ))}
-      {klar && igjen ? (
-        <Pressable onPress={p.maksimer} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${n ? `og ${igjen} til` : `Vis alle ${igjen}`}. Viser alt`} style={{ height: RESTEN, justifyContent: 'center' }}>
-          <Tx str={16} vekt="700" svak>{n ? `og ${igjen} til` : `Vis alle ${igjen}`}</Tx>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
-const RESTEN = 28;
 
 /** Sidene i den store flisa: kolonner ved siden av hverandre, hver med egen rulling */
 export function Kolonner({ children }: { children: ReactNode }) { return <View style={{ flex: 1, flexDirection: 'row', gap: 20, minHeight: 0 }}>{children}</View>; }
-export function Kolonne({ tittel, children, del = 1, fast }: { tittel?: string; children: ReactNode; del?: number; fast?: boolean }) {
+const flat = (b: ReactNode): ReactNode[] => Children.toArray(b).flatMap((x) => (isValidElement<{ children?: ReactNode }>(x) && x.type === Fragment ? flat(x.props.children) : [x]));
+let nrKolonne = 0;
+/** `fast`: fyller høyden selv (en tegning med flex), og vokser ikke. `fyll`: radene deler hele høyden mellom seg. */
+export function Kolonne({ tittel, children, del = 1, fast, fyll }: { tittel?: string; children: ReactNode; del?: number; fast?: boolean; fyll?: boolean }) {
+  const { k, ferdig, meld } = useContext(Skala), id = useRef(0), [plass, settPlass] = useState(0), [innhold, settInnhold] = useState(0);
+  id.current ||= ++nrKolonne;
+  const barn = flat(children), luft = 10 * k, ekstra = ferdig && !fyll && barn.length > 1 && innhold ? Math.max(0, Math.min(22, (plass - innhold - 4) / (barn.length - 1))) : 0;
+  const brukt = useRef(0);
+  brukt.current = ekstra * Math.max(0, barn.length - 1);
+  useEffect(() => { if (!fast && !(fyll && ferdig)) meld(id.current, plass, innhold); }, [plass, innhold, ferdig]);
+  useEffect(() => () => meld(id.current, 0, 0), []);
+  const strekk = !!fyll && ferdig;
+  if (fast) return <View style={{ flex: del, minWidth: 0, gap: 10 }}><Fast>{tittel ? <Tx str={18} vekt="700" svak>{tittel}</Tx> : null}<View style={{ flex: 1, gap: 10 }}>{children}</View></Fast></View>;
   return (
-    <View style={{ flex: del, minWidth: 0, gap: 10 }}>
+    <View style={{ flex: del, minWidth: 0, gap: luft }}>
       {tittel ? <Tx str={18} vekt="700" svak>{tittel}</Tx> : null}
-      {fast ? <View style={{ flex: 1, gap: 10 }}>{children}</View> : <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 10 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>}
+      <ScrollView style={{ flex: 1 }} onLayout={hoyden(settPlass)} onContentSizeChange={(_, h) => { if (!strekk) settInnhold(Math.ceil(h - brukt.current)); }} contentContainerStyle={[{ gap: luft + ekstra }, strekk && { flexGrow: 1 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {fyll ? barn.map((x, i) => <View key={i} style={[s.kort, { justifyContent: 'center' }, strekk && { flexGrow: 1, maxHeight: 230 }]}>{x}</View>) : barn}
+      </ScrollView>
     </View>
   );
 }
@@ -275,6 +334,29 @@ export function Delt({ venstre, hoyre, del = 1 }: { venstre: ReactNode; hoyre: R
 export function Midt({ bilde, hode, under, children }: { bilde: ReactNode; hode: string; under?: string; children?: ReactNode }) {
   return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>{bilde}<Tx str={28} vekt="800" midt>{hode}</Tx>{under ? <Tx str={18} midt>{under}</Tx> : null}{children}</View>;
 }
+
+/** «3 dager», «I morgen» */
+export const omDager = (n: number) => (n <= 0 ? 'I dag' : n === 1 ? 'I morgen' : `${n} dager`);
+/** Det andre utseendet på mange av flisene: én ting, så stor som mulig, leselig tvers over rommet */
+export function Plakat({ p, bilde, over, stort, under, knapp }: { p: FlisProps; bilde: (str: number) => ReactNode; over?: string; stort: string; under?: string; knapp?: ReactNode }) {
+  const lav = p.h === 1, bred = p.b > 1, rad = lav || bred, b = lav ? (bred ? 118 : 84) : bred ? Math.min(250, p.hoyde - 90) : p.h > 2 ? 200 : knapp ? 92 : 128;
+  const plass = p.bredde - 28 - (rad ? b + 20 : 0) - (lav && bred && knapp ? 190 : 0), lengst = Math.max(...stort.split(' ').map((o) => o.length));
+  // Så stor at hele teksten står på én linje, og lengste ord aldri deles
+  const str = Math.max(20, Math.min(lav ? (bred ? 52 : 44) : bred ? 92 : knapp && p.h < 3 ? 52 : 66, Math.max(plass / (stort.length * 0.58), Math.min(lav ? 24 : bred ? 44 : 34, plass / (lengst * 0.62)))));
+  return (
+    <View style={{ flex: 1, flexDirection: rad ? 'row' : 'column', alignItems: 'center', justifyContent: rad ? undefined : 'center', gap: rad ? 20 : 10 }}>
+      {bilde(b)}
+      <View style={[{ gap: 3 }, rad ? { flex: 1 } : { alignItems: 'center' }]}>
+        {over ? <Tx str={lav ? 16 : bred ? 22 : 18} vekt="700" svak midt={!rad}>{over}</Tx> : null}
+        <Tx str={str} vekt="800" midt={!rad}>{stort}</Tx>
+        {under ? <Tx str={lav ? 16 : bred ? 21 : 18} midt={!rad}>{under}</Tx> : null}
+        {knapp && !lav ? <View style={{ marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: rad ? undefined : 'center' }}>{knapp}</View> : null}
+      </View>
+      {knapp && lav && bred ? <View style={{ gap: 6, maxWidth: 180 }}>{knapp}</View> : null}
+    </View>
+  );
+}
+export const utseende = (standard: [string, string], andre: [string, string]) => ({ id: 'utseende', navn: 'Utseende', slag: 'ett' as const, standard: standard[0], mulige: [{ v: standard[0], navn: standard[1] }, { v: andre[0], navn: andre[1] }] });
 
 /** Kilden mangler: hva flisa skal vise, og hva som må kobles til. Aldri oppdiktede tall. */
 export function KobleTil({ p, ikon, hva, hvordan }: { p: FlisProps; ikon: string; hva: string; hvordan: string }) {
@@ -300,7 +382,7 @@ export function Ring({ andel, str, tykk = 10, farge = '#fff', children }: { ande
         <Circle cx={str / 2} cy={str / 2} r={r} stroke="rgba(255,255,255,.22)" strokeWidth={tykk} fill="none" />
         {a > 0 ? <Circle cx={str / 2} cy={str / 2} r={r} stroke={farge} strokeWidth={tykk} fill="none" strokeLinecap="round" strokeDasharray={`${o * a} ${o}`} transform={`rotate(-90 ${str / 2} ${str / 2})`} /> : null}
       </Svg>
-      {children}
+      <Fast>{children}</Fast>
     </View>
   );
 }

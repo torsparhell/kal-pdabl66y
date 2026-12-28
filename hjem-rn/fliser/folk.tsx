@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { bytt, dato, Felt, form, Ikon, isoDag, Kn, Knapper, Kolonne, Kolonner, Kort, MND, naar, nyId, pluss, Rad, Rader, Ramme, stokk, Stor, Tx, useGjor, useLager, uten } from './nye-felles';
+import { Boks, bytt, dato, Felt, form, Ikon, isoDag, Kn, Knapper, Kolonne, Kolonner, Kort, MND, naar, nyId, Plakat, pluss, Rad, Rader, Ramme, stokk, Stor, Tx, useGjor, useLager, uten, utseende, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Folk vi savner: en god dag og et ferdig utkast. Aldri «på etterskudd», aldri telling. Ingenting sendes: Del-arket åpnes, og han sender selv.
@@ -19,7 +19,7 @@ function Flis(p: FlisProps) {
   const dag = (x: Person, n = 0) => (ledige.length ? ledige[(l.v.folk.indexOf(x) + n) % ledige.length] : undefined);
   const utkast = (x: Person, d?: string) => `Hei ${x.navn}! Har du lyst på ${hva(x)[2]}${d ? ` ${naar(d, na)}` : ' en av de neste dagene'}? Hadde vært hyggelig å treffes.`;
   const del = async (x: Person, d?: string) => { try { await Share.share({ message: utkast(x, d) }); } catch { g.vis({ tekst: 'Fikk ikke åpnet deling her' }); } };
-  const merke = (x: Person, str: number) => <View style={{ width: str, height: str, borderRadius: str / 2, backgroundColor: FARGER[l.v.folk.indexOf(x) % FARGER.length], alignItems: 'center', justifyContent: 'center' }}><Tx str={str * 0.44} vekt="800" style={{ color: '#1C1C1E' }}>{x.navn.charAt(0).toUpperCase()}</Tx></View>;
+  const merke = (x: Person, str: number) => <Boks str={str} farge={FARGER[l.v.folk.indexOf(x) % FARGER.length]} rund><Tx str={str * 0.44} vekt="800" style={{ color: '#1C1C1E' }}>{x.navn.charAt(0).toUpperCase()}</Tx></Boks>;
   const setning = (x: Person) => { const d = dag(x); return `${Stor(hva(x)[2])}${d ? ` ${naar(d, na)}?` : '?'}`; };
   const ny = <Felt ikon="person.fill.badge.plus" hint="Hvem vil du treffe?" ferdig={(t) => l.gjor(`${t} er lagt til`, (v) => ({ folk: [...v.folk, { id: nyId(), navn: t, hva: 'tur', ting: [] }] }))} />;
   const aktiv = l.v.folk.find((x) => x.id === valgtId) ?? forst, d = aktiv ? dag(aktiv, hopp) : undefined, endre = (h: (x: Person) => Person) => l.gjor(null, (v) => ({ folk: bytt(v.folk, aktiv!.id, h) }));
@@ -27,6 +27,7 @@ function Flis(p: FlisProps) {
   return (
     <Ramme p={p} farge="#8A3B52" til="#A65538" ikon="person.2.fill" tittel="Folk vi savner" g={g}>
       {!forst && f !== 'stor' ? <><Tx str={p.h === 1 ? 18 : 26} vekt="800">En dag du har fri, og en ferdig invitasjon</Tx><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{p.h > 1 ? <Ikon navn="person.2.fill" str={90} farge="#FFD9C2" /> : null}</View>{ny}</>
+        : valgt(p, 'utseende', 'liste') === 'plakat' && !p.stor ? <Plakat p={p} bilde={(b) => merke(forst, b * 0.9)} over={Stor(hva(forst)[2])} stort={forst.navn} under={dag(forst) ? `${Stor(naar(dag(forst)!, na))}?` : undefined} knapp={<Kn sterk ikon="square.and.arrow.up" tekst="Lag utkast" navn={`Utkast til ${forst.navn}`} trykk={() => { del(forst, dag(forst)); }} />} />
         : f === 'liten' || f === 'bred' ? <Rad stil={{ flex: 1, gap: 14 }}>{merke(forst, 64)}<View style={{ flex: 1 }}><Tx str={23} vekt="800">{forst.navn}</Tx><Tx str={17}>{setning(forst)}</Tx></View><Kn sterk ikon="square.and.arrow.up" tekst={f === 'bred' ? 'Lag utkast' : undefined} navn={`Utkast til ${forst.navn}`} trykk={() => { del(forst, dag(forst)); }} /></Rad>
         : f === 'stor' ? (
           <Kolonner>
@@ -48,4 +49,4 @@ function Flis(p: FlisProps) {
   );
 }
 
-export const folk: FlisType = { type: 'folk', navn: 'Folk vi savner', ikon: 'person.2.fill', farge: '#8A3B52', under: 'En dag du har fri, og en ferdig invitasjon', kategori: 'Oss', b: 1, h: 1, populær: 54, kilder: ['lager.folk'], valg: [], Flis };
+export const folk: FlisType = { type: 'folk', navn: 'Folk vi savner', ikon: 'person.2.fill', farge: '#8A3B52', under: 'En dag du har fri, og en ferdig invitasjon', kategori: 'Oss', b: 1, h: 1, populær: 54, kilder: ['lager.folk'], valg: [utseende(['liste', 'Alle'], ['plakat', 'Én person om dagen'])], Flis };

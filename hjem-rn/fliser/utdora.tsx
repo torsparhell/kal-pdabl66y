@@ -1,8 +1,9 @@
 import { Pressable, View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { type Vaersted, useKilde } from './data';
-import { Felt, form, Hopp, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, Kryss, nyId, Rad, Rader, Ramme, tall, Tx, useGjor, useLager, uten, valgt } from './nye-felles';
+import { Felt, form, Hopp, Ikon, isoDag, klokka, Kn, Knapper, Kolonne, Kolonner, Kryss, nyId, Rad, Rader, Ramme, Tx, useGjor, useK, useLager, uten, valgt } from './nye-felles';
 import { nesteVakt } from './nye-vakt';
+import { useReise } from './sporing';
 import type { FlisProps, FlisType } from './typer';
 
 // Ut døra: det han må ha med akkurat i dag, etter hva slags dag det er og været. Når alt er tatt, blir flisa grønn.
@@ -31,10 +32,10 @@ function vaerting(v: Vaersted | undefined, fra: number, bil: boolean): Ting[] {
 function Flis(p: FlisProps) {
   const na = useNa(60000), g = useGjor(), f = form(p), vakter = useKilde('vakter').data, moter = useKilde('moter').data, vaer = useKilde('vaer').data as Vaersted[] | undefined, hus = useKilde('hus').data;
   const l = useLager<{ lister: Partial<Record<Slag, Ting[]>>; tatt: { nokkel: string; ider: string[] }; slag?: { dag: string; v: Slag } }>('utdora', { lister: {}, tatt: { nokkel: '', ider: [] } }, g);
-  const v = nesteVakt(vakter, na), mote = moter?.filter((m) => m.start > na).sort((a, b) => a.start - b.start)[0], idag = isoDag(na);
+  const { min } = useReise(p), kk = useK(), v = nesteVakt(vakter, na), mote = moter?.filter((m) => m.start > na).sort((a, b) => a.start - b.start)[0], idag = isoDag(na);
   const vaktSnart = !!v && v.start > na && v.start - na < 14 * 3600000, moteSnart = !!mote && mote.start - na < 14 * 3600000;
   const auto: Slag = vaktSnart && (!moteSnart || v.start < mote!.start) ? 'vakt' : moteSnart ? 'mote' : 'fri', slag = l.v.slag?.dag === idag ? l.v.slag.v : auto;
-  const reise = tall(p, 'reise', 60) * 60000, gaa = slag === 'vakt' && v ? v.start - reise : slag === 'mote' && mote ? mote.start - reise : 0;
+  const reise = min * 60000, gaa = slag === 'vakt' && v ? v.start - reise : slag === 'mote' && mote ? mote.start - reise : 0;
   const faste = l.v.lister[slag] ?? START[slag], ting = [...vaerting(vaer?.[0], gaa > na ? gaa : na, !!hus?.some((x) => x.slag === 'bil')), ...faste];
   const nokkel = `${slag}-${gaa ? isoDag(gaa) : idag}`, tatt = l.v.tatt.nokkel === nokkel ? l.v.tatt.ider : [], igjen = ting.filter((x) => !tatt.includes(x.id)), alt = !!ting.length && !igjen.length;
   const ta = (x: Ting) => l.gjor(null, (y) => { const i = y.tatt.nokkel === nokkel ? y.tatt.ider : []; return { ...y, tatt: { nokkel, ider: i.includes(x.id) ? i.filter((n) => n !== x.id) : [...i, x.id] } }; });
@@ -55,13 +56,13 @@ function Flis(p: FlisProps) {
   const rader = Math.ceil(Math.min(antall, ting.length) / pr), str = Math.min(Math.floor((p.bredde - 28 - (pr - 1) * 8 - 1) / pr), lav ? 108 : Math.floor(((p.hoyde - (p.visTittel ? 54 : 28) - 26 - 44 - 20) / rader - 8) / 0.86)), vises = [...igjen, ...ting.filter((x) => tatt.includes(x.id))].slice(0, antall);
   const lys = hus?.some((x) => x.slag === 'lys' && x.tilstand === 'on'), stov = hus?.find((x) => x.slag === 'stovsuger' && x.kan.includes('start')), liste = valgt(p, 'utseende', 'ruter') === 'liste';
   return (
-    <Ramme p={p} farge={alt ? '#1B6B3E' : '#7A3E10'} til={alt ? '#2A7F4B' : '#9A5718'} ikon="door.left.hand.open" tittel={f === 'liten' && !alt ? hode : 'Ut døra'} g={g}>
+    <Ramme p={p} farge={alt ? '#1B6B3E' : '#7A3E10'} til={alt ? '#2A7F4B' : '#9A5718'} ikon="door.left.hand.open" tittel={alt ? 'Ut døra' : f === 'liten' ? `${hode}: ${igjen.length} ting` : `Ut døra: ${igjen.length} ting`} g={g}>
       {f === 'stor' ? (
         <Kolonner>
           <Kolonne del={1.5} fast>
             <Tx str={42} vekt="800">{hode}</Tx>
             <Knapper>{(['vakt', 'mote', 'fri'] as const).map((s) => <Kn key={s} tekst={NAVN[s]} paa={s === slag} trykk={() => l.gjor(null, (y) => ({ ...y, slag: { dag: idag, v: s } }))} />)}</Knapper>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, flex: 1, alignContent: 'flex-start' }}>{ting.slice(0, 12).map((x) => rute(x, 138))}</View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, flex: 1, alignContent: 'flex-start' }}>{ting.slice(0, 12).map((x) => rute(x, ting.length <= 6 ? 184 : ting.length <= 8 ? 138 : 134))}</View>
             <Knapper>
               {alt ? null : <Kn sterk ikon="checkmark" tekst="Har alt" trykk={alle} />}
               {lys ? <Kn ikon="lightbulb.slash.fill" tekst="Slå av lysene" trykk={() => { g.kjor('Lysene er av', 'hus.lysAv', {}); }} /> : null}
@@ -70,7 +71,7 @@ function Flis(p: FlisProps) {
           </Kolonne>
           <Kolonne tittel={`Alltid med: ${NAVN[slag].toLowerCase()}`}>
             {faste.map((x) => <Rad key={x.id} stil={{ minHeight: 44 }}><Ikon navn={x.ikon} str={22} /><Tx str={19} style={{ flex: 1 }}>{x.tekst}</Tx><Kn ikon="xmark" navn={`Ta bort ${x.tekst}`} trykk={() => l.gjor(`${x.tekst} er tatt bort`, (y) => ({ ...y, lister: { ...y.lister, [slag]: uten(faste, x.id) } }))} /></Rad>)}
-            <Felt key={slag} hint="Noe annet du må ha med" ferdig={(t) => l.gjor(`${t} er lagt til`, (y) => ({ ...y, lister: { ...y.lister, [slag]: [...(y.lister[slag] ?? START[slag]), { id: nyId(), tekst: t, ikon: 'bag.fill' }] } }))} />
+            <Felt key={slag} hint="Noe mer" ferdig={(t) => l.gjor(`${t} er lagt til`, (y) => ({ ...y, lister: { ...y.lister, [slag]: [...(y.lister[slag] ?? START[slag]), { id: nyId(), tekst: t, ikon: 'bag.fill' }] } }))} />
             <Tx str={16} svak>Klær etter været kommer med av seg selv.</Tx>
           </Kolonne>
         </Kolonner>
@@ -81,7 +82,7 @@ function Flis(p: FlisProps) {
           {f === 'liten' || (f === 'bred' && p.visTittel) ? null : <Tx str={lav ? 18 : 22} vekt="800">{hode}</Tx>}
           {liste && !lav ? <Rader p={p} rader={ting.map((x) => ({ id: x.id, rad: <Kryss tekst={x.tekst} paa={tatt.includes(x.id)} trykk={() => ta(x)} /> }))} />
             : <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignContent: lav ? 'center' : 'flex-start' }}>{vises.map((x) => rute(x, str))}</View>}
-          {lav ? null : <Rad><Kn sterk ikon="checkmark" tekst="Har alt" trykk={alle} />{ting.length > vises.length && !liste ? <Kn tekst={`og ${ting.length - vises.length} til`} trykk={p.maksimer} /> : null}</Rad>}
+          {lav ? null : <Rad><Kn sterk ikon="checkmark" tekst="Har alt" trykk={alle} /></Rad>}
         </>
       )}
     </Ramme>
@@ -90,5 +91,5 @@ function Flis(p: FlisProps) {
 
 export const utdora: FlisType = {
   type: 'utdora', navn: 'Ut døra', ikon: 'door.left.hand.open', farge: '#7A3E10', under: 'Det du må ha med i dag, etter vakt og vær', kategori: 'Hjemme', b: 1, h: 1, populær: 94, kilder: ['lager.utdora'],
-  valg: [{ id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'ruter', mulige: [{ v: 'ruter', navn: 'Ruter' }, { v: 'liste', navn: 'Liste' }] }, { id: 'reise', navn: 'Reisetid', slag: 'tall', min: 0, maks: 180, steg: 5, enhet: 'min', standard: 60 }], Flis,
+  valg: [{ id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'ruter', mulige: [{ v: 'ruter', navn: 'Ruter' }, { v: 'liste', navn: 'Liste' }] }, { id: 'reise', navn: 'Reisetid (0 regner den ut)', slag: 'tall', min: 0, maks: 180, steg: 5, enhet: 'min', standard: 0 }], Flis,
 };

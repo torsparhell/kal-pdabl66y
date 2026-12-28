@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
-import { bytt, dagerFra, dato, Felt, form, fraIso, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, Kryss, naar, nyId, pluss, Rad, Rader, Ramme, Stor, Tx, useGjor, useLager, uten } from './nye-felles';
+import { Boks, bytt, dagerFra, dato, Felt, form, fraIso, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, Kryss, naar, nyId, omDager, Plakat, pluss, Rad, Rader, Ramme, Stor, Tx, useGjor, useLager, uten, utseende, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Gjester som kommer: hvem, når og hvilket rom. Velkomsten og gjesteboka er egne fliser.
@@ -12,11 +12,12 @@ function Flis(p: FlisProps) {
   const kommer = l.v.gjester.filter((x) => x.til >= idag).sort((a, b) => a.fra.localeCompare(b.fra)), forst = kommer[0];
   const endre = (id: string, h: (x: Gjest) => Gjest) => l.gjor(null, (v) => ({ gjester: bytt(v.gjester, id, h) }));
   const nar = (x: Gjest) => (x.fra <= idag ? `Her til ${naar(x.til, na)}` : Stor(naar(x.fra, na)));
-  const rad = (x: Gjest) => <Rad stil={{ minHeight: 48, gap: 12 }}><View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: '#FFE0B0', alignItems: 'center', justifyContent: 'center' }}><Tx str={20} vekt="800" style={{ color: '#5C3A10' }}>{x.navn.charAt(0).toUpperCase()}</Tx></View><View style={{ flex: 1 }}><Tx str={19} vekt="700">{x.navn}</Tx><Tx str={16} svak>{[nar(x), x.rom].filter(Boolean).join(' · ')}</Tx></View></Rad>;
+  const rad = (x: Gjest) => <Rad stil={{ minHeight: 48, gap: 12 }}><Boks str={42} farge="#FFE0B0" rund><Tx str={20} vekt="800" style={{ color: '#5C3A10' }}>{x.navn.charAt(0).toUpperCase()}</Tx></Boks><View style={{ flex: 1 }}><Tx str={19} vekt="700">{x.navn}</Tx><Tx str={16} svak>{[nar(x), x.rom].filter(Boolean).join(' · ')}</Tx></View></Rad>;
   const ny = <Felt hint="Hvem kommer?" ferdig={(t) => l.gjor(`${t} kommer i morgen`, (v) => ({ gjester: [...v.gjester, { id: nyId(), navn: t, fra: pluss(idag, 1), til: pluss(idag, 2), klart: [] }] }))} />;
   return (
-    <Ramme p={p} farge="#7A4B1E" til="#9A6530" ikon="figure.2.arms.open" tittel="Gjester" g={g}>
-      {f === 'liten' || f === 'bred' ? (forst ? <Rad stil={{ flex: 1, gap: 14 }}><Ikon navn="figure.2.arms.open" str={52} farge="#FFE0B0" /><View style={{ flex: 1 }}><Tx str={25} vekt="800">{forst.navn}</Tx><Tx str={17}>{nar(forst)}</Tx>{kommer.length > 1 ? <Tx str={15} svak>{`og ${kommer.length - 1} til`}</Tx> : null}</View></Rad> : <><Tx str={21} vekt="800">Ingen gjester på vei</Tx><View style={{ flex: 1 }} />{ny}</>)
+    <Ramme p={p} farge="#7A4B1E" til="#9A6530" ikon="figure.2.arms.open" tittel={kommer.length > 1 ? `Gjester: ${kommer.length} besøk` : 'Gjester'} g={g}>
+      {valgt(p, 'utseende', 'liste') === 'plakat' && !p.stor && forst ? <Plakat p={p} bilde={(b) => <Ikon navn="figure.2.arms.open" str={b * 0.8} farge="#FFE0B0" />} over={forst.navn} stort={forst.fra <= idag ? 'Er her nå' : omDager(dagerFra(na, forst.fra))} under={nar(forst)} />
+        : f === 'liten' || f === 'bred' ? (forst ? <Rad stil={{ flex: 1, gap: 14 }}><Ikon navn="figure.2.arms.open" str={52} farge="#FFE0B0" /><View style={{ flex: 1 }}><Tx str={25} vekt="800">{forst.navn}</Tx><Tx str={17}>{nar(forst)}</Tx>{forst.rom ? <Tx str={15} svak>{forst.rom}</Tx> : null}</View></Rad> : <><Tx str={21} vekt="800">Ingen gjester på vei</Tx><View style={{ flex: 1 }} />{ny}</>)
         : f === 'stor' ? (
           <Kolonner>
             <Kolonne del={2}>
@@ -40,4 +41,4 @@ function Flis(p: FlisProps) {
   );
 }
 
-export const gjester: FlisType = { type: 'gjester', navn: 'Gjester', ikon: 'figure.2.arms.open', farge: '#7A4B1E', under: 'Hvem kommer, når, og hvilket rom', kategori: 'Gjester', b: 1, h: 1, populær: 30, kilder: ['lager.gjester'], valg: [], Flis };
+export const gjester: FlisType = { type: 'gjester', navn: 'Gjester', ikon: 'figure.2.arms.open', farge: '#7A4B1E', under: 'Hvem kommer, når, og hvilket rom', kategori: 'Gjester', b: 1, h: 1, populær: 30, kilder: ['lager.gjester'], valg: [utseende(['liste', 'Liste'], ['plakat', 'Nedtelling'])], Flis };

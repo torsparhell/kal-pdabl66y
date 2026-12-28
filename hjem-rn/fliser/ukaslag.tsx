@@ -2,11 +2,23 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { type Gjoremal, useKilde } from './data';
-import { bryter, Delt, Felt, form, Hopp, Ikon, isoDag, Kn, KobleTil, Kolonne, Kolonner, Kort, Kryss, mandag, naar, nyId, Rad, Rader, Ramme, Ring, statusTekst, stokk, Stor, tall, Tx, uke, useGjor, useLager, useSkjerm, uten } from './nye-felles';
+import { bryter, Delt, Fast, Felt, form, Hopp, Ikon, isoDag, Kn, KobleTil, Kolonne, Kolonner, Kort, Kryss, mandag, naar, nyId, Plakat, Rad, Rader, Ramme, Ring, statusTekst, stokk, Stor, tall, Tx, uke, useGjor, useLager, useSkjerm, uten, utseende, valgt } from './nye-felles';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { FlisProps, FlisType } from './typer';
 
 // Husarbeid sammen: poengene deres mot et felles mål. Laget vinner. Bidragene kan vises, men aldri som en taper.
 const FARGER: Record<string, string> = { Tor: '#7FE0B0', Elisabeth: '#FF9FCB' };
+
+/** En krukke med én kule for hver tidel av målet */
+function Krukke({ andel, str }: { andel: number; str: number }) {
+  const n = Math.min(10, Math.floor(andel * 10 + 0.001)), kule = ['#FFD166', '#7FE0B0', '#FF9FCB', '#9CC9FF'];
+  return (
+    <Svg width={str} height={str} viewBox="0 0 100 100">
+      <Rect x={30} y={6} width={40} height={11} rx={4} fill="#FFE0B0" /><Path d="M32 19 H68 Q82 25 82 40 V80 Q82 94 68 94 H32 Q18 94 18 80 V40 Q18 25 32 19Z" fill="rgba(255,255,255,.16)" stroke="#fff" strokeOpacity={0.7} strokeWidth={2.5} />
+      {Array.from({ length: n }, (_, i) => { const rad = Math.floor(i / 3); return <Circle key={i} cx={32 + (i % 3) * 18 + (rad % 2 ? 4 : -1)} cy={83 - rad * 17} r={8.6} fill={kule[i % 4]} />; })}
+    </Svg>
+  );
+}
 
 function Flis(p: FlisProps) {
   const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('gjoremal'), { profil } = useSkjerm(), [runde, settRunde] = useState(0);
@@ -22,7 +34,7 @@ function Flis(p: FlisProps) {
     <Hopp ved={sum}><View style={{ width: str, height: str, alignItems: 'center', justifyContent: 'center' }}>
       <View style={{ position: 'absolute' }}><Ring andel={sum / maal} str={str} tykk={str * 0.09} farge={visHvem ? FARGER.Elisabeth : '#FFD166'} /></View>
       {visHvem && tor ? <View style={{ position: 'absolute' }}><Ring andel={Math.min(1, sum / maal) * (tor / (tor + eli))} str={str} tykk={str * 0.09} farge={FARGER.Tor} /></View> : null}
-      <Tx str={str * 0.3} vekt="800">{sum}</Tx>{str > 130 ? <Tx str={Math.max(14, str * 0.085)} svak>{`av ${maal} poeng`}</Tx> : null}
+      <Fast><Tx str={str * 0.3} vekt="800">{sum}</Tx>{str > 130 ? <Tx str={Math.max(14, str * 0.085)} svak>{`av ${maal} poeng`}</Tx> : null}</Fast>
     </View></Hopp>
   );
   const sammen = visHvem ? <Rad stil={{ gap: 14, flexWrap: 'wrap' }}>{([['Tor', tor], ['Elisabeth', eli]] as const).map(([n, v]) => <Rad key={n} stil={{ gap: 6 }}><View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: FARGER[n] }} /><Tx str={16} vekt="700">{`${n} ${v}`}</Tx></Rad>)}</Rad> : null;
@@ -31,13 +43,15 @@ function Flis(p: FlisProps) {
   if (!k.data) return <Ramme p={p} farge="#1E5B4F" til="#3B7F54" ikon="hands.clap.fill" tittel="Husarbeid sammen"><KobleTil p={p} ikon="hands.clap.fill" hva="Poengene deres mot et felles mål" hvordan={statusTekst(k, 'Husarbeidet kommer fra Gjøreliste.')} /></Ramme>;
   return (
     <Ramme p={p} farge="#1E5B4F" til="#3B7F54" ikon="hands.clap.fill" tittel="Husarbeid sammen" g={g}>
-      {f === 'liten' ? (
+      {valgt(p, 'utseende', 'ring') === 'krukke' && !p.stor ? (
+        <Plakat p={p} bilde={(b) => <Hopp ved={sum}><Krukke andel={sum / maal} str={b} /></Hopp>} over={naadd ? 'Målet er nådd!' : 'Sammen denne uka'} stort={`${sum} poeng`} under={naadd ? undefined : `Målet er ${maal}`} knapp={p.h > 1 && tre[0] ? <Kn ikon="list.bullet" tekst="Velg en oppgave" trykk={p.maksimer} /> : undefined} />
+      ) : f === 'liten' ? (
         <Rad stil={{ flex: 1, gap: 14 }}>{ring(p.visTittel ? 100 : 118)}<View style={{ flex: 1, gap: 3 }}><Tx str={19} vekt="800">{hode}</Tx>{sammen ?? <Tx str={15} svak>{`Uke ${uke(forste)}`}</Tx>}</View></Rad>
       ) : f === 'bred' ? (
         <Rad stil={{ flex: 1, gap: 16 }}>{ring(108)}<View style={{ flex: 0.8, gap: 4 }}><Tx str={21} vekt="800">{hode}</Tx>{sammen}</View><View style={{ flex: 1.2 }}>{tre.slice(0, 2).map(oppgave)}</View></Rad>
       ) : f === 'stor' ? (
         <Kolonner>
-          <Kolonne fast><View style={{ alignItems: 'center' }}>{ring(300)}</View><Tx str={30} vekt="800" midt>{hode}</Tx><View style={{ alignItems: 'center' }}>{sammen}</View>
+          <Kolonne><View style={{ alignItems: 'center' }}>{ring(300)}</View><Tx str={30} vekt="800" midt>{hode}</Tx><View style={{ alignItems: 'center' }}>{sammen}</View>
             {naadd ? <Kort>{trukket ? <><Tx str={17} svak>Premien denne uka</Tx><Tx str={26} vekt="800">{trukket}</Tx></> : l.v.premier.length ? <Kn sterk ikon="gift.fill" tekst="Trekk premien" trykk={() => { const x = l.v.premier[Math.floor(Math.random() * l.v.premier.length)]; l.gjor(`Premien er ${x.tekst}`, (v) => ({ ...v, trukket: { uke: forste, tekst: x.tekst } })); }} /> : <Tx str={18}>Skriv noen premier, så kan dere trekke én.</Tx>}</Kort> : null}
           </Kolonne>
           <Kolonne tittel="Tre å velge mellom">{tre.length ? tre.map(oppgave) : <Tx str={19}>Alt er gjort. Godt lagarbeid!</Tx>}{andre}
@@ -58,5 +72,5 @@ function Flis(p: FlisProps) {
 
 export const ukaslag: FlisType = {
   type: 'ukaslag', navn: 'Husarbeid sammen', ikon: 'hands.clap.fill', farge: '#1E5B4F', under: 'Felles poengmål for uka, og en premie', kategori: 'Oss', b: 1, h: 2, populær: 84, kilder: ['gjoremal'],
-  valg: [{ id: 'maal', navn: 'Ukas mål', slag: 'tall', min: 10, maks: 1000, steg: 10, enhet: 'poeng', standard: 100 }, { id: 'hvem', navn: 'Vis hva hver av dere har gjort', slag: 'bryter', standard: true }], Flis,
+  valg: [utseende(['ring', 'Ring'], ['krukke', 'Krukke som fylles']), { id: 'maal', navn: 'Ukas mål', slag: 'tall', min: 10, maks: 1000, steg: 10, enhet: 'poeng', standard: 100 }, { id: 'hvem', navn: 'Vis hva hver av dere har gjort', slag: 'bryter', standard: true }], Flis,
 };

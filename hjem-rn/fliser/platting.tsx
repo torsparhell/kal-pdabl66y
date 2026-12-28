@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { type Vaersted, useKilde } from './data';
-import { bytt, dagerFra, Delt, Felt, form, Hopp, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, Kryss, naar, nyId, Rad, Rader, Ramme, Stolpe, Stor, Tx, useAapent, useGjor, useLager, uten, valgt } from './nye-felles';
+import { bytt, dagerFra, Delt, Felt, form, Hopp, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, Kryss, naar, nyId, Plakat, Rad, Rader, Ramme, Ring, Stolpe, Stor, Tx, useAapent, useGjor, useLager, uten, utseende, valgt } from './nye-felles';
 import type { FlisProps, FlisType } from './typer';
 
 // Plattingen: legges planke for planke etter hvert som stegene blir gjort. Sparingen vises i prosent, og bare når det er åpent.
@@ -38,13 +38,15 @@ function Flis(p: FlisProps) {
   const tegn = (b: number) => <Hopp ved={gjort}><Tegning andel={andel} b={b} /></Hopp>;
   return (
     <Ramme p={p} farge="#3F5F2A" til="#6B7F36" ikon="hammer.fill" tittel="Plattingen" g={g}>
-      {f === 'liten' ? (
+      {valgt(p, 'utseende', 'tegning') === 'plakat' && !p.stor ? (
+        <Plakat p={p} bilde={(b) => <Ring andel={andel} str={b} tykk={b * 0.1} farge="#D8A163"><Ikon navn="hammer.fill" str={b * 0.38} /></Ring>} over="Neste steg" stort={neste?.tekst ?? 'Ferdig!'} under={`${gjort} av ${steg.length} er gjort`} knapp={neste ? <Kn sterk ikon="checkmark" tekst="Gjort" navn={`${neste.tekst} er gjort`} trykk={() => kryss('steg', neste)} /> : undefined} />
+      ) : f === 'liten' ? (
         <Rad stil={{ flex: 1, gap: 12 }}>{tegn(150)}<View style={{ flex: 1 }}><Tx str={32} vekt="800">{prosent}</Tx><Tx str={16}>{status}</Tx></View></Rad>
       ) : f === 'bred' ? (
         <Rad stil={{ flex: 1, gap: 20 }}>{tegn(200)}<View style={{ flex: 0.8 }}><Tx str={36} vekt="800">{prosent}</Tx>{spart != null ? <Tx str={16} svak>{`${Math.round(spart * 100)} % spart`}</Tx> : null}</View><View style={{ flex: 1.6 }}>{steg.filter((x) => !x.ferdig).slice(0, 2).map(rad('steg'))}</View></Rad>
       ) : f === 'stor' ? (
         <Kolonner>
-          <Kolonne del={1.2} fast>
+          <Kolonne del={1.2}>
             <View style={{ alignItems: 'center' }}>{tegn(346)}</View>
             <Rad stil={{ gap: 16 }}><Tx str={54} vekt="800">{prosent}</Tx><Tx str={21} style={{ flex: 1 }}>{status}</Tx></Rad>
             {spart != null ? <Kort><Tx str={17}>{`${Math.round(spart * 100)} % er spart`}</Tx><Stolpe andel={spart} farge="#FFD166" /></Kort> : null}
@@ -70,5 +72,5 @@ function Flis(p: FlisProps) {
 
 export const platting: FlisType = {
   type: 'platting', navn: 'Plattingen', ikon: 'hammer.fill', farge: '#3F5F2A', under: 'Legges planke for planke når stegene er gjort', kategori: 'Prosjekter', b: 1, h: 2, populær: 76, kilder: ['lager.platting'],
-  valg: [{ id: 'ferdig', navn: 'Ferdig til', slag: 'dato' }, { id: 'sparemal', navn: 'Sparemål', slag: 'fra', kilde: 'penger' }], Flis,
+  valg: [utseende(['tegning', 'Tegning'], ['plakat', 'Neste steg, stort']), { id: 'ferdig', navn: 'Ferdig til', slag: 'dato' }, { id: 'sparemal', navn: 'Sparemål', slag: 'fra', kilde: 'penger' }], Flis,
 };

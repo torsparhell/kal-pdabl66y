@@ -1,8 +1,9 @@
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
 import { useKilde } from './data';
-import { dagerFra, dato, form, Ikon, isoDag, klokka, Kn, Knapper, KobleTil, Kolonne, Kolonner, Kort, lengde, naar, pluss, Rad, Rader, Ramme, statusTekst, Stor, tall, Tx, ukedag, useGjor, useLager, valgt } from './nye-felles';
+import { dagerFra, dato, form, Ikon, isoDag, klokka, Kn, Knapper, KobleTil, Kolonne, Kolonner, Kort, lengde, naar, pluss, Rad, Rader, Ramme, statusTekst, Stor, tall, Tx, ukedag, useGjor, useK, useLager, valgt } from './nye-felles';
 import { dogn, Dognring, fase, nesteVakt, REISE, SOVN, VAKTFARGE, VAKTNAVN } from './nye-vakt';
+import { useReise } from './sporing';
 import type { FlisProps, FlisType } from './typer';
 
 // Vaktdøgnet: neste vakt regnet baklengs fra oppmøte. Når han må legge seg, opp og gå, og hvilen mellom vaktene.
@@ -12,8 +13,8 @@ function Flis(p: FlisProps) {
   const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('vakter'), hus = useKilde('hus'), styrBil = useKilde('bil.styring').data?.tilstand === 'godkjent';
   const l = useLager<{ flytt: Record<string, number> }>('vaktdogn', { flytt: {} }, g), sover = useLager<{ til?: number; fra?: number; hvem?: string }>('sover', {}, g);
   const vakter = [...(k.data ?? [])].sort((a, b) => a.start - b.start), v = nesteVakt(vakter, na);
-  const o = { sovn: tall(p, 'sovn', 8), klar: tall(p, 'klar', 45), reise: tall(p, 'reise', 60) };
-  const farge = '#2C2470', til = '#4A3AA3';
+  const o = { sovn: tall(p, 'sovn', 8), klar: tall(p, 'klar', 45), reise: useReise(p).min };
+  const kk = useK(), farge = '#2C2470', til = '#4A3AA3';
   if (!v) {
     return (
       <Ramme p={p} farge={farge} til={til} ikon="moon.stars.fill" tittel="Vaktdøgnet">
@@ -29,7 +30,7 @@ function Flis(p: FlisProps) {
   const etter = vakter.find((x) => x.start >= v.slutt), hvile = etter ? etter.start - v.slutt : 0;
   const tider: [string, number, string, string][] = [['Legg deg', d.legg, 'moon.zzz.fill', SOVN], ['Opp', d.opp, 'alarm.fill', '#fff'], ['Gå hjemmefra', d.gaa, 'figure.walk', REISE], [VAKTNAVN[v.slag], v.start, 'tram.fill', VAKTFARGE[v.slag]], ['Ferdig', v.slutt, 'flag.checkered', VAKTFARGE[v.slag]], ['Hjemme', d.hjemme, 'house.fill', REISE], ...(d.hvilTil ? [['Sov til', d.hvilTil, 'moon.zzz.fill', SOVN] as [string, number, string, string]] : [])];
   const tidrad = ([navn, tid, ikon, fg]: (typeof tider)[number]) => (
-    <Rad stil={{ minHeight: p.stor ? 54 : 28, gap: 10, opacity: tid < na ? 0.65 : 1 }}>
+    <Rad stil={{ minHeight: (p.stor ? 46 : 28) * kk, gap: 10, opacity: tid < na ? 0.65 : 1 }}>
       <Ikon navn={ikon} str={p.stor ? 24 : 18} farge={fg} />
       <Tx str={p.stor ? 22 : 17} style={{ flex: 1 }}>{navn}</Tx>
       {p.stor && navn === 'Opp' ? <><Kn tekst="−15" navn="Opp 15 minutter før" trykk={() => l.gjor('Opp 15 minutter før', (x) => ({ ...x, flytt: { ...x.flytt, [v.id]: flytt - 15 } }))} /><Kn tekst="+15" navn="Opp 15 minutter seinere" trykk={() => l.gjor('Opp 15 minutter seinere', (x) => ({ ...x, flytt: { ...x.flytt, [v.id]: flytt + 15 } }))} /></> : null}
@@ -39,8 +40,8 @@ function Flis(p: FlisProps) {
   const uke = Array.from({ length: 7 }, (_, i) => pluss(isoDag(na), i)).map((dag) => ({ dag, v: vakter.filter((x) => isoDag(x.start) === dag) }));
   const siste = vakter.length ? isoDag(vakter[vakter.length - 1].start) : '';
   const dager = (stor: boolean) => uke.map(({ dag, v: vs }) => ({ id: dag, rad: (
-    <Rad stil={{ minHeight: stor ? 56 : 30, gap: 10 }}>
-      <Tx str={stor ? 19 : 16} vekt="700" style={{ width: stor ? 104 : 86 }}>{Stor(dagerFra(na, dag) === 0 ? 'i dag' : ukedag(dag))}</Tx>
+    <Rad stil={{ minHeight: (stor ? 48 : 30) * kk, gap: 10 }}>
+      <Tx str={stor ? 19 : 16} vekt="700" style={{ width: (stor ? 104 : 86) * kk }}>{Stor(dagerFra(na, dag) === 0 ? 'i dag' : ukedag(dag))}</Tx>
       {vs.length ? vs.map((x) => <View key={x.id} style={{ flex: 1, backgroundColor: VAKTFARGE[x.slag], borderRadius: 12, paddingHorizontal: 10, paddingVertical: stor ? 8 : 3 }}><Tx str={stor ? 18 : 16} vekt="800" style={{ color: '#1C1C1E' }}>{`${klokka(x.start)}–${klokka(x.slutt)}`}</Tx></View>)
         : <Tx str={stor ? 18 : 16} svak style={{ flex: 1 }}>{dag > siste ? 'Ikke hentet ennå' : 'Fri'}</Tx>}
     </Rad>
@@ -72,7 +73,7 @@ function Flis(p: FlisProps) {
         <Rad stil={{ flex: 1, gap: 20 }}>{ring(Math.min(p.hoyde - 70, p.bredde * 0.42))}<View style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center' }}>{tider.map((x) => <View key={x[0]}>{tidrad(x)}</View>)}</View></Rad>
       ) : (
         <Kolonner>
-          <Kolonne fast del={1.3}>
+          <Kolonne del={1.3}>
             <View style={{ alignItems: 'center' }}>{ring(372)}</View>
             <Tx str={20} midt>{`${VAKTNAVN[v.slag]} ${naar(iso, na)}, ${klokka(v.start)}–${klokka(v.slutt)}`}</Tx>
             <Knapper>
@@ -97,7 +98,7 @@ export const vaktdogn: FlisType = {
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'ring', mulige: [{ v: 'ring', navn: 'Døgnring' }, { v: 'tall', navn: 'Bare tall' }, { v: 'uke', navn: 'Uka' }] },
     { id: 'sovn', navn: 'Søvn', slag: 'tall', min: 4, maks: 10, steg: 0.5, enhet: 'timer', standard: 8 },
     { id: 'klar', navn: 'Fra vekking til du går', slag: 'tall', min: 10, maks: 120, steg: 5, enhet: 'min', standard: 45 },
-    { id: 'reise', navn: 'Reisetid', slag: 'tall', min: 0, maks: 180, steg: 5, enhet: 'min', standard: 60 },
+    { id: 'reise', navn: 'Reisetid (0 regner den ut)', slag: 'tall', min: 0, maks: 180, steg: 5, enhet: 'min', standard: 0 },
   ],
   Flis,
 };
