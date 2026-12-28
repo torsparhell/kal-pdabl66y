@@ -86,4 +86,6 @@ tjener.on('upgrade', (q, s) => {
     }
   });
 });
+// Emulatoren bruker denne serveren som mellomledd til alt. Den slipper ingenting videre, så appen kan ikke nå noe ekte.
+tjener.on('connect', (q, s) => { s.on('error', () => {}); s.end('HTTP/1.1 403 Stengt\r\n\r\n'); });
 tjener.listen(PORT, '0.0.0.0', () => console.log('Prøveserveren går på ' + PORT));

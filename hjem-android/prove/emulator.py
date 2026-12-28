@@ -62,9 +62,10 @@ def aapne():
 
 B, H = [int(x) for x in re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]]
 print("Installerer", adb("install", "-r", "-g", APK, tid=300).strip()[-60:])
-sh(f"settings put global hjem_prove http://10.0.2.2:8787"); sh("settings put global hjem_prove_hvem Tor")
-# Alt annet enn prøveserveren er stengt: appen kan ikke nå den ekte databasen herfra
-sh("settings put global http_proxy 10.0.2.2:9"); sh("settings put global global_http_proxy_exclusion_list 10.0.2.2")
+def profil(hvem): sh(f"run-as {P} sh -c 'mkdir -p files; echo http://10.0.2.2:8787 {hvem} > files/prove.txt'")
+profil("Tor")
+# Alt går til prøveserveren, som ikke slipper noe videre: appen kan ikke nå den ekte databasen herfra
+sh("settings put global http_proxy 10.0.2.2:8787")
 for n in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {n} 0")
 adb("logcat", "-c")
 
@@ -75,7 +76,7 @@ for _ in range(6):
     rull()
 bilde("02-raden-paa-forsiden")
 krev(aapne() is not None, "siden er tegnet av React Native"); time.sleep(4); bilde("03-fliser")
-if feil: print(adb("logcat", "-d", "-t", "400", "*:W")[-9000:]); print(http("/_/logg")[-4000:]); sys.exit(1)
+if feil: print("\n".join(l for l in adb("logcat", "-d", "*:W").split("\n") if re.search(r"sparhell|AndroidRuntime|React|Hermes|SoLoader|FATAL|expo", l))[-9000:]); print(http("/_/logg")[-4000:]); sys.exit(1)
 
 # Fart: rulling i lista, slik en finger gjør det
 sh(f"dumpsys gfxinfo {P} reset")
@@ -128,13 +129,13 @@ if os.path.exists("/tmp/kode/utgaver.json"):
     krev("er tatt ut" in http("/_/logg"), "og det står i feilloggen")
 
 # Elisabeths profil: bare oppdiktede data, og huset er av
-stopp(); sh("settings put global hjem_prove_hvem Elisabeth"); start(); bilde("16-forsiden-elisabeth"); aapne(); time.sleep(4); bilde("17-fliser-elisabeth")
+stopp(); profil("Elisabeth"); start(); bilde("16-forsiden-elisabeth"); aapne(); time.sleep(4); bilde("17-fliser-elisabeth")
 n0 = http("/_/logg").count("ha-status"); time.sleep(3)
 for _ in range(5): rull()
 krev(http("/_/logg").count("ha-status") == n0, "huset hentes ikke for Elisabeth")
 
 # Mørkt, og liggende
-stopp(); sh("settings put global hjem_prove_hvem Tor"); sh("cmd uimode night yes"); start(); aapne(); time.sleep(4); bilde("18-morkt"); sh("cmd uimode night no")
+stopp(); profil("Tor"); sh("cmd uimode night yes"); start(); aapne(); time.sleep(4); bilde("18-morkt"); sh("cmd uimode night no")
 sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); time.sleep(4); bilde("19-liggende"); sh("settings put system user_rotation 0"); time.sleep(2)
 tider["minne"] = re.findall(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {P}"))
 l = http("/_/logg"); print("\n".join(x for x in l.split("\n") if "app_feil" in x or "krasj" in x)[-6000:])
