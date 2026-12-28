@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
-import { FELLES, form, GOD, type Gjor, type Hus, type HusEnhet, Kn, Knapper, Kolonne, Kolonner, Kort, Mangler, Merke, nar, navnet, OBS, plass, Rad, Rader, Ramme, Ring, siden, tall, Tx, useGjor, useHus, valgt, velg } from './hus-felles';
+import { FELLES, form, GOD, type Gjor, type Hus, type HusEnhet, Kn, Knapper, Kolonne, Kolonner, Kort, Mangler, Merke, nar, navnet, OBS, plass, Rad, radhoyde, Rader, Ramme, Ring, siden, tall, Tx, useGjor, useHus, valgt, velg } from './hus-felles';
 import { Robot, romKall, rommene, Spor, type Stov, stov, turer } from './hus-robot';
 import { stell } from './hus-hermannstell';
 import type { FlisProps, FlisType } from './typer';
@@ -30,8 +30,8 @@ export const underlinje = (t: Stov, na: number) => {
   return t.sist ? `Sist gang ${siden(t.sist, na)}` : t.slag === 'borte' ? 'Sjekk at han har strøm og nett' : 'Ingen turer ennå';
 };
 
-function Turliste({ p, liste, na, maks }: { p: FlisProps; liste: ReturnType<typeof turer>; na: number; maks: number }) {
-  return <Rader p={p} rader={liste.slice(0, maks).map((x) => ({ id: String(x.tid), rad: <Rad stil={{ minHeight: 34 }}><Tx str={17} vekt="600" style={{ flex: 1 }}>{nar(x.tid, na).replace(/^./, (b) => b.toUpperCase())}</Tx>{x.m2 === undefined ? null : <Tx str={17} vekt="700">{`${tall(x.m2)} m²`}</Tx>}{x.min === undefined ? null : <Tx str={16} svak style={{ minWidth: 62, textAlign: 'right' }}>{`${tall(x.min)} min`}</Tx>}</Rad> }))} />;
+function Turliste({ p, liste, na, maks, hoy = 34 }: { p: FlisProps; liste: ReturnType<typeof turer>; na: number; maks: number; hoy?: number }) {
+  return <Rader p={p} rader={liste.slice(0, maks).map((x) => ({ id: String(x.tid), rad: <Rad stil={{ minHeight: hoy }}><Tx str={hoy > 46 ? 20 : 17} vekt="600" style={{ flex: 1 }}>{nar(x.tid, na).replace(/^./, (b) => b.toUpperCase())}</Tx>{x.m2 === undefined ? null : <Tx str={17} vekt="700">{`${tall(x.m2)} m²`}</Tx>}{x.min === undefined ? null : <Tx str={16} svak style={{ minWidth: 62, textAlign: 'right' }}>{`${tall(x.min)} min`}</Tx>}</Rad> }))} />;
 }
 
 function Innhold({ p, hus, v, g }: { p: FlisProps; hus: Hus; v: HusEnhet; g: Gjor }) {
@@ -81,21 +81,21 @@ function Innhold({ p, hus, v, g }: { p: FlisProps; hus: Hus; v: HusEnhet; g: Gjo
       </View>
     </Rad>
   );
-  const rom = rommene(v), alt = stell(hus.alle, v, 10), trenger = alt.filter((x) => x.trenger), borte = t.slag === 'borte';
+  const rom = rommene(v), alt = stell(hus.alle, v, 10), trenger = alt.filter((x) => x.trenger), borte = t.slag === 'borte', hRom = radhoyde(H - 90 - Math.max(1, trenger.length) * 78, Math.ceil(rom.length / 2), 44, 96);
   return (
     <Kolonner>
       <View style={{ flex: 1.05, alignItems: 'center', justifyContent: 'center', gap: 14 }}>
-        {figur(270)}
+        {figur(310)}
         <View style={{ alignItems: 'center', gap: 2 }}><Tx str={t.ord.length > 13 ? 30 : 40} vekt="800" midt style={farge}>{t.ord}</Tx><Tx str={20} vekt="600" svak midt>{under}</Tx></View>
         <StovKnapper v={v} t={t} g={g} midt fler={<Kn ikon="bell.fill" tekst="Finn ham" trykk={() => { g.kjor('Han sier fra hvor han er', 'hus.stovsuger', { id: v.id, hva: 'finn' }); }} />} />
         <Rad stil={{ gap: 18 }}>{fakta}</Rad>
       </View>
       <Kolonne tittel="Støvsug et rom" fast={!rom.length}>
-        {rom.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{rom.map((r) => { const her = t.slag === 'gaar' && t.rom === r.navn; return <View key={r.id} style={{ width: '47%', flexGrow: 1 }}><Kn fyll av={borte} ikon={her ? 'fan.fill' : 'play.fill'} paa={her} tekst={r.navn} trykk={() => { g.kjor(`${navnet(v)} tar ${r.navn.toLowerCase()}`, 'hus.stovsuger', romKall(v, [r]), { ser: [{ e: v, tilstand: 'cleaning' }], angre: () => { g.kjor(null, 'hus.stovsuger', { id: v.id, hva: 'hjem' }, { ser: [{ e: v, tilstand: 'returning' }] }); } }); }} /></View>; })}</View> : <Tx str={17} svak>Rommene kommer når støvsugeren har laget kart.</Tx>}
+        {rom.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{rom.map((r) => { const her = t.slag === 'gaar' && t.rom === r.navn; return <View key={r.id} style={{ width: '47%', flexGrow: 1, height: hRom }}><Kn fyll av={borte} ikon={her ? 'fan.fill' : 'play.fill'} paa={her} tekst={r.navn} trykk={() => { g.kjor(`${navnet(v)} tar ${r.navn.toLowerCase()}`, 'hus.stovsuger', romKall(v, [r]), { ser: [{ e: v, tilstand: 'cleaning' }], angre: () => { g.kjor(null, 'hus.stovsuger', { id: v.id, hva: 'hjem' }, { ser: [{ e: v, tilstand: 'returning' }] }); } }); }} /></View>; })}</View> : <Tx str={17} svak>Rommene kommer når støvsugeren har laget kart.</Tx>}
         <Tx str={18} vekt="700" svak style={{ marginTop: 14 }}>Stell</Tx>
         {trenger.length ? trenger.map((x) => <Kort key={x.id} stil={{ padding: 12 }}><Rad><Ikonet /><View style={{ flex: 1 }}><Tx str={18} vekt="700">{x.navn}</Tx><Tx str={16} svak>{x.gjor}</Tx></View></Rad></Kort>) : <Kort>{alt.length ? <Merke ikon="checkmark.circle.fill" tekst="Alt i orden" farge={GOD} /> : <Tx str={16} svak>Svarer ikke nå</Tx>}</Kort>}
       </Kolonne>
-      <Kolonne tittel="Siste turer" fast>{liste.length ? <Turliste p={p} liste={liste} na={na} maks={20} /> : <Tx str={17} svak>Turene vises her når han har vært ute.</Tx>}</Kolonne>
+      <Kolonne tittel="Siste turer" fast>{liste.length ? <Turliste p={p} liste={liste} na={na} maks={20} hoy={radhoyde(H - 34, Math.min(20, liste.length), 34, 58, 4)} /> : <Tx str={17} svak>Turene vises her når han har vært ute.</Tx>}</Kolonne>
     </Kolonner>
   );
 }

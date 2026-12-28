@@ -44,7 +44,7 @@ const brikke = (m: Maaling) => <View key={m.id} style={{ alignItems: 'center', m
 function Flis(p: FlisProps) {
   const hus = useHus(), f = form(p), { H } = plass(p), look = valgt<string>(p, 'utseende', 'ord'), l = maalinger(hus.alle, valgtIder(p, 'enhet'), tallvalg(p, 'co2', CO2)), verst = l.slice().sort((a, b) => b.nivaa - a.nivaa)[0], nivaa = verst?.nivaa ?? 0;
   const luft = l.some((m) => ['co2', 'voc', 'pm'].includes(m.id)), ord = nivaa ? verst.ord : luft ? 'Frisk' : 'Fint', avvik = l.filter((m) => m.nivaa).length;
-  const under = nivaa ? `${verst.navn} er ${verdi(verst)}${enhet(verst) ? ` ${enhet(verst)}` : ''}${avvik > 1 ? `, og ${avvik - 1} til er over` : ''}` : `${l.length === 1 ? 'Målingen' : 'Alle målingene'} er innenfor`;
+  const under = nivaa ? `${verst.navn} er ${verdi(verst)}${enhet(verst) ? ` ${enhet(verst)}` : ''}${avvik > 1 ? `, ${avvik - 1} ${avvik > 2 ? 'andre målinger' : 'annen måling'} er også utenfor` : ''}` : l.length === 1 ? 'Målingen er innenfor' : `Alle ${l.length} målingene er innenfor`;
   const finnes = ['carbon_dioxide', 'pm25', 'radon'].some((k) => malere(hus.alle, k).length > 0);
   const Ord = ({ str }: { str: number }) => <View style={{ gap: 0 }}><Tx str={str} vekt="800" style={nivaa ? { color: OBS } : undefined}>{ord}</Tx><Tx str={p.stor ? 20 : 16} vekt="600" svak>{under}</Tx></View>;
   const inni = !l.length ? <Mangler p={p} hus={hus} ikon="wind" hva={finnes ? SVARER_IKKE : 'CO₂, støv, radon og fukt'} finner={finnes ? 'Luftmåleren er uten kontakt' : 'Fant ingen luftmåler i Home Assistant'} />

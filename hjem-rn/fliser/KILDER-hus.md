@@ -58,7 +58,7 @@ Alle svarer `{ ok, feil? }`. Flisene viser endringen med en gang, og går tilbak
 | `hus.varme` | `{ id, grader }` | `climate.set_temperature`. Sjekk mot `min_temp` og `max_temp` på serveren |
 | | `{ id, paa, modus? }` | `climate.turn_on`/`turn_off`. Er `modus` med (Angre): `climate.set_hvac_mode` |
 | `hus.flereLys` | `{ lys: { id, paa, styrke?, kelvin?, farge? }[] }` | `light.turn_on`/`turn_off`, `styrke` i prosent. Samme som `Hjemmet` |
-| `hus.uttak` | `{ uttak: { id, paa }[] }` | `switch.turn_on`/`turn_off`. **Serveren bør ha sin egen liste over uttak som aldri slås av** (ruter, fryser, PC, server), i tillegg til at flisa bare sender dem han har valgt |
+| `hus.uttak` | `{ uttak: { id, paa }[] }` | `switch.turn_on`/`turn_off`. Flisa sender bare uttak han har valgt, og aldri fryser, kjøleskap, ruter, modem, nettverk, server, NAS eller alarm (`alltidPaa` i `hus-felles.tsx`, etter navnet). **Serveren bør stoppe de samme** |
 | `hus.tv` | `{ id, paa }` eller `{ id, lysstyrke }` | `media_player.turn_on`/`turn_off`, og TV-ens `number` eller `select` for lysstyrke |
 | `hus.lydbok` | `{ id, hva: 'fortsett' \| 'pause' \| 'neste' \| 'tilbake' }` | `script.lydbok` har i dag `trykk` (spill/pause), `neste` og `stopp`. `fortsett` og `pause` = `trykk`. «30 sekunder tilbake» finnes ikke der ennå |
 | `handleliste.leggTil` | `{ tekst }` | som i Handleliste-flisa |

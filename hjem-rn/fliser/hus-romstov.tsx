@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useNa } from '../nyeFliser';
-import { FELLES, form, Kn, Mangler, navnet, OBS, ogListe, plass, Rad, Ramme, svarer, SVARER_IKKE, Tx, useGjor, useHus, valgt, velg } from './hus-felles';
+import { FELLES, form, Ikon, Kn, Mangler, navnet, OBS, ogListe, plass, Rad, Ramme, svarer, SVARER_IKKE, Tx, useGjor, useHus, valgt, velg } from './hus-felles';
 import { Batteri, StovKnapper, underlinje } from './hus-hermann';
 import { type Rom, Robot, romKall, rommene, stov } from './hus-robot';
 import { Romkart, useRomkart } from './hus-romkart';
@@ -23,15 +23,15 @@ function Flis(p: FlisProps) {
     const her = gaar && t?.rom?.toLowerCase() === r.navn.toLowerCase(), venter = gaar && !her && bestilt.includes(r.id), valgtRom = flere?.includes(r.id);
     return her ? { farge: '#fff', blekk: '#1F4C8F', ikon: 'fan.fill', under: 'Her nå', kant: '#fff' } : valgtRom ? { farge: '#FFE3A6', blekk: '#3A2C00', ikon: 'checkmark', kant: '#fff' } : venter ? { farge: 'rgba(255,255,255,.34)', ikon: 'clock.fill', under: 'På lista' } : { farge: 'rgba(255,255,255,.15)' };
   };
-  const ramme = (inni: React.ReactNode, hoyre?: React.ReactNode) => <Ramme p={p} farge="#1F4C8F" til="#3B77C9" ikon="map.fill" tittel="Støvsug et rom" g={g} hoyre={hoyre}>{inni}</Ramme>;
+  const ramme = (inni: React.ReactNode, hoyre?: React.ReactNode) => <Ramme p={p} farge="#1F4C8F" til="#3B77C9" ikon="map.fill" tittel="Støvsug et rom" antall={p.stor ? undefined : rom.length} g={g} hoyre={hoyre}>{inni}</Ramme>;
   if (!v || !rom.length) return ramme(<Mangler p={p} hus={hus} ikon="map.fill" hva={v && !kan ? SVARER_IKKE : 'Trykk på et rom, så blir det støvsuget'} finner={v ? 'Rommene kommer når støvsugeren har laget kart' : 'Fant ingen støvsuger i Home Assistant'} />);
   if (f === 'liten' || f === 'bred' || look === 'knapper') {
     // For lite plass til kart: rommene som knapper, bare hele
-    const kol = p.stor ? 4 : p.b > 1 ? (p.b > 2 ? 6 : 4) : 2, h = f === 'liten' || f === 'bred' ? Math.max(48, (H - 8) / 2) : 62, rk = Math.max(1, Math.floor((H + 8) / (h + 8))), plasser = kol * rk, vist = rom.length > plasser ? rom.slice(0, plasser - 1) : rom;
-    return ramme(<View style={{ gap: 8, flex: 1, justifyContent: 'center' }}>{Array.from({ length: Math.ceil((vist.length + (vist.length < rom.length ? 1 : 0)) / kol) }, (_, i) => (
+    const smal = p.b === 1 && !p.stor, kol = p.stor ? 3 : p.b > 1 ? (p.b > 2 ? 5 : 4) : rom.length > 4 && rom.every((r) => r.navn.length <= 10) ? 3 : 2, ark = Math.ceil(rom.length / kol), min = smal ? 48 : 52;
+    const rk = Math.min(ark, Math.max(1, Math.floor((H + 8) / (min + 8)))), h = Math.min(p.stor ? 200 : 96, (H + 8) / rk - 8), vist = rom.slice(0, kol * rk);
+    return ramme(<View style={{ gap: 8, flex: 1, justifyContent: 'center' }}>{Array.from({ length: rk }, (_, i) => (
       <View key={i} style={{ flexDirection: 'row', gap: 8, height: h }}>
-        {vist.slice(i * kol, i * kol + kol).map((r) => { const s = stil(r); return <Kn key={r.id} fyll paa={s.farge === '#fff'} ikon={s.ikon} tekst={r.navn} trykk={() => trykk(r)} />; })}
-        {vist.length < rom.length && Math.floor(vist.length / kol) === i ? <Kn fyll tekst={`${rom.length - vist.length} til`} trykk={p.maksimer} /> : null}
+        {vist.slice(i * kol, i * kol + kol).map((r) => { const s = stil(r); return <Pressable key={r.id} onPress={() => trykk(r)} accessibilityRole="button" accessibilityLabel={r.navn} style={({ pressed }) => ({ flex: 1, borderRadius: 18, borderCurve: 'continuous', backgroundColor: s.farge, alignItems: 'center', justifyContent: 'center', gap: 2, opacity: pressed ? 0.6 : 1 })}>{s.ikon && h > 62 ? <Ikon navn={s.ikon} str={p.stor ? 30 : 18} farge={s.blekk ?? '#fff'} /> : null}<Tx str={p.stor ? 26 : kol === 3 ? 15 : 17} vekt="700" midt style={{ color: s.blekk ?? '#fff' }}>{r.navn}</Tx></Pressable>; })}
       </View>
     ))}</View>);
   }
