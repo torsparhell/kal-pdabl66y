@@ -7,12 +7,12 @@ import type { FlisType, Valg } from '../fliser/typer';
 import { Ikon } from '../felles';
 import { boble } from './butikk';
 import { Ark, Brikke, Brikker, Bryterrad, Dager, Fargevalg, Gruppe, KlRad, Lenke, Rad, Segment, st, Stepper, Tekstfelt, Tk, tikk, useFarger, useNav } from './deler';
-import { finnType, katalog, populaere } from './katalog';
+import { finnType, populaere } from './katalog';
 import { NAARLAAST, naarLaast, useAapen } from './laast';
 import { useLager } from './lager';
 import { Forhaandsvisning } from './RNFlis';
 import { dagord, kl } from './tid';
-import { byttUt, delBunke, fliser, hendelseNaa, kopierTil, lagBunke, lagreMinStandard, navnPaa, settValg, stemninger, tilbakestill, valgFor, visPaa } from './vegg';
+import { byttUt, delBunke, fliser, hendelseNaa, katalogFor, kopierTil, lagBunke, lagreMinStandard, navnPaa, settValg, stemninger, tilbakestill, valgFor, visPaa } from './vegg';
 
 // Blyanten (Tor 28.12.2026): utseendene som bilder og høyst fem valg først. Alt annet ligger under «Flere valg», og har en standard som virker.
 
@@ -111,7 +111,7 @@ export function Bildevalg({ navn, verdi, sett }: { navn: string; verdi?: string;
 }
 function FraKilde({ v, verdi, sett }: { v: Valg & { slag: 'fra' }; verdi: unknown; sett: (x: unknown) => void }) {
   const egne = v.kilde === '§fliser' || v.kilde === 'moduser', k = useKilde(egne ? '§' : v.kilde) as { status: string; data?: unknown }, [alle, settAlle] = useState(false);
-  const l: Mulig[] = v.kilde === 'moduser' ? stemninger().map((m) => ({ v: m.id, navn: m.navn })) : egne ? [{ v: '', navn: 'Ingenting' }, ...populaere(katalog(), {}).map((t) => ({ v: t.type, navn: t.navn }))] : Array.isArray(k.data) ? k.data.map((x) => (typeof x === 'string' ? { v: x, navn: x } : { v: String((x as { id?: string }).id ?? ''), navn: String((x as { navn?: string }).navn ?? (x as { tittel?: string }).tittel ?? (x as { id?: string }).id ?? '') })).filter((x, i, a) => x.v && a.findIndex((y) => y.v === x.v) === i) : [];
+  const l: Mulig[] = v.kilde === 'moduser' ? stemninger().map((m) => ({ v: m.id, navn: m.navn })) : egne ? [{ v: '', navn: 'Ingenting' }, ...populaere(katalogFor(), {}).map((t) => ({ v: t.type, navn: t.navn }))] : Array.isArray(k.data) ? k.data.map((x) => (typeof x === 'string' ? { v: x, navn: x } : { v: String((x as { id?: string }).id ?? ''), navn: String((x as { navn?: string }).navn ?? (x as { tittel?: string }).tittel ?? (x as { id?: string }).id ?? '') })).filter((x, i, a) => x.v && a.findIndex((y) => y.v === x.v) === i) : [];
   const valgt = v.flere ? (Array.isArray(verdi) ? (verdi as string[]) : []) : typeof verdi === 'string' ? verdi : '';
   return (
     <View style={{ padding: 14, gap: 10 }}>
@@ -201,7 +201,7 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
   );
 }
 
-const erstatninger = (t: FlisType): Mulig[] => populaere(katalog().filter((x) => x.type !== t.type && x.type !== 'bunke' && x.type !== 'egen' && x.type !== 'epost'), {}).slice(0, 8).map((x) => ({ v: x.type, navn: x.navn }));
+const erstatninger = (t: FlisType): Mulig[] => populaere(katalogFor().filter((x) => x.type !== t.type && x.type !== 'bunke' && x.type !== 'egen' && x.type !== 'epost'), {}).slice(0, 8).map((x) => ({ v: x.type, navn: x.navn }));
 /** Hva som står på plassen når flisa ikke har noe å vise. Aldri et hull han ikke har valgt. */
 function Tomvalg({ t, valg, sett, navn, staar }: { f: Flis; t: FlisType; valg: Record<string, unknown>; sett: Sett; navn: string; staar: string }) {
   const naa = (valg.tom as string) || '', l = erstatninger(t);
@@ -220,7 +220,7 @@ function Steder({ f, t, lukk }: { f: Flis; t: FlisType; lukk: () => void }) {
         </Gruppe>
       ) : null}
       <Gruppe>
-        <Rad key="bytt" ikon="arrow.triangle.2.circlepath" farge="#1C4E80" navn="Bytt til en annen flis" pil trykk={() => nav.aapne('Bytt til', <Velgflis l={populaere(katalog().filter((x) => x.type !== t.type && x.type !== 'bunke'), {})} velg={(x) => { byttUt(f, x.type); lukk(); }} />)} />
+        <Rad key="bytt" ikon="arrow.triangle.2.circlepath" farge="#1C4E80" navn="Bytt til en annen flis" pil trykk={() => nav.aapne('Bytt til', <Velgflis l={populaere(katalogFor().filter((x) => x.type !== t.type && x.type !== 'bunke'), {})} velg={(x) => { byttUt(f, x.type); lukk(); }} />)} />
         {t.type === 'bunke' ? <Rad key="del" ikon="square.stack.3d.up.slash.fill" farge="#5E5040" navn="Del bunken" trykk={() => { delBunke(f); lukk(); }} />
           : andre.length ? <Rad key="bunke" ikon="square.stack.3d.up.fill" farge="#5E3AA8" navn="Legg i bunke med" pil trykk={() => nav.aapne('Legg i bunke med', <Gruppe>{andre.map((x) => <Rad key={x.id} ikon={finnType(x.type)!.ikon} farge={finnType(x.type)!.farge} navn={navnPaa(x)} trykk={() => { lagBunke(f, x); lukk(); }} />)}</Gruppe>)} /> : null}
         <Rad key="std" ikon="bookmark.fill" farge="#1F7A4D" navn="Start nye fliser slik" under={`Gjelder ${t.navn}`} trykk={() => lagreMinStandard(f)} />

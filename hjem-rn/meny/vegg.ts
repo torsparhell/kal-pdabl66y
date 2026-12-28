@@ -3,7 +3,7 @@ import { type Hendelse, utfor } from '../fliser/data';
 import { hoytidstema, tema, type TemaId, temaFarge, temaStil } from '../tema/temaer';
 import { type Stil, VANLIG } from '../tema/stil';
 import { boble } from './butikk';
-import { finnType, startFor, tegnesHer } from './katalog';
+import { finnType, katalog, startFor, tegnesHer } from './katalog';
 import { alle, hent, lagButikk, skriv } from './lager';
 import { ledig, medStr, pakk, plasser, settOpp, storste } from './plass';
 import { kl } from './tid';
@@ -151,6 +151,12 @@ export function forHvem(type: string, valg: Record<string, unknown>, p: Profil =
   if (h === 'begge') return p !== 'Gjest';
   return h === p;
 }
+/** Flistypene en profil kan bygge med (raden «tillatt.<profil>», som Tor setter fra telefonen). Mangler raden, er alt lov. Tor har alltid alt. */
+export const tillatte = (p: Profil = profil()): string[] | null => (p === 'Tor' ? null : hent<string[] | null>(`tillatt.${p}`, null));
+export const settTillatte = (p: Profil, typer: string[] | null) => skriv(`tillatt.${p}`, typer);
+export const erTillatt = (type: string, p: Profil = profil()) => { const l = tillatte(p); return !l || l.includes(type); };
+/** Flisene denne profilen kan velge mellom: tillatt, og for den som er framme */
+export const katalogFor = (p: Profil = profil()) => katalog().filter((t) => erTillatt(t.type, p) && (p === 'Tor' || forHvem(t.type, {}, p)));
 const lov = (f: Flis[]) => f.filter((x) => forHvem(x.type, valgFor(x)));
 /** Det han har satt opp, uten det midlertidige */
 export function fliserUten(naer = les().naer): Flis[] {
@@ -170,7 +176,7 @@ export function lagreFliser(f: Flis[], naer = les().naer, p: string = profil(), 
 /** Flisene som har typen som id, ville delt valg på alle veggene. De får en egen rad for hver vegg og profil. */
 const valgId = (f: Flis) => (f.id === f.type ? `${f.type}@${veggId()}.${profil()}` : f.id);
 const minStd = (type: string) => hent<Record<string, unknown>>(`minstd.${type}`, {});
-export function valgFor(f: Flis): Record<string, unknown> { return { ...minStd(f.type), ...((innhold(valgId(f)) as object | undefined) ?? hent<object>('innhold.' + valgId(f), {})) }; }
+export function valgFor(f: Flis): Record<string, unknown> { return { ...(f.id.startsWith('mal-') ? startFor(f.type) : {}), ...minStd(f.type), ...((innhold(valgId(f)) as object | undefined) ?? hent<object>('innhold.' + valgId(f), {})) }; }
 const skrivValg = (id: string, type: string, e: Record<string, unknown>) => {
   // Alt går gjennom lagreInnhold, så endringer fra to skjermer slås sammen av appen
   lagreInnhold(id, { type, ...e } as never);
@@ -260,6 +266,7 @@ const nyeValg = (type: string) => { const m = minStd(type); return Object.fromEn
 export const navnPaa = (f: { id: string; type: string }) => { const v = valgFor(f as Flis).navn; return (typeof v === 'string' && v) || (valgFor(f as Flis).beskrivelse as { navn?: string } | undefined)?.navn || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa'; };
 /** Ett trykk i «Legg til»: flisa er på veggen med en gang */
 export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b?: number; h?: number; hit?: { x: number; y: number; b: number; h: number } | null; id?: string } = {}): string | null {
+  if (!erTillatt(type)) return null;
   const T = finnType(type), for_ = fliser(), { naer, vegg } = les(), p = profil(), id = o.id ?? (tegnesHer(type) ? nyId() : type);
   if (for_.some((f) => f.id === id)) { boble(`${navnPaa({ id, type })} er alt på veggen`); return null; }
   const ny = { id, type, x: 0, y: 0, b: o.b ?? T?.b ?? 1, h: o.h ?? T?.h ?? 2 }, hit = o.hit && !for_.some((a) => a.x < o.hit!.x + o.hit!.b && o.hit!.x < a.x + a.b && a.y < o.hit!.y + o.hit!.h && o.hit!.y < a.y + a.h) ? o.hit : null;
@@ -379,7 +386,7 @@ export function fraMal(id: string): Flis[] {
   if (!m) return [];
   const brukt = new Set<string>(), onsker: Flis[] = [];
   for (const [typer, b, h] of m.fliser) {
-    const type = typer.find((t) => !brukt.has(t) && (finnType(t) || les().typer.some((x) => x.type === t)));
+    const type = typer.find((t) => !brukt.has(t) && erTillatt(t) && forHvem(t, {}) && (finnType(t) || les().typer.some((x) => x.type === t)));
     if (!type) continue;
     brukt.add(type);
     // Fast id i malene, så valgene i en stemning huskes til neste gang
@@ -417,7 +424,9 @@ export const STEMNINGER: Stemning[] = [
 type Endringer = Record<string, Partial<Stemning> & { borte?: boolean }>;
 const endringer = () => hent<Endringer>('stemninger', {});
 /** De ferdige og hans egne */
-export const stemninger = (): Stemning[] => { const e = endringer(); return [...STEMNINGER.map((s) => ({ ...s, ...e[s.id] })), ...Object.entries(e).filter(([, v]) => v.egen && !v.borte).map(([id, v]) => ({ id, navn: 'Ny modus', ikon: 'star.fill', farge: '#5E3AA8', under: 'Laget av deg', lys: null, musikk: null, skjerm: null, ...v }) as Stemning)]; };
+export const stemninger = (): Stemning[] => { const e = endringer(); const alle_ = [...STEMNINGER.map((s) => ({ ...s, ...e[s.id] })), ...Object.entries(e).filter(([, v]) => v.egen && !v.borte).map(([id, v]) => ({ id, navn: 'Ny modus', ikon: 'star.fill', farge: '#5E3AA8', under: 'Laget av deg', lys: null, musikk: null, skjerm: null, ...v }) as Stemning)];
+  // Har profilen ingen av flisene i en modus, finnes den ikke for den profilen
+  return tillatte() ? alle_.filter((s) => !s.oppsett || oppsettFliser(s.oppsett)) : alle_; };
 export function endreStemning(id: string, endring: Partial<Stemning>) { const e = endringer(); skriv('stemninger', { ...e, [id]: { ...e[id], ...endring } }); }
 /** Ny modus av veggen slik den er nå, eller med lysshow. Den kan brukes med en gang. */
 export function nyModus(navn: string, e: Partial<Stemning> = {}): string {
@@ -430,7 +439,7 @@ export function nyModus(navn: string, e: Partial<Stemning> = {}): string {
 }
 export function slettModus(id: string) { const for_ = endringer(), { [id]: _, ...rest } = for_; skriv('stemninger', rest); boble(`${for_[id]?.navn ?? 'Modusen'} er slettet`, () => skriv('stemninger', for_)); }
 export const stemningNaa = () => { const f = visning()?.fra; return f?.startsWith('stemning:') ? f.slice(9) : 'hverdag'; };
-export const oppsettFliser = (o?: string): Flis[] | undefined => { if (!o) return undefined; const f = o.startsWith('lagret:') ? hent<Lagret | null>('lagret.' + o.slice(7), null)?.fliser : fraMal(o); return f?.length ? f : undefined; };
+export const oppsettFliser = (o?: string): Flis[] | undefined => { if (!o) return undefined; const f = o.startsWith('lagret:') ? hent<Lagret | null>('lagret.' + o.slice(7), null)?.fliser.filter((x) => erTillatt(x.type)) : fraMal(o); return f?.length ? f : undefined; };
 
 /** Det som pågår i kalenderen, eller starter innen tre timer */
 export function hendelseNaa(l: Hendelse[] | undefined, naa = Date.now()): Hendelse | undefined {

@@ -21,7 +21,7 @@ index 6235bc6..eb630f8 100644
  }
  
 diff --git a/hjem-rn/fliser/kjente2/verktoy.tsx b/hjem-rn/fliser/kjente2/verktoy.tsx
-index 537527f..9913714 100644
+index c093978..705bfa8 100644
 --- a/hjem-rn/fliser/kjente2/verktoy.tsx
 +++ b/hjem-rn/fliser/kjente2/verktoy.tsx
 @@ -1,3 +1,5 @@
@@ -43,7 +43,7 @@ index 537527f..9913714 100644
        {children}
      </Text>
    );
-@@ -336,18 +338,7 @@ export function Tomt({ tekst, ikon }: { tekst: string; ikon?: string }) {
+@@ -367,18 +369,7 @@ export function Tomt({ tekst, ikon }: { tekst: string; ikon?: string }) {
  
  // MARK: Tid
  
