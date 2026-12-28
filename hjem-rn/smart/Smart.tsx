@@ -13,7 +13,7 @@ import { bareProfil, finnType } from '../meny/katalog';
 import { useAapen } from '../meny/laast';
 import { useLager } from '../meny/lager';
 import { erSpolt } from '../meny/tid';
-import { katalogFor, profil } from '../meny/vegg';
+import { erTillatt, katalogFor, profil } from '../meny/vegg';
 import { useNa } from '../nyeFliser';
 import { Kortflis } from './Kortet';
 import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
@@ -30,7 +30,7 @@ const UTE = new Set(['brev', 'epost', 'sparemal', 'formue', 'budsjett', 'kassere
 export const erElisabeths = (type: string) => /^e-|elisabeth|vaner|symptom/i.test(type);
 /** Flisene som kan være med, og om de er det */
 export function kanVaereMed(oppsett: SmartOppsett): string[] {
-  return [...new Set([...alleGivere().map((g) => g.flis), ...oppsett.regler.map((r) => r.flis), oppsett.ellers])].filter((t) => t && !erElisabeths(t) && !['smart', 'bunke', 'profil'].includes(t) && (giver(t) || finnType(t)));
+  return [...new Set([...alleGivere().map((g) => g.flis), ...oppsett.regler.map((r) => r.flis), oppsett.ellers])].filter((t) => t && erTillatt(t) && !erElisabeths(t) && !['smart', 'bunke', 'profil'].includes(t) && (giver(t) || finnType(t)));
 }
 export const erMed = (valg: Record<string, unknown>, type: string) => { const m = valg.med as Record<string, boolean> | undefined, v = m && typeof m === 'object' ? m[type] : undefined; return typeof v === 'boolean' ? v : !UTE.has(type) && !erHelseflis(type, finnType(type)?.kilder); };
 

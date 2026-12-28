@@ -47,7 +47,7 @@ export function Velg({ vegg, filter, settFilter, velg, fortsett, tilVegg, tilbak
   return (
     <Skall tittel="Fliser" tilbake={tilbake} midt={[{ ikon: 'magnifyingglass', navn: 'Søk', paa: soker, trykk: () => { if (soker) til({ sok: '' }); settSoker(!soker); } }]} valgt={{ ikon: 'ipad.landscape', navn: 'Se veggen og velg iPad', trykk: tilVegg }}
       under={<Tk s={15} svak>{`Til ${stedord(vegg)}`}{venter ? `. ${venter}` : ''}</Tk>}>
-      {soker ? <View style={{ paddingHorizontal: PLASS, paddingBottom: 8 }}><Sokefelt verdi={filter.sok} sett={(sok) => til({ sok })} hint="Søk i flisene" {...{ fokus: true }} /></View> : null}
+      {soker ? <View style={{ paddingHorizontal: PLASS, paddingBottom: 8 }}><Sokefelt verdi={filter.sok} sett={(sok) => til({ sok })} hint="Søk i flisene" fokus /></View> : null}
       <View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PLASS, gap: 8, paddingBottom: 10 }} keyboardShouldPersistTaps="handled">
         <Brikke navn={v.sorter === 'min' ? 'Alle' : 'Populære'} valgt={!filter.kat} trykk={() => til({ kat: '' })} />
         {kats.map((k) => <Brikke key={k} navn={v.navn?.[k] || k} valgt={filter.kat === k} trykk={() => til({ kat: filter.kat === k ? '' : k })} />)}

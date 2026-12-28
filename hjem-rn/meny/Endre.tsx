@@ -32,7 +32,7 @@ export function Endre({ f, lukk, aapne }: { f: Flis; lukk: () => void; /** Åpne
 }
 
 /** Alle valgene for én flis, uten arket rundt. Flisa trenger ikke å stå på en vegg: valgene ligger på id-en. */
-export function Flisvalg({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: () => void; lagEgen?: (f: Flis) => void }) {
+export function Flisvalg({ f, t, lukk, lagEgen, kladd }: { /** En kladd på telefonen, ikke på en vegg ennå */ kladd?: boolean; f: Flis; t: FlisType; lukk: () => void; lagEgen?: (f: Flis) => void }) {
   useLager();
   const nav = useNav(), valg = valgFor(f), [flere, settFlere] = useState(false);
   const sett = (v: { id: string; navn: string; slag: string }, x: unknown) => { const a = settValg(f, { [v.id]: x }); if (v.slag !== 'tekst') boble(`${v.navn} er endret`, a); };
@@ -55,7 +55,7 @@ export function Flisvalg({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: 
         <>
           {rest.length ? <Gruppe>{rest.map((v) => <Valgrad key={v.id} v={v} verdi={valg[v.id]} sett={(x) => sett(v, x)} />)}</Gruppe> : null}
           <Gruppe>{SIDER.map((s) => <Rad key={s.id} ikon={s.ikon} farge={s.farge} navn={s.navn} under={s.under} pil trykk={() => nav.aapne(s.navn, <Fellesside f={f} t={t} hva={s.id} />)} />)}</Gruppe>
-          <Steder f={f} t={t} lukk={lukk} />
+          {kladd ? null : <Steder f={f} t={t} lukk={lukk} />}
         </>
       ) : null}
     </>

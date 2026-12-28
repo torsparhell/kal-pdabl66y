@@ -7,6 +7,8 @@ import { Ikon } from '../felles';
 import { type Kilde, useKilde, utfor } from '../fliser/data';
 import { tema } from '../tema/temaer';
 import { KISide } from '../smart/KISide';
+import { kanStyre } from '../telefon/tilgang';
+import { Tilgangsside } from '../telefon/Tilgangsside';
 import { boble } from './butikk';
 import { Ark, Brikke, Brikker, Bryterrad, Gruppe, Lenke, Rad, Sokefelt, st, Stepper, Tekstfelt, Tk, useFarger, useNav } from './deler';
 import { EttValg, Valgrad } from './Endre';
@@ -61,6 +63,7 @@ function useSider(): Side[] {
     { id: 'regler', navn: 'Når – så', ikon: 'bolt.fill', farge: '#B06A00', verdi: n ? (n === 1 ? '1 på' : `${n} på`) : 'Av', ord: 'regler automatikk selv', el: <Regelside /> },
     { id: 'lagret', navn: 'Lagrede vegger', ikon: 'bookmark.fill', farge: '#1F7A4D', ord: 'oppsett historikk i går maler kjøkken gang stue', el: <Lagretside /> },
     { id: 'profiler', navn: 'Profiler', ikon: 'person.2.fill', farge: '#1C4E80', verdi: profilnavn(profil()), ord: 'tor elisabeth oss gjest navn hilsen', el: <Profilside /> },
+    ...(kanStyre() ? [{ id: 'elisabeth', navn: 'Elisabeths fliser', ikon: 'person.crop.square.fill', farge: '#7A2B5C', ord: 'tilgang apper brev budsjett jobb', el: <Tilgangsside /> }] : []),
     { id: 'lyd', navn: 'Lyd og stille tider', ikon: 'speaker.wave.2.fill', farge: '#A8432A', ord: 'stemme pling natt sover', el: <Lydside /> },
     { id: 'overgang', navn: 'Overganger', ikon: 'square.on.square.dashed', farge: '#0F6E6E', ord: 'åpning animasjon fart sprett vend', el: <Overgangsside /> },
     { id: 'feiring', navn: 'Feiringer', ikon: 'party.popper.fill', farge: '#8E2F63', ord: 'konfetti bursdag', el: <Feiringside /> },

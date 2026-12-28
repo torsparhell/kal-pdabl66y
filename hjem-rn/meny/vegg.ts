@@ -7,6 +7,8 @@ import { bareProfil, finnType, katalog, startFor, tegnesHer } from './katalog';
 import { alle, hent, lagButikk, skriv } from './lager';
 import { ledig, medStr, pakk, settOpp, storste } from './plass';
 import { kl } from './tid';
+import { medSkjulte, utenKrasj } from '../telefon/skjulte';
+import { styrbare, tillattFor } from '../telefon/tilgang';
 import { veggvalg } from './veggvalg';
 
 // Hele veggen: utseende, midlertidige oppsett, lagrede vegger, historikk, stemninger og profiler.
@@ -152,14 +154,15 @@ export function forHvem(type: string, valg: Record<string, unknown>, p: Profil =
   const kunTor = T ? T.kunTor : les().typer.find((x) => x.type === type)?.kunTor;
   // Flisene Swift tegner: appen passer selv på at Elisabeth ikke får Tors
   const h = T && tegnesHer(type) && typeof valg.hvem === 'string' && valg.hvem ? valg.hvem : kunTor ? 'Tor' : 'alle';
+  // Bryteren til Tor gjelder foran «bare Tor», men ikke foran det som er valgt på flisa
+  if (p === 'Elisabeth' && T) { if (!tillattFor(type, p)) return false; if (h === 'Tor' && valg.hvem !== 'Tor') return true; }
   if (h === 'alle') return true;
   if (h === 'begge') return p !== 'Gjest';
   return h === p;
 }
-/** Flistypene en profil kan bygge med (raden «tillatt.<profil>», som Tor setter fra telefonen). Mangler raden, er alt lov. Tor har alltid alt. */
-export const tillatte = (p: Profil = profil()): string[] | null => (p === 'Tor' ? null : hent<string[] | null>(`tillatt.${p}`, null));
-export const settTillatte = (p: Profil, typer: string[] | null) => skriv(`tillatt.${p}`, typer);
-export const erTillatt = (type: string, p: Profil = profil()) => { const l = tillatte(p); return !l || l.includes(type); };
+/** Flistypene en profil kan bygge med: «Elisabeths fliser» (telefon/tilgang.ts), som Tor setter fra telefonen. null: alle. */
+export const tillatte = (p: Profil = profil()): string[] | null => (p === 'Elisabeth' ? styrbare().filter((t) => tillattFor(t.type, p)).map((t) => t.type) : null);
+export const erTillatt = (type: string, p: Profil = profil()) => tillattFor(type, p);
 /** Flisene denne profilen kan velge mellom: tillatt, og for den som er framme */
 export const katalogFor = (p: Profil = profil()) => katalog().filter((t) => erTillatt(t.type, p) && (p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
 const lov = (f: Flis[]) => f.filter((x) => forHvem(x.type, valgFor(x)));
@@ -169,10 +172,12 @@ export function fliserUten(naer = les().naer): Flis[] {
   if (p === 'Oss' || p === 'Gjest') return lov(hent<Flis[] | null>(`vegg.${veggId()}.${p}.borte`, null) ?? fraMal(p === 'Gjest' ? 'gjester' : 'oss'));
   return broFliser(naer);
 }
-export function fliser(naer = les().naer): Flis[] { const v = visning()?.fliser; return lov(v && naer === les().naer ? v : fliserUten(naer)); }
+export function fliser(naer = les().naer): Flis[] { const v = visning()?.fliser; return utenKrasj(lov(v && naer === les().naer ? v : fliserUten(naer))); }
 export function lagreFliser(f: Flis[], naer = les().naer, p: string = profil(), vegg = les().vegg) {
   const v = visning(), her = naer === les().naer && p === profil() && vegg === les().vegg;
   if (v?.fliser && her) { settVisning({ ...v, fliser: f }); return; }
+  // Fliser denne profilen ikke ser nå, skal ikke forsvinne fra raden
+  if (her) f = medSkjulte(fliserUten(naer), f, (x) => forHvem(x.type, valgFor(x)));
   loggfor(fliserUten(naer), vegg, p, naer);
   if (p === 'Oss' || p === 'Gjest') skriv(`vegg.${vegg ?? 'gang'}.${p}.borte`, f); else broLagre(f, naer, p, vegg);
 }

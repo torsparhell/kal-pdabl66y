@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react';
+import { useContext, useSyncExternalStore } from 'react';
+import { kobling, ProvCtx } from '../telefon/prov';
 
 // Data og handlinger til flisene. I appen fyller broen disse (settKilde og settUtforer); i nettleserprøven fyller prove.ts dem.
 // Kilde uten data: status «mangler». Aldri oppdiktede tall i appen.
@@ -27,6 +28,7 @@ export type Kilder = {
   hus: Enhet[]; musikk: Laat; spillelister: { id: string; navn: string; bilde?: string }[]; bilder: Bilde[]; post: Post[]; penger: Penger[]; moter: Mote[]; skjerm: Skjerm;
 };
 
+kobling.kilder = true;
 let kilder: Record<string, Kilde<unknown>> = {};
 let utforer: ((handling: string, data: Record<string, unknown>) => Promise<Kvittering>) | null = null;
 const lyttere = new Set<() => void>();
@@ -40,7 +42,9 @@ export function settUtforer(f: typeof utforer) { utforer = f; }
 export function settOnsker(f: typeof onsker) { onsker = f; f?.([...onsket.keys()]); }
 
 export function useKilde<K extends string>(navn: K): Kilde<K extends keyof Kilder ? Kilder[K] : any> {
+  const prov = useContext(ProvCtx)?.[navn];
   return useSyncExternalStore((l) => {
+    if (prov) return () => {};
     lyttere.add(l);
     const n = onsket.get(navn) ?? 0;
     onsket.set(navn, n + 1);
@@ -50,7 +54,7 @@ export function useKilde<K extends string>(navn: K): Kilde<K extends keyof Kilde
       const igjen = (onsket.get(navn) ?? 1) - 1;
       if (igjen > 0) onsket.set(navn, igjen); else { onsket.delete(navn); onsker?.([...onsket.keys()]); }
     };
-  }, () => kilder[navn] ?? MANGLER) as any;
+  }, () => prov ?? kilder[navn] ?? MANGLER) as any;
 }
 
 /** Handlinger, f.eks. utfor('gjoremal.kryss', { id }). Svarer alltid, og gir «angre» der det går. */

@@ -55,7 +55,7 @@ export function Tilpass({ k, tilbake, videre }: { k: Kladd; tilbake: () => void;
               </Pressable>))}</ScrollView>
           </View>); })}
       </ScrollView>
-      {valgene ? <Ark tittel={navnPaa(fl)} lukk={() => settValgene(false)}><Flisvalg f={fl} t={t} lukk={() => settValgene(false)} lagEgen={() => { settValgene(false); settBygg(true); }} {...{ kladd: true }} /></Ark> : null}
+      {valgene ? <Ark tittel={navnPaa(fl)} lukk={() => settValgene(false)}><Flisvalg f={fl} t={t} lukk={() => settValgene(false)} lagEgen={() => { settValgene(false); settBygg(true); }} kladd /></Ark> : null}
     </Skall>
   );
 }

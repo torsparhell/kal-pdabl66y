@@ -1,5 +1,6 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing } from 'react-native';
+import { StilleCtx } from './telefon/prov';
 
 // Åpningene fra Innstillinger → «Animasjon» og vuggingen i Rediger, for det React Native tegner selv. De ekte flisene gjør
 // det samme i Swift (RNFlisHylse i RNBro.swift, med ApneFlis og Vugging fra den vanlige veggen).
@@ -30,13 +31,13 @@ function venting(stil: string, plass: number, rekke?: string) {
 
 /** «Reduser bevegelse» i iPadens innstillinger */
 export function useRolig() {
-  const [rolig, sett] = useState(true);
+  const [rolig, sett] = useState(true), stille = useContext(StilleCtx);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(sett);
     const l = AccessibilityInfo.addEventListener('reduceMotionChanged', sett);
     return () => l.remove();
   }, []);
-  return rolig;
+  return rolig || stille;
 }
 
 export function Bevegelse({ stil, runde, plass, midt, vugg, rolig, valg, children }: { valg?: Overgangsvalg; stil: string; runde: Runde; plass: number; midt: { x: number; y: number }; vugg: number; rolig: boolean; children: ReactNode }) {

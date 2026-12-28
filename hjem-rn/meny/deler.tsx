@@ -188,12 +188,12 @@ export function Tekstfelt({ navn, verdi, sett, hint, flere, fast, uten }: { navn
     </View>
   );
 }
-export function Sokefelt({ verdi, sett, hint = 'Søk' }: { verdi: string; sett: (v: string) => void; hint?: string }) {
+export function Sokefelt({ verdi, sett, hint = 'Søk', fokus }: { fokus?: boolean; verdi: string; sett: (v: string) => void; hint?: string }) {
   const f = useFarger();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: f.fyll, borderRadius: 14, paddingLeft: 12, minHeight: 44 }}>
       <Ikon navn="magnifyingglass" str={17} farge={f.svak} />
-      <TextInput value={verdi} onChangeText={sett} placeholder={hint} placeholderTextColor={f.svak} autoCorrect={false} returnKeyType="search" accessibilityLabel={hint} style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 17, color: f.tekst }} />
+      <TextInput value={verdi} onChangeText={sett} placeholder={hint} placeholderTextColor={f.svak} autoCorrect={false} returnKeyType="search" autoFocus={fokus} accessibilityLabel={hint} style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 17, color: f.tekst }} />
       {verdi ? <Pressable onPress={() => sett('')} accessibilityRole="button" accessibilityLabel="Tøm søket" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="xmark.circle.fill" str={18} farge={f.svak} /></Pressable> : null}
     </View>
   );

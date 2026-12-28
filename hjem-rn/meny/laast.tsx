@@ -11,7 +11,7 @@ export type Synlighet = 'alt' | 'litt' | 'skjult';
 export const NAARLAAST: { v: NaarLaast; navn: string }[] = [{ v: 'skjul', navn: 'Skjul innholdet' }, { v: 'litt', navn: 'Vis litt' }, { v: 'alltid', navn: 'Vis alltid' }];
 
 /** Er veggen åpen (fingeren eller en knyttet enhet)? Besøk holder den låst. */
-export function useAapen() { const t = useTilstand() as Tilstand & { aapen?: boolean; besok?: boolean }; return t.profil === 'Tor' && (t.aapen ?? t.naer) && !t.besok; }
+export function useAapen() { const t = useTilstand() as Tilstand & { aapen?: boolean; besok?: boolean }; return (t.profil === 'Tor' || t.profil === 'Elisabeth') && (t.aapen ?? t.naer) && !t.besok; }
 export const naarLaast = (valg: Record<string, unknown>, kunNaer?: boolean): NaarLaast => {
   const v = valg.naarLaast;
   return v === 'skjul' || v === 'litt' || v === 'alltid' ? v : kunNaer ? 'skjul' : 'alltid';
