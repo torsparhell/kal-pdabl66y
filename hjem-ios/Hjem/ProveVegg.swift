@@ -247,7 +247,7 @@ private struct ProveVegg: View {
 
     private func ramme(_ p: Plass, b: CGFloat, h: CGFloat) -> some View {
         let r = p.ramme
-        let farger = r.farger?.compactMap(Color.init(hex:))
+        let farger = r.farger?.map { Color(hex: $0) }
         let form = ProveForm(navn: r.form, punkter: r.punkter, radius: r.radius ?? 28)
         let s = min(3, max(0.3, r.tekst ?? 1))
         return ZStack {
@@ -376,12 +376,4 @@ private struct FriNettside: UIViewRepresentable {
 extension EnvironmentValues {
     /// Fargene prøveveggen har gitt flisa. nil på den vanlige veggen.
     @Entry var flisFarger: [Color]? = nil
-}
-
-private extension Color {
-    init?(hex: String) {
-        let s = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
-        guard s.count == 6, let n = UInt32(s, radix: 16) else { return nil }
-        self.init(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255, blue: Double(n & 255) / 255)
-    }
 }
