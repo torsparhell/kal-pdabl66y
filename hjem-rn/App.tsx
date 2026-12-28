@@ -12,8 +12,8 @@ import { dagen, NyFlis, STANDARD, useNa } from './nyeFliser';
 
 const TOPP = 52, STOR_TID = 15 * 60000;
 const LUFT = 10, KOL = 3, RAD = 4;
-/** Spotify har listeknappen øverst til høyre: der står Maksimer til venstre for den */
-const storHoyre = (f: Flis) => (f.type === 'spotify' && f.b * f.h > 1 ? 48 : 0);
+/** Flisene med egen knapp øverst til høyre (listeknappen i Spotify, pluss på listene): der står Maksimer til venstre for den */
+const storHoyre = (f: Flis) => ((f.type === 'spotify' && f.b * f.h > 1) || f.type === 'handle' || f.type === 'huske' ? 48 : 0);
 const erNy = (f: Flis) => !!STANDARD[f.type as Innhold['type']];
 const over = (a: Flis, b: Flis) => a.x < b.x + b.b && b.x < a.x + a.b && a.y < b.y + b.h && b.y < a.y + a.h;
 const klem = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -130,7 +130,7 @@ function Vegg() {
 
   // De ekte flisene: si fra til Swift hvor de skal stå. Bobla og feilbanneret ligger foran dem.
   const ekte = mal.b ? alle.filter((f) => !erNy(f) && (!stor || erStor(f))).map((f) => { const { id, ...flis } = f; return { flis: { ...flis, type: f.type, ...(erStor(f) ? { x: 0, y: 0, b: KOL, h: RAD } : {}) }, ...ramme(f) }; }) : [];
-  const grep = (f: Flis) => { const r = ramme(f); return valg === 'knapp' ? { x: r.x + r.b - 48 - storHoyre(f), y: r.y, b: 48, h: 48 } : { x: r.x, y: r.y, b: r.b, h: 44 }; };
+  const grep = (f: Flis) => { const r = ramme(f); return valg === 'knapp' ? { x: r.x + r.b - 48 - storHoyre(f), y: r.y, b: 48, h: 48 } : { x: r.x, y: r.y, b: r.b - storHoyre(f), h: 44 }; };
   const foran = [...(stor ? [{ x: 0, y: 0, b: mal.b, h: TOPP }] : []), ...(kanStor && valg !== 'overalt' && mal.b ? alle.filter((f) => !erNy(f)).map(grep) : []),
     ...(boble ? [{ x: 0, y: mal.h - 90, b: mal.b, h: 90 }] : []), ...(t.feil ? [{ x: 0, y: 0, b: mal.b, h: 70 }] : [])];
   const melding = JSON.stringify({ type: 'rammer', rammer: ekte, foran });
@@ -235,7 +235,7 @@ function Vegg() {
                 <View style={st.storMerke}><Ikon navn="arrow.up.left.and.arrow.down.right" str={13} /></View>
               </Pressable>
             ) : null}
-            {kanStor && valg === 'tittel' ? <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={st.storTittel} /> : null}
+            {kanStor && valg === 'tittel' ? <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storTittel, { right: storHoyre(f) }]} /> : null}
             {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={() => (erNy(f) ? settEndre(f.id) : si({ type: 'innstillinger', flis: f }))} stil={stil(f)} /> : null}
           </View>
         );

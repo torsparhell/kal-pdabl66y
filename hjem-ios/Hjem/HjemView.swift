@@ -69,6 +69,7 @@ struct HjemView: View {
 struct AngreBobler: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var data = MacData.shared
+    @ObservedObject private var handle = HandleLager.felles
     var body: some View {
         if let o = data.angreOppgave {
             // Gjøremål krysset av: samme boble som beskjeder og listerader (fl-hjem-01)
@@ -82,6 +83,9 @@ struct AngreBobler: View {
         } else if let a = data.angreSparemal {
             // Slettet sparemål, som på Mac (kontroll 22.12.2026)
             boble("Sparemålet «\(a.mal.navn.isEmpty ? "Mål" : a.mal.navn)» er slettet") { Task { await data.angreSlettSparemal() } }
+        } else if store.erVegg, handle.angre != nil {
+            // Krysset av på handleliste-flisa: den samme boblen som i Handle
+            HandleAngreboble()
         }
     }
 
@@ -281,14 +285,6 @@ private func handleTekst(_ h: [ListeRad]) -> String {
 struct ListeSeksjon: View {
     @EnvironmentObject var store: Store
     @AppStorage("valgtListe") private var valgt = "handle"
-    @State private var ny = ""
-    @State private var frist: String? = Dato.idag
-    @State private var velgDato = false
-    @State private var dato = Date()
-    @FocusState private var fokus: Bool
-    /// Datoen som gjelder nå: «I dag» valgt i går (appen lå åpen over midnatt) er dagens dato (kontroll 22.12.2026)
-    private var gyldigFrist: String? { frist.map { max($0, Dato.idag) } }
-
     var body: some View {
         Section {
             Picker("Liste", selection: $valgt) {
@@ -306,34 +302,57 @@ struct ListeSeksjon: View {
                 HandleGjoremalRad(poeng: nil, farge: .green, visTom: true)
             } else {
             ForEach(rader) { r in ListeRadView(rad: r, visFrist: true) }
-            HStack(spacing: 12) {
-                Image(systemName: "plus.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
-                TextField(valgt == "handle" ? "Legg til vare" : "Legg til noe å huske", text: $ny)
-                    .focused($fokus)
-                    .submitLabel(.done)
-                    .onSubmit {
-                        let t = ny; ny = ""
-                        Task { await store.leggTil(t, liste: valgt, frist: gyldigFrist) }
-                        fokus = true
-                    }
-                if valgt == "huske" {
-                    Menu {
-                        Button("I dag") { frist = Dato.idag }
-                        Button("I morgen") { frist = Dato.imorgen }
-                        Button("Velg dato") { velgDato = true }
-                        Button("Ingen dato") { frist = nil }
-                    } label: {
-                        Label(gyldigFrist.map { Dato.fristTekst($0) } ?? "Dato", systemImage: "calendar")
-                            .font(.subheadline)
-                    }
-                }
-            }
-            .frame(minHeight: 44)
+            NyttAHuske()
             }
         }
+    }
+
+    private var rader: [ListeRad] {
+        store.liste.filter { $0.liste == valgt }.sorted { a, b in
+            if a.done != b.done { return !a.done }
+            let fa = a.frist ?? "9", fb = b.frist ?? "9"
+            if fa != fb { return fa < fb }
+            return a.created_at < b.created_at
+        }
+    }
+}
+
+/// Feltet for noe nytt på huskelista, med dato. Det samme i lista på telefonen og på veggen (Tor 28.12.2026).
+struct NyttAHuske: View {
+    @EnvironmentObject var store: Store
+    /// Arket på veggen: det som står i feltet når arket lukkes, legges også til
+    var lagreVedLukking = false
+    @State private var ny = ""
+    @State private var frist: String? = Dato.idag
+    @State private var velgDato = false
+    @State private var dato = Date()
+    @FocusState private var fokus: Bool
+    /// Datoen som gjelder nå: «I dag» valgt i går (appen lå åpen over midnatt) er dagens dato (kontroll 22.12.2026)
+    private var gyldigFrist: String? { frist.map { max($0, Dato.idag) } }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "plus.circle.fill")
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            TextField("Legg til noe å huske", text: $ny)
+                .focused($fokus)
+                .submitLabel(.done)
+                .onSubmit { leggTil(); fokus = true }
+            Menu {
+                Button("I dag") { frist = Dato.idag }
+                Button("I morgen") { frist = Dato.imorgen }
+                Button("Velg dato") { velgDato = true }
+                Button("Ingen dato") { frist = nil }
+            } label: {
+                Label(gyldigFrist.map { Dato.fristTekst($0) } ?? "Dato", systemImage: "calendar")
+                    .font(.subheadline)
+            }
+        }
+        .frame(minHeight: 44)
+        .onAppear { if lagreVedLukking { fokus = true } }
+        .onDisappear { if lagreVedLukking { leggTil() } }
         .sheet(isPresented: $velgDato) {
             NavigationStack {
                 DatePicker("Frist", selection: $dato, in: Date()..., displayedComponents: .date)
@@ -351,12 +370,50 @@ struct ListeSeksjon: View {
         }
     }
 
-    private var rader: [ListeRad] {
-        store.liste.filter { $0.liste == valgt }.sorted { a, b in
-            if a.done != b.done { return !a.done }
-            let fa = a.frist ?? "9", fb = b.frist ?? "9"
-            if fa != fb { return fa < fb }
-            return a.created_at < b.created_at
+    private func leggTil() {
+        let t = ny.trimmingCharacters(in: .whitespacesAndNewlines), f = gyldigFrist
+        ny = ""
+        guard !t.isEmpty else { return }
+        Task { await store.leggTil(t, liste: "huske", frist: f) }
+    }
+}
+
+/// Feltet som ark fra huskeliste-flisa, så tastaturet aldri dekker det
+private struct HuskeArk: View {
+    @Environment(\.dismiss) private var lukk
+    var body: some View {
+        NavigationStack {
+            List { NyttAHuske(lagreVedLukking: true) }
+                .navigationTitle("Huskeliste")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+/// Toppen på handleliste- og huskeliste-flisa: tittelen, og pluss øverst til høyre. React Native-veggen flytter Maksimer
+/// til venstre for plussen (storHoyre i App.tsx).
+private struct FlisTopp: View {
+    let tittel, ikon, pluss: String
+    var farge: Color = .secondary
+    let leggTil: () -> Void
+    @Environment(\.flisBlekk) private var blekk
+    @Environment(\.flisTradisjonell) private var tradisjonell
+
+    var body: some View {
+        HStack {
+            Label { Text(tittel.uppercased()) } icon: { Image(systemName: ikon) }
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(tradisjonell ? farge : .secondary)
+            Spacer(minLength: 0)
+            Button(action: leggTil) {
+                Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(blekk)
+            .accessibilityLabel(pluss)
+            .padding(-12)   // trykkflaten går ut i kanten av flisa, så tittellinja ikke blir høyere
         }
     }
 }
@@ -774,8 +831,30 @@ private struct BrevFlis: View {
 
 private struct BeskjedFlis: View {
     @EnvironmentObject var store: Store
+    /// «+ N eldre» er trykket: alle beskjedene i flisa, til han trykker igjen
+    @State private var alle = false
+
     var body: some View {
-        if let b = store.beskjeder.first {
+        if alle, store.beskjeder.count > 1 {
+            Flis(tittel: "Beskjeder", ikon: "heart.fill", farge: .pink, bakgrunn: AnyShapeStyle(Color.pink.opacity(0.05)), farger: VeggFarge.beskjed) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(store.beskjeder) { b in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(b.fra ?? "?") · \(Dato.naar(b.created_at))").font(.subheadline).foregroundStyle(.secondary)
+                                if let t = b.tekst, !t.isEmpty { Text(t).font(.title3.weight(.semibold)) }
+                                if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable().frame(maxHeight: 260) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contextMenu {
+                                Button(role: .destructive) { Task { await store.fjern(b) } } label: { Label("Fjern", systemImage: "archivebox") }
+                            }
+                        }
+                    }
+                }
+                bytt("Bare den siste", "chevron.up")
+            }
+        } else if let b = store.beskjeder.first {
             Flis(tittel: "Beskjed fra \(b.fra ?? "?") · \(Dato.naar(b.created_at))", ikon: "heart.fill", farge: .pink,
                  bakgrunn: AnyShapeStyle(Color.pink.opacity(b.sett_at == nil ? 0.10 : 0.05)),
                  farger: VeggFarge.beskjed) {
@@ -788,7 +867,7 @@ private struct BeskjedFlis: View {
                 }
                 if let t = b.tegning, !t.strokes.isEmpty { TegningVisning(tegning: t).equatable() }
                 if store.beskjeder.count > 1 {
-                    Text("+ \(store.beskjeder.count - 1) eldre").font(.subheadline).foregroundStyle(.secondary)
+                    bytt("+ \(store.beskjeder.count - 1) eldre", "chevron.down")
                 }
             }
             .contextMenu {
@@ -800,17 +879,29 @@ private struct BeskjedFlis: View {
             }
         }
     }
+
+    private func bytt(_ tekst: String, _ symbol: String) -> some View {
+        Button { withAnimation(.snappy) { alle.toggle() } } label: {
+            HStack(spacing: 6) { Text(tekst); Image(systemName: symbol) }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 /// Huskelista som egen flis (Tor 28.12.2026): den samme lista som på telefonen og «Husk» til Siri. Det som haster, øverst.
 private struct HuskeFlis: View {
     @EnvironmentObject var store: Store
     @Environment(\.flisBlekk) private var blekk
+    @State private var nytt = false
 
     var body: some View {
         let rader = store.liste.filter { $0.liste == "huske" && !$0.done }
             .sorted { ($0.frist ?? "9", $0.created_at) < ($1.frist ?? "9", $1.created_at) }
-        Flis(tittel: "Huskeliste", ikon: "pin.fill", farger: VeggFarge.huske) {
+        Flis(tittel: nil, ikon: nil, farger: VeggFarge.huske) {
+            FlisTopp(tittel: "Huskeliste", ikon: "pin.fill", pluss: "Legg til noe å huske") { nytt = true }
             if rader.isEmpty {
                 Text("Ingenting å huske.").font(.title2).foregroundStyle(.secondary)
             } else {
@@ -818,6 +909,7 @@ private struct HuskeFlis: View {
             }
         }
         .dynamicTypeSize(.large ... .xLarge)
+        .sheet(isPresented: $nytt) { HuskeArk().environmentObject(store) }
     }
 
     private func rad(_ r: ListeRad) -> some View {
@@ -834,7 +926,7 @@ private struct HuskeFlis: View {
             }
             .foregroundStyle(blekk)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(minHeight: 40)
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -842,23 +934,41 @@ private struct HuskeFlis: View {
     }
 }
 
+/// Den felles handlelista (felles/Handle): trykk krysser av, med samme Angre-boble som i Handle. Pluss åpner «Ny vare».
 private struct HandleFlis: View {
-    @EnvironmentObject var store: Store
+    @ObservedObject private var lager = HandleLager.felles
+    @Environment(\.flisBlekk) private var blekk
+    @State private var ny = false
+
     var body: some View {
-        let h = store.liste.filter { $0.liste == "handle" && !$0.done }.sorted { $0.created_at < $1.created_at }
-        Flis(tittel: "Handleliste", ikon: "cart.fill", farge: .green, farger: VeggFarge.handle) {
-            if h.isEmpty {
+        let varer = lager.varer
+        Flis(tittel: nil, ikon: nil, farger: VeggFarge.handle) {
+            FlisTopp(tittel: varer.isEmpty ? "Handleliste" : "Handleliste · \(varer.count)", ikon: "cart.fill", pluss: "Ny vare", farge: .green) { ny = true }
+            if varer.isEmpty {
                 Text("Ingenting å handle.").font(.title2).foregroundStyle(.secondary)
             } else {
-                HStack(alignment: .firstTextBaseline) {
-                    // Hele varer: får ikke alle plass, står «og N til» i stedet for en kuttet linje
-                    SomFårPlass(antall: h.count, maks: 40) { n in
-                        Text(h.prefix(n).map(\.tekst).joined(separator: " · ")).font(.title2.weight(.medium))
-                    }
-                    Text("\(h.count)").font(.title.weight(.bold)).foregroundStyle(.green).monospacedDigit()
-                }
+                // Hele rader: får ikke alle plass, står «og N til»
+                SomFårPlass(antall: varer.count) { n in ForEach(varer.prefix(n)) { rad($0) } }
             }
         }
+        .dynamicTypeSize(.large ... .xLarge)
+        .sheet(isPresented: $ny) { HandleNyVare() }
+    }
+
+    private func rad(_ v: HandleVare) -> some View {
+        Button { lager.kryssAv(v) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "circle").font(.title3).foregroundStyle(.secondary)
+                Text(v.tekst).font(.title3.weight(.medium)).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(blekk)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Kryss av \(v.tekst)")
     }
 }
 
