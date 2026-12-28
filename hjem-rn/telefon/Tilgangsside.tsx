@@ -20,7 +20,7 @@ export function TilgangTelefon({ lukk }: { lukk: () => void }) {
   useEffect(() => start(), []);
   const klar = useTilstand().klar, [a, sett] = useState<App | null>(null);
   if (!klar || !kanStyre()) return null;
-  const rull = (el: React.ReactNode) => <ScrollView contentContainerStyle={{ padding: PLASS, paddingTop: 4, paddingBottom: 90, gap: 18 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">{el}</ScrollView>;
+  const rull = (el: React.ReactNode) => <ScrollView contentContainerStyle={{ padding: PLASS, paddingTop: 4, paddingBottom: 90, gap: 18 }} keyboardShouldPersistTaps="handled">{el}</ScrollView>;
   // Oversikten blir liggende under, så den står der han slapp den
   return <View style={{ flex: 1 }}><Skall tittel="Elisabeths fliser" under="Det hun kan bygge veggen sin med" tilbake={lukk}>{rull(<Oversikt aapne={sett} />)}</Skall>{a ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}><Skall tittel={a.navn} tilbake={() => sett(null)}>{rull(<Appside a={a} />)}</Skall></View> : null}</View>;
 }
