@@ -1572,3 +1572,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: den indre skjermen er iPad-veggen i samme mål, krympet, og flisene er live på begge. Ytre skjerm er uendret. Se hjem-ios/DESIGN.md nederst. Nye filer: VeggSpeil.swift.
 - Hvorfor: Tor vil feilsøke og utvikle iPad-veggen fra telefonen.
 - Angre: revert commiten «Hjemme: iPad-veggen live på den indre skjermen til iPhone Duo».
+- 28.12 kl. 03.13: veggskjermen får beskjed fra serveren når klokka trykkes, i stedet for å spørre hvert 3. sekund. Ikke noe synlig er endret. På besøk sier klokka ikke lenger at veggen er åpen. Angre: revert commiten «Hjemme: klokka åpner veggen uten stadige spørsmål».

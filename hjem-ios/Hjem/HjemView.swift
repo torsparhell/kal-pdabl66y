@@ -545,8 +545,6 @@ struct VeggView: View {
         .background(Color(.systemGroupedBackground))
         .dynamicTypeSize(.xxLarge ... .accessibility3)
         .modifier(VeggHenting())
-        // Flyttes en flis på iPaden eller iPhone Duo, flyttes den her med en gang
-        .task { await VeggSynk.shared.lytt() }
     }
 
     @ViewBuilder private func vegginnhold(_ f: VeggFlis) -> some View {

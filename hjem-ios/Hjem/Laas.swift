@@ -147,6 +147,8 @@ struct VeggHenting: ViewModifier {
                     try? await Task.sleep(for: .seconds(120))
                 }
             }
+            // Fliser flyttet på den andre skjermen, og trykk på klokka, kommer med en gang
+            .task { await VeggSynk.shared.lytt() }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                 Task { await data.lastOppgaver(); await VeggKalender.shared.hent() }
             }

@@ -157,17 +157,44 @@ final class Naerhet: NSObject, ObservableObject {
 
     private struct Forespørsel: Decodable { let handling: String?; let bedt: String? }
 
+    /// Når serveren sist ble spurt, og et spørsmål som kom mens veggen sto på besøk (åpner ikke senere heller)
+    private var spurtSist = Date.distantPast
+    private var avslått: String?
+    private var spør = false, spørIgjen = false
+
+    /// Serveren sier fra at klokka har bedt om noe (VeggSynk). Bare veggskjermen svarer, ikke speilet på iPhone Duo.
+    func klokkaRopte() {
+        guard lytter != nil else { return }
+        Task { await hørKlokka() }
+    }
+
     /// Henter det klokka har bedt om, og kvitterer så den vet at veggen fikk det
     private func hørKlokka() async {
+        // Et rop mens et spørsmål er i gang, kan gjelde noe nyere enn svaret: spør en gang til etterpå
+        guard !spør else { spørIgjen = true; return }
+        spør = true
+        defer {
+            spør = false
+            if spørIgjen { spørIgjen = false; klokkaRopte() }
+        }
+        spurtSist = Date()
         do {
             let minutter = Self.tall(Self.minuttNøkkel, Self.minuttStandard)
             let data = try await API.shared.rest("POST", "rpc/hjem_vegg_opplas_les", body: JSONEncoder().encode(["p_minutter": minutter]))
             let f = try JSONDecoder().decode(Forespørsel.self, from: data)
             guard let handling = f.handling, let bedt = f.bedt else { return }
-            if handling == "las" { lås() } else { åpneEnStund() }
+            guard bedt != avslått else { return }
+            switch handling {
+            case "las": lås()
+            // På besøk åpner ikke klokka, og den får heller ikke svar om at veggen er åpen
+            case "apne" where besøk: avslått = bedt; return
+            case "apne": åpneEnStund()
+            default: return
+            }
             _ = try await API.shared.rest("POST", "rpc/hjem_vegg_opplas_tatt", body: JSONEncoder().encode(["p_bedt": bedt]))
         } catch {
-            // Uten nett prøves det igjen om tre sekunder; hovedskjermen viser alt at den er frakoblet
+            // Prøves igjen om tre sekunder; hovedskjermen viser alt at den er frakoblet
+            spurtSist = .distantPast
         }
     }
 
@@ -211,7 +238,10 @@ final class Naerhet: NSObject, ObservableObject {
             lytter = CBCentralManager(delegate: self, queue: .main)
             klokke = Task {
                 while !Task.isCancelled {
-                    if UIApplication.shared.applicationState == .active { await hørKlokka() }
+                    // Serveren sier fra selv når klokka trykkes (28.12.2026). Er forbindelsen nede, spørres det hvert
+                    // 3. sekund: klokka gir opp etter ti. Ellers hvert minutt, som reserve.
+                    let mellom: TimeInterval = VeggSynk.shared.direkte ? 60 : 3
+                    if UIApplication.shared.applicationState == .active, Date().timeIntervalSince(spurtSist) >= mellom - 0.5 { await hørKlokka() }
                     try? await Task.sleep(for: .seconds(3))
                 }
             }

@@ -67,6 +67,11 @@ final class VeggSynk: ObservableObject {
     private var avvist = false
     private var bruker = false
     private var lytter: AnyCancellable?
+    /// Forbindelsen som er i gang, og om serveren har svart på siste livstegn
+    private var forbindelse: URLSessionWebSocketTask?
+    private var harSvart = true
+    /// Endringer kommer av seg selv nå, så det trengs ikke å spørres
+    var direkte: Bool { forbindelse != nil }
 
     private var erVeggskjerm: Bool { UIDevice.current.userInterfaceIdiom == .pad && Store.shared.erFastVegg }
 
@@ -182,7 +187,12 @@ final class VeggSynk: ObservableObject {
 
     // MARK: Inn
 
-    func hent() async {
+    /// Den faste runden: med direkte forbindelse sendes bare det som eventuelt ligger igjen
+    func oppdater() async {
+        if direkte { await send() } else { await hent() }
+    }
+
+    private func hent() async {
         guard !avvist, API.shared.isLoggedIn else { return }
         let nr = sendt
         do {
@@ -222,33 +232,58 @@ final class VeggSynk: ObservableObject {
         ws.resume()
         let emne = "realtime:vegg"
         let config: [String: Any] = ["broadcast": ["self": false], "presence": ["key": ""],
-                                     "postgres_changes": [["event": "*", "schema": "public", "table": "hjem_innstillinger"]]]
+                                     "postgres_changes": [["event": "*", "schema": "public", "table": "hjem_innstillinger"],
+                                                          ["event": "*", "schema": "public", "table": "hjem_vegg_opplas"]]]
         Self.sendTil(ws, ["topic": emne, "event": "phx_join", "payload": ["config": config, "access_token": nøkkel], "ref": "1"])
+        harSvart = true
         let hjerte = Task {
             // Innloggingen varer en time: etter 45 minutter kobles det til på nytt med en fersk
             for runde in 1...108 {
                 try? await Task.sleep(for: .seconds(25))
                 guard !Task.isCancelled else { return }
+                // Ikke noe svar på forrige livstegn: forbindelsen er død selv om den ser åpen ut
+                guard harSvart else { break }
+                harSvart = false
                 Self.sendTil(ws, ["topic": "phoenix", "event": "heartbeat", "payload": [String: Any](), "ref": "h\(runde)"])
             }
             ws.cancel(with: .goingAway, reason: nil)
         }
-        defer { hjerte.cancel(); ws.cancel(with: .goingAway, reason: nil) }
+        defer {
+            hjerte.cancel()
+            ws.cancel(with: .goingAway, reason: nil)
+            if forbindelse === ws { forbindelse = nil }
+        }
         var koblet = false
         return await withTaskCancellationHandler {
             while !Task.isCancelled, let m = try? await ws.receive() {
                 guard case .string(let s) = m,
                       let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any],
-                      o["topic"] as? String == emne, let hva = o["event"] as? String else { continue }
+                      let tema = o["topic"] as? String, let hva = o["event"] as? String else { continue }
+                harSvart = true
+                guard tema == emne else { continue }
                 let payload = o["payload"] as? [String: Any] ?? [:]
                 switch hva {
                 case "phx_reply":
                     guard payload["status"] as? String == "ok" else { return koblet }
-                    if !koblet { koblet = true; Task { await hent() } }   // det som skjedde mens vi ikke hørte
+                    koblet = true
                 case "phx_error", "phx_close": return koblet
-                case "system" where payload["status"] as? String == "error": return koblet
+                case "system":
+                    // Først nå er tabellene med
+                    guard payload["status"] as? String == "ok" else { return false }
+                    if forbindelse !== ws {
+                        forbindelse = ws
+                        Task { await hent() }   // det som skjedde mens vi ikke hørte
+                        Naerhet.shared.klokkaRopte()
+                    }
                 case "postgres_changes":
-                    if let rad = (payload["data"] as? [String: Any])?["record"] as? [String: Any] { motta(rad: rad) }
+                    let data = payload["data"] as? [String: Any]
+                    guard let rad = data?["record"] as? [String: Any] else { continue }
+                    if data?["table"] as? String == "hjem_vegg_opplas" {
+                        // Kvitteringen er også en endring: da er det ikke noe nytt å hente
+                        if let bedt = rad["bedt"] as? String, bedt != rad["tatt"] as? String { Naerhet.shared.klokkaRopte() }
+                    } else {
+                        motta(rad: rad)
+                    }
                 default: break
                 }
             }
