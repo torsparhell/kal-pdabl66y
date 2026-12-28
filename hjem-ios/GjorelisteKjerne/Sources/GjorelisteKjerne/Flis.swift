@@ -10,18 +10,22 @@ public struct GjorelisteFlis: View {
     let tradisjonell: Bool
     /// Husarbeid-flisa er på den samme veggen: da vises det bare der (Tor 28.12.2026)
     let utenHusarbeid: Bool
+    let visTittel: Bool
+    let tittel: String?
     @StateObject private var holder = Holder.shared
 
-    public init(b: Int, h: Int, bareHus: Bool = false, husarbeid: Bool = false, tradisjonell: Bool = false, utenHusarbeid: Bool = false, okt: @escaping () async throws -> HjemOkt) {
+    public init(b: Int, h: Int, bareHus: Bool = false, husarbeid: Bool = false, tradisjonell: Bool = false, utenHusarbeid: Bool = false,
+                visTittel: Bool = true, tittel: String? = nil, okt: @escaping () async throws -> HjemOkt) {
         self.b = b; self.h = h; self.bareHus = bareHus
         self.husarbeid = husarbeid; self.tradisjonell = tradisjonell; self.utenHusarbeid = utenHusarbeid && !husarbeid
+        self.visTittel = visTittel; self.tittel = tittel
         API.vert = okt
     }
 
     public var body: some View {
         Group {
             if let store = holder.store {
-                Innhold(b: b, h: h, bareHus: bareHus, husarbeid: husarbeid, tradisjonell: tradisjonell, utenHusarbeid: utenHusarbeid).environmentObject(store)
+                Innhold(b: b, h: h, bareHus: bareHus, husarbeid: husarbeid, tradisjonell: tradisjonell, utenHusarbeid: utenHusarbeid, visTittel: visTittel, tittel: tittel).environmentObject(store)
             } else {
                 VStack(spacing: 8) {
                     ProgressView()
@@ -109,6 +113,8 @@ private struct Innhold: View {
     let husarbeid: Bool
     let tradisjonell: Bool
     let utenHusarbeid: Bool
+    let visTittel: Bool
+    let tittel: String?
     @EnvironmentObject var store: Store
     @State private var kjede: ChainGroup?
     @State private var sok = ""
@@ -134,8 +140,8 @@ private struct Innhold: View {
             VStack(alignment: .leading, spacing: husarbeid ? 8 : 10) {
                 if !tradisjonell, h > 1 {
                     if husarbeid { husTopp } else { topp }
-                } else {
-                    Label(husarbeid ? "HUSARBEID" : "GJØRELISTE", systemImage: husarbeid ? "house.fill" : "checklist")
+                } else if visTittel {
+                    Label((tittel ?? (husarbeid ? "Husarbeid" : "Gjøreliste")).uppercased(), systemImage: husarbeid ? "house.fill" : "checklist")
                         .font(.footnote.weight(.bold)).foregroundStyle(.secondary)
                 }
                 if h == 1 { liten } else if husarbeid { hus } else { stor }

@@ -54,11 +54,12 @@ final class VeggBudsjett: ObservableObject {
 
 /// Viser innholdet bare når Tor er nær, og henter tallene da
 private struct BareNær<Innhold: View>: View {
+    let type: FlisType
     @ViewBuilder var innhold: Innhold
     @ObservedObject private var nærhet = Naerhet.shared
 
     var body: some View {
-        if nærhet.nær {
+        if VeggLaas.åpen(type) {
             VStack(alignment: .leading, spacing: 10) { innhold }
         } else {
             Button { nærhet.medFinger() } label: { Label("Vises når du er nær, eller trykk for finger", systemImage: "touchid").font(.title3).foregroundStyle(.secondary)
@@ -86,10 +87,11 @@ struct SomFårPlass<Rader: View>: View {
     let antall: Int
     var maks = 14
     @ViewBuilder var rader: (Int) -> Rader
+    @Environment(\.flisRader) private var valgt
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            ForEach((0...min(antall, maks)).reversed(), id: \.self) { n in
+            ForEach((0...min(antall, valgt ?? maks)).reversed(), id: \.self) { n in
                 VStack(alignment: .leading, spacing: 8) {
                     rader(n)
                     if n < antall { Text("og \(antall - n) til").font(.footnote).foregroundStyle(.secondary) }
@@ -107,7 +109,7 @@ struct VeggBudsjettInnhold: View {
     @Environment(\.flisBredde) private var bredde
 
     var body: some View {
-        BareNær {
+        BareNær(type: .budsjett) {
             let valgt = flis.poster ?? VeggBudsjett.standard
             let alle = data.kategorier.filter { valgt.contains($0.navn) }
                 .sorted { (valgt.firstIndex(of: $0.navn) ?? 0) < (valgt.firstIndex(of: $1.navn) ?? 0) }
@@ -133,7 +135,7 @@ struct VeggBudsjettInnhold: View {
             BudsjettFeil()
         }
         .dynamicTypeSize(.large)
-        .task { while !Task.isCancelled { if Naerhet.shared.nær { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
+        .task { while !Task.isCancelled { if VeggLaas.åpen(.budsjett) { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
     }
 
     private func tall(_ k: VeggBudsjett.Kategori) -> (tekst: String, igjen: Double, farge: Color) {
@@ -225,7 +227,7 @@ struct VeggFormueInnhold: View {
     @ObservedObject private var data = VeggBudsjett.shared
 
     var body: some View {
-        BareNær {
+        BareNær(type: .formue) {
             let punkter = Array(data.formue.suffix(maneder))
             if let siste = punkter.last, let første = punkter.first {
                 let endring = siste.sum - første.sum
@@ -261,7 +263,7 @@ struct VeggFormueInnhold: View {
             }
             BudsjettFeil()
         }
-        .task { while !Task.isCancelled { if Naerhet.shared.nær { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
+        .task { while !Task.isCancelled { if VeggLaas.åpen(.formue) { await data.hent() }; try? await Task.sleep(for: .seconds(5)) } }
     }
 }
 
@@ -275,7 +277,7 @@ struct VeggSparemalInnhold: View {
     @Environment(\.flisBlekk) private var blekk
 
     var body: some View {
-        BareNær {
+        BareNær(type: .sparemal) {
             let mål = data.sparemal.filter { !(flis.skjulte ?? []).contains($0.id) }
             let spalter = bredde > 1 ? 2 : 1
             if mål.isEmpty, data.sparemalLest, case .klar = data.sparing {

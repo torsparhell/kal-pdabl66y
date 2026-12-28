@@ -92,6 +92,7 @@ private struct FlisApp: Identifiable {
         FlisApp(navn: "Vær", symbol: "cloud.sun.fill", farge: .cyan, typer: [.vaer]),
         FlisApp(navn: "Klokke", symbol: "clock.fill", farge: .gray, typer: [.klokke]),
         FlisApp(navn: "Bilder", symbol: "photo.fill", farge: .pink, typer: [.bilder]),
+        FlisApp(navn: "Smartflis", symbol: "sparkles.rectangle.stack", farge: .indigo, typer: [.smart]),
         FlisApp(navn: "Penger", symbol: "creditcard.fill", farge: .purple, typer: [.sparemal, .formue, .budsjett]),
     ]
 

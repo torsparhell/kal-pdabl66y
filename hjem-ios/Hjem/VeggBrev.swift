@@ -144,7 +144,7 @@ struct VeggBrevInnhold: View {
     var body: some View {
         if vegg.brev.isEmpty, vegg.hentet, vegg.feil == nil {
             Text("Ingen uleste e-poster.").font(.title3).foregroundStyle(.secondary)
-        } else if naerhet.nær {
+        } else if VeggLaas.åpen(.brev) {
             liste.dynamicTypeSize(.large)
         } else {
             Button { naerhet.medFinger() } label: {

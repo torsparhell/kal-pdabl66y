@@ -457,18 +457,18 @@ struct SpotifyFlis: View {
 
     var body: some View {
         Flis(tittel: nil, ikon: nil, farger: VeggFarge.spotify) {
-            HStack {
-                Label("SPOTIFY", systemImage: "music.note").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if spotify.klient != nil, !(lav && flis.b == 1) {
-                    Button { visLister = true } label: {
-                        Image(systemName: "music.note.list").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(blekk)
-                    .accessibilityLabel("Spillelister")
-                    .padding(-12)
+            let tittel = FlisTittel(flis)
+            if tittel.vis {
+                HStack {
+                    Label((tittel.tekst ?? "Spotify").uppercased(), systemImage: tittel.ikon ?? "music.note")
+                        .font(.footnote.weight(.bold)).foregroundStyle(tittel.farge ?? .secondary)
+                    Spacer(minLength: 0)
+                    listeknapp
                 }
+            } else {
+                // Uten tittel ligger knappen oppå, i samme hjørne
+                Color.clear.frame(maxWidth: .infinity).frame(height: 0).overlay(alignment: .topTrailing) { listeknapp.padding(.trailing, 2) }
+                    .padding(.bottom, -8).zIndex(1)
             }
             if spotify.klient == nil {
                 Text("Koblingen til Spotify er ikke satt opp ennå.").font(.title3).foregroundStyle(.secondary)
@@ -491,6 +491,18 @@ struct SpotifyFlis: View {
         .dynamicTypeSize(.large)
         .task { await spotify.hold() }
         .sheet(isPresented: $visLister) { SpotifyLister() }
+    }
+
+    @ViewBuilder private var listeknapp: some View {
+        if spotify.klient != nil, !(lav && flis.b == 1) {
+            Button { visLister = true } label: {
+                Image(systemName: "music.note.list").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(blekk)
+            .accessibilityLabel("Spillelister")
+            .padding(-12)
+        }
     }
 
     private var omslag: some View {

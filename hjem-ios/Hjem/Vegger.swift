@@ -232,6 +232,7 @@ extension FlisType {
         case .smarthus: VeggFarge.smarthus[1]
         case .spotify: VeggFarge.spotify[1]
         case .huske: VeggFarge.huske[1]
+        case .smart: .indigo
         case .profil: .gray
         }
     }
