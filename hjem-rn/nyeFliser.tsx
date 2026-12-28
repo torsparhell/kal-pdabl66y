@@ -122,13 +122,14 @@ function Liste({ id, i, stor, maksimer }: { id: string; i: Innhold; stor: boolea
     <Flate farge={farge(i)} ikon="checklist" tittel={i.navn || 'Liste'}>
       {stor ? <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{punkter.map((p) => <View key={p.id}>{p.rad}</View>)}</ScrollView>
         : <HeleRader rader={punkter} skjult={settSkjult} />}
-      <View style={st.rad}>
+      {/* Trykk i skrivefeltet skal ikke minimere flisa */}
+      <Pressable style={st.rad} accessible={false} onPress={() => {}}>
         <Ikon navn="plus" str={20} />
         <TextInput value={ny} onChangeText={settNy} onSubmitEditing={leggTil} onBlur={leggTil} submitBehavior="submit" placeholder="Legg til"
           placeholderTextColor="rgba(255,255,255,.75)" returnKeyType="done" maxFontSizeMultiplier={1.2} style={st.felt} accessibilityLabel="Legg til i lista" />
         {/* På samme linje, så en liten flis også har plass til en rad */}
         {!stor && skjult ? <Resten tekst={`og ${skjult} til`} trykk={maksimer} /> : null}
-      </View>
+      </Pressable>
     </Flate>
   );
 }

@@ -249,6 +249,24 @@ enum SBHjem {
         try? await Task.sleep(for: .seconds(1))
     }
 
+    /// Trykk hvor som helst maksimerer flisa, og neste trykk minimerer den (Tor 28.12.2026)
+    static func prøvTrykk() async {
+        RNBro.shared.ta("hjem.prove.rn.valg.stor", Data(#"{"v":"overalt"}"#.utf8))
+        try? await Task.sleep(for: .seconds(2))
+        func fliser() -> Int { RNBro.shared.rammer.count }
+        let før = fliser()
+        guard før > 1, let r = RNBro.shared.rammer.first else { noter("trykk: for få ekte fliser (\(før))"); return }
+        var sett: [String] = []
+        for _ in 0..<3 {
+            RNBro.shared.trykk(r.flis.type, CGPoint(x: 20, y: 20), CGSize(width: r.b, height: r.h))
+            try? await Task.sleep(for: .seconds(2))
+            sett.append("\(fliser()) flis(er), bredde \(Int(RNBro.shared.rammer.first { $0.flis.type == r.flis.type }?.b ?? 0))")
+        }
+        noter("trykk på \(r.flis.type.rawValue): før \(før) fliser, bredde \(Int(r.b)); etter hvert trykk \(sett)")
+        RNBro.shared.trykk(r.flis.type, CGPoint(x: 20, y: 20), CGSize(width: r.b, height: r.h))
+        try? await Task.sleep(for: .seconds(1))
+    }
+
     static var scener: [SBScene] {
         [
             SBScene("vegg", sider: 1, for_: { legg(fest: false) }, etter: { await skriv("vegg") }) { vegg },
@@ -257,6 +275,7 @@ enum SBHjem {
             SBScene("vegger", sider: 1, etter: { await prøvVegger() }) { vegg },
             SBScene("legg-til", sider: 1, etter: { Vegg.shared.visLeggTil = true; await skriv("legg-til") }) { vegg },
             SBScene("flisvalg", sider: 1, etter: { await prøvFlisvalg() }) { vegg },
+            SBScene("trykk", sider: 1, etter: { await prøvTrykk() }) { vegg },
             SBScene("topp", sider: 1, etter: { await prøvTopp() }) { vegg },
         ]
     }

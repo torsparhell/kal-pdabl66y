@@ -108,6 +108,13 @@ function Vegg() {
 
   const erStor = (f: Flis) => stor?.id === f.id;
   const maksimer = (id: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); settStor({ id, tid: Date.now() }); };
+  /** Trykk utenfor knapper og avkrysning: maksimerer flisa, og minimerer den når den er stor (Tor 28.12.2026) */
+  const trykket = (id: string) => {
+    if (!stor) { maksimer(id); return; }
+    if (stor.id !== id) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    settStor(null);
+  };
   const ramme = (f: Flis) => {
     if (erStor(f)) return { x: LUFT, y: TOPP, b: mal.b - 2 * LUFT, h: mal.h - TOPP - LUFT };
     const r = { x: LUFT + f.x * (cb + LUFT), y: f.y * (ch + LUFT), b: f.b * cb + (f.b - 1) * LUFT, h: f.h * ch + (f.h - 1) * LUFT };
@@ -129,7 +136,7 @@ function Vegg() {
     if (!t.trykk) return;
     const id = t.trykk.id;
     utfort('trykk');
-    if (valg === 'overalt' && !stor && !t.rediger && fliser().some((a) => a.id === id)) maksimer(id);
+    if (valg === 'overalt' && !t.rediger && fliser().some((a) => a.id === id)) trykket(id);
   }, [t.trykk]);
   const kanStor = !stor && !t.rediger;
   // Hold på en flis: rediger, som på den vanlige veggen
@@ -238,7 +245,7 @@ function Vegg() {
           <View key={f.id} pointerEvents={stor && !erStor(f) ? 'none' : 'box-none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, opacity: stor && !erStor(f) ? 0 : 1, zIndex: dra?.id === f.id ? 1 : 0 }}>
             <Bevegelse stil={t.apning ?? 'Vend'} runde={runde.current} plass={f.y * 3 + f.x} midt={{ x: mal.b / 2 - r.x - r.b / 2, y: mal.h / 2 - r.y - r.h / 2 }} vugg={erNy(f) ? vugg(f) : 0} rolig={rolig}>
               {erNy(f) ? (
-                <Pressable style={{ flex: 1 }} accessible={false} pointerEvents={t.rediger ? 'none' : 'auto'} disabled={!kanStor} delayLongPress={600} onLongPress={hold} onPress={() => { if (valg === 'overalt') maksimer(f.id); }}>
+                <Pressable style={{ flex: 1 }} accessible={false} pointerEvents={t.rediger ? 'none' : 'auto'} disabled={t.rediger} delayLongPress={600} onLongPress={hold} onPress={() => { if (valg === 'overalt') trykket(f.id); }}>
                   <NyFlis id={f.id} b={r.b} h={r.h} stor={erStor(f)} maksimer={() => maksimer(f.id)} />
                 </Pressable>
               ) : null}
