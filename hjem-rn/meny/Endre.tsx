@@ -3,22 +3,25 @@ import { Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { type Flis, les, velgDato } from '../bro';
 import { type Hendelse, useKilde } from '../fliser/data';
+import { husMulige } from '../fliser/hus-krok';
 import type { FlisType, Valg } from '../fliser/typer';
 import { Ikon } from '../felles';
 import { boble } from './butikk';
 import { Ark, Brikke, Brikker, Bryterrad, Dager, Fargevalg, Gruppe, KlRad, Lenke, Rad, Segment, st, Stepper, Tekstfelt, Tk, tikk, useFarger, useNav } from './deler';
-import { finnType, katalog, populaere } from './katalog';
+import { bareProfil, finnType, populaere } from './katalog';
 import { NAARLAAST, naarLaast, useAapen } from './laast';
+import { SmartValg } from '../smart/SmartValg';
 import { useLager } from './lager';
+import { erListe } from './rull';
 import { Forhaandsvisning } from './RNFlis';
 import { dagord, kl } from './tid';
-import { byttUt, delBunke, fliser, hendelseNaa, kopierTil, lagBunke, lagreMinStandard, navnPaa, settValg, stemninger, tilbakestill, valgFor, visPaa } from './vegg';
+import { byttUt, delBunke, fliser, hendelseNaa, katalogFor, kopierTil, lagBunke, lagreMinStandard, navnPaa, settValg, stemninger, tilbakestill, valgFor, visPaa } from './vegg';
 
 // Blyanten (Tor 28.12.2026): utseendene som bilder og høyst fem valg først. Alt annet ligger under «Flere valg», og har en standard som virker.
 
 const FORST = 5;
 /** Tegnes likt for alle flisene under «Flere valg», også når flisa har dem i sin egen liste */
-const FELLESVALG = new Set(['navn', 'ikon', 'farge', 'skrift', 'visTittel', 'naarLaast', 'naarBesok', 'hvem', 'trykk', 'hold', 'tom']);
+const FELLESVALG = new Set(['navn', 'ikon', 'farge', 'skrift', 'visTittel', 'naarLaast', 'naarBesok', 'hvem', 'trykk', 'hold', 'tom', 'rull']);
 const UTSEENDE = new Set(['utseende', 'stil', 'form', 'visning']);
 export const SYMBOLER = ['star.fill', 'heart.fill', 'house.fill', 'tram.fill', 'car.fill', 'airplane', 'cart.fill', 'fork.knife', 'cup.and.saucer.fill', 'pawprint.fill', 'leaf.fill', 'snowflake', 'sun.max.fill', 'moon.fill', 'music.note', 'film.fill', 'gamecontroller.fill', 'figure.run', 'dumbbell.fill', 'hammer.fill', 'lightbulb.fill', 'bed.double.fill', 'gift.fill', 'calendar', 'checklist', 'book.fill', 'camera.fill', 'person.2.fill'];
 
@@ -40,6 +43,7 @@ export function Flisvalg({ f, t, lukk, lagEgen }: { f: Flis; t: FlisType; lukk: 
     <>
       {bilder.length ? null : <View style={{ alignItems: 'center' }}><Forhaandsvisning t={t} b={f.b} h={f.h} valg={valg} bredde={Math.min(420, nav.bredde - 32)} hoyde={210} /></View>}
       {bilder.map((v) => <Utseender key={v.id} v={v as Valg & { slag: 'ett' }} f={f} t={t} valg={valg} sett={(x) => sett(v, x)} />)}
+      {f.type === 'smart' ? <SmartValg f={f} /> : null}
       <Gruppe>
         {forst.map((v) => <Valgrad key={v.id} v={v} verdi={valg[v.id]} sett={(x) => sett(v, x)} />)}
         {visNaar ? <Tomvalg key="tom" f={f} t={t} valg={valg} sett={sett} navn="Når den ikke skal vises" staar="Bare navnet" /> : null}
@@ -110,8 +114,8 @@ export function Bildevalg({ navn, verdi, sett }: { navn: string; verdi?: string;
   );
 }
 function FraKilde({ v, verdi, sett }: { v: Valg & { slag: 'fra' }; verdi: unknown; sett: (x: unknown) => void }) {
-  const egne = v.kilde === '§fliser' || v.kilde === 'moduser', k = useKilde(egne ? '§' : v.kilde) as { status: string; data?: unknown }, [alle, settAlle] = useState(false);
-  const l: Mulig[] = v.kilde === 'moduser' ? stemninger().map((m) => ({ v: m.id, navn: m.navn })) : egne ? [{ v: '', navn: 'Ingenting' }, ...populaere(katalog(), {}).map((t) => ({ v: t.type, navn: t.navn }))] : Array.isArray(k.data) ? k.data.map((x) => (typeof x === 'string' ? { v: x, navn: x } : { v: String((x as { id?: string }).id ?? ''), navn: String((x as { navn?: string }).navn ?? (x as { tittel?: string }).tittel ?? (x as { id?: string }).id ?? '') })).filter((x, i, a) => x.v && a.findIndex((y) => y.v === x.v) === i) : [];
+  const egne = v.kilde === '§fliser' || v.kilde === 'moduser', husvalg = v.kilde.startsWith('hus.'), k = useKilde(egne ? '§' : husvalg ? 'hus' : v.kilde) as { status: string; data?: unknown }, [alle, settAlle] = useState(false);
+  const l: Mulig[] = v.kilde === 'moduser' ? stemninger().map((m) => ({ v: m.id, navn: m.navn })) : egne ? [{ v: '', navn: 'Ingenting' }, ...populaere(katalogFor(), {}).map((t) => ({ v: t.type, navn: t.navn }))] : Array.isArray(k.data) ? (husvalg ? husMulige(v.kilde, k.data as Parameters<typeof husMulige>[1]) : k.data as unknown[]).map((x) => (typeof x === 'string' ? { v: x, navn: x } : { v: String((x as { id?: string }).id ?? ''), navn: String((x as { navn?: string }).navn ?? (x as { tittel?: string }).tittel ?? (x as { id?: string }).id ?? '') })).filter((x, i, a) => x.v && a.findIndex((y) => y.v === x.v) === i) : [];
   const valgt = v.flere ? (Array.isArray(verdi) ? (verdi as string[]) : []) : typeof verdi === 'string' ? verdi : '';
   return (
     <View style={{ padding: 14, gap: 10 }}>
@@ -132,7 +136,7 @@ export const FAVORITT: Record<string, { navn: string; handling: string; data?: R
 };
 type Hva = 'farge' | 'utseende' | 'vises' | 'trykk' | 'stor' | 'nytt';
 const SIDER: { id: Hva; navn: string; under: string; ikon: string; farge: string }[] = [
-  { id: 'utseende', navn: 'Utseende', under: 'Navn, farge, skrift og symbol', ikon: 'paintpalette.fill', farge: '#7A2B5C' },
+  { id: 'utseende', navn: 'Utseende', under: 'Navn, farge, skrift og lister', ikon: 'paintpalette.fill', farge: '#7A2B5C' },
   { id: 'vises', navn: 'Når den vises', under: 'Låst, besøk, hvem, tider og slutt', ikon: 'eye', farge: '#1C4E80' },
   { id: 'trykk', navn: 'Trykk og plass', under: 'Hva et trykk gjør, og lås plassen', ikon: 'hand.tap.fill', farge: '#0F6E6E' },
   { id: 'stor', navn: 'Når den er stor', under: 'Hvor lenge, og hva den viser', ikon: 'arrow.up.left.and.arrow.down.right', farge: '#5E3AA8' },
@@ -160,14 +164,16 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
         {farge}
         {ett('skrift', 'Skrift', [{ v: 'liten', navn: 'Liten' }, { v: 'vanlig', navn: 'Vanlig' }, { v: 'stor', navn: 'Stor' }], 'vanlig')}
         {eget('visTittel') ? null : <Bryterrad key="vt" navn="Vis tittelen" paa={valg.visTittel !== false} sett={(x) => s('visTittel', 'Tittelen', x)} />}
+        {erListe(t) ? <EttValg key="rull" navn="Rull i lista" mulige={[{ v: '', navn: 'Som i Innstillinger' }, { v: 'paa', navn: 'På' }, { v: 'av', navn: 'Av' }]} valgt={str('rull')} sett={(x) => s('rull', 'Rull i lista', x || null)} /> : null}
         <View key="symbol" style={{ padding: 14, gap: 10 }}><Tk>Symbol</Tk><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[t.ikon, ...SYMBOLER.filter((x) => x !== t.ikon)].map((x) => { const p = (str('ikon') || t.ikon) === x; return <Pressable key={x} onPress={() => { tikk(); s('ikon', 'Symbol', x === t.ikon ? null : x); }} accessibilityRole="button" accessibilityLabel={x} accessibilityState={{ selected: p }} style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: p ? c.bla : c.fyll }}><Ikon navn={x} str={20} farge={p ? '#fff' : c.tekst} /></Pressable>; })}</View></View>
       </Gruppe>
   );
+  const privat = !!bareProfil(t);
   if (hva === 'vises') return (
-      <Gruppe fot={aapen ? undefined : 'Åpne veggen for å endre hva som vises når den er låst.'}>
-        {aapen ? <EttValg key="l" navn="Når veggen er låst" mulige={NAARLAAST} valgt={naarLaast(valg, t.kunNaer)} sett={(x) => s('naarLaast', 'Når veggen er låst', x)} /> : <Rad key="l" navn="Når veggen er låst" verdi={NAARLAAST.find((x) => x.v === naarLaast(valg, t.kunNaer))!.navn} dempet />}
-        {aapen ? <EttValg key="b" navn="Når vi har besøk" mulige={[{ v: '', navn: 'Som låst' }, ...NAARLAAST]} valgt={str('naarBesok')} sett={(x) => s('naarBesok', 'Når vi har besøk', x || null)} /> : null}
-        <EttValg key="hv" navn="Vises for" mulige={[{ v: 'alle', navn: 'Alle' }, { v: 'Tor', navn: 'Tor' }, { v: 'Elisabeth', navn: 'Elisabeth' }, { v: 'begge', navn: 'Oss to' }, { v: 'Gjest', navn: 'Gjester' }]} valgt={str('hvem', t.kunTor ? 'Tor' : 'alle')} sett={(x) => s('hvem', 'Vises for', x)} />
+      <Gruppe fot={aapen || privat ? undefined : 'Åpne veggen for å endre hva som vises når den er låst.'}>
+        {privat ? null : aapen ? <EttValg key="l" navn="Når veggen er låst" mulige={NAARLAAST} valgt={naarLaast(valg, t.kunNaer)} sett={(x) => s('naarLaast', 'Når veggen er låst', x)} /> : <Rad key="l" navn="Når veggen er låst" verdi={NAARLAAST.find((x) => x.v === naarLaast(valg, t.kunNaer))!.navn} dempet />}
+        {aapen && !privat ? <EttValg key="b" navn="Når vi har besøk" mulige={[{ v: '', navn: 'Som låst' }, ...NAARLAAST]} valgt={str('naarBesok')} sett={(x) => s('naarBesok', 'Når vi har besøk', x || null)} /> : null}
+        {privat ? null : <EttValg key="hv" navn="Vises for" mulige={[{ v: 'alle', navn: 'Alle' }, { v: 'Tor', navn: 'Tor' }, { v: 'Elisabeth', navn: 'Elisabeth' }, { v: 'begge', navn: 'Oss to' }, { v: 'Gjest', navn: 'Gjester' }]} valgt={str('hvem', t.kunTor ? 'Tor' : 'alle')} sett={(x) => s('hvem', 'Vises for', x)} />}
         <EttValg key="vt" navn="Vis til" mulige={[{ v: '', navn: 'Alltid' }, ...(h ? [{ v: 'h', navn: `Avtalen er over, ${kl(h.slutt)}` }] : []), { v: 'k', navn: 'Kl. 23 i kveld' }, { v: 'u', navn: 'Uka er over' }, ...(slutt && slutt > naa && ![kveld, helg, h?.slutt].includes(slutt) ? [{ v: 'n', navn: `${dagord(slutt)} ${kl(slutt)}` }] : []), { v: 'd', navn: 'Velg dato' }]} valgt={!slutt || slutt < naa ? '' : slutt === h?.slutt ? 'h' : slutt === kveld ? 'k' : slutt === helg ? 'u' : 'n'}
           sett={async (x) => { const nyTid = x === 'h' ? h!.slutt : x === 'k' ? kveld : x === 'u' ? helg : x === 'd' ? new Date(await velgDato(naa)).setHours(23, 0, 0, 0) : x === 'n' ? slutt! : null; const a = settValg(f, { visSlutt: nyTid, visHendelse: x === 'h' ? h!.id : null }); boble(nyTid ? `Vises til ${dagord(nyTid)} ${kl(nyTid)}` : 'Vises alltid', a); }} />
         <Bryterrad key="t" navn="Bare til bestemte tider" paa={tider} sett={(x) => { const a = settValg(f, x ? { visFra: 6, visTil: 10 } : { visFra: null, visTil: null, visDager: null }); boble('Tidene er endret', a); }} />
@@ -201,7 +207,7 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
   );
 }
 
-const erstatninger = (t: FlisType): Mulig[] => populaere(katalog().filter((x) => x.type !== t.type && x.type !== 'bunke' && x.type !== 'egen' && x.type !== 'epost'), {}).slice(0, 8).map((x) => ({ v: x.type, navn: x.navn }));
+const erstatninger = (t: FlisType): Mulig[] => populaere(katalogFor().filter((x) => x.type !== t.type && x.type !== 'bunke' && x.type !== 'egen' && x.type !== 'epost'), {}).slice(0, 8).map((x) => ({ v: x.type, navn: x.navn }));
 /** Hva som står på plassen når flisa ikke har noe å vise. Aldri et hull han ikke har valgt. */
 function Tomvalg({ t, valg, sett, navn, staar }: { f: Flis; t: FlisType; valg: Record<string, unknown>; sett: Sett; navn: string; staar: string }) {
   const naa = (valg.tom as string) || '', l = erstatninger(t);
@@ -220,7 +226,7 @@ function Steder({ f, t, lukk }: { f: Flis; t: FlisType; lukk: () => void }) {
         </Gruppe>
       ) : null}
       <Gruppe>
-        <Rad key="bytt" ikon="arrow.triangle.2.circlepath" farge="#1C4E80" navn="Bytt til en annen flis" pil trykk={() => nav.aapne('Bytt til', <Velgflis l={populaere(katalog().filter((x) => x.type !== t.type && x.type !== 'bunke'), {})} velg={(x) => { byttUt(f, x.type); lukk(); }} />)} />
+        <Rad key="bytt" ikon="arrow.triangle.2.circlepath" farge="#1C4E80" navn="Bytt til en annen flis" pil trykk={() => nav.aapne('Bytt til', <Velgflis l={populaere(katalogFor().filter((x) => x.type !== t.type && x.type !== 'bunke'), {})} velg={(x) => { byttUt(f, x.type); lukk(); }} />)} />
         {t.type === 'bunke' ? <Rad key="del" ikon="square.stack.3d.up.slash.fill" farge="#5E5040" navn="Del bunken" trykk={() => { delBunke(f); lukk(); }} />
           : andre.length ? <Rad key="bunke" ikon="square.stack.3d.up.fill" farge="#5E3AA8" navn="Legg i bunke med" pil trykk={() => nav.aapne('Legg i bunke med', <Gruppe>{andre.map((x) => <Rad key={x.id} ikon={finnType(x.type)!.ikon} farge={finnType(x.type)!.farge} navn={navnPaa(x)} trykk={() => { lagBunke(f, x); lukk(); }} />)}</Gruppe>)} /> : null}
         <Rad key="std" ikon="bookmark.fill" farge="#1F7A4D" navn="Start nye fliser slik" under={`Gjelder ${t.navn}`} trykk={() => lagreMinStandard(f)} />

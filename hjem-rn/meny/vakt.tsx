@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { type Flis, husk, les, si, useTilstand } from '../bro';
-import { type Gjoremal, type Hendelse, type Penger, type Punkt, useKilde, utfor, type Vakt } from '../fliser/data';
+import { type Gjoremal, type Hendelse, type Penger, type Punkt, settKilde, useKilde, utfor, type Vakt } from '../fliser/data';
 import { kobleDraLagring, draValgFraRad } from '../dra/innstilling';
 import { minnet, vises } from '../egne/regn';
+import { husTom } from '../fliser/hus-krok';
 import { lesBeskrivelse } from '../egne/skjema/skjema';
 import { MedKilder } from '../egne/tegner';
 import { boble } from './butikk';
@@ -29,6 +30,8 @@ const merker: Record<string, string> = {}, sette: Record<string, string> = {};
 /** Han har sett på flisa: gløden er over */
 export function settPaa(id: string) { rort(); if (merker[id] !== undefined) sette[id] = merker[id]; if (nyttB.les().has(id)) { const n = new Set(nyttB.les()); n.delete(id); nyttB.sett(n); } }
 
+/** Husflisene er tomme når alt er i orden, ikke når kilden er tom */
+const HUSTOM = new Set(['batterier', 'hermannstell']);
 kobleDraLagring((v) => skriv('valg.dra', v));
 const settTom = (id: string, tom: boolean) => { if (tom === tommeB.les().has(id)) return; const n = new Set(tommeB.les()); if (tom) n.add(id); else n.delete(id); tommeB.sett(n); };
 /** «Vis bare når …» i en egen flis */
@@ -43,9 +46,11 @@ function Meld({ id, tom }: { id: string; tom: boolean }) { useEffect(() => { set
 /** Følger kildene bare for flisene som har et valg som trenger det */
 export function Flisvakter({ fliser, naa, maksimer }: { fliser: Flis[]; naa: number; maksimer: (id: string) => void }) {
   useLager();
+  const hus = useKilde(fliser.some((f) => HUSTOM.has(f.type) && valgFor(f).tom) ? 'hus' : '§').data as Parameters<typeof husTom>[1] | undefined;
+  useEffect(() => { for (const f of fliser) if (HUSTOM.has(f.type)) { const x = valgFor(f); settTom(f.id, !!hus && !!x.tom && husTom(f.type, hus, { ...x, tom: 'skjul' })); } });
   const v = veggvalg(), tast = useKilde(v.tast1 || v.tast2 ? 'tast' : '§').data as { nr: string; tid: number } | undefined;
   useEffect(() => { const type = tast?.nr === '1' ? v.tast1 : tast?.nr === '2' ? v.tast2 : '', f = type && fliser.find((x) => x.type === type); if (f && Date.now() - tast!.tid < 3000) maksimer(f.id); }, [tast?.tid]);
-  const l = fliser.filter((f) => { const x = valgFor(f), t = finnType(f.type); return t?.kilder.length && (x.tom || (x.sier ?? v.sier) !== 'ingen'); });
+  const l = fliser.filter((f) => { const x = valgFor(f), t = finnType(f.type); return t?.kilder.length && !HUSTOM.has(f.type) && (x.tom || (x.sier ?? v.sier) !== 'ingen'); });
   return <>{fliser.filter((f) => f.type === 'egen').map((f) => <EgenVakt key={'e' + f.id} f={f} naa={naa} />)}{l.map((f) => <Kildevakt key={f.id} t={finnType(f.type)!} meld={({ tom, merke }) => {
     settTom(f.id, tom);
     merker[f.id] = merke;
@@ -77,6 +82,8 @@ export async function favoritt(f: Flis) { const x = FAVORITT[f.type]; settPaa(f.
 export function useVeggvakt(naa: number, ekte: boolean) {
   useLager(); useEgenProfil();
   const t = useTilstand() as Utvidet, v = veggvalg(), aapen = t.aapen ?? t.naer, besok = !!t.besok;
+  // Delen rulleliste.tsx leser bryteren som en kilde
+  useEffect(() => settKilde('lister', { status: 'klar', data: { rull: v.rull } }), [v.rull]);
   const dra = hent<unknown>('valg.dra', null);
   useEffect(() => draValgFraRad(dra), [dra]);
   useRegler(naa, ekte && t.klar);

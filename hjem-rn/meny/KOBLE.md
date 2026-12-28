@@ -56,3 +56,5 @@ Kilder og handlinger: `fliser/KILDER-meny.md`. I tillegg:
 
 ## 7. Fra telefonen
 Delene som ikke er bundet til iPaden: `katalog`, `Flisliste` (`velg`, `paa`, `uten`), `SeFlisa`, `Flisvalg` (valgene uten arket), `Forhaandsvisning` (`rute` er målet på veggen den skal til), `finnPlass`, `fliserPaa(vegg)`, `leggPaaVegg(vegg, type, valg)`, `visPaa` og `kopierTil`. `Miniatyr` tegner en vegg i hvilken som helst bredde.
+
+**Hva en profil kan bygge med:** raden `tillatt.<profil>` er en liste over flistyper (`settTillatte('Elisabeth', [...])`, `null` = alt). «Legg til», ferdige vegger, moduser, bunker og «Bytt til» viser bare dem, uten låste rader. «Lag din egen» følger typen `egen`. Fliser som alt står på veggen, blir stående. Swift må fortsatt selv stoppe Tors data for andre profiler: lista er til å bygge med, ikke en sikring.

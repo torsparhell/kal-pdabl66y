@@ -13,7 +13,7 @@ import { finnType } from './katalog';
 import { lagButikk, useLager } from './lager';
 import { regler, slaaAvRegel } from './regler';
 import { dagord, hurtigvalg, kl, LENGST, omord, spolTil, stor, tilbakeTilNaa, useSpol, visSpol } from './tid';
-import { behold, fliser, fliserUten, flisStil, forleng, historikk, kjorStemning, lagrede, prov, profil, settVisning, stemninger, stemningNaa, tilbake, useEgenProfil, valgFor, visning, visStil, type Visning } from './vegg';
+import { behold, fliserUten, flisStil, forHvem, forleng, historikk, kjorStemning, lagrede, prov, profil, settVisning, stemninger, stemningNaa, tilbake, useEgenProfil, valgFor, visning, visStil, type Visning } from './vegg';
 import { hent } from './lager';
 import { veggvalg } from './veggvalg';
 
@@ -107,7 +107,7 @@ export function Miniatyr({ f, b, valgt, temaId }: { f: Flis[]; b: number; valgt?
   return (
     <View style={{ width: b, height: h, borderRadius: b * 0.05, overflow: 'hidden', backgroundColor: c.fyll, borderWidth: valgt ? 3 : 0, borderColor: c.bla }}>
       {t.tema !== 'vanlig' ? <View style={StyleSheet.absoluteFill}><Motiv t={tema(t.tema)} mork={c.mork} b={b} h={h} /></View> : null}
-      {f.map((x) => { const T = finnType(x.type), st = flisStil(x.type, valgFor(x), t), hh = x.h * ch + (x.h - 1) * m; return <View key={x.id} style={{ position: 'absolute', left: m + x.x * (cb + m), top: m + x.y * (ch + m), width: x.b * cb + (x.b - 1) * m, height: hh, borderRadius: Math.min(b * 0.03, st.hjorne * 0.4), backgroundColor: st.farge ?? T?.farge ?? '#55606C', alignItems: 'center', justifyContent: 'center' }}><Ikon navn={st.ikon ?? T?.ikon ?? 'square.fill'} str={Math.min(hh * 0.55, b * 0.09)} farge="rgba(255,255,255,.9)" /></View>; })}
+      {f.filter((x) => forHvem(x.type, valgFor(x))).map((x) => { const T = finnType(x.type), st = flisStil(x.type, valgFor(x), t), hh = x.h * ch + (x.h - 1) * m; return <View key={x.id} style={{ position: 'absolute', left: m + x.x * (cb + m), top: m + x.y * (ch + m), width: x.b * cb + (x.b - 1) * m, height: hh, borderRadius: Math.min(b * 0.03, st.hjorne * 0.4), backgroundColor: st.farge ?? T?.farge ?? '#55606C', alignItems: 'center', justifyContent: 'center' }}><Ikon navn={st.ikon ?? T?.ikon ?? 'square.fill'} str={Math.min(hh * 0.55, b * 0.09)} farge="rgba(255,255,255,.9)" /></View>; })}
     </View>
   );
 }

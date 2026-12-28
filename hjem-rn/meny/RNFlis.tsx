@@ -6,7 +6,8 @@ import { type Kilde, useKilde } from '../fliser/data';
 import type { FlisType } from '../fliser/typer';
 import { StilCtx } from '../tema/stil';
 import { Vern } from './deler';
-import { finnType } from './katalog';
+import { bareProfil, finnType } from './katalog';
+import { RullCtx, rullPaa } from './rull';
 import { harEgetLitt, Litt, Skjult, useAapen, useSynlighet } from './laast';
 import { tommeB, useLager } from './lager';
 import { kanSpoles, SpolCtx, useSpol } from './tid';
@@ -25,9 +26,10 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
   const navn = stil.navn ?? ((valg.beskrivelse as { navn?: string } | undefined)?.navn || vis.navn), ikon = stil.ikon ?? vis.ikon, farge = stil.farge ?? vis.farge, V = vis.Flis;
   // En egen flis som bare skal vises av og til, og som han ikke har valgt noe annet for: navnet, aldri et hull
   const venter = f.type === 'egen' && tom && !stor;
-  const skjult = venter || syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
+  // Elisabeths egne fliser låser seg selv, strengere enn dette
+  const skjult = bareProfil(vis) ? false : venter || syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
   return (
-    <StilCtx.Provider value={stil}><SpolCtx.Provider value={kanSpoles(vis)}>
+    <StilCtx.Provider value={stil}><SpolCtx.Provider value={kanSpoles(vis)}><RullCtx.Provider value={!stor && rullPaa(valg)}>
       <View pointerEvents={laas || til !== null ? 'none' : 'box-none'} style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 ? farge : undefined, opacity: til !== null && !kanSpoles(vis) ? 0.28 : stor ? 1 : stil.glass }}>
         <Vern navn={'flis.' + vis.type} ved={<Flate farge={farge} ikon={ikon} tittel={navn}><T>Flisa stoppet på en feil. Den er meldt fra om.</T></Flate>}>
           {skjult ? (syn === 'litt' && !venter ? <Litt t={vis} navn={navn} ikon={ikon} farge={farge} hoyde={h} /> : <Skjult navn={navn} ikon={ikon} farge={farge} hoyde={h} />)
@@ -35,7 +37,7 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
         </Vern>
         <Temapynt s={stil} />
       </View>
-    </SpolCtx.Provider></StilCtx.Provider>
+    </RullCtx.Provider></SpolCtx.Provider></StilCtx.Provider>
   );
 }
 
@@ -58,7 +60,7 @@ export const Forhaandsvisning = memo(function Forhaandsvisning({ t, b, h, valg, 
         <StilCtx.Provider value={stil}>
           <Vern navn={'prov.' + t.type} ved={<Flate farge={t.farge} ikon={t.ikon} tittel={t.navn}><T>Kan ikke vises her</T></Flate>}>
             <View style={{ flex: 1, borderRadius: stil.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: stil.hjorne < 28 ? stil.farge ?? t.farge : undefined }}>
-              {t.kunNaer && !aapen ? <Skjult navn={stil.navn ?? t.navn} ikon={stil.ikon ?? t.ikon} farge={stil.farge ?? t.farge} hoyde={rh} /> : <V id="prov" bredde={rb} hoyde={rh} b={b} h={h} stor={false} maksimer={() => {}} valg={medTema(t.type, valg)} settValg={() => {}} visTittel={valg.visTittel !== false} />}
+              {t.kunNaer && !aapen && !bareProfil(t) ? <Skjult navn={stil.navn ?? t.navn} ikon={stil.ikon ?? t.ikon} farge={stil.farge ?? t.farge} hoyde={rh} /> : <V id="prov" bredde={rb} hoyde={rh} b={b} h={h} stor={false} maksimer={() => {}} valg={medTema(t.type, valg)} settValg={() => {}} visTittel={valg.visTittel !== false} />}
               <Temapynt s={stil} />
             </View>
           </Vern>

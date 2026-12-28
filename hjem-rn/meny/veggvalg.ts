@@ -11,7 +11,7 @@ export type VeggValg = {
   elisabethKan: string; gjestKan: string;
   storTid: number; sier: string; pakk: boolean; spolTid: number; hurtigrad: boolean; feirOfte: string;
   knip: string; toNed: string; dobbel: boolean; tast1: string; tast2: string; bunkeSveip: boolean;
-  fastProfil: string; tilbakeProfil: number; fortsett: boolean; huskStor: boolean;
+  fastProfil: string; tilbakeProfil: number; fortsett: boolean; huskStor: boolean; rull: boolean;
 };
 export const VEGGSTANDARD: VeggValg = {
   besokVegg: '', besokMusikk: false, besokLys: false, besokNett: false, besokAv: 'aldri',
@@ -20,14 +20,14 @@ export const VEGGSTANDARD: VeggValg = {
   elisabethKan: 'alt', gjestKan: 'alt',
   storTid: 15, sier: 'ingen', pakk: false, spolTid: 45, hurtigrad: true, feirOfte: 'dag',
   knip: 'oversikt', toNed: 'ingen', dobbel: false, tast1: '', tast2: '', bunkeSveip: true,
-  fastProfil: '', tilbakeProfil: 0, fortsett: false, huskStor: false,
+  fastProfil: '', tilbakeProfil: 0, fortsett: false, huskStor: false, rull: false,
 };
 /** Gjelder alle veggene. Resten er for hver iPad. */
 const FELLES = new Set<string>(['besokVegg', 'besokMusikk', 'besokLys', 'besokNett', 'besokAv', 'angreTid', 'elisabethKan', 'gjestKan']);
 const rad = (k: string) => `vv.${FELLES.has(k) ? 'felles' : les().vegg ?? 'gang'}`;
-export function veggvalg(): VeggValg { return { ...VEGGSTANDARD, ...hent<Partial<VeggValg>>(rad(''), {}), ...hent<Partial<VeggValg>>('vv.felles', {}) }; }
+export function veggvalg(): VeggValg { return { ...VEGGSTANDARD, ...hent<Partial<VeggValg>>(rad(''), {}), ...hent<Partial<VeggValg>>('vv.felles', {}), rull: hent<boolean>('lister.rull', false) === true }; }
 export function settVeggvalg(endring: Partial<VeggValg>) {
-  for (const [k, v] of Object.entries(endring)) skriv(rad(k), { ...hent<object>(rad(k), {}), [k]: v });
+  for (const [k, v] of Object.entries(endring)) if (k === 'rull') skriv('lister.rull', v); else skriv(rad(k), { ...hent<object>(rad(k), {}), [k]: v });
 }
 
 const HANDLING = [{ v: 'ingen', navn: 'Ingenting' }, { v: 'oversikt', navn: 'Vis alle veggene' }, { v: 'laas', navn: 'Lås veggen' }, { v: 'demp', navn: 'Demp lys og lyd' }, { v: 'spol', navn: 'Spol fram' }];
@@ -59,6 +59,9 @@ export const VEGGGRUPPER: VeggGruppe[] = [
     { id: 'storTid', navn: 'En stor flis blir liten etter', slag: 'ett', standard: '15', mulige: [{ v: '5', navn: '5 min' }, { v: '15', navn: '15 min' }, { v: '60', navn: '1 time' }, { v: '0', navn: 'Aldri' }] },
     { id: 'huskStor', navn: 'Husk den store flisa når skjermen låses', slag: 'bryter', standard: false },
     { id: 'fortsett', navn: 'Fortsett på en annen vegg', slag: 'bryter', standard: false },
+  ] },
+  { id: 'lister', navn: 'Lister', ikon: 'list.bullet', farge: '#1F7A4D', fot: 'På: dra i lista uten å åpne flisa. Den siste raden er da kuttet på midten, så det synes at det står mer.', valg: [
+    { id: 'rull', navn: 'Rull i listene', slag: 'bryter', standard: false },
   ] },
   { id: 'fingre', navn: 'Bevegelser', ikon: 'hand.draw.fill', farge: '#0F6E6E', fot: 'Alt her har også en knapp på veggen.', valg: [
     { id: 'knip', navn: 'Knip sammen', slag: 'ett', standard: 'oversikt', mulige: HANDLING },

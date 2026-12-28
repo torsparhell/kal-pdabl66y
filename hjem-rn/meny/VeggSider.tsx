@@ -16,7 +16,7 @@ import { feir } from './feir';
 import { hent, skriv, useLager } from './lager';
 import { HENDELSER, LYDER, lydrad, LYDSTANDARD, type Lydvalg, prov as provLyd } from './lyd';
 import { dagord, kl, stor } from './tid';
-import { behold, type Bak, egenStil, endreLagret, endreStemning, fraMal, historikk, kjorStemning, lagrede, lagreVegg, MALER, nyModus, oppsettFliser, prov, PROFILER, profil, profilnavn, settStil, slettLagret, slettModus, stemninger, stemningNaa, type Stemning, tilbake, vis, velgProfil, visning, visStil, veggNavn } from './vegg';
+import { behold, type Bak, erTillatt, egenStil, endreLagret, endreStemning, fraMal, historikk, kjorStemning, lagrede, lagreVegg, MALER, nyModus, oppsettFliser, prov, PROFILER, profil, profilnavn, settStil, slettLagret, slettModus, stemninger, stemningNaa, type Stemning, tilbake, vis, velgProfil, visning, visStil, veggNavn } from './vegg';
 import { Miniatyr } from './Veggdeler';
 import { settVeggvalg, veggvalg } from './veggvalg';
 
@@ -130,7 +130,7 @@ function Modusvalg({ id }: { id: string }) {
   const nav = useNav(), kalender = useKilde('kalender').data, lister = useKilde('spillelister').data ?? [], s = stemninger().find((x) => x.id === id);
   if (!s) return null;
   const sett = (e: Partial<Stemning>, hva: string) => { const for_ = { ...s }; endreStemning(id, e); boble(`${hva} er endret`, () => endreStemning(id, Object.fromEntries(Object.keys(e).map((k) => [k, for_[k as keyof Stemning] ?? null])))); };
-  const oppsett = [...MALER.map((m) => ({ v: m.id, navn: m.navn, f: fraMal(m.id) })), ...lagrede().map(([k, l]) => ({ v: 'lagret:' + k, navn: l.navn, f: l.fliser }))].filter((x) => x.f.length);
+  const oppsett = [...MALER.map((m) => ({ v: m.id, navn: m.navn, f: fraMal(m.id) })), ...lagrede().map(([k, l]) => ({ v: 'lagret:' + k, navn: l.navn, f: l.fliser.filter((x) => erTillatt(x.type)) }))].filter((x) => x.f.length);
   return (
     <>
       <View style={{ alignItems: 'center', gap: 14 }}>{oppsettFliser(s.oppsett) ? <Miniatyr f={oppsettFliser(s.oppsett)!} b={300} temaId={s.stil?.tema} /> : null}<Brikke navn={stemningNaa() === id ? 'Avslutt' : 'Start nå'} ikon={stemningNaa() === id ? 'arrow.uturn.backward' : 'play.fill'} valgt farge={s.farge} trykk={() => (stemningNaa() === id ? tilbake() : kjorStemning(id, { kalender }))} /></View>
@@ -166,7 +166,7 @@ function Oppsettkort({ navn, f, valgt, trykk }: { navn: string; f?: ReturnType<t
 // ---------- Lagrede vegger og tidligere oppsett ----------
 export function Lagretside() {
   useLager();
-  const f = useFarger(), l = lagrede(), h = historikk(), v = visning(), [navn, settNavn] = useState('');
+  const f = useFarger(), l = lagrede().filter(([, x]) => x.fliser.every((y) => erTillatt(y.type))), h = historikk(), v = visning(), [navn, settNavn] = useState('');
   const visLagret = (id: string, n: string, x: (typeof l)[number][1]) => vis({ navn: n, ikon: x.ikon, fliser: x.fliser, stil: x.stil, fra: 'lagret:' + id }, n);
   return (
     <>
