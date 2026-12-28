@@ -268,7 +268,14 @@ private struct ProveVegg: View {
         .modifier(ProveModus(modus: r.modus))
         .clipShape(form)
         .contentShape(form)
-        .onTapGesture { if let fri = p.fri { full = fri } }
+        // Fri flis: trykk åpner den i fullskjerm
+        .overlay {
+            if let fri = p.fri {
+                Button { full = fri } label: { Color.clear.contentShape(form) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Vis i fullskjerm")
+            }
+        }
         .rotationEffect(.degrees(r.vri ?? 0))
         .modifier(ProveAnimasjon(navn: r.anim))
     }
