@@ -211,25 +211,38 @@ jobs:
           fi
           echo "✓ $APP kompilerer" >> "$GITHUB_STEP_SUMMARY"
 
-  # Android (25.12.2026): bare kompilering (debug), uten nøkler, på GitHub. Jobbnavnet begynner med «kompiler», så prove.py
+  # Android (25.12.2026): bare kompilering (debug), uten nøkler. Jobbnavnet begynner med «kompiler», så prove.py
   # viser svaret sammen med Apple-appene.
-  android:
+  # Windows-PC-en først, GitHub bare som reserve (Tor 28.12.2026)
+  maskin:
     needs: plan
     if: needs.plan.outputs.android != '[]' && needs.plan.outputs.android != ''
-    runs-on: ubuntu-latest
+    uses: ./.github/workflows/android-maskin.yml
+    secrets: { RUNNER_TOKEN: "${{ secrets.RUNNER_TOKEN }}" }
+
+  android:
+    needs: [plan, maskin]
+    if: needs.plan.outputs.android != '[]' && needs.plan.outputs.android != ''
+    runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         app: ${{ fromJSON(needs.plan.outputs.android) }}
     name: kompiler ${{ matrix.app.app }}
+    env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: core.autocrlf, GIT_CONFIG_VALUE_0: "false" }  # samme linjeskift på PC-en
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/android-pc
+        with: { lager: test }
       - uses: actions/setup-java@v4
+        if: runner.os != 'Windows'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        if: runner.os != 'Windows'
         with:
           gradle-version: ${{ matrix.app.gradle }}
       - name: Kompiler ${{ matrix.app.app }} (debug, uten signering)

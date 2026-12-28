@@ -28,22 +28,35 @@ permissions:
   contents: read
 
 jobs:
-  # To adskilte maskiner (Tor 23.12.2026): testkoden skrives av byggejobben og skal aldri være på samme maskin som nøklene.
+  # To adskilte jobber: testkoden skrives av byggejobben og ser aldri nøklene (23.12.2026). På PC-en er det samme maskin (Tor 28.12.2026).
   # Reglene passes på av trening/tester/nokkel_test.py.
+  # Windows-PC-en først, GitHub bare som reserve (Tor 28.12.2026)
+  maskin:
+    uses: ./.github/workflows/android-maskin.yml
+    secrets: { RUNNER_TOKEN: "${{ secrets.RUNNER_TOKEN }}" }
+
   test:
-    runs-on: ubuntu-latest
+    needs: maskin
+    runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 30
+    env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: core.autocrlf, GIT_CONFIG_VALUE_0: "false" }  # samme linjeskift på PC-en
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
+      - uses: ./.github/actions/android-pc
+        with: { lager: test }
+
       - uses: actions/setup-java@v4
+        if: runner.os != 'Windows'
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        if: runner.os != 'Windows'
         with:
           gradle-version: "8.14.3"
           cache-read-only: true
@@ -51,6 +64,7 @@ jobs:
       # Robolectric laster ned Android-filer fra Maven Central første gang. Mellomlagres, ellers kan Maven svare 429
       # (for mange forespørsler) og stoppe testene uten at noe er galt i koden (skjedde 06.12.2026).
       - name: Mellomlagre Robolectric
+        if: runner.os != 'Windows'
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
@@ -83,24 +97,31 @@ jobs:
         if: failure()
         run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
 
-  # Ny, ren maskin. Kjører ingen tester og henter verken mellomlager eller filer fra testjobben.
+  # Egen jobb. Kjører ingen tester og henter verken mellomlager eller filer fra testjobben.
   aab:
-    needs: test
-    runs-on: ubuntu-latest
+    needs: [maskin, test]
+    runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 30
     permissions:
       contents: write
+    env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: core.autocrlf, GIT_CONFIG_VALUE_0: "false" }  # samme linjeskift på PC-en
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
+      - uses: ./.github/actions/android-pc
+        with: { lager: signering }
+
       - uses: actions/setup-java@v4
+        if: runner.os != 'Windows'
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        if: runner.os != 'Windows'
         with:
           gradle-version: "8.14.3"
           cache-disabled: true
@@ -124,6 +145,7 @@ jobs:
           set -o pipefail
           gradle --no-daemon bundleRelease 2>&1 | tee -a "$RUNNER_TEMP/build.log"
           cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/Hard75.aab"
+          mkdir -p "$GITHUB_WORKSPACE/ut" && cp "$RUNNER_TEMP/Hard75.aab" "$GITHUB_WORKSPACE/ut/Hard75.aab"  # til Google Play
 
       - name: Feilsammendrag (kort utdrag for Claude)
         if: failure()
@@ -182,7 +204,7 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: no.sparhell.hard75
-          releaseFiles: ${{ runner.temp }}/Hard75.aab
+          releaseFiles: ut/Hard75.aab
           track: internal
           status: completed
 
