@@ -18,7 +18,7 @@ Etter kjøringen lagres kostnad og tokens i public.kreditt_kjoring.
 
 Trenger SUPABASE_ACCESS_TOKEN (GitHub-hemmelighet). Henter claude_proxy_nokkel fra vault med Management API.
 """
-import asyncio, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import asyncio, importlib, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 REF = "oqdjxiokzjepznvhbvkn"
 # Ut av miljøet, så Claude-prosessen ikke arver den. «feilmeldinger» har Bash: der står nøkkelen likevel i /proc/<pid>/environ
@@ -824,11 +824,19 @@ def bygg_status(kode, res, rode):
 
 
 def bygg_igjen(feilet):
-    """Starter de røde jobbene én gang til og venter. Gir None når alt ble grønt, ellers feilteksten."""
+    """Starter de røde byggene én gang til og venter. Gir None når alt ble grønt, ellers feilteksten.
+    Hele kjøringen startes når ingen byggejobb har lykkes, så maskinen velges på nytt (bygg-igjen.py hvordan())."""
+    regel = importlib.import_module("bygg-igjen")
     rode = []
     for wf, v in feilet.items():
         try:
-            start = subprocess.run(["gh", "run", "rerun", str(v["id"]), "--failed", "-R", "torsparhell/kal-pdabl66y"],
+            try:
+                jobber = json.loads(subprocess.run(["gh", "api", f"repos/torsparhell/kal-pdabl66y/actions/runs/{v['id']}/jobs?per_page=100"],
+                                                   capture_output=True, text=True, timeout=60).stdout)["jobs"]
+            except (ValueError, KeyError, subprocess.TimeoutExpired):
+                jobber = []
+            bare_rode = [] if regel.hvordan(jobber) == "rerun" else ["--failed"]
+            start = subprocess.run(["gh", "run", "rerun", str(v["id"]), *bare_rode, "-R", "torsparhell/kal-pdabl66y"],
                                    capture_output=True, timeout=60)
             time.sleep(20)
             ferdig = start.returncode == 0 and subprocess.run(

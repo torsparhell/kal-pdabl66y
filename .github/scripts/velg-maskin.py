@@ -45,6 +45,14 @@ def i_mote():
         return None
 
 
+def startet_av_bot(r):
+    """Startet en automatisk jobb denne kjøringen? En vanlig push bygg-igjen.yml har startet om igjen, teller ikke:
+    der velges maskinen på nytt, og den er ingen flytting."""
+    if (r.get("triggering_actor") or {}).get("login") != BOT:
+        return False
+    return not (r.get("run_attempt", 1) > 1 and r.get("event") != "workflow_dispatch")
+
+
 def bot_rett_for(run, tidligere):
     """Var forrige kjøring i workflowen også startet av en automatisk jobb, og er den uferdig eller avbrutt nå nettopp?
     Da er denne enten en flytting av den eller startet oppå den: den går på GitHub og flyttes aldri igjen."""
@@ -53,7 +61,7 @@ def bot_rett_for(run, tidligere):
             continue
         nylig = r["status"] != "completed" or (r.get("conclusion") == "cancelled" and
                                                M.minutter(M.tid(r["updated_at"]), M.tid(run["created_at"])) < 3)
-        return nylig and (r.get("triggering_actor") or {}).get("login") == BOT
+        return nylig and startet_av_bot(r)
     return False
 
 
@@ -65,7 +73,7 @@ def flyttet_til(run, tidligere, jobber_i):
             continue
         nylig = r["status"] != "completed" or (r.get("conclusion") == "cancelled" and
                                                M.minutter(M.tid(r["updated_at"]), M.tid(run["created_at"])) < 3)
-        if not nylig or (r.get("triggering_actor") or {}).get("login") == BOT:
+        if not nylig or startet_av_bot(r):
             return None
         steder = [M.sted(j) for j in jobber_i(r) if M.sted(j)]
         return {"mac": "github", "github": "mac"}[steder[0]] if steder else None
@@ -80,6 +88,8 @@ def tvunget(run, mote=i_mote):
     if stille:
         return "github", "Tor sitter i møte (kalenderen), Macen skal være stille"
     if run.get("event") == "workflow_dispatch" and (run.get("triggering_actor") or {}).get("login") == BOT:
+        if run.get("run_attempt", 1) > 1:      # startet om igjen: ingen flytting, maskinen velges på nytt (Tor 28.12.2026)
+            return ("github", "startet på nytt, og kalenderen kunne ikke leses") if stille is None else None
         tidligere = M.hent(f"/actions/workflows/{M.apple(run)}/runs?per_page=6")["workflow_runs"]
         til = flyttet_til(run, tidligere, lambda r: M.hent(f"/actions/runs/{r['id']}/jobs?per_page=100")["jobs"])
         if til:
@@ -213,6 +223,12 @@ def selvtest():
     M.hent = lambda *a, **k: {"workflow_runs": [ko, R(8, BOT)], "jobs": J("mac")}
     sjekk("forrige var også startet automatisk og går ennå: GitHub, aldri i ring", tvunget(ko, lambda: False)[0], "github")
     M.hent = lambda *a, **k: (_ for _ in ()).throw(AssertionError("skal ikke spørre"))
+    om = {**ko, "run_attempt": 2}
+    sjekk("automatisk start om igjen: maskinen velges på nytt, MacBooken er mulig", tvunget(om, lambda: False), None)
+    sjekk("start om igjen, kalenderen kan ikke leses: GitHub", tvunget(om, lambda: None)[0], "github")
+    sjekk("start om igjen, Tor er i møte: GitHub", tvunget(om, lambda: True)[0], "github")
+    sjekk("push startet om igjen av bot: fritt valg", tvunget({**om, "event": "push", "head_commit": {"message": "x"}}, lambda: False), None)
+    sjekk("push startet om igjen regnes ikke som flytting", startet_av_bot({**om, "event": "push"}), False)
     sjekk("vanlig push, Tor er i møte: GitHub", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: True)[0], "github")
     sjekk("vanlig push, ikke møte: fritt valg", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: False), None)
     sjekk("vanlig push, kalenderen kan ikke leses: fritt valg som før", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: None), None)

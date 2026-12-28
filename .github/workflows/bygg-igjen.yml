@@ -15,7 +15,7 @@ concurrency:
 
 permissions:
   contents: read
-  actions: write   # starter de røde jobbene på nytt
+  actions: write   # starter kjøringen på nytt
 
 jobs:
   igjen:

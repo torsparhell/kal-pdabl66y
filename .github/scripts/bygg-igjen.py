@@ -8,8 +8,10 @@ GitHub avbryter en jobb som ikke får en maskin på 15–30 minutter («The job 
   python3 .github/scripts/bygg-igjen.py --selvtest   (uten nett)
 
 Bare Tors Apple-bygg (*-ios.yml og *-mac.yml; ikke venneappene, og aldri Android: Elisabeths apper sendes ikke ut på
-eget initiativ). Bare det nyeste bygget av hver workflow på main, høyst 6 timer gammelt og høyst to nye forsøk. De røde jobbene startes
-på nytt i samme kjøring (rerun-failed-jobs), så forsøkene telles av GitHub.
+eget initiativ). Bare det nyeste bygget av hver workflow på main, høyst 6 timer gammelt og høyst to nye forsøk. Hele kjøringen startes
+på nytt (rerun), så velg-maskin velger på nytt og MacBooken kan ta den (Tor 28.12.2026); forsøkene telles av GitHub.
+Byggnummeret (run_number) er det samme ved en omstart. Har en byggejobb alt lykkes (og dermed kanskje lastet opp til Apple),
+startes derfor bare de røde jobbene (rerun-failed-jobs), ellers ville samme byggnummer blitt sendt to ganger.
 bygg-status.py og opplastingskøen (opplasting.py) bruker samme kjennetegn: uten_maskin().
 """
 import datetime as dt, json, os, sys, urllib.request
@@ -19,6 +21,7 @@ MERKE = "was not acquired by Runner"
 MAKS_FORSOK = 3                        # første kjøring og to nye
 MAKS_ALDER = dt.timedelta(hours=6)
 VENNER = ("marit-",)
+HJELPEJOBBER = ("velg-maskin", "mac-vakt")   # bygger og laster aldri opp noe
 
 
 def vaart(run):
@@ -47,6 +50,16 @@ def uten_maskin(jobber, merknader):
     return any(not j.get("runner_name") and any(MERKE in (a.get("message") or "") for a in merknader(j["id"])) for j in rode)
 
 
+def hvordan(jobber):
+    """"rerun" (hele kjøringen, maskinen velges på nytt) eller "rerun-failed-jobs" når en byggejobb alt har lykkes."""
+    bygget = any(j.get("conclusion") == "success" and j.get("name", "").rsplit("/", 1)[-1].strip() not in HJELPEJOBBER for j in jobber)
+    return "rerun-failed-jobs" if bygget or not jobber else "rerun"
+
+
+def jobber_i(run_id):
+    return api(f"/actions/runs/{run_id}/jobs?per_page=100")["jobs"]
+
+
 def merknader(job_id):
     return api(f"/check-runs/{job_id}/annotations")
 
@@ -54,7 +67,7 @@ def merknader(job_id):
 def sjekk_run(run):
     """uten_maskin for en kjøring fra GitHub. Feiler aldri: kan vi ikke lese den, er svaret nei."""
     try:
-        return uten_maskin(api(f"/actions/runs/{run['id']}/jobs?per_page=100")["jobs"], merknader)
+        return uten_maskin(jobber_i(run["id"]), merknader)
     except Exception:  # noqa: BLE001
         return False
 
@@ -86,7 +99,7 @@ def main():
         if not sjekk_run(r):
             continue
         try:
-            api(f"/actions/runs/{r['id']}/rerun-failed-jobs", "POST")
+            api(f"/actions/runs/{r['id']}/{hvordan(jobber_i(r['id']))}", "POST")
             print(f"::warning title=Startet igjen::{r['name']} (kjøring {r['id']}): GitHub fant ingen maskin. "
                   f"Forsøk {r.get('run_attempt', 1) + 1} av {MAKS_FORSOK}.")
         except Exception as e:  # noqa: BLE001
@@ -110,6 +123,14 @@ def selvtest():
     sjekk("en ekte feil ved siden av: ikke start igjen", uten_maskin([j(2), j(3, "failure", "torsmbp", [1])], med(2)), False)
     sjekk("avbrutt av en nyere push", uten_maskin([j(2, "cancelled")], med()), False)
     sjekk("grønt", uten_maskin([j(1, "success", "GitHub 1")], med()), False)
+    n = lambda navn, k: {"name": navn, "conclusion": k}
+    velg = n("bygg / velg-maskin", "success")
+    sjekk("byggejobben gikk aldri: hele kjøringen, maskinen velges på nytt", hvordan([velg, n("bygg / testflight", "failure")]), "rerun")
+    sjekk("maskinvalget fikk ingen maskin: hele kjøringen", hvordan([n("bygg / velg-maskin", "failure"), n("bygg / testflight", "skipped")]), "rerun")
+    sjekk("bygget lyktes, bare vakta mangler: aldri samme byggnummer to ganger",
+          hvordan([velg, n("bygg / mac-vakt", "failure"), n("bygg / testflight", "success")]), "rerun-failed-jobs")
+    sjekk("bygg lyktes, opplastingen mangler (voidlink)", hvordan([n("bygg", "success"), n("last-opp", "failure")]), "rerun-failed-jobs")
+    sjekk("fikk ikke jobbene: forsiktig", hvordan([]), "rerun-failed-jobs")
     na = dt.datetime(2026, 12, 25, 12, 0, tzinfo=dt.timezone.utc)
     r = lambda i, wf=1, forsok=1, k="failure", t="2026-12-25T11:00:00Z", gren="main", s="completed", fil="brev-ios.yml": {
         "path": ".github/workflows/" + fil, "id": i, "workflow_id": wf, "run_attempt": forsok, "conclusion": k, "created_at": t, "head_branch": gren, "status": s}
