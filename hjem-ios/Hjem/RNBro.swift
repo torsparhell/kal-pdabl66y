@@ -79,7 +79,7 @@ final class RNBro: ObservableObject {
     @Published var visProfil: Profilvalg?
     enum Side: Identifiable {
         case tilganger, spillelister, hendelse(String), nyHendelse(Date, String), rediger(String), dupliser(String), del(String), slett(String)
-        case nyVare, nyttAHuske, sparing, elisabeth
+        case nyVare, nyttAHuske, sparing, elisabeth, kamera
         var id: String {
             switch self {
             case .rediger(let i): "r" + i
@@ -90,6 +90,7 @@ final class RNBro: ObservableObject {
             case .nyttAHuske: "nyttAHuske"
             case .sparing: "sparing"
             case .elisabeth: "elisabeth"
+            case .kamera: "kamera"
             case .tilganger: "tilganger"
             case .spillelister: "spillelister"
             case .hendelse(let i): "h" + i
@@ -171,9 +172,9 @@ final class RNBro: ObservableObject {
                 },
                 "apning": UserDefaults.standard.string(forKey: Apning.nøkkel) ?? Apning.vend.rawValue,
                 "aktivModus": modus?.navn as Any? ?? NSNull(),
-                "innstillinger": RNInnstillinger.json(), "kan": Self.kan, "kilder": RNData.navn,
+                "innstillinger": RNInnstillinger.json(), "kan": Self.kan, "kall": RNHandlinger.kall, "kilder": RNData.navn,
                 "innlogget": Store.shared.innlogget, "frakoblet": Store.shared.frakoblet as Any? ?? NSNull(),
-                "naerhet": Naerhet.shared.nivå, "mork": mørk, "lytter": Lytter.shared.paa, "tale": Tale.shared.paa,
+                "naerhet": Naerhet.shared.nivå, "hvem": Naerhet.shared.hvem as Any? ?? NSNull(), "mork": mørk, "lytter": Lytter.shared.paa, "tale": Tale.shared.paa,
                 "kode": RNKode.shared.info,
                 "kant": kant, "versjon": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "bro": RNKode.bro]
     }
@@ -259,7 +260,7 @@ final class RNBro: ObservableObject {
     // MARK: Fra React Native
 
     /// Ny kode starter: den gamle siden får ikke mer
-    func nyKode() { klar = false; runde = 0; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil; visProfil = nil; egenTopp = false; sistMeldt = nil
+    func nyKode() { klar = false; RNRest.lestAnnet = false; runde = 0; rammer = []; foran = []; fang = false; flisvalg = nil; størrelse = nil; visProfil = nil; egenTopp = false; tarGjort = false; sistMeldt = nil
         bakgrunn = Bakgrunn(); bevegelser = []; oppsettNavn = nil
         Lytter.shared.stopp(); Tale.shared.stopp(); RNLyd.shared.stopp(); RNData.shared.ønsk([])
     }
@@ -292,6 +293,7 @@ final class RNBro: ObservableObject {
             let f = (o["foran"] as? [[String: Double]] ?? []).map { CGRect(x: $0["x"] ?? 0, y: $0["y"] ?? 0, width: $0["b"] ?? 0, height: $0["h"] ?? 0) }
             if f != foran { foran = f }
             if let nr = o["runde"] as? Int, nr != runde { runde = nr }
+            if tarGjort { SwiftGjort.shared.start() }   // Gjøreliste er ofte klar først nå
         case "fang": fang = o["paa"] as? Bool ?? false
         case "lagre":
             guard let id = o["id"] as? String, Self.egen(id), var v = o["v"], id != Self.hennesRad || Self.kanGiTilgang else { return svarFeil(nr, "Ikke tillatt") }
@@ -326,6 +328,7 @@ final class RNBro: ObservableObject {
                 si(["type": "svar", "nr": nr, "feil": "Ikke tillatt"])
                 return
             }
+            if !Self.lesbare.contains(tabell) { RNRest.lestAnnet = true }
             Task {
                 do {
                     let d = try await API.shared.rest("GET", tabell, query: valg)
@@ -410,13 +413,15 @@ final class RNBro: ObservableObject {
             menyenTilbake()
             RNKode.shared.feilet()
             Feillogg.logg("vegg.rn.kode", String((o["tekst"] as? String ?? "").prefix(1500)))
-        case "proevIgjen": Task { await send() }
+        case "proevIgjen": avvist = [:]; Task { await send() }
         default: if !taMer(hva, o, nr) { svarFeil(nr, "ukjent") }
         }
     }
 
     /// React Native slutter å tegne sin, så det ikke blir to
-    func menyenTilbake() { if egenTopp { egenTopp = false; si(["type": "topp", "egen": false]) } }
+    /// React Native viser bobla og «Nylig gjort» også for det som gjøres i fliser Swift tegner
+    @Published var tarGjort = false
+    func menyenTilbake() { tarGjort = false; if egenTopp { egenTopp = false; si(["type": "topp", "egen": false]) } }
 
     func svarFeil(_ nr: Int, _ hva: String) { if nr != 0 { si(["type": "svar", "nr": nr, "feil": hva]) } }
 
@@ -527,6 +532,12 @@ final class RNBro: ObservableObject {
     }
 
     /// En e-post han har festet på veggen, med «Vis alltid» på akkurat den flisa
+    /// E-postene som er festet og vises også når veggen er låst
+    var festede: [String] {
+        flisvalgNå().compactMap { f, valg in
+            Self.låst(f, valg) == .alltid ? (valg["post"] as? [String: Any])?["id"] as? String ?? valg["epostId"] as? String ?? f["epostId"] as? String : nil
+        }.sorted()
+    }
     func erFestet(_ id: String) -> Bool {
         flisvalgNå().contains { f, valg in
             guard Self.låst(f, valg) == .alltid else { return false }
@@ -600,9 +611,13 @@ final class RNBro: ObservableObject {
     private func merk(_ id: String) {
         endringer += 1
         usendt.insert(id)
+        avvist[id] = nil
         lagreLokalt()
         Task { await send() }
     }
+
+    /// Rader serveren har sagt nei til, med grunnen
+    private var avvist: [String: [String: String]] = [:]
 
     func send() async {
         guard !sender else { return }
@@ -612,12 +627,13 @@ final class RNBro: ObservableObject {
         }
         sender = true
         defer { sender = false }
-        while let id = usendt.first {
+        // Det serveren har sagt nei til, ligger til raden endres eller han prøver igjen. Resten sendes.
+        while let id = usendt.subtracting(avvist.keys).sorted().first {
             let v = rader[id]
             do {
                 if let v, Self.flettes(id) {
                     try await sendInnhold(id, v)
-                    si(["type": "lagret"])
+                    if avvist.isEmpty { si(["type": "lagret"]) }
                     continue
                 }
                 if let v {
@@ -632,13 +648,15 @@ final class RNBro: ObservableObject {
                 // Endret igjen mens den ble sendt: da sendes den en gang til
                 endringer += 1
                 if likt(v, rader[id]) { usendt.remove(id); lagreLokalt() }
-                si(["type": "lagret"])
+                if avvist.isEmpty { si(["type": "lagret"]) }
             } catch {
-                si(["type": "ikkeLagret", "tekst": hjemFeiltekst(error), "kode": hjemFeilkode(error)])
                 if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.rn.lagring", "\(id): \(error)") }
+                if case APIError.http(let k, _) = error, (400..<500).contains(k), ![401, 408, 409, 429].contains(k) { avvist[id] = ["tekst": hjemFeiltekst(error), "kode": hjemFeilkode(error)]; continue }
+                si(["type": "ikkeLagret", "tekst": hjemFeiltekst(error), "kode": hjemFeilkode(error)])
                 return
             }
         }
+        if let f = avvist.sorted(by: { $0.key < $1.key }).first?.value { si(["type": "ikkeLagret"].merging(f) { a, _ in a }) }
     }
 
     /// Innholdet i en ny flis: leser det som ligger på serveren, slår sammen, og skriver bare hvis ingen har skrevet imens.
@@ -700,9 +718,10 @@ final class RNBro: ObservableObject {
     /// En rad fra serveren
     func ta(_ id: String, _ raw: Data, tid: String? = nil) {
         if let d = tid.flatMap(Dato.tidspunkt), egneTider.contains(where: { Dato.tidspunkt($0) == d }) { return }
-        guard Self.egen(id), !usendt.contains(id), let o = try? JSONSerialization.jsonObject(with: raw) as? [String: Any], let v = o["v"],
-              !likt(v, rader[id]) else { return }
-        if Self.flettes(id) { grunnlag[id] = v }
+        guard Self.egen(id), !usendt.contains(id), let o = try? JSONSerialization.jsonObject(with: raw) as? [String: Any], let v = o["v"] else { return }
+        // Også når innholdet er likt: ellers bygger neste sammenslåing på noe serveren hadde før
+        if Self.flettes(id), !likt(v, grunnlag[id]) { grunnlag[id] = v; if likt(v, rader[id]) { lagreLokalt() } }
+        guard !likt(v, rader[id]) else { return }
         rader[id] = v
         if id.hasPrefix(Self.valg + "sendt.") || id.hasPrefix(VeggNokkel.rn) { kvitter() }
         if id == Self.hennesRad { RNData.shared.tillatelserEndret() }

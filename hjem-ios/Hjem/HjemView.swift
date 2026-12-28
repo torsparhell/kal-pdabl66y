@@ -71,8 +71,12 @@ struct AngreBobler: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var data = MacData.shared
     @ObservedObject private var handle = HandleLager.felles
+    @ObservedObject private var bro = RNBro.shared
     var body: some View {
-        if let o = data.angreOppgave {
+        // Veggen i React Native viser den samme angringen i sin egen boble (SwiftGjort)
+        if store.erVegg, bro.tarGjort {
+            EmptyView()
+        } else if let o = data.angreOppgave {
             // Gjøremål krysset av: samme boble som beskjeder og listerader (fl-hjem-01)
             boble("«\(o.t)» er krysset av") { data.angreFullfor() }
         } else if let r = store.angreHusk {

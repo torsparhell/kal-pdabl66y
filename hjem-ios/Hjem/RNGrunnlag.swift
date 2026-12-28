@@ -52,17 +52,36 @@ enum RNRest {
     static let skrivbare: Set<String> = ["gjory_oppgaver", "gjory_historikk", "gjory_rom", "gjory_oppsett", "gjory_personer"]
     /// Tabellene til Elisabeths egne apper. Bare med hennes egen innlogging.
     static let hennes: Set<String> = ["vaner_data", "trening_data"]
+    /// Hva hvert kildenavn er. Slås opp her, så det hun deler, alltid er akkurat dette, og koden over nett ikke kan be om noe annet.
+    private static let faste: [String: RNTillatt.Kilde] = {
+        func t(_ app: String) -> RNTillatt.Kilde { .init(tabell: "trening_data", valg: ["select": "data,oppdatert", "app": "eq." + app], vern: "elisabeth") }
+        return ["elisabeth.vaner": .init(tabell: "vaner_data", valg: ["select": "data,oppdatert"], vern: "elisabeth"),
+                "elisabeth.loft": t("loft"), "elisabeth.hard75": t("hard75"), "elisabeth.mat": t("mat"), "elisabeth.tema": t("felles")]
+    }()
+    static func fast(_ navn: String) -> RNTillatt.Kilde? { faste[navn] }
+    static func hennesKilde(_ navn: String) -> RNTillatt.Kilde? { faste[navn] ?? RNTillatt.shared.kilder[navn].flatMap { $0.vern == "elisabeth" ? $0 : nil } }
+    /// Koden over nett har lest noe utenom de vanlige kildene, og kan ha det på skjermen
+    static var lestAnnet = false
 
     static func kall(_ o: [String: Any]) async throws -> Any {
         let metode = o["metode"] as? String ?? "GET", tabell = o["tabell"] as? String ?? "", henne = o["som"] as? String == "elisabeth"
-        let sporring = (o["valg"] as? [String: String] ?? [:]).sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        var sporring = (o["valg"] as? [String: String] ?? [:]).sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard ["GET", "POST", "PATCH", "DELETE"].contains(metode), tabell.count < 80, tabell.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "/") }) else { throw RNHandlinger.Feil("Ugyldig") }
         let t = RNTillatt.shared
         if henne {
-            guard hennes.contains(tabell) || t.hennesTabeller.contains(tabell) else { throw RNHandlinger.Feil("Ikke tillatt") }
-            guard ElisabethOkt.shared.aapen || (metode == "GET" && ElisabethOkt.shared.delerNå(o["kilde"] as? String ?? "")) else { throw RNHandlinger.Feil("Lås opp veggen på Elisabeths profil") }
+            guard let k = hennesKilde(o["kilde"] as? String ?? ""), k.tabell == tabell, metode == "GET" || metode == "PATCH" else { throw RNHandlinger.Feil("Ikke tillatt") }
+            var valg = k.valg
+            if metode == "PATCH" {
+                // Bare innholdet i den samme raden, og bare når den er som den var da den ble lest
+                for n in ["select", "order", "limit"] { valg[n] = nil }
+                guard let fra = (o["valg"] as? [String: String])?["oppdatert"], fra.hasPrefix("eq."), let ny = o["kropp"] as? [String: Any], Set(ny.keys).isSubset(of: ["data", "oppdatert"]) else { throw RNHandlinger.Feil("Ikke tillatt") }
+                valg["oppdatert"] = fra
+            }
+            sporring = valg.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            guard ElisabethOkt.shared.aapen || (metode == "GET" && ElisabethOkt.shared.kanVise(o["kilde"] as? String ?? "")) else { throw RNHandlinger.Feil("Lås opp veggen på Elisabeths profil") }
         } else {
             let les = skrivbare.union(RNBro.lesbare).union(t.tabeller).union(t.skrivbare).union(t.rpc.map { "rpc/" + $0 }), skriv = skrivbare.union(t.skrivbare).union(t.rpc.map { "rpc/" + $0 })
+            if !skrivbare.contains(tabell), !RNBro.lesbare.contains(tabell), tabell != "rpc/hjem_ki_status" { lestAnnet = true }
             guard RNBro.shared.kanBrukeTabell(tabell), (metode == "GET" ? les : skriv).contains(tabell) else { throw RNHandlinger.Feil("Ikke tillatt") }
         }
         // En oppdatering eller sletting uten vilkår ville truffet alle radene
@@ -77,7 +96,7 @@ enum RNRest {
         let prefer = metode == "GET" ? nil : "return=representation" + (sporring.contains { $0.name == "on_conflict" } ? ",resolution=merge-duplicates" : "")
         let d = henne ? try await ElisabethOkt.shared.rest(metode, tabell, sporring, kropp, prefer) : try await API.shared.rest(metode, tabell, query: sporring, body: kropp, prefer: prefer)
         // Profilen kan være byttet mens svaret var på vei
-        if henne, !ElisabethOkt.shared.aapen, !ElisabethOkt.shared.delerNå(o["kilde"] as? String ?? "") { throw RNHandlinger.Feil("Låst") }
+        if henne, !ElisabethOkt.shared.kanVise(o["kilde"] as? String ?? "") { throw RNHandlinger.Feil("Låst") }
         return d.isEmpty ? [Any]() : try JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)
     }
 }
@@ -96,8 +115,8 @@ final class ElisabethOkt: ObservableObject {
     private var fornyer: Task<SupabaseOkt, Error>?
 
     var innlogget: Bool { okt != nil }
-    /// At profilen hennes er valgt, beviser ikke at det er hun: alle kan trykke på navnet, og fingeren kan være Tors. Koden velger
-    /// hun selv når hun logger inn. Hun kan slå den av, og da holder det at veggen er åpen på profilen hennes.
+    /// Alle som velger profilen hennes på en åpen vegg, ser flisene hennes. Det står der hun logger inn, og hun kan slå på en kode
+    /// (Tor 28.12.2026: godtatt, siden hun ikke kan låse med klokka ennå). Av som standard.
     enum Kode: Codable, Equatable { case av, paa(salt: Data, sum: Data) }
     @Published private(set) var kode: Kode?
     @Published private var ulåst = false
@@ -111,11 +130,32 @@ final class ElisabethOkt: ObservableObject {
     private var ligger: Bool { Date().timeIntervalSince(max(Berøring.shared.sist, åpnet)) > Self.stengerEtter }
     private var åpnet = Date.distantPast
     var aapen: Bool {
-        guard vedVeggen, let kode else { return false }
-        return kode == .av || (ulåst && !ligger)
+        guard vedVeggen else { return false }
+        return kode == nil || kode == .av || (ulåst && !ligger)
     }
     /// Det hun har delt, vises også på Tors profil, men aldri når det er besøk
-    func delerNå(_ kilde: String) -> Bool { innlogget && delt.contains(kilde) && !Naerhet.shared.besøk }
+    func delerNå(_ kilde: String) -> Bool { innlogget && Vegg.shared.profil == "Tor" && har(delt, kilde) && !Naerhet.shared.besøk }
+    /// Det hun har valgt å vise også når veggen er låst, på sin egen profil
+    @Published private(set) var låst = Set(UserDefaults.standard.stringArray(forKey: "elisabeth.laast") ?? [])
+    private func låstNå(_ kilde: String) -> Bool { innlogget && Vegg.shared.profil == "Elisabeth" && har(låst, kilde) && !Naerhet.shared.besøk }
+    func kanVise(_ kilde: String) -> Bool { aapen || delerNå(kilde) || låstNå(kilde) }
+    /// Valgene er lagret som «kilde|flis», så to fliser med samme innhold kan stå ulikt
+    private func har(_ s: Set<String>, _ kilde: String) -> Bool { bundet[kilde] == Self.avtrykk(kilde) && s.contains { $0.hasPrefix(kilde + "|") } }
+    /// Tabellen og feltene kilden var da hun valgte. Er de endret siden, vises ingenting før hun velger på nytt.
+    private var bundet = UserDefaults.standard.dictionary(forKey: "elisabeth.bundet") as? [String: String] ?? [:] { didSet { UserDefaults.standard.set(bundet, forKey: "elisabeth.bundet") } }
+    private static func avtrykk(_ kilde: String) -> String? {
+        RNRest.hennesKilde(kilde).map { k in k.tabell + "?" + k.valg.sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }.joined(separator: "&") }
+    }
+    /// Binder kilden til det den er nå. Er den endret, gjelder ikke det hun valgte før.
+    private func bind(_ kilde: String) {
+        let ny = Self.avtrykk(kilde)
+        guard bundet[kilde] != ny else { return }
+        delt = delt.filter { !$0.hasPrefix(kilde + "|") }; låst = låst.filter { !$0.hasPrefix(kilde + "|") }
+        bundet[kilde] = ny
+        // Begge listene, ellers kom det gamle valget i den andre tilbake ved neste oppstart
+        UserDefaults.standard.set(delt.sorted(), forKey: Self.deltNøkkel)
+        UserDefaults.standard.set(låst.sorted(), forKey: "elisabeth.laast")
+    }
 
     private init() {
         les()
@@ -136,7 +176,7 @@ final class ElisabethOkt: ObservableObject {
         åpnet = .now; feiltrykk = 0; ulåst = true
         vakt?.cancel()
         vakt = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); self?.vurder() } }
-        RNData.shared.vurderLåsen()
+        RNData.shared.hentHenne()
     }
     nonisolated private static func sum(_ kode: String, _ salt: Data) -> Data {
         // Mange runder, så en kort kode ikke kan gjettes fort av den som får tak i nøkkelringen
@@ -147,7 +187,7 @@ final class ElisabethOkt: ObservableObject {
     static func gyldig(_ k: String) -> Bool { (4...8).contains(k.count) && k.allSatisfy(\.isNumber) }
     /// nil: riktig kode. Ellers hva som er galt.
     func laasOpp(_ k: String) async -> String? {
-        guard case .paa(let salt, let fasit) = kode else { return "Velg en kode først" }
+        guard case .paa(let salt, let fasit) = kode else { return "Lås opp veggen først" }
         guard Date() >= venterTil else { return "For mange forsøk. Vent \(Int(venterTil.timeIntervalSinceNow) + 1) sekunder." }
         guard Vegg.shared.profil == "Elisabeth", Naerhet.shared.nær else { return "Velg profilen Elisabeth og lås opp veggen først" }
         guard !Naerhet.shared.besøk else { return "Slå av Besøk først" }
@@ -162,7 +202,7 @@ final class ElisabethOkt: ObservableObject {
     }
     /// Ny kode, eller av (nil). Bare rett etter innlogging eller når hun alt har låst opp.
     func settKode(_ k: String?) async -> Bool {
-        guard innlogget, kode == nil || kode == .av && aapen || ulåst && aapen else { return false }
+        guard innlogget, kode == nil || aapen else { return false }
         if let k {
             guard Self.gyldig(k) else { return false }
             let salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
@@ -216,14 +256,23 @@ final class ElisabethOkt: ObservableObject {
     func loggUt() {
         sett(nil)
         kode = nil; ulåst = false; lagreKode()
-        delt = []
-        UserDefaults.standard.removeObject(forKey: Self.deltNøkkel)
+        delt = []; låst = []; bundet = [:]
+        UserDefaults.standard.removeObject(forKey: Self.deltNøkkel); UserDefaults.standard.removeObject(forKey: "elisabeth.laast")
         RNData.shared.tømHenne()
     }
 
-    func del(_ kilde: String, _ på: Bool) -> Bool {
-        guard aapen, kilde.hasPrefix("elisabeth."), kilde.count < 80 else { return false }
-        if på { delt.insert(kilde) } else { delt.remove(kilde) }
+    private func valg(_ kilde: String, _ flis: String) -> String? {
+        aapen && kilde.hasPrefix("elisabeth.") && RNRest.hennesKilde(kilde) != nil && kilde.count < 80 && !flis.isEmpty && flis.count < 80 && !(kilde + flis).contains("|") ? kilde + "|" + flis : nil
+    }
+    func visLåst(_ kilde: String, _ flis: String, _ på: Bool) -> Bool {
+        guard let v = valg(kilde, flis) else { return false }
+        if på { bind(kilde); låst.insert(v) } else { låst.remove(v) }
+        UserDefaults.standard.set(Array(låst).sorted(), forKey: "elisabeth.laast")
+        return true
+    }
+    func del(_ kilde: String, _ flis: String, _ på: Bool) -> Bool {
+        guard let v = valg(kilde, flis) else { return false }
+        if på { bind(kilde); delt.insert(v) } else { delt.remove(v) }
         UserDefaults.standard.set(Array(delt).sorted(), forKey: Self.deltNøkkel)
         return true
     }
@@ -281,6 +330,8 @@ struct ElisabethSide: View {
     @State private var kode = ""
     @State private var nyKode = false
 
+    private var harKode: Bool { if case .paa = okt.kode { true } else { false } }
+    @State private var vilHaKode = false
     /// Bare tall, som koden på en telefon
     private func felt(_ navn: String, _ gjor: @escaping () -> Void) -> some View {
         SecureField(navn, text: $kode).keyboardType(.numberPad).textContentType(.oneTimeCode).onSubmit(gjor)
@@ -299,21 +350,21 @@ struct ElisabethSide: View {
 
     var body: some View {
         Form {
-            if okt.innlogget, okt.kode == nil || nyKode {
+            if okt.innlogget, nyKode {
                 Section {
                     felt("Ny kode, 4 til 8 tall", settKode)
                     Button("Lagre koden", action: settKode).disabled(!ElisabethOkt.gyldig(kode))
                     if let feil { Text(feil).foregroundStyle(.orange) }
                 } header: { Text("Velg en kode") } footer: { Text("Koden åpner flisene dine på denne skjermen. De lukkes når veggen låses, når profilen byttes og etter 15 minutter uten berøring.") }
-                Section { Button("Bruk uten kode") { Task { if await okt.settKode(nil) { nyKode = false } } } } footer: { Text("Da vises flisene dine så snart noen velger profilen Elisabeth på en åpen vegg.") }
-            } else if okt.innlogget, !okt.aapen, okt.kode != .av {
+                if case .paa = okt.kode { Section { Button("Slå av koden") { Task { if await okt.settKode(nil) { nyKode = false } } } } footer: { Text("Da kan alle som velger profilen din her, se flisene dine.") } }
+            } else if okt.innlogget, !okt.aapen, case .paa = okt.kode {
                 Section {
                     felt("Koden din", laasOpp)
                     Button("Lås opp", action: laasOpp).disabled(kode.isEmpty)
                     if let feil { Text(feil).foregroundStyle(.orange) }
                 } footer: { Text("Har du glemt koden, logger du ut og inn igjen.") }
             } else if okt.innlogget, okt.aapen {
-                Section { Button(okt.kode == .av ? "Bruk kode" : "Endre eller slå av koden") { feil = nil; nyKode = true } }
+                Section { Button(harKode ? "Endre eller slå av koden" : "Bruk kode") { feil = nil; nyKode = true } } footer: { Text(harKode ? "Koden åpner flisene dine på denne skjermen." : "Alle som velger profilen din her, kan se flisene dine.") }
             }
             if okt.innlogget {
                 Section {
@@ -324,11 +375,15 @@ struct ElisabethSide: View {
                 Section {
                     TextField("E-post", text: $epost).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Passord", text: $passord).textContentType(.password).onSubmit(loggInn)
+                    Toggle("Vil du ha en kode?", isOn: $vilHaKode)
+                    if vilHaKode { felt("Kode, 4 til 8 tall", loggInn) }
                     Button(action: loggInn) {
                         HStack { Text("Logg inn"); if logger { Spacer(); ProgressView() } }
                     }
-                    .disabled(logger || epost.isEmpty || passord.isEmpty)
+                    .disabled(logger || epost.isEmpty || passord.isEmpty || (vilHaKode && !ElisabethOkt.gyldig(kode)))
                     if let feil { Text(feil).foregroundStyle(.orange) }
+                } header: {
+                    Text("Alle som velger profilen din her, kan se flisene dine.").textCase(nil).font(.body).foregroundStyle(.primary)
                 } footer: {
                     Text("Den samme innloggingen som i Elisabeths egne apper. Flisene hennes vises på profilen hennes når veggen er åpen, eller der hun selv velger å dele dem.")
                 }
@@ -339,11 +394,14 @@ struct ElisabethSide: View {
     }
 
     private func loggInn() {
-        guard !logger, !epost.isEmpty, !passord.isEmpty else { return }
+        guard !logger, !epost.isEmpty, !passord.isEmpty, !vilHaKode || ElisabethOkt.gyldig(kode) else { return }
         logger = true; feil = nil
         Task {
-            do { try await okt.loggInn(epost, passord) } catch { feil = (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error, innlogging: true) }
-            passord = ""
+            do {
+                try await okt.loggInn(epost, passord)
+                if vilHaKode { _ = await okt.settKode(kode) }
+            } catch { feil = (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error, innlogging: true) }
+            passord = ""; kode = ""
             logger = false
         }
     }
@@ -409,6 +467,18 @@ enum RNFiler {
         try await legg(ut, id, type: lyd ? "audio/mp4" : "image/jpeg")
         return ["id": id, "adresse": try fil(id, ut)]
     }
+    /// Et bilde tatt her: i den private mappa på serveren
+    static func nytt(_ foto: Data) async throws -> [String: Any] {
+        let id = UUID().uuidString.lowercased() + ".jpg", d = krympet(foto)
+        try await legg(d, id)
+        return ["id": id, "adresse": try fil(id, d)]
+    }
+    /// Bare på denne skjermen, så bildet kan vises med en gang
+    static func midlertidig(_ foto: Data) throws -> [String: Any] {
+        let id = UUID().uuidString.lowercased() + ".jpg"
+        return ["id": id, "adresse": try fil(id, krympet(foto))]
+    }
+    private static func krympet(_ d: Data) -> Data { UIImage(data: d).flatMap { b in b.preparingThumbnail(of: b.size.krympet(til: 2000))?.jpegData(compressionQuality: 0.85) } ?? d }
     static func legg(_ d: Data, _ id: String, type: String = "image/jpeg") async throws { _ = try await kall("POST", id, d, type: type) }
     private static func fil(_ id: String, _ d: Data) throws -> String {
         let u = mappe.appending(path: id)
@@ -510,16 +580,35 @@ enum Skjermstatus {
         sist = (tekst, .now)
     }
 
+    /// Ingen flis viser e-post, penger, Helse eller noe av Elisabeths. Avgjøres av kildene som er i bruk, så det gjelder også
+    /// fliser som ikke er laget ennå.
+    static var kanAvbildes: Bool {
+        !Naerhet.shared.nær && Vegg.shared.profil == "Tor" && !RNRest.lestAnnet && !RNData.shared.viserVernet && ElisabethOkt.shared.delt.isEmpty
+    }
+
     /// Chatten har bedt om et bilde av skjermen. Bare når veggen er låst og ingen flis viser e-post, penger eller noe av Elisabeths.
     static func bilde(_ raw: Data) async {
         struct Rad: Decodable { struct V: Decodable { let bedt: Double }; let v: V }
         guard let bedt = try? JSONDecoder().decode(Rad.self, from: raw).v.bedt, abs(Date().timeIntervalSince1970 * 1000 - bedt) < 120_000,
-              UIApplication.shared.applicationState == .active, !Naerhet.shared.nær, Vegg.shared.profil == "Tor",
-              RNData.shared.åpning("post") == .skjul, RNData.shared.åpning("penger") == .skjul, ElisabethOkt.shared.delt.isEmpty,
+              UIApplication.shared.applicationState == .active, kanAvbildes,
               let vindu = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, vindu.rootViewController?.presentedViewController == nil,
               let enhet = UserDefaults.standard.string(forKey: "hjem.vegg.enhet")?.lowercased() else { return }
         let b = UIGraphicsImageRenderer(bounds: vindu.bounds).image { _ in vindu.drawHierarchy(in: vindu.bounds, afterScreenUpdates: false) }
         guard let d = b.jpegData(compressionQuality: 0.8) else { return }
         do { try await RNFiler.legg(d, "skjerm-\(enhet).jpg") } catch { if !(error is URLError) { Feillogg.logg("vegg.skjermbilde", hjemFeilkode(error)) } }
     }
+}
+
+/// Kameraet i galleriet, bedt om av en flis i React Native. Åpnes bare etter et trykk, og synes hele tiden det er på.
+@MainActor
+final class RNKamera {
+    static let shared = RNKamera()
+    private var venter: CheckedContinuation<Data?, Never>?
+    /// nil: han avbrøt
+    func ta() async -> Data? {
+        guard venter == nil, Berøring.shared.trykket else { return nil }
+        await RNBro.shared.ingenArk()
+        return await withCheckedContinuation { c in venter = c; RNBro.shared.visSide = .kamera }
+    }
+    func ferdig(_ d: Data?) { venter?.resume(returning: d); venter = nil }
 }

@@ -43,6 +43,8 @@ struct HjemApp: App {
                 store.oppdaterSkjermlas()
                 startNærhet()
                 Varsler.shared.start()
+                // Bilen: skjermen melder seg inn selv, uten at noen merker det
+                Task { await Bilnøkkel.shared.meldInn() }
                 while !Task.isCancelled {
                     await store.last()
                     await VeggSynk.shared.oppdater()

@@ -3,7 +3,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
 import { Ikon, T } from '../felles';
-import { type Enhet, type Kilde, type Kvittering, useKilde, utfor } from './data';
+import { boble, feilet as visFeil, type Slag } from '../meny/butikk';
+import { type Enhet, fristen, type Kilde, type Kvittering, useKilde, utfor } from './data';
 import { bryter, FLATE, form, type Form, kant, klokka, Kn, Kort, Rad, Rader as NyeRader, Ring } from './nye-felles';
 import type { FlisProps, Valg } from './typer';
 
@@ -64,10 +65,10 @@ export type Endring = { e: HusEnhet; tilstand?: string; attr?: Record<string, un
 /** Navnet slik det er i Home Assistant, med stor forbokstav */
 export const navnet = (e: HusEnhet) => { const n = (e.navn || etternavn(e.id).replace(/_/g, ' ')).trim(); return n.charAt(0).toUpperCase() + n.slice(1); };
 
-// ---------- Boble med Angre, inni flisa ----------
-type Boble = { tekst: string; angre?: () => void; knapp?: string };
+// ---------- Gjør noe med huset, med veggens felles boble (meny/butikk) ----------
+type Boble = { tekst: string; angre?: () => void } & Slag;
 export type Gjor = {
-  boble: Boble | null; vis: (b: Boble | null) => void;
+  vis: (b: Boble | null) => void;
   /** Gjør noe med huset. `vis` er slik enhetene ser ut med en gang; `angre` står i bobla. */
   kjor: (tekst: string | null, handling: string, data: Record<string, unknown>, o?: { ser?: Endring[]; angre?: () => void }) => Promise<Kvittering>;
   /** For det som ikke kan gjøres om: sendes først når bobla er borte, så Angre virker */
@@ -75,26 +76,20 @@ export type Gjor = {
 };
 const VENT = 6000;
 export function useGjor(raa: HusEnhet[] = []): Gjor {
-  const [boble, settBoble] = useState<Boble | null>(null);
-  const lever = useRef(true), venter = useRef<{ send: () => void; u: ReturnType<typeof setTimeout> } | null>(null), siste = useRef(raa);
+  const venter = useRef<{ send: () => void; u: ReturnType<typeof setTimeout> } | null>(null), siste = useRef(raa);
   siste.current = raa;
   const send = () => { const v = venter.current; venter.current = null; if (v) { clearTimeout(v.u); v.send(); } };
-  const vis = (b: Boble | null) => { if (lever.current) settBoble(b); };
+  const vis = (b: Boble | null) => { if (b) { const { tekst, angre, ...o } = b; boble(tekst, angre, o); } };
   // Lukkes flisa før tida er ute, sendes det som venter
-  useEffect(() => { lever.current = true; return () => { lever.current = false; send(); }; }, []);
-  useEffect(() => {
-    if (!boble) return;
-    const u = setTimeout(() => settBoble((b) => (b === boble ? null : b)), boble.knapp ? 12000 : VENT);
-    return () => clearTimeout(u);
-  }, [boble]);
-  const feilet = (k: Kvittering, igjen: () => void) => vis({ tekst: `Det gikk ikke: ${k.feil ?? 'huset svarte ikke'}`, knapp: 'Prøv igjen', angre: igjen });
+  useEffect(() => { return () => { send(); }; }, []);
+  const feilet = (k: Kvittering, igjen: () => void) => visFeil({ ...k, feil: k.feil ?? 'huset svarte ikke' }, igjen);
   const kjor: Gjor['kjor'] = async (tekst, handling, data, o = {}) => {
     Haptics.selectionAsync();
     const tid = Date.now(), ider = (o.ser ?? []).map((x) => x.e.id);
     if (o.ser) settForan({ ...foran, ...Object.fromEntries(o.ser.map((x) => [x.e.id, { tilstand: x.tilstand, attr: x.attr, tid, ved: avtrykk(siste.current.find((r) => r.id === x.e.id)) }])) });
     const slipp = () => { const ny = { ...foran }; for (const id of ider) if (ny[id]?.tid === tid) delete ny[id]; settForan(ny); };
     const k = await utfor(handling, data);
-    if (k.ok) { if (ider.length) setTimeout(slipp, FORAN_TID); if (tekst) vis({ tekst, angre: o.angre ?? k.angre }); } else { slipp(); feilet(k, () => { kjor(tekst, handling, data, o); }); }
+    if (k.ok) { if (ider.length) setTimeout(slipp, FORAN_TID); if (tekst) vis({ tekst, angre: o.angre ?? k.angre, handling, data, gjort: true, ...fristen(k) }); } else { slipp(); feilet(k, () => { kjor(tekst, handling, data, o); }); }
     return k;
   };
   const senere: Gjor['senere'] = (tekst, handling, data, o = {}) => {
@@ -102,9 +97,9 @@ export function useGjor(raa: HusEnhet[] = []): Gjor {
     send();
     const gjoer = async () => { const k = await utfor(handling, data); if (!k.ok) { o.angret?.(); feilet(k, () => { gjoer(); }); } };
     venter.current = { send: gjoer, u: setTimeout(send, VENT + 200) };
-    vis({ tekst, angre: () => { if (venter.current) clearTimeout(venter.current.u); venter.current = null; o.angret?.(); } });
+    vis({ tekst, angre: () => { if (venter.current) clearTimeout(venter.current.u); venter.current = null; o.angret?.(); }, frist: VENT });
   };
-  return { boble, vis, kjor, senere };
+  return { vis, kjor, senere };
 }
 
 // ---------- Tid og tall ----------
@@ -175,16 +170,7 @@ export function Ramme({ p, farge, til, ikon, tittel, antall: i_alt, g, bak, hoyr
         </View>
       ) : p.stor && hoyre ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>{hoyre}</View> : null}
       <View style={[{ flex: 1, minHeight: 0, gap: p.stor ? 14 : 6 }, stil]}>{children}</View>
-      {g?.boble ? <BobleVis {...g.boble} lukk={() => g.vis(null)} smal={p.b === 1 && !p.stor} /> : null}
     </LinearGradient>
-  );
-}
-function BobleVis({ tekst, angre, knapp, lukk, smal }: Boble & { lukk: () => void; smal: boolean }) {
-  return (
-    <View style={[s.boble, smal ? { left: 8, right: 8 } : { alignSelf: 'center', maxWidth: '90%' }]} accessibilityLiveRegion="polite">
-      <Tx str={16} vekt="600" style={{ flexShrink: 1, flexGrow: smal ? 1 : 0 }}>{tekst}</Tx>
-      {angre ? <Kn tekst={knapp ?? 'Angre'} ikon={knapp ? 'arrow.clockwise' : 'arrow.uturn.backward'} trykk={() => { lukk(); angre(); }} /> : null}
-    </View>
   );
 }
 

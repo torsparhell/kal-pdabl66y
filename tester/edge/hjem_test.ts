@@ -7,7 +7,6 @@ const lik = assert.deepEqual;
 const O = {
   brytere: ["switch.plantelys"], slag: { "binary_sensor.badedoren": "bevegelse" }, utenfor: ["testbilen"],
   bil: { enheter: { laas: "lock.testbilen", bagasje: "cover.testbilen_bak", frunk: "cover.testbilen_foran", ladeport: "cover.testbilen_port", vinduer: "cover.testbilen_vinduer", klimaPaa: "climate.testbilen" }, maalere: { batteri: "sensor.testbilen_batteri" } },
-  knapper: [{ enheter: ["event.knapp_1", "event.knapp_2"], tekst: "Hold inne knapp # på bryteren" }],
   posisjoner: [{ id: "bil", navn: "Bilen", slag: "bil", enhet: "device_tracker.b", ankomst: "sensor.ankomst", rute: "device_tracker.rute" }],
 };
 
@@ -55,6 +54,9 @@ Deno.test("Huset: dører, låser og bilen er ikke med i lista, folk er bare hjem
   lik(e("vacuum.x", "docked", { rooms: { Kart: [{ id: 3, name: "Kjøkken" }, { id: 4, name: "Gang" }] } }).attr, { rom: ["Kjøkken", "Gang"], romId: [3, 4] });
   const b = bilen([{ entity_id: "lock.testbilen", state: "locked" }, { entity_id: "cover.testbilen_bak", state: "open" }, { entity_id: "sensor.testbilen_batteri", state: "unavailable" }], O);
   lik([b.attr.laast, b.attr.bagasje, b.attr.batteri], [true, "åpen", undefined]);
+  // Flisa får vite hva bilen kan lukke selv, så «Lukk» og Angre bare vises da
+  const kan = (f: number, forHaand?: string[]) => bilen([{ entity_id: "cover.testbilen_bak", state: "open", attributes: { supported_features: f } }], { ...O, bil: { ...O.bil, forHaand } }).kan.includes("bagasjeIgjen");
+  lik([b.kan.includes("bagasjeIgjen"), kan(1), kan(3), kan(3, ["bagasje"])], [false, false, true, false]);
   const om = new Date(Date.now() + 600000).toISOString();
   const p = posisjoner([{ entity_id: "zone.home", state: "0", attributes: { latitude: 60, longitude: 10, radius: 100 } }, { entity_id: "device_tracker.b", state: "not_home", attributes: { latitude: 60.1, longitude: 10, speed: 72.4 } },
     { entity_id: "sensor.ankomst", state: om }, { entity_id: "device_tracker.rute", state: "home", attributes: {} }, { entity_id: "device_tracker.annen", state: "home", attributes: { latitude: 1, longitude: 1 } }], O);
@@ -104,11 +106,11 @@ async function lagSkjerm(m: any) {
 }
 // deno-lint-ignore no-explicit-any
 function falsk(): any {
-  const s = { tid: 1_800_000_000_000, skjermer: new Map(), venter: null as any, brukt: new Set(), logg: [] as any[], kall: [] as string[], st: [] as any[], bilNede: false };
+  const s = { tid: 1_800_000_000_000, skjermer: new Map(), brukt: new Set(), logg: [] as any[], kall: [] as string[], st: [] as any[], bilNede: false };
   return { s, d: {
-    naa: () => s.tid, skjerm: async (id: string) => s.skjermer.get(id) ?? null, venter: async () => s.venter,
-    settVenter: async (v: any) => { s.venter = v && { ...v, startet: new Date(s.tid).toISOString() }; },
-    godkjenn: async (v: any) => { s.skjermer.set(v.id, v); s.venter = null; },
+    naa: () => s.tid, skjerm: async (id: string) => s.skjermer.get(id) ?? null,
+    // Som funksjonen i databasen: teller og setter inn i ett
+    meldInn: async (v: any, maks: number) => { if (s.skjermer.has(v.id)) return true; if (s.skjermer.size >= maks) return false; s.skjermer.set(v.id, v); return true; },
     brukNummer: async (n: string) => { if (s.brukt.has(n)) return false; s.brukt.add(n); return true; },
     antall: async (h: string[], siden: number) => s.logg.filter((l) => h.includes(l.handling) && l.tid > siden).length,
     logg: async (r: any) => { s.logg.push({ ...r, tid: s.tid }); }, sett: async () => {},
@@ -116,18 +118,18 @@ function falsk(): any {
   } };
 }
 
-Deno.test("Bilen: bare en godkjent skjerm med riktig, ny og ubrukt signatur kommer gjennom", async () => {
+Deno.test("Bilen: bare en innmeldt skjerm med riktig, ny og ubrukt signatur kommer gjennom", async () => {
   const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), a = await lagSkjerm(m), fremmed = await lagSkjerm(m);
   s.skjermer.set(a.id, { id: a.id, navn: "iPad", nokkel: a.nokkel });
   const nei = async (inn: unknown, hvorfor: RegExp) => { const n = s.kall.length; await assert.rejects(m.kommando(d, inn, O), hvorfor); lik(s.kall.length, n, "ingenting er sendt til bilen"); };
   const god = await a.signer("laasOpp", s.tid);
-  await nei({}, /ikke godkjent/); await nei(null, /ikke godkjent/);
+  await nei({}, /ikke meldt inn/); await nei(null, /ikke meldt inn/);
   await nei({ skjerm: a.id, handling: "laasOpp", tid: s.tid, nummer: crypto.randomUUID() }, /Mangler signatur/);
   await nei({ ...god, signatur: "AAAA" }, /Feil signatur/);
   await nei({ ...god, handling: "bagasje" }, /Feil signatur/);
   await nei({ ...god, tid: god.tid + 1 }, /Feil signatur/);
   await nei({ ...(await fremmed.signer("laasOpp", s.tid)), skjerm: a.id }, /Feil signatur/);
-  await nei(await fremmed.signer("laasOpp", s.tid), /ikke godkjent/);
+  await nei(await fremmed.signer("laasOpp", s.tid), /ikke meldt inn/);
   await nei(await a.signer("laasOpp", s.tid - 31_000), /for gammel/);
   await nei(await a.signer("laasOpp", s.tid + 31_000), /for gammel/);
   for (const h of ["valet", "constructor", "godkjenn", "__proto__"]) await nei(await a.signer(h, s.tid), /Ukjent handling/);
@@ -138,7 +140,31 @@ Deno.test("Bilen: bare en godkjent skjerm med riktig, ny og ubrukt signatur komm
   lik(await m.kommando(d, await a.signer("laas", s.tid), O), { svar: "Svarer ikke", tilstand: null, ok: false });
   s.bilNede = false;
   s.skjermer.delete(a.id);
-  await nei(await a.signer("laas", s.tid), /ikke godkjent/);
+  await nei(await a.signer("laas", s.tid), /ikke meldt inn/);
+});
+
+Deno.test("Bilen: det bilen ikke kan lukke selv, blir en feil og aldri et ja", async () => {
+  const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), a = await lagSkjerm(m);
+  s.skjermer.set(a.id, { id: a.id, navn: "iPad", nokkel: a.nokkel });
+  const lukk = async (o: any = O, h = "bagasjeIgjen") => m.kommando(d, await a.signer(h, s.tid), o);
+  const bak = (f?: number) => { s.st = [{ entity_id: "cover.testbilen_bak", state: "open", attributes: { supported_features: f } }]; };
+  for (const f of [undefined, 0, 1]) { bak(f); await assert.rejects(lukk(), /kan ikke lukke bagasjerommet selv/); }
+  bak(3);
+  await assert.rejects(lukk({ ...O, bil: { ...O.bil, forHaand: ["bagasje"] } }), /kan ikke lukke/);
+  await assert.rejects(lukk(O, "ladeportIgjen"), /kan ikke lukke ladeporten/);
+  await assert.rejects(lukk(O, "frunkIgjen"), /Ukjent handling/);
+  lik(s.kall, []);
+  lik((await lukk()).svar, "Bagasjerommet er lukket");
+  lik(s.kall, ["cover.close_cover cover.testbilen_bak"]);
+});
+
+Deno.test("Bilen: kommer det ikke noe svar i tide, sier serveren at den ikke vet", async () => {
+  const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), a = await lagSkjerm(m);
+  s.skjermer.set(a.id, { id: a.id, navn: "iPad", nokkel: a.nokkel });
+  const sen = { ...d, kall: async () => { throw new DOMException("sen", "TimeoutError"); } };
+  lik(await m.kommando(sen, await a.signer("laasOpp", s.tid), O), { svar: "Vet ikke om bilen svarte", tilstand: null, ok: false, ukjent: true });
+  s.bilNede = true;
+  lik((await m.kommando(d, await a.signer("laasOpp", s.tid), O)).ukjent, undefined);
 });
 
 Deno.test("Bilen: høyst ti åpninger i timen, men den kan alltid låses", async () => {
@@ -151,33 +177,51 @@ Deno.test("Bilen: høyst ti åpninger i timen, men den kan alltid låses", async
   lik((await m.kommando(d, await a.signer("frunk", s.tid), O)).ok, true);
 });
 
-Deno.test("Bilen: en ny skjerm godkjennes bare av et langt trykk på riktig knapp mens vinduet er åpent", async () => {
-  const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), a = await lagSkjerm(m), b = await lagSkjerm(m);
-  const ny = { skjerm: a.id, navn: "iPad", nokkel: a.nokkel }, knapp = (nr: number, type: string, tid: number) => { s.st = [{ entity_id: `event.knapp_${nr}`, state: new Date(tid).toISOString(), attributes: { event_type: type } }]; };
-  await assert.rejects(m.nySkjerm(d, { ...ny, skjerm: b.id }, O), /stemmer ikke/);
-  await assert.rejects(m.nySkjerm(d, { ...ny, nokkel: "x" }, O), /stemmer ikke/);
-  await assert.rejects(m.nySkjerm(d, ny, {}), /Ingen knapp/);
-  knapp(2, "long_release", s.tid - 5000);   // trykket før vinduet åpnet
-  lik((await m.nySkjerm(d, ny, O, () => 0 )).tekst, "Hold inne knapp 1 på bryteren");
-  s.venter = { ...s.venter, knapp: "event.knapp_2" };
-  const spor = async () => (await m.godkjenn(d, await a.signer("godkjenn", s.tid))).godkjent;
-  lik(await spor(), false, "gammelt trykk");
-  s.tid += 10_000;
-  lik((s.st = [], await spor()), false, "uten trykk");
-  knapp(2, "short_release", s.tid); lik(await spor(), false, "kort trykk");
-  knapp(1, "long_release", s.tid); lik(await spor(), false, "feil knapp");
-  await assert.rejects(m.kommando(d, await a.signer("laasOpp", s.tid), O), /ikke godkjent/);
-  await assert.rejects(m.nySkjerm(d, { skjerm: b.id, navn: "Fremmed", nokkel: b.nokkel }, O), /venter på godkjenning/);
-  knapp(2, "long_release", s.tid);
-  await assert.rejects(m.godkjenn(d, await b.signer("godkjenn", s.tid)), /ikke godkjent/);
-  await assert.rejects(m.godkjenn(d, { ...(await b.signer("godkjenn", s.tid)), skjerm: a.id }), /Feil signatur/);
-  await assert.rejects(m.godkjenn(d, await a.signer("laas", s.tid)), /Ukjent handling/);
-  s.tid += 1000;
-  lik(await spor(), true);
+Deno.test("Bilen: en skjerm kan bare melde seg inn mens innmeldingen er åpen, og aldri flere enn avtalt", async () => {
+  const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), a = await lagSkjerm(m), b = await lagSkjerm(m), c = await lagSkjerm(m);
+  type S = typeof a;
+  const inn = async (x: S, mer: object = {}, tid = s.tid) => ({ ...(await x.signer("meldInn", tid)), navn: "iPad", nokkel: x.nokkel, ...mer });
+  const aapen = (maks: number, om = 60_000) => ({ ...O, bil: { ...O.bil, innmelding: { til: new Date(s.tid + om).toISOString(), maks } } });
+  // Lukket: en lekket innlogging kommer ikke inn, og da kan den heller ikke styre
+  for (const o of [O, {}, aapen(2, -1), aapen(0), { ...O, bil: { ...O.bil, innmelding: { til: "tull", maks: 5 } } }, { ...O, bil: { ...O.bil, innmelding: { til: new Date(s.tid + 60_000).toISOString() } } }]) await assert.rejects(m.meldInn(d, await inn(b), o), /Si fra i chatten/);
+  await assert.rejects(m.kommando(d, await b.signer("laasOpp", s.tid), O), /ikke meldt inn/);
+  lik([s.skjermer.size, s.kall.length], [0, 0]);
+  s.tid += 90_000_000;
+  // Åpen, men uten riktig bevis
+  const o = aapen(2);
+  await assert.rejects(m.meldInn(d, { ...(await inn(a)), skjerm: b.id }, o), /stemmer ikke/);
+  await assert.rejects(m.meldInn(d, await inn(a, { nokkel: "x" }), o), /stemmer ikke/);
+  await assert.rejects(m.meldInn(d, { skjerm: a.id, nokkel: a.nokkel, navn: "iPad", handling: "meldInn" }, o), /Mangler signatur/);
+  await assert.rejects(m.meldInn(d, { ...(await b.signer("meldInn", s.tid)), skjerm: a.id, nokkel: a.nokkel, navn: "x" }, o), /Feil signatur/);
+  await assert.rejects(m.meldInn(d, await inn(a, {}, s.tid - 31_000), o), /for gammel/);
+  await assert.rejects(m.meldInn(d, { ...(await a.signer("laasOpp", s.tid)), nokkel: a.nokkel, navn: "x" }, o), /Ukjent handling/);
+  const god = await inn(a);
+  lik(await m.meldInn(d, god, o), { kjent: true });
+  await assert.rejects(m.meldInn(d, { ...god, skjerm: b.id, nokkel: b.nokkel }, o), /Feil signatur/);
   lik((await m.kommando(d, await a.signer("laas", s.tid), O)).svar, "Låst");
-  // Etter to minutter er vinduet lukket
-  await m.nySkjerm(d, { skjerm: b.id, navn: "iPhone", nokkel: b.nokkel }, O);
-  s.tid += 121_000; knapp(1, "long_release", s.tid - 1); s.venter = { ...s.venter, knapp: "event.knapp_1" };
-  await assert.rejects(m.godkjenn(d, await b.signer("godkjenn", s.tid)), /Tiden er ute/);
-  lik(s.skjermer.has(b.id), false);
+  // Den som alt er inne, får ja også når det er lukket
+  lik(await m.meldInn(d, await inn(a), O), { kjent: true });
+  lik(await m.meldInn(d, await inn(b), o), { kjent: true });
+  await assert.rejects(m.meldInn(d, await inn(c), o), /Si fra i chatten/);
+  lik(s.skjermer.size, 2);
+});
+
+Deno.test("Bilen: forsøk i et lukket vindu telles ikke, så skjermen kommer inn når det åpnes", async () => {
+  const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), a = await lagSkjerm(m);
+  const inn = async (x: typeof a) => ({ ...(await x.signer("meldInn", s.tid)), navn: "iPad", nokkel: x.nokkel });
+  for (let i = 0; i < 30; i++) { await assert.rejects(m.meldInn(d, await inn(a), O), /Si fra i chatten/); s.tid += 1_800_000; }
+  lik([s.logg.length, s.brukt.size], [0, 0]);
+  const o = { ...O, bil: { ...O.bil, innmelding: { til: new Date(s.tid + 900_000).toISOString(), maks: 1 } } };
+  lik(await m.meldInn(d, await inn(a), o), { kjent: true });
+  // Fullt: avvises, telles og stoppes etter noen forsøk
+  for (let i = 0; i < 5; i++) await assert.rejects(m.meldInn(d, await inn(await lagSkjerm(m)), o), /Si fra i chatten/);
+  await assert.rejects(m.meldInn(d, await inn(await lagSkjerm(m)), o), /For mange forsøk/);
+  lik(s.skjermer.size, 1);
+});
+
+Deno.test("Bilen: mange skjermer samtidig blir aldri flere enn avtalt", async () => {
+  const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), alle = await Promise.all([1, 2, 3, 4].map(() => lagSkjerm(m)));
+  const o = { ...O, bil: { ...O.bil, innmelding: { til: new Date(s.tid + 900_000).toISOString(), maks: 2 } } };
+  const r = await Promise.allSettled(alle.map(async (x) => m.meldInn(d, { ...(await x.signer("meldInn", s.tid)), navn: "x", nokkel: x.nokkel }, o)));
+  lik([r.filter((x) => x.status === "fulfilled").length, s.skjermer.size], [2, 2]);
 });

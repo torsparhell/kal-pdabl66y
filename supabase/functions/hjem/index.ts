@@ -8,7 +8,7 @@
 // Kilden her er fasit: en push til main legger den ut (supabase/edge-kart.json, edge-utlegg.yml). Lagt inn fra v16 12.12.2026.
 
 import { bilen, enhet, type Oppsett, posisjoner, type Register, register, trygtKall, strom, tidsplan } from "./hus.ts";
-import { Avvist, type Dor, godkjenn, kommando, nySkjerm, type Skjerm, type Venter } from "./bil.ts";
+import { Avvist, type Dor, kommando, type Skjerm, meldInn } from "./bil.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -121,8 +121,8 @@ async function db(sti: string, init: RequestInit = {}): Promise<any> {
   return t ? JSON.parse(t) : null;
 }
 let oppsettNaa: { tid: number; v: Oppsett } | null = null;
-async function oppsett(): Promise<Oppsett> {
-  if (oppsettNaa && Date.now() - oppsettNaa.tid < 60_000) return oppsettNaa.v;
+async function oppsett(ferskt = false): Promise<Oppsett> {
+  if (!ferskt && oppsettNaa && Date.now() - oppsettNaa.tid < 60_000) return oppsettNaa.v;
   const v = ((await db("hjem_server?id=eq.hus&select=data"))?.[0]?.data ?? {}) as Oppsett;
   oppsettNaa = { tid: Date.now(), v };
   return v;
@@ -152,9 +152,7 @@ async function haBilde(id: string): Promise<{ type: string; data: string }> {
 const bilDor: Dor = {
   naa: () => Date.now(),
   skjerm: async (id) => (await db(`hjem_bil_skjermer?id=eq.${encodeURIComponent(id)}`))?.[0] as Skjerm ?? null,
-  venter: async () => (await db("hjem_bil_venter?select=*"))?.[0] as Venter ?? null,
-  settVenter: async (v) => { await db("hjem_bil_venter?en=eq.true", { method: "DELETE" }); if (v) await db("hjem_bil_venter", { method: "POST", body: JSON.stringify(v) }); },
-  godkjenn: async (v) => { await db("hjem_bil_skjermer", { method: "POST", body: JSON.stringify({ id: v.id, navn: v.navn, nokkel: v.nokkel }) }); await db("hjem_bil_venter?en=eq.true", { method: "DELETE" }); },
+  meldInn: async (v, maks) => (await db("rpc/hjem_bil_meld_inn", { method: "POST", body: JSON.stringify({ p_id: v.id, p_navn: v.navn, p_nokkel: v.nokkel, p_maks: Math.floor(maks) }) })) === true,
   brukNummer: async (nummer) => {
     try { await db("hjem_bil_nummer", { method: "POST", body: JSON.stringify({ nummer }) }); } catch (e) { if ((e as any).status === 409) return false; throw e; }
     await db(`hjem_bil_nummer?tid=lt.${new Date(Date.now() - 3_600_000).toISOString()}`, { method: "DELETE" }).catch(() => {});
@@ -165,7 +163,7 @@ const bilDor: Dor = {
   sett: async (id) => { await db(`hjem_bil_skjermer?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ sist: new Date().toISOString() }) }); },
   tilstander: async () => { const st = await ha("/api/states"); return Array.isArray(st) ? st : []; },
   // Bilen kan bruke litt tid på å våkne
-  kall: async (domene, tjeneste, enhet) => { await ha(`/api/services/${domene}/${tjeneste}`, { method: "POST", body: JSON.stringify({ entity_id: enhet }) }, 45000); },
+  kall: async (domene, tjeneste, enhet) => { await ha(`/api/services/${domene}/${tjeneste}`, { method: "POST", body: JSON.stringify({ entity_id: enhet }) }, 25000); },
 };
 
 // ---------- Julegaver (Apps Script) ----------
@@ -544,16 +542,7 @@ Deno.serve(async (req) => {
         return svar({ feil: "Ukjent liste" }, 404);
       }
       case "bil": return svar(await kommando(bilDor, body, await oppsett()));
-      case "bil-ny-skjerm": return svar(await nySkjerm(bilDor, body, await oppsett()));
-      case "bil-godkjenn": return svar(await godkjenn(bilDor, body));
-      case "bil-skjermer": return svar({ skjermer: await db("hjem_bil_skjermer?select=id,navn,laget,sist&order=laget") });
-      case "bil-fjern-skjerm": {
-        const id = String((body as any).skjerm ?? "");
-        if (!/^[0-9a-f]{32}$/.test(id)) return svar({ feil: "Ukjent skjerm" }, 400);
-        const [borte] = await db(`hjem_bil_skjermer?id=eq.${id}`, { method: "DELETE", headers: { Prefer: "return=representation" } }) ?? [];
-        if (borte) await bilDor.logg({ skjerm: id, navn: borte.navn, handling: "fjernet", svar: "Skjermen kan ikke styre bilen" });
-        return svar({ ok: true });
-      }
+      case "bil-meld-inn": return svar(await meldInn(bilDor, body, await oppsett(true)));   // vinduet åpnes og lukkes nå, ikke om et minutt
       case "julegaver":
         return svar(await julegaver({ handling: "hent" }));
       case "julegave-kjopt": {

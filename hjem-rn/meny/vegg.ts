@@ -1,13 +1,14 @@
-import { type Flis, fliser as broFliser, husk, innhold, lagreFliser as broLagre, lagreInnhold, les, nyId, si, slettInnhold } from '../bro';
-import { type Hendelse, utfor } from '../fliser/data';
+import { type Flis, fliser as broFliser, lagret as broLagret, husk, innhold, lagreFliser as broLagre, lagreInnhold, les, nyId, si, slettInnhold } from '../bro';
+import { type Hendelse, kildeFinnes, utfor } from '../fliser/data';
 import { hoytidstema, tema, type TemaId, temaFarge, temaStil } from '../tema/temaer';
+import type { FlisType } from '../fliser/typer';
 import { type Stil, VANLIG } from '../tema/stil';
-import { boble, gjortB } from './butikk';
+import { angreSviktet, boble, glemGjort } from './butikk';
 import { bareProfil, finnType, katalog, startFor, tegnesHer } from './katalog';
 import { alle, hent, lagButikk, skriv } from './lager';
-import { ledig, medStr, pakk, settOpp, storste } from './plass';
+import { ledig, medStr, over, pakk, settOpp, storste } from './plass';
 import { kl } from './tid';
-import { brukHusket, husk as huskValg } from '../telefon/husket';
+import { brukHusket, husk as huskValg, husket, settHusket } from '../telefon/husket';
 import { medSkjulte, utenKrasj } from '../telefon/skjulte';
 import { styrbare, tillattFor } from '../telefon/tilgang';
 import { veggvalg } from './veggvalg';
@@ -36,7 +37,7 @@ export function profil(): Profil {
 export function velgProfil(p: Profil) {
   const rn = p === 'Oss' || p === 'Gjest' ? p : '';
   // Lista over det som er gjort, følger ikke med til den neste
-  if (p !== profil()) gjortB.sett([]);
+  if (p !== profil()) glemGjort();
   egen.sett(rn); husk('visProfil', rn);
   if (!rn && les().profil !== p) si({ type: 'profil', id: p });
 }
@@ -164,8 +165,10 @@ export function forHvem(type: string, valg: Record<string, unknown>, p: Profil =
 /** Flistypene en profil kan bygge med: «Elisabeths fliser» (telefon/tilgang.ts), som Tor setter fra telefonen. null: alle. */
 export const tillatte = (p: Profil = profil()): string[] | null => (p === 'Elisabeth' ? styrbare().filter((t) => tillattFor(t.type, p)).map((t) => t.type) : null);
 export const erTillatt = (type: string, p: Profil = profil()) => tillattFor(type, p);
+/** Elisabeths egne fliser kan legges til når koblingen kan fylle dem (HENNES i koble.ts). Før det ville de bare bedt henne logge inn til ingen nytte. */
+export const kanHentes = (T?: FlisType) => !bareProfil(T) || !!T?.kilder.every(kildeFinnes);
 /** Flisene denne profilen kan velge mellom: tillatt, og for den som er framme */
-export const katalogFor = (p: Profil = profil()) => katalog().filter((t) => erTillatt(t.type, p) && (p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
+export const katalogFor = (p: Profil = profil()) => katalog().filter((t) => erTillatt(t.type, p) && kanHentes(t) && (p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
 const lov = (f: Flis[]) => f.filter((x) => forHvem(x.type, valgFor(x)));
 /** Det han har satt opp, uten det midlertidige */
 export function fliserUten(naer = les().naer): Flis[] {
@@ -179,21 +182,42 @@ export function lagreFliser(f: Flis[], naer = les().naer, p: string = profil(), 
   if (v?.fliser && her) { settVisning({ ...v, fliser: f }); return; }
   // Fliser denne profilen ikke ser nå, skal ikke forsvinne fra raden
   if (her) f = medSkjulte(fliserUten(naer), f, (x) => forHvem(x.type, valgFor(x)));
-  loggfor(fliserUten(naer), vegg, p, naer);
-  if (p === 'Oss' || p === 'Gjest') skriv(`vegg.${vegg ?? 'gang'}.${p}.borte`, f); else broLagre(f, naer, p, vegg);
+  loggfor(her ? fliserUten(naer) : raden({ naer, p: p as Profil, vegg }) ?? [], vegg, p, naer);
+  if (p === 'Oss' || p === 'Gjest') skriv(egenRad(p, vegg), f); else broLagre(f, naer, p, vegg);
 }
 
 // ---------- Valgene til hver flis ----------
 /** Flisene som har typen som id, ville delt valg på alle veggene. De får en egen rad for hver vegg og profil. */
 const valgId = (f: Flis) => (f.id === f.type ? `${f.type}@${veggId()}.${profil()}` : f.id);
 const minStd = (type: string) => hent<Record<string, unknown>>(`minstd.${type}`, {});
-export function valgFor(f: Flis): Record<string, unknown> { return { ...(f.id.startsWith('mal-') ? startFor(f.type) : {}), ...minStd(f.type), ...((innhold(valgId(f)) as object | undefined) ?? hent<object>('innhold.' + valgId(f), {})) }; }
+const IKKE_VALG = new Set(['id', 'type', 'x', 'y', 'b', 'h', 'lånt', 'laast', 'bareHus', 'valg']);
+/** Valgene Swift har lagret på selve flisa (skjulte kalendere, album, poster …). Han har satt dem i appen før, og de gjelder til han velger noe
+ *  annet her. Navn og type gjøres om til det flisene i React Native leser: «ett»-valg er tekst, tall er tall. */
+export function flisvalg(f: Flis): Record<string, unknown> {
+  const ut: Record<string, unknown> = Object.fromEntries(Object.entries(f).filter(([k, v]) => !IKKE_VALG.has(k) && v != null));
+  if (f.laast === 'skjul' || f.laast === 'litt' || f.laast === 'alltid') ut.naarLaast = f.laast;
+  if (f.bareHus === true) ut.omraade = 'hus';
+  for (const v of finnType(f.type)?.valg ?? []) {
+    const x = ut[v.id];
+    if (x === undefined) continue;
+    if (v.slag === 'ett' && typeof x === 'number') ut[v.id] = String(x);
+    if (v.slag === 'tall' && typeof x === 'string' && x.trim() && Number.isFinite(Number(x))) ut[v.id] = Number(x);
+  }
+  return ut;
+}
+export function valgFor(f: Flis): Record<string, unknown> { return { ...(f.id.startsWith('mal-') ? startFor(f.type) : {}), ...minStd(f.type), ...flisvalg(f), ...((innhold(valgId(f)) as object | undefined) ?? hent<object>('innhold.' + valgId(f), {})) }; }
 const skrivValg = (id: string, type: string, e: Record<string, unknown>) => {
   // Alt går gjennom lagreInnhold, så endringer fra to skjermer slås sammen av appen
   lagreInnhold(id, { type, ...e } as never);
 };
 /** Det som er innhold, ikke utseende: skal aldri smitte til andre fliser */
 const INNHOLD = new Set(['type', 'rader', 'tekst', 'dato', 'slutt', 'igjen', 'lengde', 'nett', 'passord', 'punkter', 'bilde', 'navn', 'fliser', 'vist', 'beskrivelse', 'utkast', 'logg', 'for', 'kryss', 'post', 'forrige', 'visSlutt', 'visHendelse']);
+/** Tas et valg bort, må det også bort fra selve flisa, ellers kom det gamle tilbake */
+function slippFlisvalg(f: Flis, e: Record<string, unknown>) {
+  const paa = flisvalg(f), bort = new Set(Object.keys(e).filter((k) => e[k] == null && k in paa).flatMap((k) => (k === 'naarLaast' ? ['laast'] : k === 'omraade' ? ['omraade', 'bareHus'] : [k])));
+  if (!bort.size || !fliser().some((x) => x.id === f.id)) return;
+  lagreFliser(fliser().map((x) => (x.id === f.id ? (Object.fromEntries(Object.entries(x).filter(([k]) => !bort.has(k))) as Flis) : x)));
+}
 export function settValg(f: Flis, endring: Record<string, unknown>, tekst?: string) {
   const for_ = valgFor(f), gamle = Object.fromEntries(Object.keys(endring).map((k) => [k, for_[k] ?? null]));
   const maal = [valgId(f)];
@@ -204,6 +228,7 @@ export function settValg(f: Flis, endring: Record<string, unknown>, tekst?: stri
     }
   }
   const skrivAlle = (e: Record<string, unknown>) => maal.forEach((id, i) => { const d = i ? Object.fromEntries(Object.entries(e).filter(([k]) => !INNHOLD.has(k))) : e; if (Object.keys(d).length) skrivValg(id, f.type, d); });
+  slippFlisvalg(f, endring);
   skrivAlle(endring);
   if (tekst) boble(tekst, () => skrivAlle(gamle));
   return () => skrivAlle(gamle);
@@ -216,8 +241,18 @@ export function lagreMinStandard(f: Flis) {
 export function tilbakestill(f: Flis) {
   const for_ = valgFor(f), nuller = Object.fromEntries(Object.keys(for_).filter((k) => !INNHOLD.has(k)).map((k) => [k, null]));
   skriv(`minstd.${f.type}`, null);
+  slippFlisvalg(f, nuller);
   skrivValg(valgId(f), f.type, nuller);
   boble('Flisa er som ny', () => skrivValg(valgId(f), f.type, for_));
+}
+
+type Tid = { id: string; navn: string; lengde: number; slutt?: number | null; igjen?: number | null };
+/** Starter en kjøkkentimer til. Den legger seg i timerflisa når den står på veggen, og ringer uansett (Timere i App.tsx). Svarer med Angre. */
+export function startTimer(navn: string, minutter: number): () => void {
+  const f = fliser().find((x) => x.type === 'timer'), rad = f ? valgId(f) : 'timer-felles', les_ = () => ((innhold(rad) as { flere?: Tid[] } | undefined)?.flere ?? []);
+  const id = nyId(), slutt = Date.now() + minutter * 60000;
+  lagreInnhold(rad, { type: 'timer', flere: [...les_().filter((x) => !x.slutt || x.slutt > Date.now() - 3600000), { id, navn, lengde: minutter * 60000, slutt, igjen: null }] } as never);
+  return () => lagreInnhold(rad, { flere: les_().filter((x) => x.id !== id) } as never);
 }
 
 // ---------- Vises den nå? ----------
@@ -255,104 +290,149 @@ export function synlige(f: Flis[], naa: number, tomme: Set<string>, rediger: boo
 }
 
 // ---------- Legge til, ta bort, bunker ----------
+/** Hvor en endring ble gjort: oppsettet, profilen, veggen og det midlertidige som lå oppå */
+export type Sted = { naer: boolean; p: Profil; vegg: string | null | undefined; oppaa: string };
+const oppaa = () => { const v = visning(); return v?.fliser ? `${v.fra}|${v.navn}` : ''; };
+export const stedet = (): Sted => ({ naer: les().naer, p: profil(), vegg: les().vegg, oppaa: oppaa() });
+const PLASSEN = ['x', 'y', 'b', 'h'] as const, FAST = new Set<string>(['id', 'type', ...PLASSEN]);
+const likt = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b), somPlass = (f: Flis) => PLASSEN.map((k) => f[k]).join();
+/** Setter tilbake akkurat det som ble endret fra `for_` til `etter`, i det oppsettet det ble gjort i. Det han har gjort siden, blir stående. */
+export function angreVegg(for_: Flis[], etter: Flis[], s: Sted): boolean {
+  const naa_ = stedet(), her = s.naer === naa_.naer && s.p === naa_.p && s.vegg === naa_.vegg, nei = () => { angreSviktet(); return false; };
+  // Et midlertidig oppsett er kommet eller gått siden: da er det ikke den samme veggen
+  if (s.oppaa ? !her || naa_.oppaa !== s.oppaa : her && naa_.oppaa) return nei();
+  const naa = her ? fliser() : raden(s);
+  // Finnes ikke raden, lagres ingenting. En tom liste her ville tatt med seg hele veggen.
+  if (!naa || (!naa.length && etter.length)) return nei();
+  let ut = naa.filter((f) => for_.some((x) => x.id === f.id) || !etter.some((x) => x.id === f.id));
+  const flyttes: Flis[] = [];
+  for (const f of for_) {
+    const e = etter.find((x) => x.id === f.id), n = naa.find((x) => x.id === f.id);
+    if (!e) { if (!n) flyttes.push(f); continue; }
+    if (!n) continue;
+    // Bare feltene som ble endret, og bare når de står slik han satte dem
+    const ny: Flis = { ...n };
+    for (const k of new Set([...Object.keys(f), ...Object.keys(e)])) if (!FAST.has(k) && !likt(f[k], e[k]) && likt(n[k], e[k])) { if (f[k] === undefined) delete ny[k]; else ny[k] = f[k]; }
+    if (somPlass(f) !== somPlass(e) && somPlass(n) === somPlass(e)) flyttes.push({ ...ny, x: f.x, y: f.y, b: f.b, h: f.h });
+    else ut = ut.map((x) => (x.id === f.id ? ny : x));
+  }
+  // Alle tilbake samtidig, så to som byttet plass ikke går i veien for hverandre. Den som ikke får plassen sin, får en ledig.
+  ut = ut.filter((x) => !flyttes.some((f) => f.id === x.id));
+  const i_veien = flyttes.filter((f) => ut.some((x) => over(x, f)));
+  ut = [...ut, ...flyttes.filter((f) => !i_veien.includes(f))];
+  for (const f of i_veien) {
+    const p = ledig(ut, f.b, f.h);
+    if (!p) { boble(`Det er ikke plass til ${navnPaa(f)} lenger`); return false; }
+    ut = [...ut, { ...f, ...p }];
+  }
+  if (likt([...ut].sort((a, b) => a.id.localeCompare(b.id)), [...naa].sort((a, b) => a.id.localeCompare(b.id)))) return nei();
+  lagreFliser(ut, s.naer, s.p, s.vegg);
+  return true;
+}
+/** Raden et oppsett ligger i. Leses og skrives med samme nøkkel. */
+const egenRad = (p: string, vegg: string | null | undefined) => `vegg.${vegg ?? 'gang'}.${p}.borte`;
+const raden = (s: Pick<Sted, 'naer' | 'p' | 'vegg'>): Flis[] | undefined => (s.p === 'Oss' || s.p === 'Gjest' ? hent<Flis[] | null>(egenRad(s.p, s.vegg), null) ?? undefined : broLagret(s.naer, s.p, s.vegg));
 export type Bort = { id: string; type: string; b: number; h: number; tid: number };
 export const tattBort = () => hent<Bort[]>('tattbort', []);
-/** Finner alltid en plass: ønsket størrelse, det største som er ledig, ellers blir den største flisa litt mindre */
-export function finnPlass(for_: Flis[], ny: Flis): { etter: Flis[]; mindre?: Flis } | null {
-  const p = ledig(for_, ny.b, ny.h);
-  if (p) return { etter: [...for_, { ...ny, ...p }] };
-  for (let a = ny.b * ny.h - 1; a > 0; a--) for (let b = ny.b; b >= 1; b--) {
-    if (a % b || a / b > ny.h) continue;
-    const q = ledig(for_, b, a / b);
-    if (q) return { etter: [...for_, { ...ny, ...q, b, h: a / b }] };
+/** Ønsket størrelse, ellers den største utgaven av den nye flisa som er ledig. Ingen andre fliser flyttes eller krympes (Tor 28.12.2026 kl. 13.17). */
+export function finnPlass(for_: Flis[], ny: Flis, akkurat = false): Flis[] | null {
+  const lov = (finnType(ny.type) as { storrelser?: [number, number][] } | undefined)?.storrelser;
+  let best: Flis | null = null;
+  for (let b = ny.b; b >= 1; b--) for (let h = ny.h; h >= 1; h--) {
+    const hel = b === ny.b && h === ny.h;
+    if ((best && b * h <= best.b * best.h) || (!hel && (akkurat || (lov && !lov.some(([x, y]) => x === b && y === h))))) continue;
+    const p = ledig(for_, b, h);
+    if (p) best = { ...ny, ...p, b, h };
   }
-  const stor = for_.filter((f) => f.b * f.h > 1 && !valgFor(f).fast).sort((x, y) => y.b * y.h - x.b * x.h)[0];
-  if (!stor) return null;
-  const liten = stor.h > 1 ? { ...stor, h: Math.ceil(stor.h / 2) } : { ...stor, b: 1 }, uten = for_.map((f) => (f.id === stor.id ? liten : f));
-  const r = finnPlass(uten, { ...ny, b: 1, h: Math.min(ny.h, 2) });
-  return r && { etter: r.etter, mindre: stor };
+  return best && [...for_, best];
 }
+/** Flisa det ikke er plass til. Da spør veggen hvilken som skal byttes ut (meny/bytt.tsx). */
+export type Full = { type: string; valg: Record<string, unknown>; b: number; h: number; /** Fra «Tatt bort før» */ id?: string };
+export const fullB = lagButikk<Full | null>(null);
 /** Startvalgene fra registeret, men hans egen standard går foran */
 const nyeValg = (type: string) => { const m = minStd(type); return Object.fromEntries(Object.entries(startFor(type)).filter(([k]) => m[k] == null)); };
 export const navnPaa = (f: { id: string; type: string }) => { const v = valgFor(f as Flis).navn; return (typeof v === 'string' && v) || (valgFor(f as Flis).beskrivelse as { navn?: string } | undefined)?.navn || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa'; };
 /** Ett trykk i «Legg til»: flisa er på veggen med en gang */
 export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b?: number; h?: number; hit?: { x: number; y: number; b: number; h: number } | null; id?: string } = {}): string | null {
   if (!erTillatt(type)) return null;
-  const T = finnType(type), for_ = fliser(), { naer, vegg } = les(), p = profil(), id = o.id ?? (tegnesHer(type) ? nyId() : type);
+  const T = finnType(type), for_ = fliser(), id = o.id ?? (tegnesHer(type) ? nyId() : type);
   if (for_.some((f) => f.id === id)) { boble(`${navnPaa({ id, type })} er alt på veggen`); return null; }
   const ny = { id, type, x: 0, y: 0, b: o.b ?? T?.b ?? 1, h: o.h ?? T?.h ?? 2 }, hit = o.hit && !for_.some((a) => a.x < o.hit!.x + o.hit!.b && o.hit!.x < a.x + a.b && a.y < o.hit!.y + o.hit!.h && o.hit!.y < a.y + a.h) ? o.hit : null;
-  // Valgte han størrelsen selv, kan andre fliser flyttes. Ellers får de stå.
-  const flyttet = o.b ? medStr(for_, ny) : null, r = hit ? { etter: [...for_, { ...ny, ...hit }] } : flyttet ? { etter: flyttet } : finnPlass(for_, ny);
-  if (!r) { boble('Veggen er full. Ta bort en flis først'); return null; }
-  if (tegnesHer(type) && !o.id) skrivValg(id, type, { ...nyeValg(type), ...(Object.keys(valg).length ? valg : brukHusket(p, type)) });
-  lagreFliser(r.etter);
-  if (o.id) skriv('tattbort', tattBort().filter((x) => x.id !== o.id));
-  const m = 'mindre' in r ? r.mindre : undefined;
-  boble(`${navnPaa({ id, type })} er lagt til${m ? `. ${navnPaa(m)} ble mindre` : ''}`, () => lagreFliser(for_, naer, p, vegg));
-  return id;
+  const etter = hit ? [...for_, { ...ny, ...hit }] : finnPlass(for_, ny, !!o.b);
+  if (!etter) { fullB.sett({ type, valg, b: ny.b, h: ny.h, id: o.id }); return null; }
+  return settInn(etter, { id, type, valg, gammel: !!o.id }, for_);
+}
+/** Lagrer veggen med en ny flis på, med Angre. `ut`: flisene som ble byttet ut. */
+export function settInn(etter: Flis[], n: { id: string; type: string; valg: Record<string, unknown>; gammel?: boolean }, for_: Flis[], ut: Flis[] = []): string {
+  const s = stedet(), p = s.p, typer = [n.type, ...ut.map((f) => f.type)], huskFor = typer.map((x) => [x, husket(p, x)] as const), borte = tattBort(), navn = ut.map(navnPaa).join(' og ');
+  if (tegnesHer(n.type) && !n.gammel) skrivValg(n.id, n.type, { ...nyeValg(n.type), ...(Object.keys(n.valg).length ? n.valg : brukHusket(p, n.type)) });
+  for (const f of ut) huskValg(p, f.type, valgFor(f));
+  lagreFliser(etter);
+  if (n.gammel || ut.length) skriv('tattbort', [...ut.filter((f) => tegnesHer(f.type)).map((f) => ({ id: f.id, type: f.type, b: f.b, h: f.h, tid: Date.now() })), ...borte.filter((x) => x.id !== n.id && !ut.some((f) => f.id === x.id))].slice(0, 40));
+  boble(`${navnPaa(n)} ${ut.length ? `i stedet for ${navn}` : 'er lagt til'}`, () => {
+    if (!angreVegg(for_, etter, s)) return;
+    for (const [x, v] of huskFor) settHusket(p, x, v);
+    const ute = new Set(ut.map((f) => f.id)), gammel = borte.find((x) => x.id === n.id);
+    if (n.gammel || ut.length) skriv('tattbort', [...(gammel ? [gammel] : []), ...tattBort().filter((x) => !ute.has(x.id))]);
+  }, { viktig: ut.length > 0 });
+  return n.id;
 }
 /** Setter en annen flis på samme plass, og husker hva som sto der */
 export function byttUt(f: Flis, type: string) {
-  const for_ = fliser(), { naer, vegg } = les(), p = profil(), id = tegnesHer(type) ? nyId() : type;
+  const for_ = fliser(), s = stedet(), p = s.p, id = tegnesHer(type) ? nyId() : type;
   if (for_.some((x) => x.id === id)) { boble(`${navnPaa({ id, type })} er alt på veggen`); return; }
   if (tegnesHer(type)) skrivValg(id, type, { ...nyeValg(type), ...brukHusket(p, type), forrige: { id: f.id, type: f.type } });
   huskValg(p, f.type, valgFor(f));
-  lagreFliser(for_.map((x) => (x.id === f.id ? { ...f, id, type } : x)));
-  boble(`${navnPaa({ id, type })} i stedet for ${navnPaa(f)}`, () => lagreFliser(for_, naer, p, vegg));
+  const etter = for_.map((x) => (x.id === f.id ? { ...f, id, type } : x));
+  lagreFliser(etter);
+  boble(`${navnPaa({ id, type })} i stedet for ${navnPaa(f)}`, () => { angreVegg(for_, etter, s); }, { viktig: true });
 }
 export function taBort(f: Flis) {
-  const for_ = fliser(), borte = tattBort(), { naer, vegg } = les(), p = profil();
-  lagreFliser(for_.filter((a) => a.id !== f.id));
+  const for_ = fliser(), borte = tattBort(), s = stedet();
+  const etter = for_.filter((a) => a.id !== f.id);
+  lagreFliser(etter);
   if (tegnesHer(f.type)) skriv('tattbort', [{ id: f.id, type: f.type, b: f.b, h: f.h, tid: Date.now() }, ...borte.filter((x) => x.id !== f.id)].slice(0, 40));
-  boble(`${navnPaa(f)} er tatt bort`, () => { lagreFliser(for_, naer, p, vegg); skriv('tattbort', borte); });
+  boble(`${navnPaa(f)} er tatt bort`, () => { if (angreVegg(for_, etter, s)) skriv('tattbort', tattBort().filter((x) => x.id !== f.id)); }, { viktig: true });
 }
 export function slettForGodt(b: Bort) {
-  const for_ = tattBort(), i = innhold(b.id) ?? hent<object | null>('innhold.' + b.id, null);
+  const for_ = tattBort(), navn = navnPaa(b), i = innhold(b.id) ?? hent<object | null>('innhold.' + b.id, null);
   skriv('tattbort', for_.filter((x) => x.id !== b.id));
   slettInnhold(b.id);
-  boble('Slettet', () => { skriv('tattbort', for_); if (i) skriv('innhold.' + b.id, i); });
+  boble(`${navn} er slettet`, () => { skriv('tattbort', [b, ...tattBort().filter((x) => x.id !== b.id)]); if (i) skriv('innhold.' + b.id, i); });
 }
 /** Legger flis `a` inn i `til`. Er `til` en bunke, blir den med der. */
 export function lagBunke(a: Flis, til: Flis) {
-  const for_ = fliser(), { naer, vegg } = les(), p = profil();
+  const for_ = fliser(), s = stedet();
   const fra = (f: Flis) => (f.type === 'bunke' ? (valgFor(f).fliser as Flis[] ?? []) : [f]);
   const barn = [...fra(til), ...fra(a)], id = nyId();
   skrivValg(id, 'bunke', { fliser: barn, vist: 0 });
-  lagreFliser([...for_.filter((f) => f.id !== a.id && f.id !== til.id), { id, type: 'bunke', x: til.x, y: til.y, b: til.b, h: til.h }]);
-  boble('Flisene ligger i en bunke', () => lagreFliser(for_, naer, p, vegg));
+  const etter: Flis[] = [...for_.filter((f) => f.id !== a.id && f.id !== til.id), { id, type: 'bunke', x: til.x, y: til.y, b: til.b, h: til.h }];
+  lagreFliser(etter);
+  boble('Flisene ligger i en bunke', () => { angreVegg(for_, etter, s); });
 }
 export function delBunke(f: Flis) {
-  const for_ = fliser(), { naer, vegg } = les(), p = profil(), barn = (valgFor(f).fliser as Flis[]) ?? [];
+  const for_ = fliser(), s = stedet(), barn = (valgFor(f).fliser as Flis[]) ?? [];
   let ut = for_.filter((x) => x.id !== f.id);
-  for (const b of barn) { const s = storste(ut, b.b, b.h); const n = s && medStr(ut, { ...b, x: 0, y: 0, ...s }); if (!n) { boble('Ikke plass til alle. Ta bort en flis først'); return; } ut = n; }
+  for (const b of barn) { const mal = storste(ut, b.b, b.h), n = mal && medStr(ut, { ...b, x: 0, y: 0, ...mal }); if (!n) { boble('Ikke plass til alle. Ta bort en flis først'); return; } ut = n; }
   lagreFliser(ut);
-  boble('Bunken er delt', () => lagreFliser(for_, naer, p, vegg));
+  const etter = ut;
+  boble('Bunken er delt', () => { angreVegg(for_, etter, s); });
 }
 /** Kopi med alle valg på en annen vegg. Den har sine egne valg etterpå. */
 export function kopierTil(f: Flis, vegg: string): boolean {
-  const p = profil(), nokkel = `vegg.${vegg}.${p}.${p === 'Tor' && les().naer ? 'naer' : 'borte'}`, for_ = hent<Flis[]>(nokkel, []);
-  const s = storste(for_, f.b, f.h), id = nyId(), etter = s && medStr(for_, { ...f, id, x: 0, y: 0, ...s });
+  const p = profil(), nokkel = `vegg.${vegg}.${p}.${p === 'Tor' && les().naer ? 'naer' : 'borte'}`, for_ = broLagret(p === 'Tor' && les().naer, p, vegg);
+  if (!for_) { boble(`${veggNavn(vegg)} er ikke satt opp ennå`); return false; }
+  const id = nyId(), etter = finnPlass(for_, { ...f, id, x: 0, y: 0 });
   if (!etter) { boble(`${veggNavn(vegg)} er full`); return false; }
   const { type: _, ...v } = valgFor(f);
   skrivValg(id, f.type, v);
   skriv(nokkel, etter);
-  boble(`Lagt på ${veggNavn(vegg)}`, () => skriv(nokkel, for_));
+  boble(`Lagt på ${veggNavn(vegg)}`, () => skriv(nokkel, hent<Flis[]>(nokkel, []).filter((x) => x.id !== id)));
   return true;
 }
 /** Raden med flisene til en vegg, hvilken som helst. Uten `naer`: Tors åpne oppsett. */
 export const veggrad = (vegg: string, p: string = profil(), naer = true) => `vegg.${vegg}.${p}.${p === 'Tor' && naer ? 'naer' : 'borte'}`;
-export const fliserPaa = (vegg: string, p?: string, naer?: boolean) => hent<Flis[]>(veggrad(vegg, p, naer), []);
-/** Ny flis rett på en annen vegg, for eksempel fra telefonen. Samme regler som «Legg til»: den får alltid plass hvis det går. */
-export function leggPaaVegg(vegg: string, type: string, valg: Record<string, unknown> = {}, o: { b?: number; h?: number; profil?: string; naer?: boolean } = {}): { id: string; angre: () => void } | null {
-  const T = finnType(type), rad = veggrad(vegg, o.profil, o.naer), for_ = hent<Flis[]>(rad, []), id = nyId();
-  const r = finnPlass(for_, { id, type, x: 0, y: 0, b: o.b ?? T?.b ?? 1, h: o.h ?? T?.h ?? 2 });
-  if (!r) { boble(`${veggNavn(vegg)} er full`); return null; }
-  skrivValg(id, type, { ...nyeValg(type), ...valg });
-  skriv(rad, r.etter);
-  const angre = () => skriv(rad, for_);
-  boble(`${navnPaa({ id, type })} er sendt til ${veggNavn(vegg)}`, angre);
-  return { id, angre };
-}
+export const fliserPaa = (vegg: string, p: string = profil(), naer = true) => broLagret(naer, p, vegg) ?? [];
 /** Viser flisa stor på en annen vegg nå, i ti minutter */
 export function visPaa(f: Flis, vegg: string) {
   const rad = visrad(vegg), for_ = hent<Visning | null>(rad, null), id = 'send-' + f.id;

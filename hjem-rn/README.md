@@ -21,14 +21,19 @@ Alle flisene skal tegnes her. `koble.ts` oversetter flisenes navn til det appen 
 - `hjem.tillatt` (`hjem_innstillinger`, koden her kan bare lese den): `kilder` (`{navn: {tabell, valg, hvert, kunTor, vern}}`, `vern`: `post`, `penger` eller `elisabeth`), `tabeller`, `skrivbare`, `rpc`, `funksjoner`, `elisabeth`, `apper`, `helse` (`{navn: {hk, slag, enhet, gang, dager}}`), `telefon` (`{side, navn, ikon}`: raden på den ytre skjermen).
 - `hus` i `hjem_server` (bare Edge leser den): brytere, `aldri` (uttak som aldri kan styres), `bareLes`, `skjul`, `maalere`, `strom`, `tidsplan`, navn, bilder og bilen. Enhetsnavn skal aldri i repoet.
 - `hjem.rn.valg.topp.<vegg>`: `{orden, skjult}` for toppmenyen.
+- `hjem.rn.valg.lyder`: flere lyder over nett, `[{v, navn, adresse}]` (https). De vises i Innstillinger → Lyder.
+- `taGjort {paa}`: React Native viser bobla for det som gjøres i Swift-fliser. Appen sender `gjort {id, hva, tekst, kan, stille}` og `gjortUt {id}`; Angre er `angreGjort {id}` (`SwiftGjort.swift`, `nylig.ts`).
+- `hvem` i tilstanden: profilen til den som er tett ved skjermen. Åpner ingenting.
 - `hjem.rn.valg.sendt.<vegg>`: `{id, tid, …}` fra en telefon. iPaden svarer med `hjem.rn.valg.mottatt.<vegg>`. Samme form fra iPhone og Android.
 - `hjem.rn.valg.elisabeth`: `{fliser: {type: bool}, paa: [kilder], av: [kilder]}`. Bare Tors profil kan endre den, og den virker straks.
 
-**Meldinger som er nye i bro 4** (`be()` i `bro.ts`): `abonner` (`kilder`; svar som `kilde`), `utfor` (`handling`, `data`; svar `{ok, feil?, angre?}`), `rest` (`metode`, `tabell`, `valg`, `kropp`, `som: "elisabeth"`), `funksjon` (`navn`, `data`, `tid`), `sett`, `tilgang`/`beOmTilgang`, `aapneSide`, `varsle`/`avlys`, `lytt`, `tale`, `bakgrunn`, `bevegelser`, `tast`, `oppdater`, `vaaken`. Send `oppe` når veggen er tegnet, og svar på `puls`; ellers tar appen tilbake menyen.
+**Meldinger som er nye i bro 4** (`be()` i `bro.ts`): `abonner` (`kilder`; svar som `kilde`), `utfor` (`handling`, `data`; svar `{ok, feil?, angre?, frist?, ukjent?}`: `frist` er sekundene Angre virker, `ukjent` betyr at vi ikke vet om det gikk), `rest` (`metode`, `tabell`, `valg`, `kropp`, `som: "elisabeth"`), `funksjon` (`navn`, `data`, `tid`), `sett`, `tilgang`/`beOmTilgang`, `aapneSide`, `varsle`/`avlys`, `lytt`, `tale`, `bakgrunn`, `bevegelser`, `tast`, `oppdater`, `vaaken`. `kall` i tilstanden er handlingene appen kan nå: `useHar('navn')` eller `<Kan navn>` (`fliser/kan.tsx`) skjuler knapper uten noe bak seg. Send `oppe` når veggen eller telefonsiden er tegnet, og svar på `puls`; ellers tar appen tilbake menyen.
 - `rammer` tar `id` (to fliser av samme slag) og `stor`.
 - Startsteder: `side` (`vegg`, `fliser` …) og `lag: "bak"` i `App.tsx`.
 
-**Personvern i koden her:** e-post, helse og alt fra Elisabeths egne apper skal aldri i `lager`, `lagreRad`, `funksjon`, logger eller til Claude. Åpne aldri bilen fra en regel, «Spol fram», en modus eller en scene: det skal alltid være et trykk han gjør nå.
+**Personvern i koden her:** e-post, helse og alt fra Elisabeths egne apper skal aldri i `lager`, `lagreRad`, `funksjon`, logger eller til Claude. Åpne aldri bilen fra en regel, «Spol fram», en modus eller en scene: det skal alltid være et trykk han gjør nå (appen sjekker at en finger faktisk er på skjermen).
+
+**Uhell:** aldri hold, kode, bekreftelse eller ekstra trykk for å hindre et uhell. Vis hva som skjedde, gi `angre` i svaret, og la det synes på flisa til det er rettet. `angretid.ts` styrer hvor lenge boblen står, og `nylig.ts` fører «Nylig gjort».
 
 ## Meldinger mellom React Native og appen (fra bro 3)
 Fra appen: `tilstand` (sendes på nytt når noe er endret) har `profil`, `naer` (oppsettet som vises), `aapen` (e-post og penger er synlige), `rediger`, `besok`, `profiler` (`[{id, navn, ikon, bunn, tekst}]`, farger som hex), `enhet` (`ipad`/`iphone`), `versjon` og `bro`. `trykk` har `id`, `x`, `y`, `b` og `h` i flisas mål. `nyFlis` har typen og størrelsen han valgte.

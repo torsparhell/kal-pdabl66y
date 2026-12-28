@@ -4,8 +4,9 @@ import { Animated, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, ty
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
 import { Ikon as Symbol, T } from '../felles';
-import { useKilde, utfor } from './data';
+import { fristen, useKilde, utfor } from './data';
 import { bryter, form, type Form, Hopp, isoDag, klokka, MND, Stor } from './nye-felles';
+import { boble, type Slag } from '../meny/butikk';
 import { useRull } from '../meny/rull';
 import { Rulleliste } from './rulleliste';
 import type { FlisProps } from './typer';
@@ -135,21 +136,19 @@ function Pynt({ b, h, s }: { b: number; h: number; s: Stil }) {
 /** Figuren til temaet: flaggermusa i creepy-cute, ellers skallen med sløyfe */
 export function Pynteskalle({ str, sloyfe }: { str: number; sloyfe?: string }) { const s = useStil(); return s.skog ? <Chibi str={str * 1.2} /> : <Skalle str={str} ben={s.mork ? s.tekst : '#FFFFFF'} hull={s.mork ? s.bak : s.tekst} sloyfe={sloyfe ?? s.aksent} />; }
 
-// ---------- Boble med Angre ----------
-type Boble = { tekst: string; angre?: () => void; knapp?: string };
-export type Gjor = { boble: Boble | null; vis: (b: Boble | null) => void; kjor: (tekst: string, handling: string, data?: Record<string, unknown>, angre?: () => void) => Promise<boolean> };
-export function useGjor(): Gjor {
-  const [boble, vis] = useState<Boble | null>(null), lever = useRef(true);
-  useEffect(() => { lever.current = true; return () => { lever.current = false; }; }, []);
-  useEffect(() => { if (!boble) return; const u = setTimeout(() => vis(null), boble.knapp ? 12000 : 7000); return () => clearTimeout(u); }, [boble]);
-  const kjor: Gjor['kjor'] = async (tekst, handling, data = {}, angre) => {
-    Haptics.selectionAsync();
-    const k = await utfor(handling, data);
-    if (lever.current) vis(k.ok ? (tekst ? { tekst, angre: angre ?? k.angre } : null) : { tekst: 'Ble ikke lagret', knapp: 'Prøv igjen', angre: () => { kjor(tekst, handling, data, angre); } });
-    return k.ok;
-  };
-  return { boble, vis, kjor };
-}
+// ---------- Gjør noe, med veggens felles boble (meny/butikk) ----------
+type Boble = { tekst: string; angre?: () => void } & Slag;
+export type Gjor = { vis: (b: Boble | null) => void; kjor: (tekst: string, handling: string, data?: Record<string, unknown>, angre?: () => void) => Promise<boolean> };
+const vis: Gjor['vis'] = (b) => { if (b) { const { tekst, angre, ...o } = b; boble(tekst, angre, o); } };
+const kjor: Gjor['kjor'] = async (tekst, handling, data = {}, angre) => {
+  Haptics.selectionAsync();
+  // Det hun gjør i sine egne apper, føres aldri i «Nylig gjort»
+  const k = await utfor(handling, data), privat = handling.startsWith('elisabeth.');
+  if (!k.ok) boble('Ble ikke lagret', () => { kjor(tekst, handling, data, angre); }, { knapp: 'Prøv igjen', privat }); else if (tekst) boble(tekst, angre ?? k.angre, { handling, data, privat, gjort: true, ...fristen(k) });
+  return k.ok;
+};
+const GJOR: Gjor = { vis, kjor };
+export const useGjor = (): Gjor => GJOR;
 
 // ---------- Ramma ----------
 export function Ramme({ p, stil, tittel, ikon, g, pynt = true, hoyre, children }: { p: FlisProps; stil: Stil; tittel: string; ikon?: ReactNode; g?: Gjor; pynt?: boolean; hoyre?: ReactNode; children: ReactNode }) {
@@ -165,20 +164,10 @@ export function Ramme({ p, stil, tittel, ikon, g, pynt = true, hoyre, children }
           </View>
         ) : null}
         <View style={{ flex: 1, minHeight: 0, gap: p.stor ? 14 : 8 }}>{children}</View>
-        {g?.boble ? <BobleVis {...g.boble} lukk={() => g.vis(null)} /> : null}
       </View>
     </StilCtx.Provider>
   );
 }
-function BobleVis({ tekst, angre, knapp, lukk }: Boble & { lukk: () => void }) {
-  return (
-    <Pressable onPress={() => {}} accessible={false} style={f.boble} accessibilityLiveRegion="polite">
-      <Tx str={16} vekt="600" farge="#fff" style={{ flex: 1 }}>{tekst}</Tx>
-      {angre ? <Pressable onPress={() => { lukk(); angre(); }} accessibilityRole="button" accessibilityLabel={knapp ?? 'Angre'} style={({ pressed }) => [f.knapp, { backgroundColor: 'rgba(255,255,255,.2)' }, pressed && { opacity: 0.6 }]}><Ikon navn={knapp ? 'arrow.clockwise' : 'arrow.uturn.backward'} str={17} farge="#fff" /><Tx str={16} vekt="700" farge="#fff">{knapp ?? 'Angre'}</Tx></Pressable> : null}
-    </Pressable>
-  );
-}
-
 // ---------- Knapper ----------
 export function Kn({ tekst, ikon, trykk, sterk, paa, stor, fyll, av, navn, stil }: { tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; paa?: boolean; stor?: boolean; fyll?: boolean; av?: boolean; navn?: string; stil?: ViewStyle }) {
   const s = useStil(), full = sterk || paa, fg = full ? s.paAksent : s.tekst;

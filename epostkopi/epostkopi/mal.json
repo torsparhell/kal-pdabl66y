@@ -21,6 +21,7 @@
   "kontoer": [
     { "navn": "gmail", "type": "gmail", "bruker": "torsparhell@gmail.com" },
     { "navn": "sparhell", "type": "imap", "bruker": "tor@sparhell.no", "tjener": "mail.sparhell.no", "port": 993 },
-    { "navn": "kasserer", "type": "gmail", "bruker": "kasserer@oslo.lokmann.no" }
+    { "navn": "kasserer", "type": "gmail", "bruker": "kasserer@oslo.lokmann.no" },
+    { "navn": "batblib", "type": "gmail", "bruker": "batblib@gmail.com" }
   ]
 }

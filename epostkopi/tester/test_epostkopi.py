@@ -330,7 +330,7 @@ class Oppgradering(Grunn):
 
     def test_ny_konto_kommer_inn_og_resten_staar(self):
         for_ = self.gammelt()
-        self.assertEqual(self.navn(), ["gmail", "sparhell", "kasserer"])
+        self.assertEqual(self.navn(), ["gmail", "sparhell", "kasserer", "batblib"])
         d = self.les()
         self.assertEqual({k: v for k, v in d.items() if k not in ("kontoer", "malkontoer")}, {k: v for k, v in for_.items() if k != "kontoer"})
         self.assertEqual(d["kontoer"][:2], for_["kontoer"])
@@ -348,19 +348,19 @@ class Oppgradering(Grunn):
         d = self.les()
         d["kontoer"] = [k for k in d["kontoer"] if k["navn"] != "kasserer"]
         self.fil.write_text(json.dumps(d), "utf-8")
-        self.assertEqual(self.navn(), ["gmail", "sparhell"])
+        self.assertEqual(self.navn(), ["gmail", "sparhell", "batblib"])
         self.gammelt(kontoer=self.mal["kontoer"][:1])         # sparhell tatt bort før 1.3
-        self.assertEqual(self.navn(), ["gmail", "kasserer"])
+        self.assertEqual(self.navn(), ["gmail", "kasserer", "batblib"])
 
     def test_samme_konto_under_annet_navn_legges_ikke_til(self):
         egen = {**self.mal["kontoer"][2], "navn": "forening", "bruker": self.mal["kontoer"][2]["bruker"].upper()}
         self.gammelt(kontoer=[egen])
-        self.assertEqual(self.navn(), ["forening"])
+        self.assertEqual(self.navn(), ["forening", "batblib"])
 
     def test_helt_ny_installasjon_og_proveoppsett(self):
         self.fil.unlink()
-        self.assertEqual(self.navn(), ["gmail", "sparhell", "kasserer"])
-        self.assertEqual(self.les()["malkontoer"], ["gmail", "sparhell", "kasserer"])
+        self.assertEqual(self.navn(), ["gmail", "sparhell", "kasserer", "batblib"])
+        self.assertEqual(self.les()["malkontoer"], ["gmail", "sparhell", "kasserer", "batblib"])
         self.skriv_oppsett()
         for_ = self.fil.read_bytes()
         self.assertEqual(self.navn(), ["sparhell", "gmail"])
@@ -414,7 +414,7 @@ class Oppgradering(Grunn):
         self.gammelt()
         self.navn()
         o = felles.Oppsett(self.fil)
-        g, s, k = (x["bruker"] for x in o.kontoer)
+        g, s, k, _ = (x["bruker"] for x in o.kontoer)
         self.assertEqual(tjeneste.velg_kontoer(o, k.upper()), {"kasserer"})
         self.assertEqual(tjeneste.velg_kontoer(o, f"{g}, {k}"), {"gmail", "kasserer"})
         for alle in ("", " , ", "ukjent@example.com", f"{k},ukjent@example.com"):

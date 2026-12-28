@@ -5,7 +5,7 @@
 --  * endringslogg med hele raden ved sletting, på alle tabeller (også nye, automatisk)
 --  * øyeblikksbilder hver 3. time (små tabeller) og daglig kl. 03:47 (alle)
 --  * bilde før TRUNCATE, DROP TABLE, ALTER TABLE og DROP SCHEMA
---  * 3 dagers historikk (2 dager for store tabeller over 2 MB), endringslogg 7 dager
+--  * 2 dagers historikk (1 dag for store tabeller over 2 MB; nyeste bilde 3 og 2), endringslogg 4 dager
 --  * nytt bilde bare når tabellen er endret siden forrige bilde
 -- Angre:
 --   select backup.angre_sletting('tabell', '<tidspunkt>');      -- slettede rader tilbake
@@ -109,11 +109,13 @@ begin
     n := n + 1;
   end loop;
   if p_grunn in ('planlagt', 'daglig') then
-    -- Tor 4.12.2026: trenger lite angre-historikk – 3 dager (store tabeller 2 dager), og endringsloggen 7 dager
-    delete from backup.oyeblikk where tatt < now() - interval '3 days';
-    delete from public.endringslogg where at < now() - interval '7 days';
-    delete from backup.oyeblikk o where tatt < now() - interval '2 days'
-       and octet_length(o.rader::text) > 2 * 1024 * 1024;
+    -- Tor 28.12.2026: bildene 2 dager (over 2 MB: 1 dag), endringsloggen 4 dager. Nyeste bilde av hver tabell: 3 og 2 dager
+    delete from backup.oyeblikk o where o.tatt < now() - interval '1 day'
+       and (o.tatt < now() - interval '3 days'
+         or (o.tatt < now() - interval '2 days' and (exists (select 1 from backup.oyeblikk y where y.tabell = o.tabell and y.tatt > o.tatt)
+                                                     or octet_length(o.rader::text) > 2 * 1024 * 1024))
+         or (exists (select 1 from backup.oyeblikk y where y.tabell = o.tabell and y.tatt > o.tatt) and octet_length(o.rader::text) > 2 * 1024 * 1024));
+    delete from public.endringslogg where at < now() - interval '4 days';
   end if;
   return n;
 end $$;

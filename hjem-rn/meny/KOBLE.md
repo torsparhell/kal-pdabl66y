@@ -1,22 +1,20 @@
 # Slik tas menyene og flisene i bruk
 Alle gruppene er flettet i `flis/meny`: kjente1, kjente2, nye, egne, hus, elisabeth, smart og helse. Endringene i gruppenes egne filer ligger i grenen. Prøvd i nettleseren med oppdiktede data, og `tsc` er grønn. Ikke prøvd på en ekte iPad.
 
-## 1. Flett og legg på lappen
-```
-git merge flis/meny
-git apply hjem-rn/meny/koble-veggen.patch      # App.tsx og bro.ts
-git rm hjem-rn/ark.tsx                         # meny/ har tatt over
-cd hjem-rn && npx tsc --noEmit
-```
-Slett lappen etterpå. Passer den ikke lenger, står hva den gjør under.
+## 1. Ta i bruk
+`git merge flis/meny`. Alt er lagt på: `App.tsx` og `bro.ts` er endret, `ark.tsx` er borte, og `telefon/koble.py` er kjørt. Ingen lapper gjenstår i React Native. Swift-delen står i punkt 4 og i `telefon/KOBLE.md` punkt 2 og 3.
 
-Har en gruppe nyere commits enn det som er flettet her, flett grenen etterpå. Prøvene kjøres med `hjem-rn/egne/prove/kjor.sh` og `hjem-rn/smart/prove/kjor.sh`.
+Prøver: `hjem-rn/egne/prove/kjor.sh`, `hjem-rn/smart/prove/kjor.sh`, `hjem-rn/telefon/prove/kjor.sh`.
+
+**Halve data:** alt fra broen går gjennom `fliser/vask.ts` i `settKilde`. Ny kilde: legg formen der, så viser ingen flis «undefined» eller «NaN».
+
+**Full vegg:** `leggTil` flytter eller krymper aldri andre fliser. Er det ikke plass, settes `fullB`, og `meny/bytt.tsx` lar ham peke på flisa som skal byttes ut, eller lagre den nye som favoritt. `fang` er sann så lenge, så også fliser Swift tegner kan pekes på.
 
 **Ny gruppe:** én `import * as x from './register-x'` i `fliser/register.ts`, og `x` i listene der. Navnet på eksporten spiller ingen rolle. `STARTVALG` fra en registerfil skrives bare på nye fliser. `populær` jevnes ut mellom gruppene.
 
 **Resten av koblingen:** serverkallene, databasen og bryterne til Smartflisa står i `smart/KOBLE.md`, egne fliser i `egne/KOBLE.md`, og kildene og handlingene i `fliser/KILDER-*.md`.
 
-## 2. Hva lappen gjør
+## 2. Hva som er endret i App.tsx og bro.ts
 **`bro.ts`:** `lagreRad` og `slettRad` (til `kobleLager`), feltene `aapen`, `besok`, `enhet`, og to nye meldinger fra Swift: `spol` og `innstillinger`.
 
 **`App.tsx`:**
@@ -52,15 +50,15 @@ Kilder og handlinger: `fliser/KILDER-meny.md`. I tillegg:
 7. `RNBro.flett` slår sammen `innhold.<id>` felt for felt. Radene `vis.*`, `regler`, `stemninger` og `leggtil` skrives hele: sist vinner.
 
 ## 5. Rader (`hjem.prove.rn.…`)
-`stil.<vegg>.<profil>` tema og bakgrunn · `vis.<vegg>` det midlertidige, med `til` og det som lå under · `stemninger` moduser · `lagret.<id>` · `hist.<vegg>.<profil>.<oppsett>` to uker · `regler` · `vv.<vegg>` og `vv.felles` valg for veggen · `lyd.<vegg>` · `leggtil` rekkefølge og kategorier · `minstd.<type>` · `tattbort` · `gjestenavn` · `besok.start` · `sist.stor` · `valg.dra` · `valg.swift` · `lister.rull` · `tillatt.<profil>`. Smartflisas rader står i `smart/KOBLE.md`.
+`stil.<vegg>.<profil>` tema og bakgrunn · `vis.<vegg>` det midlertidige, med `til` og det som lå under · `stemninger` moduser · `lagret.<id>` · `hist.<vegg>.<profil>.<oppsett>` to uker · `regler` · `vv.<vegg>` og `vv.felles` valg for veggen · `lyd.<vegg>` · `leggtil` rekkefølge og kategorier · `minstd.<type>` · `tattbort` · `gjestenavn` · `besok.start` · `sist.stor` · `valg.dra` · `valg.swift` · `lister.rull` · `fav.<profil>.<id>` · `husket.<profil>.<type>` · `hjem.rn.valg.elisabeth`. Smartflisas rader står i `smart/KOBLE.md`.
 
 ## 6. Til `hjem-ios/DESIGN.md` når dette tas i bruk
-- Ett trykk i «Legg til» = flisa er på veggen. Er veggen full, blir den største litt mindre, med Angre.
+- Ett trykk i «Legg til» = flisa er på veggen. Er veggen full, peker han på flisa som skal byttes ut, eller lagrer den nye som favoritt. Andre fliser flyttes eller krympes aldri.
 - Alt som endrer veggen av seg selv, er av til Tor slår det på. Forklaringen står bare i Rediger og i den store flisa.
 - Bak blyanten: utseendene som bilder og høyst fem valg, resten under «Flere valg».
 - Midlertidige ting legges oppå veggen (`vis.<vegg>`), og rører aldri det han har satt opp.
 
 ## 7. Fra telefonen
-Delene som ikke er bundet til iPaden: `katalog`, `Flisliste` (`velg`, `paa`, `uten`), `SeFlisa`, `Flisvalg` (valgene uten arket), `Forhaandsvisning` (`rute` er målet på veggen den skal til), `finnPlass`, `fliserPaa(vegg)`, `leggPaaVegg(vegg, type, valg)`, `visPaa` og `kopierTil`. `Miniatyr` tegner en vegg i hvilken som helst bredde.
+Delene som ikke er bundet til iPaden: `katalog`, `Flisliste` (`velg`, `paa`, `uten`), `SeFlisa`, `Flisvalg` (valgene uten arket), `Forhaandsvisning` (`rute` er målet på veggen den skal til), `finnPlass`, `fliserPaa(vegg)`, `visPaa` og `kopierTil`. `Miniatyr` tegner en vegg i hvilken som helst bredde.
 
-**Hva en profil kan bygge med:** raden `tillatt.<profil>` er en liste over flistyper (`settTillatte('Elisabeth', [...])`, `null` = alt). «Legg til», ferdige vegger, moduser, bunker og «Bytt til» viser bare dem, uten låste rader. «Lag din egen» følger typen `egen`. Fliser som alt står på veggen, blir stående. Swift må fortsatt selv stoppe Tors data for andre profiler: lista er til å bygge med, ikke en sikring.
+**Hva en profil kan bygge med:** raden `hjem.rn.valg.elisabeth`, som Tor setter fra telefonen («Elisabeths fliser»). `erTillatt` leser den. Hjem og andre av Tors apper er av til han slår dem på, og helse kan aldri slås på for henne. Sperren må også ligge i Swift, se `telefon/KOBLE.md` punkt 3.

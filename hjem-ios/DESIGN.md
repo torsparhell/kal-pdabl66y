@@ -9,13 +9,16 @@
 - **Veggens oppsett bytter aldri av seg selv.** Alt automatisk er av til Tor slår det på. Unntak: Nær/Borte, Smartflisa, og en sluttid på noe han selv har startet. Claude på veggen er av til han slår den på.
 - **Ett trykk legger til en flis**, i sin vanlige størrelse, med Angre. Ingen side imellom. Alle valg har en standard og finnes bak blyanten etterpå. Dra og slipp av e-post er av som standard.
 - **Flytt, størrelse, stil, ta bort og menyen har Angre.** Ingen popup.
-- **Toppmenyen** (skisse A): Tor, Elisabeth, lås, Rediger, innstillinger, Besøk. Klokka er borte som standard. I Rediger dras alt til ny plass; lås, klokke og veggvelger kan skjules og hentes fram fra «Skjult:». Innstillinger, Ferdig og Besøk kan flyttes, aldri skjules. Lagres for hver vegg.
+- **Toppmenyen** (skisse A): Tor, Elisabeth, lås, Rediger, innstillinger, Besøk. Klokka er borte som standard. I Rediger dras alt til ny plass; lås, klokke og veggvelger kan skjules og hentes fram fra «Skjult:». Innstillinger, Ferdig og Besøk kan flyttes, aldri skjules. Lagres for hver vegg. Plassen velges i Innstillinger: alltid (standard), når noen rører skjermen (plassen står, så flisene ikke hopper), nederst, eller skjult bak en strek øverst. I Rediger og Besøk vises den alltid.
+- **Bilen:** å låse og lukke virker også på låst vegg, å åpne krever åpen vegg. «Lukk» og Angre for bagasjerommet vises bare når bilen kan lukke selv.
+- **Fliser Swift tegner** viser Angre i den samme bobla, og står i «Nylig gjort».
 - **Per flis:** «Når veggen er låst» (Skjul, Litt, Vis alltid) og «Vis tittel». E-post og penger er skjult som standard, så de ikke synes ved et uhell.
 - **Alle flisene skal etter hvert tegnes i React Native** og kan endres over nett. Swift leverer data, handlinger, innlogging, lås, Bluetooth og bilder. Swift-flisene er reserve til de nye er godkjent.
 - **Husarbeid vises ett sted:** står Husarbeid på veggen, er det ikke i Gjøreliste.
-- **Bilen:** å åpne noe krever en finger som holder i et halvt sekund på en godkjent skjerm. Uttakene som aldri slås av, ligger i en liste på serveren.
+- **Synlig og lett å angre, ikke sperrer (Tor kl. 13.44, OVERORDNET):** «Hvis jeg gjør noe uheldig så gjør det heller da mer synlig, lettere å undoe». Aldri hold, kode, bekreftelse eller ekstra trykk mot uhell. Boblen sier hva som skjedde; viktige ting står i 20 sekunder, andre i 6. Tilstanden synes på flisa til den er rettet, også på den minste, aldri i rødt. «Nylig gjort» har de siste 50. Kan noe ikke angres, sies det. Unntak: hold på veggen for Rediger er innarbeidet.
+- **Bilen:** ett vanlig trykk på alt. Skjermen melder seg inn selv i bakgrunnen; Tor merker ingenting. Kan den ikke styre bilen, sier flisa hvorfor, og det ordnes i chatten. Aldri lysknapp, hold eller godkjenning (Tor kl. 13.43: «nei det er bare plagsomt»). Uttak som ikke er kontrollert, kan ikke styres.
 - **Helse:** bare lesing, bare Tors profil på åpen vegg. Tallene forlater ikke skjermen. Spør først når han legger til en helseflis.
-- **Elisabeth:** hennes egne fliser åpnes med en kode hun velger selv. Tor bestemmer fra sin iPhone hvilke andre fliser profilen hennes kan bruke.
+- **Elisabeth:** hennes egne fliser vises på profilen hennes når veggen er åpen. Koden er valgfri og av som standard, og det står «Alle som velger profilen din her, kan se flisene dine» der hun logger inn. Bare hun kan velge at en flis også vises når veggen er låst, eller når Tor er her. Tor bestemmer fra sin iPhone hvilke andre fliser profilen hennes kan bruke.
 - **iPad-veggen er lik på iPad og den indre skjermen på iPhone Duo.** Nettsiden får ikke veggen.
 
 

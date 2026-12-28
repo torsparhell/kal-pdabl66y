@@ -27,11 +27,13 @@ export type Tilstand = {
   egenTopp: boolean;
   /** Åpen: e-post og penger er synlige nå (`naer` er hvilket oppsett som vises) */
   aapen?: boolean; besok?: boolean; enhet?: 'ipad' | 'iphone'; profiler?: { id: string; navn: string; ikon: string; bunn: string; tekst: string }[];
-  innstillinger?: Innstilling[]; kan?: string[]; kilder?: string[]; innlogget?: boolean; frakoblet?: string | null; naerhet?: string; mork?: boolean; aktivModus?: string | null; versjon?: string; bro?: number;
+  innstillinger?: Innstilling[]; kan?: string[]; /** Handlingene appen kan utføre (`utfor`), med dens egne navn */ kall?: string[]; kilder?: string[]; innlogget?: boolean; frakoblet?: string | null; naerhet?: string; /** Profilen til den som er tett ved skjermen. Åpner ingenting. */ hvem?: string | null; mork?: boolean; aktivModus?: string | null; versjon?: string; bro?: number;
   /** Kamera, klokke og systemets søyle på en vanlig side på telefonen */
   kant?: { topp?: number; bunn?: number; venstre?: number; hoyre?: number; soyle?: { b: number; topp: number } };
   /** Hvorfor en Smartflis viser det den viser */
   smart: Record<string, { viser: string; navn: string; grunn: string }>;
+  /** «Spol fram» og innstillingene på veggen er bedt åpnet */
+  spol?: number; innst?: number;
   /** Når noen sist rørte skjermen, også inne i en flis Swift tegner */
   sistRort: number;
   leggTil: number; taBort: { id: string } | null; trykk: { id: string } | null; hold: { id: string } | null; nyFlis: { type: string; b: number; h: number } | null; feil: { tekst: string; kode: string } | null;
@@ -58,7 +60,14 @@ export function useTilstand() {
   return useSyncExternalStore((l) => { lyttere.add(l); return () => { lyttere.delete(l); }; }, les);
 }
 
+/** Veggen og sidene på telefonen deler én kobling, også når flere er framme samtidig */
+let brukere = 0, stopp: (() => void) | null = null;
 export function start() {
+  if (brukere++ === 0) stopp = begynn();
+  let ferdig = false;
+  return () => { if (ferdig) return; ferdig = true; if (--brukere === 0) { stopp?.(); stopp = null; } };
+}
+function begynn() {
   const abo = addMessageListener((m) => {
     if (m.lyd) { fortell('lyd', m.lyd); return; }
     const o = JSON.parse(m.json as string);
@@ -78,11 +87,13 @@ export function start() {
       case 'smart': sett({ smart: { ...t.smart, [o.id]: { viser: o.viser, navn: o.navn, grunn: o.grunn } } }); break;
       case 'aktivitet': sett({ sistRort: o.tid }); break;
       case 'puls': si({ type: 'puls' }); break;
-      case 'hendelse': case 'bevegelse': case 'tale': case 'app': case 'tillatt': fortell(o.type, o); break;
+      case 'hendelse': case 'bevegelse': case 'tale': case 'app': case 'tillatt': case 'gjort': case 'gjortUt': case 'angreSvar': fortell(o.type, o); break;
       case 'taBort': sett({ taBort: { id: o.id } }); break;
       // Trykk i en ekte flis som ikke traff en knapp
       case 'trykk': sett({ trykk: { id: o.id } }); break;
       case 'topp': sett({ egenTopp: !!o.egen }); break;
+      case 'spol': sett({ spol: (t.spol ?? 0) + 1 }); break;
+      case 'innstillinger': aapneInnst(); break;
       case 'hold': sett({ hold: { id: o.id } }); break;
       // Størrelsen er valgt for en flis fra «Legg til»
       case 'nyFlis': sett({ nyFlis: o.flis }); break;
@@ -95,21 +106,13 @@ export function start() {
   return () => abo.remove();
 }
 
-/** Er veggen full: en flis ut og en ny inn i ett. Begge ligger i den samme raden, så veggen aldri står halvveis. Lagre innholdet
- *  i den nye først. Svaret er Angre, som setter tilbake begge. null: flisa er borte alt. */
-export function byttFlis(ut: string, ny: Pick<Flis, 'id' | 'type'> & Partial<Flis>): (() => void) | null {
-  const for_ = fliser(), { naer, profil, vegg } = t, gammel = for_.find((a) => a.id === ut);
-  if (!gammel) return null;
-  lagreFliser([...for_.filter((a) => a.id !== ut), { ...ny, x: gammel.x, y: gammel.y, b: gammel.b, h: gammel.h } as Flis]);
-  return () => lagreFliser(for_, naer, profil, vegg);
-}
-
 /** Veggene slik de er på serveren nå. Feiler uten nett. */
 export const ferske = (rader: string[]): Promise<Record<string, Flis[] | null>> => be('ferske', { rader });
 export const lukkSide = () => si({ type: 'lukkSide' });
 /** Systemets tilbakesveip virker bare når `n` er 0 */
 export const settDybde = (n: number) => si({ type: 'dybde', n });
 
+export function aapneInnst() { sett({ innst: (t.innst ?? 0) + 1 }); }
 /** «Legg til» i toppmenyen når den tegnes her */
 export function aapneLeggTil() { sett({ leggTil: t.leggTil + 1 }); }
 
@@ -147,7 +150,9 @@ function slett(id: string) { const r = { ...t.rader }; delete r[P + id]; sett({ 
 // Oppsettet: ett for hver profil, og for Tor ett når han er nær
 // Hver iPad har sin egen vegg. Uten id (vegg er null): den gamle, felles veggen.
 const nokkel = (naer: boolean, profil = t.profil, vegg = t.vegg) => `vegg.${vegg ? vegg + '.' : ''}${profil}.${profil === 'Tor' && naer ? 'naer' : 'borte'}`;
-export function fliser(naer = t.naer): Flis[] { return t.rader[P + nokkel(naer)] ?? (t.vegg === 'gang' ? t.rader[P + nokkel(naer, t.profil, null)] : undefined) ?? (naer === t.naer ? t.start : []); }
+/** Raden til et oppsett slik den ligger lagret, med den gamle, felles veggen i reserve. undefined: den finnes ikke. Alle som leser, bruker denne. */
+export function lagret(naer = t.naer, profil = t.profil, vegg = t.vegg): Flis[] | undefined { return t.rader[P + nokkel(naer, profil, vegg)] ?? (vegg === 'gang' ? t.rader[P + nokkel(naer, profil, null)] : undefined) ?? undefined; }
+export function fliser(naer = t.naer): Flis[] { return lagret(naer) ?? (naer === t.naer ? t.start : []); }
 export function lagreFliser(f: Flis[], naer = t.naer, profil = t.profil, vegg = t.vegg) { lagre(nokkel(naer, profil, vegg), f); }
 /** Hvordan en flis maksimeres. Tor prøver ut tre måter (28.12.2026); chatten bytter ved å skrive raden. */
 export function storValg(): 'knapp' | 'tittel' | 'overalt' { const v = t.rader[P + 'valg.stor']; return v === 'tittel' || v === 'overalt' ? v : 'knapp'; }

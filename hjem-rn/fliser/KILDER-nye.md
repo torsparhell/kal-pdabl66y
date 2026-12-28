@@ -35,7 +35,7 @@ Uten dette virker ikke fliser han fører selv.
 | `loft.ovelser` | `{ id: navn, navn }[]` | navnene fra `loft.ovelser`, til valget «Øvelse» i Styrke |
 | `hus` med `slag: 'bil'` | `attr`: `batteri`, `rekkevidde` (km), `lader`, `effekt` (kW), `kmPerTime`, `full` (tid), `inne`, `ute`, `varm`, `ankomst`, `laast`, `bagasjerom`/`frunk`/`ladeport` (`'åpen'`/`'lukket'`), `svarer`, `sist` (tid). `kan`: `varme`, `laas`, `laasOpp`, `bagasjerom`, `frunk`, `ladeport` | Home Assistant, Tesla Fleet. Feltene er spredt på mange entiteter og må samles til én enhet |
 | `biler` | `{ id, navn }[]` | til valget «Vis først» |
-| `bil.styring` | `{ tilstand: 'ingen'/'venter'/'godkjent'/'avvist', til?, grunn? }` | lages av byggeagenten. `til` er når de to minuttene er ute |
+| `bil.styring` | `{ tilstand: 'godkjent' / 'ingen' / 'avvist' }` | Er skjermen meldt inn hos bilen? Alt annet enn `godkjent` gir linja «Kobles til bilen når du trykker». Knappene vises likevel: første trykk melder skjermen inn. Mangler kilden, vises knappene |
 | `printer` | `{ navn, tilstand: 'skriver'/'pause'/'ferdig'/'ledig', prosent, ferdig (tid), lag, lagAv, dyse, plate, filament: [{ spor, navn, farge: '#RRGGBB', igjen?, iBruk? }], bilde? }` | Bambu Lab i Home Assistant. Bare lesing. `bilde` utelates når kameraet ikke svarer; da tegnes lagene |
 | `avvik` | `{ id, bane, strekning?, tekst, slag: 'sakte'/'stans'/'forsinket'/'buss'/'arbeid'/'annet', fra?, til?, oppdatert? }[]` | Forslag: Enturs åpne trafikkmeldinger. **Ikke kontrollert.** Hentes på serveren |
 | `elisabethLedig` | `{ fra, til }[]` | **Bare hvis hun selv slår på deling.** Aldri titler. Uten den trykker hun på dagene i «Oss to» i sin egen profil |
@@ -60,9 +60,9 @@ Uten dette virker ikke fliser han fører selv.
 | `beskjeder.ny` | `{ til, fra, tekst }` | lapp på veggen (`hjem_beskjed`), bare når han trykker. Ikke SMS eller chat |
 | `timer.start` | `{ navn, minutter }` | kjøkkentimeren |
 | `app.aapne` | `{ app: 'moter'/'regnskap'/'loft', id? }` | `aapneApp` finnes i broen. `id`: rett til møtet eller bilaget |
-| `bil.styring` | `{ paa: true }` | starter godkjenningen: han trykker på en lysknapp hjemme innen to minutter |
 | `bil.varme` | `{ id, paa }` | |
-| `bil.laas`, `bil.laasOpp`, `bil.bagasjerom`, `bil.frunk` | `{ id }` | Tor 28.12. kl. 12.02. Åpning = hold inne 0,5 s; Swift måler holdet selv. `laasOpp` bør ha `angre` (lås) |
+| `bil.laas`, `bil.laasOpp`, `bil.frunk` | `{ id }` | Ett vanlig trykk (Tor 28.12. kl. 13.43): ikke hold, og ingen godkjenning per trykk. Angre sender det motsatte. Frunken kan ikke lukkes herfra, og det står på flisa |
+| `bil.bagasjerom` | `{ id, aapne }` | `aapne: false` lukker. Kan bilen ikke lukke selv, svar `ok: false` med `feil`, aldri `ok`. `kan` har `bagasjeromLukk`, `ladeportLukk` og `vinduerLukk` når bilen kan lukke. Må noe lukkes for hånd selv om Home Assistant sier noe annet: `bil.forHaand` i `hjem_server` |
 | `bil.ladeport` | `{ id, aapne }` | |
 | `hus.lysAv` | `{}` | alle lysene. Angre slår på dem som var på |
 | `hus.stovsug` | `{ id }` | Angre sender den til dokken |

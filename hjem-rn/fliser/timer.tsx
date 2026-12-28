@@ -14,6 +14,10 @@ const rest = (t: T, na: number) => (gaar(t) ? t.slutt! - na : t.igjen ?? t.lengd
 const tolkHurtig = (s: string) => s.split(/[,\n]/).map((x) => /^\s*(.+?)\s+(\d+(?:\.\d+)?)\s*(?:min)?\s*$/.exec(x)).filter((m) => !!m).map((m) => ({ navn: m[1], min: Number(m[2]) }));
 const Prikk = ({ f }: { f: string }) => <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: f }} />;
 
+/** Timerflisene som er tegnet nå */
+const framme = new Map<string, number>();
+export const timerFramme = (id: string) => (framme.get(id) ?? 0) > 0;
+
 function Timer(p: FlisProps) {
   const look = tekstValg(p.valg.utseende, 'tall'), f = tekstValg(p.valg.farge, FARGE);
   // Den første bruker de gamle feltene, så en timer som går når koden byttes, går videre
@@ -26,6 +30,8 @@ function Timer(p: FlisProps) {
   // Ringer i et halvt minutt, bare på skjermer som er framme når tida går ut
   const ringer = alle.some((t) => gaar(t) && rest(t, na) <= 0 && rest(t, na) > -30000);
   useEffect(() => { if (ringer && lyd !== 'stille' && ringt.current !== tikk) { ringt.current = tikk; utfor('lyd', { navn: lyd }); } }, [tikk, ringer]);
+  // Så lenge flisa er framme, ringer den selv. Ellers gjør Timere i App.tsx det.
+  useEffect(() => { if (p.id === 'prov') return; framme.set(p.id, (framme.get(p.id) ?? 0) + 1); return () => { framme.set(p.id, (framme.get(p.id) ?? 1) - 1); }; }, [p.id]);
   const sett = (t: T, e: Partial<T>) => { if (t.id === 'hoved') p.settValg(e); else p.settValg({ flere: flere.map((x) => (x.id === t.id ? { ...x, ...e } : x)) }); };
   const H: Handtak = {
     start: (t) => sett(t, { slutt: Date.now() + (t.igjen ?? t.lengde), igjen: null }),

@@ -1,4 +1,4 @@
-import { les as tilstand, si } from '../bro';
+import { les as tilstand, si, V } from '../bro';
 import { hent } from './lager';
 
 // Lydene og stille tider. En vegg har sine egne lyder; stille tider gjelder alltid foran.
@@ -29,8 +29,14 @@ export function spill(h: Hendelse) {
   // Timeren kan få ringe i stille tid, men aldri når noen sover
   if (erStille() && !(h === 'timer' && l.timerLikevel && !(l.naarSover && sover))) return;
   const v = l.valg?.[h] ?? HENDELSER.find((x) => x.id === h)!.standard;
-  if (v) si({ type: 'lyd', navn: v });
+  lydNaa(v);
+}
+/** En lyd appen lager selv, eller en over nett (kilden «lyder» med `adresse`) */
+function lydNaa(v: string) {
+  if (!v) return;
+  const adresse = (tilstand().rader[V + 'lyder'] as { v: string; adresse?: string }[] | undefined)?.find?.((x) => x.v === v)?.adresse;
+  si({ type: 'lyd', navn: v, ...(adresse ? { adresse } : {}) });
 }
 /** Prøver en lyd fra Innstillinger, også i stille tid: han trykket selv */
-export const prov = (navn: string) => { if (navn) si({ type: 'lyd', navn }); };
+export const prov = lydNaa;
 export function lesOpp(tekst: string) { if (!erStille()) si({ type: 'les_opp', tekst: tekst.slice(0, 500), stemme: valgene().stemme }); }

@@ -29,8 +29,7 @@ export type Oppsett = {
   tidsplan?: { id: string; navn: string; tid: string; dager?: string; enhet?: string; gjor?: string }[];
   /** Spilleren skriptet for lydbok bruker */
   lydbok?: string;
-  bil?: { navn?: string; enheter: Record<string, string>; maalere?: Record<string, string> };
-  knapper?: { enheter: string[]; tekst: string }[];
+  bil?: { navn?: string; /** Når nye skjermer kan melde seg inn: til dette klokkeslettet, og til så mange er meldt inn. Mangler den: lukket. */ innmelding?: { til: string; maks: number }; /** Det som må lukkes for hånd, selv om Home Assistant sier noe annet: bagasje, ladeport, vinduer */ forHaand?: string[]; enheter: Record<string, string>; maalere?: Record<string, string> };
 };
 export type Sporet = { id: string; navn: string; slag: string; enhet: string; ikon?: string; batteri?: string; ankomst?: string; avstand?: string; rute?: string };
 export type Tilstand = { entity_id: string; state: string; last_changed?: string; last_updated?: string; attributes?: Record<string, any> };
@@ -225,6 +224,9 @@ export function posisjoner(st: Tilstand[], o: Oppsett): { posisjoner: Record<str
   return { posisjoner: ut, ...(hjem ? { hjemsted: hjem } : {}) };
 }
 
+/** Kan bilen lukke dette selv? Home Assistant sier det (2 er CLOSE). `forHaand` i hjem_server overstyrer, for bilen kan ta feil. */
+export const kanLukke = (navn: string, e: Tilstand | undefined, o: Oppsett) => !!(Number(e?.attributes?.supported_features) & 2) && !o.bil?.forHaand?.includes(navn);
+
 /** Bilen til flisa: tall og om den er låst. Leses fra det Home Assistant alt vet, så bilen vekkes ikke. */
 export function bilen(st: Tilstand[], o: Oppsett): Record<string, unknown> | null {
   if (!o.bil) return null;
@@ -240,7 +242,8 @@ export function bilen(st: Tilstand[], o: Oppsett): Record<string, unknown> | nul
   const nyest = Math.max(0, ...Object.values({ ...o.bil.enheter, ...o.bil.maalere }).map((id) => Date.parse(alle.get(id)?.last_updated ?? "") || 0));
   if (nyest) attr.sist = nyest;
   attr.svarer = verdi("laas") != null || verdi("batteri") != null;
-  return { id: "bil", navn: o.bil.navn ?? "Bilen", slag: "bil", state: attr.svarer ? "parkert" : "unavailable", attr, kan: Object.keys(o.bil.enheter) };
+  return { id: "bil", navn: o.bil.navn ?? "Bilen", slag: "bil", state: attr.svarer ? "parkert" : "unavailable", attr,
+    kan: [...Object.keys(o.bil.enheter), ...["bagasje", "ladeport", "vinduer"].filter((n) => o.bil!.enheter[n] && kanLukke(n, av(n), o)).map((n) => n + "Igjen")] };
 }
 
 // ---------- Strøm og tidsplaner ----------

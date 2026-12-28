@@ -99,9 +99,16 @@ final class ProveData: ObservableObject {
         guard API.shared.isLoggedIn else { return }
         do {
             let nr = RNBro.shared.endringer
-            let rader = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
-                URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "or", value: "(id.like.hjem.prove*,id.like.hjem.rn.valg.*,id.eq.hjem.tillatt)"),
-            ])
+            // Side for side: serveren gir høyst 1000 rader, og en rad som mangler, ville blitt tatt for slettet
+            var rader: [Innstilling] = []
+            while true {
+                let side = try await API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [
+                    URLQueryItem(name: "select", value: "id,data"), URLQueryItem(name: "or", value: "(id.like.hjem.prove*,id.like.hjem.rn.valg.*,id.eq.hjem.tillatt)"),
+                    URLQueryItem(name: "order", value: "id.asc"), URLQueryItem(name: "limit", value: "300"),
+                ] + (rader.last.map { [URLQueryItem(name: "id", value: "gt." + $0.id)] } ?? []))
+                rader += side
+                if side.count < 300 { break }
+            }
             // Noe ble endret her mens den hentet: svaret kan være eldre, og ny flis ville blitt meldt som slettet
             guard nr == RNBro.shared.endringer else {
                 try? await Task.sleep(for: .seconds(2))

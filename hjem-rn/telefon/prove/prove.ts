@@ -1,5 +1,6 @@
 import type { Flis } from '../../bro';
 import { medSkjulte, utenKrasj } from '../skjulte';
+import { bobleramme, meldBobleramme } from '../../meny/bobleramme';
 import { angreLegg, type Kladd, legg, storsteHer } from '../tilvegg';
 
 // Regnestykkene for sending og skjulte fliser. Kjør: bash telefon/prove/kjor.sh
@@ -23,4 +24,7 @@ ok('hentet, men tatt bort imens', legg(vegg.filter((f) => f.id !== 'b'), kh, 'g'
 // Slått av for en profil
 const vises = (f: Flis) => f.id !== 'c', synlig = full.filter(vises), etter = medSkjulte(full, [...synlig, F('n', 0, 2, 1, 1)], vises); ok('skjult flis blir liggende i raden', etter.some((f) => f.id === 'c')); ok('kommer tilbake på samme sted', lik(utenKrasj(medSkjulte(full, synlig, vises)), full));
 const plass = medSkjulte(vegg, [...vegg.filter(vises), F('n', 0, 2, 1, 2)], vises); ok('er plassen tatt, får den en ledig', !krasj(utenKrasj(plass)) && utenKrasj(plass).length === 4); ok('tatt bort av henne er borte', medSkjulte(full, synlig.filter((f) => f.id !== 'a'), vises).every((f) => f.id !== 'a'));
+// Arket har sin egen boble. Når det lukkes, skal plassen til den på veggen stå.
+meldBobleramme(true, [{ x: 1, y: 2, b: 3, h: 4 }]); meldBobleramme(false, [{ x: 9, y: 9, b: 9, h: 9 }]); meldBobleramme(false, []);
+ok('boblen i et ark rører ikke plassen til den på veggen', JSON.stringify(bobleramme.les()) === '[{"x":1,"y":2,"b":3,"h":4}]'); meldBobleramme(true, []); ok('boblen på veggen tar bort sin egen', bobleramme.les().length === 0);
 console.log(feil ? `${feil} feil` : 'Alt stemmer'); if (feil) throw new Error('feil');

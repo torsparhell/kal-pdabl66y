@@ -1,7 +1,7 @@
-import { Image } from 'expo-image';
 import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useKilde } from './data';
+import { Filbilde, Kan } from './kan';
 import type { FlisProps, FlisType } from './typer';
 import { NEON } from './huske';
 import { Manedsrute } from './kjente2/dato';
@@ -40,7 +40,7 @@ function Gjestebok(p: FlisProps) {
               <View style={{ gap: 14 }}>
                 <Tx str={22} v="700">Hilsener</Tx>
                 {!innlegg.length ? <Tx str={19} svak>Boka er tom. Den første hilsenen blir liggende her, også når besøket har dratt.</Tx> : null}
-                {innlegg.map((i) => <Side key={i.id} i={i} b={(p.bredde - 58) * 0.575} bilde={adresse(i)} slett={() => { p.settValg({ innlegg: innlegg.filter((x) => x.id !== i.id) }); vis(`Hilsenen fra ${i.navn} er tatt bort`, () => p.settValg({ innlegg })); }} />)}
+                {innlegg.map((i) => <Side key={i.id} i={i} b={(p.bredde - 58) * 0.575} bilde={i.bilde} adresse={adresse(i)} slett={() => { p.settValg({ innlegg: innlegg.filter((x) => x.id !== i.id) }); vis(`Hilsenen fra ${i.navn} er tatt bort`, () => p.settValg({ innlegg })); }} />)}
               </View>
             </ScrollView>
           </View>
@@ -60,7 +60,7 @@ function Gjestebok(p: FlisProps) {
   else if (sist) inni = (
     <>
       <View style={{ flex: 1, flexDirection: p.b > 1 ? 'row' : 'column', gap: 12 }}>
-        {adresse(sist) ? <Image source={{ uri: adresse(sist) }} style={{ width: lav ? 96 : 130, height: lav ? 96 : 130, borderRadius: 14 }} contentFit="cover" /> : null}
+        {sist.bilde ? <Filbilde id={sist.bilde} adresse={adresse(sist)} style={{ width: lav ? 96 : 130, height: lav ? 96 : 130, borderRadius: 14 }} /> : null}
         {sist.tekst ? <Krymp tekst={`«${sist.tekst}»`} storrelser={lav ? [26, 22, 19, 17] : [40, 34, 28, 24, 20, 17]} v="600" font={look === 'neon' ? undefined : FONT.hand} stil={lys} maksimer={p.maksimer} />
           : sist.streker ? <View style={{ flex: 1, justifyContent: 'center' }}><Streker streker={sist.streker} b={Math.min(B, (p.hoyde - 100) * FORHOLD)} h={Math.min(B / FORHOLD, p.hoyde - 100)} blekk={stil.slag === 'papir' ? undefined : lysBlekk} /></View> : null}
       </View>
@@ -88,11 +88,11 @@ function Husinfo({ p, hilsen, lys, neste, idag, gjor }: { p: FlisProps; hilsen: 
 }
 
 /** En side i boka: teksten, tegningen og bildet */
-function Side({ i, b, bilde, slett }: { i: Innlegg; b: number; bilde?: string; slett: () => void }) {
+function Side({ i, b, bilde, adresse, slett }: { i: Innlegg; b: number; bilde?: string; adresse?: string; slett: () => void }) {
   const w = Math.min(b - 32, 420);
   return (
     <View style={{ backgroundColor: '#FFFDF6', borderRadius: 14, padding: 16, gap: 8 }}>
-      {bilde ? <Image source={{ uri: bilde }} style={{ height: 180, borderRadius: 10 }} contentFit="cover" /> : null}
+      {bilde ? <Filbilde id={bilde} adresse={adresse} style={{ height: 180, borderRadius: 10 }} /> : null}
       {i.tekst ? <Tx str={26} v="600" farge="#2B2620" font={FONT.hand}>{i.tekst}</Tx> : null}
       {i.streker?.length ? <Streker streker={i.streker} b={w} h={w / FORHOLD} /> : null}
       <View style={st.rad}><Tx str={16} v="600" farge="rgba(43,38,32,.7)" stil={{ flex: 1 }}>{`${i.navn}, ${kortDato(i.dato, true)}`}</Tx><Symbolknapp ikon="minus.circle" navn={`Ta bort hilsenen fra ${i.navn}`} farge="rgba(43,38,32,.55)" trykk={slett} /></View>
@@ -107,9 +107,9 @@ function Skriv({ navn: forslag, gjor, bilder, ferdig }: { navn: string; gjor: Re
       <View style={{ flex: 0.8, gap: 12 }}>
         <Felt value={navn} onChangeText={settNavn} str={24} placeholder="Hvem er du?" accessibilityLabel="Navnet ditt" />
         <Felt value={tekst} onChangeText={settTekst} str={24} multiline placeholder="Skriv en hilsen" accessibilityLabel="Hilsenen" style={{ flex: 1, textAlignVertical: 'top', padding: 16 }} />
-        {foto ? <Image source={{ uri: foto }} style={{ height: 130, borderRadius: 14 }} contentFit="cover" /> : null}
+        {bilde ? <Filbilde id={bilde} adresse={foto} style={{ height: 130, borderRadius: 14 }} /> : null}
         <View style={st.brikker}>
-          <Kn tekst={bilde ? 'Ta et nytt bilde' : 'Ta et bilde'} ikon="camera.fill" trykk={async () => { const k = await gjor('bilder.selfie', { til: 'gjestebok' }); if (k.ok && k.id) settBilde(k.id); }} />
+          <Kan navn="bilder.selfie"><Kn tekst={bilde ? 'Ta et nytt bilde' : 'Ta et bilde'} ikon="camera.fill" trykk={async () => { const k = await gjor('bilder.selfie', { til: 'gjestebok' }); if (k.ok && k.id) settBilde(k.id); }} /></Kan>
           <Kn tekst="Legg i boka" ikon="checkmark" sterk av={!noe} trykk={() => ferdig({ id: Date.now().toString(36), navn: navn.trim() || 'En gjest', ...(tekst.trim() ? { tekst: tekst.trim() } : {}), ...(streker.length ? { streker } : {}), ...(bilde ? { bilde } : {}), dato: dagnokkel(Date.now()) })} />
           <Kn tekst="Avbryt" trykk={() => ferdig(null)} />
         </View>

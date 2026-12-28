@@ -3,26 +3,23 @@ import Felles
 import Security
 import SwiftUI
 
-/// Bilen styres fra skjermer Tor har godkjent (Tor 28.12.2026). Hver skjerm har sitt eget nøkkelpar i Secure Enclave, som
-/// ikke kan hentes ut. Hver kommando signeres med handling, tid og engangsnummer, og serveren sjekker alt (Edge «hjem»,
-/// handlingene «bil…»). En innlogging alene kan altså ikke styre bilen. En ny skjerm godkjennes med et trykk på en av
-/// bryterne hjemme. Å låse opp og åpne krever i tillegg at Swift selv har sett en finger holdt nede: koden over nett kan byttes.
+/// Bilen styres fra Tors egne skjermer (Tor 28.12.2026). Hver skjerm har sitt eget nøkkelpar i Secure Enclave, som ikke kan
+/// hentes ut. Hver kommando signeres med handling, tid og engangsnummer, og serveren sjekker alt (Edge «hjem», «bil…»). En
+/// innlogging alene kan altså ikke styre bilen. Skjermen melder seg inn selv i bakgrunnen. Alt er ett vanlig trykk, men Swift
+/// må selv ha sett fingeren: koden over nett kan byttes, og skal aldri kunne åpne bilen av seg selv.
 @MainActor
 final class Bilnøkkel: ObservableObject {
     static let shared = Bilnøkkel()
-    struct Skjerm: Decodable, Identifiable, Equatable { let id: String; let navn: String; let laget: String; let sist: String? }
 
-    @Published private(set) var skjermer: [Skjerm] = []
     @Published private(set) var godkjent = UserDefaults.standard.bool(forKey: "bil.godkjent")
-    @Published private(set) var venter = false
+    /// Hvorfor denne skjermen ikke kan styre bilen, når den ikke kan det
     @Published private(set) var melding: String?
-    /// Hva han skal gjøre for å godkjenne skjermen, og når tiden er ute
-    @Published private(set) var tekst: String?
-    @Published private(set) var til: Date?
+    private var prøvd = Date.distantPast
+    private var melder: Task<Void, Never>?
 
-    /// Åpner noe: krever at fingeren holdes
+    static let kommandoer: Set<String> = ["laasOpp", "bagasje", "frunk", "ladeport", "vinduer", "laas", "klimaPaa", "klimaAv", "bagasjeIgjen", "ladeportIgjen", "vinduerIgjen"]
+    /// Å låse og lukke virker alltid. Dette åpner bilen, og trenger at veggen er åpen.
     static let åpner: Set<String> = ["laasOpp", "bagasje", "frunk", "ladeport", "vinduer"]
-    static let andre: Set<String> = ["laas", "klimaPaa", "klimaAv", "ladeportIgjen", "vinduerIgjen"]
 
     private static let konto = "bil.nokkel"
 
@@ -63,7 +60,8 @@ final class Bilnøkkel: ObservableObject {
 
     private func kallTjener(_ hva: String, _ data: [String: Any]) async throws -> [String: Any] {
         do {
-            return try JSONSerialization.jsonObject(with: await API.shared.funksjon(hva, data)) as? [String: Any] ?? [:]
+            // Bilen kan bruke tid på å våkne. Appen venter lenger enn serveren gjør, så svaret er serverens.
+            return try JSONSerialization.jsonObject(with: await API.shared.egenFunksjon("hjem/" + hva, data, tid: 75)) as? [String: Any] ?? [:]
         } catch APIError.http(let kode, let tekst) where [400, 403, 409, 429, 503].contains(kode) && !tekst.isEmpty {
             throw RNHandlinger.Feil(tekst)   // serverens egne norske svar
         }
@@ -72,89 +70,53 @@ final class Bilnøkkel: ObservableObject {
     // MARK: Kommandoer
 
     func kall(_ handling: String) async throws -> [String: Any] {
-        guard Self.åpner.contains(handling) || Self.andre.contains(handling) else { throw RNHandlinger.Feil("Ukjent handling") }
+        guard Self.kommandoer.contains(handling) else { throw RNHandlinger.Feil("Ukjent handling") }
         guard Vegg.shared.profil == "Tor" else { throw RNHandlinger.Feil("Bare på Tors profil") }
+        guard !Self.åpner.contains(handling) || Naerhet.shared.nær else { throw RNHandlinger.Feil("Lås opp veggen først") }
         guard UIApplication.shared.applicationState == .active else { throw RNHandlinger.Feil("Hjemme må være framme") }
         // Fingeren er sett av Swift, ikke meldt av koden over nett
-        guard Berøring.shared.trykket(minst: Self.åpner.contains(handling) ? 0.5 : 0) else { throw RNHandlinger.Feil(Self.åpner.contains(handling) ? "Hold inne for å åpne" : "Trykk på knappen") }
-        guard let n = try nøkkel(lag: false) else { throw RNHandlinger.Feil("Slå på bilen for denne skjermen i Innstillinger") }
-        let svar = try await kallTjener("bil", signert(handling, n))
-        return ["svar": svar["svar"] as? String ?? "Svarer ikke", "tilstand": svar["tilstand"] ?? NSNull()]
-    }
-
-    // MARK: Godkjenning
-
-    /// Sender den offentlige nøkkelen, og venter til en bryter hjemme er trykket (høyst to minutter)
-    func godkjenn() async {
-        guard !venter else { return }
-        venter = true; melding = nil; tekst = nil; til = nil
-        defer { venter = false; tekst = nil; til = nil }
+        guard Berøring.shared.trykket else { throw RNHandlinger.Feil("Trykk på knappen") }
+        if !godkjent { await meldInn(tving: true) }
+        guard godkjent, let n = try nøkkel(lag: false) else { throw RNHandlinger.Feil(melding ?? "Denne skjermen kan ikke styre bilen ennå. Si fra i chatten, så ordnes det") }
         do {
-            guard let n = try nøkkel(lag: true) else { return }
-            let navn = Vegger.shared.navn.isEmpty ? UIDevice.current.name : Vegger.shared.navn
-            let start = try await kallTjener("bil-ny-skjerm", ["skjerm": Self.id(n), "navn": String(navn.prefix(40)), "nokkel": n.publicKey.rawRepresentation.base64EncodedString()])
-            if start["godkjent"] as? Bool == true { await hent(); return }
-            tekst = start["tekst"] as? String
-            til = (start["til"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
-            for _ in 0..<28 {
-                try await Task.sleep(for: .seconds(4))
-                let s = try await kallTjener("bil-godkjenn", signert("godkjenn", n))
-                if s["godkjent"] as? Bool == true {
-                    godkjent = true
-                    UserDefaults.standard.set(true, forKey: "bil.godkjent")
-                    await hent()
-                    return
-                }
-            }
-            melding = "Bryteren ble ikke holdt inne i tide. Prøv igjen."
-        } catch {
-            guard !erAvbrutt(error) else { return }
-            melding = (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error)
-            Feillogg.logg("bil.godkjenning", hjemFeilkode(error))
+            let svar = try await kallTjener("bil", signert(handling, n))
+            if svar["ukjent"] as? Bool == true { throw URLError(.timedOut) }
+            return ["svar": svar["svar"] as? String ?? "Svarer ikke", "tilstand": svar["tilstand"] ?? NSNull()]
+        } catch let e as URLError where e.code != .notConnectedToInternet && e.code != .cannotFindHost && e.code != .cannotConnectToHost && e.code != .dnsLookupFailed {
+            // Kommandoen kan være utført. Hent det bilen sier, i stedet for å påstå noe.
+            Task { for s in [2, 15] { try? await Task.sleep(for: .seconds(s)); await RNHusdata.shared.hent() } }
+            throw RNHandlinger.Ukjent(tekst: "Vet ikke om bilen svarte")
+        } catch let f as RNHandlinger.Feil where f.tekst.contains("ikke meldt inn") {
+            sett(false)
+            throw RNHandlinger.Feil("Denne skjermen kan ikke styre bilen ennå. Si fra i chatten, så ordnes det")
         }
     }
 
-    func hent() async {
-        guard let d = try? await API.shared.funksjon("bil-skjermer") else { return }
-        struct Svar: Decodable { let skjermer: [Skjerm] }
-        guard let s = try? JSONDecoder().decode(Svar.self, from: d) else { return }
-        skjermer = s.skjermer
-        let her = (try? nøkkel(lag: false)).flatMap { $0 }.map(Self.id)
-        godkjent = skjermer.contains { $0.id == her }
-        UserDefaults.standard.set(godkjent, forKey: "bil.godkjent")
-    }
+    // MARK: Innmelding
 
-    func fjern(_ s: Skjerm) async {
-        do { _ = try await kallTjener("bil-fjern-skjerm", ["skjerm": s.id]); await hent() } catch { melding = hjemFeiltekst(error) }
-    }
-}
+    private func sett(_ på: Bool) { godkjent = på; UserDefaults.standard.set(på, forKey: "bil.godkjent") }
 
-/// Innstillinger: «Styr bilen fra denne skjermen», og skjermene som er godkjent
-struct BilRad: View {
-    @ObservedObject private var bil = Bilnøkkel.shared
-
-    var body: some View {
-        Section {
-            if bil.venter {
-                HStack(spacing: 12) { ProgressView(); Text(bil.tekst ?? "Et øyeblikk") }
-            } else if bil.godkjent {
-                Label("Denne skjermen kan styre bilen", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            } else {
-                Button { Task { await bil.godkjenn() } } label: { Label("Styr bilen fra denne skjermen", systemImage: "car.fill") }
+    /// Skjermen melder seg inn i bakgrunnen, høyst én gang i timen til det går. Tor merker ingenting.
+    func meldInn(tving: Bool = false) async {
+        if let melder { await melder.value; return }
+        guard !godkjent, API.shared.isLoggedIn, Vegg.shared.profil == "Tor", tving || Date().timeIntervalSince(prøvd) > 3600 else { return }
+        prøvd = .now
+        let jobb = Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard let n = try nøkkel(lag: true) else { return }
+                var data = try signert("meldInn", n)
+                data["navn"] = String((Vegger.shared.navn.isEmpty ? UIDevice.current.name : Vegger.shared.navn).prefix(40))
+                data["nokkel"] = n.publicKey.rawRepresentation.base64EncodedString()
+                if try await kallTjener("bil-meld-inn", data)["kjent"] as? Bool == true { melding = nil; sett(true) }
+            } catch {
+                guard !erAvbrutt(error) else { return }
+                melding = (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error)
+                Feillogg.logg("bil.innmelding", (error as? RNHandlinger.Feil)?.tekst ?? hjemFeilkode(error))
             }
-            if let m = bil.melding { Text(m).font(.footnote).foregroundStyle(.orange) }
-            ForEach(bil.skjermer) { s in
-                HStack {
-                    Text(s.navn)
-                    Spacer()
-                    Button { Task { await bil.fjern(s) } } label: { KnappEtikett(tekst: "Fjern", symbol: "minus.circle") }.buttonStyle(.bordered)
-                }
-            }
-        } header: {
-            Text("Bilen")
-        } footer: {
-            Text("Godkjennes én gang per skjerm. Låse opp og åpne krever at du holder inne.")
         }
-        .task { await bil.hent() }
+        melder = jobb
+        await jobb.value
+        melder = nil
     }
 }

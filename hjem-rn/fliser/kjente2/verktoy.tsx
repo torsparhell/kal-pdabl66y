@@ -4,10 +4,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, PanResponder, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, useColorScheme, View, type ViewStyle } from 'react-native';
 import { useRolig } from '../../bevegelse';
+import { boble } from '../../meny/butikk';
 import { useTid } from '../../meny/tid';
 import { useStil } from '../../tema/stil';
 import { Ikon } from '../../felles';
-import { type Kilde, type Kvittering, utfor } from '../data';
+import { fristen, type Kilde, type Kvittering, utfor } from '../data';
 import { Rulleliste } from '../rulleliste';
 import type { FlisProps, Valg } from '../typer';
 
@@ -307,37 +308,15 @@ export function Krymp({ tekst, storrelser, v, maksimer, midt, stil, font }: { te
 
 // MARK: Angre
 
-type Boble = { tekst: string; angre?: () => void; feil?: boolean };
-
-/** Gjør noe og viser boblen med «Angre» nederst i flisa. Feil sies samme sted, uten rødt. */
-export function useAngre() {
-  const [boble, settBoble] = useState<Boble | null>(null);
-  useEffect(() => {
-    if (!boble) return;
-    const u = setTimeout(() => settBoble(null), boble.feil ? 9000 : 6000);
-    return () => clearTimeout(u);
-  }, [boble]);
-  const vis = (tekst: string, angre?: () => void) => settBoble({ tekst, angre });
-  const gjor = async (handling: string, data: Record<string, unknown>, tekst?: string, angre?: () => void): Promise<Kvittering> => {
-    const k = await utfor(handling, data);
-    if (!k.ok) settBoble({ tekst: k.feil ?? 'Det gikk ikke nå', feil: true });
-    else if (tekst) settBoble({ tekst, angre: k.angre ?? angre });
-    return k;
-  };
-  const bobla = boble ? (
-    <View style={{ position: 'absolute', left: 10, right: 10, bottom: 10, alignItems: 'center' }} pointerEvents="box-none">
-      <Pressable accessible={false} onPress={() => settBoble(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 520, minHeight: 44, paddingLeft: 16, paddingRight: boble.angre ? 4 : 16, borderRadius: 22, backgroundColor: 'rgba(28,28,30,.96)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,.3)' }}>
-        <View style={{ flexShrink: 1, paddingVertical: 6 }}><Tx str={16} v="500" farge="#fff" font={FONT.rund}>{boble.tekst}</Tx></View>
-        {boble.angre ? (
-          <Pressable onPress={() => { boble.angre?.(); settBoble(null); }} accessibilityRole="button" accessibilityLabel="Angre" style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
-            <Tx str={16} v="700" farge="#6FB1FF" font={FONT.rund}>Angre</Tx>
-          </Pressable>
-        ) : null}
-      </Pressable>
-    </View>
-  ) : null;
-  return { gjor, vis, bobla };
-}
+/** Gjør noe og viser veggens felles boble med «Angre» (meny/butikk). Feil sies samme sted, uten rødt. */
+const visBoble = (tekst: string, angre?: () => void) => { boble(tekst, angre); };
+const gjor = async (handling: string, data: Record<string, unknown>, tekst?: string, angre?: () => void): Promise<Kvittering> => {
+  const k = await utfor(handling, data);
+  if (!k.ok) boble(k.feil ?? 'Det gikk ikke nå'); else if (tekst) boble(tekst, k.angre ?? angre, { handling, data, gjort: true, ...fristen(k) });
+  return k;
+};
+/** `bobla` er tom: den tegnes av veggen */
+export const useAngre = () => ({ gjor, vis: visBoble, bobla: null });
 
 /** Det som er krysset av, forsvinner med en gang og kommer tilbake hvis det ikke gikk eller han angrer */
 export function useBorte(ider: string[]) {

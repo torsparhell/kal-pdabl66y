@@ -1,10 +1,10 @@
 # Fliser fra telefonen, og «Elisabeths fliser»
-Prøvd i nettleser mot en etterlignet bro, med alle gruppenes fliser fra `flis/meny` (12c4109). Ikke prøvd på iPhone eller iPad.
+Prøvd i nettleser mot en etterlignet bro, med alle gruppenes fliser fra `flis/meny`. Ikke prøvd på iPhone eller iPad.
 
 ## 1. Koble inn
 1. Flett `flis/meny` og denne grenen, og legg på `meny/koble-veggen.patch` hvis den ikke er lagt på.
 2. `cd hjem-rn && python3 telefon/koble.py && npx tsc --noEmit && bash telefon/prove/kjor.sh`. Skriptet stopper uten å skrive noe hvis en linje har flyttet seg. Slett det etterpå.
-3. Skriptet endrer: `data.ts` og `bevegelse.tsx` (egne kilder og stillstand i forhåndsvisninger), `meny/vegg.ts` (tilgang, og at skjulte fliser blir i raden), `meny/laast.tsx`, `meny/Endre.tsx`, `meny/deler.tsx`, `meny/Innstillinger.tsx`, `smart/Smart.tsx` og `App.tsx` (`side`).
+3. Skriptet endrer: `data.ts` og `bevegelse.tsx` (egne kilder og stillstand i forhåndsvisninger), `meny/vegg.ts` (tilgang, og at skjulte fliser blir i raden), `meny/LeggTil.tsx` (favorittene), `meny/laast.tsx`, `meny/Endre.tsx`, `meny/deler.tsx`, `meny/Innstillinger.tsx`, `smart/Smart.tsx` og `App.tsx` (`side`).
 4. Raden `tillatt.<profil>` og `settTillatte` fra menyene utgår. `erTillatt` leser nå «Elisabeths fliser».
 
 Nye fliser trenger ingenting. Støtter en flis ikke alle fire størrelsene, kan den si fra med `storrelser: [[1, 2], [2, 2]]`.
@@ -36,11 +36,17 @@ Raden er `hjem.rn.valg.elisabeth` = `{ apper, enkelt, fliser: { [type]: bool }, 
 - **«Lag din egen»:** funksjonen `hjem-flis` bør få `paa` med, så den ikke foreslår noe hun ikke har.
 - Hennes egne apper står verken på siden eller i raden.
 
-## 4. Rader
+## 4. Full vegg og favoritter (Tor 28.12.2026 kl. 13.17)
+- **Full vegg:** han trykker på flisa som skal byttes ut. Den fjernes først når han sender, og Angre legger den tilbake på samme sted. Ingen forslag, og bunker nevnes aldri. `kladd.bytt["<vegg>.<oppsett>"]` er id-ene.
+- **Favoritter:** rader `fav.<Tor|Elisabeth>.<id>` = `{ id, type, b, h, tid, valg }`, én rad for hver, så to skjermer kan lagre samtidig. Vises for profilen som er framme. `valg` er en kopi.
+- **«Legg til» på iPaden:** `koble.py` setter inn `<Favorittrad b={200} velg={leggFavoritt} />` øverst i `Flisliste`. Raden tegner og fjerner selv. Menyagenten kan flytte den, men skal ikke lage en egen. `leggFavoritt` flytter aldri andre fliser. Er veggen full, sier den bare det: å bytte ut en flis på selve iPaden må lages i menyen.
+- **Husker valgene:** `telefon/husket.ts`, rader `husket.<profil>.<type>`. Skrives når en flis byttes ut (telefonen, og `byttUt` på iPaden), og brukes og slettes neste gang samme type legges til. Gjelder ikke egne fliser, bunker og Smart: de ligger i «Tatt bort før».
+
+## 5. Rader
 `hjem.prove.rn.kladd.<id>` én kladd · `innhold.<id>` valgene, den samme raden som flisa bruker etterpå · `husk.telefon` siden, filteret og rullingen på denne telefonen.
 
-## 5. Til `hjem-ios/DESIGN.md` når dette tas i bruk
+## 6. Til `hjem-ios/DESIGN.md` når dette tas i bruk
 - Telefonen: Velg → Tilpass → Plasser og send. Send ligger nederst i søylen etter skissen Tor godkjente 28.12.2026, med Angre etterpå.
 - «Ligger på iPaden» bare etter svar fra iPaden. Aldri flytt en annen flis uten at han trykker.
-- Er det fullt: gjør noe mindre, eller legg flisa bak en annen (bunke). Veggen har ikke flere sider.
+- Er det fullt: han velger selv hva som byttes ut, eller lagrer flisa som favoritt. Favoritter står øverst i «Velg» og «Legg til».
 - Post og penger på en låst telefon: oppdiktet innhold merket «Eksempel».

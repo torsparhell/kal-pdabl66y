@@ -2,8 +2,7 @@ import { nyId } from '../bro';
 import { boble } from '../meny/butikk';
 import { finnType } from '../meny/katalog';
 import { alle, skriv } from '../meny/lager';
-import { ledig } from '../meny/plass';
-import { fliser, leggTil, profil } from '../meny/vegg';
+import { leggTil, profil } from '../meny/vegg';
 import { tillattFor } from './tilgang';
 
 // Favoritter: ferdig tilpassede fliser han vil ha for hånden (Tor 28.12.2026 kl. 13.17). Én rad per favoritt, «fav.<profil>.<id>», så to
@@ -25,9 +24,5 @@ export function lagreFavoritt(n: Innhold, id = nyId()): { id: string; angre: () 
 }
 export function fjernFavoritt(f: Favoritt) { const r = rad(f.id); skriv(r, null); boble(`${favorittnavn(f)} er ikke lenger favoritt`, () => skriv(r, f)); }
 
-/** Ett trykk i «Legg til» på iPaden. De andre flisene står i ro. */
-export function leggFavoritt(f: Favoritt): string | null {
-  const p = ledig(fliser(), f.b, f.h);
-  if (!p) { boble('Veggen er full. Ta bort en flis først'); return null; }
-  return leggTil(f.type, f.valg, { hit: { ...p, b: f.b, h: f.h } });
-}
+/** Ett trykk i «Legg til» på iPaden, i den størrelsen han lagret. Er det ikke plass, spør veggen hva som skal byttes ut (meny/bytt.tsx). */
+export const leggFavoritt = (f: Favoritt): string | null => leggTil(f.type, f.valg, { b: f.b, h: f.h });

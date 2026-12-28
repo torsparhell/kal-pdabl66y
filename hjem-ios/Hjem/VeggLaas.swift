@@ -78,15 +78,12 @@ final class Berøring {
     }
 
     private var nede: Date?
-    private var løftet = Date.distantPast, varighet = 0.0
+    private var løftet = Date.distantPast
 
-    /// En ekte finger er (eller var nettopp) på skjermen, så lenge. Koden over nett kan ikke late som.
-    func trykket(minst: Double) -> Bool {
-        if let nede, Date().timeIntervalSince(nede) >= minst { return true }
-        return Date().timeIntervalSince(løftet) < 1.5 && varighet >= minst
-    }
+    /// En ekte finger er (eller var nettopp) på skjermen. Koden over nett kan ikke late som.
+    var trykket: Bool { nede != nil || Date().timeIntervalSince(løftet) < 1.5 }
     fileprivate func løft() {
-        if let nede { varighet = Date().timeIntervalSince(nede); løftet = Date() }
+        if nede != nil { løftet = Date() }
         nede = nil
     }
 

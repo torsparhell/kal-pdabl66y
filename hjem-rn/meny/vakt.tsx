@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { type Flis, husk, les, si, useTilstand } from '../bro';
-import { type Gjoremal, type Hendelse, type Penger, type Punkt, settKilde, useKilde, utfor, type Vakt } from '../fliser/data';
+import { type Gjoremal, type Hendelse, type Penger, type Punkt, settKilde, useKilde, utfor, type Vakt, fristen } from '../fliser/data';
 import { kobleDraLagring, draValgFraRad } from '../dra/innstilling';
 import { minnet, vises } from '../egne/regn';
 import { husTom } from '../fliser/hus-krok';
 import { lesBeskrivelse } from '../egne/skjema/skjema';
 import { MedKilder } from '../egne/tegner';
-import { boble } from './butikk';
+import { boble, feilet } from './butikk';
 import { APPER, FAVORITT } from './Endre';
 import { feir } from './feir';
 import { finnType } from './katalog';
@@ -76,7 +76,7 @@ export function trykkPaa(f: Flis, hva: 'trykk' | 'hold', gjor: { stor: () => voi
   if (v === 'favoritt') { favoritt(f); return; }
   if (hva === 'trykk' || v === 'stor') gjor.stor(); else if (kanEndre() === 'alt') gjor.rediger();
 }
-export async function favoritt(f: Flis) { const x = FAVORITT[f.type]; settPaa(f.id); if (!x) return false; const k = await utfor(x.handling, x.data); boble(k.ok ? x.navn : `${x.navn}: svarte ikke`, k.angre); return true; }
+export async function favoritt(f: Flis) { const x = FAVORITT[f.type]; settPaa(f.id); if (!x) return false; const k = await utfor(x.handling, x.data); if (k.ok) boble(x.navn, k.angre, { handling: x.handling, data: x.data, ...fristen(k) }); else feilet(k); return true; }
 
 /** Settes én gang, øverst på veggen. `ekte`: veggskjermen selv, ikke speilet på telefonen. */
 export function useVeggvakt(naa: number, ekte: boolean) {
@@ -127,6 +127,10 @@ export function useVeggvakt(naa: number, ekte: boolean) {
     if (aapen && v.naerLys) si({ type: 'lysstyrke', v: 1 });
     if (!aapen && v.borteLys) si({ type: 'lysstyrke', v: 0.25 });
   }, [aapen, t.klar]);
+
+  // Den som kommer, får sin profil. Bare når ingen bruker skjermen, og det åpner aldri noe: låsen er den samme som ellers.
+  const hvem = t.hvem ?? '';
+  useEffect(() => { if (ekte && v.naerProfil && (hvem === 'Tor' || hvem === 'Elisabeth') && hvem !== profil() && !t.rediger && !besok && !visning() && Date.now() - les().sistRort > 30000) velgProfil(hvem); }, [hvem, v.naerProfil]);
 
   // Tilbake til fast profil
   const sist = useKilde('skjerm').data?.sistRort ?? 0, p = profil();

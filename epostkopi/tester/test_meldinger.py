@@ -603,7 +603,7 @@ class Nokkel(Grunn):
 
     def test_oppsett_fra_foer_faar_meldinger(self):
         fil = self.rot / "oppsett.json"
-        fil.write_text(json.dumps({"kontoer": [], "malkontoer": ["gmail", "sparhell", "kasserer"], "maksMbit": 77}), "utf-8")
+        fil.write_text(json.dumps({"kontoer": [], "malkontoer": ["gmail", "sparhell", "kasserer", "batblib"], "maksMbit": 77}), "utf-8")
         with mock.patch("builtins.print"):
             self.assertEqual(self.kjor("lag-oppsett"), 0)
         d = json.loads(fil.read_text("utf-8"))

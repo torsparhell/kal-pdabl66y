@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { boble } from '../meny/butikk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
@@ -239,8 +240,10 @@ function Lamper({ farger, valgte, lagret, husk }: { farger: string[]; valgte: st
     s.for_ = Array.isArray(lagret) && lagret.length ? (lagret as typeof s.for_) : med.map(slikNa);
     if (!med.length) return;
     husk(s.for_);
-    const u = setInterval(() => { const e = med[s.nr % med.length], c = s.farger[(s.nr + Math.floor(s.nr / med.length)) % s.farger.length]; s.nr++; utfor('hus.lys', { id: e.id, paa: true, farge: [1, 3, 5].map((j) => parseInt(c.slice(j, j + 2), 16)), overgang: 2.5 }); }, 3200);
-    return () => { clearInterval(u); utfor('hus.flereLys', { lys: s.for_ }); husk(null); };
+    // Én linje for hele showet, uansett hvor mange skift det blir
+    boble('Lysshowet styrer lampene', undefined, { gjort: true, stille: true });
+    const u = setInterval(() => { const e = med[s.nr % med.length], c = s.farger[(s.nr + Math.floor(s.nr / med.length)) % s.farger.length]; s.nr++; utfor('hus.lys', { id: e.id, paa: true, farge: [1, 3, 5].map((j) => parseInt(c.slice(j, j + 2), 16)), overgang: 2.5, iShow: true }); }, 3200);
+    return () => { clearInterval(u); utfor('hus.flereLys', { lys: s.for_, iShow: true }); husk(null); };
   }, [klar, valgte.join()]);
   return null;
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { type Flis, les, velgDato } from '../bro';
-import { type Hendelse, useKilde } from '../fliser/data';
+import { type Hendelse, useKilde, utfor } from '../fliser/data';
 import { husMulige } from '../fliser/hus-krok';
 import type { FlisType, Valg } from '../fliser/typer';
 import { Ikon } from '../felles';
@@ -171,6 +171,7 @@ function Felles({ f, t, valg, hva, sett }: { f: Flis; t: FlisType; valg: Record<
   const privat = !!bareProfil(t);
   if (hva === 'vises') return (
       <Gruppe fot={aapen || privat ? undefined : 'Åpne veggen for å endre hva som vises når den er låst.'}>
+        {privat && !/\.(vann|dagen)$/.test(t.kilder[0] ?? '') ? <PrivatLaast key="pl" id={f.id} kilde={t.kilder[0] ?? ''} /> : null}
         {privat ? null : aapen ? <EttValg key="l" navn="Når veggen er låst" mulige={NAARLAAST} valgt={naarLaast(valg, t.kunNaer)} sett={(x) => s('naarLaast', 'Når veggen er låst', x)} /> : <Rad key="l" navn="Når veggen er låst" verdi={NAARLAAST.find((x) => x.v === naarLaast(valg, t.kunNaer))!.navn} dempet />}
         {aapen && !privat ? <EttValg key="b" navn="Når vi har besøk" mulige={[{ v: '', navn: 'Som låst' }, ...NAARLAAST]} valgt={str('naarBesok')} sett={(x) => s('naarBesok', 'Når vi har besøk', x || null)} /> : null}
         {privat ? null : <EttValg key="hv" navn="Vises for" mulige={[{ v: 'alle', navn: 'Alle' }, { v: 'Tor', navn: 'Tor' }, { v: 'Elisabeth', navn: 'Elisabeth' }, { v: 'begge', navn: 'Oss to' }, { v: 'Gjest', navn: 'Gjester' }]} valgt={str('hvem', t.kunTor ? 'Tor' : 'alle')} sett={(x) => s('hvem', 'Vises for', x)} />}
@@ -236,3 +237,9 @@ function Steder({ f, t, lukk }: { f: Flis; t: FlisType; lukk: () => void }) {
   );
 }
 export function Velgflis({ l, velg }: { l: FlisType[]; velg: (t: FlisType) => void }) { return <Gruppe>{l.map((t) => <Rad key={t.type} ikon={t.ikon} farge={t.farge} navn={t.navn} under={t.under} trykk={() => velg(t)} />)}</Gruppe>; }
+
+/** Elisabeth velger selv om flisa hennes også vises når veggen er låst (Tor 28.12.2026 kl. 13.43). Bare på profilen hennes. */
+function PrivatLaast({ id, kilde }: { id: string; kilde: string }) {
+  const laast = (useKilde('elisabeth').data as { laast?: string[] } | undefined)?.laast ?? [], paa = laast.includes(`${kilde}|${id}`);
+  return <Bryterrad navn="Vis også når veggen er låst" under="Vises for alle som går forbi" paa={paa} sett={async (x) => { const k = await utfor('elisabeth.visLaast', { flis: id, kilde, paa: x }); boble(k.ok ? (x ? 'Vises også når veggen er låst' : 'Vises bare når veggen er åpen') : k.feil ?? 'Det gikk ikke', k.angre); }} />;
+}

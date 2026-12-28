@@ -7,7 +7,8 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, 
 import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, Pressable, StyleSheet, Text, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
-import { utfor, useKilde, type Kilde, type Vakt } from './data';
+import { fristen, utfor, useKilde, type Kilde, type Vakt } from './data';
+import { boble, feilet } from '../meny/butikk';
 import { useRull } from '../meny/rull';
 import { useStil } from '../tema/stil';
 import { Rulleliste } from './rulleliste';
@@ -315,31 +316,15 @@ export function Laast({ rader = 3, prikk = true }: { rader?: number; prikk?: boo
 // MARK: Angre
 
 export type Boble = { tekst: string; angre?: () => void };
-/** Gjør noe og viser boblen med Angre nederst i flisa i seks sekunder. Feiler det, står det der i stedet. */
-export function useAngre() {
-  const [boble, sett] = useState<Boble | null>(null);
-  useEffect(() => {
-    if (!boble) return;
-    const u = setTimeout(() => sett(null), 6000);
-    return () => clearTimeout(u);
-  }, [boble]);
-  const gjor = async (handling: string, data: Record<string, unknown>, tekst: string, etterAngre?: () => void) => {
-    const k = await utfor(handling, data);
-    sett(k.ok ? { tekst, angre: k.angre ? () => { k.angre?.(); etterAngre?.(); } : undefined } : { tekst: `Det gikk ikke${k.feil ? `: ${k.feil}` : ''}` });
-    return k.ok;
-  };
-  const vis = boble ? (
-    <View style={st.boble} accessibilityLiveRegion="polite">
-      <Text style={{ color: '#fff', fontSize: 16, flex: 1 }} maxFontSizeMultiplier={1.2}>{boble.tekst}</Text>
-      {boble.angre ? (
-        <Pressable onPress={() => { Haptics.selectionAsync(); boble.angre?.(); sett(null); }} accessibilityRole="button" accessibilityLabel="Angre" style={({ pressed }) => [st.angre, pressed && { opacity: 0.6 }]}>
-          <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }} maxFontSizeMultiplier={1.2}>Angre</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  ) : null;
-  return { gjor, vis, sett };
-}
+const sett = (b: Boble | null) => { if (b) boble(b.tekst, b.angre); };
+/** Gjør noe og viser veggens felles boble med Angre (meny/butikk). Feiler det, står det der i stedet. */
+const gjor = async (handling: string, data: Record<string, unknown>, tekst: string, etterAngre?: () => void) => {
+  const k = await utfor(handling, data);
+  if (k.ok) boble(tekst, k.angre ? () => { k.angre?.(); etterAngre?.(); } : undefined, { handling, data, gjort: true, ...fristen(k) }); else feilet(k);
+  return k.ok;
+};
+/** `vis` er tom: bobla tegnes av veggen */
+export const useAngre = () => ({ gjor, sett, vis: null });
 
 // MARK: Myke tall, ringer og nivåer
 

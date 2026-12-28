@@ -81,17 +81,31 @@ public enum GjorelisteBro {
             return ["id": g.id, "navn": g.name, "symbol": g.symbol, "venter": s.groupHasOpenRun(g.id), "steg": steg, "bonus": bonus]
         }
     }
+    /// Det Hjemme kan angre, etter id-en til oppgaven eller steget. Lista selv husker bare det siste, i tre sekunder.
+    private static var angrepunkter = Angrefrister<UndoItem>()
+    private static func husk(_ id: String, _ s: Store, før: UUID?) -> Bool {
+        guard let u = s.undoItem, u.id != før else { return false }
+        let nr = angrepunkter.legg(id, u)
+        Task { try? await Task.sleep(for: .seconds(angretid)); _ = angrepunkter.utløp(nr) }
+        return true
+    }
+    public static let angretid = 21.0
+    public static func kanAngres(_ id: String) -> Bool { angrepunkter.finnes(id) }
+    /// Kontoen er logget ut: ingenting av det gamle kan angres på den neste
+    static func glemAngre() { _ = angrepunkter.tøm() }
+    /// Angrer akkurat denne avkryssingen, steget eller det nye gjøremålet. false: for sent.
+    public static func angre(_ id: String) async -> Bool {
+        guard let s = Holder.shared.store, let u = angrepunkter.angre(id) else { return false }
+        await s.undo(u)
+        return true
+    }
+
     /// Ett steg i en kjede. Angre er den vanlige bobla i lista.
     public static func steg(_ id: String) async -> Bool {
         guard let s = Holder.shared.store, Chains.step(id) != nil else { return false }
+        let før = s.undoItem?.id
         await s.logStep(id)
-        sisteSteg = s.undoItem?.id
-        return true
-    }
-    private static var sisteSteg: UUID?
-    public static func angreSteg() async -> Bool {
-        guard let s = Holder.shared.store, let u = s.undoItem, u.id == sisteSteg else { return false }
-        await s.undo(u)
+        _ = husk(id, s, før: før)
         return true
     }
 
@@ -102,22 +116,28 @@ public enum GjorelisteBro {
     }
     public static func settPlakat(nede: Bool) { Holder.shared.store?.settPlakat(nede: nede) }
 
+    /// Det som kan angres i gjørelista nå, til «Nylig gjort» i Hjem. nil til lista er i gang.
+    public static var angrepunkt: AnyPublisher<(id: String, ny: Bool)?, Never>? {
+        Holder.shared.store?.$undoItem.map { $0.map { (id: $0.id.uuidString, ny: $0.prev == nil) } }.eraseToAnyPublisher()
+    }
+    public static func angre(punkt: String) async {
+        guard let s = Holder.shared.store, let u = s.undoItem, u.id.uuidString == punkt else { return }
+        await s.undo(u)
+    }
+
     public static func kryss(_ id: String) async -> Bool {
         guard let s = Holder.shared.store, let t = s.tasks.first(where: { $0.id == id }) else { return false }
+        let før = s.undoItem?.id
         await s.complete(t)
-        return true
-    }
-    /// Angrer den siste avkryssingen, når den gjaldt denne oppgaven
-    public static func angre(_ id: String) async -> Bool {
-        guard let s = Holder.shared.store, let u = s.undoItem, u.prev?.id == id else { return false }
-        await s.undo(u)
+        _ = husk(id, s, før: før)
         return true
     }
     /// Nytt gjøremål. Svarer med id-en.
-    public static func ny(_ tekst: String) async -> String? { await Holder.shared.store?.add(tekst) }
-    public static func fjern(_ id: String) async -> Bool {
-        guard let s = Holder.shared.store, let u = s.undoItem, u.prev == nil else { return false }
-        await s.undo(u)
-        return true
+    public static func ny(_ tekst: String) async -> String? {
+        guard let s = Holder.shared.store else { return nil }
+        let før = s.undoItem?.id
+        guard let id = await s.add(tekst) else { return nil }
+        _ = husk(id, s, før: før)
+        return id
     }
 }

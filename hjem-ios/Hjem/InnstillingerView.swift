@@ -32,7 +32,6 @@ struct InnstillingerView: View {
 
                 if store.hvem == "Tor", store.erFastVegg || UIDevice.current.userInterfaceIdiom == .phone { ProveValg() }
                 if store.hvem == "Tor", Naerhet.erTelefon, !store.erFastVegg { FingerRad() }
-                if store.hvem == "Tor" { BilRad() }
 
                 Section {
                     if let s = store.sted {

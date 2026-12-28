@@ -4,10 +4,11 @@ import { Children, createContext, Fragment, isValidElement, type ReactNode, useC
 import { Animated, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useRolig } from '../bevegelse';
+import { boble, feilet, type Slag } from '../meny/butikk';
 import { useRull } from '../meny/rull';
 import { Rulleliste } from './rulleliste';
 import { Ikon as Symbol, T } from '../felles';
-import { type Kilde, type Kvittering, useKilde, utfor } from './data';
+import { fristen, type Kilde, type Kvittering, lesKilde, useKilde, utfor } from './data';
 import type { FlisProps } from './typer';
 
 // Felles byggeklosser for de nye flisene: ramme, knapper, ring, hele rader, angreboble og eget lager.
@@ -132,26 +133,18 @@ export function useAapent(p: FlisProps, std: 'skjul' | 'litt' | 'alltid') {
   return (s.naer && !s.besok) || valgt(p, 'naarLaast', std) === 'alltid';
 }
 
-// ---------- Boble med Angre, inni flisa ----------
-type Boble = { tekst: string; angre?: () => void; knapp?: string };
-export type Gjor = { boble: Boble | null; vis: (b: Boble | null) => void; kjor: (tekst: string, handling: string, data?: Record<string, unknown>, angre?: () => void) => Promise<Kvittering> };
-export function useGjor(): Gjor {
-  const [boble, vis] = useState<Boble | null>(null);
-  const lever = useRef(true);
-  useEffect(() => { lever.current = true; return () => { lever.current = false; }; }, []);
-  useEffect(() => {
-    if (!boble) return;
-    const u = setTimeout(() => vis(null), boble.knapp ? 12000 : 6000);
-    return () => clearTimeout(u);
-  }, [boble]);
-  const kjor: Gjor['kjor'] = async (tekst, handling, data = {}, angre) => {
-    Haptics.selectionAsync();
-    const k = await utfor(handling, data);
-    if (lever.current) vis(k.ok ? { tekst, angre: k.angre ?? angre } : { tekst: `Det gikk ikke: ${k.feil ?? 'ukjent feil'}`, angre: () => { kjor(tekst, handling, data, angre); }, knapp: 'Prøv igjen' });
-    return k;
-  };
-  return { boble, vis, kjor };
-}
+// ---------- Gjør noe, med veggens felles boble (meny/butikk) ----------
+type Boble = { tekst: string; angre?: () => void } & Slag;
+export type Gjor = { vis: (b: Boble | null) => void; kjor: (tekst: string, handling: string, data?: Record<string, unknown>, angre?: () => void, o?: Slag) => Promise<Kvittering> };
+const vis: Gjor['vis'] = (b) => { if (b) { const { tekst, angre, ...o } = b; boble(tekst, angre, o); } };
+const kjor: Gjor['kjor'] = async (tekst, handling, data = {}, angre, o = {}) => {
+  Haptics.selectionAsync();
+  const k = await utfor(handling, data);
+  if (k.ok) { if (tekst) boble(tekst, k.angre ?? angre, { handling, data, gjort: !handling.startsWith('app.'), ...fristen(k), ...o }); } else feilet(k, () => { kjor(tekst, handling, data, angre, o); });
+  return k;
+};
+const GJOR: Gjor = { vis, kjor };
+export const useGjor = (): Gjor => GJOR;
 
 // ---------- Eget lager, delt mellom skjermene ----------
 // Endringen vises med en gang og sendes med utfor('lager.sett'). Svarer lageret nei, går den tilbake og «Prøv igjen» vises.
@@ -169,18 +162,18 @@ export function useLager<D extends object>(navn: string, standard: D, g: Gjor): 
   data.current = k.data;
   // Serveren har svart med noe nytt: da gjelder det
   useEffect(() => { const x = venter[navn]; if (x && !x.ute && x.ved !== k.data) { delete venter[navn]; meld(); } }, [k.data, o]);
-  const les = (): D => ({ ...standard, ...((venter[navn]?.v ?? data.current ?? TOMT) as object) }) as D;
+  const les = (): D => ({ ...standard, ...((venter[navn]?.v ?? lesKilde('lager.' + navn).data ?? data.current ?? TOMT) as object) }) as D;
   // «mangler» er et tomt lager. Mens det hentes, eller når det feilet, skrives ingenting: da kunne det overskrevet det som ligger der.
   const klar = !!k.data || !!o || k.status === 'mangler' || k.status === 'klar';
-  const send = async (ny: D, tekst: string | null, angre?: () => void) => {
+  const send = async (ny: D, tekst: string | null, angre?: () => void, gyldig?: () => boolean) => {
     const for_ = venter[navn], grunn = data.current;
     venter[navn] = { v: ny, ved: grunn, ute: (for_?.ute ?? 0) + 1 };
     meld();
     const svar = await utfor('lager.sett', { navn, verdi: ny, grunn: for_?.v ?? grunn ?? null });
     const x = venter[navn];
     if (x) { x.ute--; if (!svar.ok && x.v === ny) { if (for_) venter[navn] = { ...for_, ute: x.ute }; else delete venter[navn]; } else venter[navn] = { ...x }; meld(); }
-    if (!svar.ok) g.vis({ tekst: `Lagret ikke: ${svar.feil ?? 'ukjent feil'}`, knapp: 'Prøv igjen', angre: () => { send(ny, tekst, angre); } });
-    else if (tekst) g.vis({ tekst, angre });
+    if (!svar.ok) g.vis({ tekst: `Lagret ikke: ${svar.feil ?? 'ukjent feil'}`, knapp: 'Prøv igjen', angre: () => { send(ny, tekst, angre, gyldig); } });
+    else if (tekst) g.vis({ tekst, angre, gyldig });
   };
   const gjor = (tekst: string | null, f: (naa: D) => D, ogsaa?: () => void) => {
     if (!klar) return;
@@ -188,7 +181,8 @@ export function useLager<D extends object>(navn: string, standard: D, g: Gjor): 
     const for_ = les() as Record<string, unknown>, ny = f(for_ as D) as Record<string, unknown>;
     // Angre setter bare tilbake det som ble endret, så noe annet som kom imens, blir stående
     const endret = Object.keys({ ...for_, ...ny }).filter((n) => for_[n] !== ny[n]);
-    send(ny as D, tekst, () => { ogsaa?.(); const t = { ...les() } as Record<string, unknown>; for (const n of endret) t[n] = for_[n]; send(t as D, null); });
+    send(ny as D, tekst, () => { ogsaa?.(); const t = { ...les() } as Record<string, unknown>; for (const n of endret) t[n] = for_[n]; send(t as D, null); },
+      () => { const n = les() as Record<string, unknown>; return endret.every((x) => JSON.stringify(n[x]) === JSON.stringify(ny[x])); });
   };
   return { v: les(), klar, status: k.status, gjor };
 }
@@ -218,17 +212,7 @@ export function Ramme({ p, farge, til, ikon, tittel, g, bak, children, stil }: {
         </View>
       ) : null}
       <View style={[{ flex: 1, minHeight: 0, gap: p.stor ? 14 : 6 }, stil]}>{children}</View>
-      {g?.boble ? <BobleVis {...g.boble} lukk={() => g.vis(null)} /> : null}
     </LinearGradient>
-  );
-}
-
-function BobleVis({ tekst, angre, knapp, lukk }: Boble & { lukk: () => void }) {
-  return (
-    <Pressable onPress={() => {}} accessible={false} style={s.boble} accessibilityLiveRegion="polite">
-      <Tx str={16} vekt="600" style={{ flex: 1 }}>{tekst}</Tx>
-      {angre ? <Kn tekst={knapp ?? 'Angre'} ikon={knapp ? 'arrow.clockwise' : 'arrow.uturn.backward'} trykk={() => { lukk(); angre(); }} /> : null}
-    </Pressable>
   );
 }
 
@@ -377,7 +361,7 @@ export function KobleTil({ p, ikon, hva, hvordan }: { p: FlisProps; ikon: string
   );
 }
 /** Sier om kilden er på vei, og ellers hva som må til */
-export const statusTekst = (k: Kilde<unknown>, ellers: string) => (k.status === 'henter' ? 'Henter …' : k.status === 'feil' ? `Fikk ikke hentet: ${k.feil ?? 'ukjent feil'}` : k.status === 'laast' ? 'Vises når veggen er låst opp' : ellers);
+export const statusTekst = (k: Kilde<unknown>, ellers: string) => (k.status === 'henter' ? 'Henter' : k.status === 'feil' ? `Fikk ikke hentet: ${k.feil ?? 'ukjent feil'}` : k.status === 'laast' ? 'Vises når veggen er låst opp' : ellers);
 
 export function Ring({ andel, str, tykk = 10, farge = '#fff', children }: { andel: number; str: number; tykk?: number; farge?: string; children?: ReactNode }) {
   const r = (str - tykk) / 2, o = 2 * Math.PI * r, a = Math.max(0, Math.min(1, andel || 0));

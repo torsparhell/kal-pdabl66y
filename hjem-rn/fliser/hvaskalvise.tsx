@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { useKilde } from './data';
+import { useHar } from './data';
+import { Kan } from './kan';
 import type { FlisProps, FlisType } from './typer';
 import { stokket } from './bilder';
 import { dagerMellom, dagnokkel, FELLES_VALG, Felt, Ikon, Kn, passe, Ramme, Skjold, type Stil, st, Symbolknapp, tekstValg, Tx, useAngre, useBlekk, useNa, useRolig, varighet } from './kjente2/verktoy';
@@ -19,7 +21,7 @@ function HvaSkalViSe(p: FlisProps) {
   // Tre nye forslag hver dag, det han er midt i kommer først
   const midtI = alle.filter((t) => t.fortsett), resten = alle.filter((t) => !t.fortsett), rekke = resten.length ? stokket(resten.length, dagerMellom('2026-01-01', idag) + 11).map((i) => resten[i]) : [];
   const forslag = [...midtI, ...rekke], start = forslag.length ? (hopp * 3) % forslag.length : 0, tre = [...forslag.slice(start), ...forslag.slice(0, start)].slice(0, 3);
-  const spill = (t: Tittel) => gjor('tv.spill', { id: t.id, navn: t.navn }, `${t.navn} starter på TV-en`);
+  const harTv = useHar('tv.spill'), spill = (t: Tittel) => gjor('tv.spill', { id: t.id, navn: t.navn }, `${t.navn} starter på TV-en`);
   const leggTil = () => { const n = ny.trim(); settNy(''); if (n) { p.settValg({ titler: [...egne, { id: 'e' + Date.now().toString(36), navn: n }] }); vis(`${n} er på lista`, () => p.settValg({ titler: egne })); } };
   const stil: Stil = look === 'tradisjonell' ? { slag: 'system' } : { slag: 'farge', farger: ['#141428', '#3B2360'] };
   const lav = p.h === 1 && !p.stor, B = p.bredde - 32, H = p.hoyde - 60, bytt = alle.length > 3 ? <Symbolknapp ikon="arrow.triangle.2.circlepath" navn="Vis tre andre" trykk={() => p.settValg({ hopp: hopp + 1 })} /> : undefined;
@@ -28,10 +30,10 @@ function HvaSkalViSe(p: FlisProps) {
     <Ramme p={p} stil={stil} ikon="film.fill" tittel="Hva skal vi se?" aksent="#7A4BD0" under={bobla} gap={12}>
       <View style={{ flex: 1, flexDirection: 'row', gap: 28 }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 }}>{alle.length > 1 ? <Lykkehjul titler={forslag.slice(0, 8)} str={Math.min(p.hoyde - 210, B * 0.44)} vant={settVant} /> : <Tx str={22} svak midt>Legg til minst to titler, så velger lykkehjulet for dere.</Tx>}
-          {vant && alle.find((t) => t.id === vant) ? <View style={[st.rad, { gap: 14 }]}><Tx str={passe(alle.find((t) => t.id === vant)!.navn, 330, 32, 20)} v="800">{alle.find((t) => t.id === vant)!.navn}</Tx><Kn tekst="Start på TV-en" ikon="play.fill" sterk trykk={() => spill(alle.find((t) => t.id === vant)!)} /></View> : null}</View>
+          {vant && alle.find((t) => t.id === vant) ? <View style={[st.rad, { gap: 14 }]}><Tx str={passe(alle.find((t) => t.id === vant)!.navn, 330, 32, 20)} v="800">{alle.find((t) => t.id === vant)!.navn}</Tx><Kan navn="tv.spill"><Kn tekst="Start på TV-en" ikon="play.fill" sterk trykk={() => spill(alle.find((t) => t.id === vant)!)} /></Kan></View> : null}</View>
         <View style={{ flex: 1, gap: 10 }}>
           <Tx str={22} v="700">Ønskelista</Tx>
-          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}><View style={{ gap: 8 }}>{forslag.map((t) => <Rad key={t.id} t={t} valgt={t.id === vant} spill={() => spill(t)} slett={t.egen ? () => { p.settValg({ titler: egne.filter((x) => x.id !== t.id) }); vis(`${t.navn} er tatt bort`, () => p.settValg({ titler: egne })); } : undefined} />)}</View></ScrollView>
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}><View style={{ gap: 8 }}>{forslag.map((t) => <Rad key={t.id} t={t} valgt={t.id === vant} spill={harTv ? () => spill(t) : undefined} slett={t.egen ? () => { p.settValg({ titler: egne.filter((x) => x.id !== t.id) }); vis(`${t.navn} er tatt bort`, () => p.settValg({ titler: egne })); } : undefined} />)}</View></ScrollView>
           <Skjold stil={st.rad}><Felt value={ny} onChangeText={settNy} onSubmitEditing={leggTil} submitBehavior="submit" placeholder="Noe dere vil se" accessibilityLabel="Legg til i ønskelista" style={{ flex: 1 }} /><Kn ikon="plus" navn="Legg til" sterk av={!ny.trim()} trykk={leggTil} /></Skjold>
         </View>
       </View>
@@ -40,25 +42,25 @@ function HvaSkalViSe(p: FlisProps) {
   let inni: ReactNode;
   if (!alle.length) inni = <Skjold stil={{ flex: 1, justifyContent: 'center', gap: 10 }}>{lav ? null : <><Ikon navn="film.fill" str={44} farge="#B79CFF" /><Tx str={24} v="700">Hva vil dere se?</Tx><Tx str={18} svak>Skriv inn noen titler, så foreslår flisa og lykkehjulet velger.</Tx></>}<View style={st.rad}><Felt value={ny} onChangeText={settNy} onSubmitEditing={leggTil} submitBehavior="submit" placeholder="Film eller serie" accessibilityLabel="Film eller serie" style={{ flex: 1 }} /><Kn ikon="plus" navn="Legg til" sterk av={!ny.trim()} trykk={leggTil} /></View></Skjold>;
   else if (look === 'hjul' && !lav) inni = <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', flexDirection: p.b > 1 ? 'row' : 'column', gap: 16 }}><Lykkehjul titler={forslag.slice(0, 8)} str={Math.min(H - (p.b > 1 ? 4 : 52), B * (p.b > 1 ? 0.5 : 1))} vant={settVant} liten />{vant || p.b > 1 ? <View style={{ flexShrink: 1, gap: 10, alignItems: p.b > 1 ? 'flex-start' : 'center', flexDirection: p.b > 1 ? 'column' : 'row' }}><Tx str={p.b > 1 ? 28 : 20} v="800">{vant ? alle.find((t) => t.id === vant)?.navn : 'Snurr hjulet'}</Tx>{vant ? <Kn tekst="Start" ikon="play.fill" sterk trykk={() => spill(alle.find((t) => t.id === vant)!)} /> : null}</View> : null}</View>;
-  else if (p.b === 1 && !lav) { const h = (H - 16) / 3; inni = <View style={{ gap: 8 }}>{tre.map((t) => <Plakat key={t.id} t={t} b={B} h={h} trykk={() => spill(t)} rad />)}</View>; }
-  else { const n = Math.min(tre.length, p.b === 1 ? 1 : 3), b = (B - (n - 1) * 10) / n; inni = <View style={{ flex: 1, flexDirection: 'row', gap: 10 }}>{tre.slice(0, n).map((t) => <Plakat key={t.id} t={t} b={b} h={H} trykk={() => spill(t)} />)}</View>; }
+  else if (p.b === 1 && !lav) { const h = (H - 16) / 3; inni = <View style={{ gap: 8 }}>{tre.map((t) => <Plakat key={t.id} t={t} b={B} h={h} trykk={harTv ? () => spill(t) : undefined} rad />)}</View>; }
+  else { const n = Math.min(tre.length, p.b === 1 ? 1 : 3), b = (B - (n - 1) * 10) / n; inni = <View style={{ flex: 1, flexDirection: 'row', gap: 10 }}>{tre.slice(0, n).map((t) => <Plakat key={t.id} t={t} b={b} h={H} trykk={harTv ? () => spill(t) : undefined} />)}</View>; }
   return <Ramme p={p} stil={stil} ikon="film.fill" tittel="Hva skal vi se?" aksent="#7A4BD0" under={bobla} hoyre={look === 'hjul' && !lav ? undefined : bytt}>{inni}</Ramme>;
 }
 
-function Plakat({ t, b, h, trykk, rad }: { t: Tittel; b: number; h: number; trykk: () => void; rad?: boolean }) {
+function Plakat({ t, b, h, trykk, rad }: { t: Tittel; b: number; h: number; trykk?: () => void; rad?: boolean }) {
   const str = passe(t.navn, b - 64, h > 200 ? 28 : 21, 15, h > 200 ? 2 : 1), i = [...t.navn].reduce((a, c) => a + c.charCodeAt(0), 0) % HJUL.length;
   return (
-    <Pressable onPress={trykk} accessibilityRole="button" accessibilityLabel={`Start ${t.navn} på TV-en`} style={({ pressed }) => [{ width: b, height: h, borderRadius: 18, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: HJUL[i], justifyContent: 'flex-end', padding: 12 }, pressed && { opacity: 0.7 }]}>
+    <Pressable onPress={trykk} disabled={!trykk} accessibilityRole={trykk ? 'button' : undefined} accessibilityLabel={trykk ? `Start ${t.navn} på TV-en` : t.navn} style={({ pressed }) => [{ width: b, height: h, borderRadius: 18, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: HJUL[i], justifyContent: 'flex-end', padding: 12 }, pressed && { opacity: 0.7 }]}>
       {t.bilde ? <Image source={{ uri: t.bilde }} style={StyleSheet.absoluteFill} contentFit="cover" transition={400} /> : null}
       <LinearGradient colors={['rgba(0,0,0,.05)', 'rgba(0,0,0,.78)']} style={StyleSheet.absoluteFill} />
-      <View style={[st.rad, { alignItems: 'flex-end' }]}><View style={{ flex: 1 }}><Tx str={str} v="800" farge="#fff">{t.navn}</Tx>{kort(t) && (rad || h > 80) ? <Tx str={15} v="500" farge="rgba(255,255,255,.88)">{kort(t)}</Tx> : null}</View><View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Ikon navn="play.fill" str={17} farge="#000" /></View></View>
+      <View style={[st.rad, { alignItems: 'flex-end' }]}><View style={{ flex: 1 }}><Tx str={str} v="800" farge="#fff">{t.navn}</Tx>{kort(t) && (rad || h > 80) ? <Tx str={15} v="500" farge="rgba(255,255,255,.88)">{kort(t)}</Tx> : null}</View>{trykk ? <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}><Ikon navn="play.fill" str={17} farge="#000" /></View> : null}</View>
     </Pressable>
   );
 }
 
-function Rad({ t, valgt, spill, slett }: { t: Tittel; valgt: boolean; spill: () => void; slett?: () => void }) {
+function Rad({ t, valgt, spill, slett }: { t: Tittel; valgt: boolean; spill?: () => void; slett?: () => void }) {
   const b = useBlekk();
-  return <View style={[st.rad, { gap: 12, padding: 8, borderRadius: 16, borderCurve: 'continuous', backgroundColor: valgt ? b.strek : b.felt }]}>{t.bilde ? <Image source={{ uri: t.bilde }} style={{ width: 64, height: 48, borderRadius: 8 }} contentFit="cover" /> : <View style={{ width: 64, height: 48, borderRadius: 8, backgroundColor: b.felt, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="film.fill" str={22} farge={b.svak} /></View>}<View style={{ flex: 1 }}><Tx str={19} v="700">{t.navn}</Tx>{kort(t) ? <Tx str={15} svak>{kort(t)}</Tx> : null}</View>{slett ? <Kn ikon="minus.circle" navn={`Ta bort ${t.navn}`} trykk={slett} /> : null}<Kn ikon="play.fill" navn={`Start ${t.navn} på TV-en`} trykk={spill} /></View>;
+  return <View style={[st.rad, { gap: 12, padding: 8, borderRadius: 16, borderCurve: 'continuous', backgroundColor: valgt ? b.strek : b.felt }]}>{t.bilde ? <Image source={{ uri: t.bilde }} style={{ width: 64, height: 48, borderRadius: 8 }} contentFit="cover" /> : <View style={{ width: 64, height: 48, borderRadius: 8, backgroundColor: b.felt, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="film.fill" str={22} farge={b.svak} /></View>}<View style={{ flex: 1 }}><Tx str={19} v="700">{t.navn}</Tx>{kort(t) ? <Tx str={15} svak>{kort(t)}</Tx> : null}</View>{slett ? <Kn ikon="minus.circle" navn={`Ta bort ${t.navn}`} trykk={slett} /> : null}{spill ? <Kn ikon="play.fill" navn={`Start ${t.navn} på TV-en`} trykk={spill} /> : null}</View>;
 }
 
 /** Lykkehjulet. Snurrer to–tre sekunder og stopper på en tilfeldig tittel. Uten bevegelse velger det med en gang. */

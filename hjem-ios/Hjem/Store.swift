@@ -125,6 +125,7 @@ final class Store: ObservableObject {
 
     /// Sender det som venter og sier om køen ble tom. Brukes av valgboksen før «Logg ut» (samme mønster som Gjøreliste).
     func sendForUtlogging() async -> Bool {
+        leggSlettingIKo()   // det som er slettet mens spørsmålet sto, skal også med
         while sender { try? await Task.sleep(for: .milliseconds(200)) }
         await sendVentende()
         let handleSendt = await HandleLager.felles.sendForUtlogging()
@@ -315,6 +316,7 @@ final class Store: ObservableObject {
         // Det samme for beskjeden som nettopp er fjernet (fe-hjem-01): den spratt tilbake hvis appen hentet mens
         // angre-boblen sto. Android gjør det slik fra før.
         if let a = angreBeskjed { b.removeAll { $0.id == a.id } }
+        for v in ventetid.alle { switch v { case .rad(let r): l.removeAll { $0.id == r.id }; case .beskjed(let x): b.removeAll { $0.id == x.id } } }
         return (l, b)
     }
 
@@ -477,6 +479,11 @@ final class Store: ObservableObject {
     /// Legger slettingen i angre-vinduet i køen på disk uten å vente på nett (brukes også når Mac-appen avsluttes).
     @discardableResult
     func leggSlettingIKo() -> Bool {
+        let flere = ventetid.tøm()
+        flere.forEach(fullfør)
+        return leggDenSisteIKo() || !flere.isEmpty
+    }
+    private func leggDenSisteIKo() -> Bool {
         if let b = angreBeskjed { angreBeskjed = nil; leggFjerningIKo(b) }   // fjernet beskjed i angre-vinduet også (gk-hjem-10)
         if leggBunkeIKo() { return true }   // flere slettet samlet
         guard let r = angreRad else { return false }
@@ -507,6 +514,45 @@ final class Store: ObservableObject {
             return
         }
         withAnimation(.snappy) { angreRad = nil; if !liste.contains(where: { $0.id == r.id }) { liste.append(r) } }
+    }
+
+    // MARK: Fra React Native
+
+    /// Slettet på veggen i React Native: hver for seg, med sin egen angretid, så Angre på den ene aldri tar en annen.
+    private enum Ventende { case rad(ListeRad), beskjed(Beskjed) }
+    private var ventetid = Angrefrister<Ventende>()
+    func slettMedFrist(_ r: ListeRad, _ sekunder: Double) {
+        withAnimation(.snappy) { liste.removeAll { $0.id == r.id } }
+        vent(r.id, .rad(r), sekunder)
+    }
+    func fjernMedFrist(_ b: Beskjed, _ sekunder: Double) {
+        withAnimation(.snappy) { beskjeder.removeAll { $0.id == b.id } }
+        vent(b.id, .beskjed(b), sekunder)
+    }
+    private func vent(_ id: String, _ v: Ventende, _ sekunder: Double) {
+        let nr = ventetid.legg(id, v)
+        Task {
+            try? await Task.sleep(for: .seconds(sekunder))
+            guard let v = ventetid.utløp(nr) else { return }   // angret, eller utført da appen ble lagt bort
+            fullfør(v)
+            await sendVentende()
+        }
+    }
+    /// Tiden er ute, eller appen legges bort: nå gjøres det
+    private func fullfør(_ v: Ventende) {
+        switch v {
+        case .rad(let r): ventende.append(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: r.id)); lagreCache()
+        case .beskjed(let b): leggFjerningIKo(b)
+        }
+    }
+    /// false: for sent
+    func angreVentende(_ id: String) -> Bool {
+        switch ventetid.angre(id) {
+        case .rad(let r): withAnimation(.snappy) { if !liste.contains(where: { $0.id == r.id }) { liste.append(r) } }
+        case .beskjed(let b): withAnimation(.snappy) { if !beskjeder.contains(where: { $0.id == b.id }) { beskjeder.append(b); beskjeder.sort { $0.created_at > $1.created_at } } }
+        case nil: return false
+        }
+        return true
     }
 
     // MARK: Beskjeder
@@ -610,6 +656,7 @@ final class Store: ObservableObject {
         API.shared.signOut()
         innlogget = false
         endringsNr += 1   // en henting som er underveis, skal ikke legge lista tilbake etterpå
+        _ = ventetid.tøm()   // ellers ville det havnet i køen til den neste som logger inn
         synlige = []; merketSett = []
         liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil; angreBunke = []; angreBeskjed = nil; angreHusk = nil
         HandleLager.felles.tomAlt()

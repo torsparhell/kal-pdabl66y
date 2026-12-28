@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { type Kilde, useKilde, utfor } from './data';
+import { type Kilde, useKilde, useKildeFinnes, utfor } from './data';
 import { bryter, Chibi, type Gjor, Hjerte, Kn, Rad, Ramme, Rolig, Skalle, TEMA, Tx, useGjor, useSkjerm, valgt } from './elisabeth-felles';
 import type { FlisProps, FlisType, Valg } from './typer';
 
@@ -53,12 +53,15 @@ function Klar<D>({ x, k, kan }: { x: Oppsett<D>; k: Kilde<D>; kan: boolean }) {
   const { p } = x, g = useGjor(), app = (useKilde('elisabeth.tema') as Kilde<{ tema: string; pynt?: boolean }>).data, v = valgt(p, 'tema', 'app');
   const stil = TEMA[v] ?? TEMA[app?.tema ?? ''] ?? TEMA.CREEPY_CUTE, pynt = bryter(p, 'pynt', app?.pynt ?? true), lav = p.h === 1 && !p.stor, str = lav ? 84 : p.stor ? 190 : 130;
   const mus = stil.skog ? <Chibi str={str} /> : <Skalle str={str} ben={stil.tekst} hull={stil.bak} sloyfe={stil.aksent} />;
+  // Før koblingen kan fylle flisa, hjelper det ikke å logge inn. Da sier flisa det rolig, uten knapp.
+  const finnes = useKildeFinnes('elisabeth.' + x.app);
   const igjen = () => { utfor('elisabeth.hent', { kilde: x.app }); };
   return (
     <Ramme p={p} stil={pynt ? stil : { ...stil, skog: false }} tittel={x.tittel} ikon={<Hjerte str={15} farge={stil.aksent} />} pynt={pynt} g={g}>
       {k.data ? x.children(k.data, { g, kan, pynt })
-        : k.status === 'henter' ? <Rolig p={p} bilde={mus} hode="Henter …" />
+        : k.status === 'henter' ? <Rolig p={p} bilde={mus} hode="Henter" />
         : k.status === 'feil' ? <Rolig p={p} bilde={mus} hode="Fikk ikke hentet"><Kn ikon="arrow.clockwise" tekst="Prøv igjen" trykk={igjen} /></Rolig>
+        : !finnes ? <Rolig p={p} bilde={mus} hode={x.hva} under="Kommer når appen din er koblet til." />
         : <Rolig p={p} bilde={mus} hode={x.hva}><Kn sterk ikon="person.fill" tekst="Elisabeth logger inn" trykk={() => { utfor('elisabeth.loggInn'); }} /></Rolig>}
       {k.data && p.stor && kan ? <Rad>{k.status === 'feil' ? <><Tx str={16} svak>Viser det som var hentet sist.</Tx><Kn ikon="arrow.clockwise" tekst="Prøv igjen" trykk={igjen} /></> : null}<View style={{ flex: 1 }} /><Deling p={p} app={x.app} g={g} /></Rad> : null}
     </Ramme>
@@ -68,7 +71,8 @@ function Klar<D>({ x, k, kan }: { x: Oppsett<D>; k: Kilde<D>; kan: boolean }) {
 /** «Vis også når Tor er her», av til hun selv slår det på. Lagres på hennes egen konto. */
 function Deling({ p, app, g }: { p: FlisProps; app: string; g: Gjor }) {
   const k = useKilde('elisabeth.deling') as Kilde<Record<string, boolean>>;
-  if (!k.data) return null;
+  // Vann og dagen er satt sammen av de andre appene og har ikke noe eget å dele
+  if (!k.data || app === 'vann' || app === 'dagen') return null;
   const paa = !!k.data[p.id], sett = (v: boolean) => g.kjor(v ? 'Flisa vises også når Tor er her' : 'Flisa vises bare for deg', 'elisabeth.del', { flis: p.id, kilde: app, paa: v }, () => { g.kjor('', 'elisabeth.del', { flis: p.id, kilde: app, paa: !v }); });
   return <Kn ikon={paa ? 'person.2.fill' : 'lock.fill'} tekst={paa ? 'Vises også når Tor er her' : 'Vis også når Tor er her'} paa={paa} trykk={() => sett(!paa)} />;
 }

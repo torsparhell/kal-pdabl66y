@@ -17,7 +17,7 @@ import { Forhaandsvisning } from './RNFlis';
 import { MALER } from '../egne/maler';
 import { FARGENAVN, SYMBOLER } from '../egne/skjema/skjema';
 import { finnType } from './katalog';
-import { erTillatt, fliser, forHvem, leggTil, navnPaa, profil, slettForGodt, tattBort, type Bort } from './vegg';
+import { erTillatt, fliser, forHvem, kanHentes, leggTil, navnPaa, profil, slettForGodt, tattBort, type Bort } from './vegg';
 import { Miniatyr } from './Veggdeler';
 import type { Flis } from '../bro';
 
@@ -50,7 +50,7 @@ export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: 
   const f = useFarger(), nav = useNav(), v = listeValg(), [sok, settSok] = useState(''), [kat, settKat] = useState<Kategori | null>(null), [laast, settLaast] = useState(false), mangler = useMangler();
   const plass = useRef(hit), ref = useRef<ComponentRef<typeof ScrollView>>(null), y = useRef(0), topp = useRef(0), hoyde = useRef(600), rull: Rull = { ref, y, topp, hoyde }, boks = useRef<ComponentRef<typeof View>>(null);
   const min = v.sorter === 'min', b = bruk(), paa = paaVeggen ?? fliser(), p = profil(), skjult = new Set(v.skjult ?? []);
-  const lov = [...katalog(), ...egneMaler(), ...appfliser()].filter((t) => t.type !== 'bunke' && t.type !== 'egen' && erTillatt(t.type.split(':')[0]) && !skjult.has(t.type) && (t.Flis.length === 0 && t.under === 'Tegnes av appen' ? p === 'Tor' || !t.kunTor : p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
+  const lov = [...katalog(), ...egneMaler(), ...appfliser()].filter((t) => t.type !== 'bunke' && kanHentes(t) && t.type !== 'egen' && erTillatt(t.type.split(':')[0]) && !skjult.has(t.type) && (t.Flis.length === 0 && t.under === 'Tegnes av appen' ? p === 'Tor' || !t.kunTor : p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
   // Bare radene som er i nærheten av skjermen tegnes. Resten kommer når han ruller.
   const [antallRader, settAntallRader] = useState(24);
   const katnavn = (k: Kategori) => v.navn?.[k] || k;

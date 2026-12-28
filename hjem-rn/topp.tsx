@@ -1,8 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Switch, useColorScheme, View } from 'react-native';
-import { aapneLeggTil, lagreValg, les, settTopp, si, useTilstand, V } from './bro';
+import { Animated, PanResponder, Pressable, StyleSheet, Switch, useColorScheme, View } from 'react-native';
+import { aapneInnst, aapneLeggTil, lagreValg, les, settTopp, si, useTilstand, V } from './bro';
 import { Ikon, T } from './felles';
+import { veggvalg } from './meny/veggvalg';
 import { useNa } from './nyeFliser';
 import { ProfilTegning } from './profiltegning';
 
@@ -25,7 +26,33 @@ export function orden(lagret: Id[] | undefined, standard: Id[]): Id[] {
   return ut;
 }
 
-export function Topp({ boble }: { boble: (tekst: string, angre?: () => void) => void }) {
+/** Tar over menyen når siden starter. Tar appen den tilbake (en løs feil i koden, eller siden svarte ikke), prøver den igjen etter et minutt.
+ *  Skjer det flere ganger, venter den lenger for hver gang, og gir seg etter fem. */
+export function useEgenTopp() {
+  const { klar, egenTopp } = useTilstand(), tatt = useRef(false), forsok = useRef(0);
+  useEffect(() => { if (klar && !tatt.current) { tatt.current = true; settTopp(true); } }, [klar]);
+  useEffect(() => {
+    if (!klar || !tatt.current || egenTopp || forsok.current >= 5) return;
+    const u = setTimeout(() => { forsok.current++; settTopp(true); si({ type: 'taGjort', paa: true }); }, 60000 * 2 ** forsok.current);
+    return () => clearTimeout(u);
+  }, [klar, egenTopp]);
+}
+
+/** Hvor menyen er (Innstillinger → Toppmenyen). «Når noen rører skjermen»: plassen står, så flisene aldri hopper. «Skjult»: en
+ *  smal strek øverst henter den fram. I Rediger og Besøk vises den alltid, så ingen blir stående fast. */
+export function Toppen({ boble }: { boble: (tekst: string, angre?: () => void) => void }) {
+  const t = useTilstand(), hvordan = veggvalg().toppmeny, na = useNa(5000), [fram, settFram] = useState(0);
+  const alltid = t.rediger || !!t.besok || !['rorer', 'skjult'].includes(hvordan);
+  const rort = Math.max(t.sistRort, fram), vis = alltid || (hvordan === 'rorer' ? na - rort < FRAMME : !!fram && na - rort < FRAMME);
+  useEffect(() => { if (!vis && fram) settFram(0); }, [vis]);
+  const tone = useRef(new Animated.Value(vis ? 1 : 0)).current;
+  useEffect(() => { Animated.timing(tone, { toValue: vis ? 1 : 0, duration: 250, useNativeDriver: true }).start(); }, [vis]);
+  if (hvordan === 'skjult' && !vis) return <Pressable onPress={() => settFram(Date.now())} accessibilityRole="button" accessibilityLabel="Vis toppmenyen" hitSlop={{ bottom: 8 }} style={st.strek}><View style={st.grep} /></Pressable>;
+  return <Animated.View style={{ opacity: tone, zIndex: 1 }} pointerEvents={vis ? 'box-none' : 'none'} accessibilityElementsHidden={!vis}><Topp boble={boble} /></Animated.View>;
+}
+const FRAMME = 20000;
+
+function Topp({ boble }: { boble: (tekst: string, angre?: () => void) => void }) {
   const t = useTilstand(), mork = useColorScheme() === 'dark';
   const rad = 'topp.' + (t.vegg ?? 'gang'), lagret = (t.rader[V + rad] ?? {}) as Oppsett;
   const profiler = t.profiler ?? [], standard = ['vegg', 'klokke', ...profiler.map((p) => 'profil.' + p.id), 'laas', 'rediger', 'innst', 'besok'];
@@ -35,8 +62,6 @@ export function Topp({ boble }: { boble: (tekst: string, angre?: () => void) => 
   const [midlertidig, settMidlertidig] = useState<Id[] | null>(null), [drar, settDrar] = useState<{ id: Id; fra: number; dx: number } | null>(null);
   const plass = useRef<Record<Id, { x: number; b: number }>>({}), [, tegn] = useState(0);
   const synlige = (midlertidig ?? alle).filter((id) => finnes(id) && !skjult.includes(id)), skjulte = alle.filter((id) => finnes(id) && skjult.includes(id));
-
-  useEffect(() => { if (t.klar && !les().egenTopp) settTopp(true); }, [t.klar]);
 
   const lagre = (ny: Oppsett, tekst?: string) => {
     const for_ = les().rader[V + rad] ?? null;
@@ -62,7 +87,7 @@ export function Topp({ boble }: { boble: (tekst: string, angre?: () => void) => 
   const trykket = (id: Id) => {
     if (id.startsWith('profil.')) si({ type: t.rediger ? 'aapneProfil' : 'profil', id: id.slice(7) });
     else if (id === 'rediger') si({ type: 'rediger', paa: !t.rediger });
-    else if (id === 'innst') si({ type: 'aapneInnstillinger' });
+    else if (id === 'innst') aapneInnst();
     else if (t.rediger) return;
     else if (id === 'laas') si({ type: t.aapen ? 'laas' : 'laasOpp' });
     else if (id === 'vegg') si({ type: 'aapneVegger' });
@@ -74,11 +99,12 @@ export function Topp({ boble }: { boble: (tekst: string, angre?: () => void) => 
     if (p) {
       const aktiv = t.profil === p.id;
       return (
-        <View style={[st.profil, { opacity: aktiv || t.rediger ? 1 : 0.5 }, aktiv && { borderWidth: 3, borderColor: '#fff' }]}>
+        <View style={[st.profil, { opacity: aktiv || t.rediger ? 1 : 0.5 }, ]}>
           <Tegning profil={p.id} bunn={p.bunn} tekst={p.tekst} />
           <Ikon navn={p.ikon} str={22} farge={p.tekst} />
           <T maxFontSizeMultiplier={1} style={[st.profilnavn, { color: p.tekst, textShadowColor: p.bunn }]}>{p.navn}</T>
           {t.rediger ? <Ikon navn="pencil" str={17} farge={p.tekst} /> : null}
+          {aktiv ? <View pointerEvents="none" style={st.aktiv} /> : null}
         </View>
       );
     }
@@ -160,10 +186,13 @@ const st = StyleSheet.create({
   segment: { flexDirection: 'row', height: 36, borderRadius: 18, padding: 2 },
   del: { paddingHorizontal: 14, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   profil: { height: 56, borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  aktiv: { ...StyleSheet.absoluteFill, borderRadius: 20, borderCurve: 'continuous', borderWidth: 3, borderColor: '#fff' },
   profilnavn: { fontSize: 22, fontWeight: '700', fontFamily: undefined, textShadowRadius: 3, flexShrink: 1 },
   besok: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   liten: { fontSize: 15, fontFamily: undefined },
   mini: { fontSize: 11, fontFamily: undefined },
   ramme: { borderWidth: 2, borderStyle: 'dashed', borderColor: BLA, borderRadius: 22, padding: 3 },
+  strek: { height: 26, alignItems: 'center', justifyContent: 'center' },
+  grep: { width: 56, height: 5, borderRadius: 3, backgroundColor: 'rgba(140,140,150,.7)' },
   minus: { position: 'absolute', left: -8, top: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: '#636366', alignItems: 'center', justifyContent: 'center' },
 });

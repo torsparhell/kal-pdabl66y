@@ -59,13 +59,13 @@ lik('post og penger når den er låst', foerst(inn(kl(0, 12), [kort('a', 40), ko
 lik('festet vinner, også utenom tiden', foerst(inn(kl(0, 12), [kort('a', 95), kort('b', 10, { passer: ['natt'] })], { fest: 'b' })), 'b');
 lik('trykk løfter, og glemmes', [laertPoeng({ trykk: 3, sist: 0 }, 0), laertPoeng({ trykk: 3, sist: 0 }, 14 * D), laertPoeng(undefined, 0)], [12, 6, 0]);
 lik('vis sjeldnere', foerst(inn(kl(0, 12), [kort('a', 40), kort('b', 60)], { laert: sjeldnere({}, 'b', kl(0, 11)) })), 'a');
-lik('… men det som haster, kommer', foerst(inn(kl(0, 12), [kort('a', 40), kort('b', 95)], { laert: sjeldnere({}, 'b', kl(0, 11)) })), 'b');
+lik('og så: men det som haster, kommer', foerst(inn(kl(0, 12), [kort('a', 40), kort('b', 95)], { laert: sjeldnere({}, 'b', kl(0, 11)) })), 'b');
 lik('ødelagt læring', lesLaert({ a: 1, b: { trykk: 'x' }, c: { trykk: 1, sist: 2 } }), { c: { trykk: 1, sist: 2 } });
 // Et helt døgn, minutt for minutt: aldri to bytter på under 20 minutter, og mer enn ett kort får vises
 {
   const l = ['a', 'b', 'c', 'd'].map((x, i) => kort(x, 60 - i * 6)); let m: Minne = TOMT, sist = -Infinity, for_tett = 0; const sett = new Set<string>(), minutt: Record<string, number> = {};
   for (let i = 0; i < 1440; i++) { const naa = kl(0, 0) + i * 60000, r = steg(inn(naa, l, { minne: m }), { roligSiden: 0 }); if (r.byttet && i) { if (naa - sist < BYTTETID) for_tett++; sist = naa; } m = r.minne; sett.add(r.valgt!.kort.id); minutt[r.valgt!.kort.id] = (minutt[r.valgt!.kort.id] ?? 0) + 1; }
-  lik('et døgn: aldri for tett, og alle slipper til', [for_tett, sett.size], [0, 4]); lik('… men det viktigste mest', minutt.a > minutt.d, true);
+  lik('et døgn: aldri for tett, og alle slipper til', [for_tett, sett.size], [0, 4]); lik('og så: men det viktigste mest', minutt.a > minutt.d, true);
 }
 // 14 dager med turnus: alltid noe å vise, og det som haster kommer fram i tide
 {
@@ -90,9 +90,9 @@ const raa = [{ id: 'loft:stille:markløft', flis: 'loft', emne: 'Markløft', sta
 lik('tallene er borte', [utenTall('140 kg i 3 uker', 50), vask(raa)[0].status, vask(raa)[1].viktig], ['kg i uker', 'har stått stille på kg lenge', 'middels']);
 lik('sendes aldri', vask(['brev', 'epost', 'budsjett', 'formue', 'sparemal', 'kasserer', 'beskjed', 'kalender', 'e-vaner', 'gjory-neste', 'elisabeth', 'mote'].map((f) => ({ ...raa[0], id: f, flis: f }))), []);
 lik('helse sendes aldri: navnet på flisa', vask(['helse', 'vekt', 'skritt', 'hvilepuls', 'puls', 'sovn', 'søvn', 'helse-uka'].map((f) => ({ ...raa[0], id: f, flis: f }))), []);
-lik('… og ikke om id-en røper det', vask([{ ...raa[0], id: 'annet:hvilepuls', flis: 'annet' }]), []);
+lik('og så: og ikke om id-en røper det', vask([{ ...raa[0], id: 'annet:hvilepuls', flis: 'annet' }]), []);
 meldInn({ flis: 'formen', navn: '', farge: '', ikon: '', kilder: ['helse.puls'], kort: () => [kort('formen:nå', 60, { send: { emne: 'Formen', status: '' } })] });
-lik('… og ikke når bare kilden er helse, men reglene kan vise kortet', [erHelseflis('formen'), samle(['formen'], {}, s(0)).map((k) => k.id), tilRegi(samle(['formen'], {}, s(0)), {}, 0)], [true, ['formen:nå'], []]);
+lik('og så: og ikke når bare kilden er helse, men reglene kan vise kortet', [erHelseflis('formen'), samle(['formen'], {}, s(0)).map((k) => k.id), tilRegi(samle(['formen'], {}, s(0)), {}, 0)], [true, ['formen:nå'], []]);
 lik('ikke for mye: disse er ikke helse', ['sover', 'loft', 'jobb', 'vaer', 'trening'].some((f) => erHelseflis(f)), false);
 lik('ingen adresser', utenTall('se https://x.no og a@b.no', 50), 'se og');
 const alt = tilRegi([kort('p', 90, { naer: true, send: { emne: 'Penger', status: '' } }), kort('u', 80), kort('v', 50, { send: { emne: 'V', status: '' } })], trykket(trykket({}, 'v', 1), 'v', 1), 1);
@@ -105,9 +105,9 @@ const daarlig: [string, unknown][] = [['kort som ikke finnes', p({}, 'k9')], ['i
 for (const [n, x] of daarlig) lik(`avvist: ${n}`, les(x).ok, false);
 const regi = (naa: number): Regi => ({ tid: naa - T, modell: 'x', plan: { kort: [{ id: 'b', fra: '10:00', til: '14:00', grunn: 'Fra Claude.' }, { id: 'borte', fra: '00:00', til: '23:59', grunn: 'Finnes ikke.' }] } });
 lik('planen løfter, med sin grunn', (({ kort: k, grunn, av }) => [k.id, grunn, av])(rekkefolge(inn(kl(0, 12), [kort('a', 60), kort('b', 40)], { regi: regi(kl(0, 12)) }))[0]), ['b', 'Fra Claude.', 'regi']);
-lik('… bare i tidsrommet', foerst(inn(kl(0, 15), [kort('a', 60), kort('b', 40)], { regi: regi(kl(0, 15)) })), 'a');
-lik('… aldri foran det som haster', foerst(inn(kl(0, 12), [kort('a', 92), kort('b', 80)], { regi: regi(kl(0, 12)) })), 'a');
-lik('… og finner aldri på et kort', rekkefolge(inn(kl(0, 12), [kort('a', 60)], { regi: regi(kl(0, 12)) })).length, 1);
+lik('og så: bare i tidsrommet', foerst(inn(kl(0, 15), [kort('a', 60), kort('b', 40)], { regi: regi(kl(0, 15)) })), 'a');
+lik('og så: aldri foran det som haster', foerst(inn(kl(0, 12), [kort('a', 92), kort('b', 80)], { regi: regi(kl(0, 12)) })), 'a');
+lik('og så: og finner aldri på et kort', rekkefolge(inn(kl(0, 12), [kort('a', 60)], { regi: regi(kl(0, 12)) })).length, 1);
 lik('planen fra raden: fersk, gammel, fra framtida, ødelagt', [regi(kl(0, 12)), { ...regi(0), tid: kl(-1, 12) }, { ...regi(0), tid: kl(1, 12) }, { tid: kl(0, 11), plan: { kort: [{ id: 'b' }] } }, null].map((r) => !!lesRegi(r, kl(0, 12))), [true, false, false, false, false]);
 const V = (f: object[]) => ({ navn: 'Fri kveld', grunn: 'Litt av alt.', fliser: f }), T3 = ['vaer', 'loft', 'jobb'];
 lik('forslag til veggen', [V([{ type: 'vaer', x: 0, y: 0, b: 2, h: 2 }, { type: 'loft', x: 2, y: 0, b: 1, h: 4 }]), V([{ type: 'vaer', x: 0, y: 0, b: 2, h: 2 }, { type: 'loft', x: 1, y: 1, b: 1, h: 1 }]), V([{ type: 'vaer', x: 2, y: 0, b: 2, h: 1 }]), V([{ type: 'brev', x: 0, y: 0, b: 1, h: 1 }]), V([])].map((x) => !!lesVegg(x, T3)), [true, false, false, false, false]);

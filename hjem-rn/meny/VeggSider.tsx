@@ -9,7 +9,8 @@ import { FEIRINGER } from '../tema/feiring';
 import { Motiv } from '../tema/motiv';
 import { StilCtx } from '../tema/stil';
 import { hoytidstema, SKRIFTER, tema, TEMAER, type TemaId, temaFarge, temaStil } from '../tema/temaer';
-import { angre, boble, gjortB } from './butikk';
+import { tidligere } from '../nylig';
+import { angre, boble, gjortB, kanAngres } from './butikk';
 import { Brikke, Brikker, Bryterrad, Gruppe, KlRad, Lenke, Rad, Segment, Skyver, st, Stepper, Tekstfelt, Tk, tikk, useFarger, useNav } from './deler';
 import { Bildevalg, EttValg } from './Endre';
 import { feir } from './feir';
@@ -260,9 +261,10 @@ export function Feiringside() {
 }
 function FeirNaa() { const nav = useNav(); return <Lenke tekst="Se den på veggen" ikon="play.fill" trykk={() => { nav.lukk(); setTimeout(() => feir('Hurra!'), 500); }} />; }
 
-// ---------- Det siste som er gjort ----------
+// ---------- Nylig gjort ----------
 export function Gjortside() {
-  const l = gjortB.bruk();
-  if (!l.length) return <Tk svak style={{ textAlign: 'center', padding: 30 }}>Ingenting er endret på denne skjermen ennå.</Tk>;
-  return <Gruppe fot="De siste tjue endringene siden appen startet.">{l.map((g) => <Rad key={g.nr} navn={g.tekst} under={kl(g.tid)} hoyre={g.angre ? <Brikke navn="Angre" ikon="arrow.uturn.backward" trykk={() => angre(g.nr)} /> : undefined} />)}</Gruppe>;
+  useLager();
+  const l = gjortB.bruk(), for_ = tidligere();
+  if (!l.length && !for_.length) return <Tk svak style={{ textAlign: 'center', padding: 30 }}>Ingenting er gjort på denne skjermen ennå.</Tk>;
+  return <Gruppe fot="De siste 50 tingene på denne skjermen. Uten «Angre» kan det ikke gjøres om, eller noe nyere er lagt oppå.">{l.map((g) => <Rad key={g.nr} navn={g.tekst} under={kl(g.tid)} hoyre={kanAngres(g) ? <Brikke navn="Angre" ikon="arrow.uturn.backward" trykk={() => angre(g.nr)} /> : undefined} />)}{for_.slice(0, Math.max(0, 50 - l.length)).map((g) => <Rad key={`t${g.tid}`} navn={g.hva} under={kl(g.tid)} />)}</Gruppe>;
 }

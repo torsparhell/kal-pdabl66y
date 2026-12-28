@@ -4,7 +4,7 @@ import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView,
 import { useRolig } from '../bevegelse';
 import { les, si } from '../bro';
 import { Ikon } from '../felles';
-import { angre, bobleB } from './butikk';
+import { angre, bobleB, meldBobleramme, skjulBoble, viktigB } from './butikk';
 import { kl } from './tid';
 
 // Byggeklossene i menyene. Arkene er Apples: grupperte lister, systemskrift og systemets egen arkvisning.
@@ -73,14 +73,20 @@ export function Rull({ children, paa = true }: { children: ReactNode; paa?: bool
   return <ScrollView scrollEnabled={paa} contentContainerStyle={{ padding: 16, paddingBottom: 90, gap: 24 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{children}</ScrollView>;
 }
 
-/** Angre-bobla, som i Mail. Den samme på veggen og i arkene. */
-export function Bobla({ bunn = 22 }: { bunn?: number }) {
-  const b = bobleB.bruk();
-  if (!b) return null;
+/** Angre-bobla, som i Mail. Den samme på veggen, i flisene og i arkene. Den viktige er større og ligger øverst. */
+export function Bobla({ bunn = 22, vegg = false }: { bunn?: number; vegg?: boolean }) {
+  const l = [viktigB.bruk(), bobleB.bruk()].filter((b) => !!b), y = useRef(0), mal = useRef<Record<number, { x: number; y: number; b: number; h: number }>>({}), nrene = l.map((b) => b.nr).join();
+  const meld = () => meldBobleramme(vegg, l.flatMap((b) => { const m = mal.current[b.nr]; return m ? [{ ...m, y: m.y + y.current }] : []; }));
+  useEffect(() => { meld(); return () => meldBobleramme(vegg, []); }, [nrene, vegg]);
+  if (!l.length) return null;
   return (
-    <View style={[st.boble, { bottom: bunn }]} accessibilityLiveRegion="polite">
-      <Text style={{ color: '#fff', fontSize: 17, flexShrink: 1 }}>{b.tekst}</Text>
-      {b.angre ? <Pressable onPress={() => angre(b.nr)} accessibilityRole="button" style={({ pressed }) => [st.angre, pressed && { opacity: 0.6 }]}><Ikon navn="arrow.uturn.backward" str={16} /><Text style={{ color: '#fff', fontSize: 17, fontWeight: '600' }}>Angre</Text></Pressable> : <View style={{ width: 10 }} />}
+    <View pointerEvents="box-none" onLayout={(e) => { y.current = e.nativeEvent.layout.y; meld(); }} style={{ position: 'absolute', left: 0, right: 0, bottom: bunn, alignItems: 'center', gap: 10, zIndex: 60 }}>
+      {l.map((b) => (
+        <View key={b.nr} onLayout={(e) => { const m = e.nativeEvent.layout; mal.current = { ...mal.current, [b.nr]: { x: m.x, y: m.y, b: m.width, h: m.height } }; meld(); }} style={[st.boble, b.viktig && { minHeight: 72, borderRadius: 36, paddingLeft: 26, paddingRight: 14, gap: 20 }]} accessibilityLiveRegion={b.viktig ? 'assertive' : 'polite'}>
+          <Text style={{ color: '#fff', fontSize: b.viktig ? 22 : 17, fontWeight: b.viktig ? '700' : '400', flexShrink: 1 }}>{b.tekst}</Text>
+          {b.angre ? <Pressable onPress={() => { if (b.knapp) { skjulBoble(b.nr); b.angre?.(); } else angre(b.nr); }} accessibilityRole="button" style={({ pressed }) => [st.angre, b.viktig && { minHeight: 52, borderRadius: 26, paddingHorizontal: 20, backgroundColor: '#fff' }, pressed && { opacity: 0.6 }]}><Ikon navn={b.knapp ? 'arrow.clockwise' : 'arrow.uturn.backward'} str={b.viktig ? 19 : 16} farge={b.viktig ? '#1C1C1E' : '#fff'} /><Text style={{ color: b.viktig ? '#1C1C1E' : '#fff', fontSize: b.viktig ? 19 : 17, fontWeight: '600' }}>{b.knapp ?? 'Angre'}</Text></Pressable> : <View style={{ width: 10 }} />}
+        </View>
+      ))}
     </View>
   );
 }
@@ -224,6 +230,6 @@ export const st = StyleSheet.create({
   tittel: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16 },
   radInni: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, flex: 1 },
-  boble: { position: 'absolute', alignSelf: 'center', maxWidth: '88%', flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingRight: 10, minHeight: 56, borderRadius: 28, backgroundColor: 'rgba(44,44,46,.98)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,.2)', zIndex: 60 },
+  boble: { maxWidth: '88%', flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingRight: 10, minHeight: 56, borderRadius: 28, backgroundColor: 'rgba(44,44,46,.98)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,.2)' },
   angre: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: 'rgba(255,255,255,.2)' },
 });

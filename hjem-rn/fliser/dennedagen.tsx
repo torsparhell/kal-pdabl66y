@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { type Bilde, useKilde } from './data';
+import { Kan } from './kan';
 import type { FlisProps, FlisType } from './typer';
 import { Utsnitt } from './kjente2/bilde';
 import { dagnokkel, FONT, fraDag, Kn, MND, Ramme, tallValg, tekstValg, Tx, useAngre, useNa, Vent } from './kjente2/verktoy';
@@ -24,7 +25,7 @@ function DenneDagen(p: FlisProps) {
     </Ramme>
   );
   const b = aar.find((x) => x.id === valgt) ?? aar[Math.floor(na / (sek * 1000)) % aar.length], n = (x: Bilde) => Number(idag.slice(0, 4)) - Number(x.dato!.slice(0, 4)), over = akkurat.length ? 'På denne dagen' : 'Rundt denne dagen';
-  const knapper = (x: Bilde) => <View style={{ flexDirection: 'row', gap: 8 }}><Kn tekst="Som beskjed" ikon="paperplane.fill" trykk={() => gjor('beskjed.ny', { bilde: x.id })} /><Kn ikon="heart.fill" navn="Legg i favoritter" trykk={() => gjor('bilder.hjerte', { id: x.id, paa: true }, 'Lagt i favoritter')} /><Kn tekst="Alle veggene" ikon="square.grid.2x2.fill" trykk={() => gjor('vegg.visBilde', { id: x.id }, 'Bildet vises på alle veggene')} /></View>;
+  const knapper = (x: Bilde) => <View style={{ flexDirection: 'row', gap: 8 }}><Kan navn="beskjed.medBilde"><Kn tekst="Som beskjed" ikon="paperplane.fill" trykk={() => gjor('beskjed.medBilde', { adresse: x.adresse }, 'Bildet henger som beskjed')} /></Kan><Kn ikon="heart.fill" navn="Legg i favoritter" trykk={() => gjor('bilder.hjerte', { id: x.id, paa: true }, 'Lagt i favoritter')} /><Kan navn="vegg.visBilde"><Kn tekst="Alle veggene" ikon="square.grid.2x2.fill" trykk={() => gjor('vegg.visBilde', { id: x.id }, 'Bildet vises på alle veggene')} /></Kan></View>;
   if (p.stor) {
     const kol = Math.min(aar.length, 4), H = p.hoyde, bred = valgt ? p.bredde : (p.bredde - (kol - 1) * 6) / kol;
     return (

@@ -21,7 +21,7 @@ enum SBHjem {
         let p = "hjem.prove.rn."
         let rader: [String: Any] = [
             p + "vegg.Tor.borte": [f("n", "nedtelling", 0, 0, 2, 2), f("l", "liste", 2, 0, 1, 3), f("t", "notat", 0, 2, 1, 1), f("k", "timer", 1, 2, 1, 1),
-                                   f("g", "gjestenett", 0, 3, 1, 1), f("klokke", "klokke", 1, 3, 2, 1)],
+                                   f("g", "gjestenett", 0, 3, 1, 1), f("klokke", "klokke", 1, 3, 2, 1).merging(["utseende": "tradisjonell", "laast": "skjul"]) { $1 }],
             p + "innhold.n": ["type": "nedtelling", "navn": "Nyttårsaften", "hilsen": "Godt nytt år!", "dato": k.string(from: .now.addingTimeInterval(fest ? 0 : 3 * 86400))],
             p + "innhold.l": ["type": "liste", "navn": "Før gjestene", "rader": [["id": "1", "tekst": "Støvsuge", "ferdig": true], ["id": "2", "tekst": "Dekke bord", "ferdig": false]]],
             p + "innhold.t": ["type": "notat", "tekst": "Pakke i boden"],
@@ -70,6 +70,8 @@ enum SBHjem {
 
     static func prøvHull() async {
         try? await Task.sleep(for: .seconds(3))
+        // Fliser Swift tegner: de tegnes ellers av React Native fra 0.8.0
+        RNBro.shared.ta("hjem.prove.rn.valg.swift", Data(#"{"v":["klokke","handle","huske"]}"#.utf8))
         noter("plakater utenfor Rediger: \(plakater().count)")
         noter("Spotify uten client ID: \(await lest().contains { $0.contains("ikke satt opp") }), klient \(SpotifyStyrer.shared.klient ?? "nil")")
         Vegg.shared.rediger = true
@@ -146,9 +148,9 @@ enum SBHjem {
         try? await Task.sleep(for: .seconds(1))
         noter("maksimert og minimert, samme flater: \(før == Set(flater())) (\(før.count))")
         await prøvNettkode()
-        // Kjøreskriptet viser bare de siste 20 linjene: fire svar per linje, og begge rundene (lys og mørk)
+        // Kjøreskriptet viser bare de siste 20 linjene: ni svar per linje, og begge rundene (lys og mørk)
         print("— SAMLET —")
-        for i in stride(from: 0, to: linjer.count, by: 4) { print(linjer[i..<min(i + 4, linjer.count)].joined(separator: " ¦ ")) }
+        for i in stride(from: 0, to: linjer.count, by: 9) { print(linjer[i..<min(i + 9, linjer.count)].joined(separator: " ¦ ")) }
         fflush(stdout)
     }
 
@@ -226,12 +228,13 @@ enum SBHjem {
     /// Krasjet 28.12.2026: React Native spør appens delegat etter «window» når appen går i bakgrunnen.
     /// Og: innstillingene til en ekte flis skal gå til React Native og tilbake.
     static func prøvFlisvalg() async {
+        RNBro.shared.ta("hjem.prove.rn.valg.swift", Data(#"{"v":["klokke","handle","huske","bilder"]}"#.utf8))
         let vindu = Selector(("window")), d = UIApplication.shared.delegate as? NSObject
         noter("vindu: svarer \(d?.responds(to: vindu) == true), fikk \(d?.perform(vindu)?.takeUnretainedValue() is UIWindow)")
         Vegg.shared.rediger = true
         try? await Task.sleep(for: .seconds(3))
         RNBro.shared.ta(#"{"type":"innstillinger","flis":{"id":"klokke","type":"klokke","x":1,"y":3,"b":2,"h":1}}"#)
-        noter("klokka har ingen innstillinger: \(RNBro.shared.flisvalg == nil)")
+        noter("klokka har innstillinger: \(RNBro.shared.flisvalg != nil)")
         let f = { (type: String, x: Int, y: Int, b: Int, h: Int) in ["id": type, "type": type, "x": x, "y": y, "b": b, "h": h] as [String: Any] }
         let rad: [String: Any] = ["v": [f("klokke", 0, 0, 2, 1), f("spotify", 0, 1, 1, 2), f("handle", 1, 1, 1, 2), f("beskjed", 0, 3, 1, 1), f("bilder", 1, 3, 2, 1)]]
         if let d = try? JSONSerialization.data(withJSONObject: rad) { RNBro.shared.ta(VeggNokkel.rnRad(Vegger.shared.rnId, "Tor", "borte"), d) }
@@ -258,32 +261,167 @@ enum SBHjem {
         guard før > 1, let r = RNBro.shared.rammer.first else { noter("trykk: for få ekte fliser (\(før))"); return }
         var sett: [String] = []
         for _ in 0..<3 {
-            RNBro.shared.trykk(r.flis.type, CGPoint(x: 20, y: 20), CGSize(width: r.b, height: r.h))
+            RNBro.shared.trykk(r.flis.type.rawValue, CGPoint(x: 20, y: 20), CGSize(width: r.b, height: r.h))
             try? await Task.sleep(for: .seconds(2))
             sett.append("\(fliser()) flis(er), bredde \(Int(RNBro.shared.rammer.first { $0.flis.type == r.flis.type }?.b ?? 0))")
         }
         noter("trykk på \(r.flis.type.rawValue): før \(før) fliser, bredde \(Int(r.b)); etter hvert trykk \(sett)")
-        RNBro.shared.trykk(r.flis.type, CGPoint(x: 20, y: 20), CGSize(width: r.b, height: r.h))
+        RNBro.shared.trykk(r.flis.type.rawValue, CGPoint(x: 20, y: 20), CGSize(width: r.b, height: r.h))
         try? await Task.sleep(for: .seconds(1))
     }
 
     /// Toppmenyen i React Native (skisse A 28.12.2026): rekkefølgen og det skjulte følger raden, og appens meny kommer tilbake
     static func prøvMeny(_ rediger: Bool) async {
-        try? await Task.sleep(for: .seconds(3))
-        noter("menyen tegnes av React Native: \(RNBro.shared.egenTopp)")
+        try? await Task.sleep(for: .seconds(5))
+        noter("menyen tegnes av React Native: \(RNBro.shared.egenTopp), stoppet \(RNKode.shared.stoppet), fliser fra Swift \(RNBro.shared.rammer.map { "\($0.flis.type.rawValue) y\(Int($0.y))" })")
+        noter("skjermen viser: \(await lest().prefix(40))")
         if rediger {
             Vegg.shared.rediger = true
             let rad: [String: Any] = ["v": ["orden": ["besok", "innst", "profil.Tor", "profil.Elisabeth", "laas", "klokke", "rediger"], "skjult": ["klokke", "laas"]]]
             if let d = try? JSONSerialization.data(withJSONObject: rad) { RNBro.shared.ta("hjem.rn.valg.topp." + (Vegger.shared.rnId ?? "gang"), d) }
+            try? await Task.sleep(for: .seconds(2))
+            noter("i Rediger, Besøk først og lås skjult: \(await lest().prefix(14))")
         }
         await skriv(rediger ? "meny i Rediger" : "meny")
     }
 
+    /// En oppdiktet kalender på disken, som om den var hentet før. Leses når lageret lages.
+    static func leggKalender() {
+        struct Fil: Encodable { var calendars: [GCalendar]; var events: [CalEvent]; var saved: Date }
+        let k = GCalendar(accountID: UUID(), calendarID: "oppdiktet", name: "Oppdiktet", colorHex: "#2173F2", writable: true, primary: true, eier: true)
+        let start = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: .now.addingTimeInterval(86400))!
+        let e = (1...8).map { n in CalEvent(id: "\(k.id)|h\(n)", calendarKey: k.id, eventID: "h\(n)", title: "Oppdiktet \(n)", start: start.addingTimeInterval(Double(n) * 3600), end: start.addingTimeInterval(Double(n) * 3600 + 1800), allDay: false) }
+        guard let d = try? JSONEncoder().encode(Fil(calendars: [k], events: e, saved: .now)) else { return }
+        try? FileManager.default.createDirectory(at: Maanedslager.gammelFil.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? d.write(to: Maanedslager.gammelFil)
+    }
+
+    /// Angre gjelder akkurat det den sier, også etter at veggen er låst, og sier fra når det er for sent
+    static func prøvAngre() async {
+        func gjør(_ h: String, _ d: [String: Any]) async -> String {
+            do {
+                let r = try await RNHandlinger.utfor(h, d)
+                return "ok" + ((r["frist"] as? Double).map { " frist \(Int($0))" } ?? "") + (((r["angre"] as? [String: Any])?["data"] as? [String: Any])?["id"] as? String == d["id"] as? String ? " riktig id" : "")
+            } catch { return (error as? RNHandlinger.Feil)?.tekst ?? "\(type(of: error))" }
+        }
+        let s = Store.shared
+        for n in 1...3 { _ = await s.send(fra: "Tor", til: "Alle", tekst: "Oppdiktet beskjed \(n)", tegning: nil) }
+        let b = s.beskjeder.prefix(3).map(\.id)
+        guard b.count == 3 else { noter("angre: fikk ikke laget beskjeder"); return }
+        let ut = [await gjør("beskjed.fjern", ["id": b[0]]), await gjør("beskjed.fjern", ["id": b[1]])]
+        Naerhet.shared.lås()
+        try? await Task.sleep(for: .seconds(9))
+        let a = await gjør("beskjed.angre", ["id": b[0]])
+        noter("angre beskjed etter 9 s på låst vegg: \(ut), \(a), den første er tilbake \(s.beskjeder.contains { $0.id == b[0] }), den andre fortsatt borte \(!s.beskjeder.contains { $0.id == b[1] })")
+        // Fjernet, angret og fjernet igjen: den nye får hele tiden sin, også når den første klokka går ut
+        _ = await gjør("beskjed.fjern", ["id": b[2]]); try? await Task.sleep(for: .seconds(12))
+        let mellom = await gjør("beskjed.angre", ["id": b[2]]); _ = await gjør("beskjed.fjern", ["id": b[2]]); try? await Task.sleep(for: .seconds(12))
+        noter("angre, fjern igjen, 24 s etter den første: \(mellom), \(await gjør("beskjed.angre", ["id": b[2]]))")
+        _ = await gjør("beskjed.fjern", ["id": b[1]])
+        s.leggSlettingIKo()   // appen legges bort
+        noter("angre etter at appen ble lagt bort: \(await gjør("beskjed.angre", ["id": b[1]])), i køen \(s.ventende.contains { $0.radId == b[1] })")
+        await s.leggTil("Oppdiktet rad", liste: "huske", frist: nil)
+        if let r = s.liste.first(where: { $0.tekst == "Oppdiktet rad" }) { noter("angre huskeliste: \(await gjør("huske.slett", ["id": r.id])), \(await gjør("huske.angre", ["id": r.id])), igjen \(await gjør("huske.angre", ["id": r.id]))") }
+        let k = VeggKalender.shared.lager, h = RNData.kalender().compactMap { $0["id"] as? String }.filter { $0.contains("|h") }.sorted()
+        guard h.count >= 3, let før = k.event(h[2])?.start else { noter("angre kalender: mangler oppdiktede hendelser (\(h.count))"); return }
+        let slett = [await gjør("hendelse.slett", ["id": h[0]]), await gjør("hendelse.slett", ["id": h[1]])]
+        try? await Task.sleep(for: .seconds(9))
+        noter("angre slettet avtale etter 9 s: \(slett), \(await gjør("hendelse.angreSlett", ["id": h[0]])), den første er tilbake \(k.event(h[0]) != nil), den andre borte \(k.event(h[1]) == nil), ukjent id \(await gjør("hendelse.angreSlett", ["id": "x"]))")
+        let flytt = await gjør("hendelse.flyttDagEtter", ["id": h[2]]), etter = k.event(h[2])?.start
+        let tilbake = await gjør("hendelse.angreFlytt", ["id": h[2]])
+        noter("flyttet avtale: \(flytt), flyttet \(Int((etter ?? før).timeIntervalSince(før) / 3600)) t, \(tilbake), tilbake \(k.event(h[2])?.start == før)")
+    }
+
+    /// En ny vegg uten usendte endringer. Rader fra serveren tas ellers ikke imot før våre egne er sendt.
+    static func nyVegg() async {
+        let id = "p" + String(UUID().uuidString.lowercased().filter(\.isLetter).prefix(5))
+        func d(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: ["v": o, "fra": "x"]) }
+        Vegger.shared.hentet(["hjem.vegger.gang": d(["navn": "Gang", "laget": "2026-12-28T09:00:00Z", "enhet": "A"]), "hjem.vegger.\(id)": d(["navn": "Prøve", "laget": "2026-12-28T10:00:00Z", "enhet": "B"])])
+        VeggSynk.shared.bytt(til: id)
+        RNBro.shared.meldTilstand()
+        try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// Raden fra 0.7.0: vegg uten id, og valg som ligger på flisa. Ingenting av det skal gå tapt, og veggen skal komme fram.
+    static func prøvOppgradering() async {
+        func f(_ type: String, _ x: Int, _ y: Int, _ b: Int, _ h: Int, _ mer: [String: Any] = [:]) -> [String: Any] { ["id": type, "type": type, "x": x, "y": y, "b": b, "h": h].merging(mer) { $1 } }
+        let gamle = [f("klokke", 0, 0, 3, 1, ["utseende": "tradisjonell"]), f("handle", 0, 1, 1, 3, ["visTittel": false]), f("brev", 1, 1, 1, 3, ["laast": "skjul"]), f("bilder", 2, 1, 1, 3, ["album": "oppdiktet", "kilde": "google"])]
+        RNBro.shared.ta("hjem.prove.rn.valg.swift", Data(#"{"v":[]}"#.utf8))
+        await nyVegg()
+        if let d = try? JSONSerialization.data(withJSONObject: ["v": gamle]) { RNBro.shared.ta(VeggNokkel.rnRad(Vegger.shared.rnId, "Tor", "borte"), d) }
+        try? await Task.sleep(for: .seconds(4))
+        noter("oppgradering: vegg \(Vegger.shared.rnId ?? "uten id"), skjermen viser \(await lest().prefix(18))")
+        noter("oppgradering: antall \((RNBro.shared.oppsett(Vegger.shared.rnId)["Tor.borte"] as? [Any])?.count ?? 0), handle \(RNBro.shared.flis(.handle)?.visTittel.map { "\($0)" } ?? "mangler"), bilder \(RNBro.shared.flis(.bilder)?.album ?? "mangler") \(RNBro.shared.flis(.bilder)?.kilde ?? "-"), brev \(RNBro.shared.flis(.brev)?.laast ?? "mangler"), i gang \(UserDefaults.standard.object(forKey: "hjem.rn.prover") == nil)")
+    }
+
+    /// Skjermbildet til chatten: aldri når noe vernet kan synes, også på en flistype som ikke er kjent
+    static func prøvBildevern() async {
+        func vegg(_ type: String, _ mer: [String: Any]) { if let d = try? JSONSerialization.data(withJSONObject: ["v": [["id": "x", "type": type, "x": 0, "y": 0, "b": 1, "h": 1].merging(mer) { $1 }]]) { RNBro.shared.ta(VeggNokkel.rnRad(Vegger.shared.rnId, "Tor", "borte"), d) } }
+        await nyVegg()
+        var svar: [String] = []
+        for (n, type, mer) in [("bare klokke", "klokke", [:]), ("festet e-post", "epost", ["laast": "alltid", "epostId": "oppdiktet"]), ("festet e-post, skjult", "epost", ["laast": "skjul", "epostId": "oppdiktet"]),
+                               ("ukjent flis med post", "nyflis", ["kilder": ["post"], "laast": "alltid"]), ("ukjent flis med penger", "nyflis", ["kilder": ["penger"], "laast": "litt"])] as [(String, String, [String: Any])] {
+            vegg(type, mer)
+            try? await Task.sleep(for: .seconds(1.5))
+            svar.append("\(n): \(Skjermstatus.kanAvbildes ? "ja" : "nei")")
+        }
+        noter("skjermbilde: \(svar)")
+        // Kildenavnet bestemmer tabellen. Hun er ikke logget inn her, så ingenting kan hentes uansett.
+        var e: [String] = []
+        for o in [["kilde": "elisabeth.loft", "tabell": "vaner_data"], ["kilde": "elisabeth.finnesikke", "tabell": "trening_data"], ["kilde": "elisabeth.loft", "tabell": "trening_data"]] {
+            do { _ = try await RNRest.kall(o.merging(["som": "elisabeth"]) { $1 }); e.append("FEIL") } catch { e.append((error as? RNHandlinger.Feil)?.tekst ?? "annen feil") }
+        }
+        noter("Elisabeths kilder: \(e)")
+    }
+
+    /// Et trykk på en flis Swift tegner: når det fram til riktig lag? Og bilen på låst vegg.
+    static func prøvTreff() async {
+        // Laget flisene ligger i. Punktene er i dets egne mål, som rammene fra React Native.
+        func finn(_ v: UIView) -> UIView? { String(describing: type(of: v)).hasPrefix("Flate") ? v : v.subviews.lazy.compactMap(finn).first }
+        func lag(_ x: Double, _ y: Double) -> String {
+            guard let v = vindu, let flate = finn(v) else { return "fant ikke laget" }
+            let p = flate.convert(CGPoint(x: x, y: y), to: v)
+            var h = v.hitTest(p, with: nil), navn: [String] = []
+            while let n = h { navn.append(String(describing: type(of: n))); h = n.superview }
+            return navn.contains { $0.contains("RCT") || $0.contains("Expo") } ? "React Native" : navn.first.map { "Swift (\($0.prefix(30)))" } ?? "ingen"
+        }
+        RNBro.shared.ta("hjem.prove.rn.valg.swift", Data(#"{"v":["klokke","handle","huske"]}"#.utf8))
+        let f = { (type: String, x: Int, y: Int, b: Int, h: Int) in ["id": type, "type": type, "x": x, "y": y, "b": b, "h": h] as [String: Any] }
+        if let d = try? JSONSerialization.data(withJSONObject: ["v": [f("klokke", 0, 0, 3, 1), f("huske", 0, 1, 1, 3), f("handle", 1, 1, 2, 3)]]) { RNBro.shared.ta(VeggNokkel.rnRad(Vegger.shared.rnId, "Tor", "borte"), d) }
+        try? await Task.sleep(for: .seconds(3))
+        guard let r = RNBro.shared.rammer.first(where: { $0.flis.type == .handle }) else { noter("treff: handle-flisa mangler"); return }
+        let mx = r.x + r.b / 2, my = r.y + r.h / 2, bunn = r.y + r.h - 45
+        noter("treff: midt i flisa \(lag(mx, my)), nederst \(lag(540, bunn))")
+        RNBro.shared.ta(#"{"type":"fang","paa":true}"#)
+        try? await Task.sleep(for: .milliseconds(500))
+        noter("treff med «Bytt ut» over: \(lag(mx, my))")
+        RNBro.shared.ta(#"{"type":"fang","paa":false}"#)
+        // En handling i en Swift-flis: boblen er React Native sin, og Angre når tilbake
+        var angret = false
+        noter("melder fra Swift: \(RNBro.shared.tarGjort)")
+        SwiftGjort.shared.meld("hus.lys", "Lyset er tent") { angret = true }
+        try? await Task.sleep(for: .seconds(2))
+        noter("treff med boble: nederst \(lag(540, bunn)), midt i flisa \(lag(mx, my)), boblen står der \(await lest().contains { $0.contains("Lyset er tent") }), foran \(RNBro.shared.foran.map { "\(Int($0.minY))–\(Int($0.maxY))" }), flisa \(Int(r.y))–\(Int(r.y + r.h))")
+        for id in 1...9 { RNBro.shared.ta("{\"type\":\"angreGjort\",\"id\":\(id)}") }
+        noter("angret i Swift: \(angret)")
+        // Bilen på låst vegg: å åpne stoppes av veggen, å låse og lukke av at ingen finger er sett (ingen bil her)
+        var svar: [String] = []
+        for h in ["laasOpp", "bagasje", "frunk", "laas", "bagasjeIgjen"] {
+            do { _ = try await Bilnøkkel.shared.kall(h); svar.append("\(h): FEIL, gikk gjennom") } catch { svar.append("\(h): \((error as? RNHandlinger.Feil)?.tekst ?? "annen feil")") }
+        }
+        noter("bilen, åpen \(Naerhet.shared.nær): \(svar)")
+        await skriv("treff")
+    }
+
     static var scener: [SBScene] {
         [
-            SBScene("vegg", sider: 1, for_: { legg(fest: false) }, etter: { await skriv("vegg") }) { vegg },
+            SBScene("vegg", sider: 1, for_: { leggKalender(); legg(fest: false) }, etter: { await skriv("vegg"); noter("vegg uten id: viser \(await lest().prefix(12)), klokka \(RNBro.shared.flis(.klokke)?.utseende ?? "mangler") \(RNBro.shared.flis(.klokke)?.laast ?? "mangler")") }) { vegg },
             SBScene("meny", sider: 1, etter: { await prøvMeny(false) }) { vegg },
             SBScene("meny-rediger", sider: 1, etter: { await prøvMeny(true) }) { vegg },
+            SBScene("treff", sider: 1, etter: { await prøvTreff() }) { vegg },
+            SBScene("angre", sider: 1, etter: { await prøvAngre() }) { vegg },
+            SBScene("bildevern", sider: 1, etter: { await prøvBildevern() }) { vegg },
+            SBScene("oppgradering", sider: 1, etter: { await prøvOppgradering() }) { vegg },
             SBScene("elisabeth-kode", sider: 1) { AnyView(NavigationStack { ElisabethSide() }) },
             SBScene("rediger", sider: 1, etter: { Vegg.shared.rediger = true; await skriv("rediger") }) { vegg },
             SBScene("hull", sider: 1, for_: { leggHull() }, etter: { await prøvHull() }) { vegg },

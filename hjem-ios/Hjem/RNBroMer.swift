@@ -11,7 +11,7 @@ import UserNotifications
 extension RNBro {
     /// Hva denne versjonen av appen kan, så koden over nett kan spørre i stedet for å gjette
     static let kan = ["sett", "valg", "abonner", "utfor", "tilgang", "aapneSide", "valglister", "lyd", "varsle", "lytt", "tale", "bakgrunn", "bakLag",
-                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "hennes", "helse", "ferske", "kant", "veggfletting"]
+                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "hennes", "helse", "ferske", "kant", "veggfletting", "naerProfil", "lyder", "stemmer", "gjort", "bagasjeIgjen"]
 
     func svar(_ nr: Int, _ v: Any = true) { if nr != 0 { si(["type": "svar", "nr": nr, "svar": v]) } }
 
@@ -21,6 +21,10 @@ extension RNBro {
         case "oppe": RNKode.shared.oppe()
         case "ferske":
             Task { do { svar(nr, try await ferske(o["rader"] as? [String] ?? [])) } catch { svarFeil(nr, (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error)) } }
+        case "taGjort": tarGjort = o["paa"] as? Bool ?? false; SwiftGjort.shared.start()
+        case "angreGjort":
+            let id = o["id"] as? Int ?? 0
+            if !SwiftGjort.shared.angre(id) { si(["type": "angreSvar", "id": id, "ok": false, "feil": "Kan ikke angres lenger"]) }
         case "lukkSide": lukkSide.send()
         case "dybde": dybde = max(0, o["n"] as? Int ?? 0)
         case "puls": RNPuls.shared.svarte()
@@ -35,6 +39,7 @@ extension RNBro {
         case "funksjon":
             // Navngitte Edge-funksjoner. Lista ligger på serveren («hjem.tillatt»).
             guard let navn = o["navn"] as? String, RNTillatt.shared.funksjoner.contains(navn), navn != "hjem-regi" || Vegg.shared.profil == "Tor", let data = o["data"] as? [String: Any], JSONSerialization.isValidJSONObject(data) else { svarFeil(nr, "Ikke tillatt"); return true }
+            if !["hjem-flis", "hjem-regi"].contains(navn) { RNRest.lestAnnet = true }
             Task {
                 do { svar(nr, try JSONSerialization.jsonObject(with: try await API.shared.egenFunksjon(navn, data, tid: min(120, max(5, o["tid"] as? Double ?? 40))), options: .fragmentsAllowed)) }
                 catch APIError.http(let kode, let tekst) where (400..<500).contains(kode) || kode == 503 { svar(nr, ["feil": tekst, "status": kode]) }
@@ -51,10 +56,13 @@ extension RNBro {
             Task { await RNData.shared.oppdater(n); svar(nr) }
         case "utfor":
             guard let h = o["handling"] as? String else { return false }
+            SwiftGjort.shared.fraRN(h)
             Task {
                 do {
                     let r = try await RNHandlinger.utfor(h, o["data"] as? [String: Any] ?? [:])
                     svar(nr, r.merging(["ok": true]) { a, _ in a })
+                } catch let u as RNHandlinger.Ukjent {
+                    svar(nr, ["ok": false, "ukjent": true, "feil": u.tekst])
                 } catch {
                     let tekst = (error as? RNHandlinger.Feil)?.tekst ?? hjemFeiltekst(error)
                     svar(nr, ["ok": false, "feil": tekst])
@@ -174,7 +182,32 @@ extension RNBro {
 @MainActor
 enum RNHandlinger {
     struct Feil: Error { let tekst: String; init(_ t: String) { tekst = t } }
-    private static func angre(_ h: String, _ d: [String: Any]) -> [String: Any] { ["angre": ["handling": h, "data": d]] }
+    /// Gjort eller ikke? Det vet vi ikke. Da påstås ingenting, og tilstanden hentes på nytt.
+    struct Ukjent: Error { let tekst: String }
+    /// `frist`: sekunder Angre virker. Swift holder ett sekund lenger, så boblen aldri lover for mye.
+    private static func angre(_ h: String, _ d: [String: Any], frist: Double? = nil) -> [String: Any] {
+        var o: [String: Any] = ["angre": ["handling": h, "data": d]]
+        o["frist"] = frist
+        return o
+    }
+    private static let viktig = 20.0, vanlig = 6.0
+    /// Flyttinger som kan angres, etter hendelsen
+    private static var flyttet: [String: FlyttetHendelse] = [:]
+    private static let forSent = Feil("Kan ikke angres lenger")
+    /// Det `utfor` kjenner, så React Native kan skjule resten. Prøven tester/edge/hjem_kall_test.ts holder lista lik koden.
+    static let kall: [String] = [
+        "gjoremal.kryss", "gjoremal.angre", "gjoremal.ny", "gjoremal.fjern", "gjoremal.steg", "gjoremal.angreSteg",
+        "gjoremal.plakatNed", "gjoremal.plakatOpp", "handle.leggTil", "handle.kryss", "handle.slett", "handle.angre",
+        "huske.leggTil", "huske.kryss", "huske.slett", "huske.angre", "beskjed.angre", "beskjed.send",
+        "beskjed.hjerte", "beskjed.fest", "beskjed.sett", "beskjed.fjern", "beskjed.spill", "kamera.ta",
+        "hendelse.vis", "hendelse.ny", "hendelse.rediger", "hendelse.dupliser", "hendelse.del", "hendelse.slett",
+        "hendelse.angreSlett", "hendelse.flyttDagEtter", "hendelse.angreFlytt", "kalender.alarm", "hendelse.lag", "hendelse.fjernNy", "hendelse.hentMaaned",
+        "post.hent", "post.apne", "spotify.spill", "spotify.pause", "spotify.neste", "spotify.forrige",
+        "spotify.api", "spotify.loggUt", "bilder.velg", "spotify.loggInn", "fil.send", "fil.hent",
+        "fil.slett", "hus.bilde", "bilde.hjerte", "bilde.hent", "hus", "helse.be",
+        "hus.data", "bil", "bil.styring", "elisabeth.loggInn", "elisabeth.laasOpp", "elisabeth.visLaast",
+        "elisabeth.del", "posisjon", "flis.lag"
+    ]
 
     static func utfor(_ h: String, _ d: [String: Any]) async throws -> [String: Any] {
         let id = d["id"] as? String ?? "", tekst = (d["tekst"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -185,7 +218,7 @@ enum RNHandlinger {
             if !RNBro.shared.kanBruke(kilde) || (kilde == "bare Tor" && Vegg.shared.profil != "Tor") { throw Feil("Bare på Tors profil") }
         }
         // Alt som gjør noe, følger kilden det hører til (Tor bestemmer hva Elisabeths profil kan bruke)
-        let hører = ["handle": "handleliste", "huske": "huskeliste", "beskjed": "beskjeder", "spotify": "musikk", "bilde": "bilder", "bilder": "bilder", "hus": "hus", "gjoremal": "gjoremal", "hendelse": "kalender", "post": "post", "bil": "bil", "posisjon": "posisjoner"]
+        let hører = ["handle": "handleliste", "huske": "huskeliste", "beskjed": "beskjeder", "spotify": "musikk", "bilde": "bilder", "bilder": "bilder", "hus": "hus", "gjoremal": "gjoremal", "hendelse": "kalender", "kalender": "kalender", "post": "post", "bil": "bil", "posisjon": "posisjoner", "kamera": "bilder"]
         if let k = hører[String(h.prefix { $0 != "." })], !RNBro.shared.kanBruke(k) { throw Feil("Ikke tillatt på denne profilen") }
         let lager = Store.shared, handle = HandleLager.felles
         switch h {
@@ -193,10 +226,10 @@ enum RNHandlinger {
         case "gjoremal.kryss":
             try trengerTor()
             guard await GjorelisteBro.kryss(id) else { throw Feil("Fant ikke gjøremålet") }
-            return angre("gjoremal.angre", ["id": id])
+            return GjorelisteBro.kanAngres(id) ? angre("gjoremal.angre", ["id": id], frist: viktig) : [:]
         case "gjoremal.angre":
             try trengerTor()
-            guard await GjorelisteBro.angre(id) else { throw Feil("Kan ikke angres lenger") }
+            guard await GjorelisteBro.angre(id) else { throw forSent }
             return [:]
         case "gjoremal.ny":
             try trengerTor(); try trengerTekst()
@@ -205,16 +238,16 @@ enum RNHandlinger {
             if let e = d["epost"] as? [String: Any], let id = e["id"] as? String, let b = VeggBrev.shared.brev.first(where: { $0.id == id }), Naerhet.shared.nær || RNBro.shared.erFestet(id),
                let l = RNTillatt.adresse("brev", ["sted": "epost", "felt": ["mid": b.messageID]]) { tekst += "\n" + l.absoluteString }
             guard let ny = await GjorelisteBro.ny(tekst + (lenke.map { "\n" + $0 } ?? "")) else { throw Feil("Gjøreliste er ikke klar") }
-            return angre("gjoremal.fjern", ["id": ny]).merging(["id": ny]) { a, _ in a }
+            return angre("gjoremal.fjern", ["id": ny], frist: viktig).merging(["id": ny]) { a, _ in a }
         case "gjoremal.fjern":
-            guard await GjorelisteBro.fjern(id) else { throw Feil("Kan ikke angres lenger") }
+            guard await GjorelisteBro.angre(id) else { throw forSent }
             return [:]
         case "gjoremal.steg":
             try trengerTor()
             guard await GjorelisteBro.steg(id) else { throw Feil("Fant ikke steget") }
-            return angre("gjoremal.angreSteg", [:])
+            return GjorelisteBro.kanAngres(id) ? angre("gjoremal.angreSteg", ["id": id], frist: viktig) : [:]
         case "gjoremal.angreSteg":
-            guard await GjorelisteBro.angreSteg() else { throw Feil("Kan ikke angres lenger") }
+            guard await GjorelisteBro.angre(id) else { throw forSent }
             return [:]
         case "gjoremal.plakatNed", "gjoremal.plakatOpp":
             try trengerTor()
@@ -230,9 +263,9 @@ enum RNHandlinger {
         case "handle.kryss", "handle.slett":
             guard let v = handle.varer.first(where: { $0.id == id }) else { throw Feil("Fant ikke varen") }
             if h == "handle.kryss" { handle.kryssAv(v) } else { handle.slett(v) }
-            return angre("handle.angre", ["id": id])
+            return angre("handle.angre", ["id": id], frist: vanlig - 1)   // den felles lista holder den i seks sekunder
         case "handle.angre":
-            guard handle.angre?.vare.id == id else { throw Feil("Kan ikke angres lenger") }
+            guard handle.angre?.vare.id == id else { throw forSent }
             handle.angreSiste()
             return [:]
         case "huske.leggTil":
@@ -247,9 +280,11 @@ enum RNHandlinger {
             return angre("huske.kryss", ["id": id])
         case "huske.slett":
             guard let r = lager.liste.first(where: { $0.id == id && $0.liste == "huske" }) else { throw Feil("Fant ikke raden") }
-            Task { await lager.slett(r) }
-            return angre("huske.angre", [:])
-        case "huske.angre": lager.angreSletting(); return [:]
+            lager.slettMedFrist(r, vanlig + 1)
+            return angre("huske.angre", ["id": id], frist: vanlig)
+        case "huske.angre", "beskjed.angre":
+            guard lager.angreVentende(id) else { throw forSent }
+            return [:]
         // Beskjeder. Avsenderen er alltid profilen som vises.
         case "beskjed.send":
             // En talebeskjed eller et bilde kan stå uten tekst. Fila er alt lagt i den private mappa med «fil.send».
@@ -271,9 +306,28 @@ enum RNHandlinger {
             return [:]
         case "beskjed.fjern":
             guard let b = lager.beskjeder.first(where: { $0.id == id }) else { throw Feil("Fant ikke beskjeden") }
-            Task { await lager.fjern(b) }
-            return angre("beskjed.angre", [:])
-        case "beskjed.angre": lager.angreFjern(); return [:]
+            lager.fjernMedFrist(b, viktig + 1)
+            return angre("beskjed.angre", ["id": id], frist: viktig)
+        case "beskjed.spill":
+            guard let lyd = lager.beskjeder.first(where: { $0.id == id })?.lyd else { throw Feil("Beskjeden har ingen lyd") }
+            guard let adresse = (try await RNFiler.hent(lyd))["adresse"] as? String, let url = URL(string: adresse) else { throw Feil("Fant ikke opptaket") }
+            RNLyd.shared.stopp()
+            try await RNLyd.shared.spill("", styrke: 1, ganger: 1, adresse: url)
+            return [:]
+        case "kamera.ta":
+            // Kameraet i galleriet, med nedtelling. Fra Bilder-flisa lagres det i Bilder, som før. Ellers (gjesteboka, Plattingen)
+            // bare i den private mappa. Id-en kan alltid slås opp med «fil.hent».
+            guard let foto = await RNKamera.shared.ta() else { return ["avbrutt": true] }
+            if d["til"] as? String == "gjestebok" || (d["kilde"] == nil && d["album"] == nil) { return try await RNFiler.nytt(foto) }
+            var f = RNBro.shared.flis(.bilder) ?? VeggFlis(type: .bilder, x: 0, y: 0, b: 1, h: 1)
+            if let k = d["kilde"] as? String { f.kilde = k }
+            if let a = d["album"] as? String { f.album = a }
+            let r = try await f.gallerikilde.lagre(foto)
+            Task { await RNData.shared.oppdater("bilder") }
+            var o = try RNFiler.midlertidig(foto)
+            o["bilde"] = r.bilde.id
+            o["melding"] = r.melding
+            return o
         // Kalender og e-post
         case "hendelse.vis": try trengerTor(); RNBro.shared.visSide = .hendelse(id); return [:]
         case "hendelse.ny":
@@ -292,17 +346,31 @@ enum RNHandlinger {
             guard kal.kanEndres(e) else { throw Feil("Kan ikke slettes herfra") }
             // Serier og møter med andre: de samme spørsmålene som i Almanakk
             if SlettValg.trengerValg(e) { RNBro.shared.visSide = .slett(id); return ["spor": true] }
-            kal.slettIBakgrunnen(e, scope: .this, send: false)
-            return angre("hendelse.angreSlett", [:])
-        case "hendelse.angreSlett": VeggKalender.shared.lager.angreSlett(); return [:]
+            return kal.slettIBakgrunnen(e, scope: .this, send: false, angretid: viktig + 1) ? angre("hendelse.angreSlett", ["id": id], frist: viktig) : [:]
+        case "hendelse.angreSlett":
+            try trengerTor()
+            guard VeggKalender.shared.lager.angreSlett(id) else { throw forSent }
+            return [:]
         case "hendelse.flyttDagEtter":
             try trengerTor()
             let e = try finnHendelse(id), kal = VeggKalender.shared.lager
             guard kal.kanEndres(e) else { throw Feil("Kan ikke flyttes herfra") }
             if SlettValg.trengerValg(e) { RNBro.shared.visSide = .rediger(id); return ["spor": true] }
-            kal.flyttTilDagenEtter(e)
-            return angre("hendelse.angreFlytt", [:])
-        case "hendelse.angreFlytt": VeggKalender.shared.lager.angreFlytt(); return [:]
+            guard let f = kal.flyttTilDagenEtter(e) else { throw Feil("Kan ikke flyttes herfra") }
+            flyttet[id] = f
+            Task { try? await Task.sleep(for: .seconds(viktig + 1)); if flyttet[id] == f { flyttet[id] = nil } }
+            return angre("hendelse.angreFlytt", ["id": id], frist: viktig)
+        case "hendelse.angreFlytt":
+            try trengerTor()
+            guard let f = flyttet.removeValue(forKey: id), VeggKalender.shared.lager.angreFlytt(f) else { throw forSent }
+            return [:]
+        case "kalender.alarm":
+            // Som i Almanakk: Klokke åpnes, og alarmen regnes som satt
+            try trengerTor()
+            AlarmMerker.shared.merkSatt(try finnHendelse(id))
+            await RNData.shared.oppdater("kalender")
+            guard await withCheckedContinuation({ c in AlarmMerker.apneKlokke { c.resume(returning: $0) } }) else { throw Feil("Fikk ikke åpnet Klokke") }
+            return [:]
         // Rett i kalenderen, uten påminnelse og uten andre deltakere (Date Night)
         case "hendelse.lag":
             try trengerTor()
@@ -376,13 +444,17 @@ enum RNHandlinger {
         case "bil": return try await Bilnøkkel.shared.kall(d["handling"] as? String ?? "")
         case "bil.styring":
             try trengerTor()
-            guard Naerhet.shared.nær else { throw Feil("Lås opp veggen først") }
-            Task { await Bilnøkkel.shared.godkjenn() }
+            await Bilnøkkel.shared.meldInn(tving: true)
+            guard Bilnøkkel.shared.godkjent else { throw Feil(Bilnøkkel.shared.melding ?? "Fikk ikke svar") }
             return [:]
         case "elisabeth.loggInn", "elisabeth.laasOpp": RNBro.shared.visSide = .elisabeth; return [:]
+        case "elisabeth.visLaast":
+            // Hun velger selv at flisa skal synes når veggen er låst
+            guard ElisabethOkt.shared.visLåst(d["kilde"] as? String ?? "", d["flis"] as? String ?? "", d["paa"] as? Bool ?? false) else { throw Feil("Bare Elisabeth kan velge dette, på sin egen profil") }
+            return angre("elisabeth.visLaast", ["kilde": d["kilde"] ?? "", "flis": d["flis"] ?? "", "paa": !(d["paa"] as? Bool ?? false)])
         case "elisabeth.del":
-            guard ElisabethOkt.shared.del(d["kilde"] as? String ?? "", d["paa"] as? Bool ?? false) else { throw Feil("Bare Elisabeth kan dele, på sin egen profil") }
-            return angre("elisabeth.del", ["kilde": d["kilde"] ?? "", "paa": !(d["paa"] as? Bool ?? false)])
+            guard ElisabethOkt.shared.del(d["kilde"] as? String ?? "", d["flis"] as? String ?? "", d["paa"] as? Bool ?? false) else { throw Feil("Bare Elisabeth kan dele, på sin egen profil") }
+            return angre("elisabeth.del", ["kilde": d["kilde"] ?? "", "flis": d["flis"] ?? "", "paa": !(d["paa"] as? Bool ?? false)])
         case "posisjon": await lager.settPosisjon(); return [:]
         // Edge-funksjonen for «Lag din egen flis»
         case "flis.lag":
@@ -402,6 +474,7 @@ enum RNHandlinger {
     private static func post(_ id: String, _ konto: String) async throws -> [String: Any] {
         guard RNBro.shared.kanBruke("post"), Naerhet.shared.nær || RNBro.shared.erFestet(id) else { throw Feil("Lås opp veggen først") }
         guard !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { throw Feil("Ugyldig") }
+        RNRest.lestAnnet = true
         let e = try await VeggBrev.shared.hentEn(id, konto: konto)
         // Låst mens den ble hentet
         guard Naerhet.shared.nær || RNBro.shared.erFestet(id) else { throw Feil("Lås opp veggen først") }
@@ -425,7 +498,9 @@ final class RNHusStyrer {
         let n = domene + tjeneste + ider.joined(separator: ",")
         return try await withCheckedThrowingContinuation { c in
             // Et nyere tall tar over for det som ikke er sendt
-            if let gammel = neste[n] { gammel.svar.resume(returning: ["erstattet": true]) } else { rekke.append(n) }
+            // og havner bakerst: på, av og på igjen skal ende som på
+            if let gammel = neste[n] { gammel.svar.resume(returning: ["erstattet": true]); rekke.removeAll { $0 == n } }
+            rekke.append(n)
             neste[n] = (trygt, c)
             if !går { går = true; Task { await send() } }
         }

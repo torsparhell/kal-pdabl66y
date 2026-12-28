@@ -44,7 +44,7 @@ final class RNLyd: NSObject, AVAudioPlayerDelegate {
 
     func spill(_ navn: String, styrke: Double, ganger: Int, adresse: URL?) async throws {
         var data = Self.wav(navn)
-        if let adresse {
+        if let adresse, adresse.isFileURL { data = try Data(contentsOf: adresse) } else if let adresse {
             let (d, svar) = try await URLSession.shared.data(from: adresse)
             let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
             guard kode == 200, d.count < 10_000_000 else { throw APIError.http(kode, "Lydfila") }

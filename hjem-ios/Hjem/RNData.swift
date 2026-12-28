@@ -122,7 +122,7 @@ final class RNData {
             return 3600
         }
         case "posisjoner", "hjemsted": { await RNData.shared.hentPosisjoner(); return 60 }
-        case "bil.styring": { await Bilnøkkel.shared.hent(); return 3600 }
+        case "bil.styring": { await Bilnøkkel.shared.meldInn(); return 3600 }
         case _ where n.hasPrefix("epost:"): { await RNData.shared.hentEpost(n); return 900 }
         case _ where n.hasPrefix(RNHelse.foran): { let s = await RNHelse.shared.hent(n); if RNHelse.kanVises { RNData.shared.helse[n] = s }; return 300 }
         default: RNTillatt.shared.kilder[n].map { k in { await RNData.shared.hentEgen(n, k); return max(15, k.hvert ?? 300) } }
@@ -164,6 +164,32 @@ final class RNData {
         }
         return best
     }
+    /// Noe på veggen viser, eller kan vise, e-post, penger, Helse eller noe av Elisabeths. Til skjermbildet i Skjermstatus.
+    var viserVernet: Bool {
+        if åpning("post") != .skjul || åpning("penger") != .skjul { return true }
+        // Det React Native har fått. En kilde som ikke er låst, regnes som vist, også når flistypen er ukjent her.
+        for n in ønsket {
+            let k = RNTillatt.shared.kilder[n]
+            guard Self.låste.contains(n) || n.hasPrefix("epost:") || n.hasPrefix("elisabeth.") || n.hasPrefix(RNHelse.foran) || k?.vern != nil || k?.kunTor == true else { continue }
+            let s = les(n)
+            if !["laast", "mangler"].contains(s["status"] as? String ?? "") || s["antall"] != nil { return true }
+        }
+        // En festet e-post kan vises uten at «post» er åpen
+        if RNBro.shared.flisvalgNå().contains(where: { f, valg in
+            (f["type"] as? String == "epost" || valg["post"] != nil || valg["epostId"] != nil || f["epostId"] != nil) && RNBro.låst(f, valg).map { $0 != .skjul } == true
+        }) { return true }
+        // Fliser Swift tegner, også inni Smartflisa
+        let vernet: Set<FlisType> = [.brev, .sparemal, .formue, .budsjett]
+        return (RNBro.shared.rammer.map(\.flis) + Vegg.shared.fliser).contains { f in
+            (vernet.contains(f.type) && f.låsValg != .skjul) || (f.type == .smart && (f.inne ?? []).contains { vernet.contains($0.type) && $0.låsValg != .skjul })
+        }
+    }
+    /// Elisabeth har låst opp: kildene hennes hentes med en gang, ikke ved neste runde
+    func hentHenne() {
+        for n in ønsket where n.hasPrefix("elisabeth.") { hold(n, tving: true) }
+        vurderLåsen(alltid: true)
+    }
+    /// Hvilke vernede kilder flisa åpner når veggen er låst. En festet e-post står ikke her: den ville åpnet hele innboksen.
     private static func bruker(_ f: [String: Any], _ valg: [String: Any]) -> [String] {
         if let k = f["kilder"] as? [String] ?? valg["kilder"] as? [String] { return k }
         switch f["type"] as? String {
@@ -177,8 +203,14 @@ final class RNData {
         default: return []
         }
     }
+    private var låstegn: [String] = []
     /// Kalles når oppsettet er endret, så det som ikke lenger er lov, tas bort med en gang
-    func vurderLåsen() {
+    func vurderLåsen(alltid: Bool = false) {
+        // Bare når noe som avgjør hva som er åpent, er endret. Ellers kommer endringen med den vanlige, dempede sendingen.
+        let e = ElisabethOkt.shared, tegn = ["\(Naerhet.shared.nær)", "\(Naerhet.shared.besøk)", Vegg.shared.profil, "\(åpning("post"))", "\(åpning("penger"))", "\(RNHelse.kanVises)",
+                                             "\(e.innlogget)", "\(e.aapen)", e.delt.sorted().joined(), e.låst.sorted().joined(), RNBro.shared.festede.joined(separator: ",")]
+        guard alltid || tegn != låstegn else { return }
+        låstegn = tegn
         if Vegg.shared.profil != "Tor" { eposter = [:] }
         if !RNHelse.kanVises { helse = [:] }
         let n = ønsket.filter { Self.låste.contains($0) || $0.hasPrefix("epost:") || $0.hasPrefix("elisabeth") || $0.hasPrefix(RNHelse.foran) || RNTillatt.shared.kilder[$0]?.vern != nil }
@@ -189,7 +221,7 @@ final class RNData {
     /// Elisabeth er logget ut: ingenting av hennes ligger igjen
     func tømHenne() {
         for n in egne.keys where n.hasPrefix("elisabeth.") { egne[n] = nil }
-        vurderLåsen()
+        vurderLåsen(alltid: true)
     }
 
     // MARK: Sending
@@ -287,10 +319,10 @@ final class RNData {
         case "handleliste.pleier": return klar(HandleLager.felles.kjente.map { ["tekst": $0.tekst, "ganger": $0.ganger] })
         case "bil.styring":
             let b = Bilnøkkel.shared
-            var o: [String: Any] = ["tilstand": b.venter ? "venter" : b.godkjent ? "godkjent" : b.melding != nil ? "avvist" : "ingen"]
-            o["til"] = b.til.map(Self.ms); o["tekst"] = b.tekst; o["grunn"] = b.melding
+            var o: [String: Any] = ["tilstand": b.godkjent ? "godkjent" : b.melding != nil ? "avvist" : "ingen"]
+            o["grunn"] = b.melding
             return klar(o)
-        case "elisabeth": return klar(["innlogget": ElisabethOkt.shared.innlogget, "aapen": ElisabethOkt.shared.aapen, "delt": ElisabethOkt.shared.delt.sorted()])
+        case "elisabeth": return klar(["innlogget": ElisabethOkt.shared.innlogget, "aapen": ElisabethOkt.shared.aapen, "delt": ElisabethOkt.shared.delt.sorted(), "laast": ElisabethOkt.shared.låst.sorted()])
         case "postantall": return åpning("post") == .skjul ? ["status": "laast"] : VeggBrev.shared.hentet ? klar(["antall": VeggBrev.shared.antall]) : ["status": "henter"]
         case "pengeframdrift": return framdrift()
         case "formuehistorikk", "formueretning": return formue(n)
@@ -319,7 +351,7 @@ final class RNData {
                 if v == "elisabeth" {
                     let e = ElisabethOkt.shared
                     guard e.innlogget else { egne[n] = nil; return ["status": "mangler"] }
-                    guard e.aapen || e.delerNå(n) else { egne[n] = nil; return ["status": "laast"] }
+                    guard e.kanVise(n) else { egne[n] = nil; return ["status": "laast"] }
                 } else if åpning(v) != .alltid { return ["status": "laast"] }
             }
             if let d = egne[n] { return klar(d) }
@@ -369,6 +401,7 @@ final class RNData {
                 o["kanEndres"] = lager.kanEndres(e)
                 o["kanFlyttes"] = lager.kanEndres(e) && !e.recurring
                 o["digital"] = e.videoURL != nil
+                if AlarmMerker.gjelder(e) { o["alarmSatt"] = AlarmMerker.shared.erSatt(e) }
                 ut.append(o)
             }
         }
@@ -506,7 +539,7 @@ final class RNData {
     private func hentEgen(_ n: String, _ k: RNTillatt.Kilde) async {
         let henne = k.vern == "elisabeth", sporring = k.valg.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         // Hennes hentes bare når de kan vises
-        func kanVises() -> Bool { !henne || ElisabethOkt.shared.aapen || ElisabethOkt.shared.delerNå(n) }
+        func kanVises() -> Bool { !henne || ElisabethOkt.shared.kanVise(n) }
         guard kanVises() else { return }
         do {
             let d = henne ? try await ElisabethOkt.shared.rest("GET", k.tabell, sporring, nil, nil) : try await API.shared.rest("GET", k.tabell, query: sporring)

@@ -25,7 +25,7 @@ function Landskap({ slag, stor }: { slag: string; stor: boolean }) {
 function Flis(p: FlisProps) {
   const na = useNa(60000), g = useGjor(), f = form(p), { profil } = useSkjerm(), l = useLager<Lager>('ferien', { sted: '', fra: '', til: '', pakk: PAKK, plan: [], onsker: [] }, g), [fane, settFane] = useState<'pakk' | 'plan'>('pakk');
   const idag = isoDag(na), sted = l.v.sted, slutt = l.v.til || l.v.fra, tom = !l.v.fra || slutt < idag, fra = tom ? '' : l.v.fra, til = tom ? '' : slutt, n = fra ? dagerFra(na, fra) : 0, her = !tom && fra <= idag;
-  const vaer = (useKilde('vaer.ferie').data ?? (useKilde('vaer').data as Vaersted[] | undefined)?.find((x) => !!sted && x.sted.toLowerCase() === sted.toLowerCase())) as Vaersted | undefined, vakter = useKilde('vakter').data;
+  const ferievaer = useKilde('vaer.ferie').data, stedene = useKilde('vaer').data, vaer = (ferievaer ?? (stedene as Vaersted[] | undefined)?.find((x) => !!sted && x.sted.toLowerCase() === sted.toLowerCase())) as Vaersted | undefined, vakter = useKilde('vakter').data;
   const pakket = l.v.pakk.filter((x) => x.ferdig).length, slag = valgt(p, 'utseende', 'sjo');
   // Neste vinterferie (uke 8), påske og fellesferie: ett trykk, så teller flisa ned
   const aar = new Date(na).getFullYear();

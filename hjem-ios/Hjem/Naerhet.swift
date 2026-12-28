@@ -250,6 +250,19 @@ final class Naerhet: NSObject, ObservableObject {
         }
     }
 
+    /// Kontoen til den som er tett ved skjermen, så veggen kan vise profilen til den som kommer (av som standard). Åpner ingenting.
+    @Published private(set) var hvem: String?
+    private func finnHvem(_ inn: Int, _ ut: Int, _ på: Bool) {
+        var best: [String: Double] = [:]
+        if på, !besøk { for v in sett.values { if let k = konto(v.enhet) { best[k] = max(best[k] ?? -999, v.snitt) } } }
+        let l = best.sorted { $0.value > $1.value }
+        var ny = hvem
+        if let h = hvem, (best[h] ?? -999) <= Double(min(inn, ut)) { ny = nil }
+        // Tydelig sterkest, så den ikke bytter fram og tilbake når begge står der
+        if let f = l.first, f.value > Double(inn), l.count < 2 || f.value - l[1].value > 6 { ny = f.key }
+        if ny != hvem { hvem = ny }
+    }
+
     /// Grovt hvor nær en knyttet enhet er. Aldri hvilken.
     var nivå: String { signal.map { $0 > Self.tall(Self.innNøkkel, Self.innStandard) ? "naer" : $0 > -75 ? "i rommet" : "langt unna" } ?? "ingen" }
 
@@ -281,6 +294,7 @@ final class Naerhet: NSObject, ObservableObject {
         let inn = Self.tall(Self.innNøkkel, Self.innStandard)
         let grenseNå = nær ? min(inn, Self.tall(Self.utNøkkel, Self.utStandard)) : inn
         let bt = UserDefaults.standard.object(forKey: Self.btNøkkel) as? Bool ?? true
+        finnHvem(inn, Self.tall(Self.utNøkkel, Self.utStandard), bt)
         // En modus med «skjul» («Festen») gjelder som Besøk, til den går ut
         let ny = !besøk && RNBro.shared.modus?.skjul != true && (Date() < fingerTil || (bt && Date() > sperretTil && (sterkest ?? -999) > Double(grenseNå)))
         if seteller != sett.count { seteller = sett.count }

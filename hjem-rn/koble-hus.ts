@@ -1,9 +1,11 @@
 import { les } from './bro';
 import type { Kvittering } from './fliser/data';
+import { angreSviktet } from './meny/butikk';
 
 // Huset: fra det flisene ber om («lyset på 40 prosent, varmt») til tjenestene i Home Assistant. Serveren har lista over hva
 // som er lov (supabase/functions/hjem/hus.ts). Angre setter hver lampe slik den sto.
 
+const sviktet = (k?: Kvittering) => { if (k && !k.ok) angreSviktet(k.feil); };
 type D = Record<string, any>;
 type App = (handling: string, data?: D) => Promise<Kvittering>;
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -30,12 +32,12 @@ async function lys(app: App, l: D[]): Promise<Kvittering> {
 }
 async function medAngre(app: App, l: D[]): Promise<Kvittering> {
   const ider = new Set(l.map((x) => x.id)), for_ = hus.filter((e) => ider.has(e.id)).map(slik), k = await lys(app, l);
-  return k.ok ? { ok: true, angre: () => { lys(app, for_); } } : k;
+  return k.ok ? { ok: true, angre: () => { lys(app, for_).then(sviktet, () => angreSviktet('Huset svarte ikke')); } } : k;
 }
 /** Gjør noe, og gir en vei tilbake når det gikk bra */
 async function gjor(p: Promise<Kvittering>, tilbake?: () => Promise<unknown>): Promise<Kvittering> {
   const k = await p;
-  return k.ok ? { ok: true, ...(tilbake ? { angre: () => { tilbake().catch(() => {}); } } : {}) } : k;
+  return k.ok ? { ok: true, ...(tilbake ? { angre: () => { tilbake().then((x) => sviktet(x as Kvittering), () => angreSviktet('Huset svarte ikke')); } } : {}) } : k;
 }
 
 export async function husHandling(h: string, d: D, app: App): Promise<Kvittering | null> {

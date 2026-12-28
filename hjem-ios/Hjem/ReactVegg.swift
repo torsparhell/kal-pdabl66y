@@ -67,15 +67,23 @@ final class RNKode: ObservableObject {
 
     /// Veggen er tegnet uten feil: koden virker
     func oppe() {
+        // En side på telefonen sier ingenting om veggen
+        guard veggFramme > 0 else { return }
         kjørt = true
         lager.removeObject(forKey: Self.prøverNøkkel)
     }
     private var kjørt = false
+    /// Veggen er på skjermen. Bare den kan avgjøre om koden er dårlig, aldri en side på telefonen.
+    private var veggFramme = 0
+    func veggen(_ på: Bool) {
+        veggFramme = max(0, veggFramme + (på ? 1 : -1))
+        if på, startet, !stoppet, !kjørt { noterForsøk() }
+    }
     private var feil = 0
     /// Koden kastet en feil. Kommer den før veggen er tegnet, teller det som en mislykket start. Etter to går appen tilbake
     /// til koden som fulgte med. Før ble veggen stående på feilskjermen (28.12.2026).
     func feilet() {
-        guard !kjørt, startet, !stoppet, ReactNativeHostManager.kode != nil else { return }
+        guard veggFramme > 0, !kjørt, startet, !stoppet, ReactNativeHostManager.kode != nil else { return }
         feil += 1
         if feil < 2 { let n = feil; bytt(); feil = n; return }   // ett nytt forsøk først
         guard let sha = aktiv?["sha"] else { return }
@@ -136,6 +144,15 @@ final class RNKode: ObservableObject {
         if let a = lager.dictionary(forKey: Self.aktivNøkkel) as? [String: String], let s = a["sha"], a["motor"] == ReactNativeHostManager.motor, (a["bro"] ?? "1") == String(Self.bro),
            FileManager.default.fileExists(atPath: Self.fil(s).path) { sha = s }
         ReactNativeHostManager.kode = sha == Self.innebygd ? nil : Self.fil(sha)
+        notert = false
+        if veggFramme > 0 { noterForsøk() }
+    }
+    /// Ett forsøk for hver start av koden, også når veggen kommer og går mens den starter
+    private var notert = false
+    private func noterForsøk() {
+        guard !notert else { return }
+        notert = true
+        let sha = ReactNativeHostManager.kode?.deletingPathExtension().lastPathComponent ?? Self.innebygd
         let p = lager.dictionary(forKey: Self.prøverNøkkel)
         let ganger = p?["sha"] as? String == sha ? (p?["ganger"] as? Int ?? 0) : 0
         lager.set(["sha": sha, "ganger": ganger + 1], forKey: Self.prøverNøkkel)
@@ -290,13 +307,14 @@ struct ReactVegg: View {
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)) { _ in bro.meldTilstand() }
         .onChange(of: nærhet.besøk) { bro.meldTilstand() }
-        .onAppear { vegg.rediger = false; følgNærhet(); kode.start() }
+        .onChange(of: nærhet.hvem) { bro.meldTilstand() }
+        .onAppear { vegg.rediger = false; følgNærhet(); kode.veggen(true); kode.start() }
         .onChange(of: nærhet.nær) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.profil) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.rediger) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.oppsett) { bro.meldTilstand() }
         .onChange(of: vegg.visLeggTil) { if vegg.visLeggTil { vegg.visLeggTil = false; bro.leggTil() } }
-        .onDisappear { vegg.rediger = false }
+        .onDisappear { vegg.rediger = false; kode.veggen(false) }
     }
 
     /// Oppsettet bytter av seg selv, men aldri midt i en redigering (som på den vanlige veggen)
@@ -460,6 +478,7 @@ private struct RNSide: View {
         case .sparing:
             NavigationStack { SparingView().navigationTitle("Sparing").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } } }
                 .environmentObject(MacData.shared).environmentObject(Store.shared)
+        case .kamera: SelfieKamera { RNKamera.shared.ferdig($0); lukk() }.ignoresSafeArea().interactiveDismissDisabled().onDisappear { RNKamera.shared.ferdig(nil) }
         case .elisabeth: NavigationStack { ElisabethSide(ferdig: { lukk() }).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } } }
         case .nyHendelse(let d, let tittel):
             EventEditorView(draft: { var u = EventDraft.at(d); u.title = tittel; return u }()).environmentObject(kalender.lager).environmentObject(kalender.lager.settings).environmentObject(kalender.vær)

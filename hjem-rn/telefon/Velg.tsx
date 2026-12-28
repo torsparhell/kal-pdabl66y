@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { MALER } from '../egne/maler';
 import { FARGENAVN, SYMBOLER } from '../egne/skjema/skjema';
@@ -7,7 +7,7 @@ import type { FlisType, Kategori } from '../fliser/typer';
 import { Brikke, Sokefelt, Tk, useFarger } from '../meny/deler';
 import { bruk, finnType, katalog, listeValg, minRekkefolge, populaere } from '../meny/katalog';
 import { useLager } from '../meny/lager';
-import { forHvem, navnPaa, profil } from '../meny/vegg';
+import { forHvem, kanHentes, navnPaa, profil } from '../meny/vegg';
 import { KATEGORIER } from '../tema/temaer';
 import { kladder, slett, somFlis, verdier } from './kladd';
 import { type Favoritt, favoritter } from './favoritt';
@@ -26,7 +26,7 @@ const INGEN = {};
 /** Alt han kan velge, i samme rekkefølge som «Legg til» på veggen */
 function useCeller(kat: string, sok: string): Celle[] {
   const v = listeValg(), p = profil(), skjult = new Set(v.skjult ?? []), b = bruk(), s = sok.trim().toLowerCase(), egen = finnType('egen');
-  const l = katalog().filter((t) => t.type !== 'bunke' && t.type !== 'egen' && !skjult.has(t.type) && tillattFor(t.type) && (p === 'Tor' ? !hennes(t) : forHvem(t.type, INGEN, p)));
+  const l = katalog().filter((t) => t.type !== 'bunke' && kanHentes(t) && t.type !== 'egen' && !skjult.has(t.type) && tillattFor(t.type) && (p === 'Tor' ? !hennes(t) : forHvem(t.type, INGEN, p)));
   const maler: Celle[] = egen && tillattFor('egen') ? MALER.map((m) => ({ n: 'egen:' + m.navn, t: { ...egen, navn: m.navn, ikon: SYMBOLER[m.symbol], farge: FARGENAVN[m.farge], under: 'Ferdig, og kan endres med ord', populær: 30 }, valg: { beskrivelse: m } })) : [];
   const navn = (t: FlisType) => v.navn?.[t.kategori] || t.kategori, passer = (t: FlisType) => (!kat || t.kategori === kat) && (!s || `${t.navn} ${t.under} ${navn(t)}`.toLowerCase().includes(s));
   const alle = [...l, ...maler.map((m) => ({ ...m.t, type: m.n }))].filter(passer), rekke = v.sorter === 'min' ? minRekkefolge(alle, v.orden ?? [], b).map((x) => x.t) : populaere(alle, b);
@@ -38,6 +38,8 @@ export function Velg({ vegg, filter, settFilter, velg, fortsett, tilVegg, tilbak
   const f = useFarger(), m = useMaal(), [soker, settSoker] = useState(!!filter.sok), v = listeValg(), celler = useCeller(filter.kat, filter.sok), kl = kladder().filter((k) => !k.sender), liste = useRef<FlatList<Celle>>(null), forst = useRef(filter.y);
   const n = Math.max(2, Math.floor(m.bredde / 190)), b = Math.floor((m.bredde - 2 * PLASS - (n - 1) * 12) / n), h = Math.round((b * 170) / 346), venter = linje(vegg);
   const kats = useMemo(() => [...(v.katOrden ?? []), ...KATEGORIER.filter((k) => !v.katOrden?.includes(k))].filter((k) => katalog().some((t) => t.kategori === k && tillattFor(t.type))) as Kategori[], [v.katOrden]);
+  // Etter «Lagre til senere» ligger favoritten øverst, og da skal han se den
+  useEffect(() => { if (!filter.y && !filter.sok && !filter.kat) liste.current?.scrollToOffset({ offset: 0, animated: false }); }, [favoritter().length]);
   const til = (e: Partial<Filter>) => { settFilter({ ...e, y: 0 }); liste.current?.scrollToOffset({ offset: 0, animated: false }); };
   const vis: (Celle | 'egen')[] = !filter.sok && !filter.kat && tillattFor('egen') && finnType('egen') ? ['egen', ...celler] : celler;
   const lagKort = (

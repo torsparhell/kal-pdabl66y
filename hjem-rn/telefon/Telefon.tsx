@@ -59,7 +59,7 @@ function Sider({ lukk }: { lukk: () => void }) {
     const q = 'k' in s ? hentKladd(s.k) : null;
     if ('k' in s && !q) return null;
     if (s.s === 'tilpass') return <Tilpass k={q!} tilbake={tilbake} videre={() => frem({ s: 'plasser', k: s.k })} />;
-    return <Plasser k={q} vegg={vegg} settVegg={settVegg} tilbake={tilbake} hent={(f, v) => { const n = fraVegg(f, v); frem({ s: 'tilpass', k: n.id }); }} tilListe={() => { settSider([{ s: 'velg' }]); gli(-width * 0.2); }} ferdig={() => { settSider([{ s: 'velg' }, { s: 'vegg' }]); }} />;
+    return <Plasser k={q} vegg={vegg} settVegg={settVegg} tilbake={tilbake} hent={(f, v) => { const n = fraVegg(f, v); frem({ s: 'tilpass', k: n.id }); }} tilListe={() => { settFilter({ kat: '', sok: '', y: 0 }); settSider([{ s: 'velg' }]); gli(-width * 0.2); }} ferdig={() => { settSider([{ s: 'velg' }, { s: 'vegg' }]); }} />;
   };
   // Lista blir liggende under, så den står der han slapp den. De andre sidene tegnes bare når de er framme.
   return (

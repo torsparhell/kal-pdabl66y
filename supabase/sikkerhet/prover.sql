@@ -95,7 +95,8 @@ begin
     n := n + 1;
     -- Feilkoder som viser at tilgangssjekken slo til, eller tomt svar. Alt annet må ses på.
     -- «false» er et nei fra funksjonene til e-postkopien og bildekopien (feil nøkkel), men godtas ikke fra andre.
-    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') and not (r = 'OK false' and q.nm in ('epostkopi_registrer', 'epostkopi_meld', 'bildekopi_registrer', 'bildekopi_meld', 'meldingskopi_meld')) then galt := galt || q.f || '; '; end if;
+    -- PT404 er svaret «finnes ikke» fra adressen til React Native-koden
+    if r not in ('NEI 28000', 'NEI 42501', 'NEI P0001', 'OK <tom>', 'OK {}', 'OK []', 'OK ') and not (r = 'OK false' and q.nm in ('epostkopi_registrer', 'epostkopi_meld', 'bildekopi_registrer', 'bildekopi_meld', 'meldingskopi_meld')) and not (r = 'NEI PT404' and q.nm = 'hjem_rn_kode') then galt := galt || q.f || '; '; end if;
   end loop;
   insert into svar (prove, ok, merknad) values ('Åpne funksjoner (' || n || ') sier nei eller svarer tomt uten riktig nøkkel', galt = '', nullif(galt, ''));
 end $$;
@@ -145,6 +146,17 @@ select 'Nye funksjoner er lukket for alle til noen gir tilgang', count(*) = 0, s
 insert into svar (prove, ok, merknad)
 select 'Ingen funksjon har mistet tilgangen siden siste nattvakt (drop + create uten grant)', count(*) = 0, string_agg(funksjon || ' → ' || rolle, '; ')
   from public.funksjoner_mistet_tilgang();
+
+-- Rader i hjem_innstillinger som appene bare leser
+do $$
+declare eier jsonb := jsonb_build_object('role', 'authenticated', 'sub', substring(pg_get_functiondef('public.is_owner()'::regprocedure) from '[0-9a-f]{8}-[0-9a-f-]{27}')); galt text := ''; r text; x record;
+begin
+  for x in select * from (values ('hjem.prove.rn', 'NEI 42501'), ('hjem.tillatt', 'NEI 42501'), ('hjem.prove.rn.vegg.oppdiktet.Tor.borte', 'OK hjem.prove.rn.vegg.oppdiktet.Tor.borte')) v(id, fasit) loop
+    r := pg_temp.som('authenticated', eier, format('insert into public.hjem_innstillinger (id, data) values (%L, ''{"v": []}'') on conflict (id) do update set data = excluded.data returning id', x.id));
+    if r is distinct from x.fasit then galt := galt || x.id || ': ' || r || '; '; end if;
+  end loop;
+  insert into svar (prove, ok, merknad) values ('Innstillinger: eieren kan skrive veggene, men ikke de to radene appene bare leser', galt = '', nullif(galt, ''));
+end $$;
 
 -- Engangskoden til Home Assistant: verken tabellen eller endringsloggen (som kjøringene kan lese) har den i klartekst
 do $$

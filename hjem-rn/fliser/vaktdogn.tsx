@@ -10,7 +10,7 @@ import type { FlisProps, FlisType } from './typer';
 const MIN = 60000, TIME = 60 * MIN;
 
 function Flis(p: FlisProps) {
-  const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('vakter'), hus = useKilde('hus'), styrBil = useKilde('bil.styring').data?.tilstand === 'godkjent';
+  const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('vakter'), hus = useKilde('hus');
   const l = useLager<{ flytt: Record<string, number> }>('vaktdogn', { flytt: {} }, g), sover = useLager<{ til?: number; fra?: number; hvem?: string }>('sover', {}, g);
   const vakter = [...(k.data ?? [])].sort((a, b) => a.start - b.start), v = nesteVakt(vakter, na);
   const o = { sovn: tall(p, 'sovn', 8), klar: tall(p, 'klar', 45), reise: useReise(p).min };
@@ -78,7 +78,7 @@ function Flis(p: FlisProps) {
             <Tx str={20} midt>{`${VAKTNAVN[v.slag]} ${naar(iso, na)}, ${klokka(v.start)}–${klokka(v.slutt)}`}</Tx>
             <Knapper>
               <Kn sterk ikon="moon.fill" tekst="Sover nå" trykk={() => sover.gjor('Stille til du skal opp', () => ({ fra: Date.now(), til: d.opp > na ? d.opp : na + o.sovn * TIME, hvem: 'Tor' }))} />
-              {varm && styrBil && d.gaa > na && d.gaa - na < TIME ? <Kn ikon="thermometer.sun.fill" tekst="Varm bilen" trykk={() => { g.kjor('Bilen varmes opp', 'bil.varme', { id: varm.id, paa: true }); }} /> : null}
+              {varm && d.gaa > na && d.gaa - na < TIME ? <Kn ikon="thermometer.sun.fill" tekst="Varm bilen" trykk={() => { g.kjor('Bilen varmes opp', 'bil.varme', { id: varm.id, paa: true }); }} /> : null}
             </Knapper>
           </Kolonne>
           <Kolonne tittel="Fram til du er hjemme igjen">

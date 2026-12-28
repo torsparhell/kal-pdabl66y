@@ -66,6 +66,7 @@ public enum GjorelisteUtlogging {
         GjoreLive.shared.stopp()
         if let s = Holder.shared.store { s.loggedIn = false; s.ko = []; s.tasks = [] }
         Holder.shared.store = nil
+        GjorelisteBro.glemAngre()
         Holder.shared.sist = .distantPast
         API.shared.glemVert()
         LocalCache.clear()

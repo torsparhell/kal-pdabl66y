@@ -681,17 +681,26 @@ final class MacData: ObservableObject {
 
     /// Det en skyvebryter gjør, vises med en gang
 
+    private func settLys(_ id: String, på: Bool) async {
+        settLokalt(id, state: på ? "on" : "off")
+        await haKall("light", på ? "turn_on" : "turn_off", ["entity_id": id], oppdaterEtter: 0.8)
+    }
     func veksleLys(_ x: HAEntitet) async {
         // Sier hva lyset skal bli, ikke «veksle»: var tilstanden på skjermen gammel, gikk lyset motsatt vei
         let av = x.state == "on"
-        settLokalt(x.id, state: av ? "off" : "on")
-        await haKall("light", av ? "turn_off" : "turn_on", ["entity_id": x.id], oppdaterEtter: 0.8)
+        #if os(iOS)
+        SwiftGjort.shared.meld("hus.lys", av ? "Lyset er slått av" : "Lyset er tent") { [weak self] in Task { await self?.settLys(x.id, på: av) } }
+        #endif
+        await settLys(x.id, på: !av)
     }
 
     func alleLysAv() async {
         let pa = lys.filter { $0.state == "on" }
         for x in pa { settLokalt(x.id, state: "off") }
         guard !pa.isEmpty else { return }
+        #if os(iOS)
+        SwiftGjort.shared.meld("hus.lysAv", "Alle lysene er slått av") { [weak self] in Task { for x in pa { await self?.settLys(x.id, på: true) } } }
+        #endif
         await haKall("light", "turn_off", ["entity_id": pa.map(\.id)])
     }
 

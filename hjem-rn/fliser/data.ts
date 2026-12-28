@@ -1,11 +1,19 @@
 import { useContext, useSyncExternalStore } from 'react';
 import { kobling, ProvCtx } from '../telefon/prov';
+import { vaskKilde } from './vask';
 
 // Data og handlinger til flisene. I appen fyller broen disse (settKilde og settUtforer); i nettleserprøven fyller prove.ts dem.
 // Kilde uten data: status «mangler». Aldri oppdiktede tall i appen.
 
 export type Kilde<D> = { status: 'klar' | 'henter' | 'mangler' | 'feil' | 'laast'; data?: D; hentet?: number; feil?: string };
-export type Kvittering = { ok: boolean; id?: string; angre?: () => void; feil?: string };
+export type Kvittering = {
+  ok: boolean; id?: string; angre?: () => void; feil?: string;
+  /** Angre virker bare så lenge, i sekunder */ frist?: number;
+  /** Han avbrøt selv. Ingenting ble gjort, og ingenting er feil. */ avbrutt?: boolean;
+  /** Vi vet ikke om det gikk (bilen svarte ikke). Vises som det er, uten «Prøv igjen». */ ukjent?: boolean;
+};
+/** Det boblen trenger å vite fra svaret */
+export const fristen = (k: Kvittering) => (k.frist ? { frist: k.frist * 1000 } : {});
 
 export type Vakt = { id: string; start: number; slutt: number; tittel: string; slag: 'tidlig' | 'dag' | 'sen' | 'natt' | 'reserve' | 'annet'; oppgaver?: { tid?: number; sted?: string; tekst: string }[] };
 export type Hendelse = { id: string; tittel: string; start: number; slutt: number; heldag: boolean; kalender: string; kalenderId: string; farge: string; sted?: string };
@@ -36,7 +44,9 @@ const onsket = new Map<string, number>();
 let onsker: ((navn: string[]) => void) | null = null;
 const MANGLER: Kilde<never> = { status: 'mangler' };
 
-export function settKilde(navn: string, k: Kilde<unknown>) { kilder = { ...kilder, [navn]: k }; lyttere.forEach((l) => l()); }
+export function settKilde(navn: string, k: Kilde<unknown>) { kilder = { ...kilder, [navn]: vaskKilde(navn, k) }; lyttere.forEach((l) => l()); }
+/** Dataene slik de er nå, utenfor tegningen */
+export const lesKilde = (navn: string): Kilde<any> => (kilder[navn] ?? MANGLER) as Kilde<any>;
 export function settUtforer(f: typeof utforer) { utforer = f; }
 /** Broen får vite hvilke kilder veggen trenger nå, så ingenting hentes unødig */
 export function settOnsker(f: typeof onsker) { onsker = f; f?.([...onsket.keys()]); }
@@ -56,6 +66,19 @@ export function useKilde<K extends string>(navn: K): Kilde<K extends keyof Kilde
     };
   }, () => prov ?? kilder[navn] ?? MANGLER) as any;
 }
+
+// ---------- Finnes det noe bak knappen? ----------
+let harKall: (navn: string) => boolean = () => true;
+/** Koblingen sier hvilke handlinger som virker nå */
+export function settHarKall(f: typeof harKall) { harKall = f; lyttere.forEach((l) => l()); }
+/** Skjul knappen når appen ikke kan gjøre det. Den dukker opp av seg selv når den kan. */
+export const useHar = (navn: string): boolean => useSyncExternalStore((l) => { lyttere.add(l); return () => { lyttere.delete(l); }; }, () => harKall(navn));
+
+let harKilde: (navn: string) => boolean = () => true;
+export function settHarKilde(f: typeof harKilde) { harKilde = f; lyttere.forEach((l) => l()); }
+/** Kan koblingen fylle denne kilden? Nei betyr at det ikke hjelper å logge inn eller vente. */
+export const kildeFinnes = (navn: string) => harKilde(navn);
+export const useKildeFinnes = (navn: string): boolean => useSyncExternalStore((l) => { lyttere.add(l); return () => { lyttere.delete(l); }; }, () => harKilde(navn));
 
 /** Handlinger, f.eks. utfor('gjoremal.kryss', { id }). Svarer alltid, og gir «angre» der det går. */
 export async function utfor(handling: string, data: Record<string, unknown> = {}): Promise<Kvittering> {

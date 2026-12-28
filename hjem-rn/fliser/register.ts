@@ -22,6 +22,7 @@ const alle = [smart, kjente1, kjente2, nye, hus, elisabeth, helse, egne, meny].f
 
 /** Finnes samme type to ganger, gjelder den første */
 export const REGISTER: FlisType[] = alle.filter((t, i) => alle.findIndex((x) => x.type === t.type) === i).map((t) => (bareProfil(t) ? t : medSmart(t)));
+// Elisabeths egne fliser er med, men «Legg til» viser dem først når koblingen kan hente dem (kanHentes i meny/vegg.ts)
 settKatalog(REGISTER);
 settStartvalg(Object.fromEntries([smart, kjente1, kjente2, nye, hus, elisabeth, helse, egne, meny].flatMap((m) => { const s = (m as { STARTVALG?: Record<string, unknown> }).STARTVALG; return s ? lista(m).map((t) => [t.type, s] as const) : []; })));
 export default REGISTER;

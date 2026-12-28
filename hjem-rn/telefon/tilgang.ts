@@ -35,6 +35,8 @@ const KILDE: [RegExp, string][] = [
 const KATEGORI: Partial<Record<FlisType['kategori'], string>> = { Oss: 'oss', 'Penger og post': 'budsjett', 'Musikk og bilder': 'musikk', 'Mat og lister': 'lister', 'Tid og vær': 'vegg' };
 const kildeapp = (k: string) => KILDE.find(([r]) => r.test(k))?.[1];
 export const hennes = (t?: FlisType) => bareProfil(t) === 'Elisabeth';
+/** Helsetallene til Tor blir på hans egen profil. De kan ikke slås på for henne, og står derfor ikke på siden. */
+const bareTor = (t: FlisType) => t.kilder.some((k) => /^helse/.test(k));
 /** Nye fliser finner appen sin selv. En app som er av fra start, går foran, så ingenting nytt slipper gjennom ved en glipp. */
 export function appFor(t: FlisType): string {
   if (FLIS[t.type]) return FLIS[t.type];
@@ -47,16 +49,16 @@ export type Tilgang = { apper?: Record<string, boolean>; enkelt?: Record<string,
 const RAD = 'elisabeth';
 export const tilgang = (): Tilgang => lesRaa<Tilgang>(RAD) ?? {};
 export const appPaa = (id: string, v = tilgang()) => v.apper?.[id] ?? !APPER.find((a) => a.id === id)?.av;
-export function flisPaa(t: FlisType, v = tilgang()): boolean { return hennes(t) || t.type === 'bunke' || (v.enkelt?.[t.type] ?? appPaa(appFor(t), v)); }
+export function flisPaa(t: FlisType, v = tilgang()): boolean { if (bareTor(t)) return false; return hennes(t) || t.type === 'bunke' || (v.enkelt?.[t.type] ?? appPaa(appFor(t), v)); }
 /** Spørres av menyene og Smartflisa: kan Elisabeths profil bruke denne typen? Ukjente typer (tegnes av appen) avgjør Swift. */
 export function harTilgang(type: string) { const t = katalog().find((x) => x.type === type); return !t || flisPaa(t); }
 
 /** For en hvilken som helst profil. Bare Elisabeths følger bryterne. */
 export const tillattFor = (type: string, p: string = les().profil) => p !== 'Elisabeth' || harTilgang(type);
 
-export const styrbare = () => katalog().filter((t) => !hennes(t) && t.type !== 'bunke');
+export const styrbare = () => katalog().filter((t) => !hennes(t) && !bareTor(t) && t.type !== 'bunke');
 /** Kilder flisene bruker uten å melde dem i `kilder` */
-const EKSTRA = ['postantall', 'pengeframdrift', 'formueretning', 'dagsverk', 'hjemsted', 'poeng', 'kjeder', 'plakat', 'gjoremaltall', 'kalendere', 'bil.styring'];
+const EKSTRA = ['postantall', 'pengeframdrift', 'formueretning', 'dagsverk', 'hjemsted', 'poeng', 'kjeder', 'plakat', 'gjoremaltall', 'kalendere', 'bil.styring', 'helse'];
 /** Swift kjenner ikke flisene. Den får ferdige lister, og sender aldri data som ikke står der. */
 export function utregnet(v: Tilgang): Tilgang {
   const l = styrbare(), paa = l.filter((t) => flisPaa(t, v)), apper = new Set(paa.map(appFor)), felles = new Set(['skjerm', 'kilder', 'broen']);

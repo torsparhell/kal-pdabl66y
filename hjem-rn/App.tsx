@@ -1,55 +1,54 @@
+import { Telefon } from './telefon/Telefon';
+import { TilgangTelefon } from './telefon/Tilgangsside';
 import * as Haptics from 'expo-haptics';
 import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, View } from 'react-native';
-import { EndreArk, LeggTilArk } from './ark';
-import { alleInnhold, andreOppsett, be, type Flis, fliser, husk, innhold, type Innhold, lagreFliser, lagreInnhold, les, nyId, si, start, storValg, useTilstand, utfort } from './bro';
+import { alleInnhold, be, type Flis, husk, innhold, type Innhold, lagreRad, si, slettRad, start, storValg, useTilstand, utfort } from './bro';
+import './fliser/register';
+import { timerFramme } from './fliser/timer';
 import { Bevegelse, type Runde, useRolig } from './bevegelse';
 import { Ikon, Knapp, T } from './felles';
 import { koble, useKobling } from './koble';
+import { kobleSwiftGjort } from './nylig';
 import { Konfetti } from './konfetti';
-import { dagen, NyFlis, STANDARD, useNa } from './nyeFliser';
-import { Topp } from './topp';
+import { DraLag, draAktiv } from './dra/dra';
+import { kobleVegg } from './dra/vegg';
+import { boble, bobleramme, glemGjort } from './meny/butikk';
+import { Byttelag, Fullinje } from './meny/bytt';
+import { Bobla } from './meny/deler';
+import { Endre } from './meny/Endre';
+import { Innstillinger } from './meny/Innstillinger';
+import { tegnesHer } from './meny/katalog';
+import { kobleLager } from './meny/lager';
+import { LeggTil } from './meny/LeggTil';
+import { KOL, over, type Plass, plasser, RAD } from './meny/plass';
+import { Glod, RNFlis, Trykkflate, Voks } from './meny/RNFlis';
+import { useSpol, visSpol } from './meny/tid';
+import { favoritt, Flisvakter, HilsenVedBytte, kanEndre, nyttB, settPaa, storTid, tommeB, trykkPaa, useVeggvakt } from './meny/vakt';
+import { angreVegg, fliser, flisStil, fullB, lagreFliser, leggTil as nyFlisPaa, settValg, stedet, synlige, taBort, valgFor, visStil } from './meny/vegg';
+import { Hurtigrad, hurtigB, Oversikt, oversiktB, SpolLinje, Spolramme, Stripe, useFingre, useStripe } from './meny/Veggdeler';
+import { veggvalg } from './meny/veggvalg';
+import { dagen, useNa } from './nyeFliser';
+import { Toppen, useEgenTopp } from './topp';
+import { Bakgrunn } from './tema/bakgrunn';
+import { Feiringslag } from './tema/feiring';
+
+kobleLager({ skriv: lagreRad, slett: slettRad });
+kobleVegg({
+  leggTil: (type, valg, plass) => { const for_ = fliser(), sted = stedet(), id = nyFlisPaa(type, valg, { hit: plass && { ...plass, b: 1, h: Math.min(2, plass.h) } }); const etter = fliser(); return id ? { ok: true, id, angre: () => { angreVegg(for_, etter, sted); } } : { ok: false, feil: 'Veggen er full' }; },
+  settValg: (id, endring) => { const f = fliser().find((x) => x.id === id); return f ? { ok: true, angre: settValg(f, endring) } : { ok: false, feil: 'Flisa er borte' }; },
+  taBort: (id) => { const f = fliser().find((x) => x.id === id); if (f) taBort(f); }, boble,
+});
 
 // Veggen i React Native (Tor 28.12.2026): nye funksjoner kan komme over nett. De ekte flisene (Gjøreliste, Almanakk osv.)
 // tegnes av Swift under dette laget, der vi har satt av plass (RNBro.swift).
 
-const TOPP = 52, STOR_TID = 15 * 60000;
-const LUFT = 10, KOL = 3, RAD = 4;
+const TOPP = 52;
+const LUFT = 10;
 /** Flisene med egen knapp øverst til høyre (listeknappen i Spotify, pluss på listene): der står Maksimer til venstre for den */
 const storHoyre = (f: Flis) => ((f.type === 'spotify' && f.b * f.h > 1) || f.type === 'handle' || f.type === 'huske' ? 48 : 0);
-/** Størrelsen en flis fra appen får med ett trykk i «Legg til». Mangler den her: 1 × 2. */
-const APPSTR: Record<string, [number, number]> = { klokke: [1, 1], vaer: [1, 1], kalender: [1, 3], prikkalender: [2, 3], jobb: [1, 2], bilder: [1, 2], smart: [1, 2], spotify: [1, 1], formue: [1, 1] };
-const erNy = (f: Flis) => !!STANDARD[f.type as Innhold['type']];
-const over = (a: Flis, b: Flis) => a.x < b.x + b.b && b.x < a.x + a.b && a.y < b.y + b.h && b.y < a.y + a.h;
+const erNy = (f: Flis) => tegnesHer(f.type);
 const klem = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-
-function ledig(andre: Flis[], b: number, h: number): { x: number; y: number } | null {
-  for (let y = 0; y + h <= RAD; y++) for (let x = 0; x + b <= KOL; x++) if (!andre.some((a) => over({ id: '', type: '', x, y, b, h }, a))) return { x, y };
-  return null;
-}
-
-/** Setter flisa på plass. De den havner oppå, flyttes til ledig sted. Får de ikke plass, gjelder ikke flyttingen. */
-function plasser(alle: Flis[], f: Flis): Flis[] | null {
-  let ut = [...alle.filter((a) => a.id !== f.id && !over(a, f)), f];
-  for (const t of alle.filter((a) => a.id !== f.id && over(a, f)).sort((a, b) => b.b * b.h - a.b * a.h)) {
-    const p = ledig(ut, t.b, t.h);
-    if (!p) return null;
-    ut = [...ut, { ...t, ...p }];
-  }
-  return ut;
-}
-
-/** Ny flis: ønsket størrelse, eller den største som får plass */
-function medNy(alle: Flis[], id: string, type: string, b: number, h: number, felt: object = {}): Flis[] | null {
-  for (const [bb, hh] of [[b, h], [b, 1], [1, h], [1, 2], [1, 1]]) {
-    if (bb > b || hh > h) continue;
-    const p = ledig(alle, bb, hh);
-    if (p) return [...alle, { ...felt, id, type, ...p, b: bb, h: hh }];
-  }
-  return null;
-}
-
-type Plass = { x: number; y: number; b: number; h: number };
 
 /** De tomme rutene som størst mulige rektangler, aldri oppå hverandre. Et hull formet som en L blir flere. */
 export function tomme(alle: Plass[]): Plass[] {
@@ -68,22 +67,12 @@ export function tomme(alle: Plass[]): Plass[] {
   }
 }
 
-/** Flisa i akkurat den størrelsen: ledig plass først, ellers der de som ligger i veien kan flyttes */
-function medStr(alle: Flis[], f: Flis): Flis[] | null {
-  const p = ledig(alle, f.b, f.h);
-  if (p) return [...alle, { ...f, ...p }];
-  for (let y = 0; y + f.h <= RAD; y++) for (let x = 0; x + f.b <= KOL; x++) {
-    const ut = plasser(alle, { ...f, x, y });
-    if (ut) return ut;
-  }
-  return null;
-}
-
 type Dra = { id: string; dx: number; dy: number; hjorne: boolean };
-type Boble = { tekst: string; angre?: () => void };
 
 function Vegg() {
   const t = useTilstand();
+  useEgenTopp();
+  useEffect(() => (t.klar ? kobleSwiftGjort() : undefined), [t.klar]);
   // y: hvor veggen begynner under toppmenyen. Appen måler fra toppen av siden.
   const [mal, settMal] = useState({ b: 0, h: 0, y: 0 });
   const [dra, settDra] = useState<Dra | null>(null);
@@ -91,10 +80,11 @@ function Vegg() {
   const [leggTil, settLeggTil] = useState(false);
   /** Den tomme plassen han trykket på. null: «Legg til» øverst, som finner plass selv. */
   const [hit, settHit] = useState<Plass | null>(null);
-  const [boble, settBoble] = useState<Boble | null>(null);
   /** Flisa som dekker hele veggen, og når den ble det */
-  const [stor, settStor] = useState<{ id: string; tid: number } | null>(null);
-  const alle = fliser();
+  const [stor, settStor] = useState<{ id: string; tid: number; fra?: { x: number; y: number; b: number; h: number } } | null>(null);
+  const na = useNa(30000), stripe = useStripe(), spol = useSpol(), bobler = bobleramme.bruk(), oversikt = oversiktB.bruk(), nytt = nyttB.bruk(), fingre = useFingre(), full = fullB.bruk(), valgene = veggvalg(), utseende = visStil();
+  useVeggvakt(na, t.enhet !== 'iphone');
+  const alle = synlige(fliser(), na, tommeB.bruk(), t.rediger), endrer = kanEndre(), nederst = t.egenTopp && valgene.toppmeny === 'nederst', spolt = spol.til !== null;
   // Åpningen spilles når veggen bytter mellom Nær og Borte, som på den vanlige veggen
   const rolig = useRolig();
   const sistNaer = useRef<boolean | null>(null), runde = useRef<Runde>({ nr: 0, tid: 0 });
@@ -105,20 +95,35 @@ function Vegg() {
   const cb = (mal.b - 2 * LUFT - LUFT * (KOL - 1)) / KOL, ch = (mal.h - LUFT - LUFT * (RAD - 1)) / RAD;
 
   useEffect(() => { if (t.leggTil) { settHit(null); settLeggTil(true); utfort('leggTil'); } }, [t.leggTil]);
-  useEffect(() => {
-    if (!boble) return;
-    const u = setTimeout(() => settBoble(null), 6000);
-    return () => clearTimeout(u);
-  }, [boble]);
+  useEffect(() => { if (t.spol) visSpol(); }, [t.spol]);
+  const [innst, settInnst] = useState(false);
+  useEffect(() => { if (t.innst) settInnst(true); }, [t.innst]);
+
+  // Ikke plass til den han la til: arket går bort, og han peker på flisa som skal byttes ut
+  useEffect(() => { if (full) { settLeggTil(false); settHit(null); settStor(null); } }, [full]);
+
+  // Byttes profilen også fra toppmenyen, skal den neste ikke se det den forrige gjorde
+  const forrige = useRef(t.profil);
+  useEffect(() => { if (forrige.current !== t.profil) glemGjort(); forrige.current = t.profil; }, [t.profil]);
 
   const erStor = (f: Flis) => stor?.id === f.id;
-  const maksimer = (id: string) => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); settStor({ id, tid: Date.now() }); };
+  const maksimer = (id: string) => {
+    const f = alle.find((x) => x.id === id);
+    if (!f || spolt) return;
+    settPaa(id); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); settStor({ id, tid: Date.now(), fra: ramme(f) });
+    if (valgene.huskStor) husk('stor', id);
+    if (valgene.fortsett && erNy(f)) lagreRad('sist.stor', { flis: f, vegg: t.vegg ?? 'gang', navn: valgFor(f).navn || '', tid: Date.now() });
+  };
+  /** Fra et ark: slår av Rediger og viser flisa stor når arket er borte */
+  const aapneStor = (id: string) => { si({ type: 'rediger', paa: false }); setTimeout(() => settStor({ id, tid: Date.now() }), 500); };
+  const minimer = () => { settStor(null); if (valgene.huskStor) husk('stor', ''); };
   /** Trykk utenfor knapper og avkrysning: maksimerer flisa, og minimerer den når den er stor (Tor 28.12.2026) */
   const trykket = (id: string) => {
-    if (!stor) { maksimer(id); return; }
+    if (draAktiv()) return;
+    if (!stor) { const f = alle.find((x) => x.id === id); if (f) trykkPaa(f, 'trykk', { stor: () => maksimer(id), rediger: hold }); return; }
     if (stor.id !== id) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    settStor(null);
+    minimer();
   };
   const ramme = (f: Flis) => {
     if (erStor(f)) return { x: LUFT, y: TOPP, b: mal.b - 2 * LUFT, h: mal.h - TOPP - LUFT };
@@ -128,62 +133,60 @@ function Vegg() {
   };
 
   // Konfetti: én gang per dag på hver skjerm, til han trykker
-  const na = useNa(60000);
   const idag = dagen(new Date(na));
   const fest = alle.map((f) => ({ id: f.id, i: f.type === 'nedtelling' ? innhold(f.id) : undefined })).find((x) => x.i?.dato === idag && t.husk['feiret.' + x.id] !== idag);
+  const endreFlis = endre ? alle.find((f) => f.id === endre) : undefined;
   const visFest = !!fest && !t.rediger && !endre && !leggTil;
 
-  // Minimeres av seg selv 15 minutter etter siste berøring, når redigeringen starter, og når flisa ikke er på veggen lenger (låst, annen profil)
-  const storBorte = !!stor && (t.rediger || na - Math.max(stor.tid, t.sistRort) >= STOR_TID || !alle.some(erStor));
-  useEffect(() => { if (storBorte) settStor(null); }, [storBorte]);
+  // Minimeres av seg selv etter tiden han har valgt (15 minutter), når redigeringen starter, og når flisa ikke er på veggen lenger (låst, annen profil)
+  const storBorte = !!stor && (t.rediger || na - Math.max(stor.tid, t.sistRort) >= (storTid(alle.find(erStor)) ?? Infinity) || !alle.some(erStor));
+  useEffect(() => { if (storBorte) minimer(); }, [storBorte]);
+  // En regel, en modus eller en annen skjerm har gjort en flis stor, eller den sto stor da skjermen ble låst
+  const skalStor = stripe?.stor ?? (valgene.huskStor ? t.husk.stor : '') ?? '';
+  useEffect(() => { if (skalStor && t.klar && !t.rediger && alle.some((f) => f.id === skalStor)) settStor({ id: skalStor, tid: Date.now() }); else if (!skalStor && stripe === null) settStor((s) => (s?.fra ? s : null)); }, [skalStor, t.klar]);
   const valg = storValg();
   useEffect(() => {
     if (!t.trykk) return;
     const id = t.trykk.id;
     utfort('trykk');
-    if (valg === 'overalt' && !t.rediger && fliser().some((a) => a.id === id)) trykket(id);
+    if (valg === 'overalt' && !t.rediger && alle.some((a) => a.id === id)) trykket(id);
   }, [t.trykk]);
-  const kanStor = !stor && !t.rediger;
+  const kanStor = !stor && !t.rediger && !spolt;
   // Hold på en flis: rediger, som på den vanlige veggen
-  const hold = () => { if (stor || t.rediger) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); si({ type: 'rediger', paa: true }); };
-  useEffect(() => { if (t.hold) { utfort('hold'); hold(); } }, [t.hold]);
+  const hold = () => { if (draAktiv() || stor || t.rediger || spolt || endrer !== 'alt' || !valgene.holdRediger) return; Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); si({ type: 'rediger', paa: true }); };
+  useEffect(() => { if (t.hold) { const f = alle.find((x) => x.id === t.hold?.id); utfort('hold'); if (f && !stor) trykkPaa(f, 'hold', { stor: () => maksimer(f.id), rediger: hold }); else hold(); } }, [t.hold]);
 
   /** Vuggingen i Rediger, i grader. Flisa han drar, står rolig. Knappene og ramma vugger ikke, så de er lette å treffe. */
   const vugg = (f: Flis) => (t.rediger && !rolig && dra?.id !== f.id ? (f.b * f.h > 2 ? 0.35 : 0.8) : 0);
 
+  /** Temaets farge på flisene Swift tegner */
+  const temaFor = (f: Flis) => { const c = utseende.tema === 'vanlig' ? undefined : flisStil(f.type, {}, utseende).farge; return c ? { farger: [c, c] } : null; };
   // De ekte flisene: si fra til Swift hvor de skal stå. Bobla og feilbanneret ligger foran dem.
-  const ekte = mal.b ? alle.filter((f) => !erNy(f) && (!stor || erStor(f))).map((f) => { const { id, ...flis } = f, r = ramme(f); return { id, flis: { ...flis, type: f.type, ...(erStor(f) ? { x: 0, y: 0, b: KOL, h: RAD } : {}) }, ...r, y: r.y + mal.y, ...(erStor(f) ? { stor: true } : {}), ...(vugg(f) ? { vugg: vugg(f) } : {}) }; }) : [];
+  const ekte = mal.b ? alle.filter((f) => !erNy(f) && (!stor || erStor(f))).map((f) => { const { id, ...flis } = f; return { id, ...(erStor(f) ? { stor: true } : {}), flis: { ...flis, type: f.type, ...(erStor(f) ? { x: 0, y: 0, b: KOL, h: RAD } : {}) }, ...ramme(f), ...(vugg(f) ? { vugg: vugg(f) } : {}), ...(temaFor(f) ?? {}), ...(spolt ? { alfa: 0.3 } : {}) }; }) : [];
   const grep = (f: Flis) => { const r = ramme(f); return valg === 'knapp' ? { x: r.x + r.b - 48 - storHoyre(f), y: r.y, b: 48, h: 48 } : { x: r.x, y: r.y, b: r.b - storHoyre(f), h: 44 }; };
   const foran = [...(stor ? [{ x: 0, y: 0, b: mal.b, h: TOPP }] : []), ...(kanStor && valg !== 'overalt' && mal.b ? alle.filter((f) => !erNy(f)).map(grep) : []),
-    ...(boble ? [{ x: 0, y: mal.h - 90, b: mal.b, h: 90 }] : []), ...(t.feil ? [{ x: 0, y: 0, b: mal.b, h: 70 }] : [])].map((r) => ({ ...r, y: r.y + mal.y }));
-  const melding = JSON.stringify({ type: 'rammer', rammer: ekte, foran, runde: runde.current.nr });
+    ...bobler, ...(t.feil ? [{ x: 0, y: 0, b: mal.b, h: 70 }] : [])];
+  const ned = <R extends { y: number }>(l: R[]) => l.map((r) => ({ ...r, y: r.y + mal.y }));
+  const melding = JSON.stringify({ type: 'rammer', rammer: ned(ekte), foran: ned(foran), runde: runde.current.nr });
   useEffect(() => { si(JSON.parse(melding)); }, [melding]);
   // Veggen er tegnet uten feil: appen beholder denne koden
   const oppe = t.klar && mal.b > 0;
   useEffect(() => { if (oppe) si({ type: 'oppe' }); }, [oppe]);
-  useEffect(() => { si({ type: 'fang', paa: t.rediger || visFest }); }, [t.rediger, visFest]);
+  useEffect(() => { si({ type: 'fang', paa: t.rediger || visFest || oversikt || spolt || !!full }); }, [t.rediger, visFest, oversikt, spolt, full]);
 
   const slipp = (f: Flis, d: Dra, dx: number, dy: number) => {
     settDra(null);
+    if (valgFor(f).fast) { boble('Flisa er låst. Slå av «Lås plass og størrelse» bak blyanten'); return; }
     const ny = d.hjorne
       ? { ...f, b: klem(Math.round(f.b + dx / (cb + LUFT)), 1, KOL - f.x), h: klem(Math.round(f.h + dy / (ch + LUFT)), 1, RAD - f.y) }
       : { ...f, x: klem(Math.round(f.x + dx / (cb + LUFT)), 0, KOL - f.b), y: klem(Math.round(f.y + dy / (ch + LUFT)), 0, RAD - f.h) };
     if (ny.x === f.x && ny.y === f.y && ny.b === f.b && ny.h === f.h) return;
     const naa = fliser(), etter = plasser(naa, ny);
-    if (!etter) { settBoble({ tekst: 'Ikke plass til de andre flisene' }); return; }
+    if (!etter) { boble('Ikke plass til de andre flisene'); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const { naer, profil, vegg } = t;
+    const sted = stedet();
     lagreFliser(etter);
-    settBoble({ tekst: d.hjorne ? 'Størrelsen er endret' : 'Flisa er flyttet', angre: () => lagreFliser(naa, naer, profil, vegg) });
-  };
-
-  const taBort = (f: Flis) => {
-    const for_ = fliser();
-    lagreFliser(for_.filter((a) => a.id !== f.id));
-    const navn = erNy(f) ? innhold(f.id)?.navn || STANDARD[f.type as Innhold['type']].navn : t.typer.find((x) => x.type === f.type)?.navn ?? 'Flisa';
-    // Angre gjelder veggen flisa sto på, også når profilen er byttet imens
-    const { naer, profil, vegg } = t;
-    settBoble({ tekst: `${navn} er tatt bort`, angre: () => lagreFliser(for_, naer, profil, vegg) });
+    boble(d.hjorne ? 'Størrelsen er endret' : 'Flisa er flyttet', () => { angreVegg(naa, etter, sted); });
   };
 
   useEffect(() => {
@@ -198,61 +201,18 @@ function Vegg() {
     const type = t.typer.find((x) => x.type === f.type);
     if (erNy(f) || !type?.stiler) return undefined;
     const livlig = f.utseende ? f.utseende === 'livlig' : !!type.livlig;
-    return { livlig, bytt: () => {
-      const for_ = fliser(), { naer, profil, vegg } = t;
-      lagreFliser(for_.map((a) => (a.id === f.id ? { ...a, utseende: livlig ? 'tradisjonell' : 'livlig' } : a)));
-      settBoble({ tekst: livlig ? 'Flisa er tradisjonell' : 'Flisa er livlig', angre: () => lagreFliser(for_, naer, profil, vegg) });
-    } };
-  };
-
-  const ingenPlass = () => settBoble({ tekst: 'Veggen er full. Ta bort en flis først' });
-  /** Rett i den tomme plassen. Er den fylt fra en annen skjerm imens, finnes plass som ellers. */
-  const iPlassen = (id: string, type: string): Flis[] | null => {
-    const naa = fliser();
-    return hit && !naa.some((a) => over({ id: '', type: '', ...hit }, a)) ? [...naa, { id, type, ...hit }] : null;
-  };
-  const leggPaa = (id: string, i: Innhold): boolean => {
-    const { b, h } = STANDARD[i.type];
-    const etter = iPlassen(id, i.type) ?? medNy(fliser(), id, i.type, b, h);
-    if (!etter) { ingenPlass(); return false; }
-    lagreFliser(etter);
-    // Tors andre oppsett får den også når det er plass
-    const andre = andreOppsett();
-    const ogsaa = andre && !andre.some((a) => a.id === id) ? medNy(andre, id, i.type, b, h) : null;
-    if (ogsaa) lagreFliser(ogsaa, !les().naer);
-    return true;
-  };
-
-  // Størrelsen er valgt på Swift-siden, der flisa vises før den legges til
-  useEffect(() => {
-    const ny = t.nyFlis;
-    if (!ny) return;
-    utfort('nyFlis');
-    const for_ = fliser(), { naer, profil, vegg } = t;
-    if (for_.some((a) => a.id === ny.type)) return;
-    const etter = medStr(for_, { id: ny.type, type: ny.type, x: 0, y: 0, b: klem(ny.b, 1, KOL), h: klem(ny.h, 1, RAD) });
-    if (!etter) { settBoble({ tekst: 'Ikke plass til den størrelsen. Ta bort en flis først' }); return; }
-    lagreFliser(etter);
-    // Måtte noen flyttes, skal det kunne angres
-    if (for_.some((a) => { const b = etter.find((e) => e.id === a.id); return b?.x !== a.x || b?.y !== a.y; })) {
-      settBoble({ tekst: 'Andre fliser er flyttet for å få plass', angre: () => lagreFliser(for_, naer, profil, vegg) });
-    }
-  }, [t.nyFlis]);
-
-  /** Ett trykk: flisa er på veggen, i den tomme plassen, i sin vanlige størrelse eller den største som får plass */
-  const leggTilApp = (type: string) => {
-    const for_ = fliser(), { naer, profil, vegg } = t, [b, h] = APPSTR[type] ?? [1, 2];
-    if (for_.some((a) => a.type === type)) return;
-    const etter = iPlassen(type, type) ?? medNy(for_, type, type, b, h);
-    if (!etter) { ingenPlass(); return; }
-    lagreFliser(etter);
-    settBoble({ tekst: `${t.typer.find((x) => x.type === type)?.navn ?? 'Flisa'} er lagt til`, angre: () => lagreFliser(for_, naer, profil, vegg) });
+    return { livlig, bytt: () => { const for_ = fliser(), sted = stedet(), etter = for_.map((a) => (a.id === f.id ? { ...a, utseende: livlig ? 'tradisjonell' : 'livlig' } : a)); lagreFliser(etter); boble(livlig ? 'Flisa er tradisjonell' : 'Flisa er livlig', () => { angreVegg(for_, etter, sted); }); } };
   };
 
   return (
-    <View style={{ flex: 1 }} pointerEvents="box-none">
-    {t.klar && t.egenTopp ? <Topp boble={(tekst, angre) => settBoble({ tekst, angre })} /> : null}
+    <View style={{ flex: 1, paddingTop: nederst ? LUFT : 0 }} pointerEvents="box-none" {...fingre}>
+    {t.klar && t.egenTopp && !nederst ? <Toppen boble={boble} /> : null}
+    {/* Stripa (bare i Rediger og når en flis er stor) og «Spol fram» ligger under flisene, så de aldri dekker noe */}
     <View style={{ flex: 1 }} pointerEvents="box-none" onLayout={(e: LayoutChangeEvent) => { const l = e.nativeEvent.layout; settMal({ b: l.width, h: l.height, y: l.y }); }}>
+      {mal.b && (utseende.tema !== 'vanlig' || (utseende.bak && utseende.bak.slag !== 'tema')) ? <Bakgrunn temaId={utseende.tema} bak={utseende.bak} b={mal.b} h={mal.h} naa={spol.til ?? na} rolig={rolig} hull={ekte} /> : null}
+      <DraLag fliser={alle.map((f) => ({ id: f.id, type: f.type, ramme: ramme(f) }))} tomme={tomme(alle).map((p) => ({ plass: p, ramme: ramme({ id: '', type: '', ...p }) }))} sperret={t.rediger || !!stor || leggTil || innst || !!endre || spolt || !!full}>
+      <Flisvakter fliser={fliser()} naa={na} maksimer={maksimer} />
+      {valgene.hurtigrad && !t.rediger && !stor ? <Pressable accessible={false} style={StyleSheet.absoluteFill} delayLongPress={600} onLongPress={() => { Haptics.selectionAsync(); hurtigB.sett(true); }} /> : null}
       {/* Under flisene, så draing ikke forstyrres (Tor 28.12.2026) */}
       {mal.b && t.klar && t.rediger ? tomme(alle).map((p) => {
         const r = ramme({ id: '', type: '', ...p });
@@ -269,11 +229,14 @@ function Vegg() {
         // zIndex, ikke ny rekkefølge: bytter flisa plass i lista, mister den fingeren midt i draget
         return (
           <View key={f.id} pointerEvents={stor && !erStor(f) ? 'none' : 'box-none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, opacity: stor && !erStor(f) ? 0 : 1, zIndex: dra?.id === f.id ? 1 : 0 }}>
-            <Bevegelse stil={t.apning ?? 'Vend'} runde={runde.current} plass={f.y * 3 + f.x} midt={{ x: mal.b / 2 - r.x - r.b / 2, y: mal.h / 2 - r.y - r.h / 2 }} vugg={erNy(f) ? vugg(f) : 0} rolig={rolig}>
+            <Bevegelse stil={utseende.overgang?.slag ?? t.apning ?? 'Vend'} runde={runde.current} plass={f.y * 3 + f.x} midt={{ x: mal.b / 2 - r.x - r.b / 2, y: mal.h / 2 - r.y - r.h / 2 }} vugg={erNy(f) ? vugg(f) : 0} rolig={rolig} valg={utseende.overgang}>
               {erNy(f) ? (
-                <Pressable style={{ flex: 1 }} accessible={false} pointerEvents={t.rediger ? 'none' : 'auto'} disabled={t.rediger} delayLongPress={600} onLongPress={hold} onPress={() => { if (valg === 'overalt') trykket(f.id); }}>
-                  <NyFlis id={f.id} b={r.b} h={r.h} stor={erStor(f)} maksimer={() => maksimer(f.id)} />
-                </Pressable>
+                <Trykkflate av={t.rediger || spolt} hold={() => { if (!stor) trykkPaa(f, 'hold', { stor: () => maksimer(f.id), rediger: hold }); }} trykk={() => { if (valg === 'overalt' || valgFor(f).trykk) trykket(f.id); else settPaa(f.id); }} dobbelt={valgene.dobbel ? () => { favoritt(f); } : undefined}>
+                  <Voks key={erStor(f) ? 'stor' : 'liten'} fra={erStor(f) ? stor?.fra ?? null : null} til={r} rolig={rolig}>
+                    <RNFlis f={f} b={r.b} h={r.h} stor={erStor(f)} maksimer={() => maksimer(f.id)} laas={t.rediger || endrer === 'ingen'} />
+                    <Glod paa={nytt.has(f.id) && !t.rediger} rolig={rolig} hjorne={flisStil(f.type, {}, utseende).hjorne} />
+                  </Voks>
+                </Trykkflate>
               ) : null}
               {kanStor && valg === 'knapp' ? (
                 <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storKnapp, { right: storHoyre(f) }]}>
@@ -282,13 +245,13 @@ function Vegg() {
               ) : null}
               {kanStor && valg === 'tittel' ? <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storTittel, { right: storHoyre(f) }]} /> : null}
             </Bevegelse>
-            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={erNy(f) ? () => settEndre(f.id) : t.typer.find((x) => x.type === f.type)?.innstillinger === false ? undefined : () => si({ type: 'innstillinger', flis: f })} stil={stil(f)} grunn={t.smart[f.id] ? `${t.smart[f.id].navn}: ${t.smart[f.id].grunn.toLowerCase()}` : undefined} /> : null}
+            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={erNy(f) ? () => settEndre(f.id) : t.typer.find((x) => x.type === f.type)?.innstillinger === false ? undefined : () => si({ type: 'innstillinger', flis: f })} stil={stil(f)} /> : null}
           </View>
         );
       }) : null}
 
       {stor ? (
-        <View style={st.minimer}><Knapp tekst="Minimer" ikon="arrow.down.right.and.arrow.up.left" trykk={() => settStor(null)} /></View>
+        <View style={st.minimer}><Knapp tekst="Minimer" ikon="arrow.down.right.and.arrow.up.left" trykk={minimer} /></View>
       ) : null}
 
       {t.feil ? (
@@ -299,63 +262,29 @@ function Vegg() {
         </View>
       ) : null}
 
-      {boble ? (
-        <View style={st.boble}>
-          <T style={{ fontSize: 17, flexShrink: 1 }}>{boble.tekst}</T>
-          {boble.angre ? <Knapp tekst="Angre" ikon="arrow.uturn.backward" trykk={() => { boble.angre?.(); settBoble(null); }} /> : null}
-        </View>
-      ) : null}
+      </DraLag>
+      {full ? <Byttelag full={full} fliser={alle} ramme={ramme} /> : null}
+      <Bobla vegg />
+      <Hurtigrad rediger={hold} />
+      <Spolramme />
+      <HilsenVedBytte />
+      <Feiringslag b={mal.b} h={mal.h} rolig={rolig} />
+      <Oversikt />
 
       {visFest ? <Konfetti tekst={fest!.i!.hilsen || fest!.i!.navn || 'Dagen er her!'} lukk={() => husk('feiret.' + fest!.id, idag)} /> : null}
 
-      {leggTil ? (
-        <LeggTilArk paa={alle} lukk={() => settLeggTil(false)}
-          ny={(i) => {
-            const id = nyId();
-            lagreInnhold(id, i);
-            settLeggTil(false);
-            // Arkene må få lukke seg før det neste åpnes
-            if (leggPaa(id, i) && i.type !== 'timer') setTimeout(() => settEndre(id), 600);
-          }}
-          fraFor={(id) => { settLeggTil(false); leggPaa(id, innhold(id)!); }}
-          app={(type) => {
-            settLeggTil(false);
-            leggTilApp(type);
-          }} />
-      ) : null}
-      {endre ? <EndreArk id={endre} lukk={() => settEndre(null)} /> : null}
+      {leggTil ? <LeggTil hit={hit} aapne={aapneStor} lukk={() => { settLeggTil(false); settHit(null); }} /> : null}
+      {innst ? <Innstillinger lukk={() => settInnst(false)} /> : null}
+      {endreFlis ? <Endre f={endreFlis} aapne={aapneStor} lukk={() => settEndre(null)} /> : null}
     </View>
+    {full ? <Fullinje full={full} /> : spol.paa ? <SpolLinje /> : stripe && (t.rediger || stor) ? <Stripe /> : null}
+    {t.klar && nederst ? <Toppen boble={boble} /> : null}
     </View>
   );
 }
 
-/** Kjøkkentimerne ringer uansett hvilken vegg og profil som vises: appen varsler når den ikke er framme, og spiller lyden når
- *  timeren ikke står på veggen (ellers ringer flisa selv). */
-function Timere() {
-  const t = useTilstand(), na = useNa(1000), kjent = useRef<Record<string, number>>({}), ringt = useRef(new Set<string>());
-  const timere = alleInnhold().filter(([, i]) => i.type === 'timer' && typeof i.slutt === 'number' && i.slutt > 0) as [string, Innhold & { slutt: number }][];
-  const nokkel = timere.map(([id, i]) => `${id}:${i.slutt}`).join();
-  useEffect(() => {
-    if (!t.klar) return;
-    const naa = Object.fromEntries(timere.map(([id, i]) => [id, i.slutt]));
-    for (const id of Object.keys(kjent.current)) if (naa[id] === undefined) be('avlys', { id: 'timer.' + id }).catch(() => {});
-    for (const [id, i] of timere) if (kjent.current[id] !== i.slutt && i.slutt > Date.now()) be('varsle', { id: 'timer.' + id, tid: i.slutt, tittel: i.navn || 'Kjøkkentimer', tekst: 'Tiden er ute' }, 0).catch(() => {});
-    kjent.current = naa;
-  }, [nokkel, t.klar]);
-  useEffect(() => {
-    for (const [id, i] of timere) {
-      const n = `${id}:${i.slutt}`;
-      if (i.slutt > na || na - i.slutt > 60000 || ringt.current.has(n) || fliser().some((f) => f.id === id)) continue;
-      ringt.current.add(n);
-      be('lyd', { navn: 'ring', ganger: 5 }).catch(() => {});
-    }
-  }, [na]);
-  return null;
-}
-function Kobling() { useKobling(); return null; }
-
 /** Minus oppe til venstre, blyant oppe til høyre (bare når flisa har noe å stille inn), stil nede til venstre og dra-hjørne nede til høyre, som på den vanlige veggen */
-function Rediger({ f, settDra, slipp, taBort, endre, stil, grunn }: { grunn?: string; f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre?: () => void; stil?: { livlig: boolean; bytt: () => void } }) {
+function Rediger({ f, settDra, slipp, taBort, endre, stil }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre?: () => void; stil?: { livlig: boolean; bytt: () => void } }) {
   const naa = useRef({ f, slipp, endre });
   naa.current = { f, slipp, endre };
   const lag = (hjorne: boolean) => PanResponder.create({
@@ -379,8 +308,6 @@ function Rediger({ f, settDra, slipp, taBort, endre, stil, grunn }: { grunn?: st
           <Ikon navn={stil.livlig ? 'paintpalette.fill' : 'paintpalette'} />
         </Pressable>
       ) : null}
-      {/* En Smartflis sier hvorfor den viser det den viser */}
-      {grunn ? <View pointerEvents="none" style={st.grunn}><T maxFontSizeMultiplier={1} style={{ fontSize: 14, textAlign: 'center' }}>{grunn}</T></View> : null}
       <View {...str.panHandlers} accessibilityLabel="Dra for å endre størrelse" style={[st.merke, { right: 6, bottom: 6 }]}><Ikon navn="arrow.up.left.and.arrow.down.right" str={16} /></View>
     </View>
   );
@@ -402,34 +329,65 @@ class Vern extends Component<{ children: ReactNode }, { feil: boolean }> {
   }
 }
 
-/** Siden har flere startsteder: veggen, laget bak flisene, og vanlige sider på telefonen (`side`). Navnene er like på alle plattformer. */
-const SIDER: Record<string, () => ReactNode> = {};
-export function settSide(navn: string, tegn: () => ReactNode) { SIDER[navn] = tegn; }
+/** Kjøkkentimerne ringer uansett hvilken vegg og profil som vises: appen varsler når den ikke er framme, og spiller lyden når
+ *  timerflisa ikke er tegnet nå (ellers ringer den selv). */
+function Timere() {
+  const t = useTilstand(), na = useNa(1000), kjent = useRef<Record<string, number>>({}), ringt = useRef(new Set<string>());
+  // Alle timerne i alle timerflisene, også de ekstra. Én id for hver.
+  const timere = alleInnhold().flatMap(([rad, i]) => (i.type !== 'timer' ? [] : [{ id: rad, slutt: i.slutt, navn: i.navn }, ...((i as { flere?: { id: string; navn?: string; slutt?: number | null }[] }).flere ?? []).map((x) => ({ id: `${rad}.${x.id}`, slutt: x.slutt, navn: x.navn }))]
+    .flatMap((x) => (typeof x.slutt === 'number' && x.slutt > 0 ? [[x.id, { slutt: x.slutt, navn: x.navn, rad, lyd: (i as { lyd?: string }).lyd || 'ring' }] as const] : []))));
+  const nokkel = timere.map(([id, i]) => `${id}:${i.slutt}`).join();
+  useEffect(() => {
+    if (!t.klar) return;
+    const naa = Object.fromEntries(timere.map(([id, i]) => [id, i.slutt]));
+    for (const id of Object.keys(kjent.current)) if (naa[id] === undefined) be('avlys', { id: 'timer.' + id }).catch(() => {});
+    for (const [id, i] of timere) if (kjent.current[id] !== i.slutt && i.slutt > Date.now()) be('varsle', { id: 'timer.' + id, tid: i.slutt, tittel: i.navn || 'Kjøkkentimer', tekst: 'Tiden er ute' }, 0).catch(() => {});
+    kjent.current = naa;
+  }, [nokkel, t.klar]);
+  useEffect(() => {
+    for (const [id, i] of timere) {
+      const n = `${id}:${i.slutt}`;
+      if (i.slutt > na || na - i.slutt > 60000 || ringt.current.has(n) || timerFramme(i.rad)) continue;
+      ringt.current.add(n);
+      if (i.lyd !== 'stille') be('lyd', { navn: i.lyd, ganger: 5 }).catch(() => {});
+    }
+  }, [na]);
+  return null;
+}
+function Kobling() { useKobling(); return null; }
 
-let brukere = 0, slipp: (() => void)[] = [];
-export default function App({ lag, side }: { lag?: string; side?: string }) {
+/** `side`: «fliser» og «tilgang» på telefonen. `lag` «bak»: laget bak flisene Swift tegner. Navnene er like på alle plattformer. */
+export default function App({ side, lag }: { side?: string; lag?: string }) {
+  // Flisene får dataene sine herfra, også på telefonsidene
+  useEffect(() => koble(), []);
+  const lukk = () => si({ type: 'lukkSide' });
+  if (lag === 'bak') return null;
+  if (side === 'fliser' || side === 'tilgang') return <Vern><Kobling /><Oppe>{side === 'fliser' ? <Telefon lukk={lukk} /> : <TilgangTelefon lukk={lukk} />}</Oppe></Vern>;
+  return <Veggside />;
+}
+/** Telefonsiden er tegnet uten feil: appen beholder denne koden. Uten dette telte den som en mislykket start. */
+function Oppe({ children }: { children: ReactNode }) {
+  const { klar } = useTilstand(), [tegnet, sett] = useState(false);
+  useEffect(() => { if (klar && tegnet) si({ type: 'oppe' }); }, [klar, tegnet]);
+  return <View style={{ flex: 1 }} onLayout={() => sett(true)}>{children}</View>;
+}
+function Veggside() {
   useEffect(() => {
     const eu = (globalThis as any).ErrorUtils;
     eu?.setGlobalHandler((e: Error) => si({ type: 'feil', tekst: `${e?.message}\n${e?.stack ?? ''}` }));
-    // Veggen, laget bak og en side på telefonen kan være framme samtidig. De deler den samme koblingen.
-    if (brukere++ === 0) slipp = [koble(), start()];
-    return () => { if (--brukere === 0) { slipp.forEach((f) => f()); slipp = []; } };
+    return start();
   }, []);
-  if (lag === 'bak') return null;
-  if (side && side !== 'vegg') return <Vern><Kobling />{SIDER[side]?.() ?? null}</Vern>;
   return <Vern><Kobling /><Timere /><Vegg /></Vern>;
 }
 
 const st = StyleSheet.create({
   kant: { ...StyleSheet.absoluteFill, borderRadius: 28, borderWidth: 3, borderColor: 'rgba(255,255,255,.55)' },
   merke: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(60,60,64,.95)', alignItems: 'center', justifyContent: 'center' },
-  grunn: { position: 'absolute', left: 56, right: 56, bottom: 8, borderRadius: 14, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: 'rgba(60,60,64,.95)' },
   storKnapp: { position: 'absolute', right: 0, top: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   storMerke: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(60,60,64,.75)', alignItems: 'center', justifyContent: 'center' },
   storTittel: { position: 'absolute', left: 0, right: 0, top: 0, height: 44 },
   minimer: { position: 'absolute', right: LUFT, top: 5, borderRadius: 20, backgroundColor: 'rgba(60,60,64,.95)' },
   tom: { position: 'absolute', borderRadius: 28, borderCurve: 'continuous', borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(140,140,150,.7)', backgroundColor: 'rgba(44,44,46,.55)', alignItems: 'center', justifyContent: 'center' },
   pluss: { width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(65,147,255,.2)', alignItems: 'center', justifyContent: 'center' },
-  boble: { position: 'absolute', bottom: 22, alignSelf: 'center', maxWidth: '80%', flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingRight: 10, minHeight: 56, borderRadius: 28, backgroundColor: 'rgba(44,44,46,.97)' },
   feil: { position: 'absolute', top: 0, left: LUFT, right: LUFT, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24, backgroundColor: 'rgba(44,44,46,.97)' },
 });

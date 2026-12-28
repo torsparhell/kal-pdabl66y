@@ -9,9 +9,9 @@ final class RNTillatt {
     static let shared = RNTillatt()
     static let rad = "hjem.tillatt"
     struct Telefonside: Codable, Equatable { var side: String; var navn: String; var ikon: String }
-    struct Kilde: Codable, Equatable { var tabell: String; var valg: [String: String]; var hvert: Double?; var kunTor: Bool?
+    struct Kilde: Codable, Equatable { var tabell: String; var valg: [String: String]; var hvert: Double? = nil; var kunTor: Bool? = nil
         /// «post» eller «penger»: følger låsen på flisa som bruker den. «elisabeth»: hentes med hennes egen innlogging.
-        var vern: String? }
+        var vern: String? = nil }
     private struct Innhold: Codable, Equatable { var kilder: [String: Kilde]?; var tabeller: [String]?; var apper: [String]?
         /// Tabeller en flis kan skrive i, databasefunksjoner og Edge-funksjoner den kan kalle, og flere av Elisabeths egne tabeller
         var skrivbare: [String]?; var rpc: [String]?; var funksjoner: [String]?; var elisabeth: [String]?
@@ -26,7 +26,15 @@ final class RNTillatt {
     private static func aldri(_ t: String) -> Bool {
         ["vaner", "elisabeth", "config", "ctx", "brev_", "konto", "token", "nokkel", "hjem_innstillinger", "symptom", "hard75"].contains { t.lowercased().contains($0) }
     }
-    var kilder: [String: Kilde] { (innhold.kilder ?? [:]).filter { ($0.value.vern == "elisabeth" ? $0.key.hasPrefix("elisabeth.") && (RNRest.hennes.contains($0.value.tabell) || hennesTabeller.contains($0.value.tabell)) : !Self.aldri($0.value.tabell) && !$0.key.hasPrefix("elisabeth.")) && $0.value.tabell.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "/") } } }
+    /// Navnene på Elisabeths egne kilder betyr alltid det samme, uansett hva raden sier
+    var kilder: [String: Kilde] {
+        fraRaden.reduce(into: [:]) { ut, x in
+            var k = x.value
+            if let f = RNRest.fast(x.key) { k.tabell = f.tabell; k.valg = f.valg; k.vern = f.vern }
+            ut[x.key] = k
+        }
+    }
+    private var fraRaden: [String: Kilde] { (innhold.kilder ?? [:]).filter { ($0.value.vern == "elisabeth" ? $0.key.hasPrefix("elisabeth.") && (RNRest.hennes.contains($0.value.tabell) || hennesTabeller.contains($0.value.tabell)) : !Self.aldri($0.value.tabell) && !$0.key.hasPrefix("elisabeth.")) && $0.value.tabell.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "/") } } }
     var tabeller: Set<String> { Set((innhold.tabeller ?? []).filter { !Self.aldri($0) }) }
     var skrivbare: Set<String> { Set((innhold.skrivbare ?? []).filter { !Self.aldri($0) }) }
     var rpc: Set<String> { Set((innhold.rpc ?? []).filter { !Self.aldri($0) }) }

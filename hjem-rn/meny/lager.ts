@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { les, useTilstand } from '../bro';
+import { lagButikk } from './lagbutikk';
+export { lagButikk };
 
 // Det menyene husker, ligger i de samme radene som veggen («hjem.prove.rn.…»), så iPadene og telefonen er like.
 // bro.ts gir fra seg to funksjoner (se KOBLE.md). Før det er gjort, og i prøven, blir alt i minnet.
@@ -35,14 +37,5 @@ export function useLager() {
 export function useRad<T>(id: string, standard: T): [T, (v: T) => void] { useLager(); return [hent(id, standard), (v) => skriv(id, v)]; }
 
 /** Liten butikk for ting som bare gjelder denne skjermen akkurat nå */
-export function lagButikk<T>(start: T) {
-  let v = start;
-  const l = new Set<() => void>();
-  return {
-    les: () => v,
-    sett: (ny: T) => { if (ny === v) return; v = ny; l.forEach((f) => f()); },
-    bruk: () => useSyncExternalStore((f) => { l.add(f); return () => { l.delete(f); }; }, () => v),
-  };
-}
 /** Id-ene til flisene som ikke har noe å vise nå */
 export const tommeB = lagButikk<Set<string>>(new Set());

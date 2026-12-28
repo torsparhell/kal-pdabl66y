@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { type Bilde, useKilde } from './data';
+import { Kan } from './kan';
 import type { FlisProps, FlisType } from './typer';
 import { Utsnitt } from './kjente2/bilde';
 import { datoTekst, FONT, Ikon, Kn, klokke, paa, Ramme, st, tallValg, tekstValg, Tomt, Tx, useAngre, useLokke, useNa, Vent } from './kjente2/verktoy';
@@ -23,7 +24,7 @@ function Bilder(p: FlisProps) {
   const k = useKilde(kilde === 'ipad' && !album ? 'bilder' : `bilder.${kilde}.${album}`) as { status: any; data?: Foto[]; feil?: string };
   const sek = Math.max(5, tallValg(p.valg.sekunder, 20));
   const na = useNa(Math.min(sek * 1000, 60000));
-  const { gjor, bobla } = useAngre();
+  const { gjor, vis, bobla } = useAngre();
   const [hopp, settHopp] = useState(0);
   const [rute, settRute] = useState(false);
   const [laast, settLaast] = useState<string | null>(null);
@@ -58,7 +59,7 @@ function Bilder(p: FlisProps) {
         <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,.6)', 'rgba(0,0,0,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 90 }} />
         <View style={[st.rad, { position: 'absolute', left: 16, top: 14, right: 150 }]} pointerEvents="box-none">
           <Kn tekst={rute ? 'Ett bilde' : 'Album'} ikon={rute ? 'photo' : 'square.grid.3x3.fill'} trykk={() => settRute(!rute)} />
-          <Kn tekst="Selfie" ikon="camera.fill" trykk={() => gjor('bilder.selfie', { kilde, album })} />
+          <Kan navn="bilder.selfie"><Kn tekst="Selfie" ikon="camera.fill" trykk={async () => { const s = await gjor('bilder.selfie', { kilde, album }); if (s.ok && !s.avbrutt) vis('Bildet er lagret'); }} /></Kan>
           {kilde === 'google' ? <Kn tekst="Velg bilder" ikon="plus" trykk={() => gjor('bilder.velg', { kilde })} /> : null}
           {laast && !rute ? <Kn tekst="Spill av" ikon="play.fill" trykk={() => settLaast(null)} /> : null}
         </View>
@@ -68,7 +69,7 @@ function Bilder(p: FlisProps) {
             <View style={[st.rad, { position: 'absolute', left: 20, right: 16, bottom: 16 }]} pointerEvents="box-none">
               <View style={{ flex: 1 }} pointerEvents="none">{b.sted ? <Tx str={26} v="700">{b.sted}</Tx> : null}{b.dato ? <Tx str={18} svak>{datoTekst(b.dato, true)}</Tx> : null}</View>
               <Kn ikon={b.hjerte ? 'heart.fill' : 'heart'} navn="Hjerte på bildet" trykk={() => gjor('bilder.hjerte', { id: b.id, paa: !b.hjerte }, b.hjerte ? 'Hjertet er tatt bort' : 'Lagt i favoritter')} />
-              <Kn tekst="Som beskjed" ikon="paperplane.fill" trykk={() => gjor('beskjed.ny', { bilde: b.id })} />
+              <Kan navn="beskjed.medBilde"><Kn tekst="Som beskjed" ikon="paperplane.fill" trykk={() => gjor('beskjed.medBilde', { adresse: b.adresse }, 'Bildet henger som beskjed')} /></Kan>
               <Kn ikon="chevron.left" navn="Forrige bilde" trykk={() => bla(-1)} /><Kn ikon="chevron.right" navn="Neste bilde" trykk={() => bla(1)} />
             </View>
           </>

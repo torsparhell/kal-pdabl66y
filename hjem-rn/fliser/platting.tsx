@@ -1,9 +1,9 @@
-import { Image } from 'expo-image';
 import { View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useNa } from '../nyeFliser';
 import { type Vaersted, useKilde } from './data';
 import { bytt, dagerFra, Delt, Felt, form, Hopp, Ikon, isoDag, Kn, Kolonne, Kolonner, Kort, Kryss, naar, nyId, Plakat, Rad, Rader, Ramme, Ring, Stolpe, Stor, Tx, useAapent, useGjor, useLager, uten, utseende, valgt } from './nye-felles';
+import { Filbilde, Kan } from './kan';
 import type { FlisProps, FlisType } from './typer';
 
 // Plattingen: legges planke for planke etter hvert som stegene blir gjort. Sparingen vises i prosent, og bare når det er åpent.
@@ -25,7 +25,7 @@ function Tegning({ andel, b }: { andel: number; b: number }) {
 
 function Flis(p: FlisProps) {
   const na = useNa(600000), g = useGjor(), f = form(p), l = useLager<Lager>('platting', { steg: START, varer: [], bilder: [] }, g), aapent = useAapent(p, 'litt');
-  const vaer = useKilde('vaer').data as Vaersted[] | undefined, penger = useKilde('penger').data, kamera = useKilde('kamera').status === 'klar';
+  const vaer = useKilde('vaer').data as Vaersted[] | undefined, penger = useKilde('penger').data;
   const { steg, varer, bilder } = l.v, gjort = steg.filter((x) => x.ferdig).length, andel = steg.length ? gjort / steg.length : 0, neste = steg.find((x) => !x.ferdig);
   // Uten valg: sparemålet som heter noe med platting
   const id = valgt(p, 'sparemal', ''), mal = aapent ? penger?.find((x) => !!x.mal && (id ? x.id === id : /platting|terrasse/i.test(x.navn))) : undefined, spart = mal ? mal.naa / mal.mal! : null;
@@ -57,8 +57,8 @@ function Flis(p: FlisProps) {
           <Kolonne tittel="Materialer">
             {varer.map(rad('varer'))}{legg('varer', 'Noe som må kjøpes')}
             {varer.some((x) => !x.ferdig) ? <Kn ikon="cart.fill" tekst="Legg på handlelista" trykk={() => { g.kjor('Materialene er på handlelista', 'handleliste.leggTil', { tekster: varer.filter((x) => !x.ferdig).map((x) => x.tekst) }); }} /> : null}
-            {kamera ? <Kn ikon="camera.fill" tekst="Nytt bilde" trykk={() => { g.kjor('Bildet er lagt til', 'kamera.ta', { lager: 'platting', felt: 'bilder' }); }} /> : null}
-            {bilder.map((x) => <View key={x.id} style={{ gap: 4 }}><Image source={x.adresse} style={{ width: '100%', aspectRatio: 1.5, borderRadius: 16 }} contentFit="cover" /><Tx str={15} svak>{Stor(naar(x.dato, na))}</Tx></View>)}
+            <Kan navn="kamera.ta"><Kn ikon="camera.fill" tekst="Nytt bilde" trykk={async () => { const k = await g.kjor('', 'kamera.ta', {}), adresse = (k as { adresse?: string }).adresse; if (k.ok && !k.avbrutt && k.id) l.gjor('Bildet er lagt til', (x) => ({ ...x, bilder: [{ id: k.id!, adresse: adresse ?? k.id!, dato: isoDag(Date.now()) }, ...x.bilder] })); }} /></Kan>
+            {bilder.map((x) => <View key={x.id} style={{ gap: 4 }}><Filbilde id={x.id} adresse={x.adresse} style={{ width: '100%', aspectRatio: 1.5, borderRadius: 16 }} /><Tx str={15} svak>{Stor(naar(x.dato, na))}</Tx></View>)}
           </Kolonne>
         </Kolonner>
       ) : f === 'midt' ? (

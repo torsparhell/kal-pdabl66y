@@ -70,7 +70,7 @@ function useSider(): Side[] {
     ...['besok', 'naer', 'lister', 'fingre', 'stor', 'varsle', 'rediger', 'topp', 'hvem', 'spol'].map((id) => gs(id)),
     { id: 'dra', navn: 'Dra mellom fliser', ikon: 'hand.draw.fill', farge: '#A8432A', verdi: dra ? 'På' : 'Av', ord: 'e-post gjøreliste lag flis slippe', el: <DraInnstillinger /> },
     { id: 'ki', navn: 'Claude på veggen', ikon: 'sparkles', farge: '#A8432A', ord: 'smart modell haiku sonnet når pris', el: <KISide /> },
-    { id: 'gjort', navn: 'Det siste som er gjort', ikon: 'arrow.uturn.backward', farge: '#5E5040', ord: 'angre', el: <Gjortside /> },
+    { id: 'gjort', navn: 'Nylig gjort', ikon: 'arrow.uturn.backward', farge: '#5E5040', ord: 'angre siste historikk', el: <Gjortside /> },
     { id: 'tilgang', navn: 'Tilganger', ikon: 'hand.raised.fill', farge: '#2F6FA8', ord: Object.values(TILGANGER).map((t) => t.navn).join(' '), el: <Tilgangside /> },
   ];
 }

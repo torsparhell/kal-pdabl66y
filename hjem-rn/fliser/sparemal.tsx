@@ -9,7 +9,7 @@ const FORMER = ['ring', 'glass', 'termometer', 'fjell', 'planker'];
 
 function Sparemal(p: Props) {
   const k = useKilde('penger'), framdrift = useKilde('pengeframdrift'), synlig = useSynlig(p, k), skjulte = liste(p, 'skjulte'), vis = liste(p, 'maal'), lav = p.h === 1 && !p.stor;
-  const velg = (a: Post[]) => a.filter((m) => m.slag === 'sparemal' && !skjulte.includes(m.id) && (!vis.length || vis.includes(m.id)));
+  const velg = (a: Post[]) => a.filter((m) => m.slag === 'sparemal' && (vis.length > 0 || !skjulte.includes(m.id)) && (!vis.length || vis.includes(m.id)));
   const maal = velg((k.data ?? []) as Post[]);
   return (
     <Ramme p={p} tittel="Sparemål" ikon="target" farger={FLISFARGE.sparemal} standard="livlig">

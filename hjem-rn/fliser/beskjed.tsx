@@ -1,11 +1,12 @@
 import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, useColorScheme, View } from 'react-native';
-import { type Beskjed, useKilde } from './data';
+import { type Beskjed, useHar, useKilde } from './data';
+import { Filbilde } from './kan';
 import type { FlisProps, FlisType } from './typer';
 import { Streker, type Tegning } from './kjente2/tegning';
-import { erMer, FELLES_VALG, FONT, FYLL, Ikon, Kn, Krymp, naar, paa, personFarge, Ramme, type Stil, st, Symbolknapp, tallValg, tekstValg, Tomt, Tx, useAngre, useBlekk, useBorte, useNa, Vent } from './kjente2/verktoy';
+import { erMer, FELLES_VALG, Felt, FONT, FYLL, Ikon, Kn, Krymp, naar, paa, personFarge, Ramme, Skjold, type Stil, st, Symbolknapp, tallValg, tekstValg, Tomt, Tx, useAngre, useBlekk, useBorte, useNa, Vent } from './kjente2/verktoy';
 
-type B = Beskjed & { tegning?: Tegning; festet?: boolean; lyd?: string };
+type B = Beskjed & { tegning?: Tegning; festet?: boolean; lyd?: string; bilde?: string };
 const LAPPER = ['#FFF08A', '#FFC9DE', '#BFE8FF', '#CDF2B8', '#FFD9A8'];
 const lappFarge = (b: B) => LAPPER[[...b.id].reduce((a, c) => a + c.charCodeAt(0), 0) % LAPPER.length];
 
@@ -13,7 +14,7 @@ function Beskjeder(p: FlisProps) {
   const k = useKilde('beskjeder');
   const na = useNa(60000);
   const { gjor, bobla } = useAngre();
-  const [alleApen, settAlle] = useState(false);
+  const [alleApen, settAlle] = useState(false), [skriver, settSkriver] = useState(false), harLyd = useHar('beskjed.spill');
   const mork = useColorScheme() === 'dark';
   const look = tekstValg(p.valg.utseende, 'tradisjonell');
   const hvem = tekstValg(p.valg.hvem, 'alle'), forsvinn = tekstValg(p.valg.forsvinn, 'aldri');
@@ -47,16 +48,17 @@ function Beskjeder(p: FlisProps) {
     );
   } else if (alleApen && beskjeder.length > 1) {
     inni = (
-        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}><View style={{ gap: 14 }}>{beskjeder.map((b) => <View key={b.id} style={{ gap: 3 }}><Tx str={15} svak>{`${b.fra} · ${naar(b.tid, na)}`}</Tx>{b.tekst ? <Tx str={21} v="600">{b.tekst}</Tx> : null}{b.tegning ? <Tegn t={b.tegning} b={p.bredde - 32} h={160} /> : null}</View>)}</View></ScrollView>
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}><View style={{ gap: 14 }}>{beskjeder.map((b) => <View key={b.id} style={{ gap: 3 }}><Tx str={15} svak>{`${b.fra} · ${naar(b.tid, na)}`}</Tx>{b.tekst ? <Tx str={21} v="600">{b.tekst}</Tx> : null}{b.tegning ? <Tegn t={b.tegning} b={p.bredde - 32} h={160} /> : null}{b.bilde ? <Filbilde id={b.bilde} style={{ height: 160, borderRadius: 14 }} /> : null}</View>)}</View></ScrollView>
     );
   } else {
     inni = (
       <>
         {forste.tekst ? <Krymp tekst={forste.tekst} storrelser={mer && p.h > 1 ? [60, 50, 42, 36, 30, 25, 22, 19] : [36, 30, 25, 22, 19]} v="600" font={look === 'kort' ? FONT.serif : undefined} maksimer={p.maksimer} /> : null}
+        {forste.bilde ? <Filbilde id={forste.bilde} style={{ flex: 1, borderRadius: 14 }} /> : null}
         {forste.tegning ? <Tegn t={forste.tegning} b={p.bredde - 32} h={p.hoyde - (p.h > 1 ? 120 : 70)} /> : null}
-        {forste.lyd || (look === 'kort' && p.h > 1) ? (
+        {(forste.lyd && harLyd) || (look === 'kort' && p.h > 1) ? (
           <View style={[st.rad, { justifyContent: 'space-between' }]}>
-            {forste.lyd ? <Kn tekst="Hør" ikon="play.fill" trykk={() => gjort.spill(forste)} /> : <View />}
+            {forste.lyd && harLyd ? <Kn tekst="Hør" ikon="play.fill" trykk={() => gjort.spill(forste)} /> : <View />}
             {look === 'kort' && p.h > 1 ? <Symbolknapp ikon="heart.fill" navn={forste.hjerte ? 'Ta bort hjertet' : 'Send hjerte'} farge={forste.hjerte ? '#E0559A' : undefined} trykk={() => hjerte(forste)} /> : null}
           </View>
         ) : null}
@@ -66,9 +68,31 @@ function Beskjeder(p: FlisProps) {
   return (
     <Ramme p={p} stil={stil} ytre={lapp ? { backgroundColor: mork ? '#3A2B22' : '#B98B5E' } : undefined} bak={lapp ? <Kork b={p.bredde} h={p.hoyde} /> : undefined}
       aksent={stil.slag === 'system' ? '#E0407F' : undefined} ikon="heart.fill" tittel={lapp && !p.stor ? undefined : tittel} under={<>{!p.stor && !lapp && beskjeder.length > 1 && !paa(p.valg.bareSiste) ? <View style={{ position: 'absolute', right: 18, bottom: 18 }}><Symbolknapp ikon={alleApen ? 'chevron.up' : 'chevron.down'} navn={alleApen ? 'Bare den siste beskjeden' : 'Vis de eldre beskjedene'} str={18} farge="#98989F" trykk={() => settAlle(!alleApen)} /></View> : null}{bobla}</>} luft={lapp && !p.stor ? 18 : 16}
-      hoyre={p.stor && k.status === 'klar' ? <Kn tekst="Ny beskjed" ikon="square.and.pencil" sterk trykk={() => gjor('beskjed.ny', {})} /> : undefined}>
+      hoyre={p.stor && k.status === 'klar' ? <Kn tekst="Ny beskjed" ikon="square.and.pencil" sterk trykk={() => settSkriver(!skriver)} /> : undefined}>
+      {p.stor && skriver ? <Skriv gjor={gjor} ferdig={() => settSkriver(false)} /> : null}
       {inni}
     </Ramme>
+  );
+}
+
+/** Det han har skrevet, blir stående om flisa lukkes før det er sendt */
+let kladd = '';
+function Skriv({ gjor, ferdig }: { gjor: ReturnType<typeof useAngre>['gjor']; ferdig: () => void }) {
+  const profil = useKilde('skjerm').data?.profil ?? 'Tor', [tekst, sett] = useState(kladd), [til, settTil] = useState('Alle'), [sender, settSender] = useState(false);
+  const heng = async () => {
+    settSender(true);
+    const k = await gjor('beskjed.ny', { tekst: tekst.trim(), til }, til === 'Alle' ? 'Beskjeden henger på veggen' : `Beskjeden til ${til} henger på veggen`);
+    settSender(false);
+    if (k.ok) { kladd = ''; ferdig(); }
+  };
+  return (
+    <Skjold stil={{ gap: 12 }}>
+      <Felt value={tekst} onChangeText={(x) => { kladd = x; sett(x); }} multiline autoFocus maxLength={1000} str={22} placeholder="Skriv en beskjed" accessibilityLabel="Beskjeden" style={{ minHeight: 96, textAlignVertical: 'top', padding: 14 }} />
+      <View style={[st.rad, { gap: 8 }]}>
+        <Tx str={16} svak>Til</Tx>{['Alle', 'Tor', 'Elisabeth'].filter((x) => x !== profil).map((x) => <Kn key={x} tekst={x} valgt={x === til} trykk={() => settTil(x)} />)}
+        <View style={{ flex: 1 }} /><Kn tekst="Heng opp" ikon="paperplane.fill" sterk av={!tekst.trim() || sender} trykk={heng} />
+      </View>
+    </Skjold>
   );
 }
 
@@ -88,17 +112,17 @@ function Tegn({ t, b, h }: { t: Tegning; b: number; h: number }) {
 
 /** Gul lapp med tegnestift. Hjertet og stiften er knapper. */
 function Lapp({ b, na, skjev, gjort, maksimer, fast, gul }: { b: B; na: number; skjev: number; gjort: Handlinger; maksimer?: () => void; fast?: boolean; gul?: boolean }) {
-  const [mal, sett] = useState({ b: 0, h: 0 });
+  const [mal, sett] = useState({ b: 0, h: 0 }), harLyd = useHar('beskjed.spill');
   const blekk = '#33291C';
   const liten = mal.h > 0 && mal.h < 150;
   return (
     <View onLayout={(e) => sett({ b: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       style={{ flex: 1, transform: [{ rotate: `${skjev}deg` }], backgroundColor: gul ? LAPPER[0] : lappFarge(b), borderRadius: 5, paddingHorizontal: 14, paddingTop: liten ? 10 : 18, paddingBottom: 8, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 7, shadowOffset: { width: 0, height: 4 } }} pointerEvents="box-none">
       <View style={{ position: 'absolute', top: -5, left: '50%', width: 15, height: 15, borderRadius: 8, backgroundColor: personFarge(b.fra), borderWidth: 2, borderColor: 'rgba(255,255,255,.65)' }} />
-      {b.tekst ? <Lapptekst tekst={b.tekst} maksimer={maksimer} /> : <View style={{ flex: 1 }}>{b.tegning && mal.b ? <Tegn t={b.tegning} b={mal.b - 28} h={mal.h - 64} /> : null}</View>}
+      {b.tekst ? <Lapptekst tekst={b.tekst} maksimer={maksimer} /> : <View style={{ flex: 1 }}>{b.tegning && mal.b ? <Tegn t={b.tegning} b={mal.b - 28} h={mal.h - 64} /> : b.bilde ? <Filbilde id={b.bilde} style={{ flex: 1, borderRadius: 6 }} /> : null}</View>}
       <View style={[st.rad, { gap: 4 }]}>
         <Tx str={14} v="600" farge="rgba(51,41,28,.75)" font={FONT.hand} stil={{ flex: 1 }}>{`${b.fra} · ${naar(b.tid, na)}`}</Tx>
-        {b.lyd ? <Symbolknapp ikon="play.fill" navn="Hør beskjeden" farge={blekk} trykk={() => gjort.spill(b)} /> : null}
+        {b.lyd && harLyd ? <Symbolknapp ikon="play.fill" navn="Hør beskjeden" farge={blekk} trykk={() => gjort.spill(b)} /> : null}
         {fast ? <><View style={{ width: 12 }} /><Symbolknapp ikon="pin.fill" navn={b.festet ? 'Løsne lappen' : 'Fest lappen øverst'} farge={b.festet ? '#C2410C' : 'rgba(51,41,28,.4)'} trykk={() => gjort.fest(b)} /><View style={{ width: 16 }} /><Symbolknapp ikon="archivebox" navn="Ta bort beskjeden" farge="rgba(51,41,28,.55)" trykk={() => gjort.fjern(b)} /><View style={{ width: 16 }} /></> : null}
         <Symbolknapp ikon={b.hjerte ? 'heart.fill' : 'heart'} navn={b.hjerte ? 'Ta bort hjertet' : 'Send hjerte'} farge={b.hjerte ? '#D6336C' : 'rgba(51,41,28,.4)'} trykk={() => gjort.hjerte(b)} />
       </View>

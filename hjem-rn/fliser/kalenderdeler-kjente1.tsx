@@ -2,7 +2,7 @@ import { createContext, memo, type ReactNode, type Ref, useContext, useEffect, u
 import { FlatList, Pressable, View } from 'react-native';
 import { useRolig } from '../bevegelse';
 import { blandet, DAG, Knapp, heleOrd, useAngre, dagerMellom, dagnavn, gjennomsiktig, kl, liste, mandag, midnatt, MND, om, type Props, type Rad, Stor, Sym, TIME, Tx, UKEDAG, ukenr, useTema, v, VAKTFARGE, VAKTNAVN } from './deler-kjente1';
-import { type Hendelse, useKilde, utfor, type Vaersted, type Vakt } from './data';
+import { type Hendelse, useKilde, useHar, utfor, type Vaersted, type Vakt } from './data';
 import { grad, sfSymbol } from './vaerdeler-kjente1';
 
 // Det Almanakk- og Kalender-flisa deler: utvalget av hendelser, månedsruta, tidslinja og listene.
@@ -60,7 +60,9 @@ function Panel({ h, children }: { h: Hendelse; children: ReactNode }) {
 
 /** «Husk alarm» på kommende digitale møter: åpner Klokke og merker alarmen som satt */
 function Alarm({ h }: { h: Avtale }) {
+  const har = useHar('kalender.alarm');
   const f = h.alarmSatt ? '#34C759' : '#FF9F0A';
+  if (!har) return null;
   return <Pressable onPress={() => { void utfor('kalender.alarm', { id: h.id }); }} accessibilityRole="button" accessibilityLabel={h.alarmSatt ? 'Alarm satt. Åpne Klokke' : 'Husk alarm. Åpne Klokke'} style={({ pressed }) => [{ minWidth: 56, minHeight: 44, borderRadius: 10, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: gjennomsiktig(f, 0.16) }, pressed && { opacity: 0.6 }]}><Sym navn="alarm" str={18} farge={f} /><Tx s={11} w="600" fast farge={f}>{h.alarmSatt ? 'Satt' : 'Husk alarm'}</Tx></Pressable>;
 }
 
@@ -82,7 +84,7 @@ export function useHendelser(p: Props) {
   const nokkel = JSON.stringify([vis, skjulte, felles, utenJobb, utenHeldag, vaktfarger]);
   const hendelser = useMemo(() => {
     const fellesId = new Set(((info.data ?? []) as KalenderInfo[]).filter((x) => x.felles).map((x) => x.id)), vakter: Vakt[] = vk.data ?? [];
-    return (k.data ?? []).filter((h) => (!vis.length || vis.includes(h.kalenderId)) && !skjulte.includes(h.kalenderId) && (!felles || fellesId.has(h.kalenderId)) && !(utenJobb && erJobb(h)) && !(utenHeldag && h.heldag))
+    return (k.data ?? []).filter((h) => (!vis.length || vis.includes(h.kalenderId)) && (vis.length > 0 || !skjulte.includes(h.kalenderId)) && (!felles || fellesId.has(h.kalenderId)) && !(utenJobb && erJobb(h)) && !(utenHeldag && h.heldag))
       .map((h) => { const w = vaktfarger && erJobb(h) ? vakter.find((x) => Math.abs(x.start - h.start) < TIME) : undefined; return w ? { ...h, farge: VAKTFARGE[w.slag][1] } : h; }).sort((a, b) => a.start - b.start);
   }, [k.data, info.data, vk.data, nokkel]);
   return { k, hendelser, vakter: (vk.data ?? []) as Vakt[] };
