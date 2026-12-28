@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2026-12-28 | Hjemme iPhone | Nytt valg «React Native (prøve)» for den indre skjermen. Viser foreløpig bare en klokke. Vanlig vegg er uendret | Tor: helt nye funksjoner skal kunne komme over nett | se git | Prøve |
 | 2026-12-28 | Jobb iPhone | Tog: Sanntid/Trafikk fast øverst, søk som knapp. Søylen på alle nettsidene uten oppdater-knapp og ⋯-meny, Tilbake bare når den gjør noe. Mobilvisning i Innstillinger. Høyst sju sider i sidemenyen, av = bak de tre prikkene. TPO: dra ned i stedet for knapp, «Kalendere» som flytende pille. GTPS: «Velg lok» ved tittelen, «Vis alle» borte | Tor 28.12.2026, skisse av Tog-siden og ja til resten. Angres: `git revert` av commiten «Jobb iOS: færre knapper» | se git | Bygges |
 | 2026-12-27 | Hjemme veggskjerm | Fargede fliser, klokkelinje i stedet for topp- og bunnlinje, nytt standardoppsett når nær | Tor 27.12.2026, godkjent skisse. Angres: `git revert` av commiten «Hjem: fargerik vegg» | se git | Til utprøving |
 | 2026-12-27 | Hjemme iPad, iPhone og klokke | Klokkeapp med komplikasjon som åpner veggen; «Lås opp»/«Lås nå» øverst på veggen | Tor 27.12.2026, skisse A. Angres: `git revert` av commiten «Hjem: klokkeapp» | se git | Til utprøving |

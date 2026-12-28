@@ -168,6 +168,7 @@ jobs:
 
       - name: Last opp bildene
         if: always()
+        timeout-minutes: 4   # sto fast i over ti minutter på MacBooken 28.12.2026
         uses: actions/upload-artifact@v4
         with:
           name: skjermbilder-${{ matrix.app.app }}

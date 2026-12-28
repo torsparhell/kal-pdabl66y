@@ -158,3 +158,8 @@
 - Ramma styres fra raden `hjem.prove` i `hjem_innstillinger`: plass, størrelse, form, farger, animasjon, vri, innholdsstørrelse, lag bak og foran, og frie fliser (nettside). Flisene er de ekte, med appenes egen kode.
 - Uten endringer viser den samme oppsett som den vanlige veggen. Ingen redigering med fingeren her ennå, så den vanlige veggen aldri flyttes ved et uhell.
 - Velger Tor «Prøve» på den indre skjermen mens iPaden viser vanlig, er de bevisst ulike; speil-regelen over gjelder ellers.
+
+## React Native-skjermen (Tor 28.12.2026: «hele poenget mitt var jo at jeg ønsket å kunne lage helt nye funksjoner over nett»)
+- Alternativ for den indre skjermen på iPhone Duo (`ReactVegg.swift`): Innstillinger → «Veggskjerm» → «Indre skjerm» → «React Native (prøve)». Vanlig vegg er standard.
+- Koden ligger i `hjem-rn/` og kan byttes over nett (raden `hjem.prove.rn`). Tor godtar at Gjøreliste, Almanakk og Jobb kan se litt annerledes ut her.
+- Toppmenyen er den samme Swift-linja som på veggen. Nye fliser, dra og «Legg til» bygges her, ikke i Swift-prøven, som fjernes når denne tar over.
