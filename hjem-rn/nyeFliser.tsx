@@ -37,7 +37,7 @@ export function NyFlis({ id, b, h }: { id: string; b: number; h: number }) {
     case 'nedtelling': return <Nedtelling i={i} b={b} h={h} />;
     case 'liste': return <Liste id={id} i={i} />;
     case 'notat': return <Notat i={i} />;
-    case 'timer': return <Timer id={id} i={i} b={b} />;
+    case 'timer': return <Timer id={id} i={i} b={b} h={h} />;
     case 'gjestenett': return <Gjestenett i={i} b={b} h={h} />;
     default: return <Flate farge={FARGER[7]}><T>Ukjent flis</T></Flate>;
   }
@@ -108,7 +108,7 @@ const klokke = (ms: number) => {
   return t ? `${t}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 
-function Timer({ id, i, b }: { id: string; i: Innhold; b: number }) {
+function Timer({ id, i, b, h }: { id: string; i: Innhold; b: number; h: number }) {
   const gaar = i.slutt != null;
   const na = useNa(gaar ? 1000 : 60000);
   const lengde = i.lengde ?? 12 * 60000;
@@ -134,10 +134,13 @@ function Timer({ id, i, b }: { id: string; i: Innhold; b: number }) {
             {gaar
               ? <Knapp tekst="Pause" ikon="pause.fill" sterk trykk={() => l({ slutt: null, igjen: Math.max(1000, i.slutt! - Date.now()) })} />
               : <Knapp tekst="Start" ikon="play.fill" sterk trykk={() => l({ slutt: Date.now() + (i.igjen ?? lengde), igjen: null })} />}
-            <Knapp tekst="−1" trykk={() => juster(-1)} />
+            {/* Lav flis har plass til én rad: «Nullstill» havnet utenfor flisa, så «−1» viker for den */}
+            {h < 220 && (gaar || i.igjen != null) ? null : <Knapp tekst="−1" trykk={() => juster(-1)} />}
             <Knapp tekst="+1" trykk={() => juster(1)} />
             <Knapp tekst="+5" trykk={() => juster(5)} />
-            {gaar || i.igjen != null ? <Knapp tekst="Nullstill" trykk={() => l({ slutt: null, igjen: null })} /> : null}
+            {gaar || i.igjen != null ? (h < 220
+              ? <Pressable onPress={() => l({ slutt: null, igjen: null })} accessibilityRole="button" accessibilityLabel="Nullstill" hitSlop={6} style={({ pressed }) => [st.rund, pressed && { opacity: 0.6 }]}><Ikon navn="arrow.counterclockwise" str={17} /></Pressable>
+              : <Knapp tekst="Nullstill" trykk={() => l({ slutt: null, igjen: null })} />) : null}
           </>
         )}
       </View>
@@ -176,6 +179,7 @@ function Gjestenett({ i, b, h }: { i: Innhold; b: number; h: number }) {
 }
 
 const st = StyleSheet.create({
+  rund: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.2)' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   listerad: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 4 },
   felt: { flex: 1, minHeight: 44, color: '#fff', fontSize: 20, fontFamily: 'ui-rounded' },
