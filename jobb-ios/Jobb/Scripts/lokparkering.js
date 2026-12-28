@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lokparkering mobil
 // @description  Mobilvisning av lokparkeringen (alnabru.cnlok.org): lokene per spor som en ren liste
-// @version      0.2.0
+// @version      0.2.1
 // @match        https://alnabru.cnlok.org/*
 // @match        https://*.cnlok.org/*
 // @run-at       document-idle
@@ -132,7 +132,21 @@
     return '';
   }
 
+  // Siden plasserer kortene i faste piksler, men sporrammene krymper med skjermen. På den ytre skjermen ble rammene så smale at lok
+  // midt på sporet lå «utenfor», og R53–R55 ble tomme (Tor 28.12.2026, 14-2181). Derfor måles siden alltid like bred som på den
+  // indre skjermen. Bredden settes og fjernes i samme omgang, så ingenting tegnes om.
+  const LESEBREDDE = 859;
   function readBoard() {
+    const main = document.querySelector('main');
+    if (!main || main.getBoundingClientRect().width >= LESEBREDDE) return lesBrett();
+    const navn = ['width', 'min-width', 'max-width'], for_ = navn.map((n) => [main.style.getPropertyValue(n), main.style.getPropertyPriority(n)]);
+    navn.forEach((n) => main.style.setProperty(n, LESEBREDDE + 'px', 'important'));
+    try { return lesBrett(); } finally {
+      navn.forEach((n, i) => { if (for_[i][0]) main.style.setProperty(n, for_[i][0], for_[i][1]); else main.style.removeProperty(n); });
+    }
+  }
+
+  function lesBrett() {
     const labels = [...document.querySelectorAll('main span, main div, main p, main h2, main h3')]
       .filter((e) => e.children.length === 0 && /^(R\d{2,3}|[A-ZÆØÅ][a-zæøåA-ZÆØÅ0-9 :.]{2,28})$/.test(e.textContent.trim()))
       .filter((e) => !e.closest('button'));
