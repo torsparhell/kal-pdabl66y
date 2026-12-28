@@ -586,8 +586,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     return data;
   }
 
-  // Togets ruteDato (feiljakt 2026-12-12-gk-jobb-11): TOPAS gir dagsverkets dato på alle oppgavene, men et tog
-  // du kjører etter midnatt i et kveldsdagsverk går som regel på neste dags dato. Den datoen brukes bare når
+  // Togets ruteDato (feiljakt 2026-12-12-gk-jobb-11): TOPAS gir dagsverkets dato på alle oppgavene, men toget går på
+  // datoen det startet. Et tog du kjører etter midnatt i et kveldsdagsverk går som regel på neste dags dato, og et
+  // nattog du tar over om morgenen på gårsdagens (28.12.2026: 4903 fra Kristiansand). En annen dato brukes bare når
   // TOPAS bekrefter at toget den dagen går fra stasjonen din på tiden i dagsverket – ellers dagsverkets dato som før.
   const togDatoer = {};
   const osloDato = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: TZ });
@@ -601,6 +602,17 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const pl = s.scheduledDepartureTime || s.scheduledArrivalTime;
     return s.stopId === t.startStation && !!pl && Math.abs(new Date(pl).getTime() - new Date(t.startTime).getTime()) < 90 * 60e3;
   });
+  const forrigeDag = (iso) => new Date(Date.parse(iso + 'T12:00:00Z') - 86400e3).toISOString().slice(0, 10);
+  // Første dato der toget går fra stasjonen din på tiden i dagsverket. '' = et oppslag feilet, prøv igjen senere.
+  async function finnTogDato(t, datoer) {
+    let feilet = false;
+    for (const dato of datoer) {
+      try {
+        if (gaarFraStart(await loadTrain(trainNo(t.display), dato, false), t)) return dato;
+      } catch (e) { feilet = true; }
+    }
+    return feilet ? '' : datoer[datoer.length - 2] || datoer[0];
+  }
   async function avklarTogDatoer() {
     const jobber = [];
     for (const k of ['prev', 'curr', 'next']) {
@@ -608,17 +620,26 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       for (const t of tasksOf(p)) {
         if (t.type !== 'DRIVING.TRAIN' || !t.startTime) continue;
         const base = isoDate(p.date), dag = osloDato(t.startTime);
-        if (!(dag > base)) continue;
         const key = trainNo(t.display) + '|' + t.startTime;
         const v = togDatoer[key];
         // Avklart: ferdig. Feilet oppslaget: prøv igjen etter 10 min (dagsverkets dato brukes imens)
         if (v && (v.dato || now() - v.at < 10 * 60e3)) continue;
-        jobber.push(loadTrain(trainNo(t.display), dag, false)
-          .then((d) => { togDatoer[key] = { dato: gaarFraStart(d, t) ? dag : base, at: now() }; })
-          .catch(() => { togDatoer[key] = { dato: '', at: now() }; }));
+        const datoer = [...new Set([dag > base ? dag : base, base, forrigeDag(base)])];
+        jobber.push(finnTogDato(t, datoer).then((dato) => { togDatoer[key] = { dato, at: now() }; }));
       }
     }
     if (jobber.length) await Promise.all(jobber);
+  }
+
+  // Fins ikke toget på datoen (søk etter et nattog om morgenen): vis gårsdagens hvis det fortsatt er underveis
+  async function finnPaagaaende(valgt) {
+    try { await loadTrain(valgt.id, valgt.date, false); } catch (e) {
+      if (!/ 404$/.test(String(e && e.message))) return;
+      const dato = forrigeDag(valgt.date);
+      const d = await loadTrain(valgt.id, dato, false).catch(() => null);
+      const st = d && trainStatus(d);
+      if (st && !st.finished) valgt.date = dato;
+    }
   }
 
   async function loadTraffic(id, date, force) {
@@ -1643,6 +1664,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       } else if (S.view === 'tog') {
         if (!S.plan) await loadPlan(false).catch(() => null);
         if (!S.train && !S.togListe) S.train = pickTrain();
+        if (S.train) await finnPaagaaende(S.train);
         if (S.train) { await Promise.all([loadTrain(S.train.id, S.train.date, force), loadEvents(), S.togFane === 'trafikk' ? loadTraffic(S.train.id, S.train.date, force) : null]); }
       } else if (S.view === 'sirk') {
         if (force) S.circs = null;
