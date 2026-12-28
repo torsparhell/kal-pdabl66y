@@ -387,7 +387,7 @@ struct SmarthusFlisInnhold: View {
                 guard let t = data.tesla, !t.utilgjengelig else { return [] }
                 let på = t.state != "off"
                 return [Knapp(id: t.id, navn: på ? "Stopp varmen" : "Forvarm bilen", symbol: "car.fill", på: på) {
-                    await data.haKall("climate", på ? "turn_off" : "turn_on", ["entity_id": t.id], oppdaterEtter: 3)
+                    await data.varmBilen(!på)
                 }]
             case "musikk":
                 guard let m = data.musikk else { return [] }

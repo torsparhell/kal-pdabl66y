@@ -225,3 +225,14 @@ Deno.test("Bilen: mange skjermer samtidig blir aldri flere enn avtalt", async ()
   const r = await Promise.allSettled(alle.map(async (x) => m.meldInn(d, { ...(await x.signer("meldInn", s.tid)), navn: "x", nokkel: x.nokkel }, o)));
   lik([r.filter((x) => x.status === "fulfilled").length, s.skjermer.size], [2, 2]);
 });
+
+Deno.test("Bilen: de vanlige flisene får enheten fra oppsettet, og bare når den kan slås av og på", async () => {
+  const { bilVarme } = await hent("supabase/functions/hjem/hus.ts", []);
+  const st = (f?: number) => [{ entity_id: "climate.testbilen_hvac_climate_system", state: "off", attributes: { supported_features: 0 } }, { entity_id: "climate.testbilen", state: "off", attributes: { supported_features: f } }];
+  lik(bilVarme(st(385), O), { klima: "climate.testbilen", batteri: "sensor.testbilen_batteri" });
+  lik(bilVarme(st(), O), { klima: "climate.testbilen", batteri: "sensor.testbilen_batteri" });
+  lik(bilVarme(st(1), O), null);
+  lik(bilVarme(st(256), O), null);
+  lik(bilVarme([st(385)[0]], O), null);
+  lik(bilVarme(st(385), {}), null);
+});

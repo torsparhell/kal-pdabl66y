@@ -228,6 +228,14 @@ export function posisjoner(st: Tilstand[], o: Oppsett): { posisjoner: Record<str
 export const kanLukke = (navn: string, e: Tilstand | undefined, o: Oppsett) => !!(Number(e?.attributes?.supported_features) & 2) && !o.bil?.forHaand?.includes(navn);
 
 /** Bilen til flisa: tall og om den er låst. Leses fra det Home Assistant alt vet, så bilen vekkes ikke. */
+/** Enhetene de vanlige flisene i Hjemme (iPhone, iPad og Mac) varmer bilen med. Appen skal aldri gjette: HA har flere climate for
+ *  bilen, og bare én av dem kan slås på (app_feil 28.12.2026). Enheten må kunne slås av og på (128 og 256 i supported_features). */
+export function bilVarme(st: Tilstand[], o: Oppsett): { klima: string; batteri?: string } | null {
+  const klima = o.bil?.enheter.klimaPaa, e = st.find((x) => x.entity_id === klima), f = e?.attributes?.supported_features;
+  if (!klima || !e || !klima.startsWith("climate.") || (typeof f === "number" && (f & 384) !== 384)) return null;
+  return { klima, ...(o.bil?.maalere?.batteri ? { batteri: o.bil.maalere.batteri } : {}) };
+}
+
 export function bilen(st: Tilstand[], o: Oppsett): Record<string, unknown> | null {
   if (!o.bil) return null;
   const alle = new Map(st.map((e) => [e.entity_id, e])), av = (n: string) => { const id = o.bil!.enheter[n] ?? o.bil!.maalere?.[n]; return id ? alle.get(id) : undefined; };

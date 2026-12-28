@@ -463,7 +463,7 @@ struct HusetBoks: View {
                 }
                 if let t = data.tesla, !t.utilgjengelig {
                     Button(t.state == "off" ? "Forvarm bilen" : "Stopp forvarming") {
-                        Task { await data.haKall("climate", t.state == "off" ? "turn_on" : "turn_off", ["entity_id": t.id], oppdaterEtter: 3) }
+                        Task { await data.varmBilen(t.state == "off") }
                     }
                 }
             case .ikkeOppsatt: Text("Home Assistant er ikke koblet til.").foregroundStyle(.secondary)
