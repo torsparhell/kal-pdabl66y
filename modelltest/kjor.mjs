@@ -44,7 +44,7 @@ function testSmaa(o, kode) {
   }
   fs.writeFileSync(path.join(d, 'K.cs'), kode);
   fs.writeFileSync(path.join(d, 'Program.cs'), `void Sjekk(bool b, [System.Runtime.CompilerServices.CallerArgumentExpression("b")] string u = "") { if (!b) throw new System.Exception("Feilet: " + u); }\n${o.test}\n`);
-  fs.writeFileSync(path.join(d, 't.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');
+  fs.writeFileSync(path.join(d, 't.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>');
   return kjor('dotnet', ['run', '-c', 'Release'], d);
 }
 async function trinn1(modell) {
@@ -54,6 +54,7 @@ async function trinn1(modell) {
     for (let n = 1; n <= 3 && !r.ok; n++) {
       const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart;
       const kode = [...s.tekst.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].pop()?.[1] ?? s.tekst;
+      (r.svar ??= []).push(s.tekst.slice(0, 1500));
       const t = testSmaa(o, kode); r.ok = t.ok; r.kode = kode; r.feilut = t.ok ? '' : t.ut;
       m.push({ role: 'assistant', content: s.tekst || '(tomt)' }, { role: 'user', content: `Testen feiler fortsatt:\n${t.ut.slice(-1200)}\nSvar med hele fila på nytt.` });
     }

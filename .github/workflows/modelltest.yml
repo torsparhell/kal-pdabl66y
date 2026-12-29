@@ -6,6 +6,7 @@ on:
     paths: ["modelltest/*.mjs", ".github/workflows/modelltest.yml"]
 concurrency:
   group: modelltest
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
