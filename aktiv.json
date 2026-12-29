@@ -1,0 +1,16 @@
+{
+ "navn": "opencode-muse-igjen",
+ "slag": "opencode",
+ "app": "abo-ios",
+ "basis": "bit-glimmer-3",
+ "spes": {
+  "args": {
+   "reasoning-effort": "high",
+   "parallel": "1"
+  },
+  "kontekst": 65536
+ },
+ "min": 45,
+ "run": "52621916194",
+ "tid": "2026-12-29T22:01:33.238Z"
+}
