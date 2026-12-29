@@ -5,7 +5,7 @@
   { "treff": "qwen4-syn", "kontekst": 65536, "maksTokens": 26000, "tegnKode": 80000, "ser": true },
   { "treff": "qwen4", "kontekst": 65536, "maksTokens": 26000, "tegnKode": 80000, "ser": false },
   { "treff": "glimmer", "kontekst": 131072, "maksTokens": 24000, "tegnKode": 170000, "ser": false },
-  { "treff": "gpt-oss", "kontekst": 65536, "maksTokens": 16000, "tegnKode": 100000, "ser": false },
+  { "treff": "gpt-oss", "kontekst": 32768, "maksTokens": 12000, "tegnKode": 55000, "ser": false },
   { "treff": "gemma", "kontekst": 32768, "maksTokens": 8000, "tegnKode": 45000, "ser": true }
  ]
 }
