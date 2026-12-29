@@ -1,19 +1,5 @@
 [
  {
-  "navn": "gjory-ios-muse",
-  "slag": "opencode",
-  "app": "gjory-ios",
-  "basis": "bit-glimmer-3",
-  "spes": {
-   "args": {
-    "reasoning-effort": "high",
-    "parallel": "1"
-   },
-   "kontekst": 131072
-  },
-  "min": 90
- },
- {
   "navn": "rett-gjory-muse-tor",
   "slag": "opencode",
   "app": "gjory-ios",
@@ -34,6 +20,20 @@
   "basis": "bit-glimmer-3-rask-hoy",
   "spes": {
    "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 90
+ },
+ {
+  "navn": "gjory-ios-muse",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
     "parallel": "1"
    },
    "kontekst": 131072
