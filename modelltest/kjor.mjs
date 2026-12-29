@@ -118,12 +118,36 @@ async function trinn2(modell) {
     res.brev.push(r); console.log('trinn2', modell, o.id, r.ok, r.riktigFil, r.forsok); lever(`sak ${modell} ${o.id}`);
   }
 }
+
+// Fart for Muse 4-bit uten Chrome og Claude på PC-en (Tor 29.12.2026). Venter til de er lukket, høyst 25 min.
+const vent = (ms) => new Promise((r) => setTimeout(r, ms));
+async function fartUtenApper() {
+  const T = () => kall('/api/tilstand', null, 15000);
+  const aapne = (t) => (t.gpu?.deler ?? []).filter((d) => /chrome|claude/i.test(d.navn)).map((d) => [d.navn, d.gb]);
+  let t = await T(); const slutt = Date.now() + 25 * 60000;
+  while ((!t.gpu || aapne(t).length) && Date.now() < slutt) { await vent(5000); t = await T(); }
+  res.fart = { aapneVedStart: aapne(t), runder: [] };
+  for (const kontekst of [32768, 8192]) {
+    await kall('/api/last-ut', { id: 'glimmer-stor' }); await vent(6000); t = await T();
+    const u = { kontekst, ledig: t.gpu?.ledig, deler: (t.gpu?.deler ?? []).map((d) => [d.navn, d.gb]) };
+    const l = await kall('/api/last', { id: 'glimmer-stor', kontekst }); u.status = l.status;
+    for (let i = 0; i < 150; i++) { await vent(2000); t = await T(); const m = t.lastet?.find((x) => x.id === 'glimmer-stor'); if (m?.status === 'klar') { u.prosent = m.prosentPaaKort; u.gpuGb = m.gpuGb; u.kontekstEkte = m.kontekst; u.ledigEtter = t.gpu.ledig; break; } }
+    u.s = [];
+    for (const q of ['Skriv en grundig tekst på norsk om hvordan et damplokomotiv virker.', 'Skriv en Python-funksjon med tester som leser en CSV-fil og summerer beløp per måned.', 'Forklar på norsk forskjellen på varmepumpe og panelovn.']) {
+      const s = await kall('/api/chat', { modell: 'glimmer-stor', strom: false, maksTokens: 400, kontekst, meldinger: [{ role: 'user', content: q }] }, 120000);
+      u.s.push([+(s.timings?.predicted_per_second ?? 0).toFixed(1), s.timings?.predicted_n, Math.round(s.timings?.prompt_ms ?? 0), s.feil?.kode]);
+    }
+    res.fart.runder.push(u);
+  }
+  await kall('/api/last-ut', { id: 'glimmer-stor' });
+}
 function lever(tekst) {
   lagre('trinn12e', res);
   const g = (a) => spawnSync('git', ['-c', 'user.name=modelltest', '-c', 'user.email=modelltest@users.noreply.github.com', ...a], { encoding: 'utf8' });
   g(['add', 'modelltest/ut']); g(['commit', '-m', `modelltest: ${tekst} [skip ci]`]); g(['pull', '--rebase', 'origin', 'modelltest']); g(['push', 'origin', 'HEAD:modelltest']);
 }
 try {
+  await fartUtenApper(); lever('fart uten apper');
   // Kontroll: testene skal være grønne før, og røde med hver planta feil.
   const ren = nyKopi({ fil: 'Emne.cs', fra: '', til: '' });
   res.grunnlinje = test(ren.d);
