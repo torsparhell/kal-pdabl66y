@@ -1,17 +1,48 @@
-# Midlertidig (Tor 29.12.2026): måler farten på lokale modeller på MacBooken. Bare grenen «modelltest-mac».
+# Midlertidig (Tor 29.12.2026): e-postprøven for de lokale modellene på MacBooken, oppdiktede e-poster. Svarene leveres etter hver modell.
 name: Modelltest Mac
 on:
   push:
     branches: [modelltest-mac]
-permissions:
-  contents: read
+permissions: { contents: write }
 concurrency:
   group: modelltest-mac
 jobs:
   maal:
     if: github.actor == github.repository_owner
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - run: caffeinate -i /usr/bin/python3 -u epost/mac.py
+        with: { persist-credentials: false }
+      - run: caffeinate -i /usr/bin/python3 -u epost/mac.py 0 1
+        continue-on-error: true
+      - run: bash epost/lever.sh mac-0-1
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+      - run: caffeinate -i /usr/bin/python3 -u epost/mac.py 1 1
+        continue-on-error: true
+      - run: bash epost/lever.sh mac-1-1
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+      - run: caffeinate -i /usr/bin/python3 -u epost/mac.py 2 1
+        continue-on-error: true
+      - run: bash epost/lever.sh mac-2-1
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+      - run: caffeinate -i /usr/bin/python3 -u epost/mac.py 0 2
+        continue-on-error: true
+      - run: bash epost/lever.sh mac-0-2
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+      - run: caffeinate -i /usr/bin/python3 -u epost/mac.py 1 2
+        continue-on-error: true
+      - run: bash epost/lever.sh mac-1-2
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+      - run: caffeinate -i /usr/bin/python3 -u epost/mac.py 2 2
+        continue-on-error: true
+      - run: bash epost/lever.sh mac-2-2
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+      - if: always()
+        run: rm -rf "${RUNNER_TEMP:?}/lk-epost"
