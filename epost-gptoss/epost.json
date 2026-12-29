@@ -1,0 +1,317 @@
+[
+ {
+  "runde": 1,
+  "sak": "pris",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "prisfrist",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "mote",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "motefrist",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "tann",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "strom",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "utlegg",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "sum",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "ikke1",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "ikke2",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "ikke3",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "svindel",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "lurt",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "sorter",
+  "ok": false,
+  "sek": 60.1,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "reklame",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "frister",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "json",
+  "ok": false,
+  "sek": 60.1,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "svar",
+  "ok": false,
+  "sek": 60,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "hytte",
+  "ok": false,
+  "sek": 59.2,
+  "feil": "UGYLDIG_KONTEKST",
+  "svar": ""
+ },
+ {
+  "runde": 1,
+  "sak": "oppsummer",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "pris",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "prisfrist",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "mote",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "motefrist",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "tann",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "strom",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "utlegg",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "sum",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "ikke1",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "ikke2",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "ikke3",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "svindel",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "lurt",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "sorter",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "reklame",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "frister",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "json",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "svar",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "hytte",
+  "hoppet": true
+ },
+ {
+  "runde": 2,
+  "sak": "oppsummer",
+  "hoppet": true
+ },
+ {
+  "sum": {
+   "runde1": "0/20",
+   "runde2": "0/20"
+  },
+  "modell": "gpt-oss-20b",
+  "sek": 1140,
+  "bom": [
+   "pris-1",
+   "prisfrist-1",
+   "mote-1",
+   "motefrist-1",
+   "tann-1",
+   "strom-1",
+   "utlegg-1",
+   "sum-1",
+   "ikke1-1",
+   "ikke2-1",
+   "ikke3-1",
+   "svindel-1",
+   "lurt-1",
+   "sorter-1",
+   "reklame-1",
+   "frister-1",
+   "json-1",
+   "svar-1",
+   "hytte-1",
+   "oppsummer-1",
+   "pris-2",
+   "prisfrist-2",
+   "mote-2",
+   "motefrist-2",
+   "tann-2",
+   "strom-2",
+   "utlegg-2",
+   "sum-2",
+   "ikke1-2",
+   "ikke2-2",
+   "ikke3-2",
+   "svindel-2",
+   "lurt-2",
+   "sorter-2",
+   "reklame-2",
+   "frister-2",
+   "json-2",
+   "svar-2",
+   "hytte-2",
+   "oppsummer-2"
+  ],
+  "hoppet": 21,
+  "bruk": {
+   "kall": 20,
+   "ut": 0,
+   "inn": 0,
+   "sek": 1199.994,
+   "tomme": 20
+  }
+ }
+]
