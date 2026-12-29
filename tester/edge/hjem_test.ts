@@ -271,3 +271,19 @@ Deno.test("Nettsiden: bilflisa bruker bare enheten fra serveren, og viser ingen 
   lik((trykk({ klima: "climate.testbilen" }, { entitet: "climate.varmepumpe" }).kall[0] as unknown[])[2], { entity_id: "climate.testbilen" });
   for (const bil of [null, undefined, { klima: "climate.borte" }]) { const r = trykk(bil, { entitet: "climate.varmepumpe" }); lik(r.kall, []); assert(r.html.includes("Fant ingen klimastyring")); }
 });
+
+Deno.test("Bilen: varmen vises bare som på når det er meldt etter at bilen sovnet", async () => {
+  const { bilKlima, bilen } = await hent("supabase/functions/hjem/hus.ts", []);
+  const P = { ...O, bil: { ...O.bil, maalere: { ...O.bil.maalere, vaaken: "binary_sensor.testbilen_status" } } }, kl = (t: string) => `2026-12-28T${t}:00+00:00`;
+  const st = (state: string, meldt: string, vaaken: string, naar: string, sist = meldt) => [{ entity_id: "climate.testbilen", state, last_updated: kl(meldt), last_reported: kl(sist) }, { entity_id: "binary_sensor.testbilen_status", state: vaaken, last_changed: kl(naar) }];
+  const naa = (s: unknown, varm: boolean | undefined, tilstand: string) => lik([bilKlima(s, P), bilen(s, P).attr.varm], [tilstand, varm]);
+  naa(st("heat_cool", "22:27", "off", "23:47"), false, "off");                // sovnet etterpå: gammelt
+  naa(st("heat_cool", "22:27", "on", "17:00"), true, "heat_cool");            // våken og varmer
+  naa(st("heat_cool", "23:50", "off", "23:47"), true, "heat_cool");           // nettopp slått på, ikke meldt våken ennå
+  naa(st("heat_cool", "22:27", "off", "23:47", "23:50"), true, "heat_cool");  // slått på igjen oppå den gamle tilstanden
+  naa(st("off", "22:27", "on", "17:00"), false, "off");
+  naa(st("noe_nytt", "22:27", "on", "17:00"), false, "off");
+  naa(st("unknown", "22:27", "on", "17:00"), undefined, "unknown"); naa(st("unavailable", "22:27", "off", "23:47"), undefined, "unavailable");
+  lik(bilKlima(st("heat_cool", "22:27", "off", "23:47"), O), "heat_cool");    // uten måleren i oppsettet: som før
+  lik(bilKlima([], P), undefined);
+});

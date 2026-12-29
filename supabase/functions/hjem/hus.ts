@@ -32,7 +32,7 @@ export type Oppsett = {
   bil?: { navn?: string; /** Skjermer (id) som bare får styre varmen, aldri låsen og lukene: Macen */ bareVarme?: string[]; /** Når nye skjermer kan melde seg inn: til dette klokkeslettet, og til så mange er meldt inn. Mangler den: lukket. */ innmelding?: { til: string; maks: number }; /** Det som må lukkes for hånd, selv om Home Assistant sier noe annet: bagasje, ladeport, vinduer */ forHaand?: string[]; enheter: Record<string, string>; maalere?: Record<string, string> };
 };
 export type Sporet = { id: string; navn: string; slag: string; enhet: string; ikon?: string; batteri?: string; ankomst?: string; avstand?: string; rute?: string };
-export type Tilstand = { entity_id: string; state: string; last_changed?: string; last_updated?: string; attributes?: Record<string, any> };
+export type Tilstand = { entity_id: string; state: string; last_changed?: string; last_updated?: string; last_reported?: string; attributes?: Record<string, any> };
 export type Register = { rom: Record<string, string>; etasje: Record<string, string>; boks?: Record<string, string> };
 
 const DOMENER = new Set(["light", "vacuum", "climate", "media_player", "scene", "sensor", "binary_sensor", "switch", "input_boolean", "fan", "select", "person", "script"]);
@@ -239,6 +239,18 @@ export function bilVarme(st: Tilstand[], o: Oppsett): { klima: string; batteri?:
   return { klima, ...(o.bil?.maalere?.batteri ? { batteri: o.bil.maalere.batteri } : {}) };
 }
 
+const VARMER = new Set(["heat", "cool", "heat_cool", "auto", "dry", "fan_only"]);
+/** Varmen i bilen slik flisene skal vise den. Sovner bilen, beholder Home Assistant det siste den sa, og «Stopp» ble stående i
+ *  timevis (Tor 29.12.2026). «På» gjelder derfor bare når det er meldt etter at bilen sovnet (maalere.vaaken er av).
+ *  last_reported: et trykk på «Forvarm» skriver den samme tilstanden på nytt, og bare det feltet flytter seg da. */
+export function bilKlima(st: Tilstand[], o: Oppsett): string | undefined {
+  const finn = (id?: string) => (id ? st.find((x) => x.entity_id === id) : undefined), k = finn(o.bil?.enheter.klimaPaa), v = finn(o.bil?.maalere?.vaaken);
+  if (!k || ["unavailable", "unknown", ""].includes(k.state)) return k?.state;
+  if (!VARMER.has(k.state)) return "off";
+  const meldt = Date.parse(k.last_reported ?? k.last_updated ?? ""), sovnet = v?.state === "off" ? Date.parse(v.last_changed ?? "") : NaN;
+  return meldt < sovnet + 5000 ? "off" : k.state;
+}
+
 export function bilen(st: Tilstand[], o: Oppsett): Record<string, unknown> | null {
   if (!o.bil) return null;
   const alle = new Map(st.map((e) => [e.entity_id, e])), av = (n: string) => { const id = o.bil!.enheter[n] ?? o.bil!.maalere?.[n]; return id ? alle.get(id) : undefined; };
@@ -247,7 +259,7 @@ export function bilen(st: Tilstand[], o: Oppsett): Record<string, unknown> | nul
   for (const n of ["batteri", "rekkevidde", "inne", "ute", "effekt", "kmPerTime", "lagtTil"]) { const v = Number(verdi(n)); if (verdi(n) != null && Number.isFinite(v)) attr[n] = v; }
   for (const n of ["full", "ankomst"]) { const t = Date.parse(verdi(n) ?? ""); if (!isNaN(t)) attr[n] = t; }
   const lader = verdi("lader"); if (lader) attr.lader = /^(charging|starting|on)$/i.test(lader);
-  const klima = av("klimaPaa"); if (klima && klima.state !== "unavailable") attr.varm = klima.state !== "off";
+  const klima = bilKlima(st, o); if (klima && klima !== "unavailable" && klima !== "unknown") attr.varm = klima !== "off";
   if (verdi("laas")) attr.laast = verdi("laas") === "locked";
   for (const n of ["bagasje", "frunk", "ladeport", "vinduer"]) { const v = verdi(n); if (v) attr[n] = v === "open" ? "åpen" : "lukket"; }
   const nyest = Math.max(0, ...Object.values({ ...o.bil.enheter, ...o.bil.maalere }).map((id) => Date.parse(alle.get(id)?.last_updated ?? "") || 0));

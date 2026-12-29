@@ -868,7 +868,7 @@ R.tesla=(f,el)=>{
   /* Bare enheten serveren sier er bilen (hjem_server), aldri en gjetning: varmepumpa er også en climate (29.12.2026) */
   const e=haE(D.ha.bil?.klima);
   if(!e){el.innerHTML=`<div class="tom">Fant ingen klimastyring for bilen.</div>`;return}
-  const paa=e.state!=="off"&&e.state!=="unavailable";
+  const paa=!["off","unavailable","unknown"].includes(e.state);
   const bat=haE(f.cfg.batteri||D.ha.bil?.batteri);
   el.innerHTML=`<button class="stor-knapp${paa?" paa":""}" data-t><span class="ik">${paa?"🔥":"🚗"}</span><span>${paa?"Varmer – stopp":"Forvarm"}</span><span style="font-size:12px;font-weight:400;opacity:.8">${e.attr?.current_temperature!=null?"Inne "+Math.round(e.attr.current_temperature)+"°":""}${bat?" · "+Math.round(+bat.state)+" %":""}</span></button>`;
   el.querySelector("[data-t]").onclick=()=>haKall("climate",paa?"turn_off":"turn_on",{entity_id:e.id},3000);

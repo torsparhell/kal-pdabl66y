@@ -7,7 +7,7 @@
 // Bare innloggede brukere der is_owner() er sann slipper gjennom (verify_jwt = true).
 // Kilden her er fasit: en push til main legger den ut (supabase/edge-kart.json, edge-utlegg.yml). Lagt inn fra v16 12.12.2026.
 
-import { bilen, bilVarme, enhet, gammelVarme, type Oppsett, posisjoner, type Register, register, trygtKall, strom, tidsplan } from "./hus.ts";
+import { bilen, bilKlima, bilVarme, enhet, gammelVarme, type Oppsett, posisjoner, type Register, register, trygtKall, strom, tidsplan } from "./hus.ts";
 import { Avvist, type Dor, kommando, type Skjerm, meldInn } from "./bil.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
@@ -505,7 +505,9 @@ Deno.serve(async (req) => {
         const liste = (st as any[]).filter((e) => HA_DOMENER.includes(e.entity_id.split(".")[0]))
           .map((e) => ({ id: e.entity_id, state: e.state, navn: e.attributes?.friendly_name || e.entity_id, attr: smaleAttr(e.attributes) }));
         // Hjemme 0.8.2: hvilken enhet som varmer bilen. Eldre apper overser feltet.
-        return svar({ entiteter: liste, bil: bilVarme(st as any[], await oppsett().catch(() => ({}))) });
+        const o: Oppsett = await oppsett().catch(() => ({})), b = liste.find((e) => e.id === o.bil?.enheter.klimaPaa);
+        if (b) b.state = bilKlima(st as any[], o) ?? b.state;   // alle utgavene viser «Stopp» for alt annet enn «off»
+        return svar({ entiteter: liste, bil: bilVarme(st as any[], o) });
       }
       case "ha-tjeneste": {
         const { domene, tjeneste, data } = body as { domene: string; tjeneste: string; data?: Record<string, unknown> };
