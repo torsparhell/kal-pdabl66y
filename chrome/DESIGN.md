@@ -65,7 +65,7 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | Fjern oversatte søketreff | trinn 3 | egen kode: Reddit `?tl=`, `translate.goog`, treff i Google etter lenkeadresse | – |
 | YouTube-rydding: lang lydstyrkelinje, popout, uten Spill på TV/Autoavspilling, anbefalte, Shorts, Custom feed-raden; abonnementer lukket | 0.6.8 | egen kode (`moduler/youtube-rydding.*`, `moduler/youtube-volum-side.js`) | – |
 | Lang lydstyrkelinje på Nebula (samme bryter som YouTube) + hjulet | 0.7.0 | egen kode (`moduler/nebula-volum.*`): Nebulas egen linje er en vanlig range-input, så boksen gjøres bare bredere | – |
-| Lydstyrke etter hørselen + småfikser (YouTube, Nettsider), se Historikk 21.12 | 0.7.31–32 | egen kode | – |
+| Lydstyrke etter hørselen + småfikser (YouTube, Nettsider), se Historikk 21.12; roligere YouTube-forside: 29.12 | 0.7.31–42 | egen kode | – |
 | Musebevegelser som i gamle Opera (+ rocker) | 0.6.9 | gjenkjenningen fra smartUp Gestures (`zimocode/smartup`, js/event.js), resten egen kode (`moduler/musebevegelser.js`) | Apache-2.0 |
 | Tekstretter (YouTube-teksting) | 0.6.0 | Tors egen Tekstretter 1.0.7, lagt i `tekstretter/` nesten uendret | – |
 
@@ -187,3 +187,9 @@ Ved hvert stopp: hva virker, hva brukte det av kvote, hva er neste.
 - 25.12.2026 (0.7.41) **Over 18 (Tor valgte 6A):** trykker bare når boksen ikke spør om noe annet enn alder/inngang.
   Heller la være enn å trykke på noe som sletter, publiserer eller melder av. **Tekst i felt:** det som er reddet fra før,
   slettes ikke av noen få nye tegn.
+- 29.12.2026 (0.7.42) **Roligere forside på YouTube (Tor):** videoer fra kanaler han ikke abonnerer på, vises ikke under
+  50 000 visninger (`tv.yt.minVisninger`). Fra abonnementene ser han alt. En knapp på miniatyren skjuler en video i 30 dager
+  (`tv.yt.dempDager`) uten at YouTube får vite det, med Angre-boble. Resten hopper opp. Bare forsiden: søk, kanalsider og
+  abonnementsfeeden er urørt. I tvil vises videoen. Knappen står til venstre for lyd- og CC-knappene som YouTubes
+  forhåndsvisning har i hjørnet. Kode: `moduler/youtube-demp.*`, `moduler/youtube-abo-side.js` (abonnementene leses fra
+  /feed/channels og sidemenyen, høyst én gang i timen).

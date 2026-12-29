@@ -233,3 +233,23 @@ test('tekst i felt: noen få tegn sletter ikke det som er reddet fra før', asyn
   assert.equal(chrome.storage.local.data[k], undefined, 'egen tekst som viskes ut, slettes');
 });
 
+
+test('YouTube-forsiden: visninger, kanaler og abonnementer', () => {
+  const g = side('https://www.youtube.com/');
+  g.addEventListener = () => {};
+  g.kjor('kjerne/innstillinger.js', 'moduler/youtube-demp.js');
+  const { tall, visninger, kanalNokkel, kanalerFra } = g.TV_YT_DEMP;
+  for (const [t, n] of [['376K', 376000], ['1.2M views', 1200000], ['1,2 mill. visninger', 1200000], ['1 234 visninger', 1234], ['49,999 views', 49999],
+    ['12k visninger', 12000], ['No views', 0], ['Ingen visninger', 0], ['376 thousand views', 376000], ['2w ago', 2], ['Linus', null]]) assert.equal(tall(t), n, t);
+  assert.equal(visninger([['1.3K', '1.3 thousand views'], ['2d ago', '2 days ago']]), 1300);
+  assert.equal(visninger([['2d ago', '2 days ago'], ['Scheduled', null]]), null);
+  assert.equal(kanalNokkel('/@LinusTechTips/videos'), '/@linustechtips');
+  assert.equal(kanalNokkel('/@Bl%C3%A5b%C3%A6r'), '/@blåbær');
+  assert.equal(kanalNokkel('/channel/UCXuqSBlHAE6Xw-yeJA0Tunw'), 'UCXuqSBlHAE6Xw-yeJA0Tunw');
+  assert.equal(kanalNokkel('/watch'), '');
+  const k = { channelRenderer: { channelId: 'UCXuqSBlHAE6Xw-yeJA0Tunw', navigationEndpoint: { browseEndpoint: { canonicalBaseUrl: '/@LinusTechTips' } } } };
+  const html = (o) => '<script>var ytInitialData = ' + JSON.stringify(o) + ';</script>';
+  assert.deepEqual([...kanalerFra(html({ a: [k] })).nokler], ['UCXuqSBlHAE6Xw-yeJA0Tunw', '/@linustechtips']);
+  assert.equal(kanalerFra(html({ a: [k, { continuationItemRenderer: {} }] })).komplett, false);
+  assert.equal(kanalerFra('<html></html>'), null);
+});

@@ -1614,3 +1614,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: egen side fjernet. Hele samtalen vises mens de snakker, lydbølgen står der skrivefeltet er, tastaturknapp for å skrive i stedet. Appen ber PC-en velge modell og maskin. Se ny1-ios/DESIGN.md.
 - Hvorfor: Tor: «det er ingen chat historikk eller skrivefelt», og ja til skissen.
 - Angre: revert commiten «Lokal KI iPhone+Mac: Snakk sammen i samtalen».
+
+## 29.12.2026 – Tors verktøy (Chrome): roligere forside på YouTube (Tor kl. 14.08)
+- Hva: videoer under 50 000 visninger fra kanaler Tor ikke abonnerer på, vises ikke. Ny knapp på miniatyren skjuler en video i 30 dager. Resten hopper opp.
+- Hvorfor: Tor: «tusen like videoer i en måned», og «Ikke interessert» påvirker algoritmen.
+- Angre: velg «Av» under YouTube i innstillingene, eller revert commiten «Tors verktøy: roligere forside på YouTube».

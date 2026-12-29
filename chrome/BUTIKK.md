@@ -65,3 +65,6 @@ YouTube:
 
 ## Fra 0.7.15 (19.12.2026) – Reddit-registeret i Supabase
 - Data: med en privat nøkkel (bare brukerens egen) sendes ID, tittel, subreddit, normalisert lenke og fingeravtrykk av miniatyren for innlegg brukeren har sett til brukerens egen Supabase (oqdjxiokzjepznvhbvkn.supabase.co, Edge-funksjonen reddit-sett). Uten nøkkel blir alt lokalt. Ingen ny tillatelse. Datatype: «Nettlesingsaktivitet».
+
+## Fra 0.7.42 (29.12.2026) – roligere forside på YouTube
+- Ingen ny tillatelse. Kanalene brukeren abonnerer på og videoene brukeren har skjult en stund, lagres bare lokalt i nettleseren og sendes ingen steder.

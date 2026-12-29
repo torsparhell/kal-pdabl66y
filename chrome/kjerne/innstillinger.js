@@ -42,6 +42,8 @@ const TV = (() => {
     'tv.yt.utenFeedrad': true,        // skjul raden med Custom feed øverst på forsiden
     'tv.yt.aboLukket': true,          // abonnementene lukket i sidemenyen
     'tv.yt.popout': true,             // popout-knapp (bilde-i-bilde) i spilleren
+    'tv.yt.minVisninger': '50000',    // forsiden: minste antall visninger for kanaler du ikke abonnerer på ('0' = av)
+    'tv.yt.dempDager': '30',          // knappen på miniatyrene skjuler videoen så mange dager ('0' = ingen knapp)
     'tv.scrubbing.paa': true,         // finere spoling i videoer på 3 timer eller mer (alle nettsider)
     'tv.reddit.sett': true,           // innlegg du har sett, blir borte (og skjules med Reddits Hide)
     'tv.reddit.settSek': '2',         // sekunder på skjermen før et innlegg regnes som sett
