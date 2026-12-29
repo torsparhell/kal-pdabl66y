@@ -26,7 +26,7 @@ final class SkjultAppTest: XCTestCase {
 
     func test_a_rom() { start(); for r in ["Stue", "Bad", "Ute"] { XCTAssertTrue(finnes(r), r) }; bilde("1-rom") }
     func test_b_kryss_og_angre() {
-        start(); rommet(); XCTAssertTrue(finnes("2 dager over"), "status"); bilde("2-rommet"); trykk("Gjort: Rengjøre vask"); XCTAssertTrue(finnes("Angre")); bilde("3-krysset"); XCTAssertTrue(borte("2 dager over"), "ble ikke krysset av")
+        start(); rommet(); XCTAssertTrue(finnes("2 dager over"), "status"); bilde("2-rommet"); trykk("Gjort: Rengjøre vask"); bilde("3-krysset"); XCTAssertTrue(finnes("Angre")); XCTAssertTrue(borte("2 dager over"), "ble ikke krysset av")
         trykk("Angre"); XCTAssertTrue(finnes("2 dager over"), "angre")
     }
     func test_b2_kryss_blir_husket() { start(); rommet(); trykk("Gjort: Rengjøre vask"); XCTAssertTrue(borte("2 dager over")); igjen(); rommet(); XCTAssertFalse(finnes("2 dager over", 2), "ble ikke sendt til tjeneren") }
@@ -36,5 +36,5 @@ final class SkjultAppTest: XCTestCase {
     }
     func test_e_oppgaven() { start(); rommet(); let t = app.staticTexts["Rengjøre vask"].firstMatch; if t.exists && t.isHittable { t.tap() } else { trykk("Rengjøre vask") }; XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 6), "kan ikke endres"); bilde("5-oppgaven") }
     func test_f_aa_gjore() { start(); fane("Å gjøre"); XCTAssertTrue(finnes("Vaske toalettet")); XCTAssertTrue(finnes("Alle")); bilde("6-aa-gjore"); trykk("Anna"); XCTAssertTrue(borte("Rengjøre vask"), "Bjørns tur vises hos Anna"); XCTAssertTrue(finnes("Støvsuge stua")) }
-    func test_g_grafer() { start(); fane("Grafer"); XCTAssertTrue(finnes("desember 2026")); XCTAssertTrue(finnes("Anna 12")); XCTAssertTrue(finnes("Bjørn 7")); bilde("7-grafer"); if !finnes("Samlet i måneden", 1) { app.swipeUp() }; XCTAssertTrue(finnes("Samlet i måneden")); app.swipeDown(); trykk("Forrige måned"); XCTAssertTrue(finnes("november 2026")) }
+    func test_g_grafer() { start(); fane("Grafer"); bilde("7-grafer"); XCTAssertTrue(finnes("desember 2026")); XCTAssertTrue(finnes("Anna 12")); XCTAssertTrue(finnes("Bjørn 7")); if !finnes("Samlet i måneden", 1) { app.swipeUp() }; XCTAssertTrue(finnes("Samlet i måneden")); app.swipeDown(); trykk("Forrige måned"); XCTAssertTrue(finnes("november 2026")) }
 }
