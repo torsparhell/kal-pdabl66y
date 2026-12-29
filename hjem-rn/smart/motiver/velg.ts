@@ -47,7 +47,7 @@ export const ORD: [motiv: string, ord: string[]][] = [
   ['skjerm', ['digital', '*digitalt', 'teams', 'zoom', '*zoom', 'videomøte', 'nettmøte']],
   ['tog', ['kjøre tog', 'kjører tog', '*togkonferanse', 'simulator']],
   ['mote', ['*møte', 'møte', 'samtale', '*samtale', 'intervju', 'forhandling', 'drøfting', 'valgkom', 'utvalg', '*utvalg', '1:1', 'prat']],
-  ['frist', ['frist', '(frist', 'deadline', 'innlevering', 'siste dag', 'husk å']],
+  ['frist', ['frist', 'deadline', 'innlevering', 'siste dag', 'husk å']],
   ['kontor', ['kontordag', '*kontordag', 'hjemmekontor', 'papirarbeid', 'rapport']],
   ['penger', ['regnskap', 'budsjett', 'lønn', 'faktura', 'skatt', 'bank', 'betal', 'refusjon', 'forsikring', 'norgespris', 'strømavtale']],
   ['telefon', ['=ring', '=ringe', '=telefon', 'telefonsamtale']],
