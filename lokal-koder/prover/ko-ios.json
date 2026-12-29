@@ -12,6 +12,10 @@
   "kjor": "app.mjs abo-ios muse-rask-hoy --modell bit-glimmer-3-rask-hoy --byggmin 70 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --maks 110"
  },
  {
+  "navn": "abo-ios-muse-liten",
+  "kjor": "app.mjs abo-ios muse-liten --modell glimmer-liten --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 60 --maks 90"
+ },
+ {
   "navn": "abo-ios-qwen-alene",
   "kjor": "app.mjs abo-ios qwen-alene --modell bit-qwen4-syn --byggmin 50 --maks 80"
  },
@@ -30,10 +34,6 @@
  {
   "navn": "abo-ios-enkel",
   "kjor": "app.mjs abo-ios enkel --modell bit-glimmer-3 --uten krav,fasit,bilder,kontroll,regler --maks 90 --byggmin 90"
- },
- {
-  "navn": "abo-ios-muse-liten",
-  "kjor": "app.mjs abo-ios muse-liten --modell glimmer-liten --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 60 --maks 90"
  },
  {
   "navn": "abo-ios-gptoss",

@@ -10,6 +10,11 @@
   "kjor": "epost.mjs gpt-oss-20b --ut ut/epost.json --maks 15"
  },
  {
+  "navn": "smaa-muse-liten",
+  "modell": "glimmer-liten",
+  "kjor": "smaa.mjs glimmer-liten --ut ut/smaa.json --maks 20"
+ },
+ {
   "navn": "epost-qwen-minp0",
   "modell": "qwen4-35b",
   "kjor": "egen-motor.mjs qwen4-35b {\"args\":{\"min-p\":\"0.0\"}} -- epost.mjs qwen4-35b --ut ut/epost.json --maks 20"
