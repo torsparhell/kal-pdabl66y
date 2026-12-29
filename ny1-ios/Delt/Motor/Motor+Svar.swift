@@ -264,7 +264,7 @@ extension Motor {
         skriverUtLyd = true
         Task {
             do {
-                let tekst = try await t.tale(lydfil(l), bytt: bytt).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+                let tekst = try await t.tale(lydfil(l), bytt: bytt, vanlig: true).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
                 skriverUtLyd = false
                 guard ventelyd.contains(where: { $0.id == l.id }) else { return sjekkLyd() }   // fjernet imens
                 fjernLyd(l.id)

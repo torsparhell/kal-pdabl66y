@@ -189,14 +189,15 @@ final class Snakk {
     /// NB-Whisper er best på norsk. Svarer den ikke i tide, eller får den ikke plass, brukes teksten enheten alt har.
     private func skrevet(_ o: [AVAudioPCMBuffer], _ her: String) async throws -> String {
         guard let f = o.first?.format, let t = motor.tjeneste else { return her }
+        let vanlig = motor.ink == nil   // «Snakk sammen» finnes ikke i inkognito, men lyden skal aldri kunne gå videre derfra
         let m = FileManager.default.temporaryDirectory, raa = m.appendingPathComponent(UUID().uuidString + ".caf"), wav = m.appendingPathComponent(UUID().uuidString + ".wav")
         defer { for u in [raa, wav] { try? FileManager.default.removeItem(at: u) } }
         try Self.skriv(o, f, raa)
         try Lydfil.tilWav(raa, ut: wav)
-        if her.isEmpty { return try await t.tale(wav, bytt: []).tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if her.isEmpty { return try await t.tale(wav, bytt: [], vanlig: vanlig).tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
         let frist = taletid
         let best = await withTaskGroup(of: String?.self) { g in
-            g.addTask { try? await t.tale(wav, bytt: []).tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
+            g.addTask { try? await t.tale(wav, bytt: [], vanlig: vanlig).tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
             g.addTask { try? await Task.sleep(for: .seconds(frist)); return nil }
             let forst = await g.next() ?? nil
             g.cancelAll()

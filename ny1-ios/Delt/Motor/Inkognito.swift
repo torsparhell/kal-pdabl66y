@@ -161,7 +161,7 @@ extension Motor {
         Task { [weak self] in
             defer { try? FileManager.default.removeItem(at: ut) }
             do {
-                let tekst = try await t.tale(ut, bytt: []).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+                let tekst = try await t.tale(ut, bytt: [], vanlig: false).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let self, self.ink?.id == i.id, !tekst.isEmpty { self.utkast.tekst += (self.utkast.tekst.isEmpty ? "" : " ") + tekst }
             } catch { self?.vis(Motorfeil.av(error), .tale) }
             self?.skriverUtLyd = false
