@@ -1,5 +1,15 @@
 [
  {
+  "navn": "smaa-muse-rask",
+  "modell": "bit-glimmer-3-rask",
+  "kjor": "smaa.mjs bit-glimmer-3-rask --ut ut/smaa-muse-rask.json --maks 15"
+ },
+ {
+  "navn": "smaa-muse-rask-hoy",
+  "modell": "bit-glimmer-3-rask-hoy",
+  "kjor": "smaa.mjs bit-glimmer-3-rask-hoy --ut ut/smaa-muse-rask-hoy.json --maks 20"
+ },
+ {
   "navn": "gjory-opusliste-qwen",
   "modell": "bit-qwen4-syn",
   "kjor": "app.mjs gjory opusliste-qwen --modell bit-qwen4-syn --oppgave rett --uten krav,fasit,bilder,kontroll --start-med lokal-koder/prover/gjory/qwen-foer/src --bestilling lokal-koder/prover/gjory/RETT-opus.md --maks 35 --byggmin 35"

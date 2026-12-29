@@ -8,6 +8,10 @@
   "kjor": "app.mjs abo-ios full --modell bit-glimmer-3 --byggmin 70 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --maks 120"
  },
  {
+  "navn": "abo-ios-muse-rask-hoy",
+  "kjor": "app.mjs abo-ios muse-rask-hoy --modell bit-glimmer-3-rask-hoy --byggmin 70 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --maks 110"
+ },
+ {
   "navn": "abo-ios-qwen-alene",
   "kjor": "app.mjs abo-ios qwen-alene --modell bit-qwen4-syn --byggmin 50 --maks 80"
  },
@@ -42,10 +46,6 @@
  {
   "navn": "abo-ios-qwen-muse-redder-2",
   "kjor": "app.mjs abo-ios qwen-muse-redder-2 --modell bit-qwen4-syn --redning bit-glimmer-3 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 70 --maks 110"
- },
- {
-  "navn": "abo-ios-full-2",
-  "kjor": "app.mjs abo-ios full-2 --modell bit-glimmer-3 --byggmin 70 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --maks 120"
  },
  {
   "navn": "abo-ios-qwen-alene-2",

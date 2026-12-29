@@ -40,6 +40,8 @@ jobs:
         with: { node-version: "22" }
       - uses: ./.github/actions/android-pc
         with: { lager: test }
+      - name: Hjelpemodellen som gjør Muse raskere
+        run: node lokal-koder/prover/hent-utkast.mjs || true
       - name: Kjør køen, og lever svaret etter hver prøve
         env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
