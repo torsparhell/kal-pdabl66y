@@ -33,7 +33,7 @@ class StoppsporTest {
         assertTrue("a.b" in t && "e.f" in t); assertFalse("c.d" in t); assertEquals("uten spor", Stoppspor.frys(""))
     }
     @Test fun usendteEndringerFinnesUtenAtSidenErApnet() {
-        val f = File.createTempFile("rn", ".json")
+        val f = File.createTempFile("rnrader", ".json")
         assertFalse(RNHjemme.harUsendt(File("/finnes/ikke")))
         f.writeText("""{"rader":{},"usendt":[]}"""); assertFalse(RNHjemme.harUsendt(f))
         f.writeText("""{"rader":{},"usendt":["hjem.prove.rn.vegg.gang.Tor.borte"]}"""); assertTrue(RNHjemme.harUsendt(f)); f.delete()
