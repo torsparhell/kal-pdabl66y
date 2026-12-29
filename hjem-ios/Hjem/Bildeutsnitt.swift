@@ -7,6 +7,8 @@ struct Bildemotiv: Codable, Equatable {
     var ruter: [CGRect]
     /// Ansikter: hodene får plassen sin først, og øynene legges litt over midten
     var ansikter = false
+    /// Folk eller dyr. Uten dem er rutene bare det øyet ser på først, og da gjør det ikke noe at litt faller utenfor.
+    var viktig = false
     static let ingen = Bildemotiv(ruter: [])
 }
 
@@ -56,6 +58,17 @@ enum Bildeutsnitt {
     static func medHår(_ r: CGRect) -> CGRect {
         CGRect(x: r.minX - r.width * 0.2, y: r.minY - r.height * 0.45, width: r.width * 1.4, height: r.height * 1.6)
             .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+}
+
+extension Bildeutsnitt {
+    /// Hodene i et bilde: ansiktene, og toppen av dem som er snudd bort. Små hoder langt bak telles ikke (29.12.2026).
+    static func hoder(ansikter: [CGRect], overkropper: [CGRect]) -> [CGRect] {
+        let sett = ansikter.map(medHår)
+        let snudd = overkropper.filter { k in !ansikter.contains { k.insetBy(dx: -k.width * 0.05, dy: -k.height * 0.05).contains(CGPoint(x: $0.midX, y: $0.midY)) } }
+            .map { CGRect(x: $0.minX + $0.width * 0.15, y: $0.minY, width: $0.width * 0.7, height: $0.height * 0.45) }
+        let alle = sett + snudd, størst = alle.map(\.height).max() ?? 0
+        return alle.filter { $0.height >= størst * 0.35 }
     }
 }
 

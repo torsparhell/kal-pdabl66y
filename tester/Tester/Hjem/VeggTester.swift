@@ -44,6 +44,14 @@ final class BildeutsnittTester: XCTestCase {
         let r = Bildeutsnitt.medHår(CGRect(x: 0.4, y: 0.05, width: 0.2, height: 0.2))
         XCTAssertEqual(r.minY, 0, accuracy: 0.0001); XCTAssertGreaterThan(r.maxY, 0.25); XCTAssertLessThan(r.minX, 0.4)
     }
+    func testDenSomErSnuddBortTellesOgSmåHoderLangtBakGjørIkke() {
+        let ansikt = CGRect(x: 0.2, y: 0.2, width: 0.1, height: 0.1), sammeKropp = CGRect(x: 0.12, y: 0.15, width: 0.26, height: 0.4)
+        let snudd = CGRect(x: 0.6, y: 0.3, width: 0.26, height: 0.4), langtBak = CGRect(x: 0.9, y: 0.4, width: 0.02, height: 0.02)
+        let h = Bildeutsnitt.hoder(ansikter: [ansikt, langtBak], overkropper: [sammeKropp, snudd])
+        XCTAssertEqual(h.count, 2)
+        XCTAssertEqual(h.last?.minY ?? 0, 0.3, accuracy: 0.001); XCTAssertLessThan(h.last?.height ?? 1, 0.2)
+        XCTAssertTrue(Bildeutsnitt.hoder(ansikter: [], overkropper: []).isEmpty)
+    }
     func testTommeMålKrasjerIkke() {
         XCTAssertEqual(Bildeutsnitt.ramme(bilde: .zero, flis: CGSize(width: 10, height: 10)).width, 10)
         XCTAssertEqual(Bildeutsnitt.ramme(bilde: stående, flis: .zero).width, 0)

@@ -487,7 +487,7 @@ final class RNData {
         }
     }
 
-    /// Bilder som filer React Native kan vise, med midten av det viktigste. Høyst ti om gangen, og bare de siste ligger igjen.
+    /// Bilder som filer React Native kan vise, med det viktigste i dem. Høyst ti om gangen, og bare de siste ligger igjen.
     func hentBilder(album: String = "", kilde: String = "ipad", antall: Int = 6, tilfeldig: Bool = true) async {
         var f = VeggFlis(type: .bilder, x: 0, y: 0, b: 1, h: 1)
         if let sto = RNBro.shared.flis(.bilder), album.isEmpty, kilde == "ipad" { f = sto } else { f.album = album; f.kilde = kilde }
@@ -501,16 +501,22 @@ final class RNData {
         var ut: [[String: Any]] = []
         for b in (tilfeldig ? alle.shuffled() : alle.reversed()).prefix(min(10, max(1, antall))) {
             let navn = String(b.motivId.unicodeScalars.reduce(UInt64(5381)) { ($0 << 5) &+ $0 &+ UInt64($1.value) }, radix: 36) + ".jpg", fil = mappe.appending(path: navn)
-            var midt = CGPoint(x: 0.5, y: 0.5)
+            var motiv = Bildemotiv.ingen, mål = CGSize.zero
             if FileManager.default.fileExists(atPath: fil.path) {
                 try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: fil.path)
-                if let m = await Motivfinner.shared.kjent(b.motivId) { midt = m.midt }
+                // Åpner bare toppen av fila til bildet faktisk trengs
+                let lagret = UIImage(contentsOfFile: fil.path)
+                mål = lagret?.size ?? .zero
+                if let m = await Motivfinner.shared.kjent(b.motivId) { motiv = m } else if let lagret { motiv = await Motivfinner.shared.finn(b.motivId, lagret) }
             } else {
                 guard let bilde = await b.last(side: 1600) else { continue }
-                midt = await Motivfinner.shared.finn(b.motivId, bilde).midt
+                motiv = await Motivfinner.shared.finn(b.motivId, bilde)
+                mål = bilde.size
                 guard let d = await Task.detached(operation: { bilde.jpegData(compressionQuality: 0.82) }).value, (try? d.write(to: fil, options: .atomic)) != nil else { continue }
             }
-            var o: [String: Any] = ["id": b.id, "adresse": fil.absoluteString, "midt": ["x": Double(midt.x), "y": Double(midt.y)]]
+            var o: [String: Any] = ["id": b.id, "adresse": fil.absoluteString, "midt": ["x": Double(motiv.midt.x), "y": Double(motiv.midt.y)],
+                                    "motiv": ["ruter": motiv.ruter.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] }, "ansikter": motiv.ansikter, "viktig": motiv.viktig] as [String: Any]]
+            if mål.width > 0, mål.height > 0 { o["maal"] = ["b": Double(mål.width), "h": Double(mål.height)] }
             if case .ipad(let a) = b { o["dato"] = a.creationDate.map { Dato.dag($0) }; if let l = a.location { o["lat"] = l.coordinate.latitude; o["lon"] = l.coordinate.longitude } }
             ut.append(o)
         }

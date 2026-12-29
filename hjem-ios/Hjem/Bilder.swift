@@ -190,29 +190,34 @@ enum BildeForrad {
     }
 }
 
-/// Finner det viktigste i et bilde, på enheten: ansikter først, så katt eller hund, ellers det øyet ser på først. Regnes ut én
-/// gang per bilde, ett om gangen og i liten størrelse, så iPad 9 (3 GB) har plass. Bare rutene lagres.
+/// Finner det viktigste i et bilde, på enheten: folk (også de som er snudd bort), katt og hund, ellers det øyet ser på først.
+/// Regnes ut én gang per bilde, ett om gangen og i liten størrelse, så iPad 9 (3 GB) har plass. Bare rutene lagres.
 actor Motivfinner {
     static let shared = Motivfinner()
-    private static let fil = URL.applicationSupportDirectory.appending(path: "bildemotiv.json")
-    private var kjente: [String: Bildemotiv]?
-    private var lagret = Date.distantPast
+    /// Nytt navn når det letes etter noe nytt, så alle bildene regnes ut igjen
+    private static let fil = URL.applicationSupportDirectory.appending(path: "bildemotiv2.json")
+    private var minne: [String: Bildemotiv]?
+    private var skriver = false
     private var logget = false
 
+    /// Leses fra fila første gang, også når det bare spørres (29.12.2026: etter omstart ble kjente bilder klippet på midten)
+    private func alle() -> [String: Bildemotiv] {
+        if let minne { return minne }
+        let lest = (try? Data(contentsOf: Self.fil)).flatMap { try? JSONDecoder().decode([String: Bildemotiv].self, from: $0) } ?? [:]
+        minne = lest
+        try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "bildemotiv.json"))
+        return lest
+    }
+
     func finn(_ id: String, _ bilde: UIImage) -> Bildemotiv {
-        var alle = kjente ?? (try? Data(contentsOf: Self.fil)).flatMap { try? JSONDecoder().decode([String: Bildemotiv].self, from: $0) } ?? [:]
-        defer { kjente = alle }
-        if let m = alle[id] { return m }
+        if let m = alle()[id] { return m }
         do {
             let m = try Self.les(bilde)
-            if alle.count > 4000 { for n in Array(alle.keys.prefix(1000)) { alle[n] = nil } }
-            alle[id] = m
-            // Skjer det ofte, skrives det sjeldnere. Går noe tapt, regnes det ut på nytt.
-            if Date().timeIntervalSince(lagret) > 30 {
-                lagret = Date()
-                try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-                try? JSONEncoder().encode(alle).write(to: Self.fil, options: .atomic)
-            }
+            var ny = alle()
+            if ny.count > 4000 { for n in Array(ny.keys.prefix(1000)) { ny[n] = nil } }
+            ny[id] = m
+            minne = ny
+            skrivSnart()
             return m
         } catch {
             // Bildet midtstilles som før, og prøves igjen neste gang
@@ -221,8 +226,20 @@ actor Motivfinner {
         }
     }
 
+    /// Flere bilder på rad skrives samlet, og det siste blir alltid med
+    private func skrivSnart() {
+        guard !skriver else { return }
+        skriver = true
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            skriver = false
+            try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try? JSONEncoder().encode(alle()).write(to: Self.fil, options: .atomic)
+        }
+    }
+
     /// Det som alt er regnet ut
-    func kjent(_ id: String) -> Bildemotiv? { kjente?[id] }
+    func kjent(_ id: String) -> Bildemotiv? { alle()[id] }
 
     static func les(_ bilde: UIImage) throws -> Bildemotiv {
         try autoreleasepool {
@@ -233,14 +250,15 @@ actor Motivfinner {
             // Vision regner fra nederste venstre hjørne
             func snu(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height) }
             func største(_ r: [CGRect]) -> [CGRect] { Array(r.sorted { $0.width * $0.height > $1.width * $1.height }.prefix(12)) }
-            let ansikt = VNDetectFaceRectanglesRequest()
+            let ansikt = VNDetectFaceRectanglesRequest(), folk = VNDetectHumanRectanglesRequest(), dyr = VNRecognizeAnimalsRequest()
+            folk.upperBodyOnly = true
             try leser.perform([ansikt])
-            let hoder = (ansikt.results ?? []).filter { $0.confidence > 0.5 }.map { Bildeutsnitt.medHår(snu($0.boundingBox)) }
-            if !hoder.isEmpty { return Bildemotiv(ruter: største(hoder), ansikter: true) }
-            let dyr = VNRecognizeAnimalsRequest()
-            try leser.perform([dyr])
-            let katter = (dyr.results ?? []).filter { $0.confidence > 0.5 }.map { snu($0.boundingBox) }
-            if !katter.isEmpty { return Bildemotiv(ruter: største(katter)) }
+            // Ett og ett, så minnet holder. Feiler de to siste, brukes ansiktene.
+            try? leser.perform([folk])
+            try? leser.perform([dyr])
+            func sikre(_ r: [VNDetectedObjectObservation]?) -> [CGRect] { (r ?? []).filter { $0.confidence > 0.5 }.map { snu($0.boundingBox) } }
+            let hoder = Bildeutsnitt.hoder(ansikter: sikre(ansikt.results), overkropper: sikre(folk.results)), katter = sikre(dyr.results)
+            if !hoder.isEmpty || !katter.isEmpty { return Bildemotiv(ruter: største(hoder + katter), ansikter: !hoder.isEmpty, viktig: true) }
             let blikk = VNGenerateAttentionBasedSaliencyImageRequest()
             try leser.perform([blikk])
             return Bildemotiv(ruter: største((blikk.results?.first?.salientObjects ?? []).map { snu($0.boundingBox) }))

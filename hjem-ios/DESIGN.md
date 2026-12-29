@@ -247,3 +247,7 @@
 - Tor: «ja bygg C med knappen». Smartflisa blander flere fliser i én ramme, med bryteren «Fast størrelse».
 - Tor: «det var vanskelig å finne nye fliser da de ikke lå i noen mapper etter appen de kommer fra». «Populære» og «Min rekkefølge» finnes fortsatt.
 - Tor: «UIet er ubrukelig med tastatur oppe». Bare søkefeltet og treffene står igjen mens han søker, og «Angre» ligger over tastaturet.
+
+## Bildene beskjæres etter flisa (Tor 29.12.2026 kl. 17.07: «La oss lage begge og så teste de begge to på ekte bilder»)
+- iPaden finner hodene (også folk som er snudd bort) og dyr, og husker dem etter omstart. Utsnittet regnes ut for hver flisform (`hjem-rn/fliser/kjente2/utsnitt.ts`, samme regel som `Bildeutsnitt.swift`).
+- Valget «Når ikke alle får plass» på Bilder: «Fyll flisa» (standard, som før) eller «Hele bildet» (hele bildet med uskarpe kanter, bare når noen ellers blir kuttet). Begge er på prøve til Tor har valgt. Bare i React Native-veggen.
