@@ -14,9 +14,11 @@ jobs:
     defaults: { run: { shell: bash } }
     steps:
       - name: Redd det Qwen 4 laget
+        shell: powershell
         run: |
-          R="$RUNNER_TOOL_CACHE/gjory-redning"; ls ut/qwen/bygg 2>/dev/null || true
-          if [ -f ut/qwen/bygg/logg.json ]; then rm -rf "$R"; mkdir -p "$R"; cp -r ut "$R/"; fi; ls "$R/ut" || true
+          $R = "$env:RUNNER_TOOL_CACHE\gjory-redning"
+          if (Test-Path ut\qwen\bygg\logg.json) { New-Item -ItemType Directory -Force $R | Out-Null; Copy-Item ut $R -Recurse -Force; Write-Host 'Reddet' }
+          if (-not (Test-Path "$R\ut\qwen\bygg\logg.json")) { Write-Host '::error::Fant ikke det Qwen 4 laget'; Get-ChildItem | Select-Object Name; exit 1 }
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
@@ -27,7 +29,7 @@ jobs:
         run: |
           mkdir -p ut; [ -f ut/qwen/bygg/logg.json ] || cp -r "$RUNNER_TOOL_CACHE/gjory-redning/ut/." ut/ && ls ut/qwen/bygg
       - name: Lever bygg qwen
-        if: always()
+        continue-on-error: true
         timeout-minutes: 4
         env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
@@ -35,10 +37,10 @@ jobs:
           H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           timeout 120 git -c credential.helper= -c http.extraheader="$H" push "https://github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove </dev/null
       - name: bygg muse med bit-glimmer-3
-        if: always()
+        continue-on-error: true
         run: node prove/kjor.mjs bygg muse bit-glimmer-3
       - name: Lever bygg muse
-        if: always()
+        continue-on-error: true
         timeout-minutes: 4
         env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
@@ -46,10 +48,10 @@ jobs:
           H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           timeout 120 git -c credential.helper= -c http.extraheader="$H" push "https://github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove </dev/null
       - name: gjennomgang qwen med bit-glimmer-3
-        if: always()
+        continue-on-error: true
         run: node prove/kjor.mjs gjennomgang qwen bit-glimmer-3
       - name: Lever gjennomgang qwen
-        if: always()
+        continue-on-error: true
         timeout-minutes: 4
         env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
@@ -57,10 +59,10 @@ jobs:
           H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           timeout 120 git -c credential.helper= -c http.extraheader="$H" push "https://github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove </dev/null
       - name: gjennomgang muse med qwen4-35b
-        if: always()
+        continue-on-error: true
         run: node prove/kjor.mjs gjennomgang muse qwen4-35b
       - name: Lever gjennomgang muse
-        if: always()
+        continue-on-error: true
         timeout-minutes: 4
         env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
