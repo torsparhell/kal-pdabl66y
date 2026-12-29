@@ -1,0 +1,21 @@
+{
+ "app": "gjory-ios",
+ "minutter": 7.8,
+ "groent": true,
+ "omganger": 1,
+ "verktoy": 51,
+ "avvist": 1,
+ "regler": "tor",
+ "retting": true,
+ "design": {
+  "brudd": 0,
+  "hvilke": [],
+  "foelger": "9/12",
+  "mangler": [
+   "tomme lister forklares",
+   "haptikk",
+   "uthevet lag-ny-knapp"
+  ],
+  "linjer": 521
+ }
+}
