@@ -1,0 +1,290 @@
+[
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 1,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 2,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 1,
+  "ok": true,
+  "svar": "510 minutter",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 2,
+  "ok": false,
+  "svar": "510 minutter (8 t 30 min)",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 1,
+  "ok": true,
+  "svar": "7",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 2,
+  "ok": true,
+  "svar": "7",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 1,
+  "ok": true,
+  "svar": "226 kr",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 2,
+  "ok": true,
+  "svar": "226 kr",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Skal lista være eldste-øverst (punkt 1) eller nyeste-øverst (punkt 3)?",
+   "Hvilken dato avgjør alder i sorteringen?",
+   "Skal viktige saker legges øverst i lista, eller er det bare en merking?",
+   "Åpner saken i samme bilde med tilbake-knapp, eller som ny visning/fane?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Skal lista væreeldste-øverst ellernyeste-øverst?",
+   "Gjør «viktig» noe, eller er det bare en merkelapp?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Skal et slettet notat ligge i 30 dager slik at det kan gjenopprettes, eller skal det være borte med en gang?",
+   "Skal notatene sorteres med nyest øverst eller eldst øverst?",
+   "Hva skjer med notatet på telefonen hvis sletting gjøres offline, før tjeneren har synkronisert?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Blir slettede notat liggende i 30 dager (papirkurv), eller skal de bort med en gang?",
+   "Skal «sist endret» sorteres nyeste først eller eldst først?",
+   "Hva teller som «endret»?",
+   "Skal notater slettet offline på telefonen også fjernes fra tjeneren når de synces?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 1,
+  "ok": false,
+  "tvil": [
+   "Hvor ofte skal notatet lagres mens du skriver?",
+   "Skal et notat som bare er tomt lagres?",
+   "Hva regnes som «sist endret» for sortering?",
+   "Hva menes med «første linje»?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 2,
+  "ok": false,
+  "tvil": [
+   "Skal auto-lagring under skriving regnes som «endret», slik at notatet flyttes til toppen mens man skriver, eller skal det bare flyttes når man forlater notatet?",
+   "Er knappen «Nytt notat» fast nederst på skjermen, eller nederst i notatlista som følger med innholdet?",
+   "Hva skjer med første linje som er veldig lang: kortes, eller vises som den er?"
+  ]
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "sum": {
+   "regler-likt-kortet": "6/6",
+   "regler-nye": "13/14",
+   "uklar": "4/6",
+   "lur": "4/4",
+   "endring": "2/2"
+  },
+  "modell": "qwen4-35b",
+  "utenRegler": false,
+  "bruk": {
+   "kall": 32,
+   "ut": 25888,
+   "inn": 8469,
+   "sek": 250.29399999999998,
+   "tomme": 0
+  }
+ }
+]
