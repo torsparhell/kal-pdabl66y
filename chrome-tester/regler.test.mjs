@@ -253,3 +253,28 @@ test('YouTube-forsiden: visninger, kanaler og abonnementer', () => {
   assert.equal(kanalerFra(html({ a: [k, { continuationItemRenderer: {} }] })).komplett, false);
   assert.equal(kanalerFra('<html></html>'), null);
 });
+
+test('sponsor: ett trykk på Angre freder hele blokken', async () => {
+  const lytt = {}, vindu = {}, bobler = [];
+  const g = side('https://www.youtube.com/watch?v=abcdefghijk', { crypto: globalThis.crypto, TextEncoder, Uint8Array, postMessage() {},
+    TV_SEND: async () => [{ videoID: 'abcdefghijk', segments: [
+      { category: 'sponsor', segment: [100, 130], UUID: 'a' }, { category: 'sponsor', segment: [102, 128], UUID: 'b' }, { category: 'sponsor', segment: [400, 430], UUID: 'c' }] }],
+    TV_BOBLE: (t, v) => bobler.push({ t, ...v }) });
+  g.document.addEventListener = (n, f) => { lytt[n] = f; };
+  g.addEventListener = (n, f) => { vindu[n] = f; };
+  g.kjor('moduler/sponsor.js');
+  // YouTube deler samme blokk i biter som ligger rett etter hverandre
+  const yt = [[130, 150], [150, 170], [172, 190]].map(([fra, til]) => ({ fra, til }));
+  vindu.message({ source: vm.runInContext('window', g), data: { 'tv-hopp-frem': { videoId: 'abcdefghijk', deler: yt } } });
+  const v = new g.HTMLVideoElement(); v.duration = 1000; v.currentTime = 100.1;
+  const spill = (til) => { for (; v.currentTime < til; v.currentTime += 0.25) { const f = v.currentTime; lytt.timeupdate({ target: v }); if (v.currentTime !== f) return f; } return null; };
+  assert.ok(await til(() => { lytt.timeupdate({ target: v }); return bobler.length; }), 'hopper over blokken');
+  while (spill(195) !== null); // hoppene som følger rett etter
+  assert.ok(bobler.length >= 3);
+  bobler.at(-1).vedKnapp();
+  assert.ok(Math.abs(v.currentTime - 100.1) < 0.01, 'Angre går til der han var');
+  const n = bobler.length;
+  assert.equal(spill(399), null, 'hele blokken spilles uten nye hopp');
+  assert.equal(bobler.length, n);
+  assert.notEqual(spill(405), null, 'neste sponsor hoppes fortsatt over');
+});

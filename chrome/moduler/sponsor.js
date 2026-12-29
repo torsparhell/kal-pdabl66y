@@ -7,7 +7,12 @@
   let paa = true;
   let videoId = null;
   let deler = [];             // [{ fra, til, id }]
-  const latVaere = new Set(); // innslag Tor har angret – hoppes ikke over igjen
+  // Angre freder hele blokken, ikke bare ett innslag (Tor 29.12.2026: «jeg må angre minst tre ganger»). Samme blokk kan
+  // ligge som flere innslag etter hverandre og fra begge kilder, og YouTubes knapp kan dukke opp midt i den.
+  let fredet = [];            // [{ fra, til }] i sekunder
+  let sisteHopp = null;       // { fra, til } – hopp som følger rett etter hverandre, slås sammen til ett
+  const SKJOT = 3;            // så mange sekunder mellom to innslag regnes fortsatt som samme blokk
+  const fredetVed = (t) => fredet.find((f) => t >= f.fra - 1 && t < f.til + SKJOT);
   const hentet = new Map();   // videoId → deler (så vi ikke spør to ganger)
   const hoppFrem = new Map(); // videoId → YouTubes egne hopp [{ fra, til, id, kilde }]
   const BOBLE = { sponsorblock: 'Hoppet over sponsor', youtube: 'Hoppet frem' };
@@ -81,7 +86,8 @@
     videoId = id;
     deler = [];
     sponsorDeler = [];
-    latVaere.clear();
+    fredet = [];
+    sisteHopp = null;
     if (!id || !paa) return;
     await hentSponsor(id, 1);
     if (videoId !== id) return;
@@ -90,15 +96,20 @@
   }
 
   // Felles boble (kjerne/sideboble.js), lagt i spilleren så den også synes i fullskjerm.
-  function boble(video, del) {
-    TV_BOBLE((BOBLE[del.kilde] || BOBLE.sponsorblock) + ' (' + Math.round(del.til - del.fra) + ' s)', {
+  // fra = der Tor var før hoppet. Kommer hoppet rett etter et annet, går Angre helt tilbake til det første.
+  function boble(video, fra, til, kilde) {
+    const forrige = sisteHopp;
+    const samme = forrige && fra >= forrige.til - 1 && fra <= forrige.til + SKJOT;
+    const hopp = (sisteHopp = samme ? { fra: forrige.fra, til, kilde: forrige.kilde } : { fra, til, kilde });
+    TV_BOBLE((BOBLE[hopp.kilde] || BOBLE.sponsorblock) + ' (' + Math.round(hopp.til - hopp.fra) + ' s)', {
       knapp: 'Angre',
       spiller: true,
       i: document.querySelector('#movie_player') || undefined,
       vedKnapp: () => {
-        latVaere.add(del.id);
+        fredet.push({ fra: hopp.fra, til: hopp.til });
+        sisteHopp = null;
         sistTrykk = Date.now() + 60000; // ikke trykk YouTubes knapp igjen på et minutt etter Angre
-        video.currentTime = del.fra;
+        video.currentTime = hopp.fra;
       },
     });
   }
@@ -113,9 +124,11 @@
     for (const del of deler) {
       // Innslaget kan være oppgitt litt lenger enn videoen. Da regnes videoens slutt, ellers hoppes det i ring (25.12).
       const til = Math.min(del.til, video.duration || del.til);
-      if (latVaere.has(del.id) || t < del.fra || t >= til - 0.3) continue;
+      if (t < del.fra || t >= til - 0.3) continue;
+      const fred = fredetVed(t);
+      if (fred) { fred.til = Math.max(fred.til, til); continue; } // neste bit av en blokk Tor vil se: fred den også
       video.currentTime = Math.min(del.til, (video.duration || del.til) - 0.1);
-      boble(video, del);
+      boble(video, t, til, del.kilde);
       break;
     }
   }, true);
@@ -123,6 +136,7 @@
   // Reserve: finner vi ikke hoppene i YouTubes data, trykker vi på YouTubes egen «Hopp fremover»-knapp når den
   // dukker opp i spilleren (Tor 14.12.2026: «jump ahead automatisk funket ikke»).
   let sistTrykk = 0;
+  let avvistKnapp = null; // knappen som sto framme i en blokk Tor vil se – trykkes ikke når blokken er over heller
   function trykkHoppFrem() {
     if (!paa || Date.now() - sistTrykk < 3000) return;
     const video = document.querySelector('#movie_player video') || document.querySelector('video');
@@ -136,15 +150,16 @@
         if (/jump ahead|hopp fremover|hopp framover|hopp frem/.test(tekst)) { knapp = k; break; }
       }
     }
-    if (!knapp) return;
+    if (!knapp || !knapp.getClientRects().length) { avvistKnapp = null; return; } // borte, eller ligger skjult i siden
+    if (fredetVed(video.currentTime)) { avvistKnapp = knapp; return; }
+    if (knapp === avvistKnapp) return;
     sistTrykk = Date.now();
     const fra = video.currentTime;
     knapp.click();
     setTimeout(() => {
       // Vanlig avspilling flytter tiden ca. 0,7 s × fart; et ekte hopp er mye lenger.
       if (video.currentTime - fra < 0.7 * (video.playbackRate || 1) + 2) return; // knappen gjorde ingenting
-      const del = { fra, til: video.currentTime, id: 'yt-knapp-' + Math.round(fra), kilde: 'youtube' };
-      boble(video, del);
+      boble(video, fra, video.currentTime, 'youtube');
     }, 700);
   }
   // Høyst fire sjekker i sekundet: YouTube endrer siden hundrevis av ganger i sekundet, og hver sjekk leter

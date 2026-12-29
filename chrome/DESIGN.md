@@ -193,3 +193,7 @@ Ved hvert stopp: hva virker, hva brukte det av kvote, hva er neste.
   abonnementsfeeden er urørt. I tvil vises videoen. Knappen står til venstre for lyd- og CC-knappene som YouTubes
   forhåndsvisning har i hjørnet. Kode: `moduler/youtube-demp.*`, `moduler/youtube-abo-side.js` (abonnementene leses fra
   /feed/channels og sidemenyen, høyst én gang i timen).
+- 29.12.2026 (0.7.43) **Angre etter hopp gjelder hele blokken** (Tor: «jeg må angre minst tre ganger alltid»). Før fredet Angre
+  bare ett innslag, og neste bit av samme blokk ble hoppet over med en gang. Nå fredes tidsrommet, og innslag som starter
+  inne i det eller høyst 3 s etter, fredes også. Hopp rett etter hverandre slås sammen: én boble, og Angre går til starten.
+  Skjulte «Hopp fremover»-knapper trykkes ikke.
