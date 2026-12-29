@@ -24,6 +24,7 @@ on:
     branches: [main]
     paths:
       - "brev-windows/**"
+      - "windows-felles/Felles.Core/Tofaktor.cs"
       - ".github/workflows/brev-windows.yml"
       - "!**/*.md"
   workflow_dispatch:

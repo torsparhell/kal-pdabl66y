@@ -19,3 +19,8 @@ Klokke, Været, Husk i dag, Handleliste, Huskeliste, Beskjeder (tekst og tegning
 ## Uten nett og sikkerhet (30.11.2026)
 - Siden kan åpnes uten nett (`sw.js` lagrer siste versjon av siden). Siste kjente data ligger i nettleseren og vises med «Uten nett – viser det som var oppdatert kl. …».
 - supabase-js ligger i `vendor/` med fast versjon og SRI-sjekk, i stedet for å hentes fra jsDelivr.
+
+## Innlogging (tofaktor og passkey, 29.12.2026)
+- «Bruk passkey» øverst (bare når nettleseren støtter det), «Eller med passord og kode» under. Har kontoen kode-app: «Skriv koden».
+- Koden ligger i `gjoreliste/innlogging.js`, felles med Gjøreliste-nettsiden. Den halve innloggingen går gjennom en egen klient som bare lever i minnet.
+  Sidens egen klient får økta først når den er bekreftet. Nytt på siden som henter eller sender noe, må vente på `startet` (Hjem) eller `started` (Gjøreliste).

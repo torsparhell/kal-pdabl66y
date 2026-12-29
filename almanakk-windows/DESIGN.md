@@ -46,3 +46,6 @@ endrer ingenting. Knappene gjør resten.
 ## Historikk
 
 - 26.12.2026: Første utgave, etter Tors godkjente skisse.
+
+## Koden ved innlogging (tofaktor, Tor 29.12.2026, godkjent)
+Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fra Proton Authenticator», ett felt og «Tilbake», i det samme skjemaet. Sender av seg selv ved siste siffer. Feil kode: «Feil kode. Prøv igjen.» under feltet, og feltet tømmes. Kalenderen og endringene som venter røres ikke før koden er godtatt. Oppførselen er felles: `Kodefelt` i `windows-felles/Felles.App`. QR-koden settes opp i Gjøreliste på iPhone eller Mac.

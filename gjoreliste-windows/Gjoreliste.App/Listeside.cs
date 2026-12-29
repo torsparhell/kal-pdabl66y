@@ -404,6 +404,12 @@ internal sealed class Innloggingsskjema : UserControl
         AutomationProperties.SetLiveSetting(feil, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
         Button inn = Ui.Knapp("Logg inn", null, null, Stil.Hoved, str: 14);
         inn.HorizontalAlignment = HorizontalAlignment.Stretch;
+        StackPanel p = Ui.Kolonne(11);
+        // Koden fra kode-appen, etter riktig passord (tofaktor, Tor 29.12.2026)
+        TextBox kode = Ui.Skrivefelt("");
+        TextBlock kodefeil = Ui.T("", 13, Ui.Oransje);
+        kodefeil.Visibility = Visibility.Collapsed;
+        StackPanel k = Ui.Kolonne(11, Ui.Overskrift(Kodefelt.Tittel, stor ? 28 : 20), Ui.T(Kodefelt.Forklaring, 14, Ui.Graa), kode, kodefeil);
         async Task Logg_()
         {
             if (!inn.IsEnabled) return;
@@ -432,13 +438,6 @@ internal sealed class Innloggingsskjema : UserControl
         void Enter(object _, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { e.Handled = true; Skall.Kjor("Innlogging", Logg_); } }
         epost.KeyDown += Enter;
         passord.KeyDown += Enter;
-        StackPanel p = Ui.Kolonne(11);
-
-        // Koden fra kode-appen, etter riktig passord (tofaktor, Tor 29.12.2026)
-        TextBox kode = Ui.Skrivefelt("");
-        TextBlock kodefeil = Ui.T("", 13, Ui.Oransje);
-        kodefeil.Visibility = Visibility.Collapsed;
-        StackPanel k = Ui.Kolonne(11, Ui.Overskrift(Kodefelt.Tittel, stor ? 28 : 20), Ui.T(Kodefelt.Forklaring, 14, Ui.Graa), kode, kodefeil);
         Button tilbake = Ui.Knapp("Tilbake", () => { s.Motor.AvbrytKode(); VisRiktig(); passord.Focus(FocusState.Programmatic); });
         tilbake.HorizontalAlignment = HorizontalAlignment.Left;
         k.Children.Add(tilbake);

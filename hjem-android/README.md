@@ -56,3 +56,8 @@ Samme data og strekformat for tegninger som iPhone-appen og nettsiden.
 ## Oppstart og bevegelse (0.3.17, 22.12.2026)
 - Nøkkellageret og den lagrede kopien leses utenfor hovedtråden. Androids eget startbilde står til den første ekte skjermen er bygget, så ingenting blinker.
 - Radene glir når noe krysses av, slettes eller legges til (`Rader.kt`). E-ink tegner uten bevegelse.
+
+## Koden ved innlogging (tofaktor, 29.12.2026)
+- Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fra Proton Authenticator», ett felt og «Tilbake». Sender av seg selv ved siste siffer.
+- Koden ligger i `tofaktor/` og er delt med Handle for Android (`KodeSkjema.kt`, `Tofaktor.kt`). Ingenting lagres, hentes eller sendes før koden er godtatt; køen og listene blir liggende.
+- Endringer i `tofaktor/` bygger bare Hjem av seg selv. Handle må startes for hånd.

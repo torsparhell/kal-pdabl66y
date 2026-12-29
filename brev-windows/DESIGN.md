@@ -19,7 +19,7 @@
 - **X skjuler i kurven**; høyreklikk ikonet → «Avslutt Brev» (Tor 19.12).
 - **Oppdatering som i Chrome:** den blå knappen «Start på nytt for å oppgradere» nederst til venstre vises bare når en ny versjon er lastet ned. Ingen bokser, ingen spørsmål.
 - **Angre-boble** nederst etter Arkiver, Slett og Flytt (Ctrl+Z). Ingen bekreftelsesbokser.
-- **Innlogging** spørres midt i vinduet ved første oppstart. Mangler en innlogging senere: fast linje nederst i venstre kolonne.
+- **Innlogging** spørres midt i vinduet ved første oppstart. Har kontoen kode-app: «Skriv koden» i samme skjema (29.12.2026, nederst). Mangler en innlogging senere: fast linje nederst i venstre kolonne.
 - **Kontosynk** (Tor 16.12.2026): «Hent kontoene dine» ved første oppstart. Hele punktet ordrett: «Kontosynk – hele punktet» nederst.
 - **Stemmeknappen (Tor 16.12.2026, skisse godkjent):** blå rund mikrofon ytterst til høyre i knapperaden i leseren (Ctrl+M). Trykk og snakk; Brev stopper når du tar en pause (trykk igjen = stopp). Bobla nederst viser hva som skjer, med Avbryt. Korte kommandoer («arkiver», «slett», «neste», «lag gjøremål») gjøres med en gang med Angre; alt annet blir et svar fra Claude som åpner i skrivevinduet – sendes aldri av seg selv. Skrivevinduet har samme mikrofon til høyre («gjør det kortere»). Talen gjenkjennes på PC-en (NB-Whisper medium, 0,5 GB, lastes ned første gang).
 - **Sveip med to fingre** på styreflaten arkiverer, som på Mac. Handlingene har alltid synlig knapp i tillegg.
@@ -174,3 +174,6 @@ Erstatter «lista over hele bredden» og «← Innboks» fra 20.12.2026.
 - **Lys og mørk modus:** sol i mørk modus, måne i lys. Bytter i alle åpne vinduer med en gang og huskes. Mørk er standard, toppen er mørkeblå i begge. I Klassisk står knappen nederst i venstremenyen. E-post vises som den er laget i lys modus. Fargene ligger ett sted (`Services/Tema.cs` og `App.xaml`): bruk aldri faste gråfarger i koden.
 - **PDF i eget vindu, som Forhåndsvisning:** tittelen er filnavnet. Vis/skjul sider, «1 av 2», zoom, søk med gul markering, Skriv ut, Lagre. Miniatyrer til venstre med blå ramme på siden som vises. Marker og kopier tekst. Ctrl+F, Ctrl+P, Ctrl+S, Ctrl+C, Ctrl+hjul og Esc. Følger modusen, siden er hvit. Låst eller ødelagt PDF: forklaring i vinduet (låst: felt for passordet). Skript, lenker og innebygde filer i PDF-en brukes ikke. PDF-en lagres ikke lenger i Nedlastinger når den åpnes.
 - **Valg tatt underveis:** PDF-lenker til nettsider åpnes fortsatt som andre lenker. Bildevisningen er mørk i begge modusene.
+
+## Koden ved innlogging (tofaktor, Tor 29.12.2026, godkjent)
+Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fra Proton Authenticator», ett felt og «Tilbake», i det samme skjemaet. Sender av seg selv ved siste siffer. Feil kode: «Feil kode. Prøv igjen.» under feltet, og feltet tømmes. Ingenting lagres eller hentes før koden er godtatt. Kontoene som er hentet, blir liggende. Bare Gjøreliste-kontoen (kontosynken); Google-innloggingen er uendret. QR-koden settes opp i Gjøreliste på iPhone eller Mac. Passkey finnes ikke på Windows.
