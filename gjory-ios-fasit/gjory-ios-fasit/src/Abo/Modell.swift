@@ -96,7 +96,7 @@ enum Eksempel {
             Oppgave(id: "s2", romId: "s", navn: "Vanne planter", intervallDager: 5, hvem: .anna, sistGjort: iDag.pluss(-2)), Oppgave(id: "b1", romId: "b", navn: "Vaske toalettet", intervallDager: 7, innsats: 2),
             Oppgave(id: "b2", romId: "b", navn: "Bytte håndklær", intervallDager: 4, sistGjort: iDag.pluss(-3)), Oppgave(id: "u1", romId: "u", navn: "Klippe plenen", intervallDager: 10, innsats: 3, hvem: .bjorn, sistGjort: iDag.pluss(-100), maaneder: [5, 6, 7, 8, 9]),
             Oppgave(id: "u2", romId: "u", navn: "Rydde boden", intervallDager: 90, innsats: 3, sistGjort: iDag.pluss(-30), pauset: true)]
-        let g = (0...120).filter { $0 % 3 != 1 }.enumerated().map { n, d in Gjort(id: "g\(n)", oppgaveId: o[n % 7].id, person: n % 5 < 3 ? .anna : .bjorn, dato: iDag.pluss(-d)) }
+        let g = (0...120).filter { $0 % 3 != 1 }.enumerated().map { n, d -> Gjort in let x = o[n % 7], dato = iDag.pluss(-d); return Gjort(id: "g\(n)", oppgaveId: (x.sistGjort.map { $0 >= dato } ?? false) ? x.id : "k1", person: n % 5 < 3 ? .anna : .bjorn, dato: dato) } // aldri en Gjort som er nyere enn sistGjort
         return Innhold(rom: rom, oppgaver: o, gjort: g)
     }
 }

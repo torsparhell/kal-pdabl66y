@@ -1,9 +1,7 @@
 {
  "app": "gjory-ios",
  "navn": "fasit",
- "skjult": "30/31",
- "feilet": [
-  "test_b_kryss_og_angre"
- ],
- "logg": "/AboUITester/SkjultAppTest.swift:30: error: -[AboUITester.SkjultAppTest test_b_kryss_og_angre] : XCTAssertTrue failed - angre\n** TEST FAILED **"
+ "skjult": "31/31",
+ "feilet": [],
+ "logg": "** TEST SUCCEEDED **"
 }
