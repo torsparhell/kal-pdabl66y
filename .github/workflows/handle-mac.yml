@@ -21,6 +21,7 @@ on:
       - "felles/Sources/Felles/Feillogg.swift"
       - "felles/Sources/Felles/KnappEtikett.swift"
       - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Sources/Felles/Innloggingsdeler.swift"
       - ".github/workflows/handle-mac.yml"
       - "!**/*.md"
   workflow_dispatch:

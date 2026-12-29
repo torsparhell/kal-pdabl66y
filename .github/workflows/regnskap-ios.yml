@@ -14,6 +14,7 @@ on:
       - "felles/Package.swift"
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Sources/Felles/Innloggingsdeler.swift"
       - "felles/Regnskap/**"
       - "felles/Epost/**"
       - "felles/Sources/Felles/Feillogg.swift"
@@ -65,5 +66,5 @@ jobs:
         # Ad hoc-signer arkivet før skysigneringen
         APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)
         for x in "$APP"/PlugIns/*.appex; do [ -d "$x" ] && codesign --force --sign - --generate-entitlement-der "$x"; done
-        codesign --force --sign - --generate-entitlement-der "$APP"
+        codesign --force --sign - --generate-entitlement-der --entitlements regnskap-ios/Regnskap.entitlements "$APP"
         codesign -dv "$APP" 2>&1 | grep -E "Identifier|Signature"

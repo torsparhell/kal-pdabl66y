@@ -7,7 +7,7 @@
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene, ikke koden. Er sammendrag og seksjon uenige, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Parentesen er seksjonen med detaljene; les den før du endrer den delen.
 Dekker til og med: «Samme dag», møterom og andres jobbkalendere, og Liste og widgeter på Mac
-- **Innlogging:** passkey/kode, se nederst.
+- **Innlogging:** se nederst.
 - **Utgaver:** iPhone, Mac (`almanakk-mac/`) og Apple Watch. Kalendermodulen er delt med Brev (`felles/Kalender/`) – endringer der gjelder også Brevs kalender. Blå, årstallet i rødt. (Vedtatt, Mac)
 - **Søylen (iPhone):** søk øverst. Nederst: Kalendere, hurtigknappene for kalendersett, Bursdager (gave) og «+». Kalendere og «+» står alltid; blir det trangt, flyttes hurtigknappene og Bursdager til «…» først. Innstillinger bak tannhjul øverst i søylen, som i de andre appene – ikke lenger i Kalendere-arket (Tor 20.12.2026). «I dag» flyter når den ikke synes, eller i søylen (valg). Liste/Måned-knappen øverst bare når bryteren i Innstillinger er på. (Vedtatt, Designvalg fra feiljakten, Bursdager-knappen, Ukeliste bak bryter)
 - **Hurtigknapper for sett:** ikon Tor velger, omriss når settet ikke vises og fylt når det vises; trykk igjen går tilbake til alle. Aldri dobbelttrykk eller langt trykk på Kalendere-knappen – Tor valgte det bort. (Vedtatt)

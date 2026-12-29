@@ -15,6 +15,7 @@ on:
       - "felles/Sources/Felles/Autolagring.swift"
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Sources/Felles/Innloggingsdeler.swift"
       - "mote-ios/Mote/**"
       - "mote-ios/MoteDelt/**"
       - "felles/Sources/Felles/Komprimering.swift"
