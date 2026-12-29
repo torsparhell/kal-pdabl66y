@@ -169,7 +169,7 @@ async function utforAlt(handling: string, data: D): Promise<Kvittering> {
 /** Lages av noe appen alt sender */
 const AVLEDET: Record<string, string> = { biler: 'hus', printer: 'hus', rom: 'hus', lys: 'hus', sparemaal: 'pengeframdrift', budsjettposter: 'pengeframdrift', vaersteder: 'vaer', avsendere: 'post', postkontoer: 'post', prosjekter: 'gjoremal', posisjon: 'hjemsted' };
 /** Bor her, ikke i appen */
-const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver', 'stovsugerkart', 'ki.status']);
+const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver', 'stovsugerkart', 'ki.status', 'reise', 'strompris']);
 
 const unike = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => ({ id: x, navn: x }));
 function avled(navn: string) {
@@ -269,6 +269,16 @@ async function husMer() {
   }
 }
 
+/** Togtider og strømpris fra Edge-funksjonen «hjem-ute». Et bomskudd lar det som står der, stå. */
+async function uteMer(hva: string[]) {
+  for (const n of hva) {
+    if (!onsket.includes(n)) continue;
+    const d = (await be('funksjon', { navn: 'hjem-ute', data: { hva: n === 'reise' ? 'tog' : n }, tid: 25 }).catch((e: Error) => ({ feil: e.message }))) as D;
+    if (d && !d.feil) sett(n, { status: 'klar', data: n === 'reise' ? d : d.priser });
+    else if (naa[n]?.status !== 'klar') sett(n, { status: 'feil', feil: n === 'reise' ? 'Togtidene svarer ikke' : 'Prisene svarer ikke' });
+  }
+}
+
 async function spotifyMer() {
   if (onsket.includes('musikk.ko')) {
     const r = (await spotify('GET', 'me/player/queue').catch(() => ({ ok: false }))) as D;
@@ -314,6 +324,7 @@ function forste(n: string) {
   if (n === 'gjory' || n.startsWith('gjory.')) gjoryen();
   if (n === 'stovsugerkart') app('hus.bilde', { navn: 'stovsugerkart' }).then((r: D) => sett(n, r.ok && r.adresse ? { status: 'klar', data: r.adresse } : { status: 'mangler' })).catch(() => sett(n, { status: 'mangler' }));
   if (n === 'hus.strom' || n === 'hus.tidsplan') husMer();
+  if (n === 'reise' || n === 'strompris') uteMer([n]);
 }
 
 /** Kalles én gang når appen starter */
@@ -357,7 +368,8 @@ function begynn() {
   ];
   const u = setInterval(() => { if (paaNett() && onsket.some((n) => n.startsWith('musikk.'))) spotifyMer(); }, 20000);
   const h = setInterval(() => { if (paaNett()) husMer(); }, 600000), g = setInterval(() => { if (paaNett()) gjoryen(); }, 60000);
-  return () => { clearInterval(u); clearInterval(h); clearInterval(g); av.forEach((f) => f()); };
+  const tog = setInterval(() => { if (paaNett()) uteMer(['reise']); }, 120000), pris = setInterval(() => { if (paaNett()) uteMer(['strompris']); }, 1800000);
+  return () => { clearInterval(u); clearInterval(h); clearInterval(g); clearInterval(tog); clearInterval(pris); av.forEach((f) => f()); };
 }
 /** Kalenderen er endret i Almanakk, Brev eller av Claude: databasen skriver raden «kalender.endret», som kommer hit med en gang
  *  (Tor 29.12.2026: «live-live med push»). To ganger: en henting som alt var i gang, kan ha startet før endringen. */

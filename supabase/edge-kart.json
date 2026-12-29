@@ -365,6 +365,11 @@
    "verify_jwt": true
   },
   {
+   "slug": "hjem-ute",
+   "mappe": "supabase/functions/hjem-ute",
+   "verify_jwt": true
+  },
+  {
    "slug": "hjem-flis",
    "mappe": "supabase/functions/hjem-flis",
    "verify_jwt": true,

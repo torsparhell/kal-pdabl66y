@@ -3,6 +3,8 @@ import { motivFor, nedtelling, vaermotiv } from '../motiver/velg';
 import { gjoremalkort, husarbeidkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
 import { alleGivere, delAv, erHelseflis, type Kort, meldInn, samle, situasjonen } from '../kort';
 import { loftkort } from '../loft';
+import { billettkort, bursdagskort, maskinkort, sesongkort, stromkort, togkort, ukekort } from '../nye';
+import { billetter, billigst, bursdager, maskiner, sesongen, toget, uka } from '../../fliser/nyregn';
 import { dekning, egner, hentet, samle as samleBilder, samlet, skalHente, uvist, velg } from '../../fliser/kjente2/bildevalg';
 import { utsnitt } from '../../fliser/kjente2/utsnitt';
 import { fordel, type Maal } from '../blanding';
@@ -178,6 +180,30 @@ lik('«Etter vakta» viser bare det som kommer når vakta er over', kalenderkort
   lik('været når avtalen starter, ikke for digitale møter', ['Tur', 'Styremøte (digitalt)'].map((t) => kalenderkort([h('a', t, kl(0, 15))], s(kl(0, 12)), vaer(kl(0, 12), () => -3, () => 1)[0] as any)[0].vis!.punkter?.[0]), [{ tekst: 'Snø når det starter', hoyre: '−3°' }, null].map((x) => x ?? undefined));
   const to = stegFlere(inn(naa, [kort('a', 60, { flis: 'kalender', gjelder: ['n'] }), kort('b', 50, { flis: 'mote', gjelder: ['n'] }), kort('c', 40, { flis: 'vaer' }), kort('d', 80, { flis: 'jobb', svak: true })]), { roligSiden: 0, plass: (x) => x.map((y) => y.kort.id) });
   lik('aldri to kort om det samme, og svake kort bare når det ikke er noe annet', [to.minne.viser, to.minne.ogsaa, foerst(inn(naa, [kort('d', 24, { svak: true })]))], ['a', ['c'], 'd']);
+}
+
+// ---- Flisene fra 29.12.2026 kl. 23.52 ----
+{
+  const M = 60000, av = (t: number, mer = {}) => ({ avgang: t, planlagt: t, framme: t + 40 * M, ...mer }), R = { dag: { dato: '2026-12-29', hvem: 'Tor', hva: 'Møte', start: kl(1, 9) }, gaa: 10, fra: 'A', til: 'B', avganger: [av(kl(1, 6, 26)), av(kl(1, 6, 56))], anbefalt: av(kl(1, 7, 56)) };
+  lik('tog: det som er framme i tide, og hvor lenge til han må gå', [toget(R, kl(1, 7, 16))?.om, toget(R, kl(1, 7, 16))?.plan], [30, true]);
+  lik('tog: innstilt og for sent hoppes over', toget({ ...R, anbefalt: undefined, avganger: [av(kl(1, 6, 5)), av(kl(1, 6, 26), { innstilt: true }), av(kl(1, 6, 56))] }, kl(1, 6))?.tog.avgang, kl(1, 6, 56));
+  lik('togkort: bare på togdager, og kvelden før', [togkort(R, s(kl(1, 7, 16)))[0]?.vekt, togkort(R, s(kl(0, 21)))[0]?.vis?.enhet, togkort(R, s(kl(0, 12))).length, togkort({ ...R, dag: null }, s(kl(1, 7))).length], [94, 'I morgen, gå 07:46', 0, 0]);
+  lik('billigste tre timer', billigst([0, 1, 2, 3, 4, 5].map((i) => ({ tid: kl(0, i), ore: [90, 50, 20, 30, 25, 99][i] })), kl(0, 0)), { fra: kl(0, 2), til: kl(0, 5), ore: 25 });
+  const B = [{ tittel: 'Karis bursdag', start_tekst: '2028-01-03' }, { tittel: 'Karis bursdag', start_tekst: '2027-01-03' }, { tittel: 'Ola bursdagsfeiring', start_tekst: '2027-01-02' }, { tittel: 'Berg, Per sin bursdag', start_tekst: '2020-12-27' }];
+  lik('bursdager: hver person én gang, ikke festen, og neste år når dagen er over', bursdager(B, kl(0, 12)).map((x) => [x.navn, x.om]), [['Karis bursdag', 6], ['Berg, Per bursdag', 364]]);
+  lik('bursdagskort', [bursdagskort(B, s(kl(0, 12)))[0].vis!.enhet, bursdagskort(B, s(kl(6, 9)))[0].vekt], ['Om 6 dager', 88]);
+  const Bi = [{ tittel: 'Ordrebekreftelse - Konserthuset', start_tekst: '2027-01-10T19:00:00+01:00' }, { tittel: 'Gammel konsert', start_tekst: '2026-12-01T19:00:00+01:00' }];
+  lik('billetter', [billetter(Bi, kl(0, 12)).map((x) => [x.navn, x.om]), billettkort(Bi, s(kl(0, 12)))[0].vis!.under], [[['Konserthuset', 13]], 'Søndag 10. januar 19:00']);
+  const e = (id: string, tilstand: string, attr = {}) => ({ id, navn: id, tilstand, attr }), H = [e('sensor.washing_machine_status', 'in_use'), e('sensor.washing_machine_remaining_time', '34', { unit_of_measurement: 'min' }), e('sensor.dishwasher_status', 'program_ended'), e('sensor.x_print_status', 'running')];
+  lik('maskiner: ferdig først, og ikke 3D-printeren', maskiner(H as any).map((x) => [x.navn, x.tilstand, x.igjen ?? null]), [['Oppvask', 'ferdig', null], ['Klesvask', 'gaar', 34]]);
+  lik('maskinkort: ingenting når alt er av', [maskinkort(H)[0].vekt, maskinkort([e('sensor.dishwasher_status', 'off')])], [66, []]);
+  const gjort = [[0, 'Tor'], [0, null], [-1, 'claude'], [-1, 'Tor'], [-9, 'Tor'], [0, 'Elisabeth']].map(([d, a]) => ({ done_at: new Date(kl(6 + (d as number), 10)).toISOString(), gjort_av: a as string | null }));
+  lik('uka: bare det han selv gjorde', [uka(gjort, [{ start: kl(5, 10) }], kl(6, 18)).sum, uka(gjort, [{ start: kl(5, 10) }], kl(6, 18)).okter], [3, 1]);
+  lik('ukekort bare søndag kveld og mandag morgen', [kl(6, 18), kl(7, 7), kl(3, 18)].map((t) => ukekort(gjort as any, [], s(t)).length), [1, 1, 0]);
+  const V = (min: number, maks: number) => ({ sted: '', naa: { tid: 0, temp: 0, nedbor: 0, symbol: '' }, timer: [], dager: Array.from({ length: 7 }, (_, i) => ({ dato: `2027-04-${20 + i}`, min, maks, nedbor: 0, symbol: '' })) }), apr = new Date(2027, 3, 20, 12).getTime();
+  lik('sesongen: dekk når nettene er milde', [sesongen(V(4, 12), [], apr).find((x) => x.id === 'sommerdekk')?.naa, sesongen(V(-3, 9), [], apr).find((x) => x.id === 'sommerdekk')?.naa, sesongen(V(4, 12), [], kl(3, 12)).some((x) => x.id === 'sommerdekk')], [true, false, false]);
+  lik('sesongkort: bare det som passer nå, og gjøremålet følger med', [sesongkort([V(4, 12)], [{ id: 'd', tekst: 'Skifte dekk', husarbeid: false }], s(apr))[0].gjelder, sesongkort([V(-3, 9)], [], s(apr)).some((k) => k.id === 'sesong:sommerdekk')], [['gm:d'], false]);
+  lik('strøm nå, uten kroner', [stromkort([{ id: 'sensor.power_production_hus', tilstand: '0' }, { id: 'sensor.power_hus', tilstand: '2857' }], [{ id: 'huset', idag: 144.3, naa: 1 }])[0].vis, stromkort([], undefined)], [{ ikon: 'bolt.fill', stort: '2,9 kW', under: '144 kWh i dag' }, []]);
 }
 
 // ---- Regissøren ----

@@ -20,6 +20,7 @@ import { ENDER, Flere, maalFor, MotivCtx } from './Flere';
 import { Kortflis, LenkeCtx, paaVeggen } from './Kortet';
 import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, type Lenke, samle, situasjonen } from './kort';
 import { dagskort } from './kjente';
+import './nye';
 import { fraStart } from './variant';
 import { kiValg, laert, likte, meldKort, minnet, regien, settMinne, visSjeldnere } from './lager';
 import { rekkefolge, steg, stegFlere, tell, type Valgt } from './motor';
