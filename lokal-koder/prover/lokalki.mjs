@@ -1,0 +1,5 @@
+// Venter til Lokal KI svarer og kjenner modellen. Starter tjenesten på nytt bare når modellen mangler i lista.
+import http from 'node:http'; const id = process.argv[2];
+const kall = (m, p, k) => new Promise((ok) => { const r = http.request({ host: '127.0.0.1', port: 9932, path: p, method: m, timeout: 8000, headers: { 'X-LokalKI': '1', 'Content-Type': 'application/json' } }, (s) => { let t = ''; s.on('data', (d) => (t += d)); s.on('end', () => { try { ok(JSON.parse(t)); } catch { ok({}); } }); }); r.on('timeout', () => r.destroy()); r.on('error', () => ok(null)); if (k) r.write(k); r.end(); });
+const finnes = async () => (await kall('GET', '/api/tilstand'))?.modeller?.some((x) => x.id === id); let startet = false;
+for (let i = 0; i < 60; i++) { if (await finnes()) { console.log('Klar:', id, startet ? '(startet på nytt)' : ''); process.exit(0); } if (!startet && i === 1) { startet = true; await kall('POST', '/api/omstart', '{}'); } await new Promise((r) => setTimeout(r, 4000)); } console.log('::error::Lokal KI svarer ikke eller mangler', id); process.exit(1);
