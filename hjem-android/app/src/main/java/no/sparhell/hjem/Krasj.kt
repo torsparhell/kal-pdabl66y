@@ -1,5 +1,7 @@
 package no.sparhell.hjem
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import org.json.JSONObject
@@ -13,7 +15,7 @@ import kotlin.concurrent.thread
  * «krasjrapporter» neste gang appen starter. Bare stakkspor, appversjon og telefonmodell – ingen innhold fra appen.
  */
 object Krasj {
-    private const val URL_ = "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/krasjrapporter"
+    private val URL_ get() = Api.URL + "/rest/v1/krasjrapporter"
     private const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
     @Volatile private var installert = false
@@ -36,7 +38,31 @@ object Krasj {
             }
             forrige?.uncaughtException(t, e)
         }
-        thread(name = "krasj-send") { sendLagrede(mappe) }
+        thread(name = "krasj-send") { runCatching { andreStopp(app, mappe) }; sendLagrede(mappe) }
+    }
+
+    /**
+     * React Native er for det meste innebygd kode, og et krasj eller en frys der går forbi håndtereren over. Android husker hvorfor
+     * appen stoppet; det leses neste gang den starter. Bare navnene på funksjonene tas med, aldri det som lå i minnet.
+     */
+    private fun andreStopp(app: Context, mappe: File) {
+        if (Build.VERSION.SDK_INT < 30) return
+        val p = app.getSharedPreferences("krasj", Context.MODE_PRIVATE)
+        val fra = p.getLong("lest", 0L)
+        val stopp = app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(app.packageName, 0, 10)
+        p.edit().putLong("lest", maxOf(fra, stopp.maxOfOrNull { it.timestamp } ?: 0L, if (fra == 0L) System.currentTimeMillis() else 0L)).commit()
+        if (fra == 0L) return
+        val pi = app.packageManager.getPackageInfo(app.packageName, 0)
+        for (s in stopp) {
+            if (s.timestamp <= fra) continue
+            val hva = when (s.reason) { ApplicationExitInfo.REASON_CRASH_NATIVE -> "Innebygd kode stoppet"; ApplicationExitInfo.REASON_ANR -> "Appen svarte ikke"; else -> continue }
+            val spor = runCatching { s.traceInputStream?.use { it.readBytes() } }.getOrNull()
+            val tekst = spor?.let { runCatching { if (s.reason == ApplicationExitInfo.REASON_ANR) Stoppspor.frys(it.decodeToString()) else Stoppspor.krasj(it) }.getOrNull() } ?: "uten spor"
+            val rad = JSONObject().put("app", "hjem").put("plattform", "android").put("versjon", "${pi.versionName} (${pi.longVersionCode})")
+                .put("enhet", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
+                .put("data", JSONObject().put("trad", tekst.lineSequence().first().take(200)).put("feil", hva).put("stakk", tekst.take(60000)))
+            File(mappe, "${s.timestamp}.json").writeText(rad.toString())
+        }
     }
 
     private fun sendLagrede(mappe: File) {

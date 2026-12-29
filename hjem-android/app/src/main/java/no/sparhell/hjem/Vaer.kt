@@ -13,7 +13,7 @@ data class Vaer(val hentet: Long, val lat: Double, val lon: Double, val timer: L
 
 object VaerTjeneste {
     suspend fun hent(lat: Double, lon: Double): Vaer = withContext(Dispatchers.IO) {
-        val url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f".format(java.util.Locale.ROOT, lat, lon)
+        val url = (Api.prove ?: "https://api.met.no") + "/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f".format(java.util.Locale.ROOT, lat, lon)
         val req = Request.Builder().url(url).header("User-Agent", "Hjem-Android/0.1 github.com/torsparhell/kal-pdabl66y").build()
         // Egen tidsgrense på 15 s så en treg MET ikke holder igjen oppdateringen (feiljakt gj-b23-02)
         Api.http.newBuilder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req).execute().use { r ->

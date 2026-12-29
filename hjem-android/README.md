@@ -5,7 +5,7 @@ Samme data og strekformat for tegninger som iPhone-appen og nettsiden.
 
 - Pakke-ID: `no.sparhell.hjem` · Workflow: `.github/workflows/hjem-android.yml`
 - Visninger: Vanlig, Veggskjerm (skjermen holdes på) og E-ink-skjerm (rent svart-hvitt)
-- Ikke i Play-butikken. Installeres fra den faste lenken
+- Google Play (intern testing) er gjort klart i workflowen, men slått av til appen er laget i Play Console (29.12.2026). Installeres fra den faste lenken
   https://github.com/torsparhell/kal-pdabl66y/releases/download/hjem-android/Hjem.apk
 - Signeres med nøkkelen i GitHub-hemmelighetene `ANDROID_KEYSTORE_B64` og `ANDROID_KEYSTORE_PASSWORD` (alias `hjem`).
   Samme nøkkel må brukes hver gang, ellers må appen avinstalleres før oppdatering. Nøkkelen ligger aldri i repoet.

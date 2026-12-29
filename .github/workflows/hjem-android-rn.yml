@@ -1,0 +1,56 @@
+# React Native-delen av Hjemme for Android (Tor 28.12.2026): biblioteket (hentes ferdig når motoren er lik) og koden.
+# Kjøres av hjem-android-prove.yml, og senere hjem-android.yml. Legger alt i artefakten «hjem-rn-android», som appen lenker til.
+# Går på GitHub: den trenger Androids NDK, og vilkårene for den er ikke godtatt på Windows-PC-en. Selve appen bygges på PC-en.
+# Ingen nøkler: jobben kjører pakker fra npm og får bare lese repoet.
+name: Hjem Android – React Native
+on:
+  workflow_call:
+    inputs:
+      prove: { description: "lag også kode til prøven av kode over nett", type: boolean, default: false }
+      abi: { description: "prosessortyper", type: string, default: "arm64-v8a" }
+permissions:
+  contents: read
+jobs:
+  bibliotek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - id: motor
+        run: M=$(bash hjem-rn/android-bygg/motor.sh); A="${{ inputs.abi }}"; echo "motor=$M" >> "$GITHUB_OUTPUT"; echo "nokkel=hjem-rn-android-$M-${A//,/_}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/hjem-rn-android
+          key: ${{ steps.motor.outputs.nokkel }}
+      - name: Koden
+        run: |
+          cd hjem-rn && npm ci --no-audit --no-fund --ignore-scripts
+          npx tsc --noEmit
+          python3 android-bygg/prove-ikoner.py
+          bash android-bygg/kode.sh ../hjem-android/app/rn
+      - name: Kode til prøven av kode over nett
+        if: inputs.prove
+        run: bash hjem-android/prove/utgaver.sh "$RUNNER_TEMP/kode"
+      - uses: actions/upload-artifact@v4
+        if: inputs.prove
+        with: { name: hjem-rn-kode-prove, retention-days: 3, path: "${{ runner.temp }}/kode" }
+      - name: Biblioteket
+        env: { ABI: "${{ inputs.abi }}" }
+        run: |
+          set -o pipefail
+          bash hjem-rn/android-bygg/bygg.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+          echo "Motor: ${{ steps.motor.outputs.motor }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hjem-rn-android
+          retention-days: 3
+          path: |
+            hjem-rn/artifacts/android/
+            hjem-android/app/rn/

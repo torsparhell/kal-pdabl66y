@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
+import { symbol, vaerfarge } from '../ikoner';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, Pressable, StyleSheet, Text, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -86,9 +87,10 @@ export function Tx({ s = 17, w, svak, farge, fast, style, ...p }: TextProps & { 
 /** De flerfargede værsymbolene har hvite skyer. På lys bunn males skyen grå, som VaerSymbol i Swift. */
 const palett = (n: string) => (n.includes('sun') && n.includes('cloud') ? ['#8494A5', '#F5A623', '#2F86F0'] : n.includes('moon') && n.includes('cloud') ? ['#8494A5', '#7B78D8', '#2F86F0'] : n.startsWith('cloud') ? ['#8494A5', '#2F86F0'] : null);
 export function Sym({ navn, str = 18, farge, flere }: { navn: string; str?: number; farge?: string; flere?: boolean }) {
-  const t = useTema(), farger = flere && t.tekst !== '#fff' ? palett(navn) : null;
-  if (farger) return <SymbolView name={navn as never} size={str} type="palette" colors={farger} />;
-  return <SymbolView name={navn as never} size={str} tintColor={flere ? undefined : farge ?? t.tekst} type={flere ? 'multicolor' : 'monochrome'} />;
+  const t = useTema(), farger = flere && t.tekst !== '#fff' ? palett(navn) : null, android = flere ? vaerfarge(navn, t.tekst === '#fff') : null;
+  if (android) return <SymbolView {...symbol(navn)} size={str} tintColor={android} />;
+  if (farger) return <SymbolView {...symbol(navn)} size={str} type="palette" colors={farger} />;
+  return <SymbolView {...symbol(navn)} size={str} tintColor={flere ? undefined : farge ?? t.tekst} type={flere ? 'multicolor' : 'monochrome'} />;
 }
 
 // MARK: Ramma

@@ -23,11 +23,16 @@ class ApiFeil(val kode: Int, melding: String) : Exception(melding)
  * Nøkkelen er den offentlige publishable-nøkkelen; tilgangen styres av innloggingen og RLS.
  */
 object Api {
-    private const val URL = "https://oqdjxiokzjepznvhbvkn.supabase.co"
+    /** Byttes bare ut av testbygget (src/prove), med en oppdiktet server på maskinen som kjører prøven */
+    internal var prove: String? = null
+    val URL: String get() = prove ?: "https://oqdjxiokzjepznvhbvkn.supabase.co"
     private const val KEY = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
     private val JSON = "application/json".toMediaType()
     val http: OkHttpClient = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
     lateinit var prefs: SharedPreferences
+        private set
+    /** Appens egen kontekst, når den er startet */
+    @Volatile var app: Context? = null
         private set
 
     /** Tilgangs- og fornyelsesnøkkelen, kryptert med en nøkkel i Android Keystore. */
@@ -40,6 +45,7 @@ object Api {
     @Synchronized
     fun init(c: Context) {
         if (klar) return
+        app = c.applicationContext
         prefs = c.getSharedPreferences("hjem", Context.MODE_PRIVATE)
         hemmelig = kryptert(c)
         // Flytt nøklene fra de gamle, ukrypterte innstillingene (før 0.3.4), så ingen logges ut.

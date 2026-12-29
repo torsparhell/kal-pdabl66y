@@ -230,9 +230,15 @@ jobs:
     uses: ./.github/workflows/android-maskin.yml
     secrets: { RUNNER_TOKEN: "${{ secrets.RUNNER_TOKEN }}" }
 
+  # React Native-delen, bare når Hjemme for Android er med
+  hjem-rn:
+    needs: plan
+    if: contains(needs.plan.outputs.android, 'hjem-android')
+    uses: ./.github/workflows/hjem-android-rn.yml
+
   android:
-    needs: [plan, maskin]
-    if: needs.plan.outputs.android != '[]' && needs.plan.outputs.android != ''
+    needs: [plan, maskin, hjem-rn]
+    if: ${{ !cancelled() && needs.maskin.result == 'success' && needs.hjem-rn.result != 'failure' && needs.plan.outputs.android != '[]' && needs.plan.outputs.android != '' }}
     runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 30
     strategy:
@@ -255,6 +261,9 @@ jobs:
         if: runner.os != 'Windows'
         with:
           gradle-version: ${{ matrix.app.gradle }}
+      - uses: actions/download-artifact@v4
+        if: matrix.app.app == 'hjem-android'
+        with: { name: hjem-rn-android }
       - name: Kompiler ${{ matrix.app.app }} (debug, uten signering)
         working-directory: ${{ matrix.app.app }}
         run: |

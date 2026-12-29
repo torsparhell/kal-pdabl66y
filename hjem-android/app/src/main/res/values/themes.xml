@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Hjem" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- React Native trenger AppCompat -->
+    <style name="Theme.Hjem.Fliser" parent="Theme.AppCompat.DayNight.NoActionBar" />
 </resources>

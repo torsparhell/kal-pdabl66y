@@ -6,6 +6,10 @@
 #   ANDROID_KEYSTORE_PASSWORD  Passordet til nøkkelen (alias «hjem»)
 # Uten dem lages en usignert testversjon (debug) som bare lastes opp som artefakt.
 #
+# Google Play: den samme koden sendes som AAB til Intern testing (Tor 29.12.2026). Av til appen
+# er laget i Play Console: slås på med repo-variabelen PLAY_HJEM = «ja», eller ved å bytte standarden under.
+# Play signerer med sin egen nøkkel, så en app fra lenken må avinstalleres før den kan byttes til den fra Play, og omvendt.
+#
 # Fast nedlastingslenke: https://github.com/torsparhell/kal-pdabl66y/releases/download/hjem-android/Hjem.apk
 
 name: Hjem Android → APK
@@ -16,6 +20,10 @@ on:
     paths:
       - "hjem-android/**"
       - "felles/HandleAndroid/**"
+      # Koden som følger med appen. Små endringer i flisene legges ut over nett i stedet (hjem-rn/telefon/KOBLE-android.md).
+      - "hjem-rn/android-bygg/**"
+      - "hjem-rn/package-lock.json"
+      - "hjem-rn/App.android.tsx"
       - ".github/workflows/hjem-android.yml"
       - "!**/*.md"
   workflow_dispatch:
@@ -33,8 +41,13 @@ jobs:
     uses: ./.github/workflows/android-maskin.yml
     secrets: { RUNNER_TOKEN: "${{ secrets.RUNNER_TOKEN }}" }
 
+  # React Native-biblioteket og koden. Uten nøkler, og hentes ferdig når motoren er lik.
+  rn:
+    permissions: { contents: read }
+    uses: ./.github/workflows/hjem-android-rn.yml
+
   apk:
-    needs: maskin
+    needs: [maskin, rn]
     runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 30
     env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: core.autocrlf, GIT_CONFIG_VALUE_0: "false" }  # samme linjeskift på PC-en
@@ -58,6 +71,9 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
+      - uses: actions/download-artifact@v4
+        with: { name: hjem-rn-android }
+
       - name: Legg signeringsnøkkelen på plass
         env:
           B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -78,8 +94,9 @@ jobs:
         run: |
           set -o pipefail
           if [ "$SIGNERT" = "ja" ]; then
-            gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+            gradle --no-daemon assembleRelease bundleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
             cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Hjem.apk"
+            mkdir -p "$GITHUB_WORKSPACE/ut" && cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/ut/Hjem.aab"  # til Google Play
           else
             gradle --no-daemon assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.log"
             cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Hjem.apk"
@@ -113,6 +130,25 @@ jobs:
           fi
           echo "### Hjem.apk bygg ${{ github.run_number }} er lagt ut" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/${{ github.repository }}/releases/download/hjem-android/Hjem.apk" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sjekk Play-nøkkelen
+        if: env.SIGNERT == 'ja' && github.ref == 'refs/heads/main'
+        env:
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          SKRUDD_PAA: ${{ vars.PLAY_HJEM || 'nei' }}
+        run: |
+          if [ -n "$PLAY" ] && [ "$SKRUDD_PAA" = "ja" ]; then echo "TIL_PLAY=ja" >> "$GITHUB_ENV"
+          else echo "::notice::PLAY_HJEM er ikke «ja» (eller nøkkelen mangler) – bare lagt ut som release."; fi
+
+      - name: Last opp til Google Play (intern testing)
+        if: env.TIL_PLAY == 'ja'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: no.sparhell.hjem
+          releaseFiles: ut/Hjem.aab
+          track: internal
+          status: completed
 
       - name: Slett nøkkelen
         if: always()
