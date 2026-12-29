@@ -25,7 +25,7 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           L=$(node kode/lokal-koder/prover/bakgrunn.mjs plukk ko/ko-bakgrunn.json svar)
-          for w in lokal-koder.yml lokal-koder-ios.yml lokal-koder-opencode.yml; do for s in in_progress queued pending; do
+          for w in lokal-koder-fast.yml lokal-koder.yml lokal-koder-ios.yml lokal-koder-opencode.yml; do for s in in_progress queued pending; do
             n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$w/runs?status=$s&per_page=1" -q .total_count 2>/dev/null || echo 0); case "$n" in ''|*[!0-9]*) n=0;; esac
             [ "$n" = 0 ] || { echo "Andre modellprøver går foran ($w)"; L='[]'; }; done; done
           echo "liste=$L" >> "$GITHUB_OUTPUT"; echo "$L"
