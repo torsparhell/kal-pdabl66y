@@ -1,8 +1,12 @@
 // Vurderer hvilken modell som bør kjøre, og på hvilken maskin. Ren funksjon: laster ingenting selv.
-// Regler: hele modellen må få plass på skjermkortet (ellers er den treg). Det Tor selv har valgt, eller som svarer nå, tas aldri ut.
+// Regler: hele modellen må få plass på skjermkortet (ellers er den treg). Unntak: Qwen 4 35B går fint delt mellom skjermkort
+// og minne, og kan velges når det er minst 13 GB ledig på kortet (Tor 29.12.2026). Det Tor selv har valgt, eller som svarer nå, tas aldri ut.
 // Programmene hans lukkes aldri. En samtale i gang beholder modellen sin så lenge den dekker det han ber om.
 
 const brukbar = m => m.status === 'nedlastet' && !m.bareInkognito && m.kategori !== 'usensurert';
+const DELT = [{ navn: /qwen\W*4\b.*\b35b/i, gb: 13 }];
+/** GB modellen må ha på skjermkortet */
+const plass = m => DELT.find(d => d.navn.test(m.navn ?? '') || d.navn.test(m.id))?.gb ?? m.gb;
 const serBilder = m => m.bilder === true && m.manglerBilder !== true;
 const laast = l => l.holdLastet === true || l.valgtAvTor === true || l.status === 'svarer';
 
@@ -14,7 +18,7 @@ export function velg({ behov = {}, gpuLedig = 0, modeller = [], lastet = [], mac
   const naa = inne.find(l => l.type !== 'tale' && med.has(l.id) && brukbar(med.get(l.id)));
   const lastTekst = inne.find(l => l.type !== 'tale' && laast(l) && med.has(l.id) && brukbar(med.get(l.id)));
   const taler = modeller.filter(m => m.type === 'tale' && brukbar(m));
-  const tekster = modeller.filter(m => m.type !== 'tale' && brukbar(m)).map(m => ({ hvor: 'visning', id: m.id, rang: m.rang ?? m.gb, ser: serBilder(m), gb: m.gb }));
+  const tekster = modeller.filter(m => m.type !== 'tale' && brukbar(m)).map(m => ({ hvor: 'visning', id: m.id, rang: m.rang ?? m.gb, ser: serBilder(m), gb: plass(m) }));
   if (mac.tekst) tekster.push({ hvor: 'mac', id: 'gemma-4-e4b', rang: 3, ser: true, gb: 0 });
 
   let best = null, minst = null;
@@ -27,7 +31,7 @@ export function velg({ behov = {}, gpuLedig = 0, modeller = [], lastet = [], mac
       if (gemmaPaaMac && tale?.hvor === 'mac' && !mac.begge) continue;
       const trengs = [t.hvor === 'visning' ? t.id : null, tale?.hvor === 'visning' ? tale.id : null].filter(Boolean);
       const last = trengs.filter(id => !inne.some(l => l.id === id));
-      const krav = last.reduce((s, id) => s + med.get(id).gb, 0);
+      const krav = last.reduce((s, id) => s + plass(med.get(id)), 0);
       // Tar bare ut så mye som trengs, det største først
       const ut = []; let ledig = gpuLedig;
       for (const l of inne.filter(l => !trengs.includes(l.id) && !laast(l)).sort((a, b) => (b.gpuGb ?? 0) - (a.gpuGb ?? 0))) {
