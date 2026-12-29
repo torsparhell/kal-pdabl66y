@@ -1,0 +1,30 @@
+# Små modeller prøves på MacBooken mens PC-en er opptatt med de store (Tor 29.12.2026). Oppdiktede data, publiserer ingenting. Nedlastede filer slettes etterpå.
+name: Lokal koder, små på Mac
+on:
+  push: { branches: [lokal-koder-mac], paths: ["lokal-koder/**", ".github/workflows/lokal-koder-mac.yml"] }
+concurrency: { group: lokal-koder-mac, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  smaa:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Prøv modellene, og lever etter hver
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+        run: |
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"; unset GH_TOKEN; FEIL=0
+          K=$(python3 -c 'import os,plistlib; print(os.path.dirname(plistlib.load(open(os.path.expanduser("~/Library/LaunchAgents/no.sparhell.lokalki-hjelper.plist"),"rb"))["ProgramArguments"][1]))')
+          export LOKALKI_ROT="$RUNNER_TEMP/lk-rot" LOKALKI_LLAMA="$K/motor/llama/llama-server"; rm -rf "$LOKALKI_ROT"; mkdir -p "$LOKALKI_ROT/modell"; ln -s "$K/modeller/gemma-4-E4B-it-Q4_K_M.gguf" "$LOKALKI_ROT/modell/"; cp lokal-koder/prover/modeller-mac.json "$LOKALKI_ROT/modeller.json"
+          kjor() { navn="$1"; echo "=== $navn"; rm -rf ut; mkdir ut; shift; caffeinate -i node lokal-koder/prover/egen-motor.mjs "$@" </dev/null || FEIL=1
+            for i in 1 2 3 4; do S="$RUNNER_TEMP/svar-$GITHUB_RUN_ID-$navn-$i"; git -c credential.helper= clone -q --depth 1 -b lokal-koder-svar "https://github.com/$GITHUB_REPOSITORY" "$S"; mkdir -p "$S/$navn"; cp -r ut/. "$S/$navn/"; touch "$S/$navn/kjort.txt"
+              (cd "$S" && git add -f . && git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Svar: $navn [skip ci]" && git -c credential.helper= -c http.extraheader="$H" push -q origin HEAD:lokal-koder-svar </dev/null) && return 0; sleep 8; done; FEIL=1; }
+          Q='"fil":{"repo":"unsloth/Qwen3.5-4B-GGUF","navn":"Qwen3.5-4B-Q6_K.gguf"}'; G='"fil":{"repo":"unsloth/gemma-4-12b-it-GGUF","navn":"gemma-4-12b-it-Q4_K_M.gguf"}'
+          kjor mac-smaa-gemma-e4b gemma-e4b '{}' -- smaa.mjs gemma-e4b --bare regler,uklar,lur,endring --ut ut/smaa.json --maks 30
+          kjor mac-epost-qwen-liten qwen-liten "{$Q}" -- epost.mjs qwen-liten --ut ut/epost.json --maks 25
+          kjor mac-smaa-gemma12 gemma-4-12b "{$G}" -- smaa.mjs gemma-4-12b --bare regler,uklar,lur,endring --ut ut/smaa.json --maks 50
+          rm -rf "$LOKALKI_ROT"; exit $FEIL
