@@ -3,6 +3,7 @@ import { motivFor, nedtelling, vaermotiv } from '../motiver/velg';
 import { gjoremalkort, husarbeidkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
 import { alleGivere, delAv, erHelseflis, type Kort, meldInn, samle, situasjonen } from '../kort';
 import { loftkort } from '../loft';
+import { bareMine } from '../../fliser/mine';
 import { billettkort, bursdagskort, maskinkort, sesongkort, stromkort, togkort, ukekort } from '../nye';
 import { billetter, billigst, bursdager, maskiner, sesongen, toget, uka } from '../../fliser/nyregn';
 import { dekning, egner, hentet, samle as samleBilder, samlet, skalHente, uvist, velg } from '../../fliser/kjente2/bildevalg';
@@ -205,6 +206,8 @@ lik('«Etter vakta» viser bare det som kommer når vakta er over', kalenderkort
   lik('sesongkort: bare det som passer nå, og gjøremålet følger med', [sesongkort([V(4, 12)], [{ id: 'd', tekst: 'Skifte dekk', husarbeid: false }], s(apr))[0].gjelder, sesongkort([V(-3, 9)], [], s(apr)).some((k) => k.id === 'sesong:sommerdekk')], [['gm:d'], false]);
   lik('strøm nå, uten kroner', [stromkort([{ id: 'sensor.power_production_hus', tilstand: '0' }, { id: 'sensor.power_hus', tilstand: '2857' }], [{ id: 'huset', idag: 144.3, naa: 1 }])[0].vis, stromkort([], undefined)], [{ ikon: 'bolt.fill', stort: '2,9 kW', under: '144 kWh i dag' }, []]);
 }
+
+lik('samme kalendere som settet i Almanakk, og ingen andres uten lista', [bareMine('kalender', [{ kalenderId: 'A1|min@x', kalender: 'Min' }, { kalenderId: 'A1|andres@x', kalender: 'Andres' }], ['min@x']).length, bareMine('kalender', [{ kalenderId: 'A|a', kalender: 'Min' }, { kalenderId: 'A|b', kalender: 'noen@et.sted' }], undefined).length, bareMine('kalendere', [{ id: 'A|m', navn: 'M' }, { id: 'A|n', navn: 'N' }], ['m']).length], [1, 1, 1]);
 
 // ---- Regissøren ----
 const raa = [{ id: 'loft:stille:markløft', flis: 'loft', emne: 'Markløft', status: 'har stått stille på 140 kg lenge', viktig: 'mye', passer: ['kveld'] }, { id: 'vaer:na', flis: 'vaer', emne: 'Været ute nå', status: '', viktig: 'rart', passer: [] }];

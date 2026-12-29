@@ -1,3 +1,4 @@
+import { bareMine } from './fliser/mine';
 import { gjort } from './nylig';
 import { gjoryHandling, hentGjory } from './koble-gjory';
 import { alleInnhold, be, hor, lagreRad, husk, les, P, settTilpass, si, slettRad, useTilstand, V } from './bro';
@@ -348,6 +349,8 @@ export function koble() {
 function begynn() {
   settTilpass((navn, k) => {
     if (navn === 'hus' && Array.isArray(k.data)) { const data = (k.data as D[]).map((x) => (x.slag === 'bil' ? bilform(x) : x)); settHus(data); k = { ...k, data }; }
+    // Andres kalendere skal aldri se ut som hans
+    if ((navn === 'kalender' || navn === 'kalendere') && Array.isArray(k.data)) { raaKal[navn] = k; k = { ...k, data: bareMine(navn, k.data as D[], les().rader[P + 'kalender.mine']) }; }
     naa[navn] = k;
     queueMicrotask(() => { for (const [n, fra] of Object.entries(AVLEDET)) if (fra === navn && onsket.includes(n)) avled(n); if (navn.startsWith('helse.') && onsket.includes('helse')) helsen(); settSammen(navn); });
     return k;
@@ -373,6 +376,15 @@ function begynn() {
 }
 /** Kalenderen er endret i Almanakk, Brev eller av Claude: databasen skriver raden «kalender.endret», som kommer hit med en gang
  *  (Tor 29.12.2026: «live-live med push»). To ganger: en henting som alt var i gang, kan ha startet før endringen. */
+/** Slik de kom fra appen, så de kan velges på nytt når lista over hans egne endres */
+const raaKal: Record<string, any> = {};
+let mineFra: unknown;
+function mineEndret() {
+  const m = JSON.stringify(les().rader[P + 'kalender.mine']);
+  if (m === mineFra) return;
+  mineFra = m;
+  for (const [n, k] of Object.entries(raaKal)) sett(n, k);
+}
 let kalenderFra: unknown = null, igjenKal: ReturnType<typeof setTimeout> | undefined;
 function kalenderEndret() {
   if (!les().klar) return;
@@ -389,5 +401,5 @@ let kallFra: unknown;
 export function useKobling() {
   useTilstand();
   // Kjenner appen nye handlinger, kommer knappene fram
-  queueMicrotask(() => { lokale(); kalenderEndret(); const k = les().kall; if (k !== kallFra) { kallFra = k; settHarKall(harKall); } });
+  queueMicrotask(() => { lokale(); mineEndret(); kalenderEndret(); const k = les().kall; if (k !== kallFra) { kallFra = k; settHarKall(harKall); } });
 }
