@@ -119,7 +119,7 @@ export function Rad({ ikon, farge, navn, under, verdi, trykk, hoyre, pil, dempet
       {pil ? <Ikon navn="chevron.right" str={14} farge={f.svak} /> : null}
     </>
   );
-  return <View style={st.rad}>{trykk ? <Pressable onPress={trykk} accessibilityRole="button" accessibilityLabel={[navn, verdi].filter(Boolean).join(', ')} style={({ pressed }) => [st.radInni, pressed && { opacity: 0.5 }]}>{inni}</Pressable> : <View style={st.radInni}>{inni}</View>}{hoyre}</View>;
+  return <View style={st.rad}>{trykk ? <Pressable onPress={trykk} accessibilityRole="button" accessibilityLabel={[navn, verdi].filter(Boolean).join(', ')} style={({ pressed }) => [st.radInni, pressed && { opacity: 0.5 }]}>{inni}</Pressable> : <View style={st.radInni}>{inni}</View>}{trykk && hoyre ? <Pressable onPress={trykk} accessible={false} style={({ pressed }) => [st.radHoyre, pressed && { opacity: 0.5 }]}>{hoyre}</Pressable> : hoyre}</View>;
 }
 export function Lenke({ tekst, ikon, trykk }: { tekst: string; ikon?: string; trykk: () => void }) {
   const f = useFarger();
@@ -231,6 +231,8 @@ export const st = StyleSheet.create({
   tittel: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16 },
   radInni: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, flex: 1 },
+  // Merket til høyre (haken, sirkelen) hører til raden og skal kunne trykkes. Knapper der vinner over denne.
+  radHoyre: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
   boble: { maxWidth: '88%', flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingRight: 10, minHeight: 56, borderRadius: 28, backgroundColor: 'rgba(44,44,46,.98)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,.2)' },
   angre: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: 'rgba(255,255,255,.2)' },
 });
