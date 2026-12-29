@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Felles.Core;
 using static Budsjett.Core.Tests.Data;
 
 namespace Budsjett.Core.Tests;
@@ -110,6 +111,30 @@ public class LagerTester
         Assert.True(await l.LoggInnAsync(" Test@Example.com ", "x"));
         Assert.Empty(l.Ko);
         Assert.Equal("test@example.com", r.Innstillinger().Verdi.Epost);
+    }
+
+    [Fact]
+    public async Task EndringenLiggerTilKodenErGodtatt()
+    {
+        using var r = new Rigg();
+        var l = await r.StartOgLast();
+        r.Nett.Feil = (_, _) => FalskSupabase.Status(401);
+        await l.FordelAsync("a", 30000);
+        r.MedNett();
+        r.Nett.ErInnlogget = false;
+        r.Nett.KodeApp = true;
+        r.Nett.Logg.Clear();
+        Assert.False(await l.LoggInnAsync("test@example.com", "x"));
+        Assert.Null(l.Feil);
+        Assert.True(l.VenterPaaKode);
+        await Assert.ThrowsAsync<SupabaseFeil>(() => l.BekreftKodeAsync("999999"));
+        Assert.False(l.Innlogget);
+        Assert.Single(r.KoPaDisk);
+        Assert.Empty(r.Nett.Logg);
+        await l.BekreftKodeAsync("123456");
+        Assert.True(l.Innlogget);
+        Assert.Empty(l.Ko);
+        Assert.Single(r.Nett.Av("fordel"));
     }
 
     [Fact]

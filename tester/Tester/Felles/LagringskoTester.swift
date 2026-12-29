@@ -111,6 +111,97 @@ final class InnloggingTester: XCTestCase {
     }
 }
 
+/// Tofaktor og passkey (29.12.2026): en halvferdig innlogging er aldri en innlogging, og alt lokalt beholdes
+final class TofaktorTester: XCTestCase {
+    let inn = LagretInnlogging(tjeneste: "test", konto: "tofaktor")
+    override func tearDown() { inn.loggUt() }
+
+    static func nokkel(_ innhold: String) -> String { "h." + Base64Url.kode(Data(innhold.utf8)) + ".s" }
+    static let svak = nokkel(#"{"aal":"aal1","amr":[{"method":"password","timestamp":1}]}"#)
+    static let sterk = nokkel(#"{"aal":"aal2","amr":[{"method":"password"},{"method":"totp"}]}"#)
+    static let faktor = #"[{"id":"gammel","status":"unverified","factor_type":"totp","friendly_name":"Tors apper"},{"id":"f1","status":"verified","factor_type":"totp","friendly_name":"Tors apper"}]"#
+    static func svar(_ token: String, faktorer: String = "[]", refresh: String = "r2") -> String {
+        #"{"access_token":"\#(token)","refresh_token":"\#(refresh)","expires_in":3600,"user":{"email":"test@test.no","factors":\#(faktorer)}}"#
+    }
+    func okt(_ token: String, gaarUtOm s: Double = 3600) -> SupabaseOkt {
+        SupabaseOkt(access_token: token, refresh_token: "r", expires_at: Date().timeIntervalSince1970 + s, email: "test@test.no")
+    }
+
+    func testBekreftetLesesAvNokkelen() {
+        XCTAssertFalse(okt(Self.svak).bekreftet); XCTAssertFalse(okt("tull").bekreftet)
+        XCTAssertTrue(okt(Self.sterk).bekreftet); XCTAssertTrue(okt(Self.sterk).medKode)
+        let passkey = okt(Self.nokkel(#"{"aal":"aal1","amr":[{"method":"passkey","timestamp":1}]}"#))
+        XCTAssertTrue(passkey.bekreftet); XCTAssertFalse(passkey.medKode)
+    }
+    func testBase64UrlBeggeVeier() {
+        let d = Data([0xfb, 0xff, 0xfe, 0x01])
+        XCTAssertEqual(Base64Url.kode(d), "-__-AQ"); XCTAssertEqual(Base64Url.les("-__-AQ"), d); XCTAssertEqual(Base64Url.les("-__-AQ=="), d)
+    }
+    func testInnloggingLagretFoerLesesFortsatt() throws {
+        let gammel = #"{"access_token":"a","refresh_token":"r","expires_at":4000000000,"email":"test@test.no"}"#
+        XCTAssertNil(try JSONDecoder().decode(SupabaseOkt.self, from: Data(gammel.utf8)).sperre)
+    }
+    #if os(macOS) || os(iOS)
+    func testKodefeltetTarBareSeksSiffer() {
+        XCTAssertEqual(KodeFelt.rens("123 456"), "123456"); XCTAssertEqual(KodeFelt.rens("12a4567890"), "124567"); XCTAssertEqual(KodeFelt.rens("١٢٣"), "")
+    }
+    #endif
+
+    func testPassordMedTofaktorLagresIkkeFoerKodenErGodtatt() async throws {
+        FalsktNett.sett { k in
+            if k.sti.hasSuffix("/token") { return (200, Self.svar(Self.svak)) }
+            if k.sti.hasSuffix("/user") { return (200, #"{"email":"test@test.no","factors":\#(Self.faktor)}"#) }
+            if k.sti.hasSuffix("/challenge") { return (200, #"{"id":"u1","type":"totp"}"#) }
+            return k.json["code"] as? String == "123456" ? (200, Self.svar(Self.sterk, refresh: "r3")) : (422, #"{"code":422,"error_code":"mfa_verification_failed","msg":"Invalid TOTP code entered"}"#)
+        }
+        let svar = try await inn.loggInn(epost: " Test@Test.no ", passord: "x")
+        let halv = try XCTUnwrap(svar)
+        XCTAssertEqual(halv.faktor, "f1"); XCTAssertNil(inn.les(), "halvferdig innlogging er ikke lagret"); XCTAssertNil(inn.innloggetSom)
+        do { _ = try await Supabase.bekreft(halv, kode: "000000"); XCTFail("feil kode ble godtatt") }
+        catch { XCTAssertEqual(SupabaseFeil.innloggingstekst(error), "Koden stemte ikke. Skriv den som står i Proton nå.") }
+        let ferdig = try await Supabase.bekreft(halv, kode: "123456")
+        XCTAssertTrue(ferdig.bekreftet); XCTAssertEqual(ferdig.refresh_token, "r3")
+        let k = try XCTUnwrap(FalsktNett.kall.last); XCTAssertTrue(k.sti.hasSuffix("/factors/f1/verify")); XCTAssertEqual(k.json["challenge_id"] as? String, "u1")
+    }
+    func testKontoUtenTofaktorErInneMedEnGang() async throws {
+        FalsktNett.sett { k in (200, k.sti.hasSuffix("/token") ? Self.svar(Self.svak) : #"{"email":"test@test.no"}"#) }
+        let halv = try await inn.loggInn(epost: "test@test.no", passord: "x")
+        XCTAssertNil(halv); XCTAssertEqual(inn.innloggetSom, "test@test.no")
+    }
+    func testLagretOktUtenKodeSporOmKodenOgHuskerKontoen() async {
+        inn.lagre(okt(Self.svak, gaarUtOm: 10))
+        FalsktNett.sett { _ in (200, Self.svar(Self.svak, faktorer: Self.faktor)) }
+        let t = await inn.tilgang()
+        XCTAssertNil(t); XCTAssertNil(inn.les()); XCTAssertEqual(inn.ventende?.faktor, "f1"); XCTAssertEqual(inn.ventende?.okt.refresh_token, "r2")
+    }
+    func testAvvistNokkelFornyesEnGang() async {
+        inn.lagre(okt(Self.sterk))
+        let ekteNei = await inn.etterAvslag(Self.sterk, kode: 403)
+        XCTAssertNil(ekteNei, "403 på en bekreftet økt er et ekte nei"); XCTAssertNotNil(inn.les())
+        let ny = Self.nokkel(#"{"aal":"aal2","n":2}"#)
+        FalsktNett.sett { _ in (200, Self.svar(ny)) }
+        let t = await inn.etterAvslag(Self.sterk)
+        XCTAssertEqual(t, ny)
+        let igjen = await inn.etterAvslag(Self.sterk)
+        XCTAssertEqual(igjen, ny, "et annet kall bruker den som alt er fornyet"); XCTAssertEqual(FalsktNett.kall.count, 1)
+        FalsktNett.utenNett()
+        let uten = await inn.etterAvslag(ny)
+        XCTAssertNil(uten); XCTAssertNotNil(inn.les(), "uten nett beholdes innloggingen")
+    }
+    func testUferdigOppsettRyddesMenAldriEtBekreftet() async throws {
+        FalsktNett.sett { k in
+            if k.metode == "GET" { return (200, #"{"factors":\#(Self.faktor)}"#) }
+            return (200, #"{"id":"ny","type":"totp","totp":{"secret":"ABC","uri":"otpauth://totp/x"}}"#)
+        }
+        let o = try await Supabase.startOppsett(tilgang: "t")
+        XCTAssertEqual(o.faktor, "ny"); XCTAssertEqual(FalsktNett.endringer, ["DELETE gammel", "POST factors"])
+    }
+    func testPasskeyUtfordringen() throws {
+        let u = try PasskeyUtfordring(svar: Data(#"{"challenge_id":"c","expires_at":1,"options":{"challenge":"-__-AQ","rp":{"id":"x","name":"x"},"user":{"id":"YWJj","name":"test@test.no","displayName":"T"},"excludeCredentials":[{"type":"public-key","id":"AQ"}]}}"#.utf8))
+        XCTAssertEqual(u.id, "c"); XCTAssertEqual(u.utfordring, Data([0xfb, 0xff, 0xfe, 0x01])); XCTAssertEqual(u.bruker, Data("abc".utf8)); XCTAssertEqual(u.finnes, [Data([1])])
+    }
+}
+
 @MainActor
 final class AutolagringTester: XCTestCase {
     func testBareSisteLagringKjores() async {

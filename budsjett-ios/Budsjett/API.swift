@@ -67,11 +67,22 @@ final class API {
         didSet { if let s = session { Keychain.save(s) } else { Keychain.clear() } }
     }
     init() { session = Keychain.load() }
-    var isLoggedIn: Bool { session != nil }
+    /// En økt som venter på koden, eller som serveren ikke godtar lenger, er husket, men ikke innlogget (29.12.2026)
+    var isLoggedIn: Bool { session != nil && session?.sperre == nil }
+    /// Kontoen er kjent, men koden fra Proton mangler: innloggingen viser kodefeltet med en gang
+    var venterPaKode: HalvInnlogging? { session?.halv }
 
-    func signIn(email: String, password: String) async throws {
-        session = try await Supabase.loggInn(epost: email, passord: password)
+    /// Svarer nil når innloggingen er ferdig. Ellers mangler koden, og ingenting er lagret ennå: `taInn` tar økta etterpå.
+    @discardableResult
+    func signIn(email: String, password: String) async throws -> HalvInnlogging? {
+        switch try await Supabase.startInnlogging(epost: email, passord: password) {
+        case .ferdig(let o): taInn(o); return nil
+        case .trengerKode(let h): return h
+        }
     }
+
+    /// En ferdig innlogging (passord, passkey eller godtatt kode)
+    func taInn(_ okt: Session) { session = okt }
 
     func signOut() { session = nil }
 
@@ -86,13 +97,16 @@ final class API {
             let f = Task { [weak self] in
                 guard let self else { return }
                 defer { self.laas.withLock { self.fornyer = nil } }
-                guard let s = self.session else { throw APIError.notLoggedIn }
+                guard let s = self.session, s.sperre == nil else { throw APIError.notLoggedIn }
                 do {
-                    self.session = try await Supabase.forny(s)
+                    let ny = try await Supabase.forny(s)
+                    // Aldri over en innlogging Tor har gjort imens
+                    if self.session?.refresh_token == s.refresh_token { self.session = ny }
                 } catch let feil as SupabaseFeil where feil.erUtlopt {
-                    self.session = nil
-                    throw APIError.notLoggedIn
+                    if self.session?.refresh_token == s.refresh_token { self.session = nil }
                 }
+                // Utløpt, eller kontoen har fått tofaktor og økta mangler koden
+                if !self.isLoggedIn { throw APIError.notLoggedIn }
             }
             fornyer = f
             return f
@@ -133,14 +147,14 @@ final class API {
 
     /// Gyldig tilgangsnøkkel, fornyet ved behov – brukes av feilloggen (app_feil.fra_eier, 21.12.2026)
     func token() async throws -> String {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
-        guard let t = session?.access_token else { throw APIError.notLoggedIn }
+        guard isLoggedIn, let t = session?.access_token else { throw APIError.notLoggedIn }
         return t
     }
 
     private func kallNett(_ handling: String, _ body: [String: Any]) async throws -> Data {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
@@ -154,7 +168,8 @@ final class API {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 401 && attempt == 0 { try await refresh(); continue }
+            // 403 med en økt som ikke er bekreftet: kontoen kan ha fått tofaktor, og fornyingen svarer på det
+            if code == 401 || (code == 403 && session?.bekreftet == false), attempt == 0 { try await refresh(); continue }
             guard (200..<300).contains(code) else {
                 throw APIError.http(code, String(data: data, encoding: .utf8) ?? "")
             }

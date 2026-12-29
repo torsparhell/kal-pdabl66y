@@ -43,7 +43,8 @@ enum API {
         guard (200..<300).contains(kode), let http else {
             // 401: forny nøkkelen og prøv én gang til. Logg ut bare når Supabase sier at innloggingen ikke gjelder
             // lenger (det gjør vakta selv) – aldri på én 401 alene.
-            if kode == 401 && !igjen { return try await send(url, body, timeout: timeout, igjen: true) }
+            // 403 med en økt som ikke er bekreftet: kontoen kan ha fått tofaktor, og fornyingen svarer på det (29.12.2026)
+            if kode == 401 || (kode == 403 && innlogging.les()?.bekreftet == false), !igjen { return try await send(url, body, timeout: timeout, igjen: true) }
             throw Feil(errorDescription: feiltekst(data, kode, url), kode: kode, likevelKjop: likevelKjop(data, kode))
         }
         return (data, http)
@@ -297,9 +298,8 @@ actor Tilgangsvakt {
         if let p = pagaende { return await p.value }
         let jobb = Task { () -> String? in
             guard tvungen, let o = innlogging.les() else { return await innlogging.tilgang() }
-            do { let ny = try await Supabase.forny(o); innlogging.lagre(ny); return ny.access_token }
-            catch let f as SupabaseFeil where f.erUtlopt { innlogging.loggUt(); return nil }
-            catch { return innlogging.les()?.access_token }
+            // nil fra `les()` etterpå: innloggingen gjelder ikke lenger, eller koden må skrives. Uten nett står den gamle.
+            return await innlogging.etterAvslag(o.access_token) ?? innlogging.les()?.access_token
         }
         pagaende = jobb
         let svar = await jobb.value

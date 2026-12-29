@@ -5,6 +5,7 @@
 **Farge:** systemets blå.
 
 ## GJELDER NÅ (28.12.2026, versjon 0.8.0) – les dette først; resten er historikk
+- **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`). Elisabeths innlogging på veggen spør aldri om kode.
 - **Forsiden er ren.** Forklaringer («hvorfor ser jeg dette»), valg og knapper hører hjemme i Rediger, bak blyanten eller i den store flisa.
 - **Veggens oppsett bytter aldri av seg selv.** Alt automatisk er av til Tor slår det på. Unntak: Nær/Borte, Smartflisa, og en sluttid på noe han selv har startet. Claude på veggen er av til han slår den på.
 - **Ett trykk legger til en flis**, i sin vanlige størrelse, med Angre. Ingen side imellom. Alle valg har en standard og finnes bak blyanten etterpå. Dra og slipp av e-post er av som standard.

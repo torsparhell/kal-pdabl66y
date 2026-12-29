@@ -25,7 +25,7 @@ struct MoteMacApp: App {
                         .task { Varsler.shared.start(store) }  // varsel om møtestart og nye sakspapirer (Tor: ja 20.12.2026)
                 } else {
                     LoginView { innlogget = true }
-                        .frame(width: 440, height: 400)
+                        .frame(width: 440, height: 480)
                 }
             }
             .environment(store)

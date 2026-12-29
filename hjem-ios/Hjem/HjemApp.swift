@@ -74,39 +74,65 @@ struct LoginView: View {
     @State var password = ""
     @State var busy = false
     @State var feil: String?
+    /// Riktig passord, men koden fra Proton mangler (29.12.2026)
+    @State private var halv: HalvInnlogging?
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("E-post", text: $email)
-                        .textContentType(.username)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("Passord", text: $password)
-                        .textContentType(.password)
-                        .onSubmit { Task { await login() } }
-                } footer: {
-                    Text("Bruk samme innlogging som i Gjøreliste.")
+                if let halv {
+                    KodeDel(halv, tilbake: { self.halv = nil }) { await inne($0) }
+                } else {
+                    felter
                 }
-                Section {
-                    Button {
-                        Task { await login() }
-                    } label: {
-                        HStack(spacing: 8) { Text("Logg inn").fontWeight(.semibold); if busy { ProgressView() } }
-                            .frame(maxWidth: .infinity, minHeight: 32)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(email.isEmpty || password.isEmpty || busy)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                }
-                if let feil { Section { Text(feil).foregroundStyle(.orange) } }
             }
             .navigationTitle("Hjem")
         }
+        // Kontoen er kjent, men økta mangler koden: spør om den med en gang
+        .onAppear { if halv == nil { halv = API.shared.venterPaKode } }
+    }
+
+    @ViewBuilder private var felter: some View {
+        Section {
+            PasskeyDel { await inne($0) }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            TextField("E-post", text: $email)
+                .textContentType(.username)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("Passord", text: $password)
+                .textContentType(.password)
+                .onSubmit { Task { await login() } }
+        } footer: {
+            Text("Bruk samme innlogging som i Gjøreliste.")
+        }
+        Section {
+            Button {
+                Task { await login() }
+            } label: {
+                HStack(spacing: 8) { Text("Logg inn").fontWeight(.semibold); if busy { ProgressView() } }
+                    .frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(email.isEmpty || password.isEmpty || busy)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        }
+        if let feil { Section { Text(feil).foregroundStyle(.orange) } }
+    }
+
+    /// Ferdig innlogget: først nå lagres økta, og køene sendes
+    private func inne(_ okt: SupabaseOkt) async {
+        API.shared.taInn(okt)
+        UserDefaults.standard.set(okt.email, forKey: "email")
+        password = ""
+        store.innlogget = true
+        await store.last()
     }
 
     private func login() async {
@@ -115,7 +141,7 @@ struct LoginView: View {
         defer { busy = false }
         let mail = email.trimmingCharacters(in: .whitespaces).lowercased()
         do {
-            try await API.shared.signIn(email: mail, password: password)
+            if let h = try await API.shared.signIn(email: mail, password: password) { password = ""; halv = h; return }
             UserDefaults.standard.set(mail, forKey: "email")
             store.innlogget = true
             await store.last()

@@ -6,6 +6,8 @@ enum SupabaseKall {
     struct Svar {
         let data: Data
         let status: Int
+        /// Nøkkelen kallet ble sendt med. Logges aldri.
+        var nokkel = ""
         var ok: Bool { (200..<300).contains(status) }
         /// Serverens svar, kortet ned til feilloggen
         var tekst: String { String((String(data: data, encoding: .utf8) ?? "").prefix(500)) }
@@ -19,7 +21,13 @@ enum SupabaseKall {
         let svar = try await enGang(sti, metode, innhold, prefer, frist)
         // Nøkkelen var utløpt fordi fornyingen feilet et øyeblikk (app_feil 22.12.2026): kallet ble ikke utført,
         // så det er trygt å fornye og prøve én gang til
-        guard svar.status == 401, PushAPI.erUtloptNokkel(svar.data) else { return svar }
+        guard svar.status == 401, PushAPI.erUtloptNokkel(svar.data) else {
+            // Avvist for noe annet: økta kan være avsluttet, eller kontoen har fått tofaktor. Da fornyes den én gang, eller
+            // innloggingen vises neste gang appen spør (29.12.2026). Kallet er ikke utført.
+            guard svar.status == 401 || svar.status == 403,
+                  await GjorelisteInnlogging.lagret.etterAvslag(svar.nokkel, kode: svar.status) != nil else { return svar }
+            return try await enGang(sti, metode, innhold, prefer, frist)
+        }
         try await Task.sleep(for: .seconds(2))
         return try await enGang(sti, metode, innhold, prefer, frist)
     }
@@ -38,6 +46,6 @@ enum SupabaseKall {
         }
         if let prefer { r.setValue(prefer, forHTTPHeaderField: "Prefer") }
         let (data, response) = try await URLSession.shared.data(for: r)
-        return Svar(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+        return Svar(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, nokkel: tilgang)
     }
 }

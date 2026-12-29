@@ -81,11 +81,19 @@ public sealed partial class Lager : Observerbar
     private bool _innlogget;
     public bool Innlogget { get => _innlogget; private set => Sett(ref _innlogget, value); }
 
-    /// <summary>Logger inn og henter tallene. Gir false når det ikke gikk; banneret viser hvorfor.</summary>
+    /// <summary>
+    /// Logger inn og henter tallene. Gir false når det ikke gikk; banneret viser hvorfor. Trengs koden, er svaret false uten
+    /// feil, og <see cref="VenterPaaKode"/> er sant.
+    /// </summary>
     public async Task<bool> LoggInnAsync(string epost, string passord)
     {
         epost = epost.Trim().ToLowerInvariant();
         try { await _supabase.LoggInnAsync(epost, passord); }
+        catch (SupabaseFeil e) when (e.KreverKode)
+        {
+            if (!_viktig) Feil = null;
+            return false;
+        }
         catch (SupabaseFeil e) when (e is { UtenNett: false, Status: 400 or 401 or 403 })
         {
             SettFeil("Feil e-post eller passord.", $"Innloggingen (Supabase) · kode {e.Status}", null);
@@ -97,6 +105,25 @@ public sealed partial class Lager : Observerbar
             SettFeil(Feiltekst.Norsk(e), "Innloggingen (Supabase) · " + Feiltekst.Kode(e), null);
             return false;
         }
+        await EtterInnloggingAsync(epost);
+        return true;
+    }
+
+    /// <summary>Passordet er godtatt, men koden fra kode-appen mangler. Tallene og køen røres ikke før den er godtatt.</summary>
+    public bool VenterPaaKode => _supabase.VenterPaaKode;
+
+    /// <summary>Fullfører innloggingen med koden og henter tallene. Kaster <see cref="SupabaseFeil"/> med norsk tekst ved feil kode.</summary>
+    public async Task BekreftKodeAsync(string kode)
+    {
+        await _supabase.BekreftKodeAsync(kode);
+        await EtterInnloggingAsync(_supabase.Konto ?? _eier ?? "");
+    }
+
+    /// <summary>«Tilbake» fra koden.</summary>
+    public void AvbrytKode() => _supabase.AvbrytKode();
+
+    private async Task EtterInnloggingAsync(string epost)
+    {
         Innstillinger.Epost = epost;
         LagreInnstillinger();
         if (!_viktig) Feil = null;
@@ -107,7 +134,6 @@ public sealed partial class Lager : Observerbar
         Innlogget = true;
         VisLagret();
         await LastAsync();
-        return true;
     }
 
     private bool _loggUtNarSendt;

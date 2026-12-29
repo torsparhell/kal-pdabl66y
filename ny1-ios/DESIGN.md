@@ -3,6 +3,7 @@
 > Les først `design/IOS-DESIGNREGLER.md` og designreglene i `CLAUDE.md`. Denne fila har beslutninger bare for denne appen.
 
 ## GJELDER NÅ
+- **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`).
 - **Farge:** grønn, `#0F6E56` (lys) og `#1D9E75` (mørk). Oransje for det som ikke virker. Aldri rødt.
 - **Start:** systemets store tittel «Lokal KI» (bare én), så én linje med modellen (ingen teller for svar i dag), ellers tom flate, og skrivefeltet nederst. Ingen forslag til hva man kan gjøre (Tor 27.12.2026).
 - **Søylen på start:** søk, tidligere samtaler, modeller. Nederst uthevet: «Snakk sammen».

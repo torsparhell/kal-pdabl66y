@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 import AppKit
 import UserNotifications
@@ -1479,11 +1480,34 @@ struct MacLoginView: View {
     @State private var password = ""
     @State private var message = ""
     @State private var busy = false
+    /// Riktig passord, men koden fra Proton mangler (29.12.2026)
+    @State private var halv: HalvInnlogging?
 
     var body: some View {
+        Group {
+            if let halv {
+                VStack(spacing: 0) {
+                    Form { KodeDel(halv, farge: accent, tilbake: { self.halv = nil }) { await inne($0) } }
+                        .formStyle(.grouped)
+                        .frame(width: 380, height: 280)
+                    if adding { Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction) }
+                }
+            } else {
+                felter
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Kontoen er kjent, men økta mangler koden: spør om den med en gang
+        .onAppear { if !adding, halv == nil { halv = API.shared.venterPaKode } }
+    }
+
+    private var felter: some View {
         VStack(spacing: 16) {
             Image(systemName: "checklist").font(.system(size: 44)).foregroundStyle(accent)
             Text(adding ? "Legg til konto" : "Gjøreliste").font(.largeTitle.bold())
+            PasskeyDel(farge: accentFyll) { await inne($0) }
+                .frame(width: 340)
             Text("Logg inn med e-posten og passordet du bruker i appen på iPhone.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -1504,8 +1528,19 @@ struct MacLoginView: View {
                     .disabled(busy || email.isEmpty || password.isEmpty)
             }
         }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Ferdig innlogget: først nå byttes kontoen og lista hentes
+    private func inne(_ okt: SupabaseOkt) async {
+        API.shared.taInn(okt)
+        UserDefaults.standard.set(okt.email, forKey: "email")
+        await ferdig()
+    }
+
+    private func ferdig() async {
+        password = ""
+        if adding { dismiss() }
+        await store.accountAdded(forkast: adding)
     }
 
     private func login() async {
@@ -1513,11 +1548,9 @@ struct MacLoginView: View {
         defer { busy = false }
         let mail = email.trimmingCharacters(in: .whitespaces).lowercased()
         do {
-            try await API.shared.signIn(email: mail, password: password)
+            if let h = try await API.shared.signIn(email: mail, password: password) { password = ""; halv = h; return }
             UserDefaults.standard.set(mail, forKey: "email")
-            password = ""
-            if adding { dismiss() }
-            await store.accountAdded()
+            await ferdig()
         } catch {
             // I banneret øverst med tjeneste og kode, ikke rød tekst (gk-gjoreliste-2-09)
             // «Prøv igjen» i banneret logger inn på nytt med det som står i feltene (fe-gjoreliste-15)
@@ -1610,6 +1643,7 @@ struct MacAccounts: View {
     /// Kontoen Tor vil bytte til mens endringer venter på nett (gk-gjoreliste-1-01)
     @State private var byttTil: String?
     @State private var kontoMelding = ""
+    @State private var visTofaktor = false
     var body: some View {
         Form {
             Section {
@@ -1670,6 +1704,8 @@ struct MacAccounts: View {
                 if !kontoMelding.isEmpty {
                     Text(kontoMelding).foregroundStyle(.secondary)
                 }
+                Button { visTofaktor = true } label: { Label("Tofaktor", systemImage: "lock.shield") }
+                    .disabled(!store.loggedIn)
             } header: {
                 Text("Kontoer")
             } footer: {
@@ -1683,6 +1719,13 @@ struct MacAccounts: View {
             }
         }
         .formStyle(.grouped)
-        .sheet(isPresented: $showAdd) { MacLoginView(adding: true).environmentObject(store).frame(width: 460, height: 420) }
+        .sheet(isPresented: $showAdd) { MacLoginView(adding: true).environmentObject(store).frame(width: 460, height: 520) }
+        .sheet(isPresented: $visTofaktor) {
+            VStack(spacing: 0) {
+                TofaktorSide(konto: store.account ?? "", farge: accent, hentOkt: { try await API.shared.okt() }) { API.shared.taInn($0) }
+                Button("Lukk") { visTofaktor = false }.keyboardShortcut(.cancelAction).padding(.bottom, 16)
+            }
+            .frame(width: 460, height: 560)
+        }
     }
 }

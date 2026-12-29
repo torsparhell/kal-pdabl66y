@@ -157,12 +157,34 @@ final class MoteKoTester: XCTestCase {
         let n = Store.fletteNokkel("mote_saker", "a", "mine_notater")
         medNotat("a", "A\nFra Mac"); Flettegrunnlag.husk(n, byggerPa: "A", serverNa: "A\nFra Mac")
         notat("a", "A\nMin"); await rolig()
-        FalsktNett.sett { _ in (200, "null") }; await s.sendVentende()
+        FalsktNett.sett { _ in (200, jsonTekst("A\nMin")) }; await s.sendVentende()
         XCTAssertEqual(flettinger("a").first?["p_basis"], "A", "ellers hadde lagringen slettet «Fra Mac»")
         // Neste gang er det glemt, og er appens tekst en annen enn den feltet lot være, brukes det ikke
         Flettegrunnlag.husk(n, byggerPa: "gammelt", serverNa: "noe annet")
         notat("a", "A\nMin\nMer"); await rolig(); await s.sendVentende()
         XCTAssertEqual(flettinger("a").last?["p_basis"], "A\nMin")
+    }
+    /// Tomt svar fra flettingen er ikke «lagret» (29.12.2026): uten bekreftet innlogging ser databasen tom ut
+    func testTomtSvarFraFlettingenBeholderNotatet() async {
+        notat("a", "Viktig"); await rolig()
+        FalsktNett.sett { k in (200, k.sti.hasSuffix("/user") ? #"{"email":"test@test.no"}"# : k.sti.hasSuffix("/rpc/mote_flett_tekst") ? "null" : "[]") }
+        await s.sendVentende()
+        XCTAssertEqual(s.antallVentende, 1, "ingen rader synlige: uavklart, så notatet venter")
+        // Andre rader er synlige, men ikke denne: saken er slettet, og endringen slippes
+        FalsktNett.sett { k in
+            if k.sti.hasSuffix("/user") { return (200, #"{"email":"test@test.no"}"#) }
+            if k.sti.hasSuffix("/rpc/mote_flett_tekst") { return (200, "null") }
+            return (200, k.url.query()?.contains("eq.a") == true ? "[]" : #"[{"id":"b"}]"#)
+        }
+        await s.sendVentende()
+        XCTAssertEqual(s.antallVentende, 0)
+    }
+    func testTomMotelisteUtenKodeOverskriverIkkeMotene() async {
+        s.moter = [mote("2026-12-31 10:00")]
+        FalsktNett.sett { k in (200, k.sti.hasSuffix("/user") ? #"{"email":"test@test.no","factors":[{"id":"f","status":"verified","factor_type":"totp"}]}"# : "[]") }
+        await s.lastMoter()
+        XCTAssertEqual(s.moter.count, 1); XCTAssertFalse(API.shared.isLoggedIn); XCTAssertEqual(API.shared.venterPaKode?.faktor, "f")
+        XCTAssertEqual(API.shared.email, "test@test.no", "kontoen huskes, så køen hører til den")
     }
     func testNyttForsokSenderSammeBasisOgTekst() async {
         medNotat("a", "A"); notat("a", "A\nMin"); await rolig()

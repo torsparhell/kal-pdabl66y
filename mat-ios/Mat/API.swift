@@ -30,7 +30,7 @@ enum API {
         if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
         if let body { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let data: Data, svar: URLResponse
-        do { (data, svar) = try await URLSession.shared.data(for: req) } catch let u as URLError {
+        do { (data, svar) = try await send(req, tilgang) } catch let u as URLError {
             if u.code == .cancelled { throw CancellationError() }
             let uteAvNett = [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed].contains(u.code)
             throw Feil(tjeneste: uteAvNett ? "Nettet" : tjeneste, kode: u.code.rawValue, tekst: uteAvNett ? "Ingen nettforbindelse" : "Fikk ikke svar i tide")
@@ -41,6 +41,21 @@ enum API {
             throw Feil(tjeneste: tjeneste, kode: kode, tekst: (j?["feil"] ?? j?["message"]) as? String ?? "Uventet svar")
         }
         return data
+    }
+
+    /// Avviser serveren nøkkelen, fornyes den og kallet prøves én gang til – det første ble aldri utført (29.12.2026).
+    private static func send(_ forste: URLRequest, _ tilgang: String) async throws -> (Data, URLResponse) {
+        let svar = try await URLSession.shared.data(for: forste)
+        let kode = (svar.1 as? HTTPURLResponse)?.statusCode ?? 0
+        guard kode == 401 || kode == 403 else { return svar }
+        guard let ny = await innlogging.etterAvslag(tilgang, kode: kode) else {
+            // Innloggingen gjelder ikke lenger, eller koden mangler: vis innloggingen. Måltidene på telefonen beholdes.
+            if innlogging.les() == nil { throw Feil(tjeneste: "Innlogging", kode: 401, tekst: "Logg inn på nytt") }
+            return svar
+        }
+        var r = forste
+        r.setValue("Bearer \(ny)", forHTTPHeaderField: "Authorization")
+        return try await URLSession.shared.data(for: r)
     }
 
     @discardableResult

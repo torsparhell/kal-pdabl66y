@@ -426,6 +426,31 @@ struct HandleMacInnlogging: View {
     @FocusState private var iPassord: Bool
 
     var body: some View {
+        Group {
+            if let halv = skjema.halv {
+                VStack(spacing: 0) {
+                    Form { KodeDel(halv, farge: HandleFarge.gronnTekst, tilbake: { skjema.halv = nil }) { await skjema.taInn($0) } }
+                        .formStyle(.grouped)
+                        .scrollContentBackground(.hidden)
+                        .frame(height: 280)
+                    if iArk { avbryt }
+                }
+            } else {
+                felter
+            }
+        }
+        .frame(maxWidth: 340)
+        .padding(iArk ? 28 : 40)
+        .background(iArk ? HandleFarge.bunn : .clear)
+    }
+
+    private var avbryt: some View {
+        Button("Avbryt") { lukk() }
+            .keyboardShortcut(.cancelAction)
+            .padding(.top, 12)
+    }
+
+    private var felter: some View {
         VStack(spacing: 0) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
@@ -433,6 +458,8 @@ struct HandleMacInnlogging: View {
                 .accessibilityHidden(true)
             Text("Logg inn for å hente lista").font(.title2.weight(.semibold)).padding(.top, 12)
             Text("Bruk samme innlogging som i Gjøreliste.").foregroundStyle(.secondary).padding(.top, 4)
+            PasskeyDel(farge: Color(red: 0x23 / 255, green: 0x79 / 255, blue: 0x4A / 255)) { await skjema.taInn($0) }
+                .padding(.top, 20)
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     Text("E-post").accessibilityHidden(true)
@@ -468,14 +495,7 @@ struct HandleMacInnlogging: View {
             .buttonStyle(HandleHovedknapp())
             .disabled(!skjema.klar)
             .padding(.top, 16)
-            if iArk {
-                Button("Avbryt") { lukk() }
-                    .keyboardShortcut(.cancelAction)
-                    .padding(.top, 12)
-            }
+            if iArk { avbryt }
         }
-        .frame(maxWidth: 340)
-        .padding(iArk ? 28 : 40)
-        .background(iArk ? HandleFarge.bunn : .clear)
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Brev.Win.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -27,7 +28,16 @@ namespace Brev.Win.Views
         public void Oppdater()
         {
             bool inne = Kontohenting.ErInnlogget;
-            Skjema.Visibility = inne ? Visibility.Collapsed : Visibility.Visible;
+            bool kode = !inne && Kontohenting.Synk.VenterPaaKode;
+            bool nyKode = kode && Kodeskjema.Visibility != Visibility.Visible;
+            Skjema.Visibility = inne || kode ? Visibility.Collapsed : Visibility.Visible;
+            Kodeskjema.Visibility = kode ? Visibility.Visible : Visibility.Collapsed;
+            if (nyKode)
+            {
+                KodeFelt.Text = "";
+                Kodefeil.Visibility = Visibility.Collapsed;
+                DispatcherQueue.TryEnqueue(() => KodeFelt.Focus(FocusState.Programmatic));
+            }
             Innlogget.Visibility = inne ? Visibility.Visible : Visibility.Collapsed;
             InnloggetTekst.Text = "Logget inn som " + (Kontohenting.Synk.InnloggetSom ?? "deg");
         }
@@ -73,6 +83,54 @@ namespace Brev.Win.Views
                 e.Handled = true;
                 LoggInn_Click(sender, new RoutedEventArgs());
             }
+        }
+
+        /// <summary>Bare tall (innliming med mellomrom virker). Sender av seg selv ved siste siffer.</summary>
+        private async void Kode_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            string tall = new string(KodeFelt.Text.Where(char.IsAsciiDigit).Take(6).ToArray());
+            if (tall != KodeFelt.Text)
+            {
+                KodeFelt.Text = tall; // kommer hit igjen med bare tallene
+                KodeFelt.SelectionStart = tall.Length;
+                return;
+            }
+            if (tall.Length > 0)
+            {
+                Kodefeil.Visibility = Visibility.Collapsed;
+            }
+            if (tall.Length != 6 || KodeFelt.IsReadOnly)
+            {
+                return;
+            }
+            KodeFelt.IsReadOnly = true;
+            string? feil;
+            try
+            {
+                feil = await Kontohenting.BekreftKodeAsync(tall);
+            }
+            finally
+            {
+                KodeFelt.Text = "";
+                KodeFelt.IsReadOnly = false;
+            }
+            Oppdater();
+            if (feil == null)
+            {
+                return;
+            }
+            // Gikk den halve innloggingen ut, står beskjeden ved passordet i stedet
+            TextBlock her = Kontohenting.Synk.VenterPaaKode ? Kodefeil : Feiltekst;
+            her.Text = feil;
+            her.Visibility = Visibility.Visible;
+            KodeFelt.Focus(FocusState.Programmatic);
+        }
+
+        private void KodeTilbake_Click(object sender, RoutedEventArgs e)
+        {
+            Kontohenting.Synk.AvbrytKode();
+            Oppdater();
+            PassordFelt.Focus(FocusState.Programmatic);
         }
 
         private void LoggUt_Click(object sender, RoutedEventArgs e) => Kontohenting.LoggUt();

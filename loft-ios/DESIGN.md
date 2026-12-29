@@ -1,6 +1,7 @@
 # Løft (Tors) – designbeslutninger
 
 ## GJELDER NÅ
+- **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`).
 - **Tors egen treningsapp** (iPhone). Ikke samme app som Elisabeths Løft (Android, `loft-android/`): hennes design er
   bare inspirasjon. De skal ikke være like. Forbilder: Hevy (logging), Strong (rask logging), Fitbod (kroppskart og
   utstyrsprofil), Any Distance (delbare resultatkort), Gentler Streak (snill tone), Liftin' (klokka).

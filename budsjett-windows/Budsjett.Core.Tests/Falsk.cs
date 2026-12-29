@@ -26,8 +26,26 @@ public sealed class FalskSupabase : ISupabase
     public string? Konto => ErInnlogget ? Navn : null;
     public event EventHandler? InnloggingEndret;
 
+    /// <summary>Kontoen har kode-app: passordet er bare halve innloggingen.</summary>
+    public bool KodeApp { get; set; }
+    public bool VenterPaaKode { get; private set; }
+
+    public async Task BekreftKodeAsync(string kode, CancellationToken avbryt = default)
+    {
+        if (kode != "123456") throw new SupabaseFeil("Feil kode. Prøv igjen.", 422, utenNett: false);
+        (KodeApp, VenterPaaKode) = (false, false);
+        await LoggInnAsync("", "", avbryt);
+    }
+
+    public void AvbrytKode() => VenterPaaKode = false;
+
     public Task LoggInnAsync(string epost, string passord, CancellationToken avbryt = default)
     {
+        if (KodeApp)
+        {
+            VenterPaaKode = true;
+            throw new SupabaseFeil("Skriv koden", null, utenNett: false) { KreverKode = true };
+        }
         if (Feil?.Invoke("logg_inn", new()) is { } f) throw f;
         ErInnlogget = true;
         InnloggingEndret?.Invoke(this, EventArgs.Empty);

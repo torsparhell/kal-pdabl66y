@@ -239,8 +239,20 @@ final class Lager: ObservableObject {
 
     // MARK: Innlogging og henting
 
-    func loggInn(epost: String, passord: String) async throws {
-        try await API.innlogging.loggInn(epost: epost, passord: passord)
+    /// nil: ferdig innlogget. Ellers mangler koden fra Proton, og ingenting er lagret ennå (29.12.2026).
+    func loggInn(epost: String, passord: String) async throws -> HalvInnlogging? {
+        if let halv = try await API.innlogging.loggInn(epost: epost, passord: passord) { return halv }
+        await inne()
+        return nil
+    }
+
+    /// Godtatt kode eller passkey: først nå lagres økta, og det som venter sendes
+    func taInn(_ okt: SupabaseOkt) async {
+        API.innlogging.lagre(okt)
+        await inne()
+    }
+
+    private func inne() async {
         API.glemId()
         innlogget = true
         await hent()
@@ -342,6 +354,8 @@ final class Lager: ObservableObject {
             lagreLokalt()
             await hentVenner()
         } catch {
+            // Innloggingen gikk ut underveis, eller koden mangler: vis innloggingen. Alt på telefonen beholdes.
+            if aktiv == nil, API.innlogging.les() == nil { API.glemId(); innlogget = false; return }
             // Tatt fram uten dekning: ikke banner, alt virker fra telefonen (Regn.visHentefeil). Ekte feil og det han
             // selv ba om (dra for å oppdatere, «Prøv igjen», første start) vises som før.
             guard Regn.visHentefeil(automatisk: !tving, urlKode: (error as? URLError)?.errorCode) else { return }

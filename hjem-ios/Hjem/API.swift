@@ -63,6 +63,7 @@ func hjemFeiltekst(_ error: Error, innlogging: Bool = false) -> String {
         }
     }
     if innlogging, let f = error as? SupabaseFeil, f.erUtlopt { return "Kunne ikke logge inn. Sjekk e-post og passord." }
+    if innlogging, let f = error as? SupabaseFeil { return SupabaseFeil.innloggingstekst(f) }   // fra oppslaget om tofaktor
     if innlogging { return "Kunne ikke logge inn. Prøv igjen." }
     return "Noe gikk galt. Prøv igjen."
 }
@@ -78,16 +79,28 @@ final class API: @unchecked Sendable {
     func lesPåNytt() -> Bool {
         guard session == nil, let s = Keychain.load() else { return false }
         session = s
-        return true
+        return isLoggedIn
     }
-    var isLoggedIn: Bool { session != nil }
+    /// En økt som venter på koden, er husket, men ikke innlogget (29.12.2026)
+    var isLoggedIn: Bool { session != nil && session?.sperre == nil }
+    /// Kontoen er kjent, men koden fra Proton mangler: innloggingen viser kodefeltet med en gang
+    var venterPaKode: HalvInnlogging? { session?.halv }
     var email: String? { session?.email }
     /// Når tilgangsnøkkelen går ut (sekunder siden 1970)
     var utløper: TimeInterval? { session?.expires_at }
 
-    func signIn(email: String, password: String) async throws {
-        session = try await Supabase.loggInn(epost: email, passord: password)
+    /// Svarer nil når innloggingen er ferdig. Ellers mangler koden, og ingenting er lagret ennå: `taInn` tar økta etterpå.
+    /// (Elisabeths egen innlogging på veggen er `ElisabethOkt` og spør aldri om kode.)
+    @discardableResult
+    func signIn(email: String, password: String) async throws -> HalvInnlogging? {
+        switch try await Supabase.startInnlogging(epost: email, passord: password) {
+        case .ferdig(let o): taInn(o); return nil
+        case .trengerKode(let h): return h
+        }
     }
+
+    /// En ferdig innlogging (passord, passkey eller godtatt kode)
+    func taInn(_ okt: Session) { session = okt }
 
     func signOut() { session = nil }
 
@@ -107,13 +120,15 @@ final class API: @unchecked Sendable {
     }
 
     private func fornyNaa() async throws {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         do {
-            session = try await Supabase.forny(s)
+            let ny = try await Supabase.forny(s)
+            if session?.refresh_token == s.refresh_token { session = ny }   // aldri over en innlogging gjort imens
         } catch let feil as SupabaseFeil where feil.erUtlopt {
-            session = nil
-            throw APIError.notLoggedIn
+            if session?.refresh_token == s.refresh_token { session = nil }
         }
+        // Utløpt, eller kontoen har fått tofaktor og økta mangler koden
+        if !isLoggedIn { throw APIError.notLoggedIn }
     }
 
 
@@ -121,15 +136,15 @@ final class API: @unchecked Sendable {
     /// Gyldig tilgangsnøkkel, fornyet ved behov – brukes av feilloggen (app_feil.fra_eier, 21.12.2026)
     /// minst: hvor mange sekunder nøkkelen minst skal vare. Sanntid ber om mer, så den ikke går ut midt i forbindelsen.
     func token(minst: TimeInterval = 60) async throws -> String {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - minst < Date().timeIntervalSince1970 { try await refresh() }
-        guard let t = session?.access_token else { throw APIError.notLoggedIn }
+        guard isLoggedIn, let t = session?.access_token else { throw APIError.notLoggedIn }
         return t
     }
 
     @discardableResult
     func rest(_ method: String, _ table: String, query: [URLQueryItem] = [], body: Data? = nil, prefer: String? = nil) async throws -> Data {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
@@ -146,6 +161,8 @@ final class API: @unchecked Sendable {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 401 && attempt == 0 { try await refresh(); continue }
+            // Databasen sier fortsatt nei etter fornying: be om innlogging. Lista og køene blir liggende.
+            if code == 401, SupabaseFeil.maaLoggeInn(data), session?.access_token == token { session = nil; throw APIError.notLoggedIn }
             guard (200..<300).contains(code) else {
                 throw APIError.http(code, String(data: data, encoding: .utf8) ?? "")
             }
@@ -160,7 +177,7 @@ final class API: @unchecked Sendable {
 
     /// En annen Edge-funksjon enn «hjem», med den samme innloggingen
     func egenFunksjon(_ sti: String, _ body: [String: Any] = [:], tid: TimeInterval = 40) async throws -> Data {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
@@ -173,7 +190,8 @@ final class API: @unchecked Sendable {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 401 && attempt == 0 { try await refresh(); continue }
+            // 403 med en økt som ikke er bekreftet: kontoen kan ha fått tofaktor, og fornyingen svarer på det
+            if code == 401 || (code == 403 && session?.bekreftet == false), attempt == 0 { try await refresh(); continue }
             guard (200..<300).contains(code) else {
                 let melding = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["feil"] as? String
                 throw APIError.http(code, melding ?? String(data: data, encoding: .utf8) ?? "")
@@ -197,7 +215,7 @@ final class API: @unchecked Sendable {
             req.httpBody = try JSONSerialization.data(withJSONObject: alt)
             let (data, resp) = try await URLSession.shared.data(for: req)
             let kode = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if kode == 401 && forsøk == 0 { try await refresh(); continue }
+            if kode == 401 || (kode == 403 && session?.bekreftet == false), forsøk == 0 { try await refresh(); continue }
             guard (200..<300).contains(kode) else { throw APIError.http(kode, String(data: data, encoding: .utf8) ?? "") }
             return data
         }

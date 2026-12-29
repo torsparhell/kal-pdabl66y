@@ -11,7 +11,8 @@ enum GjorelisteInnlogging {
 
     static var innloggetSom: String? { lagret.innloggetSom }
 
-    static func loggInn(epost: String, passord: String) async throws {
+    /// nil: ferdig innlogget. Ellers mangler koden fra Proton, og ingenting er lagret ennå (`lagret.lagre` tar økta etterpå).
+    static func loggInn(epost: String, passord: String) async throws -> HalvInnlogging? {
         try await lagret.loggInn(epost: epost, passord: passord)
     }
 
@@ -29,6 +30,8 @@ struct GjorelisteInnloggingView: View {
     @State private var feil: String?
     @State private var jobber = false
     @State private var som = GjorelisteInnlogging.innloggetSom
+    /// Riktig passord, men koden fra Proton mangler – også når kontoen har fått tofaktor siden sist (29.12.2026)
+    @State private var halv = GjorelisteInnlogging.lagret.ventende
 
     var body: some View {
         Form {
@@ -39,7 +42,14 @@ struct GjorelisteInnloggingView: View {
                 } footer: {
                     Text("Brev lager gjøremål og henter forslag med innloggingen din. Den ligger bare i nøkkelringen på denne enheten.")
                 }
+            } else if let halv {
+                KodeDel(halv, tilbake: { self.halv = nil }) { inne($0) }
             } else {
+                Section {
+                    PasskeyDel { inne($0) }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
                 Section {
                     TextField("E-post", text: $epost)
                         .textContentType(.username)
@@ -53,7 +63,11 @@ struct GjorelisteInnloggingView: View {
                     Button {
                         Task {
                             jobber = true; feil = nil
-                            do { try await GjorelisteInnlogging.loggInn(epost: epost, passord: passord); som = GjorelisteInnlogging.innloggetSom ?? epost; passord = "" }
+                            do {
+                                halv = try await GjorelisteInnlogging.loggInn(epost: epost, passord: passord)
+                                if halv == nil { som = GjorelisteInnlogging.innloggetSom ?? epost }
+                                passord = ""
+                            }
                             catch {
                                 feil = "Fikk ikke logget inn: " + MailStore.describe(error)
                                 Feillogg.logg("gjoreliste-innlogging", feil ?? "", detaljer: ["feil": String(describing: error)])
@@ -76,5 +90,12 @@ struct GjorelisteInnloggingView: View {
             }
         }
         .navigationTitle(tittel)
+    }
+
+    /// Ferdig innlogget: først nå lagres økta
+    private func inne(_ okt: SupabaseOkt) {
+        GjorelisteInnlogging.lagret.lagre(okt)
+        halv = nil; feil = nil; passord = ""
+        som = GjorelisteInnlogging.innloggetSom
     }
 }

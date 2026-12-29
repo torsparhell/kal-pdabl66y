@@ -196,16 +196,31 @@ final class Politikk {
     // før neste henting. Den fjernes bare når den er lagret, eller når serveren avviser selve endringen (4xx).
 
     /// `basis`: teksten et fritekstfelt bygde på, så serveren fletter i stedet for å skrive over (som Store, 26.12.2026)
-    private struct Ventende: Codable { var tabell: String; var kolonne: String; var nokkel: String; var felt: Data; var basis: [String: String]? = nil }
+    private struct Ventende: Codable { var tabell: String; var kolonne: String; var nokkel: String; var felt: Data; var basis: [String: String]? = nil
+        /// Kontoen endringen er gjort med. Sendes bare med den (29.12.2026).
+        var konto: String? = nil
+    }
     private static let venteNokkel = "mote-politikk-ventende"
     @ObservationIgnored private var ventende: [Ventende] = {
         guard let d = UserDefaults.standard.data(forKey: Politikk.venteNokkel) else { return [] }
         return (try? JSONDecoder().decode([Ventende].self, from: d)) ?? []
     }()
     @ObservationIgnored private var senderVentende = false
+    /// Endringer gjort med en annen konto, som i Store
+    @ObservationIgnored private var andresVentende: [Ventende] = []
+
+    private func sorterKoen() {
+        guard let konto = api.email else { return }
+        let alle = andresVentende + ventende
+        let andres = alle.filter { $0.konto != nil && $0.konto != konto }
+        guard !andres.isEmpty || !andresVentende.isEmpty else { return }
+        andresVentende = andres
+        ventende = alle.filter { $0.konto == nil || $0.konto == konto }
+        lagreVentende()
+    }
 
     private func lagreVentende() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(ventende), forKey: Self.venteNokkel)
+        UserDefaults.standard.set(try? JSONEncoder().encode(andresVentende + ventende), forKey: Self.venteNokkel)
     }
 
     /// Legger endringen i køen (slått sammen med siste ventende endring for samme rad) og sender køen
@@ -220,7 +235,7 @@ final class Politikk {
             ventende[i].basis = b.isEmpty ? nil : b
         } else {
             guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
-            ventende.append(Ventende(tabell: tabell, kolonne: kolonne, nokkel: nokkel, felt: data, basis: basis.isEmpty ? nil : basis))
+            ventende.append(Ventende(tabell: tabell, kolonne: kolonne, nokkel: nokkel, felt: data, basis: basis.isEmpty ? nil : basis, konto: api.email))
         }
         lagreVentende()
         Task { await sendVentende() }
@@ -228,7 +243,9 @@ final class Politikk {
 
     /// Sender køen i rekkefølge. Stopper ved første feil som ikke skyldes selve endringen (nett, 401/408/429/5xx).
     func sendVentende() async {
-        guard !senderVentende, !ventende.isEmpty else { return }
+        guard !senderVentende else { return }
+        sorterKoen()
+        guard !ventende.isEmpty else { return }
         senderVentende = true
         defer { senderVentende = false }
         while let e = ventende.first {
@@ -240,6 +257,8 @@ final class Politikk {
                     guard let ny = felt[k] as? String else { continue }
                     do {
                         if let svar = try await api.flett(e.tabell, id: e.nokkel, felt: k, basis: b, ny: ny) { flettet.append((k, ny, svar)) }
+                        // Tomt svar er ikke «lagret» (som i Store)
+                        else if try await !api.radenErBorte(e.tabell, kolonne: e.kolonne, id: e.nokkel) { throw IkkeLagret() }
                         felt[k] = nil
                     } catch APIError.http(404, _) {}   // funksjonen finnes ikke i databasen: lagres som før
                 }

@@ -199,30 +199,49 @@ struct LoggInnArk: View {
     @State private var passord = ""
     @State private var jobber = false
     @State private var feil: String?
+    /// Riktig passord, men koden fra Proton mangler – også når kontoen har fått tofaktor siden sist (29.12.2026)
+    @State private var halv = Konto.innlogging.ventende
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("E-post", text: $epost).textContentType(.username).epostfelt()
-                    SecureField("Passord", text: $passord).textContentType(.password).onSubmit(inn)
-                } footer: { Text("Samme konto som i Gjøreliste. Trengs bare for å vekke PC-en.") }
-                if let feil { Text(feil).foregroundStyle(.orange) }
+                if let halv {
+                    KodeDel(halv, tilbake: { self.halv = nil }) { inne($0) }
+                } else {
+                    Section { PasskeyDel { inne($0) }.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
+                    Section {
+                        TextField("E-post", text: $epost).textContentType(.username).epostfelt()
+                        SecureField("Passord", text: $passord).textContentType(.password).onSubmit(inn)
+                    } footer: { Text("Samme konto som i Gjøreliste. Trengs bare for å vekke PC-en.") }
+                    if let feil { Text(feil).foregroundStyle(.orange) }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Logg inn").tittelInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt", systemImage: "xmark") { lukk() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Logg inn", systemImage: "checkmark", action: inn).disabled(jobber || epost.isEmpty || passord.isEmpty) }
+                if halv == nil {
+                    ToolbarItem(placement: .confirmationAction) { Button("Logg inn", systemImage: "checkmark", action: inn).disabled(jobber || epost.isEmpty || passord.isEmpty) }
+                }
             }
         }
-        .arkstorrelse(420, 260)
+        .arkstorrelse(420, 340)
+    }
+    /// Ferdig innlogget: først nå lagres økta
+    private func inne(_ okt: SupabaseOkt) {
+        Konto.innlogging.lagre(okt)
+        UserDefaults.standard.set(okt.email, forKey: "epost")
+        passord = ""; lukk(); ferdig()
     }
     private func inn() {
         guard !jobber, !epost.isEmpty, !passord.isEmpty else { return }
         jobber = true; feil = nil
         UserDefaults.standard.set(epost, forKey: "epost")
         Task {
-            do { try await Konto.innlogging.loggInn(epost: epost, passord: passord); passord = ""; lukk(); ferdig() } catch { feil = error.localizedDescription }
+            do {
+                halv = try await Konto.innlogging.loggInn(epost: epost, passord: passord)
+                passord = ""
+                if halv == nil { lukk(); ferdig() }
+            } catch { feil = error.localizedDescription }
             jobber = false
         }
     }

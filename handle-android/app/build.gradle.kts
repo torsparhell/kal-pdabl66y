@@ -24,6 +24,9 @@ android {
     sourceSets.getByName("main") {
         java.srcDir("../../felles/HandleAndroid")
         kotlin.srcDir("../../felles/HandleAndroid")
+        // Koden fra kode-appen (tofaktor), delt med Hjem for Android
+        java.srcDir("../../hjem-android/tofaktor")
+        kotlin.srcDir("../../hjem-android/tofaktor")
     }
 
     signingConfigs {

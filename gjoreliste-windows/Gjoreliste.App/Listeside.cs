@@ -420,6 +420,12 @@ internal sealed class Innloggingsskjema : UserControl
                 feil.Visibility = Visibility.Visible;
                 passord.Focus(FocusState.Programmatic);
             }
+            else if (s.Motor.VenterPaaKode)
+            {
+                VisRiktig();
+                kodefeil.Visibility = Visibility.Collapsed;
+                kode.Focus(FocusState.Programmatic);
+            }
             s.Bestill();
         }
         inn.Click += (_, _) => Skall.Kjor("Innlogging", Logg_);
@@ -427,16 +433,49 @@ internal sealed class Innloggingsskjema : UserControl
         epost.KeyDown += Enter;
         passord.KeyDown += Enter;
         StackPanel p = Ui.Kolonne(11);
+
+        // Koden fra kode-appen, etter riktig passord (tofaktor, Tor 29.12.2026)
+        TextBox kode = Ui.Skrivefelt("");
+        TextBlock kodefeil = Ui.T("", 13, Ui.Oransje);
+        kodefeil.Visibility = Visibility.Collapsed;
+        StackPanel k = Ui.Kolonne(11, Ui.Overskrift(Kodefelt.Tittel, stor ? 28 : 20), Ui.T(Kodefelt.Forklaring, 14, Ui.Graa), kode, kodefeil);
+        Button tilbake = Ui.Knapp("Tilbake", () => { s.Motor.AvbrytKode(); VisRiktig(); passord.Focus(FocusState.Programmatic); });
+        tilbake.HorizontalAlignment = HorizontalAlignment.Left;
+        k.Children.Add(tilbake);
+        void VisRiktig()
+        {
+            bool venter = s.Motor.VenterPaaKode;
+            p.Visibility = venter ? Visibility.Collapsed : Visibility.Visible;
+            k.Visibility = venter ? Visibility.Visible : Visibility.Collapsed;
+        }
+        Kodefelt.Koble(kode, kodefeil, tall => s.Motor.BekreftKodeAsync(tall), () =>
+        {
+            VisRiktig();
+            if (!s.Motor.Innlogget && !s.Motor.VenterPaaKode)
+            {
+                feil.Text = kodefeil.Text;
+                feil.Visibility = Visibility.Visible;
+            }
+            s.Bestill();
+        });
         if (stor)
         {
             p.Children.Add(Ui.Overskrift("Logg inn", 28));
             p.Children.Add(Ui.T("Samme e-post og passord som i Gjøreliste på iPhone. Uten innlogging kan ikke appen hente eller lagre oppgavene.", 14, Ui.Graa).Med(0, 0, 0, 6));
         }
         Ui.Fyll(p, epost, passord, feil, inn);
-        p.MaxWidth = 380;
-        Content = stor ? p.Med(Ui.Marg, 60, Ui.Marg) : p;
-        p.HorizontalAlignment = stor ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        if (stor) Loaded += (_, _) => epost.Focus(FocusState.Programmatic);
-        else p.Width = 380;
+        var begge = new Grid();
+        foreach (StackPanel del in new[] { p, k })
+        {
+            del.MaxWidth = 380;
+            del.HorizontalAlignment = stor ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            if (stor) del.Med(Ui.Marg, 60, Ui.Marg);
+            else del.Width = 380;
+            begge.Children.Add(del);
+        }
+        k.Width = 380;
+        Content = begge;
+        VisRiktig();
+        if (stor) Loaded += (_, _) => (s.Motor.VenterPaaKode ? kode : epost).Focus(FocusState.Programmatic);
     }
 }

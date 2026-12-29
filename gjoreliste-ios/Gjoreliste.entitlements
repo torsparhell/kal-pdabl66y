@@ -8,5 +8,9 @@
 	<array>
 		<string>group.no.sparhell.gjoreliste</string>
 	</array>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:torsparhell.github.io</string>
+	</array>
 </dict>
 </plist>

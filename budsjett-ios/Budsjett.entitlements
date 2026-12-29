@@ -7,5 +7,9 @@
 		<string>58JTXHRBED.no.sparhell.budsjett</string>
 		<string>58JTXHRBED.no.sparhell.budsjett.widget</string>
 	</array>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:torsparhell.github.io</string>
+	</array>
 </dict>
 </plist>

@@ -68,6 +68,9 @@ enum Feiltekst {
     }
 }
 
+/// Serveren svarte, men endringen er ikke lagret. Den blir liggende i køen.
+struct IkkeLagret: LocalizedError { var errorDescription: String? { "Endringen er ikke lagret på serveren ennå." } }
+
 /// Snakker med Supabase over vanlig HTTPS (Auth og PostgREST). Ingen eksterne pakker.
 final class API {
     static let shared = API()
@@ -88,7 +91,10 @@ final class API {
         let active = UserDefaults.standard.string(forKey: "activeEmail")
         session = sessions.first { $0.email == active } ?? sessions.first
     }
-    var isLoggedIn: Bool { session != nil }
+    /// En økt som venter på koden, eller som serveren ikke godtar lenger, er husket, men ikke innlogget (29.12.2026)
+    var isLoggedIn: Bool { session != nil && session?.sperre == nil }
+    /// Kontoen er kjent, men koden fra Proton mangler: innloggingen viser kodefeltet med en gang
+    var venterPaKode: HalvInnlogging? { session?.halv }
     var email: String? { session?.email }
     var accounts: [String] { sessions.compactMap { $0.email } }
 
@@ -118,8 +124,48 @@ final class API {
         if let s = sessions.first(where: { $0.email == email }) { session = s }
     }
 
-    func signIn(email: String, password: String) async throws {
-        session = try await Supabase.loggInn(epost: email, passord: password)
+    /// Svarer nil når innloggingen er ferdig. Ellers mangler koden, og ingenting er byttet eller lagret ennå:
+    /// `taInn` tar økta når koden er godtatt.
+    @discardableResult
+    func signIn(email: String, password: String) async throws -> HalvInnlogging? {
+        switch try await Supabase.startInnlogging(epost: email, passord: password) {
+        case .ferdig(let o): taInn(o); return nil
+        case .trengerKode(let h): return h
+        }
+    }
+
+    /// En ferdig innlogging (passord, passkey eller godtatt kode). Kontoen blir den aktive.
+    func taInn(_ okt: Session) { session = okt }
+
+    /// Lagrer svaret på en fornying – aldri over en innlogging Tor har gjort imens, og på riktig konto hvis den er byttet.
+    private func oppdater(_ gammel: Session, _ ny: Session) {
+        if session?.refresh_token == gammel.refresh_token { replaceActive(ny); return }
+        guard let i = sessions.firstIndex(where: { $0.refresh_token == gammel.refresh_token }) else { return }
+        sessions[i] = ny
+        Keychain.saveAll(sessions)
+    }
+
+    /// Innloggingen gjelder ikke lenger, eller koden mangler: vis innloggingen, men husk kontoen. Møtene og køen beholdes.
+    private func meldUtlogget() async {
+        await MainActor.run { NotificationCenter.default.post(name: .loggetUt, object: nil) }
+    }
+    private func sperr(_ s: Session) {
+        var n = s
+        n.sperre = .utlopt
+        oppdater(s, n)
+    }
+
+    /// Er det sikkert at svarene gjelder Tor? Ser databasen tom ut, kan det være fordi økta ikke er bekreftet med kode.
+    /// Kaster `notLoggedIn` når koden mangler, og nettfeilen når det ikke kan avgjøres – da skal ingenting overskrives.
+    func sikreBekreftet() async throws {
+        let t = try await token()
+        guard let s = session, !s.bekreftet, let f = try await Supabase.bekreftetFaktor(tilgang: t) else { return }
+        var n = s
+        n.sperre = .kode(faktor: f)
+        oppdater(s, n)
+        guard !isLoggedIn else { return }
+        await meldUtlogget()
+        throw APIError.notLoggedIn
     }
 
     /// Logger ut av den aktive kontoen. Er flere logget inn, blir neste konto aktiv.
@@ -132,9 +178,9 @@ final class API {
 
     /// Gyldig innloggingsnøkkel, fornyet ved behov (Live bruker den mot Supabase Realtime)
     func token() async throws -> String {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
-        guard let t = session?.access_token else { throw APIError.notLoggedIn }
+        guard isLoggedIn, let t = session?.access_token else { throw APIError.notLoggedIn }
         return t
     }
 
@@ -155,21 +201,22 @@ final class API {
     }
 
     private func fornyEn() async throws {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         do {
-            replaceActive(try await Supabase.forny(s))
+            oppdater(s, try await Supabase.forny(s))
         } catch let feil as SupabaseFeil where feil.erUtlopt {
-            signOut()
-            // Vis innloggingsskjermen – før svarte appen bare «Du er ikke logget inn» på alt til den ble startet på nytt
-            await MainActor.run { NotificationCenter.default.post(name: .loggetUt, object: nil) }
-            throw APIError.notLoggedIn
+            sperr(s)
         }
+        guard !isLoggedIn else { return }
+        // Vis innloggingsskjermen – før svarte appen bare «Du er ikke logget inn» på alt til den ble startet på nytt
+        await meldUtlogget()
+        throw APIError.notLoggedIn
     }
 
 
     func rest(_ method: String, _ path: String, query: [URLQueryItem] = [],
                       body: Data? = nil, prefer: String? = nil) async throws -> Data {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
@@ -186,6 +233,12 @@ final class API {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 401 && attempt == 0 { try await refresh(); continue }
+            // Databasen sier fortsatt nei etter fornying: be om innlogging. Møtene og køen blir liggende.
+            if code == 401, SupabaseFeil.maaLoggeInn(data), let s = session, s.access_token == token {
+                sperr(s)
+                await meldUtlogget()
+                throw APIError.notLoggedIn
+            }
             guard (200..<300).contains(code) else {
                 let melding = String(data: data, encoding: .utf8) ?? ""
                 print("Møter API \(code):", melding.prefix(500))
@@ -199,7 +252,7 @@ final class API {
     /// Kall utenfor PostgREST (Edge-funksjoner og Storage) med Tors innlogging.
     func raw(_ path: String, method: String = "POST", body: Data? = nil,
              contentType: String = "application/json", timeout: TimeInterval = 120, query: [URLQueryItem] = []) async throws -> Data {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
@@ -215,7 +268,8 @@ final class API {
             req.httpBody = body
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 401 && attempt == 0 { try await refresh(); continue }
+            // 403 med en økt som ikke er bekreftet: kontoen kan ha fått tofaktor, og fornyingen svarer på det
+            if code == 401 || (code == 403 && session?.bekreftet == false), attempt == 0 { try await refresh(); continue }
             guard (200..<300).contains(code) else {
                 let melding = String(data: data, encoding: .utf8) ?? ""
                 print("Møter API \(code):", melding.prefix(500))
@@ -262,11 +316,26 @@ final class API {
     }
 
     /// Lagrer et fritekstfelt flettet med det som står på serveren (mote_flett_tekst, 26.12.2026): `basis` er teksten
-    /// enheten bygde på. Gir teksten som står i databasen etterpå (nil når raden er borte eller svaret ikke kan leses).
+    /// enheten bygde på. Gir teksten som står i databasen etterpå. nil: INGENTING er lagret (raden er borte, økta ser den
+    /// ikke, eller svaret kan ikke leses) – sjekk med `radenErBorte` før endringen slippes.
     func flett(_ tabell: String, id: String, felt: String, basis: String, ny: String) async throws -> String? {
         let body = try JSONSerialization.data(withJSONObject: ["p_tabell": tabell, "p_id": id, "p_felt": felt, "p_basis": basis, "p_ny": ny])
         let d = try await rest("POST", "rpc/mote_flett_tekst", body: body)
         return try? JSONDecoder().decode(String.self, from: d)
+    }
+
+    /// Er raden virkelig slettet, eller er det økta som ikke får se den? Bare en bekreftet innlogging som ikke finner
+    /// raden, men ser andre rader i tabellen, er et sikkert ja (29.12.2026).
+    func radenErBorte(_ tabell: String, kolonne: String = "id", id: String) async throws -> Bool {
+        try await sikreBekreftet()
+        let hent = [URLQueryItem(name: "select", value: kolonne), URLQueryItem(name: "limit", value: "1")]
+        func finnes(_ query: [URLQueryItem]) async throws -> Bool {
+            let d = try await rest("GET", tabell, query: query)
+            guard let rader = try JSONSerialization.jsonObject(with: d) as? [Any] else { throw IkkeLagret() }
+            return !rader.isEmpty
+        }
+        if try await finnes(hent + [URLQueryItem(name: kolonne, value: "eq.\(id)")]) { return false }
+        return try await finnes(hent)
     }
 
     func delete(_ table: String, id: String) async throws {

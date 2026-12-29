@@ -196,7 +196,8 @@ extension Store {
     static func koblHandle() {
         // Uten nett kan nøkkelen ikke fornyes: da brukes den gamle, så lista sier «Uten nett» (ikke «ikke logget inn», som
         // ikke vises noe sted her) – kontroll 22.12.2026
-        HandleOppsett.tilgang = { if let t = try? await API.shared.token() { return t }; return API.shared.session?.access_token }
+        // Må han logge inn eller skrive koden, er svaret nil: køen i handlelista venter
+        HandleOppsett.tilgang = { if let t = try? await API.shared.token() { return t }; return API.shared.isLoggedIn ? API.shared.session?.access_token : nil }
     }
 
     /// Å legge bort en oppgave så den forsvinner fra lista, teller i dagsmålet og gir en tredjedel av poengene

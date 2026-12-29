@@ -123,7 +123,9 @@ class HjemModell : ViewModel() {
                         "slett" -> Api.slett(tabell, id)
                     }
                 } catch (x: ApiFeil) {
+                    // Innloggingen mangler (eller koden): endringen ligger i køen til man er inne igjen
                     if (x.kode == 401 || !Api.innlogget) { innlogget = false; return }
+                    if (x.kode == 403 && Api.trengerKode()) { if (!Api.innlogget) innlogget = false; return }
                     // Supabase nede et øyeblikk: behold endringen og prøv igjen (gjennomgangen 7.12.2026)
                     if (x.kode == 408 || x.kode == 429 || x.kode >= 500) {
                         frakoblet = "Får ikke kontakt med serveren. Endringene sendes når den svarer igjen."; return
@@ -318,6 +320,8 @@ class HjemModell : ViewModel() {
             ferdig(null)
             kalender.oppdater()
             last()
+        } catch (e: KreverKode) {
+            ferdig(null)   // innloggingen viser «Skriv koden»
         } catch (e: Exception) {
             android.util.Log.w("Hjem", "Innlogging feilet", e)
             ferdig(when {
@@ -327,6 +331,14 @@ class HjemModell : ViewModel() {
             })
         }
     }
+
+    /** Fullfører innloggingen med koden. Kaster KodeFeil eller IOException. Går ferdig selv om skjermen snus imens. */
+    suspend fun bekreftKode(kode: String) = viewModelScope.async {
+        Api.bekreftKode(kode)
+        innlogget = true
+        viewModelScope.launch { kalender.oppdater(); last() }
+        Unit
+    }.await()
 
     /** Sender køen før utlogging og sier om den ble tom (valgboksen før «Logg ut», samme mønster som Gjøreliste). */
     fun sendForUtlogging(ferdig: (Boolean) -> Unit) = viewModelScope.launch {

@@ -235,6 +235,17 @@ final class BudsjettKoTester: XCTestCase {
         XCTAssertEqual(k?.json["maned"] as? String, "2026-12-01")
     }
 
+    /// Avvist innlogging tømte hele køen (rettet 29.12.2026)
+    func testAvvistInnloggingBeholderKoen() async {
+        await s.fordel("a", 300); await s.flytt(fra: "a", til: "b", 50)
+        XCTAssertEqual(s.ko.count, 2)
+        for kode in [401, 403] {
+            FalsktNett.sett { k in k.sti.hasSuffix("/token") ? (200, #"{"access_token":"a","refresh_token":"r","expires_in":99999999}"#) : (kode, "{}") }
+            await s.sendKo()
+            XCTAssertEqual(s.ko.map(\.handling), ["fordel", "flytt"], "kode \(kode)"); XCTAssertEqual(BudsjettKo.les().count, 2)
+        }
+    }
+
     func testFlyttingSomKanHaGaattGjennomSendesIkkeToGanger() async {
         FalsktNett.sett { _ in throw URLError(.timedOut) }
         await s.flytt(fra: "a", til: "b", 50)

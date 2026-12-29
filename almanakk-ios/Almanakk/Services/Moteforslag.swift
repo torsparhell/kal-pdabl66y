@@ -511,6 +511,9 @@ final class MoteforslagStore: ObservableObject {
             try await Task.sleep(nanoseconds: 2_000_000_000)
             return try await request(sti, method: method, body: body, prefer: prefer, nyttForsøk: false)
         }
+        if kode == 401, nyttForsøk, await AlmanakkSynk.Innlogging.etterAvslag(tilgang) != nil {
+            return try await request(sti, method: method, body: body, prefer: prefer, nyttForsøk: false)
+        }
         guard (200..<300).contains(kode) else { throw Feil.server(kode, String(data: data, encoding: .utf8) ?? "") }
         return data
     }

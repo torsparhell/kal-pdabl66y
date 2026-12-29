@@ -402,6 +402,10 @@ namespace Budsjett.Win.Sider
         private readonly PasswordBox _passord;
         private readonly Button _knapp;
         private readonly TextBlock _feil = Ui.Tekst("", 13, Ui.Farge(Fargetone.Oransje));
+        private readonly StackPanel _passordside;
+        private readonly StackPanel _kodeside;
+        private readonly TextBox _kode = new();
+        private readonly TextBlock _kodefeil = Ui.Tekst("", 13, Ui.Farge(Fargetone.Oransje));
 
         public Innloggingsskjerm(Lager lager, Action? lukk)
         {
@@ -430,18 +434,49 @@ namespace Budsjett.Win.Sider
                 }
             };
             _feil.Visibility = Visibility.Collapsed;
-            StackPanel s = Ui.Stabel(16,
+            _passordside = Ui.Stabel(16,
                 Ui.Overskrift("Logg inn"),
                 Ui.Tekst("Bruk samme innlogging som i Gjøreliste. Uten den kan appen ikke hente budsjettet.", 14, Ui.Graa),
                 _epost, _passord, _feil, _knapp,
                 lukk == null ? null : Ui.Knapp("Se tallene fra sist", lukk));
-            s.Width = 380;
-            s.HorizontalAlignment = HorizontalAlignment.Center;
-            s.VerticalAlignment = VerticalAlignment.Center;
-            SetRow(s, 1);
-            Children.Add(s);
-            Loaded += (_, _) => (_epost.Text.Length == 0 ? (Control)_epost : _passord).Focus(FocusState.Programmatic);
+
+            // Koden fra kode-appen, etter riktig passord (tofaktor, Tor 29.12.2026)
+            _kodefeil.Visibility = Visibility.Collapsed;
+            Button tilbake = Ui.Knapp("Tilbake", () =>
+            {
+                _lager.AvbrytKode();
+                VisRiktig();
+                _passord.Focus(FocusState.Programmatic);
+            });
+            tilbake.HorizontalAlignment = HorizontalAlignment.Left;
+            _kodeside = Ui.Stabel(16, Ui.Overskrift(Kodefelt.Tittel), Ui.Tekst(Kodefelt.Forklaring, 14, Ui.Graa), _kode, _kodefeil, tilbake);
+            Kodefelt.Koble(_kode, _kodefeil, _lager.BekreftKodeAsync, () =>
+            {
+                VisRiktig();
+                if (!_lager.Innlogget && !_lager.VenterPaaKode)
+                {
+                    _feil.Text = _kodefeil.Text;
+                    _feil.Visibility = Visibility.Visible;
+                }
+            });
+            foreach (StackPanel s in new[] { _passordside, _kodeside })
+            {
+                s.Width = 380;
+                s.HorizontalAlignment = HorizontalAlignment.Center;
+                s.VerticalAlignment = VerticalAlignment.Center;
+                SetRow(s, 1);
+                Children.Add(s);
+            }
+            VisRiktig();
+            Loaded += (_, _) => (_lager.VenterPaaKode ? _kode : _epost.Text.Length == 0 ? (Control)_epost : _passord).Focus(FocusState.Programmatic);
             Vurder();
+        }
+
+        private void VisRiktig()
+        {
+            bool venter = _lager.VenterPaaKode;
+            _passordside.Visibility = venter ? Visibility.Collapsed : Visibility.Visible;
+            _kodeside.Visibility = venter ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void Vurder() => _knapp.IsEnabled = _epost.Text.Trim().Length > 0 && _passord.Password.Length > 0;
@@ -455,6 +490,14 @@ namespace Budsjett.Win.Sider
                 if (await _lager.LoggInnAsync(_epost.Text, _passord.Password))
                 {
                     _passord.Password = "";
+                    return;
+                }
+                if (_lager.VenterPaaKode)
+                {
+                    _passord.Password = "";
+                    _kodefeil.Visibility = Visibility.Collapsed;
+                    VisRiktig();
+                    _kode.Focus(FocusState.Programmatic);
                     return;
                 }
                 // Rett ved feltet, der det kan rettes

@@ -15,5 +15,9 @@
 		<string>58JTXHRBED.no.sparhell.almanakk</string>
 		<string>58JTXHRBED.no.sparhell.almanakk.shared</string>
 	</array>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:torsparhell.github.io</string>
+	</array>
 </dict>
 </plist>

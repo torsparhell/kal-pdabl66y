@@ -106,7 +106,10 @@ final class API {
         session = sessions.first { $0.email == active } ?? sessions.first
         #endif
     }
-    var isLoggedIn: Bool { session != nil }
+    /// En økt som venter på koden, eller som serveren ikke godtar lenger, er husket, men ikke innlogget (29.12.2026)
+    var isLoggedIn: Bool { session != nil && session?.sperre == nil }
+    /// Kontoen er kjent, men koden fra Proton mangler: innloggingen viser kodefeltet med en gang
+    var venterPaKode: HalvInnlogging? { session?.halv }
     var email: String? { session?.email }
     var accounts: [String] { sessions.compactMap { $0.email } }
 
@@ -136,8 +139,41 @@ final class API {
         if let s = sessions.first(where: { $0.email == email }) { session = s }
     }
 
-    func signIn(email: String, password: String) async throws {
-        session = try await Supabase.loggInn(epost: email, passord: password)
+    /// Svarer nil når innloggingen er ferdig. Ellers mangler koden, og ingenting er byttet eller lagret ennå:
+    /// `taInn` tar økta når koden er godtatt.
+    @discardableResult
+    func signIn(email: String, password: String) async throws -> HalvInnlogging? {
+        switch try await Supabase.startInnlogging(epost: email, passord: password) {
+        case .ferdig(let o): taInn(o); return nil
+        case .trengerKode(let h): return h
+        }
+    }
+
+    /// En ferdig innlogging (passord, passkey eller godtatt kode). Kontoen blir den aktive.
+    func taInn(_ okt: Session) { session = okt }
+
+    /// Den aktive kontoens økt, fornyet ved behov (siden «Tofaktor»)
+    func okt() async throws -> Session {
+        _ = try await token()
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
+        return s
+    }
+
+    /// Lagrer svaret på en fornying – aldri over en innlogging Tor har gjort imens, og på riktig konto hvis han har byttet.
+    private func oppdater(_ gammel: Session, _ ny: Session) {
+        if session?.refresh_token == gammel.refresh_token { replaceActive(ny); return }
+        guard let i = sessions.firstIndex(where: { $0.refresh_token == gammel.refresh_token }) else { return }
+        sessions[i] = ny
+        #if !FLIS
+        Keychain.saveAll(sessions)
+        #endif
+    }
+
+    /// Innloggingen gjelder ikke lenger: vis innloggingen, men husk kontoen, så køen og lista beholdes
+    private func sperr(_ s: Session) {
+        var n = s
+        n.sperre = .utlopt
+        oppdater(s, n)
     }
 
     /// Logger ut av den aktive kontoen. Er flere logget inn, blir neste konto aktiv.
@@ -150,9 +186,9 @@ final class API {
 
     /// Gyldig innloggingsnøkkel, fornyet ved behov (Live bruker den mot Supabase Realtime)
     func token() async throws -> String {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
-        guard let t = session?.access_token else { throw APIError.notLoggedIn }
+        guard isLoggedIn, let t = session?.access_token else { throw APIError.notLoggedIn }
         return t
     }
 
@@ -178,20 +214,21 @@ final class API {
         #if FLIS
         try await brukVert()
         #else
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         do {
-            replaceActive(try await Supabase.forny(s))
+            oppdater(s, try await Supabase.forny(s))
         } catch let feil as SupabaseFeil where feil.erUtlopt {
-            signOut()
-            throw APIError.notLoggedIn
+            sperr(s)
         }
+        // Utløpt, eller kontoen har fått tofaktor og økta mangler koden
+        if !isLoggedIn { throw APIError.notLoggedIn }
         #endif
     }
 
 
     private func rest(_ method: String, _ path: String, query: [URLQueryItem] = [],
                       body: Data? = nil, prefer: String? = nil) async throws -> Data {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
@@ -209,6 +246,10 @@ final class API {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 401 && attempt == 0 { try await refresh(); continue }
+            #if !FLIS
+            // Databasen sier fortsatt nei etter fornying: be om innlogging. Lista og køen blir liggende.
+            if code == 401, SupabaseFeil.maaLoggeInn(data), let s = session, s.access_token == token { sperr(s); throw APIError.notLoggedIn }
+            #endif
             guard (200..<300).contains(code) else {
                 throw APIError.http(code, String(data: data, encoding: .utf8) ?? "")
             }
@@ -226,7 +267,7 @@ final class API {
     /// Kaller en Edge-funksjon med innloggingen (Tor 18.12.2026: «Si noe om denne» – gjoreliste-si).
     /// Lang ventetid: Claude bruker 10–40 sekunder.
     func funksjon(_ navn: String, _ body: [String: Any], timeout: TimeInterval = 90) async throws -> Data {
-        guard session != nil else { throw APIError.notLoggedIn }
+        guard isLoggedIn else { throw APIError.notLoggedIn }
         for attempt in 0..<2 {
             let token = try await token()
             var req = URLRequest(url: Config.url.appendingPathComponent("functions/v1/" + navn))
@@ -238,7 +279,8 @@ final class API {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 401 && attempt == 0 { try await refresh(); continue }
+            // 403 med en økt som ikke er bekreftet: kontoen kan ha fått tofaktor, og fornyingen svarer på det
+            if code == 401 || (code == 403 && session?.bekreftet == false), attempt == 0 { try await refresh(); continue }
             guard (200..<300).contains(code) else { throw APIError.http(code, String(data: data, encoding: .utf8) ?? "") }
             return data
         }
@@ -297,7 +339,7 @@ final class API {
 
     /// Kaller Storage med innloggingen (fornyer den ved behov, som `rest`).
     private func storage(_ method: String, _ path: String, body: Data? = nil, type: String? = nil) async throws -> Data {
-        guard let s = session else { throw APIError.notLoggedIn }
+        guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }

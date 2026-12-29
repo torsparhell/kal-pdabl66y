@@ -44,6 +44,29 @@
             </Button>
         </StackPanel>
 
+        <!-- Koden fra kode-appen, etter riktig passord (tofaktor, Tor 29.12.2026) -->
+        <StackPanel x:Name="Kodeskjema" Spacing="10" Visibility="Collapsed">
+            <TextBlock Text="Skriv koden" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="Fra Proton Authenticator" Opacity="0.7" TextWrapping="Wrap" />
+            <TextBox
+                x:Name="KodeFelt"
+                AutomationProperties.Name="Kode"
+                InputScope="Number"
+                IsSpellCheckEnabled="False"
+                FontSize="22"
+                CharacterSpacing="200"
+                TextAlignment="Center"
+                TextChanged="Kode_TextChanged" />
+            <TextBlock
+                x:Name="Kodefeil"
+                Visibility="Collapsed"
+                TextWrapping="Wrap"
+                IsTextSelectionEnabled="True"
+                AutomationProperties.LiveSetting="Assertive"
+                Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+            <Button Content="Tilbake" Click="KodeTilbake_Click" />
+        </StackPanel>
+
         <!-- Logget inn -->
         <Grid x:Name="Innlogget" ColumnSpacing="10" Visibility="Collapsed">
             <Grid.ColumnDefinitions>

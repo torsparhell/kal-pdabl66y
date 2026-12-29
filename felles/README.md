@@ -21,7 +21,8 @@ så en endring her bygger alle appene som bruker pakken.
 | `Autolagring.swift` | `UtsattLagring` (lagre litt etter siste tastetrykk, alt som venter kan lagres straks) og `.lagreVedBortgang { }` (lagre når skjermen forsvinner, appen legges bort eller Mac-appen avsluttes). Regnskaps `Autolagring` (kladdelageret) ligger i `felles/Regnskap`. Fra 21.12.2026 | Møter, Budsjett, Mat |
 | `Tailnett.swift` | Regelen for adresser til Tors egne tjenester over Tailscale (bare https på `*.ts.net`, ingen videresending), og `SynketNokkelring`: en liten verdi som følger med mellom iPhone og Mac. Fra 26.12.2026 | Brev (e-postkopien), Lokal KI |
 | `KodeSkanner.swift` | Systemets kodeskanner for QR-koden fra PC-en (iPhone). Flyttet hit fra Brev 26.12.2026 | Brev, Lokal KI |
-| `Supabase.swift` | Prosjektadresse og nøkkel, innlogging med Gjøreliste-kontoen (`Supabase.loggInn`/`forny`, `SupabaseOkt`), og `LagretInnlogging` (nøkkelring + fornying) | Alle appene |
+| `Supabase.swift` | Prosjektadresse og nøkkel, innlogging med Gjøreliste-kontoen (`Supabase.loggInn`/`forny`, `SupabaseOkt`), og `LagretInnlogging` (nøkkelring + fornying). Fra 29.12.2026 også tofaktor (`startInnlogging` → `HalvInnlogging` → `bekreft`), passkey-kallene og `SupabaseOkt.sperre` (økta er husket, men må logges inn eller bekreftes med kode). Holdes fri for Feillogg (Jobb) og SwiftUI (klokka i Gjøreliste) | Alle appene |
+| `Innloggingsdeler.swift` | Skjermdelene for innlogging, like i alle appene (29.12.2026): `PasskeyDel`, `KodeDel` og `TofaktorSide` (oppsettet, bare i Gjøreliste). Lag aldri en egen kopi | Alle appene med innlogging |
 
 ## Kalenderen (`felles/Kalender/`, fra 3.12.2026)
 `CalendarModels.swift`, `GoogleCalendarAPI.swift` og `CalendarStore.swift` (henting fra Google, hurtigbuffer,

@@ -72,8 +72,20 @@ final class AlmanakkSynk: ObservableObject {
 
     // MARK: Innlogging
 
-    func loggInn(epost: String, passord: String) async throws {
-        try await Innlogging.loggInn(epost: epost, passord: passord)
+    /// nil: ferdig innlogget og synket. Ellers mangler koden fra Proton, og ingenting er lagret ennå (29.12.2026).
+    func loggInn(epost: String, passord: String) async throws -> HalvInnlogging? {
+        if let halv = try await Innlogging.loggInn(epost: epost, passord: passord) { return halv }
+        await inne(epost)
+        return nil
+    }
+
+    /// Godtatt kode eller passkey: først nå lagres økta og synken starter
+    func taInn(_ okt: SupabaseOkt) async {
+        Innlogging.lagre(okt)
+        await inne(okt.email ?? "")
+    }
+
+    private func inne(_ epost: String) async {
         innloggetSom = Innlogging.les()?.email ?? epost
         feil = nil
         // Første gang: har serveren noe, hentes det. Ellers lastes det som ligger her opp.
@@ -311,9 +323,25 @@ final class AlmanakkSynk: ObservableObject {
         return r
     }
 
+    /// Sender kallet. Avviser serveren nøkkelen (401), fornyes den og kallet prøves én gang til. Er det innloggingen eller koden
+    /// som mangler, vises innloggingen, og endringene her beholdes (29.12.2026).
+    private func send(_ forste: URLRequest) async throws -> (Data, URLResponse) {
+        var r = forste
+        let svar = try await URLSession.shared.data(for: r)
+        guard (svar.1 as? HTTPURLResponse)?.statusCode == 401,
+              let brukt = r.value(forHTTPHeaderField: "Authorization")?.dropFirst("Bearer ".count) else { return svar }
+        guard let ny = await Innlogging.etterAvslag(String(brukt)) else {
+            guard Innlogging.les() == nil else { return svar }
+            innloggetSom = nil
+            throw SynkFeil.ikkeInnlogget
+        }
+        r.setValue("Bearer " + ny, forHTTPHeaderField: "Authorization")
+        return try await URLSession.shared.data(for: r)
+    }
+
     private func hent() async throws -> (oppsett: Oppsett, oppdatert: Date)? {
         let r = try await forespørsel("almanakk_oppsett?select=data,oppdatert&id=eq.tor")
-        let (data, svar) = try await URLSession.shared.data(for: r)
+        let (data, svar) = try await send(r)
         let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(kode) else { throw SynkFeil.server(kode) }
         guard let rad = try JSONDecoder().decode([Rad].self, from: data).first, let o = rad.data else { return nil }
@@ -341,7 +369,7 @@ final class AlmanakkSynk: ObservableObject {
             "oppdatert": f.string(from: Date())
         ]
         r.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, svar) = try await URLSession.shared.data(for: r)
+        let (data, svar) = try await send(r)
         let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(kode) else { throw SynkFeil.server(kode) }
         if let rad = try? JSONDecoder().decode([Rad].self, from: data).first {
@@ -373,7 +401,11 @@ final class AlmanakkSynk: ObservableObject {
 
         static func les() -> Okt? { lagret.les() }
         static func lagre(_ o: Okt?) { lagret.lagre(o) }
-        static func loggInn(epost: String, passord: String) async throws { try await lagret.loggInn(epost: epost, passord: passord) }
+        static func loggInn(epost: String, passord: String) async throws -> HalvInnlogging? { try await lagret.loggInn(epost: epost, passord: passord) }
+        /// Kontoen er kjent, men koden fra Proton mangler
+        static var ventende: HalvInnlogging? { lagret.ventende }
+        /// Serveren avviste nøkkelen: en fornyet nøkkel å prøve med, eller nil
+        static func etterAvslag(_ brukt: String) async -> String? { await lagret.etterAvslag(brukt) }
 
         /// Gyldig tilgangsnøkkel, fornyet ved behov. nil = ikke logget inn.
         static func tilgang() async -> String? { await lagret.tilgang() }
@@ -386,6 +418,8 @@ struct AlmanakkSynkView: View {
     @State private var epost = ""
     @State private var passord = ""
     @State private var logger = false
+    /// Riktig passord, men koden fra Proton mangler – også når kontoen har fått tofaktor siden sist (29.12.2026)
+    @State private var halv = AlmanakkSynk.Innlogging.ventende
 
     var body: some View {
         Form {
@@ -408,7 +442,14 @@ struct AlmanakkSynkView: View {
                 } footer: {
                     Text("Kalendersett, standardkalender, skjulte kalendere, vær, varsler og «Skjul bursdager» er like på iPhone og Mac. Hendelsene synkes alltid gjennom Google.")
                 }
+            } else if let halv {
+                KodeDel(halv, tilbake: { self.halv = nil }) { await inne($0) }
             } else {
+                Section {
+                    PasskeyDel { await inne($0) }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
                 Section {
                     TextField("E-post", text: $epost)
                         .textContentType(.username)
@@ -422,7 +463,7 @@ struct AlmanakkSynkView: View {
                     Button {
                         Task {
                             logger = true
-                            do { try await synk.loggInn(epost: epost, passord: passord); passord = "" }
+                            do { halv = try await synk.loggInn(epost: epost, passord: passord); passord = "" }
                             catch { synk.feil = ErrorText.describe(error) }
                             logger = false
                         }
@@ -442,5 +483,12 @@ struct AlmanakkSynkView: View {
         .feilbanner($synk.feil, tjeneste: "Synk", sted: "synk",
                     provIgjen: synk.innloggetSom == nil ? nil : { await synk.synk() })
         .navigationTitle("Synk")
+        // Økta kan miste gyldigheten mens siden står: spør om koden når det er det som mangler
+        .onChange(of: synk.innloggetSom) { _, som in if som == nil { halv = AlmanakkSynk.Innlogging.ventende } }
+    }
+
+    private func inne(_ okt: SupabaseOkt) async {
+        halv = nil; passord = ""
+        await synk.taInn(okt)
     }
 }
