@@ -1,13 +1,13 @@
-import type { Gjoremal, Hendelse, Vaersted, Vaertime } from '../fliser/data';
+import type { Gjoremal, Hendelse, Penger, Post, Vaersted, Vaertime } from '../fliser/data';
 import { type Kort, meldInn, type Situasjon } from './kort';
 
 // Kortene fra flisene som har flere ting å vise. En flis kan melde inn egne og bedre kort: den siste gjelder.
 
 const T = 3600000, to = (n: number) => String(n).padStart(2, '0'), kl = (t: number) => { const d = new Date(t); return `${to(d.getHours())}:${to(d.getMinutes())}`; };
 const midt = (t: number) => new Date(t).setHours(12, 0, 0, 0), dager = (t: number, naa: number) => Math.round((midt(t) - midt(naa)) / 86400000);
-const UKE = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'], stor = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const UKE = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'], MND = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'], stor = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const dag = (t: number, naa: number) => { const n = dager(t, naa); return n === 0 ? 'i dag' : n === 1 ? 'i morgen' : n < 7 ? UKE[new Date(t).getDay()] : `${new Date(t).getDate()}.${new Date(t).getMonth() + 1}.`; };
-const varer = (t: number) => { const m = Math.max(1, Math.round(t * 60)); return m < 60 ? `${m} min` : m < 600 && m % 60 ? `${Math.floor(m / 60)} t ${m % 60} min` : `${Math.round(m / 60)} timer`; };
+const varer = (t: number) => { const m = Math.max(1, Math.round(t * 60)); return m < 60 ? `${m} min` : m === 60 ? '1 time' : m < 600 && m % 60 ? `${Math.floor(m / 60)} t ${m % 60} min` : `${Math.round(m / 60)} timer`; };
 const fraDag = (s: string) => new Date(`${s.slice(0, 10)}T12:00`).getTime();
 const send = (emne: string, status: string) => ({ emne, status });
 
@@ -57,7 +57,7 @@ export function vaerkort(raa: Vaersted[] | undefined, s: Situasjon): Kort[] {
 export function kalenderkort(raa: Hendelse[] | undefined, s: Situasjon): Kort[] {
   if (!Array.isArray(raa)) return [];
   const l = raa.filter((h) => h.slutt > s.naa).sort((a, b) => a.start - b.start), n = l.find((h) => !h.heldag && h.start > s.naa), ut: Kort[] = [], rad = (h: Hendelse) => ({ tekst: h.tittel, hoyre: h.heldag ? 'hele dagen' : kl(h.start) });
-  if (n && n.start - s.naa < 48 * T) { const om = (n.start - s.naa) / T; ut.push({ id: 'kalender:neste', flis: 'kalender', tittel: 'Neste avtale', vekt: om <= 1.5 ? 92 : om <= 6 ? 70 : 44, grunn: om <= 1.5 ? 'Avtalen starter snart.' : 'Det er den neste avtalen.', vis: { ikon: 'calendar', stort: kl(n.start), under: dager(n.start, s.naa) ? `${stor(dag(n.start, s.naa))}, ${n.tittel}` : n.tittel, punkter: [{ tekst: 'Starter om', hoyre: varer(om) }, ...(n.sted ? [{ tekst: n.sted }] : [])] } }); }
+  if (n && n.start - s.naa < 48 * T) { const om = (n.start - s.naa) / T; ut.push({ id: 'kalender:neste', flis: 'kalender', tittel: 'Neste avtale', vekt: om <= 1.5 ? 92 : om <= 6 ? 70 : 44, grunn: om <= 1.5 ? 'Avtalen starter snart.' : 'Det er den neste avtalen.', vis: { ikon: 'calendar', stort: n.tittel, enhet: `${stor(dag(n.start, s.naa))} ${kl(n.start)}`, under: `Om ${varer(om)}${n.sted ? `, ${n.sted}` : ''}` } }); }
   // Det som er igjen av dagen når vakta er over (skissen Tor valgte 28.12.2026)
   const v = s.vakter.filter((x) => x.slutt > s.naa).sort((a, b) => a.start - b.start)[0], etter = v && v.start - s.naa < 36 * T ? l.filter((h) => !h.heldag && h.start >= v.slutt && h.start < v.slutt + 14 * T && dager(h.start, v.slutt) === 0) : [];
   if (etter.length) ut.push({ id: 'kalender:ettervakt', flis: 'kalender', tittel: 'Etter vakta', vekt: 74, grunn: 'Det er det du har når vakta er over.', vis: { ikon: 'calendar', stort: kl(etter[0].start), under: etter[0].tittel, punkter: etter.slice(1, 5).map(rad) } });
@@ -68,6 +68,36 @@ export function kalenderkort(raa: Hendelse[] | undefined, s: Situasjon): Kort[] 
   return ut;
 }
 
+/** Dagen og det som kommer. Brukes når kalenderen er alene i Smartflisa, som på den låste veggen. */
+export function dagskort(raa: Hendelse[] | undefined, s: Situasjon): Kort[] {
+  if (!Array.isArray(raa)) return [];
+  const l = raa.filter((h) => h.slutt > s.naa && dager(h.start, s.naa) < 14).sort((a, b) => a.start - b.start).slice(0, 8), d = new Date(s.naa);
+  const naar = (h: Hendelse) => { const t = Math.max(h.start, s.naa), n = dager(t, s.naa), k = h.heldag ? '' : kl(h.start); return n === 0 ? k || 'i dag' : `${stor(n === 1 ? 'i morgen' : dag(t, s.naa))}${k ? ' ' + k : ''}`; };
+  return [{ id: 'kalender:dagene', flis: 'kalender', tittel: 'Dagene som kommer', vekt: 50, grunn: 'Kalenderen er det eneste du har valgt her.', vis: { ikon: 'calendar', stort: `${stor(UKE[d.getDay()])} ${d.getDate()}. ${MND[d.getMonth()]}`, ...(l.length ? { punkter: l.map((h) => ({ tekst: h.tittel, hoyre: naar(h) })) } : { under: 'Ingen avtaler de neste dagene' }) } }];
+}
+
+/** Full tekst bare når veggen er åpen. Er den låst, vises bare antallet. */
+export function brevkort(raa: Post[] | undefined, antall: number | undefined): Kort[] {
+  const l = Array.isArray(raa) ? [...raa].sort((a, b) => b.tid - a.tid) : [], n = antall ?? l.length, ut: Kort[] = [];
+  if (!n) return ut;
+  const hvor = `${n} ${n === 1 ? 'nytt' : 'nye'} brev`;
+  if (l.length) ut.push({ id: 'brev:nye', flis: 'brev', tittel: 'Nye brev', vekt: 54, naer: true, grunn: 'Du har uleste e-poster.', vis: { ikon: 'envelope.fill', stort: hvor, punkter: l.slice(0, 3).map((b) => ({ tekst: b.emne ? `${b.fra}: ${b.emne}` : b.fra })) } });
+  ut.push({ id: 'brev:antall', flis: 'brev', tittel: 'Nye brev', vekt: 30, grunn: 'Du har uleste e-poster.', vis: { ikon: 'envelope.fill', stort: hvor } });
+  return ut;
+}
+const POSTER = ['Dagligvarer', 'Diverse', 'Strøm'];
+/** Beløp bare når veggen er åpen. Er den låst, vises bare hvor stor del som er igjen. */
+export function budsjettkort(raa: Penger[] | undefined, framdrift: Penger[] | undefined): Kort[] {
+  const velg = (x: Penger[] | undefined) => { const l = Array.isArray(x) ? x.filter((m) => m.slag === 'budsjett') : [], t = POSTER.flatMap((n) => l.filter((m) => m.navn === n)); return (t.length ? t : l).slice(0, 3); };
+  const kr = (n: number) => `${n < 0 ? '−' : ''}${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, '\u00a0')} kr`, tekst = (m: Penger) => (m.naa < -0.5 ? `${kr(-m.naa)} over` : kr(m.naa));
+  const l = velg(raa), a = velg(framdrift).flatMap((m) => { const x = (m as Penger & { andel?: number }).andel ?? (m.mal ? m.naa / m.mal : undefined); return typeof x === 'number' && Number.isFinite(x) ? [{ navn: m.navn, t: `${Math.max(0, Math.round(x * 100))} %` }] : []; }), ut: Kort[] = [];
+  if (l.length) ut.push({ id: 'budsjett:igjen', flis: 'budsjett', tittel: 'Igjen denne måneden', vekt: 46, naer: true, grunn: 'Det er det du har igjen denne måneden.', vis: { ikon: 'creditcard.fill', stort: tekst(l[0]), under: l[0].naa < -0.5 ? l[0].navn : `Igjen til ${l[0].navn.toLowerCase()}`, punkter: l.slice(1).map((m) => ({ tekst: m.navn, hoyre: tekst(m) })) } });
+  if (a.length) ut.push({ id: 'budsjett:andel', flis: 'budsjett', tittel: 'Igjen denne måneden', vekt: 28, grunn: 'Det er det du har igjen denne måneden.', vis: { ikon: 'creditcard.fill', stort: a[0].t, under: `Igjen til ${a[0].navn.toLowerCase()}`, punkter: a.slice(1).map((m) => ({ tekst: m.navn, hoyre: m.t })) } });
+  return ut;
+}
+
+meldInn({ flis: 'brev', navn: 'Brev', farge: '#1F87D1', ikon: 'envelope.fill', kilder: ['post', 'postantall'], kunTor: true, kort: (d) => brevkort(d.post, d.postantall?.antall) });
+meldInn({ flis: 'budsjett', navn: 'Budsjett', farge: '#7554CC', ikon: 'creditcard.fill', kilder: ['penger', 'pengeframdrift'], kunTor: true, kort: (d) => budsjettkort(d.penger, d.pengeframdrift) });
 meldInn({ flis: 'jobb', navn: 'Jobb', farge: '#5B3FA8', ikon: 'tram.fill', kilder: ['vakter'], smart: true, kunTor: true, kort: (d, s) => (d.vakter ? jobbkort(s) : []) });
 meldInn({ flis: 'gjoremal', navn: 'Gjøreliste', farge: '#1F7A4D', ikon: 'checklist', kilder: ['gjoremal'], smart: true, kunTor: true, kort: (d, s) => gjoremalkort(d.gjoremal, s) });
 meldInn({ flis: 'vaer', navn: 'Vær', farge: '#2F6FA8', ikon: 'cloud.sun.fill', kilder: ['vaer'], smart: true, kort: (d, s) => vaerkort(d.vaer, s) });

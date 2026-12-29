@@ -15,11 +15,12 @@ import { useLager } from '../meny/lager';
 import { erSpolt } from '../meny/tid';
 import { erTillatt, fliser, fliserUten, katalogFor, navnPaa, profil, valgFor } from '../meny/vegg';
 import { useNa } from '../nyeFliser';
-import { fordel } from './blanding';
-import { Flere, maalFor } from './Flere';
+import { fordel, STREK } from './blanding';
+import { ENDER, Flere, maalFor } from './Flere';
 import { Kortflis, paaVeggen } from './Kortet';
 import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
-import './kjente';
+import { dagskort } from './kjente';
+import { fraStart } from './variant';
 import { kiValg, laert, likte, meldKort, minnet, regien, settMinne, visSjeldnere } from './lager';
 import { rekkefolge, steg, stegFlere, tell, type Valgt } from './motor';
 import { lesOppsett, passer, regelgrunn, type SmartOppsett } from './regler';
@@ -43,7 +44,7 @@ export function kanVaereMed(oppsett: SmartOppsett): string[] {
   return [...new Set([...faste(oppsett), ...katalogFor().map((t) => t.type).filter((t) => !EGET.has(t)), ...egne])].filter((n) => { const t = typen(n), T = finnType(t); return !!t && erTillatt(t) && !erElisabeths(t) && !bareProfil(T) && !['smart', 'bunke'].includes(t) && !!(giver(t) || T); });
 }
 /** Uten eget valg er bare de faste med, og aldri post, penger, helse eller moduser */
-export const erMed = (valg: Record<string, unknown>, n: string, o: SmartOppsett) => { const m = valg.med as Record<string, boolean> | undefined, v = m && typeof m === 'object' ? m[n] : undefined, t = typen(n); return typeof v === 'boolean' ? v : faste(o).includes(n) && !UTE.has(t) && !erHelseflis(t, finnType(t)?.kilder); };
+export const erMed = (valg: Record<string, unknown>, n: string, o: SmartOppsett) => { const m = valg.med as Record<string, boolean> | undefined, v = m && typeof m === 'object' ? m[n] : undefined, t = typen(n); const f = fraStart(valg.std); return typeof v === 'boolean' ? v : f ? f.includes(n) : faste(o).includes(n) && !UTE.has(t) && !erHelseflis(t, finnType(t)?.kilder); };
 /** Hele flisa er skjult når veggen er låst, om han ikke har valgt noe annet på den */
 const skjultLaast = (type: string, id?: string) => { const f = paaVeggen(type, id); return naarLaast(f ? valgFor(f) : {}, finnType(type)?.kunNaer) !== 'alltid'; };
 /** Flisene han har huket av, og som ikke har egne kort: da vises hele flisa. Mangler den data eller er tom, er den ikke med. */
@@ -90,13 +91,15 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
   const vakter = d.vakter?.data as any[] | undefined, fest = typeof p.valg.festKort === 'string' ? p.valg.festKort : null;
   const inn = (tid: number) => {
     const s = situasjonen(tid, vakter);
+    // Bare kalenderen er valgt: vis dagene som kommer, ikke bare den neste avtalen
+    if (!bare && med.length === 1 && med[0] === 'kalender') return { kort: dagskort(d.kalender?.data as Parameters<typeof dagskort>[0], s), s, laert: laert(), minne: minnet(p.id), regi: null, aapen, fest };
     const kort = [...medRegler(samle(med, d, s), o, tid, vakter ?? [], !!(d.musikk?.data as { spiller?: boolean } | undefined)?.spiller), ...(bare ? [] : regelkort(o, d, tid))];
     if (!bare) kort.push(...helefliser(med, new Set(kort.map((k) => k.flis)), d));
     return { kort, s, laert: laert(), minne: minnet(p.id), regi: regien(tid), aapen, fest };
   };
   // Flere kort under hverandre når ramma er høy nok. Stor visning og «Smart» på én flis viser ett.
   const flere = !bare && !p.stor && p.hoyde >= 300, fast = p.valg.fastStr === true;
-  const biter = (l: Kort[]) => fordel(l, p.hoyde, (k) => maalFor(k, k === l[0], p), fast);
+  const biter = (l: Kort[]) => fordel(l, p.hoyde - ENDER, (k) => maalFor(k, k === l[0], p), fast, STREK, 5);
   const ta = (i: ReturnType<typeof inn>, o: { roligSiden: number; stor?: boolean; straks?: boolean }) => {
     if (!flere) { const r = steg(i, o); return { ...r, kort: r.valgt ? [r.valgt.kort] : [] }; }
     let kort: Kort[] = [];
@@ -107,7 +110,8 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
   const viser = vist.valgt, trykket = useRef<Kort | null>(null), /** Kortet han trykket på, mens flisa er stor. Rekkefølgen i flisa er den samme etterpå. */ storKort = useRef<string | null>(null);
   const finn = (i: ReturnType<typeof inn>, id: string) => rekkefolge({ ...i, fest: null }).find((x) => x.kort.id === id);
   const vurder = (straks = false) => {
-    if (erSpolt() || t.rediger || draAktiv()) return;
+    // Er flisa nettopp lagt til, skal den vise noe med en gang, også mens han redigerer
+    if (erSpolt() || (t.rediger && viser) || draAktiv()) return;
     const i = inn(Date.now()), eget = p.stor && storKort.current ? finn(i, storKort.current) : undefined;
     if (eget) { settVist({ valgt: eget, kort: [eget.kort] }); return; }
     const r = ta(i, { roligSiden: Math.max(rort.current, skjerm?.sistRort ?? 0), stor: p.stor, straks: straks || (!p.stor && Date.now() - oppe.current < START && Date.now() - rort.current > 5000) });

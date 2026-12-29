@@ -4,7 +4,7 @@
 /** Hvor høyt et kort må være, hvor høyt det helst er, og hvor høyt det kan strekkes før det ser tomt ut */
 export type Maal = { min: number; ideell: number; maks: number };
 export type Bit<K> = { kort: K; hoyde: number };
-export const LUFT = 10, FLEST = 4;
+export const LUFT = 10, FLEST = 4, /** Streken mellom delene i den samlede flisa */ STREK = 1;
 
 export function fordel<K>(kort: K[], plass: number, maal: (k: K) => Maal, fast: boolean, luft = LUFT, flest = FLEST): Bit<K>[] {
   if (!kort.length || plass <= 0) return [];

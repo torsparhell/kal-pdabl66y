@@ -48,6 +48,7 @@ Tor: «Hvis jeg gjør noe uheldig så gjør det heller da mer synlig, lettere å
 - Kan noe ikke angres, sies det på knappen eller i boblen. Aldri «Angre» som ikke virker.
 
 # Smartflisa, «Legg til» og tastaturet (Tor 28.12.2026 kl. 18.40–18.50)
+- **Fra 29.12.2026 gjelder «GJELDER NÅ» i hjem-ios/DESIGN.md:** én samlet flis (4A), låst og åpen, og «Legg til» med appene som ikoner. Det under er historikk der det er ulikt.
 - **Smartflisa viser flere kort under hverandre** (skisse C): det viktigste øverst med den høyden det trenger, resten av ramma til de neste, ett fra hver flis (`smart/blanding.ts`). Ramma han har dratt, er det meste den bruker. Ingen prikker, merker, forklaringer eller «og N til» på flisa.
 - **«Fast størrelse»** bak blyanten, av som standard. På: ramma fylles alltid helt, og kortene strekkes.
 - **Alle fliser på veggen kan hukes av.** Bare de som alltid var med, er på fra start. Post, penger og helse må han slå på selv, og Elisabeths egne fliser finnes ikke der. En flis uten egne kort vises hel, og bare når den har noe å vise.

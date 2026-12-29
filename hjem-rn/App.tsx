@@ -26,7 +26,8 @@ import { KOL, over, type Plass, plasser, RAD } from './meny/plass';
 import { Glod, RNFlis, Trykkflate, Voks } from './meny/RNFlis';
 import { useSpol, visSpol } from './meny/tid';
 import { favoritt, Flisvakter, HilsenVedBytte, kanEndre, nyttB, settPaa, storTid, tommeB, trykkPaa, useVeggvakt } from './meny/vakt';
-import { angreVegg, fliser, flisStil, fullB, lagreFliser, leggTil as nyFlisPaa, settValg, stedet, synlige, taBort, valgFor, visStil } from './meny/vegg';
+import { angreVegg, fliser, flisStil, fullB, lagreFliser, leggTil as nyFlisPaa, settValg, stedet, synlige, taBort, valgFor, visStil, variantFor } from './meny/vegg';
+import { type Variant, VARIANT } from './smart/variant';
 import { Hurtigrad, hurtigB, Oversikt, oversiktB, SpolLinje, Spolramme, Stripe, useFingre, useStripe } from './meny/Veggdeler';
 import { veggvalg } from './meny/veggvalg';
 import { dagen, useNa } from './nyeFliser';
@@ -255,7 +256,7 @@ function Vegg() {
               ) : null}
               {kanStor && valg === 'tittel' ? <Pressable onPress={() => maksimer(f.id)} accessibilityRole="button" accessibilityLabel="Maksimer" style={[st.storTittel, { right: storHoyre(f) }]} /> : null}
             </Bevegelse>
-            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={erNy(f) ? () => settEndre(f.id) : t.typer.find((x) => x.type === f.type)?.innstillinger === false ? undefined : () => si({ type: 'innstillinger', flis: f })} stil={stil(f)} /> : null}
+            {t.rediger ? <Rediger f={f} settDra={settDra} slipp={slipp} taBort={() => taBort(f)} endre={erNy(f) ? () => settEndre(f.id) : t.typer.find((x) => x.type === f.type)?.innstillinger === false ? undefined : () => si({ type: 'innstillinger', flis: f })} stil={stil(f)} smart={variantFor(f)} /> : null}
           </View>
         );
       }) : null}
@@ -294,7 +295,7 @@ function Vegg() {
 }
 
 /** Minus oppe til venstre, blyant oppe til høyre (bare når flisa har noe å stille inn), stil nede til venstre og dra-hjørne nede til høyre, som på den vanlige veggen */
-function Rediger({ f, settDra, slipp, taBort, endre, stil }: { f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre?: () => void; stil?: { livlig: boolean; bytt: () => void } }) {
+function Rediger({ f, settDra, slipp, taBort, endre, stil, smart }: { /** Smartflisa: låst eller åpen */ smart?: Variant | null; f: Flis; settDra: (d: Dra | null) => void; slipp: (f: Flis, d: Dra, dx: number, dy: number) => void; taBort: () => void; endre?: () => void; stil?: { livlig: boolean; bytt: () => void } }) {
   const naa = useRef({ f, slipp, endre });
   naa.current = { f, slipp, endre };
   const lag = (hjorne: boolean) => PanResponder.create({
@@ -310,7 +311,8 @@ function Rediger({ f, settDra, slipp, taBort, endre, stil }: { f: Flis; settDra:
   const flytt = useMemo(() => lag(false), []), str = useMemo(() => lag(true), []);
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <View {...flytt.panHandlers} style={st.kant} accessibilityLabel="Dra for å flytte" />
+      <View {...flytt.panHandlers} style={[st.kant, smart && { borderColor: VARIANT[smart].lys }]} accessibilityLabel="Dra for å flytte" />
+      {smart ? <View pointerEvents="none" style={[st.smart, { backgroundColor: VARIANT[smart].farge }]}><Ikon navn={VARIANT[smart].ikon} str={15} /><T maxFontSizeMultiplier={1} style={{ fontSize: 17, fontWeight: '700', color: '#fff' }}>{VARIANT[smart].navn}</T></View> : null}
       <Pressable onPress={taBort} accessibilityRole="button" accessibilityLabel="Ta bort" style={[st.merke, { left: 6, top: 6 }]}><Ikon navn="minus" /></Pressable>
       {endre ? <Pressable onPress={endre} accessibilityRole="button" accessibilityLabel="Endre" style={[st.merke, { right: 6, top: 6 }]}><Ikon navn="pencil" /></Pressable> : null}
       {stil ? (
@@ -391,6 +393,7 @@ function Veggside() {
 }
 
 const st = StyleSheet.create({
+  smart: { position: 'absolute', left: 54, top: 9, flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17 },
   kant: { ...StyleSheet.absoluteFill, borderRadius: 28, borderWidth: 3, borderColor: 'rgba(255,255,255,.55)' },
   merke: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(60,60,64,.95)', alignItems: 'center', justifyContent: 'center' },
   storKnapp: { position: 'absolute', right: 0, top: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },

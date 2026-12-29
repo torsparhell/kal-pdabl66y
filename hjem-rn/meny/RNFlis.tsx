@@ -28,7 +28,7 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
   const venter = f.type === 'egen' && tom && !stor;
   // Elisabeths egne fliser låser seg selv, strengere enn dette
   const skjult = bareProfil(vis) ? false : venter || syn === 'skjult' || (syn === 'litt' && !harEgetLitt(vis.type)) || (!!annen?.kunNaer && syn !== 'alt');
-  // Smartflisa er flere kort med luft imellom: hvert kort har sin egen kant og pynt (Kortramme)
+  // Smartflisa er ofte lavere enn ramma, og har sin egen kant og pynt (Samleramme)
   const flereKort = vis.type === 'smart' && !skjult;
   return (
     <StilCtx.Provider value={stil}><SpolCtx.Provider value={kanSpoles(vis)}><RullCtx.Provider value={!stor && rullPaa(valg)}>
@@ -43,15 +43,15 @@ export function RNFlis({ f, b, h, stor, maksimer, laas }: { f: Flis; b: number; 
   );
 }
 
-/** Hjørnene og pynten fra temaet rundt ett kort i Smartflisa */
-export function Kortramme({ farge, children }: { farge?: string; children: ReactNode }) {
+/** Hjørnene og pynten fra temaet rundt den samlede Smartflisa. Temaets farge gjelder ikke her: appene kjennes igjen på sine egne. */
+export function Samleramme({ hoyde, children }: { hoyde: number; children: ReactNode }) {
   const s = useStil();
-  return <View style={{ flex: 1, borderRadius: s.hjorne, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: s.hjorne < 28 ? farge : undefined }}>{children}<Temapynt s={s} /></View>;
+  return <View style={{ height: hoyde, borderRadius: s.hjorne, borderCurve: 'continuous', overflow: 'hidden' }}><StilCtx.Provider value={{ ...s, farge: undefined, ikon: undefined, navn: undefined, luft: 0 }}>{children}</StilCtx.Provider><Temapynt s={s} bareKant /></View>;
 }
 
 /** Pynten og kanten fra temaet. Ligger over ramma, uansett hvem som tegnet den, og stopper aldri et trykk. */
-function Temapynt({ s }: { s: Stil }) {
-  return <>{s.pynt === 'ingen' ? null : <Pynt slag={s.pynt} />}{s.kant ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: s.hjorne, borderCurve: 'continuous', borderWidth: 1.5, borderColor: s.kant }]} /> : null}</>;
+function Temapynt({ s, bareKant }: { s: Stil; bareKant?: boolean }) {
+  return <>{s.pynt === 'ingen' ? null : <Pynt slag={s.pynt} bareKant={bareKant} />}{s.kant ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: s.hjorne, borderCurve: 'continuous', borderWidth: 1.5, borderColor: s.kant }]} /> : null}</>;
 }
 
 /** Levende forhåndsvisning i riktig form, krympet til plassen */

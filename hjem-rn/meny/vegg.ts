@@ -11,6 +11,7 @@ import { kl } from './tid';
 import { brukHusket, husk as huskValg, husket, settHusket } from '../telefon/husket';
 import { medSkjulte, utenKrasj } from '../telefon/skjulte';
 import { styrbare, tillattFor } from '../telefon/tilgang';
+import { type Variant, VARIANT } from '../smart/variant';
 import { veggvalg } from './veggvalg';
 
 // Hele veggen: utseende, midlertidige oppsett, lagrede vegger, historikk, stemninger og profiler.
@@ -351,7 +352,30 @@ export type Full = { type: string; valg: Record<string, unknown>; b: number; h: 
 export const fullB = lagButikk<Full | null>(null);
 /** Startvalgene fra registeret, men hans egen standard går foran */
 const nyeValg = (type: string) => { const m = minStd(type); return Object.fromEntries(Object.entries(startFor(type)).filter(([k]) => m[k] == null)); };
-export const navnPaa = (f: { id: string; type: string }) => { const v = valgFor(f as Flis).navn; return (typeof v === 'string' && v) || (valgFor(f as Flis).beskrivelse as { navn?: string } | undefined)?.navn || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa'; };
+/** Smartflisa er låst eller åpen etter hvilken vegg den står på. Bare Tor har to vegger. */
+export function variantFor(f: { id: string; type: string }): Variant | null {
+  if (f.type !== 'smart' || profil() !== 'Tor') return null;
+  const naa = les().naer, paa = (n: boolean) => fliser(n).some((x) => x.id === f.id);
+  return paa(naa) ? (naa ? 'aapen' : 'laast') : paa(!naa) ? (naa ? 'laast' : 'aapen') : null;
+}
+export const smartflisa = (v: Variant): Flis | undefined => fliser(v === 'aapen').find((f) => f.type === 'smart');
+/** Legger Smartflisa på veggen den hører til, også når han står på den andre */
+export function leggSmart(v: Variant, hit?: { x: number; y: number; b: number; h: number } | null): string | null {
+  const naer = v === 'aapen', V = VARIANT[v];
+  if (!erTillatt('smart')) return null;
+  if (smartflisa(v)) { boble(`${V.navn} er alt på veggen`); return null; }
+  const h = v === 'aapen' ? 4 : 2, valg = { std: v };
+  if (les().naer === naer) return leggTil('smart', valg, { h, hit });
+  // Hele raden, også flisene som ikke vises nå, så ingen av dem forsvinner
+  const s: Sted = { ...stedet(), naer, oppaa: '' }, for_ = raden(s) ?? fliserUten(naer), id = nyId(), etter = finnPlass(for_, { id, type: 'smart', x: 0, y: 0, b: 1, h });
+  // Full: vis den veggen, så han kan peke på flisa som skal byttes ut
+  if (!etter) { si({ type: 'oppsett', v: naer ? 'naer' : 'borte' }); setTimeout(() => { if (les().naer === naer) fullB.sett({ type: 'smart', valg, b: 1, h }); }, 600); return null; }
+  skrivValg(id, 'smart', { ...nyeValg('smart'), ...valg });
+  lagreFliser(etter, naer);
+  boble(`${V.navn} er på ${V.vegg}`, () => { angreVegg(for_, etter, s); });
+  return id;
+}
+export const navnPaa = (f: { id: string; type: string }) => { const v = valgFor(f as Flis).navn, sv = variantFor(f); return (typeof v === 'string' && v) || (sv && VARIANT[sv].navn) || (valgFor(f as Flis).beskrivelse as { navn?: string } | undefined)?.navn || finnType(f.type)?.navn || les().typer.find((x) => x.type === f.type)?.navn || 'Flisa'; };
 /** Ett trykk i «Legg til»: flisa er på veggen med en gang */
 export function leggTil(type: string, valg: Record<string, unknown> = {}, o: { b?: number; h?: number; hit?: { x: number; y: number; b: number; h: number } | null; id?: string } = {}): string | null {
   if (!erTillatt(type)) return null;

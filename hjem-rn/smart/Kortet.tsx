@@ -29,7 +29,7 @@ export function Kortflis({ k, p, naa, trykk, livlig = true }: { k: Kort; p: Flis
 }
 
 /** Kort som tegner seg selv, er laget for vanlige fliser. I de største får de samme form, bare større, så flata ikke blir tom. */
-function Forstorret({ k, p, naa }: { k: Kort; p: FlisProps; naa: number }) {
+export function Forstorret({ k, p, naa }: { k: Kort; p: FlisProps; naa: number }) {
   const z = p.bredde > 460 && p.hoyde > 300 ? Math.max(1, Math.min(2.2, p.bredde / 530, p.hoyde / 230)) : 1, [m, settM] = useState<{ b: number; h: number } | null>(null);
   if (z === 1) return <>{k.tegn!(p, naa)}</>;
   return (

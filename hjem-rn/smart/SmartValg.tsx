@@ -4,14 +4,15 @@ import { type Flis } from '../bro';
 import { Ikon } from '../felles';
 import type { FlisType } from '../fliser/typer';
 import { boble } from '../meny/butikk';
-import { Brikke, Brikker, Bryterrad, Gruppe, Lenke, Rad, Sokefelt, Stepper, Tk, useFarger, useNav } from '../meny/deler';
+import { Brikke, Brikker, Bryterrad, Gruppe, Lenke, Merke, Rad, Sokefelt, Stepper, Tk, useFarger, useNav } from '../meny/deler';
 import { finnType } from '../meny/katalog';
 import { useLager } from '../meny/lager';
 import { iMapper, mappenavn } from '../meny/mapper';
-import { settValg, valgFor } from '../meny/vegg';
+import { leggSmart, settValg, smartflisa, valgFor, variantFor } from '../meny/vegg';
+import { FRA_START, type Variant, VARIANT, VARIANTER } from './variant';
 import { giver } from './kort';
 import { KISide } from './KISide';
-import { kiValg, minnet } from './lager';
+import { kiValg } from './lager';
 import { klokke, minutter } from './regi/regi';
 import { lesOppsett, medStandard, type Naar, naarFor, regeltekst, type SmartOppsett, type SmartRegel, TIMEVALG } from './regler';
 import { erMed, kanVaereMed, navnet, typen } from './Smart';
@@ -21,15 +22,19 @@ import { erMed, kanVaereMed, navnet, typen } from './Smart';
 const tekst = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export function SmartValg({ f }: { f: Flis }) {
   useLager();
-  const nav = useNav(), valg = valgFor(f), o = lesOppsett(valg.smart), med = kanVaereMed(o).filter((t) => erMed(valg, t, o)).sort((a, b) => navnet(a).localeCompare(navnet(b), 'nb')), fest = typeof valg.festKort === 'string' ? valg.festKort : null;
+  const nav = useNav(), valg = valgFor(f), o = lesOppsett(valg.smart), fest = typeof valg.festKort === 'string' ? valg.festKort : null, k = kolonner(f);
   const sett = (e: Record<string, unknown>, t: string) => boble(t, settValg(f, e));
+  // De vanligste, og alt han har slått på i en av dem
+  const mulige = kanVaereMed(o), vis = [...new Set([...FRA_START.aapen, ...mulige.filter((n) => k.some((x) => x.f && med(x.f, n)))])].filter((n) => mulige.includes(n));
   return (
     <>
       <Gruppe>
-        <Rad navn="Viser det beste fra" under={med.length ? med.map(navnet).join(', ') : 'Ingen fliser ennå'} pil trykk={() => nav.aapne('Viser det beste fra', <Velgfliser f={f} />)} />
-        <Bryterrad navn="Fast størrelse" under={valg.fastStr === true ? 'Fyller alltid hele ramma' : 'Bruker bare den plassen den trenger'} paa={valg.fastStr === true} sett={(x) => sett({ fastStr: x }, x ? 'Flisa har fast størrelse' : 'Flisa bruker plassen den trenger')} />
+        <Toppen k={k} />
+        {vis.map((n) => <Valgrad key={n} n={n} k={k} />)}
+        <Rad key="alle" navn="Alle flisene" pil trykk={() => nav.aapne('Alle flisene', <Allefliser f={f} />)} />
       </Gruppe>
       <Gruppe>
+        <Bryterrad navn="Fast størrelse" under={valg.fastStr === true ? 'Fyller alltid hele ramma' : 'Bruker bare den plassen den trenger'} paa={valg.fastStr === true} sett={(x) => sett({ fastStr: x }, x ? 'Flisa har fast størrelse' : 'Flisa bruker plassen den trenger')} />
         {fest ? <Rad key="fest" navn="Ett kort er festet" under="Flisa bytter ikke før du slipper det" hoyre={<Brikke navn="La den bytte" trykk={() => sett({ festKort: null }, 'Flisa bytter selv igjen')} />} /> : null}
         <Rad navn="Regler" verdi={o.regler.length ? String(o.regler.length) : 'Ingen'} pil trykk={() => nav.aapne('Regler', <Regler f={f} />)} />
         <Rad navn="Claude på veggen" verdi={kiValg().paa ? 'På' : 'Av'} pil trykk={() => nav.aapne('Claude på veggen', <KISide />)} />
@@ -38,17 +43,44 @@ export function SmartValg({ f }: { f: Flis }) {
   );
 }
 
-/** Alle flisene, i mapper etter appen de kommer fra. Ett trykk huker av. */
-function Velgfliser({ f }: { f: Flis }) {
+// ---------- Låst og åpen ved siden av hverandre (Tor 29.12.2026). Samme side fra begge flisene. ----------
+type Kolonne = { v: Variant | null; /** Mangler når Smartflisa ikke står på den veggen */ f?: Flis };
+const kolonner = (f: Flis): Kolonne[] => { const naa = variantFor(f); return naa ? VARIANTER.map((v) => ({ v, f: v === naa ? f : smartflisa(v) })) : [{ v: null, f }]; };
+const med = (f: Flis, n: string) => { const v = valgFor(f); return erMed(v, n, lesOppsett(v.smart)); };
+const KOL = 76;
+
+function Toppen({ k }: { k: Kolonne[] }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 64, paddingLeft: 16 }}>
+      <Tk fet style={{ flex: 1 }}>Smartflis viser</Tk>
+      {k.map((x) => { const V = x.v && VARIANT[x.v]; return !V ? <View key="en" style={{ width: KOL }} /> : x.f ? <View key={x.v} style={{ width: KOL, alignItems: 'center', gap: 3 }}><Ikon navn={V.ikon} str={20} farge={V.farge} /><Tk s={15} fet>{V.kort}</Tk></View>
+        : <Pressable key={x.v} onPress={() => { leggSmart(x.v!); }} accessibilityRole="button" accessibilityLabel={`Legg til ${V.navn}`} style={({ pressed }) => [{ width: KOL, minHeight: 60, alignItems: 'center', justifyContent: 'center', gap: 3 }, pressed && { opacity: 0.5 }]}><Ikon navn="plus.circle.fill" str={22} farge={V.farge} /><Tk s={15} fet>{V.kort}</Tk></Pressable>; })}
+    </View>
+  );
+}
+function Valgrad({ n, k }: { n: string; k: Kolonne[] }) {
+  const c = useFarger(), t = typen(n), T = finnType(t), g = giver(t);
+  const bytt = (x: Kolonne) => { const p = !med(x.f!, n), hvor = x.v ? ` i ${VARIANT[x.v].navn}` : ''; boble(p ? `${navnet(n)} vises${hvor}` : `${navnet(n)} er tatt ut${hvor ? ` av ${VARIANT[x.v!].navn}` : ''}`, settValg(x.f!, { med: { ...((valgFor(x.f!).med as object) ?? {}), [n]: p } })); };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingLeft: 16 }}>
+      <Merke ikon={T?.ikon ?? g?.ikon ?? 'square.fill'} farge={T?.farge ?? g?.farge} /><Tk style={{ flex: 1 }}>{navnet(n)}</Tk>
+      <View style={{ flexDirection: 'row' }}>{k.map((x) => { const paa = !!x.f && med(x.f, n); return !x.f ? <View key={x.v} style={{ width: KOL }} /> : (
+        <Pressable key={x.v ?? 'en'} onPress={() => bytt(x)} accessibilityRole="checkbox" accessibilityState={{ checked: paa }} accessibilityLabel={`${navnet(n)}${x.v ? `, ${VARIANT[x.v].kort.toLowerCase()}` : ''}`} style={({ pressed }) => [{ width: KOL, height: 52, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={26} farge={paa ? '#34A853' : c.svak} /></Pressable>); })}</View>
+    </View>
+  );
+}
+
+/** Alle flisene, i mapper etter appen de kommer fra */
+function Allefliser({ f }: { f: Flis }) {
   useLager();
-  const c = useFarger(), [sok, settSok] = useState(''), valg = valgFor(f), o = lesOppsett(valg.smart), s = sok.trim().toLowerCase();
-  const alle = kanVaereMed(o).map((n) => { const t = typen(n), T = finnType(t), g = giver(t); return { ...(T ?? { kategori: 'Hjemme', kilder: g?.kilder ?? [], under: '' } as unknown as FlisType), type: t, n, navn: navnet(n), ikon: T?.ikon ?? g?.ikon ?? 'square.fill', farge: T?.farge ?? g?.farge ?? '#55606C' }; }).sort((a, b) => a.navn.localeCompare(b.navn, 'nb'));
+  const [sok, settSok] = useState(''), k = kolonner(f), s = sok.trim().toLowerCase();
+  const alle = kanVaereMed(lesOppsett(valgFor(f).smart)).map((n) => { const t = typen(n), g = giver(t); return { ...(finnType(t) ?? { kategori: 'Hjemme', kilder: g?.kilder ?? [], under: '' } as unknown as FlisType), type: t, n, navn: navnet(n) }; }).sort((a, b) => a.navn.localeCompare(b.navn, 'nb'));
   const mapper = iMapper(alle).map(({ m, l }) => ({ m, l: l.filter((t) => !s || `${t.navn} ${t.under} ${mappenavn(m.id)}`.toLowerCase().includes(s)) })).filter((x) => x.l.length);
-  const bytt = (n: string) => { const p = !erMed(valg, n, o); boble(p ? `${navnet(n)} er med` : `${navnet(n)} er ikke med`, settValg(f, { med: { ...((valg.med as object) ?? {}), [n]: p } })); };
   return (
     <>
       <Sokefelt verdi={sok} sett={settSok} hint="Søk i flisene" />
-      {mapper.map(({ m, l }) => <Gruppe key={m.id} navn={mappenavn(m.id)}>{l.map((t) => <Rad key={t.n} ikon={t.ikon} farge={t.farge} navn={t.navn} trykk={() => bytt(t.n)} hoyre={<View style={{ width: 44, alignItems: 'center' }}><Ikon navn={erMed(valg, t.n, o) ? 'checkmark.circle.fill' : 'circle'} str={24} farge={erMed(valg, t.n, o) ? '#34A853' : c.svak} /></View>} />)}</Gruppe>)}
+      <Gruppe><Toppen k={k} /></Gruppe>
+      {mapper.map(({ m, l }) => <Gruppe key={m.id} navn={mappenavn(m.id)}>{l.map((t) => <Valgrad key={t.n} n={t.n} k={k} />)}</Gruppe>)}
       {mapper.length ? null : <View style={{ alignItems: 'center', padding: 24 }}><Tk svak>Ingen fliser passer</Tk></View>}
     </>
   );

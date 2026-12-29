@@ -29,4 +29,5 @@ Tor 29.12.2026: appene skal ikke ha like funksjoner og design på tvers av platt
 - Almanakk og Budsjett for Windows: `almanakk-windows/PARITET.md`, `budsjett-windows/PARITET.md`.
 - Brev for Windows: ctx `brev-windows-paritet`.
 - Hjem: flisene på veggskjermen finnes ikke på nettsiden (`hjem-ios/DESIGN.md`).
+- Hjem: «Legg til» med ikoner, samlet Smartflis og Smartflis låst/åpen er bestilt bare for iPad og iPhone (Tor 29.12.2026). Koden ligger i `hjem-rn/`, som Android deler, så den kan følge med neste Android-utgave.
 - Ro og Chrome-utvidelsen Tors verktøy er to egne apper.

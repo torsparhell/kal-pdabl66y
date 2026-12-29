@@ -191,9 +191,9 @@ export const Motiv = memo(function Motiv({ t, mork, b, h }: { t: Tema; mork: boo
 });
 
 /** Pynten i hver flis: bak innholdet, i kantene der det er luft */
-export const Pynt = memo(function Pynt({ slag }: { slag: PyntSlag }) {
-  if (slag === 'ingen') return null;
-  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>{tegnPynt(slag)}</View>;
+export const Pynt = memo(function Pynt({ slag, bareKant }: { slag: PyntSlag; /** Bare snøen, blonden eller skinna langs kanten. Tegningene i hjørnet ville ligget oppå teksten. */ bareKant?: boolean }) {
+  if (slag === 'ingen' || (bareKant && !['sno', 'blonde', 'skinner'].includes(slag))) return null;
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>{bareKant && slag !== 'skinner' ? tegnPynt(slag)?.props.children[0] : tegnPynt(slag)}</View>;
 });
 const nede = { position: 'absolute', right: 0, bottom: 0 } as const, langs = { position: 'absolute', left: 0, right: 0 } as const;
 function tegnPynt(slag: PyntSlag) {

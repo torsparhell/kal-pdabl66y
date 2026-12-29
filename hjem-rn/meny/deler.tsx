@@ -34,7 +34,7 @@ const NavCtx = createContext<Nav>({ aapne: () => {}, tilbake: () => {}, lukk: ()
 export const useNav = () => useContext(NavCtx);
 
 /** `fast`: siden ordner rullingen selv */
-export function Ark({ tittel, lukk, children, fast }: { tittel: string; lukk: () => void; children: ReactNode; fast?: boolean }) {
+export function Ark({ tittel, lukk, children, fast, venstre }: { /** Øverst til venstre på forsiden */ venstre?: ReactNode; tittel: string; lukk: () => void; children: ReactNode; fast?: boolean }) {
   const f = useFarger(), rolig = useRolig(), { width, height } = useWindowDimensions();
   const [sider, settSider] = useState<Side[]>([]), [bredde, settBredde] = useState(0), [hoyde, settHoyde] = useState(0), tast = useTastatur(), [rull, settRull] = useState(true);
   const x = useRef(new Animated.Value(0)).current;
@@ -54,7 +54,7 @@ export function Ark({ tittel, lukk, children, fast }: { tittel: string; lukk: ()
         <View style={st.topp}>
           {topp ? (
             <Pressable onPress={nav.tilbake} accessibilityRole="button" accessibilityLabel={`Tilbake til ${forrige}`} style={[st.side, { flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'flex-start' }]}><Ikon navn="chevron.left" str={19} farge={f.bla} /><Text style={{ color: f.bla, fontSize: 17, flexShrink: 1 }}>{forrige}</Text></Pressable>
-          ) : <View style={st.side} />}
+          ) : <View style={st.side}>{venstre}</View>}
           <Text accessibilityRole="header" style={[st.tittel, { color: f.tekst }]}>{topp?.tittel ?? tittel}</Text>
           <Pressable onPress={lukk} accessibilityRole="button" style={[st.side, { alignItems: 'flex-end' }]}><Text style={{ color: f.bla, fontSize: 17, fontWeight: '600' }}>Ferdig</Text></Pressable>
         </View>

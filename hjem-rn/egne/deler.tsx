@@ -8,7 +8,7 @@ const LIVLIG: Toner = { tekst: '#fff', svak: 'rgba(255,255,255,.78)', bunn: 'rgb
 const Tone = createContext<Toner>(LIVLIG);
 export const useToner = () => useContext(Tone);
 
-function lys(hex: string) { const n = parseInt(hex.slice(1), 16); return '#' + [16, 8, 0].map((d) => Math.round(((n >> d) & 255) * 0.55 + 255 * 0.45).toString(16).padStart(2, '0')).join(''); }
+export function lys(hex: string) { const n = parseInt(hex.slice(1), 16); return '#' + [16, 8, 0].map((d) => Math.round(((n >> d) & 255) * 0.55 + 255 * 0.45).toString(16).padStart(2, '0')).join(''); }
 export function toner(farge: string, livlig: boolean, mork: boolean): Toner {
   if (livlig) return LIVLIG;
   const f = mork ? lys(farge) : farge;
