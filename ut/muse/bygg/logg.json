@@ -1,0 +1,4292 @@
+[
+ {
+  "tid": "2026-12-29T16:37:37.620Z",
+  "runde": 1,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 11.555
+ },
+ {
+  "tid": "2026-12-29T16:37:54.204Z",
+  "runde": 2,
+  "sek": 2,
+  "ut": 84,
+  "inn": 38,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:37:56.441Z",
+  "runde": 3,
+  "sek": 2,
+  "ut": 56,
+  "inn": 3377,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:37:57.564Z",
+  "runde": 4,
+  "sek": 1,
+  "ut": 68,
+  "inn": 97,
+  "fart": 71,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:37:58.539Z",
+  "runde": 5,
+  "sek": 1,
+  "ut": 60,
+  "inn": 45,
+  "fart": 71,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:37:59.697Z",
+  "runde": 6,
+  "sek": 1,
+  "ut": 71,
+  "inn": 45,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:38:00.929Z",
+  "runde": 7,
+  "sek": 1,
+  "ut": 78,
+  "inn": 45,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:38:02.405Z",
+  "runde": 8,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 1.474
+ },
+ {
+  "tid": "2026-12-29T16:38:18.894Z",
+  "runde": 9,
+  "sek": 1,
+  "ut": 73,
+  "inn": 196,
+  "fart": 71,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:38:19.524Z",
+  "runde": 10,
+  "sek": 1,
+  "ut": 31,
+  "inn": 222,
+  "fart": 71,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:40:57.287Z",
+  "runde": 11,
+  "sek": 133,
+  "ut": 9117,
+  "inn": 4089,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "SKRIV app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "SKRIV app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "SKRIV app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > gjortOgAngre FAILED\n    java.lang.AssertionError: expected:<2026-01-01> but was:<null>\n        at "
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:42:13.018Z",
+  "runde": 12,
+  "sek": 76,
+  "ut": 4924,
+  "inn": 8757,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/Lager.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:42:22.688Z",
+  "runde": 13,
+  "sek": 10,
+  "ut": 388,
+  "inn": 8035,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:42:27.741Z",
+  "runde": 14,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 5.051
+ },
+ {
+  "tid": "2026-12-29T16:42:45.642Z",
+  "runde": 15,
+  "sek": 3,
+  "ut": 171,
+  "inn": 413,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Modell.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/main/AndroidManifest.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:42:49.834Z",
+  "runde": 16,
+  "sek": 4,
+  "ut": 59,
+  "inn": 7707,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:42:51.100Z",
+  "runde": 17,
+  "sek": 1,
+  "ut": 63,
+  "inn": 521,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:42:53.066Z",
+  "runde": 18,
+  "sek": 2,
+  "ut": 125,
+  "inn": 45,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.ktLES:: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:42:54.856Z",
+  "runde": 19,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 1.789
+ },
+ {
+  "tid": "2026-12-29T16:43:11.298Z",
+  "runde": 20,
+  "sek": 1,
+  "ut": 59,
+  "inn": 571,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.ktLES:: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:44:25.472Z",
+  "runde": 21,
+  "sek": 55,
+  "ut": 3695,
+  "inn": 599,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > gjortOgAngre FAILED\n    java.lang.AssertionError: expected:<1> but was:<2>\n        at no.sparhell."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:44:30.910Z",
+  "runde": 22,
+  "sek": 5,
+  "ut": 116,
+  "inn": 8469,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:44:35.325Z",
+  "runde": 23,
+  "sek": 4,
+  "ut": 80,
+  "inn": 7815,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:44:36.684Z",
+  "runde": 24,
+  "sek": 1,
+  "ut": 67,
+  "inn": 672,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:44:37.883Z",
+  "runde": 25,
+  "sek": 1,
+  "ut": 74,
+  "inn": 45,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:44:40.570Z",
+  "runde": 26,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.685
+ },
+ {
+  "tid": "2026-12-29T16:44:58.038Z",
+  "runde": 27,
+  "sek": 2,
+  "ut": 132,
+  "inn": 721,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:45:03.077Z",
+  "runde": 28,
+  "sek": 5,
+  "ut": 123,
+  "inn": 7931,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:45:09.826Z",
+  "runde": 29,
+  "sek": 7,
+  "ut": 237,
+  "inn": 7964,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:45:14.055Z",
+  "runde": 30,
+  "sek": 4,
+  "ut": 67,
+  "inn": 7850,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:45:16.463Z",
+  "runde": 31,
+  "sek": 2,
+  "ut": 133,
+  "inn": 863,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:45:21.320Z",
+  "runde": 32,
+  "sek": 5,
+  "ut": 109,
+  "inn": 7926,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:45:27.218Z",
+  "runde": 33,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 5.897
+ },
+ {
+  "tid": "2026-12-29T16:45:44.482Z",
+  "runde": 34,
+  "sek": 2,
+  "ut": 106,
+  "inn": 868,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:45:49.455Z",
+  "runde": 35,
+  "sek": 5,
+  "ut": 111,
+  "inn": 8040,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:46:08.709Z",
+  "runde": 36,
+  "sek": 19,
+  "ut": 1075,
+  "inn": 8572,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:47:14.829Z",
+  "runde": 37,
+  "sek": 54,
+  "ut": 3699,
+  "inn": 862,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > gjortOgAngre FAILED\n    java.lang.AssertionError: expected:<1> but was:<2>\n        at no.sparhell."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:48:41.871Z",
+  "runde": 38,
+  "sek": 70,
+  "ut": 4460,
+  "inn": 9230,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > sesongOverTid FAILED\n    kotlin.NotImplementedError: An operation is not implemented.\n        at "
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:50:03.518Z",
+  "runde": 39,
+  "sek": 69,
+  "ut": 4398,
+  "inn": 9061,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > sesongOverTid FAILED\n    kotlin.NotImplementedError: An operation is not implemented.\n        at "
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:50:25.616Z",
+  "runde": 40,
+  "sek": 22,
+  "ut": 1197,
+  "inn": 9042,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:50:46.020Z",
+  "runde": 41,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 20.402
+ },
+ {
+  "tid": "2026-12-29T16:51:20.217Z",
+  "runde": 42,
+  "sek": 19,
+  "ut": 1238,
+  "inn": 864,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:51:25.713Z",
+  "runde": 43,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 5.494
+ },
+ {
+  "tid": "2026-12-29T16:52:36.598Z",
+  "runde": 44,
+  "sek": 44,
+  "ut": 2873,
+  "inn": 867,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > sesongOverTid FAILED\n    kotlin.NotImplementedError: An operation is not implemented.\n        at "
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:52:56.459Z",
+  "runde": 45,
+  "sek": 20,
+  "ut": 1072,
+  "inn": 9049,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:53:57.314Z",
+  "runde": 46,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 60.854
+ },
+ {
+  "tid": "2026-12-29T16:55:37.535Z",
+  "runde": 47,
+  "sek": 73,
+  "ut": 4629,
+  "inn": 8392,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > sesongOverTid FAILED\n    kotlin.NotImplementedError: An operation is not implemented.\n        at "
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:56:35.537Z",
+  "runde": 48,
+  "sek": 46,
+  "ut": 2792,
+  "inn": 9054,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: teksten under FINN står 0 ganger, må stå nøyaktig én gang",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > sesongOverTid FAILED\n    kotlin.NotImplementedError: An operation is not implemented.\n        at "
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:58:00.815Z",
+  "runde": 49,
+  "sek": 73,
+  "ut": 4661,
+  "inn": 9089,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > sesongOverTid FAILED\n    kotlin.NotImplementedError: An operation is not implemented.\n        at "
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:59:22.994Z",
+  "runde": 50,
+  "sek": 70,
+  "ut": 4417,
+  "inn": 9055,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > sesongOverTid FAILED\n    kotlin.NotImplementedError: An operation is not implemented.\n        at "
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:00:59.932Z",
+  "runde": 51,
+  "sek": 82,
+  "ut": 5333,
+  "inn": 9059,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "SKRIV app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/Regler.kt:3"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:01:05.957Z",
+  "runde": 52,
+  "sek": 6,
+  "ut": 129,
+  "inn": 9588,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:01:12.200Z",
+  "runde": 53,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 6.241
+ },
+ {
+  "tid": "2026-12-29T17:01:29.354Z",
+  "runde": 54,
+  "sek": 2,
+  "ut": 101,
+  "inn": 881,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:01:38.829Z",
+  "runde": 55,
+  "sek": 9,
+  "ut": 394,
+  "inn": 9001,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:01:40.155Z",
+  "runde": 56,
+  "sek": 1,
+  "ut": 57,
+  "inn": 880,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:01:42.853Z",
+  "runde": 57,
+  "sek": 3,
+  "ut": 146,
+  "inn": 857,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:01:48.701Z",
+  "runde": 58,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 5.846
+ },
+ {
+  "tid": "2026-12-29T17:02:06.970Z",
+  "runde": 59,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 3.257
+ },
+ {
+  "tid": "2026-12-29T17:02:23.710Z",
+  "runde": 60,
+  "sek": 2,
+  "ut": 103,
+  "inn": 1,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:02:44.587Z",
+  "runde": 61,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 20.876
+ },
+ {
+  "tid": "2026-12-29T17:03:02.445Z",
+  "runde": 62,
+  "sek": 3,
+  "ut": 149,
+  "inn": 871,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:03:08.867Z",
+  "runde": 63,
+  "sek": 6,
+  "ut": 149,
+  "inn": 9540,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:03:15.182Z",
+  "runde": 64,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 6.313
+ },
+ {
+  "tid": "2026-12-29T17:03:33.759Z",
+  "runde": 65,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 3.573
+ },
+ {
+  "tid": "2026-12-29T17:03:51.612Z",
+  "runde": 66,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.837
+ },
+ {
+  "tid": "2026-12-29T17:04:08.625Z",
+  "runde": 67,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 1.997
+ },
+ {
+  "tid": "2026-12-29T17:04:27.970Z",
+  "runde": 68,
+  "sek": 4,
+  "ut": 276,
+  "inn": 1,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:04:34.343Z",
+  "runde": 69,
+  "sek": 6,
+  "ut": 176,
+  "inn": 9394,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Modell.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:04:40.393Z",
+  "runde": 70,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 6.048
+ },
+ {
+  "tid": "2026-12-29T17:04:58.480Z",
+  "runde": 71,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 3.072
+ },
+ {
+  "tid": "2026-12-29T17:05:15.645Z",
+  "runde": 72,
+  "sek": 2,
+  "ut": 128,
+  "inn": 15,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:05:25.612Z",
+  "runde": 73,
+  "sek": 10,
+  "ut": 419,
+  "inn": 9525,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:05:39.243Z",
+  "runde": 74,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 13.629
+ },
+ {
+  "tid": "2026-12-29T17:07:36.029Z",
+  "runde": 75,
+  "sek": 102,
+  "ut": 6822,
+  "inn": 839,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:08:12.928Z",
+  "runde": 76,
+  "sek": 37,
+  "ut": 2274,
+  "inn": 9476,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:08:22.642Z",
+  "runde": 77,
+  "sek": 10,
+  "ut": 407,
+  "inn": 9469,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:08:58.123Z",
+  "runde": 78,
+  "sek": 35,
+  "ut": 2420,
+  "inn": 807,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:10:07.186Z",
+  "runde": 79,
+  "sek": 55,
+  "ut": 3455,
+  "inn": 9470,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/Regler.kt:3"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:10:16.968Z",
+  "runde": 80,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 9.78
+ },
+ {
+  "tid": "2026-12-29T17:11:05.785Z",
+  "runde": 81,
+  "sek": 19,
+  "ut": 1306,
+  "inn": 840,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/Regler.kt:3"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:11:32.209Z",
+  "runde": 82,
+  "sek": 12,
+  "ut": 792,
+  "inn": 1068,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/Regler.kt:3"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:11:39.149Z",
+  "runde": 83,
+  "sek": 7,
+  "ut": 185,
+  "inn": 9929,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:11:49.928Z",
+  "runde": 84,
+  "sek": 11,
+  "ut": 476,
+  "inn": 9407,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:11:52.836Z",
+  "runde": 85,
+  "sek": 3,
+  "ut": 171,
+  "inn": 845,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Modell.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:11:58.745Z",
+  "runde": 86,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 5.908
+ },
+ {
+  "tid": "2026-12-29T17:12:16.036Z",
+  "runde": 87,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.28
+ },
+ {
+  "tid": "2026-12-29T17:12:32.969Z",
+  "runde": 88,
+  "sek": 2,
+  "ut": 112,
+  "inn": 1,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:12:58.831Z",
+  "runde": 89,
+  "sek": 11,
+  "ut": 524,
+  "inn": 9345,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/Regler.kt:3"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:13:20.089Z",
+  "runde": 90,
+  "sek": 21,
+  "ut": 1417,
+  "inn": 1265,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:13:25.136Z",
+  "runde": 91,
+  "sek": 5,
+  "ut": 85,
+  "inn": 9360,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:13:31.731Z",
+  "runde": 92,
+  "sek": 7,
+  "ut": 182,
+  "inn": 9465,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Modell.kt: ok",
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:13:36.426Z",
+  "runde": 93,
+  "sek": 5,
+  "ut": 61,
+  "inn": 9053,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:13:38.668Z",
+  "runde": 94,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.241
+ },
+ {
+  "tid": "2026-12-29T17:13:55.613Z",
+  "runde": 95,
+  "sek": 2,
+  "ut": 89,
+  "inn": 856,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:13:57.305Z",
+  "runde": 96,
+  "sek": 2,
+  "ut": 86,
+  "inn": 858,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:13:59.330Z",
+  "runde": 97,
+  "sek": 2,
+  "ut": 109,
+  "inn": 838,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:14:04.221Z",
+  "runde": 98,
+  "sek": 5,
+  "ut": 82,
+  "inn": 8859,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:14:10.339Z",
+  "runde": 99,
+  "sek": 6,
+  "ut": 168,
+  "inn": 8842,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:14:16.871Z",
+  "runde": 100,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 6.531
+ },
+ {
+  "tid": "2026-12-29T17:14:33.531Z",
+  "runde": 101,
+  "sek": 2,
+  "ut": 68,
+  "inn": 863,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:14:36.054Z",
+  "runde": 102,
+  "sek": 3,
+  "ut": 143,
+  "inn": 864,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:14:48.591Z",
+  "runde": 103,
+  "sek": 13,
+  "ut": 597,
+  "inn": 9553,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:14:51.551Z",
+  "runde": 104,
+  "sek": 3,
+  "ut": 173,
+  "inn": 853,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:14:54.171Z",
+  "runde": 105,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.617
+ },
+ {
+  "tid": "2026-12-29T17:15:16.015Z",
+  "runde": 106,
+  "sek": 7,
+  "ut": 432,
+  "inn": 849,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:16:44.643Z",
+  "runde": 107,
+  "sek": 89,
+  "ut": 6076,
+  "inn": 849,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "SKRIV app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:16:55.980Z",
+  "runde": 108,
+  "sek": 11,
+  "ut": 392,
+  "inn": 13812,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:16:57.317Z",
+  "runde": 109,
+  "sek": 1,
+  "ut": 60,
+  "inn": 853,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:00.147Z",
+  "runde": 110,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.828
+ },
+ {
+  "tid": "2026-12-29T17:17:16.710Z",
+  "runde": 111,
+  "sek": 2,
+  "ut": 67,
+  "inn": 852,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:18.073Z",
+  "runde": 112,
+  "sek": 1,
+  "ut": 61,
+  "inn": 853,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:19.399Z",
+  "runde": 113,
+  "sek": 1,
+  "ut": 60,
+  "inn": 830,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:20.706Z",
+  "runde": 114,
+  "sek": 1,
+  "ut": 58,
+  "inn": 831,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:22.205Z",
+  "runde": 115,
+  "sek": 1,
+  "ut": 70,
+  "inn": 834,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:23.425Z",
+  "runde": 116,
+  "sek": 1,
+  "ut": 52,
+  "inn": 833,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:41.387Z",
+  "runde": 117,
+  "sek": 1,
+  "ut": 36,
+  "inn": 834,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:45.629Z",
+  "runde": 118,
+  "sek": 4,
+  "ut": 226,
+  "inn": 1803,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:48.239Z",
+  "runde": 119,
+  "sek": 3,
+  "ut": 148,
+  "inn": 859,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:54.885Z",
+  "runde": 120,
+  "sek": 7,
+  "ut": 78,
+  "inn": 13323,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:56.465Z",
+  "runde": 121,
+  "sek": 2,
+  "ut": 77,
+  "inn": 859,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:57.986Z",
+  "runde": 122,
+  "sek": 2,
+  "ut": 74,
+  "inn": 835,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:17:59.032Z",
+  "runde": 123,
+  "sek": 1,
+  "ut": 41,
+  "inn": 837,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:18:01.653Z",
+  "runde": 124,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.619
+ },
+ {
+  "tid": "2026-12-29T17:18:18.567Z",
+  "runde": 125,
+  "sek": 2,
+  "ut": 85,
+  "inn": 860,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:18:19.722Z",
+  "runde": 126,
+  "sek": 1,
+  "ut": 47,
+  "inn": 861,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:18:22.301Z",
+  "runde": 127,
+  "sek": 3,
+  "ut": 146,
+  "inn": 837,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:18:29.654Z",
+  "runde": 128,
+  "sek": 7,
+  "ut": 118,
+  "inn": 13672,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:18:36.155Z",
+  "runde": 129,
+  "sek": 6,
+  "ut": 62,
+  "inn": 13693,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:18:37.568Z",
+  "runde": 130,
+  "sek": 1,
+  "ut": 64,
+  "inn": 859,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:18:49.958Z",
+  "runde": 131,
+  "sek": 12,
+  "ut": 823,
+  "inn": 835,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:19:16.431Z",
+  "runde": 132,
+  "sek": 10,
+  "ut": 633,
+  "inn": 834,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:19:52.378Z",
+  "runde": 133,
+  "sek": 19,
+  "ut": 1247,
+  "inn": 1802,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:20:06.608Z",
+  "runde": 134,
+  "sek": 14,
+  "ut": 584,
+  "inn": 13831,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:20:30.060Z",
+  "runde": 135,
+  "sek": 7,
+  "ut": 123,
+  "inn": 13134,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:20:40.470Z",
+  "runde": 136,
+  "sek": 10,
+  "ut": 314,
+  "inn": 13956,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:20:46.546Z",
+  "runde": 137,
+  "sek": 6,
+  "ut": 39,
+  "inn": 13304,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:20:48.178Z",
+  "runde": 138,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 1.63
+ },
+ {
+  "tid": "2026-12-29T17:21:09.298Z",
+  "runde": 139,
+  "sek": 6,
+  "ut": 374,
+  "inn": 852,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:21:10.809Z",
+  "runde": 140,
+  "sek": 2,
+  "ut": 73,
+  "inn": 853,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:21:26.665Z",
+  "runde": 141,
+  "sek": 16,
+  "ut": 1065,
+  "inn": 806,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:21:32.883Z",
+  "runde": 142,
+  "sek": 6,
+  "ut": 58,
+  "inn": 13307,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.ktLES:: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:21:50.590Z",
+  "runde": 143,
+  "sek": 1,
+  "ut": 58,
+  "inn": 855,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:21:57.689Z",
+  "runde": 144,
+  "sek": 7,
+  "ut": 419,
+  "inn": 1480,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:22:00.003Z",
+  "runde": 145,
+  "sek": 2,
+  "ut": 128,
+  "inn": 857,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:22:07.746Z",
+  "runde": 146,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 7.742
+ },
+ {
+  "tid": "2026-12-29T17:22:24.395Z",
+  "runde": 147,
+  "sek": 2,
+  "ut": 72,
+  "inn": 853,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:22:43.519Z",
+  "runde": 148,
+  "sek": 1,
+  "ut": 60,
+  "inn": 857,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:22:56.723Z",
+  "runde": 149,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 13.202
+ },
+ {
+  "tid": "2026-12-29T17:23:13.399Z",
+  "runde": 150,
+  "sek": 2,
+  "ut": 83,
+  "inn": 857,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:23:27.469Z",
+  "runde": 151,
+  "sek": 14,
+  "ut": 937,
+  "inn": 858,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.ktLES:: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:23:43.885Z",
+  "runde": 152,
+  "sek": 16,
+  "ut": 1099,
+  "inn": 859,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:23:46.510Z",
+  "runde": 153,
+  "sek": 3,
+  "ut": 147,
+  "inn": 858,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:23:54.390Z",
+  "runde": 154,
+  "sek": 8,
+  "ut": 151,
+  "inn": 13692,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:24:12.873Z",
+  "runde": 155,
+  "sek": 18,
+  "ut": 877,
+  "inn": 13728,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:24:15.679Z",
+  "runde": 156,
+  "sek": 3,
+  "ut": 161,
+  "inn": 855,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:24:31.765Z",
+  "runde": 157,
+  "sek": 16,
+  "ut": 738,
+  "inn": 13200,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:24:33.168Z",
+  "runde": 158,
+  "sek": 1,
+  "ut": 65,
+  "inn": 854,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:24:34.565Z",
+  "runde": 159,
+  "sek": 1,
+  "ut": 64,
+  "inn": 826,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:24:37.857Z",
+  "runde": 160,
+  "sek": 3,
+  "ut": 195,
+  "inn": 830,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Modell.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:24:44.970Z",
+  "runde": 161,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 7.111
+ },
+ {
+  "tid": "2026-12-29T17:25:18.821Z",
+  "runde": 162,
+  "sek": 2,
+  "ut": 133,
+  "inn": 851,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:25:32.960Z",
+  "runde": 163,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 14.138
+ },
+ {
+  "tid": "2026-12-29T17:25:49.551Z",
+  "runde": 164,
+  "sek": 2,
+  "ut": 68,
+  "inn": 856,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:25:51.196Z",
+  "runde": 165,
+  "sek": 2,
+  "ut": 82,
+  "inn": 857,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.ktLES:: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:25:52.822Z",
+  "runde": 166,
+  "sek": 2,
+  "ut": 79,
+  "inn": 858,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:25:55.766Z",
+  "runde": 167,
+  "sek": 3,
+  "ut": 172,
+  "inn": 857,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:26:15.494Z",
+  "runde": 168,
+  "sek": 20,
+  "ut": 970,
+  "inn": 13758,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:26:36.975Z",
+  "runde": 169,
+  "sek": 21,
+  "ut": 1450,
+  "inn": 852,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:27:08.465Z",
+  "runde": 170,
+  "sek": 31,
+  "ut": 1784,
+  "inn": 13674,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:27:15.403Z",
+  "runde": 171,
+  "sek": 7,
+  "ut": 96,
+  "inn": 13673,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:27:22.806Z",
+  "runde": 172,
+  "sek": 7,
+  "ut": 131,
+  "inn": 13156,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:27:29.113Z",
+  "runde": 173,
+  "sek": 6,
+  "ut": 56,
+  "inn": 13301,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:27:30.883Z",
+  "runde": 174,
+  "sek": 2,
+  "ut": 90,
+  "inn": 845,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:27:49.998Z",
+  "runde": 175,
+  "sek": 3,
+  "ut": 161,
+  "inn": 823,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:28:01.325Z",
+  "runde": 176,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 11.326
+ },
+ {
+  "tid": "2026-12-29T17:28:24.780Z",
+  "runde": 177,
+  "sek": 8,
+  "ut": 548,
+  "inn": 847,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:28:26.110Z",
+  "runde": 178,
+  "sek": 1,
+  "ut": 60,
+  "inn": 850,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:28:49.035Z",
+  "runde": 179,
+  "sek": 23,
+  "ut": 1548,
+  "inn": 828,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:29:11.715Z",
+  "runde": 180,
+  "sek": 6,
+  "ut": 30,
+  "inn": 13853,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:29:44.601Z",
+  "runde": 181,
+  "sek": 16,
+  "ut": 1029,
+  "inn": 1480,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:29:55.424Z",
+  "runde": 182,
+  "sek": 11,
+  "ut": 291,
+  "inn": 14374,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:02.799Z",
+  "runde": 183,
+  "sek": 7,
+  "ut": 113,
+  "inn": 13151,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:09.769Z",
+  "runde": 184,
+  "sek": 7,
+  "ut": 98,
+  "inn": 13173,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:16.397Z",
+  "runde": 185,
+  "sek": 7,
+  "ut": 48,
+  "inn": 13740,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:18.113Z",
+  "runde": 186,
+  "sek": 2,
+  "ut": 81,
+  "inn": 855,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:20.633Z",
+  "runde": 187,
+  "sek": 3,
+  "ut": 138,
+  "inn": 830,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:27.483Z",
+  "runde": 188,
+  "sek": 7,
+  "ut": 62,
+  "inn": 13742,
+  "fart": 63,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:29.872Z",
+  "runde": 189,
+  "sek": 2,
+  "ut": 129,
+  "inn": 854,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:37.107Z",
+  "runde": 190,
+  "sek": 7,
+  "ut": 76,
+  "inn": 13723,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:47.552Z",
+  "runde": 191,
+  "sek": 10,
+  "ut": 684,
+  "inn": 858,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:50.115Z",
+  "runde": 192,
+  "sek": 3,
+  "ut": 143,
+  "inn": 837,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:53.962Z",
+  "runde": 193,
+  "sek": 4,
+  "ut": 233,
+  "inn": 837,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:55.498Z",
+  "runde": 194,
+  "sek": 2,
+  "ut": 73,
+  "inn": 820,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:30:56.913Z",
+  "runde": 195,
+  "sek": 1,
+  "ut": 64,
+  "inn": 820,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:31:15.304Z",
+  "runde": 196,
+  "sek": 2,
+  "ut": 94,
+  "inn": 836,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:31:54.145Z",
+  "runde": 197,
+  "sek": 22,
+  "ut": 1089,
+  "inn": 14388,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:32:21.680Z",
+  "runde": 198,
+  "sek": 11,
+  "ut": 322,
+  "inn": 14246,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:32:56.609Z",
+  "runde": 199,
+  "sek": 18,
+  "ut": 839,
+  "inn": 14178,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:33:04.526Z",
+  "runde": 200,
+  "sek": 8,
+  "ut": 134,
+  "inn": 14164,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:33:22.143Z",
+  "runde": 201,
+  "sek": 1,
+  "ut": 28,
+  "inn": 853,
+  "fart": 71,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:33:24.600Z",
+  "runde": 202,
+  "sek": 2,
+  "ut": 104,
+  "inn": 1729,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:33:31.320Z",
+  "runde": 203,
+  "sek": 7,
+  "ut": 97,
+  "inn": 13235,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/main/AndroidManifest.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:33:39.081Z",
+  "runde": 204,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 7.759
+ },
+ {
+  "tid": "2026-12-29T17:33:55.341Z",
+  "runde": 205,
+  "sek": 1,
+  "ut": 43,
+  "inn": 847,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:33:57.866Z",
+  "runde": 206,
+  "sek": 3,
+  "ut": 142,
+  "inn": 852,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.ktLES:: finnes ikke",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:34:05.493Z",
+  "runde": 207,
+  "sek": 8,
+  "ut": 123,
+  "inn": 14033,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:34:29.603Z",
+  "runde": 208,
+  "sek": 7,
+  "ut": 20,
+  "inn": 13954,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:34:33.218Z",
+  "runde": 209,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 3.614
+ },
+ {
+  "tid": "2026-12-29T17:34:50.505Z",
+  "runde": 210,
+  "sek": 2,
+  "ut": 109,
+  "inn": 854,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:34:56.680Z",
+  "runde": 211,
+  "sek": 6,
+  "ut": 50,
+  "inn": 13252,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:35:15.739Z",
+  "runde": 212,
+  "sek": 3,
+  "ut": 145,
+  "inn": 853,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:35:23.883Z",
+  "runde": 213,
+  "sek": 8,
+  "ut": 110,
+  "inn": 14858,
+  "fart": 62,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:35:47.881Z",
+  "runde": 214,
+  "sek": 7,
+  "ut": 82,
+  "inn": 13910,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:35:57.516Z",
+  "runde": 215,
+  "sek": 10,
+  "ut": 184,
+  "inn": 14804,
+  "fart": 61,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:36:04.170Z",
+  "runde": 216,
+  "sek": 7,
+  "ut": 39,
+  "inn": 13908,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:36:05.286Z",
+  "runde": 217,
+  "sek": 1,
+  "ut": 41,
+  "inn": 846,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:36:06.777Z",
+  "runde": 218,
+  "sek": 1,
+  "ut": 66,
+  "inn": 804,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:36:16.310Z",
+  "runde": 219,
+  "sek": 10,
+  "ut": 569,
+  "inn": 804,
+  "fart": 63,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:36:17.519Z",
+  "runde": 220,
+  "sek": 1,
+  "ut": 38,
+  "inn": 823,
+  "fart": 57,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:36:29.870Z",
+  "runde": 221,
+  "sek": 12,
+  "ut": 751,
+  "inn": 822,
+  "fart": 63,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:36:52.484Z",
+  "runde": 222,
+  "sek": 23,
+  "ut": 1444,
+  "inn": 822,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:37:12.843Z",
+  "runde": 223,
+  "sek": 20,
+  "ut": 930,
+  "inn": 13916,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:37:13.876Z",
+  "runde": 224,
+  "sek": 1,
+  "ut": 36,
+  "inn": 829,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:37:15.054Z",
+  "runde": 225,
+  "sek": 1,
+  "ut": 45,
+  "inn": 832,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:37:22.830Z",
+  "runde": 226,
+  "sek": 8,
+  "ut": 463,
+  "inn": 830,
+  "fart": 64,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:37:25.385Z",
+  "runde": 227,
+  "sek": 3,
+  "ut": 141,
+  "inn": 832,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:37:31.746Z",
+  "runde": 228,
+  "sek": 6,
+  "ut": 53,
+  "inn": 13429,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:37:49.984Z",
+  "runde": 229,
+  "sek": 1,
+  "ut": 66,
+  "inn": 858,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:37:53.616Z",
+  "runde": 230,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 3.63
+ },
+ {
+  "tid": "2026-12-29T17:38:20.575Z",
+  "runde": 231,
+  "sek": 12,
+  "ut": 439,
+  "inn": 13379,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:38:23.859Z",
+  "runde": 232,
+  "sek": 3,
+  "ut": 185,
+  "inn": 863,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Modell.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:38:30.594Z",
+  "runde": 233,
+  "sek": 7,
+  "ut": 58,
+  "inn": 13320,
+  "fart": 62,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:38:50.153Z",
+  "runde": 234,
+  "sek": 3,
+  "ut": 143,
+  "inn": 867,
+  "fart": 64,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:38:59.131Z",
+  "runde": 235,
+  "sek": 9,
+  "ut": 137,
+  "inn": 14915,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:39:05.956Z",
+  "runde": 236,
+  "sek": 7,
+  "ut": 57,
+  "inn": 13962,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:39:22.818Z",
+  "runde": 237,
+  "sek": 17,
+  "ut": 1097,
+  "inn": 859,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:39:46.597Z",
+  "runde": 238,
+  "sek": 7,
+  "ut": 452,
+  "inn": 839,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:39:49.605Z",
+  "runde": 239,
+  "sek": 3,
+  "ut": 129,
+  "inn": 1739,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:40:10.066Z",
+  "runde": 240,
+  "sek": 20,
+  "ut": 1328,
+  "inn": 868,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:40:11.278Z",
+  "runde": 241,
+  "sek": 1,
+  "ut": 48,
+  "inn": 847,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:40:18.010Z",
+  "runde": 242,
+  "sek": 7,
+  "ut": 415,
+  "inn": 846,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:40:35.910Z",
+  "runde": 243,
+  "sek": 18,
+  "ut": 1148,
+  "inn": 845,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:41:16.804Z",
+  "runde": 244,
+  "sek": 24,
+  "ut": 1543,
+  "inn": 847,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:41:25.722Z",
+  "runde": 245,
+  "sek": 9,
+  "ut": 114,
+  "inn": 14851,
+  "fart": 62,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:41:50.775Z",
+  "runde": 246,
+  "sek": 25,
+  "ut": 1601,
+  "inn": 872,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:41:57.524Z",
+  "runde": 247,
+  "sek": 7,
+  "ut": 66,
+  "inn": 13978,
+  "fart": 61,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:41:58.926Z",
+  "runde": 248,
+  "sek": 1,
+  "ut": 49,
+  "inn": 827,
+  "fart": 57,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:00.524Z",
+  "runde": 249,
+  "sek": 2,
+  "ut": 71,
+  "inn": 827,
+  "fart": 63,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:01.888Z",
+  "runde": 250,
+  "sek": 1,
+  "ut": 62,
+  "inn": 827,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:16.405Z",
+  "runde": 251,
+  "sek": 15,
+  "ut": 885,
+  "inn": 827,
+  "fart": 63,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:19.527Z",
+  "runde": 252,
+  "sek": 3,
+  "ut": 171,
+  "inn": 827,
+  "fart": 64,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:27.215Z",
+  "runde": 253,
+  "sek": 8,
+  "ut": 132,
+  "inn": 13345,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:34.411Z",
+  "runde": 254,
+  "sek": 7,
+  "ut": 61,
+  "inn": 13826,
+  "fart": 57,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:37.536Z",
+  "runde": 255,
+  "sek": 3,
+  "ut": 170,
+  "inn": 866,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:54.773Z",
+  "runde": 256,
+  "sek": 17,
+  "ut": 725,
+  "inn": 13857,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:57.948Z",
+  "runde": 257,
+  "sek": 3,
+  "ut": 186,
+  "inn": 859,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:42:59.289Z",
+  "runde": 258,
+  "sek": 1,
+  "ut": 61,
+  "inn": 837,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:43:00.492Z",
+  "runde": 259,
+  "sek": 1,
+  "ut": 50,
+  "inn": 837,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:43:01.933Z",
+  "runde": 260,
+  "sek": 1,
+  "ut": 68,
+  "inn": 837,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:43:03.330Z",
+  "runde": 261,
+  "sek": 1,
+  "ut": 65,
+  "inn": 840,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:43:12.522Z",
+  "runde": 262,
+  "sek": 9,
+  "ut": 592,
+  "inn": 843,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:43:31.170Z",
+  "runde": 263,
+  "sek": 2,
+  "ut": 69,
+  "inn": 843,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:43:36.737Z",
+  "runde": 264,
+  "sek": 6,
+  "ut": 308,
+  "inn": 1739,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:43:43.839Z",
+  "runde": 265,
+  "sek": 7,
+  "ut": 72,
+  "inn": 13797,
+  "fart": 64,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:44:01.839Z",
+  "runde": 266,
+  "sek": 1,
+  "ut": 57,
+  "inn": 870,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:44:05.032Z",
+  "runde": 267,
+  "sek": 3,
+  "ut": 148,
+  "inn": 1746,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:44:11.371Z",
+  "runde": 268,
+  "sek": 6,
+  "ut": 56,
+  "inn": 13250,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:44:12.694Z",
+  "runde": 269,
+  "sek": 1,
+  "ut": 59,
+  "inn": 869,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:44:45.001Z",
+  "runde": 270,
+  "sek": 16,
+  "ut": 1035,
+  "inn": 843,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:44:48.238Z",
+  "runde": 271,
+  "sek": 3,
+  "ut": 149,
+  "inn": 1744,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:44:54.586Z",
+  "runde": 272,
+  "sek": 6,
+  "ut": 70,
+  "inn": 13250,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:44:57.549Z",
+  "runde": 273,
+  "sek": 3,
+  "ut": 173,
+  "inn": 869,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:45:05.544Z",
+  "runde": 274,
+  "sek": 8,
+  "ut": 163,
+  "inn": 13845,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:45:12.179Z",
+  "runde": 275,
+  "sek": 7,
+  "ut": 62,
+  "inn": 13840,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:45:44.624Z",
+  "runde": 276,
+  "sek": 15,
+  "ut": 1025,
+  "inn": 860,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:45:47.864Z",
+  "runde": 277,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 3.238
+ },
+ {
+  "tid": "2026-12-29T17:46:05.533Z",
+  "runde": 278,
+  "sek": 3,
+  "ut": 136,
+  "inn": 862,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:46:23.388Z",
+  "runde": 279,
+  "sek": 18,
+  "ut": 806,
+  "inn": 13828,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:46:33.807Z",
+  "runde": 280,
+  "sek": 10,
+  "ut": 651,
+  "inn": 867,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:46:36.577Z",
+  "runde": 281,
+  "sek": 3,
+  "ut": 157,
+  "inn": 841,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:46:43.546Z",
+  "runde": 282,
+  "sek": 7,
+  "ut": 93,
+  "inn": 13321,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:46:44.760Z",
+  "runde": 283,
+  "sek": 1,
+  "ut": 49,
+  "inn": 868,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:46:46.992Z",
+  "runde": 284,
+  "sek": 2,
+  "ut": 120,
+  "inn": 846,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:47:10.271Z",
+  "runde": 285,
+  "sek": 7,
+  "ut": 70,
+  "inn": 13432,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:47:12.764Z",
+  "runde": 286,
+  "sek": 2,
+  "ut": 104,
+  "inn": 1740,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:47:19.079Z",
+  "runde": 287,
+  "sek": 6,
+  "ut": 58,
+  "inn": 13424,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:47:21.490Z",
+  "runde": 288,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.409
+ },
+ {
+  "tid": "2026-12-29T17:47:39.031Z",
+  "runde": 289,
+  "sek": 3,
+  "ut": 124,
+  "inn": 865,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Modell.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:47:55.009Z",
+  "runde": 290,
+  "sek": 16,
+  "ut": 712,
+  "inn": 14004,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:47:56.443Z",
+  "runde": 291,
+  "sek": 1,
+  "ut": 66,
+  "inn": 865,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:21.908Z",
+  "runde": 292,
+  "sek": 9,
+  "ut": 597,
+  "inn": 839,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:24.967Z",
+  "runde": 293,
+  "sek": 3,
+  "ut": 144,
+  "inn": 1739,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:37.180Z",
+  "runde": 294,
+  "sek": 12,
+  "ut": 437,
+  "inn": 13966,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:38.232Z",
+  "runde": 295,
+  "sek": 1,
+  "ut": 39,
+  "inn": 859,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:40.414Z",
+  "runde": 296,
+  "sek": 2,
+  "ut": 118,
+  "inn": 837,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:46.812Z",
+  "runde": 297,
+  "sek": 6,
+  "ut": 47,
+  "inn": 13856,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:49.152Z",
+  "runde": 298,
+  "sek": 2,
+  "ut": 128,
+  "inn": 857,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:55.503Z",
+  "runde": 299,
+  "sek": 6,
+  "ut": 56,
+  "inn": 13310,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:48:56.768Z",
+  "runde": 300,
+  "sek": 1,
+  "ut": 54,
+  "inn": 859,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:49:21.453Z",
+  "runde": 301,
+  "sek": 8,
+  "ut": 532,
+  "inn": 835,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:49:24.390Z",
+  "runde": 302,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.935
+ },
+ {
+  "tid": "2026-12-29T17:49:47.009Z",
+  "runde": 303,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 7.609
+ },
+ {
+  "tid": "2026-12-29T17:50:03.715Z",
+  "runde": 304,
+  "sek": 2,
+  "ut": 91,
+  "inn": 15,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:50:05.941Z",
+  "runde": 305,
+  "sek": 2,
+  "ut": 120,
+  "inn": 860,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:50:13.426Z",
+  "runde": 306,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 7.484
+ },
+ {
+  "tid": "2026-12-29T17:50:30.054Z",
+  "runde": 307,
+  "sek": 2,
+  "ut": 68,
+  "inn": 855,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:50:47.621Z",
+  "runde": 308,
+  "sek": 1,
+  "ut": 34,
+  "inn": 856,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:50:51.699Z",
+  "runde": 309,
+  "sek": 4,
+  "ut": 209,
+  "inn": 1731,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:50:58.003Z",
+  "runde": 310,
+  "sek": 6,
+  "ut": 65,
+  "inn": 13378,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:50:59.858Z",
+  "runde": 311,
+  "sek": 2,
+  "ut": 97,
+  "inn": 831,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:51:18.040Z",
+  "runde": 312,
+  "sek": 18,
+  "ut": 848,
+  "inn": 13972,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:51:19.241Z",
+  "runde": 313,
+  "sek": 1,
+  "ut": 51,
+  "inn": 857,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:51:20.595Z",
+  "runde": 314,
+  "sek": 1,
+  "ut": 62,
+  "inn": 832,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:51:21.784Z",
+  "runde": 315,
+  "sek": 1,
+  "ut": 51,
+  "inn": 838,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:51:39.848Z",
+  "runde": 316,
+  "sek": 1,
+  "ut": 39,
+  "inn": 836,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:51:44.828Z",
+  "runde": 317,
+  "sek": 5,
+  "ut": 266,
+  "inn": 1736,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:51:47.465Z",
+  "runde": 318,
+  "sek": 3,
+  "ut": 149,
+  "inn": 859,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:51:54.361Z",
+  "runde": 319,
+  "sek": 7,
+  "ut": 57,
+  "inn": 13839,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:52:13.551Z",
+  "runde": 320,
+  "sek": 2,
+  "ut": 107,
+  "inn": 859,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:52:21.718Z",
+  "runde": 321,
+  "sek": 8,
+  "ut": 162,
+  "inn": 14148,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:52:23.421Z",
+  "runde": 322,
+  "sek": 2,
+  "ut": 83,
+  "inn": 856,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:52:48.605Z",
+  "runde": 323,
+  "sek": 25,
+  "ut": 1330,
+  "inn": 13981,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:52:50.741Z",
+  "runde": 324,
+  "sek": 2,
+  "ut": 114,
+  "inn": 857,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:52:52.301Z",
+  "runde": 325,
+  "sek": 2,
+  "ut": 72,
+  "inn": 833,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:53:11.948Z",
+  "runde": 326,
+  "sek": 2,
+  "ut": 126,
+  "inn": 834,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:53:20.779Z",
+  "runde": 327,
+  "sek": 9,
+  "ut": 122,
+  "inn": 14888,
+  "fart": 60,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:53:22.288Z",
+  "runde": 328,
+  "sek": 2,
+  "ut": 64,
+  "inn": 861,
+  "fart": 64,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:53:23.520Z",
+  "runde": 329,
+  "sek": 1,
+  "ut": 43,
+  "inn": 838,
+  "fart": 60,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:53:24.935Z",
+  "runde": 330,
+  "sek": 1,
+  "ut": 62,
+  "inn": 837,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:53:42.874Z",
+  "runde": 331,
+  "sek": 1,
+  "ut": 25,
+  "inn": 830,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:54:25.798Z",
+  "runde": 332,
+  "sek": 18,
+  "ut": 1109,
+  "inn": 1734,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:54:50.924Z",
+  "runde": 333,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 25.123
+ },
+ {
+  "tid": "2026-12-29T17:55:07.495Z",
+  "runde": 334,
+  "sek": 2,
+  "ut": 74,
+  "inn": 859,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:55:10.877Z",
+  "runde": 335,
+  "sek": 3,
+  "ut": 203,
+  "inn": 858,
+  "fart": 70,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:55:52.773Z",
+  "runde": 336,
+  "sek": 25,
+  "ut": 1362,
+  "inn": 13777,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:56:24.460Z",
+  "runde": 337,
+  "sek": 9,
+  "ut": 223,
+  "inn": 13846,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:56:50.117Z",
+  "runde": 338,
+  "sek": 15,
+  "ut": 640,
+  "inn": 13755,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:57:30.824Z",
+  "runde": 339,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 40.705
+ },
+ {
+  "tid": "2026-12-29T17:57:52.649Z",
+  "runde": 340,
+  "sek": 7,
+  "ut": 85,
+  "inn": 13754,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:57:54.813Z",
+  "runde": 341,
+  "sek": 2,
+  "ut": 116,
+  "inn": 861,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:58:32.364Z",
+  "runde": 342,
+  "sek": 27,
+  "ut": 1454,
+  "inn": 13764,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:58:49.666Z",
+  "runde": 343,
+  "sek": 17,
+  "ut": 1154,
+  "inn": 846,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:58:59.770Z",
+  "runde": 344,
+  "sek": 10,
+  "ut": 311,
+  "inn": 13754,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T17:59:27.368Z",
+  "runde": 345,
+  "sek": 17,
+  "ut": 1126,
+  "inn": 876,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:00:06.484Z",
+  "runde": 346,
+  "sek": 28,
+  "ut": 1552,
+  "inn": 13890,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:00:26.020Z",
+  "runde": 347,
+  "sek": 9,
+  "ut": 562,
+  "inn": 850,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:01:08.955Z",
+  "runde": 348,
+  "sek": 32,
+  "ut": 2141,
+  "inn": 844,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:01:16.741Z",
+  "runde": 349,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 7.784
+ },
+ {
+  "tid": "2026-12-29T18:01:39.429Z",
+  "runde": 350,
+  "sek": 8,
+  "ut": 480,
+  "inn": 870,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:01:58.230Z",
+  "runde": 351,
+  "sek": 19,
+  "ut": 1246,
+  "inn": 869,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:02:10.784Z",
+  "runde": 352,
+  "sek": 2,
+  "ut": 77,
+  "inn": 844,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:02:31.642Z",
+  "runde": 353,
+  "sek": 10,
+  "ut": 631,
+  "inn": 861,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:03:23.442Z",
+  "resultat": true,
+  "maate": "bygg",
+  "navn": "muse",
+  "modell": "bit-glimmer-3",
+  "ferdigSelv": true,
+  "minutter": 86,
+  "sum": {
+   "ut": 165101,
+   "sek": 3487.8329999999996,
+   "gradleSek": 941.583,
+   "tester": 60
+  },
+  "bygger": true,
+  "byggfeil": "",
+  "skjult": {
+   "res": {
+    "d_ny_oppgave": true,
+    "b_kryss_og_angre": false,
+    "c_tilbake": true,
+    "a_rom": true,
+    "g_grafer": true,
+    "e_oppgaven": true,
+    "f_aa_gjore": true,
+    "l9_to_telefoner": true,
+    "l8_henter": true,
+    "l10_tur": true,
+    "l12_nye": true,
+    "l8_uten_nett": true,
+    "l11_angre_naar_nyere_finnes": true,
+    "l11_angre_foer_sending": true,
+    "l10_eldre_dato": true,
+    "l11_angre_etter_sending": true,
+    "r6_bare_en": true,
+    "r6_rekkefolge": true,
+    "r7_grafer": true,
+    "r4_r5_tekst": true,
+    "r2_ferie_skyver_inn_i_ny_ferie": true,
+    "r3_sesong_over_tiden": true,
+    "r2_overlapp_teller_en_gang": true,
+    "r3_sesong_over_aarsskiftet": true,
+    "r2_ferie_foer_sist_gjort": true,
+    "r3_sesong": true,
+    "r2_ferie": true,
+    "r1_vanlig": true
+   },
+   "riktige": 27,
+   "av": 28,
+   "ut": "",
+   "feilet": "SkjultAppTest > b_kryss_og_angre FAILED\n    java.lang.AssertionError: expected:<2026-12-20> but was:<2026-12-27>\n        at no.sparhell.prove.SkjultAppTest.b_kryss_og_angre(SkjultAppTest.kt:31)\n> Task :app:testDebugUnitTest FAILED\n* What went wrong:\nBUILD FAILED in 30s"
+  }
+ }
+]
