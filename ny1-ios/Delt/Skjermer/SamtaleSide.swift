@@ -343,7 +343,7 @@ struct SvarVisning: View {
     }
     /// Modellene som kan svare på det samme: de som er lastet først, så de som får plass
     private var andre: [(id: String, navn: String)] {
-        let l = motor.lastetTekst.filter { $0.erKlar && (motor.ink != nil || !motor.usensurert($0.id)) && !brukt.contains($0.id) }.map { (id: $0.id, navn: $0.navn) }
+        let l = motor.lastetTekst.filter { $0.erKlar && (motor.ink != nil ? !$0.mac : !motor.usensurert($0.id)) && !brukt.contains($0.id) }.map { (id: $0.id, navn: $0.navn) }
         return l + motor.forslag(bilder: false).filter { !brukt.contains($0.id) }.map { (id: $0.id, navn: $0.navn) }
     }
     /// Én lav rad med symboler. Svaret er det viktige.

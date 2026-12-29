@@ -304,7 +304,7 @@ final class Motor {
     var mottaker: LastetModell? { mottaker(ink: ink != nil) }
     /// En usensurert modell er aldri mottaker utenfor inkognito. I inkognito går den foran de vanlige.
     func mottaker(ink: Bool) -> LastetModell? {
-        let l = ink ? lastetTekst.filter { usensurert($0.id) } + lastetTekst.filter { !usensurert($0.id) } : lastetTekst.filter { !usensurert($0.id) }
+        let l = ink ? lastetTekst.filter { usensurert($0.id) } + lastetTekst.filter { !usensurert($0.id) && !$0.mac } : lastetTekst.filter { !usensurert($0.id) }
         return l.first { $0.id == (ink ? inkModell : valg.skrivTil) } ?? l.first(where: \.erKlar) ?? l.first
     }
     /// Modellen ser selv, eller bildehjelperen kan lese bildet for den nå. Hjelperen brukes aldri i inkognito.

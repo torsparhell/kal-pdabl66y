@@ -127,13 +127,15 @@ struct LastetModell: Decodable, Equatable, Sendable, Identifiable {
     var kanFaaMer: Double
     var lastetidSek: Double?
     var bilder: Bool
+    /// Kjører på MacBooken. Brukes aldri i inkognito.
+    var mac = false
     /// Kan ta imot en melding nå
     var erKlar: Bool { status == .klar || status == .svarer }
 
-    enum N: String, CodingKey { case id, navn, type, status, framdrift, gpuGb, ramGb, prosentPaaKort, trappetNed, holdLastet, kontekst, fart, kanFaaMer, lastetidSek, bilder }
+    enum N: String, CodingKey { case id, navn, type, status, framdrift, gpuGb, ramGb, prosentPaaKort, trappetNed, holdLastet, kontekst, fart, kanFaaMer, lastetidSek, bilder, mac }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
-        id = try c.decode(String.self, forKey: .id); navn = c.verdi(.navn, id); type = c.verdi(.type, .tekst); status = c.verdi(.status, .ukjent)
+        id = try c.decode(String.self, forKey: .id); navn = c.verdi(.navn, id); type = c.verdi(.type, .tekst); status = c.verdi(.status, .ukjent); mac = c.verdi(.mac, false)
         framdrift = c.valgfri(.framdrift); gpuGb = c.verdi(.gpuGb, 0); ramGb = c.verdi(.ramGb, 0); prosentPaaKort = c.verdi(.prosentPaaKort, 0)
         trappetNed = c.verdi(.trappetNed, false); holdLastet = c.verdi(.holdLastet, false); kontekst = c.valgfri(.kontekst); fart = c.valgfri(.fart)
         kanFaaMer = c.verdi(.kanFaaMer, 0); lastetidSek = c.valgfri(.lastetidSek); bilder = c.verdi(.bilder, false)

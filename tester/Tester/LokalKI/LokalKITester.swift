@@ -43,6 +43,11 @@ final class TolkeTester: XCTestCase {
         XCTAssertEqual(try t(#"{"modeller":[],"bildehjelper":{"klar":true}}"#).bildehjelper?.klar, true)
         XCTAssertEqual(try t(#"{"modeller":[],"bildehjelper":{"klar":false}}"#).bildehjelper?.klar, false)
     }
+    @MainActor func testMacenBrukesAldriIInkognito() throws {
+        let m = Motor(lager: Lager(mappe: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)), adresse: { nil })
+        m.tilstand = try JSONDecoder().decode(Tilstand.self, from: Data(#"{"modeller":[],"lastet":[{"id":"gemma-4-e4b","type":"tekst","status":"klar","bilder":true,"mac":true}]}"#.utf8))
+        XCTAssertEqual(m.mottaker(ink: false)?.id, "gemma-4-e4b"); XCTAssertTrue(m.serBilder("gemma-4-e4b")); XCTAssertNil(m.mottaker(ink: true))
+    }
     func testVelgerSelv() throws {
         XCTAssertFalse(try JSONDecoder().decode(Tilstand.self, from: Data(#"{"modeller":[]}"#.utf8)).kanVelge, "eldre tjeneste")
         XCTAssertTrue(try JSONDecoder().decode(Tilstand.self, from: Data(#"{"modeller":[],"kanVelge":true}"#.utf8)).kanVelge)
