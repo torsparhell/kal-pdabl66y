@@ -19,6 +19,7 @@ function skjult(d) { for (const f of ['SkjultReglerTest', 'SkjultLagerTest', 'Sk
 function lever(d, trinn) { const u = path.resolve('ut', navn, trinn); fs.rmSync(u, { recursive: true, force: true }); fs.mkdirSync(u, { recursive: true }); kopi(path.join(d, 'app/src'), path.join(u, 'src')); const b = path.join(d, 'app/build/skjermbilder'); if (fs.existsSync(b)) kopi(b, path.join(u, 'skjermbilder')); fs.writeFileSync(path.join(u, 'logg.json'), JSON.stringify(logg, null, 1)); }
 if (maate === 'fasit') { fs.rmSync(arb, { recursive: true, force: true }); kopi(path.join(her, 'skall'), arb); kopi(path.join(her, 'skjult/fasit'), path.join(arb, K)); fs.mkdirSync(path.join(arb, T), { recursive: true }); const r = skjult(arb); console.log(JSON.stringify(r, null, 1)); const f = Object.entries(r.res).filter(([k, v]) => /^[rl]\d/.test(k) && !v); if (f.length || Object.keys(r.res).length < 28) process.exit(1); process.exit(0); }
 if (maate === 'bygg') { fs.rmSync(arb, { recursive: true, force: true }); kopi(path.join(her, 'skall'), arb); fs.mkdirSync(path.join(arb, T), { recursive: true }); }
+if (maate === 'gjennomgang' && !fs.existsSync(arb)) { kopi(path.join(her, 'skall'), arb); fs.rmSync(path.join(arb, 'app/src'), { recursive: true, force: true }); kopi(path.resolve('ut', navn, 'bygg', 'src'), path.join(arb, 'app/src')); }
 const FORMAT = `Du svarer bare med handlinger. Hver handling er på egne linjer, og du kan ha flere i ett svar:
 LES: <filsti>
 SKRIV: <filsti>

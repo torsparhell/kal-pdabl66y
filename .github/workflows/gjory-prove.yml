@@ -13,43 +13,57 @@ jobs:
     timeout-minutes: 420
     defaults: { run: { shell: bash } }
     steps:
+      - name: Redd det Qwen 4 laget
+        run: |
+          R="$RUNNER_TOOL_CACHE/gjory-redning"; ls ut/qwen/bygg 2>/dev/null || true
+          if [ -f ut/qwen/bygg/logg.json ]; then rm -rf "$R"; mkdir -p "$R"; cp -r ut "$R/"; fi; ls "$R/ut" || true
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - uses: ./.github/actions/android-pc
         with: { lager: test }
-      - name: Prøv testene mot fasit
-        run: node prove/kjor.mjs fasit
-      - name: bygg qwen med qwen4-35b
-        run: node prove/kjor.mjs bygg qwen qwen4-35b
+      - name: Legg det tilbake
+        run: |
+          mkdir -p ut; [ -f ut/qwen/bygg/logg.json ] || cp -r "$RUNNER_TOOL_CACHE/gjory-redning/ut/." ut/ && ls ut/qwen/bygg
       - name: Lever bygg qwen
         if: always()
-        env: { GH_TOKEN: "${{ github.token }}" }
+        timeout-minutes: 4
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
-          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: bygg qwen [skip ci]" || exit 0
-          git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
+          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: bygg qwen [skip ci]" || true
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          timeout 120 git -c credential.helper= -c http.extraheader="$H" push "https://github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove </dev/null
       - name: bygg muse med bit-glimmer-3
+        if: always()
         run: node prove/kjor.mjs bygg muse bit-glimmer-3
       - name: Lever bygg muse
         if: always()
-        env: { GH_TOKEN: "${{ github.token }}" }
+        timeout-minutes: 4
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
-          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: bygg muse [skip ci]" || exit 0
-          git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
+          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: bygg muse [skip ci]" || true
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          timeout 120 git -c credential.helper= -c http.extraheader="$H" push "https://github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove </dev/null
       - name: gjennomgang qwen med bit-glimmer-3
+        if: always()
         run: node prove/kjor.mjs gjennomgang qwen bit-glimmer-3
       - name: Lever gjennomgang qwen
         if: always()
-        env: { GH_TOKEN: "${{ github.token }}" }
+        timeout-minutes: 4
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
-          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: gjennomgang qwen [skip ci]" || exit 0
-          git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
+          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: gjennomgang qwen [skip ci]" || true
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          timeout 120 git -c credential.helper= -c http.extraheader="$H" push "https://github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove </dev/null
       - name: gjennomgang muse med qwen4-35b
+        if: always()
         run: node prove/kjor.mjs gjennomgang muse qwen4-35b
       - name: Lever gjennomgang muse
         if: always()
-        env: { GH_TOKEN: "${{ github.token }}" }
+        timeout-minutes: 4
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
-          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: gjennomgang muse [skip ci]" || exit 0
-          git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
+          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: gjennomgang muse [skip ci]" || true
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          timeout 120 git -c credential.helper= -c http.extraheader="$H" push "https://github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove </dev/null
