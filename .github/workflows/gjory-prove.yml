@@ -21,8 +21,8 @@ jobs:
         with: { lager: test }
       - name: Prøv testene mot fasit
         run: node prove/kjor.mjs fasit
-      - name: bygg qwen med proeve-5
-        run: node prove/kjor.mjs bygg qwen proeve-5
+      - name: bygg qwen med qwen4-35b
+        run: node prove/kjor.mjs bygg qwen qwen4-35b
       - name: Lever bygg qwen
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
@@ -45,8 +45,8 @@ jobs:
         run: |
           git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: gjennomgang qwen [skip ci]" || exit 0
           git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
-      - name: gjennomgang muse med proeve-5
-        run: node prove/kjor.mjs gjennomgang muse proeve-5
+      - name: gjennomgang muse med qwen4-35b
+        run: node prove/kjor.mjs gjennomgang muse qwen4-35b
       - name: Lever gjennomgang muse
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
