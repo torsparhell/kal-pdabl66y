@@ -9,6 +9,8 @@ export type Egne = Record<string, { navn?: string; ikon?: string }>;
 export type EgenScene = { id: string; navn: string; ikon: string; lys: { id: string; paa: boolean; styrke?: number; farge?: number[]; kelvin?: number }[] };
 
 export const erPaa = (e: Enhet) => !['off', 'unavailable', 'unknown', 'idle', 'docked', 'paused', 'standby', ''].includes(e.tilstand);
+/** Bilen har tilstanden «parkert» eller «kjører». Om den varmes, står for seg, og bare et klart ja fra serveren teller. */
+export const varmer = (e: Enhet) => e.attr.varm === true;
 export const borte = (e: Enhet) => e.tilstand === 'unavailable' || e.tilstand === 'unknown';
 const tall = (e: Enhet, k: string) => (typeof e.attr[k] === 'number' ? (e.attr[k] as number) : undefined);
 export const attr = tall;
