@@ -1,5 +1,5 @@
 {
- "navn": "gjory-ios-muse",
+ "navn": "rett-gjory-muse-tor",
  "slag": "opencode",
  "app": "gjory-ios",
  "basis": "bit-glimmer-3",
@@ -10,7 +10,7 @@
   },
   "kontekst": 131072
  },
- "min": 90,
- "run": "52627064918",
- "tid": "2026-12-29T22:46:19.073Z"
+ "min": 60,
+ "run": "52638319297",
+ "tid": "2026-12-29T23:41:13.981Z"
 }
