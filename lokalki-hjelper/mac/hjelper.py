@@ -161,8 +161,23 @@ def bilde(d):
     if not t: raise Feil("MODELLFEIL", "Gemma svarte uten tekst.", 502)
     return {"tekst": t, "modell": "Gemma 4 E4B"}
 
+def chat(d, svarer):
+    """Gemma svarer selv, når Visning ikke har plass. Strømmen går rett gjennom."""
+    m_ = d.get("meldinger")
+    if not isinstance(m_, list) or not m_ or not all(isinstance(x, dict) and x.get("role") in ("system", "user", "assistant") for x in m_): raise Feil("UGYLDIG", "Ugyldig samtale.", 400)
+    k = json.dumps({"messages": [{"role": x["role"], "content": x.get("content", "")} for x in m_], "stream": True, "cache_prompt": True}).encode()
+    with Bruk("bilde") as m:
+        q = urllib.request.Request(f"http://127.0.0.1:{m.d['port']}/v1/chat/completions", data=k, headers={"Content-Type": "application/json"})
+        try: s = urllib.request.urlopen(q, timeout=600)
+        except (urllib.error.URLError, OSError) as e:
+            logg(f"chat feilet: {getattr(e, 'code', type(e).__name__)}")
+            raise Feil("FOR_LANG" if getattr(e, "code", 0) == 400 else "MODELLFEIL", "Samtalen er for lang for MacBooken." if getattr(e, "code", 0) == 400 else "Gemma klarte ikke jobben.", 502)
+        with s:                       # brytes forbindelsen, lukkes denne, og Gemma stopper
+            svarer.start_strom()
+            for linje in s: svarer.wfile.write(linje); svarer.wfile.flush()
+
 def helse():
-    ut = {"lokalkiHjelper": 1, "kan": {}}
+    ut = {"lokalkiHjelper": 1, "kan": {}, "begge": ledig_gb() + sum(x.d["gb"] for x in M.values() if x.lever()) >= sum(x.d["gb"] for x in M.values()) + LUFT}
     for id, m in M.items():
         h = hinder(m)
         ut["kan"][id] = {"ja": h is None, "inne": m.lever(), "navn": m.d["navn"], **({"kode": h.kode, "hvorfor": h.tekst} if h else {})}
@@ -189,17 +204,25 @@ class H(BaseHTTPRequestHandler):
         self.send_response(kode)
         for n, v in (("Content-Type", "application/json; charset=utf-8"), ("Content-Length", str(len(b))), ("Cache-Control", "no-store"), ("Connection", "close")): self.send_header(n, v)
         self.end_headers(); self.wfile.write(b); self.close_connection = True
+    def start_strom(self):
+        self.strommer = True; self.close_connection = True
+        self.send_response(200)
+        for n, v in (("Content-Type", "text/event-stream; charset=utf-8"), ("Cache-Control", "no-store"), ("Connection", "close")): self.send_header(n, v)
+        self.end_headers()
     def gjor(self, f):
+        self.strommer = False
         try:
             e = eier()
             # X-LokalKI kan ikke settes av en nettside uten forhåndssjekk, og den svarer vi aldri ja på
             if not e or self.headers.get("Tailscale-User-Login") != e or self.headers.get("X-LokalKI") != "1" or self.headers.get("Origin"):
                 raise Feil("INGEN_TILGANG", "Bare Tors egen konto slipper inn.", 403)
-            self.svar(200, f())
+            ut = f()
+            if not self.strommer: self.svar(200, ut)
         except Feil as x: self.svar(x.status, {"feil": {"kode": x.kode, "tekst": x.tekst}})
         except (BrokenPipeError, ConnectionResetError): pass
         except Exception as x:
             logg(f"uventet feil: {type(x).__name__}")
+            if self.strommer: return
             self.svar(500, {"feil": {"kode": "FEIL", "tekst": "Noe gikk galt på MacBooken."}})
     def kropp(self):
         try: n = int(self.headers.get("Content-Length", ""))
@@ -210,11 +233,11 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         def f():
             if self.path == "/tale": return tale(self.kropp())
-            if self.path == "/bilde":
+            if self.path in ("/bilde", "/chat"):
                 try: d = json.loads(self.kropp())
                 except ValueError: d = None
                 if not isinstance(d, dict): raise Feil("UGYLDIG", "Ugyldig forespørsel.", 400)
-                return bilde(d)
+                return bilde(d) if self.path == "/bilde" else chat(d, self)
             self.finnes_ikke()
         self.gjor(f)
     def finnes_ikke(self): raise Feil("FINNES_IKKE", "Finnes ikke.", 404)

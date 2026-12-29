@@ -18,7 +18,7 @@ export function macer(s) {
 }
 
 export function lagMachjelper({ status = tailscale, hent = fetch, logg = () => {}, hvert = 30000, adresser = null } = {}) {
-  let adresse = null, kan = {}, sist = 0, gaar = null, tidtaker = null, vedEndring = () => {};
+  let adresse = null, kan = {}, begge = false, sist = 0, gaar = null, tidtaker = null, vedEndring = () => {};
   const lest = new Map();      // bilde + spørsmål → beskrivelse, bare i minnet
   const iGang = new Map();
 
@@ -30,17 +30,30 @@ export function lagMachjelper({ status = tailscale, hent = fetch, logg = () => {
   }
   async function sjekkNaa() {
     const foer = JSON.stringify([adresse, tilstand()]);
-    let ny = null, nyKan = {};
+    let ny = null, nyKan = {}, nyBegge = false;
     for (const a of adresser ?? macer(await status())) {
-      try { const h = await kall(a, '/helse', {}, 6000); if (h?.lokalkiHjelper === 1) { ny = a; nyKan = h.kan ?? {}; break; } } catch { /* ikke denne */ }
+      try { const h = await kall(a, '/helse', {}, 6000); if (h?.lokalkiHjelper === 1) { ny = a; nyKan = h.kan ?? {}; nyBegge = h.begge === true; break; } } catch { /* ikke denne */ }
     }
-    adresse = ny; kan = nyKan; sist = Date.now();
+    adresse = ny; kan = nyKan; begge = nyBegge; sist = Date.now();
     if (foer !== JSON.stringify([adresse, tilstand()])) vedEndring();
   }
   const sjekk = () => gaar ??= sjekkNaa().catch(() => { adresse = null; kan = {}; }).finally(() => { gaar = null; });
   const klar = hva => !!adresse && kan[hva]?.ja === true;
   const tilstand = () => ({ klar: klar('bilde') });
 
+  /** Det velger.mjs trenger å vite om Macen */
+  const evner = () => ({ tekst: klar('bilde'), tale: klar('tale'), bilde: klar('bilde'), begge: !!adresse && begge });
+  /** Gemma på Macen svarer. Gir en vanlig fetch-Response med hendelsesstrøm, samme form som llama-server, eller null. */
+  async function chat(meldinger, signal) {
+    if (!klar('bilde')) await sjekk();
+    if (!klar('bilde')) return null;
+    try {
+      const r = await hent(adresse + '/chat', { method: 'POST', body: JSON.stringify({ meldinger }), headers: { ...HODE, 'Content-Type': 'application/json' }, redirect: 'error', signal });
+      if (r.ok) return r;
+      await r.body?.cancel(); logg(`MacBooken tok ikke samtalen (HTTP ${r.status}).`);
+    } catch (e) { if (signal?.aborted) throw e; logg(`MacBooken tok ikke samtalen (${e.name}).`); }
+    sist = 0; void sjekk(); return null;
+  }
   async function jobb(hva, valg, frist) {
     if (Date.now() - sist > hvert * 2 || !klar(hva)) await sjekk();
     if (!klar(hva)) return null;
@@ -85,7 +98,7 @@ export function lagMachjelper({ status = tailscale, hent = fetch, logg = () => {
     return ut;
   }
   return {
-    tale, bilde, lesBilder, sjekk, tilstand, klar,
+    tale, bilde, chat, evner, lesBilder, sjekk, tilstand, klar,
     start(f = () => {}) { vedEndring = f; void sjekk(); tidtaker = setInterval(sjekk, hvert); tidtaker.unref(); },
     stopp() { clearInterval(tidtaker); },
   };
