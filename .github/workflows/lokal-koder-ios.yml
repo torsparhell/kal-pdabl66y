@@ -9,7 +9,7 @@ jobs:
   iphone:
     if: github.actor == github.repository_owner
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 300
+    timeout-minutes: 720
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -43,10 +43,18 @@ jobs:
           [ -n "$TS" ] || { echo "::warning::Fant ikke Tailscale"; exit 0; }
           V=$("$TS" status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((p["DNSName"].rstrip(".") for p in d.get("Peer",{}).values() if p.get("HostName","").lower()=="visning"),""))' || true)
           [ -n "$V" ] || { echo "::warning::Fant ikke PC-en i Tailscale"; exit 0; }
-          echo "::add-mask::$V"; echo "LOKALKI_URL=https://$V" >> "$GITHUB_ENV"
-          curl -s -o "$RUNNER_TEMP/t.json" -m 15 -w "PC-en svarte %{http_code}\n" "https://$V/api/tilstand" || echo "PC-en svarte ikke"
-          head -c 300 "$RUNNER_TEMP/t.json"; echo
-          "$TS" status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print("PC-er i Tailscale:", sorted((p.get("HostName"), p.get("OS"), p.get("Online")) for p in d.get("Peer",{}).values()))'
+          echo "::add-mask::$V"; echo "LOKALKI_URL=https://$V:9942" >> "$GITHUB_ENV"
+          curl -s -o "$RUNNER_TEMP/t.json" -m 15 -w "PC-en svarte %{http_code}\n" "https://$V:9942/api/tilstand" || echo "PC-en svarte ikke"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("Modeller:", ", ".join(m["id"] for m in d.get("modeller",[])) or str(d)[:200])' "$RUNNER_TEMP/t.json" || true
+      # Skjermkortet på PC-en har plass til én modell om gangen, så iPhone-prøvene venter til PC-prøvene er ferdige.
+      - name: Vent til PC-en er ledig
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          grep -q -- --modell lokal-koder/prover/ko-ios.json || exit 0
+          for i in $(seq 1 200); do
+            N=0; for w in gjory-prove.yml lokal-koder.yml; do for st in in_progress queued; do
+              n=$(curl -s -m 20 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$w/runs?status=$st&per_page=5" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("total_count",1))' 2>/dev/null || echo 1); N=$((N+n)); done; done
+            [ "$N" = 0 ] && { echo "PC-en er ledig"; exit 0; }; sleep 90; done; echo "::error::PC-en ble aldri ledig"; exit 1
       - name: Kjør køen, og lever svaret etter hver prøve
         env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
         run: |

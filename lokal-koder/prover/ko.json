@@ -23,15 +23,5 @@
   "navn": "smaa-qwen-uten-regler",
   "modell": "bit-qwen4-syn",
   "kjor": "smaa.mjs bit-qwen4-syn --uten-regler --bare regler,lur,endring --ut ut/smaa-qwen-uten-regler.json"
- },
- {
-  "navn": "abo-enkel",
-  "modell": "bit-qwen4-syn",
-  "kjor": "app.mjs abo enkel --modell bit-qwen4-syn --uten krav,fasit,bilder,kontroll,regler --maks 80 --byggmin 80"
- },
- {
-  "navn": "abo-full",
-  "modell": "bit-qwen4-syn",
-  "kjor": "app.mjs abo full --modell bit-qwen4-syn --kontroll bit-glimmer-3 --maks 80 --byggmin 45"
  }
 ]
