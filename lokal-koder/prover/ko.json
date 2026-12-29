@@ -1,32 +1,17 @@
 [
  {
-  "navn": "epost-qwen4",
-  "modell": "qwen4-35b",
-  "kjor": "epost.mjs qwen4-35b --ut ut/epost.json --maks 20"
- },
- {
-  "navn": "epost-muse3",
-  "modell": "bit-glimmer-3",
-  "kjor": "epost.mjs bit-glimmer-3 --ut ut/epost.json --maks 20"
- },
- {
-  "navn": "epost-gemma12",
-  "modell": "gemma-4-12b",
-  "kjor": "epost.mjs gemma-4-12b --ut ut/epost.json --maks 20"
- },
- {
-  "navn": "epost-gptoss",
-  "modell": "gpt-oss-20b",
-  "kjor": "epost.mjs gpt-oss-20b --ut ut/epost.json --maks 20"
- },
- {
-  "navn": "epost-muse-liten",
-  "modell": "glimmer-liten",
-  "kjor": "epost.mjs glimmer-liten --ut ut/epost.json --maks 20"
- },
- {
-  "navn": "gjory-qwen-bilder",
+  "navn": "gjory-opusliste-qwen",
   "modell": "bit-qwen4-syn",
-  "kjor": "app.mjs gjory qwen-bilder --modell bit-qwen4-syn --oppgave bilder --uten krav,fasit,kontroll --start-med lokal-koder/prover/gjory/qwen-foer/src --maks 40"
+  "kjor": "app.mjs gjory opusliste-qwen --modell bit-qwen4-syn --oppgave rett --uten krav,fasit,bilder,kontroll --start-med lokal-koder/prover/gjory/qwen-foer/src --bestilling lokal-koder/prover/gjory/RETT-opus.md --maks 35 --byggmin 35"
+ },
+ {
+  "navn": "gjory-sonnetliste-qwen",
+  "modell": "bit-qwen4-syn",
+  "kjor": "app.mjs gjory sonnetliste-qwen --modell bit-qwen4-syn --oppgave rett --uten krav,fasit,bilder,kontroll --start-med lokal-koder/prover/gjory/qwen-foer/src --bestilling lokal-koder/prover/gjory/RETT-sonnet.md --maks 35 --byggmin 35"
+ },
+ {
+  "navn": "gjory-sonnetliste-muse",
+  "modell": "bit-glimmer-3",
+  "kjor": "app.mjs gjory sonnetliste-muse --modell bit-glimmer-3 --oppgave rett --uten krav,fasit,bilder,kontroll --start-med lokal-koder/prover/gjory/qwen-foer/src --bestilling lokal-koder/prover/gjory/RETT-sonnet.md --maks 45 --byggmin 45"
  }
 ]
