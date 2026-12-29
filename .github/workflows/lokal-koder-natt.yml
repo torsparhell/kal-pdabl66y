@@ -1,0 +1,59 @@
+# Bakgrunnsprøver av lokale modeller, med lavest prioritet (Tor 29.12.2026). Tvilesjekken på søndager legger dem i køen: ko-bakgrunn.json på grenen lokal-koder-ko.
+# Går bare om natta, bare når skjermkortet er ledig, én prøve om gangen, så andre bygg slipper til imellom. Bare innstillinger og modellfiler, aldri nye programmer.
+# Svarene havner i bakgrunn/<navn>/ på grenen lokal-koder-svar. Koden ligger på grenen lokal-koder.
+name: Lokal koder, bakgrunn
+on:
+  schedule: [{ cron: "23 0 * * *" }]
+  workflow_dispatch:
+concurrency: { group: lokal-koder-natt, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  plukk:
+    if: github.repository == 'torsparhell/kal-pdabl66y'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, actions: read }
+    outputs: { liste: "${{ steps.p.outputs.liste }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: lokal-koder, persist-credentials: false, path: kode }
+      - uses: actions/checkout@v4
+        with: { ref: lokal-koder-ko, persist-credentials: false, path: ko }
+      - uses: actions/checkout@v4
+        with: { ref: lokal-koder-svar, persist-credentials: false, path: svar }
+      - id: p
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          L=$(node kode/lokal-koder/prover/bakgrunn.mjs plukk ko/ko-bakgrunn.json svar)
+          for w in lokal-koder.yml lokal-koder-ios.yml lokal-koder-opencode.yml; do for s in in_progress queued pending; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$w/runs?status=$s&per_page=1" -q .total_count 2>/dev/null || echo 0); case "$n" in ''|*[!0-9]*) n=0;; esac
+            [ "$n" = 0 ] || { echo "Andre modellprøver går foran ($w)"; L='[]'; }; done; done
+          echo "liste=$L" >> "$GITHUB_OUTPUT"; echo "$L"
+  prove:
+    needs: plukk
+    if: needs.plukk.outputs.liste != '[]' && needs.plukk.outputs.liste != ''
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { p: "${{ fromJSON(needs.plukk.outputs.liste) }}" } }
+    name: "${{ matrix.p.navn }}"
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 120
+    permissions: { contents: write }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: lokal-koder, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: ./.github/actions/android-pc
+        with: { lager: test }
+      - id: ledig
+        run: node lokal-koder/prover/bakgrunn.mjs ledig && echo "ja=1" >> "$GITHUB_OUTPUT" || echo "Prøver igjen neste natt"
+      - id: kjor
+        if: steps.ledig.outputs.ja == '1'
+        env: { P: "${{ toJSON(matrix.p) }}" }
+        run: node lokal-koder/prover/bakgrunn.mjs kjor "$P" && echo "ja=1" >> "$GITHUB_OUTPUT" || echo "Modellen ble tatt i bruk. Prøver igjen neste natt"
+      - if: steps.kjor.outputs.ja == '1'
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never, NAVN: "${{ matrix.p.navn }}" }
+        run: |
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"; unset GH_TOKEN
+          for i in 1 2 3 4; do S="$RUNNER_TEMP/svar-$GITHUB_RUN_ID-$NAVN-$i"; timeout 100 git -c credential.helper= clone -q --depth 1 -b lokal-koder-svar "https://github.com/$GITHUB_REPOSITORY" "$S" </dev/null || continue; mkdir -p "$S/bakgrunn/$NAVN"; cp -r ut/. "$S/bakgrunn/$NAVN/"
+            (cd "$S" && git add -f . && git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Bakgrunn: $NAVN [skip ci]" && timeout 120 git -c credential.helper= -c http.extraheader="$H" push -q origin HEAD:lokal-koder-svar </dev/null) && exit 0; sleep 8; done; exit 1
