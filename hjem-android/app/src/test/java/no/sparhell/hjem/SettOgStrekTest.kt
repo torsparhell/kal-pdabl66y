@@ -8,6 +8,7 @@ import org.junit.runner.RunWith
 
 /** Kontrollrunden 26.12.2026: «Sett» og svart strek skal virke som på iPhone og Mac. Oppdiktede beskjeder. */
 @RunWith(AndroidJUnit4::class)
+@org.robolectric.annotation.Config(sdk = [35])
 class SettOgStrekTest {
     private fun beskjed(id: String, til: String, sett: String? = null) =
         Beskjed(id, "Kari", til, "Hei", null, sett, "2026-12-26T10:00:00Z")
