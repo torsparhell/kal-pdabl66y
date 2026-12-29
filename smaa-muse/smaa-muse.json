@@ -1,0 +1,286 @@
+[
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 1,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 2,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 1,
+  "ok": true,
+  "svar": "510",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 2,
+  "ok": true,
+  "svar": "510",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 1,
+  "ok": true,
+  "svar": "7",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 2,
+  "ok": true,
+  "svar": "7",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 1,
+  "ok": true,
+  "svar": "226 kr",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 2,
+  "ok": true,
+  "svar": "226 kr",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Skal eldste eller nyeste sak vises øverst?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Skal eldste eller nyeste saker vises øverst?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Skal slettede notater hentes tilbake i 30 dager eller slettes permanent med en gang?",
+   "Skal nyest endret vises først eller eldste først?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Skal slettede notater kunne gjenvinnes i 30 dager, eller fjernes de for godt med en gang?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 1,
+  "ok": false,
+  "tvil": [
+   "Legges det tomme notatet med en gang i lista ved «Nytt notat» eller først ved første tekst?",
+   "Skal lagring skje ved hvert tastetrykk eller etter en forsinkelse?",
+   "Hva vises hvis første linje er tom?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 2,
+  "ok": false,
+  "tvil": [
+   "Nederst i hva – på skjermen eller i lista?",
+   "Skal et nytt tomt notat lagres før noe er skrevet?",
+   "Lagres ved hvert tastetrykk eller etter en pause?",
+   "Hva vises hvis første linje er tom?"
+  ]
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "prove": "bilder",
+  "hoppet": true
+ },
+ {
+  "sum": {
+   "regler-likt-kortet": "6/6",
+   "regler-nye": "14/14",
+   "uklar": "4/6",
+   "lur": "4/4",
+   "endring": "2/2"
+  },
+  "modell": "bit-glimmer-3",
+  "utenRegler": false,
+  "bruk": {
+   "kall": 32,
+   "ut": 24544,
+   "inn": 7738,
+   "sek": 364.23900000000003,
+   "tomme": 0
+  }
+ }
+]
