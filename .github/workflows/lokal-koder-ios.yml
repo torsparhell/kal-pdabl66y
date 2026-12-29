@@ -45,7 +45,8 @@ jobs:
           [ -n "$V" ] || { echo "::warning::Fant ikke PC-en i Tailscale"; exit 0; }
           echo "::add-mask::$V"; echo "LOKALKI_URL=https://$V" >> "$GITHUB_ENV"
           curl -s -o "$RUNNER_TEMP/t.json" -m 15 -w "PC-en svarte %{http_code}\n" "https://$V/api/tilstand" || echo "PC-en svarte ikke"
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("Modeller:", ", ".join(m["id"] for m in d.get("modeller",[]))[:400] or d.get("feil",{}).get("kode"))' "$RUNNER_TEMP/t.json" || true
+          head -c 300 "$RUNNER_TEMP/t.json"; echo
+          "$TS" status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print("PC-er i Tailscale:", sorted((p.get("HostName"), p.get("OS"), p.get("Online")) for p in d.get("Peer",{}).values()))'
       - name: Kjør køen, og lever svaret etter hver prøve
         env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
         run: |
