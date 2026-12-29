@@ -18,14 +18,22 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            modelltest
+            brev-windows
+            .github
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
       - run: node modelltest/kjor.mjs
       - name: Lever krypterte svar
         if: always()
         run: |
           git add modelltest/ut
-          git -c user.name=modelltest -c user.email=modelltest@users.noreply.github.com commit -m "modelltest: svar [skip ci]"
+          git diff --cached --quiet; if ($LASTEXITCODE -ne 0) { git -c user.name=modelltest -c user.email=modelltest@users.noreply.github.com commit -m "modelltest: svar [skip ci]" }
           git pull --rebase origin modelltest
           git push origin HEAD:modelltest

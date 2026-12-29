@@ -1,11 +1,139 @@
-// Prøvejobb: får byggemaskinen kontakt med Lokal KI? Bare lesing, ingen modell lastes.
-import fs from 'node:fs'; import { lagre } from './krypt.mjs';
-const ut = { node: process.version };
-const les = f => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return 'FEIL ' + e.code; } };
-ut.api = les('N:\\LokalKI\\API.md');
-for (const sti of ['/api/tilstand', '/api/modeller']) {
-  try { const r = await fetch('http://127.0.0.1:9932' + sti, { signal: AbortSignal.timeout(15000) }); ut[sti] = { status: r.status, tekst: (await r.text()).slice(0, 60000) }; }
-  catch (e) { ut[sti] = { feil: String(e.cause?.code || e.message) }; }
+// Tester lokale modeller på feilretting. Kjøres på Tors PC. Alle svar krypteres.
+import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import http from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { lagre } from './krypt.mjs'; import { smaa, brev } from './oppgaver.mjs';
+const MODELLER = ['qwen-liten', 'gemma-4-12b', 'qwen4-35b'];
+const rot = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-'));
+const res = { start: new Date().toISOString(), smaa: [], brev: [], logg: [] };
+
+function kall(sti, kropp, ms = 900000) {
+  return new Promise((ok) => {
+    const data = JSON.stringify(kropp ?? {});
+    const r = http.request({ host: '127.0.0.1', port: 9932, path: sti, method: kropp === null ? 'GET' : 'POST',
+      headers: { 'X-LokalKI': '1', 'Content-Type': 'application/json' } }, (s) => {
+      let t = ''; s.setEncoding('utf8'); s.on('data', (d) => (t += d));
+      s.on('end', () => { try { ok({ status: s.statusCode, ...JSON.parse(t) }); } catch { ok({ status: s.statusCode, tekst: t }); } });
+    });
+    r.setTimeout(ms, () => r.destroy(new Error('tidsgrense')));
+    r.on('error', (e) => ok({ status: 0, feil: { kode: e.message } }));
+    if (kropp !== null) r.write(data); r.end();
+  });
 }
-lagre('prove', ut);
-console.log('ferdig');
+async function spor(modell, meldinger) {
+  const t = Date.now();
+  const kropp = { modell, strom: false, meldinger, maksTokens: 8000, temperatur: 0.2, kontekst: modell === 'qwen4-35b' ? 65536 : 32768 };
+  let s = await kall('/api/chat', kropp);
+  if (s.status === 409 && s.bytt) s = await kall('/api/chat', { ...kropp, bytt: s.bytt });
+  const sek = (Date.now() - t) / 1000;
+  if (s.status !== 200) res.logg.push({ modell, status: s.status, feil: s.feil ?? s.tekst });
+  return { tekst: s.status === 200 ? s.tekst ?? '' : '', sek, ut: s.timings?.predicted_n ?? 0, fart: s.timings?.predicted_per_second ?? 0 };
+}
+const kjor = (cmd, args, cwd, ms = 180000) => {
+  const p = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: ms });
+  return { ok: p.status === 0, ut: ((p.stdout || '') + (p.stderr || '') + (p.error?.message || '')).slice(-2500) };
+};
+// Modellskrevet kode kjøres på PC-en: stopp alt som rører filer, nett og programmer.
+const farlig = /child_process|node:fs|from 'fs'|require\(|process\.|fetch\(|\bimport\(|System\.IO|System\.Net|System\.Diagnostics|Process\.|File\.|Directory\.|HttpClient|Socket|Registry|DllImport|Environment\./;
+
+function testSmaa(o, kode) {
+  const d = fs.mkdtempSync(path.join(rot, 's-'));
+  if (farlig.test(kode)) return { ok: false, ut: 'Avvist: koden bruker filer, nett eller programmer.' };
+  if (o.sprak === 'js') {
+    fs.writeFileSync(path.join(d, 'k.mjs'), kode); fs.writeFileSync(path.join(d, 't.mjs'), o.test);
+    return kjor(process.execPath, ['t.mjs'], d, 20000);
+  }
+  fs.writeFileSync(path.join(d, 'K.cs'), kode);
+  fs.writeFileSync(path.join(d, 'Program.cs'), `void Sjekk(bool b, [System.Runtime.CompilerServices.CallerArgumentExpression("b")] string u = "") { if (!b) throw new System.Exception("Feilet: " + u); }\n${o.test}\n`);
+  fs.writeFileSync(path.join(d, 't.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>');
+  return kjor('dotnet', ['run', '-c', 'Release'], d);
+}
+async function trinn1(modell) {
+  for (const o of smaa) {
+    const m = [{ role: 'user', content: `Du retter en feil. Tor melder: ${o.klage}\nSvar med HELE den rettede fila i én kodeblokk, ingenting mer. Behold navn og signaturer.\n\n\`\`\`\n${o.kode}\n\`\`\`` }];
+    const r = { modell, id: o.id, ok: false, forsok: 0, sek: 0, ut: 0 };
+    for (let n = 1; n <= 3 && !r.ok; n++) {
+      const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart;
+      const kode = [...s.tekst.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].pop()?.[1] ?? s.tekst;
+      const t = testSmaa(o, kode); r.ok = t.ok; r.kode = kode; r.feilut = t.ok ? '' : t.ut;
+      m.push({ role: 'assistant', content: s.tekst || '(tomt)' }, { role: 'user', content: `Testen feiler fortsatt:\n${t.ut.slice(-1200)}\nSvar med hele fila på nytt.` });
+    }
+    res.smaa.push(r); console.log('trinn1', modell, o.id, r.ok, r.forsok);
+  }
+}
+// --- trinn 2 ---
+const kilde = path.resolve('brev-windows');
+const norm = (s) => s.replace(/\r\n/g, '\n').replace(/^\uFEFF/, '');
+function nyKopi(o) {
+  const d = path.join(rot, 'b-' + Math.random().toString(36).slice(2));
+  for (const n of ['Brev.Core', 'Brev.Core.Tests']) fs.cpSync(path.join(kilde, n), path.join(d, n), { recursive: true });
+  for (const n of fs.readdirSync(kilde)) if (/^Directory\./.test(n)) fs.copyFileSync(path.join(kilde, n), path.join(d, n));
+  const f = path.join(d, 'Brev.Core', o.fil), t = norm(fs.readFileSync(f, 'utf8'));
+  if (!t.includes(o.fra)) return { d, feil: 'fant ikke stedet' };
+  fs.writeFileSync(f, t.replace(o.fra, () => o.til));
+  return { d };
+}
+const test = (d) => kjor('dotnet', ['test', 'Brev.Core.Tests/Brev.Core.Tests.csproj', '-c', 'Release'], d, 400000);
+function bruk(d, svar) {
+  const blokker = [...norm(svar).matchAll(/FIL:\s*([\w.]+\.cs)\s*\n(?:```\w*\n)?<<<<<<< FINN\n([\s\S]*?)\n=======\n([\s\S]*?)\n?>>>>>>> SLUTT/g)];
+  if (!blokker.length) return 'Fant ingen blokk i riktig format.';
+  for (const [, fil, fra, til] of blokker) {
+    const f = path.join(d, 'Brev.Core', path.basename(fil));
+    if (!fs.existsSync(f)) return `Fila ${fil} finnes ikke.`;
+    const t = norm(fs.readFileSync(f, 'utf8'));
+    if (t.split(fra).length !== 2) return `Teksten under FINN må stå nøyaktig én gang i ${fil}.`;
+    if (farlig.test(til) && !farlig.test(fra)) return 'Avvist: endringen bruker filer, nett eller programmer.';
+    fs.writeFileSync(f, t.replace(fra, () => til));
+  }
+  return null;
+}
+async function trinn2(modell) {
+  for (const o of brev) {
+    if (!o.gyldig) continue;
+    const { d } = nyKopi(o);
+    const core = path.join(d, 'Brev.Core');
+    const liste = fs.readdirSync(core).filter((f) => f.endsWith('.cs')).map((f) => {
+      const t = fs.readFileSync(path.join(core, f), 'utf8');
+      const om = (t.match(/<summary>\s*([\s\S]*?)<\/summary>/)?.[1] ?? '').replace(/\/\/\/|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+      return `${f} (${t.split('\n').length} linjer): ${om}`;
+    }).join('\n');
+    const r = { modell, id: o.id, ok: false, riktigFil: false, forsok: 0, sek: 0, ut: 0 };
+    const v = await spor(modell, [{ role: 'user', content: `E-postappen Brev (C#). Tor melder: «${o.klage}»\nFilene i kjernen:\n${liste}\n\nHvilke filer (høyst 2) må du lese? Svar bare med filnavnene, ett per linje, mest sannsynlig først.` }]);
+    r.sek += v.sek; r.ut += v.ut;
+    const valg = [...new Set(v.tekst.match(/[\w]+\.cs/g) ?? [])].filter((f) => fs.existsSync(path.join(core, f))).slice(0, 2);
+    r.valg = valg; r.riktigFil = valg.includes(o.fil);
+    // Fant den ikke fila, får den den likevel, så rettingen kan måles for seg.
+    const filer = r.riktigFil ? valg : [o.fil];
+    const tekst = filer.map((f) => `=== ${f} ===\n${norm(fs.readFileSync(path.join(core, f), 'utf8'))}`).join('\n\n').slice(0, 70000);
+    const m = [{ role: 'user', content: `E-postappen Brev (C#). Tor melder: «${o.klage}»\nFinn årsaken og rett den med en så liten endring som mulig. Svar kort med årsaken, og så endringen nøyaktig slik:\nFIL: Navn.cs\n<<<<<<< FINN\nlinjene slik de står nå, ordrett\n=======\nnye linjer\n>>>>>>> SLUTT\n\n${tekst}` }];
+    for (let n = 1; n <= 3 && !r.ok; n++) {
+      const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart; r.svar = s.tekst.slice(0, 4000);
+      const k = nyKopi(o);
+      const feil = bruk(k.d, s.tekst);
+      const t = feil ? { ok: false, ut: feil } : test(k.d);
+      r.ok = t.ok; r.feilut = t.ok ? '' : t.ut.slice(-800);
+      m.push({ role: 'assistant', content: s.tekst || '(tomt)' }, { role: 'user', content: `Ikke løst ennå (endringen din er forkastet, fila er som før):\n${t.ut.slice(-1200)}\nPrøv igjen i samme format.` });
+    }
+    res.brev.push(r); console.log('trinn2', modell, o.id, r.ok, r.riktigFil, r.forsok);
+  }
+}
+function lever(tekst) {
+  lagre('trinn12', res);
+  const g = (a) => spawnSync('git', ['-c', 'user.name=modelltest', '-c', 'user.email=modelltest@users.noreply.github.com', ...a], { encoding: 'utf8' });
+  g(['add', 'modelltest/ut']); g(['commit', '-m', `modelltest: ${tekst} [skip ci]`]); g(['pull', '--rebase', 'origin', 'modelltest']); g(['push', 'origin', 'HEAD:modelltest']);
+}
+try {
+  // Kontroll: testene skal være grønne før, og røde med hver planta feil.
+  const ren = nyKopi({ fil: 'Emne.cs', fra: '', til: '' });
+  res.grunnlinje = test(ren.d);
+  for (const o of brev) { const k = nyKopi(o); o.gyldig = !k.feil && res.grunnlinje.ok && !test(k.d).ok; res.logg.push({ plantet: o.id, gyldig: o.gyldig, feil: k.feil }); }
+  res.smaaKontroll = smaa.map((o) => ({ id: o.id, rodFoer: !testSmaa(o, o.kode).ok }));
+  lever('kontroll');
+  for (const modell of MODELLER) {
+    await trinn1(modell); lever(`trinn 1 ${modell}`);
+    await trinn2(modell); lever(`trinn 2 ${modell}`);
+    await kall('/api/last-ut', {});
+  }
+} finally {
+  await kall('/api/last-ut', {});
+  res.slutt = new Date().toISOString(); lagre('trinn12', res);
+}
