@@ -104,6 +104,10 @@ final class Motor {
     /// Svaret som kan hentes igjen fra PC-en
     @ObservationIgnored var svarId: String?
     @ObservationIgnored var iBakgrunnen = false
+    /// «Snakk sammen» er på: svarene skal være korte og muntlige
+    @ObservationIgnored var muntlig = false
+    @ObservationIgnored private var velger = false
+    @ObservationIgnored private var sistValgt: Date?
 
     @ObservationIgnored private var lokke: Task<Void, Never>?
     @ObservationIgnored private var vekkejobb: Task<Void, Never>?
@@ -196,6 +200,8 @@ final class Motor {
             gammelTjeneste = false   // tjenesten kan være oppdatert mens vi var borte
             Task { await synk() }
             sjekkInk()
+            // Han åpnet appen: finn den beste modellen for en ny samtale. En åpen samtale beholder sin hvis det går.
+            velg(nySamtale: valg.samtale == nil)
         }
         sjekkUtvalg()
         sjekkVentende()
@@ -302,9 +308,36 @@ final class Motor {
         return l.first { $0.id == (ink ? inkModell : valg.skrivTil) } ?? l.first(where: \.erKlar) ?? l.first
     }
     /// Modellen ser selv, eller bildehjelperen kan lese bildet for den nå. Hjelperen brukes aldri i inkognito.
-    func serBilder(_ id: String) -> Bool { tilstand?.modell(id)?.kanSeBilder == true || (ink == nil && !usensurert(id) && tilstand?.bildehjelper?.klar == true) }
+    func serBilder(_ id: String) -> Bool { serSelv(id) || (ink == nil && !usensurert(id) && tilstand?.bildehjelper?.klar == true) }
     /// Bildene skal være med i meldingen. PC-en husker det som er lest, også når Mac-en er borte.
-    func senderBilder(_ id: String) -> Bool { tilstand?.modell(id)?.kanSeBilder == true || (ink == nil && !usensurert(id) && tilstand?.bildehjelper != nil) }
+    private func serSelv(_ id: String) -> Bool {
+        if let m = tilstand?.modell(id) { return m.kanSeBilder }
+        return tilstand?.lastet(id)?.bilder == true   // modellen på Mac-en står ikke i lista over PC-ens modeller
+    }
+    func senderBilder(_ id: String) -> Bool { serSelv(id) || (ink == nil && !usensurert(id) && tilstand?.bildehjelper != nil) }
+
+    func settAutomatisk(_ paa: Bool) {
+        valg.automatisk = paa
+        sistValgt = nil
+        if paa { velg(nySamtale: valg.samtale == nil) }
+    }
+    /// Bare i automatisk modus: ber PC-en velge modell og maskin ut fra det som er ledig nå (Tor 29.12.2026).
+    /// Aldri i inkognito, og aldri mens et svar skrives.
+    func velg(tale: Bool = false, nySamtale: Bool) {
+        guard valg.automatisk, ink == nil, svarer == nil, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
+        if !tale, let s = sistValgt, Date().timeIntervalSince(s) < 20, mottaker != nil { return }
+        velger = true; sistValgt = Date()
+        struct Behov: Encodable { var tale: Bool; var bilde = false }
+        struct Kall: Encodable { var behov: Behov; var nySamtale: Bool }
+        struct Svar: Decodable { var modell: String? }
+        Task { [weak self] in
+            defer { self?.velger = false }
+            do {
+                let d = try await t.post("velg", Kall(behov: Behov(tale: tale), nySamtale: nySamtale), frist: 30)
+                if let id = (try? JSONDecoder().decode(Svar.self, from: d))?.modell, let self, !self.usensurert(id) { self.valg.skrivTil = id }
+            } catch { Motorfeil.av(error).logg(.modeller) }   // han kan fortsatt velge selv
+        }
+    }
 
     func forslag(bilder: Bool) -> [Modell] {
         guard let t = tilstand else { return [] }

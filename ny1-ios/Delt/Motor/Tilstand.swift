@@ -40,8 +40,10 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var kanFortsette = false
     /// En bildemodell (på Mac-en) kan lese bildet for modeller som ikke ser selv. nil: tjenesten har ikke dette.
     var bildehjelper: Bildehjelper?
+    /// Tjenesten velger selv modell og maskin (POST /api/velg)
+    var kanVelge = false
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -53,6 +55,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
         kanFlere = c.contains(.flere); flere = c.valgfri(.flere)
         kanFortsette = c.verdi(.kanFortsette, false)
         bildehjelper = c.valgfri(.bildehjelper)
+        kanVelge = c.verdi(.kanVelge, false)
         harNett = c.contains(.nett) && (try? c.decodeNil(forKey: .nett)) == false
     }
 

@@ -24,9 +24,7 @@ struct Rot: View {
         .onAppear { inn() }
         .onChange(of: ramme.sti) { gammel, ny in
             // Tilbake fra samtalen til startsiden: der begynner en ny. Den gamle ligger under Samtaler.
-            if gammel.contains(.samtale), !ny.contains(.samtale), !ny.contains(.snakk) { motor.aapne(nil) }
-            // Samtalen fra «Snakk sammen» ligger klar når han går tilbake
-            else if gammel.last == .snakk, ny.isEmpty, motor.apen != nil { ramme.visSamtale() }
+            if gammel.contains(.samtale), !ny.contains(.samtale) { ramme.sluttSnakk(); motor.aapne(nil) }
         }
     }
     private struct Inkdeksel: ViewModifier {
@@ -48,7 +46,6 @@ struct Rot: View {
         case .samtale: SamtaleSide(ramme: ramme)
         case .samtaler: SamtalerSide(ramme: ramme)
         case .modeller: ModellerSide(ramme: ramme)
-        case .snakk: SnakkSide(ramme: ramme)
         case .innstillinger: InnstillingerSide(ramme: ramme)
         case .logg: LoggSide(motor: motor)
         }

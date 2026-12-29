@@ -96,7 +96,7 @@ extension Motor {
             if valg.samtale == nil { valg.samtale = id; apen = post(id)?.samtale }
         }
         if Self.erInk(id) { sendInk(id) } else { valg.rull[id] = .init(melding: 0, bunn: true) }
-        nyttSvar(id, modell, muntlig: muntlig)
+        nyttSvar(id, modell, muntlig: muntlig || self.muntlig)
     }
 
     private func nyttSvar(_ id: String, _ modell: String, muntlig: Bool = false) {

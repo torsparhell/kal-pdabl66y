@@ -47,6 +47,7 @@ extension Motor {
         valg.samtale = id
         apen = id.flatMap { post($0)?.samtale }
         bytterUtkast = true; utkast = lager.utkast(utkastId); bytterUtkast = false
+        if id == nil { velg(nySamtale: true) }
         guard let id, id != svarer else { return }
         Task { await friskOpp(id) }
     }

@@ -7,6 +7,8 @@ import Foundation
 final class Opplesing: NSObject, AVSpeechSynthesizerDelegate {
     /// Nøkkelen til det som leses nå (melding og modell), til knappen
     private(set) var leser: String?
+    /// Setningen som leses akkurat nå
+    private(set) var setning: String?
     @ObservationIgnored private let stemme = AVSpeechSynthesizer()
     @ObservationIgnored private var igjen = 0
     @ObservationIgnored var ferdig: (() -> Void)?
@@ -36,14 +38,18 @@ final class Opplesing: NSObject, AVSpeechSynthesizerDelegate {
         stemme.speak(u)
     }
     var snakker: Bool { igjen > 0 }
-    func stopp() { igjen = 0; leser = nil; stemme.stopSpeaking(at: .immediate) }
+    func stopp() { igjen = 0; leser = nil; setning = nil; stemme.stopSpeaking(at: .immediate) }
 
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
         Task { @MainActor in
             guard self.igjen > 0 else { return }
             self.igjen -= 1
-            if self.igjen == 0 { self.leser = nil; self.ferdig?() }
+            if self.igjen == 0 { self.leser = nil; self.setning = nil; self.ferdig?() }
         }
+    }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) {
+        let t = u.speechString.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { @MainActor in if self.igjen > 0 { self.setning = t } }
     }
 
     /// Uten markdown-tegn, kode og adresser

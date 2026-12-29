@@ -120,7 +120,7 @@ final class Taleopptaker {
 }
 
 /// Det dikteringen har hørt. Fylles fra lydtråden.
-private final class Diktatboks: @unchecked Sendable {
+final class Diktatboks: @unchecked Sendable {
     private let las = NSLock()
     private var for_ = "", naa = "", ferdig_ = false, nivaa_ = 0.0
     var nivaa: Double { get { las.withLock { nivaa_ } } set { las.withLock { nivaa_ = newValue } } }
@@ -139,7 +139,7 @@ private final class Diktatboks: @unchecked Sendable {
 
 /// Apples diktering, bare på enheten: lyden går ingen steder
 @MainActor
-private final class Diktat {
+final class Diktat {
     let boks = Diktatboks()
     private let motor = AVAudioEngine()
     private let forespoersel = SFSpeechAudioBufferRecognitionRequest()
@@ -172,7 +172,7 @@ private final class Diktat {
             boks.nivaa = max(0, min(1, (db + 50) / 50))
         }
     }
-    private nonisolated static func lytt(_ g: SFSpeechRecognizer, _ f: SFSpeechAudioBufferRecognitionRequest, _ boks: Diktatboks) -> SFSpeechRecognitionTask {
+    nonisolated static func lytt(_ g: SFSpeechRecognizer, _ f: SFSpeechAudioBufferRecognitionRequest, _ boks: Diktatboks) -> SFSpeechRecognitionTask {
         g.recognitionTask(with: f) { r, feil in
             if let r { boks.hort(r.bestTranscription.formattedString, ytringSlutt: r.speechRecognitionMetadata != nil, sist: r.isFinal) }
             if feil != nil { boks.slutt() }

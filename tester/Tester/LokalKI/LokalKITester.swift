@@ -43,6 +43,10 @@ final class TolkeTester: XCTestCase {
         XCTAssertEqual(try t(#"{"modeller":[],"bildehjelper":{"klar":true}}"#).bildehjelper?.klar, true)
         XCTAssertEqual(try t(#"{"modeller":[],"bildehjelper":{"klar":false}}"#).bildehjelper?.klar, false)
     }
+    func testVelgerSelv() throws {
+        XCTAssertFalse(try JSONDecoder().decode(Tilstand.self, from: Data(#"{"modeller":[]}"#.utf8)).kanVelge, "eldre tjeneste")
+        XCTAssertTrue(try JSONDecoder().decode(Tilstand.self, from: Data(#"{"modeller":[],"kanVelge":true}"#.utf8)).kanVelge)
+    }
     func testNyttITilstanden() throws {
         func t(_ x: String) throws -> Tilstand { try JSONDecoder().decode(Tilstand.self, from: Data(#"{"modeller":[{"id":"a"}]\#(x)}"#.utf8)) }
         XCTAssertFalse(try t("").kanFlere); XCTAssertFalse(try t("").harNett)

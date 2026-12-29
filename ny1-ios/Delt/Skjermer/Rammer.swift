@@ -4,13 +4,17 @@ import SwiftUI
 /// Det skjermene deler: hvor vi er og boblen
 @MainActor @Observable
 final class Ramme {
-    enum Side: Hashable { case samtale, samtaler, modeller, snakk, innstillinger, logg }
+    enum Side: Hashable { case samtale, samtaler, modeller, innstillinger, logg }
     let motor: Motor
     let tale = Taleopptaker()
     let opplesing = Opplesing()
     var sti: [Side] = []
     var boble: Boble?
     var sokStraks = false
+    /// «Snakk sammen» er på i samtalen som er framme
+    private(set) var snakk: Snakk?
+    /// Skrivefeltet skal ha markøren når samtalen går over til skriving
+    var skrivStraks = 0
     /// Mac: modellene i feltet til høyre
     var visModeller = true
 
@@ -29,8 +33,26 @@ final class Ramme {
         if sti.last != s { sti.append(s) }
     }
     func aapne(_ id: String) {
+        sluttSnakk()
         motor.aapne(id)
         visSamtale()
+    }
+    func snakkSammen() {
+        guard snakk == nil, motor.ink == nil else { return }
+        if tale.tilstand == .tarOpp { tale.avbryt() }
+        opplesing.stopp()
+        if sti.last != .samtale { visSamtale() }
+        let s = Snakk(motor: motor)
+        snakk = s
+        motor.velg(tale: true, nySamtale: motor.apen == nil)
+        Task { await s.start() }
+    }
+    /// Samtalen blir stående. Det han har sagt som ikke er sendt, ligger i skrivefeltet.
+    func sluttSnakk(skriv: Bool = false) {
+        guard let s = snakk else { return }
+        snakk = nil
+        s.stopp()
+        if skriv { skrivStraks += 1 }
     }
     func hjem() { motor.aapne(nil); sti = [] }
     func slett(_ h: Samtalehode) {
@@ -63,6 +85,7 @@ final class Ramme {
     /// Det som ble delt fra en annen app, blir et utkast og sendes med en gang når det har en instruks
     func hentDeling() {
         guard let p = DelPakke.hent() else { return }
+        sluttSnakk()
         Task {
             var u = Utkast(tekst: [p.instruks, p.tekst].filter { !$0.isEmpty }.joined(separator: "\n\n"))
             for f in p.filer { if let v = try? Vedleggsleser.les(f.data, navn: f.navn) { u.vedlegg.append(v) } else { boble = Boble(tekst: "«\(f.navn)» lot seg ikke lese.") } }
@@ -81,7 +104,7 @@ final class Ramme {
         if motor.ink != nil { hjem() }   // widget, Siri og Kontrollsenter går aldri inn i inkognito
         switch i {
         case .skriv: hjem()
-        case .snakk: if sti.last != .snakk { gaaTil(.snakk) }
+        case .snakk: snakkSammen()
         case .modeller: gaaTil(.modeller)
         case .del: hentDeling()
         }
