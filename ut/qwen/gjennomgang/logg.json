@@ -1,0 +1,763 @@
+[
+ {
+  "tid": "2026-12-29T18:03:42.270Z",
+  "runde": 1,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 15.898
+ },
+ {
+  "tid": "2026-12-29T18:04:31.648Z",
+  "runde": 2,
+  "sek": 34,
+  "ut": 2313,
+  "inn": 38,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/main/AndroidManifest.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:04:39.982Z",
+  "runde": 3,
+  "sek": 8,
+  "ut": 137,
+  "inn": 15261,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:04:47.174Z",
+  "runde": 4,
+  "sek": 7,
+  "ut": 56,
+  "inn": 15420,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:04:48.251Z",
+  "runde": 5,
+  "sek": 1,
+  "ut": 60,
+  "inn": 191,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:06:01.526Z",
+  "runde": 6,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 73.273
+ },
+ {
+  "tid": "2026-12-29T18:06:33.263Z",
+  "runde": 7,
+  "sek": 17,
+  "ut": 1108,
+  "inn": 216,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:06:43.983Z",
+  "runde": 8,
+  "sek": 11,
+  "ut": 710,
+  "inn": 241,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:07:24.988Z",
+  "runde": 9,
+  "sek": 41,
+  "ut": 2756,
+  "inn": 45,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:08:08.458Z",
+  "runde": 10,
+  "sek": 43,
+  "ut": 2916,
+  "inn": 71,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:08:09.633Z",
+  "runde": 11,
+  "sek": 1,
+  "ut": 68,
+  "inn": 97,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:08:57.369Z",
+  "runde": 12,
+  "sek": 48,
+  "ut": 3206,
+  "inn": 45,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:09:41.244Z",
+  "runde": 13,
+  "sek": 44,
+  "ut": 2947,
+  "inn": 71,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:10:46.217Z",
+  "runde": 14,
+  "sek": 65,
+  "ut": 4360,
+  "inn": 97,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:11:28.469Z",
+  "runde": 15,
+  "sek": 42,
+  "ut": 2837,
+  "inn": 123,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:12:33.348Z",
+  "runde": 16,
+  "sek": 65,
+  "ut": 4355,
+  "inn": 149,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:13:53.406Z",
+  "runde": 17,
+  "sek": 80,
+  "ut": 5298,
+  "inn": 175,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:14:41.455Z",
+  "runde": 18,
+  "sek": 48,
+  "ut": 3093,
+  "inn": 201,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:14:42.482Z",
+  "runde": 19,
+  "sek": 1,
+  "ut": 55,
+  "inn": 227,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.ktLES:: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:15:20.709Z",
+  "runde": 20,
+  "sek": 38,
+  "ut": 2496,
+  "inn": 544,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:15:57.839Z",
+  "runde": 21,
+  "sek": 37,
+  "ut": 2349,
+  "inn": 568,
+  "fart": 64,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:16:44.118Z",
+  "runde": 22,
+  "sek": 46,
+  "ut": 3022,
+  "inn": 542,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:17:44.756Z",
+  "runde": 23,
+  "sek": 61,
+  "ut": 4073,
+  "inn": 542,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:18:21.406Z",
+  "runde": 24,
+  "sek": 37,
+  "ut": 2442,
+  "inn": 542,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:19:05.836Z",
+  "runde": 25,
+  "sek": 44,
+  "ut": 2972,
+  "inn": 542,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:19:07.631Z",
+  "runde": 26,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 1.793
+ },
+ {
+  "tid": "2026-12-29T18:20:05.628Z",
+  "runde": 27,
+  "sek": 43,
+  "ut": 2851,
+  "inn": 692,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:21:08.361Z",
+  "runde": 28,
+  "sek": 63,
+  "ut": 4141,
+  "inn": 718,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:21:49.215Z",
+  "runde": 29,
+  "sek": 41,
+  "ut": 2719,
+  "inn": 542,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:21:50.681Z",
+  "runde": 30,
+  "sek": 1,
+  "ut": 75,
+  "inn": 542,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.ktLES:: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:22:23.595Z",
+  "runde": 31,
+  "sek": 33,
+  "ut": 2191,
+  "inn": 795,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:22:59.032Z",
+  "runde": 32,
+  "sek": 35,
+  "ut": 2366,
+  "inn": 819,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:23:49.330Z",
+  "runde": 33,
+  "sek": 50,
+  "ut": 3273,
+  "inn": 542,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:24:35.187Z",
+  "runde": 34,
+  "sek": 46,
+  "ut": 3111,
+  "inn": 542,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:25:27.532Z",
+  "runde": 35,
+  "sek": 52,
+  "ut": 3520,
+  "inn": 880,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:25:30.221Z",
+  "runde": 36,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 2.687
+ },
+ {
+  "tid": "2026-12-29T18:26:11.134Z",
+  "runde": 37,
+  "sek": 26,
+  "ut": 1714,
+  "inn": 880,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:26:51.955Z",
+  "runde": 38,
+  "sek": 41,
+  "ut": 2742,
+  "inn": 884,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:27:38.542Z",
+  "runde": 39,
+  "sek": 47,
+  "ut": 3152,
+  "inn": 888,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:28:14.104Z",
+  "runde": 40,
+  "sek": 36,
+  "ut": 2401,
+  "inn": 888,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:28:48.908Z",
+  "runde": 41,
+  "sek": 35,
+  "ut": 2305,
+  "inn": 889,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:28:50.512Z",
+  "runde": 42,
+  "sek": 2,
+  "ut": 65,
+  "inn": 888,
+  "fart": 61,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:29:36.103Z",
+  "runde": 43,
+  "sek": 46,
+  "ut": 2906,
+  "inn": 863,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:29:38.033Z",
+  "runde": 44,
+  "sek": 2,
+  "ut": 91,
+  "inn": 887,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:30:18.509Z",
+  "runde": 45,
+  "sek": 40,
+  "ut": 2697,
+  "inn": 862,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:31:55.210Z",
+  "runde": 46,
+  "sek": 97,
+  "ut": 6566,
+  "inn": 887,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:32:25.443Z",
+  "runde": 47,
+  "sek": 30,
+  "ut": 2031,
+  "inn": 887,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.ktLES:: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:32:54.865Z",
+  "runde": 48,
+  "sek": 29,
+  "ut": 1981,
+  "inn": 888,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:32:56.489Z",
+  "runde": 49,
+  "sek": 2,
+  "ut": 78,
+  "inn": 887,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:33:19.454Z",
+  "runde": 50,
+  "sek": 23,
+  "ut": 1540,
+  "inn": 844,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:33:59.287Z",
+  "runde": 51,
+  "sek": 40,
+  "ut": 2691,
+  "inn": 844,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:34:34.226Z",
+  "runde": 52,
+  "sek": 35,
+  "ut": 2358,
+  "inn": 887,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:34:35.729Z",
+  "runde": 53,
+  "sek": 2,
+  "ut": 70,
+  "inn": 887,
+  "fart": 69,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:35:59.662Z",
+  "runde": 54,
+  "sek": 84,
+  "ut": 5264,
+  "inn": 16970,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:37:43.425Z",
+  "runde": 55,
+  "feil": "MOTORFEIL",
+  "status": 500,
+  "sek": 103.762
+ },
+ {
+  "tid": "2026-12-29T18:39:00.910Z",
+  "runde": 56,
+  "sek": 62,
+  "ut": 3779,
+  "inn": 16574,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:40:44.762Z",
+  "runde": 57,
+  "sek": 104,
+  "ut": 6637,
+  "inn": 16576,
+  "fart": 68,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:42:03.590Z",
+  "runde": 58,
+  "sek": 79,
+  "ut": 4848,
+  "inn": 16576,
+  "fart": 67,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:43:02.468Z",
+  "runde": 59,
+  "sek": 59,
+  "ut": 3457,
+  "inn": 16576,
+  "fart": 66,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:45:10.447Z",
+  "runde": 60,
+  "sek": 98,
+  "ut": 5940,
+  "inn": 16810,
+  "fart": 65,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > regel2FeriedagMidtIIntervall FAILED\n    java.lang.AssertionError: expected:<2026-03-13> but was:<"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:47:03.109Z",
+  "resultat": true,
+  "maate": "gjennomgang",
+  "navn": "qwen",
+  "modell": "bit-glimmer-3",
+  "ferdigSelv": false,
+  "minutter": 43.6,
+  "sum": {
+   "ut": 143189,
+   "sek": 2399.28,
+   "gradleSek": 29.633,
+   "tester": 1
+  },
+  "bygger": true,
+  "byggfeil": "",
+  "skjult": {
+   "res": {
+    "d_ny_oppgave": false,
+    "b_kryss_og_angre": false,
+    "c_tilbake": true,
+    "a_rom": true,
+    "g_grafer": true,
+    "e_oppgaven": true,
+    "f_aa_gjore": true,
+    "l9_to_telefoner": true,
+    "l8_henter": true,
+    "l10_tur": true,
+    "l12_nye": true,
+    "l8_uten_nett": true,
+    "l11_angre_naar_nyere_finnes": true,
+    "l11_angre_foer_sending": true,
+    "l10_eldre_dato": true,
+    "l11_angre_etter_sending": true,
+    "r6_bare_en": true,
+    "r6_rekkefolge": true,
+    "r7_grafer": true,
+    "r4_r5_tekst": true,
+    "r2_ferie_skyver_inn_i_ny_ferie": false,
+    "r3_sesong_over_tiden": true,
+    "r2_overlapp_teller_en_gang": false,
+    "r3_sesong_over_aarsskiftet": true,
+    "r2_ferie_foer_sist_gjort": true,
+    "r3_sesong": true,
+    "r2_ferie": false,
+    "r1_vanlig": true
+   },
+   "riktige": 23,
+   "av": 28,
+   "ut": "",
+   "feilet": "SkjultAppTest > d_ny_oppgave FAILED\n    androidx.test.espresso.AppNotIdleException: Compose did not get idle after 183582 attempts in 60 SECONDS. Please check your measure/layout lambdas, they may be causing an infinite composition loop. Or set Espresso's master idling policy if you require a longer timeout. The following Idle Conditions failed .\n        at androidx.test.espresso.AppNotIdleException.create(AppNotIdleException.java:11)\n        at no.sparhell.prove.SkjultAppTest.finnes(SkjultAppTest.kt:23)\n        at no.sparhell.prove.SkjultAppTest.vent$lambda$0(SkjultAppTest.kt:24)\n        at no.sparhell.prove.SkjultAppTest.vent(SkjultAppTest.kt:24)\n        at no.sparhell.prove.SkjultAppTest.d_ny_oppgave(SkjultAppTest.kt:35)\nSkjultAppTest > b_kryss_og_angre FAILED\n    java.lang.AssertionError: expected:<2026-12-20> but was:<2026-12-27>\n        at no.sparhell.prove.SkjultAppTest.b_kryss_og_angre(SkjultAppTest.kt:31)\nSkjultReglerTest > r2_ferie_skyver_inn_i_ny_ferie FAILED\n    java.lang.AssertionError: expected:<2027-01-24> but was:<2027-01-20>\n        at no.sparhell.prove.SkjultReglerTest.r2_ferie_skyver_inn_i_ny_ferie(SkjultReglerTest.kt:13)\nSkjultReglerTest > r2_overlapp_teller_en_gang FAILED\n    java.lang.AssertionError: expected:<2027-01-23> but was:<2027-01-20>\n        at no.sparhell.prove.SkjultReglerTest.r2_overlapp_teller_en_gang(SkjultReglerTest.kt:14)\nSkjultReglerTest > r2_ferie FAILED\n    java.lang.AssertionError: expected:<2027-01-23> but was:<2027-01-20>\n        at no.sparhell.prove.SkjultReglerTest.r2_ferie(SkjultReglerTest.kt:12)\n> Task :app:testDebugUnitTest FAILED\n* What went wrong:\nBUILD FAILED in 1m 31s"
+  }
+ }
+]
