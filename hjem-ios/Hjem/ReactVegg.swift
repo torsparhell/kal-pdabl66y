@@ -16,7 +16,7 @@ final class RNKode: ObservableObject {
     /// Øk den når koden som følger med appen, eller broen, er nyere enn det som ligger på nettet. Kode over nett for et annet
     /// tall (uten tall: 1) brukes ikke, ellers ville gammel nettkode slått ut den nye i appen (28.12.2026). Raden kan ha flere
     /// utgaver, én for hver versjon som er i bruk («utgaver»), og «tilBro» sier at den også passer for nyere apper.
-    static let bro = 4
+    static let bro = 5
     private struct Rad: Decodable {
         struct V: Decodable { var ene: Utgave?; var utgaver: [Utgave]
             enum Felt: String, CodingKey { case utgaver }
@@ -134,7 +134,21 @@ final class RNKode: ObservableObject {
             lager.removeObject(forKey: Self.aktivNøkkel)
         }
         velg()
+        Self.varmOppTekst()
         ReactNativeHostManager.shared.initialize()
+    }
+
+    /// Tegner litt tekst før React Native startes. Første gang tekst måles, gjør systemet klar flere klasser som venter på hverandre.
+    /// Skjedde det samtidig her (SwiftUI) og på React Natives tråd, ventet begge for alltid og appen frøs ved start (28.12.2026: ni av
+    /// tretti starter i simulatoren, med fliser fra Swift i React Native-veggen).
+    private static func varmOppTekst() {
+        let t = NSAttributedString(string: "Hjemme\n12:34 å", attributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
+        _ = t.boundingRect(with: CGSize(width: 40, height: CGFloat.greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: NSStringDrawingContext())
+        _ = t.size()
+        let lager = NSTextStorage(attributedString: t), oppsett = NSLayoutManager(), ramme = NSTextContainer(size: CGSize(width: 40, height: 200))
+        oppsett.addTextContainer(ramme)
+        lager.addLayoutManager(oppsett)
+        oppsett.ensureLayout(for: ramme)
     }
 
     /// Peker biblioteket på koden som skal kjøre, og noterer forsøket til siden melder at den er oppe
@@ -282,6 +296,8 @@ struct ReactVegg: View {
         // Svarer ikke React Native, kommer menyen i appen tilbake, så han alltid når låsen og innstillingene
         .task { await RNPuls.shared.følg() }
         .task(id: kode.runde) { try? await Task.sleep(for: .seconds(20)); await Skjermstatus.meld() }
+        // React Native løfter selv veggen så feltet han skriver i, synes (meny/tastatur.ts)
+        .ignoresSafeArea(.keyboard)
         .background { VeggBakgrunn(valg: bro.bakgrunn).ignoresSafeArea() }
         .preferredColorScheme(bro.bakgrunn.modus == "mork" ? .dark : bro.bakgrunn.modus == "lys" ? .light : nil)
         .modifier(VeggHenting())
@@ -309,7 +325,7 @@ struct ReactVegg: View {
         .onChange(of: nærhet.besøk) { bro.meldTilstand() }
         .onChange(of: nærhet.hvem) { bro.meldTilstand() }
         .onAppear { vegg.rediger = false; følgNærhet(); kode.veggen(true); kode.start() }
-        .onChange(of: nærhet.nær) { følgNærhet(); bro.meldTilstand() }
+        .onChange(of: nærhet.nær) { følgNærhet(); bro.meldTilstand(); bro.si(["type": "hendelse", "hva": nærhet.nær ? "aapnet" : "laast"]) }
         .onChange(of: vegg.profil) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.rediger) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.oppsett) { bro.meldTilstand() }

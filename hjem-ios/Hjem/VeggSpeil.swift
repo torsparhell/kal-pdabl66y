@@ -28,6 +28,8 @@ struct VeggSpeil: View {
         }
         // Sidene holdes unna kamera og statuslinje; oppe og nede trengs hele høyden
         .ignoresSafeArea(.container, edges: .vertical)
+        // Tastaturet legger seg over veggen: ellers ble hele veggen krympet til halv størrelse når han skrev (Tor 28.12.2026)
+        .ignoresSafeArea(.keyboard)
         .background { Color(.systemGroupedBackground).ignoresSafeArea() }
         .overlay(alignment: .bottom) { AngreBobler() }
         .statusBarHidden(true)

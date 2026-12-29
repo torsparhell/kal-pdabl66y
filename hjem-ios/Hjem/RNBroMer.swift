@@ -11,7 +11,7 @@ import UserNotifications
 extension RNBro {
     /// Hva denne versjonen av appen kan, så koden over nett kan spørre i stedet for å gjette
     static let kan = ["sett", "valg", "abonner", "utfor", "tilgang", "aapneSide", "valglister", "lyd", "varsle", "lytt", "tale", "bakgrunn", "bakLag",
-                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "hennes", "helse", "ferske", "kant", "veggfletting", "naerProfil", "lyder", "stemmer", "gjort", "bagasjeIgjen"]
+                      "bevegelser", "oppdater", "kode", "rammer.id", "rammer.anim", "laast", "modus", "smart", "bil", "post.hent", "rest", "funksjon", "fil", "elisabeth", "epost", "toppmeny", "telefonside", "kvittering", "tastatur", "laas", "varsel.trykk", "varsel.knapper", "lenke", "aapneLenke", "lukkArk", "alleTaster", "hennes", "helse", "ferske", "kant", "veggfletting", "naerProfil", "lyder", "stemmer", "gjort", "bagasjeIgjen"]
 
     func svar(_ nr: Int, _ v: Any = true) { if nr != 0 { si(["type": "svar", "nr": nr, "svar": v]) } }
 
@@ -122,7 +122,12 @@ extension RNBro {
         case "logg": if let t = o["tekst"] as? String { Feillogg.logg("vegg.rn.kode", String(t.prefix(1000))) }
         case "tast":
             // Tastene 1–4 på et tastatur, eller en knapp som sier den er et. Hører bare etter når en flis bruker dem.
-            RNTast.shared.lytt(o["paa"] as? Bool ?? false); svar(nr)
+            RNTast.shared.lytt(o["paa"] as? Bool ?? false, alle: o["alle"] as? Bool ?? false); svar(nr)
+        case "lukkArk": visSide = nil; visVegger = false; visProfil = nil; flisvalg = nil; svar(nr)
+        case "aapneLenke":
+            // Bare vanlige nettsider, og bare når han nettopp trykket
+            guard Berøring.shared.trykket, let u = (o["adresse"] as? String).flatMap({ URL(string: $0) }), u.scheme == "https", u.host() != nil else { svarFeil(nr, "Ikke tillatt"); return true }
+            UIApplication.shared.open(u) { [weak self] ok in Task { @MainActor in if ok { self?.svar(nr) } else { self?.svarFeil(nr, "Fikk ikke åpnet lenken") } } }
         case "vaaken":
             // Skjermen holdes på uansett når enheten er en veggskjerm
             UIApplication.shared.isIdleTimerDisabled = Store.shared.erFastVegg || (o["paa"] as? Bool ?? false)
@@ -144,7 +149,19 @@ extension RNBro {
         Task {
             guard await RNTilgang.varsler.be() == "gitt" else { svarFeil(nr, "Varsler er ikke tillatt"); return }
             let i = UNMutableNotificationContent()
-            i.title = tittel; i.body = tekst; i.sound = .default
+            i.title = tittel; i.body = tekst; i.sound = o["lyd"] as? String == "stille" ? nil : .default
+            // Det flisa vil ha tilbake når han trykker. Aldri innhold: bare korte merker.
+            if let d = o["data"] as? [String: String], d.count < 12, d.allSatisfy({ $0.key.count < 40 && $0.value.count < 200 }) { i.userInfo = ["rn": d] }
+            let knapper = (o["knapper"] as? [[String: String]] ?? []).prefix(4).compactMap { k -> UNNotificationAction? in
+                guard let kid = k["id"], let t = k["tekst"], kid.count < 40, !t.isEmpty, t.count < 40 else { return nil }
+                return UNNotificationAction(identifier: "rn." + kid, title: t, options: k["framme"] == "nei" ? [] : .foreground)
+            }
+            if !knapper.isEmpty {
+                let navn = "rn." + knapper.map { $0.identifier + $0.title }.joined(separator: "|")
+                let c = UNUserNotificationCenter.current(), har = await c.notificationCategories()
+                c.setNotificationCategories(har.filter { $0.identifier != navn }.union([UNNotificationCategory(identifier: navn, actions: Array(knapper), intentIdentifiers: [])]))
+                i.categoryIdentifier = navn
+            }
             do {
                 try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "rn." + id, content: i, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, om), repeats: false)))
                 svar(nr)

@@ -1,11 +1,10 @@
-import { type ComponentRef, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, type ReactElement, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { innhold, les, type Innhold } from '../bro';
 import { useKilde } from '../fliser/data';
-import type { FlisType, Kategori } from '../fliser/typer';
+import type { FlisType } from '../fliser/typer';
 import { Ikon } from '../felles';
 import { STANDARD } from '../nyeFliser';
-import { KATEGORIER } from '../tema/temaer';
 import { leggFavoritt } from '../telefon/favoritt';
 import { Favorittrad } from '../telefon/Favorittrad';
 import { boble } from './butikk';
@@ -13,6 +12,7 @@ import { Ark, Brikke, Brikker, Gruppe, Lenke, Merke, Rad, Segment, Sokefelt, st,
 import { Dralist, type Rull } from './Dralist';
 import { bareProfil, bruk, katalog, listeValg, minRekkefolge, populaere, settListeValg } from './katalog';
 import { alle, useLager } from './lager';
+import { iMapper, mappeFor, mappenavn, mapper } from './mapper';
 import { Forhaandsvisning } from './RNFlis';
 import { MALER } from '../egne/maler';
 import { FARGENAVN, SYMBOLER } from '../egne/skjema/skjema';
@@ -43,19 +43,21 @@ export function LeggTil({ lukk, hit, aapne }: { lukk: () => void; /** Den tomme 
   return <Ark tittel="Legg til" lukk={lukk} fast><Flisliste hit={hit} lagEgen={() => { const id = leggTil('egen', {}, { hit }); if (id) { lukk(); aapne?.(id); } }} /></Ark>;
 }
 
-/** Hele lista: søk, sortering, kategorier og «Se først». Uten `velg` legges flisa på veggen som vises her.
+/** Hele lista: søk, mapper etter appen flisene kommer fra, sortering og «Se først». Uten `velg` legges flisa på veggen som vises her.
  *  Telefonen gir `velg` og `paa` (flisene på veggen den sender til), og bestemmer selv hva et trykk gjør. */
 export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: { x: number; y: number; b: number; h: number } | null; lagEgen?: () => void; velg?: (type: string, valg: Record<string, unknown>, str?: { b: number; h: number }) => void; paa?: Flis[]; /** Uten miniatyren og «Tatt bort før» */ uten?: boolean }) {
   useLager();
-  const f = useFarger(), nav = useNav(), v = listeValg(), [sok, settSok] = useState(''), [kat, settKat] = useState<Kategori | null>(null), [laast, settLaast] = useState(false), mangler = useMangler();
+  const f = useFarger(), nav = useNav(), v = listeValg(), [sok, settSok] = useState(''), [kat, settKat] = useState<string | null>(null), [fokus, settFokus] = useState(false), [laast, settLaast] = useState(false), mangler = useMangler();
   const plass = useRef(hit), ref = useRef<ComponentRef<typeof ScrollView>>(null), y = useRef(0), topp = useRef(0), hoyde = useRef(600), rull: Rull = { ref, y, topp, hoyde }, boks = useRef<ComponentRef<typeof View>>(null);
-  const min = v.sorter === 'min', b = bruk(), paa = paaVeggen ?? fliser(), p = profil(), skjult = new Set(v.skjult ?? []);
+  const min = v.sorter === 'min', iApper = !v.sorter || v.sorter === 'app', b = bruk(), paa = paaVeggen ?? fliser(), p = profil(), skjult = new Set(v.skjult ?? []);
   const lov = [...katalog(), ...egneMaler(), ...appfliser()].filter((t) => t.type !== 'bunke' && kanHentes(t) && t.type !== 'egen' && erTillatt(t.type.split(':')[0]) && !skjult.has(t.type) && (t.Flis.length === 0 && t.under === 'Tegnes av appen' ? p === 'Tor' || !t.kunTor : p === 'Tor' ? !bareProfil(t) : forHvem(t.type, {}, p)));
   // Bare radene som er i nærheten av skjermen tegnes. Resten kommer når han ruller.
   const [antallRader, settAntallRader] = useState(24);
-  const katnavn = (k: Kategori) => v.navn?.[k] || k;
-  const s = sok.trim().toLowerCase(), treff = lov.filter((t) => (!kat || t.kategori === kat) && (!s || `${t.navn} ${t.under} ${katnavn(t.kategori)}`.toLowerCase().includes(s)));
-  const kats = [...(v.katOrden ?? []), ...KATEGORIER.filter((k) => !v.katOrden?.includes(k))].filter((k) => lov.some((t) => t.kategori === k)) as Kategori[];
+  const s = sok.trim().toLowerCase(), treff = lov.filter((t) => (!kat || mappeFor(t) === kat) && (!s || `${t.navn} ${t.under} ${mappenavn(mappeFor(t))}`.toLowerCase().includes(s)));
+  const kats = iMapper(lov).map((x) => x.m);
+  // Mens han søker, er det bare feltet og treffene: med tastaturet oppe er det lite høyde igjen (Tor 28.12.2026)
+  const soker = fokus || !!s;
+  const sortert = min ? minRekkefolge(treff, v.orden ?? [], b).map((x) => x.t) : populaere(treff, b);
   const trykk = (t: FlisType) => { if (velg) { velg(t.type.split(':')[0], valgTil(t.type)); return; } leggTil(t.type.split(':')[0], valgTil(t.type), { hit: plass.current }); plass.current = null; };
   const antall = (t: string) => paa.filter((x) => x.type === t).length;
   const oye = (t: FlisType) => (t.under === 'Tegnes av appen' ? null : <Pressable onPress={() => nav.aapne(t.navn, <SeFlisa t={t} velg={velg} />)} accessibilityRole="button" accessibilityLabel={`Se ${t.navn} først`} style={{ width: 48, height: 52, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="eye" str={20} farge={f.svak} /></Pressable>);
@@ -70,37 +72,44 @@ export function Flisliste({ hit, lagEgen, velg, paa: paaVeggen, uten }: { hit?: 
   };
   return (
     <View ref={boks} style={{ flex: 1 }} onLayout={(e) => { hoyde.current = e.nativeEvent.layout.height; boks.current?.measureInWindow?.((_x, wy) => { topp.current = wy; }); }}>
-      <ScrollView ref={ref} scrollEnabled={!laast} onScroll={(e) => { const n = e.nativeEvent; y.current = n.contentOffset.y; if (n.contentOffset.y + n.layoutMeasurement.height * 2 > n.contentSize.height && antallRader < lov.length) settAntallRader(antallRader + 24); }} scrollEventThrottle={16} stickyHeaderIndices={[0]} contentContainerStyle={{ padding: 16, paddingTop: 0, paddingBottom: 90, gap: 12 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={ref} scrollEnabled={!laast} onScroll={(e) => { const n = e.nativeEvent; y.current = n.contentOffset.y; if (n.contentOffset.y + n.layoutMeasurement.height * 2 > n.contentSize.height && antallRader < lov.length) settAntallRader(antallRader + 24); }} scrollEventThrottle={16} stickyHeaderIndices={[0]} contentContainerStyle={{ padding: 16, paddingTop: 0, paddingBottom: 90, gap: 12 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         {/* Står fast, så han ser flisa komme på plass */}
-        <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', backgroundColor: f.bak, paddingBottom: 8, paddingTop: 4 }}>
-          {uten ? null : <Miniatyr f={paa} b={132} />}
+        {/* Raden ligger inni: lista bytter ut stilen på det som står fast */}
+        <View style={{ backgroundColor: f.bak }}><View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', paddingBottom: 8, paddingTop: 4 }}>
+          {uten || soker || nav.bredde < 560 ? null : <Miniatyr f={paa} b={132} />}
           <View style={{ flex: 1, gap: 10 }}>
-            <Sokefelt verdi={sok} sett={settSok} hint="Søk i flisene" />
-            <Segment mulige={[{ v: 'pop', navn: 'Populære' }, { v: 'min', navn: 'Min rekkefølge' }]} valgt={min ? 'min' : 'pop'} sett={(x) => settListeValg({ sorter: x as 'pop' | 'min' })} />
+            <Sokefelt verdi={sok} sett={(x) => { settSok(x); if (x && !s) ref.current?.scrollTo({ y: 0, animated: false }); }} hint="Søk i flisene" vedFokus={settFokus} />
+            {soker ? null : <Segment mulige={[{ v: 'app', navn: 'Apper' }, { v: 'pop', navn: 'Populære' }, { v: 'min', navn: 'Min rekkefølge' }]} valgt={min ? 'min' : iApper ? 'app' : 'pop'} sett={(x) => settListeValg({ sorter: x as 'app' | 'pop' | 'min' })} />}
           </View>
-        </View>
-        {!s && !kat && !velg ? <Favorittrad b={200} velg={leggFavoritt} /> : null}
-        {!s && !kat && lagEgen && erTillatt('egen') ? (
+        </View></View>
+        {!soker && !kat && !velg ? <Favorittrad b={200} velg={leggFavoritt} /> : null}
+        {!soker && !kat && lagEgen && erTillatt('egen') ? (
           <Pressable onPress={lagEgen} accessibilityRole="button" style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 24, backgroundColor: '#5E3AA8' }, pressed && { opacity: 0.7 }]}>
             <Merke ikon="wand.and.stars" farge="rgba(255,255,255,.2)" str={44} /><View style={{ flex: 1 }}><Tk s={19} fet style={{ color: '#fff' }}>Lag din egen</Tk><Tk s={15} style={{ color: 'rgba(255,255,255,.85)' }}>Si eller skriv hva den skal vise</Tk></View><Ikon navn="chevron.right" str={16} farge="rgba(255,255,255,.8)" />
           </Pressable>
         ) : null}
-        <Brikker>
+        {soker ? null : <Brikker>
           <Brikke navn="Alle" valgt={!kat} trykk={() => settKat(null)} />
-          {kats.map((k) => <Brikke key={k} navn={katnavn(k)} valgt={kat === k} trykk={() => settKat(kat === k ? null : k)} />)}
-        </Brikker>
-        {!s && !kat && !uten && !velg ? <Borte /> : null}
+          {kats.map((k) => <Brikke key={k.id} navn={mappenavn(k.id)} valgt={kat === k.id} trykk={() => settKat(kat === k.id ? null : k.id)} />)}
+        </Brikker>}
+        {!soker && !kat && !uten && !velg ? <Borte /> : null}
         {min && !s ? <Dralist data={orden} nokkel={(x) => x.t.type} navn={(x) => x.t.navn} hoyde={56} rull={rull} laas={settLaast} flyttet={flytt} rad={({ t, ny }) => (
           <View style={[st.rad, { paddingRight: 0 }]}>
             <Pressable onPress={() => trykk(t)} accessibilityRole="button" accessibilityLabel={`Legg til ${t.navn}`} style={({ pressed }) => [st.radInni, pressed && { opacity: 0.5 }]}><Merke ikon={t.ikon} farge={t.farge} /><Tk style={{ flex: 1 }}>{t.navn}{ny ? <Tk s={14} fet style={{ color: '#34A853' }}>{'  Ny'}</Tk> : null}</Tk>{hake(t)}</Pressable>
             <Pressable onPress={() => { const for_ = v.skjult; settListeValg({ skjult: [...(v.skjult ?? []), t.type] }); boble(`${t.navn} er skjult i lista`, () => settListeValg({ skjult: for_ })); }} accessibilityRole="button" accessibilityLabel={`Skjul ${t.navn} i lista`} style={{ width: 44, height: 52, alignItems: 'center', justifyContent: 'center' }}><Ikon navn="eye.slash" str={18} farge={f.svak} /></Pressable>
           </View>
-        )} /> : treff.length ? <Gruppe>{(min ? minRekkefolge(treff, v.orden ?? [], b).map((x) => x.t) : populaere(treff, b)).slice(0, antallRader).map(rad)}</Gruppe>
+        )} /> : treff.length ? (iApper ? <Mappeliste l={sortert} antall={antallRader} rad={rad} /> : <Gruppe>{sortert.slice(0, antallRader).map(rad)}</Gruppe>)
           : <View style={{ alignItems: 'center', gap: 12, padding: 24 }}><Tk svak>Ingen fliser passer</Tk>{lagEgen && erTillatt('egen') ? <Brikke navn="Lag den selv" ikon="wand.and.stars" valgt trykk={lagEgen} /> : null}</View>}
-        {!s ? <Gruppe><Lenke tekst="Navn og rekkefølge på kategoriene" ikon="slider.horizontal.3" trykk={() => nav.aapne('Kategorier', <Kategorier />)} /></Gruppe> : null}
+        {!soker ? <Gruppe><Lenke tekst="Navn og rekkefølge på appene" ikon="slider.horizontal.3" trykk={() => nav.aapne('Apper', <Mappeoppsett />)} /></Gruppe> : null}
       </ScrollView>
     </View>
   );
+}
+
+/** Én gruppe for hver app, med navnet over. Bare så mange rader som han har rullet til. */
+function Mappeliste({ l, antall, rad }: { l: FlisType[]; antall: number; rad: (t: FlisType) => ReactElement }) {
+  let igjen = antall;
+  return <View style={{ gap: 20 }}>{iMapper(l).map(({ m, l: fl }) => { const vis = fl.slice(0, igjen); igjen -= vis.length; return vis.length ? <Gruppe key={m.id} navn={mappenavn(m.id)}>{vis.map(rad)}</Gruppe> : null; })}</View>;
 }
 
 /** Det han har tatt bort før, med innholdet i behold */
@@ -138,13 +147,13 @@ export function SeFlisa({ t, velg }: { t: FlisType; velg?: (type: string, valg: 
     </>
   );
 }
-function Kategorier() {
+function Mappeoppsett() {
   useLager();
-  const v = listeValg(), nav = useNav(), l = useMemo(() => [...(v.katOrden ?? []), ...KATEGORIER.filter((k) => !v.katOrden?.includes(k))], [v.katOrden]), skjult = katalog().filter((t) => v.skjult?.includes(t.type));
+  const v = listeValg(), nav = useNav(), l = useMemo(() => mapper().filter((m) => katalog().some((t) => mappeFor(t) === m.id && erTillatt(t.type) && kanHentes(t) && (profil() === 'Tor' ? !bareProfil(t) : forHvem(t.type, {})))), [v.mappeorden]), skjult = katalog().filter((t) => v.skjult?.includes(t.type));
   return (
     <>
-      <Dralist data={l} nokkel={(k) => k} navn={(k) => k} hoyde={54} laas={(x) => nav.rull(!x)} flyttet={(n) => { const for_ = v.katOrden; settListeValg({ katOrden: n }); boble('Rekkefølgen er endret', () => settListeValg({ katOrden: for_ })); }}
-        rad={(k) => <Tekstfelt navn={k} uten verdi={v.navn?.[k] ?? k} hint={k} sett={(n) => settListeValg({ navn: { ...listeValg().navn, [k]: n.trim() } })} />} />
+      <Dralist data={l} nokkel={(k) => k.id} navn={(k) => mappenavn(k.id)} hoyde={54} laas={(x) => nav.rull(!x)} flyttet={(n) => { const for_ = v.mappeorden; settListeValg({ mappeorden: n.map((m) => m.id) }); boble('Rekkefølgen er endret', () => settListeValg({ mappeorden: for_ })); }}
+        rad={(k) => <Tekstfelt navn={k.navn} uten verdi={mappenavn(k.id)} hint={k.navn} sett={(n) => settListeValg({ mappenavn: { ...listeValg().mappenavn, [k.id]: n.trim() } })} />} />
       {skjult.length ? <Gruppe navn="Skjult i lista">{skjult.map((t) => <Rad key={t.type} ikon={t.ikon} farge={t.farge} navn={t.navn} hoyre={<Brikke navn="Vis igjen" trykk={() => settListeValg({ skjult: listeValg().skjult?.filter((x) => x !== t.type) })} />} />)}</Gruppe> : null}
     </>
   );

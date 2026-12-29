@@ -69,9 +69,9 @@ private struct BareNær<Innhold: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Lås opp med fingeren for å se tallene")
+            .accessibilityHint("\(nærhet.låsOppTekst) for å se tallene")
         } else {
-            Button { nærhet.medFinger() } label: { Label("Vises når du er nær, eller trykk for finger", systemImage: "touchid").font(.title3).foregroundStyle(.secondary)
+            Button { nærhet.medFinger() } label: { Label(nærhet.regel.finger ? "Vises når du er nær, eller trykk for finger" : "Lås opp", systemImage: nærhet.ikon).font(.title3).foregroundStyle(.secondary)
                 .contentShape(.rect) }
                 .buttonStyle(.plain)
         }

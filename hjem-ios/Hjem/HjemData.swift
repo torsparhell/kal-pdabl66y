@@ -117,7 +117,6 @@ extension JSONValue: Equatable {
 
 struct HAStandard: Codable, Equatable {
     var lys: [String]?
-    var tesla: String?
     var musikk: String?
 }
 
@@ -177,7 +176,7 @@ final class MacData: ObservableObject {
     @Published var sparing: Kobling<SparingData> = .henter
     @Published var sparemal: [Sparemal] = []
     @Published var jul: Kobling<[JulegaveRad]> = .henter
-    @Published var ha: Kobling<[HAEntitet]> = .henter { didSet { finnBil() } }
+    @Published var ha: Kobling<[HAEntitet]> = .henter
     @Published var haStandard = HAStandard()
     @Published var hendelser: [Hendelse] = []
     @Published var kalenderTilgang: Bool?
@@ -324,9 +323,10 @@ final class MacData: ObservableObject {
     func lastHA() async {
         do {
             let d = try await API.shared.funksjon("ha-status")
-            struct Svar: Decodable { var entiteter: [HAEntitet]?; var ikkeOppsatt: Bool? }
+            struct Svar: Decodable { var entiteter: [HAEntitet]?; var ikkeOppsatt: Bool?; var bil: Bilenheter? }
             let s = try JSONDecoder().decode(Svar.self, from: d)
             if s.ikkeOppsatt == true { ha = .ikkeOppsatt; return }
+            if s.bil != bilenheter { bilenheter = s.bil }
             let ny = Kobling.klar(s.entiteter ?? [])
             if ny != ha { ha = ny }
         } catch {
@@ -646,14 +646,30 @@ final class MacData: ObservableObject {
         return alle.filter { $0.domene == "light" && !$0.utilgjengelig }
     }
     var stovsuger: HAEntitet? { alle.first { $0.domene == "vacuum" } }
-    var tesla: HAEntitet? { e(haStandard.tesla) ?? funnetBil }
-    private(set) var teslaBatteri: HAEntitet?
-    private var funnetBil: HAEntitet?
-    /// Bilen og batteriet finnes én gang når lista fra Home Assistant settes, ikke ved hver tegning (yt-hjem-6)
-    private func finnBil() {
-        let har = { (id: String, ord: [String]) in ord.contains { id.contains($0) } }
-        funnetBil = alle.first { $0.domene == "climate" && har($0.id, ["tesla", "hvac", "bil", "model"]) }
-        teslaBatteri = alle.first { $0.domene == "sensor" && $0.id.contains("battery_level") && har($0.id, ["tesla", "blodstrupmoen", "model"]) }
+    /// Bilen slik serveren har satt den opp (hjem_server). Appen gjetter aldri: Home Assistant har flere climate for bilen, og bare
+    /// én kan slås på (app_feil 28.12.2026)
+    struct Bilenheter: Decodable, Equatable { var klima: String; var batteri: String? }
+    @Published private(set) var bilenheter: Bilenheter?
+    var tesla: HAEntitet? { e(bilenheter?.klima) }
+    var teslaBatteri: HAEntitet? { e(bilenheter?.batteri) }
+
+    /// Varmen i bilen. En skjerm som er meldt inn, signerer kommandoen; de andre (Mac og Elisabeths profil) går den gamle veien.
+    /// Feiler den signerte, prøves aldri den gamle etterpå.
+    func varmBilen(_ på: Bool) async {
+        guard let t = tesla else { return }
+        #if os(iOS)
+        if Bilnøkkel.shared.godkjent, Vegg.shared.profil == "Tor" {
+            func si(_ tekst: String) { Store.shared.visFeil("Bilen", tekst, NSError(domain: "Bilen", code: 0, userInfo: [NSLocalizedDescriptionKey: tekst]), sted: "bil.varme") }
+            do {
+                let svar = try await Bilnøkkel.shared.kall(på ? "klimaPaa" : "klimaAv")
+                if let s = svar["tilstand"] as? String { settLokalt(t.id, state: s) } else if svar["svar"] as? String == "Svarer ikke" { si("Bilen svarer ikke") }
+            } catch let f as RNHandlinger.Feil { si(f.tekst) } catch let f as RNHandlinger.Ukjent { si(f.tekst) } catch { si(hjemFeiltekst(error)) }
+            try? await Task.sleep(for: .seconds(3))
+            await lastHA()
+            return
+        }
+        #endif
+        await haKall("climate", på ? "turn_on" : "turn_off", ["entity_id": t.id], oppdaterEtter: 3)
     }
     var musikk: HAEntitet? { e(haStandard.musikk) ?? alle.first { $0.domene == "media_player" && !$0.utilgjengelig } }
     var hoyttalere: [HAEntitet] { alle.filter { $0.domene == "media_player" && !$0.utilgjengelig } }

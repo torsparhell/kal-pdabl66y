@@ -143,6 +143,10 @@ final class RNBro: ObservableObject {
 
     // MARK: Til React Native
 
+    /// Et trykk på et varsel eller en lenke som startet appen: sendes når React Native er klar
+    private var venter: [[String: Any]] = []
+    func siNår(_ o: [String: Any]) { if klar { si(o) } else { venter = venter.suffix(4) + [o] } }
+
     func si(_ o: [String: Any]) {
         guard klar, let d = try? JSONSerialization.data(withJSONObject: o) else { return }
         BrownfieldMessaging.sendMessage(["json": String(decoding: d, as: UTF8.self)])
@@ -174,7 +178,7 @@ final class RNBro: ObservableObject {
                 "aktivModus": modus?.navn as Any? ?? NSNull(),
                 "innstillinger": RNInnstillinger.json(), "kan": Self.kan, "kall": RNHandlinger.kall, "kilder": RNData.navn,
                 "innlogget": Store.shared.innlogget, "frakoblet": Store.shared.frakoblet as Any? ?? NSNull(),
-                "naerhet": Naerhet.shared.nivå, "hvem": Naerhet.shared.hvem as Any? ?? NSNull(), "mork": mørk, "lytter": Lytter.shared.paa, "tale": Tale.shared.paa,
+                "laas": ["finger": Naerhet.shared.regel.finger, "husk": Naerhet.shared.regel.husk], "naerhet": Naerhet.shared.nivå, "hvem": Naerhet.shared.hvem as Any? ?? NSNull(), "mork": mørk, "lytter": Lytter.shared.paa, "tale": Tale.shared.paa,
                 "kode": RNKode.shared.info,
                 "kant": kant, "versjon": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "bro": RNKode.bro]
     }
@@ -278,6 +282,8 @@ final class RNBro: ObservableObject {
             RNData.shared.nyStart()
             t["husk"] = lager.dictionary(forKey: "hjem.rn.husk") ?? [:]
             si(t)
+            for m in venter { si(m) }
+            venter = []
         case "rammer":
             guard let r = o["rammer"], let d = try? JSONSerialization.data(withJSONObject: r), let ny = try? JSONDecoder().decode([Kanskje<Ramme>].self, from: d) else { return }
             let v = Vegg.shared
@@ -402,7 +408,7 @@ final class RNBro: ObservableObject {
         case "aapneInnstillinger": visInnstillinger = true
         case "besok": if let på = o["paa"] as? Bool, på != Naerhet.shared.besøk { Naerhet.shared.besøk = på }
         case "laas": Naerhet.shared.lås()
-        // Bare fingeren åpner herfra. Koden over nett kan aldri åpne Tors e-post og penger selv.
+        // Bare fingeren åpner herfra, eller et ekte trykk på telefonen (LåsRegel). Koden over nett kan aldri åpne Tors e-post og penger selv.
         case "laasOpp": if Vegg.shared.profil == "Tor" || ElisabethOkt.shared.innlogget { Naerhet.shared.medFinger() }
         case "oppsett":
             // Som bryteren i Rediger: velger hvilket oppsett som redigeres. Innholdet er fortsatt låst til han er nær.

@@ -114,14 +114,14 @@ struct AngreBobler: View {
 /// «Fliser til iPaden» (Tor 28.12.2026 kl. 12.40): velge, lage og sende fliser fra telefonen. Siden er React Native og kommer
 /// over nett; raden vises når serveren sier at den er klar («hjem.tillatt», feltet telefon).
 private struct FliserSeksjon: View {
-    @State private var side = RNTillatt.shared.telefon
+    @State private var sider = RNTillatt.shared.sider
     var body: some View {
         Section {
-            if Naerhet.erTelefon, let side {
-                NavigationLink { RNSidevisning(side: side.side) } label: { Label(side.navn, systemImage: side.ikon) }
+            if Naerhet.erTelefon {
+                ForEach(sider, id: \.side) { s in NavigationLink { RNSidevisning(side: s.side) } label: { Label(s.navn, systemImage: s.ikon) } }
             }
         }
-        .task { await ProveData.shared.hent(); side = RNTillatt.shared.telefon }
+        .task { await ProveData.shared.hent(); sider = RNTillatt.shared.sider }
     }
 }
 
@@ -1152,7 +1152,7 @@ struct Klokkelinje: View {
             if !vegg.rediger {
                 if vegg.profil == "Tor" && !nærhet.besøk {
                     Button { if nærhet.nær { nærhet.lås() } else { nærhet.medFinger() } } label: {
-                        Image(systemName: nærhet.nær ? "lock.open.fill" : "touchid").frame(width: 28, height: 36)
+                        Image(systemName: nærhet.nær ? "lock.open.fill" : nærhet.ikon).frame(width: 28, height: 36)
                     }
                     .accessibilityLabel(nærhet.nær ? "Lås nå" : "Lås opp")
                 }

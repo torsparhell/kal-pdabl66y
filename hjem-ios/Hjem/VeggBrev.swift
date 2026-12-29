@@ -206,7 +206,7 @@ struct VeggBrevInnhold: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("E-posten er skjult. Lås opp med fingeren")
+            .accessibilityLabel("E-posten er skjult. \(naerhet.låsOppTekst)")
         }
         if manglerBrev { Text("Brev er ikke installert på denne skjermen.").font(.callout).foregroundStyle(.orange) }
         if let f = vegg.feil {

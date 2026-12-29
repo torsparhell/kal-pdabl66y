@@ -42,6 +42,15 @@
 		<string>_sonos._tcp</string>
 		<string>_ipp._tcp</string>
 		<string>_octoprint._tcp</string>
+		<string>_hue._tcp</string>
+		<string>_shelly._tcp</string>
+		<string>_esphomelib._tcp</string>
+		<string>_http._tcp</string>
+		<string>_mqtt._tcp</string>
+		<string>_matter._tcp</string>
+		<string>_hap._tcp</string>
+		<string>_plexmediasvr._tcp</string>
+		<string>_jellyfin._tcp</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
@@ -52,9 +61,30 @@
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Veggen merker når en enhet du har knyttet til deg er helt nær, og viser da flisene dine.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>spotify</string>
+		<string>gjoreliste</string>
+		<string>almanakk</string>
+		<string>brev</string>
+		<string>jobb</string>
+		<string>budsjett</string>
+		<string>moter</string>
+		<string>regnskap</string>
+		<string>loft</string>
+		<string>handle</string>
+		<string>homeassistant</string>
+		<string>shortcuts</string>
+		<string>maps</string>
+		<string>tesla</string>
+		<string>youtube</string>
+		<string>plex</string>
+		<string>audible</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -64,6 +94,14 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>no.sparhell.hjem.spotify</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>no.sparhell.hjem.lenke</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>hjemme</string>
 			</array>
 		</dict>
 	</array>

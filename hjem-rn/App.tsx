@@ -20,6 +20,7 @@ import { Endre } from './meny/Endre';
 import { Innstillinger } from './meny/Innstillinger';
 import { tegnesHer } from './meny/katalog';
 import { kobleLager } from './meny/lager';
+import { useFastMaal, useLoft } from './meny/tastatur';
 import { LeggTil } from './meny/LeggTil';
 import { KOL, over, type Plass, plasser, RAD } from './meny/plass';
 import { Glod, RNFlis, Trykkflate, Voks } from './meny/RNFlis';
@@ -74,7 +75,7 @@ function Vegg() {
   useEgenTopp();
   useEffect(() => (t.klar ? kobleSwiftGjort() : undefined), [t.klar]);
   // y: hvor veggen begynner under toppmenyen. Appen måler fra toppen av siden.
-  const [mal, settMal] = useState({ b: 0, h: 0, y: 0 });
+  const [mal, settMal, tast] = useFastMaal({ b: 0, h: 0, y: 0 });
   const [dra, settDra] = useState<Dra | null>(null);
   const [endre, settEndre] = useState<string | null>(null);
   const [leggTil, settLeggTil] = useState(false);
@@ -105,6 +106,14 @@ function Vegg() {
   // Byttes profilen også fra toppmenyen, skal den neste ikke se det den forrige gjorde
   const forrige = useRef(t.profil);
   useEffect(() => { if (forrige.current !== t.profil) glemGjort(); forrige.current = t.profil; }, [t.profil]);
+
+  // Tor 28.12.2026: «la den stå som jeg velger til jeg velger noe annet». På telefonen holder låsen til han låser selv. Settes én gang:
+  // endrer han tiden siden, gjelder det. (Appen tar bare imot det mens veggen er åpen.)
+  const laasTid = t.innstillinger?.find((x) => x.id === 'laasMinutter')?.verdi;
+  useEffect(() => { if (t.enhet !== 'iphone' || !t.aapen || laasTid === undefined || t.husk.laasTil === 'jeg') return; husk('laasTil', 'jeg'); if (laasTid !== '0') be('sett', { nokkel: 'laasMinutter', verdi: '0' }).catch(() => {}); }, [t.enhet, t.aapen, laasTid]);
+
+  // Skriver han i en flis, løftes veggen så feltet står over tastaturet
+  const loft = useLoft(tast, !leggTil && !innst && !endre, { b: mal.b, h: mal.h + mal.y });
 
   const erStor = (f: Flis) => stor?.id === f.id;
   const maksimer = (id: string) => {
@@ -166,7 +175,7 @@ function Vegg() {
   const grep = (f: Flis) => { const r = ramme(f); return valg === 'knapp' ? { x: r.x + r.b - 48 - storHoyre(f), y: r.y, b: 48, h: 48 } : { x: r.x, y: r.y, b: r.b - storHoyre(f), h: 44 }; };
   const foran = [...(stor ? [{ x: 0, y: 0, b: mal.b, h: TOPP }] : []), ...(kanStor && valg !== 'overalt' && mal.b ? alle.filter((f) => !erNy(f)).map(grep) : []),
     ...bobler, ...(t.feil ? [{ x: 0, y: 0, b: mal.b, h: 70 }] : [])];
-  const ned = <R extends { y: number }>(l: R[]) => l.map((r) => ({ ...r, y: r.y + mal.y }));
+  const ned = <R extends { y: number }>(l: R[]) => l.map((r) => ({ ...r, y: r.y + mal.y - loft }));
   const melding = JSON.stringify({ type: 'rammer', rammer: ned(ekte), foran: ned(foran), runde: runde.current.nr });
   useEffect(() => { si(JSON.parse(melding)); }, [melding]);
   // Veggen er tegnet uten feil: appen beholder denne koden
@@ -206,9 +215,10 @@ function Vegg() {
 
   return (
     <View style={{ flex: 1, paddingTop: nederst ? LUFT : 0 }} pointerEvents="box-none" {...fingre}>
-    {t.klar && t.egenTopp && !nederst ? <Toppen boble={boble} /> : null}
+    {/* Er veggen løftet for tastaturet, ligger flisene der menyen er */}
+    {t.klar && t.egenTopp && !nederst ? <View pointerEvents={loft ? 'none' : 'box-none'} style={loft ? { opacity: 0 } : null}><Toppen boble={boble} /></View> : null}
     {/* Stripa (bare i Rediger og når en flis er stor) og «Spol fram» ligger under flisene, så de aldri dekker noe */}
-    <View style={{ flex: 1 }} pointerEvents="box-none" onLayout={(e: LayoutChangeEvent) => { const l = e.nativeEvent.layout; settMal({ b: l.width, h: l.height, y: l.y }); }}>
+    <View style={{ flex: 1, transform: [{ translateY: -loft }] }} pointerEvents="box-none" onLayout={(e: LayoutChangeEvent) => { const l = e.nativeEvent.layout; settMal({ b: l.width, h: l.height, y: l.y }); }}>
       {mal.b && (utseende.tema !== 'vanlig' || (utseende.bak && utseende.bak.slag !== 'tema')) ? <Bakgrunn temaId={utseende.tema} bak={utseende.bak} b={mal.b} h={mal.h} naa={spol.til ?? na} rolig={rolig} hull={ekte} /> : null}
       <DraLag fliser={alle.map((f) => ({ id: f.id, type: f.type, ramme: ramme(f) }))} tomme={tomme(alle).map((p) => ({ plass: p, ramme: ramme({ id: '', type: '', ...p }) }))} sperret={t.rediger || !!stor || leggTil || innst || !!endre || spolt || !!full}>
       <Flisvakter fliser={fliser()} naa={na} maksimer={maksimer} />

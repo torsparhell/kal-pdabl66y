@@ -1,12 +1,17 @@
-# Pakker React Native-koden til Hjemme og legger den i releasen «hjem-rn-kode» (Tor 28.12.2026: nye funksjoner over nett).
-# Appen bytter ikke av dette alene: det skjer når raden «hjem.prove.rn» i hjem_innstillinger peker på fila (hjem-rn/README.md).
+# React Native-koden til Hjemme ut på nett, uten nytt bygg (Tor 28.12.2026). Pakker koden, legger den i databasen og peker raden
+# «hjem.prove.rn» på den. Skjermene bytter av seg selv. Bruk .github/scripts/send-rn.py, som kjører prøvene først og venter på svaret.
+# [ikke-ut] i commit-meldingen: bare pakk. Tilbake til den forrige: send-rn.py --tilbake.
 name: Hjem React Native – kode over nett
 
 on:
   push:
     branches: [main]
-    paths: ["hjem-rn/**", ".github/workflows/hjem-rn-kode.yml", "!**/*.md"]
+    paths: ["hjem-rn/**", ".github/workflows/hjem-rn-kode.yml", ".github/scripts/rn-ut.py", "!**/*.md"]
   workflow_dispatch:
+    inputs:
+      hva:
+        description: "legg (pakk og legg ut) eller tilbake (den forrige)"
+        default: "legg"
 
 permissions:
   contents: read
@@ -17,17 +22,38 @@ concurrency:
 jobs:
   pakk:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
-      contents: write   # legger fila i releasen
+      contents: write   # legger en kopi i releasen
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Tilbake til den forrige
+        if: inputs.hva == 'tilbake'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python3 .github/scripts/rn-ut.py tilbake | tee "$RUNNER_TEMP/ut.txt"
       - name: Pakk
-        run: bash hjem-rn/publiser/pakk.sh "$RUNNER_TEMP/kode" | tee "$RUNNER_TEMP/ut.txt"; tail -2 "$RUNNER_TEMP/ut.txt" >> "$GITHUB_STEP_SUMMARY"
-      - name: Legg i releasen
+        if: inputs.hva != 'tilbake'
+        run: |
+          set -o pipefail
+          bash hjem-rn/publiser/pakk.sh "$RUNNER_TEMP/kode" | tee "$RUNNER_TEMP/ut.txt"; tail -3 "$RUNNER_TEMP/ut.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Legg ut
+        if: inputs.hva != 'tilbake' && !contains(github.event.head_commit.message, '[ikke-ut]')
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          v() { sed -n "s/^$1=//p" "$RUNNER_TEMP/ut.txt" | tail -1; }
+          python3 .github/scripts/rn-ut.py legg "$RUNNER_TEMP/kode/$(v sha).js" "$(v sha)" "$(v motor)" "$(v bro)"
+      - name: Har skjermene byttet
+        if: "!contains(github.event.head_commit.message, '[ikke-ut]')"
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python3 .github/scripts/rn-ut.py bekreft "$(sed -n 's/^sha=//p' "$RUNNER_TEMP/ut.txt" | tail -1)" 4
+      - name: Kopi i releasen
+        if: inputs.hva != 'tilbake'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

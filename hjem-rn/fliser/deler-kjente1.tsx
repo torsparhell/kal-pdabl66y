@@ -302,7 +302,7 @@ export function useSynlig(p: FlisProps, k?: Kilde<unknown>): 'alt' | 'litt' | 's
 export function Laast({ rader = 3, prikk = true }: { rader?: number; prikk?: boolean }) {
   const t = useTema();
   return (
-    <Pressable onPress={() => { void utfor('skjerm.laasOpp'); }} accessibilityRole="button" accessibilityLabel="Lås opp veggen med fingeren" style={({ pressed }) => [{ gap: 14, minHeight: 48 }, pressed && { opacity: 0.6 }]}>
+    <Pressable onPress={() => { void utfor('skjerm.laasOpp'); }} accessibilityRole="button" accessibilityLabel="Lås opp veggen" style={({ pressed }) => [{ gap: 14, minHeight: 48 }, pressed && { opacity: 0.6 }]}>
       {Array.from({ length: rader }, (_, i) => (
         <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           {prikk ? <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: t.strek }} /> : null}
