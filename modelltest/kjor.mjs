@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { lagre } from './krypt.mjs'; import { smaa, brev } from './oppgaver.mjs';
-const MODELLER = ['proeve-5', 'glimmer-liten']; // proeve-5 = Qwen 4 4-bit, raskere oppsett
+const MODELLER = ['proeve-5', 'glimmer-stor', 'glimmer-liten']; // proeve-5 = Qwen 4 4-bit, raskere oppsett
 const rot = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-'));
 const res = { start: new Date().toISOString(), smaa: [], brev: [], logg: [] };
 
