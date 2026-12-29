@@ -2,7 +2,8 @@ import Foundation
 import Observation
 @MainActor @Observable final class Lager {
     private(set) var innhold = Innhold()
-    private var ko: [Endring] = [], foer: [String: Oppgave] = [:]
+    private var ko: [Endring] = []
+    @ObservationIgnored private var foer: [String: Oppgave] = [:]
     @ObservationIgnored private var paagaar: Task<Bool, Never>?
     var antallIKo: Int { ko.count }
     private let tjener: any Tjener
