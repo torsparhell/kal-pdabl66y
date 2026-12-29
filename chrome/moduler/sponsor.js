@@ -114,10 +114,38 @@
     });
   }
 
+  // Velger Tor selv et punkt på tidslinja (YouTubes eller vår finere, scrubbing.js), og punktet ligger inne i et innslag,
+  // skal han få se innslaget (Tor 29.12.2026). Bare tidslinja: spoling med piltaster hoppes som før.
+  const TIDSLINJE = '.ytp-progress-bar-container, .ytp-progress-bar, [data-tv-scrubbing]';
+  let drar = false, valgtTid = -Infinity;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button || !e.target.closest?.(TIDSLINJE)) return;
+    drar = true;
+    valgtTid = Date.now();
+  }, true);
+  // Ved dra-ing teller bare der han slipper, ikke innslagene han drar forbi.
+  function fredValgt(video) {
+    if (!video || document.querySelector('#movie_player.ad-showing')) return;
+    const t = video.currentTime;
+    sisteHopp = null;
+    for (const del of deler) if (t >= del.fra && t < del.til && !fredetVed(t)) fredet.push({ fra: del.fra, til: del.til });
+  }
+  const slipp = () => {
+    if (!drar) return;
+    drar = false;
+    valgtTid = Date.now();
+    fredValgt(document.querySelector('#movie_player video'));
+  };
+  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, slipp, true);
+  addEventListener('blur', slipp);
+  document.addEventListener('seeking', (e) => {
+    if (e.target instanceof HTMLVideoElement && !drar && Date.now() - valgtTid < 1000) fredValgt(e.target);
+  }, true);
+
   // timeupdate bobler ikke, så vi lytter i fangstfasen for alle videoer på siden.
   document.addEventListener('timeupdate', (e) => {
     const video = e.target;
-    if (!paa || !deler.length || !(video instanceof HTMLVideoElement)) return;
+    if (!paa || drar || !deler.length || !(video instanceof HTMLVideoElement)) return;
     if (document.querySelector('#movie_player.ad-showing')) return; // YouTubes egen reklame spiller
     const t = video.currentTime;
     if (t < 5) return; // aldri hopp de første sekundene – også når en lenke starter midt i
@@ -151,7 +179,8 @@
       }
     }
     if (!knapp || !knapp.getClientRects().length) { avvistKnapp = null; return; } // borte, eller ligger skjult i siden
-    if (fredetVed(video.currentTime)) { avvistKnapp = knapp; return; }
+    // YouTube viser knappen gjerne rett etter at du har valgt et punkt. Da skal den ikke flytte deg videre.
+    if (drar || Date.now() - valgtTid < 10000 || fredetVed(video.currentTime)) { avvistKnapp = knapp; return; }
     if (knapp === avvistKnapp) return;
     sistTrykk = Date.now();
     const fra = video.currentTime;

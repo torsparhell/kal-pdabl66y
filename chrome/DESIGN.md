@@ -197,3 +197,5 @@ Ved hvert stopp: hva virker, hva brukte det av kvote, hva er neste.
   bare ett innslag, og neste bit av samme blokk ble hoppet over med en gang. Nå fredes tidsrommet, og innslag som starter
   inne i det eller høyst 3 s etter, fredes også. Hopp rett etter hverandre slås sammen: én boble, og Angre går til starten.
   Skjulte «Hopp fremover»-knapper trykkes ikke.
+- 29.12.2026 (0.7.44) **Punktet Tor velger på tidslinja vinner over hoppingen:** klikker eller drar han til et punkt inne i et innslag
+  (YouTubes tidslinje eller vår finere), spilles innslaget. Bare der han slipper teller. Piltaster hoppes som før.

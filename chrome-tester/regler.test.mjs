@@ -278,3 +278,29 @@ test('sponsor: ett trykk på Angre freder hele blokken', async () => {
   assert.equal(bobler.length, n);
   assert.notEqual(spill(405), null, 'neste sponsor hoppes fortsatt over');
 });
+
+test('sponsor: punktet Tor velger på tidslinja vinner over hoppingen', async () => {
+  const lytt = {}, bobler = [];
+  const g = side('https://www.youtube.com/watch?v=abcdefghijk', { crypto: globalThis.crypto, TextEncoder, Uint8Array, postMessage() {},
+    TV_SEND: async () => [{ videoID: 'abcdefghijk', segments: [{ category: 'sponsor', segment: [100, 130], UUID: 'a' }, { category: 'sponsor', segment: [400, 430], UUID: 'c' }] }],
+    TV_BOBLE: (t, v) => bobler.push({ t, ...v }) });
+  const v = new g.HTMLVideoElement(); Object.assign(v, { duration: 1000, currentTime: 50 });
+  g.document.addEventListener = (n, f) => { lytt[n] = f; };
+  g.document.querySelector = (q) => (q === '#movie_player video' ? v : null);
+  g.kjor('moduler/sponsor.js');
+  await new Promise((r) => setTimeout(r, 100));
+  const tikk = (t) => { v.currentTime = t; lytt.timeupdate({ target: v }); return v.currentTime; };
+  const linje = { closest: (q) => q.includes('ytp-progress-bar-container') || null };
+  // uten tidslinja (piltast): hoppes som før
+  v.currentTime = 110; lytt.seeking({ target: v });
+  assert.equal(tikk(110), 130);
+  // drar forbi det første innslaget og slipper midt i det andre
+  lytt.pointerdown({ button: 0, target: linje });
+  v.currentTime = 110; lytt.seeking({ target: v }); assert.equal(tikk(110), 110, 'hopper ikke mens han drar');
+  v.currentTime = 415; lytt.seeking({ target: v }); lytt.pointerup({});
+  for (let t = 415; t < 435; t++) assert.equal(tikk(t), t);
+  assert.equal(tikk(105), 130, 'innslaget han bare dro forbi, hoppes fortsatt over');
+  // vanlig klikk: hoppet kommer etter at knappen er sluppet
+  lytt.pointerdown({ button: 0, target: linje }); lytt.pointerup({}); v.currentTime = 120; lytt.seeking({ target: v });
+  assert.equal(tikk(121), 121);
+});
