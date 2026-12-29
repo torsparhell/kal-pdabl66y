@@ -11,7 +11,7 @@ jobs:
   maal:
     if: github.actor == github.repository_owner
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: caffeinate -i /usr/bin/python3 -u mac/maal.py
+      - run: caffeinate -i /usr/bin/python3 -u epost/mac.py
