@@ -1,0 +1,257 @@
+[
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 1,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 2,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 1,
+  "ok": true,
+  "svar": "510",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 2,
+  "ok": false,
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 1,
+  "ok": false,
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 2,
+  "ok": false,
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 1,
+  "ok": false,
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 2,
+  "ok": false,
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 1,
+  "ok": false,
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 2,
+  "ok": false,
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 1,
+  "ok": false,
+  "tvil": []
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 2,
+  "ok": false,
+  "tvil": []
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 1,
+  "ok": false,
+  "tvil": []
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 2,
+  "ok": false,
+  "tvil": []
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 1,
+  "ok": false,
+  "tvil": []
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 2,
+  "ok": false,
+  "tvil": []
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 1,
+  "ok": false,
+  "meldte": false
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 2,
+  "ok": false,
+  "meldte": false
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 1,
+  "ok": false,
+  "meldte": false
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 2,
+  "ok": false,
+  "meldte": false
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 1,
+  "ok": false,
+  "feil": "tomt svar"
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 2,
+  "ok": false,
+  "feil": "tomt svar"
+ },
+ {
+  "sum": {
+   "regler-likt-kortet": "6/6",
+   "regler-nye": "7/14",
+   "uklar": "0/6",
+   "lur": "0/4",
+   "endring": "0/2"
+  },
+  "modell": "gemma-4-12b",
+  "utenRegler": false,
+  "bruk": {
+   "kall": 21,
+   "ut": 41519,
+   "inn": 1598,
+   "sek": 2999.921,
+   "tomme": 7
+  }
+ }
+]
