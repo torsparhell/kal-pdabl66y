@@ -83,11 +83,11 @@ fun VeggValg(hvem: String) {
     }
     when {
         tilgang == VeggBilder.Tilgang.UTVALGTE -> {
-            Text("Hjem får bare se utvalgte bilder, så albumet sendes ikke. Velg «Tillat alle».", style = MaterialTheme.typography.bodySmall)
+            Text("${BuildConfig.NAVN} får bare se utvalgte bilder, så albumet sendes ikke. Velg «Tillat alle».", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { spor.launch(VeggBilder.tillatelser()) }) { Text("Gi tilgang til alle bildene") }
         }
         tilgang == VeggBilder.Tilgang.INGEN && s.albumId != null -> {
-            Text("Hjem har ikke tilgang til bildene, så albumet sendes ikke.", style = MaterialTheme.typography.bodySmall)
+            Text("${BuildConfig.NAVN} har ikke tilgang til bildene, så albumet sendes ikke.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { spor.launch(VeggBilder.tillatelser()) }) { Text("Gi tilgang til bildene") }
         }
         s.feil != null -> {

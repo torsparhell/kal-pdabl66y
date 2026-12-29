@@ -8,12 +8,19 @@ plugins {
 val nokkelFil = System.getenv("HJEM_KEYSTORE")
 val nokkelPassord = System.getenv("HJEM_KEYSTORE_PASSWORD")
 
+// Utgaven i Google Play har tatt over en tom app som lå klar der (Tor 29.12.2026: aldri opprett en ny når det ligger et ledig skall).
+// Pakkenavnet i Play kan aldri byttes. APK-en på nedlastingslenken heter det den alltid har hett. «-Pplay» velger Play-utgaven.
+val tilPlay = providers.gradleProperty("play").isPresent
+val navn = if (tilPlay) "Hjemme" else "Hjem"
+
 android {
     namespace = "no.sparhell.hjem"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "no.sparhell.hjem"
+        applicationId = if (tilPlay) "no.sparhell.app01" else "no.sparhell.hjem"
+        manifestPlaceholders["navn"] = navn
+        buildConfigField("String", "NAVN", "\"$navn\"")
         minSdk = 26
         targetSdk = 35
         // Minutter siden 1970, som de andre appene i Google Play: alltid høyere enn forrige, også når et bygg kjøres på nytt

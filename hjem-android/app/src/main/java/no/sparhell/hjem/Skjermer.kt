@@ -158,7 +158,7 @@ fun LoginSkjerm(m: HjemModell) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.heightIn(min = 48.dp))
-            Text("Hjem", style = MaterialTheme.typography.displaySmall)
+            Text(BuildConfig.NAVN, style = MaterialTheme.typography.displaySmall)
             OutlinedTextField(epost, { epost = it }, label = { Text("E-post") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(passord, { passord = it }, label = { Text("Passord") }, singleLine = true,
