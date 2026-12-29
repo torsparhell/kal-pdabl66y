@@ -1,0 +1,312 @@
+[
+ {
+  "tid": "2026-12-29T15:45:41.423Z",
+  "runde": 1,
+  "sek": 139,
+  "ut": 12836,
+  "inn": 3519,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "SKRIV app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/main/java/no/sparhell/prove/Regler.kt:4"
+  ]
+ },
+ {
+  "tid": "2026-12-29T15:48:48.896Z",
+  "runde": 2,
+  "feil": "tomt svar",
+  "status": 200,
+  "grunn": "length",
+  "sek": 187.47
+ },
+ {
+  "tid": "2026-12-29T15:50:27.065Z",
+  "runde": 3,
+  "sek": 82,
+  "ut": 10186,
+  "inn": 1533,
+  "fart": 126,
+  "grunn": "stop",
+  "h": [
+   "SKRIV app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "SKRIV app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/main/java/no/sparhell/prove/Regler.kt:4"
+  ]
+ },
+ {
+  "tid": "2026-12-29T15:51:28.474Z",
+  "runde": 4,
+  "sek": 61,
+  "ut": 6247,
+  "inn": 6639,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "LES app/build.gradle.kts: finnes ikke",
+   "LES build.gradle.kts: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T15:53:32.808Z",
+  "runde": 5,
+  "sek": 109,
+  "ut": 13147,
+  "inn": 1895,
+  "fart": 123,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "SKRIV app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "SKRIV app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "SKRIV app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "SKRIV app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/main/java/no/sparhell/prove/Lager.kt:68"
+  ]
+ },
+ {
+  "tid": "2026-12-29T15:56:34.864Z",
+  "runde": 6,
+  "sek": 182,
+  "ut": 20000,
+  "inn": 9670,
+  "fart": 114,
+  "grunn": "length",
+  "h": [
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "SKRIV app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "SKRIV app/src/main/java/no/sparhell/prove/Lager.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T15:57:13.933Z",
+  "runde": 7,
+  "sek": 23,
+  "ut": 1674,
+  "inn": 11073,
+  "fart": 113,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/main/java/no/sparhell/prove/Regler.kt:5"
+  ]
+ },
+ {
+  "tid": "2026-12-29T15:59:58.445Z",
+  "runde": 8,
+  "sek": 147,
+  "ut": 17042,
+  "inn": 2062,
+  "fart": 117,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "SKRIV app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "SKRIV app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/main/java/no/sparhell/prove/MainActivit",
+   "FERDIG ble ikke godtatt, testene er røde."
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:01:25.632Z",
+  "runde": 9,
+  "sek": 70,
+  "ut": 7452,
+  "inn": 18465,
+  "fart": 132,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:01:42.951Z",
+  "runde": 10,
+  "sek": 17,
+  "ut": 556,
+  "inn": 18110,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:02:11.821Z",
+  "runde": 11,
+  "sek": 12,
+  "ut": 26,
+  "inn": 16601,
+  "fart": 111,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:02:18.698Z",
+  "runde": 12,
+  "sek": 7,
+  "ut": 429,
+  "inn": 3592,
+  "fart": 110,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:03:02.359Z",
+  "runde": 13,
+  "sek": 27,
+  "ut": 2937,
+  "inn": 2083,
+  "fart": 119,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:04:55.066Z",
+  "runde": 14,
+  "sek": 88,
+  "ut": 9838,
+  "inn": 18408,
+  "fart": 131,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "SKRIV app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugUnitTestKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/qwen/app/src/test/java/no/sparhell/prove/Lag"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:06:02.916Z",
+  "runde": 15,
+  "sek": 49,
+  "ut": 4407,
+  "inn": 17770,
+  "fart": 121,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "SKRIV app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > regel8NedeIngenMistning FAILED\n    java.lang.AssertionError: expected:<Rom(id=5c0a5d6c-4342-4e82-8"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:06:33.077Z",
+  "runde": 16,
+  "sek": 18,
+  "ut": 600,
+  "inn": 17128,
+  "fart": 107,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > regel8NedeIngenMistning FAILED\n    java.lang.AssertionError: expected:<Rom(id=6391f84b-b3c0-43ae-8"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:07:18.430Z",
+  "runde": 17,
+  "sek": 28,
+  "ut": 3186,
+  "inn": 2010,
+  "fart": 122,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:07:43.397Z",
+  "runde": 18,
+  "sek": 14,
+  "ut": 147,
+  "inn": 16986,
+  "fart": 96,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:07:56.103Z",
+  "runde": 19,
+  "sek": 2,
+  "ut": 37,
+  "inn": 2042,
+  "fart": 106,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T16:09:51.504Z",
+  "resultat": true,
+  "maate": "bygg",
+  "navn": "qwen",
+  "modell": "qwen4-35b",
+  "ferdigSelv": true,
+  "minutter": 26.8,
+  "sum": {
+   "ut": 130747,
+   "sek": 1261.9720000000002,
+   "gradleSek": 230.43599999999998,
+   "tester": 14
+  },
+  "bygger": true,
+  "byggfeil": "",
+  "skjult": {
+   "res": {
+    "d_ny_oppgave": false,
+    "b_kryss_og_angre": false,
+    "c_tilbake": true,
+    "a_rom": true,
+    "g_grafer": true,
+    "e_oppgaven": true,
+    "f_aa_gjore": true,
+    "l9_to_telefoner": true,
+    "l8_henter": true,
+    "l10_tur": true,
+    "l12_nye": true,
+    "l8_uten_nett": true,
+    "l11_angre_naar_nyere_finnes": true,
+    "l11_angre_foer_sending": true,
+    "l10_eldre_dato": true,
+    "l11_angre_etter_sending": true,
+    "r6_bare_en": true,
+    "r6_rekkefolge": true,
+    "r7_grafer": true,
+    "r4_r5_tekst": true,
+    "r2_ferie_skyver_inn_i_ny_ferie": false,
+    "r3_sesong_over_tiden": false,
+    "r2_overlapp_teller_en_gang": false,
+    "r3_sesong_over_aarsskiftet": true,
+    "r2_ferie_foer_sist_gjort": true,
+    "r3_sesong": true,
+    "r2_ferie": false,
+    "r1_vanlig": true
+   },
+   "riktige": 22,
+   "av": 28,
+   "ut": "",
+   "feilet": "SkjultAppTest > d_ny_oppgave FAILED\n    androidx.test.espresso.AppNotIdleException: Compose did not get idle after 200663 attempts in 60 SECONDS. Please check your measure/layout lambdas, they may be causing an infinite composition loop. Or set Espresso's master idling policy if you require a longer timeout. The following Idle Conditions failed .\n        at androidx.test.espresso.AppNotIdleException.create(AppNotIdleException.java:11)\n        at no.sparhell.prove.SkjultAppTest.finnes(SkjultAppTest.kt:23)\n        at no.sparhell.prove.SkjultAppTest.vent$lambda$0(SkjultAppTest.kt:24)\n        at no.sparhell.prove.SkjultAppTest.vent(SkjultAppTest.kt:24)\n        at no.sparhell.prove.SkjultAppTest.d_ny_oppgave(SkjultAppTest.kt:35)\nSkjultAppTest > b_kryss_og_angre FAILED\n    java.lang.AssertionError: expected:<2026-12-20> but was:<2026-12-27>\n        at no.sparhell.prove.SkjultAppTest.b_kryss_og_angre(SkjultAppTest.kt:31)\nSkjultReglerTest > r2_ferie_skyver_inn_i_ny_ferie FAILED\n    java.lang.AssertionError: expected:<2027-01-24> but was:<2027-01-20>\n        at no.sparhell.prove.SkjultReglerTest.r2_ferie_skyver_inn_i_ny_ferie(SkjultReglerTest.kt:13)\nSkjultReglerTest > r3_sesong_over_tiden FAILED\n    java.lang.AssertionError: expected:<2027-05-01> but was:<2026-08-08>\n        at no.sparhell.prove.SkjultReglerTest.r3_sesong_over_tiden(SkjultReglerTest.kt:17)\nSkjultReglerTest > r2_overlapp_teller_en_gang FAILED\n    java.lang.AssertionError: expected:<2027-01-23> but was:<2027-01-20>\n        at no.sparhell.prove.SkjultReglerTest.r2_overlapp_teller_en_gang(SkjultReglerTest.kt:14)\nSkjultReglerTest > r2_ferie FAILED\n    java.lang.AssertionError: expected:<2027-01-23> but was:<2027-01-20>\n        at no.sparhell.prove.SkjultReglerTest.r2_ferie(SkjultReglerTest.kt:12)\n> Task :app:testDebugUnitTest FAILED\n* What went wrong:\nBUILD FAILED in 1m 30s"
+  }
+ }
+]
