@@ -58,5 +58,9 @@ jobs:
           xcodebuild -workspace "$W" -scheme HjemRNBibliotek -configuration Release \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$RUNNER_TEMP/dd" \
             SUPPORTS_MACCATALYST=YES MACOSX_DEPLOYMENT_TARGET=14.0 IPHONEOS_DEPLOYMENT_TARGET=17.0 ARCHS=arm64 -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/bygg.log" 2>&1 && ok=1 || ok=0
-          grep -E "error:|error |BUILD (SUCCEEDED|FAILED)" "$RUNNER_TEMP/bygg.log" | sort -u | head -40
+          grep -E "error:|error |BUILD (SUCCEEDED|FAILED)" "$RUNNER_TEMP/bygg.log" | sort -u | grep -v "SDKs/" | head -40
+          echo "=== Kommandoer som feilet ==="
+          sed -n '/build commands failed/,$p' "$RUNNER_TEMP/bygg.log" | grep -oE "\(in target '[^']+'[^)]*\)" | sort | uniq -c
+          echo "=== Hvem drar inn Quickdraw ==="
+          grep -B14 -m1 "Quickdraw.h:60:3: error" "$RUNNER_TEMP/bygg.log" | grep -E "In file included|while building" | cut -c1-220
           [ $ok = 1 ]
