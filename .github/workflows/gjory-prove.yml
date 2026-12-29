@@ -1,0 +1,55 @@
+# Midlertidig (Tor 29.12.2026): to lokale modeller bygger hver sin husarbeid-app på Windows-PC-en, med oppdiktede data. Publiserer ingenting.
+name: Gjøry-prøven
+on:
+  push:
+    branches: [gjory-prove]
+    paths: ["prove/**", ".github/**"]
+concurrency: { group: gjory-prove, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  prove:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 420
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: ./.github/actions/android-pc
+        with: { lager: test }
+      - name: Prøv testene mot fasit
+        run: node prove/kjor.mjs fasit
+      - name: bygg qwen med proeve-5
+        run: node prove/kjor.mjs bygg qwen proeve-5
+      - name: Lever bygg qwen
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: bygg qwen [skip ci]" || exit 0
+          git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
+      - name: bygg muse med bit-glimmer-3
+        run: node prove/kjor.mjs bygg muse bit-glimmer-3
+      - name: Lever bygg muse
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: bygg muse [skip ci]" || exit 0
+          git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
+      - name: gjennomgang qwen med bit-glimmer-3
+        run: node prove/kjor.mjs gjennomgang qwen bit-glimmer-3
+      - name: Lever gjennomgang qwen
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: gjennomgang qwen [skip ci]" || exit 0
+          git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
+      - name: gjennomgang muse med proeve-5
+        run: node prove/kjor.mjs gjennomgang muse proeve-5
+      - name: Lever gjennomgang muse
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git add ut; git -c user.name=gjory-prove -c user.email=gjory-prove@users.noreply.github.com commit -qm "Gjøry-prøven: gjennomgang muse [skip ci]" || exit 0
+          git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:gjory-prove
