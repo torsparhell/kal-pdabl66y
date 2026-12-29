@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { lagre } from './krypt.mjs'; import { smaa, brev } from './oppgaver.mjs';
-const MODELLER = ['proeve-5', 'glimmer-stor', 'glimmer-liten']; // proeve-5 = Qwen 4 4-bit, raskere oppsett
+const MODELLER = ['glimmer-liten']; // Qwen 4 ferdig: 10/10 og 5/6
 const rot = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-'));
 const res = { start: new Date().toISOString(), smaa: [], brev: [], logg: [] };
 
@@ -142,12 +142,12 @@ async function fartUtenApper() {
   await kall('/api/last-ut', { id: 'glimmer-stor' });
 }
 function lever(tekst) {
-  lagre('trinn12e', res);
+  lagre('trinn12f', res);
   const g = (a) => spawnSync('git', ['-c', 'user.name=modelltest', '-c', 'user.email=modelltest@users.noreply.github.com', ...a], { encoding: 'utf8' });
   g(['add', 'modelltest/ut']); g(['commit', '-m', `modelltest: ${tekst} [skip ci]`]); g(['pull', '--rebase', 'origin', 'modelltest']); g(['push', 'origin', 'HEAD:modelltest']);
 }
 try {
-  await fartUtenApper(); lever('fart uten apper');
+
   // Kontroll: testene skal være grønne før, og røde med hver planta feil.
   const ren = nyKopi({ fil: 'Emne.cs', fra: '', til: '' });
   res.grunnlinje = test(ren.d);
@@ -162,5 +162,5 @@ try {
   }
 } finally {
   await kall('/api/last-ut', {});
-  res.slutt = new Date().toISOString(); lagre('trinn12e', res);
+  res.slutt = new Date().toISOString(); lagre('trinn12f', res);
 }
