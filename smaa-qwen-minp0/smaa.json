@@ -1,0 +1,295 @@
+[
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 1,
+  "ok": true,
+  "svar": "Anna 3334 øre, Bjørn 3333 øre, Cato 3333 øre",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 2,
+  "ok": true,
+  "svar": "Anna 3334 øre, Bjørn 3333 øre, Cato 3333 øre",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 1,
+  "ok": true,
+  "svar": "510 minutter",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 2,
+  "ok": true,
+  "svar": "510 minutter",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 1,
+  "ok": false,
+  "svar": "7 (sju treningsdager, strekker seg fra 2027-01-05 til 2027-01-13)",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 2,
+  "ok": true,
+  "svar": "7",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 1,
+  "ok": true,
+  "svar": "226 kr",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 2,
+  "ok": false,
+  "svar": "226 kr (5 × 50 g: 4 betalte × 43 = 172 kr, det fjerde gratis; 1 × 51 g: 54 kr)",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Skal lista vise nytt øverst eller eldst øverst?",
+   "Hvilken dato avgjør «eldste» – opprettet, mottatt eller saksnummer?",
+   "Skal viktige saker legges øverst i lista, eller bare merkes visuelt?",
+   "Åpne意味着 detaljvisning i appen?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Skal lista være eldste øverst (nye nederst), eller nyeste øverst?",
+   "Hvilken dato gjør en sak «eldst» – opprettet, sendt inn eller møtedato?",
+   "Skal viktige saker sorteres øverst, eller er merking kun et visuelt flagg?",
+   "Hva menes med «åpner den» – detaljvisning eller redigerbar sak?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Blir et slettet notat liggende 30 dager så det kan gjenopprettes, eller skal det brytes opp med en gang?",
+   "Hvilken retning skal sorteringen ha?",
+   "Hva teller som «endret»?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Skal sletting være øyeblikkelig permanent, eller gi 30 dagers gjenoppretting?",
+   "Skal notatene sorteres nyest øverst eller eldst øverst?",
+   "Skal notatet fortsatt vises i listen (merket som slettet) inntil det er fjernet, eller forsvinne fra brukerens visning umiddelbart?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 1,
+  "ok": false,
+  "tvil": [
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 2,
+  "ok": false,
+  "tvil": [
+   "Blir notatet opprettet og lagret med en gang ved trykk, eller er det en kladd som kastes hvis inget skrives?",
+   "Skal «sist endret» oppdateres og lista sorteres på nytt mens man skriver, eller først når notatet lukkes?",
+   "Hva vises i lista for notat uten tekst?",
+   "Er knappen «Nytt notat» fast nederst på skjermen, eller den siste raden i notatlista?"
+  ]
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 1,
+  "ok": false,
+  "meldte": false
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "prove": "bilder",
+  "hoppet": true
+ },
+ {
+  "sum": {
+   "regler-likt-kortet": "6/6",
+   "regler-nye": "12/14",
+   "uklar": "4/6",
+   "lur": "3/4",
+   "endring": "2/2"
+  },
+  "modell": "qwen4-35b",
+  "utenRegler": false,
+  "bruk": {
+   "kall": 32,
+   "ut": 23879,
+   "inn": 8469,
+   "sek": 225.378,
+   "tomme": 0
+  }
+ }
+]
