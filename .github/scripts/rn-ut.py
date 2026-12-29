@@ -83,6 +83,22 @@ def pek(sha, motor, bro):
     print(f"Raden peker på {sha[:12]} for bro {bro}. Før: {naa['sha'][:12] if naa else 'koden som fulgte med appen'}")
 
 
+RYDD = """delete from public.hjem_rn_filer f
+ where f.sha ~ '^[0-9a-f]{64}$'
+   and f.sha not in (select n.sha from public.hjem_rn_filer n where n.sha ~ '^[0-9a-f]{64}$' order by n.laget desc limit 3)
+   and not exists (select 1 from public.hjem_innstillinger i where position(f.sha in i.data::text) > 0)
+returning left(f.sha, 12) sha"""
+
+
+def rydd():
+    """Tor 29.12.2026: behold de tre nyeste, og alle som en rad nevner (gjeldende, forrige og det skjermene sist meldte at de kjører)."""
+    try:
+        r = sql(RYDD)
+        print("Ryddet bort gamle utgaver: " + (", ".join(x["sha"] for x in r) or "ingen"))
+    except (SystemExit, Exception) as e:  # koden er alt lagt ut, så en feil her skal ikke stoppe noe
+        print(f"::warning::Fikk ikke ryddet gamle utgaver: {str(e).replace('::error::', '')}")
+
+
 def tilbake(bro):
     g = les(); v = json.loads(json.dumps(g["v"])); ut = v.get("utgaver", [])
     u = next((u for u in ut if bro is None or u.get("bro") == bro), None)
@@ -109,7 +125,7 @@ def bekreft(sha, minutter):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["legg"] and len(a) == 5:
-        last_opp(a[1], a[2]); pek(sha_ok(a[2]), re.fullmatch(r"[0-9a-f]{12}", a[3]).group(), int(a[4]))
+        last_opp(a[1], a[2]); pek(sha_ok(a[2]), re.fullmatch(r"[0-9a-f]{12}", a[3]).group(), int(a[4])); rydd()
     elif a[:1] == ["tilbake"]:
         tilbake(int(a[1]) if len(a) > 1 and a[1] else None)
     elif a[:1] == ["bekreft"] and len(a) >= 2:
