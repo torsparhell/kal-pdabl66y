@@ -1,0 +1,57 @@
+[
+ {
+  "navn": "opencode-muse-igjen",
+  "basis": "bit-glimmer-3",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  }
+ },
+ {
+  "navn": "opencode-qwen",
+  "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1",
+    "min-p": "0.0"
+   },
+   "kontekst": 65536
+  }
+ },
+ {
+  "navn": "opencode-muse-liten",
+  "basis": "glimmer-liten",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  }
+ },
+ {
+  "navn": "opencode-muse-rask",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "spec-draft-n-max": "7",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  }
+ },
+ {
+  "navn": "opencode-gemma12",
+  "basis": "gemma-4-12b",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  }
+ }
+]
