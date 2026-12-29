@@ -1,4 +1,4 @@
-# Lokal koder (Tor 29.12.2026): prøver opplegget for de lokale modellene. Oppdiktede data, publiserer ingenting. Køen: lokal-koder/prover/ko.json, én kort jobb per prøve så andre bygg slipper til imellom
+# Lokal koder (Tor 29.12.2026): prøver opplegget for de lokale modellene. Oppdiktede data, publiserer ingenting. Køen: lokal-koder/prover/ko.json, alt i én jobb, for testene går foran bygg (Tor 29.12.2026)
 name: Lokal koder, prøver
 on:
   push: { branches: [lokal-koder], paths: ["lokal-koder/**", ".github/workflows/lokal-koder.yml"] }
@@ -9,7 +9,6 @@ jobs:
     if: github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    outputs: { ko: "${{ steps.ko.outputs.ko }}" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -22,15 +21,11 @@ jobs:
       - run: node lokal-koder/selvtest.mjs
       - run: node lokal-koder/prover/app.mjs abo fasit
       - run: node lokal-koder/prover/app.mjs gjory fasit
-      - id: ko
-        run: echo "ko=$(jq -c . lokal-koder/prover/ko.json)" >> "$GITHUB_OUTPUT"
   modeller:
     needs: sperrer
     if: github.actor == github.repository_owner && !contains(github.event.head_commit.message, '[ikke-modell]')
     runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 120
-    name: ${{ matrix.p.navn }}
-    strategy: { max-parallel: 1, fail-fast: false, matrix: { p: "${{ fromJson(needs.sperrer.outputs.ko) }}" } }
+    timeout-minutes: 420
     permissions: { contents: write }
     defaults: { run: { shell: bash } }
     steps:
@@ -40,17 +35,16 @@ jobs:
         with: { node-version: "22" }
       - uses: ./.github/actions/android-pc
         with: { lager: test }
-      - run: node lokal-koder/prover/lokalki.mjs "$MODELL"
-        env: { MODELL: "${{ matrix.p.modell }}" }
-      - name: Kjør prøven
-        continue-on-error: true
-        env: { KJOR: "${{ matrix.p.kjor }}" }
-        run: node lokal-koder/prover/$KJOR </dev/null
-      - name: Lever svaret
-        timeout-minutes: 5
-        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never, NAVN: "${{ matrix.p.navn }}" }
+      - name: Kjør køen, og lever svaret etter hver prøve
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
         run: |
-          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"; S="$RUNNER_TEMP/svar-$GITHUB_RUN_ID-$NAVN"
-          timeout 100 git -c credential.helper= clone -q --depth 1 -b lokal-koder-svar "https://github.com/$GITHUB_REPOSITORY" "$S" </dev/null
-          mkdir -p "$S/$NAVN" && cp -r ut/. "$S/$NAVN/" && cd "$S" && git add -f . && git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Svar: $NAVN [skip ci]"
-          timeout 120 git -c credential.helper= -c http.extraheader="$H" push origin HEAD:lokal-koder-svar </dev/null
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"; unset GH_TOKEN
+          jq -r '.[] | [.navn, .modell, .kjor] | @tsv' lokal-koder/prover/ko.json | tr -d '\r' > "$RUNNER_TEMP/ko.tsv"
+          while IFS=$'\t' read -r navn modell kjor <&3; do
+            echo "=== $navn"; rm -rf ut; mkdir ut; node lokal-koder/prover/lokalki.mjs "$modell" || { echo "$modell mangler" > ut/feil.txt; }
+            [ -f ut/feil.txt ] || timeout 6600 node lokal-koder/prover/$kjor </dev/null || true
+            S="$RUNNER_TEMP/svar-$GITHUB_RUN_ID-$navn"
+            timeout 100 git -c credential.helper= clone -q --depth 1 -b lokal-koder-svar "https://github.com/$GITHUB_REPOSITORY" "$S" </dev/null || continue
+            mkdir -p "$S/$navn"; cp -r ut/. "$S/$navn/"
+            (cd "$S" && git add -f . && git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Svar: $navn [skip ci]" && timeout 120 git -c credential.helper= -c http.extraheader="$H" push -q origin HEAD:lokal-koder-svar </dev/null) || true
+          done 3< "$RUNNER_TEMP/ko.tsv"
