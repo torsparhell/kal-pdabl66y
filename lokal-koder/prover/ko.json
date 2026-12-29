@@ -1,9 +1,37 @@
 [
- { "navn": "gjory-qwen-bilder", "modell": "bit-qwen4-syn", "kjor": "app.mjs gjory qwen-bilder --modell bit-qwen4-syn --oppgave rett --uten krav,fasit,kontroll --start-med lokal-koder/prover/gjory/qwen-foer/src --bilder lokal-koder/prover/gjory/qwen-foer/skjermbilder --maks 30" },
- { "navn": "smaa-qwen-syn", "modell": "bit-qwen4-syn", "kjor": "smaa.mjs bit-qwen4-syn --ut ut/smaa-qwen-syn.json" },
- { "navn": "smaa-qwen-vanlig", "modell": "qwen4-35b", "kjor": "smaa.mjs qwen4-35b --bare regler,uklar,lur,endring --ut ut/smaa-qwen-vanlig.json" },
- { "navn": "smaa-muse", "modell": "bit-glimmer-3", "kjor": "smaa.mjs bit-glimmer-3 --ut ut/smaa-muse.json" },
- { "navn": "smaa-qwen-uten-regler", "modell": "bit-qwen4-syn", "kjor": "smaa.mjs bit-qwen4-syn --uten-regler --bare regler,lur,endring --ut ut/smaa-qwen-uten-regler.json" },
- { "navn": "abo-enkel", "modell": "bit-qwen4-syn", "kjor": "app.mjs abo enkel --modell bit-qwen4-syn --uten krav,fasit,bilder,kontroll,regler --maks 45 --byggmin 45" },
- { "navn": "abo-full", "modell": "bit-qwen4-syn", "kjor": "app.mjs abo full --modell bit-qwen4-syn --kontroll bit-glimmer-3 --maks 80 --byggmin 45" }
+ {
+  "navn": "gjory-qwen-bilder",
+  "modell": "bit-qwen4-syn",
+  "kjor": "app.mjs gjory qwen-bilder --modell bit-qwen4-syn --oppgave bilder --uten krav,fasit,kontroll --start-med lokal-koder/prover/gjory/qwen-foer/src --maks 40"
+ },
+ {
+  "navn": "smaa-qwen-syn",
+  "modell": "bit-qwen4-syn",
+  "kjor": "smaa.mjs bit-qwen4-syn --ut ut/smaa-qwen-syn.json"
+ },
+ {
+  "navn": "smaa-qwen-vanlig",
+  "modell": "qwen4-35b",
+  "kjor": "smaa.mjs qwen4-35b --bare regler,uklar,lur,endring --ut ut/smaa-qwen-vanlig.json"
+ },
+ {
+  "navn": "smaa-muse",
+  "modell": "bit-glimmer-3",
+  "kjor": "smaa.mjs bit-glimmer-3 --ut ut/smaa-muse.json"
+ },
+ {
+  "navn": "smaa-qwen-uten-regler",
+  "modell": "bit-qwen4-syn",
+  "kjor": "smaa.mjs bit-qwen4-syn --uten-regler --bare regler,lur,endring --ut ut/smaa-qwen-uten-regler.json"
+ },
+ {
+  "navn": "abo-enkel",
+  "modell": "bit-qwen4-syn",
+  "kjor": "app.mjs abo enkel --modell bit-qwen4-syn --uten krav,fasit,bilder,kontroll,regler --maks 80 --byggmin 80"
+ },
+ {
+  "navn": "abo-full",
+  "modell": "bit-qwen4-syn",
+  "kjor": "app.mjs abo full --modell bit-qwen4-syn --kontroll bit-glimmer-3 --maks 80 --byggmin 45"
+ }
 ]
