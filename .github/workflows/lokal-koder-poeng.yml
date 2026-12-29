@@ -3,7 +3,7 @@ name: Lokal koder, poeng
 on:
   push: { branches: [lokal-koder-poeng], paths: ["poeng/**"] }
 concurrency: { group: "lokal-koder-poeng-${{ github.sha }}" }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   poeng:
     if: github.actor == github.repository_owner
@@ -25,6 +25,10 @@ jobs:
       - name: Skjulte tester
         if: ${{ !contains(github.event.head_commit.message, '[ikke-skjult]') }}
         run: for d in $(cat poeng/NAA.txt); do node lokal-koder/prover/app.mjs gjory "$d" --start-med "poeng/$d/src" --bare-rett || true; done
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: poeng, path: ut, if-no-files-found: ignore }
+      - name: Lever svar og skjermbilder til en egen gren
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [ -d ut ] || exit 0; cd ut; git init -q -b lokal-koder-poeng-svar; git add -A
+          git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Poeng og skjermbilder [skip ci]"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" lokal-koder-poeng-svar

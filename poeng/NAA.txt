@@ -1,1 +1,4 @@
+sonnet-bygger
 opus-bygger
+sonnet-retter
+opus-retter
