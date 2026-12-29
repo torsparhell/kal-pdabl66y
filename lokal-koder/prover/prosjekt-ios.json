@@ -1,0 +1,17 @@
+{
+ "type": "ios iphone swiftui swift",
+ "mapper": ["Abo", "AboTester"], "endelser": "\\.swift$",
+ "laast": ["Abo/Modell.swift", "Abo/AboApp.swift", "AboTester/Bilde.swift"],
+ "skrivbart": ["^Abo/[^.]*\\.swift$", "^AboTester/[^.]*\\.swift$"],
+ "testfil": "^AboTester/", "fasitfil": "AboTester/FasitTest.swift",
+ "kompileringsfeil": "\\.swift:\\d+:\\d+: error:|Testing cancelled because the build failed|BUILD FAILED",
+ "farlig": "\\b(FileManager|FileHandle|Process|NSTask|URLSession|NSURLConnection|URLRequest|NWConnection|CFStream\\w*|WKWebView|dlopen|dlsym|NSClassFromString|NSSelectorFromString|unsafeBitCast|UnsafeMutable\\w*|system|popen|posix_spawn|fopen|unlink|getenv|setenv|UIPasteboard|SecItem\\w+|ProcessInfo|exit|abort)\\b|contentsOf(File|URL)?\\s*:\\s*(URL|URL\\(|\\w*[uU]rl|\")|\\.write\\(\\s*to|@_silgen_name|@_cdecl|#include|\\bopen\\s*\\(",
+ "importer": "^(Foundation|SwiftUI|Observation|XCTest|Charts|Combine|UIKit|Abo)$",
+ "bilder": "bilder", "navnRe": "^Test Case '-\\[(\\S+ \\S+)\\]' passed",
+ "test": { "cmd": "bash", "args": ["test.sh"], "min": 12 },
+ "feillinjer": "error:|Fatal error|failed|Restarting|cannot find|\\*\\* ",
+ "ignorer": ["func NAVN\\b", "func tattUt_NAVN"],
+ "omSkriving": "Du kan bare skrive .swift i Abo/ og AboTester/. Modell.swift, AboApp.swift, Bilde.swift og prosjektfila er låst. Nye filer blir med av seg selv. Koden kan ikke bruke filer, nett eller andre programmer.",
+ "omFasit": "Fila er FasitTest.swift: import XCTest og @testable import Abo, final class FasitTest: XCTestCase. Navnene er func test_e1_grense(). Datoer skrives Dag(2027, 1, 31). Ingen skjermtester.",
+ "omBilder": "Appen mangler skjermbilder. Lag AboTester/SkjermbilderTest.swift, som tar ett bilde av hver side med innhold, og ett med mørkt tema, ett med tom liste, ett med stor skrift og ett med lange navn. Ikke endre noe annet. Slik ser den ut:\n```\nimport XCTest\nimport SwiftUI\n@testable import Abo\n@MainActor final class SkjermbilderTest: XCTestCase {\n    private func side(_ t: String) -> some View { Forside(lagret: t, iDag: Dag(2027, 1, 12)) { _ in } }\n    func test_forsiden() { bilde(side(\"a1;Strøm;1299,50;2026-10-31\"), \"1-forsiden\") }\n    func test_moerk() { bilde(side(\"a1;Strøm;1299,50;2026-10-31\"), \"2-moerk\", moerk: true) }\n}\n```"
+}

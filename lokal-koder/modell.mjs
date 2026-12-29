@@ -1,9 +1,11 @@
 // Snakker med Lokal KI. Alt som er ulikt mellom modellene, står i profiler.json.
-import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const HER = path.dirname(fileURLToPath(import.meta.url)), P = JSON.parse(fs.readFileSync(path.join(HER, 'profiler.json'), 'utf8')), PORT = Number(process.env.LOKALKI_PORT || 9932), VENT = Number(process.env.LOKALKI_VENT ?? 15000);
+import fs from 'node:fs'; import http from 'node:http'; import https from 'node:https'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const HER = path.dirname(fileURLToPath(import.meta.url)), P = JSON.parse(fs.readFileSync(path.join(HER, 'profiler.json'), 'utf8')), PORT = Number(process.env.LOKALKI_PORT || 9932);
+// På MacBooken: LOKALKI_URL er PC-ens adresse i Tailscale. Den skrives aldri i loggen, for repoet er åpent.
+const FJERN = process.env.LOKALKI_URL ? new URL(process.env.LOKALKI_URL) : null, VENT = Number(process.env.LOKALKI_VENT ?? 15000);
 export const profil = (id) => ({ ...P.standard, ...(P.modeller.find((m) => id.includes(m.treff)) ?? {}) }), bruk = { kall: 0, ut: 0, inn: 0, sek: 0, tomme: 0 };
 let frist = Infinity; /** Ingen svar får vare lenger enn tida som er igjen. */ export const settFrist = (t) => { frist = t; };
-function kall(sti, kropp, ms) { return new Promise((ok) => { let klokke; const slutt = (o) => { clearTimeout(klokke); ok(o); }; const r = http.request({ host: '127.0.0.1', port: PORT, path: sti, method: 'POST', headers: { 'X-LokalKI': '1', 'Content-Type': 'application/json' } }, (s) => { let t = ''; s.setEncoding('utf8'); s.on('data', (d) => (t += d)); s.on('error', () => slutt({ status: 0, feil: { kode: 'brutt' } })); s.on('end', () => { try { slutt({ status: s.statusCode, ...JSON.parse(t) }); } catch { slutt({ status: s.statusCode, tekst: '' }); } }); });
+function kall(sti, kropp, ms) { return new Promise((ok) => { let klokke; const slutt = (o) => { clearTimeout(klokke); ok(o); }; const r = (FJERN ? https : http).request({ ...(FJERN ? { host: FJERN.hostname, port: FJERN.port || 443, servername: FJERN.hostname } : { host: '127.0.0.1', port: PORT }), path: sti, method: 'POST', headers: { 'X-LokalKI': '1', 'Content-Type': 'application/json' } }, (s) => { let t = ''; s.setEncoding('utf8'); s.on('data', (d) => (t += d)); s.on('error', () => slutt({ status: 0, feil: { kode: 'brutt' } })); s.on('end', () => { try { slutt({ status: s.statusCode, ...JSON.parse(t) }); } catch { slutt({ status: s.statusCode, tekst: '' }); } }); });
   klokke = setTimeout(() => { slutt({ status: 0, feil: { kode: 'tida er ute' } }); r.destroy(); }, ms); r.on('error', (e) => slutt({ status: 0, feil: { kode: e.message } })); r.write(JSON.stringify(kropp)); r.end(); }); }
 export const lastUt = (id) => kall('/api/last-ut', { id }, 60000);
 export async function spor(modell, system, bruker, { bilder = [], maksTokens } = {}) {

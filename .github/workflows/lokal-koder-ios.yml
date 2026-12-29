@@ -1,0 +1,61 @@
+# Lokal koder for iPhone (Tor 29.12.2026: «helt kritisk»). Skriptet og byggene går på MacBooken, modellen tenker på Windows-PC-en og svarer over Tailscale.
+# Oppdiktede data, publiserer ingenting. Køen: lokal-koder/prover/ko-ios.json. Svarene: grenen lokal-koder-svar.
+name: Lokal koder, iPhone
+on:
+  push: { branches: [lokal-koder-ios], paths: ["lokal-koder/**", ".github/workflows/lokal-koder-ios.yml"] }
+concurrency: { group: lokal-koder-ios, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  iphone:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            case "$app" in *[Bb]eta*|*Candidate*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          [ -n "$XC" ] || { echo "::error::Ingen Xcode 27.1 eller nyere"; exit 1; }
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"; echo "Xcode $BEST"
+      - name: Lag en iPhone Duo-simulator
+        run: |
+          xcrun simctl list -j devicetypes runtimes > "$RUNNER_TEMP/sim.json"
+          VALG=$(python3 - "$RUNNER_TEMP/sim.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1])); duo = next(t["identifier"] for t in d["devicetypes"] if t["name"] == "iPhone Duo")
+          r = [r for r in d["runtimes"] if r.get("isAvailable") and any(t["identifier"] == duo for t in r.get("supportedDeviceTypes", []))]
+          print(duo, max(r, key=lambda r: [int(x) for x in r["version"].split(".")])["identifier"])
+          PY
+          )
+          SIM=$(xcrun simctl create "Lokal koder $GITHUB_RUN_ID" $VALG); echo "SIM=$SIM" >> "$GITHUB_ENV"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" >/dev/null
+      - name: Finn PC-en i Tailscale (adressen skjules i loggen)
+        run: |
+          TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale; [ -x "$TS" ] || TS=$(command -v tailscale || true)
+          [ -n "$TS" ] || { echo "::warning::Fant ikke Tailscale"; exit 0; }
+          V=$("$TS" status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((p["DNSName"].rstrip(".") for p in d.get("Peer",{}).values() if p.get("HostName","").lower()=="visning"),""))' || true)
+          [ -n "$V" ] || { echo "::warning::Fant ikke PC-en i Tailscale"; exit 0; }
+          echo "::add-mask::$V"; echo "LOKALKI_URL=https://$V" >> "$GITHUB_ENV"
+          curl -s -o "$RUNNER_TEMP/t.json" -m 15 -w "PC-en svarte %{http_code}\n" "https://$V/api/tilstand" || echo "PC-en svarte ikke"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("Modeller:", ", ".join(m["id"] for m in d.get("modeller",[]))[:400] or d.get("feil",{}).get("kode"))' "$RUNNER_TEMP/t.json" || true
+      - name: Kjør køen, og lever svaret etter hver prøve
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+        run: |
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"; unset GH_TOKEN; FEIL=0
+          python3 -c 'import json; [print(x["navn"]+"\t"+x["kjor"]) for x in json.load(open("lokal-koder/prover/ko-ios.json"))]' > "$RUNNER_TEMP/ko.tsv"
+          while IFS=$'\t' read -r navn kjor <&3; do
+            echo "=== $navn"; rm -rf ut; mkdir ut; caffeinate -i node lokal-koder/prover/$kjor </dev/null || FEIL=1
+            S="$RUNNER_TEMP/svar-$GITHUB_RUN_ID-$navn"; git -c credential.helper= clone -q --depth 1 -b lokal-koder-svar "https://github.com/$GITHUB_REPOSITORY" "$S"
+            mkdir -p "$S/$navn"; cp -r ut/. "$S/$navn/"
+            (cd "$S" && git add -f . && git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Svar: $navn [skip ci]" && git -c credential.helper= -c http.extraheader="$H" push -q origin HEAD:lokal-koder-svar </dev/null) || { echo "::error::Fikk ikke levert $navn"; FEIL=1; }
+          done 3< "$RUNNER_TEMP/ko.tsv"; exit $FEIL
+      - if: always()
+        run: xcrun simctl shutdown "$SIM" 2>/dev/null; xcrun simctl delete "$SIM" || true
