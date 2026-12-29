@@ -1,0 +1,62 @@
+# Prøve (Tor 29.12.2026, «lag a»): kan React Native-veggen bygges for Mac (Mac Catalyst)? Bare på grenen catalyst-prove/**.
+name: Hjem veggen på Mac (prøve)
+
+on:
+  push:
+    branches: ["catalyst-prove/**"]
+
+concurrency:
+  group: catalyst-prove
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  maskin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    outputs:
+      runs_on: ${{ steps.m.outputs.runs_on }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - id: m
+        env:
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          ACTIONS_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: python3 .github/scripts/skjermbilder.py maskin
+
+  bygg:
+    needs: maskin
+    runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: React Native-biblioteket for Mac
+        run: |
+          echo "Byggemaskin: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)/Contents/Developer"
+          M="$HOME/.cocoapods-env"; [ -x "$M/gems/bin/pod" ] && export GEM_HOME="$M/gems" PATH="$M/gems/bin:$M/bin:$PATH"
+          command -v node >/dev/null || export PATH="$(ls -d "${RUNNER_TOOL_CACHE:-/nei}"/node/22*/arm64/bin | sort -V | tail -1):$PATH"
+          cd hjem-rn
+          npm ci --no-audit --no-fund
+          rm -rf ios artifacts
+          npx expo prebuild --platform ios --clean
+          python3 skript/tilpass.py "$(python3 publiser/motor.py)"
+          grep -n "mac_catalyst_enabled" ios/Podfile || true
+          sed -i '' 's/:mac_catalyst_enabled => false/:mac_catalyst_enabled => true/' ios/Podfile
+          (cd ios && pod install)
+          W=$(ls -d ios/*.xcworkspace | head -1)
+          xcodebuild -workspace "$W" -scheme HjemRNBibliotek -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$RUNNER_TEMP/dd" \
+            SUPPORTS_MACCATALYST=YES CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/bygg.log" 2>&1 && ok=1 || ok=0
+          grep -E "error:|error |BUILD (SUCCEEDED|FAILED)" "$RUNNER_TEMP/bygg.log" | sort -u | head -40
+          [ $ok = 1 ]
