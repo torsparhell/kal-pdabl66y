@@ -1,16 +1,17 @@
 {
- "navn": "opencode-muse-igjen",
+ "navn": "opencode-qwen",
  "slag": "opencode",
  "app": "abo-ios",
- "basis": "bit-glimmer-3",
+ "basis": "bit-qwen4-syn",
  "spes": {
   "args": {
    "reasoning-effort": "high",
-   "parallel": "1"
+   "parallel": "1",
+   "min-p": "0.0"
   },
   "kontekst": 65536
  },
  "min": 45,
  "run": "52621916194",
- "tid": "2026-12-29T22:01:33.238Z"
+ "tid": "2026-12-29T22:14:57.542Z"
 }
