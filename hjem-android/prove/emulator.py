@@ -128,7 +128,9 @@ adb("logcat", "-b", "crash", "-c")
 for _ in range(8):
     start()
     if vent("Husk i dag", 12): break
-    print("Ikke inne ennå:", [x[-160:] for x in adb("logcat", "-d", "no.sparhell.prove:W", "*:S").split("\n") if "prove" in x][:2], flush=True); stopp(); time.sleep(8)
+    print("Ikke inne ennå:", [x[-160:] for x in adb("logcat", "-d", "no.sparhell.prove:W", "*:S").split("\n") if "prove" in x][-2:], flush=True); stopp()
+    # Av og til får appen aldri nett i en ny emulator (29.12.2026). Nettet slås av og på, så kommer det.
+    sh("cmd connectivity airplane-mode enable"); time.sleep(3); sh("cmd connectivity airplane-mode disable"); time.sleep(10)
 bilde("01-forsiden")
 for _ in range(6):
     if finn("Fliser til iPaden"): break
