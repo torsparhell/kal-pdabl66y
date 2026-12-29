@@ -3,6 +3,12 @@
   "sider": [
     {
       "m": [
+        "*"
+      ],
+      "css": "img, picture, [class*=\"mix-blend-multiply\"], [class*=\"mix-blend-darken\"] {\n  mix-blend-mode: normal !important;\n}"
+    },
+    {
+      "m": [
         "*.checkin.no"
       ],
       "css": ".ch-bg-pink-5, .ch-bg-pink-10, [class*=\"ch-page--\"] {\n  background-color: var(--darkreader-neutral-background) !important;\n}"
