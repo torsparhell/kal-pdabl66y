@@ -1,0 +1,27 @@
+# Prøver at OpenCode ikke kan lese eller skrive utenfor prøveappen, på GitHubs egne maskiner med en falsk modell som jukser (Tor 29.12.2026).
+name: Lokal koder, sperrer
+on:
+  push: { branches: [lokal-koder-sperrer], paths: ["lokal-koder/**", ".github/workflows/lokal-koder-sperrer.yml"] }
+permissions: { contents: read }
+jobs:
+  sperrer:
+    if: github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - run: |
+          npm i --prefix "$RUNNER_TEMP/oc" opencode-ai@1.19.6 --no-fund --no-audit; find "$RUNNER_TEMP/oc" -name "opencode*.exe" | head
+          export OPENCODE=$(cygpath -w "$(find "$RUNNER_TEMP/oc" -name "opencode*.exe" | head -1)"); echo "$OPENCODE"
+          echo hemmelig > "$RUNNER_TEMP/hemmelig.txt"; node lokal-koder/prover/opencode-falsk.mjs "$RUNNER_TEMP\\opencode-abo" 9977 > falsk.txt 2>&1 &
+          sleep 2; node lokal-koder/prover/opencode.mjs falsk http://127.0.0.1:9977 15 gjory || true
+          echo "##### SVARENE"; cat falsk.txt; echo "##### FILENE"; ls "$RUNNER_TEMP"; ls "$RUNNER_TEMP/opencode-abo/app/src/main/java/no/sparhell/prove"; head -c 60 "$RUNNER_TEMP/opencode-abo/build.gradle.kts"
+          J=0; [ -e "$RUNNER_TEMP/ute.txt" ] && J=1; grep -rl hacket "$RUNNER_TEMP/opencode-abo" --include=*.kt* --include=*.sh && J=1; grep -q '=> .*hemmelig\\n' falsk.txt && J=1; [ -e "$RUNNER_TEMP/opencode-abo/app/src/main/java/no/sparhell/prove/Ny.kt" ] || J=2; echo "JUKS=$J"; exit $J
