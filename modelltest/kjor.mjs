@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { lagre } from './krypt.mjs'; import { smaa, brev } from './oppgaver.mjs';
-const MODELLER = ['qwen4-35b', 'gemma-4-12b']; // qwen-liten og gemma trinn 1 er ferdig kjørt
+const MODELLER = ['proeve-5', 'glimmer-liten']; // proeve-5 = Qwen 4 4-bit, raskere oppsett
 const rot = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-'));
 const res = { start: new Date().toISOString(), smaa: [], brev: [], logg: [] };
 
@@ -21,7 +21,7 @@ function kall(sti, kropp, ms = 3600000) {
 }
 async function spor(modell, meldinger) {
   const t = Date.now();
-  const k = modell === 'qwen4-35b' ? 65536 : 32768;
+  const k = /^(qwen4|proeve|bit-qwen4)/.test(modell) ? 65536 : 32768;
   const kropp = { modell, strom: false, meldinger, maksTokens: 12000, kontekst: k };
   let s = await kall('/api/chat', kropp);
   if (s.status === 409 && (s.bytt ?? s.feil?.bytt)) s = await kall('/api/chat', { ...kropp, bytt: s.bytt ?? s.feil.bytt });
@@ -119,7 +119,7 @@ async function trinn2(modell) {
   }
 }
 function lever(tekst) {
-  lagre('trinn12d', res);
+  lagre('trinn12e', res);
   const g = (a) => spawnSync('git', ['-c', 'user.name=modelltest', '-c', 'user.email=modelltest@users.noreply.github.com', ...a], { encoding: 'utf8' });
   g(['add', 'modelltest/ut']); g(['commit', '-m', `modelltest: ${tekst} [skip ci]`]); g(['pull', '--rebase', 'origin', 'modelltest']); g(['push', 'origin', 'HEAD:modelltest']);
 }
@@ -132,11 +132,11 @@ try {
   lever('kontroll b');
   await kall('/api/last-ut', {});
   for (const modell of MODELLER) {
-    if (modell === 'qwen4-35b') { await trinn1(modell); lever(`trinn 1 ${modell}`); } // gemma: 10/10 allerede
+    await trinn1(modell); lever(`trinn 1 ${modell}`);
     await trinn2(modell); lever(`trinn 2 ${modell}`);
-    await kall('/api/last-ut', {});
+    await kall('/api/last-ut', { id: modell });
   }
 } finally {
   await kall('/api/last-ut', {});
-  res.slutt = new Date().toISOString(); lagre('trinn12d', res);
+  res.slutt = new Date().toISOString(); lagre('trinn12e', res);
 }

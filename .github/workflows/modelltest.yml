@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - run: node modelltest/stopp.mjs
+      - run: node modelltest/kjor.mjs
       - name: Lever krypterte svar
         if: always()
         run: |
