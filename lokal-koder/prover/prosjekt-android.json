@@ -1,0 +1,35 @@
+{
+ "type": "android kotlin compose",
+ "mapper": [
+  "app/src"
+ ],
+ "endelser": "\\.(kt|xml)$",
+ "laast": [
+  "app/src/main/java/no/sparhell/prove/Modell.kt"
+ ],
+ "skrivbart": [
+  "^app/src/main/java/no/sparhell/prove/.*\\.kt$",
+  "^app/src/test/java/no/sparhell/prove/.*\\.kt$",
+  "^app/src/main/res/.*\\.xml$"
+ ],
+ "testfil": "^app/src/test/",
+ "fasitfil": "app/src/test/java/no/sparhell/prove/FasitTest.kt",
+ "kompileringsfeil": "e: |compile\\w*Kotlin FAILED",
+ "farlig": "ProcessBuilder|Runtime\\.getRuntime|java\\.net\\.|java\\.nio\\.file|java\\.io\\.(File|FileOutput|FileInput|FileWriter|FileReader)|Class\\.forName|\\.reflect\\.|System\\.(getenv|load|exit)|ClassLoader|HttpURL|ktor|okhttp|WebView",
+ "bilder": "app/build/skjermbilder",
+ "junit": "app/build/test-results/testDebugUnitTest",
+ "test": {
+  "cmd": "gradle",
+  "win": "gradle.bat",
+  "args": [
+   "--no-daemon",
+   "--console=plain",
+   ":app:testDebugUnitTest"
+  ],
+  "min": 12
+ },
+ "feillinjer": "^e: |error:|FAILED|Error:|Exception|expected|^\\s+at no\\.sparhell|What went wrong|TODO|Unresolved",
+ "omSkriving": "Du kan bare skrive .kt under app/src/main/java/no/sparhell/prove/ og app/src/test/java/no/sparhell/prove/, og .xml under app/src/main/res/. Modell.kt og byggefilene er låst. Koden kan ikke bruke filer, nett eller andre programmer.",
+ "omFasit": "Fila er FasitTest.kt: package no.sparhell.prove, class FasitTest, JUnit 4 (org.junit.Test, org.junit.Assert.*), java.time. Ingen skjermtester.",
+ "omBilder": "Appen mangler skjermbilder. Lag app/src/test/java/no/sparhell/prove/SkjermbilderTest.kt, som tar ett bilde av hver side slik den ser ut med innhold, og ett med mørkt tema, ett med tom liste og ett med lange navn. Ikke endre noe annet. Slik ser en slik test ut:\n```\n@RunWith(AndroidJUnit4::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35], qualifiers = \"w412dp-h915dp-xxhdpi\")\nclass SkjermbilderTest {\n    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()\n    private fun bilde(navn: String) { rule.waitForIdle(); rule.onRoot().captureRoboImage(\"build/skjermbilder/$navn.png\") }\n    @Test fun forsiden() { rule.setContent { App(/* oppdiktede data */) }; bilde(\"1-forsiden\") }\n    @Test @Config(sdk = [35], qualifiers = \"w412dp-h915dp-night-xxhdpi\") fun moerk() { rule.setContent { App(/* oppdiktede data */) }; bilde(\"2-moerk\") }\n}\n```\nImporter: androidx.activity.ComponentActivity, androidx.compose.ui.test.*, androidx.compose.ui.test.junit4.createAndroidComposeRule, androidx.test.ext.junit.runners.AndroidJUnit4, com.github.takahirom.roborazzi.captureRoboImage, org.junit.Rule, org.junit.Test, org.junit.runner.RunWith, org.robolectric.annotation.Config, org.robolectric.annotation.GraphicsMode"
+}

@@ -1,0 +1,46 @@
+# Lokal koder (Tor 29.12.2026): prøver opplegget for de lokale modellene. Oppdiktede data, publiserer ingenting. Køen: lokal-koder/prover/ko.txt
+name: Lokal koder, prøver
+on:
+  push: { branches: [lokal-koder], paths: ["lokal-koder/**", ".github/workflows/lokal-koder.yml"] }
+concurrency: { group: "lokal-koder", cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  sperrer:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - run: node lokal-koder/selvtest.mjs
+      - run: node lokal-koder/prover/app.mjs abo fasit
+      - run: node lokal-koder/prover/app.mjs gjory fasit
+  modeller:
+    needs: sperrer
+    if: github.actor == github.repository_owner && !contains(github.event.head_commit.message, '[ikke-modell]')
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 330
+    permissions: { contents: write }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: ./.github/actions/android-pc
+        with: { lager: test }
+      - name: Kjør køen
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never }
+        run: |
+          H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"; T="$GH_TOKEN"; unset GH_TOKEN
+          grep -v '^#' lokal-koder/prover/ko.txt | tr -d '\r' | while read -r navn linje; do
+            [ -z "$navn" ] && continue; echo "=== $navn: $linje"; timeout 9000 node lokal-koder/prover/$linje </dev/null || true
+            git add -f ut; git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Lokal koder: $navn [skip ci]" || true
+            timeout 120 git -c credential.helper= -c http.extraheader="$H" push -f "https://github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/lokal-koder-svar </dev/null || true
+          done
