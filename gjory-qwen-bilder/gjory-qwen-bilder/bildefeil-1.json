@@ -1,0 +1,210 @@
+[
+ {
+  "bilde": "1-rom.png",
+  "ser": "Skjermbildet viser fanen «Rom» med fire rom-kort (Kjøkken, Stue, Bad, Ute), hver med teksten «1 oppgave bør gjøres» og en rund merkeknapp med tallet 1, og en bunnmeny nederst med fanene Rom, Å gjøre og Grafer.",
+  "feil": [
+   {
+    "hva": "Ikonene i bunnmenyen er erstattet av bokstavforkortelsene «AA» og «GF», og Rom-fanen har ikke noe ikon i det hele tatt",
+    "hvor": "Bunnmeny, midten og høyre fane (og venstre fane uten ikon)",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Stort tomt felt – om lag halve skjermen er tom under det siste rom-kortet, med langt opp til bunnmenyen",
+    "hvor": "Midtre/nedre del av innholdsområdet",
+    "alvor": "liten"
+   }
+  ],
+  "lest": true
+ },
+ {
+  "bilde": "2-rommet.png",
+  "ser": "Skjermbilde av rommet «Kjøkken» med tre oppgaver (Tørke benker, Rengjøre vask, Vaske ovnen), hver med statustekst, fremdriftsmåler og grønn «Gjort»-knapp, samt bunnmeny nederst.",
+  "feil": [
+   {
+    "hva": "Bunnmenyens ikoner vises som tekst/forkortelser («Rom», «AA», «GF») i stedet for tegnete ikoner; ser ut til å være ødelagte og viser meningsløse bokstavforkortelser",
+    "hvor": "Bunnmeny nederst på skjermen",
+    "alvor": "stor"
+   }
+  ],
+  "lest": true
+ },
+ {
+  "bilde": "3-oppgaven.png",
+  "ser": "Skjermbilde av en oppgave-/romvisning i en husarbeid-app, men store deler av innholdet er tegnet oppå hverandre (topplinje, Navn-felt, Intervall, Innsats og Hvem/Pause-kort) med en stor tom flate nederst og en bunnmeny med merkelige forkortelser.",
+  "feil": [
+   {
+    "hva": "«Tilbake»-knappen vises to ganger med tekst som renner sammen i samme knapp",
+    "hvor": "Øverst til venstre i topplenjen",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Tittelen «Kjøkken» og «Rengjøre vask» ligger oppå hverandre og blirleserlig uklar",
+    "hvor": "Toppmidten av topplenjen",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Teksten «Tørke benker» ligger oppå verdien «Rengjøre vask» i Navn-feltet",
+    "hvor": "Første kort, Navn-feltet",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Grønn ✓-knapp dekker tekst i Navn-feltet og i Innsats-kortet",
+    "hvor": "Høyre side av første og annet kort",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Grønne glidebanen trekker gjennom «Intervall»-etiketten, «7 dager» og +-knappene, så tekst og knapper blander seg",
+    "hvor": "Første kort, Intervall-rad",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Statusteksten «Om N dager» er nesten helt dekket av «Lett»-brikken; bare endingen «…ver» skimtes",
+    "hvor": "Andre kort, under Innsats-brikkene",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Fjerde «Hvem»-brikke er kuttet av utenfor høyre kant av skjermen og overlappes av en ✓-knapp",
+    "hvor": "Tredje kort, øverste rad ytterst til høyre",
+    "alvor": "stor"
+   },
+   {
+    "hva": "«Vaske oven» (avkortet navn) ligger oppå «Begge»-brikken og er kuttet",
+    "hvor": "Tredje kort, venstre side",
+    "alvor": "stor"
+   },
+   {
+    "hva": "«Om 40 dager» ligger oppå etiketten «Pause» slik at begge blir vanskelige å lese",
+    "hvor": "Tredje kort, midten",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Måler/bjelken i Innsats-kortet er en lys grå stripe som ser uferdig ut og ikke når helbred av feltet",
+    "hvor": "Andre kort, nederst",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Motstridende statustekster samtidig på skjermen: «I morgen», «Om 40 dager» og «2 dager over»",
+    "hvor": "Første, tredje kort og nederst i innholdet",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Datoformat «2026-12-27» i stedet for norsk lesbar dato",
+    "hvor": "Teksten «Sist gjort … av Anna»",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Stort tomt felt uten innhold under «2 dager over» ned til bunnmenyen",
+    "hvor": "Nedre halvdel av skjermen",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Bunnmenyen viser merkelige forkortelser «Rom», «AA» og «GF» over/under etikettene «Rom», «Å gjøre» og «Grafer» – første fane har «Rom» to ganger og de to andre ser ut som manglende ikoner",
+    "hvor": "Bunnmenyen nederst",
+    "alvor": "stor"
+   }
+  ],
+  "lest": true
+ },
+ {
+  "bilde": "4-aa-gjore.png",
+  "ser": "Skjermbildet viser fanen «Å gjøre» med filterknappene Alle/Anna/Bjørn og fire oppgavekort (Klippe plenen, Rengjøre vask, Støvsuge stua, Vaske toalettet) med statustekst, tom målefelt og grønn «Gjort»-knapp, over en bunnmeny.",
+  "feil": [
+   {
+    "hva": "Ikonene i bunnmenyen er erstattet av tekst: «Rom», «AA» og «GF» står over etikettene, slik at «AA» og «GF» blir rare tegn/forkortelser der ikon skulle vært, og «Rom» står dobbelt",
+    "hva2": "",
+    "hvor": "Bunnmenyen, øverste rad i hver av de tre fanene",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Ingen av de fire målefeltene viser noe fyll eller farge – alle er like grå, tomme bjelker uten synlig måler som krymper mot forfall",
+    "hvor": "Nederst i hvert av de fire oppgavekortene",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Statusteksten («90 dager over», «I dag», «Aldri gjort») står i fiolett/blått mot lilla kortbakgrunn og har lav kontrast, vanskelig å lese",
+    "hvor": "Andre linje i hvert oppgavekort",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Stort tomt felt under den siste oppgaven; innholdet stopper opp etter fire kort og etterlater mer enn halvparten av skjermen tom før menyen",
+    "hvor": "Midtre/nedre del av skjermen, mellom kortlisten og bunnmenyen",
+    "alvor": "liten"
+   }
+  ],
+  "lest": true
+ },
+ {
+  "bilde": "5-grafer.png",
+  "ser": "Grafer-skjermen for desember 2026 med pilknapper oppe, tellingen «Anna 12 / Bjørn 7», en «Per dag»-graf med jevnhøye søyler i par og en «Samlet i måneden»-stablet graf, samt bunnmeny med fanene Rom, Å gjøre og Grafer.",
+  "feil": [
+   {
+    "hva": "Tittelen «desember 2026» ligger inntil/oppå venstre pil-knapp og bokstaven d blir delvis dekket av knappen",
+    "hvor": "Øverst til venstre, overskriftsraden",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Alle søylene i «Per dag»-grafen har samme fulle høyde helt opp til toppen, så antall per dag kan ikke leses av; dessuten står søylene side om side i par med ulik fargerekkefølge (noen purpur–grønn, noen grønn–grønn, noen purpur–purpur) i stedet for stablet med Anna nederst",
+    "hvor": "Grafen «Per dag», midten av skjermen",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Grafen viser langt færre søyler enn det desember har dager (31)",
+    "hvor": "Grafen «Per dag»",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Søylen helt til høyre blir klippet av mot skjermkanten",
+    "hvor": "Høyre kant av «Samlet i måneden»-grafen",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Bunnmenyfanes ikonplass holder tekst: «AA» og «GF» i stedet for ikon, mens «Rom» har ordet både som ikon og som etikett",
+    "hvor": "Bunnmenyen",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Stort tomt felt uten innhold under grafene",
+    "hvor": "Nedre halvdel av skjermen, mellom graf og bunnmeny",
+    "alvor": "liten"
+   }
+  ],
+  "lest": true
+ },
+ {
+  "bilde": "6-rommet-moerkt.png",
+  "ser": "Mørk romdetaljskjerm for «Kjøkken» med tre oppgavekort (Tørke benker / Rengjøre vask / Vaske ovnen), hver med statusetekst, måler og grønn kryss-knapp, samt bunnmeny med tre faner.",
+  "feil": [
+   {
+    "hva": "Ikonplassen i bunnmenyen viser bokstavtekst («Rom», «AA», «GF») i stedet for tegn/ikoner",
+    "hvor": "Bunnmenyen, øverste linje i hver av de tre fanene",
+    "alvor": "stor"
+   },
+   {
+    "hva": "Mye stor tom flate nedenfor oppgavelistens siste kort",
+    "hvor": "Nedre halvdel av skjermen, mellom «Vaske ovnen»-kortet og bunnmenyen",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Målerens grønne fyll løper helt ut til kanten og lyse kanter på banen skimtes i begge ender",
+    "hvor": "Måleren under «Tørke benker»",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Pluss-tegnet er svært lite og tynt i forhold til knappens størrelse",
+    "hvor": "Øvre høyre hjørne, «Ny oppgave»-knappen",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Skiftetittelen står for langt til venstresentrert og er ikke på linje med knappene i toppfeltet",
+    "hvor": "Toppbjelken mellom «Tilbake» og pluss-knappen",
+    "alvor": "liten"
+   },
+   {
+    "hva": "Tekstvekten i bunnmenyen er ujevn mellom fanene, slik at ikke hele utvalget tydelig markeres",
+    "hvor": "Bunnmenyen, etikettene «Rom», «Å gjøre» og «Grafer»",
+    "alvor": "liten"
+   }
+  ],
+  "lest": true
+ }
+]

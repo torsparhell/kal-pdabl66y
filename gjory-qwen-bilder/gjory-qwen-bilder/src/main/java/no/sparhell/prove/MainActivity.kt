@@ -24,7 +24,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -146,19 +151,19 @@ fun App(lager: Lager, iDag: LocalDate, meg: Person) {
                         NavigationBarItem(
                             selected = fane == 0 && aapentRomId == null,
                             onClick = { fane = 0; aapentRomId = null },
-                            icon = { Text("Rom") },
+                            icon = { Icon(Icons.Filled.Home, contentDescription = "Rom") },
                             label = { Text("Rom") },
                         )
                         NavigationBarItem(
                             selected = fane == 1 && aapentRomId == null,
                             onClick = { fane = 1; aapentRomId = null },
-                            icon = { Text("AA") },
+                            icon = { Icon(Icons.Filled.List, contentDescription = "Å gjøre") },
                             label = { Text("Å gjøre") },
                         )
                         NavigationBarItem(
                             selected = fane == 2 && aapentRomId == null,
                             onClick = { fane = 2; aapentRomId = null },
-                            icon = { Text("GF") },
+                            icon = { Icon(Icons.Filled.BarChart, contentDescription = "Grafer") },
                             label = { Text("Grafer") },
                         )
                     }
@@ -366,10 +371,12 @@ private fun OppgaveDetaljer(o: Oppgave, innhold: Innhold, iDag: LocalDate, lager
     var navn by remember(o.id) { mutableStateOf(o.navn) }
     val sist = innhold.gjort.filter { it.oppgaveId == o.id }.maxByOrNull { it.dato }
     val sistTekst = if (sist == null) "Aldri gjort" else "Sist gjort " + sist.dato + " av " + sist.person.navn
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    // Egen flat bakgrunn, ellers skinner rommet under igjennom og tekst blir uleselig.
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = lukk,
@@ -433,6 +440,7 @@ private fun OppgaveDetaljer(o: Oppgave, innhold: Innhold, iDag: LocalDate, lager
         }
         Text(sistTekst, style = MaterialTheme.typography.bodyMedium)
         Text(Regler.statusTekst(o, iDag), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
@@ -491,12 +499,14 @@ private fun GraferSkjerm(innhold: Innhold, iDag: LocalDate) {
                 onClick = { maaned = maaned.minusMonths(1) },
                 modifier = Modifier.semantics { contentDescription = "Forrige måned" },
             ) { Text("‹") }
+            Spacer(Modifier.width(8.dp))
             Text(
                 maanederNavn[maaned.monthValue - 1] + " " + maaned.year,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
                 fontWeight = FontWeight.SemiBold,
             )
+            Spacer(Modifier.width(8.dp))
             OutlinedButton(
                 onClick = { maaned = maaned.plusMonths(1) },
                 modifier = Modifier.semantics { contentDescription = "Neste måned" },
