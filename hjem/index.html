@@ -865,11 +865,11 @@ R.stovsuger=(f,el)=>{
 };
 R.tesla=(f,el)=>{
   if(haIkkeKlar(el))return;
-  const alle=D.ha.entiteter||[];
-  const e=haE(f.cfg.entitet)||alle.find(x=>x.id.startsWith("climate.")&&/tesla|bil|car|model/i.test(x.id+x.navn))||alle.find(x=>x.id.startsWith("climate."));
-  if(!e){el.innerHTML=`<div class="tom">Fant ingen klimastyring for bilen. Velg den under ⋯.</div>`;return}
+  /* Bare enheten serveren sier er bilen (hjem_server), aldri en gjetning: varmepumpa er også en climate (29.12.2026) */
+  const e=haE(D.ha.bil?.klima);
+  if(!e){el.innerHTML=`<div class="tom">Fant ingen klimastyring for bilen.</div>`;return}
   const paa=e.state!=="off"&&e.state!=="unavailable";
-  const bat=f.cfg.batteri?haE(f.cfg.batteri):alle.find(x=>x.id.startsWith("sensor.")&&/battery_level|batteri/i.test(x.id)&&/tesla|model|bil/i.test(x.id+x.navn));
+  const bat=haE(f.cfg.batteri||D.ha.bil?.batteri);
   el.innerHTML=`<button class="stor-knapp${paa?" paa":""}" data-t><span class="ik">${paa?"🔥":"🚗"}</span><span>${paa?"Varmer – stopp":"Forvarm"}</span><span style="font-size:12px;font-weight:400;opacity:.8">${e.attr?.current_temperature!=null?"Inne "+Math.round(e.attr.current_temperature)+"°":""}${bat?" · "+Math.round(+bat.state)+" %":""}</span></button>`;
   el.querySelector("[data-t]").onclick=()=>haKall("climate",paa?"turn_off":"turn_on",{entity_id:e.id},3000);
 };
@@ -973,7 +973,7 @@ function visFlisInnst(f){
     const valgt=c.valgt||[];
     h+=`<div class="gruppe-tittel">Vis disse lysene (ingen valgt = alle)</div><div class="gruppe">${ents("light.").map(e=>`<label class="grad"><span class="tx">${esc(e.navn)}</span><input type="checkbox" data-lys="${esc(e.id)}" ${valgt.includes(e.id)?"checked":""}></label>`).join("")||`<div class="grad"><span class="tx muted">Home Assistant er ikke koblet til ennå.</span></div>`}</div>`;
   }else if(f.t==="stovsuger"){h+=`<div class="gruppe">${velgEnt("Støvsuger","entitet","vacuum.",c.entitet)}</div>`}
-  else if(f.t==="tesla"){h+=`<div class="gruppe">${velgEnt("Klimastyring","entitet","climate.",c.entitet)}${velgEnt("Batteri","batteri","sensor.",c.batteri)}</div>`}
+  else if(f.t==="tesla"){h+=`<div class="gruppe">${velgEnt("Batteri","batteri","sensor.",c.batteri)}</div>`}
   else if(f.t==="musikk"){h+=`<div class="gruppe">${velgEnt("Høyttaler","entitet","media_player.",c.entitet)}</div>`}
   else if(f.t==="sparing"){
     h+=`<div class="gruppe-tittel">Sparemål</div><div id="mal-liste"></div>

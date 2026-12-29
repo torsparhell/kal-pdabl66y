@@ -51,4 +51,4 @@ jobs:
         APP="$ARCHIVE/Products/Applications/Hjem.app"
         codesign --force --deep --sign - --options runtime \
           --entitlements hjem-mac/HjemMac/HjemMac.entitlements "$APP"
-        codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client|location|calendars"
+        codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client|location|calendars|keychain-access-groups"

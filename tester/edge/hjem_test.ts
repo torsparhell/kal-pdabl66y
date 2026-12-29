@@ -236,3 +236,38 @@ Deno.test("Bilen: de vanlige flisene får enheten fra oppsettet, og bare når de
   lik(bilVarme([st(385)[0]], O), null);
   lik(bilVarme(st(385), {}), null);
 });
+
+Deno.test("Bilen: den gamle veien uten signatur når bare bilens egen varme, aldri varmepumpa", async () => {
+  const { gammelVarme } = await hent("supabase/functions/hjem/hus.ts", []);
+  assert(gammelVarme(["climate.testbilen"], O));
+  for (const ider of [["climate.soverom"], ["climate.testbilen", "climate.soverom"], ["climate.testbilen_hvac_climate_system"], ["all"], []]) lik(gammelVarme(ider, O), false, String(ider));
+  lik(gammelVarme(["climate.testbilen"], {}), false); lik(gammelVarme([undefined], {}), false);
+});
+
+Deno.test("Bilen: en skjerm som bare har varmen (Macen), kan ikke låse opp eller åpne noe", async () => {
+  const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), a = await lagSkjerm(m);
+  s.skjermer.set(a.id, { id: a.id, navn: "Mac", nokkel: a.nokkel });
+  const P = { ...O, bil: { ...O.bil, bareVarme: [a.id] } };
+  for (const h of ["laasOpp", "laas", "bagasje", "frunk", "ladeport", "vinduer"]) await assert.rejects(m.kommando(d, await a.signer(h, s.tid), P), /bare styre varmen/);
+  lik(s.kall, []);
+  await m.kommando(d, await a.signer("klimaPaa", s.tid), P); await m.kommando(d, await a.signer("klimaAv", s.tid), P);
+  lik(s.kall, ["climate.turn_on climate.testbilen", "climate.turn_off climate.testbilen"]);
+});
+
+// Nettsiden: flisa kjøres slik den står i hjem/index.html, med oppdiktede enheter
+Deno.test("Nettsiden: bilflisa bruker bare enheten fra serveren, og viser ingen knapp uten den", async () => {
+  const t = await Deno.readTextFile(new URL("../../hjem/index.html", import.meta.url));
+  const kode = t.slice(t.indexOf("R.tesla="), t.indexOf("R.musikk="));
+  const alle = [{ id: "climate.varmepumpe", navn: "Modellrom", state: "off" }, { id: "climate.testbilen_hvac", navn: "Tesla", state: "off" }, { id: "climate.testbilen", navn: "Bil", state: "off" }];
+  const trykk = (bil: unknown, cfg: Record<string, string> = {}) => {
+    const kall: unknown[] = [], knapp: { onclick?: () => void } = {}, el = { innerHTML: "", querySelector: () => knapp }, D = { ha: { entiteter: alle, bil } };
+    const R: Record<string, (f: unknown, el: unknown) => void> = {};
+    new Function("R", "D", "haIkkeKlar", "haE", "haKall", kode)(R, D, () => false, (id: string) => alle.find((e) => e.id === id), (...a: unknown[]) => kall.push(a));
+    R.tesla({ cfg }, el); knapp.onclick?.();
+    return { kall, html: el.innerHTML };
+  };
+  lik(trykk({ klima: "climate.testbilen" }).kall, [["climate", "turn_on", { entity_id: "climate.testbilen" }, 3000]]);
+  lik(trykk({ klima: "climate.testbilen" }, { entitet: "climate.varmepumpe" }).kall.length, 1);
+  lik((trykk({ klima: "climate.testbilen" }, { entitet: "climate.varmepumpe" }).kall[0] as unknown[])[2], { entity_id: "climate.testbilen" });
+  for (const bil of [null, undefined, { klima: "climate.borte" }]) { const r = trykk(bil, { entitet: "climate.varmepumpe" }); lik(r.kall, []); assert(r.html.includes("Fant ingen klimastyring")); }
+});

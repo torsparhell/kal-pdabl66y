@@ -59,6 +59,8 @@ final class Synk: ObservableObject {
     func start() {
         guard !startet else { return }
         startet = true
+        // Bilen: Macen melder seg inn selv ved start, når innmeldingen er åpen på serveren
+        Task { await Bilnøkkel.shared.meldInn() }
         Varsler.shared.start()
         WifiVakt.shared.start()
         FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await MacData.shared.lastOppgaver() })

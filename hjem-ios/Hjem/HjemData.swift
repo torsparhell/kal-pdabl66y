@@ -653,22 +653,20 @@ final class MacData: ObservableObject {
     var tesla: HAEntitet? { e(bilenheter?.klima) }
     var teslaBatteri: HAEntitet? { e(bilenheter?.batteri) }
 
-    /// Varmen i bilen. En skjerm som er meldt inn, signerer kommandoen; de andre (Mac og Elisabeths profil) går den gamle veien.
+    /// Varmen i bilen. En skjerm som er meldt inn, signerer kommandoen; de andre går den gamle veien til den stenges.
     /// Feiler den signerte, prøves aldri den gamle etterpå.
     func varmBilen(_ på: Bool) async {
         guard let t = tesla else { return }
-        #if os(iOS)
-        if Bilnøkkel.shared.godkjent, Vegg.shared.profil == "Tor" {
+        if Bilnøkkel.shared.godkjent {
             func si(_ tekst: String) { Store.shared.visFeil("Bilen", tekst, NSError(domain: "Bilen", code: 0, userInfo: [NSLocalizedDescriptionKey: tekst]), sted: "bil.varme") }
             do {
-                let svar = try await Bilnøkkel.shared.kall(på ? "klimaPaa" : "klimaAv")
+                let svar = try await Bilnøkkel.shared.kall(på ? "klimaPaa" : "klimaAv", flis: true)
                 if let s = svar["tilstand"] as? String { settLokalt(t.id, state: s) } else if svar["svar"] as? String == "Svarer ikke" { si("Bilen svarer ikke") }
             } catch let f as RNHandlinger.Feil { si(f.tekst) } catch let f as RNHandlinger.Ukjent { si(f.tekst) } catch { si(hjemFeiltekst(error)) }
             try? await Task.sleep(for: .seconds(3))
             await lastHA()
             return
         }
-        #endif
         await haKall("climate", på ? "turn_on" : "turn_off", ["entity_id": t.id], oppdaterEtter: 3)
     }
     var musikk: HAEntitet? { e(haStandard.musikk) ?? alle.first { $0.domene == "media_player" && !$0.utilgjengelig } }

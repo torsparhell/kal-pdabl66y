@@ -13,7 +13,7 @@ Den deler data- og synkkoden med iPhone-appen: `hjem-ios/Hjem/API.swift`, `Model
 - **Kalender:** neste sju dager fra kalenderne på Mac-en (velg hvilke under Innstillinger → Kalendere).
 - **Sparing:** bare sparekontoene (`hjem_sparing`), graf siste år, sparemål med «i rute» (lagret i `hjem_innstillinger.sparemal`, som nettsiden også leser).
 - **Julegaver:** Elisabeths ark, avkrysning begge veier.
-- **Huset:** lys, «Alle av», støvsuger, forvarming av bilen, musikk (spill, neste, volum) og lydbok-scriptet.
+- **Huset:** lys, «Alle av», støvsuger, forvarming av bilen (signert når Macen er meldt inn, bare varme), musikk (spill, neste, volum) og lydbok-scriptet.
 - **Menylinjen:** hus-ikonet viser vær, husk i dag, handleliste med rask innlegging og siste beskjed. Appen synker videre derfra når vinduet er lukket.
 - **Wi-Fi-vakt (20.12.2026):** sier fra med et macOS-varsel når Mac-en er på 2,4 eller 5 GHz og et 6 GHz-nett er tilgjengelig med sterkt signal (én gang per økt). Gul rad øverst i menylinjevinduet med «Bytt», grå linje når Mac-en er på 6 GHz. «Bytt» og varselet åpner Wi-Fi-innstillingene – en sandkasse-app får ikke bytte nett selv. På 6 GHz skannes det aldri (skanning gir et kort hikk, dårlig for strømming); ellers hvert 2. minutt. Trenger posisjonstilgang for å se nettnavn. Bryter i Innstillinger → Generelt. Bare Mac – iPhone kan ikke lese Wi-Fi-bånd.
 - **Start ved innlogging:** bryter i Innstillinger → Generelt (SMAppService), så vakta og varslene alltid går.
