@@ -3,7 +3,7 @@ import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'
 import { spawnSync } from 'node:child_process';
 import { lagre } from './krypt.mjs'; import { smaa, brev } from './oppgaver.mjs';
 const BARE = { 'proeve-5': ['mappe-arkiv'] }; // testen kuttet bort riktig fil for Qwen 4, kjøres om
-const MODELLER = ['proeve-5', 'glimmer-liten']; // Qwen 4 ferdig: 10/10 og 5/6
+const MODELLER = ['proeve-5', 'bit-glimmer-3', 'glimmer-liten']; // Qwen 4 ferdig: 10/10 og 5/6
 const rot = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-'));
 const res = { start: new Date().toISOString(), smaa: [], brev: [], logg: [] };
 
@@ -157,6 +157,7 @@ try {
   lever('kontroll b');
   await kall('/api/last-ut', {});
   for (const modell of MODELLER) {
+    for (let i = 0; i < 240; i++) { const t = await kall('/api/tilstand', null, 15000); if (t.modeller?.find((m) => m.id === modell)?.status === 'nedlastet') break; await vent(10000); }
     if (!BARE[modell]) { await trinn1(modell); lever(`trinn 1 ${modell}`); }
     await trinn2(modell); lever(`trinn 2 ${modell}`);
     await kall('/api/last-ut', { id: modell });
