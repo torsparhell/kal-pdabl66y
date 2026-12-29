@@ -1,0 +1,71 @@
+# Alle modellprøvene i én kø (Tor 29.12.2026). Køen er ko.json på grenen lokal-koder-ko og leses på nytt før hver prøve, så rekkefølgen kan endres mens den går.
+# PC-en kjører modellen. iPhone bygges på MacBooken, Android på PC-en. Oppdiktede data, publiserer ingenting. Svarene: grenen lokal-koder-svar.
+name: Lokal koder, felles kø
+on:
+  push: { branches: [lokal-koder-fast], paths: ["lokal-koder/**", ".github/workflows/lokal-koder-fast.yml"] }
+concurrency: { group: lokal-koder-fast, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  pc:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 720
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: ./.github/actions/android-pc
+        with: { lager: test }
+      - name: Kjør køen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          npm i --prefix "$RUNNER_TEMP/oc" opencode-ai@1.19.6 --no-fund --no-audit >/dev/null || echo "::warning::Fikk ikke hentet OpenCode"
+          OC=$(find "$RUNNER_TEMP/oc" -name "opencode*.exe" | head -1); [ -n "$OC" ] && export OPENCODE=$(cygpath -w "$OC")
+          TS="/c/Program Files/Tailscale/tailscale.exe"; [ -x "$TS" ] || TS=$(command -v tailscale)
+          MAC=$("$TS" status --json | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>{const p=Object.values(JSON.parse(t).Peer??{}).filter(x=>x.OS==="macOS"&&x.Online);console.log(p[0]?.TailscaleIPs?.find(i=>i.includes("."))??"")})')
+          [ -n "$MAC" ] && echo "::add-mask::$MAC" || echo "::warning::Fant ikke MacBooken i Tailscale"; export MAC
+          KO_TIMER=8 node lokal-koder/prover/ko.mjs pc # nye prøver starter ikke etter 8 timer, så PC-en er ledig om dagen
+  mac:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 900
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            case "$app" in *[Bb]eta*|*Candidate*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          [ -n "$XC" ] || { echo "::error::Ingen Xcode 27.1 eller nyere"; exit 1; }
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"; echo "Xcode $BEST"
+      - name: Lag en iPhone Duo-simulator
+        run: |
+          xcrun simctl list -j devicetypes runtimes > "$RUNNER_TEMP/sim.json"
+          VALG=$(python3 - "$RUNNER_TEMP/sim.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1])); duo = next(t["identifier"] for t in d["devicetypes"] if t["name"] == "iPhone Duo")
+          r = [r for r in d["runtimes"] if r.get("isAvailable") and any(t["identifier"] == duo for t in r.get("supportedDeviceTypes", []))]
+          print(duo, max(r, key=lambda r: [int(x) for x in r["version"].split(".")])["identifier"])
+          PY
+          )
+          SIM=$(xcrun simctl create "Lokal koder $GITHUB_RUN_ID" $VALG); echo "SIM=$SIM" >> "$GITHUB_ENV"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" >/dev/null
+      - name: Følg køen på PC-en
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          npm i --prefix "$RUNNER_TEMP/oc" opencode-ai@1.19.6 --no-fund --no-audit >/dev/null; export OPENCODE="$RUNNER_TEMP/oc/node_modules/.bin/opencode"
+          TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale; [ -x "$TS" ] || TS=$(command -v tailscale)
+          "$TS" status --json > "$RUNNER_TEMP/ts.json"
+          read -r MEG PC NAVN <<< "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=lambda l: next(i for i in l if "." in i); p=next((p for p in d.get("Peer",{}).values() if p.get("HostName","").lower()=="visning"),None); print(v(d["Self"]["TailscaleIPs"]), v(p["TailscaleIPs"]) if p else "", p["DNSName"].rstrip(".") if p else "")' "$RUNNER_TEMP/ts.json")"; rm "$RUNNER_TEMP/ts.json"
+          echo "::add-mask::$MEG"; [ -n "$PC" ] || { echo "::error::Fant ikke PC-en"; exit 1; }; echo "::add-mask::$PC"; echo "::add-mask::$NAVN"
+          export MEG PC LOKALKI_URL="https://$NAVN:9942"; caffeinate -i node lokal-koder/prover/ko.mjs mac
+      - if: always()
+        run: xcrun simctl shutdown "$SIM" 2>/dev/null; xcrun simctl delete "$SIM" || true
