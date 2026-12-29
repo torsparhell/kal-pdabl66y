@@ -255,21 +255,21 @@ Deno.test("Bilen: en skjerm som bare har varmen (Macen), kan ikke låse opp elle
 });
 
 // Nettsiden: flisa kjøres slik den står i hjem/index.html, med oppdiktede enheter
-Deno.test("Nettsiden: bilflisa bruker bare enheten fra serveren, og viser ingen knapp uten den", async () => {
+Deno.test("Nettsiden: bilflisa viser bare bilen fra serveren, og kan ikke styre noe", async () => {
   const t = await Deno.readTextFile(new URL("../../hjem/index.html", import.meta.url));
   const kode = t.slice(t.indexOf("R.tesla="), t.indexOf("R.musikk="));
-  const alle = [{ id: "climate.varmepumpe", navn: "Modellrom", state: "off" }, { id: "climate.testbilen_hvac", navn: "Tesla", state: "off" }, { id: "climate.testbilen", navn: "Bil", state: "off" }];
-  const trykk = (bil: unknown, cfg: Record<string, string> = {}) => {
-    const kall: unknown[] = [], knapp: { onclick?: () => void } = {}, el = { innerHTML: "", querySelector: () => knapp }, D = { ha: { entiteter: alle, bil } };
-    const R: Record<string, (f: unknown, el: unknown) => void> = {};
-    new Function("R", "D", "haIkkeKlar", "haE", "haKall", kode)(R, D, () => false, (id: string) => alle.find((e) => e.id === id), (...a: unknown[]) => kall.push(a));
-    R.tesla({ cfg }, el); knapp.onclick?.();
-    return { kall, html: el.innerHTML };
+  assert(!/haKall|<button|onclick/.test(kode)); assert(!t.includes('haKall("climate"'));
+  const alle = [{ id: "climate.varmepumpe", navn: "Modellrom", state: "heat", attr: { current_temperature: 99 } }, { id: "climate.testbilen", navn: "Bil", state: "heat_cool", attr: { current_temperature: 20 } }];
+  const vis = (bil: unknown, tilstand = "heat_cool") => {
+    alle[1].state = tilstand;
+    const el = { innerHTML: "" }, R: Record<string, (f: unknown, el: unknown) => void> = {};
+    new Function("R", "D", "haIkkeKlar", "haE", kode)(R, { ha: { entiteter: alle, bil } }, () => false, (id: string) => alle.find((e) => e.id === id));
+    R.tesla({ cfg: { entitet: "climate.varmepumpe" } }, el);
+    return el.innerHTML;
   };
-  lik(trykk({ klima: "climate.testbilen" }).kall, [["climate", "turn_on", { entity_id: "climate.testbilen" }, 3000]]);
-  lik(trykk({ klima: "climate.testbilen" }, { entitet: "climate.varmepumpe" }).kall.length, 1);
-  lik((trykk({ klima: "climate.testbilen" }, { entitet: "climate.varmepumpe" }).kall[0] as unknown[])[2], { entity_id: "climate.testbilen" });
-  for (const bil of [null, undefined, { klima: "climate.borte" }]) { const r = trykk(bil, { entitet: "climate.varmepumpe" }); lik(r.kall, []); assert(r.html.includes("Fant ingen klimastyring")); }
+  assert(vis({ klima: "climate.testbilen" }).includes("Varmer") && vis({ klima: "climate.testbilen" }).includes("Inne 20°"));
+  for (const s of ["off", "unknown", "unavailable"]) assert(!vis({ klima: "climate.testbilen" }, s).includes("Varmer"), s);
+  for (const bil of [null, undefined, { klima: "climate.borte" }]) assert(vis(bil).includes("Fant ingen klimastyring"));
 });
 
 Deno.test("Bilen: varmen vises bare som på når det er meldt etter at bilen sovnet", async () => {
