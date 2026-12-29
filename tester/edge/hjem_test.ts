@@ -237,11 +237,13 @@ Deno.test("Bilen: de vanlige flisene får enheten fra oppsettet, og bare når de
   lik(bilVarme(st(385), {}), null);
 });
 
-Deno.test("Bilen: den gamle veien uten signatur når bare bilens egen varme, aldri varmepumpa", async () => {
-  const { gammelVarme } = await hent("supabase/functions/hjem/hus.ts", []);
-  assert(gammelVarme(["climate.testbilen"], O));
-  for (const ider of [["climate.soverom"], ["climate.testbilen", "climate.soverom"], ["climate.testbilen_hvac_climate_system"], ["all"], []]) lik(gammelVarme(ider, O), false, String(ider));
-  lik(gammelVarme(["climate.testbilen"], {}), false); lik(gammelVarme([undefined], {}), false);
+Deno.test("Bilen: den gamle veien uten signatur er stengt for all varme", async () => {
+  const t = await Deno.readTextFile(new URL("../../supabase/functions/hjem/index.ts", import.meta.url));
+  const liste = t.slice(t.indexOf("const HA_TJENESTER"), t.indexOf("const HA_SCRIPT"));
+  assert(liste.includes("light:") && !liste.includes("climate"));
+  const vei = t.slice(t.indexOf('case "ha-tjeneste"'), t.indexOf('case "posisjoner"'));
+  const stopp = vei.indexOf('domene === "climate"'), kall = vei.lastIndexOf("/api/services/");
+  assert(stopp > 0 && stopp < kall && vei.slice(stopp, kall).includes("return svar"));
 });
 
 Deno.test("Bilen: en skjerm som bare har varmen (Macen), kan ikke låse opp eller åpne noe", async () => {
@@ -258,7 +260,7 @@ Deno.test("Bilen: en skjerm som bare har varmen (Macen), kan ikke låse opp elle
 Deno.test("Nettsiden: bilflisa viser bare bilen fra serveren, og kan ikke styre noe", async () => {
   const t = await Deno.readTextFile(new URL("../../hjem/index.html", import.meta.url));
   const kode = t.slice(t.indexOf("R.tesla="), t.indexOf("R.musikk="));
-  assert(!/haKall|<button|onclick/.test(kode)); assert(!t.includes('haKall("climate"'));
+  assert(!/haKall|<button|onclick/.test(kode)); assert(!/haKall.{1,3}climate/.test(t));
   const alle = [{ id: "climate.varmepumpe", navn: "Modellrom", state: "heat", attr: { current_temperature: 99 } }, { id: "climate.testbilen", navn: "Bil", state: "heat_cool", attr: { current_temperature: 20 } }];
   const vis = (bil: unknown, tilstand = "heat_cool") => {
     alle[1].state = tilstand;

@@ -7,7 +7,7 @@
 // Bare innloggede brukere der is_owner() er sann slipper gjennom (verify_jwt = true).
 // Kilden her er fasit: en push til main legger den ut (supabase/edge-kart.json, edge-utlegg.yml). Lagt inn fra v16 12.12.2026.
 
-import { bilen, bilKlima, bilVarme, enhet, gammelVarme, type Oppsett, posisjoner, type Register, register, trygtKall, strom, tidsplan } from "./hus.ts";
+import { bilen, bilKlima, bilVarme, enhet, type Oppsett, posisjoner, type Register, register, trygtKall, strom, tidsplan } from "./hus.ts";
 import { Avvist, type Dor, kommando, type Skjerm, meldInn } from "./bil.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
@@ -53,7 +53,6 @@ function smaleAttr(a: Record<string, unknown> | undefined) {
 const HA_TJENESTER: Record<string, string[]> = {
   light: ["turn_on", "turn_off", "toggle"],
   vacuum: ["start", "pause", "return_to_base", "locate"],
-  climate: ["turn_on", "turn_off"],
   media_player: ["media_play_pause", "media_next_track", "media_previous_track", "volume_set", "volume_up", "volume_down"],
   script: ["turn_on"],
 };
@@ -519,13 +518,13 @@ Deno.serve(async (req) => {
           await ha(k.sti, { method: "POST", body: JSON.stringify(k.data) });
           return svar({ ok: true });
         }
+        // STENGT 29.12.2026 (Tor: «steng nå»): varmen i bilen styres bare signert («bil»), varmepumpa med v: 2. Forsøkene logges.
+        if (domene === "climate") {
+          await bilDor.logg({ skjerm: "gammel vei", navn: (req.headers.get("user-agent") ?? "").slice(0, 60), handling: "gammel varme", svar: "Avvist: stengt" }).catch(() => {});
+          return svar({ feil: "Denne skjermen kan ikke styre bilen" }, 400);
+        }
         const d = sjekkTjeneste(String(domene), String(tjeneste), data);
         if (!d) return svar({ feil: "Ikke tillatt" }, 400);
-        if (domene === "climate") {
-          if (!gammelVarme([d.entity_id].flat(), await oppsett())) return svar({ feil: "Ikke tillatt" }, 400);
-          // Hvem som fortsatt bruker den gamle veien. Er det ingen igjen, kan den stenges (29.12.2026)
-          await bilDor.logg({ skjerm: "gammel vei", navn: (req.headers.get("user-agent") ?? "").slice(0, 60), handling: "gammel varme", svar: tjeneste }).catch(() => {});
-        }
         const r = await ha(`/api/services/${domene}/${tjeneste}`, { method: "POST", body: JSON.stringify(d) });
         return svar({ ok: true, r });
       }

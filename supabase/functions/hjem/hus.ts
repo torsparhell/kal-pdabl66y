@@ -227,9 +227,6 @@ export function posisjoner(st: Tilstand[], o: Oppsett): { posisjoner: Record<str
 /** Kan bilen lukke dette selv? Home Assistant sier det (2 er CLOSE). `forHaand` i hjem_server overstyrer, for bilen kan ta feil. */
 export const kanLukke = (navn: string, e: Tilstand | undefined, o: Oppsett) => !!(Number(e?.attributes?.supported_features) & 2) && !o.bil?.forHaand?.includes(navn);
 
-/** Den gamle veien uten signatur slipper bare gjennom bilens egen varme. Varmepumpa og andre climate styres med v: 2. */
-export const gammelVarme = (ider: unknown[], o: Oppsett) => !!o.bil?.enheter.klimaPaa && ider.length > 0 && ider.every((x) => x === o.bil!.enheter.klimaPaa);
-
 /** Bilen til flisa: tall og om den er låst. Leses fra det Home Assistant alt vet, så bilen vekkes ikke. */
 /** Enhetene de vanlige flisene i Hjemme (iPhone, iPad og Mac) varmer bilen med. Appen skal aldri gjette: HA har flere climate for
  *  bilen, og bare én av dem kan slås på (app_feil 28.12.2026). Enheten må kunne slås av og på (128 og 256 i supported_features). */
