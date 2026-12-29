@@ -1,0 +1,17 @@
+# Midlertidig (Tor 29.12.2026): måler farten på lokale modeller på MacBooken. Bare grenen «modelltest-mac».
+name: Modelltest Mac
+on:
+  push:
+    branches: [modelltest-mac]
+permissions:
+  contents: read
+concurrency:
+  group: modelltest-mac
+jobs:
+  maal:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: caffeinate -i /usr/bin/python3 -u mac/maal.py
