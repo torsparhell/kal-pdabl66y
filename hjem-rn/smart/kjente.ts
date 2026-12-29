@@ -27,7 +27,7 @@ export function jobbkort(s: Situasjon): Kort[] {
 
 export function gjoremalkort(l: Gjoremal[] | undefined, s: Situasjon): Kort[] {
   if (!Array.isArray(l)) return [];
-  const igjen = l.filter((g) => !g.gjort), idag = l.filter((g) => g.gjort && dager(g.gjort, s.naa) === 0), ut: Kort[] = [], poeng = idag.reduce((a, g) => a + (g.poeng ?? 0), 0);
+  const igjen = l.filter((g) => !g.gjort), idag = l.filter((g) => g.gjort && dager(g.gjort, s.naa) === 0).sort((a, b) => b.gjort! - a.gjort!), ut: Kort[] = [], poeng = idag.reduce((a, g) => a + (g.poeng ?? 0), 0);
   const rad = (g: Gjoremal) => ({ tekst: g.tekst, hoyre: g.minutter ? `${g.minutter} min` : g.poeng ? `${g.poeng} poeng` : undefined }), kryss = (g: Gjoremal) => ({ tekst: 'Gjort', ikon: 'checkmark', navn: 'gjoremal.kryss', data: { id: g.id } });
   const frist = igjen.filter((g) => g.frist && dager(fraDag(g.frist), s.naa) <= 1).sort((a, b) => a.frist!.localeCompare(b.frist!))[0];
   if (frist) ut.push({ id: 'gjoremal:frist', flis: 'gjoremal', motiv: { tittel: frist.tekst }, tittel: 'Har en frist', vekt: 72, passer: ['morgen', 'dag', 'kveld'], grunn: 'Fristen er nær.', send: send('Et gjøremål med frist', 'fristen er nær'), vis: { ikon: 'calendar', stort: frist.tekst, under: dager(fraDag(frist.frist!), s.naa) < 0 ? 'Kan tas når det passer' : stor(dag(fraDag(frist.frist!), s.naa)), handling: kryss(frist) } });
@@ -35,7 +35,7 @@ export function gjoremalkort(l: Gjoremal[] | undefined, s: Situasjon): Kort[] {
   if (liten.length) ut.push({ id: 'gjoremal:liten', flis: 'gjoremal', motiv: { tittel: liten[0].tekst }, tittel: 'Fort gjort', vekt: s.sidenVakt <= 3 ? 46 : 56, passer: ['morgen', 'dag', 'kveld'], grunn: 'Den tar bare et par minutter.', send: send('Et lite gjøremål', 'går fort å gjøre'), vis: { ikon: 'bolt.fill', stort: liten[0].tekst, under: `${liten[0].minutter} minutter`, punkter: liten.slice(1, 4).map(rad), handling: kryss(liten[0]) } });
   const valg = igjen.filter((g) => g !== frist).slice(0, 3);
   if (valg.length > 1) ut.push({ id: 'gjoremal:valg', flis: 'gjoremal', tittel: 'Velg den du vil', vekt: 50, passer: ['morgen', 'dag', 'kveld'], grunn: 'Du kan ta den du har mest lyst på.', send: send('Noen gjøremål å velge i', 'ingen av dem haster'), vis: { ikon: 'checklist', stort: String(igjen.length), enhet: 'igjen', punkter: valg.map(rad) } });
-  if (idag.length) ut.push({ id: 'gjoremal:gjort', lav: true, flis: 'gjoremal', motiv: { id: 'gjort' }, tittel: 'Gjort i dag', vekt: s.del === 'kveld' ? 60 : 38, grunn: 'Du har fått gjort noe i dag.', send: send('Det du har gjort i dag', 'du har fått gjort noe'), vis: { ikon: 'star.fill', stort: String(poeng || idag.length), enhet: poeng ? 'poeng i dag' : 'gjort i dag', punkter: idag.slice(-4).reverse().map((g) => ({ tekst: g.tekst })) } });
+  if (idag.length) ut.push({ id: 'gjoremal:gjort', lav: true, flis: 'gjoremal', motiv: { id: 'gjort' }, tittel: 'Gjort i dag', vekt: s.del === 'kveld' ? 60 : 38, grunn: 'Du har fått gjort noe i dag.', send: send('Det du har gjort i dag', 'du har fått gjort noe'), vis: { ikon: 'star.fill', stort: String(poeng || idag.length), enhet: poeng ? 'poeng i dag' : 'gjort i dag', under: 'Dette har du gjort', punkter: idag.slice(0, 4).map((g) => ({ tekst: g.tekst, ferdig: true })) } });
   return ut;
 }
 

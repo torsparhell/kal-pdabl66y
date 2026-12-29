@@ -40,7 +40,7 @@ export type Kortinnhold = {
   /** Det store: et tall, et navn eller et klokkeslett */
   stort: string; enhet?: string; under?: string;
   /** Liten kurve, eldst først */
-  serie?: number[]; punkter?: { tekst: string; hoyre?: string }[];
+  serie?: number[]; punkter?: { tekst: string; hoyre?: string; /** Er gjort: grønn hake foran, så det ikke ser ut som noe som gjenstår */ ferdig?: boolean }[];
   handling?: { tekst: string; ikon: string; navn: string; data: Record<string, unknown> };
 };
 export type Situasjon = { naa: number; del: Del; vakter: Vakt[]; /** Timer til neste vakt. Uendelig uten. */ tilVakt: number; paaVakt: boolean; /** Timer siden forrige vakt sluttet */ sidenVakt: number };
