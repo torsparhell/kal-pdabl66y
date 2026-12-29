@@ -28,6 +28,34 @@
   "min": 90
  },
  {
+  "navn": "opencode-qwen-2",
+  "slag": "opencode",
+  "app": "abo-ios",
+  "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 45
+ },
+ {
+  "navn": "gjory-ios-qwen",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
   "navn": "gjory-ios-muse-kort",
   "slag": "opencode",
   "app": "gjory-ios",
@@ -40,6 +68,20 @@
    "kontekst": 131072
   },
   "min": 90
+ },
+ {
+  "navn": "opencode-muse-rask",
+  "slag": "opencode",
+  "app": "abo-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "spec-draft-n-max": "7",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 45
  },
  {
   "navn": "gjory-ios-muse-rask-kort",
@@ -67,6 +109,25 @@
    "kontekst": 131072
   },
   "min": 90
+ },
+ {
+  "navn": "opencode-muse-liten",
+  "slag": "opencode",
+  "app": "abo-ios",
+  "basis": "glimmer-liten",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 45
+ },
+ {
+  "navn": "gjory-ios-full",
+  "slag": "ios",
+  "kjor": "app.mjs gjory-ios full --modell bit-glimmer-3 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 80 --maks 120"
  },
  {
   "navn": "gjory-ios-muse-liten-kort",
@@ -97,18 +158,12 @@
   "min": 90
  },
  {
-  "navn": "gjory-ios-full",
-  "slag": "ios",
-  "kjor": "app.mjs gjory-ios full --modell bit-glimmer-3 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 80 --maks 120"
- },
- {
-  "navn": "opencode-muse-rask",
+  "navn": "opencode-gemma12",
   "slag": "opencode",
   "app": "abo-ios",
-  "basis": "bit-glimmer-3-rask-hoy",
+  "basis": "gemma-4-12b",
   "spes": {
    "args": {
-    "spec-draft-n-max": "7",
     "parallel": "1"
    },
    "kontekst": 65536
@@ -116,17 +171,17 @@
   "min": 45
  },
  {
-  "navn": "opencode-muse-liten",
+  "navn": "gjory-opencode-muse",
   "slag": "opencode",
-  "app": "abo-ios",
-  "basis": "glimmer-liten",
+  "app": "gjory",
+  "basis": "bit-glimmer-3",
   "spes": {
    "args": {
     "reasoning-effort": "high",
     "parallel": "1"
    },
-   "kontekst": 65536
+   "kontekst": 131072
   },
-  "min": 45
+  "min": 90
  }
 ]
