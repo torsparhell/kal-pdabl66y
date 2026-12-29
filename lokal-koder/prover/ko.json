@@ -1,5 +1,10 @@
 [
  {
+  "navn": "epost-qwen-liten",
+  "modell": "qwen-liten",
+  "kjor": "epost.mjs qwen-liten --ut ut/epost.json --maks 15"
+ },
+ {
   "navn": "smaa-muse-rask",
   "modell": "bit-glimmer-3-rask",
   "kjor": "smaa.mjs bit-glimmer-3-rask --ut ut/smaa-muse-rask.json --maks 15"
