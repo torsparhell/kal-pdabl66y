@@ -18,6 +18,7 @@ Tor 29.12.2026: appene skal ikke ha like funksjoner og design på tvers av platt
 | Spill | iPhone, Mac |
 | Løft | iPhone, Apple Watch |
 | Mat | iPhone (Tor), Android (Elisabeth) |
+| Marit | iPhone, Android |
 
 ## Avvik fra og med 29.12.2026
 | Dato | App | Hva | Finnes på | Finnes ikke på |
