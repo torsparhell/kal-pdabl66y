@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { type Enhet, useKilde } from '../../data';
 import { Felt, Ikon, Kn, Skyver, st, trykkLett, Tx, useBlekk } from '../verktoy';
-import { attr, borte, type EgenScene, erPaa, type Gjor, sceneIkon, slikNa } from './hus';
+import { attr, borte, type EgenScene, erPaa, type Gjor, sceneIkon, slikNa, varmer } from './hus';
 
 // Scener, varme, støvsuger, bil, musikk og tidsplan. Hver del står for seg.
 
@@ -75,7 +75,7 @@ export function Stovsuger({ e, gjor }: { e: Enhet; gjor: Gjor }) {
 }
 
 export function Bil({ e, gjor }: { e: Enhet; gjor: Gjor }) {
-  const b = useBlekk(), paa = erPaa(e), inne = attr(e, 'current_temperature'), bat = attr(e, 'battery_level');
+  const b = useBlekk(), paa = varmer(e), inne = attr(e, 'current_temperature'), bat = attr(e, 'battery_level');
   return (
     <Boks ikon="car.fill" tittel={e.navn} hoyre={bat === undefined ? undefined : <Tx str={20} v="800" tall>{`${Math.round(bat)} %`}</Tx>}>
       {bat === undefined ? null : <View style={{ height: 8, borderRadius: 4, backgroundColor: b.felt }}><View style={{ height: 8, borderRadius: 4, width: `${bat}%`, backgroundColor: '#5BC77A' }} /></View>}

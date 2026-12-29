@@ -4,9 +4,11 @@ import SwiftUI
 /// Enkel og trygg visning av det modellen skriver. Teksten kjøres aldri, og bare vanlige nettadresser kan åpnes.
 struct Markdown: View, Equatable {
     let tekst: String
+    /// Setningen som leses høyt nå
+    var merk: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(Blokk.del(tekst).enumerated()), id: \.offset) { _, b in b.vis }
+            ForEach(Array(Blokk.del(tekst).enumerated()), id: \.offset) { _, b in b.vis(merk) }
         }
         .textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { u in ["https", "http"].contains(u.scheme ?? "") ? .systemAction : .discarded })
@@ -56,14 +58,20 @@ enum Blokk: Equatable {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
 
-    @ViewBuilder var vis: some View {
+    private static func inne(_ s: String, _ merk: String?) -> AttributedString {
+        var a = inne(s)
+        if let merk, !merk.isEmpty, let o = a.range(of: merk) { a[o].backgroundColor = Color.accentColor.opacity(0.22) }
+        return a
+    }
+
+    @ViewBuilder func vis(_ merk: String? = nil) -> some View {
         switch self {
-        case .avsnitt(let t): Text(Self.inne(t)).fixedSize(horizontal: false, vertical: true)
-        case .overskrift(let n, let t): Text(Self.inne(t)).font(n < 3 ? .title3.weight(.semibold) : .headline).fixedSize(horizontal: false, vertical: true)
+        case .avsnitt(let t): Text(Self.inne(t, merk)).fixedSize(horizontal: false, vertical: true)
+        case .overskrift(let n, let t): Text(Self.inne(t, merk)).font(n < 3 ? .title3.weight(.semibold) : .headline).fixedSize(horizontal: false, vertical: true)
         case .punkt(let n, let m, let t):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(m).foregroundStyle(.tint).monospacedDigit()
-                Text(Self.inne(t)).fixedSize(horizontal: false, vertical: true)
+                Text(Self.inne(t, merk)).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.leading, CGFloat(n) * 16)
         case .kode(let t):
@@ -73,7 +81,7 @@ enum Blokk: Equatable {
             }
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         case .sitat(let t):
-            Text(Self.inne(t)).padding(.leading, 12).overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
+            Text(Self.inne(t, merk)).padding(.leading, 12).overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
         case .tabell(let r):
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {

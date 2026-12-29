@@ -13,6 +13,12 @@ struct ModellerSide: View {
         List {
             if !motor.koblet || motor.feil != nil { Section { Toppmeldinger(motor: motor).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
             if let t = motor.tilstand {
+                if t.kanVelge {
+                    Section {
+                        Picker("Modus", selection: Binding(get: { motor.valg.automatisk }, set: { motor.settAutomatisk($0) })) { Text("Manuell").tag(false); Text("Automatisk").tag(true) }
+                            .pickerStyle(.segmented).labelsHidden()
+                    } footer: { Text(motor.valg.automatisk ? "PC-en velger den beste modellen og om den kjører på PC-en eller Mac-en." : "Du velger modellene selv.") }
+                }
                 Section { kort(t) }
                 Section {
                     ForEach(rekkefolge(t).filter { !$0.bareInkognito }) { rad($0, t) }

@@ -197,9 +197,10 @@ struct Tjeneste: Sendable {
     func lagre(_ s: Samtale) async throws { try await kall("PUT", "samtaler/" + s.id, kropp: try JSONEncoder().encode(s.json), frist: 60) }
     func slett(_ id: String) async throws { try await kall("DELETE", "samtaler/" + id) }
 
-    /// Filnavnet sendes aldri i adressen
-    func tale(_ fil: URL, bytt: [String]) async throws -> Talesvar {
+    /// Filnavnet sendes aldri i adressen. `vanlig`: ikke inkognito, så PC-en kan la Mac-en skrive ut talen. Uten blir lyden på PC-en.
+    func tale(_ fil: URL, bytt: [String], vanlig: Bool) async throws -> Talesvar {
         var f = [URLQueryItem(name: "navn", value: "opptak.wav")]
+        if vanlig { f.append(URLQueryItem(name: "vanlig", value: "1")) }
         if !bytt.isEmpty { f.append(URLQueryItem(name: "bytt", value: bytt.joined(separator: ","))) }
         var r = foresporsel("POST", "tale", felt: f, frist: 900)
         r.setValue("audio/wav", forHTTPHeaderField: "Content-Type")

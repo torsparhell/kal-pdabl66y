@@ -96,7 +96,7 @@ extension Motor {
             if valg.samtale == nil { valg.samtale = id; apen = post(id)?.samtale }
         }
         if Self.erInk(id) { sendInk(id) } else { valg.rull[id] = .init(melding: 0, bunn: true) }
-        nyttSvar(id, modell, muntlig: muntlig)
+        nyttSvar(id, modell, muntlig: muntlig || self.muntlig)
     }
 
     private func nyttSvar(_ id: String, _ modell: String, muntlig: Bool = false) {
@@ -148,7 +148,7 @@ extension Motor {
         let lastet = tilstand?.lastet(modell)
         let bytt = tilstand?.modell(modell)?.bytt ?? []
         let muntligSvar = muntlig ? [Chatmelding("system", "Svaret leses høyt. Svar kort og muntlig på norsk, uten lister, overskrifter og tegn.")] : []
-        var k = Chatkall(modell: modell, meldinger: muntligSvar + s.historikk(til: nr, modell: modell, serBilder: serBilder(modell)),
+        var k = Chatkall(modell: modell, meldinger: muntligSvar + s.historikk(til: nr, modell: modell, serBilder: senderBilder(modell)),
                          kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil,
                          samtale: id, torsTekst: s.meldinger.filter { $0.rolle == .bruker && !$0.tekst.isEmpty }.map(\.tekst), privat: s.erPrivat ? true : nil, nett: s.nettAv ? false : nil)
         if Self.erInk(id) { k.inkognito = id; k.samtale = nil; k.torsTekst = nil; k.privat = nil; k.nett = nil }
@@ -264,7 +264,7 @@ extension Motor {
         skriverUtLyd = true
         Task {
             do {
-                let tekst = try await t.tale(lydfil(l), bytt: bytt).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+                let tekst = try await t.tale(lydfil(l), bytt: bytt, vanlig: true).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
                 skriverUtLyd = false
                 guard ventelyd.contains(where: { $0.id == l.id }) else { return sjekkLyd() }   // fjernet imens
                 fjernLyd(l.id)

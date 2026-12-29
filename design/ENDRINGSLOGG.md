@@ -1608,3 +1608,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: hver iPad har egne fliser og eget navn. iPhone Duo velger hvilken vegg den viser, med miniatyrer. Se hjem-ios/DESIGN.md nederst.
 - Hvorfor: Tor: «alle iPadene skal ha sin egen skjerm».
 - Angre: revert commiten «Hjem: hver iPad har sin egen vegg». De gamle radene (`hjem.vegg.*`) står urørt, så veggen fra før er der fortsatt.
+
+## 29.12.2026 – Lokal KI: «Snakk sammen» i samtalen, ord for ord (Tor kl. 01.31 og 01.34)
+- Hva: egen side fjernet. Hele samtalen vises mens de snakker, lydbølgen står der skrivefeltet er, tastaturknapp for å skrive i stedet. Appen ber PC-en velge modell og maskin. Se ny1-ios/DESIGN.md.
+- Hvorfor: Tor: «det er ingen chat historikk eller skrivefelt», og ja til skissen.
+- Angre: revert commiten «Lokal KI iPhone+Mac: Snakk sammen i samtalen».

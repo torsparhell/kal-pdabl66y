@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Speech
 
 /// Hører når noen begynner og slutter å snakke, ut fra lydstyrken. Lærer seg støyen i rommet.
 struct Stemmevakt {
@@ -25,13 +26,43 @@ struct Stemmevakt {
     }
 }
 
-/// «Snakk sammen»: hører, gjør talen om til tekst på PC-en, svarer og leser svaret høyt. Snakker han, tier appen.
+/// Ordene mens han sier dem, med Apples diktering på enheten. Én for hver gang han snakker.
+@MainActor
+private final class Direkteskrift {
+    private let boks = Diktatboks()
+    private let f = SFSpeechAudioBufferRecognitionRequest()
+    private var oppgave: SFSpeechRecognitionTask?
+    init(_ g: SFSpeechRecognizer) {
+        f.requiresOnDeviceRecognition = true; f.shouldReportPartialResults = true; f.addsPunctuation = true
+        oppgave = Diktat.lytt(g, f, boks)
+    }
+    var tekst: String { boks.tekst }
+    func ta(_ b: AVAudioPCMBuffer) { f.append(b) }
+    /// Venter kort på de siste ordene
+    func ferdig() async -> String {
+        f.endAudio()
+        for _ in 0..<16 where !boks.ferdig { try? await Task.sleep(for: .milliseconds(50)) }
+        avbryt()
+        return boks.tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    func avbryt() { oppgave?.cancel(); oppgave = nil }
+}
+
+/// «Snakk sammen»: ordene kommer mens han snakker, NB-Whisper skriver dem ut nøyaktig når han tar en pause, og svaret leses høyt.
+/// Alt havner i samtalen som er framme. Snakker han, tier appen.
 @MainActor @Observable
 final class Snakk {
-    enum Tilstand: Equatable { case av, lytter, horer, skriverUt, tenker, svarer, ingenTilgang, feil(String) }
+    enum Tilstand: Equatable { case av, lytter, horer, skriverUt, venter, tenker, svarer, ingenTilgang, feil(String) }
     private(set) var tilstand = Tilstand.av
     private(set) var nivaa = 0.0
-    private(set) var sagt = ""
+    /// Ordene han sier nå
+    private(set) var direkte = ""
+    /// Det han har sagt mens ingen modell kunne svare
+    private(set) var ventende = ""
+    /// Det som ikke er blitt en melding i samtalen ennå
+    var vises: String { [ventende, direkte].filter { !$0.isEmpty }.joined(separator: " ") }
+    var setning: String? { stemme.setning }
+    var manglerModell: Bool { motor.koblet && motor.mottaker?.erKlar != true }
     var bilde: Vedlegg?
 
     @ObservationIgnored private let motor: Motor
@@ -41,14 +72,25 @@ final class Snakk {
     @ObservationIgnored private var opptak: [AVAudioPCMBuffer] = []
     @ObservationIgnored private var jobb: Task<Void, Never>?
     @ObservationIgnored private var strom: Task<Void, Never>?
+    @ObservationIgnored private var skrift: Direkteskrift?
+    @ObservationIgnored private var gjenkjenner: SFSpeechRecognizer?
+    @ObservationIgnored private var starter = false
+    @ObservationIgnored private var stoppet = false
+    /// Så lenge venter vi på NB-Whisper når enheten alt har teksten
+    @ObservationIgnored private let taletid = 4.0
 
     init(motor: Motor) { self.motor = motor }
 
     var svar: Variant? { motor.apen?.meldinger.last.flatMap { $0.rolle == .svar ? $0.varianter.last : nil } }
 
     func start() async {
-        guard strom == nil else { return }
+        guard strom == nil, !starter else { return }
+        starter = true; stoppet = false; defer { starter = false }
         guard await AVAudioApplication.requestRecordPermission() else { tilstand = .ingenTilgang; return }
+        // Uten Apples diktering virker samtalen likevel, men ordene kommer først når han tar en pause
+        if await Diktat.faarLov(), let g = SFSpeechRecognizer(locale: Locale(identifier: "nb-NO")), g.isAvailable, g.supportsOnDeviceRecognition { gjenkjenner = g }
+        guard !stoppet else { return }   // han gikk ut mens systemet spurte
+        motor.muntlig = true
         do {
             #if os(iOS)
             let s = AVAudioSession.sharedInstance()
@@ -73,6 +115,11 @@ final class Snakk {
         lyd.inputNode.removeTap(onBus: 0)
         lyd.stop()
         stemme.stopp()
+        skrift?.avbryt(); skrift = nil
+        stoppet = true; motor.muntlig = false
+        // Det han har sagt som ikke er sendt, skal ikke gå tapt
+        if !vises.isEmpty { motor.utkast.tekst += (motor.utkast.tekst.isEmpty ? "" : " ") + vises }
+        ventende = ""; direkte = ""
         opptak = []; nivaa = 0; tilstand = .av; vakt = Stemmevakt()
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -83,9 +130,13 @@ final class Snakk {
     /// Kjøres på lydtråden, derfor utenfor hovedtråden
     private nonisolated static func tapp(_ n: AVAudioInputNode, _ f: AVAudioFormat, _ k: AsyncStream<Bit>.Continuation) {
         n.installTap(onBus: 0, bufferSize: 2048, format: f) { b, _ in
-            guard let kopi = b.copy() as? AVAudioPCMBuffer, let d = b.floatChannelData?[0] else { return }
+            // Én kanal: med ekkodemping gir Mac-en flere kanaler, og da ble talen ikke til tekst
+            guard let d = b.floatChannelData?[0], b.frameLength > 0, let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: f.sampleRate, channels: 1, interleaved: false),
+                  let kopi = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength), let ut = kopi.floatChannelData?[0] else { return }
+            kopi.frameLength = b.frameLength
+            let steg = b.stride
             var sum: Float = 0
-            for i in 0..<Int(b.frameLength) { sum += d[i] * d[i] }
+            for i in 0..<Int(b.frameLength) { let v = d[i * steg]; ut[i] = v; sum += v * v }
             k.yield(Bit(lyd: kopi, db: Double(10 * log10(max(1e-10, sum / Float(max(1, b.frameLength)))))))
         }
     }
@@ -94,44 +145,77 @@ final class Snakk {
         nivaa = max(0, min(1, (b.db + 55) / 45))
         vakt.streng = stemme.snakker
         opptak.append(b.lyd)
+        if let skrift { skrift.ta(b.lyd); let t = skrift.tekst; if t != direkte { direkte = t } }
         if !vakt.snakker, opptak.count > 12 { opptak.removeFirst() }   // litt fra før han begynte
         switch vakt.ta(b.db, Double(b.lyd.frameLength) / b.lyd.format.sampleRate) {
         case .begynte:
             jobb?.cancel(); jobb = nil
             stemme.stopp()
             if let s = motor.svarer, s == motor.apen?.id { motor.stopp() }
+            skrift?.avbryt()
+            direkte = ""
+            skrift = gjenkjenner.map(Direkteskrift.init)
+            for l in opptak { skrift?.ta(l) }
             tilstand = .horer
         case .ferdig:
             let o = opptak
             opptak = []
-            jobb = Task { [weak self] in await self?.svarPaa(o) }
+            let s = skrift
+            skrift = nil
+            jobb = Task { [weak self] in await self?.svarPaa(o, s) }
         case .ingen: break
         }
     }
 
-    private func svarPaa(_ o: [AVAudioPCMBuffer]) async {
+    private func svarPaa(_ o: [AVAudioPCMBuffer], _ s: Direkteskrift?) async {
         tilstand = .skriverUt
-        let m = FileManager.default.temporaryDirectory, raa = m.appendingPathComponent(UUID().uuidString + ".caf"), wav = m.appendingPathComponent(UUID().uuidString + ".wav")
-        defer { for u in [raa, wav] { try? FileManager.default.removeItem(at: u) } }
+        let her = await s?.ferdig() ?? ""
+        guard !Task.isCancelled else { return }
+        if !her.isEmpty { direkte = her }
         do {
-            guard let f = o.first?.format, let t = motor.tjeneste else { tilstand = .lytter; return }
-            try Self.skriv(o, f, raa)
-            try Lydfil.tilWav(raa, ut: wav)
-            let tekst = try await t.tale(wav, bytt: []).tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+            let tekst = try await skrevet(o, her)
             guard !Task.isCancelled else { return }
-            guard tekst.contains(where: \.isLetter) else { tilstand = .lytter; return }
-            sagt = tekst
-            // Svaret han avbrøt, må få avsluttet seg først
-            while motor.svarer != nil { try await Task.sleep(for: .milliseconds(50)) }
-            guard motor.siHoyt(tekst, bilde: bilde) else { tilstand = .feil("Last inn en modell først."); return }
-            bilde = nil
-            tilstand = .tenker
-            try await lesSvaret()
+            direkte = ""
+            guard tekst.contains(where: \.isLetter) else { tilstand = ventende.isEmpty ? .lytter : .venter; if !ventende.isEmpty { try await sendVentende() }; return }
+            ventende = [ventende, tekst].filter { !$0.isEmpty }.joined(separator: " ")
+            try await sendVentende()
         } catch {
             guard !Task.isCancelled else { return }
             let f = Motorfeil.av(error)
             f.logg(.tale)
-            tilstand = .feil(f.kode == "KREVER_BYTTE" ? "Talen får ikke plass. Last ut en modell." : f.tekst)
+            tilstand = .feil(f.kode == "KREVER_BYTTE" ? "Talen får ikke plass" : f.tekst)
+        }
+    }
+    /// NB-Whisper er best på norsk. Svarer den ikke i tide, eller får den ikke plass, brukes teksten enheten alt har.
+    private func skrevet(_ o: [AVAudioPCMBuffer], _ her: String) async throws -> String {
+        guard let f = o.first?.format, let t = motor.tjeneste else { return her }
+        let vanlig = motor.ink == nil   // «Snakk sammen» finnes ikke i inkognito, men lyden skal aldri kunne gå videre derfra
+        let m = FileManager.default.temporaryDirectory, raa = m.appendingPathComponent(UUID().uuidString + ".caf"), wav = m.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { for u in [raa, wav] { try? FileManager.default.removeItem(at: u) } }
+        try Self.skriv(o, f, raa)
+        try Lydfil.tilWav(raa, ut: wav)
+        if her.isEmpty { return try await t.tale(wav, bytt: [], vanlig: vanlig).tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let frist = taletid
+        let best = await withTaskGroup(of: String?.self) { g in
+            g.addTask { try? await t.tale(wav, bytt: [], vanlig: vanlig).tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
+            g.addTask { try? await Task.sleep(for: .seconds(frist)); return nil }
+            let forst = await g.next() ?? nil
+            g.cancelAll()
+            return forst
+        }
+        return best.flatMap { $0.contains(where: \.isLetter) ? $0 : nil } ?? her
+    }
+    /// Sender når modellen er klar. Til da står teksten i samtalen.
+    private func sendVentende() async throws {
+        while !Task.isCancelled {
+            // Svaret han avbrøt, må få avsluttet seg først
+            if motor.svarer == nil, motor.mottaker?.erKlar == true, motor.siHoyt(ventende, bilde: bilde) {
+                ventende = ""; bilde = nil
+                tilstand = .tenker
+                return try await lesSvaret()
+            }
+            if motor.svarer == nil, tilstand != .venter { tilstand = .venter }
+            try await Task.sleep(for: .milliseconds(100))
         }
     }
     private static func skriv(_ o: [AVAudioPCMBuffer], _ f: AVAudioFormat, _ u: URL) throws {

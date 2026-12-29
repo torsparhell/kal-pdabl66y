@@ -23,11 +23,13 @@ struct SamtaleSide: View {
             // Ikke Lazy: gjettede høyder fikk lista til å hoppe når han kom tilbake til appen
             VStack(alignment: .leading, spacing: 18) {
                 Toppmeldinger(motor: motor).modifier(Radmarg(bred: bredde > 560))
+                if let k = ramme.snakk, s == nil, k.vises.isEmpty { Text("Si noe, så svarer modellen høyt. Snakk i vei for å avbryte.").foregroundStyle(.secondary).modifier(Radmarg(bred: bredde > 560)) }
                 if let s {
                     ForEach(s.meldinger.indices, id: \.self) { i in
                         MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.modifier(Radmarg(bred: bredde > 560)).id(i)
                     }
                 }
+                if let k = ramme.snakk, !k.vises.isEmpty { Sagt(tekst: k.vises).modifier(Radmarg(bred: bredde > 560)).id(s?.meldinger.count ?? 0) }
             }
             .scrollTargetLayout()
             .padding(.vertical, 8)
@@ -44,7 +46,7 @@ struct SamtaleSide: View {
             }
         }
         .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.05) { ider in
-            if satt, !vedBunn, let f = ider.min() { motor.rullet(f, bunn: false) }
+            if satt, !vedBunn, let f = ider.min(), f < s?.meldinger.count ?? 0 { motor.rullet(f, bunn: false) }
         }
         // Innholdet eller skrivefeltet endret høyde: systemet holder bunnen (eller stedet han leser). Aldri rull selv når høyden
         // endres: rullingen endrer høyden igjen, og appen ble stående i ring til iOS stoppet den (krasj 27.12.2026).
@@ -59,6 +61,8 @@ struct SamtaleSide: View {
             if vedBunn { tilBunnen() }
         }
         // Svaret vokser mens det skrives. Teksten styrer rullingen, ikke høyden (se over).
+        .onChange(of: ramme.snakk?.vises) { if vedBunn { tilBunnen() } }
+        .onChange(of: ramme.skrivStraks) { fokus = true }
         .onChange(of: svarlengde) { if vedBunn, svarer { tilBunnen() } }
         // Trykk utenfor tastaturet legger det ned. Står før skrivefeltet, så trykk der ikke teller.
         .simultaneousGesture(TapGesture().onEnded { fokus = false })
@@ -66,7 +70,7 @@ struct SamtaleSide: View {
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {
                 if let s, s.erPrivat { Privatmerke(nett: motor.tilstand?.harNett == true && !s.nettAv) }
-                Skrivefelt(ramme: ramme, fokus: $fokus)
+                if let k = ramme.snakk { Snakkefelt(ramme: ramme, snakk: k) } else { Skrivefelt(ramme: ramme, fokus: $fokus) }
             }
             .frame(maxWidth: 1100)
         }
@@ -92,7 +96,8 @@ struct SamtaleSide: View {
     }
     /// Til siste melding, ikke til «kanten»: kanten kunne havne forbi teksten når tastaturet kom opp, og skjermen ble tom
     private func tilBunnen() {
-        guard let n = s?.meldinger.count, n > 0 else { return }
+        let n = (s?.meldinger.count ?? 0) + (ramme.snakk?.vises.isEmpty == false ? 1 : 0)
+        guard n > 0 else { return }
         pos.scrollTo(id: n - 1, anchor: .bottom)
     }
 
@@ -111,6 +116,9 @@ struct SamtaleSide: View {
         if svarer {
             ToolbarItem(placement: .soyleTopp) { Button("Stopp svaret", systemImage: "stop.fill") { motor.stopp() }.keyboardShortcut(.escape, modifiers: []) }
         }
+        if let k = ramme.snakk { Snakkeverktoy(ramme: ramme, snakk: k) } else { vanlige }
+    }
+    @ToolbarContentBuilder private var vanlige: some ToolbarContent {
         ToolbarItemGroup(placement: .soyleTopp) {
             if motor.ink == nil, let s, !s.meldinger.isEmpty { ShareLink(item: s.somTekst) { Label("Del", systemImage: "square.and.arrow.up") } }
             Button("Modeller", systemImage: "square.stack.3d.up") { ramme.trykkModeller() }
@@ -212,7 +220,7 @@ struct SnakkKnapp: ToolbarContent {
         ToolbarSpacer(.flexible, placement: .bottomBar)
         #endif
         ToolbarItem(placement: .soyleBunn) {
-            Button("Snakk sammen", systemImage: "waveform") { ramme.gaaTil(.snakk) }.buttonStyle(.borderedProminent)
+            Button("Snakk sammen", systemImage: "waveform") { ramme.snakkSammen() }.buttonStyle(.borderedProminent)
         }
     }
 }
@@ -299,6 +307,8 @@ struct SvarVisning: View {
     @State private var tanker = false
     @Environment(\.accessibilityReduceMotion) private var rolig
     @State private var glimt = false
+    /// Setningen som leses høyt nå, i «Snakk sammen» eller fra høyttalerknappen
+    private var leses: String? { siste ? ramme.snakk?.setning ?? (ramme.opplesing.leser == nokkel ? ramme.opplesing.setning : nil) : ramme.opplesing.leser == nokkel ? ramme.opplesing.setning : nil }
     private var nokkel: String { "\(motor.apen?.id ?? "")/\(nr)/\(variant.modell)" }
 
     var body: some View {
@@ -307,6 +317,7 @@ struct SvarVisning: View {
                 if variant.pagaar { Ring(framdrift: motor.tilstand?.lastet(variant.modell)?.framdrift).frame(width: 16, height: 16) }
                 else { Image(systemName: "sparkle").font(.caption).foregroundStyle(.tint).symbolEffect(.bounce, value: glimt) }
                 Text(variant.navn).font(.subheadline.weight(.semibold))
+                if leses != nil { Label("Leser høyt", systemImage: "speaker.wave.2").font(.footnote).foregroundStyle(.tint) }
                 if let f = variant.fart, !variant.pagaar { Text("\(Norsk.tall(f)) ordbiter/sek").font(.footnote).foregroundStyle(.secondary) }
             }
             if let h = variant.hvorfor { Text(h).font(.subheadline).foregroundStyle(.secondary) }
@@ -314,7 +325,7 @@ struct SvarVisning: View {
             if !variant.tanker.isEmpty {
                 DisclosureGroup("Slik tenkte den", isExpanded: $tanker) { Text(variant.tanker).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.font(.footnote)
             }
-            if !variant.tekst.isEmpty { Markdown(tekst: variant.tekst).equatable() }
+            if !variant.tekst.isEmpty { Markdown(tekst: variant.tekst, merk: leses).equatable() }
             if variant.kuttet > 0 { Text("Starten er ikke med i dette svaret. " + (variant.kuttet == 1 ? "Den eldste meldingen fikk ikke plass." : "De \(variant.kuttet) eldste meldingene fikk ikke plass.")).font(.footnote).foregroundStyle(.orange) }
             if variant.fullt { Text("Svaret stoppet fordi modellen ikke husker mer. Velg lengre tekst under Modeller.").font(.footnote).foregroundStyle(.orange) }
             if variant.status == .stoppet { Text("Stoppet").font(.footnote).foregroundStyle(.secondary) }

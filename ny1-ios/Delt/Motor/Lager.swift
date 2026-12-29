@@ -29,13 +29,15 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     var startside = 0
     /// Samtaler han har festet øverst i oversikten
     var festet: [String] = []
+    /// Eksperiment (Tor 29.12.2026): PC-en velger modell og maskin selv. Av = manuell modus, akkurat som før.
+    var automatisk = false
 
     init() {}
-    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet }
+    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
         samtale = c.valgfri(.samtale); ny = c.verdi(.ny, ny); skrivTil = c.valgfri(.skrivTil); kontekst = c.verdi(.kontekst, [:]); rull = c.verdi(.rull, [:])
-        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, [])
+        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, []); automatisk = c.verdi(.automatisk, false)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: N.self)

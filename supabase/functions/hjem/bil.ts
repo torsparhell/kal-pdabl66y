@@ -69,6 +69,7 @@ export async function kommando(d: Dor, inn: any, o: Oppsett): Promise<{ svar: st
   const s = await sjekk(d, inn, typeof inn?.skjerm === "string" ? await d.skjerm(inn.skjerm) : null);
   const k = Object.hasOwn(KOMMANDOER, inn.handling) ? KOMMANDOER[inn.handling] : null, enhet = o.bil?.enheter[inn.handling.replace(/Igjen$/, "").replace(/^laasOpp$/, "laas").replace(/^klimaAv$/, "klimaPaa")];
   if (!k || !enhet || !new RegExp(`^${k.domene}\\.[a-z0-9_]+$`).test(enhet)) throw new Avvist("Ukjent handling", 400);
+  if (o.bil?.bareVarme?.includes(s.id) && k.domene !== "climate") throw new Avvist("Denne skjermen kan bare styre varmen i bilen");
   const nei = async (t: string) => { await d.logg({ skjerm: s.id, navn: s.navn, handling: inn.handling, svar: t }); throw new Avvist(t, 429); };
   const time = d.naa() - 3_600_000;
   if (k.aapner && (await d.antall(Object.keys(KOMMANDOER).filter((x) => KOMMANDOER[x].aapner), time)) >= TAK_AAPNE) await nei("Åpnet for mange ganger den siste timen");

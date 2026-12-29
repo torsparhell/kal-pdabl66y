@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { type Enhet, useKilde } from './data';
 import type { FlisProps, FlisType } from './typer';
 import { Bil, Boks, Musikk, NyScene, Scener, stovAktiv, Stovsuger, Tidsplan, Varme } from './kjente2/hjemmet/Annet';
-import { borte, type EgenScene, type Egne, erPaa, romListe, settFlere, settLys } from './kjente2/hjemmet/hus';
+import { borte, type EgenScene, type Egne, erPaa, romListe, settFlere, settLys, varmer } from './kjente2/hjemmet/hus';
 import { Bryter, Liten, lysnavn, Navngi, RomKort, RomRad } from './kjente2/hjemmet/Lys';
 import { Plantegning } from './kjente2/hjemmet/Plan';
 import { erMer, FELLES_VALG, FYLL, HeleRader, iKolonner, Kn, KortRull, Ramme, st, tekstValg, Tomt, useAngre, Vent } from './kjente2/verktoy';
@@ -31,7 +31,7 @@ function Hjemmet(p: FlisProps) {
       case 'lys': return [...lys.map((e) => ({ id: e.id, av: borte(e), navn: lysnavn(e, egne), symbol: egne[e.id]?.ikon || (erPaa(e) ? 'lightbulb.fill' : 'lightbulb'), paa: erPaa(e), trykk: () => { settLys(gjor, e, { paa: !erPaa(e) }); } })),
         ...(lys.some(erPaa) ? [{ id: 'alle', navn: 'Alle av', symbol: 'lightbulb.slash', paa: false, trykk: () => { settFlere(gjor, lys.filter(erPaa), false, 'Alt lyset er av'); } }] : [])];
       case 'stovsuger': return av('stovsuger').slice(0, 1).map((e) => ({ id: e.id, navn: stovAktiv(e) ? 'Send hjem' : 'Støvsug', symbol: 'fan.fill', paa: stovAktiv(e), trykk: () => { gjor('hus.stovsuger', { id: e.id, hva: stovAktiv(e) ? 'hjem' : 'start' }); } }));
-      case 'bil': return av('bil').filter((e) => !borte(e)).map((e) => ({ id: e.id, navn: erPaa(e) ? 'Stopp varmen' : 'Forvarm bilen', symbol: 'car.fill', paa: erPaa(e), trykk: () => { gjor('hus.bil', { id: e.id, paa: !erPaa(e) }, erPaa(e) ? 'Varmen er av' : 'Bilen varmes opp', () => { gjor('hus.bil', { id: e.id, paa: erPaa(e) }); }); } }));
+      case 'bil': return av('bil').filter((e) => !borte(e)).map((e) => ({ id: e.id, navn: varmer(e) ? 'Stopp varmen' : 'Forvarm bilen', symbol: 'car.fill', paa: varmer(e), trykk: () => { gjor('hus.bil', { id: e.id, paa: !varmer(e) }, varmer(e) ? 'Varmen er av' : 'Bilen varmes opp', () => { gjor('hus.bil', { id: e.id, paa: varmer(e) }); }); } }));
       case 'musikk': return av('musikk').slice(0, 1).map((e) => ({ id: e.id, navn: e.tilstand === 'playing' ? 'Pause' : 'Spill musikk', symbol: e.tilstand === 'playing' ? 'pause.fill' : 'play.fill', paa: e.tilstand === 'playing', trykk: () => { gjor('hus.musikk', { id: e.id, hva: 'spill' }); } }));
       default: return [];
     }

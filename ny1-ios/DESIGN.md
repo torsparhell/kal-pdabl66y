@@ -7,6 +7,9 @@
 - **Start:** systemets store tittel «Lokal KI» (bare én), så én linje med modellen (ingen teller for svar i dag), ellers tom flate, og skrivefeltet nederst. Ingen forslag til hva man kan gjøre (Tor 27.12.2026).
 - **Søylen på start:** søk, tidligere samtaler, modeller. Nederst uthevet: «Snakk sammen».
 - **Samtale:** svaret i full bredde, spørsmålet i grønn boble til høyre. Under svaret: én lav rad med symboler (Kopier, Les opp, Ny gren, Prøv en annen modell). Samme marg som resten av appen. Fast bakgrunn bak tittelen (`fastTopp`), på alle sidene som ruller. Privat samtale: «Privat, blir på PC-en» og eventuelt «Bare trygge sider» rett over skrivefeltet. Stopp øverst i søylen mens den svarer. To svar står side om side på den indre skjermen og på Mac.
+- **Snakk sammen (Tor 29.12.2026, skisse):** ligger i samtalen, ikke på en egen side. Lydbølgen står der skrivefeltet er, med tastaturknapp til venstre som går over til å skrive i samme samtale. Ordene hans vises mens han snakker (Apples diktering på enheten); NB-Whisper skriver dem ut nøyaktig når han tar en pause (høyst fire sekunders venting, ellers brukes enhetens tekst). Setningen som leses høyt, merkes. Søylen: slutt å snakke, ta bilde, velg bilde. Mangler modell, står det med en gang, og det han har sagt, venter. Usendt tale havner i skrivefeltet når han slutter.
+- **To måter å snakke på (Tor 29.12.2026):** mikrofonen i skrivefeltet er «skriv ned, så send». «Snakk sammen» er samtalen fram og tilbake.
+- **To moduser (Tor 29.12.2026):** Manuell er som før og er standard. Automatisk er et eksperiment ved siden av, ikke en erstatning: PC-en velger modell og maskin når appen åpnes, ved ny samtale og ved «Snakk sammen» (`/api/velg`). Valget står øverst på Modeller, og synes bare når tjenesten har `kanVelge`. Aldri automatikk i Manuell.
 - **Uten modell:** én modell foreslås med én knapp. Teksten venter og sendes av seg selv.
 - **Venting er en grønn ring** som fylles, aldri en grå spinner. Lite glimt og et kort dunk når svaret er klart.
 - **Modeller:** som PC-siden (Tor 26.12.2026 kl. 23.56): skjermkort og minne som to tynne stolper, så modellene med avhuking, én linje om hva den er god til, størrelse og «Får plass» / «Mangler 2,9». Resten bak trykk på navnet. Det som er huket av, er stripet i stolpene (oransje når det mangler plass). Nederst, bare når noe er huket av: hvordan det går, og én knapp med hele handlingen («Last inn 2 modeller, og ta ut Gemma 4 12B»). Tallene er tjenestens (`/api/proev`), aldri appens egne. Ledig er ledig (Tor 27.12.2026): ingen skjult reserve. Raden viser det modellen krever på skjermkortet; filstørrelsen står bak trykk på navnet og ved nedlasting. Panelet nederst har sidens farge, ingen glass. Eldre tjeneste uten dette: knappene per modell («Bytt med Gemma»). Tvangslukking av programmer finnes ikke her.
@@ -28,9 +31,10 @@
 
 - **To knapper under opptak (Tor 27.12.2026):** ✓ stopper så han kan rette, ↑ stopper og sender.
 
-- **Senere: bilder til alle modeller (Tor 27.12.2026).** Kan ikke modellen se bilder, skal en bildemodell lastes inn, lese bildet og gi teksten videre til den valgte modellen. Ikke bygget. Stedet er plussmenyen i `Skrivefelt` (i dag: «kan ikke se bilder») og `motor.forslag(bilder:)`, som finner bildemodellene.
+- **Bilder til alle modeller (Tor 27.12.2026, bygget 29.12.2026):** kan ikke modellen se bilder, leser Gemma på MacBooken bildet og gir teksten videre. Appen viser da kamera og bildevalg som vanlig, uten nye knapper. PC-en styrer (`tilstand.bildehjelper`). Er Mac-en opptatt, er det som før («kan ikke se bilder»). Aldri i inkognito.
 
 - **Samtaleoversikten (Tor 27.12.2026, skisse):** som i Claude-appen: «Lokal KI», modellstatus, «Festet» og «Nylige» med bare titler. Søylen: tilbake og Modeller øverst; innstillinger, søk og ny samtale (grønn) nederst. Fest, gi nytt navn og slett: hold på raden.
 
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.
+- 29.12.2026: Bildehjelper på MacBooken (`bildehjelper` i tilstanden).

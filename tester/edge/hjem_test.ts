@@ -236,3 +236,56 @@ Deno.test("Bilen: de vanlige flisene får enheten fra oppsettet, og bare når de
   lik(bilVarme([st(385)[0]], O), null);
   lik(bilVarme(st(385), {}), null);
 });
+
+Deno.test("Bilen: den gamle veien uten signatur er stengt for all varme", async () => {
+  const t = await Deno.readTextFile(new URL("../../supabase/functions/hjem/index.ts", import.meta.url));
+  const liste = t.slice(t.indexOf("const HA_TJENESTER"), t.indexOf("const HA_SCRIPT"));
+  assert(liste.includes("light:") && !liste.includes("climate"));
+  const vei = t.slice(t.indexOf('case "ha-tjeneste"'), t.indexOf('case "posisjoner"'));
+  const stopp = vei.indexOf('domene === "climate"'), kall = vei.lastIndexOf("/api/services/");
+  assert(stopp > 0 && stopp < kall && vei.slice(stopp, kall).includes("return svar"));
+});
+
+Deno.test("Bilen: en skjerm som bare har varmen (Macen), kan ikke låse opp eller åpne noe", async () => {
+  const m = await hent("supabase/functions/hjem/bil.ts", []), { s, d } = falsk(), a = await lagSkjerm(m);
+  s.skjermer.set(a.id, { id: a.id, navn: "Mac", nokkel: a.nokkel });
+  const P = { ...O, bil: { ...O.bil, bareVarme: [a.id] } };
+  for (const h of ["laasOpp", "laas", "bagasje", "frunk", "ladeport", "vinduer"]) await assert.rejects(m.kommando(d, await a.signer(h, s.tid), P), /bare styre varmen/);
+  lik(s.kall, []);
+  await m.kommando(d, await a.signer("klimaPaa", s.tid), P); await m.kommando(d, await a.signer("klimaAv", s.tid), P);
+  lik(s.kall, ["climate.turn_on climate.testbilen", "climate.turn_off climate.testbilen"]);
+});
+
+// Nettsiden: flisa kjøres slik den står i hjem/index.html, med oppdiktede enheter
+Deno.test("Nettsiden: bilflisa viser bare bilen fra serveren, og kan ikke styre noe", async () => {
+  const t = await Deno.readTextFile(new URL("../../hjem/index.html", import.meta.url));
+  const kode = t.slice(t.indexOf("R.tesla="), t.indexOf("R.musikk="));
+  assert(!/haKall|<button|onclick/.test(kode)); assert(!/haKall.{1,3}climate/.test(t));
+  const alle = [{ id: "climate.varmepumpe", navn: "Modellrom", state: "heat", attr: { current_temperature: 99 } }, { id: "climate.testbilen", navn: "Bil", state: "heat_cool", attr: { current_temperature: 20 } }];
+  const vis = (bil: unknown, tilstand = "heat_cool") => {
+    alle[1].state = tilstand;
+    const el = { innerHTML: "" }, R: Record<string, (f: unknown, el: unknown) => void> = {};
+    new Function("R", "D", "haIkkeKlar", "haE", kode)(R, { ha: { entiteter: alle, bil } }, () => false, (id: string) => alle.find((e) => e.id === id));
+    R.tesla({ cfg: { entitet: "climate.varmepumpe" } }, el);
+    return el.innerHTML;
+  };
+  assert(vis({ klima: "climate.testbilen" }).includes("Varmer") && vis({ klima: "climate.testbilen" }).includes("Inne 20°"));
+  for (const s of ["off", "unknown", "unavailable"]) assert(!vis({ klima: "climate.testbilen" }, s).includes("Varmer"), s);
+  for (const bil of [null, undefined, { klima: "climate.borte" }]) assert(vis(bil).includes("Fant ingen klimastyring"));
+});
+
+Deno.test("Bilen: varmen vises bare som på når det er meldt etter at bilen sovnet", async () => {
+  const { bilKlima, bilen } = await hent("supabase/functions/hjem/hus.ts", []);
+  const P = { ...O, bil: { ...O.bil, maalere: { ...O.bil.maalere, vaaken: "binary_sensor.testbilen_status" } } }, kl = (t: string) => `2026-12-28T${t}:00+00:00`;
+  const st = (state: string, meldt: string, vaaken: string, naar: string, sist = meldt) => [{ entity_id: "climate.testbilen", state, last_updated: kl(meldt), last_reported: kl(sist) }, { entity_id: "binary_sensor.testbilen_status", state: vaaken, last_changed: kl(naar) }];
+  const naa = (s: unknown, varm: boolean | undefined, tilstand: string) => lik([bilKlima(s, P), bilen(s, P).attr.varm], [tilstand, varm]);
+  naa(st("heat_cool", "22:27", "off", "23:47"), false, "off");                // sovnet etterpå: gammelt
+  naa(st("heat_cool", "22:27", "on", "17:00"), true, "heat_cool");            // våken og varmer
+  naa(st("heat_cool", "23:50", "off", "23:47"), true, "heat_cool");           // nettopp slått på, ikke meldt våken ennå
+  naa(st("heat_cool", "22:27", "off", "23:47", "23:50"), true, "heat_cool");  // slått på igjen oppå den gamle tilstanden
+  naa(st("off", "22:27", "on", "17:00"), false, "off");
+  naa(st("noe_nytt", "22:27", "on", "17:00"), false, "off");
+  naa(st("unknown", "22:27", "on", "17:00"), undefined, "unknown"); naa(st("unavailable", "22:27", "off", "23:47"), undefined, "unavailable");
+  lik(bilKlima(st("heat_cool", "22:27", "off", "23:47"), O), "heat_cool");    // uten måleren i oppsettet: som før
+  lik(bilKlima([], P), undefined);
+});
