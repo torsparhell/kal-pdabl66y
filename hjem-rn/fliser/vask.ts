@@ -39,7 +39,7 @@ const slagAv = (v: any) => { const k = new Date(v.start).getHours(); return { ..
 
 const punkt = obj({ id, tekst: t, ferdig: b, frist: kan(dato), gjentas: kan(t), av: kan(t), kategori: kan(t) });
 const laat = { navn: t, artist: ellers(t, ''), omslag: kan(t), posisjon: ellers(n, 0), lengde: ellers(n, 0), spiller: b, farger: kan(rader(farge)) };
-const bilde = obj({ id, adresse: t, dato: kan(dato), sted: kan(t), midt: kan(obj({ x: n, y: n })), hvem: kan(rader(t)) });
+const bilde = obj({ id, adresse: t, dato: kan(dato), sted: kan(t), midt: kan(obj({ x: n, y: n })), hvem: kan(rader(t)), maal: kan(obj({ b: n, h: n })), motiv: kan(obj({ ruter: liste((v) => (Array.isArray(v) && v.length === 4 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? v : BORT)), ansikter: b, viktig: b })) });
 const hendelse = med(obj({ id, tittel: ellers(t, 'Uten tittel'), start: n, slutt: n, heldag: b, kalender: ellers(t, ''), kalenderId: ellers(t, ''), farge: ellers(farge, '#8E8E93'), sted: kan(t) }), tidsrom);
 const vakt = med(obj({ id, start: n, slutt: n, tittel: ellers(t, 'Vakt'), slag: ellers(en('tidlig', 'dag', 'sen', 'natt', 'reserve', 'annet'), 'annet'), oppgaver: kan(rader(obj({ tekst: t, tid: kan(n), sted: kan(t) }))) }), (v) => slagAv(tidsrom(v)));
 const vaertid = obj({ tid: n, temp: n, nedbor: ellers(n, 0), vind: kan(n), symbol: ellers(t, 'cloudy') });

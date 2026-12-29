@@ -2,6 +2,7 @@ import type { Gjoremal, Hendelse, Vakt } from '../../fliser/data';
 import { gjoremalkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
 import { alleGivere, delAv, erHelseflis, type Kort, meldInn, samle, situasjonen } from '../kort';
 import { loftkort } from '../loft';
+import { utsnitt } from '../../fliser/kjente2/utsnitt';
 import { fordel, type Maal } from '../blanding';
 import { BYTTETID, type Inn, laertPoeng, lesLaert, type Minne, rekkefolge, sjeldnere, steg, stegFlere, tilRegi, TOMT, trykket } from '../motor';
 import { dagstak, KI_STANDARD, kostnad, lesKiValg, lesPlan, lesRegi, lesVegg, melding, mellom, perMaaned, type Regi, SENDES, SYSTEM, utenTall, vask, VERKTOY } from '../regi/regi';
@@ -24,6 +25,17 @@ lik('tid', [tid('06:00', '09:00', 6), tid('06:00', '09:00', 9), tid('22:00', '06
 lik('spiller og liste', [passer(STANDARD.regler[1], tilst(0, { spiller: true })), passer(STANDARD.regler[2], tilst(0, { antall: { handle: 2 } })), passer(STANDARD.regler[2], tilst(0))], [true, true, false]);
 lik('oppsett: tull gir standarden, ukjent regel faller bort', [lesOppsett('x'), lesOppsett({ regler: [{ id: 'a', flis: 'vaer', naar: 'magi' }, jobb], ellers: 'klokke' }).regler.length], [STANDARD, 1]);
 lik('teksten er som i Swift', STANDARD.regler.map(regeltekst), ['Fra 48 timer før vakt, til den starter', 'Når noe spilles', 'Når det står noe på den']);
+
+// ---- Utsnittet av bilder, likt med Bildeutsnitt i Swift (Tor 29.12.2026) ----
+const hoy = { b: 3024, h: 4032 }, bredt = { b: 4032, h: 3024 };
+for (const hode of [[0.4, 0.02, 0.2, 0.18], [0.05, 0.75, 0.15, 0.15], [0.8, 0.3, 0.18, 0.2]] as [number, number, number, number][]) for (const bilde of [hoy, bredt]) for (const [w, h] of [[350, 350], [350, 170], [350, 540], [710, 350], [710, 720], [1060, 720]]) {
+  const u = utsnitt({ ruter: [hode], ansikter: true, viktig: true }, bilde, w, h);
+  if (u.vb >= hode[2] && u.vh >= hode[3]) lik('hodet er helt med', [u.alle, hode[0] >= u.x - 0.001 && hode[0] + hode[2] <= u.x + u.vb + 0.001, hode[1] >= u.y - 0.001 && hode[1] + hode[3] <= u.y + u.vh + 0.001], [true, true, true]);
+}
+const spredt = utsnitt({ ruter: [[0.05, 0.3, 0.15, 0.2], [0.3, 0.3, 0.15, 0.2], [0.84, 0.3, 0.15, 0.2]], ansikter: true, viktig: true }, bredt, 350, 540);
+lik('tre spredte hoder i en smal flis: de to som står sammen er med, og det sies fra', [spredt.alle, spredt.x <= 0.05, spredt.x + spredt.vb >= 0.45], [false, true, true]);
+lik('landskap gir aldri uskarpe kanter', utsnitt({ ruter: [[0, 0, 1, 1]] }, hoy, 710, 170).alle, true);
+lik('uten motiv midtstilles det', [utsnitt({ ruter: [] }, hoy, 300, 300).left, utsnitt({ ruter: [] }, hoy, 300, 300).top], [50, 50]);
 
 // ---- Kortene ----
 const s = (naa: number, v: Vakt[] = []) => situasjonen(naa, v), ider = (k: Kort[]) => k.map((x) => x.id);

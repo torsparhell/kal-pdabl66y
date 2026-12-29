@@ -78,7 +78,7 @@ function Bilder(p: FlisProps) {
     );
   }
 
-  const B = p.bredde, H = p.hoyde;
+  const B = p.bredde, H = p.hoyde, vedBehov = tekstValg(p.valg.plass, 'fyll') === 'hele';
   if (look === 'polaroid' || look === 'bunke') {
     const lav = H < 220, bred = p.b > 1, tekstH = lav ? 30 : 56;
     const antall = look === 'polaroid' && !(bred && lav) ? 1 : Math.min(3, n);
@@ -91,7 +91,7 @@ function Bilder(p: FlisProps) {
           const b = hent(i), forskyv = steg ? (i - 1) * -steg : i * 10;
           return (
             <View key={i} pointerEvents="none" style={{ position: 'absolute', left: (B - bredde - 20) / 2 + forskyv, top: (H - hele) / 2 + (steg ? (i % 2) * 6 - 3 : i * -4), width: bredde + 20, height: hele, backgroundColor: '#FCFBF7', padding: 10, paddingBottom: 0, borderRadius: 4, transform: [{ rotate: `${[-2, 4, -5][i]}deg` }], shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 9, shadowOffset: { width: 0, height: 5 } }}>
-              <Utsnitt bilde={b} b={bredde} h={bildeH} />
+              <Utsnitt bilde={b} b={bredde} h={bildeH} heleVedBehov={vedBehov} />
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Tx str={lav ? 15 : 20} farge="#3B332B" font={FONT.hand} midt>{[b.sted, b.dato?.slice(0, 4)].filter(Boolean).join(' ')}</Tx></View>
             </View>
           );
@@ -104,7 +104,7 @@ function Bilder(p: FlisProps) {
     const bred = B > H, stor = bred ? { b: B * 0.62 - 3, h: H } : { b: B, h: H * 0.6 - 3 }, liten = bred ? { b: B * 0.38 - 3, h: H / 2 - 3 } : { b: B / 2 - 3, h: H * 0.4 - 3 };
     return (
       <Ramme p={p} stil={{ slag: 'naken' }} luft={0}>
-        <View style={{ flexDirection: bred ? 'row' : 'column', gap: 6 }} pointerEvents="none"><Utsnitt bilde={hent(0)} {...stor} /><View style={{ flexDirection: bred ? 'column' : 'row', gap: 6 }}><Utsnitt bilde={hent(1)} {...liten} /><Utsnitt bilde={hent(2)} {...liten} /></View></View>
+        <View style={{ flexDirection: bred ? 'row' : 'column', gap: 6 }} pointerEvents="none"><Utsnitt bilde={hent(0)} {...stor} heleVedBehov={vedBehov} /><View style={{ flexDirection: bred ? 'column' : 'row', gap: 6 }}><Utsnitt bilde={hent(1)} {...liten} heleVedBehov={vedBehov} /><Utsnitt bilde={hent(2)} {...liten} heleVedBehov={vedBehov} /></View></View>
         <Klokke paa={paa(p.valg.klokke)} />
       </Ramme>
     );
@@ -112,7 +112,7 @@ function Bilder(p: FlisProps) {
   const b = hent(0), m = merke(b), under = paa(p.valg.teksten);
   return (
     <Ramme p={p} stil={{ slag: 'naken' }} luft={0} gap={0} ytre={under ? { backgroundColor: '#1C1C1E' } : undefined}>
-      <Animated.View pointerEvents="none" style={{ flex: 1, overflow: 'hidden', transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }] }}><Utsnitt bilde={b} b={B} h={under && m.length ? H - 44 : H} hele={p.b === 3 && p.h === 4} /></Animated.View>
+      <Animated.View pointerEvents="none" style={{ flex: 1, overflow: 'hidden', transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }] }}><Utsnitt bilde={b} b={B} h={under && m.length ? H - 44 : H} heleVedBehov={vedBehov} hele={p.b === 3 && p.h === 4} /></Animated.View>
       {m.length && under ? <View style={{ height: 44, justifyContent: 'center', paddingHorizontal: 18, backgroundColor: '#1C1C1E' }} pointerEvents="none"><Tx str={17} v="600">{m.join(' · ')}</Tx></View> : null}
       {m.length && !under ? (
         <>
@@ -147,6 +147,7 @@ export const bilder: FlisType = {
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'kant', mulige: [{ v: 'kant', navn: 'Helt ut til kanten' }, { v: 'polaroid', navn: 'Polaroid' }, { v: 'bunke', navn: 'Bunke' }, { v: 'collage', navn: 'Tre sammen' }] },
     { id: 'kilde', navn: 'Kilde', slag: 'ett', standard: 'ipad', mulige: [{ v: 'ipad', navn: 'Bilder på iPaden' }, { v: 'google', navn: 'Google Foto' }, { v: 'telefon', navn: 'Telefonen' }] },
     { id: 'album', navn: 'Album', slag: 'fra', kilde: 'album' },
+    { id: 'plass', navn: 'Når ikke alle får plass', slag: 'ett', standard: 'fyll', mulige: [{ v: 'fyll', navn: 'Fyll flisa' }, { v: 'hele', navn: 'Hele bildet' }] },
     { id: 'sekunder', navn: 'Hvert bilde vises', slag: 'ett', standard: '20', mulige: [{ v: '10', navn: '10 sekunder' }, { v: '20', navn: '20 sekunder' }, { v: '60', navn: '1 minutt' }, { v: '300', navn: '5 minutter' }, { v: '3600', navn: '1 time' }] },
     { id: 'tilfeldig', navn: 'Tilfeldig rekkefølge', slag: 'bryter', standard: true },
     { id: 'utvalg', navn: 'Vis bare', slag: 'ett', standard: 'alle', mulige: [{ v: 'alle', navn: 'Alle bildene' }, { v: 'monster', navn: 'Monster' }, { v: 'oss', navn: 'Oss to' }, { v: 'folk', navn: 'Folk' }] },

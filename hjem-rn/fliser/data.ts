@@ -24,7 +24,9 @@ export type Vaersted = { sted: string; naa: Vaertime; timer: Vaertime[]; dager: 
 export type Beskjed = { id: string; fra: string; til?: string; tekst?: string; tid: number; sett: boolean; hjerte?: boolean };
 export type Enhet = { id: string; navn: string; slag: 'lys' | 'varme' | 'stovsuger' | 'musikk' | 'bil' | 'printer' | 'scene' | 'maler'; rom?: string; tilstand: string; attr: Record<string, unknown>; kan: string[] };
 export type Laat = { navn: string; artist: string; omslag?: string; spiller: boolean; posisjon: number; lengde: number };
-export type Bilde = { id: string; adresse: string; dato?: string; sted?: string; midt?: { x: number; y: number } };
+export type Bilde = { id: string; adresse: string; dato?: string; sted?: string; midt?: { x: number; y: number }; motiv?: Motiv; maal?: { b: number; h: number } };
+/** Det viktigste i bildet, som andeler: [x, y, bredde, høyde]. `viktig`: folk eller dyr. Kommer fra appen 0.9.3 og nyere. */
+export type Motiv = { ruter: [number, number, number, number][]; ansikter?: boolean; viktig?: boolean };
 export type Post = { id: string; fra: string; emne: string; utdrag?: string; tid: number; konto: string };
 export type Penger = { id: string; navn: string; naa: number; mal?: number; slag: 'sparemal' | 'formue' | 'budsjett' };
 export type Mote = { id: string; navn: string; start: number; sted?: string; saker: { nr?: string; tittel: string; minutter?: number }[] };
