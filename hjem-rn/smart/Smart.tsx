@@ -99,7 +99,11 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
   };
   // Flere kort under hverandre når ramma er høy nok. Stor visning og «Smart» på én flis viser ett.
   const flere = !bare && !p.stor && p.hoyde >= 300, fast = p.valg.fastStr === true;
-  const biter = (l: Kort[]) => fordel(l, p.hoyde - ENDER, (k) => maalFor(k, k === l[0], p), fast, STREK, 5);
+  // Blir det bare litt igjen nederst, fylles ramma helt (Tor 29.12.2026: «for kort?»). Er det lite å vise, er flisa lav.
+  const biter = (l: Kort[]) => {
+    const del = (hel: boolean) => fordel(l, p.hoyde - ENDER, (k) => maalFor(k, k === l[0], p), hel, STREK, 5), ut = del(fast);
+    return fast || ENDER + ut.reduce((a, b) => a + b.hoyde + STREK, 0) < p.hoyde * 0.7 ? ut : del(true);
+  };
   const ta = (i: ReturnType<typeof inn>, o: { roligSiden: number; stor?: boolean; straks?: boolean }) => {
     if (!flere) { const r = steg(i, o); return { ...r, kort: r.valgt ? [r.valgt.kort] : [] }; }
     let kort: Kort[] = [];

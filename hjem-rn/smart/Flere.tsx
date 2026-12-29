@@ -31,9 +31,10 @@ const erKryss = (v: Kortinnhold) => v.handling?.navn === 'gjoremal.kryss';
 /** Hva én del består av, og hvor høyt det er. Den øverste får stor skrift, resten er korte. */
 function deler(v: Kortinnhold, bredde: number, forst: boolean) {
   const kryss = erKryss(v), b = bredde - (kryss ? KRYSS + 8 : 0), timer = korte(v, bredde), iHodet = !forst && timer.length > 0;
-  const tekst = forst || !v.enhet ? v.stort : `${v.stort} ${v.enhet}`, enhet = forst ? v.enhet : undefined;
+  // «10 dager til vakt» er én linje. «Nyttårsfest» og «Torsdag 12:00» er to.
+  const sammen = !forst && !!v.enhet && /^[\d−]/.test(v.stort), tekst = sammen ? `${v.stort} ${v.enhet}` : v.stort, enhet = forst ? v.enhet : undefined;
   // «Kan tas når det passer» sier ikke noe nytt i en liten del
-  const under = iHodet || (kryss && !forst) ? undefined : v.under;
+  const under = iHodet || (kryss && !forst) ? undefined : !forst && v.enhet && !sammen ? [v.enhet, v.under && v.under.charAt(0).toLowerCase() + v.under.slice(1)].filter(Boolean).join(', ') : v.under;
   const fs = forst ? storskrift(tekst, b) : 21, lh = Math.round(fs * (forst ? 1.14 : 1.25));
   const tekstH = iHodet ? 0 : linjer(tekst, fs, b) * lh + (enhet ? 26 : 0) + (under ? linjer(under, 17, b) * 23 : 0);
   return { kryss, b, timer, iHodet, tekst, enhet, under, fs, lh, hoved: Math.max(kryss ? KRYSS : 0, tekstH) + (timer.length ? TIMER : 0), rader: timer.length ? 0 : v.punkter?.length ?? 0, knapp: !!v.handling && !kryss };
@@ -47,7 +48,7 @@ export function maalFor(k: Kort, forst: boolean, p: FlisProps): Maal {
   if (!k.vis) return { min: 190, ideell: 250, maks: 370 };
   if (p.bredde > BRED && forst) return { min: 190, ideell: 240, maks: 330 };
   const d = deler(k.vis, p.bredde - KANT, forst), min = LUFTV * 2 + HODE + d.hoved, ideell = min + (d.rader ? 6 + d.rader * RADH : 0) + (d.knapp ? KNAPP : 0);
-  return { min, ideell, maks: ideell + (forst ? 80 : 26) };
+  return { min, ideell, maks: ideell + (forst && linjer(d.tekst, d.fs, d.b) === 1 ? 80 : 26) };
 }
 
 type Handling = NonNullable<Kortinnhold['handling']>;
@@ -102,7 +103,8 @@ function Innmat({ v, d, b, h, forst, trykk }: { v: Kortinnhold; d: ReturnType<ty
   const n = Math.min(d.rader, Math.max(0, Math.floor((igjen - 6) / RADH)));
   igjen -= n ? 6 + n * RADH : 0;
   // Er det plass igjen øverst, blir hovedsaken større før det blir luft
-  const fs = forst && linjer(d.tekst, d.fs, d.b) === 1 ? Math.max(d.fs, storskrift(d.tekst, d.b, Math.min(66, d.fs + igjen * 0.7))) : d.fs, lh = fs === d.fs ? d.lh : Math.round(fs * 1.14);
+  const vokst = Math.min(forst ? 66 : 28, d.fs + igjen * (forst ? 0.7 : 0.3)), enLinje = linjer(d.tekst, d.fs, d.b) === 1;
+  const fs = !enLinje ? d.fs : forst ? Math.max(d.fs, storskrift(d.tekst, d.b, vokst)) : Math.max(d.fs, Math.floor(Math.min(vokst, d.b / (d.tekst.length * BOKSTAV)))), lh = fs === d.fs ? d.lh : Math.round(fs * 1.18);
   const tekst: ReactNode = d.iHodet ? null : (
     <View style={{ flex: 1 }}>
       <Tx maxFontSizeMultiplier={1} style={{ fontSize: fs, lineHeight: lh, fontWeight: forst ? '800' : '700', fontVariant: ['tabular-nums'] }}>{d.tekst}</Tx>
