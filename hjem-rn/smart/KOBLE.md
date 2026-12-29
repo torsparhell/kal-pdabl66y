@@ -37,3 +37,8 @@ Klokkeslettene går i databasen (`minutt_tikk` → `hjem_regi_tikk`). Appen skal
 
 ## Ytelse
 Bare en synlig Smartflis gjør noe: ett blikk i minuttet, og bare kildene til flisene som er med. Står den ikke på veggen, koster den ingenting.
+
+## Levende tegninger (`smart/motiver/`, 29.12.2026)
+- `scener.tsx`: tegningene, 320 × 96, bygget av bitene i `tegn.tsx`. `velg.ts`: vanlige ord → tegning, og lista over alvorlige ord som aldri får en. `Motiv.tsx`: bevegelsen. Alt skal se ferdig ut når det står stille.
+- Navn, steder og andre private ord ligger bare i databasen, raden `hjem.prove.rn.smart.motivord` (`{ "v": { "ord": "motiv" } }`; tomt motiv = ingen tegning). Aldri i repoet, commit-meldinger eller prøver.
+- Nytt motiv: tegn det, legg til ord, se på det med `motiver/prove/ark.sh`, prøv ordene med `motiver/prove/ord.sh`, kjør `smart/prove/kjor.sh`, og send med `send-rn.py`. En planlagt oppgave ser etter nye avtaler natt til mandag.
