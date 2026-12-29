@@ -26,7 +26,7 @@ jobs:
           TS="/c/Program Files/Tailscale/tailscale.exe"; [ -x "$TS" ] || TS=$(command -v tailscale)
           MAC=$("$TS" status --json | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>{const p=Object.values(JSON.parse(t).Peer??{}).filter(x=>x.OS==="macOS"&&x.Online);console.log(p[0]?.TailscaleIPs?.find(i=>i.includes("."))??"")})')
           [ -n "$MAC" ] && echo "::add-mask::$MAC" || echo "::warning::Fant ikke MacBooken i Tailscale"; export MAC
-          KO_TIMER=8 node lokal-koder/prover/ko.mjs pc # nye prøver starter ikke etter 8 timer, så PC-en er ledig om dagen
+          KO_TIMER=7 node lokal-koder/prover/ko.mjs pc # nye prøver starter ikke etter 8 timer, så PC-en er ledig om dagen
   mac:
     if: github.actor == github.repository_owner
     runs-on: [self-hosted, macOS, ARM64]
