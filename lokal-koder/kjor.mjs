@@ -2,6 +2,7 @@
 // node lokal-koder/kjor.mjs --prosjekt <mappe> --bestilling <fil> --modell <id> [--kontroll <id>] [--oyne <id>] [--ut <mappe>] [--maks 90]
 //   [--oppgave bygg|rett|bilder]  bygg = hele bestillingen fra bunnen, rett = endre en app som finnes, bilder = bare se på og rette utseendet
 //   [--steg plan]  stopper etter eksemplene, så Tor kan si riktig eller feil. [--fasit <fasit.json>]  bruker eksempler Tor har godkjent
+//   [--redning <id>]  en annen modell får feilmeldingen når byggeren står fast, og gir jobben tilbake når testene er grønne
 //   [--uten krav,fasit,bilder,kontroll,regler]
 import fs from 'node:fs'; import path from 'node:path'; import { spawn, spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { sjekk, vis, hash } from './sjekk.mjs'; import { spor, sporJson, profil, bruk, lastUt, settFrist } from './modell.mjs'; import { tolk } from './tolk.mjs';
@@ -90,25 +91,36 @@ async function laasFasit(saker) {
 }
 // --- 3. Byggesløyfa. Skriptet avgjør om FERDIG godtas ---
 let notat = '', sist = 'Ingen handlinger ennå.', lest = [...(P.lesFoerst ?? [])], protester = 0;
+const reddet = []; let sisteTest = '';
+/** Med --redning: byggeren gir fra seg jobben når den står fast. Redningen retter bare det som feiler, og byggeren fortsetter. */
 async function arbeid(oppgave, minutter, navn) {
-  const slutt = Math.min(SLUTT, Date.now() + minutter * 60000); settFrist(slutt); let dode = 0, forrigeFeil = '', like = 0, runder = 0;
+  if (!A.redning || A.redning === bygger) return !!(await loekke(oppgave, minutter, navn, bygger)); const slutt = Math.min(SLUTT, Date.now() + minutter * 60000), igjen = () => (slutt - Date.now()) / 60000;
+  for (let i = 1; igjen() > 1; i++) {
+    const siste = i > 4, a = await loekke(oppgave, igjen(), navn, bygger, siste ? '' : 'overlat'); if (a === true) return true; if (siste || igjen() < 1) return false;
+    const t0 = Date.now(), feil = sisteTest; si({ navn, overtar: A.redning, fra: bygger, gang: i }); await lastUt(bygger); const b = await loekke(`En annen modell står fast. Finn den egentlige årsaken til feilen under, og rett bare den, også når den ligger i en annen fil enn feilmeldingen sier. Ikke bygg noe nytt. Skriv TEST når du har rettet.\n\n${feil}\n\nDen andre modellen holdt på med dette: ${oppgave.slice(0, 1500)}`, Math.min(igjen(), 25), `${navn}-redning${i}`, A.redning, 'groenn');
+    reddet.push({ steg: navn, gang: i, klarte: b === true, min: Math.round((Date.now() - t0) / 6000) / 10 }); si({ navn, tilbake_til: bygger, klarte: b === true }); await lastUt(A.redning); if (b !== true) tilbake(); sist = b === true ? 'En annen modell har rettet feilen du sto fast på. Alt er grønt nå. Se på koden, og fortsett med det som mangler.' : 'Skriptet gikk tilbake til den siste grønne utgaven, hvis det fantes en. Prøv en helt annen vei.';
+  } return false;
+}
+async function loekke(oppgave, minutter, navn, aktiv, slag = '') {
+  const slutt = Math.min(SLUTT, Date.now() + minutter * 60000); settFrist(slutt); let dode = 0, forrigeFeil = '', like = 0, runder = 0, roede = 0;
   try { for (let runde = 1; Date.now() < slutt; runde++) {
-    const alle = filer(), sett = new Set(); let plass = profil(bygger).tegnKode, kode = '';
+    const alle = filer(), sett = new Set(); let plass = profil(aktiv).tegnKode, kode = '';
     for (const f of [...Object.keys(laast), ...[...lest].reverse(), ...alle]) { if (sett.has(f) || !alle.includes(f)) continue; const t = `=== ${f}${erLaast(f) ? ' (LÅST)' : ''}\n${les(path.join(ROT, f))}\n`; if (t.length > plass) continue; plass -= t.length; sett.add(f); kode += t; }
-    const s = await spor(bygger, `Du er en erfaren utvikler. ${FORMAT}\n\n${REGLER}`, `# Bestilling\n${BEST}\n${tvil.length ? `\n# Slik leses det som var uklart\n${tvil.map((t) => `- ${t.nr}: ${t.valgt}`).join('\n')}\n` : ''}\n# Oppgaven din nå\n${oppgave}\n\n# Filene\n${alle.map((f) => f + (erLaast(f) ? ' (LÅST)' : '') + (sett.has(f) ? '' : ' (ikke vist, bruk LES)')).join('\n')}\n\n# Innholdet nå\n${kode}\n# Det som skjedde sist\n${sist}\n${notat ? `\n# Tidligere\n${notat.slice(-1800)}\n` : ''}\n${Math.round((slutt - Date.now()) / 60000)} minutter igjen. Hva gjør du nå?`);
+    const s = await spor(aktiv, `Du er en erfaren utvikler. ${FORMAT}\n\n${REGLER}`, `# Bestilling\n${BEST}\n${tvil.length ? `\n# Slik leses det som var uklart\n${tvil.map((t) => `- ${t.nr}: ${t.valgt}`).join('\n')}\n` : ''}\n# Oppgaven din nå\n${oppgave}\n\n# Filene\n${alle.map((f) => f + (erLaast(f) ? ' (LÅST)' : '') + (sett.has(f) ? '' : ' (ikke vist, bruk LES)')).join('\n')}\n\n# Innholdet nå\n${kode}\n# Det som skjedde sist\n${sist}\n${notat ? `\n# Tidligere\n${notat.slice(-1800)}\n` : ''}\n${Math.round((slutt - Date.now()) / 60000)} minutter igjen. Hva gjør du nå?`);
     if (!s.ok) { si({ navn, runde, feil: s.feil ?? 'tomt eller kuttet svar', grunn: s.grunn, sek: Math.round(s.sek) }); sist = 'Svaret ditt var tomt eller ble kuttet. Gjør én liten ting om gangen, og skriv én fil per svar.'; if (++dode > 5) return false; continue; } dode = 0;
     const h = []; let vilTeste = false, vilFerdig = false;
     for (const x of tolk(s.tekst, s.grunn === 'length')) {
       if (x.type === 'LES') { const f = ren(x.fil), fins = alle.includes(f); if (fins) lest.push(f); h.push(`LES ${f}: ${fins ? 'ok' : 'finnes ikke'}`); }
       else if (x.type === 'FEIL') h.push(x.tekst); else if (x.type === 'SKRIV') { const f = lov(x.fil); if (!f) h.push(`SKRIV ${x.fil}: ikke lov${erLaast(ren(x.fil)) ? ', fila er låst' : ''}`); else { skriv(f, x.tekst); lest.push(f); h.push(`SKRIV ${f}: ok`); } }
       else if (x.type === 'ENDRE') { const f = lov(x.fil); if (!f || !fs.existsSync(path.join(ROT, f))) { h.push(`ENDRE ${x.fil}: ikke lov eller finnes ikke`); continue; } let t = les(path.join(ROT, f)); for (const [a, b] of x.par) { const n = t.split(a).length - 1; if (n !== 1) h.push(`ENDRE ${f}: teksten under FINN står ${n} ganger, må stå nøyaktig én gang`); else { t = t.replace(a, () => b); h.push(`ENDRE ${f}: ok`); } } skriv(f, t); lest.push(f); }
-      else if (x.type === 'PROTEST') h.push(await behandleProtest(x.tekst)); else if (x.type === 'FUNN') { funnTilTor.push(`${bygger} meldte: ${x.tekst.slice(0, 300)}`); h.push('FUNN: notert'); } else if (x.type === 'TEST') vilTeste = true; else vilFerdig = true;
+      else if (x.type === 'PROTEST') h.push(await behandleProtest(x.tekst)); else if (x.type === 'FUNN') { funnTilTor.push(`${aktiv} meldte: ${x.tekst.slice(0, 300)}`); h.push('FUNN: notert'); } else if (x.type === 'TEST') vilTeste = true; else vilFerdig = true;
     }
     lest = [...new Set([...lest].reverse())].reverse().slice(-8); if (!h.length && !vilTeste && !vilFerdig) h.push('Fant ingen gyldige handlinger. Følg formatet nøyaktig.'); let ferdig = false;
     if (vilTeste || vilFerdig) {
       const t = await test(), k = kodesjekk(t.ok ? t.navn : null);
-      if (t.ok) { h.push(`TEST: alt er grønt (${t.navn.length} tester)`); like = 0; if (!k.stopp.length) ta(t.navn); }
+      if (t.ok) { h.push(`TEST: alt er grønt (${t.navn.length} tester)`); like = roede = 0; if (!k.stopp.length) { ta(t.navn); if (slag === 'groenn') ferdig = true; } }
       else { h.push(`TEST: feilet\n${t.ut}`); const n = t.ut.split('\n').slice(0, 2).join(' ').replace(/\d+/g, '#'); like = n === forrigeFeil ? like + 1 : 1; forrigeFeil = n; if (like === 3) h.push('SAMME FEIL TREDJE GANG. Slutt å lappe. Skriv opp to andre mulige årsaker, og prøv en annen vei.');
+        roede++; sisteTest = t.ut; if (slag === 'overlat' && (like >= 4 || roede >= 10)) { si({ navn, runde, sek: Math.round(s.sek), ut: s.ut, h: h.map((y) => y.slice(0, 200)), overlater: like >= 4 ? 'samme feil fire ganger' : 'ti røde tester på rad' }); return 'fast'; }
         if (like >= 5 && harGronn) { if (++runder > 1) { si({ navn, ga_opp: 'samme feil etter to tilbakestillinger' }); return false; } tilbake(); like = 0; h.push('Skriptet gikk tilbake til den siste grønne utgaven. Begynn på nytt derfra, i mindre steg.'); } else if (like >= 10) { si({ navn, ga_opp: 'samme feil ti ganger' }); return false; } }
       if (k.stopp.length) h.push(`SJEKK: dette må rettes\n${vis(k.stopp)}`); if (vilFerdig) { if (t.ok && !k.stopp.length) ferdig = true; else h.push('FERDIG ble ikke godtatt.'); }
     }
@@ -152,8 +164,8 @@ try {
 } catch (e) { krasj = e.message; si({ krasj: e.stack?.slice(0, 1500) }); }
 try { tilbake(); slutt = await test(); k = kodesjekk(slutt.ok ? slutt.navn : null); } catch (e) { krasj ??= e.message; }
 for (const s of ['krav', 'fasit', 'bilder', 'kontroll']) if (!har(s)) ikkeKontrollert.push(`Steget «${s}» var slått av.`); if (OPPG !== 'bilder' && har('fasit') && !fasitOk && !ikkeKontrollert.some((x) => /tester|eksempler/i.test(x))) ikkeKontrollert.push('Ingen låste fasittester.'); if (kontroll === bygger && har('kontroll')) ikkeKontrollert.push('Samme modell bygget og kontrollerte.');
-for (const m of new Set([bygger, kontroll, oyne])) await lastUt(m); const virker = slutt.ok && !k.stopp.length && ferdig && !krasj, titler = ['IKKE ferdig', 'Bygget, men med åpne feil', 'Bygget, men ikke ferdig kontrollert', 'Ferdig og kontrollert'], nivaa = !virker ? 0 : aapneFunn.length ? 1 : ikkeKontrollert.length ? 2 : 3;
+for (const m of new Set([bygger, kontroll, oyne, ...(A.redning ? [A.redning] : [])])) await lastUt(m); const virker = slutt.ok && !k.stopp.length && ferdig && !krasj, titler = ['IKKE ferdig', 'Bygget, men med åpne feil', 'Bygget, men ikke ferdig kontrollert', 'Ferdig og kontrollert'], nivaa = !virker ? 0 : aapneFunn.length ? 1 : ikkeKontrollert.length ? 2 : 3;
 const diff = spawnSync('git', ['diff', '--no-index', '--no-color', '--stat', FOER, path.join(ROT, P.mapper[0])], { encoding: 'utf8' }); fs.rmSync(FOER, { recursive: true, force: true });
-const res = { resultat: true, tittel: titler[nivaa], nivaa, modell: bygger, kontroll, oyne, uten: [...uten], minutter: min(), ferdigSelv: ferdig, groent: slutt.ok, tester: slutt.navn.length, sjekk: k.funn, aapneFunn, ikkeKontrollert: [...new Set(ikkeKontrollert)], tvil: tvil.length, funnTilTor, tattUt, krasj, bruk, testSek: Math.round(testSek), antTest }; si(res); lagre('resultat.json', res);
-const liste = (t, l) => (l.length ? `\n## ${t}\n${l.map((x) => `- ${x}`).join('\n')}\n` : ''); lagre('rapport.md', `# ${res.tittel}\n\n${res.minutter} minutter, ${res.tester} tester kjørt. Bygget av ${bygger}, kontrollert av ${kontroll}.\n${liste('Åpne feil', aapneFunn)}${liste('Spørsmål til Tor', tvil.map((t) => `**Punkt ${t.nr}:** ${t.sporsmaal} Valgt nå: ${t.valgt}`))}${liste('Ikke kontrollert', res.ikkeKontrollert)}${liste('Verdt å vite', funnTilTor)}${liste('Fra sjekken', k.funn.map((x) => `${x.fil}:${x.linje} ${x.hva}`))}${slutt.ok ? '' : `\n## Testene feiler\n${slutt.ut.slice(0, 2500)}\n`}${krasj ? `\n## Skriptet stoppet\n${krasj}\n` : ''}\n## Endret\n${(diff.stdout ?? '').split('\n').map((x) => x.trim()).filter(Boolean).slice(-15).join('\n')}\n`);
+const res = { resultat: true, tittel: titler[nivaa], nivaa, modell: bygger, kontroll, oyne, redning: A.redning ?? null, reddet, uten: [...uten], minutter: min(), ferdigSelv: ferdig, groent: slutt.ok, tester: slutt.navn.length, sjekk: k.funn, aapneFunn, ikkeKontrollert: [...new Set(ikkeKontrollert)], tvil: tvil.length, funnTilTor, tattUt, krasj, bruk, testSek: Math.round(testSek), antTest }; si(res); lagre('resultat.json', res);
+const liste = (t, l) => (l.length ? `\n## ${t}\n${l.map((x) => `- ${x}`).join('\n')}\n` : ''); lagre('rapport.md', `# ${res.tittel}\n\n${res.minutter} minutter, ${res.tester} tester kjørt. Bygget av ${bygger}${reddet.length ? ` med hjelp av ${A.redning} ${reddet.length} ${reddet.length === 1 ? 'gang' : 'ganger'}` : ''}, kontrollert av ${kontroll}.\n${liste('Åpne feil', aapneFunn)}${liste('Spørsmål til Tor', tvil.map((t) => `**Punkt ${t.nr}:** ${t.sporsmaal} Valgt nå: ${t.valgt}`))}${liste('Ikke kontrollert', res.ikkeKontrollert)}${liste('Verdt å vite', funnTilTor)}${liste('Fra sjekken', k.funn.map((x) => `${x.fil}:${x.linje} ${x.hva}`))}${slutt.ok ? '' : `\n## Testene feiler\n${slutt.ut.slice(0, 2500)}\n`}${krasj ? `\n## Skriptet stoppet\n${krasj}\n` : ''}\n## Endret\n${(diff.stdout ?? '').split('\n').map((x) => x.trim()).filter(Boolean).slice(-15).join('\n')}\n`);
 process.exit(virker ? 0 : 1);

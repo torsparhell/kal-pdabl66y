@@ -20,6 +20,7 @@ fs.rmSync(arb, { recursive: true, force: true }); fs.rmSync(ut, { recursive: tru
 const pj = JSON.parse(fs.readFileSync(path.join(HER, 'prosjekt-android.json'), 'utf8')); if (fs.existsSync(path.join(arb, K, 'Eksempel.kt'))) pj.laast.push(`${K}/Eksempel.kt`); fs.writeFileSync(path.join(arb, 'prosjekt.json'), JSON.stringify(pj));
 if (start) { fs.rmSync(path.join(arb, 'app/src'), { recursive: true }); cp(start, path.join(arb, 'app/src')); } const sb = path.join(P, 'SkjermbilderTest.kt'); if (start && fs.existsSync(sb)) { fs.copyFileSync(sb, path.join(arb, T, 'SkjermbilderTest.kt')); pj.laast.push(`${T}/SkjermbilderTest.kt`); fs.writeFileSync(path.join(arb, 'prosjekt.json'), JSON.stringify(pj)); }
 if (navn === 'fasit') cp(path.join(P, 'skjult/fasit'), path.join(arb, K));
+else if (r.includes('--bare-rett')) console.log('Bare rettingen'); // en app som alt er laget, poengsettes
 else spawnSync(process.execPath, [path.join(HER, '../kjor.mjs'), '--prosjekt', arb, '--bestilling', path.join(P, 'BESTILLING.md'), '--ut', ut, ...r], { stdio: 'inherit', timeout: ((r.includes('--maks') ? Number(r[r.indexOf('--maks') + 1]) : 90) + 20) * 60000 });
 const skjult = fs.readdirSync(path.join(P, 'skjult')).filter((f) => f.endsWith('.kt')); for (const f of skjult) fs.copyFileSync(path.join(P, 'skjult', f), path.join(arb, T, f));
 // Byggerens egne tester skal ikke kunne stoppe rettingen, så de legges til side her.

@@ -1,0 +1,30 @@
+# Poengsetter ferdige utgaver av Gjøry-prøven som Claude-modeller har sett på (Tor 29.12.2026). Kjører på GitHub, bruker ikke PC-en. Oppdiktede data.
+name: Lokal koder, poeng
+on:
+  push: { branches: [lokal-koder-poeng], paths: ["poeng/**"] }
+concurrency: { group: "lokal-koder-poeng-${{ github.sha }}" }
+permissions: { contents: read }
+jobs:
+  poeng:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Egne tester og byggefeil
+        run: |
+          for d in $(cat poeng/NAA.txt); do echo "##### $d EGNE"; rm -rf /tmp/a; cp -r lokal-koder/prover/gjory/skall /tmp/a; rm -rf /tmp/a/app/src; cp -r "poeng/$d/src" /tmp/a/app/src
+            (cd /tmp/a && gradle --no-daemon --console=plain :app:testDebugUnitTest 2>&1 | grep -E '^e: |FAILED|expected|Error:|BUILD|went wrong' | head -60) || true; done
+      - name: Skjulte tester
+        if: ${{ !contains(github.event.head_commit.message, '[ikke-skjult]') }}
+        run: for d in $(cat poeng/NAA.txt); do node lokal-koder/prover/app.mjs gjory "$d" --start-med "poeng/$d/src" --bare-rett || true; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: poeng, path: ut, if-no-files-found: ignore }

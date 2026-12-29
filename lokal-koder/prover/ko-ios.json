@@ -1,10 +1,54 @@
 [
  {
+  "navn": "abo-ios-qwen-muse-redder",
+  "kjor": "app.mjs abo-ios qwen-muse-redder --modell bit-qwen4-syn --redning bit-glimmer-3 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 70 --maks 110"
+ },
+ {
   "navn": "abo-ios-full",
   "kjor": "app.mjs abo-ios full --modell bit-glimmer-3 --byggmin 70 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --maks 120"
  },
  {
+  "navn": "abo-ios-qwen-alene",
+  "kjor": "app.mjs abo-ios qwen-alene --modell bit-qwen4-syn --byggmin 50 --maks 80"
+ },
+ {
+  "navn": "abo-ios-qwen-muse-kontroll",
+  "kjor": "app.mjs abo-ios qwen-muse-kontroll --modell bit-qwen4-syn --kontroll bit-glimmer-3 --oyne bit-qwen4-syn --byggmin 50 --maks 100"
+ },
+ {
+  "navn": "abo-ios-qwen-enkel",
+  "kjor": "app.mjs abo-ios qwen-enkel --modell bit-qwen4-syn --uten krav,fasit,bilder,kontroll,regler --maks 60 --byggmin 60"
+ },
+ {
+  "navn": "abo-ios-qwen-lav",
+  "kjor": "app.mjs abo-ios qwen-lav --modell qwen4-35b --oyne bit-qwen4-syn --byggmin 50 --maks 70"
+ },
+ {
   "navn": "abo-ios-enkel",
   "kjor": "app.mjs abo-ios enkel --modell bit-glimmer-3 --uten krav,fasit,bilder,kontroll,regler --maks 90 --byggmin 90"
+ },
+ {
+  "navn": "abo-ios-muse-liten",
+  "kjor": "app.mjs abo-ios muse-liten --modell glimmer-liten --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 60 --maks 90"
+ },
+ {
+  "navn": "abo-ios-gptoss",
+  "kjor": "app.mjs abo-ios gptoss --modell gpt-oss-20b --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 40 --maks 60"
+ },
+ {
+  "navn": "abo-ios-gemma12",
+  "kjor": "app.mjs abo-ios gemma12 --modell gemma-4-12b --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 40 --maks 60"
+ },
+ {
+  "navn": "abo-ios-qwen-muse-redder-2",
+  "kjor": "app.mjs abo-ios qwen-muse-redder-2 --modell bit-qwen4-syn --redning bit-glimmer-3 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 70 --maks 110"
+ },
+ {
+  "navn": "abo-ios-full-2",
+  "kjor": "app.mjs abo-ios full-2 --modell bit-glimmer-3 --byggmin 70 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --maks 120"
+ },
+ {
+  "navn": "abo-ios-qwen-alene-2",
+  "kjor": "app.mjs abo-ios qwen-alene-2 --modell bit-qwen4-syn --byggmin 50 --maks 80"
  }
 ]
