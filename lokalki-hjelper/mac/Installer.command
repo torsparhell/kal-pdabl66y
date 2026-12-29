@@ -1,18 +1,31 @@
 #!/bin/bash
 # Setter opp Lokal KI-hjelperen på MacBooken. Trygt å kjøre flere ganger.
-set -euo pipefail
+set -Eeuo pipefail
 cd "$(dirname "$0")"; ROT="$PWD"
 MERKE=no.sparhell.lokalki-hjelper
 PLIST="$HOME/Library/LaunchAgents/$MERKE.plist"
 TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
-trap 'echo; echo "STOPPET. Ta bilde av vinduet og send det til Claude."; exit 1' ERR
-echo "Lokal KI-hjelper"; mkdir -p motor modeller logg arbeid
+mkdir -p motor modeller logg arbeid
+# Alt som skrives her, ligger også i loggen, så Claude kan lese den selv
+exec > >(tee logg/installasjon.txt) 2>&1
+trap 'k=$?; [ "$BASH_SUBSHELL" -gt 0 ] && exit $k; trap - ERR; echo; echo "IKKE FERDIG. Stoppet på linje $LINENO (kode $k). Si «stoppet» til Claude."; sleep 1; exit 1' ERR
+echo "Lokal KI-hjelper $(date "+%d.%m %H.%M")"
 "$TS" status >/dev/null || { echo "Tailscale er ikke logget på. Åpne Tailscale og kjør denne på nytt."; exit 1; }
 
 hent() { # adresse fil minste-størrelse
-  [ -f "$2" ] && { echo "  har $2"; return; }
-  echo "  henter $2"; curl -fL --retry 5 -C - --progress-bar -o "$2.del" "$1"
-  [ "$(stat -f %z "$2.del")" -ge "$3" ] || { echo "Filen ble for liten: $2"; rm -f "$2.del"; false; }
+  if [ -f "$2" ]; then echo "  har $2"; return; fi
+  echo "  henter $2"
+  local n k
+  for n in 1 2 3 4 5; do
+    k=0; curl -fL --connect-timeout 30 -C - --progress-bar -w '  svar %{http_code}, %{size_download} byte\n' -o "$2.del" "$1" || k=$?
+    [ $k = 0 ] && break
+    echo "  forsøk $n gikk ikke (curl-kode $k)"
+    # 33 og 36: kan ikke fortsette på en halv fil. Da begynner vi på nytt.
+    case $k in 33|36) rm -f "$2.del";; esac
+    sleep $((n * 3))
+  done
+  if [ "$k" != 0 ]; then echo "  Fikk ikke lastet ned $2"; return 1; fi
+  if [ "$(stat -f %z "$2.del")" -lt "$3" ]; then echo "  Filen ble for liten: $2"; rm -f "$2.del"; return 1; fi
   mv "$2.del" "$2"
 }
 nyeste() { # repo: navn på nyeste utgave
@@ -20,13 +33,17 @@ nyeste() { # repo: navn på nyeste utgave
 }
 echo "1/4 Språkmotoren (llama.cpp)"
 if [ ! -x motor/llama/llama-server ]; then
-  V=$(nyeste ggml-org/llama.cpp); rm -rf arbeid/llama; mkdir -p arbeid/llama
-  curl -fL --progress-bar -o arbeid/llama.tgz "https://github.com/ggml-org/llama.cpp/releases/download/$V/llama-$V-bin-macos-arm64.tar.gz"
+  # «Nyeste utgave» der har ikke Mac-fila. Den ligger på byggene som heter b og et tall, så vi leter etter selve fila.
+  curl -fsSL --retry 3 -o arbeid/utgaver.json "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=40"
+  U=$(/usr/bin/python3 -c 'import json; print(next((a["browser_download_url"] for u in json.load(open("arbeid/utgaver.json")) for a in u["assets"] if a["name"].startswith("llama-b") and a["name"].endswith("-bin-macos-arm64.tar.gz")), ""))')
+  [ -n "$U" ] || { echo "Fant ingen Mac-utgave av llama.cpp."; false; }
+  echo "  henter ${U##*/}"; rm -rf arbeid/llama; mkdir -p arbeid/llama
+  curl -fL --retry 3 --progress-bar -o arbeid/llama.tgz "$U"
   tar -xzf arbeid/llama.tgz -C arbeid/llama
   S=$(find arbeid/llama -name llama-server -type f | head -1); [ -n "$S" ]
   rm -rf motor/llama; mv "$(dirname "$S")" motor/llama
 fi
-motor/llama/llama-server --version 2>&1 | head -1
+motor/llama/llama-server --version 2>&1 | head -1 || true
 echo "2/4 Talemotoren (whisper.cpp), bygges her, noen minutter"
 if [ ! -x motor/whisper-server ]; then
   V=$(nyeste ggml-org/whisper.cpp); rm -rf arbeid/w; mkdir -p arbeid/w
@@ -56,11 +73,12 @@ plutil -lint -s "$PLIST"
 launchctl bootout "gui/$UID/$MERKE" 2>/dev/null || true; sleep 1
 launchctl bootstrap "gui/$UID" "$PLIST"
 "$TS" serve --bg --https=9943 http://127.0.0.1:9943 >logg/tailscale.txt 2>&1 || { cat logg/tailscale.txt; false; }
-rm -rf arbeid; sleep 2
+sleep 2
 NAVN=$("$TS" status --json | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
 EIER=$("$TS" status --json | /usr/bin/python3 -c 'import json,sys; s=json.load(sys.stdin); print(s["User"][str(s["Self"]["UserID"])]["LoginName"])')
 echo "Prøver talen:"; say -o logg/p.aiff "Hei, dette er en prøve." ; afconvert -f WAVE -d LEI16@16000 -c 1 logg/p.aiff logg/p.wav
 curl -fsS -m 180 -H "X-LokalKI: 1" -H "Tailscale-User-Login: $EIER" --data-binary @logg/p.wav http://127.0.0.1:9943/tale | tee logg/proeve.txt || echo "Mac-en er opptatt med å bygge nå. Det gjør ingenting, prøven tas senere."; echo; rm -f logg/p.aiff logg/p.wav
 curl -fsS -m 20 -H "X-LokalKI: 1" -H "Tailscale-User-Login: $EIER" http://127.0.0.1:9943/helse > logg/helse.txt
 echo "https://$NAVN:9943" > logg/adresse.txt
-echo; echo "FERDIG. Du kan lukke vinduet og si «ferdig» til Claude."
+rm -rf arbeid
+echo; echo "FERDIG. Hjelperen kjører. Du kan lukke vinduet."; sleep 1
