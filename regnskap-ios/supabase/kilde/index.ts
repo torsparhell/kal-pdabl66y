@@ -7,6 +7,7 @@
 //   POST /regnskap-kilde  { bilag: [{ id, filnavn }], dato }   (Tors innlogging, samme regel som is_owner())
 //   → { kilder: { "<id>": { uid, dato, fra_navn, emne, utdrag, fra_deg, til_fiken } | null } }
 // IMAP-koden er den samme som i regnskap-mottak (kasserer-postkassen med Brevs Google-innlogging).
+import { tokenKrav } from "../_felles/tilgang.ts";
 import postgres from "npm:postgres@3.4.5";
 import PostalMime from "npm:postal-mime@2.4.4";
 import { postkasse } from "../_felles/postkasse.ts";
@@ -23,7 +24,7 @@ async function erTor(req: Request) {
   if (!r.ok) return false;
   const u = await r.json();
   return await sql.begin(async (t) => {
-    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ ...tokenKrav(jwt), sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
     const [x] = await t`select public.is_owner() as ok`;
     return x?.ok === true;
   });

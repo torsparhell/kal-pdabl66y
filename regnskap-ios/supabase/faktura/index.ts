@@ -12,6 +12,7 @@
 //   usendte             – fakturaer fra de siste 120 dagene som er opprettet, men ikke sendt
 //   utkast_liste / utkast_hent / utkast_lagre / utkast_slett – fakturautkastene i Fiken, endres fra Salg (Tor 10.12.2026)
 // Ingenting skjer uten at Tor har trykket i appen og bekreftet. Nøkkelen ligger i Vault (fiken.token()).
+import { tokenKrav } from "../_felles/tilgang.ts";
 import postgres from "npm:postgres@3.4.5";
 import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
@@ -51,7 +52,7 @@ async function eierSjekk(req: Request, jwt: string) {
   if (!r.ok) return false;
   const u = await r.json();
   return await sql.begin(async (t) => {
-    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ ...tokenKrav(jwt), sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
     const [x] = await t`select public.is_owner() as ok`;
     return x?.ok === true;
   });

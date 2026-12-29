@@ -9,6 +9,7 @@
 // Hver kjøring logges i public.regnskap_ki_kjoring (flisa viser «for N min siden»).
 // Nøkkelen ligger i hemmeligheten ANTHROPIC_API_KEY. Bruker Claude-kreditter (Tor sa ja 11.12.2026).
 // Deployes med Supabase-koblingen (verify_jwt = false, sjekker selv at det er Tor).
+import { tokenKrav } from "../_felles/tilgang.ts";
 import postgres from "npm:postgres@3.4.5";
 
 // KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
@@ -47,7 +48,7 @@ async function erTor(req: Request) {
   if (!r.ok) return false;
   const u = await r.json();
   return await sql.begin(async (t) => {
-    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ ...tokenKrav(jwt), sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
     const [x] = await t`select public.is_owner() as ok`;
     return x?.ok === true;
   });

@@ -14,6 +14,7 @@
 //   POST /regnskap-mottak/kurs-epost { fra }  – e-post om kursene (studieutvalget, hotell, deltakerlister) fra hele postkassen (0.43)
 //   POST /regnskap-mottak/epost-fil  { uid, indeks }        – et vedlegg (forhåndsvisning); uid fra e-postindeksen (alle postkassene), indeks −1 = e-posten som PDF
 //   POST /regnskap-mottak/epost-til-fiken { uid, indeks }   – vedlegget til Fiken-innboksen
+import { tokenKrav } from "../_felles/tilgang.ts";
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import PostalMime from "npm:postal-mime@2.4.4";
@@ -38,7 +39,7 @@ async function erTor(req: Request) {
   if (!r.ok) return false;
   const u = await r.json();
   return await sql.begin(async (t) => {
-    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ ...tokenKrav(jwt), sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
     const [x] = await t`select public.is_owner() as ok`;
     return x?.ok === true;
   });

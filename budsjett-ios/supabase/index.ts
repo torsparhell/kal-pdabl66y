@@ -56,6 +56,16 @@ async function sjekkTilgang(req: Request) {
     eiere = ((e?.verdi ?? []) as string[]).map((x) => x.toLowerCase());
   }
   if (!eiere.includes(String(u?.email ?? "").toLowerCase())) throw new Feil("Ikke tilgang", 403);
+  // Samme regel som resten av databasen (tofaktor, 29.12.2026): e-posten alene er ikke nok, is_owner() avgjør.
+  let e: Response;
+  try {
+    e = await fetch(`${SUPA}/rest/v1/rpc/is_owner`, {
+      method: "POST", body: "{}", signal: AbortSignal.timeout(10000),
+      headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "", "Content-Type": "application/json" },
+    });
+  } catch (_) { throw new Feil("Innloggingen kunne ikke sjekkes akkurat nå. Prøv igjen.", 503); }
+  if (e.status >= 500) throw new Feil("Innloggingen kunne ikke sjekkes akkurat nå. Prøv igjen.", 503);
+  if (!e.ok || (await e.json()) !== true) throw new Feil("Ikke logget inn", 401);
   godkjenteJwt.set(jwt, Date.now() + 5 * 60 * 1000);
 }
 

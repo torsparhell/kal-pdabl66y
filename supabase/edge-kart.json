@@ -134,7 +134,10 @@
   {
    "slug": "regnskap-kikonto",
    "mappe": "regnskap-ios/supabase/kikonto",
-   "verify_jwt": false
+   "verify_jwt": false,
+   "delt": [
+    "regnskap-ios/supabase/_felles"
+   ]
   },
   {
    "slug": "regnskap-kilde",

@@ -19,6 +19,7 @@
 //
 // Deployes som én fil (index.ts) til Edge-funksjonen regnskap-soknad (verify_jwt på, og is_owner() sjekkes her).
 // Fiken-nøkkelen ligger i Vault (fiken.token()). Bare Tor (is_owner()).
+import { tokenKrav } from "../_felles/tilgang.ts";
 import postgres from "npm:postgres@3.4.5";
 import { fikenFeiltekst } from "../_felles/fiken-feil.ts";
 
@@ -45,7 +46,7 @@ async function sjekkTilgang(req: Request) {
   if (!r.ok) throw new Feil("Ikke logget inn", 401);
   const u = await r.json();
   const ok = await sql.begin(async (t) => {
-    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ ...tokenKrav(jwt), sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
     const [x] = await t`select public.is_owner() as ok`;
     return x?.ok === true;
   });
