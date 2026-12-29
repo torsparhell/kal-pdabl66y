@@ -21,12 +21,13 @@ function kall(sti, kropp, ms = 900000) {
 }
 async function spor(modell, meldinger) {
   const t = Date.now();
-  const kropp = { modell, strom: false, meldinger, maksTokens: 8000, temperatur: 0.2, kontekst: modell === 'qwen4-35b' ? 65536 : 32768 };
+  const k = modell === 'qwen4-35b' ? 65536 : 32768;
+  const kropp = { modell, strom: false, meldinger, maksTokens: Math.max(4000, Math.min(24000, k - Math.ceil(meldinger.reduce((a, x) => a + x.content.length, 0) / 2.8) - 600)), temperatur: 0.2, kontekst: k };
   let s = await kall('/api/chat', kropp);
   if (s.status === 409 && (s.bytt ?? s.feil?.bytt)) s = await kall('/api/chat', { ...kropp, bytt: s.bytt ?? s.feil.bytt });
   const sek = (Date.now() - t) / 1000;
   if (s.status !== 200) res.logg.push({ modell, status: s.status, feil: s.feil ?? s.tekst });
-  return { tekst: s.status === 200 ? s.tekst ?? '' : '', sek, ut: s.timings?.predicted_n ?? 0, fart: s.timings?.predicted_per_second ?? 0 };
+  return { tekst: s.status === 200 ? s.tekst ?? '' : '', sek, ut: s.timings?.predicted_n ?? 0, grunn: s.grunn, tanke: (s.tanke ?? '').length, fart: s.timings?.predicted_per_second ?? 0 };
 }
 const kjor = (cmd, args, cwd, ms = 180000) => {
   const p = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: ms });
@@ -49,6 +50,7 @@ function testSmaa(o, kode) {
 }
 async function trinn1(modell) {
   for (const o of smaa) {
+    if (modell === 'gemma-4-12b' && o.id !== 'cs-kutt') continue; // resten er ferdig
     const m = [{ role: 'user', content: `Du retter en feil. Tor melder: ${o.klage}\nSvar med HELE den rettede fila i én kodeblokk, ingenting mer. Behold navn og signaturer.\n\n\`\`\`\n${o.kode}\n\`\`\`` }];
     const r = { modell, id: o.id, ok: false, forsok: 0, sek: 0, ut: 0 };
     for (let n = 1; n <= 3 && !r.ok; n++) {
@@ -107,7 +109,7 @@ async function trinn2(modell) {
     const tekst = filer.map((f) => `=== ${f} ===\n${norm(fs.readFileSync(path.join(core, f), 'utf8'))}`).join('\n\n').slice(0, 70000);
     const m = [{ role: 'user', content: `E-postappen Brev (C#). Tor melder: «${o.klage}»\nFinn årsaken og rett den med en så liten endring som mulig. Svar kort med årsaken, og så endringen nøyaktig slik:\nFIL: Navn.cs\n<<<<<<< FINN\nlinjene slik de står nå, ordrett\n=======\nnye linjer\n>>>>>>> SLUTT\n\n${tekst}` }];
     for (let n = 1; n <= 3 && !r.ok; n++) {
-      const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart; r.svar = s.tekst.slice(0, 4000);
+      const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart; r.svar = s.tekst.slice(0, 4000); (r.grunn ??= []).push(s.grunn); (r.tanke ??= []).push(s.tanke);
       const k = nyKopi(o);
       const feil = bruk(k.d, s.tekst);
       const t = feil ? { ok: false, ut: feil } : test(k.d);
@@ -118,7 +120,7 @@ async function trinn2(modell) {
   }
 }
 function lever(tekst) {
-  lagre('trinn12b', res);
+  lagre('trinn12c', res);
   const g = (a) => spawnSync('git', ['-c', 'user.name=modelltest', '-c', 'user.email=modelltest@users.noreply.github.com', ...a], { encoding: 'utf8' });
   g(['add', 'modelltest/ut']); g(['commit', '-m', `modelltest: ${tekst} [skip ci]`]); g(['pull', '--rebase', 'origin', 'modelltest']); g(['push', 'origin', 'HEAD:modelltest']);
 }
@@ -131,11 +133,11 @@ try {
   lever('kontroll b');
   await kall('/api/last-ut', {});
   for (const modell of MODELLER) {
-    if (modell !== 'gemma-4-12b') { await trinn1(modell); lever(`trinn 1 ${modell}`); }
+    await trinn1(modell); lever(`trinn 1 ${modell}`);
     await trinn2(modell); lever(`trinn 2 ${modell}`);
     await kall('/api/last-ut', {});
   }
 } finally {
   await kall('/api/last-ut', {});
-  res.slutt = new Date().toISOString(); lagre('trinn12b', res);
+  res.slutt = new Date().toISOString(); lagre('trinn12c', res);
 }

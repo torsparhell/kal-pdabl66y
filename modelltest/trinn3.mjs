@@ -23,11 +23,11 @@ function kall(sti, kropp, ms = 1200000) {
 }
 async function spor(modell, meldinger, kontekst) {
   const t = Date.now();
-  const kropp = { modell, strom: false, meldinger, maksTokens: 6000, temperatur: 0.2, kontekst };
+  const kropp = { modell, strom: false, meldinger, maksTokens: Math.max(4000, Math.min(24000, kontekst - Math.ceil(meldinger.reduce((a, x) => a + x.content.length, 0) / 2.8) - 600)), temperatur: 0.2, kontekst };
   let s = await kall('/api/chat', kropp);
   if (s.status === 409 && (s.bytt ?? s.feil?.bytt)) s = await kall('/api/chat', { ...kropp, bytt: s.bytt ?? s.feil.bytt });
   if (s.status !== 200) res.logg.push({ modell, status: s.status, feil: s.feil ?? s.tekst });
-  return { ok: s.status === 200, tekst: s.status === 200 ? s.tekst ?? '' : '', sek: (Date.now() - t) / 1000, inn: s.timings?.prompt_n ?? 0, ut: s.timings?.predicted_n ?? 0 };
+  return { ok: s.status === 200, tekst: s.status === 200 ? s.tekst ?? '' : '', sek: (Date.now() - t) / 1000, grunn: s.grunn, inn: s.timings?.prompt_n ?? 0, ut: s.timings?.predicted_n ?? 0 };
 }
 // ---- Supabase, bare lesing med en nøkkel som lages her og bare finnes i minnet ----
 const nokkel = crypto.randomBytes(32).toString('hex');
@@ -96,6 +96,7 @@ Du har høyst 18 kommandoer. Koden er stor, så søk først.`;
     const linje = s.tekst.split('\n').map((x) => x.replace(/^[\s`*>-]+|[`*\s]+$/g, '')).find((x) => /^(SØK:|LES:|FILER|NOTATER|NOTAT:)/.test(x));
     if (i >= 0 && !linje) { r.svar = s.tekst.slice(i, i + 3000); break; }
     const ut = linje ? await utfor(filer, linje, notater) : null;
+    if (s.grunn === 'length') r.kuttet = (r.kuttet ?? 0) + 1;
     r.steg.push(linje ?? '(uten kommando) ' + s.tekst.slice(0, 200));
     m.push({ role: 'assistant', content: (linje ?? s.tekst.slice(0, 500)) || '(tomt)' });
     m.push({ role: 'user', content: (ut ?? 'Ukjent kommando.') + (n >= 17 ? '\n\nNå må du svare med SVAR: ut fra det du har sett.' : `\n\n(${18 - n} kommandoer igjen)`) });
@@ -124,7 +125,7 @@ Finner du ingen sikre feil, svar bare INGEN.
 
 ${b.f}\n${nummerer(filer.get(b.f), b.fra, b.til)}` }], kontekst);
     const funn = [...s.tekst.matchAll(/^\W*FUNN\s*\|\s*(\d+)[^|]*\|\s*(\S+)\s*\|\s*(.+)$/gm)].slice(0, 3).map((x) => ({ linje: +x[1], alvor: x[2].toLowerCase(), hva: x[3].slice(0, 500) }));
-    res.sveip.push({ modell, ...b, funn, sek: s.sek, inn: s.inn, ut: s.ut, ok: s.ok });
+    res.sveip.push({ modell, ...b, funn, grunn: s.grunn, sek: s.sek, inn: s.inn, ut: s.ut, ok: s.ok });
     if (++n % 25 === 0) lever(`sveip ${modell} ${n}/${liste.length}`);
   }
 }
