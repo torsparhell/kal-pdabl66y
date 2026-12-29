@@ -1,0 +1,31 @@
+# Midlertidig (Tor 29.12.2026): tester lokale modeller på feilretting, på Tors Windows-PC. Bare grenen «modelltest».
+name: Modelltest
+on:
+  push:
+    branches: [modelltest]
+    paths: ["modelltest/*.mjs", ".github/workflows/modelltest.yml"]
+concurrency:
+  group: modelltest
+permissions:
+  contents: write
+jobs:
+  kjor:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node modelltest/kjor.mjs
+      - name: Lever krypterte svar
+        if: always()
+        run: |
+          git add modelltest/ut
+          git -c user.name=modelltest -c user.email=modelltest@users.noreply.github.com commit -m "modelltest: svar [skip ci]"
+          git pull --rebase origin modelltest
+          git push origin HEAD:modelltest
