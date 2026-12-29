@@ -2,11 +2,11 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { lagre } from './krypt.mjs'; import { smaa, brev } from './oppgaver.mjs';
-const MODELLER = ['gemma-4-12b', 'qwen4-35b']; // qwen-liten og gemma trinn 1 er ferdig kjørt
+const MODELLER = ['qwen4-35b', 'gemma-4-12b']; // qwen-liten og gemma trinn 1 er ferdig kjørt
 const rot = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-'));
 const res = { start: new Date().toISOString(), smaa: [], brev: [], logg: [] };
 
-function kall(sti, kropp, ms = 900000) {
+function kall(sti, kropp, ms = 3600000) {
   return new Promise((ok) => {
     const data = JSON.stringify(kropp ?? {});
     const r = http.request({ host: '127.0.0.1', port: 9932, path: sti, method: kropp === null ? 'GET' : 'POST',
@@ -22,12 +22,12 @@ function kall(sti, kropp, ms = 900000) {
 async function spor(modell, meldinger) {
   const t = Date.now();
   const k = modell === 'qwen4-35b' ? 65536 : 32768;
-  const kropp = { modell, strom: false, meldinger, maksTokens: Math.max(4000, Math.min(24000, k - Math.ceil(meldinger.reduce((a, x) => a + x.content.length, 0) / 2.8) - 600)), temperatur: 0.2, kontekst: k };
+  const kropp = { modell, strom: false, meldinger, maksTokens: 12000, kontekst: k };
   let s = await kall('/api/chat', kropp);
   if (s.status === 409 && (s.bytt ?? s.feil?.bytt)) s = await kall('/api/chat', { ...kropp, bytt: s.bytt ?? s.feil.bytt });
   const sek = (Date.now() - t) / 1000;
   if (s.status !== 200) res.logg.push({ modell, status: s.status, feil: s.feil ?? s.tekst });
-  return { tekst: s.status === 200 ? s.tekst ?? '' : '', sek, ut: s.timings?.predicted_n ?? 0, grunn: s.grunn, tanke: (s.tanke ?? '').length, fart: s.timings?.predicted_per_second ?? 0 };
+  return { tekst: s.status === 200 ? s.tekst ?? '' : '', sek, ut: s.timings?.predicted_n ?? 0, grunn: s.grunn, tanke: (s.tanke ?? '').length, hale: (s.tanke ?? '').slice(-700), fart: s.timings?.predicted_per_second ?? 0 };
 }
 const kjor = (cmd, args, cwd, ms = 180000) => {
   const p = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: ms });
@@ -50,17 +50,16 @@ function testSmaa(o, kode) {
 }
 async function trinn1(modell) {
   for (const o of smaa) {
-    if (modell === 'gemma-4-12b' && o.id !== 'cs-kutt') continue; // resten er ferdig
     const m = [{ role: 'user', content: `Du retter en feil. Tor melder: ${o.klage}\nSvar med HELE den rettede fila i én kodeblokk, ingenting mer. Behold navn og signaturer.\n\n\`\`\`\n${o.kode}\n\`\`\`` }];
     const r = { modell, id: o.id, ok: false, forsok: 0, sek: 0, ut: 0 };
-    for (let n = 1; n <= 3 && !r.ok; n++) {
+    for (let n = 1; n <= 2 && !r.ok; n++) {
       const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart;
       const kode = [...s.tekst.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].pop()?.[1] ?? s.tekst;
-      (r.svar ??= []).push(s.tekst.slice(0, 1500));
+      (r.svar ??= []).push(s.tekst.slice(0, 1500)); (r.grunn ??= []).push(s.grunn);
       const t = testSmaa(o, kode); r.ok = t.ok; r.kode = kode; r.feilut = t.ok ? '' : t.ut;
       m.push({ role: 'assistant', content: s.tekst || '(tomt)' }, { role: 'user', content: `Testen feiler fortsatt:\n${t.ut.slice(-1200)}\nSvar med hele fila på nytt.` });
     }
-    res.smaa.push(r); console.log('trinn1', modell, o.id, r.ok, r.forsok);
+    res.smaa.push(r); console.log('trinn1', modell, o.id, r.ok, r.forsok); lever(`sak ${modell} ${o.id}`);
   }
 }
 // --- trinn 2 ---
@@ -108,19 +107,19 @@ async function trinn2(modell) {
     const filer = r.riktigFil ? valg : [o.fil];
     const tekst = filer.map((f) => `=== ${f} ===\n${norm(fs.readFileSync(path.join(core, f), 'utf8'))}`).join('\n\n').slice(0, 70000);
     const m = [{ role: 'user', content: `E-postappen Brev (C#). Tor melder: «${o.klage}»\nFinn årsaken og rett den med en så liten endring som mulig. Svar kort med årsaken, og så endringen nøyaktig slik:\nFIL: Navn.cs\n<<<<<<< FINN\nlinjene slik de står nå, ordrett\n=======\nnye linjer\n>>>>>>> SLUTT\n\n${tekst}` }];
-    for (let n = 1; n <= 3 && !r.ok; n++) {
-      const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart; r.svar = s.tekst.slice(0, 4000); (r.grunn ??= []).push(s.grunn); (r.tanke ??= []).push(s.tanke);
+    for (let n = 1; n <= 2 && !r.ok; n++) {
+      const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart; r.svar = s.tekst.slice(0, 4000); (r.grunn ??= []).push(s.grunn); (r.tanke ??= []).push(s.tanke); (r.hale ??= []).push(s.hale);
       const k = nyKopi(o);
       const feil = bruk(k.d, s.tekst);
       const t = feil ? { ok: false, ut: feil } : test(k.d);
       r.ok = t.ok; r.feilut = t.ok ? '' : t.ut.slice(-800);
       m.push({ role: 'assistant', content: s.tekst || '(tomt)' }, { role: 'user', content: `Ikke løst ennå (endringen din er forkastet, fila er som før):\n${t.ut.slice(-1200)}\nPrøv igjen i samme format.` });
     }
-    res.brev.push(r); console.log('trinn2', modell, o.id, r.ok, r.riktigFil, r.forsok);
+    res.brev.push(r); console.log('trinn2', modell, o.id, r.ok, r.riktigFil, r.forsok); lever(`sak ${modell} ${o.id}`);
   }
 }
 function lever(tekst) {
-  lagre('trinn12c', res);
+  lagre('trinn12d', res);
   const g = (a) => spawnSync('git', ['-c', 'user.name=modelltest', '-c', 'user.email=modelltest@users.noreply.github.com', ...a], { encoding: 'utf8' });
   g(['add', 'modelltest/ut']); g(['commit', '-m', `modelltest: ${tekst} [skip ci]`]); g(['pull', '--rebase', 'origin', 'modelltest']); g(['push', 'origin', 'HEAD:modelltest']);
 }
@@ -133,11 +132,11 @@ try {
   lever('kontroll b');
   await kall('/api/last-ut', {});
   for (const modell of MODELLER) {
-    await trinn1(modell); lever(`trinn 1 ${modell}`);
+    if (modell === 'qwen4-35b') { await trinn1(modell); lever(`trinn 1 ${modell}`); } // gemma: 10/10 allerede
     await trinn2(modell); lever(`trinn 2 ${modell}`);
     await kall('/api/last-ut', {});
   }
 } finally {
   await kall('/api/last-ut', {});
-  res.slutt = new Date().toISOString(); lagre('trinn12c', res);
+  res.slutt = new Date().toISOString(); lagre('trinn12d', res);
 }
