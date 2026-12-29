@@ -36,4 +36,11 @@ test('chat strømmer, og sier nei ved bygging', async () => { const m = ny(), r 
 test('Mac borte', async () => { const m = lagMachjelper({ adresser: ['http://127.0.0.1:1'] }); assert.equal(await m.tale(WAV), null); assert.equal(await m.bilde(B), null); });
 test('samtidige jobber', async () => { const m = ny(); const u = await Promise.all([m.tale(WAV), m.tale(WAV), m.bilde(B, 'q'), m.bilde(B, 'q')]); assert.ok(u.every(Boolean)); });
 test('bare egne Macer på nett', () => assert.deepEqual(macer({ Self: { UserID: 1 }, Peer: { a: { Online: true, OS: 'macOS', UserID: 1, DNSName: 'Mb.t.ts.net.' }, b: { Online: true, OS: 'macOS', UserID: 2, DNSName: 'x.t.ts.net.' }, c: { Online: false, OS: 'macOS', UserID: 1, DNSName: 'y.t.ts.net.' }, d: { Online: true, OS: 'macOS', UserID: 1, DNSName: 'ond.no.' } } }), ['https://mb.t.ts.net:9943']));
+test('eieren hentes fra Tailscale i bakgrunnen, og ny fil starter på nytt', async () => {
+  sett('ts', `[ "$TAILSCALE_BE_CLI" = 1 ] && echo '{"Self":{"UserID":5},"User":{"5":{"LoginName":"tor@x"}}}'`);
+  const env = { ...process.env, PATH: bin + ':' + process.env.PATH, LKH_PORT: '19953', LKH_TAILSCALE: bin + '/ts' }; delete env.LKH_EIER;
+  const q = spawn('python3', [r + '/hjelper.py'], { env, stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise(o => q.stdout.once('data', o));
+  assert.equal((await fetch('http://127.0.0.1:19953/helse', { headers: H })).status, 200); assert.equal((await fetch('http://127.0.0.1:19953/helse', { headers: { ...H, 'Tailscale-User-Login': 'y' } })).status, 403);
+  const t = new Date(Date.now() - 10000); fs.utimesSync(r + '/hjelper.py', t, t); await new Promise(o => q.once('exit', o));
+});
 test('ingen innhold i loggen', () => assert.ok(!/katt|Hei|hva/.test(logg)));

@@ -30,8 +30,10 @@ MODELLER = {
 class Feil(Exception):
     def __init__(self, kode, tekst, status=503): self.kode, self.tekst, self.status = kode, tekst, status
 
+# Uten TAILSCALE_BE_CLI prøver Tailscale-programmet å åpne vinduet sitt når det startes i bakgrunnen, og svarer ikke
+MILJO = {**os.environ, "TAILSCALE_BE_CLI": "1"}
 def kjor(*a, frist=8):
-    try: return subprocess.run(a, capture_output=True, text=True, timeout=frist).stdout
+    try: return subprocess.run(a, capture_output=True, text=True, timeout=frist, env=MILJO, stdin=subprocess.DEVNULL).stdout
     except (OSError, subprocess.SubprocessError): return ""
 
 def logg(t): print(time.strftime("%d.%m %H.%M.%S"), t, flush=True)
@@ -117,9 +119,13 @@ class Bruk:
         if self.vaken: self.vaken.terminate(); self.vaken.wait()
 
 def rydd():
+    fil = os.path.abspath(__file__); utgave = os.path.getmtime(fil)
     while True:
         time.sleep(5)
         try:
+            # Ny utgave av denne fila: slutt når ingenting er i gang, så starter Mac-en den nye av seg selv
+            if os.path.getmtime(fil) != utgave and time.time() - os.path.getmtime(fil) > 5 and not any(m.i_bruk for m in M.values()):
+                logg("ny utgave, starter på nytt"); slutt()
             b = any(m.lever() for m in M.values()) and bygger()
             with STYR:
                 for m in M.values():
@@ -192,7 +198,8 @@ def eier():
         try:
             s = json.loads(kjor(TAILSCALE, "status", "--json"))
             _eier[:] = [s["User"][str(s["Self"]["UserID"])]["LoginName"], time.time()]
-        except (ValueError, KeyError, TypeError): return None
+        except (ValueError, KeyError, TypeError):
+            if _eier[0] is None: logg("Tailscale sier ikke hvem som eier Mac-en. Ingen slipper inn.")
     return _eier[0]
 
 class H(BaseHTTPRequestHandler):
@@ -242,10 +249,11 @@ class H(BaseHTTPRequestHandler):
         self.gjor(f)
     def finnes_ikke(self): raise Feil("FINNES_IKKE", "Finnes ikke.", 404)
 
+def slutt(*a):
+    for m in M.values(): m.stopp("hjelperen stopper")
+    os._exit(0)
+
 def main():
-    def slutt(*a):
-        for m in M.values(): m.stopp("hjelperen stopper")
-        os._exit(0)
     signal.signal(signal.SIGTERM, slutt); signal.signal(signal.SIGINT, slutt)
     threading.Thread(target=rydd, daemon=True).start()
     s = ThreadingHTTPServer(("127.0.0.1", PORT), H); s.daemon_threads = True

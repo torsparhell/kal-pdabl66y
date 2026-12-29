@@ -5,6 +5,7 @@ cd "$(dirname "$0")"; ROT="$PWD"
 MERKE=no.sparhell.lokalki-hjelper
 PLIST="$HOME/Library/LaunchAgents/$MERKE.plist"
 TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+export TAILSCALE_BE_CLI=1
 mkdir -p motor modeller logg arbeid
 # Alt som skrives her, ligger også i loggen, så Claude kan lese den selv
 exec > >(tee logg/installasjon.txt) 2>&1
@@ -77,8 +78,16 @@ sleep 2
 NAVN=$("$TS" status --json | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
 EIER=$("$TS" status --json | /usr/bin/python3 -c 'import json,sys; s=json.load(sys.stdin); print(s["User"][str(s["Self"]["UserID"])]["LoginName"])')
 echo "Prøver talen:"; say -o logg/p.aiff "Hei, dette er en prøve." ; afconvert -f WAVE -d LEI16@16000 -c 1 logg/p.aiff logg/p.wav
-curl -fsS -m 180 -H "X-LokalKI: 1" -H "Tailscale-User-Login: $EIER" --data-binary @logg/p.wav http://127.0.0.1:9943/tale | tee logg/proeve.txt || echo "Mac-en er opptatt med å bygge nå. Det gjør ingenting, prøven tas senere."; echo; rm -f logg/p.aiff logg/p.wav
-curl -fsS -m 20 -H "X-LokalKI: 1" -H "Tailscale-User-Login: $EIER" http://127.0.0.1:9943/helse > logg/helse.txt
+spor() { curl -sS -w '\n%{http_code}' -H "X-LokalKI: 1" -H "Tailscale-User-Login: $EIER" "$@"; }
+SVAR=$(spor -m 180 --data-binary @logg/p.wav http://127.0.0.1:9943/tale); rm -f logg/p.aiff logg/p.wav
+echo "$SVAR" | tee logg/proeve.txt
+case "${SVAR##*$'\n'}" in
+  200) ;;
+  503) echo "  Mac-en kan ikke ta jobben akkurat nå (se over). Det går seg til av seg selv.";;
+  *) echo "  Hjelperen svarte feil."; false;;
+esac
+spor -m 20 http://127.0.0.1:9943/helse > logg/helse.txt
+[ "$(tail -1 logg/helse.txt)" = 200 ]
 echo "https://$NAVN:9943" > logg/adresse.txt
 rm -rf arbeid
 echo; echo "FERDIG. Hjelperen kjører. Du kan lukke vinduet."; sleep 1
