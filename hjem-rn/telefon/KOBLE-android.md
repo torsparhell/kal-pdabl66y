@@ -25,7 +25,7 @@ Ny nøkkel `android` inne i `v`. Det iPhone og iPad leser (`kode`, `sha`, `motor
 
 ## 2. Broen
 Samme meldinger og svar som `RNBro` på iPhone. `kan`: `abonner oppdater rest ferske kant veggfletting kvittering telefonside hennes kode`.
-- **Rader:** alt siden skriver, ligger på telefonen med en gang og sendes når den er på nett, også etter at appen har vært lukket. Samme fletting og samme prøver som `Fletting.swift`. Bytting av en flis er én skriving av én rad. En rad serveren sier nei til, stopper ikke de andre.
+- **Rader:** alt siden skriver, ligger på telefonen med en gang og sendes når den er på nett, også etter at appen har vært lukket (når forsiden åpnes). Samme fletting og samme prøver som `Fletting.swift`. Bytting av en flis er én skriving av én rad. En rad serveren sier nei til, stopper ikke de andre.
 - **En vegg uten React Native-rad ennå:** siden får flisene fra den vanlige veggen på akkurat den iPaden, eller standarden. Ellers ville den første sendingen tatt bort resten. *På iPhone brukes flisene fra veggen som vises, også for de andre veggene (`oppsettene` i `kladd.ts` → `les().start`). Se på det før en vegg nummer to tas i bruk.*
 - **Utføres aldri herfra:** trykk i en forhåndsvisning (`utfor`) og skriving i tabeller (`rest` er bare GET).
 
@@ -43,5 +43,25 @@ Vær, handleliste, huskeliste, beskjeder, huset og Gjøry, og kildene i `hjem.ti
 1. `git apply hjem-android/prove/utgivelse.patch`: legger React Native-delen inn i `hjem-android.yml` og `provebygg.yml`. Uten den stopper bygget på main.
 2. Første bygg på main tar ca. 15 min lenger. Biblioteket lages på GitHub (Androids NDK), og hentes ferdig etterpå. Skal det lages på Windows-PC-en, må Tor selv godta vilkårene for NDK der.
 3. Slett prøvegrenene `hjem-android-prove/rn`, `hjem-android-prove/rn1` og `hjem-android-prove-emulator`. Herfra ble slettingen avvist (403).
-4. Prøv på en ekte telefon først. Farten er bare målt i en emulator uten skjermkort, og den sier lite.
-5. Elisabeth skal ikke ha lenke eller beskjed.
+4. **Bare 64-biters telefoner og skjermer** (`arm64-v8a`). Utgaven før kunne legges på alt. En eldre e-ink-skjerm kan si at appen ikke kan installeres. Appen blir ca. 72 MB (før 8 MB).
+5. Prøv på en ekte telefon først (punkt 6). Farten er bare målt i en emulator uten skjermkort, og den sier lite.
+6. Elisabeth skal ikke ha lenke eller beskjed.
+
+**Utgivelsen skjer av seg selv:** en push til main som rører `hjem-android/`, bygger, signerer og bytter ut `Hjem.apk` på den faste lenken. Ingen telefon oppdateres av seg selv; noen må hente fila og åpne den. Da legges den over appen som er der (samme navn og nøkkel), og innlogging og innstillinger blir stående. Tilbake til den gamle utgaven: avinstaller først, så logg inn på nytt.
+
+## 6. Prøven på en ekte telefon
+Prøven er mot den ekte veggen. Ingenting her styrer bilen, dører eller huset.
+1. Installer over den gamle appen: fortsatt innlogget, og lister, beskjeder, vær og kalender som før.
+2. Åpne «Fliser til iPaden» første gang, og etter at appen er lukket helt. Hvor lenge til siden står? Rull fort i lista.
+3. Søk, velg «Notat», skriv en tekst: tastaturet skal ikke dekke feltet, verken på siden eller i «Alle valgene».
+4. Send en liten flis til iPaden. «Ligger på iPaden» skal komme, flisa skal synes der, og resten av veggen stå som før. Trykk «Angre».
+5. Flymodus: send en flis, lukk appen, slå på nettet og åpne bare forsiden. Flisa skal komme på iPaden innen et minutt.
+6. Tilbakebevegelsen fra hver side, snu telefonen, mørkt utseende, stor skrift, og å la appen ligge i bakgrunnen over natta.
+7. Bytt til Elisabeth i Innstillinger: huset og jobben til Tor skal ikke vises. Bytt tilbake.
+8. Se etterpå i `krasjrapporter` og `app_feil` (app «hjem», plattform «android»).
+
+## 7. Gjennomgangen 29.12.2026
+- **De to krasjene 28.12 (kjøring 52325684828):** begge på tråden til React Native, mens siden sto åpen. Årsaken er **ikke funnet**: prøven tømte krasjloggen før starten på den var lest. 132 ferske starter med søk og «Tilpass» på tre emulatorer ga ingen krasj (52416705426). Koden er endret siden, men ingen endring er bevist å være rettingen.
+- Prøven beholder nå krasjloggen og stopper på krasj i innebygd kode og frys. Før kunne den bli grønn likevel. Appen melder dem selv til `krasjrapporter` ved neste start (`Stoppspor.kt`, Android 12 og nyere for krasj, 11 for frys): tråd og funksjoner, ikke minnet.
+- Rettet: siden kunne ligge dobbelt etter to raske trykk, evig venting når en feil kom mens appen lå i bakgrunnen, usendte endringer som forsvant ved utlogging, og et uventet svar fra serveren som ble lest som en tom vegg.
+- `prove/apent.py` stopper bygget når en ny pakke åpner noe for andre apper på telefonen.

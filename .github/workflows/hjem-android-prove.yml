@@ -101,8 +101,8 @@ jobs:
     needs: prove
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # «alt» er hele prøven. «gjenta» åpner siden fra fersk start om og om igjen, for krasj som bare kommer av og til.
-    strategy: { fail-fast: false, matrix: { del: [alt, gjenta-1, gjenta-2, gjenta-3] } }
+    # «alt» er hele prøven. «gjenta» åpner siden fra fersk start om og om igjen i ti minutter (MINUTTER), for krasj som bare kommer av og til.
+    strategy: { fail-fast: false, matrix: { del: [alt, gjenta-1] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -124,7 +124,7 @@ jobs:
       - name: Prøv appen
         run: |
           mv kode /tmp/kode; node hjem-android/prove/server.mjs 8787 /tmp/kode > server.log 2>&1 &
-          D="${{ matrix.del }}"; sleep 1; DEL="${D%%-*}" python3 hjem-android/prove/emulator.py apk/app-prove.apk bilder
+          D="${{ matrix.del }}"; sleep 1; DEL="${D%%-*}" MINUTTER=10 python3 hjem-android/prove/emulator.py apk/app-prove.apk bilder
       # Chatten når ikke lageret for artefakter, så små utgaver av bildene (oppdiktede data) står også i loggen
       - name: Bildene i loggen
         if: always() && matrix.del == 'alt'
