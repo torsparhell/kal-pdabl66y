@@ -14,7 +14,7 @@ export function dekning(m: Ramme, r: Ramme) {
 export function egner(x: Pick<Bilde, 'motiv' | 'maal'>, r: Ramme) {
   if (!x.maal || !(x.maal.b > 0 && x.maal.h > 0 && r.b > 0 && r.h > 0)) return true;
   if (dekning(x.maal, r) < 0.6) return false;
-  return !x.motiv?.viktig || utsnitt(x.motiv, x.maal, r.b, r.h).alle;
+  return !x.motiv?.viktig || utsnitt(x.motiv, x.maal, r.b, r.h).poeng >= 0.6;
 }
 
 const MAKS = 30, lager = new Map<string, Map<string, Bilde>>();

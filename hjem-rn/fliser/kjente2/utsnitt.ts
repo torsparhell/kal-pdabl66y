@@ -32,7 +32,11 @@ export function utsnitt(m: Motiv, bilde: { b: number; h: number }, b: number, h:
   const y = start(m.ruter.map((r) => ({ fra: r[1], til: r[1] + r[3], vekt: vekt(r) })), vh, m.ansikter ? 0.42 : 0.5, !!m.ansikter);
   const del = (fra: number, lengde: number, v0: number, v: number) => (lengde > 0 ? Math.max(0, Math.min(fra + lengde, v0 + v) - Math.max(fra, v0)) / lengde : 1);
   // Litt av håret kan falle utenfor uten at det regnes som kuttet
-  const alle = !m.viktig || m.ruter.every((r) => del(r[0], r[2], x, vb) * del(r[1], r[3], y, vh) >= 0.85);
+  const synlig = m.ruter.map((r) => del(r[0], r[2], x, vb) * del(r[1], r[3], y, vh)), alle = !m.viktig || synlig.every((v) => v >= 0.85);
+  // Hvor godt utsnittet er, 0–1 (Tor 29.12.2026 kl. 17.49: «vær litt myk på det»). Store hoder teller mest. At ett mangler helt,
+  // trekker litt. Et hode som er delt midt i, trekker mer, for det er det som ser galt ut.
+  const verdi = (v: number) => (!m.ansikter ? v : v >= 0.85 ? 1 : v >= 0.6 ? 0.5 : v > 0.1 ? -0.5 : 0);
+  const sum = m.ruter.reduce((a, r) => a + vekt(r), 0), poeng = !m.viktig || !sum ? 1 : Math.max(0, m.ruter.reduce((a, r, i) => a + vekt(r) * verdi(synlig[i]), 0) / sum);
   const pst = (fra: number, vindu: number) => (1 - vindu < S ? 50 : Math.round((fra / (1 - vindu)) * 1000) / 10);
-  return { x, y, vb, vh, left: pst(x, vb), top: pst(y, vh), alle };
+  return { x, y, vb, vh, left: pst(x, vb), top: pst(y, vh), alle, poeng };
 }

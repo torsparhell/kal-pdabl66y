@@ -43,7 +43,10 @@ const bredF = { b: 710, h: 350 }, hoyF = { b: 350, h: 720 }, storF = { b: 710, h
 lik('liggende og stående i hver flis', [bredF, hoyF, storF, lavF].map((r) => [egner({ maal: bredt }, r), egner({ maal: hoy }, r)]), [[true, false], [false, true], [true, true], [true, false]]);
 lik('panorama bare der det er bredt', [bredF, storF, lavF, hoyF].map((r) => egner({ maal: { b: 8000, h: 2000 } }, r)), [true, false, true, false]);
 const familie = { maal: { b: 889, h: 1162 }, motiv: { ansikter: true, viktig: true, ruter: [[0.17, 0.17, 0.12, 0.13], [0.32, 0.05, 0.15, 0.17], [0.4, 0.18, 0.1, 0.09], [0.61, 0.34, 0.12, 0.11], [0.75, 0.22, 0.18, 0.15]] as [number, number, number, number][] } };
-lik('gruppebildet hans: bare i den store flisa', [storF, bredF, lavF, { b: 350, h: 720 }].map((r) => egner(familie, r)), [true, false, false, false]);
+lik('gruppebildet hans: stor og høy flis (der ett hode mangler), ikke bred og lav', [storF, hoyF, bredF, lavF].map((r) => egner(familie, r)), [true, true, false, false]);
+const hoder = (...x: number[]) => ({ maal: bredt, motiv: { ansikter: true, viktig: true, ruter: x.map((v) => [v, 0.3, 0.14, 0.2] as [number, number, number, number]) } });
+lik('ett av fire borte er greit, ett av to er ikke', [egner(hoder(0.02, 0.2, 0.36, 0.84), storF), egner(hoder(0.02, 0.84), storF)], [true, false]);
+lik('ett ansikt som er større enn flisa, egner seg ikke', egner({ maal: hoy, motiv: { ansikter: true, viktig: true, ruter: [[0.1, 0.1, 0.8, 0.85]] } }, { b: 500, h: 400 }), false);
 lik('ukjent bilde vises', [egner({}, bredF), dekning(bredt, { b: 4, h: 3 })], [true, 1]);
 const foto = (i: number, maal = bredt) => ({ id: 'f' + i, adresse: 'x', maal }), P = Array.from({ length: 8 }, (_, i) => foto(i, i % 2 ? hoy : bredt)), pass = (x: any) => egner(x, bredF);
 const vist = [0, 1, 2, 3, 4].map((x) => velg('a', x, P, pass)!.id);
