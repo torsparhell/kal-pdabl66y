@@ -123,7 +123,7 @@ class FlisActivity : AppCompatActivity() {
     }
 
     private fun framme() { HjemRN.framme(this) { finish() } }
-    override fun onResume() { super.onResume(); if (klar) framme() }
+    override fun onResume() { super.onResume(); if (klar) { if (rn.kode.starterOm) rn.kode.framme() else framme() } }
     override fun onPause() { if (klar) HjemRN.borte(this); super.onPause() }
     override fun onDestroy() {
         if (klar) { HjemRN.slutt(this); if (rn.side === this) { rn.side = null; rn.kode.lukket(); rn.bro.slutt() } }

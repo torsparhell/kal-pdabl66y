@@ -202,7 +202,8 @@ class RNHjemme private constructor(private val app: Application) {
     private object Nett : RadNett {
         private const val T = "hjem_innstillinger"
         override val innlogget get() = Api.innlogget
-        private fun svar(s: String) = Json.kartliste(Json.les(s)).orEmpty()
+        /** Et svar som ikke er en liste, er en feil. Lest som «ingen rader» ville hele veggen sett slettet ut. */
+        private fun svar(s: String) = Json.kartliste(Json.les(s)) ?: throw ApiFeil(502, "Uventet svar fra serveren")
         override suspend fun hent(id: String) = svar(Api.rest("GET", T, Api.q("select" to "id,data,updated_at", "id" to id)))
         override suspend fun hentAlle() = svar(Api.rest("GET", T, Api.q("select" to "id,data", "or" to "(id.like.hjem.prove*,id.like.hjem.rn.valg.*,id.like.hjem.vegg*,id.eq.hjem.tillatt)")))
         private fun kropp(v: Any, tid: String) = JSONObject().put("data", JSONObject().put("v", Json.ut(v))).put("updated_at", tid)
@@ -231,8 +232,15 @@ class RNHjemme private constructor(private val app: Application) {
         private var den: RNHjemme? = null
         fun hent(c: Context): RNHjemme = den ?: RNHjemme(c.applicationContext as Application).also { den = it }
 
-        /** Endringer fra siden som ikke er sendt ennå, sendes også når forsiden er framme. Lager ingenting når siden aldri er brukt. */
-        suspend fun sendVentende() { den?.bro?.rader?.send() }
+        private var lett = false
+        /** Endringer fra siden som ikke er sendt ennå, sendes også når forsiden er framme, og etter at appen har vært lukket. Uten det
+         *  siste ble de borte uten et ord når noen logget ut. Lager ingenting når det ikke ligger noe og venter. */
+        suspend fun sendVentende() {
+            val c = Api.app
+            if (den == null && !lett && c != null) { lett = true; if (withContext(Dispatchers.IO) { harUsendt(File(c.filesDir, FIL)) }) hent(c) }
+            den?.bro?.rader?.send()
+        }
+        internal fun harUsendt(f: File) = runCatching { (Json.kart(Json.les(f.readText()))?.get("usendt") as? List<*>)?.isNotEmpty() == true }.getOrDefault(false)
         val antallVenter get() = den?.bro?.rader?.antallVenter ?: 0
         /** Logget ut: ingenting av det siden har hentet, ligger igjen */
         fun tomAlt() {

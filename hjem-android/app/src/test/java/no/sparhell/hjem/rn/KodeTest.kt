@@ -97,4 +97,9 @@ class KodeTest {
     @Test fun innebygdSomKrasjerToGangerStopper() {
         medKode { }; medKode { }; medKode { k -> assertTrue(k.stoppet); assertEquals(0, vert.starter); k.provIgjen(); assertFalse(k.stoppet); assertEquals(1, vert.starter) }
     }
+    @Test fun omstartIBakgrunnenProvesIgjenNaarSidenErFramme() {
+        val (sha, d) = fil('x'); nett["https://x/$sha"] = d
+        medKode { k -> k.framme(); assertEquals(0, vert.omstarter); k.oppe(); hent(k, sha) }
+        medKode { k -> k.feilet(dod = true); assertTrue(k.starterOm); assertEquals(1, vert.omstarter); k.framme(); assertEquals(2, vert.omstarter) }
+    }
 }

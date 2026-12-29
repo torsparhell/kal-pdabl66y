@@ -50,10 +50,23 @@ def dodsfall():
         if re.search(r"F DEBUG.* #[0-2][0-9] ", x): print("  " + re.sub(r"/data/app/\S+!", "", x)[30:])
         if re.search(r"ExpoModulesCore: \S|ReactNativeJS|E ExpoModules|unknown:ReactNative: [A-Z]|SoftException", x) and "\tat" not in x: print("  " + x)
     print(end="", flush=True)
+def stopp_i_appen():
+    """Krasj i innebygd kode og frys. De når aldri appens egen håndterer, og en omstart i prøven ville ellers skjult dem."""
+    l, ut, tar = adb("logcat", "-b", "crash", "-d").split("\n"), [], False
+    for x in l:
+        if "*** ***" in x: tar, blokk = False, []
+        if re.search(rf"Cmdline: {P}(:|$|\s)", x): tar = True; ut.append("— krasj —")
+        if tar and re.search(r"DEBUG.*(name:|signal|Abort| #[0-9]+ pc)", x): ut.append(re.sub(r"/data/app/\S+!", "", x[31:]).strip()[:260])
+    ut += [x.strip()[:260] for x in l if re.search(r"AndroidRuntime: (FATAL|Process|java|kotlin|Caused)", x)]
+    ut += [x.strip()[:200] for x in sh(f"dumpsys activity exit-info {P}").split("\n") if re.search(r"reason=(4|5|6) ", x)]
+    return ut
+def ferdig():
+    s = stopp_i_appen(); print("\n".join(s), flush=True)
+    krev(not s, "ingen krasj i innebygd kode, og ingen frys")
 def krev(ok, hva):
     if len(feil) > 7: print("For mange feil"); sys.exit(1)
     print(("OK   " if ok else "FEIL ") + hva, flush=True)
-    if not ok: feil.append(hva); bilde(f"feil-{len(feil)}"); dodsfall(); adb("logcat", "-c")
+    if not ok: feil.append(hva); bilde(f"feil-{len(feil)}"); dodsfall(); adb("logcat", "-b", "main,system", "-c")   # krasjloggen beholdes til slutten
     return ok
 def trykk(tekst, tid=30, helt=False):
     b = vent(tekst, tid, helt)
@@ -70,10 +83,18 @@ def velg(sok, navn):
         if finn(sok, True): break
     b = vent(navn, 15); krev(b is not None, f"søk finner {navn}")
     if b: sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2 - 60}"); time.sleep(1.5)
+def paa_lista(tid=0):
+    """Første side med flisene: brikken «Alle» øverst (forsiden har også ordet, men aldri uten «Husk i dag»)"""
+    slutt = time.time() + tid
+    while True:
+        n = noder(); alle = [x for t, d, _ in n for x in (t, d)]
+        if ("Alle" in alle or "Populære" in alle) and not any("Husk i dag" in x for x in alle): return True
+        if time.time() > slutt: return False
+        time.sleep(0.4)
 def lista():
     """Til første side. Går ett steg tilbake om gangen, og åpner siden igjen hvis han havnet på forsiden."""
     for _ in range(6):
-        if vent("Populære", 12): return
+        if paa_lista(12): return
         if finn("Husk i dag") or finn("Fliser til iPaden"): aapne()
         else: tilbake()
 def start(): sh(f"am start -W -n {P}/.MainActivity"); time.sleep(2)
@@ -102,6 +123,7 @@ for n in ("window_animation_scale", "transition_animation_scale", "animator_dura
 adb("logcat", "-c")
 
 DEL = os.environ.get("DEL", "alt")
+adb("logcat", "-b", "crash", "-c")
 # Den oppdiktede innloggingen trenger nettet, som kan komme litt etter at emulatoren er startet
 for _ in range(8):
     start()
@@ -114,6 +136,19 @@ for _ in range(6):
 bilde("02-raden-paa-forsiden")
 krev(aapne() is not None, "siden er tegnet av React Native"); time.sleep(4); bilde("03-fliser")
 if feil: print("\n".join(l[:260] for l in adb("logcat", "-d", "*:W").split("\n") if re.search(r"sparhell|AndroidRuntime|React|Hermes|SoLoader|FATAL|expo|F DEBUG", l) and "InputManager" not in l)[:14000]); print(http("/_/logg")[-4000:]); sys.exit(1)
+
+if DEL == "gjenta":
+    # To krasj 28.12.2026 på tråden til React Native, rett etter en fersk start med søk og «Tilpass», som ingen så starten på.
+    # Det samme om igjen til tiden er ute, med hele krasjloggen.
+    slutt, n = time.time() + 60 * int(os.environ.get("MINUTTER", "35")), 0
+    while time.time() < slutt and len(feil) < 4:
+        n += 1; stopp(); start(); aapne(); velg(("nedtel", "notat", "klokke")[n % 3], ("Nedtelling", "Notat", "Klokke")[n % 3]); time.sleep(1 + n % 4)
+        krev(vent("Videre", 25) is not None, f"runde {n}: «Tilpass» svarer")
+        if n % 2 and finn("Alle valgene"): trykk("Alle valgene"); rull(ms=150); tilbake()
+        if n % 3 == 0: sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); time.sleep(1.5); sh("settings put system user_rotation 0"); time.sleep(1)
+        tilbake(); rull(ms=120); rull(ms=120)
+        if stopp_i_appen(): krev(False, f"runde {n}: krasj"); break
+    print("RUNDER", n); ferdig(); print("FEIL:" if feil else "ALT STEMMER", feil); sys.exit(bool(feil))
 
 pid = sh(f"pidof {P}").strip()
 # Fart: rulling i lista, slik en finger gjør det
@@ -165,10 +200,10 @@ krev(len({f["id"] for f in rader()["hjem.prove.rn.vegg.gang.Tor.borte"]} - for_)
 if os.path.exists("/tmp/kode/utgaver.json"):
     U = json.load(open("/tmp/kode/utgaver.json")); rad = lambda *u: {"hjem.prove.rn": {"v": 1, "utgaver": [], "android": {"utgaver": list(u)}}}
     lista()
-    http("/_/sett", rad(U["feilsha"])); time.sleep(8); krev(finn("Over nett") is None and finn("Populære") is not None, "kode med feil sha256 brukes ikke")
-    http("/_/sett", rad(U["ny"])); time.sleep(12); krev(finn("Over nett") is None and finn("Populære") is not None, "ny kode er hentet, og siden står urørt")
+    http("/_/sett", rad(U["feilsha"])); time.sleep(8); krev(finn("Over nett") is None and paa_lista(), "kode med feil sha256 brukes ikke")
+    http("/_/sett", rad(U["ny"])); time.sleep(12); krev(finn("Over nett") is None and paa_lista(), "ny kode er hentet, og siden står urørt")
     stopp(); start(); aapne(); lista(); krev(vent("Over nett", 40) is not None, "ny kode hentet over nett vises etter omstart"); bilde("14-kode-over-nett")
-    http("/_/sett", rad(U["odelagt"])); time.sleep(15); stopp(); start(); aapne(); time.sleep(25); bilde("15a-etter-krasj"); krev(vent("Populære", 60) is not None and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
+    http("/_/sett", rad(U["odelagt"])); time.sleep(15); stopp(); start(); aapne(); time.sleep(25); bilde("15a-etter-krasj"); krev(paa_lista(60) and finn("Over nett") is None, "kode som krasjer: tilbake til den innebygde"); bilde("15-tilbake-til-innebygd")
     krev("kom ikke i gang" in http("/_/logg"), "og det står i feilloggen"); tilbake(); krev(vent("Husk i dag", 15) is not None, "og tilbakeknappen går fortsatt til forsiden")
 
 # Elisabeths profil: bare oppdiktede data, og huset er av
@@ -182,7 +217,19 @@ stopp(); profil("Tor"); sh("cmd uimode night yes"); start(); aapne(); lista(); t
 sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); time.sleep(4); bilde("19-liggende"); sh("settings put system user_rotation 0"); time.sleep(2)
 tider["minne"] = re.findall(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {P}"))
 l = http("/_/logg"); print("\n".join(x for x in l.split("\n") if "app_feil" in x or "krasj" in x)[-6000:])
-krev("krasjrapporter" not in l, "ingen krasj")
+krev("krasjrapporter" not in l, "ingen krasj"); ferdig()
+# To raske trykk på raden: siden skal ligge der én gang, og svare
+stopp(); start()
+for _ in range(6):
+    if finn("Fliser til iPaden"): break
+    rull()
+b = vent("Fliser til iPaden", 20)
+if krev(b is not None, "raden på forsiden"):
+    x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f"input tap {x} {y} & input tap {x} {y}; wait"); vent("Tilbake", 60, True); time.sleep(3)
+    krev(len(re.findall(r"\* Hist .*FlisActivity", sh("dumpsys activity activities"))) == 1, "to raske trykk åpner siden én gang"); lista(); tilbake(); krev(vent("Fliser til iPaden", 15) is not None, "ett tilbake er nok")
+# Et krasj i innebygd kode (laget her) skal meldes med tråd og funksjoner neste gang appen starter
+start(); sh(f"run-as {P} kill -11 $(pidof {P})"); time.sleep(8); start(); time.sleep(10); l = http("/_/logg")
+r = [x for x in l.split("\n") if "krasjrapporter" in x]; print("\n".join(x[:900] for x in r)); krev(len(r) == 1 and "SIGSEGV" in r[0] and "#00 " in r[0], "krasj i innebygd kode meldes, med funksjonene")
 print("TIDER", json.dumps(tider, ensure_ascii=False)); print("FEIL:" if feil else "ALT STEMMER", feil)
 open(f"{UT}/logcat.txt", "w").write(adb("logcat", "-d", "*:W")[-400000:])
 sys.exit(bool(feil))

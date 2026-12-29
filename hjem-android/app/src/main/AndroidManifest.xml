@@ -34,10 +34,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- «Fliser til iPaden» (React Native). Tar selv imot at skjermen snus, så siden ikke starter på nytt. -->
+        <!-- «Fliser til iPaden» (React Native). Tar selv imot at skjermen snus, så siden ikke starter på nytt.
+             singleTop: to raske trykk åpner den én gang. Da den lå dobbelt, sluttet den nederste å få svar fra appen. -->
         <activity
             android:name=".rn.FlisActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Hjem.Fliser"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|layoutDirection|locale"
             android:windowSoftInputMode="adjustResize" />
@@ -46,6 +48,7 @@
             android:name=".rn.OmstartActivity"
             android:exported="false"
             android:process=":omstart"
+            android:excludeFromRecents="true"
             android:theme="@style/Theme.Hjem.Fliser" />
     </application>
 </manifest>

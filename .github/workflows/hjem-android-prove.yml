@@ -91,6 +91,7 @@ jobs:
           ls -l hjem-android/app/build/outputs/apk/*/*.apk | awk '{print $5, $NF}' | tee -a "$GITHUB_STEP_SUMMARY"
           python3 hjem-android/prove/apk.py hjem-android/app/build/outputs/apk/release/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
           grep -oE '<uses-permission[^>]*android:name="[^"]*"' hjem-android/app/build/intermediates/merged_manifests/release/*/AndroidManifest.xml | sed 's/.*name=//' | sort -u | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 hjem-android/prove/apent.py hjem-android/app/build/intermediates/merged_manifests/release/*/AndroidManifest.xml | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with: { name: Hjem-prove-apk, retention-days: 3, path: hjem-android/app/build/outputs/apk/prove/app-prove.apk }
@@ -99,7 +100,9 @@ jobs:
   emulator:
     needs: prove
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
+    # «alt» er hele prøven. «gjenta» åpner siden fra fersk start om og om igjen, for krasj som bare kommer av og til.
+    strategy: { fail-fast: false, matrix: { del: [alt, gjenta-1, gjenta-2, gjenta-3] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -121,13 +124,13 @@ jobs:
       - name: Prøv appen
         run: |
           mv kode /tmp/kode; node hjem-android/prove/server.mjs 8787 /tmp/kode > server.log 2>&1 &
-          sleep 1; python3 hjem-android/prove/emulator.py apk/app-prove.apk bilder
+          D="${{ matrix.del }}"; sleep 1; DEL="${D%%-*}" python3 hjem-android/prove/emulator.py apk/app-prove.apk bilder
       # Chatten når ikke lageret for artefakter, så små utgaver av bildene (oppdiktede data) står også i loggen
       - name: Bildene i loggen
-        if: always()
+        if: always() && matrix.del == 'alt'
         run: |
           pip install -q pillow
           python3 hjem-android/prove/bilder.py bilder
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: Hjem-emulator, retention-days: 7, path: bilder/ }
+        with: { name: "Hjem-emulator-${{ matrix.del }}", retention-days: 7, path: bilder/ }

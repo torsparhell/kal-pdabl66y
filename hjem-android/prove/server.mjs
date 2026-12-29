@@ -52,7 +52,7 @@ const tjener = http.createServer((q, s) => {
   const u = new URL(q.url, 'http://x'), sti = u.pathname; let kropp = '';
   q.on('data', (d) => (kropp += d)); q.on('end', () => {
     const svar = (o, kode = 200) => { const t = typeof o === 'string' || Buffer.isBuffer(o) ? o : JSON.stringify(o); s.writeHead(kode, { 'Content-Type': 'application/json' }); s.end(t); }, b = kropp ? JSON.parse(kropp) : null;
-    logg.push(`${q.method} ${sti}${sti.includes('app_feil') || sti.includes('krasj') ? ' ' + kropp.slice(0, 1500) : ''}`);
+    logg.push(`${q.method} ${sti}${sti.includes('app_feil') || sti.includes('krasj') ? ' ' + kropp.slice(0, 6000) : ''}`);
     if (sti === '/_/logg') return svar(logg.join('\n'));
     if (sti === '/_/rader') return svar(Object.fromEntries([...rader].map(([k, r]) => [k, r.data.v])));
     if (sti === '/_/sett') { for (const [id, v] of Object.entries(b)) { if (v === null) { rader.delete(id); si('DELETE', id); } else legg(id, v); } ipad(); return svar('{}'); }

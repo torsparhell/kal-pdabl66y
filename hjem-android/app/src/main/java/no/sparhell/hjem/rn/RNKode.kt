@@ -120,6 +120,8 @@ class RNKode(
         if (rnStartet) omstart() else { stoppet = false; startet = false; start(bygg) }
     }
     private fun omstart() { starterOm = true; vert.omstart() }
+    /** Siden er framme igjen. Kom feilen mens appen lå i bakgrunnen, fikk den ikke lov av Android til å starte på nytt da. */
+    fun framme() { if (starterOm) vert.omstart() }
 
     /** Raden er slettet, eller har ikke noe for Android: koden som fulgte med, fra neste start av appen */
     fun tilInnebygd() {
