@@ -30,6 +30,8 @@ export type Kort = {
   heleFlisa?: boolean;
   /** Id-en på veggen, når det kan være flere av samme slag (lister, notater, egne fliser) */
   flisId?: string;
+  /** Tegningen når kortet står øverst (motiver/). `tittel`: finn den ut fra ordene. */
+  motiv?: { id?: string; tittel?: string; n?: number };
   /** Trenger bare en lav rad når det står sammen med andre kort */
   lav?: boolean;
 };

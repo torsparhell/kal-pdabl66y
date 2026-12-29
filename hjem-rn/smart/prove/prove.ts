@@ -1,4 +1,5 @@
 import type { Gjoremal, Hendelse, Vakt } from '../../fliser/data';
+import { motivFor, nedtelling, vaermotiv } from '../motiver/velg';
 import { gjoremalkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
 import { alleGivere, delAv, erHelseflis, type Kort, meldInn, samle, situasjonen } from '../kort';
 import { loftkort } from '../loft';
@@ -61,6 +62,11 @@ const MIN = 60000; lik('ber sjeldnere når det ikke kommer noe', [skalHente('q',
 
 // ---- Kortene ----
 const s = (naa: number, v: Vakt[] = []) => situasjonen(naa, v), ider = (k: Kort[]) => k.map((x) => x.id);
+// Motivene: vanlige ord treffer, ord som bare ligner gjør det ikke, og alvor får aldri en tegning
+for (const [t, m] of [['Nyttårsfest', 'nyttaar'], ['Olas bursdag', 'bursdag'], ['Bedriften 25år feiring', 'bursdag'], ['Styremøte (digitalt)', 'skjerm'], ['Styremøte', 'mote'], ['Medlemsmøte med middag', 'middag'], ['Trene', 'trening'], ['Turnus', null], ['Flytoget', null], ['Skift', null], ['Juli', null], ['Pappa', null], ['Trenger svar', 'brevkort'], ['Begravelse og middag', null], ['Sykehus', null], ['Støvsug gangen', 'stovsug'], ['Selg den gamle iPhonen på FINN', 'selg'], ['Tur i skogen', 'tur'], ['Datenight', 'date'], ['Kontordag', 'kontor']] as [string, string | null][]) lik(`motiv: ${t}`, motivFor(t), m);
+lik('private ord går foran, men ikke foran alvor', [motivFor('Møte Lillevik', { lillevik: 'hytte' }), motivFor('Begravelse Lillevik', { lillevik: 'hytte' }), motivFor('Lillevik', { lillevik: '' })], ['hytte', null, null]);
+lik('nedtelling', [43, 5.5, 0.25].map(nedtelling), ['1 d 19 t', '5 t 30 min', '15 min']);
+lik('været', [vaermotiv('clearsky_night', 0), vaermotiv('lightrainshowers_day', 0), vaermotiv('heavysnow', 0), vaermotiv('cloudy', 0)], ['maane', 'regn', 'sno', 'skyer']);
 lik('delene av døgnet', [4, 5, 9, 10, 16, 17, 22, 23].map((t) => delAv(kl(0, t))), ['natt', 'morgen', 'morgen', 'dag', 'dag', 'kveld', 'kveld', 'natt']);
 lik('kvelden før tidligvakt', ider(jobbkort(s(kl(0, 19), [vakt(kl(1, 4, 10))]))), ['jobb:neste', 'jobb:sov']);
 lik('leggetid', jobbkort(s(kl(0, 17), [vakt(kl(1, 5))])).find((k) => k.id === 'jobb:sov')!.vis!.stort, '19:30');

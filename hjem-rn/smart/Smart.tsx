@@ -16,7 +16,7 @@ import { erSpolt } from '../meny/tid';
 import { erTillatt, fliser, fliserUten, katalogFor, navnPaa, profil, valgFor } from '../meny/vegg';
 import { useNa } from '../nyeFliser';
 import { fordel, STREK } from './blanding';
-import { ENDER, Flere, maalFor } from './Flere';
+import { ENDER, Flere, maalFor, MotivCtx } from './Flere';
 import { Kortflis, paaVeggen } from './Kortet';
 import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
 import { dagskort } from './kjente';
@@ -100,8 +100,9 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
   // Flere kort under hverandre når ramma er høy nok. Stor visning og «Smart» på én flis viser ett.
   const flere = !bare && !p.stor && p.hoyde >= 300, fast = p.valg.fastStr === true;
   // Blir det bare litt igjen nederst, fylles ramma helt (Tor 29.12.2026: «for kort?»). Er det lite å vise, er flisa lav.
+  const motiver = p.valg.motiver !== false;
   const biter = (l: Kort[]) => {
-    const del = (hel: boolean) => fordel(l, p.hoyde - ENDER, (k) => maalFor(k, k === l[0], p), hel, STREK, 5), ut = del(fast);
+    const del = (hel: boolean) => fordel(l, p.hoyde - ENDER, (k) => maalFor(k, k === l[0], p, motiver), hel, STREK, 5), ut = del(fast);
     return fast || ENDER + ut.reduce((a, b) => a + b.hoyde + STREK, 0) < p.hoyde * 0.7 ? ut : del(true);
   };
   const ta = (i: ReturnType<typeof inn>, o: { roligSiden: number; stor?: boolean; straks?: boolean }) => {
@@ -141,7 +142,7 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
     <View style={{ flex: 1 }} onTouchStart={() => { rort.current = Date.now(); }}>
       {!viser ? <Tom livlig={livlig} />
         : p.stor ? <Stor p={p} v={viser} alle={rekkefolge(inn(naa))} naa={naa} livlig={livlig} brukt={brukt} bytt={bytt} neste={() => v.current(true)} />
-        : flere ? <Toning nokkel={vist.kort.map((k) => k.id).join()} rolig={rolig}><Flere biter={biter(vist.kort)} p={p} naa={naa} livlig={livlig} trykk={brukt} rort={(k) => { trykket.current = k; }} /></Toning>
+        : flere ? <Toning nokkel={vist.kort.map((k) => k.id).join()} rolig={rolig}><MotivCtx.Provider value={motiver}><Flere biter={biter(vist.kort)} p={p} naa={naa} livlig={livlig} trykk={brukt} rort={(k) => { trykket.current = k; }} /></MotivCtx.Provider></Toning>
         : <Toning nokkel={viser.kort.id} rolig={rolig}><Kortflis k={viser.kort} p={p} naa={naa} livlig={livlig} trykk={(h) => brukt(viser.kort, h)} /></Toning>}
     </View>
   );

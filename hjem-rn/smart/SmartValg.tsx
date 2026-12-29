@@ -35,6 +35,7 @@ export function SmartValg({ f }: { f: Flis }) {
       </Gruppe>
       <Gruppe>
         <Bryterrad navn="Fast størrelse" under={valg.fastStr === true ? 'Fyller alltid hele ramma' : 'Bruker bare den plassen den trenger'} paa={valg.fastStr === true} sett={(x) => sett({ fastStr: x }, x ? 'Flisa har fast størrelse' : 'Flisa bruker plassen den trenger')} />
+        <Bryterrad navn="Levende tegninger" under="Tegning til det øverste, som beveger seg litt" paa={valg.motiver !== false} sett={(x) => sett({ motiver: x }, x ? 'Tegningene er på' : 'Tegningene er av')} />
         {fest ? <Rad key="fest" navn="Ett kort er festet" under="Flisa bytter ikke før du slipper det" hoyre={<Brikke navn="La den bytte" trykk={() => sett({ festKort: null }, 'Flisa bytter selv igjen')} />} /> : null}
         <Rad navn="Regler" verdi={o.regler.length ? String(o.regler.length) : 'Ingen'} pil trykk={() => nav.aapne('Regler', <Regler f={f} />)} />
         <Rad navn="Claude på veggen" verdi={kiValg().paa ? 'På' : 'Av'} pil trykk={() => nav.aapne('Claude på veggen', <KISide />)} />

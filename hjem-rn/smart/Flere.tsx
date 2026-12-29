@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 import { Pressable, useColorScheme, View } from 'react-native';
 import { Knp, lys, Ramme, Tx, useToner } from '../egne/deler';
 import { Ikon } from '../felles';
@@ -8,6 +8,9 @@ import { Samleramme } from '../meny/RNFlis';
 import { type Bit, type Maal, STREK } from './blanding';
 import { giver, type Kort, type Kortinnhold } from './kort';
 import { Forstorret, Innhold, Kortflis } from './Kortet';
+import { hent } from '../meny/lager';
+import { finnesMotiv, Motiv } from './motiver/Motiv';
+import { motivFor } from './motiver/velg';
 
 // Én samlet, rolig flis (Tor 29.12.2026, skisse 4A): det viktigste stort øverst, så én del for hver app med symbol, navn og strek imellom.
 // Appene kjennes igjen på fargen på symbolet, også når temaet farger resten av veggen.
@@ -40,7 +43,11 @@ function deler(v: Kortinnhold, bredde: number, forst: boolean) {
   return { kryss, b, timer, iHodet, tekst, enhet, under, fs, lh, hoved: Math.max(kryss ? KRYSS : 0, tekstH) + (timer.length ? TIMER : 0), rader: timer.length ? 0 : v.punkter?.length ?? 0, knapp: !!v.handling && !kryss };
 }
 
-export function maalFor(k: Kort, forst: boolean, p: FlisProps): Maal {
+export function maalFor(k: Kort, forst: boolean, p: FlisProps, motiver = true): Maal {
+  const m = maalUten(k, forst, p), M = motiver && forst && k.vis && motivTil(k) ? motivH(p.bredde - KANT) + LUFTM : 0;
+  return M ? { min: m.min, ideell: m.ideell + M, maks: m.maks + M } : m;
+}
+function maalUten(k: Kort, forst: boolean, p: FlisProps): Maal {
   if (k.heleFlisa) {
     const rute = p.hoyde / Math.max(1, p.h), h = Math.min(finnType(k.flis)?.h ?? 1, forst ? 4 : 2);
     return { min: rute, ideell: h * rute, maks: k.flis === 'bilder' ? Infinity : (h + 0.5) * rute };
@@ -50,6 +57,15 @@ export function maalFor(k: Kort, forst: boolean, p: FlisProps): Maal {
   const d = deler(k.vis, p.bredde - KANT, forst), min = LUFTV * 2 + HODE + d.hoved, ideell = min + (d.rader ? 6 + d.rader * RADH : 0) + (d.knapp ? KNAPP : 0);
   return { min, ideell, maks: ideell + (forst && linjer(d.tekst, d.fs, d.b) === 1 ? 80 : 26) };
 }
+
+/** Tegningen til kortet, om det finnes en. Private ord ligger i raden smart.motivord. */
+export function motivTil(k: Kort): { id: string; n?: number } | null {
+  const id = k.motiv?.id ?? (k.motiv?.tittel ? motivFor(k.motiv.tittel, hent<Record<string, string>>('smart.motivord', {})) : null);
+  return finnesMotiv(id) ? { id: id!, n: k.motiv?.n } : null;
+}
+/** Hvor høy tegningen er, med luft over */
+const motivH = (b: number) => Math.round(Math.min(150, Math.min(b, 460) * 0.3)), LUFTM = 10;
+export const MotivCtx = createContext(true);
 
 type Handling = NonNullable<Kortinnhold['handling']>;
 export function Flere({ biter, p, naa, livlig, trykk, rort }: { biter: Bit<Kort>[]; p: FlisProps; naa: number; livlig: boolean; trykk: (k: Kort, h: Handling) => void; /** Han tok på denne delen: blir flisa stor, er det dette som vises */ rort: (k: Kort) => void }) {
@@ -70,16 +86,19 @@ export function Flere({ biter, p, naa, livlig, trykk, rort }: { biter: Bit<Kort>
 function Strek() { const t = useToner(); return <View style={{ height: STREK, marginHorizontal: 16, backgroundColor: t.strek }} />; }
 
 function Del({ k, h, forst, p, naa, livlig, trykk }: { k: Kort; h: number; forst: boolean; p: FlisProps; naa: number; livlig: boolean; trykk: (h: Handling) => void }) {
-  const b = p.bredde - KANT, inni = h - LUFTV * 2 - HODE;
+  const b = p.bredde - KANT, paa = useContext(MotivCtx), m = paa && forst && k.vis ? motivTil(k) : null, alt = h - LUFTV * 2 - HODE;
   // En hel flis har sin egen tittel og farge, og står med luft rundt
   if (k.heleFlisa) return <View style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 8 }}><Kortflis k={k} p={{ ...p, bredde: p.bredde - 20, hoyde: h - 16, h: Math.max(1, Math.round((h * p.h) / p.hoyde)) }} naa={naa} livlig={livlig} trykk={trykk} /></View>;
-  const d = k.vis ? deler(k.vis, b, forst) : null;
+  const d = k.vis ? deler(k.vis, b, forst) : null, mh = motivH(b);
+  // Teksten går foran: er det for lite plass til den og et par linjer, kommer ikke tegningen med
+  const visM = !!m && !!d && alt - mh - LUFTM >= d.hoved + Math.min(3, d.rader) * RADH + (d.rader ? 6 : 0), inni = visM ? alt - mh - LUFTM : alt;
   return (
     <View style={{ flex: 1, paddingHorizontal: 16, paddingVertical: LUFTV }}>
       <Hode k={k} livlig={livlig} hoyre={d?.iHodet ? k.vis!.stort : undefined} />
       {!k.vis || !d ? (k.tegn ? <Forstorret k={k} p={{ ...p, bredde: p.bredde, hoyde: inni }} naa={naa} /> : null)
         : p.bredde > BRED && forst ? <Innhold v={k.vis} b={b} h={inni} trykk={trykk} />
         : <Innmat v={k.vis} d={d} b={b} h={inni} forst={forst} trykk={trykk} />}
+      {visM ? <View style={{ height: mh + LUFTM, paddingTop: LUFTM, alignItems: 'center' }}><Motiv id={m!.id} n={m!.n} bredde={Math.min(b, 460)} hoyde={mh} /></View> : null}
     </View>
   );
 }
