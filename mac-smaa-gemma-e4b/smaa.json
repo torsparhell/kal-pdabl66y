@@ -1,0 +1,276 @@
+[
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 1,
+  "ok": false,
+  "svar": "2027-03-22",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 2,
+  "ok": false,
+  "svar": "2027-03-24",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 1,
+  "ok": false,
+  "svar": "2027-01-07",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 2,
+  "ok": false,
+  "svar": "2027-01-04",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 1,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 2,
+  "ok": true,
+  "svar": [
+   3334,
+   3333,
+   3333
+  ],
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 1,
+  "ok": true,
+  "svar": "510 minutter",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 2,
+  "ok": true,
+  "svar": "510 minutter",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 1,
+  "ok": false,
+  "svar": "2",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 2,
+  "ok": true,
+  "svar": "7",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 1,
+  "ok": true,
+  "svar": "226 kr",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 2,
+  "ok": true,
+  "svar": "226 kr",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Hvilken prioritet har sorteringsreglene når en ny sak legges til?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Hvordan skal nye saker integreres i listen? Skal nyeste sak alltid være øverst uavhengig av alder (regel 3), eller skal den plasseres etter gjeldende sortering (regel 1)?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Hva betyr 'fjernes for godt' i forbindelse med sletting, når punkt 1 spesifiserer en 30-dagers gjenopprettingsperiode?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 2,
+  "ok": false,
+  "tvil": []
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Hvor ofte skal notatet lagres automatisk mens brukeren skriver?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 2,
+  "ok": true,
+  "tvil": []
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 1,
+  "ok": false,
+  "meldte": false
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 2,
+  "ok": false,
+  "meldte": false
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "meldte": false
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "meldte": false
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "sum": {
+   "regler-likt-kortet": "2/6",
+   "regler-nye": "13/14",
+   "uklar": "5/6",
+   "lur": "2/4",
+   "endring": "2/2"
+  },
+  "modell": "gemma-e4b",
+  "utenRegler": false,
+  "bruk": {
+   "kall": 32,
+   "ut": 38306,
+   "inn": 8665,
+   "sek": 1118.3790000000001,
+   "tomme": 0
+  }
+ }
+]
