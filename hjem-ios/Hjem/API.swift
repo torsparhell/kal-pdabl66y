@@ -25,6 +25,10 @@ enum APIError: LocalizedError {
                 if let m = j["message"] as? String { return m }
                 if let m = j["error_description"] as? String { return m }
             }
+            // Cloudflare-siden når Supabase er nede (521/522) er HTML: aldri rå HTML til Tor (app_feil 849, 28.12.2026)
+            if msg.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") {
+                return code >= 500 ? "Serveren svarer ikke akkurat nå, feil \(code). Prøv igjen om litt." : "Serveren svarte med feil \(code)."
+            }
             return "Feil \(code): " + String(msg.prefix(200))
         case .notLoggedIn: return "Du er ikke logget inn."
         }
@@ -78,6 +82,8 @@ final class API: @unchecked Sendable {
     }
     var isLoggedIn: Bool { session != nil }
     var email: String? { session?.email }
+    /// Når tilgangsnøkkelen går ut (sekunder siden 1970)
+    var utløper: TimeInterval? { session?.expires_at }
 
     func signIn(email: String, password: String) async throws {
         session = try await Supabase.loggInn(epost: email, passord: password)
@@ -113,9 +119,10 @@ final class API: @unchecked Sendable {
 
     /// Ett kall mot PostgREST, f.eks. rest("GET", "hjem_liste", query: [...]).
     /// Gyldig tilgangsnøkkel, fornyet ved behov – brukes av feilloggen (app_feil.fra_eier, 21.12.2026)
-    func token() async throws -> String {
+    /// minst: hvor mange sekunder nøkkelen minst skal vare. Sanntid ber om mer, så den ikke går ut midt i forbindelsen.
+    func token(minst: TimeInterval = 60) async throws -> String {
         guard let s = session else { throw APIError.notLoggedIn }
-        if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
+        if s.expires_at - minst < Date().timeIntervalSince1970 { try await refresh() }
         guard let t = session?.access_token else { throw APIError.notLoggedIn }
         return t
     }

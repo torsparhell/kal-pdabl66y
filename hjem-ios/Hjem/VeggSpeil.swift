@@ -365,7 +365,9 @@ final class VeggSynk: ObservableObject {
     }
 
     private func lyttEnGang() async -> Bool {
-        guard !avvist, let nøkkel = try? await API.shared.token(),
+        // Nøkkelen skal vare minst ti minutter, og forbindelsen fornyes før den går ut. Ellers avviste serveren den midt i
+        // («Token has expired», app_feil 28.–29.12.2026)
+        guard !avvist, let nøkkel = try? await API.shared.token(minst: 600),
               var c = URLComponents(url: Config.url, resolvingAgainstBaseURL: false) else { return false }
         c.scheme = "wss"
         c.path = "/realtime/v1/websocket"
@@ -380,9 +382,11 @@ final class VeggSynk: ObservableObject {
                                                           ["event": "UPDATE", "schema": "public", "table": "brev_innboks_signal"]]]
         Self.sendTil(ws, ["topic": emne, "event": "phx_join", "payload": ["config": config, "access_token": nøkkel], "ref": "1"])
         harSvart = true
+        // Innloggingen varer en time: etter høyst 45 minutter, og alltid ett minutt før nøkkelen går ut, kobles det til på nytt med en fersk
+        let igjen = (API.shared.utløper ?? 0) - Date().timeIntervalSince1970 - 60
+        let runder = max(1, min(108, Int(igjen / 25)))
         let hjerte = Task {
-            // Innloggingen varer en time: etter 45 minutter kobles det til på nytt med en fersk
-            for runde in 1...108 {
+            for runde in 1...runder {
                 try? await Task.sleep(for: .seconds(25))
                 guard !Task.isCancelled else { return }
                 // Ikke noe svar på forrige livstegn: forbindelsen er død selv om den ser åpen ut
