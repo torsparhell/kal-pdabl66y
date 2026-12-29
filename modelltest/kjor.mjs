@@ -2,7 +2,8 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { lagre } from './krypt.mjs'; import { smaa, brev } from './oppgaver.mjs';
-const MODELLER = ['glimmer-liten']; // Qwen 4 ferdig: 10/10 og 5/6
+const BARE = { 'proeve-5': ['mappe-arkiv'] }; // testen kuttet bort riktig fil for Qwen 4, kjøres om
+const MODELLER = ['proeve-5', 'glimmer-liten']; // Qwen 4 ferdig: 10/10 og 5/6
 const rot = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-'));
 const res = { start: new Date().toISOString(), smaa: [], brev: [], logg: [] };
 
@@ -21,7 +22,7 @@ function kall(sti, kropp, ms = 3600000) {
 }
 async function spor(modell, meldinger) {
   const t = Date.now();
-  const k = /^(qwen4|proeve|bit-qwen4)/.test(modell) ? 65536 : 32768;
+  const k = /^(qwen4|proeve|bit-qwen4)/.test(modell) ? 65536 : 131072;
   const kropp = { modell, strom: false, meldinger, maksTokens: 12000, kontekst: k };
   let s = await kall('/api/chat', kropp);
   if (s.status === 409 && (s.bytt ?? s.feil?.bytt)) s = await kall('/api/chat', { ...kropp, bytt: s.bytt ?? s.feil.bytt });
@@ -90,7 +91,7 @@ function bruk(d, svar) {
 }
 async function trinn2(modell) {
   for (const o of brev) {
-    if (!o.gyldig) continue;
+    if (!o.gyldig || (BARE[modell] && !BARE[modell].includes(o.id))) continue;
     const { d } = nyKopi(o);
     const core = path.join(d, 'Brev.Core');
     const liste = fs.readdirSync(core).filter((f) => f.endsWith('.cs')).map((f) => {
@@ -105,7 +106,7 @@ async function trinn2(modell) {
     r.valg = valg; r.riktigFil = valg.includes(o.fil);
     // Fant den ikke fila, får den den likevel, så rettingen kan måles for seg.
     const filer = r.riktigFil ? valg : [o.fil];
-    const tekst = filer.map((f) => `=== ${f} ===\n${norm(fs.readFileSync(path.join(core, f), 'utf8'))}`).join('\n\n').slice(0, 70000);
+    const tekst = filer.map((f) => `=== ${f} ===\n${norm(fs.readFileSync(path.join(core, f), 'utf8'))}`).sort((a, b) => a.length - b.length).join('\n\n').slice(0, 70000); // minste først, så riktig fil aldri kuttes bort
     const m = [{ role: 'user', content: `E-postappen Brev (C#). Tor melder: «${o.klage}»\nFinn årsaken og rett den med en så liten endring som mulig. Svar kort med årsaken, og så endringen nøyaktig slik:\nFIL: Navn.cs\n<<<<<<< FINN\nlinjene slik de står nå, ordrett\n=======\nnye linjer\n>>>>>>> SLUTT\n\n${tekst}` }];
     for (let n = 1; n <= 2 && !r.ok; n++) {
       const s = await spor(modell, m); r.forsok = n; r.sek += s.sek; r.ut += s.ut; r.fart = s.fart; r.svar = s.tekst.slice(0, 4000); (r.grunn ??= []).push(s.grunn); (r.tanke ??= []).push(s.tanke); (r.hale ??= []).push(s.hale);
@@ -156,7 +157,7 @@ try {
   lever('kontroll b');
   await kall('/api/last-ut', {});
   for (const modell of MODELLER) {
-    await trinn1(modell); lever(`trinn 1 ${modell}`);
+    if (!BARE[modell]) { await trinn1(modell); lever(`trinn 1 ${modell}`); }
     await trinn2(modell); lever(`trinn 2 ${modell}`);
     await kall('/api/last-ut', { id: modell });
   }
