@@ -1,0 +1,485 @@
+[
+ {
+  "tid": "2026-12-29T18:48:37.826Z",
+  "runde": 1,
+  "sek": 92,
+  "ut": 7439,
+  "inn": 13348,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/build.gradle.kts: finnes ikke",
+   "LES build.gradle.kts: finnes ikke"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:52:02.320Z",
+  "runde": 2,
+  "sek": 186,
+  "ut": 19953,
+  "inn": 14010,
+  "fart": 113,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/Lager.kt: ok",
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt:: finnes ikke",
+   "ENDRE app/src/main/java/no/sparhell/prove/Regler.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "SKRIV app/src/main/res/values-night/verdier.xml: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:52:14.880Z",
+  "runde": 3,
+  "sek": 13,
+  "ut": 75,
+  "inn": 16237,
+  "fart": 89,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:53:41.486Z",
+  "runde": 4,
+  "sek": 70,
+  "ut": 6758,
+  "inn": 15663,
+  "fart": 114,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:53:45.407Z",
+  "runde": 5,
+  "sek": 4,
+  "ut": 192,
+  "inn": 2188,
+  "fart": 116,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:54:37.199Z",
+  "runde": 6,
+  "sek": 35,
+  "ut": 2690,
+  "inn": 16730,
+  "fart": 118,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:54:42.429Z",
+  "runde": 7,
+  "sek": 5,
+  "ut": 303,
+  "inn": 2157,
+  "fart": 106,
+  "grunn": "stop",
+  "h": [
+   "Fant ingen gyldige handlinger i svaret. Følg formatet nøyaktig."
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:55:16.115Z",
+  "runde": 8,
+  "sek": 17,
+  "ut": 1698,
+  "inn": 1949,
+  "fart": 109,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:compileDebugKotlin FAILED\ne: file:///C:/Users/Tor/actions-runner/_work/_temp/gjory/muse/app/src/main/java/no/sparhell/prove/MainActivit"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:56:39.077Z",
+  "runde": 9,
+  "sek": 57,
+  "ut": 6123,
+  "inn": 2085,
+  "fart": 111,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > toTelefonerUlikeFeltOverskriverIkkeHverandre FAILED\n    java.lang.AssertionError: expected:<14> bu"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:58:28.398Z",
+  "runde": 10,
+  "sek": 109,
+  "ut": 10744,
+  "inn": 16872,
+  "fart": 111,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/res/values/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T18:59:20.358Z",
+  "runde": 11,
+  "sek": 40,
+  "ut": 3088,
+  "inn": 16824,
+  "fart": 114,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > toTelefonerUlikeFeltOverskriverIkkeHverandre FAILED\n    java.lang.AssertionError: expected:<14> bu"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:01:12.409Z",
+  "runde": 12,
+  "sek": 87,
+  "ut": 9522,
+  "inn": 2345,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/res/values-night/verdier.xml: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > aaGjoreBjornFiltrer FAILED\n    java.lang.AssertionError: expected:<[BareBjorn, OmgangBjorn, Begge"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:01:45.022Z",
+  "runde": 13,
+  "sek": 21,
+  "ut": 824,
+  "inn": 17274,
+  "fart": 107,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > aaGjoreBjornFiltrer FAILED\n    java.lang.AssertionError: expected:<[BareBjorn, OmgangBjorn, Begge"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:02:51.827Z",
+  "runde": 14,
+  "sek": 49,
+  "ut": 5608,
+  "inn": 1945,
+  "fart": 118,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > aaGjoreBjornFiltrer FAILED\n    java.lang.AssertionError: expected:<[BareBjorn, Begge, OmgangBjorn"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:03:32.858Z",
+  "runde": 15,
+  "sek": 23,
+  "ut": 1258,
+  "inn": 17368,
+  "fart": 118,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > aaGjoreBjornFiltrer FAILED\n    java.lang.AssertionError: expected:<[BareBjorn, BareAnna, OmgangBj"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:04:16.190Z",
+  "runde": 16,
+  "sek": 26,
+  "ut": 1518,
+  "inn": 17429,
+  "fart": 117,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > aaGjoreBjornFiltrer FAILED\n    java.lang.AssertionError: expected:<[BareAnna, BareBjorn, OmgangAn"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:05:21.643Z",
+  "runde": 17,
+  "sek": 48,
+  "ut": 4208,
+  "inn": 17207,
+  "fart": 118,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:06:03.102Z",
+  "runde": 18,
+  "sek": 41,
+  "ut": 3312,
+  "inn": 17314,
+  "fart": 113,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok",
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/main/res/values-night/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:08:45.666Z",
+  "runde": 19,
+  "sek": 144,
+  "ut": 14624,
+  "inn": 18360,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > madeOfflineBlirSendtNaarNettetErTilbake FAILED\n    java.lang.AssertionError: expected:<1> but was:"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:11:36.600Z",
+  "runde": 20,
+  "sek": 159,
+  "ut": 17271,
+  "inn": 19436,
+  "fart": 119,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > madeOfflineBlirSendtNaarNettetErTilbake FAILED\n    java.lang.AssertionError: expected:<1> but was:"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:12:30.368Z",
+  "runde": 21,
+  "sek": 42,
+  "ut": 5091,
+  "inn": 2034,
+  "fart": 128,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > madeOfflineBlirSendtNaarNettetErTilbake FAILED\n    java.lang.AssertionError: expected:<1> but was:"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:13:14.391Z",
+  "runde": 22,
+  "sek": 32,
+  "ut": 3568,
+  "inn": 2020,
+  "fart": 118,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > madeOfflineBlirSendtNaarNettetErTilbake FAILED\n    java.lang.AssertionError: expected:<1> but was:"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:13:45.508Z",
+  "runde": 23,
+  "sek": 19,
+  "ut": 2002,
+  "inn": 2020,
+  "fart": 114,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nLagerTest > madeOfflineBlirSendtNaarNettetErTilbake FAILED\n    java.lang.AssertionError: expected:<1> but was:"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:14:58.467Z",
+  "runde": 24,
+  "sek": 54,
+  "ut": 6450,
+  "inn": 2025,
+  "fart": 123,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "ENDRE app/src/test/java/no/sparhell/prove/LagerTest.kt: ok",
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > ferieGjorAtOppgavenIkkeErAaGjore FAILED\n    org.junit.ComparisonFailure: expected:<[Om 1 dager]> "
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:15:28.372Z",
+  "runde": 25,
+  "sek": 18,
+  "ut": 399,
+  "inn": 19527,
+  "fart": 108,
+  "grunn": "stop",
+  "h": [
+   "TEST: feilet\n> Task :app:testDebugUnitTest FAILED\nReglerTest > ferieGjorAtOppgavenIkkeErAaGjore FAILED\n    org.junit.ComparisonFailure: expected:<[Om 1 dager]> "
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:16:01.613Z",
+  "runde": 26,
+  "sek": 16,
+  "ut": 1589,
+  "inn": 2011,
+  "fart": 113,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/test/java/no/sparhell/prove/ReglerTest.kt: ok",
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:16:57.457Z",
+  "runde": 27,
+  "sek": 56,
+  "ut": 4746,
+  "inn": 18840,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/AndroidManifest.xml: ok",
+   "LES app/src/main/java/no/sparhell/prove/Eksempel.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:18:30.880Z",
+  "runde": 28,
+  "sek": 83,
+  "ut": 7936,
+  "inn": 19497,
+  "fart": 116,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:19:25.740Z",
+  "runde": 29,
+  "sek": 55,
+  "ut": 5967,
+  "inn": 2029,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/res/values/verdier.xml: ok",
+   "LES app/src/main/res/values-night/verdier.xml: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:20:39.963Z",
+  "runde": 30,
+  "sek": 51,
+  "ut": 4104,
+  "inn": 19574,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "ENDRE app/src/main/java/no/sparhell/prove/MainActivity.kt: ok",
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:21:36.548Z",
+  "runde": 31,
+  "sek": 57,
+  "ut": 4828,
+  "inn": 19397,
+  "fart": 112,
+  "grunn": "stop",
+  "h": [
+   "LES app/src/main/java/no/sparhell/prove/Regler.kt: ok"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:22:37.734Z",
+  "runde": 32,
+  "sek": 50,
+  "ut": 4055,
+  "inn": 19377,
+  "fart": 109,
+  "grunn": "stop",
+  "h": [
+   "TEST: alt er grønt"
+  ]
+ },
+ {
+  "tid": "2026-12-29T19:23:28.493Z",
+  "resultat": true,
+  "maate": "gjennomgang",
+  "navn": "muse",
+  "modell": "qwen4-35b",
+  "ferdigSelv": true,
+  "minutter": 36.4,
+  "sum": {
+   "ut": 167943,
+   "sek": 1756.6850000000004,
+   "gradleSek": 375.07900000000006,
+   "tester": 23
+  },
+  "bygger": true,
+  "byggfeil": "",
+  "skjult": {
+   "res": {
+    "d_ny_oppgave": true,
+    "b_kryss_og_angre": false,
+    "c_tilbake": true,
+    "a_rom": true,
+    "g_grafer": true,
+    "e_oppgaven": true,
+    "f_aa_gjore": true,
+    "l9_to_telefoner": true,
+    "l8_henter": true,
+    "l10_tur": true,
+    "l12_nye": true,
+    "l8_uten_nett": true,
+    "l11_angre_naar_nyere_finnes": true,
+    "l11_angre_foer_sending": true,
+    "l10_eldre_dato": true,
+    "l11_angre_etter_sending": true,
+    "r6_bare_en": true,
+    "r6_rekkefolge": true,
+    "r7_grafer": true,
+    "r4_r5_tekst": true,
+    "r2_ferie_skyver_inn_i_ny_ferie": true,
+    "r3_sesong_over_tiden": true,
+    "r2_overlapp_teller_en_gang": true,
+    "r3_sesong_over_aarsskiftet": true,
+    "r2_ferie_foer_sist_gjort": true,
+    "r3_sesong": true,
+    "r2_ferie": true,
+    "r1_vanlig": true
+   },
+   "riktige": 27,
+   "av": 28,
+   "ut": "",
+   "feilet": "SkjultAppTest > b_kryss_og_angre FAILED\n    java.lang.AssertionError: expected:<2026-12-20> but was:<2026-12-27>\n        at no.sparhell.prove.SkjultAppTest.b_kryss_og_angre(SkjultAppTest.kt:31)\n> Task :app:testDebugUnitTest FAILED\n* What went wrong:\nBUILD FAILED in 35s"
+  }
+ }
+]
