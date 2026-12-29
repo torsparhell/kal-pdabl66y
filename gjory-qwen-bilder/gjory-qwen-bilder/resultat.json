@@ -1,0 +1,45 @@
+{
+ "resultat": true,
+ "tittel": "IKKE ferdig",
+ "nivaa": 0,
+ "modell": "bit-qwen4-syn",
+ "kontroll": "bit-qwen4-syn",
+ "oyne": "bit-qwen4-syn",
+ "uten": [
+  "krav",
+  "fasit",
+  "kontroll"
+ ],
+ "minutter": 0,
+ "ferdigSelv": false,
+ "groent": false,
+ "tester": 0,
+ "sjekk": [
+  {
+   "fil": "app/src/main/AndroidManifest.xml",
+   "linje": 2,
+   "alvor": "stopp",
+   "hva": "Ikke lov: android.",
+   "farlig": true
+  }
+ ],
+ "aapneFunn": [],
+ "ikkeKontrollert": [
+  "Steget «krav» var slått av.",
+  "Steget «fasit» var slått av.",
+  "Steget «kontroll» var slått av."
+ ],
+ "tvil": 0,
+ "funnTilTor": [],
+ "tattUt": [],
+ "krasj": "Appen er ikke grønn fra før:\nKoden ble ikke kjørt, for den bruker noe som ikke er lov:\n- app/src/main/AndroidManifest.xml:2 Ikke lov: android.",
+ "bruk": {
+  "kall": 0,
+  "ut": 0,
+  "inn": 0,
+  "sek": 0,
+  "tomme": 0
+ },
+ "testSek": 0,
+ "antTest": 0
+}
