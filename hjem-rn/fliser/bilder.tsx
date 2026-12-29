@@ -1,10 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, PanResponder, Pressable, StyleSheet, View } from 'react-native';
-import { type Bilde, useKilde } from './data';
+import { type Bilde, useKilde, utfor } from './data';
+import { ProvCtx } from '../telefon/prov';
 import { Kan } from './kan';
 import type { FlisProps, FlisType } from './typer';
 import { Utsnitt } from './kjente2/bilde';
+import { egner, hentet, type Ramme as Maal, samle, samlet, skalHente, uvist, velg } from './kjente2/bildevalg';
+import { vask } from './vask';
 import { datoTekst, FONT, Ikon, Kn, klokke, paa, Ramme, st, tallValg, tekstValg, Tomt, Tx, useAngre, useLokke, useNa, Vent } from './kjente2/verktoy';
 
 type Foto = Bilde & { hvem?: string[]; hjerte?: boolean };
@@ -21,7 +24,10 @@ const arstid = (m: number) => (m < 3 || m === 12 ? 0 : m < 6 ? 1 : m < 9 ? 2 : 3
 function Bilder(p: FlisProps) {
   const kilde = tekstValg(p.valg.kilde, 'ipad'), album = tekstValg(p.valg.album);
   // Eget album gir egen kilde, så to bildefliser kan vise hver sitt
-  const k = useKilde(kilde === 'ipad' && !album ? 'bilder' : `bilder.${kilde}.${album}`) as { status: any; data?: Foto[]; feil?: string };
+  const navnet = kilde === 'ipad' && !album ? 'bilder' : `bilder.${kilde}.${album}`, k = useKilde(navnet) as { status: any; data?: Foto[]; feil?: string };
+  // Eksempelbildene i «Legg til» skal aldri inn i de ekte
+  const prov = !!useContext(ProvCtx)?.[navnet], lager = prov ? `prov.${navnet}` : navnet;
+  const [nye, settNye] = useState(0);
   const sek = Math.max(5, tallValg(p.valg.sekunder, 20));
   const na = useNa(Math.min(sek * 1000, 60000));
   const { gjor, vis, bobla } = useAngre();
@@ -30,15 +36,33 @@ function Bilder(p: FlisProps) {
   const [laast, settLaast] = useState<string | null>(null);
   const look = tekstValg(p.valg.utseende, 'kant'), utvalg = tekstValg(p.valg.utvalg, 'alle');
   const maned = new Date(na).getMonth() + 1;
-  const bilder = useMemo(() => (k.data ?? []).filter((b) => {
+  const alle = useMemo(() => { if (k.data) samle(lager, k.data); return samlet(lager) as Foto[]; }, [k.data, lager, nye]);
+  const bilder = useMemo(() => alle.filter((b) => {
     if (utvalg === 'monster' && !b.hvem?.includes('Monster')) return false;
     if (utvalg === 'oss' && !(b.hvem?.includes('Tor') && b.hvem.includes('Elisabeth'))) return false;
     if (utvalg === 'folk' && !b.hvem?.some((x) => x !== 'Monster')) return false;
     return !paa(p.valg.arstid) || !b.dato || arstid(+b.dato.slice(5, 7)) === arstid(maned);
-  }), [k.data, utvalg, p.valg.arstid, maned]);
+  }), [alle, utvalg, p.valg.arstid, maned]);
   const n = bilder.length;
   const steg = Math.floor(na / (sek * 1000)) + hopp;
-  const hent = (i: number): Foto => { const s = steg + i, runde = Math.floor(s / n), j = ((s % n) + n) % n; return bilder[paa(p.valg.tilfeldig, true) ? stokket(n, runde)[j] : j]; };
+  const vedBehov = tekstValg(p.valg.plass, 'fyll') === 'hele', B = p.bredde, H = p.hoyde;
+  // Et bilde som ikke egner seg for ramma, hoppes over der (Tor 29.12.2026). «Hele bildet» kutter ingen, så der er alle med.
+  const passer = (r?: Maal) => (b: Bilde) => !r || vedBehov || egner(b, r);
+  const nokkel = [lager, utvalg, paa(p.valg.arstid), sek, look, vedBehov, `${p.b}x${p.h}`].join('|');
+  const hent = (i: number, r?: Maal, spor = '', unntatt?: string[]): Foto => velg(nokkel + spor, i, bilder, passer(r), unntatt) as Foto;
+  const hovedramme: Maal | undefined = p.stor || (p.b === 3 && p.h === 4 && look === 'kant') ? undefined : { b: B, h: H };
+  const mangler = !p.stor && !prov && k.status === 'klar' && look === 'kant' ? uvist(nokkel, bilder, passer(hovedramme)) <= 2 : !prov && k.status === 'klar' && n < 24;
+  useEffect(() => {
+    if (!mangler || !skalHente(lager, Date.now(), bilder.filter(passer(hovedramme)).length < 5 ? 60000 : Math.max(60000, sek * 3000))) return;
+    // `iShow`: ikke noe han har gjort, så det skal ikke stå i «Nylig gjort»
+    utfor('bilde.hent', { kilde, album, antall: 10, tilfeldig: true, iShow: true }).then((s) => {
+      const l = vask('bilder', (s as { bilder?: unknown }).bilder) as Bilde[] | null, kjente = new Set(samlet(lager).map((x) => x.id));
+      if (!s.ok || !Array.isArray(l)) return hentet(lager, 0);
+      hentet(lager, l.filter((x) => !kjente.has(x.id) && passer(hovedramme)(x)).length);
+      samle(lager, l);
+      settNye((x) => x + 1);
+    });
+  }, [mangler, steg, lager]);
   const zoom = useLokke(22000, paa(p.valg.zoom) && !p.stor, true);
 
   if (k.status !== 'klar' || !n) {
@@ -48,7 +72,7 @@ function Bilder(p: FlisProps) {
   const merke = (b: Foto) => [paa(p.valg.sted) ? b.sted : '', paa(p.valg.dato) && b.dato ? datoTekst(b.dato, true) : ''].filter(Boolean);
 
   if (p.stor) {
-    const b = (laast && bilder.find((x) => x.id === laast)) || hent(0);
+    const b = (laast && bilder.find((x) => x.id === laast)) || hent(steg, undefined, look === 'collage' ? '|stor' : '');
     const bla = (d: number) => { if (laast) { const i = bilder.findIndex((x) => x.id === laast); settLaast(bilder[(i + d + n) % n].id); } else settHopp((h) => h + d); };
     return (
       <Ramme p={p} stil={{ slag: 'naken' }} luft={0} under={bobla}>
@@ -78,19 +102,18 @@ function Bilder(p: FlisProps) {
     );
   }
 
-  const B = p.bredde, H = p.hoyde, vedBehov = tekstValg(p.valg.plass, 'fyll') === 'hele';
   if (look === 'polaroid' || look === 'bunke') {
     const lav = H < 220, bred = p.b > 1, tekstH = lav ? 30 : 56;
     const antall = look === 'polaroid' && !(bred && lav) ? 1 : Math.min(3, n);
     const side = H - (lav ? 24 : 40), bildeH = Math.min(side - tekstH - 10, bred && antall > 1 ? (B - 120) / 3 : 9999), hele = bildeH + tekstH + 10;
     const bredde = Math.min(B - 50, bildeH * (lav ? 1.4 : bred && antall === 1 ? 1.6 : 1.06));
-    const steg = !bred || antall === 1 ? 0 : look === 'polaroid' ? bredde + 34 : bredde * 0.8;
+    const skyv = !bred || antall === 1 ? 0 : look === 'polaroid' ? bredde + 34 : bredde * 0.8;
     return (
       <Ramme p={p} stil={{ slag: 'farge', farger: ['#5B4636', '#8A6B4F'] }} luft={0}>
         {Array.from({ length: antall }, (_, i) => antall - 1 - i).map((i) => {
-          const b = hent(i), forskyv = steg ? (i - 1) * -steg : i * 10;
+          const b = hent(steg + i, { b: bredde, h: bildeH }), forskyv = skyv ? (i - 1) * -skyv : i * 10;
           return (
-            <View key={i} pointerEvents="none" style={{ position: 'absolute', left: (B - bredde - 20) / 2 + forskyv, top: (H - hele) / 2 + (steg ? (i % 2) * 6 - 3 : i * -4), width: bredde + 20, height: hele, backgroundColor: '#FCFBF7', padding: 10, paddingBottom: 0, borderRadius: 4, transform: [{ rotate: `${[-2, 4, -5][i]}deg` }], shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 9, shadowOffset: { width: 0, height: 5 } }}>
+            <View key={i} pointerEvents="none" style={{ position: 'absolute', left: (B - bredde - 20) / 2 + forskyv, top: (H - hele) / 2 + (skyv ? (i % 2) * 6 - 3 : i * -4), width: bredde + 20, height: hele, backgroundColor: '#FCFBF7', padding: 10, paddingBottom: 0, borderRadius: 4, transform: [{ rotate: `${[-2, 4, -5][i]}deg` }], shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 9, shadowOffset: { width: 0, height: 5 } }}>
               <Utsnitt bilde={b} b={bredde} h={bildeH} heleVedBehov={vedBehov} />
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Tx str={lav ? 15 : 20} farge="#3B332B" font={FONT.hand} midt>{[b.sted, b.dato?.slice(0, 4)].filter(Boolean).join(' ')}</Tx></View>
             </View>
@@ -102,14 +125,15 @@ function Bilder(p: FlisProps) {
   }
   if (look === 'collage' && n > 2) {
     const bred = B > H, stor = bred ? { b: B * 0.62 - 3, h: H } : { b: B, h: H * 0.6 - 3 }, liten = bred ? { b: B * 0.38 - 3, h: H / 2 - 3 } : { b: B / 2 - 3, h: H * 0.4 - 3 };
+    const b0 = hent(steg, stor, '|stor'), b1 = hent(steg * 2, liten, '|liten', [b0.id]), b2 = hent(steg * 2 + 1, liten, '|liten', [b0.id, b1.id]);
     return (
       <Ramme p={p} stil={{ slag: 'naken' }} luft={0}>
-        <View style={{ flexDirection: bred ? 'row' : 'column', gap: 6 }} pointerEvents="none"><Utsnitt bilde={hent(0)} {...stor} heleVedBehov={vedBehov} /><View style={{ flexDirection: bred ? 'column' : 'row', gap: 6 }}><Utsnitt bilde={hent(1)} {...liten} heleVedBehov={vedBehov} /><Utsnitt bilde={hent(2)} {...liten} heleVedBehov={vedBehov} /></View></View>
+        <View style={{ flexDirection: bred ? 'row' : 'column', gap: 6 }} pointerEvents="none"><Utsnitt bilde={b0} {...stor} heleVedBehov={vedBehov} /><View style={{ flexDirection: bred ? 'column' : 'row', gap: 6 }}><Utsnitt bilde={b1} {...liten} heleVedBehov={vedBehov} /><Utsnitt bilde={b2} {...liten} heleVedBehov={vedBehov} /></View></View>
         <Klokke paa={paa(p.valg.klokke)} />
       </Ramme>
     );
   }
-  const b = hent(0), m = merke(b), under = paa(p.valg.teksten);
+  const b = hent(steg, hovedramme), m = merke(b), under = paa(p.valg.teksten);
   return (
     <Ramme p={p} stil={{ slag: 'naken' }} luft={0} gap={0} ytre={under ? { backgroundColor: '#1C1C1E' } : undefined}>
       <Animated.View pointerEvents="none" style={{ flex: 1, overflow: 'hidden', transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }] }}><Utsnitt bilde={b} b={B} h={under && m.length ? H - 44 : H} heleVedBehov={vedBehov} hele={p.b === 3 && p.h === 4} /></Animated.View>

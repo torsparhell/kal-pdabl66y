@@ -2,6 +2,7 @@ import type { Gjoremal, Hendelse, Vakt } from '../../fliser/data';
 import { gjoremalkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
 import { alleGivere, delAv, erHelseflis, type Kort, meldInn, samle, situasjonen } from '../kort';
 import { loftkort } from '../loft';
+import { dekning, egner, hentet, samle as samleBilder, samlet, skalHente, uvist, velg } from '../../fliser/kjente2/bildevalg';
 import { utsnitt } from '../../fliser/kjente2/utsnitt';
 import { fordel, type Maal } from '../blanding';
 import { BYTTETID, type Inn, laertPoeng, lesLaert, type Minne, rekkefolge, sjeldnere, steg, stegFlere, tilRegi, TOMT, trykket } from '../motor';
@@ -36,6 +37,24 @@ const spredt = utsnitt({ ruter: [[0.05, 0.3, 0.15, 0.2], [0.3, 0.3, 0.15, 0.2], 
 lik('tre spredte hoder i en smal flis: de to som står sammen er med, og det sies fra', [spredt.alle, spredt.x <= 0.05, spredt.x + spredt.vb >= 0.45], [false, true, true]);
 lik('landskap gir aldri uskarpe kanter', utsnitt({ ruter: [[0, 0, 1, 1]] }, hoy, 710, 170).alle, true);
 lik('uten motiv midtstilles det', [utsnitt({ ruter: [] }, hoy, 300, 300).left, utsnitt({ ruter: [] }, hoy, 300, 300).top], [50, 50]);
+
+// ---- Hvilke bilder som egner seg, og rotasjonen (Tor 29.12.2026 kl. 17.36) ----
+const bredF = { b: 710, h: 350 }, hoyF = { b: 350, h: 720 }, storF = { b: 710, h: 720 }, lavF = { b: 1060, h: 350 };
+lik('liggende og stående i hver flis', [bredF, hoyF, storF, lavF].map((r) => [egner({ maal: bredt }, r), egner({ maal: hoy }, r)]), [[true, false], [false, true], [true, true], [true, false]]);
+lik('panorama bare der det er bredt', [bredF, storF, lavF, hoyF].map((r) => egner({ maal: { b: 8000, h: 2000 } }, r)), [true, false, true, false]);
+const familie = { maal: { b: 889, h: 1162 }, motiv: { ansikter: true, viktig: true, ruter: [[0.17, 0.17, 0.12, 0.13], [0.32, 0.05, 0.15, 0.17], [0.4, 0.18, 0.1, 0.09], [0.61, 0.34, 0.12, 0.11], [0.75, 0.22, 0.18, 0.15]] as [number, number, number, number][] } };
+lik('gruppebildet hans: bare i den store flisa', [storF, bredF, lavF, { b: 350, h: 720 }].map((r) => egner(familie, r)), [true, false, false, false]);
+lik('ukjent bilde vises', [egner({}, bredF), dekning(bredt, { b: 4, h: 3 })], [true, 1]);
+const foto = (i: number, maal = bredt) => ({ id: 'f' + i, adresse: 'x', maal }), P = Array.from({ length: 8 }, (_, i) => foto(i, i % 2 ? hoy : bredt)), pass = (x: any) => egner(x, bredF);
+const vist = [0, 1, 2, 3, 4].map((x) => velg('a', x, P, pass)!.id);
+lik('bare de som egner seg, alle før noen kommer igjen', vist, ['f0', 'f2', 'f4', 'f6', 'f0']);
+lik('et valgt bilde står når nye kommer til', velg('a', 4, [foto(9), ...P], pass)!.id, 'f0');
+lik('nye kommer før de som er vist', [uvist('a', [foto(9), ...P], pass), velg('a', 5, [...P, foto(9)], pass)!.id], [1, 'f9']);
+lik('egner ingen seg, er flisa likevel ikke tom', velg('b', 0, [foto(1, hoy)], pass)!.id, 'f1');
+lik('et nødvalg byttes når et som egner seg kommer', velg('b', 0, [foto(1, hoy), foto(2)], pass)!.id, 'f2');
+lik('unntatt', velg('c', 0, P, () => true, ['f0'])!.id, 'f1');
+lik('lageret tar 30, de nyeste', [samleBilder('k', Array.from({ length: 35 }, (_, i) => foto(i))), samlet('k').length, samlet('k')[0].id, samleBilder('k', [foto(34)])], [35, 30, 'f5', 0]);
+const MIN = 60000; lik('ber sjeldnere når det ikke kommer noe', [skalHente('q', 0), skalHente('q', MIN - 1), (hentet('q', 0), skalHente('q', MIN + 1)), skalHente('q', 2 * MIN), (hentet('q', 5), skalHente('q', 3 * MIN)), skalHente('q', 5 * MIN, 3 * MIN), skalHente('q', 6 * MIN, 3 * MIN)], [true, false, false, true, true, false, true]);
 
 // ---- Kortene ----
 const s = (naa: number, v: Vakt[] = []) => situasjonen(naa, v), ider = (k: Kort[]) => k.map((x) => x.id);

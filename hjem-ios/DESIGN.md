@@ -250,4 +250,6 @@
 
 ## Bildene beskjæres etter flisa (Tor 29.12.2026 kl. 17.07: «La oss lage begge og så teste de begge to på ekte bilder»)
 - iPaden finner hodene (også folk som er snudd bort) og dyr, og husker dem etter omstart. Utsnittet regnes ut for hver flisform (`hjem-rn/fliser/kjente2/utsnitt.ts`, samme regel som `Bildeutsnitt.swift`).
-- Valget «Når ikke alle får plass» på Bilder: «Fyll flisa» (standard, som før) eller «Hele bildet» (hele bildet med uskarpe kanter, bare når noen ellers blir kuttet). Begge er på prøve til Tor har valgt. Bare i React Native-veggen.
+- Valget «Når ikke alle får plass» på Bilder: «Fyll flisa» (standard, som før) eller «Hele bildet» (hele bildet med uskarpe kanter, bare når noen ellers blir kuttet). Bare i React Native-veggen.
+- **Tor kl. 17.36: «velg Fyll Flisa som standard».** Et bilde som ikke egner seg for størrelsen, går ut av rotasjonen for den, og bare den (`kjente2/bildevalg.ts`): noen blir kuttet, eller flisa viser for lite av bildet. Med «Hele bildet» er alle med. Egner ingen seg, vises det likevel et bilde.
+- Flisa ber selv om ti nye bilder når den snart har vist alle som passer. Før var det seks bilder i timen.
