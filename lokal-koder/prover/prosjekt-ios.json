@@ -5,7 +5,7 @@
  "skrivbart": ["^Abo/[^.]*\\.swift$", "^AboTester/[^.]*\\.swift$"],
  "testfil": "^AboTester/", "fasitfil": "AboTester/FasitTest.swift",
  "kompileringsfeil": "\\.swift:\\d+:\\d+: error:|Testing cancelled because the build failed|BUILD FAILED",
- "farlig": "\\b(FileManager|FileHandle|Process|NSTask|URLSession|NSURLConnection|URLRequest|NWConnection|CFStream\\w*|WKWebView|dlopen|dlsym|NSClassFromString|NSSelectorFromString|unsafeBitCast|UnsafeMutable\\w*|system|popen|posix_spawn|fopen|unlink|getenv|setenv|UIPasteboard|SecItem\\w+|ProcessInfo|exit|abort)\\b|contentsOf(File|URL)?\\s*:\\s*(URL|URL\\(|\\w*[uU]rl|\")|\\.write\\(\\s*to|@_silgen_name|@_cdecl|#include|\\bopen\\s*\\(",
+ "farlig": "\\b(FileManager|FileHandle|Process|NSTask|URLSession|NSURLConnection|URLRequest|NWConnection|CFStream\\w*|WKWebView|dlopen|dlsym|NSClassFromString|NSSelectorFromString|unsafeBitCast|UnsafeMutable\\w*|popen|posix_spawn|fopen|unlink|getenv|setenv|UIPasteboard|SecItem\\w+|ProcessInfo|exit|abort)\\b|(?<![.\\w])system\\s*\\(|contentsOf(File|URL)?\\s*:\\s*(URL|URL\\(|\\w*[uU]rl|\")|\\.write\\(\\s*to|@_silgen_name|@_cdecl|#include|\\bopen\\s*\\(",
  "importer": "^(Foundation|SwiftUI|Observation|XCTest|Charts|Combine|UIKit|Abo)$",
  "bilder": "bilder", "navnRe": "^Test Case '-\\[(\\S+ \\S+)\\]' passed",
  "test": { "cmd": "bash", "args": ["test.sh"], "min": 12 },

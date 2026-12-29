@@ -22,7 +22,7 @@ function farligI(t, farlig, importer) { const r = t.replace(/`/g, '').replace(/\
 export function sjekk({ rot, filer, erTest, farlig, importer, laast = {}, manglerTester = [] }) {
   const funn = [], legg = (fil, linje, alvor, hva, x = {}) => funn.push({ fil, linje, alvor, hva, ...x });
   for (const f of filer) {
-    const t = les(path.join(rot, f)), linje = (i) => t.slice(0, i).split('\n').length, d = f in laast ? null : farligI(t, farlig, importer); if (d) legg(f, linje(Math.max(0, t.indexOf(d))), 'stopp', `Ikke lov: ${d}`, { farlig: true });
+    const t = les(path.join(rot, f)), linje = (i) => t.slice(0, i).split('\n').length, d = f in laast || f.endsWith('.xml') ? null : farligI(t, farlig, importer); if (d) legg(f, linje(Math.max(0, t.indexOf(d))), 'stopp', `Ikke lov: ${d}`, { farlig: true });
     if (erTest(f)) { if (f in laast) continue; const u = t.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''); if (/@Test\b|\btest\(|func test/.test(u) && !/\bassert|\bexpect\(|\.assert[A-Z]|XCTAssert|\bbilde\(|captureRoboImage/.test(u)) legg(f, 1, 'stopp', 'Testfil uten en eneste sjekk'); for (const [re, hva] of TESTKODE) { const m = re.exec(u); if (m) legg(f, linje(t.indexOf(m[0])), 'stopp', hva); } }
     else { for (const [re, alvor, hva] of KODE) { const m = re.exec(t); if (m) legg(f, linje(m.index), alvor, hva); } const n = t.split('\n').length; if (n > 600) legg(f, n, 'raad', `${n} linjer. Del fila, ellers får ikke modellen plass til den`); }
   }

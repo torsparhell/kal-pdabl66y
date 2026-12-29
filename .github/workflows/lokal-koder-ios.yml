@@ -52,7 +52,7 @@ jobs:
         run: |
           grep -q -- --modell lokal-koder/prover/ko-ios.json || exit 0
           for i in $(seq 1 200); do
-            N=0; for w in gjory-prove.yml lokal-koder.yml; do for st in in_progress queued; do
+            N=0; for w in gjory-prove.yml lokal-koder.yml; do for st in in_progress queued pending; do
               n=$(curl -s -m 20 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$w/runs?status=$st&per_page=5" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("total_count",1))' 2>/dev/null || echo 1); N=$((N+n)); done; done
             [ "$N" = 0 ] && { echo "PC-en er ledig"; exit 0; }; sleep 90; done; echo "::error::PC-en ble aldri ledig"; exit 1
       - name: Kjør køen, og lever svaret etter hver prøve

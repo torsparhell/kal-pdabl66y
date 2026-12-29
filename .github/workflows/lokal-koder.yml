@@ -22,6 +22,10 @@ jobs:
       - run: node --test lokal-koder/prover/smaa.test.mjs
       - run: node lokal-koder/prover/app.mjs abo fasit
       - run: node lokal-koder/prover/app.mjs gjory fasit
+      - name: Startappen til bildeprøven må være grønn før modellene slipper til
+        run: |
+          rm -rf ut; LOKALKI_PORT=9 timeout 900 node lokal-koder/prover/app.mjs gjory qwen-bilder --modell bit-qwen4-syn --oppgave bilder --uten krav,fasit,kontroll --start-med lokal-koder/prover/gjory/qwen-foer/src --maks 6 || true
+          L=$(find ut -name logg.json | head -1); cat "$L" | cut -c1-1500; ! grep -q "ikke grønn fra før" "$L"
   modeller:
     needs: sperrer
     if: github.actor == github.repository_owner && !contains(github.event.head_commit.message, '[ikke-modell]')
