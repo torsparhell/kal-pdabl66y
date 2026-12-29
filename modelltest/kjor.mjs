@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { lagre } from './krypt.mjs'; import { smaa, brev } from './oppgaver.mjs';
-const MODELLER = ['qwen-liten', 'gemma-4-12b', 'qwen4-35b'];
+const MODELLER = ['gemma-4-12b', 'qwen4-35b']; // qwen-liten og gemma trinn 1 er ferdig kjørt
 const rot = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-'));
 const res = { start: new Date().toISOString(), smaa: [], brev: [], logg: [] };
 
@@ -23,7 +23,7 @@ async function spor(modell, meldinger) {
   const t = Date.now();
   const kropp = { modell, strom: false, meldinger, maksTokens: 8000, temperatur: 0.2, kontekst: modell === 'qwen4-35b' ? 65536 : 32768 };
   let s = await kall('/api/chat', kropp);
-  if (s.status === 409 && s.bytt) s = await kall('/api/chat', { ...kropp, bytt: s.bytt });
+  if (s.status === 409 && (s.bytt ?? s.feil?.bytt)) s = await kall('/api/chat', { ...kropp, bytt: s.bytt ?? s.feil.bytt });
   const sek = (Date.now() - t) / 1000;
   if (s.status !== 200) res.logg.push({ modell, status: s.status, feil: s.feil ?? s.tekst });
   return { tekst: s.status === 200 ? s.tekst ?? '' : '', sek, ut: s.timings?.predicted_n ?? 0, fart: s.timings?.predicted_per_second ?? 0 };
@@ -118,7 +118,7 @@ async function trinn2(modell) {
   }
 }
 function lever(tekst) {
-  lagre('trinn12', res);
+  lagre('trinn12b', res);
   const g = (a) => spawnSync('git', ['-c', 'user.name=modelltest', '-c', 'user.email=modelltest@users.noreply.github.com', ...a], { encoding: 'utf8' });
   g(['add', 'modelltest/ut']); g(['commit', '-m', `modelltest: ${tekst} [skip ci]`]); g(['pull', '--rebase', 'origin', 'modelltest']); g(['push', 'origin', 'HEAD:modelltest']);
 }
@@ -128,13 +128,14 @@ try {
   res.grunnlinje = test(ren.d);
   for (const o of brev) { const k = nyKopi(o); o.gyldig = !k.feil && res.grunnlinje.ok && !test(k.d).ok; res.logg.push({ plantet: o.id, gyldig: o.gyldig, feil: k.feil }); }
   res.smaaKontroll = smaa.map((o) => ({ id: o.id, rodFoer: !testSmaa(o, o.kode).ok }));
-  lever('kontroll');
+  lever('kontroll b');
+  await kall('/api/last-ut', {});
   for (const modell of MODELLER) {
-    await trinn1(modell); lever(`trinn 1 ${modell}`);
+    if (modell !== 'gemma-4-12b') { await trinn1(modell); lever(`trinn 1 ${modell}`); }
     await trinn2(modell); lever(`trinn 2 ${modell}`);
     await kall('/api/last-ut', {});
   }
 } finally {
   await kall('/api/last-ut', {});
-  res.slutt = new Date().toISOString(); lagre('trinn12', res);
+  res.slutt = new Date().toISOString(); lagre('trinn12b', res);
 }

@@ -13,7 +13,7 @@ jobs:
   kjor:
     if: github.actor == github.repository_owner
     runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 300
+    timeout-minutes: 700
     defaults:
       run:
         shell: pwsh
@@ -31,6 +31,7 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - run: node modelltest/kjor.mjs
+      - run: node modelltest/trinn3.mjs
       - name: Lever krypterte svar
         if: always()
         run: |

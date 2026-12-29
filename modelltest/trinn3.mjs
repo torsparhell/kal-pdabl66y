@@ -25,7 +25,7 @@ async function spor(modell, meldinger, kontekst) {
   const t = Date.now();
   const kropp = { modell, strom: false, meldinger, maksTokens: 6000, temperatur: 0.2, kontekst };
   let s = await kall('/api/chat', kropp);
-  if (s.status === 409 && s.bytt) s = await kall('/api/chat', { ...kropp, bytt: s.bytt });
+  if (s.status === 409 && (s.bytt ?? s.feil?.bytt)) s = await kall('/api/chat', { ...kropp, bytt: s.bytt ?? s.feil.bytt });
   if (s.status !== 200) res.logg.push({ modell, status: s.status, feil: s.feil ?? s.tekst });
   return { ok: s.status === 200, tekst: s.status === 200 ? s.tekst ?? '' : '', sek: (Date.now() - t) / 1000, inn: s.timings?.prompt_n ?? 0, ut: s.timings?.predicted_n ?? 0 };
 }
@@ -97,7 +97,7 @@ Du har høyst 18 kommandoer. Koden er stor, så søk først.`;
     if (i >= 0 && !linje) { r.svar = s.tekst.slice(i, i + 3000); break; }
     const ut = linje ? await utfor(filer, linje, notater) : null;
     r.steg.push(linje ?? '(uten kommando) ' + s.tekst.slice(0, 200));
-    m.push({ role: 'assistant', content: linje ?? s.tekst.slice(0, 500) || '(tomt)' });
+    m.push({ role: 'assistant', content: (linje ?? s.tekst.slice(0, 500)) || '(tomt)' });
     m.push({ role: 'user', content: (ut ?? 'Ukjent kommando.') + (n >= 17 ? '\n\nNå må du svare med SVAR: ut fra det du har sett.' : `\n\n(${18 - n} kommandoer igjen)`) });
     // Gamle utskrifter fjernes så samtalen får plass.
     let lengde = m.reduce((a, x) => a + x.content.length, 0);
