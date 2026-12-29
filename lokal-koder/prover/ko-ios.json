@@ -1,3 +1,10 @@
 [
- { "navn": "abo-ios-fasit", "kjor": "app.mjs abo-ios fasit" }
+ {
+  "navn": "abo-ios-full",
+  "kjor": "app.mjs abo-ios full --modell bit-glimmer-3 --byggmin 70 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --maks 120"
+ },
+ {
+  "navn": "abo-ios-enkel",
+  "kjor": "app.mjs abo-ios enkel --modell bit-glimmer-3 --uten krav,fasit,bilder,kontroll,regler --maks 90 --byggmin 90"
+ }
 ]

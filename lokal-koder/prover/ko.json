@@ -7,21 +7,21 @@
  {
   "navn": "smaa-qwen-syn",
   "modell": "bit-qwen4-syn",
-  "kjor": "smaa.mjs bit-qwen4-syn --ut ut/smaa-qwen-syn.json"
+  "kjor": "smaa.mjs bit-qwen4-syn --ut ut/smaa-qwen-syn.json --maks 20"
  },
  {
   "navn": "smaa-qwen-vanlig",
   "modell": "qwen4-35b",
-  "kjor": "smaa.mjs qwen4-35b --bare regler,uklar,lur,endring --ut ut/smaa-qwen-vanlig.json"
+  "kjor": "smaa.mjs qwen4-35b --bare regler,uklar,lur,endring --ut ut/smaa-qwen-vanlig.json --maks 20"
  },
  {
   "navn": "smaa-muse",
   "modell": "bit-glimmer-3",
-  "kjor": "smaa.mjs bit-glimmer-3 --ut ut/smaa-muse.json"
+  "kjor": "smaa.mjs bit-glimmer-3 --ut ut/smaa-muse.json --maks 20"
  },
  {
   "navn": "smaa-qwen-uten-regler",
   "modell": "bit-qwen4-syn",
-  "kjor": "smaa.mjs bit-qwen4-syn --uten-regler --bare regler,lur,endring --ut ut/smaa-qwen-uten-regler.json"
+  "kjor": "smaa.mjs bit-qwen4-syn --uten-regler --bare regler,lur,endring --ut ut/smaa-qwen-uten-regler.json --maks 20"
  }
 ]
