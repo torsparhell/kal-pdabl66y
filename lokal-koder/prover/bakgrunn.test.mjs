@@ -1,0 +1,5 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { gyldig } from './bakgrunn.mjs'; import { lagIni } from './egen-motor.mjs';
+const G = { navn: 'min-p-0', basis: 'qwen4-35b', args: { 'min-p': '0.0' }, prover: ['smaa'], hvorfor: 'x' };
+test('gyldig prøve', () => assert.deepEqual(gyldig(G), []));
+test('farlige felt stoppes', () => { assert(gyldig({ ...G, navn: '../x' }).length); assert(gyldig({ ...G, prover: ['rm'] }).length); assert(gyldig({ ...G, prover: ['toString'] }).length); assert(gyldig({ ...G, args: { a: 'x; y' } }).length); assert(gyldig({ ...G, args: { a: 'x\ny' } }).length); });
+test('innstillinger som åpner maskinen, er ikke lov', () => { const m = { args: {}, filer: [{ navn: 'a.gguf' }] }; for (const k of ['host', 'port', 'log-file', 'model', 'api-key', 'path']) assert.throws(() => lagIni(m, { args: { [k]: '1' } })); assert(lagIni(m, { args: { 'min-p': '0.0' } }).includes('min-p = 0.0')); assert(!lagIni({ ...m, args: { temp: '1' } }, { args: { temp: null } }).includes('temp')); });

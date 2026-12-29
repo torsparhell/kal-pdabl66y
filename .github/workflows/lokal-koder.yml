@@ -19,7 +19,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
       - run: node lokal-koder/selvtest.mjs
-      - run: node --test lokal-koder/prover/smaa.test.mjs
+      - run: node --test lokal-koder/prover/smaa.test.mjs lokal-koder/prover/bakgrunn.test.mjs
       - run: node lokal-koder/prover/app.mjs abo fasit
       - run: node lokal-koder/prover/app.mjs gjory fasit
       - name: Startappen til bildeprøven må være grønn før modellene slipper til

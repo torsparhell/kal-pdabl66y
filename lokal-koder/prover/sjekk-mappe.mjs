@@ -1,0 +1,6 @@
+// Stopper farlig kode før den kjøres. node sjekk-mappe.mjs <mappe med prosjekt-ios-oppsett>
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { sjekk, vis } from '../sjekk.mjs';
+const HER = path.dirname(fileURLToPath(import.meta.url)), rot = path.resolve(process.argv[2]), P = JSON.parse(fs.readFileSync(path.join(HER, 'prosjekt-ios.json'), 'utf8')), laast = new Set(P.laast), gaa = (d) => fs.readdirSync(path.join(rot, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? gaa(`${d}/${e.name}`) : [`${d}/${e.name}`]));
+for (const f of P.laast) { const a = path.join(HER, 'abo-ios/skall', f); if (fs.existsSync(path.join(rot, f)) && fs.readFileSync(a, 'utf8') !== fs.readFileSync(path.join(rot, f), 'utf8')) { console.log(`error: ${f} er låst og er endret`); process.exit(1); } }
+const { funn } = sjekk({ rot, filer: P.mapper.filter((m) => fs.existsSync(path.join(rot, m))).flatMap(gaa).filter((f) => f.endsWith('.swift') && !laast.has(f)), erTest: (f) => f.startsWith('AboTester/'), farlig: P.farlig, importer: P.importer }), farlig = funn.filter((x) => x.farlig);
+if (farlig.length) { console.log(`error: Koden ble ikke kjørt, for den bruker noe som ikke er lov:\n${vis(farlig)}`); process.exit(1); }

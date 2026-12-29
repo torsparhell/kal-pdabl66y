@@ -1,0 +1,79 @@
+# OpenCode med Muse på iPhone-prøven (Tor 29.12.2026: «Ja jeg vil at du skal gjøre de forslagene»). PC-en kjører modellen og ringer ut til MacBooken over Tailscale. Ingenting på PC-en åpnes.
+# OpenCode får bare skrive i prøveappen og bare kjøre prov.sh. Oppdiktede data, publiserer ingenting.
+name: Lokal koder, OpenCode
+on:
+  push: { branches: [lokal-koder-opencode], paths: ["lokal-koder/**", ".github/workflows/lokal-koder-opencode.yml"] }
+concurrency: { group: lokal-koder-opencode, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  motor:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 170
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Start Muse og ring MacBooken
+        run: |
+          TS="/c/Program Files/Tailscale/tailscale.exe"; [ -x "$TS" ] || TS=$(command -v tailscale)
+          M=$("$TS" status --json | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>{const p=Object.values(JSON.parse(t).Peer??{}).filter(x=>x.OS==="macOS"&&x.Online);console.log(p[0]?.TailscaleIPs?.find(i=>i.includes("."))??"")})')
+          [ -n "$M" ] || { echo "::error::Fant ikke MacBooken i Tailscale"; exit 1; }; echo "::add-mask::$M"
+          node lokal-koder/prover/egen-motor.mjs bit-glimmer-3 '{"args":{"reasoning-effort":"high","parallel":"1"},"kontekst":65536}' --aapen 9981 -- tunnel.mjs ring "$M" 9974 9981 150
+  iphone:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 480
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            case "$app" in *[Bb]eta*|*Candidate*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          [ -n "$XC" ] || { echo "::error::Ingen Xcode 27.1 eller nyere"; exit 1; }
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"; echo "Xcode $BEST"
+      - name: Lag en iPhone Duo-simulator
+        run: |
+          xcrun simctl list -j devicetypes runtimes > "$RUNNER_TEMP/sim.json"
+          VALG=$(python3 - "$RUNNER_TEMP/sim.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1])); duo = next(t["identifier"] for t in d["devicetypes"] if t["name"] == "iPhone Duo")
+          r = [r for r in d["runtimes"] if r.get("isAvailable") and any(t["identifier"] == duo for t in r.get("supportedDeviceTypes", []))]
+          print(duo, max(r, key=lambda r: [int(x) for x in r["version"].split(".")])["identifier"])
+          PY
+          )
+          SIM=$(xcrun simctl create "Lokal koder $GITHUB_RUN_ID" $VALG); echo "SIM=$SIM" >> "$GITHUB_ENV"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" >/dev/null
+      - name: Hent OpenCode, og vent på modellen fra PC-en
+        run: |
+          npm i --prefix "$RUNNER_TEMP/oc" opencode-ai@1.19.6 --no-fund --no-audit >/dev/null; echo "OPENCODE=$RUNNER_TEMP/oc/node_modules/.bin/opencode" >> "$GITHUB_ENV"
+          TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale; [ -x "$TS" ] || TS=$(command -v tailscale)
+          "$TS" status --json > "$RUNNER_TEMP/ts.json"
+          read -r MEG PC <<< "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=lambda l: next(i for i in l if "." in i); print(v(d["Self"]["TailscaleIPs"]), next((v(p["TailscaleIPs"]) for p in d.get("Peer",{}).values() if p.get("HostName","").lower()=="visning"),""))' "$RUNNER_TEMP/ts.json")"; rm "$RUNNER_TEMP/ts.json"
+          echo "::add-mask::$MEG"; [ -n "$PC" ] || { echo "::error::Fant ikke PC-en"; exit 1; }; echo "::add-mask::$PC"
+          nohup node lokal-koder/prover/tunnel.mjs lytt "$MEG" "$PC" 9974 9975 > "$RUNNER_TEMP/tunnel.txt" 2>&1 & echo "TUNNEL=$!" >> "$GITHUB_ENV"
+          for i in $(seq 1 900); do [ "$(curl -s -m 15 -o /dev/null -w '%{http_code}' http://127.0.0.1:9975/health)" = 200 ] && curl -s -m 60 http://127.0.0.1:9975/v1/models | grep -q proeve && { echo "Modellen svarer"; exit 0; }; sleep 15; done; echo "::error::Modellen kom aldri"; exit 1
+      - name: La OpenCode bygge appen
+        run: rm -rf ut; mkdir ut; caffeinate -i node lokal-koder/prover/opencode.mjs opencode-muse http://127.0.0.1:9975 75 || true
+      - name: Slipp PC-en
+        if: always()
+        run: kill "$TUNNEL" 2>/dev/null || true
+      - name: Lever svaret
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}", GIT_TERMINAL_PROMPT: "0" }
+        run: |
+          [ -d ut ] || exit 0; H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"; unset GH_TOKEN; S="$RUNNER_TEMP/svar-$GITHUB_RUN_ID"
+          for i in 1 2 3 4; do rm -rf "$S"; git -c credential.helper= clone -q --depth 1 -b lokal-koder-svar "https://github.com/$GITHUB_REPOSITORY" "$S"; mkdir -p "$S/abo-ios-opencode"; cp -r ut/. "$S/abo-ios-opencode/"
+            (cd "$S" && git add -f . && git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Svar: abo-ios-opencode [skip ci]" && git -c credential.helper= -c http.extraheader="$H" push -q origin HEAD:lokal-koder-svar) && exit 0; sleep 10; done; exit 1
+      - if: always()
+        run: xcrun simctl shutdown "$SIM" 2>/dev/null; xcrun simctl delete "$SIM" || true
