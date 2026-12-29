@@ -6,7 +6,7 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
-- **Poenget med appen er sakslista og notatene i hver sak** (Tor 12.12). iPhone, Mac og artefakten skal være like i funksjon. Indigo.
+- **Poenget med appen er sakslista og notatene i hver sak** (Tor 12.12). iPhone, Mac og artefakten trenger ikke være like (Tor 29.12.2026): spør hvilke som skal endres. Indigo.
 - **Faner (iPhone):** Møter · Ta stilling · Politikk · Spør · Søk (Politikk fra 14.12). Mac: segmentert knapperad i verktøylinja, møtelista til venstre – ingen egen fanekolonne; Politikk er ⌘4 i menyen (⌘5 i artefakten).
 - **Politikk (14.12):** temaene dine (din linje, spørsmål å ta stilling til, kilder, «Brukt i møter» med organet foran møtetittelen – 22.12), kildene (hele teksten ordrett, originalen, din holdning, mine ord, mine notater, punktene med din mening per punkt, «Verdt å vite»). «Ny kilde» nederst i søylen (lenke, fil, skann). «Din politikk» i saken når saken treffer et tema (Mac: blokk i den åpne saken, også Magasin). Se seksjonen nederst.
 - **Møtelista:** datoen til venstre (ukedag over dagnummer). Rekkefølge: Pågår nå → I dag → kommende måneder → Venter på ny dato → Nylig (10.12). «Arkiverte møter (N)» nederst når det finnes noen. Raden under tittelen: «organ · kl. HH:MM», bare organet for heldagsmøter (`heldag`, 12.12). Søkefelt som filtrerer på tittel og organ. Filter i hovedkategorier (NLF og Osloforeningen · LO · SV). «Nytt møte» nederst i søylen.

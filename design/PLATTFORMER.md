@@ -1,0 +1,31 @@
+# Plattformer og avvik
+
+Tor 29.12.2026: appene skal ikke ha like funksjoner og design på tvers av plattformer. Før designendringer, nye funksjoner og feilrettinger: list opp plattformene under og spør hvilke det gjelder. Bygg bare dem.
+
+## Plattformene
+| App | Har |
+|---|---|
+| Gjøreliste | iPhone, Apple Watch, Mac, nettside, Windows (frosset) |
+| Brev | iPhone, Mac, Windows (bygges i batcher) |
+| Almanakk | iPhone, Apple Watch, Mac, Windows (frosset) |
+| Budsjett | iPhone, Mac, Windows (frosset) |
+| Regnskap | iPhone, Mac |
+| Møter | iPhone, Mac, artefakt |
+| Hjem | iPhone/iPad, Mac, Android, nettside |
+| Handle | iPhone, Mac, Android, nett |
+| Jobb | iPhone, Apple Watch, Android (parkert) |
+| Ro | iPhone, Mac |
+| Spill | iPhone, Mac |
+| Løft | iPhone, Apple Watch |
+| Mat | iPhone (Tor), Android (Elisabeth) |
+
+## Avvik fra og med 29.12.2026
+| Dato | App | Hva | Finnes på | Finnes ikke på |
+|---|---|---|---|---|
+
+## Ulikt fra før (ikke gjennomgått på nytt)
+- Gjøreliste: unntakene i `gjoreliste-ios/DESIGN.md`; Windows: `gjoreliste-windows/PARITET.md`.
+- Almanakk og Budsjett for Windows: `almanakk-windows/PARITET.md`, `budsjett-windows/PARITET.md`.
+- Brev for Windows: ctx `brev-windows-paritet`.
+- Hjem: flisene på veggskjermen finnes ikke på nettsiden (`hjem-ios/DESIGN.md`).
+- Ro og Chrome-utvidelsen Tors verktøy er to egne apper.

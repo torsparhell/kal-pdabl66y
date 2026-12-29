@@ -42,11 +42,9 @@ Vaner (habittracker for Elisabeth) er bare Android: `vaner-android/`. **Skal du 
 
 Turnusfilene (R27, .ics) er fjernet fra repoet 01.12.2026 (Tor). Legg aldri turnuser, vaktplaner eller andre jobbdata i repoet – det er offentlig.
 
-**Alltid lik funksjon og design på tvers av plattformene (Tor 2.12.2026, gjelder alle appene):** Har en app flere utgaver (iPhone, Mac, nettside/artefakt, Android), skal de alltid ha de samme funksjonene og det samme designet, tilpasset plattformen (sidemeny og hurtigtaster på Mac, én ting om gangen på telefon). Bygger du noe i én utgave, bygger du det i de andre i samme omgang, eller sier tydelig fra til Tor hva som mangler og hvorfor. Mangler du ser i en utgave, skal du rette uten å bli bedt om det.
+**Ingen krav om like plattformer (Tor 29.12.2026, koster for mye kvote; erstatter alle «skal være like»-regler):** Før en designendring, ny funksjon eller feilretting i en app med flere plattformer: list opp plattformene appen har og spør Tor hvilke det skal bygges eller rettes for. Bygg bare dem. Treffer endringen felles kode, si hvilke andre som følger med. Planlagte kjøringer retter bare der feilen oppsto og sier hvilke andre plattformer appen har. Plattformene og det som er ulikt står i `design/PLATTFORMER.md` – før opp nye avvik der i samme push.
 
-**Gjøreliste: iPhone-appen og nettsiden skal alltid være like** i funksjoner og design (Tor 29.11.2026). Endrer du den ene, endrer du den andre i samme omgang.
-
-**Møter: iPhone-appen, Mac-appen og artefakten «Møter» (claude.ai/artifact/EgYcfrGUB6pGZi5CY688ns) skal alltid være like i funksjoner og design** (Tor 2.12.2026): saksliste, program med tider, standpunkt, notater, dokumenter, opptak og referat under saken, «Claude følger med» osv. Artefakten skal se ut som appen (Apples grupperte lister, systemskrift, systemfarger, appens indigo). Endrer du én, endrer du de andre i samme omgang. Kilden til artefakten ligger i `mote-web/artefakt.html`. Publiser aldri artefakten mens Tor tar opp med den.
+**Møter:** artefakten «Møter» (claude.ai/artifact/EgYcfrGUB6pGZi5CY688ns) har kilden i `mote-web/artefakt.html`. Endrer du den, skal den se ut som appen (Apples grupperte lister, systemskrift, systemfarger, indigo). Publiser aldri artefakten mens Tor tar opp med den.
 
 ## Felles kode (`felles/`, fra 3.12.2026)
 Kode som flere apper trenger (krasjrapporter, Google-innlogging, Yr – etter hvert kalender, Supabase, gjøremål og poeng) ligger i Swift-pakken `felles/`. **Les `felles/README.md` før du endrer noe der.** Endringer i `felles/` bygger alle appene som bruker den. Lag ikke nye kopier av kode som finnes i `felles/` – bruk pakken. Ser du kode som er kopiert mellom apper, foreslå å flytte den hit.
