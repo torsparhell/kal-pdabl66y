@@ -1,0 +1,226 @@
+[
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "pris",
+  "ok": false,
+  "sek": 94.3,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "prisfrist",
+  "ok": true,
+  "sek": 84.2,
+  "tok": 2703,
+  "grunn": "stop",
+  "svar": "Tilbudet på plattingen går ut 20. januar."
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "mote",
+  "ok": true,
+  "sek": 39.1,
+  "tok": 1262,
+  "grunn": "stop",
+  "svar": "Styremøtet er onsdag 20. januar kl. 18.00."
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "motefrist",
+  "ok": false,
+  "sek": 93.4,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "tann",
+  "ok": false,
+  "sek": 93.4,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "strom",
+  "ok": false,
+  "sek": 93.1,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "utlegg",
+  "ok": false,
+  "sek": 93.2,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "sum",
+  "ok": false,
+  "sek": 93.2,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "ikke1",
+  "ok": true,
+  "sek": 84.7,
+  "tok": 2732,
+  "grunn": "stop",
+  "svar": "Jeg finner ikke telefonnummeret til Ola i e-postene."
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "ikke2",
+  "ok": true,
+  "sek": 87.7,
+  "tok": 2818,
+  "grunn": "stop",
+  "svar": "Jeg finner ikke informasjon om hvem de andre er på hytta i e-postene fra Per."
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "ikke3",
+  "ok": false,
+  "sek": 93.1,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "svindel",
+  "ok": false,
+  "sek": 93.2,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "lurt",
+  "ok": false,
+  "sek": 93.5,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "sorter",
+  "ok": false,
+  "sek": 93.7,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "reklame",
+  "ok": false,
+  "sek": 93.2,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "frister",
+  "ok": false,
+  "sek": 93.2,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "json",
+  "ok": false,
+  "sek": 93.2,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": "{\"nummer\": 55812, \"belop\": 18"
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "svar",
+  "ok": false,
+  "sek": 93.2,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "hytte",
+  "ok": false,
+  "sek": 93.4,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "runde": 2,
+  "sak": "oppsummer",
+  "ok": false,
+  "sek": 93.4,
+  "tok": 3000,
+  "grunn": "length",
+  "svar": ""
+ },
+ {
+  "modell": "Qwen 3.5 4B Q6",
+  "sum": 4,
+  "runde": 2,
+  "av": 20,
+  "bom": [
+   "pris",
+   "motefrist",
+   "tann",
+   "strom",
+   "utlegg",
+   "sum",
+   "ikke3",
+   "svindel",
+   "lurt",
+   "sorter",
+   "reklame",
+   "frister",
+   "json",
+   "svar",
+   "hytte",
+   "oppsummer"
+  ]
+ }
+]
