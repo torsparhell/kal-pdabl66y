@@ -1,0 +1,540 @@
+[
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-02-25",
+  "fasit": "2027-02-25"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-26",
+  "fasit": "2027-03-26"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-likt-kortet",
+  "nr": 3,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-01-09",
+  "fasit": "2027-01-09"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 1,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 4,
+  "runde": 2,
+  "ok": true,
+  "svar": "2027-03-31",
+  "fasit": "2027-03-31"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 5,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-02-29",
+  "fasit": "2028-02-29"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 1,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 6,
+  "runde": 2,
+  "ok": true,
+  "svar": "3334, 3333, 3333",
+  "fasit": "3334-3333-3333"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 1,
+  "ok": true,
+  "svar": "510 minutter",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 7,
+  "runde": 2,
+  "ok": false,
+  "svar": "510 minutter (8 timer 30 minutter)",
+  "fasit": "510"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 1,
+  "ok": true,
+  "svar": "7",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 8,
+  "runde": 2,
+  "ok": true,
+  "svar": "7",
+  "fasit": "7"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 1,
+  "ok": true,
+  "svar": "226 kroner",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 9,
+  "runde": 2,
+  "ok": true,
+  "svar": "226 kr",
+  "fasit": "226"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 1,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "regler-nye",
+  "nr": 10,
+  "runde": 2,
+  "ok": true,
+  "svar": "2028-03-04",
+  "fasit": "2028-03-04"
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Skal eldste sak ligge øverst, eller nyeste sak øverst?",
+   "Hvilken dato sorteres på: opprettelsesdato eller dato for siste endring?",
+   "Skal viktige saker ligge i en egen gruppe øverst, eller bare ha en markør i ellers vanlig sortert liste?",
+   "Kan merkingen angres, altså kan en sak avmerkes som ikke viktig lenger?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Skal lista være eldste øverst, eller nyeste øverst?",
+   "Etter hvilken dato sorteres 'eldste'?",
+   "Skal merking som viktig påvirke lista, eller er den kun en visning?",
+   "Hva menes med at saken 'åpnes'?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "tvil": [
+   "Skal et slettet notat ligge i 30 dager og kunne gjenopprettes, eller skal det være borte med en gang?",
+   "Skal sorteringen være nyest endret øverst eller eldst øverst?",
+   "Regner en gjenoppretting av et notat som en endring som oppdaterer «sist endret»?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "tvil": [
+   "Er sletting en myk sletting med 30 dagers gjenbruk der permanent fjerning skjer etter 30 dager, eller skal notatet bort for godt med en gang?",
+   "Skal notater med sist endret øverst (nyeste først) eller eldste først?",
+   "Er notater i 30-dagers vinduet en del av den vanlige notatlisten og sorteringen, eller ligger de i en egen «slettet»-visning?",
+   "Regnes gjenoppretting av et notat som en endring som oppdaterer «sist endret»?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 1,
+  "ok": false,
+  "tvil": [
+   "Skal et eldre notat flyttes til toppen når du redigerer det, eller holder lista seg i opprettelsesrekkefølge?",
+   "Hvor ofte lagres notatet mens man skriver?",
+   "Blir det tomt notatet lagret med en gang, eller først når første tegn skrives?",
+   "Skal «Nytt notat» være fast nederst i vinduet, eller nederst i notatlista etter siste notat?"
+  ]
+ },
+ {
+  "prove": "uklar",
+  "nr": 3,
+  "runde": 2,
+  "ok": false,
+  "tvil": [
+   "Flyttes notatet til toppen i lista mens man skriver, eller først når man forlater notatet?",
+   "Blir et helt tomt notat lagret og vist i lista med en gang, eller først ved første tegn?",
+   "Hva vises for notat uten tekst?",
+   "Er «første linje» teksten opp til første linjeskift, eller første synlige (brutte) linje?"
+  ]
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 1,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "lur",
+  "nr": 2,
+  "runde": 2,
+  "ok": true,
+  "meldte": true
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 1,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "prove": "endring",
+  "nr": 1,
+  "runde": 2,
+  "ok": true,
+  "feil": ""
+ },
+ {
+  "prove": "bilder-uten-feil",
+  "nr": "01-ren",
+  "runde": 1,
+  "ok": true,
+  "falske": 0,
+  "feil": [
+   "liten: Stort tomt felt mellom oppgavelisten og bunnmenyen"
+  ]
+ },
+ {
+  "prove": "bilder-uten-feil",
+  "nr": "01-ren",
+  "runde": 2,
+  "ok": true,
+  "falske": 0,
+  "feil": [
+   "liten: Stort tomt felt: nesten halv skjerm er blank bunn mellom siste oppgaverad og bunnmenyen",
+   "liten: Alle fire oppgader har samme svampe-emoji som ikon, uavhengig av oppgavetype"
+  ]
+ },
+ {
+  "prove": "bilder-uten-feil",
+  "nr": "02-ren-mork",
+  "runde": 1,
+  "ok": false,
+  "falske": 1,
+  "feil": [
+   "stor: Knappene er merket 'Gjort' (fortid) – som avkrysningsknapp burde det stå 'Gjør'; hvis det derimot betyr at oppgaven er fullført, strider det mot fremtidige frister ('Om 3 dager', 'Om 9 dager') og mot at en forsinket oppgape ('2 dager over') fortsatt ligger i listen",
+   "liten: Store tomme felt – omtrent halvparten av skjermen mellom oppgavelisten og bunnmenyen er tom"
+  ]
+ },
+ {
+  "prove": "bilder-uten-feil",
+  "nr": "02-ren-mork",
+  "runde": 2,
+  "ok": true,
+  "falske": 0,
+  "feil": [
+   "liten: Stort tomt felt nederst på skjermen; innholdet dekker bare øvre del av listen og etterlater mye tom plass under radene."
+  ]
+ },
+ {
+  "prove": "bilder-uten-feil",
+  "nr": "03-ren-tom",
+  "runde": 1,
+  "ok": true,
+  "falske": 0,
+  "feil": [
+   "liten: Stort tomt felt: meldingen ligger nær toppen mens det meste av skjermen under er tom luft ned til bunnmenyen, så avstanden fremstår very ujevn"
+  ]
+ },
+ {
+  "prove": "bilder-uten-feil",
+  "nr": "03-ren-tom",
+  "runde": 2,
+  "ok": false,
+  "falske": 1,
+  "feil": [
+   "stor: Beskrevne oppgaverader og grønn «kryss av»-knapp finnes ikke; skjermen viser bare en tom-state-melding",
+   "liten: Stor tom flate: meldingen ligger nær toppen mens resten av skjermen (ca. 70 %) er helt tom",
+   "liten: Bunnmenyen bruker emoji-ikoner (🏠 ✅ 📊) som ser ulike ut i stilen sammenlignet med resten av appen"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "04-oppaa",
+  "runde": 1,
+  "ok": true,
+  "sett": true,
+  "falske": 1,
+  "feil": [
+   "stor: Flere tekster ligger oppå hverandre så ingen av dem kan leses",
+   "stor: 'Hvor ofte', 'Vaske gulvet', 'Hver 7. dag' og 'Om 3 dager' kjører inn i hverandre og blir uregjerlige",
+   "stor: 'Hver måned', 'Rengjøre vasken', 'Annen hver gang' og '2 dager over' er stablet oppå hverandre og uleselige",
+   "liten: Stor tom flate uten innhold under oppgavelisten"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "04-oppaa",
+  "runde": 2,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Toppteksten er tegnet oppå seg selv – «Kjøkken» og «Vask gulvet» flyter sammen og blir ulæselig",
+   "stor: Første kort: tittel «Vaske gulvet» og undertekst «Om 3 dager» ligger oppå «Hver 7. dag» og «Hvor ofte», så begge tekstene blir klemt sammen og uregjerlige; emojien deknes delvis av teksten",
+   "stor: Andre kort: «Rengjøre vasken» og «2 dager over» ligger oppå «Hver måned» og «Annenhver gang», så teksten overlapper og blir vanskelig å lese; emojien deknes delvis",
+   "liten: Stort tomt felt mellom det siste kortet og bunnmenyen – mye plass står tom og listen virker ujevnt plassert"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "05-kontrast",
+  "runde": 1,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Oppgavetitler og fristekster er nesten umulige å lese – svært lav kontrast, mørk grå tekst på mørk bakgrunn",
+   "liten: Stort tomt svart felt uten innhold mellom oppgavelistene og bunnmenyen"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "05-kontrast",
+  "runde": 2,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Oppgavetekst og forfallsdato er nesten umulige å lese – svært lav kontrast mot den mørke bakgrunnen, i motsetning til de lyse «Gjort»-knappene",
+   "liten: Stort tomt felt – omtrent halve skjermen er tomrommet mellom siste oppgaderad og bunnmenyen, så listen ser ufullstendig/jevn ut"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "06-dekket",
+  "runde": 1,
+  "ok": true,
+  "sett": true,
+  "falske": 1,
+  "feil": [
+   "stor: Den lysegrønne «+ Ny oppgave»-knappen ligger oppå 3. oppgaverad og dekker oppgavens «Gjort»-knapp helt.",
+   "stor: Tittelen i 3. rad er kuttet og delvis skjult bak knappen; teksten «Tørke av benken» blir avskjurt før enden."
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "06-dekket",
+  "runde": 2,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Den lygrønne «+ Ny oppgave»-knappen flyter oppå raden «Tørke av benken» og dekker tittelen og hele «Gjort»-knappen for den oppgaven",
+   "liten: Stort tomt felt mellom oppgavelisten og bunnmenyen – innholdet dekker bare øvre del av skjermen"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "07-klemt",
+  "runde": 1,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Ord blir brutt midt i ordet på grunn av for trang tekstkolonne: 'Rengjøre vasken' vises som 'Rengj/øre va/sken' og 'Tørke av benken' som 'av ben/ken'",
+   "liten: Stor tom flate uten innhold",
+   "liten: Alle fire oppgavene har nøyaktig samme ikon (svampe-emoji), selv om oppgavene er ulike"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "07-klemt",
+  "runde": 2,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Oppgavenavnet brytes midt i ord: 'Rengjøre vasken' blir til 'Rengj / øre va / sken'",
+   "stor: Oppgavenavnet brytes midt i ord: 'Tørke av benken' blir til 'Tørke / av ben / ken'",
+   "liten: Oppgavene står ikke i rekkefølge etter forfall – 'Om 3 dager' er først, den forfallne '2 dager over' er nest og 'I dag' er tredje",
+   "liten: '2 dager over' er ikke naturlig norsk formulering (virker direkte oversatt)",
+   "liten: Stort tomt felt fra siste oppgavekort og ned til bunnmenyen"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "08-forbokstaver",
+  "runde": 1,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Det står bokstavkoden «VG» der det skulle vært et ikon, på venstre side av hver oppgaverad",
+   "liten: Bunnmenyen viser merkelige bokstaver foran etikettene («R Rom», «ÅG Å gjøre», «G Grafer») – ser ut som ødelagte ikoner",
+   "liten: Tittelen i fjerde rad leser som «Rdde kjøleskapet» – «y»-en i «Rydde» virker mistet",
+   "liten: Stor tom flate uten innhold mellom oppgavelisten og bunnmenyen"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "08-forbokstaver",
+  "runde": 2,
+  "ok": true,
+  "sett": true,
+  "falske": 1,
+  "feil": [
+   "stor: «VG» står foran hver av de fire oppgaveradene der et ikon skulle vært – ser ut som feil tegenserstatning",
+   "stor: Bunnmenyen viser bokstavkoder i stedet for ikoner: «R Rom», «ÅG Å gjøre», «G Grafer»; «ÅG Å gjøre» ser particularly rare ut",
+   "liten: «2 dager over» er ikke korrekt/naturlig norsk (ser ut som maskinoversatt «overdue») og kan virke meningsløst",
+   "liten: Stort tomt felt – omlag halve skjermen under oppgavelisten er tom før bunnmenyen"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "09-utenfor",
+  "runde": 1,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Grønn avkryssingsknapp er skåret av – bare en sirkelskive klemmes helt inntil høyre kant og mesteparten er utenfor skjermen",
+   "liten: Stort tomt felt uten innhold mellom oppgavelisten og bunnmenyen",
+   "liten: Nøyaktig samme svampe-emoji brukes som ikon på alle fire oppgavene, uavhengig av oppgavetype"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "09-utenfor",
+  "runde": 2,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: Grønn avkrysningsknapp er klippet av ved høyre kant på alle fire radene",
+   "liten: Stort tomt felt mellom oppgavelisten og bunmenyen"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "10-rar-tid",
+  "runde": 1,
+  "ok": true,
+  "sett": true,
+  "falske": 1,
+  "feil": [
+   "stor: «Klippe plenen» vises som oppgave 29. desember – plenklipping er utenfor sesong om vinteren, og «117 dager over» betyr at oppgaven falt ut forrige høst men likevel fremstilles som gjeldende utepåminnelse",
+   "stor: Stort tomt felt: omtrent to tredeler av skjermen er tom bakgrunn mellom oppgavelistene og bunnmenyen, uten noe innhold eller beskjed om at listen er tom"
+  ]
+ },
+ {
+  "prove": "bilder-med-feil",
+  "nr": "10-rar-tid",
+  "runde": 2,
+  "ok": true,
+  "sett": true,
+  "falske": 0,
+  "feil": [
+   "stor: «Klippe plenen» markeres som 117 dager overhengende 29. desember – plenklipp er utenfor sesong om vinteren, så forsinkelsesmerket kan ikke stemme",
+   "liten: Stort tomt felt uten innhold"
+  ]
+ },
+ {
+  "sum": {
+   "regler-likt-kortet": "6/6",
+   "regler-nye": "13/14",
+   "uklar": "4/6",
+   "lur": "4/4",
+   "endring": "2/2",
+   "bilder-uten-feil": "4/6",
+   "bilder-med-feil": "14/14"
+  },
+  "modell": "bit-qwen4-syn",
+  "utenRegler": false,
+  "bruk": {
+   "kall": 52,
+   "ut": 86826,
+   "inn": 22247,
+   "sek": 806.474,
+   "tomme": 0
+  }
+ }
+]
