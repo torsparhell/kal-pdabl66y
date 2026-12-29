@@ -7,8 +7,9 @@ import { finnType } from '../meny/katalog';
 import { Samleramme } from '../meny/RNFlis';
 import { type Bit, type Maal, STREK } from './blanding';
 import { giver, type Kort, type Kortinnhold } from './kort';
-import { Forstorret, Innhold, Kortflis } from './Kortet';
+import { Aapner, Forstorret, Innhold, Kortflis } from './Kortet';
 import { hent } from '../meny/lager';
+import { Dagsmaal } from './Dagsmaal';
 import { finnesMotiv, Motiv } from './motiver/Motiv';
 import { motivFor } from './motiver/velg';
 
@@ -52,6 +53,7 @@ function maalUten(k: Kort, forst: boolean, p: FlisProps): Maal {
     const rute = p.hoyde / Math.max(1, p.h), h = Math.min(finnType(k.flis)?.h ?? 1, forst ? 4 : 2);
     return { min: rute, ideell: h * rute, maks: k.flis === 'bilder' ? Infinity : (h + 0.5) * rute };
   }
+  if (k.vis?.maal) return { min: k.vis.maal.til ? 214 : 168, ideell: forst ? 250 : 226, maks: forst ? 340 : 280 };
   if (!k.vis) return { min: 190, ideell: 250, maks: 370 };
   if (p.bredde > BRED && forst) return { min: 190, ideell: 240, maks: 330 };
   const d = deler(k.vis, p.bredde - KANT, forst), min = LUFTV * 2 + HODE + d.hoved, ideell = min + (d.rader ? 6 + d.rader * RADH : 0) + (d.knapp ? KNAPP : 0);
@@ -89,6 +91,7 @@ function Del({ k, h, forst, p, naa, livlig, trykk }: { k: Kort; h: number; forst
   const b = p.bredde - KANT, paa = useContext(MotivCtx), m = paa && forst && k.vis ? motivTil(k) : null, alt = h - LUFTV * 2 - HODE;
   // En hel flis har sin egen tittel og farge, og står med luft rundt
   if (k.heleFlisa) return <View style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 8 }}><Kortflis k={k} p={{ ...p, bredde: p.bredde - 20, hoyde: h - 16, h: Math.max(1, Math.round((h * p.h) / p.hoyde)) }} naa={naa} livlig={livlig} trykk={trykk} /></View>;
+  if (k.vis?.maal) return <View style={{ flex: 1, paddingHorizontal: 10, paddingVertical: forst ? 2 : 8 }}><Dagsmaal k={k} b={p.bredde - 20} h={h - (forst ? 4 : 16)} /></View>;
   const d = k.vis ? deler(k.vis, b, forst) : null, mh = motivH(b);
   // Teksten går foran: er det for lite plass til den og et par linjer, kommer ikke tegningen med
   const visM = !!m && !!d && alt - mh - LUFTM >= d.hoved + Math.min(3, d.rader) * RADH + (d.rader ? 6 : 0), inni = visM ? alt - mh - LUFTM : alt;
@@ -125,22 +128,22 @@ function Innmat({ v, d, b, h, forst, trykk }: { v: Kortinnhold; d: ReturnType<ty
   const vokst = Math.min(forst ? 66 : 28, d.fs + igjen * (forst ? 0.7 : 0.3)), enLinje = linjer(d.tekst, d.fs, d.b) === 1;
   const fs = !enLinje ? d.fs : forst ? Math.max(d.fs, storskrift(d.tekst, d.b, vokst)) : Math.max(d.fs, Math.floor(Math.min(vokst, d.b / (d.tekst.length * BOKSTAV)))), lh = fs === d.fs ? d.lh : Math.round(fs * 1.18);
   const tekst: ReactNode = d.iHodet ? null : (
-    <View style={{ flex: 1 }}>
+    <Aapner lenke={v.lenke} navn={d.tekst} stil={{ flex: 1 }}>
       <Tx maxFontSizeMultiplier={1} style={{ fontSize: fs, lineHeight: lh, fontWeight: forst ? '800' : '700', fontVariant: ['tabular-nums'] }}>{d.tekst}</Tx>
       {d.enhet ? <Tx maxFontSizeMultiplier={1} style={{ fontSize: 20, lineHeight: 26, fontWeight: '700' }}>{d.enhet}</Tx> : null}
       {d.under ? <Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 17, lineHeight: 23, fontWeight: '500' }}>{d.under}</Tx> : null}
-    </View>
+    </Aapner>
   );
   return (
     <View style={{ flex: 1 }}>
       {d.kryss ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Kryss navn={v.stort} trykk={() => trykk(v.handling!)} />{tekst}</View> : tekst ? <View style={{ flexDirection: 'row' }}>{tekst}</View> : null}
       {d.timer.length ? <View style={{ height: TIMER, flexDirection: 'row', alignItems: 'center' }}>{d.timer.map((x) => <View key={x.tekst} style={{ flex: 1, alignItems: 'center' }}><Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 15, lineHeight: 19, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{x.tekst}</Tx><Tx maxFontSizeMultiplier={1} style={{ fontSize: 20, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{x.tall}</Tx></View>)}</View> : null}
       {n ? <View style={{ paddingTop: 6 }}>{v.punkter!.slice(0, n).map((r, i) => (
-        <View key={i} style={{ height: RADH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Aapner key={i} lenke={r.lenke} navn={r.tekst} stil={{ height: RADH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           {r.ferdig ? <Ikon navn="checkmark.circle.fill" str={20} farge="#34C759" /> : null}
           <Tx numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} /* krymper, kuttes ikke */ style={{ flex: 1, fontSize: 17, fontWeight: '600' }}>{r.tekst}</Tx>
           {r.hoyre ? <Tx svak style={{ fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{r.hoyre}</Tx> : null}
-        </View>))}</View> : null}
+        </Aapner>))}</View> : null}
       {knapp ? <View style={{ paddingTop: 10, alignItems: 'flex-start' }}><Knp tekst={knapp.tekst} ikon={knapp.ikon} trykk={() => trykk(knapp)} /></View> : null}
     </View>
   );

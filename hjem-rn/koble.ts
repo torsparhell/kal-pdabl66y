@@ -90,7 +90,7 @@ const EGNE: Record<string, (d: D) => Promise<Kvittering> | Kvittering> = {
     return k.find((x) => !x.ok) ?? { ok: true, id: k[0]?.id, angre: () => k.forEach((x) => x.angre?.()) };
   },
   'huskeliste.ny': (d) => (d.tekst ? app('huske.leggTil', d) : ok(be('aapneSide', { navn: 'nyttAHuske' }))),
-  'app.aapne': (d) => ok(be('aapneApp', { app: d.app, ...(d.maal ? { maal: d.maal } : {}) })),
+  'app.aapne': async (d) => ((await be('aapneApp', { app: d.app, ...(d.maal ? { maal: d.maal } : {}) })) === false ? { ok: false, feil: `${s(d.app).charAt(0).toUpperCase()}${s(d.app).slice(1)} er ikke på denne skjermen` } : { ok: true }),
   'sparing.aapne': () => ok(be('aapneSide', { navn: 'sparing' })),
   'skjerm.laasOpp': () => melding({ type: 'laasOpp' }), 'skjerm.profil': (d) => melding({ type: 'profil', id: d.id }), 'skjerm.aapneProfil': (d) => melding({ type: 'aapneProfil', id: d.id }),
   'kilde.hent': (d) => ok(be('oppdater', { hva: d.navn })), hent: (d) => ok(be('oppdater', { hva: d.kilde })),
@@ -359,10 +359,23 @@ function begynn() {
   const h = setInterval(() => { if (paaNett()) husMer(); }, 600000), g = setInterval(() => { if (paaNett()) gjoryen(); }, 60000);
   return () => { clearInterval(u); clearInterval(h); clearInterval(g); av.forEach((f) => f()); };
 }
+/** Kalenderen er endret i Almanakk, Brev eller av Claude: databasen skriver raden «kalender.endret», som kommer hit med en gang
+ *  (Tor 29.12.2026: «live-live med push»). To ganger: en henting som alt var i gang, kan ha startet før endringen. */
+let kalenderFra: unknown = null, igjenKal: ReturnType<typeof setTimeout> | undefined;
+function kalenderEndret() {
+  if (!les().klar) return;
+  const v = les().rader[P + 'kalender.endret'];
+  if (v === kalenderFra) return;
+  const forste = kalenderFra === null;
+  kalenderFra = v;
+  if (forste) return;
+  const hentKal = () => { be('oppdater', { hva: 'kalender' }).catch(() => {}); };
+  hentKal(); clearTimeout(igjenKal); igjenKal = setTimeout(hentKal, 5000);
+}
 /** Tegnes øverst i treet, så lageret og innstillingene følger tilstanden */
 let kallFra: unknown;
 export function useKobling() {
   useTilstand();
   // Kjenner appen nye handlinger, kommer knappene fram
-  queueMicrotask(() => { lokale(); const k = les().kall; if (k !== kallFra) { kallFra = k; settHarKall(harKall); } });
+  queueMicrotask(() => { lokale(); kalenderEndret(); const k = les().kall; if (k !== kallFra) { kallFra = k; settHarKall(harKall); } });
 }

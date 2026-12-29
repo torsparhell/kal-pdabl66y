@@ -42,3 +42,8 @@ Bare en synlig Smartflis gjør noe: ett blikk i minuttet, og bare kildene til fl
 - `scener.tsx`: tegningene, 320 × 96, bygget av bitene i `tegn.tsx`. `velg.ts`: vanlige ord → tegning, og lista over alvorlige ord som aldri får en. `Motiv.tsx`: bevegelsen. Alt skal se ferdig ut når det står stille.
 - Navn, steder og andre private ord ligger bare i databasen, raden `hjem.prove.rn.smart.motivord` (`{ "v": { "ord": "motiv" } }`; tomt motiv = ingen tegning). Aldri i repoet, commit-meldinger eller prøver.
 - Nytt motiv: tegn det, legg til ord, se på det med `motiver/prove/ark.sh`, prøv ordene med `motiver/prove/ord.sh`, kjør `smart/prove/kjor.sh`, og send med `send-rn.py`. En planlagt oppgave ser etter nye avtaler natt til mandag.
+
+## Reglene som velger (29.12.2026)
+- `svak: true`: kortet vises bare når det er høyst ett annet. `gjelder: [id]`: to kort om det samme står aldri samtidig. `lenke` på `vis` og på hver rad: et trykk åpner det. `vis.maal`: det grønne dagsmålkortet (`Dagsmaal.tsx`), med tallene fra kilden `poeng`.
+- Vakt: under 48 timer. Fri lenger: `kalender:fri`, og «Ingen vakt før» når det er frikjøp i dagene. Søndag kveld: uka som kommer. Etter kl. 22: det første i morgen. Gjøremål dempes midt i en avtale, 45 minutter før noe, og når dagsmålet er nådd. Husarbeid etter kl. 22 er bare det som er raskt og stille. Været ved avtalen vises bare ved nedbør eller kulde.
+- Kalenderen: `kalender_logg` får en ny rad når Almanakk, Brev eller Claude endrer noe. Triggeren `kalender_logg_signal` skriver tidspunktet i raden `hjem.prove.rn.kalender.endret`, som kommer i sanntid, og `koble.ts` henter kalenderen på nytt, og igjen etter fem sekunder. Endringer gjort utenfor Tors apper kommer fortsatt innen to minutter.

@@ -7,5 +7,5 @@ export const VARIANT: Record<Variant, { navn: string; kort: string; ikon: string
   aapen: { navn: 'Smartflis åpen', kort: 'Åpen', ikon: 'lock.open.fill', farge: '#A85A14', lys: '#FFC27A', vegg: 'den åpne veggen' },
 };
 /** Det en ny Smartflis viser fra start. Ligger som `std` i valgene; flisene fra før beholder det de hadde. */
-export const FRA_START: Record<Variant, string[]> = { laast: ['kalender'], aapen: ['kalender', 'jobb', 'gjoremal', 'brev', 'budsjett'] };
+export const FRA_START: Record<Variant, string[]> = { laast: ['kalender'], aapen: ['kalender', 'jobb', 'gjoremal', 'husarbeid', 'brev', 'budsjett'] };
 export const fraStart = (std: unknown): string[] | undefined => (std === 'laast' || std === 'aapen' ? FRA_START[std] : undefined);

@@ -1,6 +1,6 @@
 import type { Gjoremal, Hendelse, Vakt } from '../../fliser/data';
 import { motivFor, nedtelling, vaermotiv } from '../motiver/velg';
-import { gjoremalkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
+import { gjoremalkort, husarbeidkort, jobbkort, kalenderkort, vaerkort } from '../kjente';
 import { alleGivere, delAv, erHelseflis, type Kort, meldInn, samle, situasjonen } from '../kort';
 import { loftkort } from '../loft';
 import { dekning, egner, hentet, samle as samleBilder, samlet, skalHente, uvist, velg } from '../../fliser/kjente2/bildevalg';
@@ -65,7 +65,16 @@ const s = (naa: number, v: Vakt[] = []) => situasjonen(naa, v), ider = (k: Kort[
 // Motivene: vanlige ord treffer, ord som bare ligner gjør det ikke, og alvor får aldri en tegning
 for (const [t, m] of [['Nyttårsfest', 'nyttaar'], ['Olas bursdag', 'bursdag'], ['Bedriften 25år feiring', 'bursdag'], ['Styremøte (digitalt)', 'skjerm'], ['Styremøte', 'mote'], ['Medlemsmøte med middag', 'middag'], ['Trene', 'trening'], ['Turnus', null], ['Flytoget', null], ['Skift', null], ['Juli', null], ['Pappa', null], ['Trenger svar', 'brevkort'], ['Begravelse og middag', null], ['Sykehus', null], ['Støvsug gangen', 'stovsug'], ['Selg den gamle iPhonen på FINN', 'selg'], ['Tur i skogen', 'tur'], ['Datenight', 'date'], ['Kontordag', 'kontor']] as [string, string | null][]) lik(`motiv: ${t}`, motivFor(t), m);
 lik('private ord går foran, men ikke foran alvor', [motivFor('Møte Lillevik', { lillevik: 'hytte' }), motivFor('Begravelse Lillevik', { lillevik: 'hytte' }), motivFor('Lillevik', { lillevik: '' })], ['hytte', null, null]);
-lik('gjort i dag: nyeste først, og merket som ferdig', gjoremalkort([1, 3, 2].map((n) => ({ id: `g${n}`, tekst: `g${n}`, gjort: kl(0, n), husarbeid: false })) as any, s(kl(0, 12))).find((k) => k.id === 'gjoremal:gjort')?.vis?.punkter, ['g3', 'g2', 'g1'].map((tekst) => ({ tekst, ferdig: true })));
+{
+  const G = [1, 2, 3].map((n) => ({ id: `g${n}`, tekst: `g${n}`, gjort: kl(0, n + 6), husarbeid: false })) as any, D = { gjort: 18, andre: 4, nadd: true, ajour: { tekst: 'Ajour 21. jan', linje: 'Ajour 21. jan. Gjør 3 oppgaver til i dag for å bli ajour 20. jan i stedet.' } };
+  const naadd = gjoremalkort(G, s(kl(0, 12)), undefined, D)[0], paa = gjoremalkort(G, s(kl(0, 12)), undefined, { gjort: 3, maal: { verdi: 3, maal: 14, enhet: 'oppgaver' } })[0];
+  lik('dagsmålet er nådd: antallet, datoen og hva som skal til', [naadd.id, naadd.vis!.stort, naadd.vis!.enhet, naadd.vis!.maal], ['gjoremal:maal', '18', 'gjort i dag, og 4 andre ting', { ajour: 'Ajour 21. jan', til: 'Gjør 3 oppgaver til i dag for å bli ajour 20. jan i stedet.' }]);
+  lik('bunken vokser: hele linja', gjoremalkort(G, s(kl(0, 12)), undefined, { ...D, ajour: { tekst: 'Ajour: 4 til om dagen', linje: 'Du må gjøre 4 til om dagen for å komme ajour.' } })[0].vis!.maal, { ajour: 'Du må gjøre 4 til om dagen for å komme ajour.' });
+  lik('aldri en liste over det som er gjort', [naadd, paa].map((k) => k.vis!.punkter), [undefined, undefined].map((x) => x));
+  lik('ikke nådd: hvor langt han er kommet', [paa.id, paa.vis!.stort], ['gjoremal:gjort', '3 av 14']);
+  const H = [{ id: 'a', tekst: 'Støvsuge', rom: 'Stue', minutter: 25, husarbeid: true }, { id: 'b', tekst: 'Tørke benken', rom: 'Kjøkken', minutter: 5, husarbeid: true }, { id: 'c', tekst: 'Ringe', husarbeid: false }] as any;
+  lik('husarbeid: det første i lista, sent bare det stille og raske, og ikke midt i en avtale', [husarbeidkort(H, s(kl(0, 12)))[0].vis!.stort, husarbeidkort(H, s(kl(0, 23)))[0].vis!.stort, husarbeidkort(H, s(kl(0, 3))).length, husarbeidkort(H, s(kl(0, 12)), [{ start: kl(0, 11), slutt: kl(0, 13), heldag: false } as any]).length], ['Støvsuge', 'Tørke benken', 0, 0]);
+}
 lik('nedtelling', [43, 5.5, 0.25].map(nedtelling), ['1 d 19 t', '5 t 30 min', '15 min']);
 lik('været', [vaermotiv('clearsky_night', 0), vaermotiv('lightrainshowers_day', 0), vaermotiv('heavysnow', 0), vaermotiv('cloudy', 0)], ['maane', 'regn', 'sno', 'skyer']);
 lik('delene av døgnet', [4, 5, 9, 10, 16, 17, 22, 23].map((t) => delAv(kl(0, t))), ['natt', 'morgen', 'morgen', 'dag', 'dag', 'kveld', 'kveld', 'natt']);
@@ -73,7 +82,7 @@ lik('kvelden før tidligvakt', ider(jobbkort(s(kl(0, 19), [vakt(kl(1, 4, 10))]))
 lik('leggetid', jobbkort(s(kl(0, 17), [vakt(kl(1, 5))])).find((k) => k.id === 'jobb:sov')!.vis!.stort, '19:30');
 lik('på vakt: ikke noe om vakt', jobbkort(s(kl(0, 8), [vakt(kl(0, 6)), vakt(kl(1, 6))])), []);
 lik('to timer før: haster', jobbkort(s(kl(0, 4), [vakt(kl(0, 6))]))[0].vekt, 95);
-lik('nettopp ferdig, og fri lenge', ider(jobbkort(s(kl(0, 15), [vakt(kl(0, 6)), vakt(kl(3, 6))]))), ['jobb:neste', 'jobb:ferdig', 'jobb:fri']);
+lik('nettopp ferdig, og fri lenge: ikke en nedtelling til vakta', [ider(jobbkort(s(kl(0, 15), [vakt(kl(0, 6)), vakt(kl(3, 6))]))), jobbkort(s(kl(0, 15), [vakt(kl(0, 6)), vakt(kl(3, 6))]))[0].vis!.stort], [['jobb:ferdig', 'jobb:fri'], 'Ferdig']);
 const gj: Gjoremal[] = [{ id: '1', tekst: 'Vanne plantene', minutter: 5, husarbeid: true }, { id: '2', tekst: 'Levere boka', frist: '2026-12-29', husarbeid: false }, { id: '3', tekst: 'Støvsuge', minutter: 25, husarbeid: true, poeng: 20 }, { id: '4', tekst: 'Vaske badet', husarbeid: true, poeng: 30, gjort: kl(0, 8) }];
 lik('gjøremål', ider(gjoremalkort(gj, s(kl(0, 12)))), ['gjoremal:frist', 'gjoremal:liten', 'gjoremal:valg', 'gjoremal:gjort']);
 lik('aldri mas om en frist som er over', gjoremalkort([{ ...gj[1], frist: '2026-12-01' }], s(kl(0, 12)))[0].vis!.under, 'Kan tas når det passer');
@@ -149,6 +158,27 @@ lik('aldri høyere enn ramma', [100, 170, 350, 530, 710].every((h) => [false, tr
 }
 const vkt = vakt(kl(1, 6)), etter: Hendelse[] = [{ ...kal[0], id: 'e', tittel: 'Trening', start: kl(1, 16), slutt: kl(1, 17) }, { ...kal[0], id: 'f', tittel: 'Før vakta', start: kl(1, 5), slutt: kl(1, 5, 30) }];
 lik('«Etter vakta» viser bare det som kommer når vakta er over', kalenderkort(etter, s(kl(0, 20), [vkt])).find((k) => k.id === 'kalender:ettervakt')?.vis?.under, 'Trening');
+
+// ---- Reglene som gjør den klokere (Tor 29.12.2026) ----
+{
+  // Kvelden Tor spurte: ti dager til vakt, nyttårsfest om to dager, og mye gjort (29.12.2026 kl. 23.33)
+  const h = (id: string, tittel: string, start: number, timer = 1): Hendelse => ({ id, tittel, start, slutt: start + timer * T, heldag: false, kalender: 'Privat', kalenderId: '', farge: '' });
+  const K = [h('n', 'Nyttårsfest', kl(3, 15), 9), h('t', 'Trene', kl(6, 13, 30)), h('m', 'Styremøte', kl(7, 9)), h('i', 'Intromøte', kl(9, 11))], V = [vakt(kl(11, 6))], naa = kl(1, 23, 33), S = s(naa, V);
+  const G = Array.from({ length: 6 }, (_, i) => ({ id: 'g' + i, tekst: 'g' + i, gjort: kl(1, 10 + i), husarbeid: false })) as Gjoremal[];
+  const alle = [...jobbkort(S), ...kalenderkort(K, S), ...gjoremalkort([...G, ...gj], S, K, { gjort: 7, nadd: true }), ...vaerkort(vaer(naa, () => 4), S)], r = stegFlere({ ...inn(naa, alle), s: S }, { roligSiden: 0, plass: (x) => x.map((y) => y.kort.id) });
+  lik('sent på kvelden: det gjorte og fridagene, aldri dager til vakt', [r.minne.viser!, ...r.minne.ogsaa!].filter((x) => !x.startsWith('vaer')), ['gjoremal:maal', 'kalender:fri']);
+  const fri = alle.find((k) => k.id === 'kalender:fri')!.vis!;
+  lik('fri til, og det første han skal', [fri.stort, fri.under, fri.punkter![0], fri.lenke], ['Fri til 8. januar', 'Først: Nyttårsfest, torsdag 15:00', { tekst: 'Trene', lenke: { navn: 'kalender.aapne', data: { id: 't' } }, hoyre: 'Søndag 13:30' }, { navn: 'kalender.aapne', data: { id: 'n' } }]);
+  lik('frikjøp er ikke fri', kalenderkort([h('f', 'Frikjøp', kl(4, 9)), ...K], S).find((k) => k.id === 'kalender:fri')!.vis!.stort, 'Ingen vakt før 8. januar');
+  lik('etter midnatt er i morgen dagen som kommer', [kalenderkort([h('x', 'Frisør', kl(2, 10))], s(kl(2, 1))).find((k) => k.id === 'kalender:imorgen')?.vis?.enhet], ['I morgen 10:00']);
+  lik('søndag kveld: uka som kommer', kalenderkort([1, 2, 3].map((d) => h('u' + d, 'Avtale', kl(6 + d, 10))), s(kl(6, 18))).find((k) => k.id === 'kalender:uka')?.vis?.enhet, 'avtaler i uka som kommer');
+  const vekt = (l: Kort[], id: string) => l.find((k) => k.id === id)?.vekt;
+  lik('ikke mas: midt i en avtale, rett før, og en kveld med mye gjort', [gjoremalkort(gj, s(kl(0, 12))), gjoremalkort(gj, s(kl(0, 12)), [h('a', 'Møte', kl(0, 11), 2)]), gjoremalkort(gj, s(kl(0, 12)), [h('a', 'Møte', kl(0, 12, 30))]), gjoremalkort([...G.map((g) => ({ ...g, gjort: kl(0, 9) })), ...gj], s(kl(0, 19)))].map((l) => vekt(l, 'gjoremal:valg')), [50, 20, 20, 30]);
+  lik('bare det han rekker før avtalen', gjoremalkort(gj, s(kl(0, 12)), [h('a', 'Møte', kl(0, 12, 3))]).some((k) => k.id === 'gjoremal:liten'), false);
+  lik('været når avtalen starter, ikke for digitale møter', ['Tur', 'Styremøte (digitalt)'].map((t) => kalenderkort([h('a', t, kl(0, 15))], s(kl(0, 12)), vaer(kl(0, 12), () => -3, () => 1)[0] as any)[0].vis!.punkter?.[0]), [{ tekst: 'Snø når det starter', hoyre: '−3°' }, null].map((x) => x ?? undefined));
+  const to = stegFlere(inn(naa, [kort('a', 60, { flis: 'kalender', gjelder: ['n'] }), kort('b', 50, { flis: 'mote', gjelder: ['n'] }), kort('c', 40, { flis: 'vaer' }), kort('d', 80, { flis: 'jobb', svak: true })]), { roligSiden: 0, plass: (x) => x.map((y) => y.kort.id) });
+  lik('aldri to kort om det samme, og svake kort bare når det ikke er noe annet', [to.minne.viser, to.minne.ogsaa, foerst(inn(naa, [kort('d', 24, { svak: true })]))], ['a', ['c'], 'd']);
+}
 
 // ---- Regissøren ----
 const raa = [{ id: 'loft:stille:markløft', flis: 'loft', emne: 'Markløft', status: 'har stått stille på 140 kg lenge', viktig: 'mye', passer: ['kveld'] }, { id: 'vaer:na', flis: 'vaer', emne: 'Været ute nå', status: '', viktig: 'rart', passer: [] }];

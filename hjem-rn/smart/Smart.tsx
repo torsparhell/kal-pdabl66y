@@ -17,8 +17,8 @@ import { erTillatt, fliser, fliserUten, katalogFor, navnPaa, profil, valgFor } f
 import { useNa } from '../nyeFliser';
 import { fordel, STREK } from './blanding';
 import { ENDER, Flere, maalFor, MotivCtx } from './Flere';
-import { Kortflis, paaVeggen } from './Kortet';
-import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
+import { Kortflis, LenkeCtx, paaVeggen } from './Kortet';
+import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, type Lenke, samle, situasjonen } from './kort';
 import { dagskort } from './kjente';
 import { fraStart } from './variant';
 import { kiValg, laert, likte, meldKort, minnet, regien, settMinne, visSjeldnere } from './lager';
@@ -136,15 +136,19 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
     trykket.current = null; sist.current = p.stor;
   }, [p.stor]);
   const brukt = async (k: Kort, h: NonNullable<Kortinnhold['handling']>) => { likte(k.id); const s = await utfor(h.navn, h.data); boble(s.ok ? (h.navn === 'app.aapne' ? 'Åpner appen' : 'Gjort') : s.feil ?? 'Det gikk ikke', s.ok ? s.angre : undefined); };
+  // Bobla kommer bare når det ikke gikk. «Et trykk gjør ingenting» på flisa gjelder også linjene.
+  const aapne = async (l: Lenke) => { rort.current = Date.now(); const s = await utfor(l.navn, l.data); if (!s.ok) boble(s.feil ?? 'Det gikk ikke å åpne'); };
   const bytt = (id: string) => { const i = inn(Date.now()), k = finn(i, id); if (!k) return; storKort.current = null; settMinne(p.id, { ...tell(i.minne, i.s.naa), viser: id, siden: i.s.naa }); settVist({ valgt: k, kort: [k.kort] }); likte(id); };
   const livlig = p.valg.utseende !== 'tradisjonell';
   return (
+    <LenkeCtx.Provider value={p.valg.trykk === 'ingen' ? null : aapne}>
     <View style={{ flex: 1 }} onTouchStart={() => { rort.current = Date.now(); }}>
       {!viser ? <Tom livlig={livlig} />
         : p.stor ? <Stor p={p} v={viser} alle={rekkefolge(inn(naa))} naa={naa} livlig={livlig} brukt={brukt} bytt={bytt} neste={() => v.current(true)} />
         : flere ? <Toning nokkel={vist.kort.map((k) => k.id).join()} rolig={rolig}><MotivCtx.Provider value={motiver}><Flere biter={biter(vist.kort)} p={p} naa={naa} livlig={livlig} trykk={brukt} rort={(k) => { trykket.current = k; }} /></MotivCtx.Provider></Toning>
         : <Toning nokkel={viser.kort.id} rolig={rolig}><Kortflis k={viser.kort} p={p} naa={naa} livlig={livlig} trykk={(h) => brukt(viser.kort, h)} /></Toning>}
     </View>
+    </LenkeCtx.Provider>
   );
 }
 

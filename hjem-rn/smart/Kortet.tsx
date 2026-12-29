@@ -1,17 +1,26 @@
-import { useState } from 'react';
-import { View } from 'react-native';
+import { createContext, type ReactNode, useContext, useState } from 'react';
+import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Knp, Ramme, Tx, useToner } from '../egne/deler';
 import { Ikon } from '../felles';
 import type { FlisProps } from '../fliser/typer';
 import { fliser, fliserUten } from '../meny/vegg';
 import { RNFlis } from '../meny/RNFlis';
-import { giver, type Kort, type Kortinnhold } from './kort';
+import { Dagsmaal } from './Dagsmaal';
+import { giver, type Kort, type Kortinnhold, type Lenke } from './kort';
 
 // Tegner ett kort som en helt vanlig flis: ramme, tittel og innhold. Ingen merker, prikker eller knapper for selve smartheten.
 
 /** Flisa slik den står på veggen, i det oppsettet som vises eller i det andre */
 export const paaVeggen = (type: string, id?: string) => [...fliser(), ...fliserUten(true), ...fliserUten(false)].find((x) => x.type === type && (!id || x.id === id));
+
+/** Et trykk på en linje åpner akkurat det (Tor 29.12.2026). Resten av flisa gjør den stor, som før. */
+export const LenkeCtx = createContext<((l: Lenke) => void) | null>(null);
+export function Aapner({ lenke, navn, stil, children }: { lenke?: Lenke; navn: string; stil?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const aapne = useContext(LenkeCtx);
+  if (!lenke || !aapne) return <View style={stil}>{children}</View>;
+  return <Pressable onPress={() => aapne(lenke)} accessibilityRole="button" accessibilityLabel={`Åpne ${navn}`} style={({ pressed }) => [stil, pressed && { opacity: 0.5 }]}>{children}</Pressable>;
+}
 
 const BOKSTAV = 0.56;
 export function Kortflis({ k, p, naa, trykk, livlig = true }: { k: Kort; p: FlisProps; naa: number; /** Han brukte knappen på kortet */ trykk: (h: NonNullable<Kortinnhold['handling']>) => void; livlig?: boolean }) {
@@ -20,6 +29,7 @@ export function Kortflis({ k, p, naa, trykk, livlig = true }: { k: Kort; p: Flis
     const f = paaVeggen(k.flis, k.flisId) ?? { id: k.flis, type: k.flis, x: 0, y: 0, b: p.b, h: p.h };
     return <RNFlis f={{ ...f, b: p.b, h: p.h }} b={p.bredde} h={p.hoyde} stor={p.stor} maksimer={p.maksimer} />;
   }
+  if (k.vis?.maal) return <Dagsmaal k={k} b={p.bredde} h={p.hoyde} hjorne={0} />;
   const g = giver(k.flis);
   return (
     <Ramme farge={g?.farge ?? '#3A3A3C'} livlig={livlig} ikon={k.vis?.ikon ?? g?.ikon} tittel={p.visTittel ? k.tittel : undefined}>
@@ -58,9 +68,11 @@ export function Innhold({ v, b, h, trykk }: { v: Kortinnhold; b: number; h: numb
   const fs = passe(v.stort, hb, Math.max(24, hovedH), lav ? 66 : 220), sideKnapp = lav && bred && harSide;
   const hoved = (
     <View style={{ width: hb, justifyContent: 'center', ...(bred || !harSide || lav ? { flex: bred ? undefined : 1, height: bred ? h : undefined } : {}) }}>
+      <Aapner lenke={v.lenke} navn={v.stort}>
       <Tx maxFontSizeMultiplier={1} style={{ fontSize: fs, lineHeight: fs * 1.12, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{v.stort}</Tx>
       {v.enhet ? <Tx style={{ fontSize: 20 * z, lineHeight: 27 * z, fontWeight: '700' }}>{v.enhet}</Tx> : null}
       {v.under ? <Tx svak style={{ fontSize: 18 * z, lineHeight: 24 * z, fontWeight: '500' }}>{v.under}</Tx> : null}
+      </Aapner>
       {knapp && !sideKnapp && bred ? <Knapperad v={knapp} trykk={trykk} z={z} /> : null}
     </View>
   );
@@ -82,10 +94,10 @@ function Side({ v, b, h, z }: { v: Kortinnhold; b: number; h: number; z: number 
     <View style={{ height: h, justifyContent: 'center', gap: 10 }}>
       {visGraf ? <Kurve v={serie!} b={b} h={gh} farge={t.sterk} bunn={t.bunn} /> : null}
       {rader.length ? <View>{rader.map((r, i) => (
-        <View key={i} style={{ minHeight: rh + luft, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Aapner key={i} lenke={r.lenke} navn={r.tekst} stil={{ minHeight: rh + luft, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Tx numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} /* krymper, kuttes ikke */ style={{ flex: 1, fontSize: 18 * z, fontWeight: '600' }}>{r.tekst}</Tx>
           {r.hoyre ? <Tx svak style={{ fontSize: 17 * z, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{r.hoyre}</Tx> : null}
-        </View>))}</View> : null}
+        </Aapner>))}</View> : null}
     </View>
   );
 }
