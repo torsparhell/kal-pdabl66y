@@ -1,0 +1,9 @@
+{
+ "app": "gjory",
+ "navn": "opus-retter",
+ "skjult": "27/28",
+ "feilet": [
+  "d_ny_oppgave"
+ ],
+ "logg": "> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED\nSkjultAppTest > d_ny_oppgave FAILED\n> Task :app:testDebugUnitTest FAILED\n* What went wrong:\nBUILD FAILED in 1m 42s"
+}

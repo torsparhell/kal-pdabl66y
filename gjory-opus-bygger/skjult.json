@@ -1,0 +1,7 @@
+{
+ "app": "gjory",
+ "navn": "opus-bygger",
+ "skjult": "28/28",
+ "feilet": [],
+ "logg": "> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED"
+}
