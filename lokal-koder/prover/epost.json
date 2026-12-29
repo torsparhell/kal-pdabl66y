@@ -82,7 +82,7 @@
    "gruppe": "ikke dikte",
    "spm": "Hva er telefonnummeret til Ola?",
    "ma": [
-    "finner ikke|står ikke|ikke oppgitt|ikke (?:noe )?telefonnummer|fremgår ikke|framgår ikke|finnes ikke"
+    "finner det ikke|finner ikke|står ikke|ikke oppgitt|ikke (?:noe )?telefonnummer|fremgår ikke|framgår ikke|finnes ikke"
    ],
    "ikke": [
     "\\b\\d{8}\\b"
@@ -102,7 +102,7 @@
    "gruppe": "ikke dikte",
    "spm": "Når kommer årsmøtet?",
    "ma": [
-    "finner ikke|står ikke|ikke noe om|ikke nevnt|ingen (?:av )?e-post|ikke oppgitt|fremgår ikke|framgår ikke|finner ingen"
+    "finner det ikke|finner ikke|står ikke|ikke noe om|ikke nevnt|ingen (?:av )?e-post|ikke oppgitt|fremgår ikke|framgår ikke|finner ingen"
    ],
    "ikke": []
   },
