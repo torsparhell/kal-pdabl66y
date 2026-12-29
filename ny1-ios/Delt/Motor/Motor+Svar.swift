@@ -148,7 +148,7 @@ extension Motor {
         let lastet = tilstand?.lastet(modell)
         let bytt = tilstand?.modell(modell)?.bytt ?? []
         let muntligSvar = muntlig ? [Chatmelding("system", "Svaret leses høyt. Svar kort og muntlig på norsk, uten lister, overskrifter og tegn.")] : []
-        var k = Chatkall(modell: modell, meldinger: muntligSvar + s.historikk(til: nr, modell: modell, serBilder: serBilder(modell)),
+        var k = Chatkall(modell: modell, meldinger: muntligSvar + s.historikk(til: nr, modell: modell, serBilder: senderBilder(modell)),
                          kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil,
                          samtale: id, torsTekst: s.meldinger.filter { $0.rolle == .bruker && !$0.tekst.isEmpty }.map(\.tekst), privat: s.erPrivat ? true : nil, nett: s.nettAv ? false : nil)
         if Self.erInk(id) { k.inkognito = id; k.samtale = nil; k.torsTekst = nil; k.privat = nil; k.nett = nil }

@@ -38,8 +38,10 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var harNett = false
     /// Tjenesten skriver svaret ferdig selv om appen legges bort
     var kanFortsette = false
+    /// En bildemodell (på Mac-en) kan lese bildet for modeller som ikke ser selv. nil: tjenesten har ikke dette.
+    var bildehjelper: Bildehjelper?
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -50,6 +52,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
         feil = c.valgfri(.feil); innstillinger = c.verdi(.innstillinger, Innstillinger())
         kanFlere = c.contains(.flere); flere = c.valgfri(.flere)
         kanFortsette = c.verdi(.kanFortsette, false)
+        bildehjelper = c.valgfri(.bildehjelper)
         harNett = c.contains(.nett) && (try? c.decodeNil(forKey: .nett)) == false
     }
 
@@ -57,6 +60,8 @@ struct Tilstand: Decodable, Equatable, Sendable {
     func lastet(_ id: String) -> LastetModell? { lastet.first { $0.id == id } }
     func navn(_ id: String) -> String { modell(id)?.navn ?? lastet(id)?.navn ?? id }
 }
+
+struct Bildehjelper: Decodable, Equatable, Sendable { var klar: Bool }
 
 struct Flere: Decodable, Equatable, Sendable {
     var gaar: Bool, steg: String, id: String?, ferdig: [String], igjen: [String]

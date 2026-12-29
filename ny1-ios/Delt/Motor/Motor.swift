@@ -301,7 +301,10 @@ final class Motor {
         let l = ink ? lastetTekst.filter { usensurert($0.id) } + lastetTekst.filter { !usensurert($0.id) } : lastetTekst.filter { !usensurert($0.id) }
         return l.first { $0.id == (ink ? inkModell : valg.skrivTil) } ?? l.first(where: \.erKlar) ?? l.first
     }
-    func serBilder(_ id: String) -> Bool { tilstand?.modell(id)?.kanSeBilder ?? false }
+    /// Modellen ser selv, eller bildehjelperen kan lese bildet for den nå. Hjelperen brukes aldri i inkognito.
+    func serBilder(_ id: String) -> Bool { tilstand?.modell(id)?.kanSeBilder == true || (ink == nil && !usensurert(id) && tilstand?.bildehjelper?.klar == true) }
+    /// Bildene skal være med i meldingen. PC-en husker det som er lest, også når Mac-en er borte.
+    func senderBilder(_ id: String) -> Bool { tilstand?.modell(id)?.kanSeBilder == true || (ink == nil && !usensurert(id) && tilstand?.bildehjelper != nil) }
 
     func forslag(bilder: Bool) -> [Modell] {
         guard let t = tilstand else { return [] }
