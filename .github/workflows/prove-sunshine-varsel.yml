@@ -1,0 +1,22 @@
+name: Prøve Sunshine-varsel (Windows)
+on:
+  push:
+    branches: [prove-sunshine-varsel]
+    paths: ['visning/sunshine-varsel/*.ps1', '.github/workflows/prove-sunshine-varsel.yml']
+permissions:
+  contents: write
+jobs:
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prøv
+        shell: powershell
+        run: ./visning/sunshine-varsel/prove.ps1 *>&1 | Tee-Object visning/sunshine-varsel/resultat.txt; exit $LASTEXITCODE
+      - name: Lagre bilde og svar
+        if: always()
+        shell: bash
+        run: |
+          git config user.name prove; git config user.email prove@users.noreply.github.com
+          git add -f visning/sunshine-varsel; git commit -m "Prøveresultat"; git push
