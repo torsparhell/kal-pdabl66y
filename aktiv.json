@@ -1,5 +1,5 @@
 {
- "navn": "gjory-ios-muse-rask-tor-feller-2",
+ "navn": "rett-gjory-seks-av-muse-rask-bevis",
  "slag": "opencode",
  "app": "gjory-ios",
  "basis": "bit-glimmer-3-rask-hoy",
@@ -9,7 +9,7 @@
   },
   "kontekst": 131072
  },
- "min": 90,
+ "min": 60,
  "run": "52638319297",
- "tid": "2026-12-30T01:48:56.545Z"
+ "tid": "2026-12-30T02:29:51.625Z"
 }
