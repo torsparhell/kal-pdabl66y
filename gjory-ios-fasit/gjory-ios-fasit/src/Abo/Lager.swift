@@ -8,8 +8,8 @@ import Observation
     var antallIKo: Int { ko.count }
     private let tjener: any Tjener
     init(_ tjener: any Tjener) { self.tjener = tjener }
-    func synk() async -> Bool { while let p = paagaar { _ = await p.value }; let t = Task { defer { paagaar = nil }; return await kjor() }; paagaar = t; return await t.value }
-    private func kjor() async -> Bool { do { while let e = ko.first { try await tjener.send(e); ko.removeFirst() }; let h = try await tjener.hent(); innhold = ko.reduce(h) { $0.med($1) }; return true } catch { return false } }
+    func synk() async -> Bool { let t = Task { defer { paagaar = nil }; return await kjor() }; paagaar = t; return await t.value }
+    private func kjor() async -> Bool { do { while let e = ko.first { ko.removeFirst(); try await tjener.send(e) }; let h = try await tjener.hent(); innhold = ko.reduce(h) { $0.med($1) }; return true } catch { return false } }
     private func gjor(_ e: Endring) { innhold = innhold.med(e); ko.append(e) }
     @discardableResult func nyttRom(_ navn: String) -> Rom { let r = Rom(id: UUID().uuidString, navn: navn); gjor(.nyttRom(r)); return r }
     func nyOppgave(_ o: Oppgave) { gjor(.nyOppgave(o)) }
@@ -20,6 +20,6 @@ import Observation
     }
     func angre(_ gjortId: String) {
         guard let g = innhold.gjort.first(where: { $0.id == gjortId }) else { return }; gjor(.slettGjort(id: gjortId)); let b = foer[gjortId], siste = innhold.gjort.filter { $0.oppgaveId == g.oppgaveId }.map(\.dato).max()
-        var f: [Felt] = [.sistGjort([siste, b?.sistGjort].compactMap { $0 }.max())]; if let b { f.append(.tur(b.tur)) }; gjor(.endreOppgave(id: g.oppgaveId, felt: f))
+        let f: [Felt] = [.sistGjort([siste, b?.sistGjort].compactMap { $0 }.max())]; gjor(.endreOppgave(id: g.oppgaveId, felt: f))
     }
 }

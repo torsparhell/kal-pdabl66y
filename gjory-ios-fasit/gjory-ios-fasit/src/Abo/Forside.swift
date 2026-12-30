@@ -17,7 +17,7 @@ struct Forside: View {
     private func kryss(_ o: Oppgave) { angre = lager.gjort(o.id, meg, iDag); synk() }
 }
 struct Rad: View { let o: Oppgave, iDag: Dag, kryss: (Oppgave) -> Void
-    var body: some View { HStack { VStack(alignment: .leading) { Text(o.navn); Text(Regler.statusTekst(o, iDag: iDag)).font(.caption).foregroundStyle(.secondary); ProgressView(value: min(1, max(0, Double(Regler.dagerIgjen(o, iDag: iDag) ?? 0) / Double(max(1, o.intervallDager))))) }; Button { kryss(o) } label: { Image(systemName: "checkmark.circle").font(.title2) }.buttonStyle(.borderless).accessibilityLabel("Gjort: \(o.navn)") } } }
+    var body: some View { HStack { VStack(alignment: .leading) { Text(o.navn); Text(Regler.statusTekst(o, iDag: iDag)).font(.caption).foregroundStyle(.secondary); ProgressView(value: min(1, max(0, Double(Regler.dagerIgjen(o, iDag: iDag) ?? 0) / Double(max(1, o.intervallDager))))) }; Button { kryss(o) } label: { Image(systemName: "checkmark.circle").font(.title2) }.accessibilityLabel("Gjort: \(o.navn)") } } }
 struct Rommet: View { let lager: Lager, rom: Rom, iDag: Dag, kryss: (Oppgave) -> Void, synk: () -> Void
     @State private var ny = false; @State private var navn = ""
     var body: some View {
