@@ -409,16 +409,16 @@ public class LagerTests
     });
 
     [Fact]
-    public void Digitale_moter_merkes_en_gang_uten_beskjed() => Kjor(async r =>
+    public void Appen_endrer_aldri_titler_selv() => Kjor(async r =>
     {
         r.Google.Legg(r.Privat, "a1", "Statusmøte", P(1, 6, 8), P(1, 6, 9), mer: u => { u.Sted = "https://teams.microsoft.com/l/meetup-join/x"; u.Deltakere = [Rigg.Ola]; });
         r.Google.Alt[(r.Privat.Id, "a1")]["summary"] = "Statusmøte";
         r.Google.Legg(r.Privat, "a2", "Frokost", P(1, 6, 8), P(1, 6, 9));
         await r.HentAsync();
         await r.HentAsync();
-        var k = Assert.Single(r.Google.Kall);
-        Assert.Equal(("Statusmøte (digitalt)", false), (k.Felt!.Str("summary"), k.Send));
-        Assert.Contains(r.Paa(1, 6), h => h.Tittel == "Statusmøte (digitalt)");
+        // «(digitalt)» settes av serveren (Tor 30.12.2026), aldri herfra
+        Assert.Empty(r.Google.Kall);
+        Assert.Contains(r.Paa(1, 6), h => h.Tittel == "Statusmøte");
     });
 
     [Fact]

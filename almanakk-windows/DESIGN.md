@@ -46,3 +46,4 @@ endrer ingenting. Knappene gjør resten.
 ## Historikk
 
 - 26.12.2026: Første utgave, etter Tors godkjente skisse.
+- 30.12.2026: Appen setter ikke lenger «(digitalt)» i titlene, det gjør serveren (Tor kl. 14.40: «er i bruk og må fikses»).
