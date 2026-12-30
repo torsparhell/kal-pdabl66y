@@ -1,5 +1,87 @@
 [
  {
+  "navn": "rett-gjory-muse-tor-av-muse-rask-feller-bevis",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
+  "navn": "innboks-muse-rask",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
+ },
+ {
+  "navn": "innboks-muse-liten",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "glimmer-liten",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
+ },
+ {
+  "navn": "innboks-gemma12",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "gemma-4-12b",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
+ },
+ {
+  "navn": "rett-gjory-seks-av-muse-liten",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "glimmer-liten",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
+  "navn": "opencode-muse-liten",
+  "slag": "opencode",
+  "app": "abo-ios",
+  "basis": "glimmer-liten",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 45
+ },
+ {
   "navn": "gjory-ios-full",
   "slag": "ios",
   "kjor": "app.mjs gjory-ios full --modell bit-glimmer-3 --kontroll bit-qwen4-syn --oyne bit-qwen4-syn --byggmin 80 --maks 120"
