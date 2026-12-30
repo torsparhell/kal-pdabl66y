@@ -334,7 +334,7 @@ struct ReactVegg: View {
         .onChange(of: vegg.rediger) { følgNærhet(); bro.meldTilstand() }
         .onChange(of: vegg.oppsett) { bro.meldTilstand() }
         .onChange(of: vegg.visLeggTil) { if vegg.visLeggTil { vegg.visLeggTil = false; bro.leggTil() } }
-        .onDisappear { vegg.rediger = false; kode.veggen(false) }
+        .onDisappear { vegg.rediger = false; kode.veggen(false); Lytter.shared.stopp(); Tale.shared.stopp() }
     }
 
     /// Oppsettet bytter av seg selv, men aldri midt i en redigering (som på den vanlige veggen)
@@ -416,7 +416,7 @@ struct RNSidevisning: View {
         .background { GeometryReader { g in Color.clear.onChange(of: g.safeAreaInsets, initial: true) { _, i in RNBro.shared.kant = Self.kant(i) } } }
         .background { Tilbakesveip() }
         .onReceive(RNBro.shared.lukkSide) { lukk() }
-        .onDisappear { RNBro.shared.kant = [:]; RNBro.shared.dybde = 0 }
+        .onDisappear { RNBro.shared.kant = [:]; RNBro.shared.dybde = 0; Lytter.shared.stopp(); Tale.shared.stopp() }
         .task { await ProveData.shared.hent(); kode.start(); klar = true }
     }
     private static func kant(_ i: EdgeInsets) -> [String: Any] {
