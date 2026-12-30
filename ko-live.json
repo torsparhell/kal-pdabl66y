@@ -230,6 +230,34 @@
   "min": 90
  },
  {
+  "navn": "gjory-ios-qwen-tor-feller-oyne",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 90
+ },
+ {
+  "navn": "rett-gjory-seks-av-qwen-2",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
   "navn": "gjory-ios-muse-rask-tor-feller-3",
   "slag": "opencode",
   "app": "gjory-ios",
@@ -384,5 +412,19 @@
    "kontekst": 131072
   },
   "min": 90
+ },
+ {
+  "navn": "rett-gjory-seks-av-qwen-bevis",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
  }
 ]
