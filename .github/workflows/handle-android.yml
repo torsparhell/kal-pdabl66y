@@ -114,6 +114,36 @@ jobs:
           echo "### Handle.apk bygg ${{ github.run_number }} er lagt ut" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/${{ github.repository }}/releases/download/handle-android/Handle.apk" >> "$GITHUB_STEP_SUMMARY"
 
+      # Elisabeth får Handle fra Google Play, i den tomme appen som lå klar til henne (e2 / no.sparhell.app04, Tor 30.12.2026).
+      - name: Bygg og send til Google Play (intern testing)
+        if: env.SIGNERT == 'ja' && github.ref == 'refs/heads/main'
+        working-directory: handle-android
+        env:
+          HANDLE_PLAY_PAKKE: no.sparhell.app04
+        run: |
+          set -o pipefail
+          echo "FRA_MINUTT=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
+          gradle --no-daemon bundleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          mkdir -p "$GITHUB_WORKSPACE/ut" && cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/ut/Handle.aab"
+
+      - name: Last opp til Google Play
+        if: env.SIGNERT == 'ja' && github.ref == 'refs/heads/main'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: no.sparhell.app04
+          releaseFiles: ut/Handle.aab
+          track: internal
+          status: completed
+
+      - name: Se at utgaven ligger i intern testing, og sett navnet i Play
+        if: env.SIGNERT == 'ja' && github.ref == 'refs/heads/main'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 trening/ny-app/play_spor.py e2 "$FRA_MINUTT"
+          python3 trening/ny-app/play_navn.py e2 || echo "::warning::Navnet i Google Play ble ikke byttet."
+
       - name: Slett nøkkelen
         if: always()
         run: rm -f "$RUNNER_TEMP/handle.jks"

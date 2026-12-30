@@ -8,15 +8,19 @@ plugins {
 val nokkelFil = System.getenv("HANDLE_KEYSTORE")
 val nokkelPassord = System.getenv("HANDLE_KEYSTORE_PASSWORD")
 
+// Play-utgaven til Elisabeth (30.12.2026) går ut under den tomme appen som lå klar (e2, pakken no.sparhell.app04).
+val playPakke: String? = System.getenv("HANDLE_PLAY_PAKKE")
+
 android {
     namespace = "no.sparhell.handle"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "no.sparhell.handle"
+        applicationId = playPakke ?: "no.sparhell.handle"
         minSdk = 26
-        targetSdk = 35
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        targetSdk = if (playPakke != null) 36 else 35
+        // Play: minutter siden 1970, som den tomme appen brukte, så koden alltid stiger.
+        versionCode = if (playPakke != null) (System.currentTimeMillis() / 60000).toInt() else (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0.5"
     }
 
