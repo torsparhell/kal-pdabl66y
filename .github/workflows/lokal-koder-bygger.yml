@@ -1,0 +1,17 @@
+# Legger inn eller oppdaterer den faste byggetjenesten til Lokal KI på MacBooken (Tor 30.12.2026). Se lokal-koder/bygger/. Loggen viser bare om den går, aldri hva den bygger.
+name: Lokal KI, byggetjenesten på MacBooken
+on:
+  push: { branches: [lokal-koder-bygger], paths: ["lokal-koder/**", ".github/workflows/lokal-koder-bygger.yml"] }
+concurrency: { group: lokal-koder-bygger, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  installer:
+    if: github.actor == github.repository_owner
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: bash lokal-koder/bygger/installer.sh
