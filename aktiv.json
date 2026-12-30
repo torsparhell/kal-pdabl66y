@@ -1,16 +1,15 @@
 {
- "navn": "bilder-muse-rask",
+ "navn": "gjory-opencode-muse-rask",
  "slag": "opencode",
- "app": "gjory-ios",
+ "app": "gjory",
  "basis": "bit-glimmer-3-rask-hoy",
  "spes": {
   "args": {
    "parallel": "1"
   },
-  "kontekst": 32768,
-  "syn": "unsloth/Muse-Glimmer-1.5-30B-GGUF"
+  "kontekst": 131072
  },
- "min": 30,
+ "min": 90,
  "run": "52711695642",
- "tid": "2026-12-30T10:52:11.678Z"
+ "tid": "2026-12-30T11:15:16.563Z"
 }
