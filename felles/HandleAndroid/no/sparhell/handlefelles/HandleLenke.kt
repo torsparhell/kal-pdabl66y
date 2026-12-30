@@ -17,6 +17,7 @@ data class HandleLenke(val adresser: List<String>, val egenTekst: String) {
             for (ord in tekst.split(Regex("\\s+")).filter { it.isNotEmpty() }) {
                 var k = ord.trim { it in TEGN_RUNDT }.toString()
                 // En parentes som hører til adressen («…/Mars_(planet)»), beholdes
+                // balanse-ok: parentesene her står i tekststrenger
                 if (k.contains("(") && !k.endsWith(")") && ord.contains("$k)")) k += ")"
                 val liten = k.lowercase()
                 val adresse = when {

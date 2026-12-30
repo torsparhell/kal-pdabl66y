@@ -20,6 +20,7 @@ struct HandleLenke: Equatable {
         for ord in tekst.split(whereSeparator: \.isWhitespace).map(String.init) {
             var k = ord.trimmingCharacters(in: Self.tegnRundt)
             // En parentes som hører til adressen («…/Mars_(planet)»), beholdes
+            // balanse-ok: parentesene her står i tekststrenger
             if k.contains("("), !k.hasSuffix(")"), ord.contains(k + ")") { k += ")" }
             let liten = k.lowercased()
             if liten.hasPrefix("http://") || liten.hasPrefix("https://") || liten.hasPrefix("www."),
