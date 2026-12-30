@@ -9,7 +9,7 @@ import Observation
     private let tjener: any Tjener
     init(_ tjener: any Tjener) { self.tjener = tjener }
     func synk() async -> Bool { let t = Task { defer { paagaar = nil }; return await kjor() }; paagaar = t; return await t.value }
-    private func kjor() async -> Bool { do { while let e = ko.first { ko.removeFirst(); try await tjener.send(e) }; let h = try await tjener.hent(); innhold = ko.reduce(h) { $0.med($1) }; return true } catch { return false } }
+    private func kjor() async -> Bool { do { while let e = ko.first { try await tjener.send(e); if !ko.isEmpty { ko.removeFirst() } }; let h = try await tjener.hent(); innhold = ko.reduce(h) { $0.med($1) }; return true } catch { if !ko.isEmpty { ko.removeFirst() }; return false } }
     private func gjor(_ e: Endring) { innhold = innhold.med(e); ko.append(e) }
     @discardableResult func nyttRom(_ navn: String) -> Rom { let r = Rom(id: UUID().uuidString, navn: navn); gjor(.nyttRom(r)); return r }
     func nyOppgave(_ o: Oppgave) { gjor(.nyOppgave(o)) }
