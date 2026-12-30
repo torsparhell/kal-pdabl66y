@@ -1,6 +1,6 @@
 // Kodejobbene Tor bestiller i Lokal KI (30.12.2026). Kjører på PC-en: gir MacBooken modellen og jobbene, og tar imot fremgang, bilder og kode.
 // node tor-pc.mjs <port> <stoppfil>   Hører bare på 127.0.0.1; MacBooken kommer inn gjennom tunnel.mjs. Skriver aldri innhold i loggen, for den er offentlig.
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+import { spawn } from 'node:child_process'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 const [port, stoppfil = ''] = process.argv.slice(2), ROT = process.env.JOBBMAPPE ?? 'N:\\LokalKI\\kodejobb', LK = process.env.LOKALKI_LOKAL ?? 'http://127.0.0.1:9932', RESERVE = 'muse-3bit';
 const ID = /^[a-z0-9-]{3,60}$/, NAVN = /^[\w-]{1,60}\.(png|jpe?g|webp)$/, KODE = /^(Abo|AboTester|AboUITester)\/[\w-]{1,60}\.swift$/, les = (f, e = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return e; } }, skriv = (f, d) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, d); fs.renameSync(t, f); };
 const jobber = () => (fs.existsSync(ROT) ? fs.readdirSync(ROT) : []).filter((n) => ID.test(n)).map((n) => ({ n, j: les(path.join(ROT, n, 'jobb.json')), s: les(path.join(ROT, n, 'status.json'), {}) })).filter((x) => x.j).sort((a, b) => a.j.laget.localeCompare(b.j.laget));
@@ -24,3 +24,5 @@ http.createServer({ requestTimeout: 0, headersTimeout: 60000 }, async (q, r) => 
   else return json(r, {}, 404); json(r, { ok: true });
 } catch (e) { if (!r.headersSent) json(r, { error: { message: 'feil' } }, 500); else r.destroy(); } }).listen(Number(port), '127.0.0.1', () => console.log('Venter på bestillinger'));
 if (stoppfil) setInterval(() => { if (fs.existsSync(stoppfil) && Date.now() - opptatt > 30000) { console.log('Pausen er over'); process.exit(0); } }, 5000);
+// Måling mens Tor spiller: skjermminne hvert 15. sekund, bare lokalt. Farten står i Lokal KI sin fart.jsonl.
+if (process.platform === 'win32') setInterval(() => { const q = spawn('nvidia-smi', ['--query-gpu=memory.used,memory.free,utilization.gpu', '--format=csv,noheader,nounits'], { windowsHide: true }); let u = ''; q.on('error', () => {}); q.stdout.on('data', (d) => (u += d)); q.on('close', () => { const [brukt, ledig, last] = u.trim().split(',').map(Number); try { fs.appendFileSync(path.join(ROT, '..', 'maal-prove.jsonl'), JSON.stringify({ tid: new Date().toISOString(), modell: 'lokal-ki', brukt, ledig, last }) + '\n'); } catch {} }); }, 15000).unref();
