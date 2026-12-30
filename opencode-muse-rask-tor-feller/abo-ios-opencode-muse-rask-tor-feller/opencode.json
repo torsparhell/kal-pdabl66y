@@ -1,0 +1,22 @@
+{
+ "app": "abo-ios",
+ "minutter": 7.7,
+ "groent": true,
+ "omganger": 1,
+ "verktoy": 73,
+ "avvist": 1,
+ "regler": "tor+feller",
+ "retting": false,
+ "design": {
+  "brudd": 0,
+  "hvilke": [],
+  "foelger": "8/12",
+  "mangler": [
+   "TabView",
+   "dra for å oppdatere",
+   "tomme lister forklares",
+   "haptikk"
+  ],
+  "linjer": 288
+ }
+}
