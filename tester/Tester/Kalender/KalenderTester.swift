@@ -244,11 +244,10 @@ final class HendelseTester: XCTestCase {
         XCTAssertNil(ut[0].existing)
     }
 
-    func testDigitaleMoterMerkesEnGang() {
+    func testDigitaleMoterKjennesIgjen() {
         let teams = URL(string: "https://teams.microsoft.com/l/x")
-        XCTAssertEqual(Digitalt.tittel("Styremøte", digital: Digitalt.erDigital(sted: nil, notater: nil, video: teams)), "Styremøte (digitalt)")
-        XCTAssertEqual(Digitalt.tittel("Styremøte (digitalt)", digital: true), "Styremøte (digitalt)")
-        XCTAssertEqual(Digitalt.tittel("Teams med Per", digital: true), "Teams med Per")
+        XCTAssertTrue(Digitalt.erDigital(sted: nil, notater: nil, video: teams))
+        XCTAssertEqual(["Styremøte (digitalt)", "Teams med Per", "Styremøte"].map(Digitalt.erMerket), [true, true, false])
         XCTAssertFalse(Digitalt.erDigital(sted: "Møterom 3", notater: nil, video: teams), "booket møterom er et fysisk møte")
         XCTAssertFalse(Digitalt.erDigital(sted: "Møllergata 10", notater: nil, video: teams, gjester: [Attendee(email: "rom@test.no", name: "Møterom stort")]), "rommet er gjest")
         XCTAssertNil(CalEvent.videoLenke(["https://evilzoom.us/j/1", "https://test.no/zoom.us/"]))

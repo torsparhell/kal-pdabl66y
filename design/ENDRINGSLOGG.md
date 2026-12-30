@@ -1650,3 +1650,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: veggen viser kalenderne i det private settet i Almanakk, også de delte. Andres jobbkalendere kan ikke velges for nye avtaler, og appene skriver ikke lenger «(digitalt)» i titlene deres.
 - Hvorfor: Tor: «Ja bare vis samme kalendere som Almanakk viser i Privat», og ja til å bare kunne se de andres.
 - Angre: revert commiten «Kalender: andres jobbkalendere kan bare leses».
+
+## 30.12.2026 – «(digitalt)» settes av serveren (Tor kl. 13.08)
+- Hva: Almanakk og Brev skriver ikke lenger i titlene. Serveren gjør det innen et kvarter, bare i Tors egne møter, og aldri igjen når noen har fjernet det.
+- Hvorfor: Tor: «alle sammen ikke skal gjøre en endring jeg ikke ønsker lengre».
+- Angre: config `digitalt-merking` til `"paa": false`, og revert commiten «Kalender: appene setter ikke (digitalt)».

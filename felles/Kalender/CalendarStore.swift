@@ -1117,8 +1117,6 @@ final class CalendarStore: ObservableObject {
             if !failed { loadedMonths.insert($0); kjenteMaaneder.insert($0) }
         }
         await rebuildIBakgrunnen(from: from, to: to)
-        // Digitale møter laget andre steder får 💻 i tittelen (Tor 7.12.2026, Digitalt.swift)
-        if !hentet.isEmpty { Task { await merkDigitaleMoter() } }
     }
 
     /// Hent alt på nytt (dra ned for å oppdatere)
