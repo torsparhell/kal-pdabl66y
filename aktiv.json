@@ -1,5 +1,5 @@
 {
- "navn": "rett-gjory-seks-av-muse-rask-bevis",
+ "navn": "gjory-ios-muse-rask-tor-feller-oyne-2",
  "slag": "opencode",
  "app": "gjory-ios",
  "basis": "bit-glimmer-3-rask-hoy",
@@ -7,9 +7,10 @@
   "args": {
    "parallel": "1"
   },
-  "kontekst": 131072
+  "kontekst": 131072,
+  "syn": "unsloth/Muse-Glimmer-1.5-30B-GGUF"
  },
- "min": 60,
- "run": "52638319297",
- "tid": "2026-12-30T02:29:51.625Z"
+ "min": 90,
+ "run": "52664838513",
+ "tid": "2026-12-30T02:54:30.402Z"
 }
