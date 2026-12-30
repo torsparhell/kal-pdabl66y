@@ -1,0 +1,7 @@
+{
+ "app": "gjory-ios",
+ "navn": "poeng-qwen-tor-feller-oyne",
+ "skjult": "30/31",
+ "feilet": [],
+ "logg": "*** If you believe this error represents a bug, please attach the result bundle at /.bygg/Logs/Test/Test-Abo-2026.12.30_07-53-25-+0100.xcresult\nRestarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.\n** TEST FAILED **"
+}
