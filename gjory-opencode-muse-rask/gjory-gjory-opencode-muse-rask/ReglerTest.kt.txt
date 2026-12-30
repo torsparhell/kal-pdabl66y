@@ -1,0 +1,101 @@
+package no.sparhell.prove
+
+import java.time.LocalDate
+import java.time.YearMonth
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ReglerTest {
+    private fun o(id: String, navn: String = "Oppgave", intervall: Int = 7, sist: LocalDate? = null, hvem: Hvem = Hvem.BEGGE, tur: Person = Person.ANNA, maaneder: Set<Int> = emptySet(), pauset: Boolean = false, slettet: Boolean = false) =
+        Oppgave(id, "r", navn, intervall, 1, hvem, sist, pauset, maaneder, tur, slettet)
+
+    @Test fun forfallNullPausetOgSlettet() {
+        val dag = LocalDate.of(2026, 12, 30)
+        assertNull(Regler.forfall(o("a", pauset = true), dag))
+        assertNull(Regler.forfall(o("a", slettet = true), dag))
+    }
+
+    @Test fun forfallAldriOgIntervall() {
+        val dag = LocalDate.of(2026, 12, 30)
+        assertEquals(dag, Regler.forfall(o("a"), dag))
+        assertEquals(LocalDate.of(2026, 12, 31), Regler.forfall(o("a", sist = LocalDate.of(2026, 12, 24)), dag))
+    }
+
+    @Test fun ferieSkyverEnDagOgKjede() {
+        val sist = LocalDate.of(2026, 12, 20)
+        val ferier = listOf(Ferie(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 28)))
+        assertEquals(LocalDate.of(2026, 12, 29), Regler.forfall(o("a", intervall = 7, sist = sist), LocalDate.of(2026, 12, 25), ferier))
+        val før = listOf(Ferie(LocalDate.of(2026, 12, 19), LocalDate.of(2026, 12, 20)))
+        assertEquals(LocalDate.of(2026, 12, 27), Regler.forfall(o("a", intervall = 7, sist = sist), LocalDate.of(2026, 12, 25), før))
+    }
+
+    @Test fun ferieOverlapTellerEnGang() {
+        val sist = LocalDate.of(2026, 1, 1)
+        val ferier = listOf(
+            Ferie(LocalDate.of(2026, 1, 8), LocalDate.of(2026, 1, 9)),
+            Ferie(LocalDate.of(2026, 1, 9), LocalDate.of(2026, 1, 10))
+        )
+        assertEquals(LocalDate.of(2026, 1, 11), Regler.forfall(o("a", intervall = 7, sist = sist), LocalDate.of(2026, 1, 5), ferier))
+    }
+
+    @Test fun sesongFlytterTilNesteMaaned() {
+        val dag = LocalDate.of(2026, 4, 15)
+        assertEquals(LocalDate.of(2026, 5, 1), Regler.forfall(o("a", intervall = 7, sist = LocalDate.of(2026, 4, 10), maaneder = setOf(5, 6)), dag))
+        assertEquals(LocalDate.of(2026, 5, 1), Regler.forfall(o("a", maaneder = setOf(5, 6)), dag))
+    }
+
+    @Test fun sesongOverTidenOgDagensMaanedIkkeMed() {
+        val dag = LocalDate.of(2026, 10, 5)
+        assertEquals(LocalDate.of(2027, 5, 1), Regler.forfall(o("a", intervall = 10, sist = LocalDate.of(2026, 9, 10), maaneder = setOf(5, 6, 7, 8, 9)), dag))
+    }
+
+    @Test fun dagerIgjenOgStatus() {
+        val dag = LocalDate.of(2026, 12, 30)
+        assertEquals(0, Regler.dagerIgjen(o("a", sist = LocalDate.of(2026, 12, 23)), dag))
+        assertEquals("I dag", Regler.statusTekst(o("a", sist = LocalDate.of(2026, 12, 23)), dag))
+        assertEquals("I morgen", Regler.statusTekst(o("a", sist = LocalDate.of(2026, 12, 24)), dag))
+        assertEquals("Om 5 dager", Regler.statusTekst(o("a", sist = LocalDate.of(2026, 12, 28)), dag))
+        assertEquals("1 dag over", Regler.statusTekst(o("a", intervall = 7, sist = LocalDate.of(2026, 12, 22)), dag))
+        assertEquals("3 dager over", Regler.statusTekst(o("a", intervall = 7, sist = LocalDate.of(2026, 12, 20)), dag))
+        assertEquals("Aldri gjort", Regler.statusTekst(o("a"), dag))
+        assertEquals("På pause", Regler.statusTekst(o("a", pauset = true), dag))
+        assertNull(Regler.dagerIgjen(o("a", pauset = true), dag))
+    }
+
+    @Test fun aaGjoreSorteringOgBare() {
+        val dag = LocalDate.of(2026, 12, 30)
+        val oppgaver = listOf(
+            o("1", "Åpen", 7, LocalDate.of(2026, 12, 20)),
+            o("2", "Øya", 7, LocalDate.of(2026, 12, 20)),
+            o("3", "Zebra", 7, LocalDate.of(2026, 12, 23)),
+            o("4", "AnnaOppgave", 7, LocalDate.of(2026, 12, 23), hvem = Hvem.ANNA),
+            o("5", "BjornOppgave", 7, LocalDate.of(2026, 12, 23), hvem = Hvem.BJORN),
+            o("6", "Annenhver", 7, LocalDate.of(2026, 12, 23), hvem = Hvem.ANNENHVER, tur = Person.BJORN),
+            o("7", "Fremtiden", 7, LocalDate.of(2026, 12, 28)),
+            o("8", "Pauset", 7, LocalDate.of(2026, 12, 20), pauset = true)
+        )
+        assertEquals(listOf("Øya", "Åpen", "AnnaOppgave", "Annenhver", "BjornOppgave", "Zebra"), Regler.aaGjore(oppgaver, dag).map { it.navn })
+        assertEquals(listOf("Øya", "Åpen", "AnnaOppgave", "Zebra"), Regler.aaGjore(oppgaver, dag, Person.ANNA).map { it.navn })
+        assertEquals(listOf("Øya", "Åpen", "Annenhver", "BjornOppgave", "Zebra"), Regler.aaGjore(oppgaver, dag, Person.BJORN).map { it.navn })
+    }
+
+    @Test fun perDagOgSamlet() {
+        val maaned = YearMonth.of(2026, 12)
+        val gjort = listOf(
+            Gjort("1", "a", Person.ANNA, LocalDate.of(2026, 12, 1)),
+            Gjort("2", "a", Person.BJORN, LocalDate.of(2026, 12, 1)),
+            Gjort("3", "a", Person.ANNA, LocalDate.of(2026, 12, 2)),
+            Gjort("4", "a", Person.BJORN, LocalDate.of(2026, 11, 30))
+        )
+        val per = Regler.perDag(gjort, maaned)
+        assertEquals(31, per.size)
+        assertEquals(Dag(1, 1, 1), per[0])
+        assertEquals(Dag(2, 1, 0), per[1])
+        assertEquals(Dag(3, 0, 0), per[2])
+        val sam = Regler.samlet(gjort, maaned)
+        assertEquals(Dag(1, 1, 1), sam[0])
+        assertEquals(Dag(2, 2, 1), sam[1])
+        assertEquals(Dag(31, 2, 1), sam[30])
+    }
+}

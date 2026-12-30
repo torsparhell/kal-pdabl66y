@@ -1,0 +1,110 @@
+package no.sparhell.prove
+
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LagerTest {
+    private fun oppgave(id: String = "a", sist: LocalDate? = null, hvem: Hvem = Hvem.BEGGE, tur: Person = Person.ANNA) =
+        Oppgave(id, "r", "Oppgave", 7, 1, hvem, sist, false, emptySet(), tur)
+
+    @Test fun synkHenterOgEndringSendesKunEnGang() {
+        val tjener = MinneTjener(Innhold(listOf(Rom("r", "Rom")), listOf(oppgave()), emptyList()))
+        val lager = Lager(tjener)
+        assertTrue(lager.synk())
+        assertEquals(1, lager.innhold.value.rom.size)
+        lager.endreOppgave("a", mapOf("navn" to "Ny"))
+        assertEquals(1, lager.antallIKo())
+        assertTrue(lager.synk())
+        assertEquals(0, lager.antallIKo())
+        assertEquals(1, tjener.mottatt.size)
+        assertTrue(lager.synk())
+        assertEquals(1, tjener.mottatt.size)
+    }
+
+    @Test fun synkNedeGirFalseOgMistIngenting() {
+        val tjener = MinneTjener()
+        val lager = Lager(tjener)
+        lager.nyOppgave(oppgave())
+        tjener.nede = true
+        assertFalse(lager.synk())
+        assertEquals(1, lager.antallIKo())
+        assertEquals(0, tjener.mottatt.size)
+        tjener.nede = false
+        assertTrue(lager.synk())
+        assertEquals(0, lager.antallIKo())
+        assertEquals(1, tjener.mottatt.size)
+    }
+
+    @Test fun endreOppgaveSenderBareEndretFelt() {
+        val tjener = MinneTjener(Innhold(emptyList(), listOf(oppgave()), emptyList()))
+        val lager = Lager(tjener)
+        assertTrue(lager.synk())
+        lager.endreOppgave("a", mapOf("navn" to "Oppgave", "intervallDager" to 14))
+        assertTrue(lager.synk())
+        val e = tjener.mottatt.single() as Endring.EndreOppgave
+        assertEquals(setOf("intervallDager"), e.felt.keys)
+        assertEquals(14, lager.innhold.value.oppgaver.single().intervallDager)
+    }
+
+    @Test fun gjortOppdatererSistOgTurOgAldriBakover() {
+        val tjener = MinneTjener(Innhold(emptyList(), listOf(oppgave(hvem = Hvem.ANNENHVER)), emptyList()))
+        val lager = Lager(tjener)
+        assertTrue(lager.synk())
+        val dag = LocalDate.of(2026, 12, 30)
+        val g1 = lager.gjort("a", Person.ANNA, dag)
+        assertEquals(dag, lager.innhold.value.oppgaver.single().sistGjort)
+        assertEquals(Person.BJORN, lager.innhold.value.oppgaver.single().tur)
+        lager.gjort("a", Person.BJORN, LocalDate.of(2026, 12, 29))
+        assertEquals(dag, lager.innhold.value.oppgaver.single().sistGjort)
+        assertTrue(g1.id.isNotEmpty())
+        assertEquals(2, lager.innhold.value.gjort.size)
+        assertTrue(lager.synk())
+        assertEquals(2, lager.innhold.value.gjort.size)
+    }
+
+    @Test fun angreGirTilbakeOgFunkerEtterSynk() {
+        val tjener = MinneTjener(Innhold(emptyList(), listOf(oppgave(sist = LocalDate.of(2026, 12, 23), hvem = Hvem.ANNENHVER)), emptyList()))
+        val lager = Lager(tjener)
+        assertTrue(lager.synk())
+        val g = lager.gjort("a", Person.ANNA, LocalDate.of(2026, 12, 30))
+        assertTrue(lager.synk())
+        lager.angre(g.id)
+        assertEquals(LocalDate.of(2026, 12, 23), lager.innhold.value.oppgaver.single().sistGjort)
+        assertEquals(Person.ANNA, lager.innhold.value.oppgaver.single().tur)
+        assertTrue(lager.innhold.value.gjort.isEmpty())
+        assertTrue(lager.synk())
+        assertTrue(lager.innhold.value.gjort.isEmpty())
+        assertEquals(LocalDate.of(2026, 12, 23), lager.innhold.value.oppgaver.single().sistGjort)
+    }
+
+    @Test fun angreMedNyereGjortBrukerNyesteSomErIgjen() {
+        val tjener = MinneTjener(Innhold(emptyList(), listOf(oppgave()), emptyList()))
+        val lager = Lager(tjener)
+        assertTrue(lager.synk())
+        val g1 = lager.gjort("a", Person.ANNA, LocalDate.of(2026, 12, 10))
+        lager.gjort("a", Person.BJORN, LocalDate.of(2026, 12, 20))
+        lager.angre(g1.id)
+        assertEquals(LocalDate.of(2026, 12, 20), lager.innhold.value.oppgaver.single().sistGjort)
+    }
+
+    @Test fun angreUkjentIdGjørIngenting() {
+        val tjener = MinneTjener(Innhold(emptyList(), listOf(oppgave()), emptyList()))
+        val lager = Lager(tjener)
+        assertTrue(lager.synk())
+        val før = lager.antallIKo()
+        lager.angre("finnes-ikke")
+        assertEquals(før, lager.antallIKo())
+        assertEquals(1, lager.innhold.value.oppgaver.size)
+    }
+
+    @Test fun nyttRomOgNyOppgaveViserMedEnGang() {
+        val lager = Lager(MinneTjener())
+        val rom = lager.nyttRom("Bad")
+        assertEquals("Bad", lager.innhold.value.rom.single().navn)
+        assertEquals(1, lager.antallIKo())
+        assertEquals(rom.id, lager.innhold.value.rom.single().id)
+    }
+}
