@@ -90,7 +90,7 @@ struct DelVisning: View {
         NavigationStack {
             Form {
                 Section("Dette sendes") {
-                    if !delt.tekst.isEmpty { Text(delt.tekst).font(.subheadline).lineLimit(4) }
+                    if !delt.tekst.isEmpty { Text(delt.tekst).font(.subheadline) }
                     ForEach(delt.filer.indices, id: \.self) { i in Label(delt.filer[i].navn, systemImage: "doc") }
                     if let f = delt.feil { Text(f).font(.footnote).foregroundStyle(.orange) }
                 }

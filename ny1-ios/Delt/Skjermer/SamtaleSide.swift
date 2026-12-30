@@ -15,9 +15,10 @@ struct SamtaleSide: View {
     @State private var bredde: CGFloat = 0
 
     private var s: Samtale? { motor.apen }
-    private var svarer: Bool { s != nil && motor.svarer == s?.id }
+    private var svarer: Bool { motor.svarer(s?.id) }
 
-    var body: some View {
+    // Delt i tre, ellers gir Swift opp å typesjekke uttrykket (prøvebygget 30.12.2026)
+    private var rulle: some View {
         ScrollView {
             // Margen ligger i hver rad, ikke rundt lista: rullingen legger raden helt inntil kanten når den hopper til en melding
             // Ikke Lazy: gjettede høyder fikk lista til å hoppe når han kom tilbake til appen
@@ -53,6 +54,10 @@ struct SamtaleSide: View {
         .defaultScrollAnchor(vedBunn ? .bottom : .top, for: .sizeChanges)
         // Tastaturet eller feltet nederst tok plass: hold siste linje synlig. Rulling endrer aldri disse tallene, så dette går ikke i ring.
         .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, _ in if vedBunn { tilBunnen() } }
+    }
+
+    private var fulgt: some View {
+        rulle
         .onChange(of: fase) { _, ny in if ny == .active, vedBunn { tilBunnen() } }
         .onChange(of: s?.id, initial: true) { rullTilbake() }
         // Ny melding (hans spørsmål og svaret) skal alltid synes, over tastaturet
@@ -63,9 +68,15 @@ struct SamtaleSide: View {
         // Svaret vokser mens det skrives. Teksten styrer rullingen, ikke høyden (se over).
         .onChange(of: ramme.snakk?.vises) { if vedBunn { tilBunnen() } }
         .onChange(of: ramme.skrivStraks) { fokus = true }
+        // Skal han skrive, vises det siste over tastaturet, også når han hadde rullet opp. Linja over holder det der.
+        .onChange(of: fokus) { _, paa in if paa { vedBunn = true; tilBunnen() } }
         .onChange(of: svarlengde) { if vedBunn, svarer { tilBunnen() } }
         // Trykk utenfor tastaturet legger det ned. Står før skrivefeltet, så trykk der ikke teller.
         .simultaneousGesture(TapGesture().onEnded { fokus = false })
+    }
+
+    var body: some View {
+        fulgt
         .overlay(alignment: .bottomTrailing) { if !vedBunn { ned } }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {
@@ -120,7 +131,13 @@ struct SamtaleSide: View {
     }
     @ToolbarContentBuilder private var vanlige: some ToolbarContent {
         ToolbarItemGroup(placement: .soyleTopp) {
-            if motor.ink == nil, let s, !s.meldinger.isEmpty { ShareLink(item: s.somTekst) { Label("Del", systemImage: "square.and.arrow.up") } }
+            if motor.ink == nil, let s, !s.meldinger.isEmpty {
+                Menu {
+                    ShareLink(item: s.somTekst) { Label("Som tekst", systemImage: "text.alignleft") }
+                    let pdf = SamtalePDF(tittel: s.tittel, tekst: s.somTekst)
+                    ShareLink(item: pdf, preview: SharePreview(pdf.filnavn)) { Label("Som PDF", systemImage: "doc.richtext") }
+                } label: { Label("Del", systemImage: "square.and.arrow.up") }
+            }
             Button("Modeller", systemImage: "square.stack.3d.up") { ramme.trykkModeller() }
         }
         if motor.ink == nil { SnakkKnapp(ramme: ramme) }
@@ -183,7 +200,7 @@ private struct Inklinje: View {
                 Text(motor.inkErLagret ? "Lagret på PC-en" : ink.slettes.map { "Slettes kl. \(Klokke.tid($0))" } ?? "Lagres ikke").fixedSize(horizontal: false, vertical: true)
             } icon: { Image(systemName: "eyeglasses") }
                 .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
-            if motor.apen?.meldinger.isEmpty == false, !motor.inkErLagret { Liten("Lagre", "square.and.arrow.down") { motor.lagreInk() }.disabled(motor.svarer != nil || !motor.koblet) }
+            if motor.apen?.meldinger.isEmpty == false, !motor.inkErLagret { Liten("Lagre", "square.and.arrow.down") { motor.lagreInk() }.disabled(motor.svarer(ink.id) || !motor.koblet) }
             Liten("Slett nå", "trash") { spor = true }
                 .confirmationDialog("", isPresented: $spor, titleVisibility: .hidden) {
                     Button(ink.lagret ? "Slett samtalen her, behold den lagrede" : "Slett inkognito-samtalen for godt", role: .destructive) { motor.slettInk(ink.id) }
@@ -357,7 +374,7 @@ struct SvarVisning: View {
                     else { Symbolknapp("Les opp", "speaker.wave.2") { ramme.opplesing.les(variant.tekst, som: nokkel) } }
                 }
                 if motor.ink == nil { Symbolknapp("Ny gren", "arrow.triangle.branch") { motor.nyGren(fra: nr); ramme.boble = Boble(tekst: "Dette er en kopi") } }
-                if motor.koblet, motor.svarer == nil, !andre.isEmpty {
+                if motor.koblet, !motor.svarer(motor.apen?.id), !andre.isEmpty {
                     Menu { ForEach(andre, id: \.id) { m in Button("Prøv \(m.navn)") { motor.prov(m.id, paa: nr) } } } label: { SymbolEtikett(navn: "Prøv en annen modell", symbol: "arrow.left.arrow.right") }
                         .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).help("Prøv en annen modell")
                 }

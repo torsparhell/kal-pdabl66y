@@ -41,7 +41,11 @@ final class Motor {
     /// Det som står i skrivefeltet. Lagres mens det skrives.
     var utkast = Utkast() { didSet { if utkast != oldValue { utkastEndret() } } }
     /// Samtalen som får svar nå
-    var svarer: String?
+    /// Samtalene det skrives svar i akkurat nå. Flere kan gå samtidig, ett om gangen i hver.
+    var kjorende: [String: Kjorende] = [:]
+    struct Kjorende { var jobb: Task<Void, Never>?; var svarId: String? }
+    func svarer(_ id: String?) -> Bool { id.map { kjorende[$0] != nil } ?? false }
+    var svarerNoen: Bool { !kjorende.isEmpty }
     /// Tor har bedt PC-en starte tjenesten på nytt. nil når den svarer igjen
     var omstart: Date?
     /// Øker når et svar er ferdig, til animasjonen
@@ -76,6 +80,8 @@ final class Motor {
     @ObservationIgnored var inkutkast: [String: Utkast] = [:]
     @ObservationIgnored var inkko: Task<Void, Never>?
     @ObservationIgnored var inkslett: Task<Void, Never>?
+    /// Sist slettet inkognito-samtale, i minnet her, til angre. Aldri i `Lager`.
+    @ObservationIgnored var slettetInk: Task<Samtale?, Never>?
 
     // Lyd
     var ventelyd: [Ventelyd] = []
@@ -101,10 +107,8 @@ final class Motor {
     @ObservationIgnored var synker = false
     @ObservationIgnored var synkIgjen = false
     @ObservationIgnored var bytterUtkast = false
-    @ObservationIgnored var jobb: Task<Void, Never>?
-    @ObservationIgnored var stoppgrunn: Motorfeil?
+    @ObservationIgnored var stoppgrunner: [String: Motorfeil] = [:]
     /// Svaret som kan hentes igjen fra PC-en
-    @ObservationIgnored var svarId: String?
     @ObservationIgnored var iBakgrunnen = false
     /// «Snakk sammen» er på: svarene skal være korte og muntlige
     @ObservationIgnored var muntlig = false
@@ -327,7 +331,7 @@ final class Motor {
     /// Bare i automatisk modus: ber PC-en velge modell og maskin ut fra det som er ledig nå (Tor 29.12.2026).
     /// Aldri i inkognito, og aldri mens et svar skrives.
     func velg(tale: Bool = false, nySamtale: Bool) {
-        guard valg.automatisk, ink == nil, svarer == nil, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
+        guard valg.automatisk, ink == nil, !svarerNoen, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
         if !tale, let s = sistValgt, Date().timeIntervalSince(s) < 20, mottaker != nil { return }
         velger = true; sistValgt = Date()
         struct Behov: Encodable { var tale: Bool; var bilde = false }

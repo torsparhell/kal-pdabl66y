@@ -74,6 +74,7 @@ final class TolkeTester: XCTestCase {
         XCTAssertEqual(try Chatbit.tolk(#"{"choices":[{"delta":{},"finish_reason":"length"}],"timings":{"predicted_per_second":12.5,"prompt_n":null}}"#), [.ferdig(grunn: "length", fart: 12.5)])
         XCTAssertEqual(try Chatbit.tolk(#"{"kuttet":{"meldinger":3},"venter":"ny form","choices":[{"delta":{"content":"a"}}]}"#), [.kuttet(3), .tekst("a")], "et felt i ny form tar ikke med seg teksten")
         XCTAssertEqual(try Chatbit.tolk(#"{"verktoy":{"id":"kall_1","status":"leser","privat":true,"tekst":"Leser"}}"#), [.privat, .leser("Leser")])
+        XCTAssertEqual(try Chatbit.tolk(#"{"verktoy":{"id":"kall_2","status":"venter","privat":true,"tekst":"Venter på godkjennelse på PC-en."}}"#), [.privat, .leser("Venter på godkjennelse på PC-en.")], "ventetekst fra verktoy skal synes, også med annen status enn leser")
         XCTAssertEqual(try Chatbit.tolk("[DONE]"), []); XCTAssertEqual(try Chatbit.tolk("tull"), [])
         XCTAssertThrowsError(try Chatbit.tolk(#"{"feil":{"tjeneste":"Språkmotoren","kode":"FOR_LANG_TEKST","tekst":"x"}}"#)) { XCTAssertEqual(($0 as? Motorfeil)?.kode, "FOR_LANG_TEKST") }
     }
@@ -138,6 +139,24 @@ final class SamtaleTester: XCTestCase {
         let t = await Motor.sok(["båten", "værøy"], i: [s, Samtale()])
         XCTAssertEqual(t.count, 1); XCTAssertEqual(t[0].melding, 0); XCTAssertTrue(t[0].utdrag.contains("båten"))
         let ingen = await Motor.sok(["båten", "fly"], i: [s]); XCTAssertTrue(ingen.isEmpty)
+    }
+}
+
+final class SkjermvalgTester: XCTestCase {
+    func testUlestOgModusOverleverLagring() throws {
+        var v = Skjermvalg(); v.ulest = ["a"]; v.modus = .mork; v.automatisk = true
+        let igjen = try JSONDecoder().decode(Skjermvalg.self, from: JSONEncoder().encode(v))
+        XCTAssertEqual(igjen.ulest, ["a"]); XCTAssertEqual(igjen.modus, .mork); XCTAssertTrue(igjen.automatisk)
+        XCTAssertNil(Skjermvalg().modus.colorScheme); XCTAssertEqual(Skjermvalg.Modus.lys.colorScheme, .light); XCTAssertEqual(Skjermvalg.Modus.mork.colorScheme, .dark)
+    }
+}
+
+final class PDFTester: XCTestCase {
+    func testPDFOgFilnavn() {
+        let d = TekstPDF.data(for: "Samtale\nJeg: Håkon – 😀\nSvaret: Å")
+        XCTAssertTrue(String(decoding: d.prefix(5), as: UTF8.self).hasPrefix("%PDF-"))
+        XCTAssertEqual(SamtalePDF(tittel: "Tur: Oslo/Bergen?", tekst: "").filnavn, "Tur Oslo Bergen.pdf")
+        XCTAssertEqual(SamtalePDF(tittel: "", tekst: "").filnavn, "Samtale.pdf")
     }
 }
 

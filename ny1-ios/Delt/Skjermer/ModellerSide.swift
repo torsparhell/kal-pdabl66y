@@ -101,9 +101,12 @@ struct ModellerSide: View {
         return p.values.sorted { ($0.gpu, $0.ram, $1.navn) > ($1.gpu, $1.ram, $0.navn) }
     }
     private func korad(_ k: Koelement) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(k.tittel)
-            Text(k.grunn ?? (k.status == "kjorer" ? "\(k.ferdig) av \(k.av) ferdig" : k.status == "feilet" ? "Gikk ikke" : "\(k.av) oppgaver")).font(.footnote).foregroundStyle(.secondary)
+            if k.av > 0, k.status == "kjorer" {
+                ProgressView(value: Double(k.ferdig) / Double(k.av)).accessibilityLabel("\(k.ferdig) av \(k.av) ferdig")
+            }
+            Text(k.grunn ?? (k.status == "kjorer" ? "\(k.ferdig) av \(k.av) ferdig" : k.status == "feilet" ? "Gikk ikke" : k.status == "venter" ? "Venter på tur" : "\(k.av) oppgaver")).font(.footnote).foregroundStyle(.secondary)
         }
     }
 }
@@ -466,9 +469,20 @@ struct InnstillingerSide: View {
                 }
                 Section {
                     Button(motor.omstart == nil ? "Start på nytt" : "Starter på nytt", systemImage: "arrow.clockwise") { motor.startPaaNytt() }
-                        .disabled(!motor.koblet || motor.omstart != nil || motor.svarer != nil)
+                        .disabled(!motor.koblet || motor.omstart != nil || motor.svarerNoen)
                 } header: { Text("Lokal KI på PC-en") } footer: {
                     Text(motor.tilstand?.nyUtgave == true ? "En ny utgave ligger klar. Omstarten tar noen sekunder, og modellene lastes ut." : "Tar noen sekunder. Modellene lastes ut, og samtalene blir liggende.")
+                }
+            }
+            Section("Utseende") {
+                Picker("Lys og mørk", selection: Binding(get: { motor.valg.modus }, set: { motor.valg.modus = $0 })) {
+                    #if os(macOS)
+                    Text("Følg Mac-en").tag(Skjermvalg.Modus.automatisk)
+                    #else
+                    Text("Følg telefonen").tag(Skjermvalg.Modus.automatisk)
+                    #endif
+                    Text("Lys").tag(Skjermvalg.Modus.lys)
+                    Text("Mørk").tag(Skjermvalg.Modus.mork)
                 }
             }
             Section("Tilkobling") {

@@ -52,7 +52,7 @@ private final class Direkteskrift {
 /// Alt havner i samtalen som er framme. Snakker han, tier appen.
 @MainActor @Observable
 final class Snakk {
-    enum Tilstand: Equatable { case av, lytter, horer, skriverUt, venter, tenker, svarer, ingenTilgang, feil(String) }
+    enum Tilstand: Equatable { case av, lytter, horer, skriverUt, venter, tenker, svarer, stoppet, ingenTilgang, feil(String) }
     private(set) var tilstand = Tilstand.av
     private(set) var nivaa = 0.0
     /// Ordene han sier nå
@@ -70,11 +70,15 @@ final class Snakk {
     @ObservationIgnored private let lyd = AVAudioEngine()
     @ObservationIgnored private var vakt = Stemmevakt()
     @ObservationIgnored private var opptak: [AVAudioPCMBuffer] = []
+    /// Det første opptaket, mens transkriberingen av det går. Skal ikke gå tapt når han fortsetter å snakke.
+    @ObservationIgnored private var ventendeOpptak: (generasjon: Int, biter: [AVAudioPCMBuffer])?
+    @ObservationIgnored private var opptakGenerasjon = 0
     @ObservationIgnored private var jobb: Task<Void, Never>?
     @ObservationIgnored private var strom: Task<Void, Never>?
     @ObservationIgnored private var skrift: Direkteskrift?
     @ObservationIgnored private var gjenkjenner: SFSpeechRecognizer?
     @ObservationIgnored private var starter = false
+    @ObservationIgnored private var avbrudd: (any NSObjectProtocol)?
     @ObservationIgnored private var stoppet = false
     /// Så lenge venter vi på NB-Whisper når enheten alt har teksten
     @ObservationIgnored private let taletid = 4.0
@@ -96,6 +100,12 @@ final class Snakk {
             let s = AVAudioSession.sharedInstance()
             try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try s.setActive(true)
+            // Telefon eller annet som tar lyden: samtalen stoppes og sier fra, i stedet for å påstå at den hører
+            if let a = avbrudd { NotificationCenter.default.removeObserver(a) }
+            avbrudd = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+                guard (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue else { return }
+                Task { @MainActor in self?.stopp() }
+            }
             #endif
             // Tar bort appens egen stemme fra mikrofonen, så han kan avbryte
             try? lyd.inputNode.setVoiceProcessingEnabled(true)
@@ -120,8 +130,9 @@ final class Snakk {
         // Det han har sagt som ikke er sendt, skal ikke gå tapt
         if !vises.isEmpty { motor.utkast.tekst += (motor.utkast.tekst.isEmpty ? "" : " ") + vises }
         ventende = ""; direkte = ""
-        opptak = []; nivaa = 0; tilstand = .av; vakt = Stemmevakt()
+        opptak = []; ventendeOpptak = nil; nivaa = 0; tilstand = .stoppet; vakt = Stemmevakt()
         #if os(iOS)
+        if let a = avbrudd { NotificationCenter.default.removeObserver(a); avbrudd = nil }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
     }
@@ -149,9 +160,10 @@ final class Snakk {
         if !vakt.snakker, opptak.count > 12 { opptak.removeFirst() }   // litt fra før han begynte
         switch vakt.ta(b.db, Double(b.lyd.frameLength) / b.lyd.format.sampleRate) {
         case .begynte:
+            if let v = ventendeOpptak { opptak = Self.slåSammen(v.biter, opptak); ventendeOpptak = nil }   // første delen skal med i det nye opptaket
             jobb?.cancel(); jobb = nil
             stemme.stopp()
-            if let s = motor.svarer, s == motor.apen?.id { motor.stopp() }
+            motor.stopp()
             skrift?.avbryt()
             direkte = ""
             skrift = gjenkjenner.map(Direkteskrift.init)
@@ -162,12 +174,15 @@ final class Snakk {
             opptak = []
             let s = skrift
             skrift = nil
-            jobb = Task { [weak self] in await self?.svarPaa(o, s) }
+            opptakGenerasjon += 1
+            ventendeOpptak = (opptakGenerasjon, o)
+            let g = opptakGenerasjon
+            jobb = Task { [weak self] in await self?.svarPaa(o, s, generasjon: g) }
         case .ingen: break
         }
     }
 
-    private func svarPaa(_ o: [AVAudioPCMBuffer], _ s: Direkteskrift?) async {
+    private func svarPaa(_ o: [AVAudioPCMBuffer], _ s: Direkteskrift?, generasjon: Int) async {
         tilstand = .skriverUt
         let her = await s?.ferdig() ?? ""
         guard !Task.isCancelled else { return }
@@ -175,6 +190,7 @@ final class Snakk {
         do {
             let tekst = try await skrevet(o, her)
             guard !Task.isCancelled else { return }
+            if ventendeOpptak?.generasjon == generasjon { ventendeOpptak = nil }   // opptaket er blitt tekst nå
             direkte = ""
             guard tekst.contains(where: \.isLetter) else { tilstand = ventende.isEmpty ? .lytter : .venter; if !ventende.isEmpty { try await sendVentende() }; return }
             ventende = [ventende, tekst].filter { !$0.isEmpty }.joined(separator: " ")
@@ -209,15 +225,17 @@ final class Snakk {
     private func sendVentende() async throws {
         while !Task.isCancelled {
             // Svaret han avbrøt, må få avsluttet seg først
-            if motor.svarer == nil, motor.mottaker?.erKlar == true, motor.siHoyt(ventende, bilde: bilde) {
+            if !motor.svarer(motor.apen?.id), motor.mottaker?.erKlar == true, motor.siHoyt(ventende, bilde: bilde) {
                 ventende = ""; bilde = nil
                 tilstand = .tenker
                 return try await lesSvaret()
             }
-            if motor.svarer == nil, tilstand != .venter { tilstand = .venter }
+            if !motor.svarer(motor.apen?.id), tilstand != .venter { tilstand = .venter }
             try await Task.sleep(for: .milliseconds(100))
         }
     }
+    /// Første delen først, så resten: det han sa før pausen skal ikke gå tapt
+    nonisolated static func slåSammen(_ forrige: [AVAudioPCMBuffer], _ nå: [AVAudioPCMBuffer]) -> [AVAudioPCMBuffer] { forrige + nå }
     private static func skriv(_ o: [AVAudioPCMBuffer], _ f: AVAudioFormat, _ u: URL) throws {
         let fil = try AVAudioFile(forWriting: u, settings: f.settings, commonFormat: f.commonFormat, interleaved: f.isInterleaved)
         for b in o { try fil.write(from: b) }

@@ -70,7 +70,10 @@ struct SamtalerSide: View {
     @ViewBuilder private var inkognito: some View {
         Section {
             Button { ramme.nyInkognito() } label: { Label("Ny inkognito", systemImage: "eyeglasses") }.disabled(!motor.koblet)
-            ForEach(motor.inkliste) { h in inkrad(h, h.slettes.map { "Slettes kl. \(Klokke.tid($0))" } ?? "") { ramme.aapneInkognito(h.id) } slett: { motor.slettInk(h.id) } }
+            ForEach(motor.inkliste) { h in inkrad(h, h.slettes.map { "Slettes kl. \(Klokke.tid($0))" } ?? "") { ramme.aapneInkognito(h.id) } slett: {
+                motor.slettInk(h.id)
+                ramme.boble = Boble(tekst: h.tittel.isEmpty ? "Inkognito-samtalen er slettet" : "«\(h.tittel)» er slettet", angre: { [ramme] in ramme.angreSlettInk() })
+            } }
         } header: { Text("Inkognito") } footer: { Text("Uten nett, filer og andre samtaler. Slettes av seg selv.") }
         if !motor.inklagret.isEmpty {
             Section("Lagret fra inkognito, på PC-en") { ForEach(motor.inklagret) { h in inkrad(h, nil) { ramme.nyInkognito(fra: h.id) } slett: { sletter = h } } }
@@ -99,12 +102,13 @@ struct SamtalerSide: View {
                     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if motor.svarer == h.id { Ring().frame(width: 18, height: 18) }
+            if motor.valg.ulest.contains(h.id) { Circle().fill(Color.blue).frame(width: 10, height: 10).accessibilityLabel("Ulest") }
+            if motor.svarer(h.id) { Ring().frame(width: 18, height: 18) }
         }
         .listRowSeparator(.hidden)
         .contextMenu { valg(h) }
         .swipeActions(edge: .leading) { festeknapp(h).tint(.accentColor) }
-        .swipeActions { Button("Slett", systemImage: "trash", role: .destructive) { ramme.slett(h) }.disabled(motor.svarer == h.id) }
+        .swipeActions { Button("Slett", systemImage: "trash", role: .destructive) { ramme.slett(h) }.disabled(motor.svarer(h.id)) }
     }
     private func festeknapp(_ h: Samtalehode) -> some View {
         let fast = motor.valg.festet.contains(h.id)
@@ -114,8 +118,10 @@ struct SamtalerSide: View {
     }
     @ViewBuilder private func valg(_ h: Samtalehode) -> some View {
         festeknapp(h)
+        let ulest = motor.valg.ulest.contains(h.id)
+        Button(ulest ? "Merk som lest" : "Merk som ulest", systemImage: ulest ? "envelope.open" : "envelope") { motor.settUlest(h.id, !ulest) }
         Button("Gi nytt navn", systemImage: "pencil") { nyttNavn = h }
-        Button("Slett", systemImage: "trash", role: .destructive) { ramme.slett(h) }.disabled(motor.svarer == h.id)
+        Button("Slett", systemImage: "trash", role: .destructive) { ramme.slett(h) }.disabled(motor.svarer(h.id))
     }
 }
 

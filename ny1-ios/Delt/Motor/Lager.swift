@@ -1,4 +1,7 @@
 import Foundation
+import SwiftUI
+import CoreText
+import UniformTypeIdentifiers
 
 /// En samtale på enheten, med det som trengs for å holde den lik den på PC-en
 struct Lagret: Equatable, Sendable {
@@ -31,19 +34,72 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     var festet: [String] = []
     /// Eksperiment (Tor 29.12.2026): PC-en velger modell og maskin selv. Av = manuell modus, akkurat som før.
     var automatisk = false
+    /// Samtaler som har fått svar mens de lå lukket
+    var ulest: [String] = []
+    var modus: Modus = .automatisk
+
+    enum Modus: String, Codable, Equatable, Sendable {
+        case automatisk, lys, mork
+        var colorScheme: ColorScheme? {
+            switch self {
+            case .automatisk: nil
+            case .lys: .light
+            case .mork: .dark
+            }
+        }
+    }
 
     init() {}
-    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk }
+    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk, ulest, modus }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
         samtale = c.valgfri(.samtale); ny = c.verdi(.ny, ny); skrivTil = c.valgfri(.skrivTil); kontekst = c.verdi(.kontekst, [:]); rull = c.verdi(.rull, [:])
-        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, []); automatisk = c.verdi(.automatisk, false)
+        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, []); automatisk = c.verdi(.automatisk, false); ulest = c.verdi(.ulest, []); modus = c.verdi(.modus, .automatisk)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: N.self)
         try c.encodeIfPresent(samtale, forKey: .samtale); try c.encode(ny, forKey: .ny); try c.encodeIfPresent(skrivTil, forKey: .skrivTil)
         try c.encode(kontekst, forKey: .kontekst); try c.encode(rull, forKey: .rull); try c.encodeIfPresent(ventende, forKey: .ventende)
-        try c.encode(slettet, forKey: .slettet); try c.encode(svarDag, forKey: .svarDag); try c.encode(svarAntall, forKey: .svarAntall); try c.encode(startside, forKey: .startside); try c.encode(festet, forKey: .festet)
+        try c.encode(slettet, forKey: .slettet); try c.encode(svarDag, forKey: .svarDag); try c.encode(svarAntall, forKey: .svarAntall); try c.encode(startside, forKey: .startside); try c.encode(festet, forKey: .festet); try c.encode(automatisk, forKey: .automatisk); try c.encode(ulest, forKey: .ulest); try c.encode(modus, forKey: .modus)
+    }
+}
+
+/// PDF med systemets tekstsetting: hele ord, sideskift og alle tegn
+enum TekstPDF {
+    static func data(for tekst: String) -> Data {
+        let ut = NSMutableData()
+        var side = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let mottaker = CGDataConsumer(data: ut), let c = CGContext(consumer: mottaker, mediaBox: &side, nil) else { return Data() }
+        let font = CTFontCreateUIFontForLanguage(.system, 11, nil) ?? CTFontCreateWithName("Helvetica" as CFString, 11, nil)
+        let a = NSAttributedString(string: tekst, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        let setter = CTFramesetterCreateWithAttributedString(a)
+        var fra = 0
+        repeat {
+            c.beginPDFPage(nil)
+            let ramme = CTFramesetterCreateFrame(setter, CFRange(location: fra, length: 0), CGPath(rect: side.insetBy(dx: 48, dy: 48), transform: nil), nil)
+            CTFrameDraw(ramme, c)
+            let synlig = CTFrameGetVisibleStringRange(ramme).length
+            c.endPDFPage()
+            if synlig == 0 { break }
+            fra += synlig
+        } while fra < a.length
+        c.closePDF()
+        return ut as Data
+    }
+}
+
+/// Samtalen som PDF i delingsarket. Lages først når han velger den.
+struct SamtalePDF: Transferable {
+    var tittel: String
+    var tekst: String
+    /// Filen heter det samtalen heter
+    var filnavn: String {
+        let n = String(tittel.map { $0.isLetter || $0.isNumber || " -_.".contains($0) ? $0 : " " })
+            .split(separator: " ").joined(separator: " ")
+        return (n.isEmpty ? "Samtale" : String(n.prefix(60))) + ".pdf"
+    }
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .pdf) { TekstPDF.data(for: $0.tekst) }.suggestedFileName { $0.filnavn }
     }
 }
 

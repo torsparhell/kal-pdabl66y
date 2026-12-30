@@ -21,7 +21,7 @@ final class MotorTester: XCTestCase {
         let m = await koblet()
         m.utkast.tekst = "Hei du"
         XCTAssertEqual(m.send(), .sendt); XCTAssertEqual(m.utkast, Utkast())
-        await vent("svar") { m.svarer == nil && m.ferdige == 1 }
+        await vent("svar") { !m.svarerNoen && m.ferdige == 1 }
         let v = try XCTUnwrap(m.apen?.meldinger.last?.varianter.first)
         XCTAssertEqual(v.tekst, "Hei! Jeg kjører på PC-en din."); XCTAssertEqual(v.tanker, "Brukeren hilser."); XCTAssertEqual(v.status, .ferdig); XCTAssertEqual(v.fart, 41.3)
         XCTAssertEqual(m.apen?.tittel, "Hei du"); XCTAssertEqual(m.svarIDag, 1)
@@ -33,19 +33,31 @@ final class MotorTester: XCTestCase {
         let n = lag(); XCTAssertEqual(n.apen?.meldinger.last?.varianter.first?.tekst, v.tekst)
         await vent("lista") { n.liste.count == 1 }
     }
+    func testToSamtalerKanSvareSamtidig() async {
+        LiksomTjeneste.oppsett.svar = Array(repeating: "ord ", count: 200); LiksomTjeneste.oppsett.pause = 0.01
+        let m = await koblet(); m.utkast.tekst = "første"; XCTAssertEqual(m.send(), .sendt)
+        let en = m.valg.samtale
+        m.aapne(nil); m.utkast.tekst = "andre"; XCTAssertEqual(m.send(), .sendt)
+        let to = m.valg.samtale
+        XCTAssertNotEqual(en, to); XCTAssertTrue(m.svarer(en)); XCTAssertTrue(m.svarer(to))
+        m.utkast.tekst = "igjen"; XCTAssertEqual(m.send(), .opptatt, "ett svar om gangen i samme samtale")
+        m.stopp(to); await vent("den ene stoppet") { !m.svarer(to) }
+        XCTAssertTrue(m.svarer(en), "den andre går videre")
+        await vent("ferdig") { !m.svarerNoen }
+    }
     func testStoppLukkerForbindelsen() async {
         LiksomTjeneste.oppsett.svar = Array(repeating: "ord ", count: 500); LiksomTjeneste.oppsett.pause = 0.01
         let m = await koblet(); m.utkast.tekst = "skriv langt"; m.send()
         await vent("noe tekst") { m.apen?.meldinger.last?.varianter.first?.tekst.isEmpty == false }
         m.stopp()
-        await vent("stoppet") { m.svarer == nil }
+        await vent("stoppet") { !m.svarerNoen }
         XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.status, .stoppet); XCTAssertEqual(m.ferdige, 0)
         await vent("PC-en fikk vite det") { LiksomTjeneste.avbrutte == 1 }
     }
     func testBruddMidtISvaretBeholderTekstenOgKanProvesIgjen() async {
         LiksomTjeneste.oppsett.bruddEtter = 3
         let m = await koblet(); m.utkast.tekst = "hei"; m.send()
-        await vent("brudd") { m.svarer == nil }
+        await vent("brudd") { !m.svarerNoen }
         XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.status, .feil); XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.tekst, "Hei! ")
         LiksomTjeneste.oppsett.bruddEtter = nil
         await vent("kontakt igjen") { m.koblet }
@@ -56,7 +68,7 @@ final class MotorTester: XCTestCase {
     func testEnDodForbindelseOppdages() async {
         LiksomTjeneste.oppsett.stilleEtter = 3
         let m = await koblet { $0.stillhet = 0.3 }; m.utkast.tekst = "hei"; m.send()
-        await vent("oppdaget") { m.svarer == nil }
+        await vent("oppdaget") { !m.svarerNoen }
         XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.feilkode, "BRUDD")
     }
     func testPCenSoverOgVaakner() async {
@@ -119,6 +131,11 @@ final class MotorTester: XCTestCase {
         await vent("lastet") { m.tilstand?.lastet.map(\.id) == ["qwen-liten"] && m.tilstand?.lastet[0].status == .klar && m.lasterFlere == nil }
         XCTAssertTrue(m.huk.tomt); XCTAssertEqual(m.mottaker?.id, "qwen-liten")
     }
+    func testUlestFjernesVedApning() {
+        let m = lag(); m.leggInn(Samtale(id: "a")); m.settUlest("a", true); XCTAssertEqual(m.valg.ulest, ["a"])
+        m.settUlest("a", false); XCTAssertTrue(m.valg.ulest.isEmpty)
+        m.settUlest("a", true); m.aapne("a"); XCTAssertTrue(m.valg.ulest.isEmpty, "åpning fjerner ulest")
+    }
     func testLedigErLedig() async throws {
         let m = await koblet(); m.serModeller = true
         await vent("radene") { m.radplass.count == 5 }
@@ -173,6 +190,16 @@ final class MotorTester: XCTestCase {
         // PC-en er startet på nytt: borte her også
         LiksomTjeneste.slettInk(id); m.sjekkInk(); await vent("borte") { m.ink == nil && m.inkBorte == 1 }; XCTAssertNil(m.apen); XCTAssertEqual(m.utkast.tekst, "vanlig utkast")
     }
+    func testSlettInkognitoKanAngres() async throws {
+        LiksomTjeneste.nullstill(lastet: ["gemma-4-12b-usensurert"])
+        let m = await koblet()
+        let ny = await m.nyInk(); XCTAssertTrue(ny); let id = try XCTUnwrap(m.ink?.id)
+        m.utkast.tekst = "hei"; XCTAssertEqual(m.send(), .sendt); await vent("svar") { m.ferdige == 1 }; await m.inkko?.value
+        let antall = try XCTUnwrap(m.apen?.meldinger.count)
+        m.slettInk(id); await vent("slettet") { m.ink == nil }
+        let angret = await m.angreSlettInk(); XCTAssertTrue(angret); await vent("gjenoppstilt") { m.ink != nil && m.apen?.meldinger.count == antall }
+        XCTAssertNotEqual(m.ink?.id, id, "gjenoppstilt med ny id")
+    }
     func testUsensurerteVisesIkkeUtenInkognito() async {
         LiksomTjeneste.oppsett.gammel = true
         let m = await koblet(); XCTAssertFalse(m.harInkognito)
@@ -220,7 +247,7 @@ final class MotorTester: XCTestCase {
         let m = await koblet()
         LiksomTjeneste.settEkstra(["feil": ["tjeneste": "Språkmotoren", "kode": "STOPPET_1", "tekst": "x", "handling": ["navn": "Prøv igjen", "sti": "/api/slett-alt", "kropp": ["id": "gemma-4-12b"]]]])
         await vent("feil") { m.feil?.kode == "STOPPET_1" }; XCTAssertEqual(m.feil?.kanProves, false, "ukjente handlinger kjøres aldri")
-        LiksomTjeneste.oppsett.chatfeil = "OPPTATT"; m.utkast.tekst = "hei"; m.send(); await vent("ferdig") { m.svarer == nil }
+        LiksomTjeneste.oppsett.chatfeil = "OPPTATT"; m.utkast.tekst = "hei"; m.send(); await vent("ferdig") { !m.svarerNoen }
         XCTAssertEqual(m.apen?.meldinger.last?.varianter.first?.feilkode, "OPPTATT")
     }
 }

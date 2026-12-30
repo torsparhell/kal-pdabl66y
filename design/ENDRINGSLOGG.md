@@ -1660,3 +1660,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: Almanakk og Brev skriver ikke lenger i titlene. Serveren gjør det innen et kvarter, bare i Tors egne møter, og aldri igjen når noen har fjernet det.
 - Hvorfor: Tor: «alle sammen ikke skal gjøre en endring jeg ikke ønsker lengre».
 - Angre: config `digitalt-merking` til `"paa": false`, og revert commiten «Kalender: appene setter ikke (digitalt)».
+
+## 30.12.2026 – Lokal KI: flere samtaler, blå prikk, deling som PDF (Tor kl. 14)
+- Hva: flere samtaler kan svare samtidig, blå prikk til svaret er lest, «Del» har «Som tekst» og «Som PDF», lys/mørk under Innstillinger. Sletting av inkognito fra lista skjer med en gang, med «Angre».
+- Hvorfor: Tor ba om det.
+- Angre: revert commitene «Lokal KI: …» fra 30.12.

@@ -35,6 +35,9 @@
 - **Bilder til alle modeller (Tor 27.12.2026, bygget 29.12.2026):** kan ikke modellen se bilder, leser Gemma på MacBooken bildet og gir teksten videre. Appen viser da kamera og bildevalg som vanlig, uten nye knapper. PC-en styrer (`tilstand.bildehjelper`). Er Mac-en opptatt, er det som før («kan ikke se bilder»). Aldri i inkognito.
 
 - **Samtaleoversikten (Tor 27.12.2026, skisse):** som i Claude-appen: «Lokal KI», modellstatus, «Festet» og «Nylige» med bare titler. Søylen: tilbake og Modeller øverst; innstillinger, søk og ny samtale (grønn) nederst. Fest, gi nytt navn og slett: hold på raden.
+- **Flere samtaler (Tor 30.12.2026):** flere kan svare samtidig, ett svar om gangen i hver. Ring på raden i oversikten mens den svarer, **blå prikk** (Tor ba om blå) til den er lest. Trykk i skrivefeltet viser det siste i samtalen.
+- **Del (30.12.2026):** én knapp med «Som tekst» og «Som PDF». Filen heter det samtalen heter. Aldri i inkognito.
+- **Utseende (30.12.2026):** følg enheten, lys eller mørk, under Innstillinger.
 
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.

@@ -123,6 +123,21 @@ enum Utklipp {
         NSPasteboard.general.string(forType: .string)
         #endif
     }
+    /// Bare om det ligger et bilde der: å lese det ville gitt spørsmålet om lov hver gang menyen bygges
+    static var harBilde: Bool {
+        #if os(iOS)
+        UIPasteboard.general.hasImages
+        #else
+        NSPasteboard.general.canReadObject(forClasses: [NSImage.self], options: nil)
+        #endif
+    }
+    static var bilde: Data? {
+        #if os(iOS)
+        UIPasteboard.general.image.flatMap { $0.jpegData(compressionQuality: 0.9) }
+        #else
+        return NSPasteboard.general.data(forType: .tiff)
+        #endif
+    }
 }
 
 /// Grønn ring som fylles. Uten tall går den rundt.

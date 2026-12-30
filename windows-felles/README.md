@@ -2,6 +2,8 @@
 
 **Frosset (Tor 26.12.2026):** `gjoreliste-windows/`, `budsjett-windows/`, `almanakk-windows/` og denne mappa oppdateres ikke uten at Tor sier det eksplisitt. De er et unntak fra «alltid lik funksjon og design på tvers av plattformene»: endringer på iPhone, Mac og nett bygges ikke her. En endring i denne mappa bygger ingen av appene av seg selv.
 
+**Bygges på PC-en (Tor 30.12.2026: «nei bygg på PC»):** ikke skriv `[ikke-pc]` uten at Tor ber om det.
+
 Endrer du databasen eller en Edge-funksjon disse appene bruker, må det gamle fortsatt virke for dem: legg til felt, men ikke fjern eller gi nytt navn til noe.
 
 Brukes av Gjøremål og Budsjett for Windows. Laget etter Brev for Windows (`brev-windows/`), som ikke bruker dette selv.
