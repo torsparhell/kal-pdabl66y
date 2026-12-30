@@ -22,7 +22,7 @@ struct StartSide: View {
             Toppmeldinger(motor: motor)
             if motor.kontakt == .ikkeKoblet { KobleTil(motor: motor) }
             Spacer(minLength: 0)
-            Text(hilsen).font(.system(size: 30, weight: .medium, design: .serif))
+            Text(hilsen).font(.system(.largeTitle, design: .serif, weight: .medium))
             VStack(spacing: 6) {
                 Skrivefelt(ramme: ramme, fokus: $fokus)
                 HStack {
