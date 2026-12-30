@@ -1,16 +1,15 @@
 {
- "navn": "opencode-muse-liten",
+ "navn": "opencode-gemma12",
  "slag": "opencode",
  "app": "abo-ios",
- "basis": "glimmer-liten",
+ "basis": "gemma-4-12b",
  "spes": {
   "args": {
-   "reasoning-effort": "high",
    "parallel": "1"
   },
   "kontekst": 65536
  },
  "min": 45,
  "run": "52711695642",
- "tid": "2026-12-30T10:00:53.099Z"
+ "tid": "2026-12-30T10:12:09.728Z"
 }
