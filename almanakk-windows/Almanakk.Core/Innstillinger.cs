@@ -42,7 +42,6 @@ public sealed class Innstillinger
     public DateTimeOffset LokaltSendt { get; set; }
 
     public bool HurtigknapperForhaandsvalgt { get; set; }
-    public HashSet<string> DigitaltForsokt { get; set; } = [];
     public string? SistMoterom { get; set; }
     /// <summary>Varsler om reisetid: hendelsens id → starten varselet gjaldt.</summary>
     public Dictionary<string, Reisevarsel> Reisevarsler { get; set; } = [];

@@ -183,63 +183,6 @@ public sealed partial class Kalenderlager
         }));
     }
 
-    // ---- Digitale møter ----
-
-    private bool _merker;
-
-    /// <summary>
-    /// Setter «(digitalt)» i tittelen på kommende digitale møter i Tors egne kalendere. Høyst 15 om gangen, uten beskjed til
-    /// deltakerne, og aldri to ganger på samme hendelse.
-    /// </summary>
-    internal async Task MerkDigitaleAsync()
-    {
-        if (_merker) return;
-        _merker = true;
-        try
-        {
-            var egne = Kalendere.Where(k => k.KanSkrive && k.Eier == true).Select(k => k.Id).ToHashSet();
-            var naa = _naa();
-            var forsokt = Innstillinger.DigitaltForsokt;
-            var vanlig = new Dictionary<string, string>();
-            var kandidater = new Dictionary<string, (string Kalender, string Id, string Tittel)>();
-            foreach (var h in _alle.Values)
-            {
-                if (!egne.Contains(h.KalenderNokkel) || h.HeleDagen || h.Slutt <= naa || ErLokal(h.HendelseId)
-                    || (Digitalt.ErMerket(h.Tittel) && !Digitalt.HarGammeltMerke(h.Tittel)) || !Digitalt.ErDigital(h)) continue;
-                string id = h.SerieId ?? h.HendelseId;
-                if (h.SerieId is { } serie)
-                {
-                    // Serien endres én gang med den vanligste tittelen; en forekomst med egen tittel endres for seg
-                    string sn = h.KalenderNokkel + "|" + serie;
-                    if (!vanlig.TryGetValue(sn, out string? t))
-                        vanlig[sn] = t = _alle.Values.Where(f => f.KalenderNokkel == h.KalenderNokkel && f.SerieId == serie).GroupBy(f => f.Tittel)
-                            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).First().Key;
-                    if (h.Tittel != t) id = h.HendelseId;
-                }
-                string nokkel = h.KalenderNokkel + "|" + id;
-                if (!forsokt.Contains(nokkel)) kandidater.TryAdd(nokkel, (h.KalenderNokkel, id, h.Tittel));
-            }
-            var ferdige = new List<string>();
-            bool endret = false;
-            foreach (var (nokkel, (kalender, id, tittel)) in kandidater.Take(15))
-            {
-                if (Kalender(kalender) is not { } k) continue;
-                string ny = Digitalt.Tittel(tittel, true);
-                try { await _google.EndreAsync(k, id, new() { ["summary"] = ny }, false); }
-                catch (GoogleFeil f) when (f.BliIKoen) { continue; }
-                catch (GoogleFeil f) when (f.Type != GoogleFeiltype.LagretUlest) { ferdige.Add(nokkel); Logg("digitalt", Beskriv(f), f); continue; }
-                ferdige.Add(nokkel);
-                foreach (var h in _alle.Values.Where(h => h.KalenderNokkel == kalender && (h.HendelseId == id || h.SerieId == id) && h.Tittel == tittel).ToList())
-                    SettLagret(h with { Tittel = ny });
-                endret = true;
-            }
-            if (ferdige.Count > 0)
-                _inn.Endre(i => i.DigitaltForsokt = i.DigitaltForsokt.Concat(ferdige).TakeLast(2000).ToHashSet(), synkes: false);
-            if (endret) Bygg();
-        }
-        finally { _merker = false; }
-    }
-
     // ---- Vedlegg ----
 
     /// <summary>Lagrer vedleggene på hendelsen uten å sende noe til deltakerne.</summary>

@@ -219,7 +219,7 @@ public sealed class GoogleKalender(GoogleNett nett) : IGoogleKalender
         var (a, b) = (start ?? u.Start, slutt ?? u.Slutt);
         var felt = new JsonObject
         {
-            ["summary"] = Digitalt.Tittel(u, u.Tittel == "" ? "Ny hendelse" : u.Tittel),
+            ["summary"] = u.Tittel == "" ? "Ny hendelse" : u.Tittel,
             ["location"] = u.Sted,
             ["description"] = u.Notat,
         };

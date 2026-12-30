@@ -121,7 +121,6 @@ public sealed partial class Kalenderlager
             if (_kalendereHentet && liste.Count > 0 && hentet.Count == liste.Count) foreach (string n in nokler) { _hentet.Add(n); _kjente.Add(n); }
             Henter = false;
             Bygg();
-            if (hentet.Count > 0) Bak(MerkDigitaleAsync);
         }
         finally
         {

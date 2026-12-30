@@ -198,7 +198,7 @@ Kalles aldri «møteinnkalling». Alt ligger i `Forslag` og `NyttForslag`.
 | Forslag fra Gjøreliste vist stiplet i kalenderen | Gjoremalsforslag 12 | bygget | `VisForslag`, `VisteHendelser` |
 | Skriv ut dag, uke eller måned på én side, svart på hvitt | Utskrift 11 | bygget | `Core.Utskrift.Lag` |
 | Menylinja: hurtigfelt og sju dager | Meny 4 | bygget | Et panel fra systemkurven med `NesteDager()` og `NyttHurtigfelt()`. Kvittering med dag, tid og «Angre» |
-| Merker digitale møter med «(digitalt)» | Digitalt 63 | bygget | skjer ved henting, aldri beskjed til deltakerne |
+| Merker digitale møter med «(digitalt)» | – | på serveren | fra 30.12.2026, ingen av appene endrer titler selv |
 
 ## 12. Gjelder ikke Windows
 
