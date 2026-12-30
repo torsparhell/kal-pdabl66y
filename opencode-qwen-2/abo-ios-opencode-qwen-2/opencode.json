@@ -1,0 +1,28 @@
+{
+ "app": "abo-ios",
+ "minutter": 30.9,
+ "groent": true,
+ "omganger": 1,
+ "verktoy": 82,
+ "avvist": 24,
+ "regler": null,
+ "retting": false,
+ "design": {
+  "brudd": 0,
+  "hvilke": [],
+  "foelger": "2/12",
+  "mangler": [
+   "TabView",
+   "NavigationStack",
+   "verktøylinje",
+   "dra for å oppdatere",
+   "tomme lister forklares",
+   "haptikk",
+   "uthevet lag-ny-knapp",
+   "symbol med tittel",
+   "tall med lik bredde",
+   "Avbryt i skjemaet"
+  ],
+  "linjer": 278
+ }
+}

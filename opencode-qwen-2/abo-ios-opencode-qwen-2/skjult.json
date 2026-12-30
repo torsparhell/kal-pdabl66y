@@ -1,0 +1,10 @@
+{
+ "app": "abo-ios",
+ "navn": "opencode-qwen-2",
+ "skjult": "18/20",
+ "feilet": [
+  "test_l6_rundtur",
+  "test_s8_liste"
+ ],
+ "logg": "/AboTester/SkjultReglerTest.swift:18: error: -[AboTester.SkjultReglerTest test_l6_rundtur] : XCTAssertEqual failed: (\"[Abo.Abonnement(id: \"id;1\", navn: \"a;b\\n\\\"c\\\" \\\\n \\\\ æøå|,\", prisOre: 1, start: 2027-01-31, hverMaaned: 3, delesMed: 2, stoppet: Optional(2027-05-05)), Abo.Abonnement(id: \"mellomrom\", navn: \" mellomrom \", prisOre: 10000, start: 2027-01-01, hverMaaned: 1, delesMed: 1, stoppet: nil)]\") is not equal to (\"[Abo.Abonnement(id: \"id;1\", navn: \"a;b\\n\\\"c\\\" \\\\n \\\\ æøå|,\", prisOre: 1, start: 2027-01-31, hverMaaned: 3, delesMed: 2, stoppet: Optional(2027-05-05)), Abo.Abonnement(id: \" mellomrom \", navn: \" mellomrom \", prisOre: 10000, start: 2027-01-01, hverMaaned: 1, delesMed: 1, stoppet: nil)]\")\n/AboUITester/SkjultAppTest.swift:12: error: -[AboUITester.SkjultAppTest test_s8_liste] : XCTAssertLessThan failed: (\"251.3333333333333\") is not less than (\"119.99999999999999\") - rekkefølge\n** TEST FAILED **"
+}
