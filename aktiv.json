@@ -1,16 +1,15 @@
 {
- "navn": "rett-gjory-seks-av-qwen",
+ "navn": "gjory-ios-muse-rask",
  "slag": "opencode",
  "app": "gjory-ios",
- "basis": "bit-qwen4-syn",
+ "basis": "bit-glimmer-3-rask-hoy",
  "spes": {
   "args": {
-   "reasoning-effort": "high",
    "parallel": "1"
   },
   "kontekst": 131072
  },
- "min": 60,
+ "min": 90,
  "run": "52664838513",
- "tid": "2026-12-30T04:37:55.522Z"
+ "tid": "2026-12-30T04:49:19.852Z"
 }
