@@ -1,0 +1,9 @@
+{
+ "app": "gjory-ios",
+ "navn": "gjory-ios-muse-rask-tor-feller-oyne-4",
+ "skjult": "30/31",
+ "feilet": [
+  "test_r3_sesong_over_tiden"
+ ],
+ "logg": "/AboTester/SkjultReglerTest.swift:14: error: -[AboTester.SkjultReglerTest test_r3_sesong_over_tiden] : XCTAssertEqual failed: (\"Optional(2026-08-08)\") is not equal to (\"Optional(2027-05-01)\")\n** TEST FAILED **"
+}
