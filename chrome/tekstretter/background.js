@@ -59,8 +59,45 @@ async function listLocalModels(url) {
 
 let lastLocal = null; // {base, model} – brukes for å tømme minnet etterpå
 
+// ---------- Appen «Lokal KI» på denne PC-en (30.12.2026) ----------
+// Den har en egen dør for denne utvidelsen. Uten modellnavn velger den en som alt står inne, ellers laster den en selv,
+// og den kaster aldri ut en modell Tor bruker. Står adressen til noe annet enn standarden, har han valgt det selv.
+const LOKAL_KI = 'http://127.0.0.1:9932/api/utvidelse/';
+let brukteLokalKI = false;
+const lokalKi = (sti, kropp, signal) =>
+  fetch(LOKAL_KI + sti, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LokalKI': '1' }, body: JSON.stringify(kropp || {}), signal });
+
+async function harLokalKI(s) {
+  if (baseUrl(s.localUrl) !== DEFAULTS.localUrl) return false;
+  try {
+    const r = await lokalKi('modeller', {}, AbortSignal.timeout(2000));
+    if (!r.ok) logError('Lokal KI', `Lokal KI slapp ikke utvidelsen inn (${r.status})`, { raa: (await r.text()).slice(0, 2000) });
+    return r.ok;
+  } catch {
+    return false; // ikke på denne maskinen, eller ikke startet
+  }
+}
+
+async function correctLokalKI(msg) {
+  brukteLokalKI = true;
+  const signal = AbortSignal.timeout(LOCAL_TIMEOUT_MS * 2); // modellen må kanskje lastes inn først
+  try {
+    const r = await lokalKi('retting', { system: SYSTEM, bruker: buildUserPrompt(msg, 600), skjema: SCHEMA }, signal);
+    if (!r.ok) throw new LocalError('down', (await httpFeil('Lokal KI', r)).message);
+    return parseJson((await r.json()).tekst || '');
+  } catch (e) {
+    if (signal.aborted) throw new LocalError('slow', 'Lokal KI brukte for lang tid. Skjermkortet er kanskje opptatt.');
+    if (e instanceof TypeError) throw new LocalError('down', 'Fikk ikke kontakt med Lokal KI.');
+    throw e;
+  }
+}
+
 // Ber Ollama slippe modellen fra minnet (grafikkminnet blir ledig igjen).
 async function unloadLocal() {
+  if (brukteLokalKI) {
+    brukteLokalKI = false;
+    try { await lokalKi('slipp'); } catch {}
+  }
   if (!lastLocal) return;
   warmed.clear();
   const { base, model } = lastLocal;
@@ -142,6 +179,7 @@ async function pickModel(base, s) {
 }
 
 async function correctLocal(msg, s) {
+  if (await harLokalKI(s)) return correctLokalKI(msg);
   const base0 = baseUrl(s.localUrl);
   const model0 = await pickModel(base0, s);
   if (model0) {

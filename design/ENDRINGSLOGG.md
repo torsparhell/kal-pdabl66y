@@ -1662,3 +1662,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Angre: revert commitene «Lokal KI: …» fra 30.12.
 
 - 30.12.2026 Lokal KI Mac: startskjerm som Claude med skjult sidefelt (skisse A, «Ja lag A»), modellpanel bak knapp øverst til høyre, Automatisk som standard.
+- 30.12.2026 Tors verktøy 0.7.46: Tekstretter bruker appen Lokal KI på PC-en når den er på, ellers Ollama som før. Angre: revert commiten.
