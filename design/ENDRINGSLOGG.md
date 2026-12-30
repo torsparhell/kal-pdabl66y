@@ -1629,3 +1629,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: knapp med byttepil på husarbeidskortet i Smartflisa; bonus når oppgaven kommer igjen. Fliser som er like låst og åpen, animeres ikke når han går mot iPaden.
 - Hvorfor: Tor: noen oppgaver er «skikkelig blæ», og da får han ikke lyst til å gjøre noe.
 - Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: Noe annet». Databasen: supabase/migrasjoner/2026-12-30-husarbeid-noe-annet.sql.
+
+## 30.12.2026 – Hjemme: rolig bytte av innhold i Smartflisa (Tor kl. 11.19)
+- Hva: det gamle toner bort mens det nye toner inn og siger på plass, omtrent ett sekund.
+- Hvorfor: Tor: «bare poppe ut og inn», «litt jarring».
+- Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: rolig bytte i Smartflisa».

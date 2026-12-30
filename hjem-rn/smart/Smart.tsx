@@ -1,5 +1,5 @@
 import { utsatte } from '../fliser/utsatt';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { Animated, Easing, Pressable, ScrollView, View } from 'react-native';
 import { useRolig } from '../bevegelse';
 import { useTilstand } from '../bro';
@@ -156,21 +156,26 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
   );
 }
 
-/** Det gamle blir stående under mens det nye toner inn, så flisa aldri blinker */
+/** Nytt innhold toner rolig inn og siger på plass, det gamle toner bort under (Tor 30.12.2026: «litt jarring»). Byttet gjøres
+ *  mens skjermen tegnes: fra en effekt rakk det nye å vises i full styrke et øyeblikk før toningen startet. */
 function Toning({ nokkel, rolig, children }: { nokkel: string; rolig: boolean; children: ReactNode }) {
-  const naa = useRef({ nokkel, el: children }), [gammel, settGammel] = useState<ReactNode>(null), v = useMemo(() => new Animated.Value(1), []);
-  if (naa.current.nokkel === nokkel) naa.current.el = children;
-  useEffect(() => {
-    if (naa.current.nokkel === nokkel) return;
-    const for_ = naa.current.el;
-    naa.current = { nokkel, el: children };
-    if (rolig) return;
-    settGammel(for_); v.setValue(0);
-    const a = Animated.timing(v, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
-    a.start(() => settGammel(null));
+  const sist = useRef<ReactNode>(children);
+  const [s, settS] = useState(() => ({ nokkel, gammel: null as ReactNode, v: new Animated.Value(1) }));
+  if (s.nokkel !== nokkel) settS({ nokkel, gammel: rolig ? null : sist.current, v: new Animated.Value(rolig ? 1 : 0) });
+  else sist.current = children;
+  useLayoutEffect(() => {
+    if (!s.gammel) return;
+    const a = Animated.timing(s.v, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.cubic), useNativeDriver: true });
+    a.start(({ finished }) => { if (finished) settS((x) => ({ ...x, gammel: null })); });
     return () => a.stop();
-  }, [nokkel]);
-  return <View style={{ flex: 1 }}>{gammel ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>{gammel}</View> : null}<Animated.View style={{ flex: 1, opacity: v }}>{children}</Animated.View></View>;
+  }, [s.v]);
+  const ut = s.v.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 0.85, 0] }), inn = s.v.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0, 1] });
+  return (
+    <View style={{ flex: 1 }}>
+      {s.gammel ? <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: ut }}>{s.gammel}</Animated.View> : null}
+      <Animated.View style={{ flex: 1, opacity: inn, transform: [{ translateY: s.v.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>{children}</Animated.View>
+    </View>
+  );
 }
 
 function Tom({ livlig }: { livlig: boolean }) {
