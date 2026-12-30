@@ -29,6 +29,8 @@ struct Kodejobb: Decodable, Equatable, Sendable, Identifiable {
     var startet: String
     var steg: Int
     var av: Int
+    /// Hvor langt Muse er i sin egen plan, 0–1. Fyller stykket den holder på med
+    var andel: Double?
     var gaar: Bool
     var feil: Bool
     var milepaler: [Milepael]

@@ -1671,3 +1671,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - 30.12.2026 Tors verktøy 0.7.47: Ollama og LM Studio tatt ut av Tekstretter («ja helt ut»). Lokal KI brukes; adressefelt og modellvalg er borte. Angre: revert commiten.
 - 30.12.2026 Tors verktøy 0.7.48: Tekstretter når Lokal KI også fra Tors andre PC-er (adressen deles med Chrome-synk). Krever oppdatert Lokal KI på PC-en. Angre: revert commiten.
 - 30.12.2026 ny1: fremdriftslinje for kodejobber nederst i samtalen (navn, tid, strek, milepæler), snurrende ring og blå prikk i lista (bestilt av Tor med bilde av Claude-appen). Angre: revert commiten.
+- 30.12.2026 ny1: stykket i framdriftslinja som pågår, fylles etter hvor langt Muse er i sin egen plan (Tor: «at de oransje barene faktisk også hadde reel fremgang i seg»). Angre: revert commiten.

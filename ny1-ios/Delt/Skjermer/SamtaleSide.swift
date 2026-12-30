@@ -397,10 +397,16 @@ private struct Jobbkort: View {
                 Spacer(minLength: 8)
                 tidsbruk.monospacedDigit().foregroundStyle(.secondary)
             }
-            // Et stykke fylles først når steget er gjort. Det som pågår, er svakt farget.
+            // Et stykke fylles helt når steget er gjort. Det som pågår, er svakt farget og fylles etter planen til Muse.
             HStack(spacing: 6) {
                 ForEach(0..<max(jobb.av, 1), id: \.self) { i in
-                    Capsule().fill(i < jobb.steg ? Color.orange : i == jobb.steg && jobb.arbeider ? Color.orange.opacity(0.35) : Color.secondary.opacity(0.2))
+                    let paagaar = i == jobb.steg && jobb.arbeider
+                    Capsule().fill(i < jobb.steg ? Color.orange : paagaar ? Color.orange.opacity(0.35) : Color.secondary.opacity(0.2))
+                        .overlay(alignment: .leading) {
+                            if paagaar, let andel = jobb.andel, andel > 0 {
+                                GeometryReader { g in Capsule().fill(Color.orange).frame(width: g.size.width * min(andel, 1)) }
+                            }
+                        }
                         .frame(height: 4)
                 }
             }
