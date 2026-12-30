@@ -11,9 +11,12 @@ final class SkjultAppTest: XCTestCase {
     /// Som finnes(), men blar nedover, for bestillingen sier ikke hvor på siden det skal stå.
     /// «Anna 12» som én tekst, eller navnet og tallet hver for seg på samme linje: begge deler ser likt ut for Tor (30.12.2026).
     private func viserAntall(_ navn: String, _ n: Int) -> Bool {
-        if finnesNedover("\(navn) \(n)") { return true }; toppen(); if finnes("\(navn), \(n)", 1) { return true }
-        let tall = app.staticTexts.matching(NSPredicate(format: "label == %@", String(n))).allElementsBoundByIndex.map(\.frame.midY)
-        return app.staticTexts.matching(NSPredicate(format: "label == %@", navn)).allElementsBoundByIndex.contains { r in tall.contains { abs($0 - r.frame.midY) < 12 } }
+        func her() -> Bool {
+            if finnes("\(navn) \(n)", 1) || finnes("\(navn), \(n)", 1) { return true }
+            let t = app.staticTexts.matching(NSPredicate(format: "label == %@", String(n))).firstMatch, m = app.staticTexts.matching(NSPredicate(format: "label == %@", navn)).firstMatch
+            return t.exists && m.exists && abs(t.frame.midY - m.frame.midY) < 12
+        }
+        if her() { return true }; for _ in 0..<4 { app.swipeUp(); if her() { return true } }; return false
     }
     private func finnesNedover(_ s: String) -> Bool { if finnes(s) { return true }; for _ in 0..<4 { app.swipeUp(); if finnes(s, 1) { return true } }; return false }
     private func toppen() { for _ in 0..<5 { app.swipeDown() } }
