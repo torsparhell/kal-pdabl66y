@@ -25,6 +25,7 @@ innholdet er ute. Da er navnet i Google Play og navnet og ikonet på telefonen h
 
 ### Ta over en tom venneapp (Tor 28.12.2026) – prøv dette først
 **Gjelder ALLE nye Android-apper i Google Play, også Tors egne (Tor 29.12.2026): ta alltid over et ledig skall. «Create app» bare når det ikke ligger noe ledig.** Tatt: `app04` (e2), `app01` (Hjemme, `hjem-android/`).
+**Holdt av til Elisabeth (Tor 30.12.2026): `app06`** – bruk den FØRST til neste Elisabeth-app (`lag.py e3 no.sparhell.app06`). Hun er alt lagt til som tester; lenken står i `app.lenke` hos venneappene (hopp over søket og `reserve = false` i punkt 1). Ledige vennereserver: `app07`–`app09`.
 Ligger det en ledig Android-reserve hos venneappene, brukes den, så slipper vi å opprette en ny app i Google Play. Samme signeringsnøkkel, og lenken virker alt.
 1. I Supabase-prosjektet `venneapper`: finn en ledig (`select id, lenke from app where reserve and aktiv and plattform = 'android' and lenke is not null and not prove;`), og sett `reserve = false, aktiv = false` på den **først**, ellers bygger venneappene over den.
 2. `python3 trening/ny-app/lag.py e2 no.sparhell.app04`. Pakkenavnet i Google Play står da i `applicationId`; alt annet heter etter nøkkelen.
