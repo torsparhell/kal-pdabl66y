@@ -134,6 +134,20 @@
   "min": 60
  },
  {
+  "navn": "gjory-ios-muse-rask-tor-feller-oyne-2",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072,
+   "syn": "unsloth/Muse-Glimmer-1.5-30B-GGUF"
+  },
+  "min": 90
+ },
+ {
   "navn": "opencode-muse-rask-tor-feller",
   "slag": "opencode",
   "app": "abo-ios",
