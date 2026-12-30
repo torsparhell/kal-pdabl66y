@@ -61,8 +61,6 @@ jobs:
           H="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"; unset GH_TOKEN; FEIL=0
           python3 -c 'import json; [print(x["navn"]+"\t"+x["kjor"]) for x in json.load(open("lokal-koder/prover/ko-ios.json"))]' > "$RUNNER_TEMP/ko.tsv"
           while IFS=$'\t' read -r navn kjor <&3; do
-            # Natt til 30.12: ingen nye prøver etter kl. 07, så PC-en er ledig om dagen
-            if [ "$(date +%Y%m%d%H%M)" -ge 202612300700 ] && [[ "$kjor" == *--modell* ]]; then echo "Rakk ikke: $navn"; continue; fi
             echo "=== $navn"; rm -rf ut; mkdir ut; caffeinate -i node lokal-koder/prover/$kjor </dev/null || FEIL=1
             S="$RUNNER_TEMP/svar-$GITHUB_RUN_ID-$navn"; git -c credential.helper= clone -q --depth 1 -b lokal-koder-svar "https://github.com/$GITHUB_REPOSITORY" "$S"
             mkdir -p "$S/$navn"; cp -r ut/. "$S/$navn/"
