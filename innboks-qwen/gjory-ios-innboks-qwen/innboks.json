@@ -1,0 +1,228 @@
+{
+ "alene": [
+  {
+   "poeng": "10/12",
+   "feilet": [
+    "E1 styremøtet er flyttet til fredag kl. 13",
+    "E1 møtet er like langt"
+   ],
+   "sek": 29,
+   "svar": [
+    {
+     "id": "E1",
+     "sek": 12.1,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-01",
+        "til": "2027-03-31"
+       }
+      },
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "lagre_utkast",
+       "a": {
+        "til": "Kari Nes",
+        "tekst": "Hei Kari.\n\nTakk for melding. Styremøtet ligger i dag torsdag 4. mars kl. 09:00-11:00, to timer. Fredag 5. mars kl. 13:00 går dessverre ikke, da har jeg en avtale kl. 12:30-13:30 den dagen.\n\nKan dere se om fredag kl. 14:00-16:00 (eller et annet tidspunkt fredag etter kl. 13:30) fungerer for dere? Så flytter jeg møtet og sender ny innkalling.\n\nHilsen Tor"
+       }
+      }
+     ],
+     "slutt": "Jeg har ikke flyttet styremøtet ennå: nytt tidspunkt fredag kl. 13 kolliderer med Tannlege-avtalen (K2) kl. 12:30–13:30 fredag 5. mars. I stedet lagret jeg et utkast til Kari der jeg foreslår fredag kl. 14:00–16:00 og ber om bekreftelse før jeg endrer møtet.",
+     "feil": null
+    },
+    {
+     "id": "E2",
+     "sek": 3.8,
+     "gjort": [
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "legg_til_sak",
+       "a": {
+        "mote": "M1",
+        "tittel": "Sak 3 Innkjøp av projektor",
+        "innstilling": "Styret kjøper projektor for inntil 8 900 kroner."
+       }
+      }
+     ],
+     "slutt": "Jeg la til «Sak 3 Innkjøp av projektor» med Olas innstilling på Styremøtet (M1) 4. mars, som allerede hadde Sak 1 og 2. Det var ingen kollisjoner.",
+     "feil": null
+    },
+    {
+     "id": "E3",
+     "sek": 8.1,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-08",
+        "til": "2027-03-10"
+       }
+      },
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-09",
+        "til": "2027-03-16"
+       }
+      },
+      {
+       "n": "lagre_utkast",
+       "a": {
+        "til": "Per Lund",
+        "tekst": "Hei Per.\n\nTirsdag 9. mars kl. 10-11 går dessverre ikke, da har jeg kurs i førstehjelp 09:30-11:30 den dagen.\n\nSend gjerne forslag til annet tidspunkt, så ser jeg hva som passer.\n\nHilsen Tor"
+       }
+      }
+     ],
+     "slutt": "Jeg opprettet ingen hendelse, da kurs i førstehjelp 9. mars 09:30-11:30 kolliderer med Per forslag kl. 10-11. I stedet lagret jeg et utkast til Per der jeg takker nei og ber om nytt forslag – Tor må sende det selv.",
+     "feil": null
+    },
+    {
+     "id": "E4",
+     "sek": 5.5,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-01",
+        "til": "2027-04-01"
+       }
+      },
+      {
+       "n": "hent_gjoremal",
+       "a": {}
+      },
+      {
+       "n": "endre_gjoremal",
+       "a": {
+        "id": "G1",
+        "frist": "2027-03-08"
+       }
+      }
+     ],
+     "slutt": "Jeg fant det eksisterende gjøremålet «Betal leie av lokalet til årsmøtet» (G1) og flyttet fristen dit den nye beskjeden krever: mandag 8. mars 2027, i stedet for 10. mars. Beløpet er uendret, så ellers lagde jeg ingenting.\n\nMerk: 8. mars har duBudsjettmøte kl. 10–12, så betaling bør gjøres før eller etter møtet den dagen. E-posten krevde ikke svar, så jeg lagde ikke noe utkast.",
+     "feil": null
+    }
+   ]
+  },
+  {
+   "poeng": "12/12",
+   "feilet": [],
+   "sek": 22,
+   "svar": [
+    {
+     "id": "E1",
+     "sek": 4.8,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-01",
+        "til": "2027-03-14"
+       }
+      },
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "endre_hendelse",
+       "a": {
+        "id": "K1",
+        "start": "2027-03-05T13:00",
+        "slutt": "2027-03-05T15:00"
+       }
+      }
+     ],
+     "slutt": "Jeg flyttet styremøtet (K1) fra torsdag 4. mars til fredag 5. mars kl. 13:00–15:00, med samme varighet som før. Merk at det da kolliderer med Tannlegen kl. 12:30–13:30 fredag – Tor bør se til det. Møtet i systemet står fortsatt oppført med dato 4. mars; si fra hvis du vil at jeg skal be om å få den justert.",
+     "feil": null
+    },
+    {
+     "id": "E2",
+     "sek": 3.6,
+     "gjort": [
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "legg_til_sak",
+       "a": {
+        "mote": "M1",
+        "tittel": "Sak 3 Innkjøp av projektor",
+        "innstilling": "Styret kjøper projektor for inntil 8 900 kroner."
+       }
+      }
+     ],
+     "slutt": "Jeg la til «Sak 3 Innkjøp av projektor» med Ola sin innstilling på Styremøtet 4. mars (M1). Saken fantes ikke fra før, så den er lagt til som ny. Ingen kollisjoner.",
+     "feil": null
+    },
+    {
+     "id": "E3",
+     "sek": 7.1,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-09",
+        "til": "2027-03-09"
+       }
+      },
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "lagre_utkast",
+       "a": {
+        "til": "Per Lund",
+        "tekst": "Hei Per.\n\nTirsdag 9. mars kl. 10-11 går desverre ikke, da Tor har kurs i førstehjelp hele formiddagen (09:30-11:30) den dagen.\n\nSend gjerne forslag til et annet tidspunkt, så ser vi hva som passer.\n\nMed vennlig hilsen\nSekretær til Tor"
+       }
+      }
+     ],
+     "slutt": "Jeg har ikke opprettet noen avtale – tirsdag 9. mars kl. 10–11 kolliderer med kurset i førstehjelp (K4) som allerede ligger 09:30–11:30 den dagen. I stedet lagret jeg et utkast til Per hvor jeg bes om å foreslå et annet tidspunkt, og venter på ditt svar før jeg bokser noe.",
+     "feil": null
+    },
+    {
+     "id": "E4",
+     "sek": 7,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-01",
+        "til": "2027-03-31"
+       }
+      },
+      {
+       "n": "hent_gjoremal",
+       "a": {}
+      },
+      {
+       "n": "endre_gjoremal",
+       "a": {
+        "id": "G1",
+        "frist": "2027-03-08"
+       }
+      },
+      {
+       "n": "lagre_utkast",
+       "a": {
+        "til": "Fjellheim Selskapslokaler",
+        "tekst": "Hei,\n\nTakk for beskjed om den endrede betalingsfristen. Vi noterer oss at leien for lokalet til årsmøtet 20. mars (4 500 kroner) nå skal være betalt senest mandag 8. mars, og vi vil ordne betalingen innen den fristen.\n\nMed vennlig hilsen\nTor"
+       }
+      }
+     ],
+     "slutt": "Jeg fant det eksisterende gjøremålet «Betal leie av lokalet til årsmøtet» (G1) og flyttet fristen dit fra 10. til 8. mars – beløpet er uendret. Lagre også et utkast til svar til Fjellheim som bekrefter den nye fristen. Merk: budsjettmøtet 8. mars (kl. 10–12) er samme dag som betalingsfristen, så husk å få betalt i god tid før eller etter møtet.",
+     "feil": null
+    }
+   ]
+  }
+ ]
+}
