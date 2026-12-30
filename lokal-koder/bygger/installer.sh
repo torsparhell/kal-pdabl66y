@@ -15,6 +15,7 @@ export DEVELOPER_DIR="$X/Contents/Developer" OPENCODE="$R/oc/node_modules/.bin/o
 exec "$R/bin/node" "$R/kode/bygger/bygger.mjs" >> "$R/logg.txt" 2>&1
 S
 chmod +x "$R/start.sh"
+PATH="$R/bin:/usr/bin:/bin" "$R/bin/node" "$R/kode/bygger/bygger.mjs" --prov-sperre
 cat > "$P" <<X
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>Label</key><string>$N</string><key>ProgramArguments</key><array><string>/bin/bash</string><string>$R/start.sh</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>30</integer><key>ProcessType</key><string>Interactive</string></dict></plist>
