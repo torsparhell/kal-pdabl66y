@@ -10,7 +10,6 @@ struct SamtalerSide: View {
     @State private var aktiv = false
     @State private var nyttNavn: Samtalehode?
     @State private var sletter: Inkhode?
-    @State private var slettApen: Inkhode?
 
     var body: some View {
         List {
@@ -53,12 +52,6 @@ struct SamtalerSide: View {
         .confirmationDialog("", isPresented: Binding(get: { sletter != nil }, set: { if !$0 { sletter = nil } }), titleVisibility: .hidden, presenting: sletter) { h in
             Button("Slett den lagrede samtalen for godt", role: .destructive) { motor.slettInkLagret(h.id) }
         }
-        .confirmationDialog("", isPresented: Binding(get: { slettApen != nil }, set: { if !$0 { slettApen = nil } }), titleVisibility: .hidden, presenting: slettApen) { h in
-            Button("Slett inkognito-samtalen", role: .destructive) {
-                motor.slettInk(h.id)
-                ramme.boble = Boble(tekst: h.tittel.isEmpty ? "Inkognito-samtalen er slettet" : "«\(h.tittel)» er slettet", angre: { [ramme] in Task { if await ramme.motor.angreSlettInk() { ramme.visSamtale() } } })
-            }
-        }
         .fastTopp()
         .navigationTitle("Lokal KI")
         .toolbar {
@@ -77,7 +70,10 @@ struct SamtalerSide: View {
     @ViewBuilder private var inkognito: some View {
         Section {
             Button { ramme.nyInkognito() } label: { Label("Ny inkognito", systemImage: "eyeglasses") }.disabled(!motor.koblet)
-            ForEach(motor.inkliste) { h in inkrad(h, h.slettes.map { "Slettes kl. \(Klokke.tid($0))" } ?? "") { ramme.aapneInkognito(h.id) } slett: { slettApen = h } }
+            ForEach(motor.inkliste) { h in inkrad(h, h.slettes.map { "Slettes kl. \(Klokke.tid($0))" } ?? "") { ramme.aapneInkognito(h.id) } slett: {
+                motor.slettInk(h.id)
+                ramme.boble = Boble(tekst: h.tittel.isEmpty ? "Inkognito-samtalen er slettet" : "«\(h.tittel)» er slettet", angre: { [ramme] in Task { if await ramme.motor.angreSlettInk() { ramme.visSamtale() } } })
+            } }
         } header: { Text("Inkognito") } footer: { Text("Uten nett, filer og andre samtaler. Slettes av seg selv.") }
         if !motor.inklagret.isEmpty {
             Section("Lagret fra inkognito, på PC-en") { ForEach(motor.inklagret) { h in inkrad(h, nil) { ramme.nyInkognito(fra: h.id) } slett: { sletter = h } } }
