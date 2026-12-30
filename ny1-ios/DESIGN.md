@@ -22,8 +22,8 @@
 - **Skrivefeltet** ligger nederst med systemets `safeAreaBar`, som i Meldinger. Det er innholdet på siden, ikke en egen knapperad.
 
 - **Tilbake fra en samtale (Tor 27.12.2026):** går til Samtaler (oversikten), som i Claude-appen. Derfra til start.
-- **Nytt spørsmål på iPhone (Tor 30.12.2026):** spørsmålet rulles til toppen, og svaret skrives under uten at siden følger med, som i Claude. Pilknappen vises når det er mer nedenfor. Mac er uendret.
-- **Tastaturet (Tor 27.12.2026):** legges ned ved trykk utenfor og når han sender. Siste linje ligger over det når han står i bunnen.
+- **Spørsmål (30.12):** til toppen, se under.
+- **Tastaturet (Tor 27.12.2026):** legges ned ved trykk utenfor og når han sender. Nye svar og siste linje ligger alltid over det når han følger bunnen.
 
 - **Arbeidsområde (Tor 27.12.2026, skisse):** egen lys grønn del i skjermkort-stolpen, oransje skravert når den er for liten, med én linje under.
 - **Statusikoner (valg A):** minne og regnekraft til høyre for tittelen i samtalen, grønne eller oransje. Trykk åpner oversikten (samme stolpe).
@@ -43,3 +43,6 @@
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.
 - 29.12.2026: Bildehjelper på MacBooken (`bildehjelper` i tilstanden).
+
+## Spørsmålet til toppen (Tor 30.12.2026, kl. 18.39)
+På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at siden følger med, som i Claude. Pilknappen vises når det er mer nedenfor. Mac er uendret.
