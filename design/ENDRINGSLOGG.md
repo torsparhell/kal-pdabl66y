@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 30.12.2026 | Gjøremål, Budsjett og Almanakk Windows | «Se etter ny versjon» står på knapperaden i toppen, ikke i Innstillinger eller på egen linje. Lys ramme, og fylt lys når en ny versjon er klar. | Tor: «skal ligge på forsiden, ikke gjemt inni settings», «blå på blå», «lå ikke sammen med de andre knappene» | se git | Til utprøving |
 | 30.12.2026 | Lokal KI iPhone/Mac | Ny knapp «Start på nytt» i Innstillinger | Tor: «jeg bør kunne restarte Lokal KI gjennom appen». Angres: `git revert` av «Lokal KI (ny1): start på nytt fra appen» | se git | Til utprøving |
 | 30.12.2026 | Hjemme (veggen, over nett) | Åtte nye fliser og kort i Smartflisa: Neste tog, Bursdager, Billetter, Maskinene, Uka som gikk, Sesongen, Strømpris, Strømbruk «Akkurat nå» | Tor: «Ja lag alle de fem», «legger du de til i SmartFlis også» | «Hjem over nett: åtte nye fliser» |  |
 | 29.12.2026 | Alle iPhone- og Mac-apper med innlogging | «Bruk passkey» øverst, «Eller med passord og kode» under, «Skriv koden» etter passordet når kontoen har tofaktor. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Bygges 30.12.2026 |

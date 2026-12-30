@@ -47,7 +47,7 @@ internal sealed class HovedTopp : UserControl
         tittelknapp.Flyout = Menyer.Sen(side.Sidemeny);
 
         _oppdater = Ui.Ikonknapp("oppdater", "Oppdater (F5)", s.Hent, Ui.Topptekst, 17);
-        StackPanel knapper = Ui.Rad(8, Ui.Ikonknapp("innstillinger", "Innstillinger (Ctrl+komma)", s.AapneInnstillinger, Ui.Topptekst, 17), _oppdater,
+        StackPanel knapper = Ui.Rad(8, Ui.Ikonknapp("innstillinger", "Innstillinger (Ctrl+komma)", s.AapneInnstillinger, Ui.Topptekst, 17), _oppdater, _versjon,
             _claude = Ui.Knapp("Claude", () => ClaudeSide.Start(s), "gnist", Stil.Topp, "Si hva som bør endres i appen (Ctrl+Shift+M)"),
             Ui.Knapp("Ny oppgave", s.AapneNy, "pluss", Stil.Hoved, "Ny oppgave (Ctrl+N)"), s.Mikrofon);
         knapper.VerticalAlignment = VerticalAlignment.Center;
@@ -79,15 +79,13 @@ internal sealed class HovedTopp : UserControl
         lupe.IsHitTestVisible = false;
         var sok = new Grid { Children = { _sok, lupe }, Margin = new Thickness(0, 11, 0, 0) };
 
-        _bunn.Child = Ui.Kolonne(0, Ui.Kolonner("*a", 12, Ui.Kolonne(0, Program.Prove ? Ui.Rad(10, _dato, Skall.Provemerke()) : _dato, tittelknapp), knapper), _oppgrader, _linjer, _tavle, sok);
+        _bunn.Child = Ui.Kolonne(0, Ui.Kolonner("*a", 12, Ui.Kolonne(0, Program.Prove ? Ui.Rad(10, _dato, Skall.Provemerke()) : _dato, tittelknapp), knapper), _linjer, _tavle, sok);
         Content = _bunn;
-        // Knappen står i toppen bare når en ny versjon er klar. Ellers ligger den i Innstillinger
-        void Klar() => _oppgrader.Visibility = UpdateService.Felles.Tilstand is OppdateringsTilstand.KlarTilOmstart or OppdateringsTilstand.Oppgraderer ? Visibility.Visible : Visibility.Collapsed;
-        UpdateService.Felles.PropertyChanged += (_, _) => DispatcherQueue.TryEnqueue(Klar);
-        Klar();
+        // «Se etter ny versjon» står på knapperaden (Tor 30.12.2026). I et smalt vindu bare symbolet, så tittelen får plass
+        _bunn.SizeChanged += (_, e) => _versjon.Kompakt = e.NewSize.Width < 1000;
     }
 
-    private readonly Border _oppgrader = new() { Child = new OppdateringsKnapp(), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 4) };
+    private readonly OppdateringsKnapp _versjon = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _claude;
     public Button Claude => _claude;
     public string Soketekst { get => _sok.Text; set => _sok.Text = value; }

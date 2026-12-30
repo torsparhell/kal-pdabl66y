@@ -8,7 +8,7 @@ etter lansering**: ikke endre noe her uten at Tor ber om det.
 **Vinduet**
 - Mørk lilla topp (#26215C), mørk flate under, Brevs blå på det som er valgt og på hovedknappene. Georgia i titler og grupper.
 - Ingen venstremeny. Tittelen («Januar 2027») er menyen: liten kalender, kalendersett, spørreundersøkelser og kalenderne per konto.
-- Øverst til høyre: «1 vakt endret i TPO» når det gjelder, tannhjul, oppdater, Finn et tidspunkt, Ny hendelse, mikrofon.
+- Øverst til høyre: «1 vakt endret i TPO» når det gjelder, «Se etter ny versjon», tannhjul, oppdater, Finn et tidspunkt, Ny hendelse, mikrofon.
 - Linje to: forrige, I dag, neste, Dag, Uke, Måned, Liste. Til høyre settene med ikon og Bursdager. Under: søket.
 - I et smalt vindu brytes knappene til ny linje. Ingenting forsvinner.
 - Det som åpnes, fyller vinduet, med «← Januar» øverst til venstre. Esc gjør det samme. Kalenderen står der den sto.
@@ -50,3 +50,5 @@ endrer ingenting. Knappene gjør resten.
 ## Koden ved innlogging (tofaktor, Tor 29.12.2026, godkjent)
 Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fra Proton Authenticator», ett felt og «Tilbake», i det samme skjemaet. Sender av seg selv ved siste siffer. Feil kode: «Feil kode. Prøv igjen.» under feltet, og feltet tømmes. Kalenderen og endringene som venter røres ikke før koden er godtatt. Oppførselen er felles: `Kodefelt` i `windows-felles/Felles.App`. QR-koden settes opp i Gjøreliste på iPhone eller Mac.
 - 30.12.2026: Appen setter ikke lenger «(digitalt)» i titlene, det gjør serveren (Tor kl. 14.40: «er i bruk og må fikses»).
+
+- 30.12.2026 (Tor): «Se etter ny versjon» står på knapperaden i toppen, sammen med de andre knappene, aldri i Innstillinger. Lys ramme og tekst; fylt lys med mørk tekst når en ny versjon er klar, så den aldri går i ett med toppen.

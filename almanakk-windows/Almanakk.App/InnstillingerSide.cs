@@ -173,7 +173,7 @@ internal sealed class InnstillingerSide(Skall skall, string del) : Side(skall)
                 [(ikke.Count > 0 ? "Logg ut og kast endringene" : "Logg ut", () => _ = Ui.Kjor("Logg ut", M.LoggUtAsync))]);
         }));
         rad.Margin = new(0, 8, 0, 0);
-        Legg(rad, Ui.Overskrift("Versjon"), Ui.T("Almanakk " + UpdateService.Felles.DenneVersjonen), new OppdateringsKnapp { HorizontalAlignment = HorizontalAlignment.Left });
+        Legg(rad, Ui.Overskrift("Versjon"), Ui.T("Almanakk " + UpdateService.Felles.DenneVersjonen));
     }
 
     private void Stemmen()

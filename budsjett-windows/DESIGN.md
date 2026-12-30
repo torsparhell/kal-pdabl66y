@@ -10,7 +10,7 @@ etter lansering**: ikke endre noe her uten at Tor ber om det.
 - Ingen venstremeny. Tittelen er menyen til alle sidene og kontoene, med tellere, nettoformue og pengealder.
 - Det som åpnes, fyller vinduet, med «← navnet på siden under» øverst til venstre. Esc og musas tilbakeknapp gjør det samme.
   Lista står på samme sted når han kommer tilbake. Sist valgte side huskes.
-- Knappene i toppen: tannhjul, Hent, Til gjennomgang N, + Ny transaksjon, mikrofon. I et smalt vindu brytes de til ny linje.
+- Knappene i toppen: tannhjul, Hent, «Se etter ny versjon», Til gjennomgang N, + Ny transaksjon, mikrofon. I et smalt vindu brytes de til ny linje.
 
 **Budsjett**
 - Linje to: måned med ‹ ›, og til høyre Framover og Fordel automatisk. Linje tre: beløpet stort og grønt, «Klar til fordeling»
@@ -48,3 +48,5 @@ grønn og utgift lilla. Én person eller kategori beholder fargen når en annen 
 
 ## Koden ved innlogging (tofaktor, Tor 29.12.2026, godkjent)
 Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fra Proton Authenticator», ett felt og «Tilbake», i det samme skjemaet. Sender av seg selv ved siste siffer. Feil kode: «Feil kode. Prøv igjen.» under feltet, og feltet tømmes. Tallene og endringene som venter røres ikke før koden er godtatt. Oppførselen er felles: `Kodefelt` i `windows-felles/Felles.App`. QR-koden settes opp i Gjøreliste på iPhone eller Mac.
+
+- 30.12.2026 (Tor): «Se etter ny versjon» står på knapperaden i toppen, sammen med de andre knappene, aldri i Innstillinger. Lys ramme og tekst; fylt lys med mørk tekst når en ny versjon er klar, så den aldri går i ett med toppen.

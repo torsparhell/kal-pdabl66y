@@ -100,7 +100,6 @@ internal sealed class InnstillingerSide : Side
         H("om", "Om Gjøremål");
         L("omtekst", UpdateService.Felles.DenneVersjonen, () => Ui.Kolonne(8,
             Ui.T("Versjon " + UpdateService.Felles.DenneVersjonen + (Program.Prove ? " · prøvemodus med oppdiktede data" : ""), 14),
-            new OppdateringsKnapp { HorizontalAlignment = HorizontalAlignment.Left },
             Ui.T("Ordlistene i pausespillene er laget fra wordfreq av Robyn Speer m.fl., CC BY-SA 4.0.", 13, Ui.Graa),
             Ui.T("Noen av ikonene er fra Tabler Icons, MIT-lisens.", 13, Ui.Graa),
             Ui.Flyt(Ui.Knapp("wordfreq", () => S.AapneUt(new Uri("https://github.com/rspeer/wordfreq")), "ut"), Ui.Knapp("CC BY-SA 4.0", () => S.AapneUt(new Uri("https://creativecommons.org/licenses/by-sa/4.0/deed.no")), "ut"))));

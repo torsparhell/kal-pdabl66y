@@ -8,7 +8,8 @@
     <!--
         Oppdatering som i Chrome: knappen vises bare når en ny versjon er lastet ned.
         Ett trykk legger den inn og starter appen på nytt. Ingen bokser, ingen spørsmål.
-        Kan settes hvor som helst (for eksempel nederst i venstre kolonne) – den styrer seg selv.
+        Står på knapperaden i toppen, sammen med de andre knappene, aldri i Innstillinger (Tor 30.12.2026).
+        Fargene settes i koden etter toppen i appen, så knappen aldri går i ett med bakgrunnen.
     -->
     <Grid>
     <!-- Grå «Se etter ny versjon» der den blå dukker opp (Tor 16.12.2026) -->
@@ -19,7 +20,7 @@
         CornerRadius="6"
         AutomationProperties.Name="Se etter ny versjon">
         <StackPanel Orientation="Horizontal" Spacing="8">
-            <FontIcon x:Name="SeIkon" Glyph="&#xE72C;" FontSize="14" VerticalAlignment="Center" />
+            <FontIcon x:Name="SeIkon" Glyph="&#xE896;" FontSize="14" VerticalAlignment="Center" />
             <ProgressRing
                 x:Name="SeRing"
                 Width="16"
@@ -38,27 +39,12 @@
         Padding="12,7,14,8"
         CornerRadius="6"
         AutomationProperties.Name="Start på nytt for å oppgradere">
-        <Button.Resources>
-            <SolidColorBrush x:Key="ButtonBackground" Color="{ThemeResource SystemAccentColor}" />
-            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemAccentColorLight1}" />
-            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemAccentColorDark1}" />
-            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="{ThemeResource SystemAccentColor}" />
-            <SolidColorBrush x:Key="ButtonForeground" Color="#FFFFFFFF" />
-            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFFFF" />
-            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFFFF" />
-            <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#FFFFFFFF" />
-            <SolidColorBrush x:Key="ButtonBorderBrush" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#00FFFFFF" />
-        </Button.Resources>
 
         <StackPanel Orientation="Horizontal" Spacing="8">
             <FontIcon
                 x:Name="Ikon"
                 Glyph="&#xE72C;"
                 FontSize="14"
-                Foreground="White"
                 VerticalAlignment="Center" />
             <ProgressRing
                 x:Name="Ring"
@@ -68,12 +54,10 @@
                 MinHeight="16"
                 IsActive="False"
                 Visibility="Collapsed"
-                Foreground="White"
                 VerticalAlignment="Center" />
             <TextBlock
                 x:Name="Tekst"
                 Text="Start på nytt for å oppgradere"
-                Foreground="White"
                 FontWeight="SemiBold"
                 VerticalAlignment="Center" />
         </StackPanel>

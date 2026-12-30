@@ -355,6 +355,8 @@ namespace Budsjett.Win
         {
             yield return Ui.Ikonknapp("\uE713", "Innstillinger", () => AapneInnstillinger(), Ui.Topptekst).Med(b => ToolTipService.SetToolTip(b, "Innstillinger (Ctrl+komma)"));
             yield return Ui.Toppknapp(Lager.Synker ? "Henter" : "Hent", () => Lager.Kjor(Lager.SynkAsync), "\uE72C", hjelp: "Hent fra banken nå (Ctrl+Shift+R)", paa: !Lager.Synker);
+            // Skjuler seg selv når appen ikke er installert (Tor 30.12.2026: sammen med de andre knappene)
+            yield return new OppdateringsKnapp { VerticalAlignment = VerticalAlignment.Center };
             if (gjennomgang)
             {
                 int n = _meny.TilGjennomgang;
@@ -365,9 +367,9 @@ namespace Budsjett.Win
 
         public string Toppstempel => $"{Lager.Synker}|{_meny.TilGjennomgang}|{Dato.Dag(Lager.Naa)}";
 
-        // ---- Linjene i toppen: innlogging, uten nett, banktilgang og ny versjon ----
+        // ---- Linjene i toppen: innlogging, uten nett og banktilgang ----
 
-        public string Linjestempel(bool rot) => $"{Lager.Innlogget}|{Lager.FrakobletTekst}|{(rot ? string.Join(",", _meny.Bankvarsler.Select(b => b.Tekst)) : "")}|{UpdateService.Felles.Tilstand}";
+        public string Linjestempel(bool rot) => $"{Lager.Innlogget}|{Lager.FrakobletTekst}|{(rot ? string.Join(",", _meny.Bankvarsler.Select(b => b.Tekst)) : "")}";
 
         public UIElement? Linjer(bool rot, UIElement? foran)
         {
@@ -388,10 +390,6 @@ namespace Budsjett.Win
                 {
                     p.Children.Add(Ui.Rad(10, Ui.Tekst(b.Tekst, 13, Ui.Farge(Fargetone.Oransje)),
                         Ui.Toppknapp("Forny", () => Aapne(new KobleBankSkjerm(this, b.Kobling.Bank)), hjelp: "Forny " + b.Kobling.Bank + " med BankID")));
-                }
-                if (UpdateService.Felles.ErInstallert)
-                {
-                    p.Children.Add(new OppdateringsKnapp());
                 }
             }
             return p.Children.Count == 0 ? null : p;

@@ -323,10 +323,7 @@ namespace Budsjett.Win.Sider
                 }
             }
             Innhold.Children.Add(Ui.Gruppe("Om appen"));
-            UpdateService u = UpdateService.Felles;
-            bool kanSeEtter = u.ErInstallert && !Vert.Prove;
-            Innhold.Children.Add(Ui.Listerad(Ui.Kolonner(16, kanSeEtter ? new double[] { -1, 0, 0 } : new double[] { -1, 0 }, Ui.Tekst("Versjon"), Ui.Tekst(u.DenneVersjonen, 14, Ui.Graa),
-                kanSeEtter ? Ui.Knapp("Se etter ny versjon", u.SeEtterNaa) : null)));
+            Innhold.Children.Add(Ui.Listerad(Ui.Kolonner(16, new double[] { -1, 0 }, Ui.Tekst("Versjon"), Ui.Tekst(UpdateService.Felles.DenneVersjonen, 14, Ui.Graa))));
             Innhold.Children.Add(Ui.Knapperad(Ui.Tekst(OmMetoden.Tittel), OmMetoden.Tittel, () => H.Aapne(new OmSkjerm(H))));
         }
 

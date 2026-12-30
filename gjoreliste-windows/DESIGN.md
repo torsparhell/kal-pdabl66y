@@ -10,7 +10,7 @@ Tor valgte skissen 26.12.2026. Appen er frosset etter lansering: ingen endringer
 - Aldri rødt. Feil og miner er oransje.
 
 **Hovedsiden, ovenfra**
-1. Datolinje, tittel som er meny til alle sidene, tannhjul, oppdater, «Claude», «Ny oppgave», mikrofon.
+1. Datolinje, tittel som er meny til alle sidene, tannhjul, oppdater, «Se etter ny versjon», «Claude», «Ny oppgave», mikrofon.
 2. Stort poengtall, «N av M oppgaver», Hjemme-ringen, stripa. «Dagens strekning» kan velges i Innstillinger.
 3. (Når målet er nådd, er «N av M oppgaver», stripa, strekningen og «+N andre» borte, som på Mac.) «+N andre», ajour-datoen og «Siden sist» til venstre. Oppvask, Klesvask, Søppel og Fontene til høyre. Blir det trangt, går «Siden sist» først, så kortes tekstene, og til slutt navnene på husarbeidet.
 4. Søk i full bredde.
@@ -42,3 +42,5 @@ Tor valgte skissen 26.12.2026. Appen er frosset etter lansering: ingen endringer
 
 ## Koden ved innlogging (tofaktor, Tor 29.12.2026, godkjent)
 Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fra Proton Authenticator», ett felt og «Tilbake», i det samme skjemaet. Sender av seg selv ved siste siffer. Feil kode: «Feil kode. Prøv igjen.» under feltet, og feltet tømmes. Lista og endringene som venter røres ikke før koden er godtatt. Oppførselen er felles: `Kodefelt` i `windows-felles/Felles.App`. QR-koden settes opp i Gjøreliste på iPhone eller Mac.
+
+- 30.12.2026 (Tor): «Se etter ny versjon» står på knapperaden i toppen, sammen med de andre knappene, aldri i Innstillinger. Lys ramme og tekst; fylt lys med mørk tekst når en ny versjon er klar, så den aldri går i ett med toppen.
