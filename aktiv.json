@@ -1,16 +1,6 @@
 {
- "navn": "rett-gjory-seks-av-qwen-2",
- "slag": "opencode",
- "app": "gjory-ios",
- "basis": "bit-qwen4-syn",
- "spes": {
-  "args": {
-   "reasoning-effort": "high",
-   "parallel": "1"
-  },
-  "kontekst": 131072
- },
- "min": 60,
+ "navn": "ferdig",
+ "slag": "ferdig",
  "run": "52664838513",
- "tid": "2026-12-30T06:57:55.995Z"
+ "tid": "2026-12-30T07:50:24.451Z"
 }
