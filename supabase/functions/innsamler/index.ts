@@ -15,6 +15,7 @@
 import postgres from "npm:postgres@3.4.5";
 import PostalMime from "npm:postal-mime@2.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { finn, type Hendelse } from "./digitalt.ts";
 
 // Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
 // Kall som setter sin egen signal, beholder den.
@@ -586,6 +587,36 @@ function motelenke(e: any): string | null {
   return m?.[0] ?? null;
 }
 
+/** «(digitalt)» bak tittelen, ett sted for alle appene (digitalt.ts). Stopper aldri selve innsamlingen. */
+async function digitalt(k: { id: string; navn: string; rolle: string }, token: string, hendelser: Hendelse[], rapport: string[]) {
+  try {
+    const [c] = await sql`select tekst from public.config where id = 'digitalt-merking'`;
+    const o = c ? JSON.parse(c.tekst) : {};
+    if (!o.paa || !(o.kalendere ?? []).includes(k.id) || !["owner", "writer"].includes(k.rolle)) return;
+    const avgjort = new Set<string>((await sql`select nokkel from innsamling.digitalt where kalender_id = ${k.id} and utfall <> 'prov'`).map((r) => r.nokkel as string));
+    let n = 0;
+    for (const f of finn(hendelser, avgjort)) {
+      let utfall = f.ny === null ? "fantes" : o.paa === true ? "merket" : "prov", feil: string | null = null;
+      if (utfall === "merket") {
+        if (n++ >= 10) break;   // resten tas neste runde
+        const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(k.id)}/events/${encodeURIComponent(f.nokkel)}?sendUpdates=none`, {
+          method: "PATCH", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ summary: f.ny }),
+        });
+        const svar = await r.json().catch(() => ({}));
+        if (r.status === 429 || r.status >= 500) throw new Error(`Google svarte ${r.status}`);   // prøves igjen neste runde
+        if (!r.ok) { utfall = "feil"; feil = `${r.status} ${svar?.error?.message ?? ""}`.slice(0, 300); rapport.push(`digitalt ${k.navn}: FEIL ${feil}`); }
+        else {
+          rapport.push(`digitalt ${k.navn}: merket 1`);
+          await sql`select public.kalender_logg_egen(${k.id}, ${k.navn}, ${f.nokkel}, 'endret', 'server', ${f.ny}, ${svar.start?.dateTime ?? null}, ${svar.end?.dateTime ?? null})`;
+        }
+      }
+      await sql`insert into innsamling.digitalt (kalender_id, nokkel, tittel_for, tittel_etter, utfall, feil) values (${k.id}, ${f.nokkel}, ${f.for_}, ${f.ny}, ${utfall}, ${feil})
+        on conflict (kalender_id, nokkel) do update set tittel_for = excluded.tittel_for, tittel_etter = excluded.tittel_etter, utfall = excluded.utfall, feil = excluded.feil, tid = now()
+        where innsamling.digitalt.utfall is distinct from excluded.utfall`;
+    }
+  } catch (e) { rapport.push(`digitalt ${k.navn}: FEIL ${(e as Error).message.slice(0, 200)}`); }
+}
+
 async function kalendere(kontoer: Konto[], rapport: string[]) {
   const start = new Date();
   const fra = new Date(Date.now() - 14 * 864e5).toISOString();
@@ -601,7 +632,7 @@ async function kalendere(kontoer: Konto[], rapport: string[]) {
       sett.add(c.id);
       try {
         // deno-lint-ignore no-explicit-any
-        const rader: any[] = [];
+        const rader: any[] = [], raa: Hendelse[] = [];
         let side: string | undefined;
         do {
           const u = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(c.id)}/events`);
@@ -610,6 +641,7 @@ async function kalendere(kontoer: Konto[], rapport: string[]) {
           if (side) u.searchParams.set("pageToken", side);
           const ev = await (await fetch(u, { headers: { authorization: `Bearer ${token}` } })).json();
           if (ev.error) throw new Error(ev.error.message);
+          raa.push(...(ev.items ?? []));
           for (const e of ev.items ?? []) {
             const heldag = !!e.start?.date;
             // Heldagshendelser: midnatt i Oslo, også om sommeren (før sto +01:00 fast, så de lå én time feil april–oktober)
@@ -660,6 +692,7 @@ async function kalendere(kontoer: Konto[], rapport: string[]) {
         await sql`insert into innsamling.kalendere (kalender_id, navn, konto, tilgang, farge, sist_ok, feil)
           values (${c.id}, ${c.summaryOverride ?? c.summary}, ${k.epost}, ${c.accessRole}, ${c.backgroundColor ?? null}, now(), null)
           on conflict (kalender_id) do update set navn = excluded.navn, konto = excluded.konto, tilgang = excluded.tilgang, farge = excluded.farge, sist_ok = now(), feil = null`;
+        await digitalt({ id: c.id, navn: c.summaryOverride ?? c.summary, rolle: c.accessRole }, token, raa, rapport);
       } catch (e) {
         const f = (e as Error).message.slice(0, 300);
         rapport.push(`kalender ${c.summary}: FEIL ${f}`);
