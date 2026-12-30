@@ -149,7 +149,7 @@ struct Venterad: View {
         else if motor.ink != nil {
             if motor.inkVenter { rad(ring: motor.mottaker, motor.koblet ? "Sendes når modellen er klar" : "Sendes når PC-en svarer") { Liten("Ikke send") { motor.ikkeSendLikevel() } } }
             else if motor.skriverUtLyd { HStack(spacing: 10) { Ring().frame(width: 20, height: 20); Text("Gjør lyden om til tekst").font(.subheadline) }.padding(.horizontal, 12) }
-        } else if let v = motor.valg.ventende {
+        } else if let v = motor.valg.ventende, v.samtale == motor.utkastId {
             rad(ring: v.modell.flatMap { motor.tilstand?.lastet($0) }, v.modell.map { "Sendes når \(motor.navn([$0])) er klar" } ?? "Sendes når PC-en svarer") { Liten("Ikke send") { motor.ikkeSendLikevel() } }
         }
         if motor.ink != nil { EmptyView() } else if !motor.lydTrengerBytte.isEmpty {

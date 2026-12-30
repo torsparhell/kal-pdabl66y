@@ -50,8 +50,7 @@ struct SamtaleSide: View {
         }
         // Innholdet eller skrivefeltet endret høyde: systemet holder bunnen (eller stedet han leser). Aldri rull selv når høyden
         // endres: rullingen endrer høyden igjen, og appen ble stående i ring til iOS stoppet den (krasj 27.12.2026).
-        // Skriver han, følger det nederste med opp over tastaturet også når han ikke sto helt nederst (som i Meldinger)
-        .defaultScrollAnchor(vedBunn || (fokus && !svarer) ? .bottom : .top, for: .sizeChanges)
+        .defaultScrollAnchor(vedBunn ? .bottom : .top, for: .sizeChanges)
         // Tastaturet eller feltet nederst tok plass: hold siste linje synlig. Rulling endrer aldri disse tallene, så dette går ikke i ring.
         .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, _ in if vedBunn { tilBunnen() } }
         .onChange(of: fase) { _, ny in if ny == .active, vedBunn { tilBunnen() } }
@@ -64,6 +63,8 @@ struct SamtaleSide: View {
         // Svaret vokser mens det skrives. Teksten styrer rullingen, ikke høyden (se over).
         .onChange(of: ramme.snakk?.vises) { if vedBunn { tilBunnen() } }
         .onChange(of: ramme.skrivStraks) { fokus = true }
+        // Skal han skrive, vises det siste over tastaturet, også når han hadde rullet opp. Linja over holder det der.
+        .onChange(of: fokus) { _, paa in if paa { vedBunn = true; tilBunnen() } }
         .onChange(of: svarlengde) { if vedBunn, svarer { tilBunnen() } }
         // Trykk utenfor tastaturet legger det ned. Står før skrivefeltet, så trykk der ikke teller.
         .simultaneousGesture(TapGesture().onEnded { fokus = false })

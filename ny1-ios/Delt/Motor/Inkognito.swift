@@ -76,6 +76,7 @@ extension Motor {
     }
     private func glemInk(_ id: String) {
         inkutkast[id] = nil
+        slettetInk = nil
         inkliste.removeAll { $0.id == id }
         stopp(id)
         if ink?.id == id { utkast = Utkast(); aapne(nil); inkBorte += 1 }   // aapne(nil) henter det vanlige utkastet tilbake
@@ -83,26 +84,33 @@ extension Motor {
     }
     func slettInk(_ id: String) {
         guard let t = tjeneste else { return }
-        slettetInk = poster[id]?.samtale   // til angre, før den glemmes
+        let kopi = poster[id]?.samtale
         glemInk(id)
+        // Til angre: innholdet hentes før slettingen, og angre venter på det selv om han trykker med en gang
+        let hent = Task { () -> Samtale? in if let kopi { return kopi }; return try? await t.lesInkognito(id).1 }
+        slettetInk = hent
         Task { [weak self] in
-            if self?.slettetInk == nil { self?.slettetInk = try? await t.lesInkognito(id).1 }   // hent før sletting, så angre kan gjenoppstille den
+            _ = await hent.value
             do { try await t.kall("DELETE", "inkognito/" + id) } catch { self?.vis(Motorfeil.av(error), .inkognito) { [weak self] in self?.slettInk(id) } }
             await self?.hentInkliste()
         }
     }
-    /// Gjenoppstiller sist slettet inkognito-samtale på PC-en, med ny id, og viser den framme
-    func angreSlettInk() {
-        guard let t = tjeneste, let s = slettetInk else { return }
-        slettetInk = nil
-        Task { [weak self] in
-            do {
-                let h = try await t.nyInkognito(fra: nil)
-                var ny = s; ny.id = h.id
-                try await t.skrivInkognito(ny)
-                guard let self else { return }
-                if self.visInk(h, ny) { /* vist framme */ }
-            } catch { self?.vis(Motorfeil.av(error), .inkognito) }
+    /// Gjenoppstiller sist slettet inkognito-samtale på PC-en, med ny id. true når den er framme.
+    func angreSlettInk() async -> Bool {
+        guard let t = tjeneste, let hent = slettetInk else { return false }
+        guard var ny = await hent.value else { vis(.forstodIkke, .inkognito); return false }
+        do {
+            let h = try await t.nyInkognito(fra: nil)
+            ny.id = h.id
+            for i in ny.meldinger.indices { for v in ny.meldinger[i].varianter.indices where ny.meldinger[i].varianter[v].pagaar { ny.meldinger[i].varianter[v].status = .stoppet } }
+            try await t.skrivInkognito(ny)
+            slettetInk = nil   // først nå: feiler noe over, kan han prøve igjen
+            let framme = visInk(h, ny)
+            await hentInkliste()
+            return framme
+        } catch {
+            vis(Motorfeil.av(error), .inkognito) { [weak self] in Task { _ = await self?.angreSlettInk() } }
+            return false
         }
     }
     func slettInkLagret(_ id: String) {

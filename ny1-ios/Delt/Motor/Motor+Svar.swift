@@ -46,7 +46,7 @@ extension Motor {
         guard koblet else { return false }
         let bilder: Bool
         if ink != nil { guard inkVenter else { return false }; bilder = utkast.vedlegg.contains { $0.type == .bilde } }
-        else { guard let v = valg.ventende, v.modell == nil else { return false }; bilder = venteutkast(v).vedlegg.contains { $0.type == .bilde } }
+        else { guard let v = valg.ventende, v.samtale == utkastId, v.modell == nil else { return false }; bilder = venteutkast(v).vedlegg.contains { $0.type == .bilde } }
         return !lastetTekst.contains { (ink != nil ? !$0.mac : !usensurert($0.id)) && ($0.erKlar || $0.status == .laster || $0.status == .trapper) && (!bilder || serBilder($0.id)) }
     }
     private func venteutkast(_ v: Skjermvalg.Ventende) -> Utkast { v.samtale == utkastId ? utkast : lager.utkast(v.samtale) }
@@ -83,7 +83,7 @@ extension Motor {
     }
 
     private func sendNaa(_ id: String, _ u: Utkast, _ modell: String, muntlig: Bool = false) {
-        if Self.erInk(id) { inkVenter = false } else { valg.ventende = nil }
+        if Self.erInk(id) { inkVenter = false } else if valg.ventende?.samtale == id { valg.ventende = nil }   // en annen samtale kan fortsatt vente
         let ny = post(id) == nil
         if ny { leggInn(Samtale(id: id)) }
         endre(id) { s in
@@ -96,7 +96,7 @@ extension Motor {
             if valg.samtale == nil { valg.samtale = id; apen = post(id)?.samtale }
         }
         if Self.erInk(id) { sendInk(id) } else { valg.rull[id] = .init(melding: 0, bunn: true) }
-        nyttSvar(id, modell, muntlig: muntlig || self.muntlig)
+        nyttSvar(id, modell, muntlig: muntlig || (self.muntlig && id == valg.samtale))
     }
 
     private func nyttSvar(_ id: String, _ modell: String, muntlig: Bool = false) {
@@ -135,7 +135,7 @@ extension Motor {
         send()
     }
 
-    /// Stopper svaret i én samtale, uten tall den som er framme
+    /// Stopper svaret i én samtale. Uten id: den som er framme.
     func stopp(_ id: String? = nil) {
         guard let id = id ?? apen?.id, let k = kjorende[id] else { return }
         // PC-en skriver videre til den får beskjed
@@ -227,7 +227,7 @@ extension Motor {
         lagreSamtale(id)
         kjorende[id] = nil; stoppgrunner[id] = nil
         if Self.erInk(id) { if feil?.kode == "INKOGNITO_BORTE" { sjekkInk() } else { sendInk(id) } }
-        if feil == nil, !avbrutt, !Self.erInk(id), id != valg.samtale, !valg.ulest.contains(id) { valg.ulest.append(id) }
+        if !avbrutt, !Self.erInk(id), id != valg.samtale, !valg.ulest.contains(id) { valg.ulest.append(id) }
         if let feil { feil.logg(.chat); if feil.borte != nil { sjekkKontakt() } }
         else if !avbrutt {
             let d = Self.dag()

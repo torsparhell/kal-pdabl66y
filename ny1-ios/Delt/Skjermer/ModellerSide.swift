@@ -476,7 +476,11 @@ struct InnstillingerSide: View {
             }
             Section("Utseende") {
                 Picker("Lys og mørk", selection: Binding(get: { motor.valg.modus }, set: { motor.valg.modus = $0 })) {
+                    #if os(macOS)
+                    Text("Følg Mac-en").tag(Skjermvalg.Modus.automatisk)
+                    #else
                     Text("Følg telefonen").tag(Skjermvalg.Modus.automatisk)
+                    #endif
                     Text("Lys").tag(Skjermvalg.Modus.lys)
                     Text("Mørk").tag(Skjermvalg.Modus.mork)
                 }

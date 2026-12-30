@@ -54,9 +54,9 @@ struct SamtalerSide: View {
             Button("Slett den lagrede samtalen for godt", role: .destructive) { motor.slettInkLagret(h.id) }
         }
         .confirmationDialog("", isPresented: Binding(get: { slettApen != nil }, set: { if !$0 { slettApen = nil } }), titleVisibility: .hidden, presenting: slettApen) { h in
-            Button("Slett inkognito-samtalen for godt", role: .destructive) {
+            Button("Slett inkognito-samtalen", role: .destructive) {
                 motor.slettInk(h.id)
-                ramme.boble = Boble(tekst: h.tittel.isEmpty ? "Inkognito-samtalen er slettet" : "«\(h.tittel)» er slettet", angre: { [motor] in motor.angreSlettInk() })
+                ramme.boble = Boble(tekst: h.tittel.isEmpty ? "Inkognito-samtalen er slettet" : "«\(h.tittel)» er slettet", angre: { [ramme] in Task { if await ramme.motor.angreSlettInk() { ramme.visSamtale() } } })
             }
         }
         .fastTopp()

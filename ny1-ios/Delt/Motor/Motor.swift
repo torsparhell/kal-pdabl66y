@@ -81,7 +81,7 @@ final class Motor {
     @ObservationIgnored var inkko: Task<Void, Never>?
     @ObservationIgnored var inkslett: Task<Void, Never>?
     /// Sist slettet inkognito-samtale, i minnet her, til angre. Aldri i `Lager`.
-    @ObservationIgnored var slettetInk: Samtale?
+    @ObservationIgnored var slettetInk: Task<Samtale?, Never>?
 
     // Lyd
     var ventelyd: [Ventelyd] = []

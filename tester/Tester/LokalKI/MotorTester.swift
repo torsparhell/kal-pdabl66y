@@ -197,7 +197,7 @@ final class MotorTester: XCTestCase {
         m.utkast.tekst = "hei"; XCTAssertEqual(m.send(), .sendt); await vent("svar") { m.ferdige == 1 }; await m.inkko?.value
         let antall = try XCTUnwrap(m.apen?.meldinger.count)
         m.slettInk(id); await vent("slettet") { m.ink == nil }
-        m.angreSlettInk(); await vent("gjenoppstilt") { m.ink != nil && m.apen?.meldinger.count == antall }
+        let angret = await m.angreSlettInk(); XCTAssertTrue(angret); await vent("gjenoppstilt") { m.ink != nil && m.apen?.meldinger.count == antall }
         XCTAssertNotEqual(m.ink?.id, id, "gjenoppstilt med ny id")
     }
     func testUsensurerteVisesIkkeUtenInkognito() async {

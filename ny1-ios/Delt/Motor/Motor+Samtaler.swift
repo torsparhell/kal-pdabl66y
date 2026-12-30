@@ -193,14 +193,14 @@ extension Motor {
             if let n = lokale[id], !n.skitten { paaPC[id] = n.hode }
         }
         for (id, l) in lokale where !l.skitten && l.grunnlag != nil && paaPC[id] == nil && id != valg.samtale && !valg.slettet.contains(id) {
-            lokale[id] = nil; poster[id] = nil; lager.slett(id)   // slettet på PC-en
+            lokale[id] = nil; poster[id] = nil; lager.slett(id); valg.ulest.removeAll { $0 == id }   // slettet på PC-en
         }
         fjerne = paaPC
         nyListe()
         // De nyeste ligger på enheten, så de kan leses uten nett
         for h in paaPC.values.sorted(by: { $0.endret > $1.endret }).prefix(60) where !valg.slettet.contains(h.id) && !svarer(h.id) {
             if let l = lokale[h.id], l.skitten || l.grunnlag == h.endret { continue }
-            if let s = try await t.samtale(h.id), lokale[h.id]?.skitten != true { settFraServer(s) }
+            if let s = try await t.samtale(h.id), lokale[h.id]?.skitten != true, !svarer(h.id) { settFraServer(s) }   // han kan ha sendt mens den ble hentet
         }
     }
 

@@ -18,9 +18,9 @@ struct Rot: View {
         .inspector(isPresented: $ramme.visModeller) { NavigationStack { ModellerSide(ramme: ramme) }.inspectorColumnWidth(min: 320, ideal: 380, max: 480) }
         #endif
         .modifier(Boblelag(boble: $ramme.boble))
-        .modifier(Inkdeksel(paa: motor.ink != nil))
+        .modifier(Inkdeksel(paa: motor.ink != nil || !motor.inkliste.isEmpty || !motor.inklagret.isEmpty))
         .preferredColorScheme(motor.valg.modus.colorScheme)
-        .onChange(of: motor.inkBorte) { ramme.sti.removeAll { $0 == .samtale }; ramme.opplesing.stopp(); ramme.boble = Boble(tekst: "Inkognito-samtalen er slettet") }
+        .onChange(of: motor.inkBorte) { ramme.sti.removeAll { $0 == .samtale }; ramme.opplesing.stopp(); ramme.boble = Boble(tekst: "Inkognito-samtalen er slettet", angre: motor.slettetInk == nil ? nil : { [ramme] in Task { if await ramme.motor.angreSlettInk() { ramme.visSamtale() } } }) }
         .onReceive(NotificationCenter.default.publisher(for: Inngang.ny)) { _ in inn() }
         .onOpenURL { u in if let i = Inngang.fra(u) { ramme.gaa(i) } }
         .onAppear { inn() }
