@@ -20,7 +20,24 @@ private func enumverdi<E: RawRepresentable>(_ d: Decoder, _ ellers: E) -> E wher
     return E(rawValue: s) ?? ellers
 }
 
+/// En kodejobb Muse holder på med, bestilt fra en samtale
+struct Kodejobb: Decodable, Equatable, Sendable, Identifiable {
+    struct Milepael: Decodable, Equatable, Sendable { var tid: String; var tekst: String }
+    var id: String
+    var navn: String
+    var samtale: String
+    var startet: String
+    var steg: Int
+    var av: Int
+    var gaar: Bool
+    var feil: Bool
+    var milepaler: [Milepael]
+    /// Muse holder på nå (ferdig og til kontroll teller ikke)
+    var arbeider: Bool { gaar && !feil && steg < 4 }
+}
+
 struct Tilstand: Decodable, Equatable, Sendable {
+    var kodejobber: [Kodejobb] = []
     var gpu = Minne()
     var ram = Minne()
     var lastet: [LastetModell] = []
@@ -45,13 +62,14 @@ struct Tilstand: Decodable, Equatable, Sendable {
     /// En ny utgave ligger klar på PC-en og tas i bruk ved omstart
     var nyUtgave = false
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
         // Uten lista over modeller er det ikke Lokal KI som svarer
         guard c.contains(.modeller) else { throw DecodingError.keyNotFound(N.modeller, .init(codingPath: [], debugDescription: "ikke Lokal KI")) }
         gpu = c.verdi(.gpu, Minne()); ram = c.verdi(.ram, Minne())
+        kodejobber = c.liste(.kodejobber)
         lastet = c.liste(.lastet); modeller = c.liste(.modeller); ko = c.liste(.ko); logg = c.liste(.logg)
         feil = c.valgfri(.feil); innstillinger = c.verdi(.innstillinger, Innstillinger())
         kanFlere = c.contains(.flere); flere = c.valgfri(.flere)

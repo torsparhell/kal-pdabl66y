@@ -120,7 +120,7 @@ struct SamtalerSide: View {
             }
             .buttonStyle(.plain)
             if motor.valg.ulest.contains(h.id) { Circle().fill(Color.blue).frame(width: 10, height: 10).accessibilityLabel("Ulest") }
-            if motor.svarer(h.id) { Ring().frame(width: 18, height: 18) }
+            if motor.svarer(h.id) || motor.kodejobber(h.id).contains(where: \.arbeider) { Ring().frame(width: 18, height: 18) }
         }
         .listRowSeparator(.hidden)
         .contextMenu { valg(h) }

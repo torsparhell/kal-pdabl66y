@@ -196,9 +196,19 @@ final class Motor {
         }
     }
 
+    func kodejobber(_ samtale: String) -> [Kodejobb] { tilstand?.kodejobber.filter { $0.samtale == samtale } ?? [] }
+    /// Ny milepæl i en samtale som ligger lukket: blå prikk, som etter et svar
+    private func merkJobber(_ jobber: [Kodejobb]) {
+        for j in jobber where j.milepaler.count > valg.jobbSett[j.id, default: 0] {
+            valg.jobbSett[j.id] = j.milepaler.count
+            if j.samtale != valg.samtale, !valg.ulest.contains(j.samtale) { valg.ulest.append(j.samtale) }
+        }
+    }
+
     private func motta(_ ny: Tilstand) {
         let varBorte = !koblet
         if tilstand != ny { tilstand = ny }
+        merkJobber(ny.kodejobber)
         if varBorte {
             omstart = nil
             forsok = 0

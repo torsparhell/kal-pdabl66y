@@ -36,6 +36,8 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     var automatisk = true
     /// Samtaler som har fått svar mens de lå lukket
     var ulest: [String] = []
+    /// Hvor mange milepæler han har fått varsel om, per kodejobb
+    var jobbSett: [String: Int] = [:]
     var modus: Modus = .automatisk
 
     enum Modus: String, Codable, Equatable, Sendable {
@@ -50,17 +52,17 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     }
 
     init() {}
-    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk = "velgSelv", ulest, modus }
+    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk = "velgSelv", ulest, modus, jobbSett }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
         samtale = c.valgfri(.samtale); ny = c.verdi(.ny, ny); skrivTil = c.valgfri(.skrivTil); kontekst = c.verdi(.kontekst, [:]); rull = c.verdi(.rull, [:])
-        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, []); automatisk = c.verdi(.automatisk, true); ulest = c.verdi(.ulest, []); modus = c.verdi(.modus, .automatisk)
+        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, []); automatisk = c.verdi(.automatisk, true); ulest = c.verdi(.ulest, []); modus = c.verdi(.modus, .automatisk); jobbSett = c.verdi(.jobbSett, [:])
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: N.self)
         try c.encodeIfPresent(samtale, forKey: .samtale); try c.encode(ny, forKey: .ny); try c.encodeIfPresent(skrivTil, forKey: .skrivTil)
         try c.encode(kontekst, forKey: .kontekst); try c.encode(rull, forKey: .rull); try c.encodeIfPresent(ventende, forKey: .ventende)
-        try c.encode(slettet, forKey: .slettet); try c.encode(svarDag, forKey: .svarDag); try c.encode(svarAntall, forKey: .svarAntall); try c.encode(startside, forKey: .startside); try c.encode(festet, forKey: .festet); try c.encode(automatisk, forKey: .automatisk); try c.encode(ulest, forKey: .ulest); try c.encode(modus, forKey: .modus)
+        try c.encode(slettet, forKey: .slettet); try c.encode(svarDag, forKey: .svarDag); try c.encode(svarAntall, forKey: .svarAntall); try c.encode(startside, forKey: .startside); try c.encode(festet, forKey: .festet); try c.encode(automatisk, forKey: .automatisk); try c.encode(ulest, forKey: .ulest); try c.encode(modus, forKey: .modus); try c.encode(jobbSett, forKey: .jobbSett)
     }
 }
 

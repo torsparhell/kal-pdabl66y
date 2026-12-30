@@ -29,6 +29,7 @@ struct SamtaleSide: View {
                     ForEach(s.meldinger.indices, id: \.self) { i in
                         MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.modifier(Radmarg(bred: bredde > 560)).id(i)
                     }
+                    ForEach(motor.kodejobber(s.id)) { Jobbkort(jobb: $0).modifier(Radmarg(bred: bredde > 560)) }
                 }
                 if let k = ramme.snakk, !k.vises.isEmpty { Sagt(tekst: k.vises).modifier(Radmarg(bred: bredde > 560)).id(s?.meldinger.count ?? 0) }
             }
@@ -380,6 +381,48 @@ struct SvarVisning: View {
                 }
             }
             .padding(.vertical, -7).padding(.leading, -12)   // symbolene står på linje med teksten
+        }
+    }
+}
+
+/// Fremdriften for en kodejobb, nederst i samtalen som bestilte den
+private struct Jobbkort: View {
+    let jobb: Kodejobb
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(jobb.navn).font(.headline)
+                Spacer(minLength: 8)
+                tidsbruk.font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            ProgressView(value: Double(min(jobb.steg, jobb.av)), total: Double(max(jobb.av, 1)))
+                .tint(jobb.feil ? Color.orange : Color.accentColor)
+            ForEach(jobb.milepaler.indices, id: \.self) { i in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: jobb.arbeider && i == jobb.milepaler.count - 1 ? "circle.dotted" : "checkmark.circle")
+                        .foregroundStyle(.secondary)
+                    Text(jobb.milepaler[i].tekst).frame(maxWidth: .infinity, alignment: .leading)
+                    if let d = dato(jobb.milepaler[i].tid) { Text(d, format: .dateTime.hour().minute()).foregroundStyle(.secondary) }
+                }
+                .font(.footnote)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: 760, alignment: .leading)
+        .background(.fill.tertiary, in: .rect(cornerRadius: 14))
+    }
+
+    private func dato(_ t: String) -> Date? { try? Date(t, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+
+    /// Teller mens Muse jobber, deretter hvor lang tid det tok
+    @ViewBuilder private var tidsbruk: some View {
+        if let start = dato(jobb.startet) {
+            if jobb.arbeider {
+                Text(start, style: .timer)
+            } else if let slutt = jobb.milepaler.last.flatMap({ dato($0.tid) }), slutt > start {
+                Text(Duration.seconds(slutt.timeIntervalSince(start)), format: .units(allowed: [.hours, .minutes], width: .narrow))
+            }
         }
     }
 }
