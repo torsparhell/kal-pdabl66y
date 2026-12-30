@@ -188,7 +188,7 @@ extension Motor {
                 if tegnet.timeIntervalSince(lagret) > 1.5 { lagret = tegnet; self.lagreSamtale(id) }
             }
             do {
-                var strom = try t.chat(k), forsok = 0
+                var strom = try t.chat(k), forsok = 0, sett = 0
                 while true {
                     do {
                         for try await b in strom {
@@ -209,10 +209,12 @@ extension Motor {
                         break
                     } catch {
                         // Forbindelsen røk, oftest fordi appen lå bak. PC-en har skrevet videre: hent alt på nytt.
-                        guard let sid = k.svarId, !Task.isCancelled, Motorfeil.av(error).borte != nil, forsok < 5 else { throw error }
-                        forsok += 1
-                        while self.iBakgrunnen { try await Task.sleep(for: .milliseconds(300)) }
-                        try await Task.sleep(for: .seconds(forsok - 1))
+                        // Et brudd mens appen ligger bak, teller ikke som et forsøk: der venter vi på ham, eller på at iOS vekker appen.
+                        guard let sid = k.svarId, !Task.isCancelled, Motorfeil.av(error).borte != nil, forsok < 5 || self.iBakgrunnen else { throw error }
+                        if !self.iBakgrunnen { forsok += 1 }
+                        while self.iBakgrunnen, sett == self.bakSjekk { try await Task.sleep(for: .milliseconds(300)) }
+                        sett = self.bakSjekk
+                        try await Task.sleep(for: .seconds(max(0, forsok - 1)))
                         tekst = ""; tanke = ""
                         endreSvar { $0.tekst = ""; $0.tanker = ""; $0.steg = [] }
                         strom = t.svar(sid)
@@ -244,6 +246,7 @@ extension Motor {
             if valg.svarDag != d { valg.svarDag = d; valg.svarAntall = 0 }
             valg.svarAntall += 1
             ferdige += 1
+            if !Self.erInk(id) { vedFerdig?(.svar(id)) }
         }
         vedEndring?(self)
         koEtterSvar(id, stoppet: avbrutt || feil != nil)

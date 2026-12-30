@@ -252,6 +252,14 @@ final class MotorTester: XCTestCase {
         let id = m.liste[0].id; let s = m.slett(id); await vent("slettet") { LiksomTjeneste.lagrede.isEmpty && m.valg.slettet.isEmpty }
         m.angreSlett(s!); await vent("tilbake") { LiksomTjeneste.lagrede[id] != nil }; XCTAssertEqual(m.liste.map(\.id), [id])
     }
+    func testVarselNaarKodejobbenSlutter() {
+        let m = lag(); var sagt: [Motor.Ferdig] = []
+        m.vedFerdig = { sagt.append($0) }
+        var j = Kodejobb(id: "j", navn: "x", samtale: "s", startet: "", steg: 1, av: 4, andel: nil, gaar: true, feil: false, milepaler: [])
+        m.folgJobber([j]); XCTAssertEqual(sagt, []); XCTAssertEqual(m.valg.jobbGaar, ["j"])
+        j.steg = 4; m.folgJobber([j]); m.folgJobber([j])
+        XCTAssertEqual(sagt, [.jobb(samtale: "s", stoppet: false)]); XCTAssertEqual(m.valg.jobbGaar, [])
+    }
     func testLydVenterTrygtTilPCenKanTaDen() async throws {
         let fil = mappe.appendingPathComponent("o.wav"); try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true); try Data("RIFF".utf8).write(to: fil)
         let m = lag(); m.utkast.tekst = "Notat:"; try m.skrivUt(fil, navn: "Opptak", maal: .utkast); m.pause()

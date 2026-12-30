@@ -13,6 +13,7 @@ struct Visningsfeil: Equatable, Sendable {
 ///   Motor.swift            kontakt, modeller og feil
 ///   Motor+Samtaler.swift   samtaler, utkast, synk og søk
 ///   Motor+Svar.swift       sende, svare, stoppe og lyd
+///   Motor+Varsel.swift     det han skal få varsel om
 @MainActor @Observable
 final class Motor {
     enum Kontakt: Equatable { case ikkeKoblet, kobler, koblet, borte(Borte) }
@@ -118,6 +119,10 @@ final class Motor {
     @ObservationIgnored var synkIgjen = false
     @ObservationIgnored var bytterUtkast = false
     @ObservationIgnored var stoppgrunner: [String: Motorfeil] = [:]
+    /// Kalles når et svar eller en kodejobb er ferdig (varsler, Motor+Varsel.swift)
+    @ObservationIgnored var vedFerdig: ((Ferdig) -> Void)?
+    /// Øker hver gang iOS vekker appen for å se etter. Et brutt svar får da ett nytt forsøk.
+    @ObservationIgnored var bakSjekk = 0
     /// Svaret som kan hentes igjen fra PC-en
     @ObservationIgnored var iBakgrunnen = false
     /// «Snakk sammen» er på: svarene skal være korte og muntlige
@@ -219,6 +224,7 @@ final class Motor {
         let varBorte = !koblet
         if tilstand != ny { tilstand = ny }
         merkJobber(ny.kodejobber)
+        folgJobber(ny.kodejobber)
         if varBorte {
             omstart = nil
             forsok = 0

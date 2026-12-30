@@ -10,7 +10,9 @@ struct Ny1MacApp: App {
         Feillogg.tilgang = { await Konto.innlogging.tilgang() }
         let m = Motor()
         m.vekkekall = { try await Vekkesignal.send() }
-        _ramme = State(initialValue: Ramme(motor: m))
+        let r = Ramme(motor: m)
+        Varsel.koble(r)
+        _ramme = State(initialValue: r)
     }
 
     var body: some Scene {
@@ -18,7 +20,7 @@ struct Ny1MacApp: App {
         Window("Lokal KI", id: "hoved") {
             Rot(ramme: ramme).frame(minWidth: 760, minHeight: 520)
                 .onAppear { ramme.motor.start() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in if !ramme.motor.koblet { ramme.motor.nyttForsok() } }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Varsel.ryddBort(); if !ramme.motor.koblet { ramme.motor.nyttForsok() } }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in ramme.motor.lagreAlt() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in ramme.motor.lagreAlt() }
         }

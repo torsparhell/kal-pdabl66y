@@ -14,19 +14,27 @@ struct Ny1App: App {
         let m = Motor()
         m.vekkekall = { try await Vekkesignal.send() }
         m.vedEndring = { Utenfor.oppdater($0) }
-        _ramme = State(initialValue: Ramme(motor: m))
+        let r = Ramme(motor: m)
+        Varsel.koble(r)
+        _ramme = State(initialValue: r)
     }
 
     var body: some Scene {
+        let motor = ramme.motor
         WindowGroup {
             Rot(ramme: ramme)
                 .onChange(of: fase, initial: true) { _, ny in
                     switch ny {
-                    case .active: ramme.motor.iBakgrunnen = false; Bakgrunnstid.slutt(); ramme.motor.start(); ramme.motor.sjekkInk(); Task { await Feillogg.sendLagrede() }
+                    case .active: Varsel.ryddBort(); ramme.motor.iBakgrunnen = false; Bakgrunnstid.slutt(); ramme.motor.start(); ramme.motor.sjekkInk(); Task { await Feillogg.sendLagrede() }
                     case .background: ramme.motor.iBakgrunnen = true; ramme.snakk?.stopp(); tilBakgrunnen()
                     default: ramme.motor.lagreAlt()
                     }
                 }
+        }
+        // iOS velger selv når dette kjører (ofte lenge etterpå), og aldri etter at han har sveipet bort appen
+        .backgroundTask(.appRefresh(Varsel.bakgrunnsid)) {
+            await motor.sjekkIBakgrunnen()
+            await Varsel.planlegg(motor)
         }
     }
 
@@ -35,6 +43,7 @@ struct Ny1App: App {
         let m = ramme.motor
         m.lagreAlt()
         Utenfor.oppdater(m)
+        Varsel.planlegg(m)
         guard m.svarerNoen || m.valg.ventende != nil || Utenfor.laster(m) != nil else { m.pause(); return }
         Bakgrunnstid.start { if m.svarerNoen { m.stoppIBakgrunnen() }; m.lagreAlt(); m.pause() }
         Task {

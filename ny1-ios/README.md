@@ -13,6 +13,8 @@ Tors egen chat mot språkmodellene på Windows-PC-en hans. Ingenting går til en
 
 **Kø, steg og rydding** (`Motor+Ko.swift`, `Motor+Rydd.swift`): bruker bare det tjenesten alt har. Køen ligger i `ko.json` (inkognito aldri). Ryddingen ber `/api/chat` om et sammendrag og legger det inn som et `hentet`-notat med `rydd`; modellen får da bare det og det som kommer etter. Stegene er `verktoy`-tekstene, lagret som `steg` på svaret.
 
+**Varsler** (`Motor+Varsel.swift`, `Skjermer/Varsel.swift`): bare lokale varsler. Uten push-server kan iOS ikke si fra pålitelig når appen ligger bak: etter den korte bakgrunnstiden avhenger det av når iOS vekker appen (`no.sparhell.ny1.sjekk`), og aldri etter at den er sveipet bort.
+
 **Regler**
 - **Inkognito ligger aldri på enheten** (`Inkognito.swift`): ikke i `Lager`, `valg`, iCloud, widget, låst skjerm, Siri, søk eller feillogg, heller ikke når Tor trykker Lagre. Ny kode i Motor som skriver noe til disk, må spørre `Motor.erInk` først. `testInkognitoLiggerAldriPaaEnheten` vokter det.
 - Adressen kommer bare fra koden Tor skanner eller adressen han selv skriver, og må være https på `*.ts.net` (`Tailnett.godkjent` i felles). Lenken `lokalki://` åpner bare skjermer.

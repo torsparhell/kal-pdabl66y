@@ -40,6 +40,7 @@
 - **Flere samtaler (Tor 30.12.2026):** flere kan svare samtidig, ett svar om gangen i hver. Ring på raden i oversikten mens den svarer, **blå prikk** (Tor ba om blå) til den er lest. Trykk i skrivefeltet viser det siste i samtalen.
 - **Del (30.12.2026):** én knapp med «Som tekst» og «Som PDF». Filen heter det samtalen heter. Aldri i inkognito.
 - **Utseende (30.12.2026):** følg enheten, lys eller mørk, under Innstillinger.
+- **Varsler (30.12.2026, skisse):** bryter «Varsler» under Innstillinger, av til han slår den på. Nøytral tekst uten innhold. Se seksjonen nederst.
 
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.
@@ -55,3 +56,9 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 
 ## Bilder til alle modeller (flyttet ordrett fra «GJELDER NÅ» 30.12.2026)
 - **Bilder til alle modeller (Tor 27.12.2026, bygget 29.12.2026):** kan ikke modellen se bilder, leser Gemma på MacBooken bildet og gir teksten videre. Appen viser da kamera og bildevalg som vanlig, uten nye knapper. PC-en styrer (`tilstand.bildehjelper`). Er Mac-en opptatt, er det som før («kan ikke se bilder»). Aldri i inkognito.
+
+## Varsler (30.12.2026)
+- **Bryter «Varsler»** på Innstillinger (bak tannhjulet). Systemet spør om tillatelse bare når den slås på. Er varsler slått av i systemet: oransje linje og «Åpne innstillingene».
+- **Lokale varsler, aldri fjernpush:** «Svaret er klart», «Kodejobben er ferdig», «Kodejobben stoppet», bare når appen ikke er framme. Aldri fra inkognito. Trykk åpner samtalen.
+- **iPhone:** sikkert bare den korte stunden iOS gir etter at appen legges bort (rundt et halvt minutt). Etterpå vekker iOS appen når det selv vil (`BGAppRefreshTask`), uten noen garanti. Aldri etter at han har sveipet bort appen.
+- **Mac:** virker så lenge Lokal KI kjører, ikke etter at den er avsluttet.
