@@ -1,8 +1,8 @@
 {
- "navn": "innboks-muse-liten",
+ "navn": "innboks-gemma12",
  "slag": "opencode",
  "app": "gjory-ios",
- "basis": "glimmer-liten",
+ "basis": "gemma-4-12b",
  "spes": {
   "args": {
    "reasoning-effort": "high",
@@ -12,5 +12,5 @@
  },
  "min": 20,
  "run": "52711695642",
- "tid": "2026-12-30T09:32:53.353Z"
+ "tid": "2026-12-30T09:37:04.042Z"
 }
