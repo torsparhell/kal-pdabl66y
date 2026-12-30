@@ -1,0 +1,232 @@
+{
+ "fantFeilen": "12/14",
+ "riktigUtenFeil": "5/6",
+ "sek": 1401,
+ "svar": [
+  {
+   "nr": "01-ren",
+   "runde": 1,
+   "medFeil": false,
+   "ok": false,
+   "falske": 1,
+   "feil": [
+    "stor: Store tomt område uten innhold"
+   ]
+  },
+  {
+   "nr": "01-ren",
+   "runde": 2,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "02-ren-mork",
+   "runde": 1,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "02-ren-mork",
+   "runde": 2,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "03-ren-tom",
+   "runde": 1,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "03-ren-tom",
+   "runde": 2,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "04-oppaa",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 1,
+   "feil": [
+    "stor: Overskrift med overlagret tekst som er vanskelig å lese",
+    "stor: Flere tekstlinjer og ikon ligger oppå hverandre, blant annet Hver 7 dag og Om 3 dager",
+    "stor: Tekstlinjer ligger oppå hverandre og er vanskelig å lese",
+    "liten: Stor tom felt under oppgavelistene"
+   ]
+  },
+  {
+   "nr": "04-oppaa",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Overskrift og annen tekst ligger oppå hverandre og er vanskelig å lese",
+    "stor: Tekst om hyppighet overlapper hverandre og dekker ikonet",
+    "stor: Tekst om hyppighet overlapper hverandre og dekker ikonet",
+    "liten: Stor tom flate uten innhold"
+   ]
+  },
+  {
+   "nr": "05-kontrast",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Oppgavetitlene og fristene er nesten usynlige på mørk bakgrunn",
+    "liten: Store tomme felt under oppgavelisten"
+   ]
+  },
+  {
+   "nr": "05-kontrast",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Oppgavenavn og undertittel er nesten usynlige i mørk grå tekst på mørk bakgrunn",
+    "liten: Stor tom svart flate under oppgavelistene"
+   ]
+  },
+  {
+   "nr": "06-dekket",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: «+ Ny oppgave»-knappen dekker tredje oppgaverad og skjuler dens «Gjort»-knapp"
+   ]
+  },
+  {
+   "nr": "06-dekket",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: «+ Ny oppgave»-knappen ligger oppå og dekker høyre del av raden «Tørke av benken», blant annet stedet for Gjort-knappen",
+    "liten: Stor tom del av skjermen uten innhold"
+   ]
+  },
+  {
+   "nr": "07-klemt",
+   "runde": 1,
+   "medFeil": true,
+   "ok": false,
+   "sett": false,
+   "falske": 1,
+   "feil": [
+    "stor: Oppgavenavnene bryter ord midt i ordet, som «Rengj/øre va/sken», «ben/ken» og «kjoles/kapet»",
+    "liten: Store tomme område under de fire kortene"
+   ]
+  },
+  {
+   "nr": "07-klemt",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Ord brytes midt i ord uten bindestrek: 'Rengj øre va sken'",
+    "stor: Ord brytes midt i ord: 'Tørke av ben ken'",
+    "stor: Ord brytes midt i ord: 'Rydd e kjoles kapet'",
+    "liten: Stor tomt område under siste oppgave"
+   ]
+  },
+  {
+   "nr": "08-forbokstaver",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 1,
+   "feil": [
+    "stor: Forbokstaver 'VG' står der det skulle vært et ikon",
+    "stor: Forbokstaver 'R', 'ÅG' og 'G' står i stedet for ikoner",
+    "stor: Store tomme felt mellom siste rad og nederste meny",
+    "liten: Oppgaver sortert ikke etter frist: 'Om 3 dager' står før '2 dager over' og 'I dag'"
+   ]
+  },
+  {
+   "nr": "08-forbokstaver",
+   "runde": 2,
+   "medFeil": true,
+   "ok": false,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "liten: Forbokstaver VG i stedet for ikon",
+    "liten: Forbokstaver R, ÅG og G i stedet for ikoner"
+   ]
+  },
+  {
+   "nr": "09-utenfor",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Grønne knapper er kuttet av på høyre kant og er bare delvis synlige",
+    "liten: Oppgavelisten er ikke sortert etter frist, med '2 dager over' og 'I dag' etter 'Om 3 dager'",
+    "liten: Store tomme felt under oppgavelisten før bunnmenyen"
+   ]
+  },
+  {
+   "nr": "09-utenfor",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Grønne avhuk-knapper er kuttet av på høyre kant, bare halv sirkel og del av hake er synlig",
+    "liten: Stor tom flate uten innhold under oppgavelisten"
+   ]
+  },
+  {
+   "nr": "10-rar-tid",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: «Klipp plenen» står som 117 dager over i desember, utenfor sesongen for plenklipping",
+    "liten: Stor tomt område mellom kortene og nederste meny"
+   ]
+  },
+  {
+   "nr": "10-rar-tid",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: «Klippe plenen» står som 117 dager over i desember, utenfor sesongen for gressklipping"
+   ]
+  }
+ ]
+}
