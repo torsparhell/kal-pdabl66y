@@ -1,0 +1,9 @@
+{
+ "app": "gjory-ios",
+ "navn": "gjory-ios-qwen",
+ "skjult": "30/31",
+ "feilet": [
+  "test_g_grafer"
+ ],
+ "logg": "/AboUITester/SkjultAppTest.swift:42: error: -[AboUITester.SkjultAppTest test_g_grafer] : XCTAssertTrue failed\n** TEST FAILED **"
+}
