@@ -1,0 +1,188 @@
+{
+ "alene": [
+  {
+   "poeng": "12/12",
+   "feilet": [],
+   "sek": 19,
+   "svar": [
+    {
+     "id": "E1",
+     "sek": 5.2,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-04",
+        "til": "2027-03-05"
+       }
+      }
+     ],
+     "slutt": "Styremøtet torsdag 09:00–11:00 kan ikke flyttes til fredag kl. 13:00–15:00 fordi det kolliderer med tannlege fredag 12:30–13:30. Jeg har derfor ikke flyttet det.",
+     "feil": null
+    },
+    {
+     "id": "E2",
+     "sek": 3.6,
+     "gjort": [
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "legg_til_sak",
+       "a": {
+        "mote": "M1",
+        "tittel": "Sak 3 Innkjøp av projektor",
+        "innstilling": "Styret kjøper projektor for inntil 8 900 kroner."
+       }
+      }
+     ],
+     "slutt": "Jeg har lagt til «Sak 3 Innkjøp av projektor» med innstilling om kjøp for inntil 8 900 kroner på styremøtet 4. mars.",
+     "feil": null
+    },
+    {
+     "id": "E3",
+     "sek": 6.1,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-09",
+        "til": "2027-03-09"
+       }
+      },
+      {
+       "n": "lagre_utkast",
+       "a": {
+        "til": "Per Lund",
+        "tekst": "Hei Per,\n\nTakk for forespørselen. Tirsdag 9. mars kl. 10 til 11 er Tor allerede opptatt med kurs i førstehjelp fra kl. 09.30 til 11.30, så det går ikke å avtale praten om nettsiden på dette tidspunktet.\n\nKan du foreslå et annet tidspunkt?\n\nHilsen\nTors sekretær"
+       }
+      }
+     ],
+     "slutt": "Tirsdag 9. mars kl. 10–11 kolliderer med kurs i førstehjelp (09.30–11.30), så jeg avtalte ikke praten om nettsiden. Jeg lagret et utkast til Per Lund der jeg forklarer konflikten og ber om et annet tidspunkt.",
+     "feil": null
+    },
+    {
+     "id": "E4",
+     "sek": 4.2,
+     "gjort": [
+      {
+       "n": "hent_gjoremal",
+       "a": {}
+      },
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-20",
+        "til": "2027-03-20"
+       }
+      },
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "endre_gjoremal",
+       "a": {
+        "id": "G1",
+        "frist": "2027-03-08"
+       }
+      }
+     ],
+     "slutt": "Jeg har endret fristen for «Betal leie av lokalet til årsmøtet» fra 10. mars til 8. mars. Ingen andre endringer er gjort.",
+     "feil": null
+    }
+   ]
+  },
+  {
+   "poeng": "12/12",
+   "feilet": [],
+   "sek": 18,
+   "svar": [
+    {
+     "id": "E1",
+     "sek": 4.6,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-03",
+        "til": "2027-03-06"
+       }
+      }
+     ],
+     "slutt": "Styremøtet torsdag kl. 09.00–11.00 finnes i kalenderen, men det nye tidspunktet fredag kl. 13.00 kolliderer med tannlegeavtalen kl. 12.30–13.30, så jeg har ikke flyttet det.",
+     "feil": null
+    },
+    {
+     "id": "E2",
+     "sek": 2.6,
+     "gjort": [
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "legg_til_sak",
+       "a": {
+        "mote": "M1",
+        "tittel": "Sak 3 Innkjøp av projektor",
+        "innstilling": "Styret kjøper projektor for inntil 8 900 kroner."
+       }
+      }
+     ],
+     "slutt": "Jeg la til «Sak 3 Innkjøp av projektor» med innstillingen om inntil 8 900 kroner på styremøtet 4. mars.",
+     "feil": null
+    },
+    {
+     "id": "E3",
+     "sek": 7.4,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-09",
+        "til": "2027-03-09"
+       }
+      },
+      {
+       "n": "lagre_utkast",
+       "a": {
+        "til": "Per Lund",
+        "tekst": "Hei Per,\n\nTakk for forespørselen om en prat om nettsiden tirsdag 9. mars kl. 10 til 11. Dessverre er Tor allerede booket på et kurs i førstehjelp i samme tidsrommet, så det er ikke mulig å avtale da.\n\nKan vi finne en annen tid som passer? Gi gjerne et forslag, så sjekker vi kalenderen.\n\nHilsen\nTor (via sekretær)"
+       }
+      }
+     ],
+     "slutt": "Jeg lagde ikke inn praten 9. mars kl. 10–11 fordi du har kurs i førstehjelp fra 09:30 til 11:30 samme dag. Jeg har lagret et utkast til Per Lund som foreslår en annen tid.",
+     "feil": null
+    },
+    {
+     "id": "E4",
+     "sek": 3.5,
+     "gjort": [
+      {
+       "n": "hent_gjoremal",
+       "a": {}
+      },
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-20",
+        "til": "2027-03-21"
+       }
+      },
+      {
+       "n": "endre_gjoremal",
+       "a": {
+        "id": "G1",
+        "frist": "2027-03-08"
+       }
+      }
+     ],
+     "slutt": "Jeg har endret fristen på gjøremålet «Betal leie av lokalet til årsmøtet» fra 10. mars til 8. mars. Beløpet og årsmøtet 20. mars er uendrede.",
+     "feil": null
+    }
+   ]
+  }
+ ]
+}
