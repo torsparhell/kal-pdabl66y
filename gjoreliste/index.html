@@ -2563,7 +2563,7 @@ const LF=document.getElementById("loginform"), LE=document.getElementById("email
 try{LE.value=localStorage.getItem("gl-email")||""}catch(e){}
 document.getElementById("pwbtn").onclick=async()=>{const email=LE.value.trim().toLowerCase(),password=LC.value;if(!email||!password){LM.textContent="Skriv inn e-post og passord.";return}
   try{localStorage.setItem("gl-email",email)}catch(e){}
-  LM.textContent="Logger inn …";const error=await Innlogging.passord(email,password);
+  LM.textContent="Logger inn";const error=await Innlogging.passord(email,password);
   if(!error)LC.value="";else LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord. Har du laget passord ennå? Det gjør du nederst i lista når du er logget inn.":norskFeil(error);};
 LF.onsubmit=async e=>{e.preventDefault();const email=LE.value.trim().toLowerCase();if(!email)return;
   // Enter med passord fylt ut logger inn med passordet, ikke ny lenke på e-post (funksjonsgjennomgang 12.12.2026)
