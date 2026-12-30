@@ -7,6 +7,7 @@ import { bareMine } from '../../fliser/mine';
 import { billettkort, bursdagskort, maskinkort, sesongkort, stromkort, togkort, ukekort } from '../nye';
 import { billetter, billigst, bursdager, maskiner, sesongen, toget, uka } from '../../fliser/nyregn';
 import { dekning, egner, hentet, samle as samleBilder, samlet, skalHente, uvist, velg } from '../../fliser/kjente2/bildevalg';
+import { bonusFor, lest, ordne } from '../../fliser/utsatt-regn';
 import { utsnitt } from '../../fliser/kjente2/utsnitt';
 import { fordel, type Maal } from '../blanding';
 import { BYTTETID, type Inn, laertPoeng, lesLaert, type Minne, rekkefolge, sjeldnere, steg, stegFlere, tilRegi, TOMT, trykket } from '../motor';
@@ -272,5 +273,14 @@ lik('lista over det som sendes, dekker feltene', [SENDES.length, Object.keys(vas
   const tegn = { system: SYSTEM.length, verktoy: JSON.stringify(VERKTOY).length, melding: melding({ ...best, kort: mange }).tekst.length, svar: JSON.stringify({ kort: Array(10).fill(p().kort[0]) }).length };
   console.log('Tegn:', JSON.stringify(tegn), 'i alt inn', tegn.system + tegn.verktoy + tegn.melding);
   lik('pris: tre ganger om dagen', perMaaned(KI_STANDARD, { inn: 1e6, ut: 0 }, { inn: 0.1, ut: 0.5 }).toFixed(2), '9.12'); lik('pris: én gang', kostnad({ inn: 2000, ut: 400 }, { inn: 0.1, ut: 0.5 }), 0.0004);
+  // «Noe annet»: den kjipe viker, kommer tilbake først og med bonus
+  const na_ = Date.parse('2026-12-30T12:00:00Z'), L = [{ id: 'a' }, { id: 'b' }];
+  lest.utsatte = () => ({ a: { til: na_ + 1000, sist: '2026-11-04', slag: 'gjort' as const } });
+  lik('noe annet: den utsatte er borte', ordne(L, na_).map((x) => x.id), ['b']);
+  lik('noe annet: alene står den likevel', ordne([L[0]], na_).map((x) => x.id), ['a']);
+  lik('noe annet: tilbake først', ordne([L[1], L[0]], na_ + 2000).map((x) => x.id), ['a', 'b']);
+  lik('noe annet: bonus per uke', bonusFor('a', na_ + 2000), { poeng: 8, tekst: '8 uker siden sist' });
+  lik('noe annet: ingen bonus mens den venter', bonusFor('a', na_), undefined);
+  lest.utsatte = () => ({});
   console.log(feil ? `${feil} feil, ${ok} riktige` : `Alt riktig (${ok} prøver)`); process.exit(feil ? 1 : 0);
 })();

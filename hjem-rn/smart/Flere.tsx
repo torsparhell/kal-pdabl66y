@@ -7,7 +7,7 @@ import { finnType } from '../meny/katalog';
 import { Samleramme } from '../meny/RNFlis';
 import { type Bit, type Maal, STREK } from './blanding';
 import { giver, type Kort, type Kortinnhold } from './kort';
-import { Aapner, Forstorret, Innhold, Kortflis } from './Kortet';
+import { Aapner, Forstorret, Innhold, Kortflis, NoeAnnet } from './Kortet';
 import { hent } from '../meny/lager';
 import { Dagsmaal } from './Dagsmaal';
 import { finnesMotiv, Motiv } from './motiver/Motiv';
@@ -16,7 +16,7 @@ import { motivFor } from './motiver/velg';
 // Én samlet, rolig flis (Tor 29.12.2026, skisse 4A): det viktigste stort øverst, så én del for hver app med symbol, navn og strek imellom.
 // Appene kjennes igjen på fargen på symbolet, også når temaet farger resten av veggen.
 
-const FLATE = '#171C2B', KANT = 32, OPPE = 10, NEDE = 6, LUFTV = 11, HODE = 34, RADH = 32, KNAPP = 54, TIMER = 50, KRYSS = 44, BRED = 460, BOKSTAV = 0.58;
+const FLATE = '#171C2B', KANT = 32, OPPE = 10, NEDE = 6, LUFTV = 11, HODE = 34, RADH = 32, KNAPP = 54, TIMER = 50, KRYSS = 44, ANNET = 46, BRED = 460, BOKSTAV = 0.58;
 /** Det flisa bruker over den første og under den siste delen. Øverst er det plass til snøen fra temaet. */
 export const ENDER = OPPE + NEDE;
 const linjer = (t: string, fs: number, b: number) => Math.max(1, Math.ceil((t.length * fs * BOKSTAV) / b));
@@ -41,7 +41,7 @@ function deler(v: Kortinnhold, bredde: number, forst: boolean) {
   const under = iHodet || (kryss && !forst) ? undefined : !forst && v.enhet && !sammen ? [v.enhet, v.under && v.under.charAt(0).toLowerCase() + v.under.slice(1)].filter(Boolean).join(', ') : v.under;
   const fs = forst ? storskrift(tekst, b) : 21, lh = Math.round(fs * (forst ? 1.14 : 1.25));
   const tekstH = iHodet ? 0 : linjer(tekst, fs, b) * lh + (enhet ? 26 : 0) + (under ? linjer(under, 17, b) * 23 : 0);
-  return { kryss, b, timer, iHodet, tekst, enhet, under, fs, lh, hoved: Math.max(kryss ? KRYSS : 0, tekstH) + (timer.length ? TIMER : 0), rader: timer.length ? 0 : v.punkter?.length ?? 0, knapp: !!v.handling && !kryss };
+  return { kryss, b, timer, iHodet, tekst, enhet, under, fs, lh, hoved: Math.max(kryss ? KRYSS : 0, tekstH) + (timer.length ? TIMER : 0) + (v.annet ? ANNET : 0), rader: timer.length ? 0 : v.punkter?.length ?? 0, knapp: !!v.handling && !kryss };
 }
 
 export function maalFor(k: Kort, forst: boolean, p: FlisProps, motiver = true): Maal {
@@ -137,6 +137,7 @@ function Innmat({ v, d, b, h, forst, trykk }: { v: Kortinnhold; d: ReturnType<ty
   return (
     <View style={{ flex: 1 }}>
       {d.kryss ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Kryss navn={v.stort} trykk={() => trykk(v.handling!)} />{tekst}</View> : tekst ? <View style={{ flexDirection: 'row' }}>{tekst}</View> : null}
+      {v.annet ? <NoeAnnet a={v.annet} /> : null}
       {d.timer.length ? <View style={{ height: TIMER, flexDirection: 'row', alignItems: 'center' }}>{d.timer.map((x) => <View key={x.tekst} style={{ flex: 1, alignItems: 'center' }}><Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 15, lineHeight: 19, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{x.tekst}</Tx><Tx maxFontSizeMultiplier={1} style={{ fontSize: 20, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{x.tall}</Tx></View>)}</View> : null}
       {n ? <View style={{ paddingTop: 6 }}>{v.punkter!.slice(0, n).map((r, i) => (
         <Aapner key={i} lenke={r.lenke} navn={r.tekst} stil={{ height: RADH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>

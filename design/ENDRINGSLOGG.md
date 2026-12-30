@@ -1624,3 +1624,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: videoer under 50 000 visninger fra kanaler Tor ikke abonnerer på, vises ikke. Ny knapp på miniatyren skjuler en video i 30 dager. Resten hopper opp.
 - Hvorfor: Tor: «tusen like videoer i en måned», og «Ikke interessert» påvirker algoritmen.
 - Angre: velg «Av» under YouTube i innstillingene, eller revert commiten «Tors verktøy: roligere forside på YouTube».
+
+## 30.12.2026 – Hjemme: «Noe annet» på husarbeid, og like fliser står i ro (Tor kl. 10.57–10.59)
+- Hva: knapp med byttepil på husarbeidskortet i Smartflisa; bonus når oppgaven kommer igjen. Fliser som er like låst og åpen, animeres ikke når han går mot iPaden.
+- Hvorfor: Tor: noen oppgaver er «skikkelig blæ», og da får han ikke lyst til å gjøre noe.
+- Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: Noe annet». Databasen: supabase/migrasjoner/2026-12-30-husarbeid-noe-annet.sql.

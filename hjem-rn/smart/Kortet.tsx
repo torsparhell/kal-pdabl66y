@@ -1,3 +1,4 @@
+import { utsett } from '../fliser/utsatt';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -10,6 +11,16 @@ import { Dagsmaal } from './Dagsmaal';
 import { giver, type Kort, type Kortinnhold, type Lenke } from './kort';
 
 // Tegner ett kort som en helt vanlig flis: ramme, tittel og innhold. Ingen merker, prikker eller knapper for selve smartheten.
+
+/** Bytter ut en kjip oppgave, med bonusen til venstre når den er kommet tilbake */
+export function NoeAnnet({ a }: { a: NonNullable<Kortinnhold['annet']> }) {
+  return (
+    <View style={{ height: 46, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1 }}>{a.poeng ? <><Tx maxFontSizeMultiplier={1} style={{ fontSize: 16, fontWeight: '800', color: '#FFD257' }}>{`+${a.poeng} bonus`}</Tx>{a.tekst ? <Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 14 }}>{a.tekst}</Tx> : null}</> : null}</View>
+      <Knp tekst="Noe annet" ikon="arrow.triangle.2.circlepath" trykk={() => utsett(a.id)} />
+    </View>
+  );
+}
 
 /** Flisa slik den står på veggen, i det oppsettet som vises eller i det andre */
 export const paaVeggen = (type: string, id?: string) => [...fliser(), ...fliserUten(true), ...fliserUten(false)].find((x) => x.type === type && (!id || x.id === id));
@@ -64,7 +75,7 @@ export function Innhold({ v, b, h, trykk }: { v: Kortinnhold; b: number; h: numb
   const knapp = v.handling && (!lav || bred) ? v.handling : undefined, kh = knapp ? 44 * Math.min(z, 1.3) + 10 : 0;
   const under = v.under ? Math.ceil((v.under.length * 18 * z * BOKSTAV) / hb) * 24 * z : 0, enhet = v.enhet ? 27 * z : 0;
   const plass = bred || lav || !harSide ? 0 : 12 + Math.max(((v.serie?.length ?? 0) > 1 ? 110 : 0) + Math.min(v.punkter?.length ?? 0, h > 400 ? 5 : 2) * 32 * z, h * 0.25);
-  const hovedH = h - under - enhet - plass - (lav && bred && harSide ? 0 : kh);
+  const hovedH = h - under - enhet - plass - (lav && bred && harSide ? 0 : kh) - (v.annet ? 46 : 0);
   const fs = passe(v.stort, hb, Math.max(24, hovedH), lav ? 66 : 220), sideKnapp = lav && bred && harSide;
   const hoved = (
     <View style={{ width: hb, justifyContent: 'center', ...(bred || !harSide || lav ? { flex: bred ? undefined : 1, height: bred ? h : undefined } : {}) }}>
@@ -73,6 +84,7 @@ export function Innhold({ v, b, h, trykk }: { v: Kortinnhold; b: number; h: numb
       {v.enhet ? <Tx style={{ fontSize: 20 * z, lineHeight: 27 * z, fontWeight: '700' }}>{v.enhet}</Tx> : null}
       {v.under ? <Tx svak style={{ fontSize: 18 * z, lineHeight: 24 * z, fontWeight: '500' }}>{v.under}</Tx> : null}
       </Aapner>
+      {v.annet ? <NoeAnnet a={v.annet} /> : null}
       {knapp && !sideKnapp && bred ? <Knapperad v={knapp} trykk={trykk} z={z} /> : null}
     </View>
   );

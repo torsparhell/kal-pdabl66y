@@ -1,3 +1,4 @@
+import { utsatte } from '../fliser/utsatt';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, View } from 'react-native';
 import { useRolig } from '../bevegelse';
@@ -125,6 +126,8 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
     settVist({ valgt: r.valgt, kort: r.kort });
   };
   const v = useRef(vurder); v.current = vurder;
+  const utsatt = JSON.stringify(utsatte());
+  useEffect(() => { v.current(true); }, [utsatt]);
   const merke = Object.entries(d).map(([k, x]) => `${k}${x.status}${x.hentet ?? ''}${Array.isArray(x.data) ? x.data.length : ''}`).join();
   useEffect(() => { v.current(); }, [naa, merke, aapen, fest, p.stor, fast, Math.round(p.hoyde), Math.round(p.bredde), JSON.stringify(p.valg.med), JSON.stringify(p.valg.smart)]);
   // Lista til Claude, bare når det er slått på. Den er den samme fra alle smartflisene.

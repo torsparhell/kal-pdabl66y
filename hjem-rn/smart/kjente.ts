@@ -1,3 +1,4 @@
+import { bonusFor, ordne } from '../fliser/utsatt-regn';
 import type { Gjoremal, Hendelse, Penger, Post, Vaersted, Vaertime } from '../fliser/data';
 import { type Kort, type Lenke, meldInn, type Situasjon } from './kort';
 import { motivFor, NEDTELLING, nedtelling, vaermotiv } from './motiver/velg';
@@ -75,11 +76,11 @@ export function husarbeidkort(l: Gjoremal[] | undefined, s: Situasjon, kal?: Hen
   const o = opptatt(kal, s), t = new Date(s.naa).getHours(), sen = sent(s.naa);
   if (o.naa || o.om < 30 || (t >= 2 && t < 6)) return [];
   // Sent på kvelden bare det som er raskt og stille
-  const igjen = l.filter((g) => g.husarbeid && !g.gjort && (g.minutter ?? 0) <= o.om && (!sen || ((g.minutter ?? 99) <= 10 && !/støvsug|bank|bor /i.test(g.tekst)))), g = igjen[0], ferdig = !!d?.hjemmeMaal && (d.hjemmeGjort ?? 0) >= d.hjemmeMaal;
+  const igjen = l.filter((g) => g.husarbeid && !g.gjort && (g.minutter ?? 0) <= o.om && (!sen || ((g.minutter ?? 99) <= 10 && !/støvsug|bank|bor /i.test(g.tekst)))), liste = ordne(igjen, s.naa), g = liste[0], ferdig = !!d?.hjemmeMaal && (d.hjemmeGjort ?? 0) >= d.hjemmeMaal;
   if (!g) return [];
   const om = (x: Gjoremal) => (x.minutter ? `${x.minutter} min` : x.poeng ? `${x.poeng} poeng` : undefined);
   return [{ id: 'husarbeid:neste', flis: 'husarbeid', gjelder: ['gm:' + g.id], motiv: { tittel: g.tekst }, tittel: 'Husarbeid', vekt: sen ? 42 : ferdig ? 34 : 53, grunn: ferdig ? 'Du er i mål hjemme i dag, så dette er bare hvis du vil.' : 'Det er husarbeid du kan ta i dag.', send: send('Husarbeid', ferdig ? 'målet er nådd' : 'noe kan tas i dag'),
-    vis: { ikon: 'house.fill', lenke: oppgave(g), stort: g.tekst, under: [g.rom, om(g)].filter(Boolean).join(', ') || undefined, punkter: igjen.slice(1, 4).map((x) => ({ tekst: x.rom ? `${x.tekst}, ${x.rom.toLowerCase()}` : x.tekst, lenke: oppgave(x), hoyre: om(x) })), handling: { tekst: 'Gjort', ikon: 'checkmark', navn: 'gjoremal.kryss', data: { id: g.id } } } }];
+    vis: { ikon: 'house.fill', lenke: oppgave(g), stort: g.tekst, under: [g.rom, om(g)].filter(Boolean).join(', ') || undefined, punkter: liste.slice(1, 4).map((x) => ({ tekst: x.rom ? `${x.tekst}, ${x.rom.toLowerCase()}` : x.tekst, lenke: oppgave(x), hoyre: om(x) })), handling: { tekst: 'Gjort', ikon: 'checkmark', navn: 'gjoremal.kryss', data: { id: g.id } }, annet: { id: g.id, ...bonusFor(g.id, s.naa) } } }];
 }
 
 export function vaerkort(raa: Vaersted[] | undefined, s: Situasjon): Kort[] {

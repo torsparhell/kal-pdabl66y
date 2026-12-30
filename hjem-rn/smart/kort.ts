@@ -52,6 +52,8 @@ export type Kortinnhold = {
   /** Et trykk på det store åpner dette. Uten: flisa blir stor. */
   lenke?: Lenke;
   handling?: { tekst: string; ikon: string; navn: string; data: Record<string, unknown> };
+  /** «Noe annet»: id-en til husarbeidet som kan vike, og bonusen når det er kommet tilbake */
+  annet?: { id: string; poeng?: number; tekst?: string };
 };
 export type Situasjon = { naa: number; del: Del; vakter: Vakt[]; /** Timer til neste vakt. Uendelig uten. */ tilVakt: number; paaVakt: boolean; /** Timer siden forrige vakt sluttet */ sidenVakt: number };
 export type Kortgiver = {
