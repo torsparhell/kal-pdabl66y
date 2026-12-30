@@ -595,6 +595,13 @@ async function digitalt(k: { id: string; navn: string; rolle: string }, token: s
     if (!o.paa || !(o.kalendere ?? []).includes(k.id) || !["owner", "writer"].includes(k.rolle)) return;
     const avgjort = new Set<string>((await sql`select nokkel from innsamling.digitalt where kalender_id = ${k.id} and utfall <> 'prov'`).map((r) => r.nokkel as string));
     let n = 0;
+    if (o.paa === "prov") {   // har innloggingen skrivetilgang? Et møte som ikke finnes: 404 er ja, 403 er nei. Ingenting endres
+      const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(k.id)}/events/finnesikke0prove?sendUpdates=none`, {
+        method: "PATCH", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}",
+      });
+      const j = await r.json().catch(() => ({}));
+      await logg("digitalt-prov", `${k.navn}: ${r.status} ${j?.error?.message ?? ""}`);
+    }
     for (const f of finn(hendelser, avgjort)) {
       let utfall = f.ny === null ? "fantes" : o.paa === true ? "merket" : "prov", feil: string | null = null;
       if (utfall === "merket") {
