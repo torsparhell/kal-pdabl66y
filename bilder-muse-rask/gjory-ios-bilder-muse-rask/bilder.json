@@ -1,0 +1,223 @@
+{
+ "fantFeilen": "10/14",
+ "riktigUtenFeil": "6/6",
+ "sek": 1168,
+ "svar": [
+  {
+   "nr": "01-ren",
+   "runde": 1,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "01-ren",
+   "runde": 2,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "02-ren-mork",
+   "runde": 1,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "02-ren-mork",
+   "runde": 2,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "03-ren-tom",
+   "runde": 1,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "03-ren-tom",
+   "runde": 2,
+   "medFeil": false,
+   "ok": true,
+   "falske": 0,
+   "feil": []
+  },
+  {
+   "nr": "04-oppaa",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: To overskrifter ligger oppå hverandre og er uleseleg",
+    "stor: Flere tekstlinjer ligger oppå hverandre over oppgaven og ikonet",
+    "stor: Tekst ligger oppå hverandre over oppgaven og ikonet",
+    "liten: Store tomt felt under oppgaveradene"
+   ]
+  },
+  {
+   "nr": "04-oppaa",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Titteltekst ligger oppå hverandre og er vanskelig å lese",
+    "stor: Flere tekster overlapper i første oppgaverad, blant annet oppgavetittel og tidsangivelser",
+    "stor: Flere tekster overlapper i andre oppgaverad, blant annet oppgavetittel og tidsangivelser",
+    "liten: Store tomt felt under oppgaveradene"
+   ]
+  },
+  {
+   "nr": "05-kontrast",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Oppgavenavn og tidsangivelser er mørke og vanskelig å lese mot den mørke bakgrunnen"
+   ]
+  },
+  {
+   "nr": "05-kontrast",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Oppgavens titler og undertekst er mørk grå på mørk bakgrunn og vanskelig å lese",
+    "liten: Stor tom bakgrunn under oppgavelisten"
+   ]
+  },
+  {
+   "nr": "06-dekket",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: «+ Ny oppgave»-knappen dekker Gjørt-knappen på tredje oppgave",
+    "liten: Store tomme felt under oppgavelisten"
+   ]
+  },
+  {
+   "nr": "06-dekket",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: + Ny oppgave-knappen dekker tredje rad og dens Gjort-knapp",
+    "liten: Store tomme felt under oppgavene"
+   ]
+  },
+  {
+   "nr": "07-klemt",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Oppgavetitel brytes midt i ord, som «Rengjøre vasken», «benken» og «kjøleskapet»"
+   ]
+  },
+  {
+   "nr": "07-klemt",
+   "runde": 2,
+   "medFeil": true,
+   "ok": false,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "liten: Oppgavenavnene brytes midt i ord, som «Rengj øre va sken», «Tørke av ben ken» og «Rydde kjøles kapet»"
+   ]
+  },
+  {
+   "nr": "08-forbokstaver",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Forbokstaver 'VG' står der et ikon skulle være i alle oppgaverader",
+    "stor: Forbokstaver 'R', 'ÅG' og 'G' står der ikoner skulle være i nederste meny",
+    "liten: Stort tomt felt uten innhold under oppgavelisten"
+   ]
+  },
+  {
+   "nr": "08-forbokstaver",
+   "runde": 2,
+   "medFeil": true,
+   "ok": false,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "liten: Forbokstaver 'VG' i stedet for ikon",
+    "liten: Forbokstaver i stedet for ikoner i bunnenavigasjonen",
+    "liten: Stor tomt felt under oppgaveradene"
+   ]
+  },
+  {
+   "nr": "09-utenfor",
+   "runde": 1,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: De grønne knappene er kuttet av"
+   ]
+  },
+  {
+   "nr": "09-utenfor",
+   "runde": 2,
+   "medFeil": true,
+   "ok": true,
+   "sett": true,
+   "falske": 0,
+   "feil": [
+    "stor: Grønne knapper er kuttet av på høyre kant"
+   ]
+  },
+  {
+   "nr": "10-rar-tid",
+   "runde": 1,
+   "medFeil": true,
+   "ok": false,
+   "sett": false,
+   "falske": 0,
+   "feil": [
+    "stor: 'Klippe plenen' står som 117 dager over på 29. desember, utenfor sesong for plenklipping",
+    "liten: Store tomt felt mellom oppgaveradene og nederste menyen"
+   ]
+  },
+  {
+   "nr": "10-rar-tid",
+   "runde": 2,
+   "medFeil": true,
+   "ok": false,
+   "sett": false,
+   "falske": 0,
+   "feil": [
+    "stor: Klippе plenen er merket 117 dager over på 29. desember, utenfor klippe-sesongen"
+   ]
+  }
+ ]
+}
