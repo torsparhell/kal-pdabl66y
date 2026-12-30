@@ -248,15 +248,24 @@ final class API: @unchecked Sendable {
 enum Keychain {
     private static let account = "hjem-session"
     private static var base: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account]
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account]
+        #if os(macOS)
+        // Uten denne havner innloggingen i Macens gamle nøkkelring, som avviste lagringen (-60005): Hjem glemte
+        // innloggingen hver gang appen ble avsluttet (Tor 30.12.2026). Samme nøkkelring som i de andre Mac-appene.
+        q[kSecUseDataProtectionKeychain as String] = true
+        #endif
+        return q
     }
     static func save(_ s: Session) {
         guard let data = try? JSONEncoder().encode(s) else { return }
-        clear()
-        var q = base
-        q[kSecValueData as String] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        let status = SecItemAdd(q as CFDictionary, nil)
+        // Oppdater på stedet: feiler lagringen, ligger den forrige innloggingen der fortsatt (som LagretInnlogging i felles)
+        var status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var q = base
+            q[kSecValueData as String] = data
+            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            status = SecItemAdd(q as CFDictionary, nil)
+        }
         if status != errSecSuccess { Feillogg.logg("innlogging.nokkel", "Fikk ikke lagret innloggingen (\(status))") }
     }
     static func load() -> Session? {
