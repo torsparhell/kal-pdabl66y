@@ -1,5 +1,5 @@
 [
- {"navn": "muse3-rask-sju-en", "basis": "bit-glimmer-3-rask", "args": {"spec-draft-n-max": "7", "parallel": "1"}, "prover": ["smaa"], "hvorfor": "Oppsettet en bruker med 16 GB-kort oppgir: gjett 7 om gangen, én jobb. Raskere enn 15 og to?"},
+ {"navn": "muse3-rask-sju-en", "basis": "muse-3bit", "args": {"spec-draft-n-max": "7", "parallel": "1"}, "prover": ["smaa"], "hvorfor": "Oppsettet en bruker med 16 GB-kort oppgir: gjett 7 om gangen, én jobb. Raskere enn 15 og to?"},
  {"navn": "muse3-en-om-gangen", "basis": "muse-3bit", "args": {"parallel": "1"}, "prover": ["smaa"], "hvorfor": "Andre anbefaler parallel 1. Blir Muse raskere?"},
  {"navn": "qwen4-hoyt-epost", "basis": "qwen4-35b", "args": {"reasoning-effort": "high"}, "prover": ["epost"], "hvorfor": "Hjelper høyt tenkenivå på e-post, eller blir det bare tregere?"}
 ]
