@@ -1660,3 +1660,5 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: flere samtaler kan svare samtidig, blå prikk til svaret er lest, «Del» har «Som tekst» og «Som PDF», lys/mørk under Innstillinger. Sletting av inkognito fra lista skjer med en gang, med «Angre».
 - Hvorfor: Tor ba om det.
 - Angre: revert commitene «Lokal KI: …» fra 30.12.
+
+- 30.12.2026 Lokal KI Mac: startskjerm som Claude med skjult sidefelt (skisse A, «Ja lag A»), modellpanel bak knapp øverst til høyre, Automatisk som standard.

@@ -3,6 +3,8 @@ import SwiftUI
 /// Tidligere samtaler og søk. Alt ligger på enheten, så det virker uten nett.
 struct SamtalerSide: View {
     @Bindable var ramme: Ramme
+    /// Mac: samme liste brukt som sidefelt
+    var felt = false
     private var motor: Motor { ramme.motor }
     @State private var sok = ""
     @State private var treff: [Soketreff] = []
@@ -14,7 +16,14 @@ struct SamtalerSide: View {
     var body: some View {
         List {
             if sok.allSatisfy(\.isWhitespace) {
-                if motor.koblet {
+                if felt {
+                    Section {
+                        snarvei("Ny samtale", "plus") { ramme.hjem() }
+                        snarvei("Søk", "magnifyingglass") { aktiv = true }.keyboardShortcut("f")
+                        snarvei("Modeller", "square.stack.3d.up") { ramme.trykkModeller() }
+                        snarvei("Innstillinger", "gearshape") { ramme.gaaTil(.innstillinger) }
+                    }
+                } else if motor.koblet {
                     Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor).contentShape(Rectangle()) }
                         .buttonStyle(.plain).listRowSeparator(.hidden)
                 }
@@ -55,15 +64,23 @@ struct SamtalerSide: View {
         .fastTopp()
         .navigationTitle("Lokal KI")
         .toolbar {
+            if !felt {
             ToolbarItem(placement: .soyleTopp) { Button("Modeller", systemImage: "square.stack.3d.up") { ramme.trykkModeller() } }
             ToolbarItemGroup(placement: .soyleBunn) {
                 Button("Innstillinger", systemImage: "gearshape") { ramme.gaaTil(.innstillinger) }
                 Button("Søk", systemImage: "magnifyingglass") { aktiv = true }
                 Button("Ny samtale", systemImage: "square.and.pencil") { ramme.hjem() }.buttonStyle(.borderedProminent)
             }
+            }
         }
+        .onChange(of: ramme.sokStraks) { _, paa in if paa { ramme.sokStraks = false; aktiv = true } }
         .onAppear { if ramme.sokStraks { ramme.sokStraks = false; aktiv = true } }
         .sheet(item: $nyttNavn) { h in NavneArk(navn: h.tittel) { motor.giNavn(h.id, $0) } }
+    }
+
+    private func snarvei(_ t: String, _ s: String, _ g: @escaping () -> Void) -> some View {
+        Button(action: g) { Label(t, systemImage: s).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+            .buttonStyle(.plain).listRowSeparator(.hidden)
     }
 
     /// Hentes fra PC-en hver gang, og ligger aldri på enheten. Er ikke med i søket.

@@ -16,7 +16,11 @@ final class Ramme {
     /// Skrivefeltet skal ha markøren når samtalen går over til skriving
     var skrivStraks = 0
     /// Mac: modellene i feltet til høyre
-    var visModeller = true
+    var visModeller = false
+    /// Mac: sidefeltet med samtalene er skjult til han åpner det (Tor 30.12.2026)
+    var visSide = false
+    /// Mac: bytte av samtale fra sidefeltet gir en frisk samtaleside
+    private(set) var byttet = 0
 
     init(motor: Motor) {
         self.motor = motor
@@ -24,17 +28,25 @@ final class Ramme {
     }
 
     /// Samtalen ligger alltid oppå oversikten, så Tilbake går dit (Tor 27.12.2026)
-    func visSamtale() { sti = [.samtaler, .samtale] }
+    func visSamtale() {
+        #if os(macOS)
+        sti = [.samtale]   // oversikten er sidefeltet
+        #else
+        sti = [.samtaler, .samtale]
+        #endif
+    }
 
     func gaaTil(_ s: Side) {
         #if os(macOS)
         if s == .modeller { visModeller = true; return }
+        if s == .samtaler { visSide = true; return }
         #endif
         if sti.last != s { sti.append(s) }
     }
     func aapne(_ id: String) {
         sluttSnakk()
         motor.aapne(id)
+        byttet += 1
         visSamtale()
     }
     func snakkSammen() {

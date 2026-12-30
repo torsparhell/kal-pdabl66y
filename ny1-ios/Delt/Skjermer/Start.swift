@@ -8,6 +8,54 @@ struct StartSide: View {
     @FocusState private var fokus: Bool
 
     var body: some View {
+        #if os(macOS)
+        macStart
+        #else
+        telefonStart
+        #endif
+    }
+
+    #if os(macOS)
+    /// Som Claude på Mac: hilsen og skrivefeltet midt i vinduet (Tor 30.12.2026, skisse A)
+    private var macStart: some View {
+        VStack(spacing: 18) {
+            Toppmeldinger(motor: motor)
+            if motor.kontakt == .ikkeKoblet { KobleTil(motor: motor) }
+            Spacer(minLength: 0)
+            Text(hilsen).font(.system(size: 30, weight: .medium, design: .serif))
+            VStack(spacing: 6) {
+                Skrivefelt(ramme: ramme, fokus: $fokus)
+                HStack {
+                    topp
+                    Spacer()
+                    if motor.tilstand?.kanVelge == true { modusvalg }
+                }
+                .padding(.horizontal, 20)
+            }
+            Spacer(minLength: 0)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: 720).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle("Lokal KI")
+        .dropDestination(for: URL.self) { u, _ in ramme.leggVed(u); return true }
+    }
+    private var hilsen: String {
+        let t = Calendar.current.component(.hour, from: Date())
+        let h = t < 5 ? "God natt" : t < 10 ? "God morgen" : t < 12 ? "God formiddag" : t < 18 ? "God ettermiddag" : "God kveld"
+        let navn = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
+        return navn.isEmpty ? h : "\(h), \(navn)"
+    }
+    private var modusvalg: some View {
+        Menu(motor.valg.automatisk ? "Automatisk" : "Manuell") {
+            Picker("Modus", selection: Binding(get: { motor.valg.automatisk }, set: { motor.settAutomatisk($0) })) { Text("Manuell").tag(false); Text("Automatisk").tag(true) }
+                .pickerStyle(.inline).labelsHidden()
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+    }
+    #endif
+
+    private var telefonStart: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 topp

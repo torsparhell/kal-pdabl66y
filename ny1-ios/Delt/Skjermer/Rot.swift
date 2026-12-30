@@ -13,14 +13,22 @@ struct Rot: View {
 
     // Delt i to, så Swift klarer å typesjekke (prøvebygget 30.12.2026)
     private var stabel: some View {
+        #if os(macOS)
+        NavigationSplitView(columnVisibility: Binding(get: { ramme.visSide ? .all : .detailOnly }, set: { ramme.visSide = $0 != .detailOnly })) {
+            SamtalerSide(ramme: ramme, felt: true).navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
+        } detail: {
+            sider.inspector(isPresented: $ramme.visModeller) { NavigationStack { ModellerSide(ramme: ramme) }.inspectorColumnWidth(min: 320, ideal: 380, max: 480) }
+        }
+        #else
+        sider
+        #endif
+    }
+    private var sider: some View {
         NavigationStack(path: $ramme.sti) {
             StartSide(ramme: ramme)
                 .toolbar { startverktoy }
                 .navigationDestination(for: Ramme.Side.self) { side($0) }
         }
-        #if os(macOS)
-        .inspector(isPresented: $ramme.visModeller) { NavigationStack { ModellerSide(ramme: ramme) }.inspectorColumnWidth(min: 320, ideal: 380, max: 480) }
-        #endif
     }
 
     var body: some View {
@@ -57,7 +65,7 @@ struct Rot: View {
 
     @ViewBuilder private func side(_ s: Ramme.Side) -> some View {
         switch s {
-        case .samtale: SamtaleSide(ramme: ramme)
+        case .samtale: SamtaleSide(ramme: ramme).id(ramme.byttet)
         case .samtaler: SamtalerSide(ramme: ramme)
         case .modeller: ModellerSide(ramme: ramme)
         case .innstillinger: InnstillingerSide(ramme: ramme)
@@ -65,12 +73,20 @@ struct Rot: View {
         }
     }
     @ToolbarContentBuilder private var startverktoy: some ToolbarContent {
+        #if os(macOS)
+        // Søk og tidligere samtaler ligger i sidefeltet. Modellpanelet har knappen øverst til høyre.
+        SnakkKnapp(ramme: ramme)
+        ToolbarItem(placement: .primaryAction) {
+            Button("Modeller", systemImage: "sidebar.right") { ramme.trykkModeller() }.keyboardShortcut("m", modifiers: [.command, .shift])
+        }
+        #else
         ToolbarItemGroup(placement: .soyleTopp) {
             Button("Søk", systemImage: "magnifyingglass") { ramme.sokStraks = true; ramme.gaaTil(.samtaler) }.keyboardShortcut("f")
             Button("Tidligere samtaler", systemImage: "clock.arrow.circlepath") { ramme.gaaTil(.samtaler) }.keyboardShortcut("l")
             Button("Modeller", systemImage: "square.stack.3d.up") { ramme.trykkModeller() }.keyboardShortcut("m", modifiers: [.command, .shift])
         }
         SnakkKnapp(ramme: ramme)
+        #endif
     }
 }
 

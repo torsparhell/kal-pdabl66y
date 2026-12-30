@@ -32,8 +32,8 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     var startside = 0
     /// Samtaler han har festet øverst i oversikten
     var festet: [String] = []
-    /// Eksperiment (Tor 29.12.2026): PC-en velger modell og maskin selv. Av = manuell modus, akkurat som før.
-    var automatisk = false
+    /// PC-en velger modell og maskin selv. Standard fra 30.12.2026 (Tor); av = manuell.
+    var automatisk = true
     /// Samtaler som har fått svar mens de lå lukket
     var ulest: [String] = []
     var modus: Modus = .automatisk
@@ -50,11 +50,11 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     }
 
     init() {}
-    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk, ulest, modus }
+    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk = "velgSelv", ulest, modus }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
         samtale = c.valgfri(.samtale); ny = c.verdi(.ny, ny); skrivTil = c.valgfri(.skrivTil); kontekst = c.verdi(.kontekst, [:]); rull = c.verdi(.rull, [:])
-        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, []); automatisk = c.verdi(.automatisk, false); ulest = c.verdi(.ulest, []); modus = c.verdi(.modus, .automatisk)
+        ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, []); automatisk = c.verdi(.automatisk, true); ulest = c.verdi(.ulest, []); modus = c.verdi(.modus, .automatisk)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: N.self)
