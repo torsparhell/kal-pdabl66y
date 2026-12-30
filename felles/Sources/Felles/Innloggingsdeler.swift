@@ -140,7 +140,16 @@ public struct KodeDel: View {
             }
             KodeFelt { kode in
                 // Økta kan ha ligget siden i går: forny den først, og husk den nye til neste forsøk
-                if halv.okt.gaarUtSnart { halv = HalvInnlogging(okt: try await Supabase.forny(halv.okt), faktor: halv.faktor) }
+                if halv.okt.gaarUtSnart {
+                    do {
+                        halv = HalvInnlogging(okt: try await Supabase.forny(halv.okt), faktor: halv.faktor)
+                    } catch let f as SupabaseFeil where f.erUtlopt {
+                        // Den lagrede halve økta er brukt opp (fornyet forrige gang siden var åpen): bare passordet hjelper.
+                        // Før ga hver kode «feilkode 400» til Tor trykket Tilbake (kodegjennomgang 30.12.2026).
+                        tilbake()
+                        throw CancellationError()
+                    }
+                }
                 return try await Supabase.bekreft(halv, kode: kode)
             } ferdig: { okt in
                 await ferdig(okt)
