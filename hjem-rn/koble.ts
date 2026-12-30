@@ -1,3 +1,4 @@
+import { bareMine } from './fliser/mine';
 import { gjort } from './nylig';
 import { gjoryHandling, hentGjory } from './koble-gjory';
 import { alleInnhold, be, hor, lagreRad, husk, les, P, settTilpass, si, slettRad, useTilstand, V } from './bro';
@@ -90,7 +91,7 @@ const EGNE: Record<string, (d: D) => Promise<Kvittering> | Kvittering> = {
     return k.find((x) => !x.ok) ?? { ok: true, id: k[0]?.id, angre: () => k.forEach((x) => x.angre?.()) };
   },
   'huskeliste.ny': (d) => (d.tekst ? app('huske.leggTil', d) : ok(be('aapneSide', { navn: 'nyttAHuske' }))),
-  'app.aapne': (d) => ok(be('aapneApp', { app: d.app, ...(d.maal ? { maal: d.maal } : {}) })),
+  'app.aapne': async (d) => ((await be('aapneApp', { app: d.app, ...(d.maal ? { maal: d.maal } : {}) })) === false ? { ok: false, feil: `${s(d.app).charAt(0).toUpperCase()}${s(d.app).slice(1)} er ikke på denne skjermen` } : { ok: true }),
   'sparing.aapne': () => ok(be('aapneSide', { navn: 'sparing' })),
   'skjerm.laasOpp': () => melding({ type: 'laasOpp' }), 'skjerm.profil': (d) => melding({ type: 'profil', id: d.id }), 'skjerm.aapneProfil': (d) => melding({ type: 'aapneProfil', id: d.id }),
   'kilde.hent': (d) => ok(be('oppdater', { hva: d.navn })), hent: (d) => ok(be('oppdater', { hva: d.kilde })),
@@ -169,7 +170,7 @@ async function utforAlt(handling: string, data: D): Promise<Kvittering> {
 /** Lages av noe appen alt sender */
 const AVLEDET: Record<string, string> = { biler: 'hus', printer: 'hus', rom: 'hus', lys: 'hus', sparemaal: 'pengeframdrift', budsjettposter: 'pengeframdrift', vaersteder: 'vaer', avsendere: 'post', postkontoer: 'post', prosjekter: 'gjoremal', posisjon: 'hjemsted' };
 /** Bor her, ikke i appen */
-const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver', 'stovsugerkart', 'ki.status']);
+const LOKALE = new Set(['profiler', 'innstillinger', 'broen', 'gjestenett', 'kilder', 'tilganger', 'stemmer', 'lyder', 'lyd', 'lyd.av', 'tast', 'musikk.ko', 'musikk.hoyttalere', 'hus.strom', 'hus.tidsplan', 'gjory', 'gjory.rom', 'gjory.oppgaver', 'stovsugerkart', 'ki.status', 'reise', 'strompris']);
 
 const unike = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => ({ id: x, navn: x }));
 function avled(navn: string) {
@@ -269,6 +270,16 @@ async function husMer() {
   }
 }
 
+/** Togtider og strømpris fra Edge-funksjonen «hjem-ute». Et bomskudd lar det som står der, stå. */
+async function uteMer(hva: string[]) {
+  for (const n of hva) {
+    if (!onsket.includes(n)) continue;
+    const d = (await be('funksjon', { navn: 'hjem-ute', data: { hva: n === 'reise' ? 'tog' : n }, tid: 25 }).catch((e: Error) => ({ feil: e.message }))) as D;
+    if (d && !d.feil) sett(n, { status: 'klar', data: n === 'reise' ? d : d.priser });
+    else if (naa[n]?.status !== 'klar') sett(n, { status: 'feil', feil: n === 'reise' ? 'Togtidene svarer ikke' : 'Prisene svarer ikke' });
+  }
+}
+
 async function spotifyMer() {
   if (onsket.includes('musikk.ko')) {
     const r = (await spotify('GET', 'me/player/queue').catch(() => ({ ok: false }))) as D;
@@ -314,6 +325,7 @@ function forste(n: string) {
   if (n === 'gjory' || n.startsWith('gjory.')) gjoryen();
   if (n === 'stovsugerkart') app('hus.bilde', { navn: 'stovsugerkart' }).then((r: D) => sett(n, r.ok && r.adresse ? { status: 'klar', data: r.adresse } : { status: 'mangler' })).catch(() => sett(n, { status: 'mangler' }));
   if (n === 'hus.strom' || n === 'hus.tidsplan') husMer();
+  if (n === 'reise' || n === 'strompris') uteMer([n]);
 }
 
 /** Kalles én gang når appen starter */
@@ -337,6 +349,8 @@ export function koble() {
 function begynn() {
   settTilpass((navn, k) => {
     if (navn === 'hus' && Array.isArray(k.data)) { const data = (k.data as D[]).map((x) => (x.slag === 'bil' ? bilform(x) : x)); settHus(data); k = { ...k, data }; }
+    // Andres kalendere skal aldri se ut som hans
+    if ((navn === 'kalender' || navn === 'kalendere') && Array.isArray(k.data)) { raaKal[navn] = k; k = { ...k, data: bareMine(navn, k.data as D[], les().rader[P + 'kalender.mine']) }; }
     naa[navn] = k;
     queueMicrotask(() => { for (const [n, fra] of Object.entries(AVLEDET)) if (fra === navn && onsket.includes(n)) avled(n); if (navn.startsWith('helse.') && onsket.includes('helse')) helsen(); settSammen(navn); });
     return k;
@@ -357,12 +371,35 @@ function begynn() {
   ];
   const u = setInterval(() => { if (paaNett() && onsket.some((n) => n.startsWith('musikk.'))) spotifyMer(); }, 20000);
   const h = setInterval(() => { if (paaNett()) husMer(); }, 600000), g = setInterval(() => { if (paaNett()) gjoryen(); }, 60000);
-  return () => { clearInterval(u); clearInterval(h); clearInterval(g); av.forEach((f) => f()); };
+  const tog = setInterval(() => { if (paaNett()) uteMer(['reise']); }, 120000), pris = setInterval(() => { if (paaNett()) uteMer(['strompris']); }, 1800000);
+  return () => { clearInterval(u); clearInterval(h); clearInterval(g); clearInterval(tog); clearInterval(pris); av.forEach((f) => f()); };
+}
+/** Kalenderen er endret i Almanakk, Brev eller av Claude: databasen skriver raden «kalender.endret», som kommer hit med en gang
+ *  (Tor 29.12.2026: «live-live med push»). To ganger: en henting som alt var i gang, kan ha startet før endringen. */
+/** Slik de kom fra appen, så de kan velges på nytt når lista over hans egne endres */
+const raaKal: Record<string, any> = {};
+let mineFra: unknown;
+function mineEndret() {
+  const m = JSON.stringify(les().rader[P + 'kalender.mine']);
+  if (m === mineFra) return;
+  mineFra = m;
+  for (const [n, k] of Object.entries(raaKal)) sett(n, k);
+}
+let kalenderFra: unknown = null, igjenKal: ReturnType<typeof setTimeout> | undefined;
+function kalenderEndret() {
+  if (!les().klar) return;
+  const v = les().rader[P + 'kalender.endret'];
+  if (v === kalenderFra) return;
+  const forste = kalenderFra === null;
+  kalenderFra = v;
+  if (forste) return;
+  const hentKal = () => { be('oppdater', { hva: 'kalender' }).catch(() => {}); };
+  hentKal(); clearTimeout(igjenKal); igjenKal = setTimeout(hentKal, 5000);
 }
 /** Tegnes øverst i treet, så lageret og innstillingene følger tilstanden */
 let kallFra: unknown;
 export function useKobling() {
   useTilstand();
   // Kjenner appen nye handlinger, kommer knappene fram
-  queueMicrotask(() => { lokale(); const k = les().kall; if (k !== kallFra) { kallFra = k; settHarKall(harKall); } });
+  queueMicrotask(() => { lokale(); mineEndret(); kalenderEndret(); const k = les().kall; if (k !== kallFra) { kallFra = k; settHarKall(harKall); } });
 }

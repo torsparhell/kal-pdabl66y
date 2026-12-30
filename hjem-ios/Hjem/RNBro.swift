@@ -145,6 +145,21 @@ final class RNBro: ObservableObject {
 
     /// Et trykk på et varsel eller en lenke som startet appen: sendes når React Native er klar
     private var venter: [[String: Any]] = []
+    /// Samleplakaten etter knappetrykk tegnes i React Native (Tor 30.12.2026). Bare når koden har sagt at den gjør det,
+    /// skjules den grønne helskjermen; ellers står den som før. Aldri begge.
+    @Published var egenPlakat = false
+
+    /// Nye trykk på de fysiske knappene, sendt til plakaten. Den kjenner igjen dem den alt har.
+    func sendTrykk() async {
+        guard egenPlakat else { return }
+        let fra = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-90))
+        do {
+            let d = try await API.shared.rest("GET", "chore_log", query: [URLQueryItem(name: "select", value: "id,label,feires"), URLQueryItem(name: "feires", value: "gt.0"),
+                                                                          URLQueryItem(name: "at", value: "gte." + fra), URLQueryItem(name: "order", value: "at.asc"), URLQueryItem(name: "limit", value: "30")])
+            si(["type": "hendelse", "hva": "trykk", "rader": try JSONSerialization.jsonObject(with: d)])
+        } catch { if !erAvbrutt(error), !(error is URLError) { Feillogg.logg("vegg.rn.plakat", hjemFeilkode(error)) } }
+    }
+
     func siNår(_ o: [String: Any]) { if klar { si(o) } else { venter = venter.suffix(4) + [o] } }
 
     func si(_ o: [String: Any]) {
@@ -407,6 +422,7 @@ final class RNBro: ObservableObject {
         case "aapneVegger": if !Vegger.erPad { visVegger = true }
         case "aapneInnstillinger": visInnstillinger = true
         case "besok": if let på = o["paa"] as? Bool, på != Naerhet.shared.besøk { Naerhet.shared.besøk = på }
+        case "plakat": egenPlakat = o["paa"] as? Bool ?? false
         case "laas": Naerhet.shared.lås()
         // Bare fingeren åpner herfra, eller et ekte trykk på telefonen (LåsRegel). Koden over nett kan aldri åpne Tors e-post og penger selv.
         case "laasOpp": if Vegg.shared.profil == "Tor" || ElisabethOkt.shared.innlogget { Naerhet.shared.medFinger() }
@@ -427,7 +443,7 @@ final class RNBro: ObservableObject {
     /// React Native slutter å tegne sin, så det ikke blir to
     /// React Native viser bobla og «Nylig gjort» også for det som gjøres i fliser Swift tegner
     @Published var tarGjort = false
-    func menyenTilbake() { tarGjort = false; if egenTopp { egenTopp = false; si(["type": "topp", "egen": false]) } }
+    func menyenTilbake() { tarGjort = false; egenPlakat = false; if egenTopp { egenTopp = false; si(["type": "topp", "egen": false]) } }
 
     func svarFeil(_ nr: Int, _ hva: String) { if nr != 0 { si(["type": "svar", "nr": nr, "feil": hva]) } }
 
@@ -736,6 +752,13 @@ final class RNBro: ObservableObject {
     }
 
     func har(_ id: String) -> Bool { rader[id] != nil }
+
+    /// Kalenderne i det private settet i Almanakk, også dem som er delt med ham (Tor 30.12.2026). Databasen skriver raden når settet
+    /// endres. Uten den: hans egne.
+    func paaVeggen(_ k: GCalendar) -> Bool {
+        guard let mine = rader["hjem.prove.rn.kalender.mine"] as? [String], !mine.isEmpty else { return k.eier == true && !k.erAnnens }
+        return mine.contains(k.calendarID)
+    }
 
     // MARK: Flere vegger
 

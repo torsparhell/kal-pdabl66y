@@ -5,6 +5,8 @@ import { useRolig } from '../bevegelse';
 import { useNa } from '../nyeFliser';
 import { Brikker, bryter, Data, ett, FELLESVALG, FYLL, farger, kl, Knapp, Konfettiregn, liste, merInnhold, midnatt, type Props, Rader, Ramme, Sym, Tx, useTema, v } from './deler-kjente1';
 import { type Gjoremal, useKilde } from './data';
+import { ordne } from './utsatt';
+import { useLager } from '../meny/lager';
 import { GRONN, HjemmeRing, Hjul, Hurtig, type Kryss, Oppgave, Plakaten, type Poeng, Poengtopp, tallord, useGrupper, useKryss, usePlakat, usePoeng } from './oppgavedeler-kjente1';
 import type { FlisType } from './typer';
 
@@ -83,8 +85,9 @@ function Lag({ poeng, liten, siste }: { poeng: Poeng; liten?: boolean; siste: bo
 }
 
 function Husarbeid(p: Props) {
+  useLager();
   const na = useNa(60000), k = useKilde('gjoremal'), x = useKryss(), hus = (k.data ?? []).filter((g) => g.husarbeid), poeng = usePoeng(k.data ?? [], na), grupper = useGrupper(p, liste(p, 'knapper'));
-  const tid = Number(v(p, 'tid', '0')), aapne = x.igjen(hus.filter((g) => !g.gjort && !(tid && (g.minutter ?? 999) > tid)));
+  const tid = Number(v(p, 'tid', '0')), aapne = ordne(x.igjen(hus.filter((g) => !g.gjort && !(tid && (g.minutter ?? 999) > tid))), na);
   const plakat = usePlakat();
   if (plakat) return <Ramme p={{ ...p, visTittel: false }} farger={null} bunn="system" standard="livlig" luft={0}><Plakaten plakat={plakat} x={x} lav={p.h === 1 && !p.stor} />{x.vis}</Ramme>;
   return (

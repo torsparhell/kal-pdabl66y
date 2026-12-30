@@ -34,6 +34,7 @@ import { dagen, useNa } from './nyeFliser';
 import { Toppen, useEgenTopp } from './topp';
 import { Bakgrunn } from './tema/bakgrunn';
 import { Feiringslag } from './tema/feiring';
+import { Plakat } from './meny/plakat';
 
 kobleLager({ skriv: lagreRad, slett: slettRad });
 kobleVegg({
@@ -90,10 +91,17 @@ function Vegg() {
   // Åpningen spilles når veggen bytter mellom Nær og Borte, som på den vanlige veggen
   const rolig = useRolig();
   const sistNaer = useRef<boolean | null>(null), runde = useRef<Runde>({ nr: 0, tid: 0 });
+  // En flis som står likt før og etter byttet (samme slag, plass og valg), skal stå helt i ro (Tor 30.12.2026)
+  const merkeFor = (f: Flis) => (f.type === 'smart' ? f.id : `${f.type}|${f.x},${f.y},${f.b},${f.h}|${JSON.stringify(valgFor(f))}`);
+  const forrigeFliser = useRef(new Set<string>()), urort = useRef(new Set<string>());
   if (t.klar && sistNaer.current !== t.naer) {
-    if (sistNaer.current !== null) runde.current = { nr: runde.current.nr + 1, tid: Date.now() };
+    if (sistNaer.current !== null) {
+      runde.current = { nr: runde.current.nr + 1, tid: Date.now() };
+      urort.current = new Set(alle.filter((f) => forrigeFliser.current.has(merkeFor(f))).map((f) => f.id));
+    }
     sistNaer.current = t.naer;
   }
+  forrigeFliser.current = new Set(alle.map(merkeFor));
   const cb = (mal.b - 2 * LUFT - LUFT * (KOL - 1)) / KOL, ch = (mal.h - LUFT - LUFT * (RAD - 1)) / RAD;
 
   useEffect(() => { if (t.leggTil) { settHit(null); settLeggTil(true); utfort('leggTil'); } }, [t.leggTil]);
@@ -240,7 +248,7 @@ function Vegg() {
         // zIndex, ikke ny rekkefølge: bytter flisa plass i lista, mister den fingeren midt i draget
         return (
           <View key={f.id} pointerEvents={stor && !erStor(f) ? 'none' : 'box-none'} style={{ position: 'absolute', left: r.x, top: r.y, width: r.b, height: r.h, opacity: stor && !erStor(f) ? 0 : 1, zIndex: dra?.id === f.id ? 1 : 0 }}>
-            <Bevegelse stil={utseende.overgang?.slag ?? t.apning ?? 'Vend'} runde={runde.current} plass={f.y * 3 + f.x} midt={{ x: mal.b / 2 - r.x - r.b / 2, y: mal.h / 2 - r.y - r.h / 2 }} vugg={erNy(f) ? vugg(f) : 0} rolig={rolig} valg={utseende.overgang}>
+            <Bevegelse stil={utseende.overgang?.slag ?? t.apning ?? 'Vend'} runde={urort.current.has(f.id) ? INGEN_RUNDE : runde.current} plass={f.y * 3 + f.x} midt={{ x: mal.b / 2 - r.x - r.b / 2, y: mal.h / 2 - r.y - r.h / 2 }} vugg={erNy(f) ? vugg(f) : 0} rolig={rolig} valg={utseende.overgang}>
               {erNy(f) ? (
                 <Trykkflate av={t.rediger || spolt} hold={() => { if (!stor) trykkPaa(f, 'hold', { stor: () => maksimer(f.id), rediger: hold }); }} trykk={() => { if (valg === 'overalt' || valgFor(f).trykk) trykket(f.id); else settPaa(f.id); }} dobbelt={valgene.dobbel ? () => { favoritt(f); } : undefined}>
                   <Voks key={erStor(f) ? 'stor' : 'liten'} fra={erStor(f) ? stor?.fra ?? null : null} til={r} rolig={rolig}>
@@ -369,6 +377,7 @@ function Timere() {
 function Kobling() { useKobling(); return null; }
 
 /** `side`: «fliser» og «tilgang» på telefonen. `lag` «bak»: laget bak flisene Swift tegner. Navnene er like på alle plattformer. */
+const INGEN_RUNDE: Runde = { nr: 0, tid: 0 };
 export default function App({ side, lag }: { side?: string; lag?: string }) {
   // Flisene får dataene sine herfra, også på telefonsidene
   useEffect(() => koble(), []);
@@ -389,7 +398,7 @@ function Veggside() {
     eu?.setGlobalHandler((e: Error) => si({ type: 'feil', tekst: `${e?.message}\n${e?.stack ?? ''}` }));
     return start();
   }, []);
-  return <Vern><Kobling /><Timere /><Vegg /></Vern>;
+  return <Vern><Kobling /><Timere /><Vegg /><Plakat /></Vern>;
 }
 
 const st = StyleSheet.create({

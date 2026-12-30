@@ -21,7 +21,7 @@ export const APPER: App[] = [
 ];
 /** Fliser der kildene ikke sier hvor de hører til */
 const FLIS: Record<string, string> = {
-  egen: 'egen', epost: 'brev', kasserer: 'forening', frikjop: 'forening', mote: 'forening', formue: 'budsjett', sparemal: 'budsjett', hvorertor: 'jobb', vaktdogn: 'jobb', strekning: 'jobb',
+  egen: 'egen', epost: 'brev', kasserer: 'forening', frikjop: 'forening', mote: 'forening', formue: 'budsjett', sparemal: 'budsjett', hvorertor: 'jobb', vaktdogn: 'jobb', strekning: 'jobb', nestetog: 'jobb', bursdager: 'almanakk', billetter: 'almanakk', maskinene: 'hjemmet', ukasomgikk: 'gjoreliste', strompris: 'hjemmet', sesongen: 'gjoreliste',
   prikkalender: 'almanakk', husarbeid: 'gjoreliste', ukaslag: 'gjoreliste', toppliste: 'gjoreliste', liste: 'lister', notat: 'lister', huske: 'lister', middag: 'lister', timer: 'lister', lysshow: 'musikk', lytte: 'musikk',
   dennedagen: 'bilder', trening: 'loft', loftet: 'loft', himmel: 'vaer', moduser: 'vegg', smart: 'vegg', utdora: 'vegg', klokke: 'vegg', sover: 'vegg', nedtelling: 'vegg', printer: 'hjemmet', bilen: 'bilen', monster: 'oss', ossto: 'oss', datenight: 'oss', hvaskalvise: 'oss', hvorer: 'hjemmet',
 };

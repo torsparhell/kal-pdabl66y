@@ -464,6 +464,12 @@ struct InnstillingerSide: View {
                     }
                     Toggle("Tilpass modellene av seg selv", isOn: Binding(get: { i.tilpass }, set: { motor.sett(tilpass: $0) }))
                 }
+                Section {
+                    Button(motor.omstart == nil ? "Start på nytt" : "Starter på nytt", systemImage: "arrow.clockwise") { motor.startPaaNytt() }
+                        .disabled(!motor.koblet || motor.omstart != nil || motor.svarer != nil)
+                } header: { Text("Lokal KI på PC-en") } footer: {
+                    Text(motor.tilstand?.nyUtgave == true ? "En ny utgave ligger klar. Omstarten tar noen sekunder, og modellene lastes ut." : "Tar noen sekunder. Modellene lastes ut, og samtalene blir liggende.")
+                }
             }
             Section("Tilkobling") {
                 if let a = motor.adresse {

@@ -47,7 +47,10 @@ def ok_versjoner(stor):
     if not endret:
         return
     git("add", *endret)
-    if git("commit", "-q", "-m", "Versjon: " + ", ".join(linjer)).returncode != 0:
+    # Maskinvalget leses fra siste commit i pushen, og det er denne
+    logg = git("log", "--format=%B", "origin/main..HEAD").stdout
+    merke = "".join(f" {m}" for m in ("[ikke-mac]", "[bare-mac]") if m in logg)
+    if git("commit", "-q", "-m", "Versjon: " + ", ".join(linjer) + merke).returncode != 0:
         stopp("fikk ikke committet nytt versjonsnummer.")
     print("✓ Nytt versjonsnummer: " + ", ".join(linjer))
 

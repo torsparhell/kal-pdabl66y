@@ -8,6 +8,7 @@ import fylt from './ikonskrift';
 
 const NAVN: Record<string, string> = {
   airplane: 'flight', airtag: 'location_on', alarm: 'alarm', alt: 'keyboard_option_key', app: 'crop_square', applewatch: 'watch', archivebox: 'archive', backpack: 'backpack', bag: 'shopping_bag', basket: 'shopping_basket',
+  ticket: 'confirmation_number', washer: 'local_laundry_service', dryer: 'local_laundry_service', dishwasher: 'local_laundry_service', oven: 'local_laundry_service',
   banknote: 'payments', backward: 'skip_previous', 'battery.75percent': 'battery_5_bar', 'bed.double': 'bed', bell: 'notifications', 'bell.badge': 'notifications_unread', 'bell.slash': 'notifications_off', bicycle: 'directions_bike', bird: 'raven', 'birthday.cake': 'cake',
   bolt: 'bolt', 'bolt.car': 'electric_car', book: 'menu_book', bookmark: 'bookmark', briefcase: 'work', 'building.columns': 'account_balance', bus: 'directions_bus',
   'arrow.clockwise': 'refresh', 'arrow.counterclockwise': 'replay', 'arrow.down': 'arrow_downward', 'arrow.down.circle': 'arrow_circle_down', 'arrow.down.right': 'south_east', 'arrow.down.right.and.arrow.up.left': 'close_fullscreen', 'arrow.left': 'arrow_back',

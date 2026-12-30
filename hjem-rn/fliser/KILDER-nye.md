@@ -96,3 +96,12 @@ Brukes av Styrke, Neste økt, Musklene, Løftet i alt og kortene i `loft-kort.ts
 
 ## 8. Bruke sporingen i andre fliser
 `sporing.tsx`: `usePosisjoner`, `Sporrad`, `Sporliste`, `Strekning`, `SistSett`, `Rundt`, `Merke`. Ukjent `slag` får egen farge og kartmerke av seg selv.
+
+## Flisene fra 29.12.2026
+| Kilde | Form | Hvor den kommer fra |
+|---|---|---|
+| `reise` | `{ dag, gaa, fra, til, avganger, anbefalt? }` | Edge-funksjonen `hjem-ute` (`{hva: "tog"}`), hvert 2. minutt. Stasjoner, gangtid og hvilke avtaler som betyr tog: tabellen `hjem_server`, raden `reise` |
+| `strompris` | `{ tid, ore }[]` | `hjem-ute` (`{hva: "strompris"}`), hver halvtime. Spotpris med moms |
+| `bursdager`, `billetter`, `uka.gjort` | rader | `hjem.tillatt` i databasen. Ordene det letes etter i kalenderen, står der |
+| Maskinene | `hus` | Miele i Home Assistant: `sensor.<maskin>_status` og `_remaining_time`. Begynnelsen på navnene står i `maalere` i `hjem_server`, raden `hus` |
+Regnestykkene ligger i `nyregn.ts`, kortene i `smart/nye.ts`. Prøver: `smart/prove/kjor.sh` og `supabase/tester/hjem-ute/ute_test.ts`.

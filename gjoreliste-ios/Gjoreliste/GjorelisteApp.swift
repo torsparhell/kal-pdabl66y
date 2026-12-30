@@ -29,7 +29,13 @@ struct GjorelisteApp: App {
             .onChange(of: store.loggedIn) { _, inne in
                 if inne { GjoreLive.shared.start(store); Task { await PushVarsler.shared.oppdater() } } else { GjoreLive.shared.stopp() }
             }
-            .onOpenURL { store.handle($0) }
+            .onOpenURL { url in
+                // Smartflisa i Hjemme sender id-en bak spørsmålstegnet: gjoreliste://task?id=<id> (Tor 29.12.2026)
+                if url.scheme == "gjoreliste", url.host == "task", url.pathComponents.count < 2,
+                   let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value, !id.isEmpty {
+                    store.openTaskId = id
+                } else { store.handle(url) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
                 store.scheduleSync()
             }

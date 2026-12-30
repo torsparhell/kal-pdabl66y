@@ -29,9 +29,11 @@ export function fordel<K>(kort: K[], plass: number, maal: (k: K) => Maal, fast: 
 }
 
 /** Kortene som får være med, ett fra hver flis. De som alt står der, blir stående til det er lov å bytte (`holdt`). */
-export function utvalg<V extends { kort: { id: string; flis: string } }>(forst: V, alle: V[], sto: string[], holdt: boolean): V[] {
-  const ut = [forst], ta = (v?: V) => { if (v && !ut.some((x) => x.kort.flis === v.kort.flis)) ut.push(v); };
+export function utvalg<V extends { kort: { id: string; flis: string; svak?: boolean; heleFlisa?: boolean; gjelder?: string[] } }>(forst: V, alle: V[], sto: string[], holdt: boolean): V[] {
+  const om = (v: V) => v.kort.gjelder ?? [], ut = [forst], ta = (v?: V) => { if (v && !ut.some((x) => x.kort.flis === v.kort.flis || om(x).some((g) => om(v).includes(g)))) ut.push(v); };
   if (holdt) for (const id of sto) ta(alle.find((v) => v.kort.id === id));
-  for (const v of alle) ta(v);
+  for (const v of alle) if (!v.kort.svak) ta(v);
+  // Bedre at det gode får større plass, enn at det fylles på med noe svakt
+  if (ut.length < 2) for (const v of alle) ta(v);
   return ut;
 }

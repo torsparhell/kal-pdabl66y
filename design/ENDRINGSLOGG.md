@@ -14,11 +14,15 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
-| 29.12.2026 | Alle iPhone- og Mac-apper med innlogging | «Bruk passkey» øverst, «Eller med passord og kode» under, «Skriv koden» etter passordet når kontoen har tofaktor. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Skrevet, ikke bygget |
-| 29.12.2026 | Gjøreliste iPhone og Mac | Ny side «Tofaktor» under Innstillinger → Kontoer: QR-kode for Proton Authenticator og «Legg til passkey». | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Skrevet, ikke bygget |
-| 29.12.2026 | Gjøreliste og Hjem (nettsidene) | «Bruk passkey» øverst, og «Skriv koden» etter passord eller e-postlenke. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Skrevet, ikke bygget |
-| 29.12.2026 | Hjem og Handle Android; Brev, Gjøremål, Budsjett og Almanakk Windows | «Skriv koden» etter passordet når kontoen har tofaktor. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Skrevet, ikke bygget |
-| 29.12.2026 | Budsjett, Møter, Hjem Mac | Avvist innlogging tømmer ikke lenger køen med usendte endringer. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Skrevet, ikke bygget |
+| 30.12.2026 | Lokal KI iPhone/Mac | Ny knapp «Start på nytt» i Innstillinger | Tor: «jeg bør kunne restarte Lokal KI gjennom appen». Angres: `git revert` av «Lokal KI (ny1): start på nytt fra appen» | se git | Til utprøving |
+| 30.12.2026 | Hjemme (veggen, over nett) | Åtte nye fliser og kort i Smartflisa: Neste tog, Bursdager, Billetter, Maskinene, Uka som gikk, Sesongen, Strømpris, Strømbruk «Akkurat nå» | Tor: «Ja lag alle de fem», «legger du de til i SmartFlis også» | «Hjem over nett: åtte nye fliser» |  |
+| 29.12.2026 | Alle iPhone- og Mac-apper med innlogging | «Bruk passkey» øverst, «Eller med passord og kode» under, «Skriv koden» etter passordet når kontoen har tofaktor. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Bygges 30.12.2026 |
+| 29.12.2026 | Gjøreliste iPhone og Mac | Ny side «Tofaktor» under Innstillinger → Kontoer: QR-kode for Proton Authenticator og «Legg til passkey». | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Bygges 30.12.2026 |
+| 29.12.2026 | Gjøreliste og Hjem (nettsidene) | «Bruk passkey» øverst, og «Skriv koden» etter passord eller e-postlenke. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Bygges 30.12.2026 |
+| 29.12.2026 | Hjem og Handle Android; Brev, Gjøremål, Budsjett og Almanakk Windows | «Skriv koden» etter passordet når kontoen har tofaktor. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Bygges 30.12.2026 |
+| 29.12.2026 | Budsjett, Møter, Hjem Mac | Avvist innlogging tømmer ikke lenger køen med usendte endringer. | Tor: 2FA i alle appene, skisse A (kode + passkey) | grenen `tofaktor` | Bygges 30.12.2026 |
+| 29.12.2026 | Hjemme (veggen, over nett) | Smartflisa: klokere valg, trykk på en linje åpner den, grønt dagsmålkort i stedet for lista over gjort, eget kort for husarbeid, kalenderen live | Se git log «Smartflisa velger klokere»; tilbake med send-rn.py --tilbake |  |  |
+| 29.12.2026 | Hjem (veggen på iPad og indre skjerm på iPhone) | Levende tegninger øverst i Smartflisa: 70 motiver for vær, jobb, avtaler og gjøremål, toget med ett skinnestykke per dag til vakt, nedtelling til fest og reise | Tor: «ja push den ut nå. Men lag langt flere motiver enn dette» | «Hjem over nett: levende tegninger» | Lagt ut over nett; av med «Levende tegninger» bak blyanten |
 | 29.12.2026 | Hjem (veggen på iPad og indre skjerm på iPhone) | Bilder beskjæres rundt hodene i hver flisform. Nytt valg på Bilder: «Når ikke alle får plass» (Fyll flisa eller Hele bildet) | Tor: «bedre croppet til det formatet de har», «la oss lage begge og så teste» | se git log 29.12 «Hjem: bildene» | Tor valgte «Fyll flisa» som standard kl. 17.36. Bilder som ikke egner seg for størrelsen, hoppes over der |
 | 29.12.2026 | Hjem (veggen på iPad og indre skjerm på iPhone) | «Legg til» har appene som ikoner og flisene som bilder (skisse A). Smartflisa er én samlet flis med én del per app (4A). Smartflis låst og åpen er to fliser med felles valgside. Fanene Populære og Min rekkefølge, miniatyren og «Se først» er borte | Tor: «ufattelig rotete», «ikke mulig å se hva som er hva» | se git log 29.12 «Hjem over nett: Legg til» | Lagt ut over nett; tilbake: `send-rn.py --tilbake` |
 | 29.12.2026 | Hjem Android 0.4.0 | Ny rad på forsiden i «Vanlig»: «Fliser til iPaden», som åpner den samme siden som på iPhone. Resten av appen er som før | Samme funksjoner på alle plattformene (Tor 2.12.2026). Angre: ta bort `FliserTilIpaden()` i `Skjermer.kt` | `hjem-android` 0.4.0 | Gitt ut på lenken |
@@ -1626,3 +1630,33 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: videoer under 50 000 visninger fra kanaler Tor ikke abonnerer på, vises ikke. Ny knapp på miniatyren skjuler en video i 30 dager. Resten hopper opp.
 - Hvorfor: Tor: «tusen like videoer i en måned», og «Ikke interessert» påvirker algoritmen.
 - Angre: velg «Av» under YouTube i innstillingene, eller revert commiten «Tors verktøy: roligere forside på YouTube».
+
+## 30.12.2026 – Hjemme: «Noe annet» på husarbeid, og like fliser står i ro (Tor kl. 10.57–10.59)
+- Hva: knapp med byttepil på husarbeidskortet i Smartflisa; bonus når oppgaven kommer igjen. Fliser som er like låst og åpen, animeres ikke når han går mot iPaden.
+- Hvorfor: Tor: noen oppgaver er «skikkelig blæ», og da får han ikke lyst til å gjøre noe.
+- Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: Noe annet». Databasen: supabase/migrasjoner/2026-12-30-husarbeid-noe-annet.sql.
+
+## 30.12.2026 – Hjemme: rolig bytte av innhold i Smartflisa (Tor kl. 11.19)
+- Hva: det gamle toner bort mens det nye toner inn og siger på plass, omtrent ett sekund.
+- Hvorfor: Tor: «bare poppe ut og inn», «litt jarring».
+- Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: rolig bytte i Smartflisa».
+
+## 30.12.2026 – Hjemme: tre husarbeid med byttesymbol, og tettere handleliste i Smartflisa (Tor kl. 11.20–11.21)
+- Hva: to–tre husarbeid i stedet for ett, symbol i stedet for «Noe annet»-knapp, tettere varerader.
+- Hvorfor: Tor: «alltid skal vise to eller tre ting og bare ha Refresh-knappen», «plass til 1 ting til».
+- Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: tre husarbeid».
+
+## 30.12.2026 – Hjemme: samleplakat etter knappetrykk på iPad og iPhone (Tor kl. 11.50)
+- Hva: én stor grønn plakat som summerer flere trykk, i stedet for ett blink per trykk. Krevde bygg (bro 6); utseendet endres siden over nett.
+- Hvorfor: Tor: «den ene skyver de andre vekk».
+- Angre: fjern `<Plakat />` i hjem-rn/App.tsx og send over nett, så kommer den gamle tilbake.
+
+## 30.12.2026 – Hjemme og Almanakk: riktige kalendere (Tor kl. 00.07 og 00.16)
+- Hva: veggen viser kalenderne i det private settet i Almanakk, også de delte. Andres jobbkalendere kan ikke velges for nye avtaler, og appene skriver ikke lenger «(digitalt)» i titlene deres.
+- Hvorfor: Tor: «Ja bare vis samme kalendere som Almanakk viser i Privat», og ja til å bare kunne se de andres.
+- Angre: revert commiten «Kalender: andres jobbkalendere kan bare leses».
+
+## 30.12.2026 – «(digitalt)» settes av serveren (Tor kl. 13.08)
+- Hva: Almanakk og Brev skriver ikke lenger i titlene. Serveren gjør det innen et kvarter, bare i Tors egne møter, og aldri igjen når noen har fjernet det.
+- Hvorfor: Tor: «alle sammen ikke skal gjøre en endring jeg ikke ønsker lengre».
+- Angre: config `digitalt-merking` til `"paa": false`, og revert commiten «Kalender: appene setter ikke (digitalt)».

@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 import { Pressable, useColorScheme, View } from 'react-native';
 import { Knp, lys, Ramme, Tx, useToner } from '../egne/deler';
 import { Ikon } from '../felles';
@@ -7,7 +7,11 @@ import { finnType } from '../meny/katalog';
 import { Samleramme } from '../meny/RNFlis';
 import { type Bit, type Maal, STREK } from './blanding';
 import { giver, type Kort, type Kortinnhold } from './kort';
-import { Forstorret, Innhold, Kortflis } from './Kortet';
+import { Aapner, Forstorret, Innhold, Kortflis, antallRader, Bytt, Husrader, radhoyde } from './Kortet';
+import { hent } from '../meny/lager';
+import { Dagsmaal } from './Dagsmaal';
+import { finnesMotiv, Motiv } from './motiver/Motiv';
+import { motivFor } from './motiver/velg';
 
 // Én samlet, rolig flis (Tor 29.12.2026, skisse 4A): det viktigste stort øverst, så én del for hver app med symbol, navn og strek imellom.
 // Appene kjennes igjen på fargen på symbolet, også når temaet farger resten av veggen.
@@ -30,26 +34,40 @@ function korte(v: Kortinnhold, b: number) {
 const erKryss = (v: Kortinnhold) => v.handling?.navn === 'gjoremal.kryss';
 /** Hva én del består av, og hvor høyt det er. Den øverste får stor skrift, resten er korte. */
 function deler(v: Kortinnhold, bredde: number, forst: boolean) {
-  const kryss = erKryss(v), b = bredde - (kryss ? KRYSS + 8 : 0), timer = korte(v, bredde), iHodet = !forst && timer.length > 0;
+  const kryss = erKryss(v) && !v.oppgaver, b = bredde - (kryss ? KRYSS + 8 : 0), timer = korte(v, bredde), iHodet = !forst && timer.length > 0;
   // «10 dager til vakt» er én linje. «Nyttårsfest» og «Torsdag 12:00» er to.
   const sammen = !forst && !!v.enhet && /^[\d−]/.test(v.stort), tekst = sammen ? `${v.stort} ${v.enhet}` : v.stort, enhet = forst ? v.enhet : undefined;
   // «Kan tas når det passer» sier ikke noe nytt i en liten del
   const under = iHodet || (kryss && !forst) ? undefined : !forst && v.enhet && !sammen ? [v.enhet, v.under && v.under.charAt(0).toLowerCase() + v.under.slice(1)].filter(Boolean).join(', ') : v.under;
   const fs = forst ? storskrift(tekst, b) : 21, lh = Math.round(fs * (forst ? 1.14 : 1.25));
-  const tekstH = iHodet ? 0 : linjer(tekst, fs, b) * lh + (enhet ? 26 : 0) + (under ? linjer(under, 17, b) * 23 : 0);
-  return { kryss, b, timer, iHodet, tekst, enhet, under, fs, lh, hoved: Math.max(kryss ? KRYSS : 0, tekstH) + (timer.length ? TIMER : 0), rader: timer.length ? 0 : v.punkter?.length ?? 0, knapp: !!v.handling && !kryss };
+  const tekstH = iHodet || v.oppgaver ? 0 : linjer(tekst, fs, b) * lh + (enhet ? 26 : 0) + (under ? linjer(under, 17, b) * 23 : 0);
+  return { kryss, b, timer, iHodet, tekst, enhet, under, fs, lh, hoved: Math.max(kryss ? KRYSS : 0, tekstH) + (timer.length ? TIMER : 0) + (v.oppgaver ? v.oppgaver.slice(0, 2).reduce((a, o) => a + radhoyde(o, bredde), 0) : 0), ekstra: v.oppgaver?.[2] ? radhoyde(v.oppgaver[2], bredde) : 0, rader: timer.length ? 0 : v.punkter?.length ?? 0, knapp: !!v.handling && !kryss };
 }
 
-export function maalFor(k: Kort, forst: boolean, p: FlisProps): Maal {
+export function maalFor(k: Kort, forst: boolean, p: FlisProps, motiver = true): Maal {
+  const m = maalUten(k, forst, p), M = motiver && forst && k.vis && motivTil(k) ? motivH(p.bredde - KANT) + LUFTM : 0;
+  return M ? { min: m.min, ideell: m.ideell + M, maks: m.maks + M } : m;
+}
+function maalUten(k: Kort, forst: boolean, p: FlisProps): Maal {
   if (k.heleFlisa) {
     const rute = p.hoyde / Math.max(1, p.h), h = Math.min(finnType(k.flis)?.h ?? 1, forst ? 4 : 2);
     return { min: rute, ideell: h * rute, maks: k.flis === 'bilder' ? Infinity : (h + 0.5) * rute };
   }
+  if (k.vis?.maal) return { min: k.vis.maal.til ? 214 : 168, ideell: forst ? 250 : 226, maks: forst ? 340 : 280 };
   if (!k.vis) return { min: 190, ideell: 250, maks: 370 };
   if (p.bredde > BRED && forst) return { min: 190, ideell: 240, maks: 330 };
-  const d = deler(k.vis, p.bredde - KANT, forst), min = LUFTV * 2 + HODE + d.hoved, ideell = min + (d.rader ? 6 + d.rader * RADH : 0) + (d.knapp ? KNAPP : 0);
+  const d = deler(k.vis, p.bredde - KANT, forst), min = LUFTV * 2 + HODE + d.hoved, ideell = min + d.ekstra + (d.rader ? 6 + d.rader * RADH : 0) + (d.knapp ? KNAPP : 0);
   return { min, ideell, maks: ideell + (forst && linjer(d.tekst, d.fs, d.b) === 1 ? 80 : 26) };
 }
+
+/** Tegningen til kortet, om det finnes en. Private ord ligger i raden smart.motivord. */
+export function motivTil(k: Kort): { id: string; n?: number } | null {
+  const id = k.motiv?.id ?? (k.motiv?.tittel ? motivFor(k.motiv.tittel, hent<Record<string, string>>('smart.motivord', {})) : null);
+  return finnesMotiv(id) ? { id: id!, n: k.motiv?.n } : null;
+}
+/** Hvor høy tegningen er, med luft over */
+const motivH = (b: number) => Math.round(Math.min(150, Math.min(b, 460) * 0.3)), LUFTM = 10;
+export const MotivCtx = createContext(true);
 
 type Handling = NonNullable<Kortinnhold['handling']>;
 export function Flere({ biter, p, naa, livlig, trykk, rort }: { biter: Bit<Kort>[]; p: FlisProps; naa: number; livlig: boolean; trykk: (k: Kort, h: Handling) => void; /** Han tok på denne delen: blir flisa stor, er det dette som vises */ rort: (k: Kort) => void }) {
@@ -70,33 +88,39 @@ export function Flere({ biter, p, naa, livlig, trykk, rort }: { biter: Bit<Kort>
 function Strek() { const t = useToner(); return <View style={{ height: STREK, marginHorizontal: 16, backgroundColor: t.strek }} />; }
 
 function Del({ k, h, forst, p, naa, livlig, trykk }: { k: Kort; h: number; forst: boolean; p: FlisProps; naa: number; livlig: boolean; trykk: (h: Handling) => void }) {
-  const b = p.bredde - KANT, inni = h - LUFTV * 2 - HODE;
+  const b = p.bredde - KANT, paa = useContext(MotivCtx), m = paa && forst && k.vis ? motivTil(k) : null, alt = h - LUFTV * 2 - HODE;
   // En hel flis har sin egen tittel og farge, og står med luft rundt
-  if (k.heleFlisa) return <View style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 8 }}><Kortflis k={k} p={{ ...p, bredde: p.bredde - 20, hoyde: h - 16, h: Math.max(1, Math.round((h * p.h) / p.hoyde)) }} naa={naa} livlig={livlig} trykk={trykk} /></View>;
-  const d = k.vis ? deler(k.vis, b, forst) : null;
+  if (k.heleFlisa) return <View style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 8 }}><Kortflis k={k} p={{ ...p, bredde: p.bredde - 20, hoyde: h - 16, trang: true, h: Math.max(1, Math.round((h * p.h) / p.hoyde)) }} naa={naa} livlig={livlig} trykk={trykk} /></View>;
+  if (k.vis?.maal) return <View style={{ flex: 1, paddingHorizontal: 10, paddingVertical: forst ? 2 : 8 }}><Dagsmaal k={k} b={p.bredde - 20} h={h - (forst ? 4 : 16)} /></View>;
+  const d = k.vis ? deler(k.vis, b, forst) : null, mh = motivH(b);
+  // Teksten går foran: er det for lite plass til den og et par linjer, kommer ikke tegningen med
+  const visM = !!m && !!d && alt - mh - LUFTM >= d.hoved + Math.min(3, d.rader) * RADH + (d.rader ? 6 : 0), inni = visM ? alt - mh - LUFTM : alt;
   return (
     <View style={{ flex: 1, paddingHorizontal: 16, paddingVertical: LUFTV }}>
-      <Hode k={k} livlig={livlig} hoyre={d?.iHodet ? k.vis!.stort : undefined} />
+      <Hode k={k} livlig={livlig} hoyre={d?.iHodet ? k.vis!.stort : undefined} knapp={k.vis?.oppgaver && k.vis.flere ? <Bytt ids={k.vis.oppgaver.slice(0, antallRader(k.vis.oppgaver, b, inni)).map((o) => o.id)} /> : null} />
       {!k.vis || !d ? (k.tegn ? <Forstorret k={k} p={{ ...p, bredde: p.bredde, hoyde: inni }} naa={naa} /> : null)
-        : p.bredde > BRED && forst ? <Innhold v={k.vis} b={b} h={inni} trykk={trykk} />
+        : p.bredde > BRED && forst && !k.vis.oppgaver ? <Innhold v={k.vis} b={b} h={inni} trykk={trykk} />
         : <Innmat v={k.vis} d={d} b={b} h={inni} forst={forst} trykk={trykk} />}
+      {visM ? <View style={{ height: mh + LUFTM, paddingTop: LUFTM, alignItems: 'center' }}><Motiv id={m!.id} n={m!.n} bredde={Math.min(b, 460)} hoyde={mh} /></View> : null}
     </View>
   );
 }
 
 /** Symbolet i appens farge og navnet på appen, likt i alle delene */
-function Hode({ k, livlig, hoyre }: { k: Kort; livlig: boolean; hoyre?: string }) {
+function Hode({ k, livlig, hoyre, knapp }: { k: Kort; livlig: boolean; hoyre?: string; knapp?: ReactNode }) {
   const mork = useColorScheme() === 'dark' || livlig, g = giver(k.flis), T = finnType(k.flis), farge = g?.farge ?? T?.farge ?? '#636366', navn = g?.navn ?? T?.navn ?? k.tittel;
   return (
     <View style={{ height: HODE, flexDirection: 'row', alignItems: 'flex-start', gap: 9 }}>
       <View style={{ width: 26, height: 26, borderRadius: 7, borderCurve: 'continuous', backgroundColor: farge, alignItems: 'center', justifyContent: 'center' }}><Ikon navn={g?.ikon ?? T?.ikon ?? 'square.fill'} str={15} /></View>
       <Tx maxFontSizeMultiplier={1} style={{ flex: 1, fontSize: 16, lineHeight: 26, fontWeight: '700', color: mork ? lys(farge) : farge }}>{navn}</Tx>
       {hoyre ? <Tx maxFontSizeMultiplier={1} style={{ fontSize: 27, lineHeight: 29, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{hoyre}</Tx> : null}
+      {knapp}
     </View>
   );
 }
 
 function Innmat({ v, d, b, h, forst, trykk }: { v: Kortinnhold; d: ReturnType<typeof deler>; b: number; h: number; forst: boolean; trykk: (h: Handling) => void }) {
+  if (v.oppgaver) return <View style={{ flex: 1 }}><Husrader v={v} b={b} h={h} trykk={trykk} /></View>;
   let igjen = h - d.hoved;
   const knapp = d.knapp && igjen >= KNAPP ? v.handling : undefined;
   if (knapp) igjen -= KNAPP;
@@ -106,21 +130,22 @@ function Innmat({ v, d, b, h, forst, trykk }: { v: Kortinnhold; d: ReturnType<ty
   const vokst = Math.min(forst ? 66 : 28, d.fs + igjen * (forst ? 0.7 : 0.3)), enLinje = linjer(d.tekst, d.fs, d.b) === 1;
   const fs = !enLinje ? d.fs : forst ? Math.max(d.fs, storskrift(d.tekst, d.b, vokst)) : Math.max(d.fs, Math.floor(Math.min(vokst, d.b / (d.tekst.length * BOKSTAV)))), lh = fs === d.fs ? d.lh : Math.round(fs * 1.18);
   const tekst: ReactNode = d.iHodet ? null : (
-    <View style={{ flex: 1 }}>
+    <Aapner lenke={v.lenke} navn={d.tekst} stil={{ flex: 1 }}>
       <Tx maxFontSizeMultiplier={1} style={{ fontSize: fs, lineHeight: lh, fontWeight: forst ? '800' : '700', fontVariant: ['tabular-nums'] }}>{d.tekst}</Tx>
       {d.enhet ? <Tx maxFontSizeMultiplier={1} style={{ fontSize: 20, lineHeight: 26, fontWeight: '700' }}>{d.enhet}</Tx> : null}
       {d.under ? <Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 17, lineHeight: 23, fontWeight: '500' }}>{d.under}</Tx> : null}
-    </View>
+    </Aapner>
   );
   return (
     <View style={{ flex: 1 }}>
       {d.kryss ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Kryss navn={v.stort} trykk={() => trykk(v.handling!)} />{tekst}</View> : tekst ? <View style={{ flexDirection: 'row' }}>{tekst}</View> : null}
       {d.timer.length ? <View style={{ height: TIMER, flexDirection: 'row', alignItems: 'center' }}>{d.timer.map((x) => <View key={x.tekst} style={{ flex: 1, alignItems: 'center' }}><Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 15, lineHeight: 19, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{x.tekst}</Tx><Tx maxFontSizeMultiplier={1} style={{ fontSize: 20, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{x.tall}</Tx></View>)}</View> : null}
       {n ? <View style={{ paddingTop: 6 }}>{v.punkter!.slice(0, n).map((r, i) => (
-        <View key={i} style={{ height: RADH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Aapner key={i} lenke={r.lenke} navn={r.tekst} stil={{ height: RADH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          {r.ferdig ? <Ikon navn="checkmark.circle.fill" str={20} farge="#34C759" /> : null}
           <Tx numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} /* krymper, kuttes ikke */ style={{ flex: 1, fontSize: 17, fontWeight: '600' }}>{r.tekst}</Tx>
           {r.hoyre ? <Tx svak style={{ fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{r.hoyre}</Tx> : null}
-        </View>))}</View> : null}
+        </Aapner>))}</View> : null}
       {knapp ? <View style={{ paddingTop: 10, alignItems: 'flex-start' }}><Knp tekst={knapp.tekst} ikon={knapp.ikon} trykk={() => trykk(knapp)} /></View> : null}
     </View>
   );

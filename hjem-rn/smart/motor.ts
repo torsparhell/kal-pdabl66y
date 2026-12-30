@@ -29,12 +29,13 @@ export function lei(m: Minne, id: string, naa: number): number {
 
 export function rekkefolge(i: Inn): Valgt[] {
   const { s } = i, d = new Date(s.naa), min = d.getHours() * 60 + d.getMinutes(), plan = i.regi?.plan.kort ?? [];
-  const ut = i.kort.filter((k) => (i.aapen || !k.naer) && (!k.passer || k.passer.includes(s.del) || k.id === i.fest)).map((k): Valgt => {
+  const synlig = i.kort.filter((k) => (i.aapen || !k.naer) && (!k.passer || k.passer.includes(s.del) || k.id === i.fest)), bra = synlig.some((k) => !k.svak && k.vekt > FYLL);
+  const ut = synlig.map((k): Valgt => {
     if (k.id === i.fest) return { kort: k, poeng: 1000, grunn: 'Du har festet dette kortet.', av: 'fest' };
     const n = plan.findIndex((p) => p.id === k.id && mellom(p.fra, p.til, min));
     // Regissøren gir mest til den første. Det som haster, står foran.
     const regi = n >= 0 && k.vekt < HASTER ? 36 - (n / Math.max(1, plan.length)) * 22 : 0;
-    return { kort: k, poeng: k.vekt + laertPoeng(i.laert[k.id], s.naa) + (k.vekt >= HASTER ? 100 : regi - lei(i.minne, k.id, s.naa)), grunn: regi ? plan[n].grunn : k.grunn, av: regi ? 'regi' : 'regel' };
+    return { kort: k, poeng: k.vekt - (k.svak && bra ? 100 : 0) + laertPoeng(i.laert[k.id], s.naa) + (k.vekt >= HASTER ? 100 : regi - lei(i.minne, k.id, s.naa)), grunn: regi ? plan[n].grunn : k.grunn, av: regi ? 'regi' : 'regel' };
   });
   // Likt: navnet avgjør, så to vegger viser det samme
   return ut.sort((a, b) => b.poeng - a.poeng || a.kort.id.localeCompare(b.kort.id, 'nb'));

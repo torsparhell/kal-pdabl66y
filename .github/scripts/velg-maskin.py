@@ -3,6 +3,7 @@
 
 Regelen: hver app bygges der den blir FERDIG først. Regnestykket (tid per app, køen på Macen, GitHubs faktiske kø) står i
 maskinmodell.py. Et prøvebygg med flere apper kan deles mellom Macen og GitHub.
+Alltid Macen, aldri flyttet: [bare-mac] i commit-meldingen, når Tor har bedt om det (30.12.2026).
 Alltid GitHub: [ikke-mac] i commit-meldingen, Tor sitter i møte etter kalenderen (i_mote, Tor 28.12.2026), og Macen av eller
 uten nett. Bygg opplastingskøen eller en planlagt jobb starter, velges som alle andre når kalenderen er lest; kan den ikke
 leses, går de på GitHub som før (ingen har sjekket om Tor sitter i møte).
@@ -84,6 +85,8 @@ def tvunget(run, mote=i_mote):
     """(sted, grunn) når valget er gitt på forhånd, ellers None."""
     if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
         return "github", "[ikke-mac] i commit-meldingen, Macen skal være stille"
+    if "[bare-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
+        return "mac", "[bare-mac] i commit-meldingen, Tor vil ha bygget på MacBooken"
     stille = mote()
     if stille:
         return "github", "Tor sitter i møte (kalenderen), Macen skal være stille"
@@ -232,6 +235,7 @@ def selvtest():
     sjekk("vanlig push, Tor er i møte: GitHub", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: True)[0], "github")
     sjekk("vanlig push, ikke møte: fritt valg", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: False), None)
     sjekk("vanlig push, kalenderen kan ikke leses: fritt valg som før", tvunget({"head_commit": {"message": "x"}, "event": "push"}, lambda: None), None)
+    sjekk("[bare-mac] låser til Macen", tvunget({"head_commit": {"message": "x [bare-mac]"}, "event": "push"}, lambda: 1 / 0)[0], "mac")
     sjekk("[ikke-mac] går foran alt", tvunget({"head_commit": {"message": "x [ikke-mac]"}, "event": "push"}, lambda: 1 / 0)[0], "github")
     os.environ.pop("ACTIONS_ID_TOKEN_REQUEST_URL", None)
     sjekk("uten GitHubs bevis (prøvebygg): kalenderen leses ikke", i_mote(), None)

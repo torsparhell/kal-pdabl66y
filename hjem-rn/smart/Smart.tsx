@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { utsatte } from '../fliser/utsatt';
+import { type ReactNode, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { Animated, Easing, Pressable, ScrollView, View } from 'react-native';
 import { useRolig } from '../bevegelse';
 import { useTilstand } from '../bro';
@@ -16,10 +17,11 @@ import { erSpolt } from '../meny/tid';
 import { erTillatt, fliser, fliserUten, katalogFor, navnPaa, profil, valgFor } from '../meny/vegg';
 import { useNa } from '../nyeFliser';
 import { fordel, STREK } from './blanding';
-import { ENDER, Flere, maalFor } from './Flere';
-import { Kortflis, paaVeggen } from './Kortet';
-import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, samle, situasjonen } from './kort';
+import { ENDER, Flere, maalFor, MotivCtx } from './Flere';
+import { Kortflis, LenkeCtx, paaVeggen } from './Kortet';
+import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, type Lenke, samle, situasjonen } from './kort';
 import { dagskort } from './kjente';
+import './nye';
 import { fraStart } from './variant';
 import { kiValg, laert, likte, meldKort, minnet, regien, settMinne, visSjeldnere } from './lager';
 import { rekkefolge, steg, stegFlere, tell, type Valgt } from './motor';
@@ -100,8 +102,9 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
   // Flere kort under hverandre når ramma er høy nok. Stor visning og «Smart» på én flis viser ett.
   const flere = !bare && !p.stor && p.hoyde >= 300, fast = p.valg.fastStr === true;
   // Blir det bare litt igjen nederst, fylles ramma helt (Tor 29.12.2026: «for kort?»). Er det lite å vise, er flisa lav.
+  const motiver = p.valg.motiver !== false;
   const biter = (l: Kort[]) => {
-    const del = (hel: boolean) => fordel(l, p.hoyde - ENDER, (k) => maalFor(k, k === l[0], p), hel, STREK, 5), ut = del(fast);
+    const del = (hel: boolean) => fordel(l, p.hoyde - ENDER, (k) => maalFor(k, k === l[0], p, motiver), hel, STREK, 5), ut = del(fast);
     return fast || ENDER + ut.reduce((a, b) => a + b.hoyde + STREK, 0) < p.hoyde * 0.7 ? ut : del(true);
   };
   const ta = (i: ReturnType<typeof inn>, o: { roligSiden: number; stor?: boolean; straks?: boolean }) => {
@@ -123,6 +126,8 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
     settVist({ valgt: r.valgt, kort: r.kort });
   };
   const v = useRef(vurder); v.current = vurder;
+  const utsatt = JSON.stringify(utsatte());
+  useEffect(() => { v.current(true); }, [utsatt]);
   const merke = Object.entries(d).map(([k, x]) => `${k}${x.status}${x.hentet ?? ''}${Array.isArray(x.data) ? x.data.length : ''}`).join();
   useEffect(() => { v.current(); }, [naa, merke, aapen, fest, p.stor, fast, Math.round(p.hoyde), Math.round(p.bredde), JSON.stringify(p.valg.med), JSON.stringify(p.valg.smart)]);
   // Lista til Claude, bare når det er slått på. Den er den samme fra alle smartflisene.
@@ -135,33 +140,42 @@ function Motor({ p, bare, med, o, d }: { p: FlisProps; bare?: string; med: strin
     trykket.current = null; sist.current = p.stor;
   }, [p.stor]);
   const brukt = async (k: Kort, h: NonNullable<Kortinnhold['handling']>) => { likte(k.id); const s = await utfor(h.navn, h.data); boble(s.ok ? (h.navn === 'app.aapne' ? 'Åpner appen' : 'Gjort') : s.feil ?? 'Det gikk ikke', s.ok ? s.angre : undefined); };
+  // Bobla kommer bare når det ikke gikk. «Et trykk gjør ingenting» på flisa gjelder også linjene.
+  const aapne = async (l: Lenke) => { rort.current = Date.now(); const s = await utfor(l.navn, l.data); if (!s.ok) boble(s.feil ?? 'Det gikk ikke å åpne'); };
   const bytt = (id: string) => { const i = inn(Date.now()), k = finn(i, id); if (!k) return; storKort.current = null; settMinne(p.id, { ...tell(i.minne, i.s.naa), viser: id, siden: i.s.naa }); settVist({ valgt: k, kort: [k.kort] }); likte(id); };
   const livlig = p.valg.utseende !== 'tradisjonell';
   return (
+    <LenkeCtx.Provider value={p.valg.trykk === 'ingen' ? null : aapne}>
     <View style={{ flex: 1 }} onTouchStart={() => { rort.current = Date.now(); }}>
       {!viser ? <Tom livlig={livlig} />
         : p.stor ? <Stor p={p} v={viser} alle={rekkefolge(inn(naa))} naa={naa} livlig={livlig} brukt={brukt} bytt={bytt} neste={() => v.current(true)} />
-        : flere ? <Toning nokkel={vist.kort.map((k) => k.id).join()} rolig={rolig}><Flere biter={biter(vist.kort)} p={p} naa={naa} livlig={livlig} trykk={brukt} rort={(k) => { trykket.current = k; }} /></Toning>
+        : flere ? <Toning nokkel={vist.kort.map((k) => k.id).join()} rolig={rolig}><MotivCtx.Provider value={motiver}><Flere biter={biter(vist.kort)} p={p} naa={naa} livlig={livlig} trykk={brukt} rort={(k) => { trykket.current = k; }} /></MotivCtx.Provider></Toning>
         : <Toning nokkel={viser.kort.id} rolig={rolig}><Kortflis k={viser.kort} p={p} naa={naa} livlig={livlig} trykk={(h) => brukt(viser.kort, h)} /></Toning>}
     </View>
+    </LenkeCtx.Provider>
   );
 }
 
-/** Det gamle blir stående under mens det nye toner inn, så flisa aldri blinker */
+/** Nytt innhold toner rolig inn og siger på plass, det gamle toner bort under (Tor 30.12.2026: «litt jarring»). Byttet gjøres
+ *  mens skjermen tegnes: fra en effekt rakk det nye å vises i full styrke et øyeblikk før toningen startet. */
 function Toning({ nokkel, rolig, children }: { nokkel: string; rolig: boolean; children: ReactNode }) {
-  const naa = useRef({ nokkel, el: children }), [gammel, settGammel] = useState<ReactNode>(null), v = useMemo(() => new Animated.Value(1), []);
-  if (naa.current.nokkel === nokkel) naa.current.el = children;
-  useEffect(() => {
-    if (naa.current.nokkel === nokkel) return;
-    const for_ = naa.current.el;
-    naa.current = { nokkel, el: children };
-    if (rolig) return;
-    settGammel(for_); v.setValue(0);
-    const a = Animated.timing(v, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
-    a.start(() => settGammel(null));
+  const sist = useRef<ReactNode>(children);
+  const [s, settS] = useState(() => ({ nokkel, gammel: null as ReactNode, v: new Animated.Value(1) }));
+  if (s.nokkel !== nokkel) settS({ nokkel, gammel: rolig ? null : sist.current, v: new Animated.Value(rolig ? 1 : 0) });
+  else sist.current = children;
+  useLayoutEffect(() => {
+    if (!s.gammel) return;
+    const a = Animated.timing(s.v, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.cubic), useNativeDriver: true });
+    a.start(({ finished }) => { if (finished) settS((x) => ({ ...x, gammel: null })); });
     return () => a.stop();
-  }, [nokkel]);
-  return <View style={{ flex: 1 }}>{gammel ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>{gammel}</View> : null}<Animated.View style={{ flex: 1, opacity: v }}>{children}</Animated.View></View>;
+  }, [s.v]);
+  const ut = s.v.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 0.85, 0] }), inn = s.v.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0, 1] });
+  return (
+    <View style={{ flex: 1 }}>
+      {s.gammel ? <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: ut }}>{s.gammel}</Animated.View> : null}
+      <Animated.View style={{ flex: 1, opacity: inn, transform: [{ translateY: s.v.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>{children}</Animated.View>
+    </View>
+  );
 }
 
 function Tom({ livlig }: { livlig: boolean }) {

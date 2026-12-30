@@ -30,16 +30,31 @@ export type Kort = {
   heleFlisa?: boolean;
   /** Id-en på veggen, når det kan være flere av samme slag (lister, notater, egne fliser) */
   flisId?: string;
+  /** Tegningen når kortet står øverst (motiver/). `tittel`: finn den ut fra ordene. */
+  motiv?: { id?: string; tittel?: string; n?: number };
   /** Trenger bare en lav rad når det står sammen med andre kort */
   lav?: boolean;
+  /** Svakt: vises bare når det er lite annet. Det som er bra, får heller større plass (Tor 29.12.2026). */
+  svak?: boolean;
+  /** Det kortet handler om (id-en til avtalen). To kort om det samme står aldri i flisa samtidig. */
+  gjelder?: string[];
 };
+/** Det et trykk åpner: hendelsen, e-posten eller appen */
+export type Lenke = { navn: string; data: Record<string, unknown> };
 export type Kortinnhold = {
   ikon: string;
   /** Det store: et tall, et navn eller et klokkeslett */
   stort: string; enhet?: string; under?: string;
   /** Liten kurve, eldst først */
-  serie?: number[]; punkter?: { tekst: string; hoyre?: string }[];
+  serie?: number[]; punkter?: { tekst: string; hoyre?: string; /** Er gjort: grønn hake foran, så det ikke ser ut som noe som gjenstår */ ferdig?: boolean; lenke?: Lenke }[];
+  /** Dagsmålet er nådd: tegnes som det grønne kortet i Gjøreliste (Dagsmaal.tsx) */
+  maal?: { ajour?: string; til?: string };
+  /** Et trykk på det store åpner dette. Uten: flisa blir stor. */
+  lenke?: Lenke;
   handling?: { tekst: string; ikon: string; navn: string; data: Record<string, unknown> };
+  /** Husarbeid: to–tre om gangen, hver med sin sirkel. `flere`: det finnes andre å bytte til. */
+  oppgaver?: { id: string; tekst: string; lenke?: Lenke; bonus?: { poeng: number; tekst?: string } }[];
+  flere?: boolean;
 };
 export type Situasjon = { naa: number; del: Del; vakter: Vakt[]; /** Timer til neste vakt. Uendelig uten. */ tilVakt: number; paaVakt: boolean; /** Timer siden forrige vakt sluttet */ sidenVakt: number };
 export type Kortgiver = {

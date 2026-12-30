@@ -1,0 +1,22 @@
+// node --experimental-strip-types supabase/tester/innsamler/digitalt_test.ts
+import { erDigital, erMerket, finn, type Hendelse } from '../../functions/innsamler/digitalt.ts';
+let feil = 0; const lik = (n: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) { feil++; console.log('FEIL', n, JSON.stringify(a), JSON.stringify(b)); } };
+const nå = Date.parse('2027-01-01T00:00:00Z');
+const h = (o: Partial<Hendelse>): Hendelse => ({ id: 'a', summary: 'Styremøte', start: { dateTime: '2027-01-07T09:00:00+01:00' }, end: { dateTime: '2027-01-07T10:00:00+01:00' }, organizer: { self: true }, hangoutLink: 'https://meet.google.com/x', ...o });
+const ny = (o: Partial<Hendelse>, a: string[] = []) => finn([h(o)], new Set(a), nå).map((x) => x.ny);
+lik('Meet uten sted', ny({}), ['Styremøte (digitalt)']);
+lik('Teams i sted', ny({ hangoutLink: undefined, location: 'Microsoft Teams-møte' }), ['Styremøte (digitalt)']);
+lik('Zoom i teksten', ny({ hangoutLink: undefined, description: 'https://us02web.zoom.us/j/1' }), ['Styremøte (digitalt)']);
+lik('vanlig møte', ny({ hangoutLink: undefined }), []);
+lik('rom som gjest', ny({ attendees: [{ email: 'c@group.calendar.google.com', displayName: 'Møterom stort' }] }), []);
+lik('adresse med Meet fra Google', ny({ location: 'Møllergata 10' }), []);
+lik('andres møte', [ny({ organizer: {} }), ny({ organizer: { self: false } })], [[], []]);
+lik('avgjort før: aldri igjen', ny({}, ['a']), []);
+lik('merket fra før huskes', finn([h({ summary: 'Styremøte (digitalt)' })], new Set(), nå), [{ nokkel: 'a', for_: 'Styremøte (digitalt)', ny: null }]);
+lik('ferdig, heldags og avlyst', [ny({ end: { dateTime: '2026-12-01T10:00:00+01:00' } }), ny({ start: { date: '2027-01-07' } }), ny({ status: 'cancelled' })], [[], [], []]);
+const serie = ['1', '2', '3'].map((i) => h({ id: 's_' + i, recurringEventId: 's', summary: i === '3' ? 'Ekstra' : 'Fast' }));
+lik('serie én gang, avvik for seg', finn(serie, new Set(), nå).map((x) => [x.nokkel, x.ny]), [['s', 'Fast (digitalt)'], ['s_3', 'Ekstra (digitalt)']]);
+lik('serie avgjort', finn(serie, new Set(['s']), nå), []);
+lik('ord', ['Digital repskap SV', 'Sv digitalt repskap', 'Digitalisering', 'Zoom med Per', 'Teamsamling'].map(erMerket), [true, true, false, true, false]);
+lik('falsk lenke', erDigital(h({ hangoutLink: undefined, description: 'https://evilzoom.us/j/1' })), false);
+if (feil) throw new Error(`${feil} feil`); console.log('innsamler/digitalt: alt riktig');

@@ -175,7 +175,7 @@ extension RNBro {
                                 "stemmer": AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("nb") }.map { ["v": $0.identifier, "navn": $0.name] }]
         if Album.harTilgang { o["album"] = [["id": "", "navn": "Favoritter"]] + Album.alle().map { ["id": $0.localIdentifier, "navn": $0.localizedTitle ?? "Uten navn"] } }
         if Vegg.shared.profil == "Tor" {
-            o["kalendere"] = VeggKalender.shared.lager.calendars.filter { $0.eier == true }.map { ["id": $0.id, "navn": $0.name, "farge": $0.colorHex] }
+            o["kalendere"] = VeggKalender.shared.lager.calendars.filter { RNBro.shared.paaVeggen($0) }.map { ["id": $0.id, "navn": $0.name, "farge": $0.colorHex] }
             if Naerhet.shared.nær {
                 o["budsjettposter"] = VeggBudsjett.shared.kategorier.map { ["id": $0.navn, "navn": $0.navn] }
                 o["sparemal"] = MacData.shared.sparemal.map { ["id": $0.id, "navn": $0.navn] }

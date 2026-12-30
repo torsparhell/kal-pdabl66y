@@ -56,6 +56,8 @@ final class VeggBrev: ObservableObject {
         var alle: [Brev] = []
         var sum = 0
         var ny: String?
+        // Signal fra serveren henter uten kalenderens runde først: nøklene må være ferske her også
+        await VeggKalender.shared.fornyUtløpte()
         for konto in VeggKalender.shared.kontoer.accounts {
             do {
                 let token = try await GoogleAuth.shared.accessToken(for: konto.id)
@@ -116,6 +118,7 @@ final class VeggBrev: ObservableObject {
     func hentEn(_ id: String, konto: String) async throws -> [String: Any] {
         if VeggKalender.shared.kontoer.accounts.isEmpty { await VeggKalender.shared.hent() }
         guard let k = VeggKalender.shared.kontoer.accounts.first(where: { $0.id.uuidString.lowercased() == konto.lowercased() }) else { throw APIError.http(404, "Fant ikke kontoen") }
+        await VeggKalender.shared.fornyUtløpte()
         let e: Hel = try await get("messages/\(id)?format=full", try await GoogleAuth.shared.accessToken(for: k.id))
         var tekst = (Self.base64(e.payload?.finn("text/plain")) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if tekst.isEmpty, let html = Self.base64(e.payload?.finn("text/html")) { tekst = Self.utenHTML(html).trimmingCharacters(in: .whitespacesAndNewlines) }

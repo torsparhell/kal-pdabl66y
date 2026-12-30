@@ -196,7 +196,7 @@ extension CalendarStore {
     /// Ja slettet det og la det inn på nytt, og Nei eller avlysning fant det ikke (kontroll 22.12.2026).
     static func renTittel(_ t: String) -> String {
         t.replacingOccurrences(of: Digitalt.merke, with: "", options: .caseInsensitive)
-            .replacingOccurrences(of: Digitalt.gammeltMerke, with: "")
+            .replacingOccurrences(of: "💻 ", with: "")
             .trimmingCharacters(in: .whitespaces).lowercased()
     }
 

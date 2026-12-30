@@ -261,7 +261,7 @@ final class RNData {
         switch n {
         case "vakter": return klar(Self.vakter())
         case "kalender": return eller(Self.kalender(), VeggKalender.shared.lager.calendars.isEmpty, VeggKalender.shared.feil)
-        case "kalendere": return klar(VeggKalender.shared.lager.calendars.filter { $0.eier == true }.map { ["id": $0.id, "navn": $0.name, "farge": $0.colorHex] })
+        case "kalendere": return klar(VeggKalender.shared.lager.calendars.filter { RNBro.shared.paaVeggen($0) }.map { ["id": $0.id, "navn": $0.name, "farge": $0.colorHex] })
         case "gjoremal":
             guard let d = GjorelisteBro.data() else { return GjorelisteBro.feil.map { ["status": "feil", "feil": $0] } ?? ["status": "henter"] }
             return klar(d)
@@ -388,13 +388,14 @@ final class RNData {
     }
 
     static func kalender() -> [[String: Any]] {
+        VeggKalender.shared.friskSett()
         let lager = VeggKalender.shared.lager, idag = Calendar.current.startOfDay(for: .now)
         var sett: Set<String> = [], ut: [[String: Any]] = []
         // En uke tilbake også, til kalenderflisene
         for i in -7..<60 {
             guard let dag = Calendar.current.date(byAdding: .day, value: i, to: idag) else { continue }
             for e in lager.events(on: dag) where !sett.contains(e.id) {
-                guard let k = lager.calendar(e.calendarKey), k.eier == true else { continue }
+                guard let k = lager.calendar(e.calendarKey), RNBro.shared.paaVeggen(k) else { continue }
                 sett.insert(e.id)
                 var o: [String: Any] = ["id": e.id, "tittel": e.title, "start": ms(e.start), "slutt": ms(e.end), "heldag": e.allDay, "kalender": k.name, "kalenderId": k.id, "farge": k.colorHex]
                 o["sted"] = e.location

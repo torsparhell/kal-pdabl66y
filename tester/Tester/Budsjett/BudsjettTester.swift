@@ -381,6 +381,32 @@ final class BudsjettKoTester: XCTestCase {
         XCTAssertNil(s.angreTilbud); XCTAssertNotNil(s.feil)
     }
 
+    /// Sa serveren nei til en fordeling, skal `fordel` svare nei, og feilen vises som før – boblen kommer bare når svaret er ja
+    func testFordelSvarerNeiNaarServerenSierNei() async {
+        func svar(_ kode: Int) -> FalsktNett.Svar { { k in
+            switch k.url.lastPathComponent {
+            case "oversikt": return (200, String(data: oversiktJSON([kategori("a", fordelt: 100)]), encoding: .utf8)!)
+            case "kategorier": return (200, #"{"kategorier":[],"grupper":[]}"#)
+            default: return (kode, kode == 200 ? "{}" : #"{"error":"nei"}"#)
+            }
+        } }
+        FalsktNett.utenNett()
+        let utenNett = await s.fordel("a", 300)
+        XCTAssertTrue(utenNett, "uten nett ligger den i køen")
+        XCTAssertEqual(s.ko.map(\.handling), ["fordel"])
+        BudsjettKo.slett(); s.ko = []
+        FalsktNett.sett(svar(200))
+        let lagret = await s.fordel("a", 300)
+        XCTAssertTrue(lagret)
+        XCTAssertNil(s.feil)
+        FalsktNett.sett(svar(400))
+        let nei = await s.fordel("a", 300)
+        XCTAssertFalse(nei)
+        XCTAssertNotNil(s.feil)
+        XCTAssertTrue(s.ko.isEmpty)
+        XCTAssertEqual(s.oversikt?.grupper[0].kategorier?.first?.fordelt ?? 0, 100.0, "tallene hentes tilbake")
+    }
+
     /// 900 kall i timen til serveren ble til noen få (feiljakt 2026-12-25-kode-budsjett-stempel-kvote)
     func testSporServerenBareNaarNoeErEndret() {
         func spor(_ tilkoblet: Bool, _ endret: Bool, _ spurt: Double, _ skrevet: Double = 999) -> Bool {

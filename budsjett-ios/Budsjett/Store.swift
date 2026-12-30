@@ -451,8 +451,9 @@ final class Store: ObservableObject {
     private var tallForManeden: Bool { oversikt.map { $0.maned.prefix(10) == manedIso.prefix(10) } ?? false }
 
     /// `maned`: måneden beløpet ble skrevet i, når den kan være en annen enn den som vises nå
-    func fordel(_ kategori: String, _ belop: Double, maned: String? = nil) async {
-        if maned == nil, !tallForManeden { await last(); return }   // beløpet er regnet ut fra feil måned
+    @discardableResult
+    func fordel(_ kategori: String, _ belop: Double, maned: String? = nil) async -> Bool {
+        if maned == nil, !tallForManeden { await last(); return false }   // beløpet er regnet ut fra feil måned
         let b: [String: Any] = ["kategori_id": kategori, "maned": maned ?? manedIso, "belop": belop]
         // Tallene endres på maskinen før serveren har svart (Tor 23.12: alt som kan skje lokalt, skal skje lokalt)
         if var ov = oversikt, let data = try? JSONSerialization.data(withJSONObject: b) {
@@ -460,7 +461,9 @@ final class Store: ObservableObject {
             oversikt = ov
         }
         // Gikk det ikke, henter last() de riktige tallene tilbake
-        if await skriv("fordel", b) { if ko.isEmpty { await last() } } else { await last() }
+        let lagret = await skriv("fordel", b)
+        if lagret { if ko.isEmpty { await last() } } else { await last() }
+        return lagret
     }
 
     func flytt(fra: String?, til: String?, _ belop: Double) async {

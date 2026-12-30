@@ -72,7 +72,7 @@ struct BetalTilbake: View {
         let s = store, k = kategori, maned = store.manedIso, for_ = kategori.fordelt
         let ny = Self.nyttFordelt(t, fordelt: for_, betal: belop)
         Task {
-            await s.fordel(k.id, ny, maned: maned)
+            guard await s.fordel(k.id, ny, maned: maned) else { return }
             s.tilbyAngre("Betalt tilbake \(Fmt.belop(belop))", angre: { await s.fordel(k.id, for_, maned: maned) })
         }
     }
@@ -129,7 +129,7 @@ struct FordelKnapp: View {
         let for_ = kategori.fordelt, id = kategori.id, maned = store.manedIso, s = store
         guard abs(ny - for_) > 0.004 else { return }
         Task {
-            await s.fordel(id, ny, maned: maned)
+            guard await s.fordel(id, ny, maned: maned) else { return }
             s.tilbyAngre("\(kategori.navn): fordelt \(Fmt.kolonne(ny))", angre: { await s.fordel(id, for_, maned: maned) })
         }
     }

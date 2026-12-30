@@ -42,7 +42,7 @@ function En({ tekst, slag, b, h }: { tekst: string; slag: string; b: number; h: 
   );
 }
 
-function Biter({ slag, v, b, h }: { slag: string; v: Animated.Value; b: number; h: number }) {
+export function Biter({ slag, v, b, h }: { slag: string; v: Animated.Value; b: number; h: number }) {
   const l = useMemo(() => Array.from({ length: slag === 'flaggermus' ? 26 : 64 }, (_, i) => ({ x: Math.random(), y: Math.random(), s: 0.7 + Math.random() * 0.9, d: Math.random() * 0.35, r: Math.random() * 720 - 360, f: FARGER[i % 5], g: i })), []);
   return <>{l.map((q, i) => {
     const inn = [0, q.d, Math.min(1, q.d + 0.65), 1], str = 34 * q.s;

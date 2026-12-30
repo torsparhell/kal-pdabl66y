@@ -758,10 +758,11 @@ final class CalendarStore: ObservableObject {
 
     func calendar(_ key: String) -> GCalendar? { calendars.first { $0.id == key } }
 
-    var writableCalendars: [GCalendar] { calendars.filter(\.writable) }
+    /// Kalenderne en ny hendelse kan lages i. De andres kan bare leses (Tor 30.12.2026).
+    var writableCalendars: [GCalendar] { calendars.filter { $0.writable && !$0.erAnnens } }
 
     var defaultCalendar: GCalendar? {
-        if let key = settings.defaultCalendar, let c = calendar(key), c.writable { return c }
+        if let key = settings.defaultCalendar, let c = calendar(key), c.writable, !c.erAnnens { return c }
         return writableCalendars.first(where: \.primary) ?? writableCalendars.first
     }
 
@@ -1116,8 +1117,6 @@ final class CalendarStore: ObservableObject {
             if !failed { loadedMonths.insert($0); kjenteMaaneder.insert($0) }
         }
         await rebuildIBakgrunnen(from: from, to: to)
-        // Digitale møter laget andre steder får 💻 i tittelen (Tor 7.12.2026, Digitalt.swift)
-        if !hentet.isEmpty { Task { await merkDigitaleMoter() } }
     }
 
     /// Hent alt på nytt (dra ned for å oppdatere)
