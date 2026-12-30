@@ -25,7 +25,7 @@ android {
         targetSdk = 36
         // Minutter siden 1970, som de andre appene i Google Play: alltid høyere enn forrige, også når et bygg kjøres på nytt
         versionCode = if (System.getenv("GITHUB_ACTIONS") != null) (System.currentTimeMillis() / 60000).toInt() else 1
-        versionName = "0.4.3"
+        versionName = "0.4.4"
     }
 
     // Handlelista (data og skjermer) er delt med Handle for Android: felles/HandleAndroid
