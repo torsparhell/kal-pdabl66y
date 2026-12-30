@@ -100,6 +100,7 @@ enum HandleRing {
             Feillogg.logg("ring", tekst)
         }
         guard lov != .av else { return }
+        await HandleKontakt.klargjor()
         var steder = await hjemringer()
         for b in liste {
             if let k = await Stedsvakt.finn(b.sok, naer: nil) {
@@ -138,7 +139,7 @@ enum HandleRing {
         case 3: opplest = "\(varer[0]), \(varer[1]) og 1 annen ting"
         default: opplest = "\(varer[0]), \(varer[1]) og \(varer.count - 2) andre ting"
         }
-        let ringte = await Ringer.felles.ring(fra: "Handle", navn: navn) { r in
+        let ringte = await Ringer.felles.ring(fra: "Handle", navn: navn, nummer: HandleKontakt.ringenummer()) { r in
             await r.si(Ringtekster.tekst("handle_liste", ["butikk": butikk, "varer": opplest]))
             try? await Task.sleep(for: .seconds(2))
             await r.si(Ringtekster.tekst("handle_igjen", ["butikk": butikk, "varer": opplest]))

@@ -57,7 +57,7 @@ final class Ringer: NSObject {
         oppsett.supportsVideo = false
         oppsett.maximumCallGroups = 1
         oppsett.maximumCallsPerCallGroup = 1
-        oppsett.supportedHandleTypes = [.generic]
+        oppsett.supportedHandleTypes = [.generic, .phoneNumber]
         oppsett.includesCallsInRecents = false
         let t = CXProvider(configuration: oppsett)
         t.setDelegate(self, queue: nil)
@@ -65,9 +65,9 @@ final class Ringer: NSObject {
         stemme.delegate = self
     }
 
-    private func anropet(_ app: String, _ navn: String) -> CXCallUpdate {
+    private func anropet(_ app: String, _ navn: String, nummer: String? = nil) -> CXCallUpdate {
         let anrop = CXCallUpdate()
-        anrop.remoteHandle = CXHandle(type: .generic, value: app)
+        anrop.remoteHandle = nummer.map { CXHandle(type: .phoneNumber, value: $0) } ?? CXHandle(type: .generic, value: app)
         anrop.localizedCallerName = navn
         anrop.hasVideo = false
         anrop.supportsDTMF = false
@@ -101,14 +101,14 @@ final class Ringer: NSObject {
         }
     }
 
-    /// Ringer. `navn` står på anropsskjermen. false = anropet kom ikke (feil, Fokus eller en samtale fra før).
+    /// Ringer. `navn` står på anropsskjermen. `nummer`: en kontakts nummer, så bilen viser navnet på kontakten. false = anropet kom ikke (feil, Fokus eller en samtale fra før).
     @discardableResult
-    func ring(fra app: String, navn: String, manus: @escaping Manus) async -> Bool {
+    func ring(fra app: String, navn: String, nummer: String? = nil, manus: @escaping Manus) async -> Bool {
         koble()
         guard let tilbyder, samtale == nil else { return false }
         let id = nyttAnrop(manus)
         do {
-            try await tilbyder.reportNewIncomingCall(with: id, update: anropet(app, navn))
+            try await tilbyder.reportNewIncomingCall(with: id, update: anropet(app, navn, nummer: nummer))
         } catch {
             samtale = nil
             kunneIkkeRinge(error)
