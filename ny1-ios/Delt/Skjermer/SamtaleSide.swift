@@ -13,6 +13,16 @@ struct SamtaleSide: View {
     @State private var viser: Vedlegg?
     @State private var visStatus = false
     @State private var bredde: CGFloat = 0
+    /// Synlig høyde over skrivefeltet, og høyden på det siste spørsmålet. Sammen gir de plassen under svaret.
+    @State private var hoyde: CGFloat = 0
+    @State private var spmHoyde: CGFloat = 0
+    /// Er det tekst nedenfor kanten? Styrer pilknappen
+    @State private var mer = false
+    #if os(iOS)
+    private let spmTilTopps = true
+    #else
+    private let spmTilTopps = false
+    #endif
 
     private var s: Samtale? { motor.apen }
     private var svarer: Bool { motor.svarer(s?.id) }
@@ -27,7 +37,8 @@ struct SamtaleSide: View {
                 if let k = ramme.snakk, s == nil, k.vises.isEmpty { Text("Si noe, så svarer modellen høyt. Snakk i vei for å avbryte.").foregroundStyle(.secondary).modifier(Radmarg(bred: bredde > 560)) }
                 if let s {
                     ForEach(s.meldinger.indices, id: \.self) { i in
-                        MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.modifier(Radmarg(bred: bredde > 560)).id(i)
+                        MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.modifier(Radmarg(bred: bredde > 560))
+                            .modifier(Toppplass(erSpm: i == sisteSpm, minst: plass(under: i), spmHoyde: $spmHoyde)).id(i)
                     }
                     ForEach(motor.kodejobber(s.id)) { Jobbkort(jobb: $0).modifier(Radmarg(bred: bredde > 560)) }
                 }
@@ -52,18 +63,38 @@ struct SamtaleSide: View {
         }
         // Innholdet eller skrivefeltet endret høyde: systemet holder bunnen (eller stedet han leser). Aldri rull selv når høyden
         // endres: rullingen endrer høyden igjen, og appen ble stående i ring til iOS stoppet den (krasj 27.12.2026).
-        .defaultScrollAnchor(vedBunn ? .bottom : .top, for: .sizeChanges)
+        .defaultScrollAnchor(vedBunn && !spmTilTopps ? .bottom : .top, for: .sizeChanges)
         // Tastaturet eller feltet nederst tok plass: hold siste linje synlig. Rulling endrer aldri disse tallene, så dette går ikke i ring.
-        .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, _ in if vedBunn { tilBunnen() } }
+        .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, ny in hoyde = ny; if vedBunn { tilBunnen() } }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height + $0.contentInsets.bottom - $0.contentOffset.y - $0.containerSize.height > 60 } action: { _, ny in mer = ny }
+    }
+
+    private var sisteSpm: Int? { spmTilTopps ? s?.meldinger.lastIndex { $0.rolle == .bruker || $0.rolle == .lyd } : nil }
+    /// Svaret etter det siste spørsmålet får minst resten av skjermen, så spørsmålet kan ligge øverst. 26 = avstand og marg.
+    private func plass(under i: Int) -> CGFloat? {
+        guard let spm = sisteSpm, let m = s?.meldinger, i == m.count - 1, i == spm + 1 else { return nil }
+        return max(0, hoyde - spmHoyde - 26)
+    }
+    /// Spørsmålet rulles øverst, som i Claude. Svaret skrives under uten at siden flytter seg.
+    private func spmOverst() {
+        guard let spm = sisteSpm else { return }
+        vedBunn = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            withAnimation { pos.scrollTo(id: spm, anchor: .top) }
+        }
     }
 
     private var fulgt: some View {
         rulle
         .onChange(of: fase) { _, ny in if ny == .active, vedBunn { tilBunnen() } }
         .onChange(of: s?.id, initial: true) { rullTilbake() }
-        // Ny melding (hans spørsmål og svaret) skal alltid synes, over tastaturet
+        // Ny melding: på iPhone går spørsmålet til toppen, ellers følger den bunnen
         .onChange(of: s?.meldinger.count ?? 0) { gammel, ny in
-            if satt, ny > gammel { vedBunn = true }
+            if satt, ny > gammel {
+                if spmTilTopps { spmOverst(); return }
+                vedBunn = true
+            }
             if vedBunn { tilBunnen() }
         }
         // Svaret vokser mens det skrives. Teksten styrer rullingen, ikke høyden (se over).
@@ -71,14 +102,14 @@ struct SamtaleSide: View {
         .onChange(of: ramme.skrivStraks) { fokus = true }
         // Skal han skrive, vises det siste over tastaturet, også når han hadde rullet opp. Linja over holder det der.
         .onChange(of: fokus) { _, paa in if paa { vedBunn = true; tilBunnen() } }
-        .onChange(of: svarlengde) { if vedBunn, svarer { tilBunnen() } }
+        .onChange(of: svarlengde) { if !spmTilTopps, vedBunn, svarer { tilBunnen() } }
         // Trykk utenfor tastaturet legger det ned. Står før skrivefeltet, så trykk der ikke teller.
         .simultaneousGesture(TapGesture().onEnded { fokus = false })
     }
 
     var body: some View {
         fulgt
-        .overlay(alignment: .bottomTrailing) { if !vedBunn { ned } }
+        .overlay(alignment: .bottomTrailing) { if spmTilTopps ? mer : !vedBunn { ned } }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {
                 if let s, s.erPrivat { Privatmerke(nett: motor.tilstand?.harNett == true && !s.nettAv) }
@@ -208,6 +239,17 @@ private struct Inklinje: View {
                 }
         }
         .padding(.horizontal, 16).padding(.vertical, 6).frame(maxWidth: .infinity).background(.background)
+    }
+}
+
+/// Måler det siste spørsmålet og gir svaret under nok høyde til at spørsmålet kan ligge øverst
+private struct Toppplass: ViewModifier {
+    let erSpm: Bool
+    let minst: CGFloat?
+    @Binding var spmHoyde: CGFloat
+    func body(content: Content) -> some View {
+        content.frame(minHeight: minst, alignment: .top)
+            .onGeometryChange(for: CGFloat.self) { erSpm ? $0.size.height.rounded() : -1 } action: { if $0 >= 0 { spmHoyde = $0 } }
     }
 }
 

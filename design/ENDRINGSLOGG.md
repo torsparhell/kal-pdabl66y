@@ -1672,3 +1672,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - 30.12.2026 Tors verktøy 0.7.48: Tekstretter når Lokal KI også fra Tors andre PC-er (adressen deles med Chrome-synk). Krever oppdatert Lokal KI på PC-en. Angre: revert commiten.
 - 30.12.2026 ny1: fremdriftslinje for kodejobber nederst i samtalen (navn, tid, strek, milepæler), snurrende ring og blå prikk i lista (bestilt av Tor med bilde av Claude-appen). Angre: revert commiten.
 - 30.12.2026 ny1: stykket i framdriftslinja som pågår, fylles etter hvor langt Muse er i sin egen plan (Tor: «at de oransje barene faktisk også hadde reel fremgang i seg»). Angre: revert commiten.
+- 30.12.2026 ny1 iPhone: nytt spørsmål rulles til toppen og svaret skrives under, som i Claude (Tor viste at det ble klemt nederst). Angre: revert commiten.
