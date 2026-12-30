@@ -244,6 +244,19 @@
   "min": 90
  },
  {
+  "navn": "gjory-ios-muse-rask-tor-feller-prat",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "2"
+   },
+   "kontekst": 131072
+  },
+  "min": 90
+ },
+ {
   "navn": "rett-gjory-seks-av-qwen-2",
   "slag": "opencode",
   "app": "gjory-ios",
