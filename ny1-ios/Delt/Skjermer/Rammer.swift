@@ -94,6 +94,10 @@ final class Ramme {
             if !p.instruks.isEmpty { send() }
         }
     }
+    /// Gjenoppstiller sist slettet inkognito-samtale og viser den
+    func angreSlettInk() {
+        Task { @MainActor in if await motor.angreSlettInk() { visSamtale() } }
+    }
     func send() {
         let r = motor.send()
         if r == .sendt { boble = nil; visSamtale() }

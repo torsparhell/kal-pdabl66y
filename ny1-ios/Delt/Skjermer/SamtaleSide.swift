@@ -17,7 +17,8 @@ struct SamtaleSide: View {
     private var s: Samtale? { motor.apen }
     private var svarer: Bool { motor.svarer(s?.id) }
 
-    var body: some View {
+    // Delt i tre, ellers gir Swift opp å typesjekke uttrykket (prøvebygget 30.12.2026)
+    private var rulle: some View {
         ScrollView {
             // Margen ligger i hver rad, ikke rundt lista: rullingen legger raden helt inntil kanten når den hopper til en melding
             // Ikke Lazy: gjettede høyder fikk lista til å hoppe når han kom tilbake til appen
@@ -53,6 +54,10 @@ struct SamtaleSide: View {
         .defaultScrollAnchor(vedBunn ? .bottom : .top, for: .sizeChanges)
         // Tastaturet eller feltet nederst tok plass: hold siste linje synlig. Rulling endrer aldri disse tallene, så dette går ikke i ring.
         .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, _ in if vedBunn { tilBunnen() } }
+    }
+
+    private var fulgt: some View {
+        rulle
         .onChange(of: fase) { _, ny in if ny == .active, vedBunn { tilBunnen() } }
         .onChange(of: s?.id, initial: true) { rullTilbake() }
         // Ny melding (hans spørsmål og svaret) skal alltid synes, over tastaturet
@@ -68,6 +73,10 @@ struct SamtaleSide: View {
         .onChange(of: svarlengde) { if vedBunn, svarer { tilBunnen() } }
         // Trykk utenfor tastaturet legger det ned. Står før skrivefeltet, så trykk der ikke teller.
         .simultaneousGesture(TapGesture().onEnded { fokus = false })
+    }
+
+    var body: some View {
+        fulgt
         .overlay(alignment: .bottomTrailing) { if !vedBunn { ned } }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {

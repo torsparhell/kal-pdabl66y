@@ -72,7 +72,7 @@ struct SamtalerSide: View {
             Button { ramme.nyInkognito() } label: { Label("Ny inkognito", systemImage: "eyeglasses") }.disabled(!motor.koblet)
             ForEach(motor.inkliste) { h in inkrad(h, h.slettes.map { "Slettes kl. \(Klokke.tid($0))" } ?? "") { ramme.aapneInkognito(h.id) } slett: {
                 motor.slettInk(h.id)
-                ramme.boble = Boble(tekst: h.tittel.isEmpty ? "Inkognito-samtalen er slettet" : "«\(h.tittel)» er slettet", angre: { [ramme] in Task { if await ramme.motor.angreSlettInk() { ramme.visSamtale() } } })
+                ramme.boble = Boble(tekst: h.tittel.isEmpty ? "Inkognito-samtalen er slettet" : "«\(h.tittel)» er slettet", angre: { [ramme] in ramme.angreSlettInk() })
             } }
         } header: { Text("Inkognito") } footer: { Text("Uten nett, filer og andre samtaler. Slettes av seg selv.") }
         if !motor.inklagret.isEmpty {
