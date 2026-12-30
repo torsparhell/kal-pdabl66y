@@ -340,6 +340,11 @@ final class Motor {
         let l = ink ? lastetTekst.filter { usensurert($0.id) } + lastetTekst.filter { !usensurert($0.id) && !$0.mac } : lastetTekst.filter { !usensurert($0.id) }
         return l.first { $0.id == (ink ? inkModell : valg.skrivTil) } ?? l.first(where: \.erKlar) ?? l.first
     }
+    /// Bildemodellen når Tor har valgt den. PC-en laster den selv når han spør. Aldri i inkognito.
+    var bildemodell: Modell? {
+        guard ink == nil, let id = valg.skrivTil, let m = tilstand?.modell(id), m.type == .bilde, m.status == .nedlastet else { return nil }
+        return m
+    }
     /// Modellen ser selv, eller bildehjelperen kan lese bildet for den nå. Hjelperen brukes aldri i inkognito.
     func serBilder(_ id: String) -> Bool { serSelv(id) || (ink == nil && !usensurert(id) && tilstand?.bildehjelper?.klar == true) }
     /// Bildene skal være med i meldingen. PC-en husker det som er lest, også når Mac-en er borte.
@@ -347,7 +352,7 @@ final class Motor {
         if let m = tilstand?.modell(id) { return m.kanSeBilder }
         return tilstand?.lastet(id)?.bilder == true   // modellen på Mac-en står ikke i lista over PC-ens modeller
     }
-    func senderBilder(_ id: String) -> Bool { serSelv(id) || (ink == nil && !usensurert(id) && tilstand?.bildehjelper != nil) }
+    func senderBilder(_ id: String) -> Bool { tilstand?.modell(id)?.type != .bilde && (serSelv(id) || (ink == nil && !usensurert(id) && tilstand?.bildehjelper != nil)) }
 
     func settAutomatisk(_ paa: Bool) {
         valg.automatisk = paa
@@ -357,7 +362,7 @@ final class Motor {
     /// Bare i automatisk modus: ber PC-en velge modell og maskin ut fra det som er ledig nå (Tor 29.12.2026).
     /// Aldri i inkognito, og aldri mens et svar skrives.
     func velg(tale: Bool = false, nySamtale: Bool) {
-        guard valg.automatisk, ink == nil, !svarerNoen, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
+        guard valg.automatisk, ink == nil, bildemodell == nil, !svarerNoen, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
         if !tale, let s = sistValgt, Date().timeIntervalSince(s) < 20, mottaker != nil { return }
         velger = true; sistValgt = Date()
         struct Behov: Encodable { var tale: Bool; var bilde = false }
@@ -367,7 +372,7 @@ final class Motor {
             defer { self?.velger = false }
             do {
                 let d = try await t.post("velg", Kall(behov: Behov(tale: tale), nySamtale: nySamtale), frist: 30)
-                if let id = (try? JSONDecoder().decode(Svar.self, from: d))?.modell, let self, !self.usensurert(id) { self.valg.skrivTil = id }
+                if let id = (try? JSONDecoder().decode(Svar.self, from: d))?.modell, let self, self.bildemodell == nil, !self.usensurert(id), self.tilstand?.modell(id)?.type != .bilde { self.valg.skrivTil = id }
             } catch { Motorfeil.av(error).logg(.modeller) }   // han kan fortsatt velge selv
         }
     }
@@ -387,6 +392,7 @@ final class Motor {
         if let n = kontekst ?? valg.kontekst[id] { k["kontekst"] = .tall(Double(n)) }
         if !m.bytt.isEmpty { k["bytt"] = .liste(m.bytt.map(JSONVerdi.tekst)) }
         if m.type == .tekst { if ink != nil || m.bareInkognito { inkModell = id } else { valg.skrivTil = id } }
+        if m.type == .bilde { valg.skrivTil = id }
         gjor("last", k, .modeller)
     }
     func lastUt(_ id: String) { gjor("last-ut", ["id": .tekst(id)], .modeller) }

@@ -145,7 +145,7 @@ struct SamtaleSide: View {
 
     // Hele ord, så systemet aldri kutter med prikker
     private var tittel: String { motor.ink != nil ? "Inkognito" : s.map { Samtale.lagTittel($0.tittel, maks: 24) } ?? "Samtale" }
-    private var undertittel: String { motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "" }
+    private var undertittel: String { motor.bildemodell.map { "\($0.navn) lager bilder" } ?? motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "" }
 
     private var svarlengde: Int {
         guard let m = s?.meldinger.last else { return 0 }
@@ -390,7 +390,7 @@ struct SvarVisning: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                if variant.pagaar { Ring(framdrift: motor.tilstand?.lastet(variant.modell)?.framdrift).frame(width: 16, height: 16) }
+                if variant.pagaar { Ring(framdrift: variant.framdrift ?? motor.tilstand?.lastet(variant.modell)?.framdrift).frame(width: 16, height: 16) }
                 else { Image(systemName: "sparkle").font(.caption).foregroundStyle(.tint).symbolEffect(.bounce, value: glimt) }
                 Text(variant.navn).font(.subheadline.weight(.semibold))
                 if leses != nil { Label("Leser høyt", systemImage: "speaker.wave.2").font(.footnote).foregroundStyle(.tint) }
@@ -403,6 +403,9 @@ struct SvarVisning: View {
                 DisclosureGroup("Slik tenkte den", isExpanded: $tanker) { Text(variant.tanker).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.font(.footnote)
             }
             if !variant.tekst.isEmpty { Markdown(tekst: variant.tekst, merk: leses).equatable() }
+            if let b = variant.bilde {
+                Bildesvar(ramme: ramme, id: b, ny: motor.koblet && !motor.svarer(motor.apen?.id) && motor.ink == nil ? { motor.nyttBilde(nr, modell: variant.modell) } : nil)
+            }
             if variant.kuttet > 0 { Text("Starten er ikke med i dette svaret. " + (variant.kuttet == 1 ? "Den eldste meldingen fikk ikke plass." : "De \(variant.kuttet) eldste meldingene fikk ikke plass.")).font(.footnote).foregroundStyle(.orange) }
             if variant.fullt { Text("Svaret stoppet fordi modellen ikke husker mer. Velg lengre tekst under Modeller.").font(.footnote).foregroundStyle(.orange) }
             if variant.status == .stoppet { Text("Stoppet").font(.footnote).foregroundStyle(.secondary) }
@@ -434,7 +437,7 @@ struct SvarVisning: View {
                     else { Symbolknapp("Les opp", "speaker.wave.2") { ramme.opplesing.les(variant.tekst, som: nokkel) } }
                 }
                 if motor.ink == nil { Symbolknapp("Ny gren", "arrow.triangle.branch") { motor.nyGren(fra: nr); ramme.boble = Boble(tekst: "Dette er en kopi") } }
-                if motor.koblet, !motor.svarer(motor.apen?.id), !andre.isEmpty {
+                if motor.koblet, variant.bilde == nil, motor.tilstand?.modell(variant.modell)?.type != .bilde, !motor.svarer(motor.apen?.id), !andre.isEmpty {
                     Menu { ForEach(andre, id: \.id) { m in Button("Prøv \(m.navn)") { motor.prov(m.id, paa: nr) } } } label: { SymbolEtikett(navn: "Prøv en annen modell", symbol: "arrow.left.arrow.right") }
                         .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).help("Prøv en annen modell")
                 }

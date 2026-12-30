@@ -18,6 +18,8 @@
 <string>Gjør det du sier om til tekst her på enheten.</string>
 <key>NSMicrophoneUsageDescription</key>
 	<string>Brukes når du snakker inn tekst eller snakker med modellen. Lyden blir på enheten eller går til din egen PC.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Brukes når du lagrer et bilde modellen har laget.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Brukes til å skanne koden fra PC-en og til å ta bilder du vil spørre om. Bildene går bare til din egen PC.</string>
 	<key>LSApplicationQueriesSchemes</key>

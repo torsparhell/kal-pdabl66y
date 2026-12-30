@@ -30,6 +30,7 @@ extension Motor {
             nyttForsok()
             return .venterPaaKontakt
         }
+        if let b = bildemodell { sendNaa(utkastId, utkast, b.id); return .sendt }
         if let m = mottaker, !bilder || serBilder(m.id) {
             if m.erKlar { sendNaa(utkastId, utkast, m.id); return .sendt }
             if m.status == .laster || m.status == .trapper {
@@ -50,7 +51,7 @@ extension Motor {
 
     /// Teksten venter, og ingen modell er klar eller på vei
     var trengerModell: Bool {
-        guard koblet else { return false }
+        guard koblet, bildemodell == nil else { return false }
         let bilder: Bool
         if ink != nil { guard inkVenter else { return false }; bilder = utkast.vedlegg.contains { $0.type == .bilde } }
         else { guard let v = valg.ventende, v.samtale == utkastId, v.modell == nil else { return false }; bilder = venteutkast(v).vedlegg.contains { $0.type == .bilde } }
@@ -69,7 +70,8 @@ extension Motor {
         guard alder < tider.ventendeMaks else { valg.ventende = nil; return }
         let u = venteutkast(v)
         guard !u.tomt else { valg.ventende = nil; return }
-        if let id = v.modell {
+        if v.modell == nil, let b = bildemodell { sendNaa(v.samtale, u, b.id) }
+        else if let id = v.modell {
             guard let m = tilstand?.lastet(id) else {
                 // Innlastingen gikk ikke. La Tor velge på nytt.
                 if alder > 8 { valg.ventende?.modell = nil }
@@ -132,6 +134,10 @@ extension Motor {
     func svarIgjen() {
         guard let a = apen, !svarer(a.id), let siste = a.meldinger.last, siste.rolle == .svar, let v = siste.varianter.last else { return }
         if siste.varianter.count > 1 { return prov(v.modell, paa: a.meldinger.count - 1) }
+        if koblet, ink == nil, tilstand?.modell(v.modell)?.type == .bilde {
+            endre(a.id) { $0.meldinger.removeLast() }
+            return nyttSvar(a.id, v.modell)
+        }
         let klar = tilstand?.lastet(v.modell)?.erKlar == true ? v.modell : mottaker.flatMap { $0.erKlar ? $0.id : nil }
         if koblet, let klar {
             endre(a.id) { $0.meldinger.removeLast() }
@@ -143,6 +149,12 @@ extension Motor {
         endre(a.id) { $0.meldinger.removeLast(2) }
         utkast = Utkast(tekst: [m.tekst, utkast.tekst].filter { !$0.isEmpty }.joined(separator: "\n"), vedlegg: m.vedlegg + utkast.vedlegg)
         send()
+    }
+
+    /// «Ny» under et bilde: samme bestilling en gang til. Det forrige bildet blir stående, og det han skriver nå røres ikke.
+    func nyttBilde(_ melding: Int, modell: String) {
+        guard koblet, ink == nil, let a = apen, !svarer(a.id), melding > 0, a.meldinger.indices.contains(melding), a.meldinger[melding - 1].rolle == .bruker else { return }
+        sendNaa(a.id, Utkast(tekst: a.meldinger[melding - 1].tekst, vedlegg: []), modell, fraKo: true)
     }
 
     /// Stopper svaret i én samtale. Uten id: den som er framme.
@@ -197,6 +209,11 @@ extension Motor {
                             case .leser(let hva): endreSvar { $0.hvorfor = hva; $0.leggSteg(hva) }
                             case .kuttet(let n): endreSvar { $0.kuttet = n }
                             case .privat: self.endre(id, lagre: false) { $0.merkPrivat() }
+                            case .bildeStatus(let hva, let prosent):
+                                let andel = prosent.map { min(max($0 / 100, 0), 1) }
+                                let ord = hva == "laster" ? "Laster \(self.tilstand?.navn(modell) ?? modell)" : "Tegner"
+                                endreSvar { $0.framdrift = andel; $0.hvorfor = andel.map { "\(ord), \(Int($0 * 100)) %" } ?? ord }
+                            case .bilde(let bid): endreSvar { $0.bilde = bid; $0.hvorfor = nil; $0.framdrift = nil }; self.lagreSamtale(id)
                             case .tekst(let x): tekst += x
                             case .tanke(let x): tanke += x
                             case .ferdig(let grunn, let fart):
@@ -225,10 +242,10 @@ extension Motor {
             let avbrutt = Task.isCancelled
             if avbrutt { feil = self.stoppgrunner[id] }
             endreSvar { v in
-                v.hvorfor = nil
+                v.hvorfor = nil; v.framdrift = nil
                 if let feil { v.status = .feil; v.feilkode = feil.kode; v.feiltekst = feil.tekst }
                 else if avbrutt { v.status = .stoppet }
-                else if v.tekst.isEmpty { v.status = .feil; v.feilkode = "TOMT_SVAR"; v.feiltekst = "Modellen svarte uten tekst." }
+                else if v.tekst.isEmpty, v.bilde == nil { v.status = .feil; v.feilkode = "TOMT_SVAR"; v.feiltekst = "Modellen svarte uten tekst." }
                 else { v.status = .ferdig }
             }
             self.svarFerdig(id, feil, avbrutt: avbrutt)

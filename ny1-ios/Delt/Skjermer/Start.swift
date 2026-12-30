@@ -89,7 +89,10 @@ struct Modellstatus: View {
     var enLinje = false
     var body: some View {
         HStack(spacing: 8) {
-            if let m = motor.mottaker {
+            if let b = motor.bildemodell {
+                Image(systemName: "photo").font(.caption).foregroundStyle(.tint)
+                Text("\(b.navn) lager bilder")
+            } else if let m = motor.mottaker {
                 switch m.status {
                 case .laster, .trapper, .lasterUt: Ring(framdrift: m.framdrift).frame(width: 16, height: 16)
                 default: Circle().fill(.tint).frame(width: 9, height: 9)

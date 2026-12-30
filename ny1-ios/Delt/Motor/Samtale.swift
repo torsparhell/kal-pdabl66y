@@ -96,7 +96,7 @@ struct Samtale: Equatable, Sendable, Identifiable {
             case .lyd: foran += "Lydopptaket «\(m.navn ?? "opptak")», skrevet ut som tekst:\n\"\"\"\n\(m.tekst)\n\"\"\"\n\n"
             case .svar:
                 let v = m.varianter.first { $0.modell == modell } ?? m.varianter.first
-                ut.append(Chatmelding("assistant", v.flatMap { $0.tekst.isEmpty ? nil : $0.tekst } ?? "(ikke noe svar)"))
+                ut.append(Chatmelding("assistant", v.flatMap { $0.tekst.isEmpty ? nil : $0.tekst } ?? (v?.bilde == nil ? "(ikke noe svar)" : "(laget et bilde)")))
             case .bruker:
                 var t = foran + m.tekst, bilder: [String] = []
                 foran = ""
@@ -173,7 +173,7 @@ struct Melding: Equatable, Sendable {
     /// Hva et hentet notat handler om
     var tema: String { ekstra["tema"]?.somTekst ?? "tidligere samtale" }
     /// Det som skiller to meldinger ved fletting
-    var innhold: [String] { [rolle.tekst, tid, tekst] + varianter.map { $0.modell + "|" + $0.tekst } }
+    var innhold: [String] { [rolle.tekst, tid, tekst] + varianter.map { $0.modell + "|" + $0.tekst + ($0.bilde.map { "|" + $0 } ?? "") } }
 }
 
 struct Variant: Equatable, Sendable {
@@ -182,6 +182,10 @@ struct Variant: Equatable, Sendable {
     var navn: String
     var tekst = ""
     var tanker = ""
+    /// Id-en til bildet bildemodellen laget. Selve bildet ligger på PC-en og i hurtiglageret her.
+    var bilde: String?
+    /// Hvor langt bildet er kommet, 0–1. Lagres ikke.
+    var framdrift: Double?
     var status = Status.venter
     var feilkode: String?
     var feiltekst: String?
@@ -208,6 +212,7 @@ struct Variant: Equatable, Sendable {
         fart = o.ut("fart")?.somTall; fullt = o.ut("fullt")?.somBool ?? false
         kuttet = o.ut("kuttet")?.somTall.map { Int($0) } ?? 0
         _ = o.ut("hvorfor")
+        if let b = o["bilde"]?.somTekst, Tjeneste.gyldigBildeid(b) { bilde = b; o["bilde"] = nil }
         // Bare en liste med tekster er vår. Alt annet får stå urørt.
         if let l = o["steg"]?.somListe, l.allSatisfy({ $0.somTekst != nil }) { steg = l.compactMap(\.somTekst); o["steg"] = nil }
         ekstra = o
@@ -217,6 +222,7 @@ struct Variant: Equatable, Sendable {
         o["modell"] = .tekst(modell); o["navn"] = .tekst(navn); o["tekst"] = .tekst(tekst); o["tanker"] = .tekst(tanker); o["status"] = .tekst(status.rawValue)
         if let feilkode { o["feil"] = .objekt(["kode": .tekst(feilkode), "tekst": .av(feiltekst)]) }
         if let fart { o["fart"] = .tall(fart) }
+        if let bilde { o["bilde"] = .tekst(bilde) }
         if fullt { o["fullt"] = .bool(true) }
         if kuttet > 0 { o["kuttet"] = .tall(Double(kuttet)) }
         if !steg.isEmpty { o["steg"] = .liste(steg.map(JSONVerdi.tekst)) }

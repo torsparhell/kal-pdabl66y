@@ -93,11 +93,14 @@ extension Motor {
         // Inkognito sendes bare mens den er framme, så bilder aldri går innom bildehjelperen
         guard koblet, !svarer(id), !Self.erInk(id) || ink?.id == id, post(id) != nil, let n = ko[id]?.firstIndex(where: { $0.id == kid }), let u = ko[id]?[n].utkast else { return false }
         let bilder = u.vedlegg.contains { $0.type == .bilde }
-        guard let m = mottaker(ink: Self.erInk(id)), m.erKlar, !bilder || serBilder(m.id) else { return false }
+        let maal: String
+        if !Self.erInk(id), let b = bildemodell { maal = b.id }
+        else if let m = mottaker(ink: Self.erInk(id)), m.erKlar, !bilder || serBilder(m.id) { maal = m.id }
+        else { return false }
         ko[id]?.remove(at: n)
         if ko[id]?.isEmpty == true { ko[id] = nil }
         lagreKo()
-        sendNaa(id, u, m.id, fraKo: true)
+        sendNaa(id, u, maal, fraKo: true)
         // Kom den av seg selv, skal siden ikke hoppe fra det han leser
         fraKoen = avSegSelv ? id : nil
         return true

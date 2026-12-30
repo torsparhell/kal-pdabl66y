@@ -117,7 +117,7 @@ final class Lager: @unchecked Sendable {
 
     init(mappe: URL? = nil) {
         var m = mappe ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("lokal-ki", isDirectory: true)
-        for u in ["samtaler", "utkast", "lyd"] { try? FileManager.default.createDirectory(at: m.appendingPathComponent(u), withIntermediateDirectories: true) }
+        for u in ["samtaler", "utkast", "lyd", "bilder"] { try? FileManager.default.createDirectory(at: m.appendingPathComponent(u), withIntermediateDirectories: true) }
         var v = URLResourceValues()
         v.isExcludedFromBackup = true
         try? m.setResourceValues(v)
@@ -143,7 +143,10 @@ final class Lager: @unchecked Sendable {
         guard Samtale.gyldig(id), let o = les(fil("samtaler", id))?.somObjekt, let j = o["samtale"], let s = Samtale(j, id: id) else { return nil }
         return Lagret(samtale: s, grunnlag: o["grunnlag"]?.somTekst, skitten: o["skitten"]?.somBool ?? true)
     }
-    func slett(_ id: String) { ko.async { [self] in for m in ["samtaler", "utkast"] { try? FileManager.default.removeItem(at: fil(m, id)) } } }
+    func slett(_ id: String) { ko.async { [self] in
+        // Bildene i samtalen går med den. Angrer han, hentes de fra PC-en igjen.
+        for m in lagret(id)?.samtale.meldinger ?? [] { for v in m.varianter { if let b = v.bilde { try? FileManager.default.removeItem(at: bildefil(b)) } } }
+        for m in ["samtaler", "utkast"] { try? FileManager.default.removeItem(at: fil(m, id)) } } }
     func alle() async -> [Lagret] {
         await withCheckedContinuation { k in
             ko.async { [self] in
@@ -164,5 +167,7 @@ final class Lager: @unchecked Sendable {
     func les<T: Decodable>(_ navn: String, _ type: T.Type = T.self) -> T? {
         ko.sync { (try? Data(contentsOf: mappe.appendingPathComponent(navn + ".json"))).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     }
+    /// Hurtiglageret for bildene PC-en har laget, så de vises etter omstart og uten PC-en
+    func bildefil(_ id: String) -> URL { mappe.appendingPathComponent("bilder").appendingPathComponent(id + ".png") }
     var lydmappe: URL { mappe.appendingPathComponent("lyd", isDirectory: true) }
 }

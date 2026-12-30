@@ -137,7 +137,7 @@ struct ModellValg: AppEntity {
         func entities(for ider: [String]) async throws -> [ModellValg] { try await suggestedEntities().filter { ider.contains($0.id) } }
         func suggestedEntities() async throws -> [ModellValg] {
             guard let u = Tilkobling.lagret() else { return [] }
-            return try await Tjeneste(grunn: u, nett: Tjeneste.nyttNett()).tilstand().modeller.filter { $0.status == .nedlastet && !$0.bareInkognito }.map { ModellValg(id: $0.id, navn: $0.navn) }
+            return try await Tjeneste(grunn: u, nett: Tjeneste.nyttNett()).tilstand().modeller.filter { $0.status == .nedlastet && !$0.bareInkognito && $0.type != .bilde }.map { ModellValg(id: $0.id, navn: $0.navn) }
         }
     }
 }

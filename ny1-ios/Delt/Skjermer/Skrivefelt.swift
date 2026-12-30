@@ -54,7 +54,9 @@ struct Skrivefelt: View {
     private var rad: some View {
         HStack(alignment: .bottom, spacing: 6) {
             Menu {
-                if let m = motor.mottaker, !motor.serBilder(m.id) {
+                if let b = motor.bildemodell {
+                    Button("\(b.navn) kan ikke se bilder", systemImage: "eye.slash") {}.disabled(true)
+                } else if let m = motor.mottaker, !motor.serBilder(m.id) {
                     // Verken modellen eller bildehjelperen på Mac-en kan ta bildet nå
                     Button("\(m.navn) kan ikke se bilder", systemImage: "eye.slash") {}.disabled(true)
                 } else {

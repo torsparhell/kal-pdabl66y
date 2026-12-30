@@ -33,7 +33,7 @@
 
 - **To knapper under opptak (Tor 27.12.2026):** ✓ stopper så han kan rette, ↑ stopper og sender.
 
-- **Bilder til alle modeller (27.12):** se nederst før du endrer bildevalg.
+- **Bilder (27.12, moss-image 30.12):** se nederst før du endrer bildevalg.
 
 - **Samtaleoversikten (Tor 27.12.2026, skisse):** som i Claude-appen: «Lokal KI», modellstatus, «Festet» og «Nylige» med bare titler. Søylen: tilbake og Modeller øverst; innstillinger, søk og ny samtale (grønn) nederst. Fest, gi nytt navn og slett: hold på raden.
 - **Kø, steg og «Rydd og fortsett» (30.12, skisse):** se seksjonen nederst.
@@ -62,3 +62,9 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 - **Lokale varsler, aldri fjernpush:** «Svaret er klart», «Kodejobben er ferdig», «Kodejobben stoppet», bare når appen ikke er framme. Aldri fra inkognito. Trykk åpner samtalen.
 - **iPhone:** sikkert bare den korte stunden iOS gir etter at appen legges bort (rundt et halvt minutt). Etterpå vekker iOS appen når det selv vil (`BGAppRefreshTask`), uten noen garanti. Aldri etter at han har sveipet bort appen.
 - **Mac:** virker så lenge Lokal KI kjører, ikke etter at den er avsluttet.
+
+## Bilder fra bildemodellen (30.12.2026)
+- **Velge (skisse):** modellen av typen `bilde` står i lista på Modeller, merket «Bilde» med bildesymbol. Symbolet til venstre velger den, og da går neste melding dit. PC-en laster den selv. Aldri i inkognito, og aldri til «Snakk sammen», som fortsatt bruker en tekstmodell. Automatisk modus bytter ikke bort fra den.
+- **I samtalen:** grønn ring med «Laster MOSS-Image» eller «Tegner» og prosent. Bildet står i svaret med «Del», «Lagre» og «Ny». «Ny» bestiller det samme en gang til, og det forrige blir stående. Ingen ny side.
+- **Etter omstart:** samtalen lagrer bare id-en (`bilde` på svaret). Bildet ligger i hurtiglageret på enheten og hentes ellers fra PC-en.
+

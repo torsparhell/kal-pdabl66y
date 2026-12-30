@@ -26,6 +26,7 @@ Tor 29.12.2026: appene skal ikke ha like funksjoner og design på tvers av platt
 | 29.12.2026 | Alle med innlogging | Passkey | iPhone, Mac, nettsidene | Android, Windows (passord og kode) |
 | 29.12.2026 | Gjøreliste | Oppsett av tofaktor med QR-kode | iPhone, Mac | Nettsiden, Windows |
 | 30.12.2026 | Handle (og lista i Gjøreliste og Hjem) | Lenker vises med kort navn og domene og kan åpnes | iPhone, iPad, Mac, Android | Nettsidene (`felles/HandleWeb/handle.js`) |
+| 30.12.2026 | Lokal KI | «Lagre» på bilder: iPhone legger dem i Bilder, Mac spør hvor fila skal ligge | iPhone, Mac | |
 
 ## Ulikt fra før (ikke gjennomgått på nytt)
 - Gjøreliste: unntakene i `gjoreliste-ios/DESIGN.md`; Windows: `gjoreliste-windows/PARITET.md`.

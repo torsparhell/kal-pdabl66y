@@ -298,11 +298,12 @@ struct Modellrad: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
-                if hukes { avhuking } else { tegn.frame(width: 18, height: 18).padding(.trailing, 6) }
+                if hukes, modell.type == .bilde { bildevalg } else if hukes { avhuking } else { tegn.frame(width: 18, height: 18).padding(.trailing, 6) }
                 Button(action: trykk) {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(modell.navn).font(.headline).fixedSize(horizontal: false, vertical: true)
+                            if modell.type == .bilde { Label("Bilde", systemImage: "photo").labelStyle(.titleAndIcon).font(.caption.weight(.medium)).foregroundStyle(.tint).fixedSize() }
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(apen ? 180 : 0))
                         }
                         Text(under).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -331,6 +332,19 @@ struct Modellrad: View {
         }
         .buttonStyle(.plain).disabled(!motor.kanHukes(modell)).padding(.leading, -10)
         .accessibilityLabel(modell.navn).accessibilityValue(paa ? "Huket av" : "Ikke huket av").accessibilityAddTraits(paa ? .isSelected : [])
+    }
+    /// Bildemodellen lastes ikke inn med huk: den velges, og PC-en laster den når han ber om et bilde
+    private var bildevalg: some View {
+        let valgt = motor.valg.skrivTil == modell.id
+        return Button { motor.valg.skrivTil = valgt ? nil : modell.id } label: {
+            Group {
+                if lastet.map({ !$0.erKlar }) ?? false || modell.nedlasting != nil { tegn.frame(width: 22, height: 22) }
+                else { Image(systemName: valgt ? "checkmark.circle.fill" : "photo").font(.title2).foregroundStyle(valgt ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)) }
+            }
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(modell.status != .nedlastet).padding(.leading, -10)
+        .accessibilityLabel("Lag bilder med \(modell.navn)").accessibilityAddTraits(valgt ? .isSelected : [])
     }
     /// Størrelsen, og ett ord om plassen
     @ViewBuilder private var plass: some View {
@@ -367,7 +381,7 @@ struct Modellrad: View {
         if let l = lastet, !l.erKlar { Ring(framdrift: l.framdrift) }
         else if lastet != nil { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
         else if let n = modell.nedlasting { Ring(framdrift: n.prosent / 100) }
-        else { Image(systemName: modell.type == .tale ? "waveform" : "circle").foregroundStyle(.tertiary) }
+        else { Image(systemName: modell.type == .tale ? "waveform" : modell.type == .bilde ? "photo" : "circle").foregroundStyle(.tertiary) }
     }
     /// Én linje: hva den er god til, eller hva som skjer med den akkurat nå
     private var under: String {
@@ -405,6 +419,9 @@ struct Modellrad: View {
             }
             .font(.subheadline)
             if let l = lastet, let v = motor.valg.kontekst[modell.id], v != l.kontekst { Liten("Bruk nå", "arrow.clockwise") { motor.lastInn(modell.id, kontekst: v) } }
+        }
+        if modell.type == .bilde, modell.status == .nedlastet {
+            Toggle("Skriv til denne", isOn: Binding(get: { motor.valg.skrivTil == modell.id }, set: { motor.valg.skrivTil = $0 ? modell.id : nil })).font(.subheadline)
         }
         if let l = lastet {
             Toggle("Hold lastet", isOn: Binding(get: { l.holdLastet }, set: { motor.hold(l.id, $0) })).font(.subheadline)

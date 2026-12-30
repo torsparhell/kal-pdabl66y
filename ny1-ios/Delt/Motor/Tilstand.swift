@@ -131,7 +131,7 @@ struct Minnedel: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-enum Modelltype: String, Decodable, Sendable { case tekst, tale
+enum Modelltype: String, Decodable, Sendable { case tekst, tale, bilde
     init(from d: Decoder) throws { self = enumverdi(d, .tekst) } }
 
 struct LastetModell: Decodable, Equatable, Sendable, Identifiable {

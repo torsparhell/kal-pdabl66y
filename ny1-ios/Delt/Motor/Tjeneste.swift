@@ -34,6 +34,10 @@ enum Chatbit: Equatable, Sendable {
     case privat
     /// Det modellen leser akkurat nå
     case leser(String)
+    /// Bildemodellen: «laster» eller «tegner», med prosent av det steget
+    case bildeStatus(String, prosent: Double?)
+    /// Bildet er ferdig og hentes på /api/bilde/<id>
+    case bilde(String)
     case ferdig(grunn: String, fart: Double?)
 
     static func tolk(_ s: String) throws -> [Chatbit] {
@@ -43,15 +47,16 @@ enum Chatbit: Equatable, Sendable {
             struct Tider: Decodable { var predicted_per_second: Double? }
             struct Verktoy: Decodable { var status: String?; var tekst: String?; var privat: Bool? }
             struct Antall: Decodable { var meldinger: Int? }
-            enum N: String, CodingKey { case choices, venter, timings, feil, kuttet, privat, verktoy }
+            struct Bilde: Decodable { var status: String?; var prosent: Double?; var id: String? }
+            enum N: String, CodingKey { case choices, venter, timings, feil, kuttet, privat, verktoy, bilde }
             var choices: [Valg]; var venter: Venter?; var timings: Tider?; var feil: Tjenestefeil?
-            var kuttet: Int?; var privat: Bool; var verktoy: Verktoy?
+            var kuttet: Int?; var privat: Bool; var verktoy: Verktoy?; var bilde: Bilde?
             /// Hvert felt for seg: et felt i en ny form skal ikke ta med seg teksten
             init(from d: Decoder) throws {
                 let c = try d.container(keyedBy: N.self)
                 choices = c.verdi(.choices, []); venter = c.valgfri(.venter); timings = c.valgfri(.timings); feil = c.valgfri(.feil)
                 kuttet = c.valgfri(.kuttet) ?? c.valgfri(.kuttet, Antall.self)?.meldinger
-                verktoy = c.valgfri(.verktoy); privat = c.verdi(.privat, false) || verktoy?.privat == true
+                verktoy = c.valgfri(.verktoy); bilde = c.valgfri(.bilde); privat = c.verdi(.privat, false) || verktoy?.privat == true
             }
         }
         guard s != "[DONE]", let r = try? JSONDecoder().decode(Ramme.self, from: Data(s.utf8)) else { return [] }
@@ -61,6 +66,10 @@ enum Chatbit: Equatable, Sendable {
         if let n = r.kuttet, n > 0 { ut.append(.kuttet(n)) }
         if r.privat { ut.append(.privat) }
         if let v = r.verktoy, let t = v.tekst, !t.isEmpty { ut.append(.leser(t)) }   // også venting på godkjennelse og roboter-sjekk: teksten skal synes
+        if let b = r.bilde {
+            if let id = b.id, Tjeneste.gyldigBildeid(id) { ut.append(.bilde(id)) }
+            else if let s = b.status { ut.append(.bildeStatus(s, prosent: b.prosent)) }
+        }
         if let c = r.choices.first {
             if let t = c.delta?.reasoning_content, !t.isEmpty { ut.append(.tanke(t)) }
             if let t = c.delta?.content, !t.isEmpty { ut.append(.tekst(t)) }
@@ -128,6 +137,13 @@ struct Tjeneste: Sendable {
         k.urlCache = nil
         return URLSession(configuration: k)
     }
+
+    /// Id-en havner i adressen og i et filnavn: bare tegn som ikke kan peke noe annet sted
+    static func gyldigBildeid(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 100 && !id.hasPrefix(".") && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }
+    }
+    /// PNG-en til et bilde PC-en har laget
+    func bilde(_ id: String) async throws -> Data { try await kall("GET", "bilde/\(id)", frist: 60) }
 
     private func adresse(_ sti: String, _ felt: [URLQueryItem]) -> URL {
         var u = URLComponents(url: grunn, resolvingAgainstBaseURL: false)!
