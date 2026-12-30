@@ -173,7 +173,8 @@ final class HandleLager: ObservableObject {
     /// «Melk, egg, kaffe og kattemat» – hele navn, aldri kuttet. Mange varer: de fem første «og 7 til».
     static func varetekst(_ navn: [String]) -> String {
         guard let forste = navn.first else { return "" }
-        var deler = [forste] + navn.dropFirst().map { midtISetning($0) }
+        // En lenke nevnes med det korte navnet, aldri hele adressen (Tor 30.12.2026)
+        var deler = [HandleLenke.kortnavn(forste)] + navn.dropFirst().map { midtISetning(HandleLenke.kortnavn($0)) }
         if deler.count > 6 {
             let rest = deler.count - 5
             deler = Array(deler.prefix(5)) + ["\(rest) til"]
@@ -465,7 +466,7 @@ final class HandleLager: ObservableObject {
 
     private static func avvistTekst(_ navn: [String]) -> String {
         navn.isEmpty ? "En endring i handlelista ble avvist."
-            : "Serveren avviste endringen av " + navn.map { "«\($0)»" }.joined(separator: ", ") + "."
+            : "Serveren avviste endringen av " + navn.map { "«\(HandleLenke.kortnavn($0))»" }.joined(separator: ", ") + "."
     }
 
     /// Banneret etter en avvist endring: sier hvilken vare, og tar vare på endringen til «Prøv igjen».

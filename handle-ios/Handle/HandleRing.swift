@@ -125,7 +125,8 @@ enum HandleRing {
             await hentTekster()
             await HandleLager.felles.last()
         }
-        let varer = HandleLager.felles.varer.map(\.tekst)
+        // En lenke leses opp med det korte navnet (Tor 30.12.2026)
+        let varer = HandleLager.felles.varer.map { HandleLenke.kortnavn($0.tekst) }
         guard !varer.isEmpty else { return }
         // Navnet på anropsskjermen: «Handle: Melk», ikke bare varen eller butikken (Tor 23.12.2026)
         let forste = varer[0].prefix(1).uppercased() + varer[0].dropFirst()

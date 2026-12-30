@@ -5,6 +5,7 @@
 **Farge:** rolig eplegrønn (`AccentColor`, #3FA66B lys / #5FD08F mørk) – lysere enn Gjørelistes mørke skogsgrønne. Ikonet er en hvit handlevogn uten tekst. (Valgt av Claude 21.12.2026 – Tor har ikke sett den ennå.)
 
 ## GJELDER NÅ
+- **Lenker (Tor 30.12.2026):** en vare som er eller inneholder en adresse vises med kort navn (det han skrev, ellers sidetittelen, ellers navnet i adressen) og domenet i lenkefargen med symbol. Trykk på navnet eller domenet åpner; sirkelen krysser av. Adressen i databasen endres aldri. `felles/Handle/HandleLenke.swift`, Android `HandleLenke.kt` + `HandleLenkeVisning.kt`.
 - **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`).
 - **Navn:** appen heter «Huskelista» i App Store Connect (Tor 22.12.2026: «den heter nå Huskelista hos apple» – Handle og Handlelisten var tatt). Under ikonet står det fortsatt «Handle» til Tor bestemmer noe annet. Bundle-ID-en `no.sparhell.handle` endres aldri.
 - **Bygget 21.–22.12.2026 (1.1):** hovedlista, «Ny vare», «Handlet» (klokka) og Innstillinger (tannhjulet) i `felles/Handle/`. Avvik fra skissen: liten grå Slett-knapp på raden (som Hjem hadde) og en «Legg til»-knapp ved tekstfeltet. Nettsidene bruker `felles/HandleWeb/handle.js`, Android `handle-android/` + `felles/HandleAndroid/` (22.12.2026). Mac-app: se «Mac (22.12.2026)» nederst.
@@ -40,3 +41,9 @@ Tor valgte av skissen: «Lag A og B, at A kan utvides til full størrelse». Kod
 ## Ring meg: bare på vei hjem, og kort opplesing (Tor 30.12.2026)
 - «Jeg ønsker jo å bli ringt når jeg passerer hjemme, men det er jo på vei hjem.» Ingen samtale mens han er hjemme eller de første 20 minuttene etter at han dro (`HandleRing.paaVeiUt`; 20 er Claudes valg). Hjemstedet er config `gjoreliste_hjem`.
 - «Hvis det står mer enn si 2 ting, så bare si de 2 første, og så si og x andre.»
+
+## Lenker i lista (30.12.2026)
+Tor: «Lag smart støtte for lenker i Handle-appene så den istedenfor bare viser kort hva dette er og at linken funker». Skjermbildet: en Clas Ohlson-adresse over sju linjer.
+- Raden: navnet på linje 1, domenet med «åpne»-symbol på linje 2, begge i systemets lenkefarge (Android: appens farge, understreket). Hele navnefeltet åpner adressen. Sirkelen og Slett er som før.
+- Samme korte navn i «Ny vare», angre-boblen, «Handlet», «Pleier å kjøpe», Gjørelistes rad og anropet «Ring meg».
+- Sidetittelen hentes av enheten (bare https, 8 sekunder, høyst 256 kB, huskes). Svarer ikke siden, brukes navnet i adressen. Aldri «…».

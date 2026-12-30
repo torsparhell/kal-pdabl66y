@@ -135,16 +135,16 @@ struct HandleRad: View {
                     .frame(minWidth: 32, minHeight: 44)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Kryss av \(vare.tekst)")
+            .accessibilityLabel("Kryss av \(HandleLenke.kortnavn(vare.tekst))")
             if skrift.isAccessibilitySize {
                 // Med den største skriften får navnet ikke plass ved siden av uten å deles midt i ordet
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(vare.tekst)
+                    HandleVareNavn(tekst: vare.tekst)
                     if let av = lagtInnAv { Text(av).font(.handleTillegg).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                Text(vare.tekst)
+                HandleVareNavn(tekst: vare.tekst)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let av = lagtInnAv { Text(av).font(.handleTillegg).foregroundStyle(.secondary) }
             }
@@ -152,7 +152,7 @@ struct HandleRad: View {
             Button { lager.slett(vare) } label: { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.tertiary)
-                .accessibilityLabel("Slett \(vare.tekst)")
+                .accessibilityLabel("Slett \(HandleLenke.kortnavn(vare.tekst))")
         }
         .frame(minHeight: 44)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -249,7 +249,7 @@ struct HandleAngreboble: View {
     var body: some View {
         if let a = lager.angre {
             HStack(spacing: 12) {
-                Text(a.art == .handlet ? "«\(a.vare.tekst)» er handlet" : "«\(a.vare.tekst)» er slettet")
+                Text(a.art == .handlet ? "«\(HandleLenke.kortnavn(a.vare.tekst))» er handlet" : "«\(HandleLenke.kortnavn(a.vare.tekst))» er slettet")
                     .font(.handleLes)
                     .fixedSize(horizontal: false, vertical: true)   // lange varenavn bryter i stedet for å kuttes
                     .padding(.vertical, 8)
@@ -297,7 +297,7 @@ struct HandleNyVare: View {
                             .font(.handleLes)
                     }
                     if let fantes {
-                        Text("«\(fantes)» står på lista fra før.").font(.handleLes).foregroundStyle(.secondary)
+                        Text("«\(HandleLenke.kortnavn(fantes))» står på lista fra før.").font(.handleLes).foregroundStyle(.secondary)
                     }
                 }
                 let forslag = lager.forslag(tekst)
@@ -307,13 +307,13 @@ struct HandleNyVare: View {
                             Button { leggTil(k.tekst) } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "plus.circle").foregroundStyle(.tint)
-                                    Text(k.tekst).foregroundStyle(.primary)
+                                    Text(HandleLenke.kortnavn(k.tekst)).foregroundStyle(.primary)
                                     Spacer(minLength: 0)
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Legg \(k.tekst) på lista")
+                            .accessibilityLabel("Legg \(HandleLenke.kortnavn(k.tekst)) på lista")
                         }
                     }
                 }
@@ -395,7 +395,7 @@ struct HandleHandletRad: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(vare.tekst)
+                HandleVareNavn(tekst: vare.tekst)
                 if let d = HandleLager.dato(vare.done_at) {
                     Text(iDagMedOrd && Calendar.current.isDateInToday(d)
                          ? "Handlet i dag"
@@ -408,7 +408,7 @@ struct HandleHandletRad: View {
                 Label("På lista", systemImage: "checkmark").font(.handleTillegg).foregroundStyle(.secondary)
             } else {
                 Button { lager.leggPaaIgjen(vare.tekst) } label: { KnappEtikett(tekst: "På lista", symbol: "plus") }
-                    .accessibilityLabel("Legg \(vare.tekst) på lista igjen")
+                    .accessibilityLabel("Legg \(HandleLenke.kortnavn(vare.tekst)) på lista igjen")
             }
         }
         .frame(minHeight: 44)
@@ -491,8 +491,8 @@ struct HandlePleier: View {
     var body: some View {
         HandleFlyt {
             ForEach(lager.pleierAaKjope(antall)) { k in
-                Button { lager.leggTil(k.tekst) } label: { HandleBrikkeEtikett(tekst: k.tekst) }
-                    .accessibilityLabel("Legg \(k.tekst) på lista")
+                Button { lager.leggTil(k.tekst) } label: { HandleBrikkeEtikett(tekst: HandleLenke.kortnavn(k.tekst)) }
+                    .accessibilityLabel("Legg \(HandleLenke.kortnavn(k.tekst)) på lista")
             }
         }
     }

@@ -196,7 +196,7 @@ fun HandlePleier() {
         HandleLager.pleier.forEach { k ->
             AssistChip(
                 onClick = { HandleLager.leggTil(k.tekst) },
-                label = { Text(k.tekst) },
+                label = { Text(HandleLenker.kortnavn(k.tekst)) },
                 leadingIcon = { Icon(Icons.Filled.Add, contentDescription = "Legg på lista", modifier = Modifier.size(18.dp)) },
             )
         }
@@ -211,13 +211,13 @@ fun HandleRad(v: HandleVare) {
         IconButton(onClick = { haptikk.performHapticFeedback(HapticFeedbackType.LongPress); HandleLager.kryssAv(v) }) {
             Box(Modifier.size(24.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
         }
-        Text(v.tekst, Modifier.weight(1f).padding(vertical = 8.dp))
+        HandleVareNavn(v.tekst, Modifier.weight(1f).padding(vertical = 8.dp))
         val av = v.lagetAv
         if (!av.isNullOrEmpty() && av != HandleLager.hvem) {
             Text(av, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
         }
         IconButton(onClick = { HandleLager.slett(v) }) {
-            Icon(Icons.Filled.Close, contentDescription = "Slett ${v.tekst}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Filled.Close, contentDescription = "Slett ${HandleLenker.kortnavn(v.tekst)}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -265,7 +265,7 @@ fun HandleAngreBoble(modifier: Modifier = Modifier) {
         shadowElevation = 6.dp,
     ) {
         Row(Modifier.padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("«${a.vare.tekst}» er " + if (a.handlet) "handlet" else "slettet",
+            Text("«${HandleLenker.kortnavn(a.vare.tekst)}» er " + if (a.handlet) "handlet" else "slettet",
                 color = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.weight(1f, fill = false))
             TextButton(onClick = { HandleLager.angreSiste() }) { Text("Angre", color = MaterialTheme.colorScheme.inversePrimary) }
         }
@@ -327,7 +327,7 @@ private fun HandleNyVare(ferdig: () -> Unit) {
                 }
             }
             fantes?.let { f ->
-                item(key = "fantes") { Text("«$f» står på lista fra før.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)) }
+                item(key = "fantes") { Text("«${HandleLenker.kortnavn(f)}» står på lista fra før.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)) }
             }
             val forslag = l.forslag(tekst)
             if (forslag.isNotEmpty()) {
@@ -342,7 +342,7 @@ private fun HandleNyVare(ferdig: () -> Unit) {
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = "Legg på lista", tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(12.dp))
-                        Text(k.tekst)
+                        Text(HandleLenker.kortnavn(k.tekst))
                     }
                     HorizontalDivider()
                 }
@@ -384,7 +384,7 @@ private fun HandleHandlet(ferdig: () -> Unit) {
             items(rader, key = { it.id }) { v ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                        Text(v.tekst)
+                        HandleVareNavn(v.tekst)
                         handletDato(v.doneAt)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     if (l.varer.any { it.tekst.equals(v.tekst, ignoreCase = true) }) {

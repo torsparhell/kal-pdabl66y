@@ -1675,3 +1675,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - 30.12.2026 ny1 iPhone: nytt spørsmål rulles til toppen og svaret skrives under, som i Claude (Tor viste at det ble klemt nederst). Angre: revert commiten.
 - 30.12.2026 Lokal KI iPhone og Mac: meldingskø under svaret, steg-linje over svaret og «Rydd og fortsett» over skrivefeltet (Tor sa ja etter tegnet skisse). Angre: revert commiten.
 - 30.12.2026 Lokal KI iPhone og Mac: bryter «Varsler» på Innstillinger, med lokalt varsel når et svar eller en kodejobb blir ferdig mens appen ikke er framme (Tor sa ja etter tegnet skisse). Angre: revert commiten.
+
+## 30.12.2026 – Handle: lenker vises kort og kan åpnes (iPhone, Mac, Android)
+- Hva: en vare med en adresse vises som navn + domene i lenkefargen, og et trykk åpner den. Sirkelen krysser av som før. Varen i databasen er uendret. Delt kode, så lista i Gjøreliste, Hjem og Hjem for Android får det samme.
+- Hvorfor: Tor: «istedenfor bare viser kort hva dette er og at linken funker».
+- Angre: revert commiten «Handle: lenker».

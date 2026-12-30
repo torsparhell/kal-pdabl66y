@@ -84,7 +84,7 @@ struct HandleMacVindu: View {
                 HandleDeltittel(tekst: "På lista").padding(.top, 16)
             }
             if let fantes {
-                Text("«\(fantes)» står på lista fra før.").foregroundStyle(.secondary).padding(.horizontal, 4)
+                Text("«\(HandleLenke.kortnavn(fantes))» står på lista fra før.").foregroundStyle(.secondary).padding(.horizontal, 4)
             }
             HandleMacListe(fokus: $fokus)
         }
@@ -368,7 +368,7 @@ private struct HandleForslagspanel: View {
                 Button { velg(k.tekst) } label: {
                     HStack(spacing: 9) {
                         Image(systemName: "plus").foregroundStyle(HandleFarge.gronnTekst)
-                        Text(k.tekst)
+                        Text(HandleLenke.kortnavn(k.tekst))
                         Spacer(minLength: 0)
                     }
                     .font(.title3)
@@ -378,7 +378,7 @@ private struct HandleForslagspanel: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Legg \(k.tekst) på lista")
+                .accessibilityLabel("Legg \(HandleLenke.kortnavn(k.tekst)) på lista")
             }
         }
         .padding(6)

@@ -118,6 +118,7 @@ object HandleLager {
         if (prefs != null) return
         val p = c.applicationContext.getSharedPreferences("handle-lager", Context.MODE_PRIVATE)
         prefs = p
+        HandleLenker.init(c.applicationContext.getSharedPreferences("handle-lenketitler", Context.MODE_PRIVATE))
         hvemLagret = p.getString("hvem", "Elisabeth") ?: "Elisabeth"
         try {
             val b = JSONObject(p.getString("buffer", null) ?: return)
@@ -165,7 +166,8 @@ object HandleLager {
     /** «Melk, egg, kaffe og kattemat» – hele navn, aldri kuttet. Mer enn seks: de fem første «og 7 til». */
     fun varetekst(navn: List<String>): String {
         if (navn.isEmpty()) return ""
-        var d = listOf(navn[0]) + navn.drop(1).map { midtISetning(it) }
+        // En lenke nevnes med det korte navnet, aldri hele adressen (Tor 30.12.2026)
+        var d = listOf(HandleLenker.kortnavn(navn[0])) + navn.drop(1).map { midtISetning(HandleLenker.kortnavn(it)) }
         if (d.size > 6) d = d.take(5) + "${d.size - 5} til"
         return if (d.size == 1) d[0] else d.dropLast(1).joinToString(", ") + " og " + d.last()
     }
@@ -224,7 +226,7 @@ object HandleLager {
         val navn = avvist.mapNotNull { varenavn(it) }.distinct()
         return HandleFeil("Lagring på serveren", kode,
             if (navn.isEmpty()) "En endring i handlelista ble avvist."
-            else "Serveren avviste endringen av " + navn.joinToString(", ") { "«$it»" } + ".", avvist)
+            else "Serveren avviste endringen av " + navn.joinToString(", ") { "«${HandleLenker.kortnavn(it)}»" } + ".", avvist)
     }
 
     private fun glemAvvist(art: String, id: String) {

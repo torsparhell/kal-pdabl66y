@@ -25,7 +25,7 @@ struct HandleKommandoer: Commands {
         }
         CommandGroup(replacing: .undoRedo) {
             // Står det tekst i feltet han skriver i, angrer ⌘Z skrivingen. Ellers den siste handlingen på en vare.
-            Button(lager.angre.map { "Angre «\($0.vare.tekst)»" } ?? "Angre") {
+            Button(lager.angre.map { "Angre «\(HandleLenke.kortnavn($0.vare.tekst))»" } ?? "Angre") {
                 if let felt = Self.tekstfelt, !felt.string.isEmpty || lager.angre == nil { felt.undoManager?.undo() }
                 else { lager.angreSiste() }
             }
