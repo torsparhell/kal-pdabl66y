@@ -1,11 +1,10 @@
 {
- "navn": "bilder-muse-liten",
+ "navn": "bilder-muse-rask",
  "slag": "opencode",
  "app": "gjory-ios",
- "basis": "glimmer-liten",
+ "basis": "bit-glimmer-3-rask-hoy",
  "spes": {
   "args": {
-   "reasoning-effort": "high",
    "parallel": "1"
   },
   "kontekst": 32768,
@@ -13,5 +12,5 @@
  },
  "min": 30,
  "run": "52711695642",
- "tid": "2026-12-30T10:24:57.952Z"
+ "tid": "2026-12-30T10:52:11.678Z"
 }
