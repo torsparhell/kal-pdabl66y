@@ -5,6 +5,11 @@ Du bygger en iPhone-app (SwiftUI, iPhone Duo) for Tor. All tekst i appen er på 
 - Legg reglene (dato, tall, sortering) i egne funksjoner uten skjerm, og test dem i `AboTester/`.
 - `bash prov.sh` bygger, sjekker designet og kjører testene. Det er den eneste kommandoen du har. Den må være grønn til slutt.
 
+# Knapper
+- Full bredde: rammen skal på teksten INNE i knappen, aldri utenpå, og aldri med GeometryReader. Legg knappen som egen rad i lista: `Button { … } label: { Label("Legg til", systemImage: "plus").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large)`.
+- Ikonet på en blå knapp i en `List` kan bli blått på blått. Sett `.foregroundStyle(.white)` på `Label`-en.
+- Retter du én ting, skal resten av siden se ut som før. Ble bildet verre enn det forrige, gå tilbake til det forrige og prøv en annen vei.
+
 # Vis appen
 Lag én skjermtest i `AboUITester/` som går gjennom alle sidene, trykker på knappene som en bruker, sjekker at bare det riktige skjer, og kaller `skjermbilde("1-forside")` på hver side. Lag nok innhold først, så bildene viser appen i bruk. Tor ser disse bildene. Slik:
 ```
