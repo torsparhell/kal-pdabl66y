@@ -1,16 +1,16 @@
 {
- "navn": "rett-gjory-seks-av-muse-liten",
+ "navn": "opencode-muse-liten",
  "slag": "opencode",
- "app": "gjory-ios",
+ "app": "abo-ios",
  "basis": "glimmer-liten",
  "spes": {
   "args": {
    "reasoning-effort": "high",
    "parallel": "1"
   },
-  "kontekst": 131072
+  "kontekst": 65536
  },
- "min": 60,
+ "min": 45,
  "run": "52711695642",
- "tid": "2026-12-30T09:41:30.878Z"
+ "tid": "2026-12-30T10:00:53.099Z"
 }
