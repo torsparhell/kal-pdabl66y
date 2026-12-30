@@ -1,15 +1,22 @@
 import Foundation
 
-enum Sendeutfall: Equatable { case tomt, opptatt, sendt, venterPaaKontakt, venterPaaModell(String), trengerModell }
+enum Sendeutfall: Equatable { case tomt, koet, sendt, venterPaaKontakt, venterPaaModell(String), trengerModell }
 
 extension Motor {
     // MARK: Sende
 
-    /// Sender det som står i skrivefeltet. Kan det ikke sendes nå, blir teksten stående og sendes av seg selv når det går.
+    /// Sender det som står i skrivefeltet. Svarer modellen, legges det i kø. Kan det ikke sendes nå, blir teksten stående og
+    /// sendes av seg selv når det går.
     @discardableResult
     func send() -> Sendeutfall {
         guard !utkast.tomt else { return .tomt }
-        guard !svarer(ink?.id ?? utkastId) else { return .opptatt }
+        let her = utkastId
+        if svarer(her) || ko[her]?.contains(where: { !$0.holdt }) == true {
+            koLegg(utkast, i: her)
+            settUtkast(Utkast(), i: her)
+            sjekkKo()
+            return .koet
+        }
         let bilder = utkast.vedlegg.contains { $0.type == .bilde }
         if let ink {
             guard koblet else { inkVenter = true; nyttForsok(); return .venterPaaKontakt }
@@ -52,6 +59,7 @@ extension Motor {
     private func venteutkast(_ v: Skjermvalg.Ventende) -> Utkast { v.samtale == utkastId ? utkast : lager.utkast(v.samtale) }
 
     func sjekkVentende() {
+        sjekkKo()
         if let ink, inkVenter, !svarer(ink.id) {
             if utkast.tomt { inkVenter = false }
             else if let m = mottaker, m.erKlar, !utkast.vedlegg.contains(where: { $0.type == .bilde }) || serBilder(m.id) { sendNaa(ink.id, utkast, m.id) }
@@ -82,15 +90,17 @@ extension Motor {
         return true
     }
 
-    private func sendNaa(_ id: String, _ u: Utkast, _ modell: String, muntlig: Bool = false) {
-        if Self.erInk(id) { inkVenter = false } else if valg.ventende?.samtale == id { valg.ventende = nil }   // en annen samtale kan fortsatt vente
+    /// `fraKo`: meldingen kommer fra køen, så det han skriver nå skal bli stående i skrivefeltet
+    func sendNaa(_ id: String, _ u: Utkast, _ modell: String, muntlig: Bool = false, fraKo: Bool = false) {
+        fraKoen = nil
+        if !fraKo { if Self.erInk(id) { inkVenter = false } else if valg.ventende?.samtale == id { valg.ventende = nil } }   // en annen samtale kan fortsatt vente
         let ny = post(id) == nil
         if ny { leggInn(Samtale(id: id)) }
         endre(id) { s in
             s.meldinger.append(Melding(bruker: u.tekst.trimmingCharacters(in: .whitespacesAndNewlines), vedlegg: u.vedlegg))
             if s.tittel.isEmpty { s.tittel = Samtale.lagTittel(u.tekst.allSatisfy(\.isWhitespace) ? u.vedlegg.first?.navn ?? "Ny samtale" : u.tekst) }
         }
-        settUtkast(Utkast(), i: id)
+        if !fraKo { settUtkast(Utkast(), i: id) }
         if id == valg.ny {
             valg.ny = UUID().uuidString.lowercased()
             if valg.samtale == nil { valg.samtale = id; apen = post(id)?.samtale }
@@ -184,7 +194,7 @@ extension Motor {
                         for try await b in strom {
                             switch b {
                             case .venter(let hvorfor, _): endreSvar { $0.hvorfor = hvorfor }
-                            case .leser(let hva): endreSvar { $0.hvorfor = hva }
+                            case .leser(let hva): endreSvar { $0.hvorfor = hva; $0.leggSteg(hva) }
                             case .kuttet(let n): endreSvar { $0.kuttet = n }
                             case .privat: self.endre(id, lagre: false) { $0.merkPrivat() }
                             case .tekst(let x): tekst += x
@@ -204,7 +214,7 @@ extension Motor {
                         while self.iBakgrunnen { try await Task.sleep(for: .milliseconds(300)) }
                         try await Task.sleep(for: .seconds(forsok - 1))
                         tekst = ""; tanke = ""
-                        endreSvar { $0.tekst = ""; $0.tanker = "" }
+                        endreSvar { $0.tekst = ""; $0.tanker = ""; $0.steg = [] }
                         strom = t.svar(sid)
                     }
                 }
@@ -236,6 +246,7 @@ extension Motor {
             ferdige += 1
         }
         vedEndring?(self)
+        koEtterSvar(id, stoppet: avbrutt || feil != nil)
         sjekkVentende()
         Task { await synk() }
     }

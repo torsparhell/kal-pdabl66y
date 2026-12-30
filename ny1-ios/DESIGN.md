@@ -33,9 +33,10 @@
 
 - **To knapper under opptak (Tor 27.12.2026):** ✓ stopper så han kan rette, ↑ stopper og sender.
 
-- **Bilder til alle modeller (Tor 27.12.2026, bygget 29.12.2026):** kan ikke modellen se bilder, leser Gemma på MacBooken bildet og gir teksten videre. Appen viser da kamera og bildevalg som vanlig, uten nye knapper. PC-en styrer (`tilstand.bildehjelper`). Er Mac-en opptatt, er det som før («kan ikke se bilder»). Aldri i inkognito.
+- **Bilder til alle modeller (27.12):** se nederst før du endrer bildevalg.
 
 - **Samtaleoversikten (Tor 27.12.2026, skisse):** som i Claude-appen: «Lokal KI», modellstatus, «Festet» og «Nylige» med bare titler. Søylen: tilbake og Modeller øverst; innstillinger, søk og ny samtale (grønn) nederst. Fest, gi nytt navn og slett: hold på raden.
+- **Kø, steg og «Rydd og fortsett» (30.12, skisse):** se seksjonen nederst.
 - **Flere samtaler (Tor 30.12.2026):** flere kan svare samtidig, ett svar om gangen i hver. Ring på raden i oversikten mens den svarer, **blå prikk** (Tor ba om blå) til den er lest. Trykk i skrivefeltet viser det siste i samtalen.
 - **Del (30.12.2026):** én knapp med «Som tekst» og «Som PDF». Filen heter det samtalen heter. Aldri i inkognito.
 - **Utseende (30.12.2026):** følg enheten, lys eller mørk, under Innstillinger.
@@ -46,3 +47,11 @@
 
 ## Spørsmålet til toppen (Tor 30.12.2026, kl. 18.39)
 På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at siden følger med, som i Claude. Pilknappen vises når det er mer nedenfor. Mac er uendret.
+
+## Kø, steg og «Rydd og fortsett» (30.12.2026)
+- **Kø (30.12.2026, skisse):** han kan skrive videre mens den svarer. Meldingen står under svaret med stiplet grønn ramme, «Venter», «Send nå» (stopper svaret og sender) og ✕. Sendes av seg selv når svaret er ferdig, uten at siden hopper. Stoppet han eller feilet svaret, blir den stående til han velger. Lagres på enheten (inkognito bare i minnet).
+- **Steg (30.12.2026, skisse):** det modellen leste og gjorde, foldet til én linje over det ferdige svaret («3 steg · …», tjenestens ord). Trykk viser stegene. Ingen linje uten steg.
+- **Rydd og fortsett (30.12.2026, skisse):** lav linje over skrivefeltet, «Nesten full» og knappen, når siste svar ikke fikk med alt eller stoppet av plass. Modellen lager et sammendrag som den fortsetter fra. Alle meldingene blir stående. Angre i boblen. Ingen bekreftelse.
+
+## Bilder til alle modeller (flyttet ordrett fra «GJELDER NÅ» 30.12.2026)
+- **Bilder til alle modeller (Tor 27.12.2026, bygget 29.12.2026):** kan ikke modellen se bilder, leser Gemma på MacBooken bildet og gir teksten videre. Appen viser da kamera og bildevalg som vanlig, uten nye knapper. PC-en styrer (`tilstand.bildehjelper`). Er Mac-en opptatt, er det som før («kan ikke se bilder»). Aldri i inkognito.

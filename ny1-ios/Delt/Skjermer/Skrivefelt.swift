@@ -94,7 +94,7 @@ struct Skrivefelt: View {
         if ramme.tale.tilstand == .tarOpp {
             HStack(spacing: 0) {
                 rund("checkmark", "Stopp og se over teksten", fylt: false) { ferdigSnakket(send: false) }
-                rund("arrow.up", "Stopp og send", fylt: true) { ferdigSnakket(send: true) }.disabled(motor.svarer(motor.apen?.id))
+                rund("arrow.up", "Stopp og send", fylt: true) { ferdigSnakket(send: true) }
             }
         } else if motor.utkast.tomt {
             rund("mic", "Snakk inn tekst", fylt: false) { taOpp(tilPC: false) }
@@ -104,7 +104,7 @@ struct Skrivefelt: View {
                 fokus = false
                 #endif
                 ramme.send()
-            }.disabled(motor.svarer(motor.apen?.id)).keyboardShortcut(.return, modifiers: .command)
+            }.keyboardShortcut(.return, modifiers: .command)
         }
     }
     private func ferdigSnakket(send: Bool) {

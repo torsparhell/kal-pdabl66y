@@ -120,7 +120,7 @@ final class Ramme {
     }
     func send() {
         let r = motor.send()
-        if r == .sendt { boble = nil; visSamtale() }
+        if r == .sendt || r == .koet { boble = nil; visSamtale() }
     }
     func nyInkognito(fra: String? = nil) { Task { if await motor.nyInk(fra: fra) { visSamtale() } } }
     func aapneInkognito(_ id: String) { Task { if await motor.aapneInk(id) { visSamtale() } } }

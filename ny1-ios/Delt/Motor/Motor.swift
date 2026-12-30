@@ -46,6 +46,16 @@ final class Motor {
     struct Kjorende { var jobb: Task<Void, Never>?; var svarId: String? }
     func svarer(_ id: String?) -> Bool { id.map { kjorende[$0] != nil } ?? false }
     var svarerNoen: Bool { !kjorende.isEmpty }
+    // Køen (Motor+Ko.swift) og ryddingen (Motor+Rydd.swift)
+    var ko: [String: [Koet]] = [:]
+    /// Samtalene som ryddes nå. De står også i `kjorende`, så meldinger legger seg i kø
+    var rydder: Set<String> = []
+    /// Køen til en samtale som nettopp ble slettet, til angre
+    @ObservationIgnored var koSlettet: [String: [Koet]] = [:]
+    /// «Send nå» stoppet svaret i disse
+    @ObservationIgnored var koTvang: Set<String> = []
+    /// Samtalen der den siste meldingen kom fra køen av seg selv
+    @ObservationIgnored var fraKoen: String?
     /// Tor har bedt PC-en starte tjenesten på nytt. nil når den svarer igjen
     var omstart: Date?
     /// Øker når et svar er ferdig, til animasjonen

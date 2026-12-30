@@ -36,10 +36,7 @@ struct SamtaleSide: View {
                 Toppmeldinger(motor: motor).modifier(Radmarg(bred: bredde > 560))
                 if let k = ramme.snakk, s == nil, k.vises.isEmpty { Text("Si noe, så svarer modellen høyt. Snakk i vei for å avbryte.").foregroundStyle(.secondary).modifier(Radmarg(bred: bredde > 560)) }
                 if let s {
-                    ForEach(s.meldinger.indices, id: \.self) { i in
-                        MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.modifier(Radmarg(bred: bredde > 560))
-                            .modifier(Toppplass(erSpm: i == sisteSpm, minst: plass(under: i), spmHoyde: $spmHoyde)).id(i)
-                    }
+                    ForEach(s.meldinger.indices, id: \.self) { i in rad(s, i) }
                     ForEach(motor.kodejobber(s.id)) { Jobbkort(jobb: $0).modifier(Radmarg(bred: bredde > 560)) }
                 }
                 if let k = ramme.snakk, !k.vises.isEmpty { Sagt(tekst: k.vises).modifier(Radmarg(bred: bredde > 560)).id(s?.meldinger.count ?? 0) }
@@ -69,6 +66,16 @@ struct SamtaleSide: View {
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height + $0.contentInsets.bottom - $0.contentOffset.y - $0.containerSize.height > 60 } action: { _, ny in mer = ny }
     }
 
+    /// Én melding. Køen står rett under den siste, innenfor plassen som er satt av til svaret, så den synes.
+    private func rad(_ s: Samtale, _ i: Int) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.modifier(Radmarg(bred: bredde > 560))
+            if i == s.meldinger.count - 1 { KoListe(ramme: ramme, samtale: s.id) { viser = $0 }.modifier(Radmarg(bred: bredde > 560)) }
+        }
+        .modifier(Toppplass(erSpm: i == sisteSpm, minst: plass(under: i), spmHoyde: $spmHoyde)).id(i)
+    }
+
+    private var antallIKo: Int { s.flatMap { motor.ko[$0.id]?.count } ?? 0 }
     private var sisteSpm: Int? { spmTilTopps ? s?.meldinger.lastIndex { $0.rolle == .bruker || $0.rolle == .lyd } : nil }
     /// Svaret etter det siste spørsmålet får minst resten av skjermen, så spørsmålet kan ligge øverst. 26 = avstand og marg.
     private func plass(under i: Int) -> CGFloat? {
@@ -85,13 +92,19 @@ struct SamtaleSide: View {
         }
     }
 
+    /// Det han nettopp la i kø, skal synes
+    private var medKo: some View {
+        rulle.onChange(of: antallIKo) { gammel, ny in if satt, ny > gammel { vedBunn = true; tilBunnen() } }
+    }
+
     private var fulgt: some View {
-        rulle
+        medKo
         .onChange(of: fase) { _, ny in if ny == .active, vedBunn { tilBunnen() } }
         .onChange(of: s?.id, initial: true) { rullTilbake() }
         // Ny melding: på iPhone går spørsmålet til toppen, ellers følger den bunnen
         .onChange(of: s?.meldinger.count ?? 0) { gammel, ny in
-            if satt, ny > gammel {
+            // Et sammendrag er ikke et spørsmål. Det som kom fra køen av seg selv, flytter ikke den som har rullet opp for å lese.
+            if satt, ny > gammel, s?.meldinger.last?.rolle != .hentet, motor.fraKoen == nil || motor.fraKoen != s?.id {
                 if spmTilTopps { spmOverst(); return }
                 vedBunn = true
             }
@@ -113,7 +126,10 @@ struct SamtaleSide: View {
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {
                 if let s, s.erPrivat { Privatmerke(nett: motor.tilstand?.harNett == true && !s.nettAv) }
-                if let k = ramme.snakk { Snakkefelt(ramme: ramme, snakk: k) } else { Skrivefelt(ramme: ramme, fokus: $fokus) }
+                if let k = ramme.snakk { Snakkefelt(ramme: ramme, snakk: k) } else {
+                    RyddLinje(ramme: ramme)
+                    Skrivefelt(ramme: ramme, fokus: $fokus)
+                }
             }
             .frame(maxWidth: 1100)
         }
@@ -301,7 +317,7 @@ extension Samtale {
             switch m.rolle {
             case .svar: m.varianter.map { "\($0.navn):\n\($0.tekst)" }.joined(separator: "\n\n")
             case .lyd: "Lydopptak:\n" + m.tekst
-            case .hentet: "Fra «\(m.tema)»:\n" + m.tekst
+            case .hentet: (m.erRydd ? "Sammendrag:\n" : "Fra «\(m.tema)»:\n") + m.tekst
             default: "Jeg:\n" + ([m.tekst] + m.vedlegg.map { "[\($0.navn)]" }).filter { !$0.isEmpty }.joined(separator: "\n")
             }
         }).joined(separator: "\n\n")
@@ -334,7 +350,7 @@ struct MeldingVisning: View {
             }
         case .hentet:
             DisclosureGroup { Text(melding.tekst).font(.subheadline).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6) } label: {
-                Label("Hentet fra «\(melding.tema)»", systemImage: "tray.and.arrow.down").font(.subheadline.weight(.semibold))
+                Label(melding.erRydd ? "Ryddet. Modellen fortsetter fra et sammendrag" : "Hentet fra «\(melding.tema)»", systemImage: melding.erRydd ? "arrow.triangle.2.circlepath" : "tray.and.arrow.down").font(.subheadline.weight(.semibold))
             }
             .padding(12).background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         case .ukjent: EmptyView()
@@ -380,6 +396,7 @@ struct SvarVisning: View {
                 if leses != nil { Label("Leser høyt", systemImage: "speaker.wave.2").font(.footnote).foregroundStyle(.tint) }
                 if let f = variant.fart, !variant.pagaar { Text("\(Norsk.tall(f)) ordbiter/sek").font(.footnote).foregroundStyle(.secondary) }
             }
+            if !variant.pagaar, !variant.steg.isEmpty { Steglinje(steg: variant.steg) }
             if let h = variant.hvorfor { Text(h).font(.subheadline).foregroundStyle(.secondary) }
             else if variant.pagaar, variant.tekst.isEmpty { Text(variant.tanker.isEmpty ? "Leser spørsmålet" : "Tenker").font(.subheadline).foregroundStyle(.secondary) }
             if !variant.tanker.isEmpty {

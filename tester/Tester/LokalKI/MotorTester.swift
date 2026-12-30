@@ -40,10 +40,28 @@ final class MotorTester: XCTestCase {
         m.aapne(nil); m.utkast.tekst = "andre"; XCTAssertEqual(m.send(), .sendt)
         let to = m.valg.samtale
         XCTAssertNotEqual(en, to); XCTAssertTrue(m.svarer(en)); XCTAssertTrue(m.svarer(to))
-        m.utkast.tekst = "igjen"; XCTAssertEqual(m.send(), .opptatt, "ett svar om gangen i samme samtale")
+        m.utkast.tekst = "igjen"; XCTAssertEqual(m.send(), .koet, "ett svar om gangen i samme samtale")
+        XCTAssertEqual(m.ko[to!]?.count, 1); XCTAssertTrue(m.utkast.tomt)
         m.stopp(to); await vent("den ene stoppet") { !m.svarer(to) }
         XCTAssertTrue(m.svarer(en), "den andre går videre")
         await vent("ferdig") { !m.svarerNoen }
+    }
+    func testKoenSendesNaarSvaretErFerdigOgHoldesVedStopp() async {
+        LiksomTjeneste.oppsett.svar = Array(repeating: "ord ", count: 100); LiksomTjeneste.oppsett.pause = 0.01
+        let m = await koblet(); m.utkast.tekst = "første"; m.send()
+        m.utkast.tekst = "andre"; XCTAssertEqual(m.send(), .koet)
+        await vent("begge svart") { m.ferdige == 2 }
+        XCTAssertTrue(m.ko.isEmpty); XCTAssertEqual(m.apen?.meldinger.count, 4)
+        m.utkast.tekst = "tredje"; m.send(); m.utkast.tekst = "fjerde"; m.send()
+        m.stopp(); await vent("stoppet") { !m.svarerNoen }
+        XCTAssertEqual(m.ko[m.apen!.id]?.first?.holdt, true, "stopp skal ikke sende det som venter")
+    }
+    func testRyddGirModellenBareSammendragetOgDetEtter() {
+        var s = Samtale()
+        s.meldinger = [Melding(bruker: "GAMMELT"), Melding(svar: "a", navn: "A"), Melding(sammendrag: "KORT", privat: true), Melding(bruker: "nytt")]
+        let h = s.historikk(til: s.meldinger.count, modell: "a", serBilder: false)
+        XCTAssertEqual(h.count, 1); XCTAssertTrue("\(h)".contains("KORT")); XCTAssertFalse("\(h)".contains("GAMMELT"))
+        XCTAssertTrue(s.erPrivat)
     }
     func testStoppLukkerForbindelsen() async {
         LiksomTjeneste.oppsett.svar = Array(repeating: "ord ", count: 500); LiksomTjeneste.oppsett.pause = 0.01

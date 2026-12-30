@@ -64,6 +64,7 @@ extension Motor {
         apen = s
         utkast = inkutkast[h.id] ?? Utkast()
         ventPaaSletting()
+        sjekkKo()
         return true
     }
     /// Går ut av samtalen. Den ligger på PC-en til tiden er ute.
@@ -77,6 +78,7 @@ extension Motor {
     private func glemInk(_ id: String) {
         inkutkast[id] = nil
         slettetInk = nil
+        koSlettet[id] = ko.removeValue(forKey: id)
         inkliste.removeAll { $0.id == id }
         stopp(id)
         if ink?.id == id { utkast = Utkast(); aapne(nil); inkBorte += 1 }   // aapne(nil) henter det vanlige utkastet tilbake
@@ -99,6 +101,7 @@ extension Motor {
     func angreSlettInk() async -> Bool {
         guard let t = tjeneste, let hent = slettetInk else { return false }
         guard var ny = await hent.value else { vis(.forstodIkke, .inkognito); return false }
+        let gammel = ny.id
         do {
             let h = try await t.nyInkognito(fra: nil)
             ny.id = h.id
@@ -106,6 +109,7 @@ extension Motor {
             try await t.skrivInkognito(ny)
             slettetInk = nil   // først nå: feiler noe over, kan han prøve igjen
             let framme = visInk(h, ny)
+            if let k = koSlettet.removeValue(forKey: gammel) { ko[h.id] = k }
             await hentInkliste()
             return framme
         } catch {

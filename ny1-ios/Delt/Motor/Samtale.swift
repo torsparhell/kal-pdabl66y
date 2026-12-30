@@ -84,8 +84,14 @@ struct Samtale: Equatable, Sendable, Identifiable {
         var ut: [Chatmelding] = []
         // Notatet fra en tidligere samtale står foran den første meldingen. Tjenesten bruker feltet `hentet` bare for nettsiden,
         // så her må det ligge i selve meldingen for at modellen skal få det.
-        var foran = meldinger.prefix(til).filter { $0.rolle == .hentet }.map { "Dette er det viktigste fra en tidligere samtale om «\($0.tema)»:\n\"\"\"\n\($0.tekst)\n\"\"\"\n\n" }.joined()
-        for m in meldinger.prefix(til) {
+        // Er det ryddet, får modellen bare sammendraget og det som kom etter
+        let alle = meldinger.prefix(til)
+        let del = alle.dropFirst(alle.lastIndex(where: \.erRydd) ?? 0)
+        var foran = del.filter { $0.rolle == .hentet }.map { (m: Melding) -> String in
+            let hva = m.erRydd ? "Dette er et sammendrag av samtalen så langt. Fortsett derfra" : "Dette er det viktigste fra en tidligere samtale om «\(m.tema)»"
+            return "\(hva):\n\"\"\"\n\(m.tekst)\n\"\"\"\n\n"
+        }.joined()
+        for m in del {
             switch m.rolle {
             case .lyd: foran += "Lydopptaket «\(m.navn ?? "opptak")», skrevet ut som tekst:\n\"\"\"\n\(m.tekst)\n\"\"\"\n\n"
             case .svar:
@@ -186,6 +192,8 @@ struct Variant: Equatable, Sendable {
     var kuttet = 0
     /// Hvorfor svaret lar vente på seg. Lagres ikke.
     var hvorfor: String?
+    /// Det modellen leste og gjorde underveis, i rekkefølge
+    var steg: [String] = []
     var ekstra: [String: JSONVerdi] = [:]
 
     init(modell: String, navn: String) { self.modell = modell; self.navn = navn }
@@ -200,6 +208,8 @@ struct Variant: Equatable, Sendable {
         fart = o.ut("fart")?.somTall; fullt = o.ut("fullt")?.somBool ?? false
         kuttet = o.ut("kuttet")?.somTall.map { Int($0) } ?? 0
         _ = o.ut("hvorfor")
+        // Bare en liste med tekster er vår. Alt annet får stå urørt.
+        if let l = o["steg"]?.somListe, l.allSatisfy({ $0.somTekst != nil }) { steg = l.compactMap(\.somTekst); o["steg"] = nil }
         ekstra = o
     }
     var json: JSONVerdi {
@@ -209,9 +219,16 @@ struct Variant: Equatable, Sendable {
         if let fart { o["fart"] = .tall(fart) }
         if fullt { o["fullt"] = .bool(true) }
         if kuttet > 0 { o["kuttet"] = .tall(Double(kuttet)) }
+        if !steg.isEmpty { o["steg"] = .liste(steg.map(JSONVerdi.tekst)) }
         return .objekt(o)
     }
     var pagaar: Bool { status == .venter || status == .skriver }
+
+    /// Ett steg per ting den gjør. Venting (på godkjennelse eller plass) er ikke et steg.
+    mutating func leggSteg(_ t: String) {
+        let ren = t.trimmingCharacters(in: CharacterSet(charactersIn: " .\u{2026}\n"))
+        if !ren.isEmpty, !ren.hasPrefix("Venter"), steg.last != ren { steg.append(ren) }
+    }
 }
 
 struct Vedlegg: Equatable, Sendable {

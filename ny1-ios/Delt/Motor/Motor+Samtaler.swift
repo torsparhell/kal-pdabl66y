@@ -13,6 +13,7 @@ extension Motor {
         if let id = valg.samtale { apen = post(id)?.samtale; if apen == nil { valg.samtale = nil } }
         bytterUtkast = true; utkast = lager.utkast(utkastId); bytterUtkast = false
         ventelyd = lager.les("lyd") ?? []
+        lesKo()
         Task { [weak self, lager] in
             let alle = await lager.alle()
             guard let self else { return }
@@ -119,13 +120,18 @@ extension Motor {
         poster[id] = nil; lokale[id] = nil; fjerne[id] = nil
         if !valg.slettet.contains(id) { valg.slettet.append(id) }
         valg.rull[id] = nil; valg.ulest.removeAll { $0 == id }
+        koSlettet[id] = ko.removeValue(forKey: id); lagreKo()
         if valg.samtale == id { aapne(nil) }
         lager.slett(id)
         nyListe()
         Task { await synk() }
         return s
     }
-    func angreSlett(_ s: Samtale) { leggInn(s); Task { await synk() } }
+    func angreSlett(_ s: Samtale) {
+        leggInn(s)
+        if let k = koSlettet.removeValue(forKey: s.id) { ko[s.id] = k; lagreKo() }
+        Task { await synk() }
+    }
     func settUlest(_ id: String, _ ulest: Bool) {
         if ulest { if !valg.ulest.contains(id) { valg.ulest.append(id) } } else { valg.ulest.removeAll { $0 == id } }
     }
