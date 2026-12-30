@@ -21,7 +21,7 @@ android {
         targetSdk = if (playPakke != null) 36 else 35
         // Play: minutter siden 1970, som den tomme appen brukte, så koden alltid stiger.
         versionCode = if (playPakke != null) (System.currentTimeMillis() / 60000).toInt() else (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.0.6"
+        versionName = "1.0.7"
     }
 
     // Selve lista (data og skjermer) er delt med Hjem for Android: felles/HandleAndroid
