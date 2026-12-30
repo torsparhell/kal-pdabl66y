@@ -1,0 +1,19 @@
+{
+ "app": "gjory-ios",
+ "minutter": 90,
+ "groent": false,
+ "omganger": 5,
+ "verktoy": 195,
+ "avvist": 14,
+ "regler": "tor+feller+bevis+oyne",
+ "retting": false,
+ "design": {
+  "brudd": 0,
+  "hvilke": [],
+  "foelger": "11/12",
+  "mangler": [
+   "tall med lik bredde"
+  ],
+  "linjer": 671
+ }
+}
