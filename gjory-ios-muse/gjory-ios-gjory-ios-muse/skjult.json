@@ -1,0 +1,10 @@
+{
+ "app": "gjory-ios",
+ "navn": "gjory-ios-muse",
+ "skjult": "29/31",
+ "feilet": [
+  "test_b_kryss_og_angre",
+  "test_g_grafer"
+ ],
+ "logg": "/AboUITester/SkjultAppTest.swift:29: error: -[AboUITester.SkjultAppTest test_b_kryss_og_angre] : XCTAssertTrue failed\n/AboUITester/SkjultAppTest.swift:39: error: -[AboUITester.SkjultAppTest test_g_grafer] : XCTAssertTrue failed\n** TEST FAILED **"
+}
