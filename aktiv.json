@@ -1,15 +1,16 @@
 {
- "navn": "gjory-ios-muse-rask-tor-feller",
+ "navn": "gjory-ios-muse",
  "slag": "opencode",
  "app": "gjory-ios",
- "basis": "bit-glimmer-3-rask-hoy",
+ "basis": "bit-glimmer-3",
  "spes": {
   "args": {
+   "reasoning-effort": "high",
    "parallel": "1"
   },
   "kontekst": 131072
  },
  "min": 90,
  "run": "52638319297",
- "tid": "2026-12-29T23:54:25.621Z"
+ "tid": "2026-12-30T00:06:27.224Z"
 }
