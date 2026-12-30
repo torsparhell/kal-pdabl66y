@@ -119,7 +119,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.1.5;
+				MARKETING_VERSION = 0.1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.ny1;
 				PRODUCT_MODULE_NAME = Ny1Mac;
 				PRODUCT_NAME = "$(APP_NAVN)";
@@ -155,7 +155,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.1.5;
+				MARKETING_VERSION = 0.1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.ny1;
 				PRODUCT_MODULE_NAME = Ny1Mac;
 				PRODUCT_NAME = "$(APP_NAVN)";
