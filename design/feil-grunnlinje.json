@@ -227,7 +227,6 @@
  "formatter|gjoreliste-ios/Gjoreliste/API.swift|\"oppdatert\": ISO8601DateFormatter().string(from: Date())])",
  "formatter|gjoreliste-ios/Gjoreliste/API.swift|if stamp { f[\"updated_at\"] = ISO8601DateFormatter().string(from: Date()) }",
  "formatter|gjoreliste-ios/Gjoreliste/RemindersSync.swift|let iso = ISO8601DateFormatter()",
- "formatter|gjoreliste-ios/Gjoreliste/Spill.swift|let tid = ISO8601DateFormatter().string(from: Date())",
  "formatter|gjoreliste-ios/Gjoreliste/Spill.swift|naddKart[today] = ISO8601DateFormatter().string(from: Date())",
  "formatter|gjoreliste-ios/Gjoreliste/Store.swift|n.done = true; n.done_at = tid.map { ISO8601DateFormatter().string(from: $0) } ?? Day.nowISO()",
  "formatter|gjoreliste-ios/Gjoreliste/Store.swift|static func nowISO() -> String { ISO8601DateFormatter().string(from: Date()) }",
@@ -463,8 +462,6 @@
  "venter-for-lukk|brev-mac/BrevMac/MacReaderExtras.swift|dismiss()",
  "venter-for-lukk|budsjett-ios/Budsjett/KontoerView.swift|dismiss()",
  "venter-for-lukk|budsjett-mac/BudsjettMac/MacInnstillinger.swift|dismiss()",
- "venter-for-lukk|gjoreliste-ios/Gjoreliste/Views.swift|if adding { dismiss() }",
- "venter-for-lukk|gjoreliste-mac/GjorelisteMac/MacViews.swift|if adding { dismiss() }",
  "venter-for-lukk|hjem-mac/HjemMac/HovedVindu.swift|dismiss()",
  "venter-for-lukk|regnskap-ios/Regnskap/Soknad.swift|dismiss()"
 ]
