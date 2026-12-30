@@ -60,6 +60,22 @@ final class VeggKalender: ObservableObject {
         objectWillChange.send()
     }
 
+    /// Fornyer Google-nøkler som går ut innen fem minutter, uten å hente kontolista på nytt. Brev på veggen kaller den før hver
+    /// henting: et signal fra serveren hentet e-post før kalenderens runde, med en nøkkel over en time gammel, og veggen sa
+    /// «Google-innloggingen har gått ut» (app_feil 28. og 29.12.2026). Feiler fornyingen, sier Brev-flisa fra som før.
+    func fornyUtløpte() async {
+        guard API.shared.isLoggedIn else { return }
+        for konto in kontoer.accounts where konto.kind == .gmail && (utløper[konto.id] ?? .distantPast) <= Date().addingTimeInterval(300) {
+            do {
+                let n = try await nøkkel(konto.id)
+                await GoogleAuth.shared.husk(n.access_token, varer: n.expires_in, for: konto.id)
+                utløper[konto.id] = Date().addingTimeInterval(n.expires_in)
+            } catch {
+                continue   // feilen vises og logges av Brev-flisa når den bruker nøkkelen
+            }
+        }
+    }
+
     /// Kort Google-nøkkel (1 time) fra Edge-funksjonen brev-google-tilgang.
     private func nøkkel(_ konto: UUID) async throws -> Nøkkel {
         var req = URLRequest(url: Config.url.appendingPathComponent("functions/v1/brev-google-tilgang"))
