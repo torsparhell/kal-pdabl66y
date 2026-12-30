@@ -1,0 +1,9 @@
+{
+ "app": "gjory-ios",
+ "navn": "rett-gjory-seks-av-qwen-2",
+ "skjult": "30/31",
+ "feilet": [
+  "test_b_kryss_og_angre"
+ ],
+ "logg": "/AboUITester/SkjultAppTest.swift:39: error: -[AboUITester.SkjultAppTest test_b_kryss_og_angre] : XCTAssertTrue failed - angre\n** TEST FAILED **"
+}
