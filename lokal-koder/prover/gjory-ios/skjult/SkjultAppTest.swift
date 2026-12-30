@@ -8,6 +8,9 @@ final class SkjultAppTest: XCTestCase {
     private func igjen() { Thread.sleep(forTimeInterval: 1); app.terminate(); app.launchEnvironment["GJ_NY"] = nil; app.launch(); XCTAssertTrue(finnes("Kjøkken")) }
     private func alle(_ s: String) -> XCUIElementQuery { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR (value != nil AND value CONTAINS %@)", s, s)) }
     private func finnes(_ s: String, _ sek: Double = 6) -> Bool { alle(s).firstMatch.waitForExistence(timeout: sek) }
+    /// Som finnes(), men blar nedover, for bestillingen sier ikke hvor på siden det skal stå.
+    private func finnesNedover(_ s: String) -> Bool { if finnes(s) { return true }; for _ in 0..<4 { app.swipeUp(); if finnes(s, 1) { return true } }; return false }
+    private func toppen() { for _ in 0..<5 { app.swipeDown() } }
     private func borte(_ s: String) -> Bool { let slutt = Date().addingTimeInterval(4); while Date() < slutt { if !alle(s).firstMatch.exists { return true }; Thread.sleep(forTimeInterval: 0.3) }; return false }
     private func bilde(_ n: String) { Thread.sleep(forTimeInterval: 0.7); guard let m = ProcessInfo.processInfo.environment["BILDER"] else { return }; try? FileManager.default.createDirectory(atPath: m, withIntermediateDirectories: true); FileManager.default.createFile(atPath: "\(m)/skjult-\(n).png", contents: XCUIScreen.main.screenshot().pngRepresentation) }
     /// Trykker på det første som kan trykkes og heter dette, eller begynner med det.
@@ -36,5 +39,5 @@ final class SkjultAppTest: XCTestCase {
     }
     func test_e_oppgaven() { start(); rommet(); let t = app.staticTexts["Rengjøre vask"].firstMatch; if t.exists && t.isHittable { t.tap() } else { trykk("Rengjøre vask") }; XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 6), "kan ikke endres"); bilde("5-oppgaven") }
     func test_f_aa_gjore() { start(); fane("Å gjøre"); XCTAssertTrue(finnes("Vaske toalettet")); XCTAssertTrue(finnes("Alle")); bilde("6-aa-gjore"); trykk("Anna"); XCTAssertTrue(borte("Rengjøre vask"), "Bjørns tur vises hos Anna"); XCTAssertTrue(finnes("Støvsuge stua")) }
-    func test_g_grafer() { start(); fane("Grafer"); bilde("7-grafer"); XCTAssertTrue(finnes("desember 2026")); XCTAssertTrue(finnes("Anna 12")); XCTAssertTrue(finnes("Bjørn 7")); if !finnes("Samlet i måneden", 1) { app.swipeUp() }; XCTAssertTrue(finnes("Samlet i måneden")); app.swipeDown(); trykk("Forrige måned"); XCTAssertTrue(finnes("november 2026")) }
+    func test_g_grafer() { start(); fane("Grafer"); bilde("7-grafer"); XCTAssertTrue(finnes("desember 2026")); XCTAssertTrue(finnesNedover("Anna 12")); XCTAssertTrue(finnesNedover("Bjørn 7")); toppen(); XCTAssertTrue(finnesNedover("Samlet i måneden")); toppen(); trykk("Forrige måned"); XCTAssertTrue(finnes("november 2026")) }
 }
