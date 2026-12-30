@@ -1,5 +1,5 @@
 {
- "navn": "innboks-qwen",
+ "navn": "rett-gjory-seks-av-qwen-2",
  "slag": "opencode",
  "app": "gjory-ios",
  "basis": "bit-qwen4-syn",
@@ -8,9 +8,9 @@
    "reasoning-effort": "high",
    "parallel": "1"
   },
-  "kontekst": 65536
+  "kontekst": 131072
  },
- "min": 20,
+ "min": 60,
  "run": "52664838513",
- "tid": "2026-12-30T06:54:05.627Z"
+ "tid": "2026-12-30T06:57:55.995Z"
 }
