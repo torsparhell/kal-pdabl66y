@@ -7,7 +7,7 @@
 ## GJELDER NÅ
 - **Navn:** appen heter «Huskelista» i App Store Connect (Tor 22.12.2026: «den heter nå Huskelista hos apple» – Handle og Handlelisten var tatt). Under ikonet står det fortsatt «Handle» til Tor bestemmer noe annet. Bundle-ID-en `no.sparhell.handle` endres aldri.
 - **Bygget 21.–22.12.2026 (1.1):** hovedlista, «Ny vare», «Handlet» (klokka) og Innstillinger (tannhjulet) i `felles/Handle/`. Avvik fra skissen: liten grå Slett-knapp på raden (som Hjem hadde) og en «Legg til»-knapp ved tekstfeltet. Nettsidene bruker `felles/HandleWeb/handle.js`, Android `handle-android/` + `felles/HandleAndroid/` (22.12.2026). Mac-app: se «Mac (22.12.2026)» nederst.
-- **Ring meg (Tor 23.12.2026):** iPhonen ringer ved butikken når lista ikke er tom (07–22, høyst hver fjerde time). Bryter øverst i Innstillinger, på fra start. Butikkene i config `handle_butikker`.
+- **Ring meg (Tor 23.12.2026):** iPhonen ringer ved butikken når lista ikke er tom (07–22, høyst hver fjerde time). Bryter øverst i Innstillinger, på fra start. Butikkene i config `handle_butikker`. Ringer ikke når han akkurat har dratt hjemmefra, bare på vei hjem, og leser de to første varene + antallet resten (Tor 30.12.2026).
 - **Logget ut (25.12.2026):** er lista hentet før, blir den stående med raden «Du er logget ut» og «Logg inn» øverst (arket har «Avbryt»). Bare første gang fyller innloggingen vinduet.
 - **Rulleposisjon (Tor 25.12.2026):** «Lista åpner nøyaktig der du slapp.» `felles/Handle/HandleRullested.swift` (iPhone og Mac) og `rullTil`/`rullInn` (Android).
 - **Hva appen er:** delt dagligvareliste for Tor og Elisabeth. Dataene er `hjem_liste` med `liste = 'handle'` – samme liste som Hjem viser.
@@ -35,3 +35,7 @@ Tor valgte av skissen: «Lag A og B, at A kan utvides til full størrelse». Kod
 
 ## Ring meg: navnet på anropsskjermen (Tor 23.12.2026)
 «Handle: Melk», eller «Handle: Melk og 2 til» når det står flere på lista.
+
+## Ring meg: bare på vei hjem, og kort opplesing (Tor 30.12.2026)
+- «Jeg ønsker jo å bli ringt når jeg passerer hjemme, men det er jo på vei hjem.» Ingen samtale mens han er hjemme eller de første 20 minuttene etter at han dro (`HandleRing.paaVeiUt`; 20 er Claudes valg). Hjemstedet er config `gjoreliste_hjem`.
+- «Hvis det står mer enn si 2 ting, så bare si de 2 første, og så si og x andre.»
