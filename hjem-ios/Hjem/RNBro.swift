@@ -753,6 +753,13 @@ final class RNBro: ObservableObject {
 
     func har(_ id: String) -> Bool { rader[id] != nil }
 
+    /// Kalenderne i det private settet i Almanakk, også dem som er delt med ham (Tor 30.12.2026). Databasen skriver raden når settet
+    /// endres. Uten den: hans egne.
+    func paaVeggen(_ k: GCalendar) -> Bool {
+        guard let mine = rader["hjem.prove.rn.kalender.mine"] as? [String], !mine.isEmpty else { return k.eier == true && !k.erAnnens }
+        return mine.contains(k.calendarID)
+    }
+
     // MARK: Flere vegger
 
     private static let oppsettene = Vegg.profiler.flatMap { p in (p == "Tor" ? ["borte", "naer"] : ["borte"]).map { (p, $0) } }

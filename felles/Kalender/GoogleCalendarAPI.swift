@@ -58,7 +58,7 @@ enum GoogleCalendarAPI {
                       colorHex: item.backgroundColor ?? "#4285F4",
                       writable: item.accessRole == "owner" || item.accessRole == "writer",
                       primary: item.primary ?? false,
-                      eier: item.accessRole == "owner")
+                      eier: item.accessRole == "owner" && !GCalendar.erAnnens(item.id))
         }
         .sorted { ($0.primary ? 0 : 1, $0.name.lowercased()) < ($1.primary ? 0 : 1, $1.name.lowercased()) }
     }

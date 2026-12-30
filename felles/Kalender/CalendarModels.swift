@@ -14,6 +14,14 @@ struct GCalendar: Identifiable, Hashable, Sendable {
     /// Tor eier kalenderen (accessRole owner) – ikke delt fra andre. Valgfri, så gamle hurtigbuffere kan leses.
     var eier: Bool? = nil
 
+    /// En annens jobbkalender i foreningens domene (funksjonsadressene). Tor er administrator, så Google kaller ham eier av dem også
+    /// (30.12.2026: vakta til en annen sto på veggen hans, og «(digitalt)» ble skrevet i titlene deres).
+    static func erAnnens(_ id: String) -> Bool {
+        let id = id.lowercased()
+        return id.hasSuffix("@oslo.lokmann.no") && !id.contains("kasserer")
+    }
+    var erAnnens: Bool { Self.erAnnens(calendarID) }
+
     var id: String { accountID.uuidString + "|" + calendarID }
     var color: Color { Color(hex: colorHex) }
     /// Mørkere utgave av fargen, så tekst er lesbar på lys bakgrunn

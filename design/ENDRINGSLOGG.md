@@ -1645,3 +1645,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: én stor grønn plakat som summerer flere trykk, i stedet for ett blink per trykk. Krevde bygg (bro 6); utseendet endres siden over nett.
 - Hvorfor: Tor: «den ene skyver de andre vekk».
 - Angre: fjern `<Plakat />` i hjem-rn/App.tsx og send over nett, så kommer den gamle tilbake.
+
+## 30.12.2026 – Hjemme og Almanakk: riktige kalendere (Tor kl. 00.07 og 00.16)
+- Hva: veggen viser kalenderne i det private settet i Almanakk, også de delte. Andres jobbkalendere kan ikke velges for nye avtaler, og appene skriver ikke lenger «(digitalt)» i titlene deres.
+- Hvorfor: Tor: «Ja bare vis samme kalendere som Almanakk viser i Privat», og ja til å bare kunne se de andres.
+- Angre: revert commiten «Kalender: andres jobbkalendere kan bare leses».

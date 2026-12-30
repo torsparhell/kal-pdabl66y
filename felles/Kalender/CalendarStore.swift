@@ -758,10 +758,11 @@ final class CalendarStore: ObservableObject {
 
     func calendar(_ key: String) -> GCalendar? { calendars.first { $0.id == key } }
 
-    var writableCalendars: [GCalendar] { calendars.filter(\.writable) }
+    /// Kalenderne en ny hendelse kan lages i. De andres kan bare leses (Tor 30.12.2026).
+    var writableCalendars: [GCalendar] { calendars.filter { $0.writable && !$0.erAnnens } }
 
     var defaultCalendar: GCalendar? {
-        if let key = settings.defaultCalendar, let c = calendar(key), c.writable { return c }
+        if let key = settings.defaultCalendar, let c = calendar(key), c.writable, !c.erAnnens { return c }
         return writableCalendars.first(where: \.primary) ?? writableCalendars.first
     }
 

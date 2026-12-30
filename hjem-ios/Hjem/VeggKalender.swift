@@ -94,9 +94,15 @@ final class VeggKalender: ObservableObject {
         return try JSONDecoder().decode(Nøkkel.self, from: data)
     }
 
-    /// Månedsskjermen viser et kalendersett: bare Tors egne kalendere, uten dem han har slått av for flisa
+    private var sistSkjulte: Set<String>?
+
+    /// Det private settet kan være endret i Almanakk siden månedsskjermen satte sitt
+    func friskSett() { if let s = sistSkjulte { bareEgne(s) } }
+
+    /// Månedsskjermen viser et kalendersett: kalenderne i det private settet i Almanakk, uten dem han har slått av for flisa
     func bareEgne(_ skjulte: Set<String>) {
-        let nøkler = lager.calendars.filter { $0.eier == true && !skjulte.contains($0.id) }.map(\.id)
+        sistSkjulte = skjulte
+        let nøkler = lager.calendars.filter { RNBro.shared.paaVeggen($0) && !skjulte.contains($0.id) }.map(\.id)
         guard !nøkler.isEmpty else { return }
         let id = UUID(uuidString: "00000000-0000-0000-0000-00000000E66E")!
         var sett = CalendarSet(name: "Mine", calendarKeys: nøkler)
@@ -106,9 +112,9 @@ final class VeggKalender: ObservableObject {
         lager.settings.activeCalendarSet = id
     }
 
-    /// Alle hendelsene den dagen i Tors egne kalendere (til prikkene)
+    /// Alle hendelsene den dagen i kalenderne på veggen (til prikkene)
     func egne(_ dag: Date, skjulte: Set<String>) -> [CalEvent] {
-        lager.events(on: dag).filter { !skjulte.contains($0.calendarKey) && lager.calendar($0.calendarKey)?.eier == true && !nattRest($0, dag) }
+        lager.events(on: dag).filter { !skjulte.contains($0.calendarKey) && lager.calendar($0.calendarKey).map(RNBro.shared.paaVeggen) == true && !nattRest($0, dag) }
     }
 
     /// Nattevakt på dag to (Tor 27.12.2026): den står på dagen den starter, ikke en gang til
@@ -116,11 +122,11 @@ final class VeggKalender: ObservableObject {
         !e.allDay && e.start < Calendar.current.startOfDay(for: dag) && e.end.timeIntervalSince(e.start) < 86_400
     }
 
-    /// Bare Tors egne kalendere (ikke de andre har delt med ham)
+    /// Bare kalenderne i det private settet i Almanakk (Tor 30.12.2026)
     func hendelser(_ dag: Date, skjulte: Set<String> = []) -> [CalEvent] {
         lager.events(on: dag)
             .filter { !skjulte.contains($0.calendarKey) }
-            .filter { lager.calendar($0.calendarKey)?.eier == true && ($0.allDay || $0.end > Date()) }
+            .filter { lager.calendar($0.calendarKey).map(RNBro.shared.paaVeggen) == true && ($0.allDay || $0.end > Date()) }
             // En vakt som startet før i dag og ennå varer, vises fortsatt
             .filter { !(nattRest($0, dag) && $0.start >= Calendar.current.startOfDay(for: Date())) }
             .sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }

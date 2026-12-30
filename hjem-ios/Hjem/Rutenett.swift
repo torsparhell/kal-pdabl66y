@@ -589,7 +589,7 @@ struct FlisInnstillinger: View {
                 switch type {
                 case .kalender, .prikkalender:
                     Section("Kalendere") {
-                        ForEach(kalendere.calendars.filter { $0.eier == true }) { k in
+                        ForEach(kalendere.calendars.filter { RNBro.shared.paaVeggen($0) }) { k in
                             Toggle(k.name, isOn: Binding(
                                 get: { !(flis?.skjulte ?? []).contains(k.id) },
                                 set: { på in

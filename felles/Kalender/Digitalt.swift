@@ -27,9 +27,11 @@ enum Digitalt {
     }
 
     /// Om hendelsen er et digitalt møte: videolenke, eller sted som «Microsoft Teams-møte» / «Digitalt»
-    static func erDigital(sted: String?, notater: String?, video: URL?) -> Bool {
-        // Booket møterom = fysisk møte, også når Google har lagt til en Meet-lenke av seg selv (Tor 15.12.2026)
+    static func erDigital(sted: String?, notater: String?, video: URL?, gjester: [Attendee] = []) -> Bool {
+        // Booket møterom = fysisk møte, også når Google har lagt til en Meet-lenke av seg selv (Tor 15.12.2026). Rommet står ofte
+        // bare som gjest, ikke i stedet (30.12.2026: kasserermøtene i Møllergata ble merket digitale)
         if sted?.lowercased().contains("møterom") == true { return false }
+        if gjester.contains(where: { $0.name?.lowercased().contains("møterom") == true }) { return false }
         if video != nil || CalEvent.videoLenke([sted, notater]) != nil { return true }
         guard let s = sted?.lowercased(), !s.isEmpty else { return false }
         return s.range(of: #"\b(teams|zoom|google meet|webex|whereby|digital[te]?|videomøte|nettmøte)\b"#,
@@ -46,7 +48,7 @@ enum Digitalt {
 
     static func tittel(for draft: EventDraft, tittel: String) -> String {
         Self.tittel(tittel, digital: erDigital(sted: draft.location, notater: draft.notes,
-                                               video: draft.existing?.videoURL))
+                                               video: draft.existing?.videoURL, gjester: draft.attendees))
     }
 
     /// Hendelser som er forsøkt merket (lykkes eller ikke) – prøves ikke igjen
@@ -65,7 +67,7 @@ extension CalendarStore {
         Digitalt.kjorer = true
         defer { Digitalt.kjorer = false }
 
-        let egne = Set(calendars.filter { $0.writable && $0.eier == true }.map(\.id))
+        let egne = Set(calendars.filter { $0.writable && $0.eier == true && !$0.erAnnens && !erMoterom($0.id) }.map(\.id))
         guard !egne.isEmpty else { return }
         let naa = Date()
         var forsokt = Digitalt.forsokt
@@ -75,7 +77,7 @@ extension CalendarStore {
         for e in allEvents.values
         where egne.contains(e.calendarKey) && !e.allDay && e.end > naa && !e.id.hasPrefix("lokal-")
             && (!Digitalt.erMerket(e.title) || e.title.hasPrefix(Digitalt.gammeltMerke))
-            && Digitalt.erDigital(sted: e.location, notater: e.notes, video: e.videoURL) {
+            && Digitalt.erDigital(sted: e.location, notater: e.notes, video: e.videoURL, gjester: e.attendees) {
             // Gjentakende serie: endre serien én gang, ikke hver forekomst – men bare når alle forekomstene har
             // samme tittel. Har én forekomst fått egen tittel, endres bare den, så serien ikke får tittelen til én
             // forekomst (feiljakt gk-felles-15).

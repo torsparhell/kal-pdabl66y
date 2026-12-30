@@ -250,6 +250,7 @@ final class HendelseTester: XCTestCase {
         XCTAssertEqual(Digitalt.tittel("Styremøte (digitalt)", digital: true), "Styremøte (digitalt)")
         XCTAssertEqual(Digitalt.tittel("Teams med Per", digital: true), "Teams med Per")
         XCTAssertFalse(Digitalt.erDigital(sted: "Møterom 3", notater: nil, video: teams), "booket møterom er et fysisk møte")
+        XCTAssertFalse(Digitalt.erDigital(sted: "Møllergata 10", notater: nil, video: teams, gjester: [Attendee(email: "rom@test.no", name: "Møterom stort")]), "rommet er gjest")
         XCTAssertNil(CalEvent.videoLenke(["https://evilzoom.us/j/1", "https://test.no/zoom.us/"]))
         XCTAssertEqual(CalEvent.videoLenke([nil, "Bli med: https://us02web.zoom.us/j/12."])?.absoluteString, "https://us02web.zoom.us/j/12")
     }
@@ -348,6 +349,11 @@ final class KalenderkoTester: XCTestCase {
             XCTAssertEqual(s.event(e.id)?.start, e.start)
         }
         XCTAssertEqual(s.ko.count, foer)
+        // Google kaller administratoren eier: kollegaens kalender kan likevel ikke velges til nye hendelser (30.12.2026)
+        XCTAssertEqual(s.writableCalendars.map(\.id), [kal.id])
+    }
+    func testAndresJobbkalender() {
+        XCTAssertEqual(["Kollega@oslo.lokmann.no", "kasserer@oslo.lokmann.no", "rom@resource.calendar.google.com", "ola@test.no"].map(GCalendar.erAnnens), [true, false, false, false])
     }
     func testHelAdresse() {
         XCTAssertEqual(["ola@test.no", " <ola@test.no>, ", "ola", "ola@test", "ola@test.", "a@b.no c@d.no"].map(Attendee.helAdresse), ["ola@test.no", "ola@test.no", nil, nil, nil, nil])

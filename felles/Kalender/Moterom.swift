@@ -40,8 +40,7 @@ extension CalendarStore {
     /// er ikke med.
     func erAndresJobbkalender(_ key: String) -> Bool {
         guard let c = calendar(key) else { return false }
-        let id = c.calendarID.lowercased()
-        return id.hasSuffix("@oslo.lokmann.no") && !id.contains("kasserer") && !erMoterom(key)
+        return c.erAnnens && !erMoterom(key)
     }
 
     /// Kan hendelsen redigeres, flyttes og slettes herfra? Ikke i andres jobbkalendere eller kalendere Tor bare kan lese.

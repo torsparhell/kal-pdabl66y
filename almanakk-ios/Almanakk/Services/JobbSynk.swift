@@ -27,7 +27,7 @@ final class JobbSynk {
     func kjør(_ store: CalendarStore, jobb: JobbDetaljer?) {
         brukSvarFraJobb(store)
         guard !kjører, let jobb else { return }
-        let jobbKal = store.calendars.filter { Self.erJobb($0.name) && $0.writable }
+        let jobbKal = store.calendars.filter { Self.erJobb($0.name) && $0.writable && !$0.erAnnens }
         guard !jobbKal.isEmpty else { return }
         let keys = Set(jobbKal.map(\.id))
 
