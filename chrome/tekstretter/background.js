@@ -42,19 +42,43 @@ async function httpFeil(tjeneste, r) {
 // Den har en egen dør for denne utvidelsen. Uten modellnavn velger den en som alt står inne, ellers laster den en selv,
 // og den kaster aldri ut en modell Tor bruker.
 const LOKAL_KI = 'http://127.0.0.1:9932/api/utvidelse/';
-let brukteLokalKI = false;
-const lokalKi = (sti, kropp, signal) =>
-  fetch(LOKAL_KI + sti, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LokalKI': '1' }, body: JSON.stringify(kropp || {}), signal });
+let brukteLokalKI = ''; // døra vi sist brukte, så vi kan be den slippe modellen
+const kallLokalKi = (rot, sti, kropp, signal) =>
+  fetch(rot + sti, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LokalKI': '1' }, body: JSON.stringify(kropp || {}), signal });
+
+// Andre PC-er når Lokal KI over Tailscale. PC-en med appen deler adressen sin gjennom Chrome-synken (ligger aldri i koden).
+const FJERNADRESSE = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:\d{4,5}$/;
+async function delAdressen() {
+  try {
+    const { adresse } = await (await kallLokalKi(LOKAL_KI, 'adresse')).json();
+    if (FJERNADRESSE.test(adresse || '') && (await chrome.storage.sync.get('lokalKiAdresse')).lokalKiAdresse !== adresse) await chrome.storage.sync.set({ lokalKiAdresse: adresse });
+  } catch {}
+}
+// Først Lokal KI på denne PC-en, ellers den på PC-en hjemme.
+async function lokalKi(sti, kropp, signal) {
+  try {
+    const r = await kallLokalKi(LOKAL_KI, sti, kropp, signal);
+    brukteLokalKI = LOKAL_KI;
+    delAdressen();
+    return r;
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    const { lokalKiAdresse } = await chrome.storage.sync.get('lokalKiAdresse');
+    if (!FJERNADRESSE.test(lokalKiAdresse || '')) throw e;
+    brukteLokalKI = lokalKiAdresse + '/api/utvidelse/';
+    return kallLokalKi(brukteLokalKI, sti, kropp, signal);
+  }
+}
 
 // Ber Lokal KI slippe modellen den lastet for oss (grafikkminnet blir ledig igjen).
 async function unloadLocal() {
-  if (!brukteLokalKI) return;
-  brukteLokalKI = false;
-  try { await lokalKi('slipp'); } catch {}
+  const rot = brukteLokalKI;
+  if (!rot) return;
+  brukteLokalKI = '';
+  try { await kallLokalKi(rot, 'slipp'); } catch {}
 }
 
 async function correctLokalKI(msg) {
-  brukteLokalKI = true;
   const signal = AbortSignal.timeout(LOCAL_TIMEOUT_MS * 2); // modellen må kanskje lastes inn først
   try {
     const r = await lokalKi('retting', { system: SYSTEM, bruker: buildUserPrompt(msg, 600), skjema: SCHEMA }, signal);
@@ -62,7 +86,7 @@ async function correctLokalKI(msg) {
     return parseJson((await r.json()).tekst || '');
   } catch (e) {
     if (signal.aborted) throw new LocalError('slow', 'Lokal KI brukte for lang tid. Skjermkortet er kanskje opptatt.');
-    if (e instanceof TypeError) throw new LocalError('down', 'Fikk ikke kontakt med Lokal KI.');
+    if (e instanceof TypeError) throw new LocalError('down', 'Fikk ikke kontakt med Lokal KI. Er PC-en hjemme på?');
     throw e;
   }
 }
