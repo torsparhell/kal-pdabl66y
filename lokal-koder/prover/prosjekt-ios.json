@@ -1,7 +1,7 @@
 {
  "type": "ios iphone swiftui swift",
  "mapper": ["Abo", "AboTester"], "endelser": "\\.swift$",
- "laast": ["Abo/Modell.swift", "Abo/AboApp.swift", "AboTester/Bilde.swift"],
+ "laast": ["Abo/Modell.swift", "Abo/AboApp.swift", "AboTester/Bilde.swift", "AboUITester/Skjermbilde.swift"],
  "skrivbart": ["^Abo/[^.]*\\.swift$", "^AboTester/[^.]*\\.swift$"],
  "testfil": "^AboTester/", "fasitfil": "AboTester/FasitTest.swift",
  "kompileringsfeil": "\\.swift:\\d+:\\d+: error:|Testing cancelled because the build failed|BUILD FAILED",
