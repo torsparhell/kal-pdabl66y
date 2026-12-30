@@ -592,6 +592,15 @@ async function digitalt(k: { id: string; navn: string; rolle: string }, token: s
   try {
     const [c] = await sql`select tekst from public.config where id = 'digitalt-merking'`;
     const o = c ? JSON.parse(c.tekst) : {};
+    // Engangsjobb (Tor 30.12.2026 kl. 14.59): tar «(digitalt)» ut av møtene som står i "fjern", og bare dem. Fjernes når den er kjørt
+    for (const id of (o.fjern?.[k.id] ?? []) as string[]) {
+      const adr = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(k.id)}/events/${encodeURIComponent(id)}`, h = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+      const e = await (await fetch(adr, { headers: h })).json(), t = String(e.summary ?? "");
+      if (!/\s*\(digitalt\)\s*$/i.test(t)) { await logg("digitalt-fjern", `${k.navn} ${id}: urørt «${t}» ${e.error?.message ?? ""}`); continue; }
+      const r = await fetch(adr + "?sendUpdates=none", { method: "PATCH", headers: h, body: JSON.stringify({ summary: t.replace(/\s*\(digitalt\)\s*$/i, "") }) });
+      const j = await r.json().catch(() => ({}));
+      await logg("digitalt-fjern", `${k.navn} ${id}: ${r.status} «${t}» → «${j.summary ?? j.error?.message ?? ""}»`);
+    }
     if (!o.paa || !(o.kalendere ?? []).includes(k.id) || !["owner", "writer"].includes(k.rolle)) return;
     const avgjort = new Set<string>((await sql`select nokkel from innsamling.digitalt where kalender_id = ${k.id} and utfall <> 'prov'`).map((r) => r.nokkel as string));
     let n = 0;
