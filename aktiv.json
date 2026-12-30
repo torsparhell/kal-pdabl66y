@@ -1,15 +1,6 @@
 {
- "navn": "gjory-opencode-muse-rask",
- "slag": "opencode",
- "app": "gjory",
- "basis": "bit-glimmer-3-rask-hoy",
- "spes": {
-  "args": {
-   "parallel": "1"
-  },
-  "kontekst": 131072
- },
- "min": 90,
+ "navn": "ferdig",
+ "slag": "ferdig",
  "run": "52711695642",
- "tid": "2026-12-30T11:15:16.563Z"
+ "tid": "2026-12-30T12:09:01.025Z"
 }
