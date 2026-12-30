@@ -1,15 +1,16 @@
 {
- "navn": "innboks-muse-rask",
+ "navn": "innboks-muse-liten",
  "slag": "opencode",
  "app": "gjory-ios",
- "basis": "bit-glimmer-3-rask-hoy",
+ "basis": "glimmer-liten",
  "spes": {
   "args": {
+   "reasoning-effort": "high",
    "parallel": "1"
   },
   "kontekst": 65536
  },
  "min": 20,
  "run": "52711695642",
- "tid": "2026-12-30T09:29:03.187Z"
+ "tid": "2026-12-30T09:32:53.353Z"
 }
