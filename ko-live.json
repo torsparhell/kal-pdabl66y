@@ -250,11 +250,25 @@
   "basis": "bit-glimmer-3-rask-hoy",
   "spes": {
    "args": {
-    "parallel": "2"
+    "parallel": "3"
    },
    "kontekst": 131072
   },
   "min": 90
+ },
+ {
+  "navn": "innboks-qwen",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
  },
  {
   "navn": "rett-gjory-seks-av-qwen-2",
@@ -439,5 +453,74 @@
    "kontekst": 131072
   },
   "min": 60
+ },
+ {
+  "navn": "innboks-muse-rask",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
+ },
+ {
+  "navn": "innboks-muse-liten",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "glimmer-liten",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
+ },
+ {
+  "navn": "innboks-gemma12",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "gemma-4-12b",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
+ },
+ {
+  "navn": "innboks-gptoss",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "gpt-oss-20b",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
+ },
+ {
+  "navn": "innboks-qwen-liten",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "qwen-liten",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 65536
+  },
+  "min": 20
  }
 ]
