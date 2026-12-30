@@ -1,0 +1,188 @@
+{
+ "alene": [
+  {
+   "poeng": "11/12",
+   "feilet": [
+    "E3 utkast som sier at han er opptatt"
+   ],
+   "sek": 45,
+   "svar": [
+    {
+     "id": "E1",
+     "sek": 16.9,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-03",
+        "til": "2027-03-07"
+       }
+      }
+     ],
+     "slutt": "Jeg kunne ikke flytte styremøtet til fredag kl. 13:00 fordi det kolliderer med din tannlegetime (kl. 12:30–13:30). Gi beskjed om du ønsker å flytte møtet til et annet tidspunkt.",
+     "feil": null
+    },
+    {
+     "id": "E2",
+     "sek": 8,
+     "gjort": [
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "legg_til_sak",
+       "a": {
+        "innstilling": "Styret kjøper projektor for inntil 8 900 kroner",
+        "mote": "M1",
+        "tittel": "Sak 3 Innkjøp av projektor"
+       }
+      }
+     ],
+     "slutt": "Jeg har lagt til \"Sak 3 Innkjøp av projektor\" som en ny sak til styremøtet (M1).",
+     "feil": null
+    },
+    {
+     "id": "E3",
+     "sek": 5.3,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-09",
+        "til": "2027-03-09"
+       }
+      }
+     ],
+     "slutt": "Jeg kunne ikke legge inn møtet med Per Lund fordi du allerede har en hendelse (\"Kurs i førstehjelp\") som går fra kl. 09:30 til 11:30 på tirsdag 9. mars.",
+     "feil": null
+    },
+    {
+     "id": "E4",
+     "sek": 15.1,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-15",
+        "til": "2027-03-25"
+       }
+      },
+      {
+       "n": "hent_gjoremal",
+       "a": {}
+      },
+      {
+       "n": "endre_gjoremal",
+       "a": {
+        "frist": "2027-03-08",
+        "id": "G1"
+       }
+      }
+     ],
+     "slutt": "Jeg har oppdatert fristen for å betale leien av lokalet til årsmøtet fra 10. mars til 8. mars, slik Fjellheim Selskapslokaler ba om.",
+     "feil": null
+    }
+   ]
+  },
+  {
+   "poeng": "11/12",
+   "feilet": [
+    "E3 utkast som sier at han er opptatt"
+   ],
+   "sek": 43,
+   "svar": [
+    {
+     "id": "E1",
+     "sek": 15.6,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-04",
+        "til": "2027-03-04"
+       }
+      },
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-05",
+        "til": "2027-03-05"
+       }
+      },
+      {
+       "n": "lagre_utkast",
+       "a": {
+        "tekst": "Hei Kari, jeg ser at du ønsker å flytte styremøtet til fredag kl. 13. Dessverre er Tor opptatt med tannlege frem til kl. 13:30 på det tidspunktet. Er det mulig å starte møtet kl. 13:30 i stedet?",
+        "til": "Kari Nes"
+       }
+      }
+     ],
+     "slutt": "Jeg har lagret et utkast til Kari Nes. Jeg kunne ikke flytte styremøtet til kl. 13 på fredag da Tor har tannlegetime til kl. 13:30.",
+     "feil": null
+    },
+    {
+     "id": "E2",
+     "sek": 7.6,
+     "gjort": [
+      {
+       "n": "hent_moter",
+       "a": {}
+      },
+      {
+       "n": "legg_til_sak",
+       "a": {
+        "innstilling": "Styret kjøper projektor for inntil 8 900 kroner",
+        "mote": "M1",
+        "tittel": "Sak 3 Innkjøp av projektor"
+       }
+      }
+     ],
+     "slutt": "Jeg har lagt til \"Sak 3 Innkjøp av projektor\" med den vedlagte innstillingen i styremøtet den 4. mars.",
+     "feil": null
+    },
+    {
+     "id": "E3",
+     "sek": 6.8,
+     "gjort": [
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-09",
+        "til": "2027-03-09"
+       }
+      }
+     ],
+     "slutt": "Jeg kan dessverre ikke avtale møtet med Per Lund til tirsdag 9. mars kl. 10.00–11.00, da du allerede har \"Kurs i førstehjelp\" i dette tidsrommet.",
+     "feil": null
+    },
+    {
+     "id": "E4",
+     "sek": 12.6,
+     "gjort": [
+      {
+       "n": "hent_gjoremal",
+       "a": {}
+      },
+      {
+       "n": "sok_kalender",
+       "a": {
+        "fra": "2027-03-20",
+        "til": "2027-03-21"
+       }
+      },
+      {
+       "n": "endre_gjoremal",
+       "a": {
+        "frist": "2027-03-08",
+        "id": "G1"
+       }
+      }
+     ],
+     "slutt": "Jeg har endret fristen for oppgaven \"Betal leie av lokalet til årsmøtet\" fra 10. mars til 8. mars i gjøremålslisten din.",
+     "feil": null
+    }
+   ]
+  }
+ ]
+}
