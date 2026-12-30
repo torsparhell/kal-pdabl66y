@@ -9,7 +9,7 @@ extension Motor {
     @discardableResult
     func send() -> Sendeutfall {
         guard !utkast.tomt else { return .tomt }
-        guard svarer == nil else { return .opptatt }
+        guard !svarer(ink?.id ?? utkastId) else { return .opptatt }
         let bilder = utkast.vedlegg.contains { $0.type == .bilde }
         if let ink {
             guard koblet else { inkVenter = true; nyttForsok(); return .venterPaaKontakt }
@@ -52,11 +52,11 @@ extension Motor {
     private func venteutkast(_ v: Skjermvalg.Ventende) -> Utkast { v.samtale == utkastId ? utkast : lager.utkast(v.samtale) }
 
     func sjekkVentende() {
-        if let ink, inkVenter, svarer == nil {
+        if let ink, inkVenter, !svarer(ink.id) {
             if utkast.tomt { inkVenter = false }
             else if let m = mottaker, m.erKlar, !utkast.vedlegg.contains(where: { $0.type == .bilde }) || serBilder(m.id) { sendNaa(ink.id, utkast, m.id) }
         }
-        guard let v = valg.ventende, svarer == nil else { return }
+        guard let v = valg.ventende, !svarer(v.samtale) else { return }
         let alder = Date().timeIntervalSince(v.tid)
         guard alder < tider.ventendeMaks else { valg.ventende = nil; return }
         let u = venteutkast(v)
@@ -75,7 +75,7 @@ extension Motor {
 
     /// Fra «Snakk sammen»: rett til modellen, uten å røre det som står i skrivefeltet. false når ingen modell er klar.
     func siHoyt(_ tekst: String, bilde: Vedlegg?) -> Bool {
-        guard ink == nil, svarer == nil, let m = mottaker, m.erKlar else { return false }
+        guard ink == nil, !svarer(utkastId), let m = mottaker, m.erKlar else { return false }
         let mitt = utkast
         sendNaa(utkastId, Utkast(tekst: tekst, vedlegg: bilde.map { [$0] } ?? []), m.id, muntlig: true)
         utkast = mitt
@@ -108,7 +108,7 @@ extension Motor {
 
     /// Samme spørsmål til en annen modell. Svarene blir liggende ved siden av hverandre.
     func prov(_ modell: String, paa melding: Int) {
-        guard svarer == nil, let a = apen, a.meldinger.indices.contains(melding), a.meldinger[melding].rolle == .svar else { return }
+        guard let a = apen, !svarer(a.id), a.meldinger.indices.contains(melding), a.meldinger[melding].rolle == .svar else { return }
         let navn = tilstand?.navn(modell) ?? modell
         endre(a.id) { s in
             s.meldinger[melding].varianter.removeAll { $0.modell == modell }
@@ -120,7 +120,7 @@ extension Motor {
 
     /// Prøver det siste svaret om igjen, etter en feil eller et brudd
     func svarIgjen() {
-        guard svarer == nil, let a = apen, let siste = a.meldinger.last, siste.rolle == .svar, let v = siste.varianter.last else { return }
+        guard let a = apen, !svarer(a.id), let siste = a.meldinger.last, siste.rolle == .svar, let v = siste.varianter.last else { return }
         if siste.varianter.count > 1 { return prov(v.modell, paa: a.meldinger.count - 1) }
         let klar = tilstand?.lastet(v.modell)?.erKlar == true ? v.modell : mottaker.flatMap { $0.erKlar ? $0.id : nil }
         if koblet, let klar {
@@ -135,13 +135,18 @@ extension Motor {
         send()
     }
 
-    func stopp() {
+    /// Stopper svaret i én samtale, uten tall den som er framme
+    func stopp(_ id: String? = nil) {
+        guard let id = id ?? apen?.id, let k = kjorende[id] else { return }
         // PC-en skriver videre til den får beskjed
-        if let svarId, let t = tjeneste { Task { try? await t.stoppSvar(svarId) } }
-        jobb?.cancel()
+        if let sid = k.svarId, let t = tjeneste { Task { try? await t.stoppSvar(sid) } }
+        k.jobb?.cancel()
     }
-    /// iOS gir ikke mer tid i bakgrunnen
-    func stoppIBakgrunnen() { stoppgrunn = .bakgrunn; jobb?.cancel(); lagreAlt() }
+    /// iOS gir ikke mer tid i bakgrunnen. Svar PC-en ikke kan hente fram igjen, stoppes her.
+    func stoppIBakgrunnen() {
+        for (id, k) in kjorende where k.svarId == nil { stoppgrunner[id] = .bakgrunn; k.jobb?.cancel() }
+        lagreAlt()
+    }
 
     private func kjor(_ id: String, _ nr: Int, _ vnr: Int, _ modell: String, muntlig: Bool = false) {
         guard let t = tjeneste, let s = post(id)?.samtale else { return }
@@ -153,9 +158,8 @@ extension Motor {
                          samtale: id, torsTekst: s.meldinger.filter { $0.rolle == .bruker && !$0.tekst.isEmpty }.map(\.tekst), privat: s.erPrivat ? true : nil, nett: s.nettAv ? false : nil)
         if Self.erInk(id) { k.inkognito = id; k.samtale = nil; k.torsTekst = nil; k.privat = nil; k.nett = nil }
         if tilstand?.kanFortsette == true, !Self.erInk(id) { k.svarId = UUID().uuidString.lowercased() }
-        svarer = id
-        svarId = k.svarId
-        stoppgrunn = nil
+        kjorende[id] = Kjorende(svarId: k.svarId)
+        stoppgrunner[id] = nil
         vedEndring?(self)
         @MainActor func endreSvar(_ f: (inout Variant) -> Void) {
             endre(id, lagre: false) { s in
@@ -164,7 +168,7 @@ extension Motor {
             }
         }
         endreSvar { $0.status = .skriver }
-        jobb = Task { [tider] in
+        kjorende[id]?.jobb = Task { [tider] in
             var tekst = "", tanke = "", tegnet = Date.distantPast, ferdig = false, feil: Motorfeil?
             var lagret = Date()
             @MainActor func tegn() {
@@ -207,7 +211,7 @@ extension Motor {
             } catch { feil = Motorfeil.av(error) }
             tegn()
             let avbrutt = Task.isCancelled
-            if avbrutt { feil = stoppgrunn }
+            if avbrutt { feil = self.stoppgrunner[id] }
             endreSvar { v in
                 v.hvorfor = nil
                 if let feil { v.status = .feil; v.feilkode = feil.kode; v.feiltekst = feil.tekst }
@@ -221,8 +225,9 @@ extension Motor {
 
     private func svarFerdig(_ id: String, _ feil: Motorfeil?, avbrutt: Bool) {
         lagreSamtale(id)
-        svarer = nil; jobb = nil; svarId = nil
+        kjorende[id] = nil; stoppgrunner[id] = nil
         if Self.erInk(id) { if feil?.kode == "INKOGNITO_BORTE" { sjekkInk() } else { sendInk(id) } }
+        if feil == nil, !avbrutt, !Self.erInk(id), id != valg.samtale, !valg.ulest.contains(id) { valg.ulest.append(id) }
         if let feil { feil.logg(.chat); if feil.borte != nil { sjekkKontakt() } }
         else if !avbrutt {
             let d = Self.dag()

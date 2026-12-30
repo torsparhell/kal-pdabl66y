@@ -27,7 +27,7 @@ extension Motor {
     /// Noe annet bruker regnekraften, eller en del av modellen går på prosessoren
     var gaarBegrenset: Bool {
         guard let m = mottaker else { return false }
-        return m.prosentPaaKort < 100 || (svarer == nil && m.status == .klar && (tilstand?.gpu.last ?? 0) >= 50)
+        return m.prosentPaaKort < 100 || (!svarerNoen && m.status == .klar && (tilstand?.gpu.last ?? 0) >= 50)
     }
 }
 
@@ -62,7 +62,7 @@ struct Statusark: View {
                             HStack {
                                 Text("Regnekraft").font(.subheadline.weight(.semibold))
                                 Spacer()
-                                Text("\(motor.svarer == nil ? "opptatt" : "svarer, bruker") \(Int(last)) %").font(.footnote)
+                                Text("\(!motor.svarerNoen ? "opptatt" : "svarer, bruker") \(Int(last)) %").font(.footnote)
                                     .foregroundStyle(motor.gaarBegrenset ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                             }
                             ProgressView(value: min(max(last, 0), 100), total: 100).tint(motor.gaarBegrenset ? .orange : .accentColor)

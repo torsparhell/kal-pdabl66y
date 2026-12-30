@@ -43,12 +43,13 @@ extension Motor {
     func aapne(_ id: String?) {
         guard id != valg.samtale || ink != nil else { return }
         if ink != nil { lukkInk() } else { lagreUtkast() }
-        for i in poster.keys where i != svarer && i != id { poster[i] = nil }
+        for i in poster.keys where !svarer(i) && i != id { poster[i] = nil }
         valg.samtale = id
+        if let id { valg.ulest.removeAll { $0 == id } }
         apen = id.flatMap { post($0)?.samtale }
         bytterUtkast = true; utkast = lager.utkast(utkastId); bytterUtkast = false
         if id == nil { velg(nySamtale: true) }
-        guard let id, id != svarer else { return }
+        guard let id, !svarer(id) else { return }
         Task { await friskOpp(id) }
     }
     /// Henter samtalen på nytt fra PC-en hvis den er endret der
@@ -56,7 +57,7 @@ extension Motor {
         guard let t = tjeneste, post(id)?.skitten != true else { return }
         do {
             guard let s = try await t.samtale(id) else { return }
-            guard id != svarer, poster[id]?.skitten != true, poster[id]?.samtale.endret != s.endret else { return }
+            guard !svarer(id), poster[id]?.skitten != true, poster[id]?.samtale.endret != s.endret else { return }
             settFraServer(s)
         } catch {
             if post(id) == nil { vis(Motorfeil.av(error), .samtaler) { [weak self] in Task { await self?.friskOpp(id) } } }
@@ -113,11 +114,11 @@ extension Motor {
     }
     /// Gir samtalen tilbake, så den kan angres
     func slett(_ id: String) -> Samtale? {
-        guard id != svarer else { return nil }
+        guard !svarer(id) else { return nil }
         let s = post(id)?.samtale
         poster[id] = nil; lokale[id] = nil; fjerne[id] = nil
         if !valg.slettet.contains(id) { valg.slettet.append(id) }
-        valg.rull[id] = nil
+        valg.rull[id] = nil; valg.ulest.removeAll { $0 == id }
         if valg.samtale == id { aapne(nil) }
         lager.slett(id)
         nyListe()
@@ -125,6 +126,9 @@ extension Motor {
         return s
     }
     func angreSlett(_ s: Samtale) { leggInn(s); Task { await synk() } }
+    func settUlest(_ id: String, _ ulest: Bool) {
+        if ulest { if !valg.ulest.contains(id) { valg.ulest.append(id) } } else { valg.ulest.removeAll { $0 == id } }
+    }
 
     /// Ny samtale med alt til og med denne meldingen
     func nyGren(fra melding: Int) {
@@ -153,7 +157,7 @@ extension Motor {
         guard ink == nil, let id = valg.samtale else { return }
         valg.rull[id] = .init(melding: melding, bunn: bunn)
     }
-    func lagreAlt() { utsatt.altNa(); lagreUtkast(); if let svarer { lagreSamtale(svarer) }; lager.ferdig() }
+    func lagreAlt() { utsatt.altNa(); lagreUtkast(); for i in kjorende.keys { lagreSamtale(i) }; lager.ferdig() }
 
     // MARK: Lik på PC-en og her
 
@@ -183,7 +187,7 @@ extension Motor {
             valg.slettet.removeAll { $0 == id }
         }
         var paaPC = Dictionary(try await t.samtaler().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for (id, l) in lokale where l.skitten && id != svarer {
+        for (id, l) in lokale where l.skitten && !svarer(id) {
             try await send(id, t, paaPC[id])
             // Lista ble hentet før denne ble sendt. Uten dette så den ut som slettet på PC-en, og forsvant her.
             if let n = lokale[id], !n.skitten { paaPC[id] = n.hode }
@@ -194,7 +198,7 @@ extension Motor {
         fjerne = paaPC
         nyListe()
         // De nyeste ligger på enheten, så de kan leses uten nett
-        for h in paaPC.values.sorted(by: { $0.endret > $1.endret }).prefix(60) where !valg.slettet.contains(h.id) && h.id != svarer {
+        for h in paaPC.values.sorted(by: { $0.endret > $1.endret }).prefix(60) where !valg.slettet.contains(h.id) && !svarer(h.id) {
             if let l = lokale[h.id], l.skitten || l.grunnlag == h.endret { continue }
             if let s = try await t.samtale(h.id), lokale[h.id]?.skitten != true { settFraServer(s) }
         }
@@ -223,7 +227,7 @@ extension Motor {
         poster[id] = n
         lokale[id] = Lokalt(hode: n.samtale.hode, grunnlag: n.grunnlag, skitten: n.skitten)
         lager.lagre(n)
-        if id != valg.samtale, id != svarer, !n.skitten { poster[id] = nil }
+        if id != valg.samtale, !svarer(id), !n.skitten { poster[id] = nil }
     }
 
     // MARK: Søk

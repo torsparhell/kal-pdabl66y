@@ -43,7 +43,7 @@ extension Motor {
     }
     func aapneInk(_ id: String) async -> Bool {
         guard Self.erInk(id), let t = tjeneste else { return false }
-        if id == svarer, let s = poster[id]?.samtale, let h = inkliste.first(where: { $0.id == id }) { return visInk(h, s) }
+        if svarer(id), let s = poster[id]?.samtale, let h = inkliste.first(where: { $0.id == id }) { return visInk(h, s) }
         do {
             let (h, s) = try await t.lesInkognito(id)
             return visInk(h, s)
@@ -57,7 +57,7 @@ extension Motor {
     private func visInk(_ h: Inkhode, _ s: Samtale) -> Bool {
         aapne(nil)
         lagreUtkast()   // det vanlige, før inkognito tar over skrivefeltet
-        for i in poster.keys where Self.erInk(i) && i != svarer { poster[i] = nil }
+        for i in poster.keys where Self.erInk(i) && !svarer(i) { poster[i] = nil }
         ink = h
         inkLagretAntall = h.lagret ? s.meldinger.count : 0
         poster[h.id] = Lagret(samtale: s, grunnlag: nil, skitten: false)
@@ -72,21 +72,37 @@ extension Motor {
         inkutkast[i.id] = utkast.tomt ? nil : utkast
         ink = nil; inkVenter = false; apen = nil
         inkslett?.cancel(); inkslett = nil
-        if svarer != i.id { poster[i.id] = nil }
+        if !svarer(i.id) { poster[i.id] = nil }
     }
     private func glemInk(_ id: String) {
         inkutkast[id] = nil
         inkliste.removeAll { $0.id == id }
-        if svarer == id { stopp() }
+        stopp(id)
         if ink?.id == id { utkast = Utkast(); aapne(nil); inkBorte += 1 }   // aapne(nil) henter det vanlige utkastet tilbake
         poster[id] = nil
     }
     func slettInk(_ id: String) {
         guard let t = tjeneste else { return }
+        slettetInk = poster[id]?.samtale   // til angre, før den glemmes
         glemInk(id)
         Task { [weak self] in
+            if self?.slettetInk == nil { self?.slettetInk = try? await t.lesInkognito(id).1 }   // hent før sletting, så angre kan gjenoppstille den
             do { try await t.kall("DELETE", "inkognito/" + id) } catch { self?.vis(Motorfeil.av(error), .inkognito) { [weak self] in self?.slettInk(id) } }
             await self?.hentInkliste()
+        }
+    }
+    /// Gjenoppstiller sist slettet inkognito-samtale på PC-en, med ny id, og viser den framme
+    func angreSlettInk() {
+        guard let t = tjeneste, let s = slettetInk else { return }
+        slettetInk = nil
+        Task { [weak self] in
+            do {
+                let h = try await t.nyInkognito(fra: nil)
+                var ny = s; ny.id = h.id
+                try await t.skrivInkognito(ny)
+                guard let self else { return }
+                if self.visInk(h, ny) { /* vist framme */ }
+            } catch { self?.vis(Motorfeil.av(error), .inkognito) }
         }
     }
     func slettInkLagret(_ id: String) {
@@ -100,7 +116,7 @@ extension Motor {
     var inkErLagret: Bool { ink?.lagret == true && inkLagretAntall == apen?.meldinger.count }
     /// Hele samtalen lagres på PC-en
     func lagreInk() {
-        guard let i = ink, let t = tjeneste, svarer != i.id, let n = apen?.meldinger.count, n > 0 else { return }
+        guard let i = ink, let t = tjeneste, !svarer(i.id), let n = apen?.meldinger.count, n > 0 else { return }
         let forrige = sendInk(i.id)
         Task { [weak self] in
             await forrige?.value
@@ -123,7 +139,7 @@ extension Motor {
                 let h = try await t.skrivInkognito(s)
                 guard let self else { return }
                 if self.ink?.id == id { self.ink = h; self.ventPaaSletting() }
-                else if self.svarer != id { self.poster[id] = nil }
+                else if !self.svarer(id) { self.poster[id] = nil }
             } catch {
                 let f = Motorfeil.av(error)
                 if f.kode == "INKOGNITO_BORTE" { self?.glemInk(id) } else { self?.vis(f, .inkognito) }
@@ -138,13 +154,13 @@ extension Motor {
         guard let i = ink, let d = i.slettes else { return }
         inkslett = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(1, d.timeIntervalSinceNow + 1)))
-            guard let self, !Task.isCancelled, self.ink?.id == i.id, self.svarer != i.id else { return }
+            guard let self, !Task.isCancelled, self.ink?.id == i.id, !self.svarer(i.id) else { return }
             self.glemInk(i.id)
         }
     }
     /// Etter et brudd eller når appen kommer fram: er den slettet imens (PC-en er startet på nytt), forsvinner den her
     func sjekkInk() {
-        guard let i = ink, svarer != i.id, let t = tjeneste else { return }
+        guard let i = ink, !svarer(i.id), let t = tjeneste else { return }
         if let d = i.slettes, d < Date() { return glemInk(i.id) }
         Task { [weak self] in
             do { let h = try await t.lesInkognito(i.id).0; if self?.ink?.id == i.id { self?.ink = h; self?.ventPaaSletting() } }

@@ -60,7 +60,7 @@ enum Chatbit: Equatable, Sendable {
         if let v = r.venter { ut.append(.venter(tekst: v.tekst ?? "Venter på modellen.", sekunder: v.lastetidSek)) }
         if let n = r.kuttet, n > 0 { ut.append(.kuttet(n)) }
         if r.privat { ut.append(.privat) }
-        if let v = r.verktoy, v.status == "leser", let t = v.tekst, !t.isEmpty { ut.append(.leser(t)) }
+        if let v = r.verktoy, let t = v.tekst, !t.isEmpty { ut.append(.leser(t)) }   // også venting på godkjennelse og roboter-sjekk: teksten skal synes
         if let c = r.choices.first {
             if let t = c.delta?.reasoning_content, !t.isEmpty { ut.append(.tanke(t)) }
             if let t = c.delta?.content, !t.isEmpty { ut.append(.tekst(t)) }

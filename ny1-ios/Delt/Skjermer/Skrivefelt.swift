@@ -62,6 +62,7 @@ struct Skrivefelt: View {
                     Button("Ta bilde", systemImage: "camera") { kamera = true }
                     #endif
                     Button("Velg bilde", systemImage: "photo") { velgBilde = true }
+                    if Utklipp.harBilde { Button("Lim inn bilde", systemImage: "clipboard") { if let d = Utklipp.bilde { Task { await ramme.leggVed(d, "Bilde") } } } }
                 }
                 Button("Velg fil", systemImage: "doc") { velgFil = true }
                 Button("Ta opp til PC-ens talemodell", systemImage: "waveform.badge.mic") { taOpp(tilPC: true) }
@@ -93,7 +94,7 @@ struct Skrivefelt: View {
         if ramme.tale.tilstand == .tarOpp {
             HStack(spacing: 0) {
                 rund("checkmark", "Stopp og se over teksten", fylt: false) { ferdigSnakket(send: false) }
-                rund("arrow.up", "Stopp og send", fylt: true) { ferdigSnakket(send: true) }.disabled(motor.svarer != nil)
+                rund("arrow.up", "Stopp og send", fylt: true) { ferdigSnakket(send: true) }.disabled(motor.svarer(motor.apen?.id))
             }
         } else if motor.utkast.tomt {
             rund("mic", "Snakk inn tekst", fylt: false) { taOpp(tilPC: false) }
@@ -103,7 +104,7 @@ struct Skrivefelt: View {
                 fokus = false
                 #endif
                 ramme.send()
-            }.disabled(motor.svarer != nil).keyboardShortcut(.return, modifiers: .command)
+            }.disabled(motor.svarer(motor.apen?.id)).keyboardShortcut(.return, modifiers: .command)
         }
     }
     private func ferdigSnakket(send: Bool) {

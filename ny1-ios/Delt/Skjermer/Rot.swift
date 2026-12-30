@@ -5,6 +5,7 @@ import SwiftUI
 /// Navigasjonen, lik på iPhone og Mac. På Mac ligger modellene i et felt til høyre i vinduet.
 struct Rot: View {
     @Bindable var ramme: Ramme
+    @Environment(\.scenePhase) private var fase
     private var motor: Motor { ramme.motor }
 
     var body: some View {
@@ -18,10 +19,12 @@ struct Rot: View {
         #endif
         .modifier(Boblelag(boble: $ramme.boble))
         .modifier(Inkdeksel(paa: motor.ink != nil))
+        .preferredColorScheme(motor.valg.modus.colorScheme)
         .onChange(of: motor.inkBorte) { ramme.sti.removeAll { $0 == .samtale }; ramme.opplesing.stopp(); ramme.boble = Boble(tekst: "Inkognito-samtalen er slettet") }
         .onReceive(NotificationCenter.default.publisher(for: Inngang.ny)) { _ in inn() }
         .onOpenURL { u in if let i = Inngang.fra(u) { ramme.gaa(i) } }
         .onAppear { inn() }
+        .onChange(of: fase) { _, ny in if ny == .active { ramme.hentDeling() } }
         .onChange(of: ramme.sti) { gammel, ny in
             // Tilbake fra samtalen til startsiden: der begynner en ny. Den gamle ligger under Samtaler.
             if gammel.contains(.samtale), !ny.contains(.samtale) { ramme.sluttSnakk(); motor.aapne(nil) }
@@ -39,7 +42,10 @@ struct Rot: View {
             #endif
         }
     }
-    private func inn() { if let i = Inngang.venter { Inngang.venter = nil; ramme.gaa(i) } }
+    private func inn() {
+        if let i = Inngang.venter { Inngang.venter = nil; ramme.gaa(i) }
+        else { ramme.hentDeling() }   // delingsarket åpnet appen uten lenke: det som ligger klar, skal gå i gang
+    }
 
     @ViewBuilder private func side(_ s: Ramme.Side) -> some View {
         switch s {

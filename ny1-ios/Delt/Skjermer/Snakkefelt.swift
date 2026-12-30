@@ -26,9 +26,10 @@ struct Snakkefelt: View {
                 Button { ramme.sluttSnakk(skriv: true) } label: { Image(systemName: "keyboard").font(.title3).foregroundStyle(.tint).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel("Skriv i stedet").help("Skriv i stedet")
                 if [.skriverUt, .tenker].contains(snakk.tilstand) { Ring().frame(width: 20, height: 20) }
-                Bolge(nivaa: snakk.nivaa).frame(height: 28).opacity(snakk.tilstand == .av ? 0.3 : 1)
+                Bolge(nivaa: snakk.nivaa).frame(height: 28).opacity([.av, .stoppet].contains(snakk.tilstand) ? 0.3 : 1)
                 Text(status).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 if case .feil = snakk.tilstand { Liten("Prøv igjen", "arrow.clockwise") { snakk.stopp(); Task { await snakk.start() } } }
+                else if snakk.tilstand == .stoppet { Liten("Start på nytt", "arrow.clockwise") { snakk.stopp(); Task { await snakk.start() } } }
             }
             .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 2)
             .background(.background.secondary, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -68,6 +69,7 @@ struct Snakkefelt: View {
         case .venter: "Venter"
         case .tenker: "Tenker"
         case .svarer: "Svarer"
+        case .stoppet: "Mikrofonen er stoppet"
         case .ingenTilgang: "Lokal KI får ikke bruke mikrofonen"
         case .feil(let t): t
         }

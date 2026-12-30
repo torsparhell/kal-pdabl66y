@@ -23,7 +23,7 @@ struct Ny1App: App {
                 .onChange(of: fase, initial: true) { _, ny in
                     switch ny {
                     case .active: ramme.motor.iBakgrunnen = false; Bakgrunnstid.slutt(); ramme.motor.start(); ramme.motor.sjekkInk(); Task { await Feillogg.sendLagrede() }
-                    case .background: ramme.motor.iBakgrunnen = true; tilBakgrunnen()
+                    case .background: ramme.motor.iBakgrunnen = true; ramme.snakk?.stopp(); tilBakgrunnen()
                     default: ramme.motor.lagreAlt()
                     }
                 }
@@ -35,10 +35,10 @@ struct Ny1App: App {
         let m = ramme.motor
         m.lagreAlt()
         Utenfor.oppdater(m)
-        guard m.svarer != nil || m.valg.ventende != nil || Utenfor.laster(m) != nil else { m.pause(); return }
-        Bakgrunnstid.start { if m.svarer != nil, m.svarId == nil { m.stoppIBakgrunnen() }; m.lagreAlt(); m.pause() }
+        guard m.svarerNoen || m.valg.ventende != nil || Utenfor.laster(m) != nil else { m.pause(); return }
+        Bakgrunnstid.start { if m.svarerNoen { m.stoppIBakgrunnen() }; m.lagreAlt(); m.pause() }
         Task {
-            while Bakgrunnstid.holder, m.svarer != nil || m.valg.ventende != nil || Utenfor.laster(m) != nil { try? await Task.sleep(for: .seconds(1)) }
+            while Bakgrunnstid.holder, m.svarerNoen || m.valg.ventende != nil || Utenfor.laster(m) != nil { try? await Task.sleep(for: .seconds(1)) }
             if Bakgrunnstid.holder { m.pause(); Bakgrunnstid.slutt() }
         }
     }
