@@ -41,6 +41,32 @@
   "min": 90
  },
  {
+  "navn": "rett-gjory-seks-av-muse-rask",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
+  "navn": "rett-gjory-muse-tor-av-muse-rask-bevis",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
   "navn": "opencode-qwen-2",
   "slag": "opencode",
   "app": "abo-ios",
@@ -59,6 +85,100 @@
   "slag": "opencode",
   "app": "gjory-ios",
   "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
+  "navn": "gjory-ios-muse-rask",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 90
+ },
+ {
+  "navn": "gjory-ios-muse-rask-tor-feller-2",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 90
+ },
+ {
+  "navn": "rett-gjory-seks-av-qwen",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-qwen4-syn",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
+  "navn": "rett-gjory-seks-av-muse-rask-bevis",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 60
+ },
+ {
+  "navn": "gjory-ios-muse-liten-tor-feller",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "glimmer-liten",
+  "spes": {
+   "args": {
+    "reasoning-effort": "high",
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 90
+ },
+ {
+  "navn": "gjory-ios-muse-rask-tor-feller-bevis",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "bit-glimmer-3-rask-hoy",
+  "spes": {
+   "args": {
+    "parallel": "1"
+   },
+   "kontekst": 131072
+  },
+  "min": 90
+ },
+ {
+  "navn": "rett-gjory-seks-av-muse-liten",
+  "slag": "opencode",
+  "app": "gjory-ios",
+  "basis": "glimmer-liten",
   "spes": {
    "args": {
     "reasoning-effort": "high",
@@ -100,20 +220,6 @@
    "kontekst": 131072
   },
   "min": 60
- },
- {
-  "navn": "gjory-ios-muse-liten-tor-feller",
-  "slag": "opencode",
-  "app": "gjory-ios",
-  "basis": "glimmer-liten",
-  "spes": {
-   "args": {
-    "reasoning-effort": "high",
-    "parallel": "1"
-   },
-   "kontekst": 131072
-  },
-  "min": 90
  },
  {
   "navn": "gjory-ios-muse-kort",
