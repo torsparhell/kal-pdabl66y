@@ -9,8 +9,9 @@ export { bonusFor, ordne, utsatte } from './utsatt-regn';
 const RAD = 'husarbeid.utsatt', DAGER = 3, DOGN = 86400000;
 lest.utsatte = () => hent<Record<string, Utsettelse>>(RAD, {});
 
-export function utsett(id: string) {
-  const for_ = utsatte()[id];
-  skriv(RAD, { ...utsatte(), [id]: { ...for_, brukt: undefined, til: Date.now() + DAGER * DOGN } });
-  boble('Den får vente', () => { const u = { ...utsatte() }; if (for_) u[id] = for_; else delete u[id]; skriv(RAD, u); });
+/** Alle som står framme viker på én gang (Tor 30.12.2026), med én boble */
+export function utsett(ids: string[]) {
+  const for_ = utsatte(), til = Date.now() + DAGER * DOGN;
+  skriv(RAD, { ...for_, ...Object.fromEntries(ids.map((id) => [id, { ...for_[id], brukt: undefined, til }])) });
+  boble(ids.length > 1 ? 'De får vente' : 'Den får vente', () => { const u = { ...utsatte() }; for (const id of ids) { if (for_[id]) u[id] = for_[id]; else delete u[id]; } skriv(RAD, u); });
 }

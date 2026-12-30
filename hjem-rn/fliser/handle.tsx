@@ -30,7 +30,7 @@ function Handle(p: FlisProps) {
   const rull = useRull(p.valg), rest = (n: number) => <Resten tekst={`og ${n} til`} trykk={p.maksimer} />;
   const symbol = paa(p.valg.symbol) || look === 'ruter';
   const tett = paa(p.valg.tett) && !butikk;
-  const rad = (v: Punkt, str = tett ? 18 : 22, hoyde?: number) => <Vare key={v.id} v={v} str={str} hoyde={hoyde} symbol={symbol} hvem={paa(p.valg.hvem)} tett={tett} papir={look === 'kassalapp'} trykk={() => kryss(v)} />;
+  const rad = (v: Punkt, str = tett ? 18 : 22, hoyde: number | undefined = p.trang ? 38 : undefined) => <Vare key={v.id} v={v} str={str} hoyde={hoyde} symbol={symbol} hvem={paa(p.valg.hvem)} tett={tett} papir={look === 'kassalapp'} trykk={() => kryss(v)} />;
 
   const pleierRad = (n: number) => (brikker.length ? <View style={st.brikker}>{brikker.slice(0, n).map((t) => <Kn key={t} tekst={t} ikon="plus" trykk={() => leggTil(t)} />)}</View> : null);
 

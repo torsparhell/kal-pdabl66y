@@ -278,6 +278,7 @@ lik('lista over det som sendes, dekker feltene', [SENDES.length, Object.keys(vas
   lest.utsatte = () => ({ a: { til: na_ + 1000, sist: '2026-11-04', slag: 'gjort' as const } });
   lik('noe annet: den utsatte er borte', ordne(L, na_).map((x) => x.id), ['b']);
   lik('noe annet: alene står den likevel', ordne([L[0]], na_).map((x) => x.id), ['a']);
+  lik('noe annet: fylles på til tre', ordne(L, na_, 3).map((x) => x.id), ['b', 'a']);
   lik('noe annet: tilbake først', ordne([L[1], L[0]], na_ + 2000).map((x) => x.id), ['a', 'b']);
   lik('noe annet: bonus per uke', bonusFor('a', na_ + 2000), { poeng: 8, tekst: '8 uker siden sist' });
   lik('noe annet: ingen bonus mens den venter', bonusFor('a', na_), undefined);

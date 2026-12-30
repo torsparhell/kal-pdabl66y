@@ -1634,3 +1634,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: det gamle toner bort mens det nye toner inn og siger på plass, omtrent ett sekund.
 - Hvorfor: Tor: «bare poppe ut og inn», «litt jarring».
 - Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: rolig bytte i Smartflisa».
+
+## 30.12.2026 – Hjemme: tre husarbeid med byttesymbol, og tettere handleliste i Smartflisa (Tor kl. 11.20–11.21)
+- Hva: to–tre husarbeid i stedet for ett, symbol i stedet for «Noe annet»-knapp, tettere varerader.
+- Hvorfor: Tor: «alltid skal vise to eller tre ting og bare ha Refresh-knappen», «plass til 1 ting til».
+- Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: tre husarbeid».

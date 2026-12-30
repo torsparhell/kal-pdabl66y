@@ -6,11 +6,13 @@ export const lest = { utsatte: (): Record<string, Utsettelse> => ({}) };
 export const utsatte = () => lest.utsatte();
 
 /** De som kommer igjen først, så de vanlige. De utsatte er borte så lenge det finnes noe annet. */
-export function ordne<X extends { id: string }>(l: X[], naa: number): X[] {
+export function ordne<X extends { id: string }>(l: X[], naa: number, minst = 0): X[] {
   const u = utsatte(), av = (x: X) => (u[x.id] && !u[x.id].brukt ? u[x.id].til : 0);
   const framme = l.filter((x) => av(x) <= naa);
   if (!framme.length) return [...l].sort((a, b) => av(a) - av(b));
-  return [...framme.filter((x) => av(x)), ...framme.filter((x) => !av(x))];
+  // Skal flisa vise flere om gangen, fylles det på med dem som har ventet lengst
+  const fyll = l.filter((x) => av(x) > naa).sort((a, b) => av(a) - av(b)).slice(0, Math.max(0, minst - framme.length));
+  return [...framme.filter((x) => av(x)), ...framme.filter((x) => !av(x)), ...fyll];
 }
 
 /** Merket på en oppgave som er kommet tilbake. Poengene regnes likt i databasen. */

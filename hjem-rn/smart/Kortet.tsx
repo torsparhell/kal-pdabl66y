@@ -2,7 +2,7 @@ import { utsett } from '../fliser/utsatt';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { Knp, Ramme, Tx, useToner } from '../egne/deler';
+import { Knp, lys, Ramme, Tx, useToner } from '../egne/deler';
 import { Ikon } from '../felles';
 import type { FlisProps } from '../fliser/typer';
 import { fliser, fliserUten } from '../meny/vegg';
@@ -12,12 +12,38 @@ import { giver, type Kort, type Kortinnhold, type Lenke } from './kort';
 
 // Tegner ett kort som en helt vanlig flis: ramme, tittel og innhold. Ingen merker, prikker eller knapper for selve smartheten.
 
-/** Bytter ut en kjip oppgave, med bonusen til venstre når den er kommet tilbake */
-export function NoeAnnet({ a }: { a: NonNullable<Kortinnhold['annet']> }) {
+/** Bytter ut alle som står framme */
+export function Bytt({ ids }: { ids: string[] }) {
   return (
-    <View style={{ height: 46, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <View style={{ flex: 1 }}>{a.poeng ? <><Tx maxFontSizeMultiplier={1} style={{ fontSize: 16, fontWeight: '800', color: '#FFD257' }}>{`+${a.poeng} bonus`}</Tx>{a.tekst ? <Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 14 }}>{a.tekst}</Tx> : null}</> : null}</View>
-      <Knp tekst="Noe annet" ikon="arrow.triangle.2.circlepath" trykk={() => utsett(a.id)} />
+    <Pressable onPress={() => utsett(ids)} accessibilityRole="button" accessibilityLabel="Vis noe annet" hitSlop={10} style={({ pressed }) => [{ width: 34, height: 30, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}>
+      <Ikon navn="arrow.triangle.2.circlepath" str={22} />
+    </Pressable>
+  );
+}
+type Oppg = NonNullable<Kortinnhold['oppgaver']>;
+/** Høyden på én oppgave: en lang tittel går over to linjer, bonusen får en egen */
+export const radhoyde = (o: Oppg[number], b: number) => Math.max(46, Math.max(1, Math.ceil((o.tekst.length * 19 * 0.56) / Math.max(80, b - 46 - (o.bonus ? 40 : 0)))) * 23 + (o.bonus?.tekst ? 19 : 0) + 8);
+/** Så mange som får plass, minst to */
+export function antallRader(l: Oppg, b: number, h: number) {
+  let n = 0;
+  for (let sum = 0; n < l.length && (n < 2 || sum + radhoyde(l[n], b) <= h); n++) sum += radhoyde(l[n], b);
+  return n;
+}
+export function Husrader({ v, b, h, trykk, medBytt }: { v: Kortinnhold; b: number; h: number; trykk: (h: NonNullable<Kortinnhold['handling']>) => void; medBytt?: boolean }) {
+  const vis = v.oppgaver!.slice(0, antallRader(v.oppgaver!, b, h - (medBytt ? 30 : 0)));
+  return (
+    <View>
+      {vis.map((o) => (
+        <View key={o.id} style={{ minHeight: radhoyde(o, b), flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable onPress={() => trykk({ tekst: 'Gjort', ikon: 'checkmark', navn: 'gjoremal.kryss', data: { id: o.id } })} accessibilityRole="button" accessibilityLabel={`Kryss av ${o.tekst}`} hitSlop={4} style={({ pressed }) => [{ width: 40, height: 44, marginLeft: -5, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Ikon navn="circle" str={28} farge={lys('#1F7A4D')} /></Pressable>
+          <Aapner lenke={o.lenke} navn={o.tekst} stil={{ flex: 1 }}>
+            <Tx maxFontSizeMultiplier={1} style={{ fontSize: 19, lineHeight: 23, fontWeight: '700' }}>{o.tekst}</Tx>
+            {o.bonus?.tekst ? <Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 14, lineHeight: 19 }}>{o.bonus.tekst}</Tx> : null}
+          </Aapner>
+          {o.bonus ? <Tx maxFontSizeMultiplier={1} style={{ fontSize: 18, fontWeight: '800', color: '#FFD257' }}>{`+${o.bonus.poeng}`}</Tx> : null}
+        </View>
+      ))}
+      {medBytt && v.flere ? <View style={{ alignItems: 'flex-end' }}><Bytt ids={vis.map((o) => o.id)} /></View> : null}
     </View>
   );
 }
@@ -68,6 +94,7 @@ function passe(tekst: string, b: number, h: number, maks: number): number {
 }
 
 export function Innhold({ v, b, h, trykk }: { v: Kortinnhold; b: number; h: number; trykk: (h: NonNullable<Kortinnhold['handling']>) => void }) {
+  if (v.oppgaver) return <Husrader v={v} b={b} h={h} trykk={trykk} medBytt />;
   // Ved siden av hverandre når flata er lav og bred, ellers det store øverst og resten under
   const lav = h < 190, bred = b > 460 && h < 230, z = b > 800 ? 1.5 : h > 400 ? 1.3 : 1, harSide = !!(v.punkter?.length || (v.serie?.length ?? 0) > 1);
   const hb = bred && harSide ? b * 0.44 : b, sb = bred ? b - hb - 24 : b;
@@ -75,7 +102,7 @@ export function Innhold({ v, b, h, trykk }: { v: Kortinnhold; b: number; h: numb
   const knapp = v.handling && (!lav || bred) ? v.handling : undefined, kh = knapp ? 44 * Math.min(z, 1.3) + 10 : 0;
   const under = v.under ? Math.ceil((v.under.length * 18 * z * BOKSTAV) / hb) * 24 * z : 0, enhet = v.enhet ? 27 * z : 0;
   const plass = bred || lav || !harSide ? 0 : 12 + Math.max(((v.serie?.length ?? 0) > 1 ? 110 : 0) + Math.min(v.punkter?.length ?? 0, h > 400 ? 5 : 2) * 32 * z, h * 0.25);
-  const hovedH = h - under - enhet - plass - (lav && bred && harSide ? 0 : kh) - (v.annet ? 46 : 0);
+  const hovedH = h - under - enhet - plass - (lav && bred && harSide ? 0 : kh);
   const fs = passe(v.stort, hb, Math.max(24, hovedH), lav ? 66 : 220), sideKnapp = lav && bred && harSide;
   const hoved = (
     <View style={{ width: hb, justifyContent: 'center', ...(bred || !harSide || lav ? { flex: bred ? undefined : 1, height: bred ? h : undefined } : {}) }}>
@@ -84,7 +111,6 @@ export function Innhold({ v, b, h, trykk }: { v: Kortinnhold; b: number; h: numb
       {v.enhet ? <Tx style={{ fontSize: 20 * z, lineHeight: 27 * z, fontWeight: '700' }}>{v.enhet}</Tx> : null}
       {v.under ? <Tx svak style={{ fontSize: 18 * z, lineHeight: 24 * z, fontWeight: '500' }}>{v.under}</Tx> : null}
       </Aapner>
-      {v.annet ? <NoeAnnet a={v.annet} /> : null}
       {knapp && !sideKnapp && bred ? <Knapperad v={knapp} trykk={trykk} z={z} /> : null}
     </View>
   );

@@ -6,6 +6,8 @@ import type { ReactNode } from 'react';
 export type Kategori = 'Jobb og reise' | 'Hjemme' | 'Oss' | 'Mat og lister' | 'Musikk og bilder' | 'Tid og vær' | 'Prosjekter' | 'Moro' | 'Gjester' | 'Penger og post';
 
 export type FlisProps = {
+  /** Flisa står inne i Smartflisa: radene kan stå tettere */
+  trang?: boolean;
   id: string;
   /** Flisa i punkter, og i ruter (1–3 × 1–4) */
   bredde: number; hoyde: number; b: number; h: number;

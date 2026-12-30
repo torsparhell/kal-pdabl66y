@@ -264,3 +264,5 @@
 - **«Noe annet» på husarbeid** (Tor 30.12.2026, skisse): knapp med byttepil på Smartflisas husarbeidskort. Oppgaven viker i tre dager, så lenge det finnes annet å vise, og kommer tilbake med «+N bonus» (1–10, én per uke siden sist) og «N uker siden sist». Boble med Angre. Den slettes aldri.
 - **Lukke opp veggen:** en flis som står likt låst og åpen (slag, plass og valg) spiller ikke animasjonen (Tor 30.12.2026).
 - **Ligger til senere** (Tor kl. 23.56): 3 Ringeklokka (når han får en smart), 10 Beste timen ute, 11 Klar for natta, 12 Toget forbi, 13 Dagen vår.
+- **Endret kl. 11.21 (Tor):** husarbeidskortet viser to–tre oppgaver, hver med sin sirkel, og «Noe annet» er bare byttesymbolet øverst til høyre (erstatter knappen med tekst). Trykket bytter alle som står framme.
+- Handlelista inne i Smartflisa står med tettere rader, så det får plass til en vare til (Tor kl. 11.20).
