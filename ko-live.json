@@ -244,6 +244,11 @@
   "min": 90
  },
  {
+  "navn": "tor-1",
+  "slag": "tor",
+  "min": 720
+ },
+ {
   "navn": "gjory-ios-muse-rask-tor-feller-prat",
   "slag": "opencode",
   "app": "gjory-ios",
