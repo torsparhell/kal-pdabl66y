@@ -95,6 +95,14 @@ final class Ramme {
         }
     }
     /// Gjenoppstiller sist slettet inkognito-samtale og viser den
+    /// Inkognito-samtalen som var framme, er borte. Slettet han den selv, kan det angres.
+    func inkSlettet() {
+        sti.removeAll { $0 == .samtale }
+        opplesing.stopp()
+        var b = Boble(tekst: "Inkognito-samtalen er slettet")
+        if motor.slettetInk != nil { b.angre = { [weak self] in self?.angreSlettInk() } }
+        boble = b
+    }
     func angreSlettInk() {
         Task { @MainActor in if await motor.angreSlettInk() { visSamtale() } }
     }

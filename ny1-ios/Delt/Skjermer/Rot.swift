@@ -8,7 +8,11 @@ struct Rot: View {
     @Environment(\.scenePhase) private var fase
     private var motor: Motor { ramme.motor }
 
-    var body: some View {
+    /// Inkognito framme, eller titler derfra i oversikten
+    private var skjules: Bool { motor.ink != nil || !motor.inkliste.isEmpty || !motor.inklagret.isEmpty }
+
+    // Delt i to, så Swift klarer å typesjekke (prøvebygget 30.12.2026)
+    private var stabel: some View {
         NavigationStack(path: $ramme.sti) {
             StartSide(ramme: ramme)
                 .toolbar { startverktoy }
@@ -17,10 +21,14 @@ struct Rot: View {
         #if os(macOS)
         .inspector(isPresented: $ramme.visModeller) { NavigationStack { ModellerSide(ramme: ramme) }.inspectorColumnWidth(min: 320, ideal: 380, max: 480) }
         #endif
+    }
+
+    var body: some View {
+        stabel
         .modifier(Boblelag(boble: $ramme.boble))
-        .modifier(Inkdeksel(paa: motor.ink != nil || !motor.inkliste.isEmpty || !motor.inklagret.isEmpty))
+        .modifier(Inkdeksel(paa: skjules))
         .preferredColorScheme(motor.valg.modus.colorScheme)
-        .onChange(of: motor.inkBorte) { ramme.sti.removeAll { $0 == .samtale }; ramme.opplesing.stopp(); ramme.boble = Boble(tekst: "Inkognito-samtalen er slettet", angre: motor.slettetInk == nil ? nil : { [ramme] in ramme.angreSlettInk() }) }
+        .onChange(of: motor.inkBorte) { ramme.inkSlettet() }
         .onReceive(NotificationCenter.default.publisher(for: Inngang.ny)) { _ in inn() }
         .onOpenURL { u in if let i = Inngang.fra(u) { ramme.gaa(i) } }
         .onAppear { inn() }
