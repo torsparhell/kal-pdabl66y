@@ -236,7 +236,8 @@ final class BudsjettKoTester: XCTestCase {
     }
 
     /// Avvist innlogging tømte hele køen (rettet 29.12.2026)
-    func testAvvistInnloggingBeholderKoen() async {
+    func testAvvistInnloggingBeholderKoen() async throws {
+        try krevLesbareFiler()
         await s.fordel("a", 300); await s.flytt(fra: "a", til: "b", 50)
         XCTAssertEqual(s.ko.count, 2)
         for kode in [401, 403] {
