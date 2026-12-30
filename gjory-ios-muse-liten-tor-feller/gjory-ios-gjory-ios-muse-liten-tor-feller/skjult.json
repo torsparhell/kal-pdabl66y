@@ -1,0 +1,11 @@
+{
+ "app": "gjory-ios",
+ "navn": "gjory-ios-muse-liten-tor-feller",
+ "skjult": "28/31",
+ "feilet": [
+  "test_d_ny_oppgave",
+  "test_f_aa_gjore",
+  "test_g_grafer"
+ ],
+ "logg": "/AboUITester/SkjultAppTest.swift:47: error: -[AboUITester.SkjultAppTest test_d_ny_oppgave] : failed - Fant ikke noe å trykke på: Lagre\n/AboUITester/SkjultAppTest.swift:35: error: -[AboUITester.SkjultAppTest test_f_aa_gjore] : failed - Fant ikke noe å trykke på: Å gjøre\n/AboUITester/SkjultAppTest.swift:35: error: -[AboUITester.SkjultAppTest test_g_grafer] : failed - Fant ikke noe å trykke på: Grafer\n** TEST FAILED **"
+}
