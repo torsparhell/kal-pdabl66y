@@ -34,17 +34,7 @@
   </div>
 
   <section class="card panel" data-panel="local">
-    <p class="hint">Lokal KI på denne PC-en brukes når den er på. Ellers Ollama eller LM Studio på denne maskinen eller en annen maskin hjemme. Gratis, og ingenting forlater hjemmet.</p>
-    <label class="field">Adresse
-      <input id="localUrl" type="text" spellcheck="false" placeholder="http://localhost:11434">
-    </label>
-    <div class="row">
-      <button id="connect">Koble til</button>
-      <span class="small" id="localState"></span>
-    </div>
-    <label class="field">Modell
-      <select id="localModel"><option value="">(første tilgjengelige)</option></select>
-    </label>
+    <p class="hint">Bruker appen Lokal KI på denne PC-en. Gratis, og ingenting forlater PC-en.</p>
     <label class="check"><input type="checkbox" id="autoFallback"> Bytt til Claude automatisk når lokal KI er for treg eller ikke svarer (f.eks. mens du spiller)</label>
     <p class="small" id="fallbackHint"></p>
   </section>

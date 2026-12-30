@@ -21,7 +21,6 @@ async function logError(where, message, extra = {}) {
 // Hvor lenge den lokale KI-en får jobbe med én bit før vi regner den som for treg.
 const LOCAL_TIMEOUT_MS = 90000;
 const CLAUDE_TIMEOUT_MS = 120000;
-const warmed = new Set(); // modeller som allerede er lastet inn
 
 class LocalError extends Error {
   constructor(code, message) {
@@ -39,43 +38,19 @@ async function httpFeil(tjeneste, r) {
   return new Error(`${tjeneste} svarte med feil ${r.status}${type ? ' (' + type + ')' : ''}`);
 }
 
-const baseUrl = (u) => String(u || '').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
-
-// ---------- Lokal KI (Ollama / LM Studio, begge snakker «OpenAI-språket») ----------
-
-async function listLocalModels(url) {
-  const base = baseUrl(url);
-  let r;
-  try {
-    r = await fetch(base + '/v1/models');
-  } catch {
-    throw new Error(`Fikk ikke kontakt med ${base}. Er Ollama/LM Studio startet, og er adressen riktig?`);
-  }
-  if (r.status === 403) throw new Error('Ollama avviste forespørselen (403). Sett OLLAMA_ORIGINS=chrome-extension://* og start Ollama på nytt.');
-  if (!r.ok) throw new Error(`Den lokale KI-en svarte med feil ${r.status}.`);
-  const j = await r.json();
-  return (j.data || []).map((m) => m.id).filter((id) => !/embed/i.test(id));
-}
-
-let lastLocal = null; // {base, model} – brukes for å tømme minnet etterpå
-
 // ---------- Appen «Lokal KI» på denne PC-en (30.12.2026) ----------
 // Den har en egen dør for denne utvidelsen. Uten modellnavn velger den en som alt står inne, ellers laster den en selv,
-// og den kaster aldri ut en modell Tor bruker. Står adressen til noe annet enn standarden, har han valgt det selv.
+// og den kaster aldri ut en modell Tor bruker.
 const LOKAL_KI = 'http://127.0.0.1:9932/api/utvidelse/';
 let brukteLokalKI = false;
 const lokalKi = (sti, kropp, signal) =>
   fetch(LOKAL_KI + sti, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LokalKI': '1' }, body: JSON.stringify(kropp || {}), signal });
 
-async function harLokalKI(s) {
-  if (baseUrl(s.localUrl) !== DEFAULTS.localUrl) return false;
-  try {
-    const r = await lokalKi('modeller', {}, AbortSignal.timeout(2000));
-    if (!r.ok) logError('Lokal KI', `Lokal KI slapp ikke utvidelsen inn (${r.status})`, { raa: (await r.text()).slice(0, 2000) });
-    return r.ok;
-  } catch {
-    return false; // ikke på denne maskinen, eller ikke startet
-  }
+// Ber Lokal KI slippe modellen den lastet for oss (grafikkminnet blir ledig igjen).
+async function unloadLocal() {
+  if (!brukteLokalKI) return;
+  brukteLokalKI = false;
+  try { await lokalKi('slipp'); } catch {}
 }
 
 async function correctLokalKI(msg) {
@@ -90,170 +65,6 @@ async function correctLokalKI(msg) {
     if (e instanceof TypeError) throw new LocalError('down', 'Fikk ikke kontakt med Lokal KI.');
     throw e;
   }
-}
-
-// Ber Ollama slippe modellen fra minnet (grafikkminnet blir ledig igjen).
-async function unloadLocal() {
-  if (brukteLokalKI) {
-    brukteLokalKI = false;
-    try { await lokalKi('slipp'); } catch {}
-  }
-  if (!lastLocal) return;
-  warmed.clear();
-  const { base, model } = lastLocal;
-  try {
-    await fetch(base + '/api/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, keep_alive: 0 }),
-    });
-  } catch {}
-}
-
-// Ollamas eget grensesnitt: lar oss slå av «tenking» og gi modellen nok minne til teksten.
-// Laster modellen inn før første bit – det kan ta tid og teller ikke mot tidsgrensen.
-async function warmUp(base, model) {
-  const key = base + '|' + model;
-  if (warmed.has(key)) return;
-  try {
-    const r = await fetch(base + '/api/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, keep_alive: '2m' }),
-      signal: AbortSignal.timeout(180000),
-    });
-    if (r.status === 404) return; // ikke Ollama
-    if (r.ok) warmed.add(key);
-  } catch {}
-}
-
-async function correctOllamaNative(base, model, msg) {
-  const body = {
-    model,
-    stream: false,
-    think: false,
-    format: SCHEMA,
-    keep_alive: '2m', // slippes uansett etter 2 min hvis noe stopper underveis
-    options: { temperature: 0, num_ctx: 8192 },
-    messages: [
-      { role: 'system', content: SYSTEM },
-      { role: 'user', content: buildUserPrompt(msg, 600) },
-    ],
-  };
-  lastLocal = { base, model };
-  const send = () =>
-    fetch(base + '/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: msg.__signal,
-    });
-  let r = await send();
-  if (r.status === 404) return null; // ikke Ollama (f.eks. LM Studio) – bruk standardveien
-  if (r.status === 400) {
-    const t = await r.text();
-    if (/think/i.test(t)) {
-      delete body.think; // modellen kan ikke tenke i det hele tatt – prøv uten
-      r = await send();
-    } else {
-      logError('Lokal KI', 'Lokal KI svarte med feil 400', { raa: t.slice(0, 2000) });
-      throw new Error('Lokal KI svarte med feil 400');
-    }
-  }
-  if (r.status === 403) throw new Error('Ollama avviste forespørselen (403). Sett OLLAMA_ORIGINS=chrome-extension://* og start Ollama på nytt.');
-  if (!r.ok) throw await httpFeil('Lokal KI', r);
-  const j = await r.json();
-  return parseJson(j.message?.content || '');
-}
-
-async function pickModel(base, s) {
-  if (s.localModel) return s.localModel;
-  try {
-    const t = await fetch(base + '/api/tags');
-    if (t.ok) {
-      const list = ((await t.json()).models || []).filter((m) => !/embed/i.test(m.name)).sort((a, b) => a.size - b.size);
-      if (list[0]) return list[0].name;
-    }
-  } catch {}
-  return '';
-}
-
-async function correctLocal(msg, s) {
-  if (await harLokalKI(s)) return correctLokalKI(msg);
-  const base0 = baseUrl(s.localUrl);
-  const model0 = await pickModel(base0, s);
-  if (model0) {
-    s = { ...s, localModel: model0 };
-    await warmUp(base0, model0);
-  }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), LOCAL_TIMEOUT_MS);
-  try {
-    return await correctLocalInner({ ...msg, __signal: ctrl.signal }, s);
-  } catch (e) {
-    if (ctrl.signal.aborted) {
-      throw new LocalError('slow', `Den lokale KI-en brukte over ${LOCAL_TIMEOUT_MS / 1000} sekunder. Skjermkortet er kanskje opptatt (f.eks. av et spill).`);
-    }
-    if (e instanceof LocalError) throw e;
-    if (/Fikk ikke kontakt/.test(e?.message || '')) throw new LocalError('down', e.message);
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function correctLocalInner(msg, s) {
-  const base = baseUrl(s.localUrl);
-  // Modellen er alt valgt av pickModel i correctLocal (den minste, skåner skjermkortet). Finnes ingen der,
-  // spør vi OpenAI-veien (LM Studio).
-  let model = s.localModel;
-  if (!model) {
-    const models = await listLocalModels(base);
-    model = models[0];
-    if (!model) throw new Error('Ingen modell er lastet ned i den lokale KI-en ennå.');
-  }
-  try {
-    const native = await correctOllamaNative(base, model, msg);
-    if (native) return native;
-  } catch (e) {
-    if (e instanceof TypeError) throw new Error(`Fikk ikke kontakt med den lokale KI-en på ${base}. Er Ollama/LM Studio startet?`);
-    throw e;
-  }
-  const body = {
-    model,
-    temperature: 0,
-    stream: false,
-    max_tokens: 3000,
-    messages: [
-      { role: 'system', content: SYSTEM },
-      { role: 'user', content: buildUserPrompt(msg) },
-    ],
-    response_format: { type: 'json_schema', json_schema: { name: 'caption_fixes', strict: true, schema: SCHEMA } },
-  };
-  // Slå av «tenking» – den gjør rettingen tregere uten å hjelpe på denne oppgaven.
-  body.reasoning_effort = 'none';
-  const send = () =>
-    fetch(base + '/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: msg.__signal,
-    });
-  let r;
-  try {
-    r = await send();
-    if (r.status === 400) {
-      // Noen servere kjenner ikke reasoning_effort – prøv uten.
-      delete body.reasoning_effort;
-      r = await send();
-    }
-  } catch {
-    throw new Error(`Fikk ikke kontakt med den lokale KI-en på ${base}. Er Ollama/LM Studio startet?`);
-  }
-  if (r.status === 403) throw new Error('Ollama avviste forespørselen (403). Sett OLLAMA_ORIGINS=chrome-extension://* og start Ollama på nytt.');
-  if (!r.ok) throw await httpFeil('Lokal KI', r);
-  const j = await r.json();
-  return parseJson(j.choices?.[0]?.message?.content || '');
 }
 
 // ---------- Claude ----------
@@ -337,7 +148,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const engine = msg.engine || s.engine;
       if (engine === 'claude') return correctClaude(msg, s);
       if (engine === 'nano') return correctNano(msg);
-      return correctLocal(msg, s);
+      return correctLokalKI(msg);
     })()
       .then(sendResponse)
       .catch(async (e) => {
@@ -356,13 +167,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'unloadLocal') {
     unloadLocal().then(() => sendResponse({ ok: true }));
-    return true;
-  }
-
-  if (msg.type === 'listLocalModels') {
-    listLocalModels(msg.url)
-      .then((models) => sendResponse({ models }))
-      .catch((e) => sendResponse({ error: e?.message || String(e) }));
     return true;
   }
 

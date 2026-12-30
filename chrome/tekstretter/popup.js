@@ -1,8 +1,6 @@
 const DEFAULTS = {
   enabled: true,
   engine: 'local',
-  localUrl: 'http://localhost:11434',
-  localModel: '',
   claudeKey: '',
   claudeModel: 'claude-sonnet-5-5',
   markFixes: true,
@@ -35,13 +33,8 @@ async function loadSettings() {
   $('markFixes').checked = settings.markFixes;
   $('autoFallback').checked = settings.autoFallback;
   updateFallbackHint();
-  $('localUrl').value = settings.localUrl;
   $('claudeKey').value = settings.claudeKey;
   $('claudeModel').value = settings.claudeModel;
-  if (settings.localModel) {
-    const o = new Option(settings.localModel, settings.localModel, true, true);
-    $('localModel').add(o);
-  }
   showEngine(settings.engine);
 }
 
@@ -61,45 +54,12 @@ function updateFallbackHint() {
 }
 $('claudeKey').addEventListener('input', (e) => save({ claudeKey: e.target.value.trim() }).then(updateFallbackHint));
 $('claudeModel').addEventListener('change', (e) => save({ claudeModel: e.target.value }));
-$('localModel').addEventListener('change', (e) => save({ localModel: e.target.value }));
-$('localUrl').addEventListener('input', (e) => save({ localUrl: e.target.value.trim() }));
 document.querySelectorAll('#engineSeg button').forEach((b) =>
   b.addEventListener('click', () => {
     save({ engine: b.dataset.engine });
     showEngine(b.dataset.engine);
   })
 );
-
-// ---------- Lokal KI ----------
-function normUrl(u) {
-  u = String(u || '').trim();
-  if (!u) u = DEFAULTS.localUrl;
-  if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
-  return u.replace(/\/+$/, '').replace(/\/v1$/, '');
-}
-
-async function connectLocal() {
-  const url = normUrl($('localUrl').value);
-  $('localUrl').value = url;
-  await save({ localUrl: url });
-  const state = $('localState');
-  state.className = 'small';
-  state.textContent = 'Kobler til';
-  // Tors verktøy har alt tilgang til alle adresser – ingen ekstra spørsmål om tillatelse.
-  const res = await chrome.runtime.sendMessage({ type: 'listLocalModels', url });
-  if (res?.error) {
-    state.className = 'small feil';
-    state.textContent = res.error;
-    return;
-  }
-  const sel = $('localModel');
-  sel.length = 1;
-  for (const id of res.models) sel.add(new Option(id, id, false, id === settings.localModel));
-
-  state.className = 'small ok';
-  state.textContent = res.models.length ? `Tilkoblet – ${res.models.length} modell${res.models.length === 1 ? '' : 'er'}` : 'Tilkoblet, men ingen modeller er lastet ned';
-}
-$('connect').addEventListener('click', connectLocal);
 
 // ---------- Chromes innebygde KI ----------
 async function checkNano() {
