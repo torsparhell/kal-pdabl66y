@@ -23,8 +23,9 @@ jobs:
           kjor() { navn="$1"; echo "=== $navn"; rm -rf ut; mkdir ut; shift; caffeinate -i node lokal-koder/prover/egen-motor.mjs "$@" </dev/null || FEIL=1
             for i in 1 2 3 4; do S="$RUNNER_TEMP/svar-$GITHUB_RUN_ID-$navn-$i"; git -c credential.helper= clone -q --depth 1 -b lokal-koder-svar "https://github.com/$GITHUB_REPOSITORY" "$S"; mkdir -p "$S/$navn"; cp -r ut/. "$S/$navn/"; touch "$S/$navn/kjort.txt"
               (cd "$S" && git add -f . && git -c user.name=lokal-koder -c user.email=lokal-koder@users.noreply.github.com commit -qm "Svar: $navn [skip ci]" && git -c credential.helper= -c http.extraheader="$H" push -q origin HEAD:lokal-koder-svar </dev/null) && return 0; sleep 8; done; FEIL=1; }
-          Q='"fil":{"repo":"unsloth/Qwen3.5-4B-GGUF","navn":"Qwen3.5-4B-Q6_K.gguf"}'; G='"fil":{"repo":"unsloth/gemma-4-12b-it-GGUF","navn":"gemma-4-12b-it-Q4_K_M.gguf"}'
-          kjor mac-smaa-gemma-e4b gemma-e4b '{}' -- smaa.mjs gemma-e4b --bare regler,uklar,lur,endring --ut ut/smaa.json --maks 30
-          kjor mac-epost-qwen-liten qwen-liten "{$Q}" -- epost.mjs qwen-liten --ut ut/epost.json --maks 25
-          kjor mac-smaa-gemma12 gemma-4-12b "{$G}" -- smaa.mjs gemma-4-12b --bare regler,uklar,lur,endring --ut ut/smaa.json --maks 50
+          M='"fil":{"repo":"ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF","navn":"Muse-Glimmer-1.5-30B-GSQ-RCO-IQ2_S.gguf"}'
+          # Får Muse liten plass på 16 GB? Minnet skrives hvert 20. sekund.
+          (while true; do echo "MINNE $(date +%T) $(memory_pressure 2>/dev/null | tail -1) $(sysctl -n vm.swapusage)"; sleep 20; done) & V=$!
+          kjor mac-epost-muse-liten glimmer-liten "{$M}" -- epost.mjs glimmer-liten --ut ut/epost.json --maks 40
+          kill $V || true
           rm -rf "$LOKALKI_ROT"; exit $FEIL

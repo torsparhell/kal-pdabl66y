@@ -1,5 +1,6 @@
 { "modeller": [
- { "id": "gemma-e4b", "filer": [{ "navn": "gemma-4-E4B-it-Q4_K_M.gguf" }], "args": { "parallel": "1", "flash-attn": "on", "temp": "1.0", "top-p": "0.95", "top-k": "64" }, "kontekstvalg": [{ "id": "vanlig", "tokens": 32768 }] },
- { "id": "gemma-4-12b", "filer": [{ "navn": "x.gguf" }], "args": { "parallel": "1", "flash-attn": "on", "temp": "1.0", "top-p": "0.95", "top-k": "64" }, "kontekstvalg": [{ "id": "vanlig", "tokens": 16384 }] },
- { "id": "qwen-liten", "filer": [{ "navn": "x.gguf" }], "args": { "parallel": "1", "flash-attn": "on", "reasoning": "off", "temp": "0.7", "top-p": "0.8", "top-k": "20" }, "kontekstvalg": [{ "id": "vanlig", "tokens": 16384 }] }
+ {"id": "gemma-e4b", "filer": [{"navn": "gemma-4-E4B-it-Q4_K_M.gguf"}], "args": {"parallel": "1", "flash-attn": "on", "temp": "1.0", "top-p": "0.95", "top-k": "64"}, "kontekstvalg": [{"id": "vanlig", "tokens": 32768}]},
+ {"id": "gemma-4-12b", "filer": [{"navn": "x.gguf"}], "args": {"parallel": "1", "flash-attn": "on", "temp": "1.0", "top-p": "0.95", "top-k": "64"}, "kontekstvalg": [{"id": "vanlig", "tokens": 16384}]},
+ {"id": "qwen-liten", "filer": [{"navn": "x.gguf"}], "args": {"parallel": "1", "flash-attn": "on", "reasoning": "off", "temp": "0.7", "top-p": "0.8", "top-k": "20"}, "kontekstvalg": [{"id": "vanlig", "tokens": 16384}]},
+ {"id": "glimmer-liten", "filer": [{"navn": "x.gguf"}], "args": {"parallel": "1", "flash-attn": "on", "reasoning-effort": "medium", "temp": "1.0", "top-p": "0.95", "top-k": "64", "chat-input-special": "false"}, "kontekstvalg": [{"id": "vanlig", "tokens": 16384}]}
 ] }
