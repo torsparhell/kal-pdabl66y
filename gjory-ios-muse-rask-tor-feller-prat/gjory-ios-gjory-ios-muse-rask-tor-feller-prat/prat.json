@@ -1,0 +1,51 @@
+[
+ {
+  "s": "Hvordan går det? Hva er ferdig, og hva gjør du nå? Svar i to setninger.",
+  "svar": "Det går bra – jeg har lest de fleste appens filer og bygget og testet prosjektet. Nå undersøker jeg `project.pbxproj` videre for å kartlegge hvordan prosjektet er satt opp før jeg går videre.",
+  "ordbiter": 149,
+  "fart": 58,
+  "sek": 2.9
+ },
+ {
+  "s": "Jeg vil senere ha en påminnelse når en oppgave forfaller. Lag en kort plan i tre punkter.",
+  "svar": "1. **Sett forfallsdato** på hver oppgave ved opprettelse.\n2. **Send påminnelse** automatisk 1 dag før forfall, og på selve forfallsdagen.\n3. **Gi bruker kontroll** over påminnelser, med mulighet for å endre tidspunkt eller skru av.",
+  "ordbiter": 258,
+  "fart": 60,
+  "sek": 4.5
+ },
+ {
+  "s": "Jeg fant en feil: årstallet vises med mellomrom. Skriv den om til én presis oppgave til den som koder.",
+  "svar": "**Oppgave til koder:**\n\nFiks visningen av årstallet slik at det ikke vises med mellomrom.\n\nÅrstallet skal vises som én sammenhengende tekst uten mellomrom, f.eks. `2025` — ikke `20 25`.\n\nFinn hvor årstallet formateres eller vises i koden, fjern mellomrommet i formateringen, og verifiser at det vises riktig på skjermen.",
+  "ordbiter": 258,
+  "fart": 49,
+  "sek": 5.5
+ },
+ {
+  "s": "Her er tre e-poster. 1) Kari, 3. mars: Møtet er flyttet til torsdag kl. 14. 2) Ola, 4. mars: Fakturaen på 1 250 kr forfaller 20. mars. 3) Kari, 5. mars: Torsdag passer ikke, vi tar fredag kl. 10. Når er møtet, og når forfaller fakturaen?",
+  "svar": "Møtet er **fredag kl. 10.00** — Kari sin siste e-post fra 5. mars overstyrer torsdag kl. 14.00 fra 3. mars.\n\nFakturaen på **1 250 kr forfaller 20. mars**, som Ola skrev 4. mars.",
+  "ordbiter": 254,
+  "fart": 65,
+  "sek": 4.3
+ },
+ {
+  "s": "Hvordan går det? Hva er ferdig, og hva gjør du nå? Svar i to setninger.",
+  "svar": "Regler, lager og forside er ferdig og UI er komplett, med tester skrevet for regler og lager. Nå gjenstår å kjøre og verifisere testene før jobben er ferdig.",
+  "ordbiter": 102,
+  "fart": 69,
+  "sek": 1.9
+ },
+ {
+  "s": "Jeg vil senere ha en påminnelse når en oppgave forfaller. Lag en kort plan i tre punkter.",
+  "svar": "1. **Lagre forfallsdato** for hver oppgave sammen med påminnelsestidspunktet.\n2. **Planlegg en lokal varsel** som varsler før eller ved forfall, og oppdater den når oppgaven endres.\n3. **Avbryt eller flytt varselet** automatisk når oppgaven fullføres, slettes eller får ny forfallsdato.",
+  "ordbiter": 197,
+  "fart": 61,
+  "sek": 3.7
+ },
+ {
+  "s": "Jeg fant en feil: årstallet vises med mellomrom. Skriv den om til én presis oppgave til den som koder.",
+  "svar": "**Oppgave: Fjern mellomrom i årstallet**\n\nÅrstallet vises med et mellomrom, for eksempel «20 26» eller «2 026», i stedet for som et sammenhengende tall, for eksempel «2026».\n\nFiks det ved å finne koden som formaterer årstallet, og sikre at året alltid vises som fire sammenhengende tall uten mellomrom.",
+  "ordbiter": 302,
+  "fart": 44,
+  "sek": 7.3
+ }
+]

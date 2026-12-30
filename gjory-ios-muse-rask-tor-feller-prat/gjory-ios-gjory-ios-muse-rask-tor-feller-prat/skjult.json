@@ -1,0 +1,9 @@
+{
+ "app": "gjory-ios",
+ "navn": "gjory-ios-muse-rask-tor-feller-prat",
+ "skjult": "30/31",
+ "feilet": [
+  "test_l8_uten_nett"
+ ],
+ "logg": "/AboTester/SkjultReglerTest.swift:39: error: -[AboTester.SkjultLagerTest test_l8_uten_nett] : XCTAssertEqual failed: (\"Optional(2027-01-11)\") is not equal to (\"Optional(2027-01-20)\")\n** TEST FAILED **"
+}
