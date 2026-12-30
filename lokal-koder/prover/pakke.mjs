@@ -1,0 +1,10 @@
+// Den faste testpakken for en ny modell (Tor 30.12.2026: «når det kommer en ny modell, så har vi en god testsuite?»). Skriver køen for ko-live.json på grenen lokal-koder-ko.
+// node pakke.mjs <kortnavn> <basis i modeller.json> ['<spes>']     spes: {"args":{…},"fil":{"repo":"unsloth/…","navn":"….gguf"},"syn":"unsloth/…"}
+// Ny modell: basis glimmer-liten, og sett args til det produsenten anbefaler (null fjerner en arg). Med "syn" kommer de to bildeprøvene med. Tar 3–5 timer på PC-en og MacBooken.
+// Start: legg køen i ko-live.json, push den, og push grenen lokal-koder-fast (en tom commit holder). Svarene kommer på lokal-koder-svar.
+const [kort, basis, s = '{}'] = process.argv.slice(2); if (!/^[a-z0-9-]{2,20}$/.test(kort ?? '') || !/^[a-z0-9-]{2,40}$/.test(basis ?? '')) { console.error('Bruk: node pakke.mjs <kortnavn> <basis> [spes]'); process.exit(1); }
+const S = JSON.parse(s), { syn, ...uten } = S, args = { 'reasoning-effort': 'high', parallel: '1', ...(S.args ?? {}) }, p = (navn, app, kontekst, min, med = false) => ({ navn, slag: 'opencode', app, basis, spes: { ...uten, args, kontekst, ...(med && syn ? { syn } : {}) }, min });
+/** Det Muse 3-bit fikk 29.–30.12.2026. Forskjell på ett poeng betyr ikke noe. */
+export const MUSE = { 'opencode-': '20/20, 8 min', 'gjory-ios-…-tor-feller': '31, 31, 30, 31 av 31, 7–10 min', 'gjory-ios-…-tor-feller-oyne': '30, 30, 31 av 31, 14–33 min', 'rett-gjory-seks-av-…-bevis': '6 av 6, 20 min', 'innboks-': '12/12, 19 sek', 'bilder-': '10/14 og 6/6', 'gjory-opencode-': '28/28, 49 min' };
+const ko = [p(`innboks-${kort}`, 'gjory-ios', 65536, 20), p(`opencode-${kort}`, 'abo-ios', 65536, 45), p(`gjory-ios-${kort}-tor-feller`, 'gjory-ios', 131072, 90), p(`rett-gjory-seks-av-${kort}-bevis`, 'gjory-ios', 131072, 60), ...(syn ? [p(`gjory-ios-${kort}-tor-feller-oyne`, 'gjory-ios', 131072, 90, true), p(`bilder-${kort}`, 'gjory-ios', 32768, 30, true)] : []), p(`gjory-opencode-${kort}`, 'gjory', 131072, 90)];
+console.log(JSON.stringify(ko, null, 1)); console.error('Muse til sammenligning:', JSON.stringify(MUSE, null, 1));
