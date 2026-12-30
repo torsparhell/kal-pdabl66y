@@ -385,34 +385,51 @@ struct SvarVisning: View {
     }
 }
 
-/// Fremdriften for en kodejobb, nederst i samtalen som bestilte den
+/// Fremdriften for en kodejobb, nederst i samtalen som bestilte den: ett strekstykke per steg, og det siste som skjedde
 private struct Jobbkort: View {
     let jobb: Kodejobb
+    @State private var apen = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(jobb.navn).font(.headline)
+                Text(jobb.navn)
                 Spacer(minLength: 8)
-                tidsbruk.font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                tidsbruk.monospacedDigit().foregroundStyle(.secondary)
             }
-            ProgressView(value: Double(min(jobb.steg, jobb.av)), total: Double(max(jobb.av, 1)))
-                .tint(jobb.feil ? Color.orange : Color.accentColor)
-            ForEach(jobb.milepaler.indices, id: \.self) { i in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: jobb.arbeider && i == jobb.milepaler.count - 1 ? "circle.dotted" : "checkmark.circle")
-                        .foregroundStyle(.secondary)
-                    Text(jobb.milepaler[i].tekst).frame(maxWidth: .infinity, alignment: .leading)
-                    if let d = dato(jobb.milepaler[i].tid) { Text(d, format: .dateTime.hour().minute()).foregroundStyle(.secondary) }
+            // Et stykke fylles først når steget er gjort. Det som pågår, er svakt farget.
+            HStack(spacing: 6) {
+                ForEach(0..<max(jobb.av, 1), id: \.self) { i in
+                    Capsule().fill(i < jobb.steg ? Color.orange : i == jobb.steg && jobb.arbeider ? Color.orange.opacity(0.35) : Color.secondary.opacity(0.2))
+                        .frame(height: 4)
                 }
-                .font(.footnote)
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Steg \(jobb.steg) av \(jobb.av)")
+            if let siste = jobb.milepaler.last {
+                Button { withAnimation { apen.toggle() } } label: {
+                    HStack(spacing: 8) {
+                        if jobb.arbeider { ProgressView().controlSize(.small) }
+                        Text(siste.tekst).multilineTextAlignment(.leading)
+                        Image(systemName: apen ? "chevron.down" : "chevron.right").font(.footnote)
+                    }
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if apen {
+                ForEach(jobb.milepaler.indices, id: \.self) { i in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(jobb.milepaler[i].tekst).frame(maxWidth: .infinity, alignment: .leading)
+                        if let d = dato(jobb.milepaler[i].tid) { Text(d, format: .dateTime.hour().minute()).foregroundStyle(.secondary) }
+                    }
+                    .font(.footnote)
+                }
             }
         }
-        .padding(12)
         .frame(maxWidth: 760, alignment: .leading)
-        .background(.fill.tertiary, in: .rect(cornerRadius: 14))
     }
-
     private func dato(_ t: String) -> Date? { try? Date(t, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 
     /// Teller mens Muse jobber, deretter hvor lang tid det tok
