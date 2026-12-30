@@ -1,5 +1,5 @@
 {
- "navn": "rett-gjory-muse-tor-av-muse-rask-feller-bevis",
+ "navn": "innboks-muse-rask",
  "slag": "opencode",
  "app": "gjory-ios",
  "basis": "bit-glimmer-3-rask-hoy",
@@ -7,9 +7,9 @@
   "args": {
    "parallel": "1"
   },
-  "kontekst": 131072
+  "kontekst": 65536
  },
- "min": 60,
+ "min": 20,
  "run": "52711695642",
- "tid": "2026-12-30T09:14:31.619Z"
+ "tid": "2026-12-30T09:29:03.187Z"
 }
