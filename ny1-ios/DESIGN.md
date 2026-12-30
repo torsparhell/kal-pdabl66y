@@ -16,7 +16,7 @@
 - **Inkognito (Tor 27.12.2026):** usensurerte modeller ligger i egen gruppe nederst på Modeller og svarer bare i inkognito. Samtalen heter «Inkognito» og har en fast linje øverst: «Slettes kl. 04.15», «Lagre» (på PC-en) og «Slett nå». Ny og åpne inkognito, og «Lagret fra inkognito», ligger øverst på Samtaler. Uten «Del», «Ny gren» og «Snakk sammen». Har PC-en en eldre tjeneste uten inkognito, vises modellene ikke.
 - **Klokkeslett:** alltid `Klokke` («22.49», «26. des. 22.49»). Systemets formater følger 12-timersvalget på enheten.
 - **Kontakt:** linja øverst sier hva som er galt: uten nett, Tailscale av eller PC-en svarer ikke. «Vekk PC-en» vises bare i det siste tilfellet.
-- **Innstillinger** bak tannhjulet på siden Modeller.
+- **Innstillinger** bak tannhjulet på siden Modeller. «Start på nytt» starter tjenesten på PC-en, også over Tailscale (Tor 30.12.2026). Ingen bekreftelse: teksten under sier hva som skjer.
 - **Mac:** samme sider, ingen venstremeny. Modellene i et felt til høyre som kan skjules.
 - **Skrivefeltet** ligger nederst med systemets `safeAreaBar`, som i Meldinger. Det er innholdet på siden, ikke en egen knapperad.
 

@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 30.12.2026 | Lokal KI iPhone/Mac | Ny knapp «Start på nytt» i Innstillinger | Tor: «jeg bør kunne restarte Lokal KI gjennom appen». Angres: `git revert` av «Lokal KI (ny1): start på nytt fra appen» | se git | Til utprøving |
 | 30.12.2026 | Hjemme (veggen, over nett) | Åtte nye fliser og kort i Smartflisa: Neste tog, Bursdager, Billetter, Maskinene, Uka som gikk, Sesongen, Strømpris, Strømbruk «Akkurat nå» | Tor: «Ja lag alle de fem», «legger du de til i SmartFlis også» | «Hjem over nett: åtte nye fliser» |  |
 | 29.12.2026 | Hjemme (veggen, over nett) | Smartflisa: klokere valg, trykk på en linje åpner den, grønt dagsmålkort i stedet for lista over gjort, eget kort for husarbeid, kalenderen live | Se git log «Smartflisa velger klokere»; tilbake med send-rn.py --tilbake |  |  |
 | 29.12.2026 | Hjem (veggen på iPad og indre skjerm på iPhone) | Levende tegninger øverst i Smartflisa: 70 motiver for vær, jobb, avtaler og gjøremål, toget med ett skinnestykke per dag til vakt, nedtelling til fest og reise | Tor: «ja push den ut nå. Men lag langt flere motiver enn dette» | «Hjem over nett: levende tegninger» | Lagt ut over nett; av med «Levende tegninger» bak blyanten |

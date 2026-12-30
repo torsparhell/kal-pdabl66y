@@ -42,8 +42,10 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var bildehjelper: Bildehjelper?
     /// Tjenesten velger selv modell og maskin (POST /api/velg)
     var kanVelge = false
+    /// En ny utgave ligger klar på PC-en og tas i bruk ved omstart
+    var nyUtgave = false
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -56,6 +58,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
         kanFortsette = c.verdi(.kanFortsette, false)
         bildehjelper = c.valgfri(.bildehjelper)
         kanVelge = c.verdi(.kanVelge, false)
+        nyUtgave = c.contains(.nyVersjon) && (try? c.decodeNil(forKey: .nyVersjon)) == false
         harNett = c.contains(.nett) && (try? c.decodeNil(forKey: .nett)) == false
     }
 

@@ -204,6 +204,7 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
             Thread.sleep(forTimeInterval: o.lastetid)
             Self.sett(id, "klar")
         case "last-ut": Self.taUt(id); ok()
+        case "omstart": ok()
         case "proev", "last-flere", "avbryt-flere":
             if o.gammel { json(Data(#"{"feil":{"tjeneste":"Lokal KI","kode":"UKJENT","tekst":"Ukjent adresse."}}"#.utf8), 404) }
             else if sti == "proev" { json(try! JSONSerialization.data(withJSONObject: Self.proev(k))) }

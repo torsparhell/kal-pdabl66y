@@ -42,6 +42,8 @@ final class Motor {
     var utkast = Utkast() { didSet { if utkast != oldValue { utkastEndret() } } }
     /// Samtalen som får svar nå
     var svarer: String?
+    /// Tor har bedt PC-en starte tjenesten på nytt. nil når den svarer igjen
+    var omstart: Date?
     /// Øker når et svar er ferdig, til animasjonen
     var ferdige = 0
     var valg = Skjermvalg() { didSet { if valg != oldValue { lager.lagre(valg, som: "valg") } } }
@@ -194,6 +196,7 @@ final class Motor {
         let varBorte = !koblet
         if tilstand != ny { tilstand = ny }
         if varBorte {
+            omstart = nil
             forsok = 0
             kontakt = .koblet
             vekking = .ingen
@@ -369,6 +372,26 @@ final class Motor {
         if let tilpass { k["tilpass"] = .bool(tilpass); tilstand?.innstillinger.tilpass = tilpass }
         if let inkognitoTimer { k["inkognitoTimer"] = .tall(Double(inkognitoTimer)); tilstand?.innstillinger.inkognitoTimer = inkognitoTimer }
         gjor("innstillinger", k, .innstillinger)
+    }
+    /// Starter Lokal KI på PC-en på nytt. Virker også utenfra, over Tailscale.
+    func startPaaNytt() {
+        guard let t = tjeneste, koblet, omstart == nil else { return }
+        let naa = Date()
+        omstart = naa
+        Task { [weak self] in
+            do { try await t.post("omstart", JSONVerdi.objekt([:])) } catch {
+                self?.omstart = nil
+                self?.vis(Motorfeil.av(error), .innstillinger) { [weak self] in self?.startPaaNytt() }
+                return
+            }
+            // Den går ned med en gang og er oppe igjen etter noen sekunder. Spør ofte, så han slipper å vente på pausene i holdKontakt.
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, self.omstart == naa else { return }
+                if !self.koblet { self.nyttForsok() }
+            }
+            if self?.omstart == naa { self?.omstart = nil }
+        }
     }
     /// Lukker programmet vennlig. Å tvinge det går bare på selve PC-en.
     func lukkProgram(_ navn: String) { gjor("lukk-program", ["navn": .tekst(navn)], .program, frist: 30) }
