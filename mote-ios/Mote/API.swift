@@ -316,12 +316,14 @@ final class API {
     }
 
     /// Lagrer et fritekstfelt flettet med det som står på serveren (mote_flett_tekst, 26.12.2026): `basis` er teksten
-    /// enheten bygde på. Gir teksten som står i databasen etterpå. nil: INGENTING er lagret (raden er borte, økta ser den
-    /// ikke, eller svaret kan ikke leses) – sjekk med `radenErBorte` før endringen slippes.
+    /// enheten bygde på. Gir teksten som står i databasen etterpå. nil: INGENTING er lagret (raden er borte, eller økta ser den
+    /// ikke) – sjekk med `radenErBorte` før endringen slippes.
     func flett(_ tabell: String, id: String, felt: String, basis: String, ny: String) async throws -> String? {
         let body = try JSONSerialization.data(withJSONObject: ["p_tabell": tabell, "p_id": id, "p_felt": felt, "p_basis": basis, "p_ny": ny])
         let d = try await rest("POST", "rpc/mote_flett_tekst", body: body)
-        return try? JSONDecoder().decode(String.self, from: d)
+        if let svar = try? JSONDecoder().decode(String.self, from: d) { return svar }
+        // `null` er databasens «fant ikke raden». Et annet svar med 200 er lagret, men uten tekst å vise: da gjelder det som ble sendt.
+        return String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "null" ? nil : ny
     }
 
     /// Er raden virkelig slettet, eller er det økta som ikke får se den? Bare en bekreftet innlogging som ikke finner
