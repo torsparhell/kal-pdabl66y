@@ -36,7 +36,7 @@ struct HjemApp: App {
             // Feil vises som banner øverst med tjeneste, feilkode og «Prøv igjen» – ingen popup (designreglene 7b)
             .overlay(alignment: .top) { Feilbanner().environmentObject(store) }
             // Grønn helskjerm når noen trykker på en knapp hjemme (Tor 21.12.2026)
-            .feiring()
+            .modifier(GronnFeiring())
             // Går appen i bakgrunnen mens angre-boblen står, legges slettingen i køen nå (feiljakt gj-b22-01).
             .onChange(of: fase) { _, ny in
                 if ny == .background { Task { await MacData.shared.fullforVentende(); await store.fullforSletting() } }
@@ -45,7 +45,7 @@ struct HjemApp: App {
             .task(id: fase) {
                 guard fase == .active else { if fase == .background { FeiringLive.shared.stopp() }; return }
                 if !store.innlogget, API.shared.lesPåNytt() { store.innlogget = true }
-                FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await MacData.shared.lastOppgaver() })
+                FeiringLive.shared.start(token: { try? await API.shared.token() }, endret: { await RNBro.shared.sendTrykk(); await MacData.shared.lastOppgaver() })
                 store.oppdaterSkjermlas()
                 startNærhet()
                 Varsler.shared.start()
@@ -171,5 +171,13 @@ struct HjemShortcuts: AppShortcutsProvider {
         AppShortcut(intent: HuskIntent(),
                     phrases: ["Husk i \(.applicationName)", "Legg til på huskelista i \(.applicationName)"],
                     shortTitle: "Husk i dag", systemImageName: "checklist")
+    }
+}
+
+/// Den grønne helskjermen, men ikke når React Native viser sin egen plakat
+private struct GronnFeiring: ViewModifier {
+    @ObservedObject private var bro = RNBro.shared
+    func body(content: Content) -> some View {
+        content.overlay { if !bro.egenPlakat { Color.clear.allowsHitTesting(false).feiring() } }
     }
 }

@@ -266,3 +266,4 @@
 - **Ligger til senere** (Tor kl. 23.56): 3 Ringeklokka (når han får en smart), 10 Beste timen ute, 11 Klar for natta, 12 Toget forbi, 13 Dagen vår.
 - **Endret kl. 11.21 (Tor):** husarbeidskortet viser to–tre oppgaver, hver med sin sirkel, og «Noe annet» er bare byttesymbolet øverst til høyre (erstatter knappen med tekst). Trykket bytter alle som står framme.
 - Handlelista inne i Smartflisa står med tettere rader, så det får plass til en vare til (Tor kl. 11.20).
+- **Samleplakat etter knappetrykk** (Tor kl. 11.18 og 11.50, skisse): tegnes i React Native (`hjem-rn/meny/plakat.tsx`), grønn som før, står 7 sekunder etter siste trykk, summen øverst og lista under. Den gamle grønne helskjermen vises bare når React Native ikke har meldt at den tar den. Gjøreliste og Mac er uendret.

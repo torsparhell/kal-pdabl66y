@@ -34,6 +34,7 @@ import { dagen, useNa } from './nyeFliser';
 import { Toppen, useEgenTopp } from './topp';
 import { Bakgrunn } from './tema/bakgrunn';
 import { Feiringslag } from './tema/feiring';
+import { Plakat } from './meny/plakat';
 
 kobleLager({ skriv: lagreRad, slett: slettRad });
 kobleVegg({
@@ -397,7 +398,7 @@ function Veggside() {
     eu?.setGlobalHandler((e: Error) => si({ type: 'feil', tekst: `${e?.message}\n${e?.stack ?? ''}` }));
     return start();
   }, []);
-  return <Vern><Kobling /><Timere /><Vegg /></Vern>;
+  return <Vern><Kobling /><Timere /><Vegg /><Plakat /></Vern>;
 }
 
 const st = StyleSheet.create({

@@ -1640,3 +1640,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: to–tre husarbeid i stedet for ett, symbol i stedet for «Noe annet»-knapp, tettere varerader.
 - Hvorfor: Tor: «alltid skal vise to eller tre ting og bare ha Refresh-knappen», «plass til 1 ting til».
 - Angre: `send-rn.py --tilbake`, eller revert commiten «Hjem vegg: tre husarbeid».
+
+## 30.12.2026 – Hjemme: samleplakat etter knappetrykk på iPad og iPhone (Tor kl. 11.50)
+- Hva: én stor grønn plakat som summerer flere trykk, i stedet for ett blink per trykk. Krevde bygg (bro 6); utseendet endres siden over nett.
+- Hvorfor: Tor: «den ene skyver de andre vekk».
+- Angre: fjern `<Plakat />` i hjem-rn/App.tsx og send over nett, så kommer den gamle tilbake.

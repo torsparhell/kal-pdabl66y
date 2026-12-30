@@ -16,7 +16,7 @@ final class RNKode: ObservableObject {
     /// Øk den når koden som følger med appen, eller broen, er nyere enn det som ligger på nettet. Kode over nett for et annet
     /// tall (uten tall: 1) brukes ikke, ellers ville gammel nettkode slått ut den nye i appen (28.12.2026). Raden kan ha flere
     /// utgaver, én for hver versjon som er i bruk («utgaver»), og «tilBro» sier at den også passer for nyere apper.
-    static let bro = 5
+    static let bro = 6
     private struct Rad: Decodable {
         struct V: Decodable { var ene: Utgave?; var utgaver: [Utgave]
             enum Felt: String, CodingKey { case utgaver }
@@ -293,6 +293,10 @@ struct ReactVegg: View {
             }
         }
         .overlay(alignment: .bottomLeading) { MikrofonMerke() }
+        // Plakaten (se RNBro.egenPlakat): ny eller borte React Native-flate må si fra på nytt
+        .onChange(of: kode.runde) { bro.egenPlakat = false }
+        .onAppear { bro.siNår(["type": "hendelse", "hva": "plakat?"]) }
+        .onDisappear { bro.egenPlakat = false }
         // Svarer ikke React Native, kommer menyen i appen tilbake, så han alltid når låsen og innstillingene
         .task { await RNPuls.shared.følg() }
         .task(id: kode.runde) { try? await Task.sleep(for: .seconds(20)); await Skjermstatus.meld() }
