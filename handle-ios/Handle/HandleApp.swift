@@ -37,30 +37,10 @@ struct HandleInnlogging: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("E-post", text: $skjema.epost)
-                        .textContentType(.username)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("Passord", text: $skjema.passord)
-                        .textContentType(.password)
-                        .onSubmit { Task { await skjema.loggInn() } }
-                } footer: {
-                    Text("Lista hentes når du er logget inn. Bruk samme innlogging som i Gjøreliste.")
-                }
-                Section {
-                    Button { Task { await skjema.loggInn() } } label: {
-                        KnappEtikett(tekst: skjema.jobber ? "Logger inn" : "Logg inn", symbol: nil, hoyde: 40, fyll: true)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .handleKnappFarge()
-                    .disabled(!skjema.klar)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                }
-                if let feil = skjema.feil {
-                    Section { Label(feil, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if let halv = skjema.halv {
+                    KodeDel(halv, tilbake: { skjema.halv = nil }) { await skjema.taInn($0) }
+                } else {
+                    felter
                 }
             }
             .navigationTitle("Handle")
@@ -69,6 +49,39 @@ struct HandleInnlogging: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var felter: some View {
+        Section {
+            PasskeyDel(farge: HandleOppsett.knappFarge) { await skjema.taInn($0) }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            TextField("E-post", text: $skjema.epost)
+                .textContentType(.username)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("Passord", text: $skjema.passord)
+                .textContentType(.password)
+                .onSubmit { Task { await skjema.loggInn() } }
+        } footer: {
+            Text("Lista hentes når du er logget inn. Bruk samme innlogging som i Gjøreliste.")
+        }
+        Section {
+            Button { Task { await skjema.loggInn() } } label: {
+                KnappEtikett(tekst: skjema.jobber ? "Logger inn" : "Logg inn", symbol: nil, hoyde: 40, fyll: true)
+            }
+            .buttonStyle(.borderedProminent)
+            .handleKnappFarge()
+            .disabled(!skjema.klar)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        }
+        if let feil = skjema.feil {
+            Section { Label(feil, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
         }
     }
 }

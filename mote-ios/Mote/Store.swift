@@ -187,7 +187,10 @@ final class Store {
     // som sendes før neste henting, så det Tor skrev på toget ikke forsvinner.
 
     /// `basis`: for fritekstfelt (notater) teksten endringen bygger på, så serveren kan flette i stedet for å skrive over
-    private struct Ventende: Codable { var tabell: String; var id: String; var felt: Data; var forsok: Int? = nil; var basis: [String: String]? = nil }
+    private struct Ventende: Codable { var tabell: String; var id: String; var felt: Data; var forsok: Int? = nil; var basis: [String: String]? = nil
+        /// Kontoen endringen er gjort med. Sendes bare med den (29.12.2026). nil i køer fra før.
+        var konto: String? = nil
+    }
     private static let venteNokkel = "mote-ventende-endringer"
     static func fletteNokkel(_ tabell: String, _ id: String, _ felt: String) -> String { "\(tabell):\(id):\(felt)" }
     @ObservationIgnored private var ventende: [Ventende] = {
@@ -195,6 +198,19 @@ final class Store {
         return (try? JSONDecoder().decode([Ventende].self, from: d)) ?? []
     }()
     @ObservationIgnored private var senderVentende = false
+    /// Endringer gjort med en annen konto, som må logge inn igjen. De venter til den er tilbake.
+    @ObservationIgnored private var andresVentende: [Ventende] = []
+
+    /// Skiller ut det som hører til en annen konto enn den som er inne, og henter tilbake det som hører til denne
+    private func sorterKoen() {
+        guard let konto = api.email else { return }
+        let alle = andresVentende + ventende
+        let andres = alle.filter { $0.konto != nil && $0.konto != konto }
+        guard !andres.isEmpty || !andresVentende.isEmpty else { return }
+        andresVentende = andres
+        ventende = alle.filter { $0.konto == nil || $0.konto == konto }
+        lagreVentende()
+    }
 
     /// Endringer som ikke er sendt ennå (Logg ut spør når noe venter, gk-mote-1-25)
     var antallVentende: Int { ventende.count }
@@ -202,7 +218,7 @@ final class Store {
     func kastVentende() { ventende = []; lagreVentende() }
 
     private func lagreVentende() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(ventende), forKey: Self.venteNokkel)
+        UserDefaults.standard.set(try? JSONEncoder().encode(andresVentende + ventende), forKey: Self.venteNokkel)
     }
 
     /// Lagrer lokalt med en gang og sender til serveren. Feiler det på grunn av nettet, legges endringen i køen.
@@ -225,7 +241,7 @@ final class Store {
             ventende[i].basis = b.isEmpty ? nil : b
         } else {
             guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
-            ventende.append(Ventende(tabell: tabell, id: id, felt: data, basis: basis.isEmpty ? nil : basis))
+            ventende.append(Ventende(tabell: tabell, id: id, felt: data, basis: basis.isEmpty ? nil : basis, konto: api.email))
         }
         lagreVentende()
         Task { await sendVentende() }
@@ -252,7 +268,9 @@ final class Store {
 
     /// Sender køen i rekkefølge. Stopper ved første nettfeil.
     func sendVentende() async {
-        guard !senderVentende, !ventende.isEmpty else { return }
+        guard !senderVentende else { return }
+        sorterKoen()
+        guard !ventende.isEmpty else { return }
         senderVentende = true
         defer { senderVentende = false }
         while let e = ventende.first {
@@ -266,6 +284,8 @@ final class Store {
                     guard let ny = felt[k] as? String else { continue }
                     do {
                         if let svar = try await api.flett(e.tabell, id: e.id, felt: k, basis: b, ny: ny) { flettet.append((k, ny, svar)) }
+                        // Tomt svar er ikke «lagret»: bare når raden sikkert er slettet, slippes endringen (29.12.2026)
+                        else if try await !api.radenErBorte(e.tabell, id: e.id) { throw IkkeLagret() }
                         felt[k] = nil
                     } catch APIError.http(404, _) {}   // funksjonen finnes ikke i databasen: lagres som før
                 }
@@ -373,6 +393,8 @@ final class Store {
         await sendVentende()   // det som ble skrevet uten nett, først – ellers overskrives det av serverens utgave
         do {
             let nye: [Mote] = try await api.select("mote_moter", [URLQueryItem(name: "order", value: "start.desc.nullsfirst")])
+            // En tom liste kan være en innlogging som ikke er bekreftet: møtene her beholdes til det er avklart (29.12.2026)
+            if nye.isEmpty, !moter.isEmpty { try await api.sikreBekreftet() }
             let flettet = nye.map { flett($0) }
             let endret = flettet != moter
             if endret { moter = flettet; lagre() }
@@ -422,6 +444,7 @@ final class Store {
                 URLQueryItem(name: "mote_id", value: "eq.\(id)"),
                 URLQueryItem(name: "order", value: "rekkefolge")]))
             let gamle = saker[id] ?? []
+            if s.isEmpty, !gamle.isEmpty { try await api.sikreBekreftet() }
             let flettet = s.map { ny in flett(ny, gammel: gamle.first { $0.id == ny.id }) }
             if saker[id] != flettet { saker[id] = flettet; noeEndret = true }
         } catch let e where !erAvbrutt(e) && !Self.erNett(e) { hentet = false; feil = "Fikk ikke hentet sakene: \(Feiltekst.norsk(e))" } catch { hentet = false }

@@ -165,7 +165,8 @@ final class MacData: ObservableObject {
     static let shared = MacData()
 
     /// Ved utlogging: sparesaldo, julegaver, gjøremål og lys skal ikke bli stående på skjermen
-    func tom() { angreOppgave = nil; ventendeFullfor = []; oppgaver = []; sparing = .henter; jul = .henter; ha = .henter; sparemal = []; sparemalLest = false; festede = Festede() }
+    /// `beholdKo`: innloggingen gikk ut av seg selv. Avkryssingene som ikke er sendt, venter til han er inne igjen (29.12.2026).
+    func tom(beholdKo: Bool = false) { angreOppgave = nil; if !beholdKo { ventendeFullfor = [] }; oppgaver = []; sparing = .henter; jul = .henter; ha = .henter; sparemal = []; sparemalLest = false; festede = Festede() }
 
     @Published var oppgaver: [Oppgave] = []
     /// iPad-veggen viser alle gjøremål med frist i dag eller før, ikke bare prosjektet hjem (Tor 27.12.2026)

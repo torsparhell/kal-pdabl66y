@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 import QuickLook
 
@@ -8,36 +9,65 @@ struct LoginView: View {
     @State private var epost = ""
     @State private var passord = ""
     @State private var opptatt = false
+    /// Riktig passord, men koden fra Proton mangler (29.12.2026)
+    @State private var halv: HalvInnlogging?
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Text("Logg inn med samme konto som i Gjøreliste og de andre appene dine.")
-                        .foregroundStyle(.secondary)
-                }
-                Section {
-                    TextField("E-post", text: $epost)
-                        .epostFelt()
-                        .autocorrectionDisabled()
-                    SecureField("Passord", text: $passord)
-                        .textContentType(.password)
-                }
-                Section {
-                    Button(opptatt ? "Logger inn" : "Logg inn") { Task { await loggInn() } }
-                        .disabled(opptatt || epost.isEmpty || passord.isEmpty)
+                if let halv {
+                    KodeDel(halv, farge: .indigo, tilbake: { self.halv = nil }) { inne($0) }
+                } else {
+                    felter
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle("Møter")
         }
         .feilbanner()
+        // Kontoen er kjent, men økta mangler koden: spør om den med en gang
+        .onAppear { if halv == nil { halv = API.shared.venterPaKode } }
+    }
+
+    @ViewBuilder private var felter: some View {
+        Section {
+            Text("Logg inn med samme konto som i Gjøreliste og de andre appene dine.")
+                .foregroundStyle(.secondary)
+        }
+        Section {
+            PasskeyDel(farge: .indigo) { inne($0) }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            TextField("E-post", text: $epost)
+                .epostFelt()
+                .autocorrectionDisabled()
+            SecureField("Passord", text: $passord)
+                .textContentType(.password)
+        }
+        Section {
+            Button(opptatt ? "Logger inn" : "Logg inn") { Task { await loggInn() } }
+                .disabled(opptatt || epost.isEmpty || passord.isEmpty)
+        }
+    }
+
+    /// Ferdig innlogget: først nå lagres økta, og møtene hentes
+    private func inne(_ okt: SupabaseOkt) {
+        API.shared.taInn(okt)
+        passord = ""
+        ferdig()
     }
 
     private func loggInn() async {
         opptatt = true
         defer { opptatt = false }
         do {
-            try await API.shared.signIn(email: epost.trimmingCharacters(in: .whitespaces).lowercased(), password: passord)
+            if let h = try await API.shared.signIn(email: epost.trimmingCharacters(in: .whitespaces).lowercased(), password: passord) {
+                passord = ""
+                halv = h
+                return
+            }
             ferdig()
         } catch {
             Feilbanner.shared.vis(tjeneste: "Innloggingen i Supabase", feil: error, sted: "Innlogging")

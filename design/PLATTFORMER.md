@@ -23,6 +23,8 @@ Tor 29.12.2026: appene skal ikke ha like funksjoner og design på tvers av platt
 ## Avvik fra og med 29.12.2026
 | Dato | App | Hva | Finnes på | Finnes ikke på |
 |---|---|---|---|---|
+| 29.12.2026 | Alle med innlogging | Passkey | iPhone, Mac, nettsidene | Android, Windows (passord og kode) |
+| 29.12.2026 | Gjøreliste | Oppsett av tofaktor med QR-kode | iPhone, Mac | Nettsiden, Windows |
 
 ## Ulikt fra før (ikke gjennomgått på nytt)
 - Gjøreliste: unntakene i `gjoreliste-ios/DESIGN.md`; Windows: `gjoreliste-windows/PARITET.md`.

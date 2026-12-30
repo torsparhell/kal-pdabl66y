@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -16,31 +17,61 @@ struct LoginView: View {
     @State private var password = ""
     @State private var message = ""
     @State private var busy = false
+    /// Riktig passord, men koden fra Proton mangler (29.12.2026)
+    @State private var halv: HalvInnlogging?
 
     var body: some View {
         Form {
-            Section {
-                Text(adding ? "Legg til konto" : "Gjøreliste").font(.largeTitle.bold())
-                Text("Logg inn med e-posten og passordet du laget på nettsiden (knappen «Lag passord» nederst i lista).")
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                TextField("E-post", text: $email)
-                    .textContentType(.emailAddress)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                SecureField("Passord", text: $password)
-                    .textContentType(.password)
-            }
-            Section {
-                Button(busy ? "Logger inn" : "Logg inn") { Task { await login() } }
-                    .disabled(busy || email.isEmpty || password.isEmpty)
-                if !message.isEmpty {
-                    Text(message).foregroundStyle(.red).font(.footnote)
-                }
+            if let halv {
+                KodeDel(halv, farge: accent, tilbake: { self.halv = nil }) { await inne($0) }
+            } else {
+                felter
             }
         }
+        // Kontoen er kjent, men økta mangler koden: spør om den med en gang
+        .onAppear { if !adding, halv == nil { halv = API.shared.venterPaKode } }
+    }
+
+    @ViewBuilder private var felter: some View {
+        Section {
+            Text(adding ? "Legg til konto" : "Gjøreliste").font(.largeTitle.bold())
+            Text("Logg inn med e-posten og passordet du laget på nettsiden (knappen «Lag passord» nederst i lista).")
+                .foregroundStyle(.secondary)
+        }
+        Section {
+            PasskeyDel(farge: accentFyll) { await inne($0) }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            TextField("E-post", text: $email)
+                .textContentType(.username)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("Passord", text: $password)
+                .textContentType(.password)
+        }
+        Section {
+            Button(busy ? "Logger inn" : "Logg inn") { Task { await login() } }
+                .disabled(busy || email.isEmpty || password.isEmpty)
+            if !message.isEmpty {
+                Text(message).foregroundStyle(.red).font(.footnote)
+            }
+        }
+    }
+
+    /// Ferdig innlogget: først nå byttes kontoen og lista hentes
+    private func inne(_ okt: SupabaseOkt) async {
+        API.shared.taInn(okt)
+        UserDefaults.standard.set(okt.email, forKey: "email")
+        await ferdig()
+    }
+
+    private func ferdig() async {
+        password = ""
+        if adding { dismiss() }
+        await store.accountAdded(forkast: adding)
     }
 
     private func login() async {
@@ -48,11 +79,10 @@ struct LoginView: View {
         defer { busy = false }
         let mail = email.trimmingCharacters(in: .whitespaces).lowercased()
         do {
-            try await API.shared.signIn(email: mail, password: password)
+            message = ""
+            if let h = try await API.shared.signIn(email: mail, password: password) { password = ""; halv = h; return }
             UserDefaults.standard.set(mail, forKey: "email")
-            password = ""
-            if adding { dismiss() }
-            await store.accountAdded()
+            await ferdig()
         } catch {
             message = "Kunne ikke logge inn. \(norskFeil(error, innlogging: true))"
         }
@@ -1401,6 +1431,10 @@ struct SettingsView: View {
                     if !kontoMelding.isEmpty {
                         Text(kontoMelding).font(.footnote).foregroundStyle(.secondary)
                     }
+                    NavigationLink {
+                        TofaktorSide(konto: store.account ?? "", farge: accent, hentOkt: { try await API.shared.okt() }) { API.shared.taInn($0) }
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: { Label("Tofaktor", systemImage: "lock.shield") }
                 } header: {
                     Text("Kontoer")
                 } footer: {

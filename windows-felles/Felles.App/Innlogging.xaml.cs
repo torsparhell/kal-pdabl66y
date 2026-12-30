@@ -17,6 +17,14 @@ namespace Felles.App
         public Innlogging()
         {
             InitializeComponent();
+            Kodefelt.Koble(KodeFelt, Kodefeil, kode => Appvert.Supabase.BekreftKodeAsync(kode), () =>
+            {
+                Oppdater();
+                if (Appvert.Supabase.ErInnlogget || Appvert.Supabase.VenterPaaKode) return;
+                // Den halve innloggingen gikk ut: si det ved passordet
+                Feilfelt.Text = Kodefeil.Text;
+                Feilfelt.Visibility = Visibility.Visible;
+            });
             Oppdater();
             EventHandler endret = (_, _) => DispatcherQueue.TryEnqueue(Oppdater);
             Loaded += (_, _) =>
@@ -43,7 +51,16 @@ namespace Felles.App
         private void Oppdater()
         {
             bool inne = Appvert.Supabase.ErInnlogget;
-            Skjema.Visibility = inne ? Visibility.Collapsed : Visibility.Visible;
+            bool kode = !inne && Appvert.Supabase.VenterPaaKode;
+            bool nyKode = kode && Kodeskjema.Visibility != Visibility.Visible;
+            Skjema.Visibility = inne || kode ? Visibility.Collapsed : Visibility.Visible;
+            Kodeskjema.Visibility = kode ? Visibility.Visible : Visibility.Collapsed;
+            if (nyKode)
+            {
+                KodeFelt.Text = "";
+                Kodefeil.Visibility = Visibility.Collapsed;
+                DispatcherQueue.TryEnqueue(() => KodeFelt.Focus(FocusState.Programmatic));
+            }
             Innlogget.Visibility = inne ? Visibility.Visible : Visibility.Collapsed;
             InnloggetTekst.Text = "Logget inn" + (Appvert.Supabase.Konto is string konto ? " som " + konto : "");
         }
@@ -62,6 +79,11 @@ namespace Felles.App
             try
             {
                 await Appvert.Supabase.LoggInnAsync(EpostFelt.Text, PassordFelt.Password);
+                PassordFelt.Password = "";
+            }
+            catch (SupabaseFeil feil) when (feil.KreverKode)
+            {
+                // Passordet var riktig. Oppdater() viser feltet for koden
                 PassordFelt.Password = "";
             }
             catch (Exception feil)
@@ -97,6 +119,13 @@ namespace Felles.App
                 e.Handled = true;
                 LoggInn_Click(sender, new RoutedEventArgs());
             }
+        }
+
+        private void KodeTilbake_Click(object sender, RoutedEventArgs e)
+        {
+            Appvert.Supabase.AvbrytKode();
+            Oppdater();
+            PassordFelt.Focus(FocusState.Programmatic);
         }
 
         private async void LoggUt_Click(object sender, RoutedEventArgs e)

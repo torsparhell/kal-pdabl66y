@@ -24,6 +24,7 @@ public static class Supabaseprosjekt
 ///  – Bare den fornybare nøkkelen og e-posten lagres (i <see cref="IHemmeligheter"/>); passordet lagres aldri.
 ///  – Samtidige kall deler én fornyelse. Fornyelsen kan ikke avbrytes av den som venter, for serveren bytter
 ///    fornyelsesnøkkel hver gang, og den nye må rekke å bli lagret.
+///  – Har kontoen kode-app, lagres ingenting før koden er godtatt (<see cref="BekreftKodeAsync"/>).
 ///  – Logger bare ut når serveren faktisk avviser fornyelsen, aldri ved nettbrudd eller serverfeil.
 /// Kan brukes fra alle tråder. <see cref="InnloggingEndret"/> kan komme på en bakgrunnstråd.
 /// </summary>
@@ -52,6 +53,8 @@ public sealed class SupabaseKlient : ISupabase, IDisposable
     /// <summary>Øker ved hver inn- og utlogging, så en fornyelse som var på vei, ikke logger noen inn igjen.</summary>
     private int _utgave;
     private Task<string>? _fornyer;
+    /// <summary>Passordet er godtatt, koden mangler. Bare i minnet: lagres aldri, og brukes aldri til andre kall.</summary>
+    private Halv? _halv;
 
     /// <param name="hemmeligheter">Der innloggingen huskes, med appnavnet som prefiks (<see cref="WindowsHemmeligheter"/>).</param>
     /// <param name="handler">Falsk i tester. Null = ekte nett.</param>
@@ -77,6 +80,8 @@ public sealed class SupabaseKlient : ISupabase, IDisposable
 
     public string? Konto { get { lock (_laas) return _fornying == null ? null : _konto; } }
 
+    public bool VenterPaaKode { get { lock (_laas) return _halv != null; } }
+
     public void Dispose() => _http.Dispose();
 
     // ---- Innlogging ----
@@ -92,13 +97,71 @@ public sealed class SupabaseKlient : ISupabase, IDisposable
         if (status is < 200 or >= 300) throw Serverfeil(status, tekst);
 
         var svar = LesToken(tekst, status);
+        if (svar.Mangler.Count > 0)
+        {
+            lock (_laas) _halv = new Halv(svar, svar.Epost ?? epost);
+            throw new SupabaseFeil(Tofaktor.SkrivKoden, null, utenNett: false) { KreverKode = true };
+        }
+        LoggetInn(svar, svar.Epost ?? epost);
+    }
+
+    private void LoggetInn(Token svar, string? konto)
+    {
         lock (_laas)
         {
             _utgave++;
             _fornyer = null;
-            Ta(svar, svar.Epost ?? epost);
+            _halv = null;
+            Ta(svar, konto);
         }
         InnloggingEndret?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ---- Koden (tofaktor) ----
+
+    public async Task BekreftKodeAsync(string kode, CancellationToken avbryt = default)
+    {
+        Halv? halv;
+        lock (_laas) halv = _halv;
+        if (halv == null) throw new SupabaseFeil(Tofaktor.Utgatt, 401, utenNett: false);
+        int status = 0;
+        string tekst = "";
+        foreach (string faktor in halv.Svar.Mangler)
+        {
+            (status, tekst) = await KallAsync(() => Forespor(HttpMethod.Post, Tofaktor.UtfordringSti(faktor), "{}", null, halv.Svar.Tilgang), Vanlig, avbryt).ConfigureAwait(false);
+            if (status is < 200 or >= 300) break;
+            string utfordring = Tofaktor.UtfordringId(tekst) ?? throw new SupabaseFeil("Serveren svarte ikke som forventet. Prøv igjen.", status, utenNett: false);
+            (status, tekst) = await KallAsync(() => Forespor(HttpMethod.Post, Tofaktor.BekreftSti(faktor), Tofaktor.KodeInnhold(utfordring, kode), null, halv.Svar.Tilgang), Vanlig, avbryt).ConfigureAwait(false);
+            if (status is not (400 or 422)) break; // 422: koden passet ikke. Den kan høre til en annen kode-app på kontoen.
+        }
+        if (status is >= 200 and < 300)
+        {
+            var svar = LesToken(tekst, status);
+            lock (_laas)
+            {
+                if (_halv != halv) throw IkkeInnlogget(); // gått tilbake imens
+            }
+            LoggetInn(svar, svar.Epost ?? halv.Konto);
+            return;
+        }
+        if (status is 401 or 403 or 404)
+        {
+            lock (_laas)
+            {
+                if (_halv == halv) _halv = null;
+            }
+            throw new SupabaseFeil(Tofaktor.Utgatt, status, utenNett: false, tekst);
+        }
+        if (status is 400 or 422) throw new SupabaseFeil(Tofaktor.FeilKode, status, utenNett: false, tekst);
+        if (status == 429) throw new SupabaseFeil(Tofaktor.ForMange, status, utenNett: true, tekst);
+        throw Serverfeil(status, tekst);
+    }
+
+    public void AvbrytKode()
+    {
+        Halv? halv;
+        lock (_laas) (halv, _halv) = (_halv, null);
+        if (halv != null) _ = AvsluttAsync(halv.Svar.Tilgang);
     }
 
     /// <summary>
@@ -115,7 +178,12 @@ public sealed class SupabaseKlient : ISupabase, IDisposable
             Glem();
         }
         InnloggingEndret?.Invoke(this, EventArgs.Empty);
-        if (tilgang == null) return;
+        if (tilgang != null) await AvsluttAsync(tilgang).ConfigureAwait(false);
+    }
+
+    /// <summary>Sier fra til serveren at økta er ferdig. Bare denne innloggingen (scope=local).</summary>
+    private async Task AvsluttAsync(string tilgang)
+    {
         try
         {
             using var frist = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -196,6 +264,15 @@ public sealed class SupabaseKlient : ISupabase, IDisposable
             lock (_laas)
             {
                 if (_utgave != utgave) throw IkkeInnlogget(); // logget ut eller inn på nytt imens
+                if (svar.Mangler.Count > 0)
+                {
+                    // Lagret innlogging uten kode på en konto som har fått kode-app: appen spør etter koden
+                    string? konto = svar.Epost ?? _konto;
+                    Glem();
+                    _halv = new Halv(svar, konto);
+                    loggetUt = true;
+                    throw new SupabaseFeil(Tofaktor.SkrivKoden, 401, utenNett: false) { IkkeSendt = true, KreverKode = true };
+                }
                 Ta(svar, svar.Epost ?? _konto);
             }
             return svar.Tilgang;
@@ -225,6 +302,7 @@ public sealed class SupabaseKlient : ISupabase, IDisposable
         _fornying = null;
         _konto = null;
         _tilgang = null;
+        _halv = null;
         _hemmeligheter.Slett(FornyNokkel);
         _hemmeligheter.Slett(EpostNokkel);
     }
@@ -361,7 +439,9 @@ public sealed class SupabaseKlient : ISupabase, IDisposable
         return new SupabaseFeil(melding, status, forbigaaende, tekst);
     }
 
-    private readonly record struct Token(string Tilgang, string Fornying, TimeSpan Varer, string? Epost);
+    private readonly record struct Token(string Tilgang, string Fornying, TimeSpan Varer, string? Epost, IReadOnlyList<string> Mangler);
+
+    private sealed record Halv(Token Svar, string? Konto);
 
     private static Token LesToken(string tekst, int status, bool ikkeSendt = false)
     {
@@ -374,7 +454,7 @@ public sealed class SupabaseKlient : ISupabase, IDisposable
             {
                 double sekunder = rot.TryGetProperty("expires_in", out var e) && e.ValueKind == JsonValueKind.Number ? e.GetDouble() : 3600;
                 string? epost = rot.TryGetProperty("user", out var bruker) ? Felt(bruker, "email") : null;
-                return new Token(tilgang, fornying, TimeSpan.FromSeconds(sekunder), epost);
+                return new Token(tilgang, fornying, TimeSpan.FromSeconds(sekunder), epost, Tofaktor.Mangler(rot));
             }
         }
         catch (JsonException)

@@ -276,6 +276,15 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: ${{ inputs.registrer }}
 
+      # Passkey og Passord-appen (29.12.2026): appen må ha «Associated Domains» hos Apple, ellers avviser signeringen rettigheten.
+      - name: Domenekobling hos Apple (bare apper med innlogging)
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: python3 .github/scripts/domenekobling.py "${{ inputs.app }}"
+
       - name: Midlertidig nøkkelring (bare MacBooken)
         if: inputs.lokal_signering && runner.environment == 'self-hosted'
         run: |

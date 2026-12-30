@@ -73,7 +73,8 @@ final class Store: ObservableObject {
     /// så widgeten, Siri og flisene viser det samme (Tor 21.12.2026, skisse 3A). Kalles én gang ved oppstart.
     static func koblHandle() {
         // Uten nett kan nøkkelen ikke fornyes: da brukes den gamle, så lista sier «Uten nett» (kontroll 22.12.2026)
-        HandleOppsett.tilgang = { if let t = try? await API.shared.token() { return t }; return API.shared.session?.access_token }
+        // Må han logge inn eller skrive koden, er svaret nil: køen i handlelista venter
+        HandleOppsett.tilgang = { if let t = try? await API.shared.token() { return t }; return API.shared.isLoggedIn ? API.shared.session?.access_token : nil }
         HandleOppsett.etterEndring = { Store.shared.handleFraFelles() }
         Store.shared.handleFraFelles()
     }

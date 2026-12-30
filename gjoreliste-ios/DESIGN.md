@@ -7,6 +7,7 @@
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
 Dekker til og med: «Runde 21.12.2026» (høyre rute, Venter, Gi til, Pausespill) (les også Runde 2 og 3 og «Ønskene fra 19.12.2026» – mye er endret der)
+- **Innlogging (29.12.2026):** passkey, eller passord og kode. Oppsett: Innstillinger › Kontoer › Tofaktor. Se nederst.
 - **Plakaten (24.12.2026, skisse A):** fridag eller feriemodus dekker hele appen, widgetene og klokka med en grønn plakat; bare «Ring meg»-oppgaver synes på den: sirkelen krysser av, teksten åpner (26.12). Se seksjonen «Plakaten» nederst.
 - **Hva appen er for:** leken og gamified – det store tallet skal gå opp. Hyggelig å åpne, aldri stressende. Fjern ikke poengtallet og gjør det ikke mindre uten Tors OK. (Hva appen er for, Ikke gjør)
 - **Aldri rødt og aldri dårlig samvittighet:** ikke rødt på datoer eller frister (dagens dato grønn og fet, frister grå), aldri «forsinket i X dager», aldri hele bunken eller antall åpne. Rødt bare på «Stryk» og ekte feilmeldinger. «Viktig» er grønn. Annet oransje er ikke endret – Tor avgjør. (Tor 12.12.2026, Designvalg fra feiljakten)
@@ -406,3 +407,6 @@ Tor krysset av to husarbeid, trykket feil på det ene, rakk ikke Angre-boblen (3
 ## Fontenen øverst, og husarbeid som gjentas i Historikk (Tor 28.12.2026)
 - **Fontenen:** er en av de tre fontene-oppgavene (`fontvann`, `fontrens`, `fontfilter`) forfalt, står den aller øverst i alle lister til den er krysset av – over «Siden sist», «Dagens hjemmeting» og handleraden, uten egen overskrift, og også øverst i Husarbeid, widgetene, klokka og flisene i Hjem. Prioritet og score spiller ingen rolle. Lagt bort med «Ikke nå» er den ikke forfalt før dagen kommer. Regelen: `fonteneNaa`/`fontenenForst` (Score.swift), `fonteneNa` (nettsiden) og `Oppgave.fonteneNaa` (Hjem).
 - **Historikk:** husarbeid som gjentas, blir aldri «gjort», så hver avkryssing føres i `gjoreliste_hendelser` (symbol `house`) med oppgaven slik den var, i 30 dager. «Angre» tar bort akkurat den avkryssingen og gir datoen tilbake. Kjedestegene står som før som trykk. Koblede påminnelser flyttes tilbake ved neste synk på iPhone.
+
+## Innlogging med passkey og kode (Tor 29.12.2026, godkjent skisse)
+- «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`). Oppsettet: Innstillinger › Kontoer › Tofaktor, bare her (iPhone og Mac). Utløpt innlogging beholder lista og køen per konto.

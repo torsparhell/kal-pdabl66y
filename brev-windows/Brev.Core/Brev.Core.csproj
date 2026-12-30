@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Reglene for tofaktor står ett sted, felles med de andre Windows-appene (29.12.2026) -->
+    <Compile Include="..\..\windows-felles\Felles.Core\Tofaktor.cs" Link="Tofaktor.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Brev.Core.Tests" />
   </ItemGroup>
 

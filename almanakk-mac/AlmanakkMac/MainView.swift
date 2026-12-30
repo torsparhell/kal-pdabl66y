@@ -388,7 +388,7 @@ struct SynkInnloggingArk: View {
             }
             .padding([.horizontal, .bottom], 20)
         }
-        .frame(width: 460, height: 440)
+        .frame(width: 460, height: 520)
         .onChange(of: synk.innloggetSom) { _, ny in
             if ny != nil {
                 Task { await MoteforslagStore.shared.hent() }

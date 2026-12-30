@@ -50,33 +50,48 @@ struct Innlogging: View {
     @State private var passord = ""
     @State private var opptatt = false
     @State private var feil: String?
+    /// Riktig passord, men koden fra Proton mangler – også når kontoen har fått tofaktor siden sist (29.12.2026)
+    @State private var halv = API.innlogging.ventende
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("E-post", text: $epost)
-                        .textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Passord", text: $passord).textContentType(.password).onSubmit(loggInn)
-                } footer: {
-                    Text("Samme konto som Gjøreliste. Uten innlogging kan ikke Claude kjenne igjen maten.")
-                }
-                if let feil { Section { Text(feil).foregroundStyle(Farge.gul) } }
-                Section {
-                    Button(action: loggInn) {
-                        HStack {
-                            if opptatt { ProgressView().tint(Farge.paaGul) } else { Image(systemName: "person.crop.circle") }
-                            Text("Logg inn")
-                        }
-                        .font(.headline).foregroundStyle(Farge.paaGul).frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(Farge.gul, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(opptatt || epost.isEmpty || passord.isEmpty)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                if let halv {
+                    KodeDel(halv, farge: Farge.gul, tilbake: { self.halv = nil }) { await lager.taInn($0) }
+                } else {
+                    felter
                 }
             }
             .navigationTitle("Mat")
+        }
+    }
+
+    @ViewBuilder private var felter: some View {
+        Section {
+            PasskeyDel(farge: Farge.gul, tekstfarge: Farge.paaGul) { await lager.taInn($0) }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            TextField("E-post", text: $epost)
+                .textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField("Passord", text: $passord).textContentType(.password).onSubmit(loggInn)
+        } footer: {
+            Text("Samme konto som Gjøreliste. Uten innlogging kan ikke Claude kjenne igjen maten.")
+        }
+        if let feil { Section { Text(feil).foregroundStyle(Farge.gul) } }
+        Section {
+            Button(action: loggInn) {
+                HStack {
+                    if opptatt { ProgressView().tint(Farge.paaGul) } else { Image(systemName: "person.crop.circle") }
+                    Text("Logg inn")
+                }
+                .font(.headline).foregroundStyle(Farge.paaGul).frame(maxWidth: .infinity).padding(.vertical, 14)
+                .background(Farge.gul, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(opptatt || epost.isEmpty || passord.isEmpty)
+            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         }
     }
 
@@ -85,7 +100,7 @@ struct Innlogging: View {
         opptatt = true; feil = nil
         UserDefaults.standard.set(epost, forKey: "epost")
         Task {
-            do { try await lager.loggInn(epost: epost, passord: passord) } catch {
+            do { halv = try await lager.loggInn(epost: epost, passord: passord); passord = "" } catch {
                 feil = error.localizedDescription
                 Feillogg.logg("innlogging", error.localizedDescription)
             }

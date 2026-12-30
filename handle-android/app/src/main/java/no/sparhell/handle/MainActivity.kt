@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import no.sparhell.handlefelles.HandleLager
 import no.sparhell.handlefelles.HandleListeSkjerm
+import no.sparhell.tofaktor.KodeSkjema
 
 /**
  * Handle for Android – den delte dagligvarelista (Tor 21.12.2026, skisse 3A).
@@ -126,6 +127,7 @@ fun Innlogging(avbryt: (() -> Unit)? = null) {
     var passord by remember { mutableStateOf("") }
     var melding by remember { mutableStateOf<String?>(null) }
     var opptatt by remember { mutableStateOf(false) }
+    var venterPaaKode by remember { mutableStateOf(Konto.venterPaaKode) }
     val scope = rememberCoroutineScope()
     Scaffold { pad ->
         Column(
@@ -133,6 +135,13 @@ fun Innlogging(avbryt: (() -> Unit)? = null) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.heightIn(min = 48.dp))
+            if (venterPaaKode) {
+                KodeSkjema(
+                    send = { Konto.bekreftKode(it); HandleLager.utlogget = false },
+                    tilbake = { Konto.avbrytKode(); venterPaaKode = false; melding = it },
+                )
+                return@Column
+            }
             Text("Handle", style = MaterialTheme.typography.displaySmall)
             Text("Logg inn for å se handlelista.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(epost, { epost = it }, label = { Text("E-post") }, singleLine = true,
@@ -148,6 +157,9 @@ fun Innlogging(avbryt: (() -> Unit)? = null) {
                             Konto.loggInn(epost, passord)
                             passord = ""
                             HandleLager.utlogget = false
+                        } catch (e: KreverKode) {
+                            passord = ""
+                            venterPaaKode = true
                         } catch (e: KontoFeil) {
                             melding = if (e.kode == 400 || e.kode == 401) "Feil e-post eller passord." else "Innloggingen feilet (feil ${e.kode}). Prøv igjen."
                         } catch (e: Exception) {

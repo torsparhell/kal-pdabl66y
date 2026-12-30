@@ -13,6 +13,7 @@ on:
       - "felles/Package.swift"
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Sources/Felles/Innloggingsdeler.swift"
       - "felles/Sources/Felles/Komprimering.swift"
       - "felles/Sources/Felles/Feillogg.swift"
       - "felles/Sources/Felles/KnappEtikett.swift"

@@ -183,6 +183,7 @@ canvas.tegn{width:100%;aspect-ratio:4/3;background:var(--card);border-radius:12p
 .hovedknapp{width:100%;background:var(--tint);color:#fff;border-radius:12px;min-height:50px;font-weight:600;margin-top:12px}
 .login{max-width:420px;margin:12vh auto 0;display:flex;flex-direction:column;gap:12px}
 .login h1{font-size:34px;margin:0 0 8px}
+.login[hidden]{display:none}.login p{margin:0;font-size:15px}#kode{font-size:26px;letter-spacing:.3em;text-align:center}#kodemsg{color:inherit;font-weight:600}#kodetilbake{align-self:flex-start;min-height:44px;color:var(--tint)}
 .status{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));background:var(--card);color:var(--fg2);padding:8px 14px;border-radius:18px;font-size:13px;box-shadow:0 4px 20px rgba(0,0,0,.12);z-index:60}
 .oppsett{font-size:14px;color:var(--fg2);line-height:1.4}
 
@@ -229,11 +230,15 @@ body.eink .flis.bilde img{filter:grayscale(1) contrast(1.2)}
 <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
 <!-- Den felles handlelista (Tor 21.12.2026, skisse 3A) – samme fil som Gjøreliste-nettsiden bruker -->
 <script src="../felles/HandleWeb/handle.js"></script>
+<!-- Innloggingen med passkey, passord og kode (Tor 29.12.2026) – samme fil som Gjøreliste-nettsiden bruker -->
+<script src="../gjoreliste/innlogging.js"></script>
 <script>
 const SB_URL="https://oqdjxiokzjepznvhbvkn.supabase.co", SB_KEY="sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH";
 /* Tidsgrense på alle nettkall, så en hengende tjeneste ikke låser oppdateringen (feiljakt gj-b24-06). */
 function medTidsgrense(u,o={},ms=20000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);if(o.signal){if(o.signal.aborted)c.abort();else o.signal.addEventListener("abort",()=>c.abort(),{once:true})}return fetch(u,{...o,signal:c.signal}).finally(()=>clearTimeout(t))}
-const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:(u,o)=>medTidsgrense(u,o)}});
+/* Sidens egen klient får bare ferdige innlogginger. Passord og kode går gjennom Innlogging (gjoreliste/innlogging.js). */
+const lagKlient=auth=>window.supabase.createClient(SB_URL,SB_KEY,{auth,global:{fetch:(u,o)=>medTidsgrense(u,o).then(r=>{if(r.status===401&&String(u).includes("/rest/v1/"))Innlogging.avvist();return r})}});
+const sb=lagKlient({persistSession:true,autoRefreshToken:true,detectSessionInUrl:false});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem("hjem-"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("hjem-"+k,JSON.stringify(v))}catch(e){}}};
@@ -323,7 +328,7 @@ function lagreCache(){SIST_OK=Date.now();LS.set("cache",{t:SIST_OK,d:{liste:D.li
 function lesCache(){const c=LS.get("cache",null);if(!c||!c.d)return false;Object.keys(c.d).forEach(k=>{if(c.d[k]!=null)D[k]=c.d[k]});SIST_OK=c.t||0;return true}
 function klokkeslett(t){const d=new Date(t);return d.toLocaleDateString("nb-NO")===new Date().toLocaleDateString("nb-NO")?d.toLocaleTimeString("nb-NO",{hour:"2-digit",minute:"2-digit"}):d.toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
 function utenNett(e){const m=navigator.onLine===false?"Uten nett":"Får ikke kontakt";status(m+(SIST_OK?" – viser det som var oppdatert kl. "+klokkeslett(SIST_OK):"")+"");$("status")._nett=true;if(e)console.warn("Hjem-feil",e)}
-window.addEventListener("online",()=>{status("Nettet er tilbake – henter",3000);lastAlt()});
+window.addEventListener("online",()=>{if(!startet)return;status("Nettet er tilbake – henter",3000);lastAlt()});
 window.addEventListener("offline",()=>utenNett());
 let STR="stor";   // "stor" (iPad, PC, vegg) eller "liten" (telefon)
 let KOL=6;
@@ -1133,8 +1138,8 @@ $("innstknapp").onclick=()=>{
 /* ---------- innlogging og start ---------- */
 const LE=$("email"),LP=$("pw"),LM=$("loginmsg");LE.value=LS.get("email","");
 $("loginform").onsubmit=async e=>{e.preventDefault();const email=LE.value.trim().toLowerCase(),password=LP.value;if(!email||!password){LM.textContent="Skriv inn e-post og passord.";return}
-  LS.set("email",email);LM.textContent="Logger inn";const{error}=await sb.auth.signInWithPassword({email,password});
-  if(error)LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord.":feilTekst(error)};
+  LS.set("email",email);LM.textContent="Logger inn";const error=await Innlogging.passord(email,password);
+  if(!error)LP.value="";else LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord.":feilTekst(error)};
 function tittel(){const n=new Date();const ds=n.toLocaleDateString("nb-NO",innerWidth<700?{weekday:"short",day:"numeric",month:"short"}:{weekday:"long",day:"numeric",month:"long"});$("tittel").textContent=ds.charAt(0).toUpperCase()+ds.slice(1)}
 /* Stor grønn feiring når noen trykker på en knapp hjemme (Tor 21.12.2026, skisse A). Samme som felles/Sources/Felles/Feiring.swift.
    Bare trykk på en fysisk knapp har chore_log.feires satt. Hvert trykk får sitt eget blink. */
@@ -1187,7 +1192,7 @@ async function start(){
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){holdVaaken();lastAlt()}});
 }
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-sb.auth.onAuthStateChange((ev,s)=>{if(s&&!startet){startet=true;start()}else if(ev==="SIGNED_OUT"&&startet){location.reload()}}); // utlogget: vis innloggingen i stedet for tomme lister
-sb.auth.getSession().then(({data})=>{if(data.session&&!startet){startet=true;start()}else if(!data.session)$("loginform").hidden=false});
+/* Utlogget: siden lastes på nytt og viser innloggingen i stedet for tomme lister */
+Innlogging.init({sb,lagKlient,skjema:$("loginform"),feilTekst,klasser:{passkey:"hovedknapp",tekst:"muted",felt:"felt"},start:()=>{startet=true;start()}});
 </script>
 </body></html>

@@ -19,7 +19,20 @@ namespace Felles.Core
 
         event EventHandler? InnloggingEndret;
 
+        /// <summary>
+        /// Har kontoen kode-app, er riktig passord bare halve innloggingen: da kastes <see cref="SupabaseFeil"/> med
+        /// <see cref="SupabaseFeil.KreverKode"/>, og ingenting er lagret før <see cref="BekreftKodeAsync"/>.
+        /// </summary>
         Task LoggInnAsync(string epost, string passord, CancellationToken avbryt = default);
+
+        /// <summary>Passordet er godtatt (eller en lagret innlogging må bekreftes), og koden fra kode-appen mangler.</summary>
+        bool VenterPaaKode => false;
+
+        /// <summary>Fullfører innloggingen med den sekssifrede koden. Kaster <see cref="SupabaseFeil"/> med norsk tekst ved feil kode.</summary>
+        Task BekreftKodeAsync(string kode, CancellationToken avbryt = default) => throw new NotSupportedException();
+
+        /// <summary>«Tilbake» fra koden: den halve innloggingen glemmes. Det som venter på å bli sendt, røres ikke.</summary>
+        void AvbrytKode() { }
 
         Task LoggUtAsync();
 
@@ -52,6 +65,9 @@ namespace Felles.Core
         /// også for det som ikke tåler å gjøres to ganger. UtenNett alene sier ikke det: 502–504 kan komme etter at endringen er lagret.
         /// </summary>
         public bool IkkeSendt { get; init; }
+
+        /// <summary>Ikke en feil: passordet var riktig, og nå trengs koden (<see cref="ISupabase.BekreftKodeAsync"/>).</summary>
+        public bool KreverKode { get; init; }
 
         /// <summary>Svaret fra serveren uendret, til feilloggen.</summary>
         public string? Raa { get; }

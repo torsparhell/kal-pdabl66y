@@ -16,6 +16,7 @@ on:
     paths:
       - "handle-android/**"
       - "felles/HandleAndroid/**"
+      - "hjem-android/tofaktor/**"
       - ".github/workflows/handle-android.yml"
       - "!**/*.md"
   workflow_dispatch:

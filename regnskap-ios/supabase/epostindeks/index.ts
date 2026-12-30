@@ -10,6 +10,7 @@
 // public.regnskap_bilag_finn(), som samkjører alle banklinjene med alle vedleggene i SQL og lagrer forslagene.
 // Bilder leses på telefonen (Vision, gratis) – se rpc regnskap_epost_bilder_ulest.
 // Postkassene ligger i ./postkasse.ts (kopi i ../mottak). Beløpslesingen er kopiert fra ../mottak/analyse.ts – hold dem like.
+import { tokenKrav } from "../_felles/tilgang.ts";
 import postgres from "npm:postgres@3.4.5";
 import PostalMime from "npm:postal-mime@2.4.4";
 import { extractText, getDocumentProxy } from "npm:unpdf@2.2.3";
@@ -27,7 +28,7 @@ async function erTor(req: Request) {
   if (!r.ok) return false;
   const u = await r.json();
   return await sql.begin(async (t) => {
-    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ ...tokenKrav(jwt), sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
     const [x] = await t`select public.is_owner() as ok`;
     return x?.ok === true;
   });

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Felles.Core;
 
 namespace Brev.Core;
 
@@ -13,6 +14,10 @@ public enum KontosynkFeilType
     MaLoggeInn,
     /// <summary>Feil e-post eller passord.</summary>
     FeilPassord,
+    /// <summary>Passordet var riktig; koden fra kode-appen mangler (<see cref="Kontosynk.BekreftKodeAsync"/>).</summary>
+    KreverKode,
+    /// <summary>Koden var feil.</summary>
+    FeilKode,
     /// <summary>Fikk ikke kontakt med serveren.</summary>
     Nett,
     /// <summary>Serveren svarte med en feil.</summary>
@@ -88,6 +93,10 @@ public sealed class Kontosynk
     private readonly SemaphoreSlim _laas = new(1, 1);
     private AccessToken _tilgang;
     private readonly HttpClient _langHttp;
+    /// <summary>Passordet er godtatt, koden mangler. Bare i minnet: lagres aldri, og brukes aldri til å hente noe.</summary>
+    private Halv? _halv;
+
+    private sealed record Halv(string Tilgang, IReadOnlyList<string> Faktorer, string? Epost);
 
     public Kontosynk(ISecretStore secrets, HttpClient? http = null, Func<DateTimeOffset>? clock = null)
     {
@@ -106,7 +115,13 @@ public sealed class Kontosynk
 
     // ---- Innlogging ----
 
-    /// <summary>Logger inn med samme e-post og passord som i Gjøreliste. Passordet lagres ikke.</summary>
+    /// <summary>Passordet er godtatt (eller en lagret innlogging må bekreftes), og koden fra kode-appen mangler.</summary>
+    public bool VenterPaaKode => _halv != null;
+
+    /// <summary>
+    /// Logger inn med samme e-post og passord som i Gjøreliste. Passordet lagres ikke. Har kontoen kode-app, kastes
+    /// <see cref="KontosynkFeilType.KreverKode"/>, og ingenting er lagret før <see cref="BekreftKodeAsync"/>.
+    /// </summary>
     public async Task LoggInnAsync(string epost, string passord, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(epost) || string.IsNullOrEmpty(passord))
@@ -115,34 +130,83 @@ public sealed class Kontosynk
         await TokenAsync("password", body, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Fullfører innloggingen med den sekssifrede koden.</summary>
+    public async Task BekreftKodeAsync(string kode, CancellationToken ct = default)
+    {
+        var halv = _halv ?? throw new KontosynkException(KontosynkFeilType.MaLoggeInn, Tofaktor.Utgatt);
+        int status = 0;
+        string tekst = "";
+        foreach (var faktor in halv.Faktorer)
+        {
+            (status, tekst) = await AuthAsync(Tofaktor.UtfordringSti(faktor), "{}", halv.Tilgang, ct).ConfigureAwait(false);
+            if (status is < 200 or >= 300) break;
+            var utfordring = Tofaktor.UtfordringId(tekst)
+                ?? throw new KontosynkException(KontosynkFeilType.Server, "Serveren svarte ikke som forventet. Prøv igjen.", status);
+            (status, tekst) = await AuthAsync(Tofaktor.BekreftSti(faktor), Tofaktor.KodeInnhold(utfordring, kode), halv.Tilgang, ct).ConfigureAwait(false);
+            if (status is not (400 or 422)) break; // 422: koden passet ikke. Den kan høre til en annen kode-app på kontoen.
+        }
+        if (_halv != halv) throw new KontosynkException(KontosynkFeilType.MaLoggeInn, "Logg inn for å hente kontoene dine."); // gått tilbake imens
+        if (status is >= 200 and < 300)
+        {
+            TaImot(tekst, status, halv.Epost);
+            return;
+        }
+        if (status is 401 or 403 or 404)
+        {
+            _halv = null;
+            throw new KontosynkException(KontosynkFeilType.MaLoggeInn, Tofaktor.Utgatt, status);
+        }
+        if (status is 400 or 422) throw new KontosynkException(KontosynkFeilType.FeilKode, Tofaktor.FeilKode, status);
+        if (status == 429) throw new KontosynkException(KontosynkFeilType.FeilKode, Tofaktor.ForMange, status);
+        throw new KontosynkException(KontosynkFeilType.Server, $"Serveren svarte med feil {status}. Prøv igjen litt senere.", status);
+    }
+
+    /// <summary>«Tilbake» fra koden: den halve innloggingen glemmes her, og serveren får beskjed i bakgrunnen.</summary>
+    public void AvbrytKode()
+    {
+        if (_halv is not { } halv) return;
+        _halv = null;
+        _ = Avslutt();
+
+        async Task Avslutt()
+        {
+            try { await AuthAsync("auth/v1/logout?scope=local", "{}", halv.Tilgang, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception) { /* glemt her uansett */ }
+        }
+    }
+
     /// <summary>Glemmer innloggingen på denne maskinen (kontoene som er hentet, blir liggende).</summary>
     public void LoggUt()
     {
+        _halv = null;
         _tilgang = default;
         _secrets.Delete(RefreshNokkel);
         _secrets.Delete(EpostNokkel);
     }
 
-    private async Task TokenAsync(string grantType, string body, CancellationToken ct)
+    /// <summary>Ett kall til innloggingstjenesten.</summary>
+    private async Task<(int Status, string Tekst)> AuthAsync(string sti, string body, string? tilgang, CancellationToken ct)
     {
-        string tekst;
-        int status;
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Post, Adresse + "/auth/v1/token?grant_type=" + grantType)
+            using var req = new HttpRequestMessage(HttpMethod.Post, Adresse + "/" + sti)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             };
             req.Headers.Add("apikey", Nokkel);
+            if (tilgang != null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tilgang);
             using var svar = await _http.SendAsync(req, ct).ConfigureAwait(false);
-            status = (int)svar.StatusCode;
-            tekst = await svar.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            return ((int)svar.StatusCode, await svar.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             throw new KontosynkException(KontosynkFeilType.Nett, "Fikk ikke kontakt med serveren. Sjekk nettforbindelsen og prøv igjen.", 0, ex);
         }
+    }
 
+    private async Task TokenAsync(string grantType, string body, CancellationToken ct)
+    {
+        var (status, tekst) = await AuthAsync("auth/v1/token?grant_type=" + grantType, body, null, ct).ConfigureAwait(false);
         if (status == 400 || status == 401 || status == 403)
         {
             if (grantType == "password")
@@ -152,7 +216,12 @@ public sealed class Kontosynk
         }
         if (status < 200 || status >= 300)
             throw new KontosynkException(KontosynkFeilType.Server, $"Serveren svarte med feil {status}. Prøv igjen litt senere.", status);
+        TaImot(tekst, status, null);
+    }
 
+    /// <summary>Tar i bruk og lagrer et token-svar, men bare når innloggingen er ferdig (bekreftet, eller konto uten kode-app).</summary>
+    private void TaImot(string tekst, int status, string? kjentEpost)
+    {
         try
         {
             using var json = JsonDocument.Parse(tekst);
@@ -161,12 +230,21 @@ public sealed class Kontosynk
             var fornying = Les(rot, "refresh_token");
             if (string.IsNullOrEmpty(tilgang) || string.IsNullOrEmpty(fornying))
                 throw new KontosynkException(KontosynkFeilType.Server, "Serveren svarte ikke som forventet. Prøv igjen.", status);
+            var konto = (rot.TryGetProperty("user", out var bruker) ? Les(bruker, "email") : null) ?? kjentEpost;
+            var mangler = Tofaktor.Mangler(rot);
+            if (mangler.Count > 0)
+            {
+                // Også en lagret innlogging uten kode: den glemmes, og appen spør etter koden. Kontoene som er hentet, blir liggende.
+                LoggUt();
+                _halv = new Halv(tilgang, mangler, konto);
+                throw new KontosynkException(KontosynkFeilType.KreverKode, Tofaktor.SkrivKoden);
+            }
+            _halv = null;
             var sekunder = rot.TryGetProperty("expires_in", out var e) && e.ValueKind == JsonValueKind.Number ? e.GetDouble() : 3600;
             _tilgang = new AccessToken(tilgang, _now().AddSeconds(sekunder));
             // Supabase bytter fornyingsnøkkel hver gang – den nye må lagres, ellers er innloggingen borte neste gang
             _secrets.Set(RefreshNokkel, fornying);
-            if (rot.TryGetProperty("user", out var bruker) && Les(bruker, "email") is string epost)
-                _secrets.Set(EpostNokkel, epost);
+            if (konto != null) _secrets.Set(EpostNokkel, konto);
         }
         catch (JsonException ex)
         {
@@ -241,7 +319,7 @@ public sealed class Kontosynk
         {
             throw new GoogleAuthException(GoogleAuthErrorKind.Network, ex.Message, ex);
         }
-        catch (KontosynkException ex) when (ex.Type == KontosynkFeilType.MaLoggeInn)
+        catch (KontosynkException ex) when (ex.Type is KontosynkFeilType.MaLoggeInn or KontosynkFeilType.KreverKode)
         {
             throw new GoogleAuthException(GoogleAuthErrorKind.NeedsSignIn,
                 "Brev er ikke logget inn for å hente kontoene. Logg inn under Kontoer i Innstillinger.", ex);

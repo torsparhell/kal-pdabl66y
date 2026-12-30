@@ -71,19 +71,46 @@ public sealed partial class Motor
 
     /// <summary>
     /// Logger inn og henter lista. Gir en norsk feiltekst, eller null når det gikk. Er det samme konto som før (innloggingen
-    /// gikk ut), beholdes endringene som venter.
+    /// gikk ut), beholdes endringene som venter. Trengs koden, er svaret tomt og <see cref="VenterPaaKode"/> sant.
     /// </summary>
     public async Task<string?> LoggInnAsync(string epost, string passord, CancellationToken avbryt = default)
     {
         try { await _api.Supabase.LoggInnAsync(epost.Trim(), passord, avbryt); }
+        catch (SupabaseFeil feil) when (feil.KreverKode)
+        {
+            Meld();
+            return null;
+        }
         catch (SupabaseFeil feil) { return feil.Status is 400 or 401 or 422 ? "Feil e-post eller passord." : Norsk(feil); }
+        await EtterInnloggingAsync();
+        return null;
+    }
+
+    /// <summary>Passordet er godtatt, men koden fra kode-appen mangler. Lista og køen røres ikke før den er godtatt.</summary>
+    public bool VenterPaaKode => _api.Supabase.VenterPaaKode;
+
+    /// <summary>Fullfører innloggingen med koden og henter lista. Kaster <see cref="SupabaseFeil"/> med norsk tekst ved feil kode.</summary>
+    public async Task BekreftKodeAsync(string kode, CancellationToken avbryt = default)
+    {
+        await _api.Supabase.BekreftKodeAsync(kode, avbryt);
+        await EtterInnloggingAsync();
+    }
+
+    /// <summary>«Tilbake» fra koden.</summary>
+    public void AvbrytKode()
+    {
+        _api.Supabase.AvbrytKode();
+        Meld();
+    }
+
+    private async Task EtterInnloggingAsync()
+    {
         string? ny = Konto;
         if (_lokalt.Str("konto") is string gammel && !string.Equals(gammel, ny, StringComparison.OrdinalIgnoreCase)) TomAlt();
         _lokalt.Sett("konto", ny);
         if (Feil != null) LukkFeil();
         Meld();
         await LastAsync();
-        return null;
     }
 
     /// <summary>

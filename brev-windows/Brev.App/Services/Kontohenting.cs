@@ -37,16 +37,28 @@ namespace Brev.Win.Services
             Epost.Google.ServerTilgang = (id, ct) => Synk.GoogleTilgangAsync(id, ct);
         }
 
-        /// <summary>Logger inn og henter kontoene. Gir null når det gikk, ellers en norsk tekst som kan vises.</summary>
-        public static async Task<string?> LoggInnAsync(string epost, string passord)
+        /// <summary>
+        /// Logger inn og henter kontoene. Gir null når det gikk, ellers en norsk tekst som kan vises. Trengs koden fra
+        /// kode-appen, er svaret null og <see cref="Kontosynk.VenterPaaKode"/> sant; da er ingenting hentet eller lagret.
+        /// </summary>
+        public static Task<string?> LoggInnAsync(string epost, string passord) => InnAsync(() => Synk.LoggInnAsync(epost, passord));
+
+        /// <summary>Fullfører innloggingen med koden og henter kontoene. Svar som <see cref="LoggInnAsync"/>.</summary>
+        public static Task<string?> BekreftKodeAsync(string kode) => InnAsync(() => Synk.BekreftKodeAsync(kode));
+
+        private static async Task<string?> InnAsync(Func<Task> inn)
         {
             try
             {
-                await Synk.LoggInnAsync(epost, passord);
+                await inn();
+            }
+            catch (KontosynkException feil) when (feil.Type == KontosynkFeilType.KreverKode)
+            {
+                return null;
             }
             catch (KontosynkException feil)
             {
-                if (feil.Type != KontosynkFeilType.FeilPassord)
+                if (feil.Type is not (KontosynkFeilType.FeilPassord or KontosynkFeilType.FeilKode))
                 {
                     Feillogg.Send("Kontosynk: logg inn", feil.Message,
                         new Dictionary<string, string> { ["kode"] = feil.Kode.ToString(), ["type"] = feil.Type.ToString() });
@@ -112,7 +124,7 @@ namespace Brev.Win.Services
             catch (KontosynkException feil)
             {
                 Logg.Info("Kontosynk: " + feil.Message);
-                if (feil.Type == KontosynkFeilType.MaLoggeInn)
+                if (feil.Type is KontosynkFeilType.MaLoggeInn or KontosynkFeilType.KreverKode)
                 {
                     Endret?.Invoke(null, EventArgs.Empty);
                 }

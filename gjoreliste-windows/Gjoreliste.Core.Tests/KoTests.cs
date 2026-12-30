@@ -208,6 +208,29 @@ public class KoTests : Motortest
     }
 
     [Fact]
+    public async Task KoenLiggerTilKodenErGodtatt()
+    {
+        Oppgave("a");
+        Motor m = Lastet();
+        await m.LoggInnAsync("test@example.com", "x");
+        Db.Feil = k => Skriving(k) ? FalskSupabase.UtenNett : null;
+        m.Fullfor("a");
+        Db.Feil = null;
+        (Db.ErInnlogget, Db.Konto, Db.KodeApp) = (false, null, true);
+        int kall = Db.Kall.Count;
+        Assert.Null(await m.LoggInnAsync("test@example.com", "x"));
+        Assert.True(m.VenterPaaKode);
+        Assert.False(m.Innlogget);
+        await Assert.ThrowsAsync<SupabaseFeil>(() => m.BekreftKodeAsync("999999"));
+        Assert.Single(m.Koen);
+        Assert.Equal(kall, Db.Kall.Count);
+        await m.BekreftKodeAsync("123456");
+        Assert.True(m.Innlogget);
+        Assert.Empty(m.Koen);
+        Assert.Single(m.Oppgaver);
+    }
+
+    [Fact]
     public async Task FeilPassordOgUtlogging()
     {
         Oppgave("a");

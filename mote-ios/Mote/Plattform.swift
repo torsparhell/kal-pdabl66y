@@ -45,7 +45,7 @@ extension View {
     /// E-postfelt: riktig tastatur og ingen stor forbokstav på iPhone.
     @ViewBuilder func epostFelt() -> some View {
         #if os(iOS)
-        textContentType(.emailAddress)
+        textContentType(.username)
             .keyboardType(.emailAddress)
             .textInputAutocapitalization(.never)
         #else

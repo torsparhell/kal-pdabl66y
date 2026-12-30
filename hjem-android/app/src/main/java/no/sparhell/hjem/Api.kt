@@ -14,9 +14,14 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import no.sparhell.tofaktor.HalvInnlogging
+import no.sparhell.tofaktor.KodeFeil
 
 /** Feil fra Supabase med HTTP-kode. */
-class ApiFeil(val kode: Int, melding: String) : Exception(melding)
+open class ApiFeil(val kode: Int, melding: String) : Exception(melding)
+
+/** Passordet er godtatt (eller en lagret innlogging må bekreftes), og koden fra kode-appen mangler. Kallet er ikke sendt. */
+class KreverKode : ApiFeil(401, "Skriv koden fra Proton Authenticator.")
 
 /**
  * Snakker med Supabase-prosjektet «gjoreliste» (Auth og PostgREST).
@@ -81,31 +86,66 @@ object Api {
     val innlogget: Boolean get() = hemmelig.getString("refresh", null) != null
     val epost: String? get() = prefs.getString("epost", null)
 
+    /** Bare i minnet til koden er godtatt */
+    @Volatile private var halv: HalvInnlogging? = null
+    val venterPaaKode: Boolean get() = halv != null
+
+    /** Har kontoen kode-app, kastes KreverKode, og ingenting er lagret før bekreftKode. */
     suspend fun loggInn(epost: String, passord: String) = withContext(Dispatchers.IO) {
-        auth("password", JSONObject().put("email", epost).put("password", passord))
+        auth("password", JSONObject().put("email", epost).put("password", passord), epost)
         prefs.edit().putString("epost", epost).apply()
     }
 
+    /** Fullfører innloggingen. Kaster KodeFeil når koden ikke godtas. */
+    suspend fun bekreftKode(kode: String) = withContext(Dispatchers.IO) {
+        val h = halv ?: throw KodeFeil("Innloggingen har gått ut. Logg inn på nytt.", utgatt = true)
+        val svar = try { h.bekreft(kode, ::authPost) } catch (e: KodeFeil) {
+            if (e.utgatt && halv === h) halv = null
+            throw e
+        }
+        if (halv !== h) throw KodeFeil("Innloggingen ble avbrutt. Logg inn på nytt.", utgatt = true)
+        lagreNokler(svar)
+        halv = null
+        h.epost?.let { prefs.edit().putString("epost", it).apply() }
+    }
+
+    /** «Tilbake» fra koden. Lister og endringer som venter, røres ikke. */
+    fun avbrytKode() {
+        val h = halv ?: return
+        halv = null
+        kotlin.concurrent.thread { h.avslutt(::authPost) }
+    }
+
     fun loggUt() {
+        halv = null
+        glemNokler()
+    }
+
+    private fun glemNokler() {
         hemmelig.edit().remove("access").remove("refresh").remove("utloper").apply()
     }
 
-    private fun auth(grant: String, body: JSONObject) {
-        val req = Request.Builder()
-            .url("$URL/auth/v1/token?grant_type=$grant")
-            .header("apikey", KEY)
-            .post(body.toString().toRequestBody(JSON))
-            .build()
-        http.newCall(req).execute().use { r ->
-            val t = r.body?.string() ?: ""
-            if (!r.isSuccessful) throw ApiFeil(r.code, feiltekst(t, r.code))
-            val j = JSONObject(t)
-            hemmelig.edit()
-                .putString("access", j.getString("access_token"))
-                .putString("refresh", j.getString("refresh_token"))
-                .putLong("utloper", System.currentTimeMillis() / 1000 + j.optLong("expires_in", 3600))
-                .apply()
-        }
+    private fun authPost(sti: String, body: JSONObject, tilgang: String?): Pair<Int, String> {
+        val req = Request.Builder().url("$URL/auth/v1/$sti").header("apikey", KEY)
+        if (tilgang != null) req.header("Authorization", "Bearer $tilgang")
+        return http.newCall(req.post(body.toString().toRequestBody(JSON)).build()).execute().use { r -> r.code to (r.body?.string() ?: "") }
+    }
+
+    private fun auth(grant: String, body: JSONObject, epost: String? = null) {
+        val (kode, t) = authPost("token?grant_type=$grant", body, null)
+        if (kode !in 200..299) throw ApiFeil(kode, feiltekst(t, kode))
+        val j = JSONObject(t)
+        HalvInnlogging.fra(j, epost ?: this.epost)?.let { halv = it; throw KreverKode() }
+        halv = null
+        lagreNokler(j)
+    }
+
+    private fun lagreNokler(j: JSONObject) {
+        hemmelig.edit()
+            .putString("access", j.getString("access_token"))
+            .putString("refresh", j.getString("refresh_token"))
+            .putLong("utloper", System.currentTimeMillis() / 1000 + j.optLong("expires_in", 3600))
+            .apply()
     }
 
     private fun feiltekst(t: String, kode: Int): String = try {
@@ -130,9 +170,17 @@ object Api {
         try {
             auth("refresh_token", JSONObject().put("refresh_token", r))
         } catch (e: ApiFeil) {
-            if (e.kode == 400 || e.kode == 401) loggUt()
+            if (e.kode == 400 || e.kode == 401) glemNokler()   // også KreverKode: innloggingen åpner på koden
             throw e
         }
+    }
+
+    /** Serveren svarte 403. Er økta ubekreftet på en konto med kode-app, er det ikke et nei til selve endringen: da er
+     *  svaret sant, og innloggingen åpner på koden. Sant også når det ikke lot seg sjekke, så endringen beholdes. */
+    suspend fun trengerKode(): Boolean = withContext(Dispatchers.IO) {
+        val brukt = hemmelig.getString("access", null) ?: return@withContext true
+        if (HalvInnlogging.bekreftet(brukt)) return@withContext false
+        try { forny(avvist = brukt); false } catch (e: Exception) { true }
     }
 
     fun q(vararg par: Pair<String, String>): String =

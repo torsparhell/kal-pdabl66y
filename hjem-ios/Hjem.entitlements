@@ -14,5 +14,9 @@
 		<string>58JTXHRBED.no.sparhell.hjem.widget</string>
 		<string>58JTXHRBED.no.sparhell.jobb.deling</string>
 	</array>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:torsparhell.github.io</string>
+	</array>
 </dict>
 </plist>

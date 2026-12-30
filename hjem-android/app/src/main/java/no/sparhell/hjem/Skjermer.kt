@@ -8,6 +8,7 @@ import no.sparhell.handlefelles.HandleLager
 import no.sparhell.handlefelles.HandleListeSkjerm
 import no.sparhell.handlefelles.HandlePleier
 import no.sparhell.handlefelles.HandleRad
+import no.sparhell.tofaktor.KodeSkjema
 
 import androidx.compose.material3.Switch
 
@@ -152,12 +153,17 @@ fun LoginSkjerm(m: HjemModell) {
     var passord by remember { mutableStateOf("") }
     var melding by remember { mutableStateOf<String?>(null) }
     var opptatt by remember { mutableStateOf(false) }
+    var venterPaaKode by remember { mutableStateOf(Api.venterPaaKode) }
     Scaffold { pad ->
         Column(
             Modifier.padding(pad).padding(24.dp).fillMaxWidth().imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.heightIn(min = 48.dp))
+            if (venterPaaKode) {
+                KodeSkjema(send = { m.bekreftKode(it) }, tilbake = { Api.avbrytKode(); venterPaaKode = false; melding = it })
+                return@Column
+            }
             Text(BuildConfig.NAVN, style = MaterialTheme.typography.displaySmall)
             OutlinedTextField(epost, { epost = it }, label = { Text("E-post") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
@@ -165,7 +171,7 @@ fun LoginSkjerm(m: HjemModell) {
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
             Button(
-                onClick = { opptatt = true; m.loggInn(epost, passord) { opptatt = false; melding = it } },
+                onClick = { opptatt = true; m.loggInn(epost, passord) { opptatt = false; melding = it; venterPaaKode = Api.venterPaaKode; if (it == null) passord = "" } },
                 enabled = epost.isNotBlank() && passord.isNotEmpty() && !opptatt,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (opptatt) "Logger inn" else "Logg inn") }

@@ -7,6 +7,7 @@
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 20.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene.
 Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026) og angrepila i «Framover» (25.12.2026) og rettinger etter skjermbilderunden (25.12.2026) og graf, stor skrift og navnelengde (25.12.2026)
+- **Innlogging (29.12.2026):** passkey, eller passord og kode. Se nederst.
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene står fast øverst når lista rulles (24.12.2026), med faste kolonnebredder (sju siffer og minus). Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
 - **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven fordeler hele måneden (mål og faktisk forbruk, forslag fra Claude), langt trykk gir de faste valgene; angreboble etterpå. (Smart fordeling 23.12.2026) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
@@ -133,3 +134,6 @@ Skisse av Plan godkjent; Tor ville også ha linja på forsiden. Dra-ned skal ikk
 ## Hvorfor beløpet er som det er, og egne beløp per måned (Tor 26.12.2026)
 - Tor: «Jeg kommer til å glemme ut alt vi har gjort» og «Ja lag skissene du viste». Grunnen ligger i `budsjett.prognose.grunn`; «Satt av deg» med dato når han selv har endret. Når måneden er kommet, står «Anslag» og grunnen på kategorisiden.
 - Valget: «Endre bare juli til 2 600» (hovedknapp), «Sett 2 600 fra juli og framover», «Behold 2 250». Angreboble etterpå. Forlates siden mens han skriver, gjelder endringen bare måneden.
+
+## Innlogging med passkey og kode (Tor 29.12.2026, godkjent skisse)
+- «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`). Avvist innlogging (401/403) beholder køen.

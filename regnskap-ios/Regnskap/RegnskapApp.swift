@@ -300,27 +300,16 @@ struct LoggInnView: View {
     @State private var passord = ""
     @State private var jobber = false
     @State private var feil: String?
+    /// Riktig passord, men koden fra Proton mangler – også når kontoen har fått tofaktor siden sist (29.12.2026)
+    @State private var halv = API.innlogging.ventende
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("E-post", text: $epost)
-                        .textContentType(.username)
-                        .tastatur(.epost)
-                        .autocorrectionDisabled()
-                    SecureField("Passord", text: $passord)
-                        .textContentType(.password)
-                } footer: {
-                    Text("Bruk samme innlogging som i Gjøreliste. Uten den kan ikke appen hente foreningens Fiken.")
-                }
-                Section {
-                    Button {
-                        Task { await loggInn() }
-                    } label: {
-                        HStack { Text("Logg inn"); if jobber { Spacer(); ProgressView() } }
-                    }
-                    .disabled(epost.isEmpty || passord.isEmpty || jobber)
+                if let halv {
+                    KodeDel(halv, tilbake: { self.halv = nil }) { await inne($0) }
+                } else {
+                    felter
                 }
             }
             // Feilen som banner øverst med Prøv igjen, lagret i app_feil (gjennomgang 21.12.2026)
@@ -331,11 +320,46 @@ struct LoggInnView: View {
         }
     }
 
+    @ViewBuilder private var felter: some View {
+        Section {
+            PasskeyDel { await inne($0) }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            TextField("E-post", text: $epost)
+                .textContentType(.username)
+                .tastatur(.epost)
+                .autocorrectionDisabled()
+            SecureField("Passord", text: $passord)
+                .textContentType(.password)
+        } footer: {
+            Text("Bruk samme innlogging som i Gjøreliste. Uten den kan ikke appen hente foreningens Fiken.")
+        }
+        Section {
+            Button {
+                Task { await loggInn() }
+            } label: {
+                HStack { Text("Logg inn"); if jobber { Spacer(); ProgressView() } }
+            }
+            .disabled(epost.isEmpty || passord.isEmpty || jobber)
+        }
+    }
+
+    /// Ferdig innlogget: først nå lagres økta, og Fiken hentes
+    private func inne(_ okt: SupabaseOkt) async {
+        API.innlogging.lagre(okt)
+        UserDefaults.standard.set(okt.email, forKey: "epost")
+        passord = ""
+        store.innlogget = true
+        await store.last()
+    }
+
     private func loggInn() async {
         jobber = true
         defer { jobber = false }
         do {
-            try await API.innlogging.loggInn(epost: epost, passord: passord)
+            if let h = try await API.innlogging.loggInn(epost: epost, passord: passord) { passord = ""; halv = h; return }
             UserDefaults.standard.set(epost.lowercased(), forKey: "epost")
             store.innlogget = true
             await store.last()

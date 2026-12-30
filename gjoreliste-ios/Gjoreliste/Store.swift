@@ -314,6 +314,27 @@ enum LocalCache {
     /// Venter til alt som er sendt til skriving er på disken.
     static func flush() { ko.sync {} }
     static func clear() { ko.sync { try? FileManager.default.removeItem(at: url) } }
+
+    /// Lista og køen til en konto som må logge inn igjen, lagt til side mens en annen konto brukes (29.12.2026)
+    private static func sideUrl(_ konto: String) -> URL {
+        let navn = Data(konto.lowercased().utf8).map { String(format: "%02x", $0) }.joined()
+        return url.deletingLastPathComponent().appendingPathComponent("gjoreliste-cache-\(navn).json")
+    }
+    static func leggTilSide(_ konto: String) {
+        ko.sync {
+            try? FileManager.default.removeItem(at: sideUrl(konto))
+            try? FileManager.default.moveItem(at: url, to: sideUrl(konto))
+        }
+    }
+    /// Tar fram det som ble lagt til side. nil: ingenting der.
+    static func hentTilbake(_ konto: String) -> CacheFile? {
+        let fantes = ko.sync { () -> Bool in
+            guard FileManager.default.fileExists(atPath: sideUrl(konto).path) else { return false }
+            try? FileManager.default.removeItem(at: url)
+            return (try? FileManager.default.moveItem(at: sideUrl(konto), to: url)) != nil
+        }
+        return fantes ? read() : nil
+    }
 }
 
 // MARK: - Store
@@ -947,17 +968,25 @@ final class Store: ObservableObject {
         account = API.shared.email
         loggedIn = API.shared.isLoggedIn   // sendingen over kan ha meldt den gamle kontoen som utlogget
         resetLocal()
+        taFram(account)
         await load()
         return true
     }
-    /// Kalles etter at en ny konto er logget inn.
-    func accountAdded() async {
+    /// Kalles etter at en ny konto er logget inn. `forkast`: han la til en konto fra Innstillinger, og har alt valgt hva som
+    /// skal skje med det som ikke er sendt. Logger en annen konto inn mens den forrige må logge inn igjen, legges
+    /// lista og køen til den forrige til side, og kommer tilbake når den er inne (29.12.2026).
+    func accountAdded(forkast: Bool = false) async {
         // Samme konto som før (kastet ut fordi innloggingen utløp): behold køen med endringer som venter.
         // Før ble de slettet stille her; load() sender dem først.
         let samme = account != nil && account == API.shared.email
+        if !samme, !forkast, harVentende, let forrige = account {
+            saveCache()
+            LocalCache.leggTilSide(forrige)
+            HandleLager.felles.leggTilSide(forrige)
+        }
         account = API.shared.email
         loggedIn = true
-        if !samme { resetLocal() }
+        if !samme { resetLocal(); taFram(account) }
         await load()
     }
     /// Sender endringene som venter på nett, og sier om køen ble tom. Brukes av valgboksen før «Logg ut» og
@@ -973,6 +1002,15 @@ final class Store: ObservableObject {
     var harVentende: Bool { antallVentende > 0 }
     /// «1 endring» / «3 endringer» – til knappene i valgboksen
     var ventendeTekst: String { antallVentende == 1 ? "1 endring" : "\(antallVentende) endringer" }
+    /// Lista og køen kontoen la igjen da den måtte logge inn på nytt
+    private func taFram(_ konto: String?) {
+        guard let konto else { return }
+        if let c = LocalCache.hentTilbake(konto) {
+            tasks = c.tasks; waiting = c.waiting; wins = c.wins; meetings = c.meetings
+            projects = c.projects; chores = c.chores; ko = c.ko ?? []
+        }
+        HandleLager.felles.taFram(konto)
+    }
     private func resetLocal() {
         tasks = []; waiting = []; wins = []; meetings = []; chores = []; ko = []
         SiKladd.tom(); NyKladd.tom()

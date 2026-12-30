@@ -3,6 +3,7 @@
 > Les først `design/IOS-DESIGNREGLER.md`. Denne fila har beslutninger bare for denne appen. Elisabeths Mat (`mat-android/`) er en egen app med hennes design.
 
 ## GJELDER NÅ
+- **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`).
 - **Bestilt og godkjent av Tor 22.12.2026** («Bygg skissene og gjør klar for publish»): kalorier og makroer, mål for næring (protein, fiber, sukker og andre), norske varer og strekkoder, aldri amerikanske verdier.
 - **Farger** (`Tema.swift`): safrangul `#FFD23F` = det Tor gjør og har spist, lilla `#B5A8FF` = Claude gjetter. Mørk bakgrunn `#0B0B0D`. Aldri rødt.
 - **I dag** (skjerm 1): kalorier stort på én linje, fem næringer med strek (streken fylles bare når næringen har et mål), fire likestilte valg (Bilde, Skriv, Skann, Som før), «Pleier du å spise», dagens måltider. Tannhjul øverst i søylen, + nederst (åpner Skriv).

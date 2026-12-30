@@ -106,6 +106,9 @@ string svar = await Appvert.Supabase.SendAsync(HttpMethod.Get, "rest/v1/tasks?se
 - Kod mot `ISupabase`, så motoren kan testes uten nett. `SupabaseFeil.UtenNett` = legg i kø og prøv igjen.
 - Supabase gir normalt høyst 1000 rader per kall. Hent flere med `limit` og `offset`.
 - Innlogging: `<felles:Innlogging />`. Den viser «Logg ut» når noen er innlogget.
+- Koden fra kode-appen (tofaktor, 29.12.2026): `LoggInnAsync` kaster `SupabaseFeil` med `KreverKode`, og `VenterPaaKode` er sant. Ingenting er lagret før
+  `BekreftKodeAsync(kode)`. `AvbrytKode()` = «Tilbake». En lagret innlogging uten kode gir det samme ved neste fornyelse. Eget skjema: bruk `Kodefelt.Koble`.
+  Reglene står i `Felles.Core/Tofaktor.cs`, som også kompileres inn i Brev.Core.
 
 ```csharp
 var sanntid = new Sanntid(((SupabaseKlient)Appvert.Supabase).TilgangEllerNullAsync, "gjoremal-windows",

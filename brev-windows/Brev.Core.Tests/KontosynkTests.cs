@@ -105,25 +105,77 @@ public sealed class KontosynkTests
         Assert.Equal(KontosynkFeilType.FeilPassord, feil.Type);
     }
 
+    [Fact]
+    public async Task Konto_med_kode_app_er_ikke_logget_inn_for_koden_er_godtatt()
+    {
+        var secrets = new InMemorySecretStore();
+        var handler = new FalskServer { KodeApp = true };
+        var synk = new Kontosynk(secrets, new HttpClient(handler));
+
+        var krever = await Assert.ThrowsAsync<KontosynkException>(() => synk.LoggInnAsync("tor@example.no", "passord"));
+        Assert.Equal(KontosynkFeilType.KreverKode, krever.Type);
+        Assert.True(synk.VenterPaaKode);
+        Assert.False(synk.ErInnlogget);
+        Assert.Null(secrets.Get("brev.supabase.refresh"));
+        await Assert.ThrowsAsync<KontosynkException>(() => synk.HentKontoerAsync());
+
+        var feil = await Assert.ThrowsAsync<KontosynkException>(() => synk.BekreftKodeAsync("999999"));
+        Assert.Equal(KontosynkFeilType.FeilKode, feil.Type);
+        Assert.True(synk.VenterPaaKode);
+
+        await synk.BekreftKodeAsync("123456");
+        Assert.True(synk.ErInnlogget);
+        Assert.False(synk.VenterPaaKode);
+        Assert.Equal("tor@example.no", synk.InnloggetSom);
+        Assert.Single(await synk.HentKontoerAsync());
+    }
+
+    [Fact]
+    public async Task Lagret_innlogging_uten_kode_ber_om_koden_og_Tilbake_glemmer_den()
+    {
+        var secrets = new InMemorySecretStore();
+        secrets.Set("brev.supabase.refresh", "fornying-0");
+        var synk = new Kontosynk(secrets, new HttpClient(new FalskServer { KodeApp = true }));
+        var feil = await Assert.ThrowsAsync<KontosynkException>(() => synk.HentKontoerAsync());
+        Assert.Equal(KontosynkFeilType.KreverKode, feil.Type);
+        Assert.True(synk.VenterPaaKode);
+        Assert.False(synk.ErInnlogget);
+        synk.AvbrytKode();
+        Assert.False(synk.VenterPaaKode);
+        Assert.Equal(KontosynkFeilType.MaLoggeInn, (await Assert.ThrowsAsync<KontosynkException>(() => synk.BekreftKodeAsync("123456"))).Type);
+    }
+
     private sealed class FalskServer : HttpMessageHandler
     {
         public bool AvvisInnlogging { get; init; }
+        public bool KodeApp { get; init; }
         public string? SisteAutorisasjon { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        private static string Okt(string aal) =>
+            "{\"access_token\":\"e30." + Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"aal\":\"" + aal + "\"}")).TrimEnd('=')
+            + ".x\",\"refresh_token\":\"fornying-1\",\"expires_in\":3600,\"user\":{\"email\":\"tor@example.no\",\"factors\":[{\"id\":\"f1\",\"factor_type\":\"totp\",\"status\":\"verified\"}]}}";
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var sti = request.RequestUri!.PathAndQuery;
             SisteAutorisasjon = request.Headers.Authorization?.ToString();
+            if (sti.EndsWith("/challenge", StringComparison.Ordinal)) return Svar(HttpStatusCode.OK, "{\"id\":\"u1\"}");
+            if (sti.EndsWith("/verify", StringComparison.Ordinal))
+            {
+                var innhold = await request.Content!.ReadAsStringAsync(cancellationToken);
+                return innhold.Contains("123456", StringComparison.Ordinal) ? Svar(HttpStatusCode.OK, Okt("aal2")) : Svar(HttpStatusCode.UnprocessableEntity, "{}");
+            }
+            if (KodeApp && sti.StartsWith("/auth/v1/token", StringComparison.Ordinal)) return Svar(HttpStatusCode.OK, Okt("aal1"));
             if (sti.StartsWith("/auth/v1/token", StringComparison.Ordinal))
             {
-                if (AvvisInnlogging) return Task.FromResult(Svar(HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\"}"));
-                return Task.FromResult(Svar(HttpStatusCode.OK,
-                    "{\"access_token\":\"tilgang-1\",\"refresh_token\":\"fornying-1\",\"expires_in\":3600,\"user\":{\"email\":\"tor@example.no\"}}"));
+                if (AvvisInnlogging) return Svar(HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\"}");
+                return Svar(HttpStatusCode.OK,
+                    "{\"access_token\":\"tilgang-1\",\"refresh_token\":\"fornying-1\",\"expires_in\":3600,\"user\":{\"email\":\"tor@example.no\"}}");
             }
             if (sti == "/rest/v1/rpc/brev_kontoer_synk")
-                return Task.FromResult(Svar(HttpStatusCode.OK,
-                    "[{\"konto_id\":\"11111111-1111-1111-1111-111111111111\",\"epost\":\"tor@example.no\",\"type\":\"imap\",\"imap_host\":\"mail.example.no\",\"passord\":\"hemmelig\"}]"));
-            return Task.FromResult(Svar(HttpStatusCode.NotFound, "{}"));
+                return Svar(HttpStatusCode.OK,
+                    "[{\"konto_id\":\"11111111-1111-1111-1111-111111111111\",\"epost\":\"tor@example.no\",\"type\":\"imap\",\"imap_host\":\"mail.example.no\",\"passord\":\"hemmelig\"}]");
+            return Svar(HttpStatusCode.NotFound, "{}");
         }
 
         private static HttpResponseMessage Svar(HttpStatusCode kode, string json) =>

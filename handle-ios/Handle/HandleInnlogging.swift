@@ -12,6 +12,7 @@ enum HandleKonto {
         Krasjrapport.start(app: "handle")
         Feillogg.tilgang = { await HandleKonto.innlogging.tilgang() }
         HandleOppsett.tilgang = { await HandleKonto.innlogging.tilgang() }
+        HandleOppsett.etterAvslag = { await HandleKonto.innlogging.etterAvslag($0) }
         HandleOppsett.loggUt = {
             HandleKonto.innlogging.loggUt()
             HandleLager.felles.tomAlt()
@@ -28,6 +29,8 @@ final class HandleInnloggingsskjema: ObservableObject {
     @Published var passord = ""
     @Published private(set) var jobber = false
     @Published private(set) var feil: String?
+    /// Riktig passord, men koden fra Proton mangler – også når kontoen har fått tofaktor siden sist (29.12.2026)
+    @Published var halv = HandleKonto.innlogging.ventende
 
     var klar: Bool { !epost.isEmpty && !passord.isEmpty && !jobber }
 
@@ -36,15 +39,27 @@ final class HandleInnloggingsskjema: ObservableObject {
         jobber = true
         defer { jobber = false }
         do {
-            try await HandleKonto.innlogging.loggInn(epost: epost, passord: passord)
+            halv = try await HandleKonto.innlogging.loggInn(epost: epost, passord: passord)
             UserDefaults.standard.set(epost.trimmingCharacters(in: .whitespaces).lowercased(), forKey: "handle.epost")
             passord = ""
             feil = nil
-            HandleLager.felles.utlogget = false
-            await HandleLager.felles.last()
+            if halv == nil { await inne() }
         } catch {
             feil = error.localizedDescription
             Feillogg.logg("innlogging", "Innloggingen feilet: \(error.localizedDescription)", feil: error)
         }
+    }
+
+    /// Godtatt kode eller passkey: først nå lagres økta, og køen sendes
+    func taInn(_ okt: SupabaseOkt) async {
+        HandleKonto.innlogging.lagre(okt)
+        UserDefaults.standard.set(okt.email, forKey: "handle.epost")
+        halv = nil; passord = ""; feil = nil
+        await inne()
+    }
+
+    private func inne() async {
+        HandleLager.felles.utlogget = false
+        await HandleLager.felles.last()
     }
 }

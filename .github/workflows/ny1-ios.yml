@@ -16,6 +16,7 @@ on:
       - "felles/Sources/Felles/Komprimering.swift"
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Sources/Felles/Innloggingsdeler.swift"
       - "felles/Sources/Felles/Tailnett.swift"
       - ".github/workflows/ny1-ios.yml"
       - "!**/*.md"

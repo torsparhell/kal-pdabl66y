@@ -31,7 +31,7 @@ struct MacInnloggingArk: View {
             }
             .padding()
         }
-        .frame(width: 500, height: 440)
+        .frame(width: 500, height: 520)
     }
 
     private func lukk() {

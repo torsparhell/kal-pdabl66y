@@ -76,12 +76,22 @@ enum API {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
         if let body { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
-        let (data, svar) = try await URLSession.shared.data(for: req)
+        let (data, svar) = try await send(req, tilgang)
         let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(kode) else {
             throw Feil(tjeneste: "Supabase", kode: kode, tekst: String(data: data, encoding: .utf8).map { String($0.prefix(200)) } ?? "")
         }
         return data
+    }
+
+    /// Avviser serveren nøkkelen, fornyes den og kallet prøves én gang til – det første ble aldri utført (29.12.2026).
+    private static func send(_ forste: URLRequest, _ tilgang: String) async throws -> (Data, URLResponse) {
+        let svar = try await URLSession.shared.data(for: forste)
+        let kode = (svar.1 as? HTTPURLResponse)?.statusCode ?? 0
+        guard kode == 401 || kode == 403, let ny = await innlogging.etterAvslag(tilgang, kode: kode) else { return svar }
+        var r = forste
+        r.setValue("Bearer \(ny)", forHTTPHeaderField: "Authorization")
+        return try await URLSession.shared.data(for: r)
     }
 
     /// Kaller coachen (Edge-funksjonen loft-coach).
@@ -94,7 +104,7 @@ enum API {
         req.setValue("Bearer \(tilgang)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, svar) = try await URLSession.shared.data(for: req)
+        let (data, svar) = try await send(req, tilgang)
         let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(kode) else {
             let tekst = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["feil"] as? String

@@ -64,47 +64,63 @@ struct Innlogging: View {
     @State var passord = ""
     @State var opptatt = false
     @State var feil: String?
+    /// Riktig passord, men koden fra Proton mangler – også når kontoen har fått tofaktor siden sist (29.12.2026)
+    @State private var halv = API.innlogging.ventende
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("E-post", text: $epost)
-                        .textContentType(.username)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("Passord", text: $passord).textContentType(.password)
-                } footer: {
-                    Text("Samme konto som Gjøreliste. Uten innlogging kan ikke coachen lage økter, og øktene lagres bare på telefonen.")
-                }
-                if let feil { Section { Text(feil).foregroundStyle(Farge.handling) } }
-                Section {
-                    Hovedknapp(tekst: "Logg inn", symbol: "person.crop.circle", opptatt: opptatt) {
-                        opptatt = true
-                        Task {
-                            do {
-                                UserDefaults.standard.set(epost, forKey: "epost")
-                                try await lager.loggInn(epost: epost, passord: passord)
-                            } catch {
-                                // Tjeneste og kode, ikke rå systemtekst (gk 21.12.2026).
-                                let f = error as? API.Feil
-                                let kode = f?.kode ?? (error as NSError).code
-                                // Innloggingen sier selv hva som er galt («Feil e-post eller passord.»). Før ble den feilen lest
-                                // som kode 1, så feil passord ga «Kontoen svarer ikke» (ko-loft-11).
-                                let sagt = (error as? LagretInnlogging.Feil)?.errorDescription
-                                feil = sagt ?? ((kode == 400 || kode == 401) ? "Feil e-post eller passord."
-                                    : "\(f?.tjeneste ?? "Kontoen") svarer ikke (feil \(kode)). Prøv igjen om litt.")
-                                Feillogg.logg("innlogging", "\(f?.tjeneste ?? "Kontoen") \(kode)")
-                            }
-                            opptatt = false
-                        }
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                if let halv {
+                    KodeDel(halv, farge: Farge.handling, tilbake: { self.halv = nil }) { await lager.taInn($0) }
+                } else {
+                    felter
                 }
             }
             .navigationTitle("Løft")
+        }
+    }
+
+    @ViewBuilder private var felter: some View {
+        Section {
+            PasskeyDel(farge: Farge.handling, tekstfarge: Farge.paaHandling) { await lager.taInn($0) }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            TextField("E-post", text: $epost)
+                .textContentType(.username)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("Passord", text: $passord).textContentType(.password)
+        } footer: {
+            Text("Samme konto som Gjøreliste. Uten innlogging kan ikke coachen lage økter, og øktene lagres bare på telefonen.")
+        }
+        if let feil { Section { Text(feil).foregroundStyle(Farge.handling) } }
+        Section {
+            Hovedknapp(tekst: "Logg inn", symbol: "person.crop.circle", opptatt: opptatt) {
+                opptatt = true
+                Task {
+                    do {
+                        UserDefaults.standard.set(epost, forKey: "epost")
+                        halv = try await lager.loggInn(epost: epost, passord: passord)
+                        passord = ""
+                    } catch {
+                        // Tjeneste og kode, ikke rå systemtekst (gk 21.12.2026).
+                        let f = error as? API.Feil
+                        let kode = f?.kode ?? (error as NSError).code
+                        // Innloggingen sier selv hva som er galt («Feil e-post eller passord.»). Før ble den feilen lest
+                        // som kode 1, så feil passord ga «Kontoen svarer ikke» (ko-loft-11).
+                        let sagt = (error as? LagretInnlogging.Feil)?.errorDescription
+                        feil = sagt ?? ((kode == 400 || kode == 401) ? "Feil e-post eller passord."
+                            : "\(f?.tjeneste ?? "Kontoen") svarer ikke (feil \(kode)). Prøv igjen om litt.")
+                        Feillogg.logg("innlogging", "\(f?.tjeneste ?? "Kontoen") \(kode)")
+                    }
+                    opptatt = false
+                }
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
         }
     }
 }

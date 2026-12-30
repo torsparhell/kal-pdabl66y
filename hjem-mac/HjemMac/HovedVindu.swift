@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 
 enum Seksjon: String, CaseIterable, Identifiable, Hashable {
@@ -77,7 +78,7 @@ struct HovedVindu: View {
         .overlay(alignment: .top) { Feilbanner().frame(maxWidth: 560) }
         .onAppear { if !store.innlogget { visLogin = true } }
         .onChange(of: store.innlogget) { _, inne in
-            if inne { Task { await synk.oppdater() } } else { visLogin = true; data.tom() }
+            if inne { Task { await synk.oppdater() } } else { visLogin = true; data.tom(beholdKo: true) }   // «Logg ut» tømmer køen selv (Store.loggUt)
         }
         .task(id: data.melding) {
             guard data.melding != nil else { return }
@@ -184,13 +185,35 @@ struct LoginArk: View {
     @State private var passord = ""
     @State private var busy = false
     @State private var feil: String?
+    /// Riktig passord, men koden fra Proton mangler (29.12.2026)
+    @State private var halv: HalvInnlogging?
 
     var body: some View {
+        Group {
+            if let halv {
+                VStack(spacing: 0) {
+                    Form { KodeDel(halv, tilbake: { self.halv = nil }) { inne($0) } }
+                        .formStyle(.grouped)
+                        .frame(height: 280)
+                    Button("Senere") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+            } else {
+                felter
+            }
+        }
+        .padding(24)
+        .frame(width: 420)
+        // Kontoen er kjent, men økta mangler koden: spør om den med en gang
+        .onAppear { if halv == nil { halv = API.shared.venterPaKode } }
+    }
+
+    private var felter: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Logg inn på Hjem", systemImage: "house.fill").font(.title2.bold())
             Text("Bruk samme innlogging som i Gjøreliste. Uten innlogging vises ingen lister, beskjeder, sparing eller Home Assistant.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            PasskeyDel { inne($0) }
             Form {
                 TextField("E-post", text: $email).textContentType(.username)
                 SecureField("Passord", text: $passord).textContentType(.password)
@@ -207,8 +230,15 @@ struct LoginArk: View {
                     .disabled(email.isEmpty || passord.isEmpty || busy)
             }
         }
-        .padding(24)
-        .frame(width: 420)
+    }
+
+    /// Ferdig innlogget: først nå lagres økta, og køene sendes
+    private func inne(_ okt: SupabaseOkt) {
+        API.shared.taInn(okt)
+        UserDefaults.standard.set(okt.email, forKey: "email")
+        passord = ""
+        store.innlogget = true
+        dismiss()
     }
 
     private func login() async {
@@ -216,7 +246,7 @@ struct LoginArk: View {
         defer { busy = false }
         let mail = email.trimmingCharacters(in: .whitespaces).lowercased()
         do {
-            try await API.shared.signIn(email: mail, password: passord)
+            if let h = try await API.shared.signIn(email: mail, password: passord) { passord = ""; halv = h; return }
             UserDefaults.standard.set(mail, forKey: "email")
             store.innlogget = true
             dismiss()

@@ -4,7 +4,7 @@
 // holdes til høyst 40 filer (før vokste det uten grense, gk-gjoreliste-2-22).
 const LAGER = "gjoreliste-v5";
 const MAKS = 40;
-self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(LAGER).then((c) => c.addAll(["./", "vendor/supabase-2.120.0.js", "../felles/HandleWeb/handle.js"]).catch(() => {}))); });
+self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(LAGER).then((c) => c.addAll(["./", "vendor/supabase-2.120.0.js", "innlogging.js", "../felles/HandleWeb/handle.js"]).catch(() => {}))); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys()
     .then((navn) => Promise.all(navn.filter((n) => n.startsWith("gjoreliste-") && n !== LAGER).map((n) => caches.delete(n))))

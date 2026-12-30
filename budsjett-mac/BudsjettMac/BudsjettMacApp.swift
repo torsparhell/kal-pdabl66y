@@ -292,12 +292,31 @@ struct MacLogin: View {
     @State var password = ""
     @State var busy = false
     @State var feil: String?
+    /// Riktig passord, men koden fra Proton mangler (29.12.2026)
+    @State private var halv: HalvInnlogging?
 
     var body: some View {
+        Group {
+            if let halv {
+                Form { KodeDel(halv, tilbake: { self.halv = nil }) { await inne($0) } }
+                    .formStyle(.grouped)
+                    .frame(width: 380, height: 280)
+            } else {
+                felter
+            }
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Kontoen er kjent, men økta mangler koden: spør om den med en gang
+        .onAppear { if halv == nil { halv = API.shared.venterPaKode } }
+    }
+
+    private var felter: some View {
         VStack(spacing: 18) {
             Image(systemName: "chart.bar.doc.horizontal")
                 .font(.system(size: 52)).foregroundStyle(.tint)
             Text("Budsjett").font(.largeTitle.bold())
+            PasskeyDel { await inne($0) }.frame(width: 340)
             Form {
                 TextField("E-post", text: $email)
                     .textContentType(.username)
@@ -317,8 +336,15 @@ struct MacLogin: View {
             .disabled(email.isEmpty || password.isEmpty || busy)
             Text("Bruk samme innlogging som i Gjøreliste.").font(.footnote).foregroundStyle(.secondary)
         }
-        .padding(40)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Ferdig innlogget: først nå lagres økta, og køen sendes
+    private func inne(_ okt: SupabaseOkt) async {
+        API.shared.taInn(okt)
+        UserDefaults.standard.set(okt.email, forKey: "email")
+        password = ""
+        store.innlogget = true
+        await store.last()
     }
 
     private func login() async {
@@ -326,7 +352,7 @@ struct MacLogin: View {
         defer { busy = false }
         let mail = email.trimmingCharacters(in: .whitespaces).lowercased()
         do {
-            try await API.shared.signIn(email: mail, password: password)
+            if let h = try await API.shared.signIn(email: mail, password: password) { password = ""; halv = h; return }
             UserDefaults.standard.set(mail, forKey: "email")
             store.innlogget = true
             await store.last()

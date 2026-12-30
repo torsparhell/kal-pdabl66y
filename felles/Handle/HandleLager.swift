@@ -29,6 +29,9 @@ struct HandleKjent: Codable, Identifiable, Equatable {
 enum HandleOppsett {
     /// Gyldig tilgangsnøkkel for Supabase (appens egen innlogging). nil = ikke logget inn.
     nonisolated(unsafe) static var tilgang: (@Sendable () async -> String?)?
+    /// Bare Handle-appen: serveren avviste nøkkelen (401). Gir en fornyet nøkkel, eller nil når han må logge inn eller
+    /// skrive koden fra Proton (29.12.2026). Hjem og Gjøreliste fornyer gjennom sine egne kall.
+    nonisolated(unsafe) static var etterAvslag: (@Sendable (String) async -> String?)?
     /// Kalles etter at en endring er lagret på enheten (Hjem oppdaterer widgeten, Gjøreliste raden sin).
     nonisolated(unsafe) static var etterEndring: (@MainActor @Sendable () -> Void)?
     /// Bare Handle-appen: «Logg ut» i innstillingene. nil = raden vises ikke (Hjem og Gjøreliste har sin egen).
@@ -415,6 +418,33 @@ final class HandleLager: ObservableObject {
         try? FileManager.default.removeItem(at: Self.fil)
     }
 
+    // MARK: Kontoer (Gjøreliste, 29.12.2026)
+
+    private static func sidefil(_ konto: String) -> URL {
+        let navn = Data(konto.lowercased().utf8).map { String(format: "%02x", $0) }.joined()
+        return fil.deletingLastPathComponent().appendingPathComponent("handle-lager-\(navn).json")
+    }
+
+    /// Kontoen må logge inn igjen, og en annen tar over: lista og køen legges til side. Kall `tomAlt` etterpå.
+    func leggTilSide(_ konto: String) {
+        fullforAngre()
+        lagre()
+        try? FileManager.default.removeItem(at: Self.sidefil(konto))
+        try? FileManager.default.moveItem(at: Self.fil, to: Self.sidefil(konto))
+    }
+
+    /// Kontoen er inne igjen: det som ble lagt til side, tas fram, og køen sendes ved neste henting.
+    func taFram(_ konto: String) {
+        let side = Self.sidefil(konto)
+        guard let d = try? Data(contentsOf: side) else { return }
+        endringsNr += 1
+        if let b = try? JSONDecoder().decode(HandleBuffer.self, from: d) {
+            varer = b.varer; kjente = b.kjente; handlet = b.handlet; ko = b.ko
+        } else { ko = Lagringsko.reddKo(fra: d, nokkel: "ko", app: "Handle") ?? [] }
+        lagre()
+        try? FileManager.default.removeItem(at: side)
+    }
+
     /// Har han gjort noe nytt med varen etterpå (angret, krysset av på nytt eller slettet), gjelder ikke den avviste endringen lenger.
     private static func foreldet(_ gammel: VentendeOp, av ny: VentendeOp) -> Bool {
         gammel.radId == ny.radId && (ny.art == .slett || (ny.art == .oppdater && gammel.art == .oppdater))
@@ -508,8 +538,13 @@ final class HandleLager: ObservableObject {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
         req.httpBody = body
-        let (data, svar) = try await URLSession.shared.data(for: req)
-        let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+        var (data, svar) = try await URLSession.shared.data(for: req)
+        var kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+        if kode == 401, let ny = await HandleOppsett.etterAvslag?(nokkel) {
+            req.setValue("Bearer \(ny)", forHTTPHeaderField: "Authorization")
+            (data, svar) = try await URLSession.shared.data(for: req)
+            kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+        }
         if kode == 401 { throw HandleNettFeil.ikkeInnlogget }
         guard (200..<300).contains(kode) else { throw HandleNettFeil.http(kode, String(data: data, encoding: .utf8) ?? "") }
         return data

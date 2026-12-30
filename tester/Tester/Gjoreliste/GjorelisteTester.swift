@@ -33,6 +33,33 @@ class ListeTest: XCTestCase {
     func stille() async { await s.ventPaKo() }
 }
 
+/// Innloggingen går ut eller mangler koden (29.12.2026): lista og køen beholdes
+@MainActor
+final class KontoTester: ListeTest {
+    override func setUp() async throws { try await super.setUp(); Store.ettForsok = true }
+    override func tearDown() async throws { Store.ettForsok = false }
+    func konto(_ e: String) -> SupabaseOkt { SupabaseOkt(access_token: "a", refresh_token: "r-" + e, expires_at: 4e9, email: e) }
+
+    func testUtloptInnloggingBeholderKoOgKonto() async {
+        s.tasks = [oppgave("a")]
+        await s.iKo(.oppdater("tasks", "a", ["i": 2])); await stille()
+        FalsktNett.sett { k in k.sti.hasSuffix("/token") ? (400, "{}") : (401, "{}") }
+        await s.load()
+        XCTAssertFalse(s.loggedIn); XCTAssertEqual(s.ko.map(\.radId), ["a"]); XCTAssertEqual(s.tasks.count, 1)
+        XCTAssertEqual(API.shared.email, "test@test.no")
+        FalsktNett.utenNett(); API.shared.taInn(konto("test@test.no")); await s.accountAdded()
+        XCTAssertTrue(s.loggedIn); XCTAssertEqual(s.ko.map(\.radId), ["a"], "samme konto: køen sendes når nettet er der")
+    }
+    func testAnnenKontoFaarIkkeKoenOgDenKommerTilbake() async {
+        s.tasks = [oppgave("a")]
+        await s.iKo(.oppdater("tasks", "a", ["i": 2])); await stille()
+        API.shared.taInn(konto("annen@test.no")); await s.accountAdded()
+        XCTAssertTrue(s.ko.isEmpty); XCTAssertTrue(s.tasks.isEmpty)
+        API.shared.taInn(konto("test@test.no")); await s.accountAdded()
+        XCTAssertEqual(s.ko.map(\.radId), ["a"]); XCTAssertEqual(s.tasks.map(\.id), ["a"])
+    }
+}
+
 @MainActor
 final class DagTester: ListeTest {
     func testDatoregningOverAarsskifteOgSommertid() {

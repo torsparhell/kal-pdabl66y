@@ -14,6 +14,7 @@ Nyere seksjoner går foran eldre når de sier noe annet om samme skjerm.
 
 ## GJELDER NÅ for hele appen (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`).
 - **Fanene** (0.73, 1.25): Superføring (appen åpner her), Regnskap (Fiken-lista), Innboks, Salg, Oppfølging. Farge blågrønn.
 - **Magasin på Mac** (13.12.2026, testes til ca. 20.12): alternativt design, byttes med knappen «Magasin»/«Klassisk» i verktøylinja (⇧⌘M). Under toppen en rad med brikker (Vipps, Bilag uten betaling, Fest på ført kjøp, Kontroll mot banksaldo, Klare bilag, Godkjenn utbetalinger, Kvittering ettersendes) med tall når noe venter – de åpner samme visning som flisene (skisse 5B, 21.12.2026). Tannhjulet på alle delene og ⌘, for Innstillinger. Se seksjonen «Magasin» nederst.
 - **Superføring-økt på Mac** (17.12.2026, skisse A): sidemenyen skjules mens økta er åpen (knappen i verktøylinja viser den), linjene i en smal kolonne med dato · navn · beløp på én linje, føringen og bilaget får resten.

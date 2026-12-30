@@ -32,6 +32,9 @@ android {
     sourceSets.getByName("main") {
         java.srcDir("../../felles/HandleAndroid")
         kotlin.srcDir("../../felles/HandleAndroid")
+        // Koden fra kode-appen (tofaktor), delt med Handle for Android
+        java.srcDir("../tofaktor")
+        kotlin.srcDir("../tofaktor")
         // Koden til React Native-siden, med bilder og skrifter (hjem-rn/android-bygg/kode.sh)
         assets.srcDir("rn/assets")
         res.srcDir("rn/res")

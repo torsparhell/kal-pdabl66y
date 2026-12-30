@@ -110,6 +110,8 @@ final class Store: ObservableObject {
         if case APIError.notLoggedIn = e { innlogget = false; return }
         if (e as? URLError)?.code == .cancelled { return }
         settFeil(norskFeil(e), kode: Self.feilkode(e), detaljer: String(describing: e))
+        // Serveren sier nei også etter fornying: be om innlogging. Køen og tallene på enheten beholdes (29.12.2026).
+        if case APIError.http(401, _) = e { innlogget = false }
     }
 
     /// Som `vis`, og «Prøv igjen» i banneret kjører sidens egen henting på nytt
@@ -195,6 +197,8 @@ final class Store: ObservableObject {
         }
     }
 
+    nonisolated static func innloggingsfeil(_ kode: Int) -> Bool { kode == 401 || kode == 403 }
+
     private static let usikkerTekst = "Fikk ikke svar fra serveren i tide, så endringen er kanskje lagret og kanskje ikke. Tallene er hentet på nytt – sjekk dem før du prøver igjen."
 
     /// Sender en endring. Uten nett legges den i køen og regnes ut lokalt med en gang.
@@ -219,8 +223,13 @@ final class Store: ObservableObject {
             catch let a as APIError {
                 // Midlertidig feil på serveren (5xx/408/429): i køen som i sendKo, ikke tapt (gk-budsjett-02).
                 // En flytting kan ha gått gjennom og legges ikke i køen.
-                guard case .http(let kode, _) = a, kode >= 500 || kode == 408 || kode == 429, !Self.kanIkkeGjentas(handling, body) else {
-                    huskProvIgjen(handling, body); vis(a); return false
+                // 401/403: avvist på grunn av innloggingen, så ingenting er gjort. Endringen venter i køen (29.12.2026).
+                if case .http(let kode, _) = a, Self.innloggingsfeil(kode) {
+                    vis(a)   // 401: viser innloggingen
+                } else {
+                    guard case .http(let kode, _) = a, kode >= 500 || kode == 408 || kode == 429, !Self.kanIkkeGjentas(handling, body) else {
+                        huskProvIgjen(handling, body); vis(a); return false
+                    }
                 }
             }
             catch is SupabaseFeil {
@@ -294,6 +303,12 @@ final class Store: ObservableObject {
                 innlogget = false; return
             }
             catch let a as APIError {
+                // Innloggingen ble avvist: endringen blir liggende til Tor er inne igjen. Før ble hele køen tømt her (29.12.2026).
+                if case .http(let kode, _) = a, Self.innloggingsfeil(kode) {
+                    settFeil("Innloggingen ble ikke godtatt. Endringene venter og sendes når du er logget inn.", kode: Self.feilkode(a))
+                    if kode == 401 { innlogget = false }
+                    return
+                }
                 // Midlertidig feil på serveren (5xx): endringen blir liggende og sendes på nytt senere (høyst fire forsøk).
                 // En flytting kan ha gått gjennom og sendes ikke på nytt.
                 if case .http(let kode, _) = a, kode >= 500 || kode == 408 || kode == 429, (op.forsok ?? 0) < 4, !Self.kanIkkeGjentas(op.handling, op.dict) {

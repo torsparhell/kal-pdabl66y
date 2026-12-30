@@ -5,6 +5,7 @@
 **Farge:** rolig eplegrønn (`AccentColor`, #3FA66B lys / #5FD08F mørk) – lysere enn Gjørelistes mørke skogsgrønne. Ikonet er en hvit handlevogn uten tekst. (Valgt av Claude 21.12.2026 – Tor har ikke sett den ennå.)
 
 ## GJELDER NÅ
+- **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`).
 - **Navn:** appen heter «Huskelista» i App Store Connect (Tor 22.12.2026: «den heter nå Huskelista hos apple» – Handle og Handlelisten var tatt). Under ikonet står det fortsatt «Handle» til Tor bestemmer noe annet. Bundle-ID-en `no.sparhell.handle` endres aldri.
 - **Bygget 21.–22.12.2026 (1.1):** hovedlista, «Ny vare», «Handlet» (klokka) og Innstillinger (tannhjulet) i `felles/Handle/`. Avvik fra skissen: liten grå Slett-knapp på raden (som Hjem hadde) og en «Legg til»-knapp ved tekstfeltet. Nettsidene bruker `felles/HandleWeb/handle.js`, Android `handle-android/` + `felles/HandleAndroid/` (22.12.2026). Mac-app: se «Mac (22.12.2026)» nederst.
 - **Ring meg (Tor 23.12.2026):** iPhonen ringer ved butikken når lista ikke er tom (07–22, høyst hver fjerde time). Bryter øverst i Innstillinger, på fra start. Butikkene i config `handle_butikker`. Ringer ikke når han akkurat har dratt hjemmefra, bare på vei hjem, og leser de to første varene + antallet resten (Tor 30.12.2026). Ringer fra kontakten «Handlelista», som appen lager, så bilen viser navnet (Tor 30.12.2026).

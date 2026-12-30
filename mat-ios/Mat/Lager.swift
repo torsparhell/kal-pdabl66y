@@ -317,8 +317,17 @@ final class Lager: ObservableObject {
 
     // MARK: Konto
 
-    func loggInn(epost: String, passord: String) async throws {
-        try await API.innlogging.loggInn(epost: epost, passord: passord)
+    /// nil: ferdig innlogget. Ellers mangler koden fra Proton, og ingenting er lagret ennå (29.12.2026).
+    func loggInn(epost: String, passord: String) async throws -> HalvInnlogging? {
+        if let halv = try await API.innlogging.loggInn(epost: epost, passord: passord) { return halv }
+        innlogget = true
+        await hent()
+        return nil
+    }
+
+    /// Godtatt kode eller passkey: først nå lagres økta, og det som venter sendes
+    func taInn(_ okt: SupabaseOkt) async {
+        API.innlogging.lagre(okt)
         innlogget = true
         await hent()
     }

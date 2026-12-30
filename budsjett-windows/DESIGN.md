@@ -45,3 +45,6 @@ grønn og utgift lilla. Én person eller kategori beholder fargen når en annen 
 
 - 26.12.2026: Første utgave, etter Tors godkjente skisse.
 - 26.12.2026: Forklaring på beløpene i Framover, og boks med månedene når en kategori har egne beløp (se `budsjett-ios/DESIGN.md`).
+
+## Koden ved innlogging (tofaktor, Tor 29.12.2026, godkjent)
+Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fra Proton Authenticator», ett felt og «Tilbake», i det samme skjemaet. Sender av seg selv ved siste siffer. Feil kode: «Feil kode. Prøv igjen.» under feltet, og feltet tømmes. Tallene og endringene som venter røres ikke før koden er godtatt. Oppførselen er felles: `Kodefelt` i `windows-felles/Felles.App`. QR-koden settes opp i Gjøreliste på iPhone eller Mac.

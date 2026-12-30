@@ -62,9 +62,27 @@ internal sealed class FalskSupabase : ISupabase
     public static SupabaseFeil UtenNett => new("Uten nett", null, utenNett: true);
     public static SupabaseFeil Kode(int k) => new("Feil", k, utenNett: false);
 
+    /// <summary>Kontoen har kode-app: passordet er bare halve innloggingen.</summary>
+    public bool KodeApp { get; set; }
+    public bool VenterPaaKode { get; private set; }
+
+    public async Task BekreftKodeAsync(string kode, CancellationToken avbryt = default)
+    {
+        if (kode != "123456") throw Kode(422);
+        (KodeApp, VenterPaaKode) = (false, false);
+        await LoggInnAsync("test@example.com", "x", avbryt);
+    }
+
+    public void AvbrytKode() => VenterPaaKode = false;
+
     public Task LoggInnAsync(string epost, string passord, CancellationToken avbryt = default)
     {
         if (passord == "feil") throw Kode(400);
+        if (KodeApp)
+        {
+            VenterPaaKode = true;
+            throw new SupabaseFeil("Skriv koden", null, utenNett: false) { KreverKode = true };
+        }
         (ErInnlogget, Konto) = (true, epost);
         InnloggingEndret?.Invoke(this, EventArgs.Empty);
         return Task.CompletedTask;

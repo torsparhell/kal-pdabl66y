@@ -50,6 +50,6 @@ jobs:
         codesign --force --sign - --generate-entitlement-der \
           --entitlements almanakk-ios/AlmanakkWidgets.entitlements "$APP/PlugIns/AlmanakkWidgets.appex"
         codesign --force --sign - --generate-entitlement-der \
-          --entitlements almanakk-ios/Almanakk.entitlements "$APP"
+          --entitlements almanakk-ios/AlmanakkApp.entitlements "$APP"
         codesign -d --entitlements - "$APP" 2>&1 | grep -A2 keychain-access-groups
         codesign -d --entitlements - "$APP/PlugIns/AlmanakkWidgets.appex" 2>&1 | grep -A2 keychain-access-groups

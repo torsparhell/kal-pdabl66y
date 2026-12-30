@@ -345,6 +345,7 @@ section .scroll{background:var(--surface);border:1px solid var(--line);border-ra
 .login{max-width:420px;margin:12vh auto 0;display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
 .login input{font:16px var(--body);padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 .login p{margin:0;color:var(--muted);font-size:.92rem}
+.login[hidden]{display:none}#kode{font-size:1.6rem;letter-spacing:.3em;text-align:center}#kodemsg{color:inherit;font-weight:600}#kodetilbake{align-self:flex-start;min-height:44px}#passkeybtn{min-height:44px}
 .sync{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
 .score details.why summary{cursor:pointer;color:var(--muted);font-size:.85rem;padding:6px 0}
 .acts.topacts{margin:0 0 10px}.acts.topacts .btn{flex:1;min-height:40px}
@@ -473,6 +474,8 @@ li.card>.flerevalg{grid-column:1/-1;margin:0 10px 10px auto}
 <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
 <!-- Den felles handlelista (Tor 21.12.2026, skisse 3A) – samme fil som Hjem-nettsiden bruker -->
 <script src="../felles/HandleWeb/handle.js"></script>
+<!-- Innloggingen med passkey, passord og kode (Tor 29.12.2026) – samme fil som Hjem-nettsiden bruker -->
+<script src="innlogging.js"></script>
 </head><body>
 <form class="login" id="loginform" hidden>
   <h1>Gjøreliste</h1>
@@ -2261,13 +2264,15 @@ const SB_URL="https://oqdjxiokzjepznvhbvkn.supabase.co", SB_KEY="sb_publishable_
 function fetchMedFrist(u,o){o=o||{};const c=new AbortController(),t=setTimeout(()=>c.abort(),String(u).includes("/storage/v1/")?90000:20000);/* vedlegg får lengre tid */
   if(o.signal){if(o.signal.aborted)c.abort();else o.signal.addEventListener("abort",()=>c.abort())}
   return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))}
-const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:fetchMedFrist}});
+/* Sidens egen klient får bare ferdige innlogginger. Lenken fra e-posten og passordet går gjennom Innlogging (innlogging.js). */
+const lagKlient=auth=>window.supabase.createClient(SB_URL,SB_KEY,{auth,global:{fetch:(u,o)=>fetchMedFrist(u,o).then(r=>{if(r.status===401&&String(u).includes("/rest/v1/"))Innlogging.avvist();return r})}});
+const sb=lagKlient({persistSession:true,autoRefreshToken:true,detectSessionInUrl:false});
 /* Handlelista (Tor 21.12.2026, skisse 3A): ÉN rad «Handle N ting» øverst i Gjøremål som åpner den felles lista
    (felles/HandleWeb/handle.js). 15 poeng én gang per dag når siste vare krysses av – gis av databasen (triggeren
    hjem_liste_handle_poeng), likt uansett app eller nettside, og kommer hit som en vanlig wins-rad. */
 const HANDLE_POENG=15;
 function handleRad(){return window.Handle?Handle.rad(HANDLE_POENG):null}
-if(window.Handle){Handle.init({sb,endret:()=>{if(!Handle.aapen())renderNarLedig()}});sb.auth.getSession().then(({data})=>{if(data&&data.session)Handle.last()}).catch(()=>{})}
+if(window.Handle){Handle.init({sb,endret:()=>{if(!Handle.aapen())renderNarLedig()}})}/* hentes i start(), når innloggingen er ferdig */
 let CONFIG={};
 const TMAP={e:"e",done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av",strykGrunn:"stryk_grunn",langBort:"lang_bort",langTil:"lang_til"};
 const WMAP={answered:"answered",answeredAt:"answered_at",drop:"dropped",snooze:"snooze",purred:"purred",log:"log"};
@@ -2368,7 +2373,7 @@ function feilBanner(tekst,kode,e,provIgjen){
   try{sb.from("app_feil").insert({app:"gjoreliste",plattform:"web",sted:"nettsiden",melding:String(tekst).slice(0,500),detaljer:{kode:kode||null,feil:String((e&&(e.message||e))||"").slice(0,1000)}}).then(()=>{},()=>{})}catch(_){}
 }
 async function koSend(){
-  if(koSender)return;koSjekkTatt();koSender=true;
+  if(koSender||!started)return; /* aldri før innloggingen er ferdig (kode eller passkey) */koSjekkTatt();koSender=true;
   try{
     while(KO.length){
       const o=KO[0];let r;
@@ -2383,7 +2388,7 @@ async function koSend(){
       if(r&&r.error){
         // Supabase nede et øyeblikk eller utløpt innlogging: behold endringen og prøv igjen, som i appene (gjennomgang 12.12.2026)
         const st=r.status||0;
-        if(!erNettfeil(r.error)&&(st===401||st===408||st===429||st>=500)){setSync(false,"Kunne ikke lagre nå – prøver igjen.");koProvIgjen();return}
+        if(!erNettfeil(r.error)&&(st===401||st===408||st===429||st>=500||(st===403&&await Innlogging.ubekreftet()))){setSync(false,"Kunne ikke lagre nå – prøver igjen.");koProvIgjen();return}
         if(erNettfeil(r.error)){setSync(false,"Uten nett – "+KO.length+(KO.length===1?" endring sendes":" endringer sendes")+" når nettet er tilbake.");koProvIgjen();return}
         /* Banner med tjeneste, kode og «Prøv igjen», lagret i app_feil (gk-gjoreliste-2-04) */
         feilBanner("En endring kunne ikke lagres. "+norskFeil(r.error),"Databasen (Supabase) · kode "+st,r.error);
@@ -2421,7 +2426,7 @@ function lagreKopiNa(){clearTimeout(kopiT);kopiT=null;if(UTLOGGET)return;try{loc
 function lesKopi(){try{const k=JSON.parse(localStorage.getItem("gl-kopi")||"null");if(!k)return 0;
   ROWS=k.ROWS||ROWS;Object.assign(DATA,k.DATA||{});WINS=k.WINS||{};CTX=k.CTX||{};NOTES=k.NOTES||{};CONFIG=k.CONFIG||{};return k.t||1}catch(e){return 0}}
 const klokke=t=>new Date(t).toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-window.addEventListener("online",()=>{koSend().then(()=>Object.keys(TABLES).forEach(reloadLater))});
+window.addEventListener("online",()=>{if(!started)return;koSend().then(()=>Object.keys(TABLES).forEach(reloadLater))});
 /* Henter alle radene side for side (4.12.2026): Supabase gir høyst 1000 rader per kall og kutter resten uten å si fra. tasks passerer 1000 i slutten av desember. */
 async function alleSider(lag){const alle=[];for(let fra=0;;fra+=500){const {data,error}=await lag().order("id").range(fra,fra+499);if(error)throw error;alle.push(...data);if(data.length<500||fra>50000)return alle}}
 /* Stor grønn feiring når noen trykker på en knapp hjemme (Tor 21.12.2026, skisse A). Samme som felles/Sources/Felles/Feiring.swift.
@@ -2514,6 +2519,7 @@ async function start(session){
   document.getElementById("who").textContent=session.user.email;
   /* Lista slik den sist var, vises med en gang; det ferske hentes i bakgrunnen (ytelsesgjennomgang 22.12.2026,
      yt-gjoreliste-11). Før sto siden tom til alle tabellene var lastet ned – opptil 20 s på tregt nett. */
+  if(window.Handle)Handle.last();
   const visteKopi=lesKopi();
   if(visteKopi){medKo();rebuild();render();setSync(true,"Oppdaterer")}else setSync(true,"Henter lista");
   await koSend();
@@ -2557,8 +2563,8 @@ const LF=document.getElementById("loginform"), LE=document.getElementById("email
 try{LE.value=localStorage.getItem("gl-email")||""}catch(e){}
 document.getElementById("pwbtn").onclick=async()=>{const email=LE.value.trim().toLowerCase(),password=LC.value;if(!email||!password){LM.textContent="Skriv inn e-post og passord.";return}
   try{localStorage.setItem("gl-email",email)}catch(e){}
-  LM.textContent="Logger inn …";const {error}=await sb.auth.signInWithPassword({email,password});
-  if(error)LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord. Har du laget passord ennå? Det gjør du nederst i lista når du er logget inn.":norskFeil(error);};
+  LM.textContent="Logger inn";const error=await Innlogging.passord(email,password);
+  if(!error)LC.value="";else LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord. Har du laget passord ennå? Det gjør du nederst i lista når du er logget inn.":norskFeil(error);};
 LF.onsubmit=async e=>{e.preventDefault();const email=LE.value.trim().toLowerCase();if(!email)return;
   // Enter med passord fylt ut logger inn med passordet, ikke ny lenke på e-post (funksjonsgjennomgang 12.12.2026)
   if(LC.value){document.getElementById("pwbtn").click();return}
@@ -2611,8 +2617,7 @@ document.getElementById("logout").onclick=async()=>{
 };
 let started=false;
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-sb.auth.onAuthStateChange((ev,session)=>{if(ev==="SIGNED_OUT"&&started){location.reload();return}if(session&&!started){started=true;start(session)}});
-sb.auth.getSession().then(({data})=>{if(data.session&&!started){started=true;start(data.session)}else if(!data.session){document.getElementById("loginform").hidden=false}});
+Innlogging.init({sb,lagKlient,skjema:LF,feilTekst:norskFeil,klasser:{passkey:"btn primary",tilbake:"btn quiet"},start:session=>{started=true;start(session)}});
 
 })();
 </script>
