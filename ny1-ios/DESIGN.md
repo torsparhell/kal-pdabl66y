@@ -22,7 +22,7 @@
 - **Skrivefeltet** ligger nederst med systemets `safeAreaBar`, som i Meldinger. Det er innholdet på siden, ikke en egen knapperad.
 
 - **Tilbake fra en samtale (Tor 27.12.2026):** går til Samtaler (oversikten), som i Claude-appen. Derfra til start.
-- **Spørsmål (30.12):** til toppen, se under.
+- **Spørsmål (30.12):** til toppen.
 - **Tastaturet (Tor 27.12.2026):** legges ned ved trykk utenfor og når han sender. Nye svar og siste linje ligger alltid over det når han følger bunnen.
 
 - **Arbeidsområde (Tor 27.12.2026, skisse):** egen lys grønn del i skjermkort-stolpen, oransje skravert når den er for liten, med én linje under.
