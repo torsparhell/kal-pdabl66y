@@ -1,15 +1,17 @@
 {
- "navn": "opencode-gemma12",
+ "navn": "bilder-muse-liten",
  "slag": "opencode",
- "app": "abo-ios",
- "basis": "gemma-4-12b",
+ "app": "gjory-ios",
+ "basis": "glimmer-liten",
  "spes": {
   "args": {
+   "reasoning-effort": "high",
    "parallel": "1"
   },
-  "kontekst": 65536
+  "kontekst": 32768,
+  "syn": "unsloth/Muse-Glimmer-1.5-30B-GGUF"
  },
- "min": 45,
+ "min": 30,
  "run": "52711695642",
- "tid": "2026-12-30T10:12:09.728Z"
+ "tid": "2026-12-30T10:24:57.952Z"
 }
