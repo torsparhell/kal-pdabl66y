@@ -1,16 +1,16 @@
 {
- "navn": "innboks-gemma12",
+ "navn": "rett-gjory-seks-av-muse-liten",
  "slag": "opencode",
  "app": "gjory-ios",
- "basis": "gemma-4-12b",
+ "basis": "glimmer-liten",
  "spes": {
   "args": {
    "reasoning-effort": "high",
    "parallel": "1"
   },
-  "kontekst": 65536
+  "kontekst": 131072
  },
- "min": 20,
+ "min": 60,
  "run": "52711695642",
- "tid": "2026-12-30T09:37:04.042Z"
+ "tid": "2026-12-30T09:41:30.878Z"
 }
