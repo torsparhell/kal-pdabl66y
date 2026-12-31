@@ -1,3 +1,4 @@
+import { feir, Hake } from '../kryss';
 import { Rulleliste } from '../fliser/rulleliste';
 import { useRull } from '../meny/rull';
 import * as Haptics from 'expo-haptics';
@@ -246,7 +247,7 @@ function Tegn({ d, b, h, t, midt }: { d: Del; t: Ting; midt?: boolean } & Boks) 
           const hh = (h - (sr - 1) * 12) / sr;
           const mal = t.stor || t.tom ? { width: Math.min(t.tom ? 460 : 9999, (b - (sk - 1) * 12) / sk), minHeight: Math.min(t.tom ? tomknapp(t) : 116, hh), borderRadius: Math.min(40, hh / 2) } : { minWidth: Math.min(b, 96), maxWidth: b, minHeight: Math.max(44, Math.min(64, (h + 8) / knapperader(d.liste, b) - 8)), borderRadius: 32 };
           const n = JSON.stringify(k.handling) + i, angrer = t.angrer === n;
-          return <Knp key={n} liten={b < knappB(k.tekst)} sterk={!angrer} tekst={angrer ? 'Angre' : k.tekst} ikon={angrer ? 'arrow.uturn.backward' : k.symbol ? SYMBOLER[k.symbol] : undefined} trykk={() => (angrer ? t.angre() : t.gjor(k, n))} stil={mal} str={t.tom ? Math.max(17, Math.min(t.stor ? 34 : 24, hh * 0.36, (b / sk - 70) / (k.tekst.length * 0.62))) : t.stor ? 27 : 17} />;
+          return <Knp key={n} liten={b < knappB(k.tekst)} sterk={!angrer} tekst={angrer ? 'Angre' : k.tekst} ikon={angrer ? 'arrow.uturn.backward' : k.symbol ? SYMBOLER[k.symbol] : undefined} trykk={(e) => { if (!angrer && k.handling.gjor === 'tell' && !(k.symbol && SYMBOLER[k.symbol] === 'checkmark')) feir(e); if (angrer) t.angre(); else t.gjor(k, n); }} stil={mal} str={t.tom ? Math.max(17, Math.min(t.stor ? 34 : 24, hh * 0.36, (b / sk - 70) / (k.tekst.length * 0.62))) : t.stor ? 27 : 17} />;
         })}
       </View>
     );
@@ -363,8 +364,8 @@ function Kryss({ d, b, h, t }: { d: Extract<Kloss, { kloss: 'avkryssing' }>; t: 
       {vis.map((p) => {
         const paa = erKrysset(t.a.minne.kryss[p.id], t.bs, p.id, t.a.naa);
         return (
-          <Pressable key={p.id} onPress={() => t.kryss(p.id)} accessibilityRole="checkbox" accessibilityState={{ checked: paa }} accessibilityLabel={p.tekst} style={({ pressed }) => [{ width: bb, height: hr, flexDirection: 'row', alignItems: 'center', gap: 10 }, pressed && { opacity: 0.6 }]}>
-            <Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={26 * Math.min(s, 1.4)} farge={paa ? f.svak : f.sterk} />
+          <Pressable key={p.id} onPress={(e) => { if (!paa) feir(e); t.kryss(p.id); }} accessibilityRole="checkbox" accessibilityState={{ checked: paa }} accessibilityLabel={p.tekst} style={({ pressed }) => [{ width: bb, height: hr, flexDirection: 'row', alignItems: 'center', gap: 10 }, pressed && { opacity: 0.6 }]}>
+            <Hake paa={paa}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={26 * Math.min(s, 1.4)} farge={paa ? f.svak : f.sterk} /></Hake>
             <Tx svak={paa} style={{ fontSize: 19 * s, lineHeight: 24 * s, flex: 1, fontWeight: '600', textDecorationLine: paa ? 'line-through' : 'none' }}>{p.tekst}</Tx>
           </Pressable>
         );

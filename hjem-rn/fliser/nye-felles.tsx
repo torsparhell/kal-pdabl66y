@@ -1,3 +1,4 @@
+import { feir, Hake, Ton, useMyktVed, useNye } from '../kryss';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -217,10 +218,10 @@ export function Ramme({ p, farge, til, ikon, tittel, g, bak, children, stil }: {
 }
 
 // ---------- Knapper og felt ----------
-export function Kn({ tekst, ikon, trykk, sterk, paa, fyll, av, navn }: { tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; paa?: boolean; fyll?: boolean; av?: boolean; navn?: string }) {
+export function Kn({ tekst, ikon, trykk, sterk, paa, fyll, av, navn, gjort }: { gjort?: boolean; tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; paa?: boolean; fyll?: boolean; av?: boolean; navn?: string }) {
   const hvit = sterk || paa, k = useK();
   return (
-    <Pressable onPress={trykk} disabled={av} accessibilityRole="button" accessibilityLabel={navn ?? tekst} accessibilityState={{ selected: paa, disabled: av }}
+    <Pressable onPress={(e) => { if (gjort) feir(e); trykk(); }} disabled={av} accessibilityRole="button" accessibilityLabel={navn ?? tekst} accessibilityState={{ selected: paa, disabled: av }}
       style={({ pressed }) => [s.knapp, { minHeight: 44 * k, borderRadius: 22 * k }, !tekst && { width: 44 * k, paddingHorizontal: 0 }, fyll && { flex: 1 }, hvit && { backgroundColor: '#fff' }, (pressed || av) && { opacity: 0.55 }]}>
       {ikon ? <Ikon navn={ikon} str={17} farge={hvit ? '#1C1C1E' : '#fff'} /> : null}
       {tekst ? <Tx str={16} vekt="700" midt style={{ color: hvit ? '#1C1C1E' : '#fff', flexShrink: 1 }}>{tekst}</Tx> : null}
@@ -253,8 +254,8 @@ export function Felt({ hint, ferdig, start = '', ikon = 'plus' }: { hint: string
 export function Kryss({ tekst, under, paa, trykk, hoyre, str = 19 }: { tekst: string; under?: string; paa: boolean; trykk: () => void; hoyre?: ReactNode; str?: number }) {
   return (
     <View style={s.rad}>
-      <Pressable onPress={trykk} accessibilityRole="checkbox" accessibilityState={{ checked: paa }} accessibilityLabel={tekst} style={({ pressed }) => [s.rad, { flex: 1, minHeight: 44, paddingVertical: 2 }, pressed && { opacity: 0.6 }]}>
-        <Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={26} farge={paa ? '#B9F5C8' : '#fff'} />
+      <Pressable onPress={(e) => { if (!paa) feir(e); trykk(); }} accessibilityRole="checkbox" accessibilityState={{ checked: paa }} accessibilityLabel={tekst} style={({ pressed }) => [s.rad, { flex: 1, minHeight: 44, paddingVertical: 2 }, pressed && { opacity: 0.6 }]}>
+        <Hake paa={paa}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={26} farge={paa ? '#B9F5C8' : '#fff'} /></Hake>
         <View style={{ flex: 1 }}>
           <Tx str={str} style={paa ? { color: SVAK, textDecorationLine: 'line-through' } : undefined}>{tekst}</Tx>
           {under ? <Tx str={15} svak>{under}</Tx> : null}
@@ -271,7 +272,9 @@ const hoyden = (sett: (h: number) => void) => (e: LayoutChangeEvent) => sett(Mat
 export function Rader({ rader, p, luft = 4 }: { rader: { id: string; rad: ReactNode }[]; p: FlisProps; luft?: number }) {
   const [plass, settPlass] = useState(0);
   const [h, settH] = useState<Record<string, number>>({}), rull = useRull();
-  if (p.stor) return <Kolonner><Kolonne fyll>{rader.map((r) => <View key={r.id}>{r.rad}</View>)}</Kolonne></Kolonner>;
+  const ider = rader.map((r) => r.id), ny = useNye()(ider);
+  useMyktVed(ider.join());
+  if (p.stor) return <Kolonner><Kolonne fyll>{rader.map((r) => <Ton key={r.id} ny={ny(r.id)}>{r.rad}</Ton>)}</Kolonne></Kolonner>;
   if (rull) return <Rulleliste rull gap={luft} rader={rader} />;
   const klar = plass > 0 && rader.every((r) => h[r.id] !== undefined);
   const passer = (hoyde: number) => { let n = 0, sum = 0; for (const r of rader) { sum += h[r.id] + (n ? luft : 0); if (sum > hoyde + 1) break; n++; } return n; };
@@ -282,7 +285,7 @@ export function Rader({ rader, p, luft = 4 }: { rader: { id: string; rad: ReactN
     <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }} onLayout={hoyden(settPlass)}>
       {rader.map((r, i) => (
         <View key={r.id} onLayout={hoyden((x) => settH((f) => (f[r.id] === x ? f : { ...f, [r.id]: x })))} pointerEvents={i < n ? 'auto' : 'none'} accessibilityElementsHidden={i >= n}
-          style={i < n ? { marginTop: i ? luft + Math.max(0, ledig) : 0 } : s.skjult}>{r.rad}</View>
+          style={i < n ? { marginTop: i ? luft + Math.max(0, ledig) : 0 } : s.skjult}><Ton ny={ny(r.id)} synlig={i < n}>{r.rad}</Ton></View>
       ))}
     </View>
   );
@@ -419,6 +422,6 @@ const s = StyleSheet.create({
   felt: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, backgroundColor: 'rgba(0,0,0,.18)' },
   skriv: { flex: 1, minWidth: 0, minHeight: 44, color: '#fff', fontSize: 18, fontFamily: 'ui-rounded' },
   kort: { backgroundColor: FLATE, borderRadius: 20, borderCurve: 'continuous', padding: 14, gap: 6 },
-  skjult: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  skjult: { position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0 },
   boble: { position: 'absolute', left: 8, right: 8, bottom: 8, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: 6, borderRadius: 28, backgroundColor: 'rgba(28,28,30,.97)' },
 });

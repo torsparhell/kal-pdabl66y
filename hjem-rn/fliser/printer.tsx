@@ -26,7 +26,7 @@ function Flis(p: FlisProps) {
   const nokkel = u ? `${u.navn}${u.ferdig ? isoDag(u.ferdig) : ''}` : '', igang = u?.tilstand === 'skriver' || u?.tilstand === 'pause', venter = u?.tilstand === 'ferdig' && l.v.hentet !== nokkel, andel = igang ? (u.prosent ?? 0) / 100 : venter ? 1 : 0;
   const farge = u?.filament?.find((x) => x.iBruk)?.farge.slice(0, 7) ?? '#FFC36B', neste = l.v.ko[0];
   const hode = venter ? 'Ferdig, hentes' : igang ? (u.tilstand === 'pause' ? 'Satt på pause' : u.ferdig ? `Ferdig ${isoDag(u.ferdig) === isoDag(na) ? '' : `${naar(isoDag(u.ferdig), na)} `}${klokka(u.ferdig)}` : 'Skriver ut') : 'Ledig';
-  const under = igang || venter ? u!.navn : neste ? `Neste: ${neste.tekst}` : 'Klar for noe nytt', hentet = venter ? <Kn sterk ikon="checkmark" tekst="Hentet" trykk={() => l.gjor('Plata er tom', (x) => ({ ...x, hentet: nokkel }))} /> : null;
+  const under = igang || venter ? u!.navn : neste ? `Neste: ${neste.tekst}` : 'Klar for noe nytt', hentet = venter ? <Kn gjort sterk ikon="checkmark" tekst="Hentet" trykk={() => l.gjor('Plata er tom', (x) => ({ ...x, hentet: nokkel }))} /> : null;
   const figur = (str: number, slag = valgt(p, 'utseende', 'lag')) => (slag === 'lag' ? <Lag andel={andel} str={str} farge={farge} /> : <Ring andel={andel} str={str} tykk={Math.max(9, str * 0.08)} farge={farge}>{igang ? <Tx str={str * 0.25} vekt="800">{`${Math.round(u?.prosent ?? 0)} %`}</Tx> : <Ikon navn={venter ? 'checkmark' : 'cube.fill'} str={str * 0.36} />}</Ring>);
   const prosent = igang && u.prosent != null && (p.stor || valgt(p, 'utseende', 'lag') === 'lag') ? `${Math.round(u.prosent)} %` : '';
   const spoler = (str: number) => <Rad stil={{ gap: str * 0.3 }}>{u?.filament?.map((x) => <View key={x.spor} accessibilityLabel={`Spor ${x.spor}: ${x.navn}`} style={{ width: str, height: str, borderRadius: str / 2, backgroundColor: x.farge.slice(0, 7), borderWidth: x.iBruk ? 4 : 2, borderColor: x.iBruk ? '#fff' : 'rgba(255,255,255,.5)' }} />)}</Rad>;
@@ -48,7 +48,7 @@ function Flis(p: FlisProps) {
               {u?.filament?.length ? <><Tx str={18} vekt="700" svak>Filament</Tx>{u.filament.map((x) => <Rad key={x.spor} stil={{ minHeight: 48, gap: 12 }}><View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: x.farge.slice(0, 7), borderWidth: x.iBruk ? 4 : 2, borderColor: '#fff' }} /><View style={{ flex: 1 }}><Tx str={19} vekt={x.iBruk ? '800' : '500'}>{x.navn}</Tx>{x.iBruk ? <Tx str={15} svak>I bruk</Tx> : null}</View>{x.igjen != null ? <Tx str={18} vekt="700">{`${Math.round(x.igjen)} %`}</Tx> : null}</Rad>)}</> : null}
               {u?.dyse != null || u?.plate != null ? <Kort><Tx str={18}>{[u.dyse != null ? `Dysa er ${Math.round(u.dyse)}°` : '', u.plate != null ? `plata ${Math.round(u.plate)}°` : ''].filter(Boolean).join(', ')}</Tx></Kort> : null}
               <Tx str={18} vekt="700" svak>I kø</Tx>
-              {l.v.ko.map((x, i) => <Rad key={x.id} stil={{ minHeight: 44 }}><Tx str={19} vekt={i ? '500' : '700'} style={{ flex: 1 }}>{x.tekst}</Tx><Kn ikon="checkmark" navn={`${x.tekst} er skrevet ut`} trykk={() => l.gjor(`${x.tekst} er tatt av køen`, (v) => ({ ...v, ko: uten(v.ko, x.id) }))} /></Rad>)}{kofelt}
+              {l.v.ko.map((x, i) => <Rad key={x.id} stil={{ minHeight: 44 }}><Tx str={19} vekt={i ? '500' : '700'} style={{ flex: 1 }}>{x.tekst}</Tx><Kn gjort ikon="checkmark" navn={`${x.tekst} er skrevet ut`} trykk={() => l.gjor(`${x.tekst} er tatt av køen`, (v) => ({ ...v, ko: uten(v.ko, x.id) }))} /></Rad>)}{kofelt}
             </Kolonne>
           </Kolonner>
         ) : f === 'midt' ? (

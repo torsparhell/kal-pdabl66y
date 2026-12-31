@@ -1,3 +1,4 @@
+import { feir, GlidUt, Ton } from '../kryss';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useNa } from '../nyeFliser';
@@ -54,11 +55,11 @@ function Innhold({ p, na, alle, aapne, poeng, x, grupper }: { p: Props; na: numb
     const g = rekke[0], andre = rekke.slice(1, 3), i = (h: Gjoremal) => aapne.indexOf(h);
     return (
       <View style={{ flex: 1, gap: 12 }}>
-        <View style={{ flex: 1, justifyContent: 'center', gap: 4 }}>
+        <GlidUt key={g.id} ut={x.nylig.includes(g.id)} stil={{ flex: 1 }}><Ton ny stil={{ flex: 1, justifyContent: 'center', gap: 4 }}>
           <Tx s={lav ? 23 : p.b > 1 ? 36 : 30} w="800">{g.tekst}</Tx>
           {lav && p.b === 1 ? null : <Tx s={17} svak>{[g.rom ?? g.prosjekt, g.minutter && `${g.minutter} min`].filter(Boolean).join(' · ')}</Tx>}
-        </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}><Knapp tekst={visPoeng && g.poeng ? `Gjort +${g.poeng}` : 'Gjort'} ikon="checkmark" sterk bred trykk={() => { void x.kryss(g); }} />{aapne.length > 1 ? <Knapp tekst={lav && p.b === 1 ? undefined : 'Vis en annen'} navn="Vis en annen" ikon="arrow.triangle.2.circlepath" trykk={() => settBla(fra + 1)} /> : null}</View>
+        </Ton></GlidUt>
+        <View style={{ flexDirection: 'row', gap: 8 }}><Knapp gjort tekst={visPoeng && g.poeng ? `Gjort +${g.poeng}` : 'Gjort'} ikon="checkmark" sterk bred trykk={() => { void x.kryss(g); }} />{aapne.length > 1 ? <Knapp tekst={lav && p.b === 1 ? undefined : 'Vis en annen'} navn="Vis en annen" ikon="arrow.triangle.2.circlepath" trykk={() => settBla(fra + 1)} /> : null}</View>
         {!lav && andre.length ? <View style={{ gap: 6 }}><Tx s={14} w="600" svak>Eller en av disse</Tx>{andre.map((h) => <Knapp key={h.id} tekst={h.tekst} trykk={() => settBla(i(h))} />)}</View> : null}
       </View>
     );
@@ -69,10 +70,10 @@ function Innhold({ p, na, alle, aapne, poeng, x, grupper }: { p: Props; na: numb
       <View style={{ flex: 1, gap: 8 }}>
         <View style={{ flex: 1, gap: 8, flexDirection: lav || p.b > 1 ? 'row' : 'column' }}>
           {vis.map((g) => (
-            <Pressable key={g.id} onPress={() => { void x.kryss(g); }} accessibilityRole="checkbox" accessibilityLabel={g.tekst} style={({ pressed }) => [{ flex: 1, minHeight: 60, borderRadius: 18, padding: lav && p.b === 1 ? 10 : 14, justifyContent: 'space-between', backgroundColor: x.nylig.includes(g.id) ? 'rgba(52,199,89,.4)' : t.flate }, pressed && { opacity: 0.6 }]}>
+            <GlidUt key={g.id} ut={x.nylig.includes(g.id)} stil={{ flex: 1 }}><Pressable onPress={(e) => { if (!x.nylig.includes(g.id)) feir(e); void x.kryss(g); }} accessibilityRole="checkbox" accessibilityLabel={g.tekst} style={({ pressed }) => [{ flex: 1, minHeight: 60, borderRadius: 18, padding: lav && p.b === 1 ? 10 : 14, justifyContent: 'space-between', backgroundColor: x.nylig.includes(g.id) ? 'rgba(52,199,89,.4)' : t.flate }, pressed && { opacity: 0.6 }]}>
               <Tx s={lav && p.b === 1 ? 15 : 19} w="700">{g.tekst}</Tx>
               {visPoeng && g.poeng ? <Tx s={16} w="700" farge={gronn}>{`+${g.poeng}`}</Tx> : null}
-            </Pressable>
+            </Pressable></GlidUt>
           ))}
         </View>
         {!lav && aapne.length > vis.length ? <Knapp tekst={`Vis ${tallord(vis.length)} andre`} ikon="dice.fill" sterk trykk={() => settBla(fra + vis.length)} /> : null}

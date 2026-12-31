@@ -1,3 +1,4 @@
+import { Feirlag } from './kryss';
 import { Telefon } from './telefon/Telefon';
 import { NyttaarTelefon } from './telefon/Nyttaar';
 import { TilgangTelefon } from './telefon/Tilgangsside';
@@ -384,8 +385,8 @@ export default function App({ side, lag }: { side?: string; lag?: string }) {
   useEffect(() => koble(), []);
   const lukk = () => si({ type: 'lukkSide' });
   if (lag === 'bak') return null;
-  if (side === 'nyttaar') return <Vern><Kobling /><Oppe><NyttaarTelefon lukk={lukk} /></Oppe></Vern>;
-  if (side === 'fliser' || side === 'tilgang') return <Vern><Kobling /><Oppe>{side === 'fliser' ? <Telefon lukk={lukk} /> : <TilgangTelefon lukk={lukk} />}</Oppe></Vern>;
+  if (side === 'nyttaar') return <Vern><Kobling /><Oppe><NyttaarTelefon lukk={lukk} /></Oppe><Feirlag /></Vern>;
+  if (side === 'fliser' || side === 'tilgang') return <Vern><Kobling /><Oppe>{side === 'fliser' ? <Telefon lukk={lukk} /> : <TilgangTelefon lukk={lukk} />}</Oppe><Feirlag /></Vern>;
   return <Veggside />;
 }
 /** Telefonsiden er tegnet uten feil: appen beholder denne koden. Uten dette telte den som en mislykket start. */
@@ -400,7 +401,7 @@ function Veggside() {
     eu?.setGlobalHandler((e: Error) => si({ type: 'feil', tekst: `${e?.message}\n${e?.stack ?? ''}` }));
     return start();
   }, []);
-  return <Vern><Kobling /><Timere /><Vegg /><Plakat /></Vern>;
+  return <Vern><Kobling /><Timere /><Vegg /><Plakat /><Feirlag /></Vern>;
 }
 
 const st = StyleSheet.create({

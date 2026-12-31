@@ -33,7 +33,7 @@ function Flis(p: FlisProps) {
   const ferdig = (x: Stell) => { settGjort((m) => ({ ...m, [x.id]: x.andel! })); g.senere(`${x.navn} er ${x.ferdig === 'Byttet' ? 'ny' : 'ren'}`, 'hus.stovsuger', { id: v!.id, hva: 'nullstill', del: x.del }, { angret: () => settGjort((m) => { const n = { ...m }; delete n[x.id]; return n; }) }); };
   const alt = v && alle.length > 0 && !maa.length;
   if (alt && !p.stor && valgt<string>(p, 'tom', 'staa') === 'skjul') return null;
-  const Knappen = ({ x }: { x: Stell }) => (x.del && p.stor ? <Kn ikon="checkmark" tekst={x.ferdig} navn={`${x.navn}: ${x.ferdig}`} trykk={() => ferdig(x)} /> : null);
+  const Knappen = ({ x }: { x: Stell }) => (x.del && p.stor ? <Kn gjort ikon="checkmark" tekst={x.ferdig} navn={`${x.navn}: ${x.ferdig}`} trykk={() => ferdig(x)} /> : null);
   const iOrden = alle.filter((x) => x.andel === undefined && !x.trenger), hMaa = radhoyde(H - 34 - iOrden.length * 54, maa.length, 62, 170, 26);
   const maaRad = (x: Stell) => ({ id: x.id, rad: <Kort stil={{ paddingVertical: 8, paddingHorizontal: p.stor ? 16 : 12 }}><Rad stil={{ gap: p.stor ? 16 : 12, minHeight: p.stor ? hMaa : 46 }}><Ikon navn={x.ikon} str={p.stor ? 38 : 26} farge={OBS} /><View style={{ flex: 1 }}><Tx str={p.stor ? 21 : 18} vekt="800">{x.andel === undefined ? x.gjor : `${x.navn} ${pst(x)}`}</Tx>{x.andel === undefined ? null : <Tx str={15} svak>{x.gjor}</Tx>}</View><Knappen x={x} /></Rad></Kort> });
   const slitRad = (x: Stell) => ({ id: x.id, rad: <View style={{ gap: 5, paddingVertical: 3 }}><Rad><Tx str={17} vekt="600" style={{ flex: 1 }}>{x.navn}</Tx><Tx str={17} vekt="800">{pst(x)}</Tx></Rad><Stolpe andel={x.andel!} farge={x.trenger ? OBS : GOD} /></View> });

@@ -1,3 +1,5 @@
+import { feir } from '../kryss';
+import type { GestureResponderEvent } from 'react-native';
 import { createContext, type ReactNode, useContext } from 'react';
 import { Pressable, StyleSheet, type StyleProp, type TextProps, useColorScheme, View, type ViewStyle } from 'react-native';
 import { Flate, Ikon, T } from '../felles';
@@ -39,10 +41,10 @@ export const TITTEL = 26;
 
 export function Tx(p: TextProps & { svak?: boolean }) { const t = useToner(); const { svak, ...r } = p; return <T {...r} style={[{ color: svak ? t.svak : t.tekst }, p.style]} />; }
 
-export function Knp({ tekst, ikon, trykk, sterk, av, stil, liten, str = 17 }: { str?: number; tekst: string; ikon?: string; trykk: () => void; sterk?: boolean; av?: boolean; stil?: StyleProp<ViewStyle>; liten?: boolean }) {
+export function Knp({ tekst, ikon, trykk, sterk, av, stil, liten, str = 17 }: { str?: number; tekst: string; ikon?: string; trykk: (e?: GestureResponderEvent) => void; sterk?: boolean; av?: boolean; stil?: StyleProp<ViewStyle>; liten?: boolean }) {
   const t = useToner(), farge = sterk ? t.paaSterk : t.tekst;
   return (
-    <Pressable onPress={trykk} disabled={av} accessibilityRole="button" accessibilityLabel={tekst} accessibilityState={{ disabled: !!av }}
+    <Pressable onPress={(e) => { if (ikon === 'checkmark') feir(e); trykk(e); }} disabled={av} accessibilityRole="button" accessibilityLabel={tekst} accessibilityState={{ disabled: !!av }}
       style={({ pressed }) => [st.knapp, liten && { paddingHorizontal: 12 }, { backgroundColor: sterk ? t.sterk : t.bunn, opacity: av ? 0.45 : pressed ? 0.6 : 1 }, stil]}>
       {ikon && !liten ? <Ikon navn={ikon} str={str * 0.95} farge={farge} /> : null}
       <T style={{ fontSize: str, fontWeight: '600', color: farge, textAlign: 'center', flexShrink: 1 }}>{tekst}</T>

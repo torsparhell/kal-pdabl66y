@@ -1,3 +1,4 @@
+import { Ton, useMyktVed, useNye } from '../kryss';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, type LayoutChangeEvent, type ScrollViewInstance, StyleSheet, View } from 'react-native';
@@ -33,6 +34,8 @@ export function Rulleliste({ rader, rull, gap = 0, rest, bunn }: {
   bunn?: string;
 }) {
   const [plass, settPlass] = useState(0), [hoyder, settHoyder] = useState<Record<string, number>>({});
+  const ider = rader.map((r) => r.id), ny = useNye()(ider);
+  useMyktVed(ider.join());
   const h = rader.map((r) => hoyder[r.id]), maalt = plass > 0 && h.every((x) => x !== undefined), hele = h.reduce((s, x, i) => s + (x ?? 0) + (i ? gap : 0), 0);
   const maal = (id: string) => hoyden((y) => settHoyder((f) => (f[id] === y ? f : { ...f, [id]: y })));
   if (rull && maalt && hele > plass + 1) return <Rull {...{ rader, h, plass, gap, bunn, maal, settPlass }} />;
@@ -51,7 +54,7 @@ export function Rulleliste({ rader, rull, gap = 0, rest, bunn }: {
   const igjen = maalt && rest ? ting(n) : 0;
   return (
     <View style={{ flex: 1, overflow: 'hidden' }} onLayout={hoyden(settPlass)} pointerEvents="box-none">
-      {rader.map((r, i) => <View key={r.id} onLayout={maal(r.id)} style={i < n ? { marginTop: i ? gap - press : 0 } : st.skjult} pointerEvents={i < n ? 'box-none' : 'none'} accessibilityElementsHidden={i >= n}>{r.rad}</View>)}
+      {rader.map((r, i) => <View key={r.id} onLayout={maal(r.id)} style={i < n ? { marginTop: i ? gap - press : 0 } : st.skjult} pointerEvents={i < n ? 'box-none' : 'none'} accessibilityElementsHidden={i >= n}><Ton ny={ny(r.id)} synlig={i < n}>{r.rad}</Ton></View>)}
       {igjen ? <View style={{ height: RESTEN, justifyContent: 'center' }} pointerEvents="box-none">{rest!(igjen)}</View> : null}
     </View>
   );
@@ -70,6 +73,7 @@ function luft(h: number[], plass: number, gap: number) {
 }
 
 function Rull({ rader, h, plass, gap, bunn, maal, settPlass }: { rader: Listerad[]; h: number[]; plass: number; gap: number; bunn?: string; maal: (id: string) => (e: LayoutChangeEvent) => void; settPlass: (h: number) => void }) {
+  const ny = useNye()(rader.map((r) => r.id));
   const rolig = useRolig(), ref = useRef<ScrollViewInstance>(null), y = useRef(new Animated.Value(0)).current, ur = useRef<ReturnType<typeof setTimeout>>(undefined);
   const g = gap + luft(h, plass, gap), innhold = h.reduce((s, x) => s + x, 0) + g * (h.length - 1), slutt = Math.max(1, innhold - plass);
   // Tilbake til toppen når ingen har rørt lista på ett minutt
@@ -85,7 +89,7 @@ function Rull({ rader, h, plass, gap, bunn, maal, settPlass }: { rader: Listerad
         {rader.map((r, i) => {
           // Uten farge å tone mot: raden som er på vei ut nederst, dempes
           const inn = topper[i] + h[i] - plass;
-          return <Animated.View key={r.id} onLayout={maal(r.id)} style={[{ marginTop: i ? g : 0 }, !f && { opacity: y.interpolate({ inputRange: [inn - h[i], inn], outputRange: [0.25, 1], extrapolate: 'clamp' }) }]}>{r.rad}</Animated.View>;
+          return <Animated.View key={r.id} onLayout={maal(r.id)} style={[{ marginTop: i ? g : 0 }, !f && { opacity: y.interpolate({ inputRange: [inn - h[i], inn], outputRange: [0.25, 1], extrapolate: 'clamp' }) }]}><Ton ny={ny(r.id)}>{r.rad}</Ton></Animated.View>;
         })}
       </Animated.ScrollView>
       {f ? (
@@ -98,4 +102,4 @@ function Rull({ rader, h, plass, gap, bunn, maal, settPlass }: { rader: Listerad
   );
 }
 
-const st = StyleSheet.create({ skjult: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 } });
+const st = StyleSheet.create({ skjult: { position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0 } });

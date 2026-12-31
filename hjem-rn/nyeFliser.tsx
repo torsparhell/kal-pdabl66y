@@ -1,3 +1,4 @@
+import { feir, Hake, Ton, useMyktVed, useNye } from './kryss';
 import * as Haptics from 'expo-haptics';
 import qrcode from 'qrcode-generator';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -75,6 +76,8 @@ function HeleRader({ rader, skjult }: { rader: { id: string; rad: ReactNode }[];
   const [plass, settPlass] = useState(0);
   const [hoyder, settHoyder] = useState<Record<string, number>>({});
   const alle = rader.map((r) => hoyder[r.id]);
+  const ider = rader.map((r) => r.id), ny = useNye()(ider);
+  useMyktVed(ider.join());
   const maalt = plass > 0 && alle.every((h) => h !== undefined);
   let n = 0;
   if (maalt) for (let sum = 0; n < alle.length && sum + alle[n] <= plass; n++) sum += alle[n];
@@ -84,7 +87,7 @@ function HeleRader({ rader, skjult }: { rader: { id: string; rad: ReactNode }[];
     <View style={{ flex: 1, overflow: 'hidden' }} onLayout={hoyden(settPlass)}>
       {rader.map((r, i) => (
         <View key={r.id} onLayout={hoyden((h) => settHoyder((f) => (f[r.id] === h ? f : { ...f, [r.id]: h })))}
-          style={i < n ? undefined : st.skjult} pointerEvents={i < n ? 'auto' : 'none'} accessibilityElementsHidden={i >= n}>{r.rad}</View>
+          style={i < n ? undefined : st.skjult} pointerEvents={i < n ? 'auto' : 'none'} accessibilityElementsHidden={i >= n}><Ton ny={ny(r.id)} synlig={i < n}>{r.rad}</Ton></View>
       ))}
     </View>
   );
@@ -103,9 +106,9 @@ function Liste({ id, i, stor, maksimer }: { id: string; i: Innhold; stor: boolea
   const igjen = rader.filter((r) => !r.ferdig).length;
   const punkter: { id: string; rad: ReactNode }[] = rader.map((r) => ({ id: r.id, rad: (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: r.ferdig }} accessibilityLabel={r.tekst}
-      onPress={() => { Haptics.selectionAsync(); lagre(rader.map((x) => (x.id === r.id ? { ...x, ferdig: !x.ferdig } : x))); }}
+      onPress={(e) => { if (r.ferdig) Haptics.selectionAsync(); else feir(e); lagre(rader.map((x) => (x.id === r.id ? { ...x, ferdig: !x.ferdig } : x))); }}
       style={({ pressed }) => [st.listerad, pressed && { opacity: 0.6 }]}>
-      <Ikon navn={r.ferdig ? 'checkmark.circle.fill' : 'circle'} str={26} farge={r.ferdig ? 'rgba(255,255,255,.6)' : '#fff'} />
+      <Hake paa={r.ferdig}><Ikon navn={r.ferdig ? 'checkmark.circle.fill' : 'circle'} str={26} farge={r.ferdig ? 'rgba(255,255,255,.6)' : '#fff'} /></Hake>
       <T style={[{ flex: 1 }, r.ferdig && { textDecorationLine: 'line-through', color: 'rgba(255,255,255,.6)' }]}>{r.tekst}</T>
     </Pressable>
   ) }));
@@ -233,7 +236,7 @@ const st = StyleSheet.create({
   rund: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.2)' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   resten: { height: RESTEN, justifyContent: 'center' },
-  skjult: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  skjult: { position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0 },
   listerad: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 4 },
   felt: { flex: 1, minHeight: 44, color: '#fff', fontSize: 20, fontFamily: 'ui-rounded' },
 });

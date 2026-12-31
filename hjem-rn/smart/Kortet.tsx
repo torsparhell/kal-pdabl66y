@@ -1,5 +1,6 @@
+import { feir, GlidUt, Hake, useMyktVed } from '../kryss';
 import { utsett } from '../fliser/utsatt';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Knp, lys, Ramme, Tx, useToner } from '../egne/deler';
@@ -29,20 +30,33 @@ export function antallRader(l: Oppg, b: number, h: number) {
   for (let sum = 0; n < l.length && (n < 2 || sum + radhoyde(l[n], b) <= h); n++) sum += radhoyde(l[n], b);
   return n;
 }
+/** Et lite øyeblikk med haken før oppgaven er borte. Kom den ikke bort (gikk ikke, eller han angret), er sirkelen tilbake. */
+export function useHuket() {
+  const [paa, sett] = useState(false);
+  useEffect(() => { if (!paa) return; const u = setTimeout(() => sett(false), 4000); return () => clearTimeout(u); }, [paa]);
+  return [paa, sett] as const;
+}
+function Husrad({ o, b, trykk }: { o: Oppg[number]; b: number; trykk: (h: NonNullable<Kortinnhold['handling']>) => void }) {
+  const [paa, sett] = useHuket();
+  return (
+    <GlidUt ut={paa}>
+      <View style={{ minHeight: radhoyde(o, b), flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Pressable onPress={(e) => { if (paa) return; feir(e); sett(true); trykk({ tekst: 'Gjort', ikon: 'checkmark', navn: 'gjoremal.kryss', data: { id: o.id } }); }} accessibilityRole="button" accessibilityLabel={`Kryss av ${o.tekst}`} hitSlop={4} style={({ pressed }) => [{ width: 40, height: 44, marginLeft: -5, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Hake paa={paa}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={28} farge={paa ? '#34C759' : lys('#1F7A4D')} /></Hake></Pressable>
+        <Aapner lenke={o.lenke} navn={o.tekst} stil={{ flex: 1 }}>
+          <Tx maxFontSizeMultiplier={1} style={{ fontSize: 19, lineHeight: 23, fontWeight: '700' }}>{o.tekst}</Tx>
+          {o.bonus?.tekst ? <Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 14, lineHeight: 19 }}>{o.bonus.tekst}</Tx> : null}
+        </Aapner>
+        {o.bonus ? <Tx maxFontSizeMultiplier={1} style={{ fontSize: 18, fontWeight: '800', color: '#FFD257' }}>{`+${o.bonus.poeng}`}</Tx> : null}
+      </View>
+    </GlidUt>
+  );
+}
 export function Husrader({ v, b, h, trykk, medBytt }: { v: Kortinnhold; b: number; h: number; trykk: (h: NonNullable<Kortinnhold['handling']>) => void; medBytt?: boolean }) {
   const vis = v.oppgaver!.slice(0, antallRader(v.oppgaver!, b, h - (medBytt ? 30 : 0)));
+  useMyktVed(vis.map((o) => o.id).join());
   return (
     <View>
-      {vis.map((o) => (
-        <View key={o.id} style={{ minHeight: radhoyde(o, b), flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Pressable onPress={() => trykk({ tekst: 'Gjort', ikon: 'checkmark', navn: 'gjoremal.kryss', data: { id: o.id } })} accessibilityRole="button" accessibilityLabel={`Kryss av ${o.tekst}`} hitSlop={4} style={({ pressed }) => [{ width: 40, height: 44, marginLeft: -5, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Ikon navn="circle" str={28} farge={lys('#1F7A4D')} /></Pressable>
-          <Aapner lenke={o.lenke} navn={o.tekst} stil={{ flex: 1 }}>
-            <Tx maxFontSizeMultiplier={1} style={{ fontSize: 19, lineHeight: 23, fontWeight: '700' }}>{o.tekst}</Tx>
-            {o.bonus?.tekst ? <Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 14, lineHeight: 19 }}>{o.bonus.tekst}</Tx> : null}
-          </Aapner>
-          {o.bonus ? <Tx maxFontSizeMultiplier={1} style={{ fontSize: 18, fontWeight: '800', color: '#FFD257' }}>{`+${o.bonus.poeng}`}</Tx> : null}
-        </View>
-      ))}
+      {vis.map((o) => <Husrad key={o.id} o={o} b={b} trykk={trykk} />)}
       {medBytt && v.flere ? <View style={{ alignItems: 'flex-end' }}><Bytt ids={vis.map((o) => o.id)} /></View> : null}
     </View>
   );

@@ -1,3 +1,4 @@
+import { GlidUt } from '../kryss';
 import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, useColorScheme, View } from 'react-native';
 import { type Beskjed, useHar, useKilde } from './data';
@@ -22,9 +23,10 @@ function Beskjeder(p: FlisProps) {
   const kilden = (k.data ?? []) as B[];
   const borte = useBorte(kilden.map((b) => b.id));
   const forTidlig = new Date(na).getHours() < tallValg(p.valg.fraKl, 0);
-  const beskjeder = forTidlig ? [] : kilden.filter((b) => !borte.erBorte(b.id) && (hvem === 'alle' || b.fra === hvem) && (b.festet || forsvinn === 'aldri' || (forsvinn === 'lest' ? !b.sett : na - b.tid < 86400000)))
+  const passer = forTidlig ? [] : kilden.filter((b) => (hvem === 'alle' || b.fra === hvem) && (b.festet || forsvinn === 'aldri' || (forsvinn === 'lest' ? !b.sett : na - b.tid < 86400000)))
     .sort((a, b) => (mer ? Number(a.sett) - Number(b.sett) : 0) || Number(!!b.festet) - Number(!!a.festet) || b.tid - a.tid);
-  const fjern = async (b: B) => { borte.ta(b.id); const s = await gjor('beskjed.fjern', { id: b.id }, 'Beskjeden er tatt bort'); if (!s.ok) borte.tilbake(b.id); };
+  const beskjeder = borte.vis(passer);
+  const fjern = async (b: B) => { if (!borte.ta(b.id)) return; const s = await gjor('beskjed.fjern', { id: b.id }, 'Beskjeden er tatt bort'); if (!s.ok) borte.tilbake(b.id); };
   const hjerte = (b: B) => gjor('beskjed.hjerte', { id: b.id, paa: !b.hjerte }, b.hjerte ? 'Hjertet er tatt bort' : 'Hjerte sendt');
   const fest = (b: B) => gjor('beskjed.fest', { id: b.id, paa: !b.festet }, b.festet ? 'Lappen er løsnet' : 'Lappen er festet øverst');
   const gjort: Handlinger = { fjern, hjerte, fest, sett: (b) => gjor('beskjed.sett', { id: b.id }, 'Merket som lest'), spill: (b) => gjor('beskjed.spill', { id: b.id }) };
@@ -36,7 +38,7 @@ function Beskjeder(p: FlisProps) {
   let inni: ReactNode;
   if (k.status !== 'klar') inni = <Vent kilde={k} navn="beskjedene" koble="beskjeder" ikon="message.fill" tekst="Lapper dere legger igjen til hverandre" p={p} />;
   else if (!beskjeder.length) inni = <Tomt tekst="Ingen beskjeder." ikon={lapp ? 'heart.fill' : undefined} />;
-  else if (p.stor) inni = <Vegg alle={beskjeder} na={na} gjort={gjort} skjev={paa(p.valg.skjev, true)} lapper={look !== 'tradisjonell' && look !== 'livlig'} b={p.bredde - 32} h={p.hoyde - 84} />;
+  else if (p.stor) inni = <Vegg erPaa={borte.erPaa} alle={beskjeder} na={na} gjort={gjort} skjev={paa(p.valg.skjev, true)} lapper={look !== 'tradisjonell' && look !== 'livlig'} b={p.bredde - 32} h={p.hoyde - 84} />;
   else if (lapp) {
     const kol = p.b > 1 ? 2 : 1, rekker = Math.max(1, Math.floor(p.h / 2 + 0.5));
     const antall = look === 'lapp' ? 1 : kol * (p.h === 1 ? 1 : p.h === 2 ? (p.b > 1 ? 1 : 2) : rekker);
@@ -132,14 +134,14 @@ function Lapp({ b, na, skjev, gjort, maksimer, fast, gul }: { b: B; na: number; 
 function Lapptekst({ tekst, maksimer }: { tekst: string; maksimer?: () => void }) { return <Krymp tekst={tekst} storrelser={[52, 44, 38, 32, 28, 24, 20, 17]} v="600" stil={{ color: '#33291C', fontFamily: FONT.hand }} maksimer={maksimer} />; }
 
 /** Maksimert: alle beskjedene, med hjerte, fest og ta bort på hver */
-function Vegg({ alle, na, gjort, skjev, lapper, b, h }: { alle: B[]; na: number; gjort: Handlinger; skjev: boolean; lapper: boolean; b: number; h: number }) {
+function Vegg({ alle, na, gjort, skjev, lapper, b, h, erPaa }: { erPaa: (id: string) => boolean; alle: B[]; na: number; gjort: Handlinger; skjev: boolean; lapper: boolean; b: number; h: number }) {
   const f = useBlekk();
   const kol = alle.length === 1 ? 1 : lapper && alle.length > 4 ? 3 : 2, bredde = (b - (kol - 1) * 16) / kol, rekker = Math.ceil(alle.length / kol), hoyde = Math.max(250, (h - 12 - (rekker - 1) * 16) / rekker);
   return (
     <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingTop: 10, paddingBottom: 12 }}>
-        {alle.map((x, i) => lapper ? <View key={x.id} style={{ width: bredde, height: hoyde }}><Lapp b={x} na={na} skjev={skjev ? (i % 2 ? 1.2 : -1.2) : 0} gjort={gjort} fast /></View> : (
-          <View key={x.id} style={{ width: bredde, height: hoyde, backgroundColor: f.felt, borderRadius: 22, borderCurve: 'continuous', padding: 18, gap: 8 }}>
+        {alle.map((x, i) => lapper ? <GlidUt key={x.id} ut={erPaa(x.id)} stil={{ width: bredde, height: hoyde }}><Lapp b={x} na={na} skjev={skjev ? (i % 2 ? 1.2 : -1.2) : 0} gjort={gjort} fast /></GlidUt> : (
+          <GlidUt key={x.id} ut={erPaa(x.id)}><View style={{ width: bredde, height: hoyde, backgroundColor: f.felt, borderRadius: 22, borderCurve: 'continuous', padding: 18, gap: 8 }}>
             <View style={st.rad}><View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: personFarge(x.fra) }} /><Tx str={16} v="600" svak stil={{ flex: 1 }}>{`${x.fra} · ${naar(x.tid, na)}`}</Tx>{x.festet ? <Ikon navn="pin.fill" str={16} farge={f.svak} /> : null}</View>
             {x.tekst ? <Krymp tekst={x.tekst} storrelser={[56, 48, 42, 36, 31, 27, 23, 20]} v="600" /> : null}
             {x.tegning ? <View style={{ flex: 1 }}><Tegn t={x.tegning} b={bredde - 36} h={hoyde - 140} /></View> : null}
@@ -147,10 +149,10 @@ function Vegg({ alle, na, gjort, skjev, lapper, b, h }: { alle: B[]; na: number;
               {x.lyd ? <Kn tekst="Hør" ikon="play.fill" trykk={() => gjort.spill(x)} /> : null}
               <Kn tekst="Hjerte" ikon="heart.fill" valgt={!!x.hjerte} farge="#D6457F" trykk={() => gjort.hjerte(x)} />
               <Kn tekst={x.festet ? 'Løsne' : 'Fest'} ikon="pin.fill" trykk={() => gjort.fest(x)} />
-              {!x.sett ? <Kn tekst="Lest" ikon="checkmark" trykk={() => gjort.sett(x)} /> : null}
+              {!x.sett ? <Kn gjort tekst="Lest" ikon="checkmark" trykk={() => gjort.sett(x)} /> : null}
               <Kn tekst="Ta bort" ikon="archivebox" trykk={() => gjort.fjern(x)} />
             </View>
-          </View>
+          </View></GlidUt>
         ))}
       </View>
     </ScrollView>

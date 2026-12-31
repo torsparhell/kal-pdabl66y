@@ -1,3 +1,4 @@
+import { feir, Hake, Ton, useMyktVed, useNye } from '../kryss';
 import * as Haptics from 'expo-haptics';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, type TextProps, View, type ViewStyle } from 'react-native';
@@ -169,10 +170,10 @@ export function Ramme({ p, stil, tittel, ikon, g, pynt = true, hoyre, children }
   );
 }
 // ---------- Knapper ----------
-export function Kn({ tekst, ikon, trykk, sterk, paa, stor, fyll, av, navn, stil }: { tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; paa?: boolean; stor?: boolean; fyll?: boolean; av?: boolean; navn?: string; stil?: ViewStyle }) {
+export function Kn({ tekst, ikon, trykk, sterk, paa, stor, fyll, av, navn, stil, gjort }: { gjort?: boolean; tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; paa?: boolean; stor?: boolean; fyll?: boolean; av?: boolean; navn?: string; stil?: ViewStyle }) {
   const s = useStil(), full = sterk || paa, fg = full ? s.paAksent : s.tekst;
   return (
-    <Pressable onPress={trykk} disabled={av} accessibilityRole="button" accessibilityLabel={navn ?? tekst} accessibilityState={{ selected: paa, disabled: av }}
+    <Pressable onPress={(e) => { if (gjort) feir(e); trykk(); }} disabled={av} accessibilityRole="button" accessibilityLabel={navn ?? tekst} accessibilityState={{ selected: paa, disabled: av }}
       style={({ pressed }) => [f.knapp, { backgroundColor: full ? s.aksent : s.kort2 }, stor && { minHeight: 60, borderRadius: 30, paddingHorizontal: 22 }, !tekst && { width: stor ? 60 : 44, paddingHorizontal: 0 }, fyll && { flex: 1 }, (pressed || av) && { opacity: 0.5 }, stil]}>
       {ikon ? <Ikon navn={ikon} str={stor ? 24 : 18} farge={fg} /> : null}
       {tekst ? <Tx str={stor ? 20 : 16} vekt="700" midt farge={fg} style={{ flexShrink: 1 }}>{tekst}</Tx> : null}
@@ -186,8 +187,8 @@ export const Kort = ({ children, stil }: { children: ReactNode; stil?: ViewStyle
 export function HjerteKryss({ tekst, under, paa, trykk, hoyre, str = 18, merke }: { tekst: string; under?: string; paa: boolean; trykk?: () => void; hoyre?: ReactNode; str?: number; merke?: ReactNode }) {
   const s = useStil();
   return (
-    <Pressable onPress={trykk} disabled={!trykk} accessibilityRole="checkbox" accessibilityState={{ checked: paa }} accessibilityLabel={tekst} style={({ pressed }) => [f.rad, f.kryss, { backgroundColor: paa ? s.kort2 : s.kort, gap: 10 }, pressed && { opacity: 0.6 }]}>
-      <Hopp ved={paa}>{merke ?? <Hjerte str={24} farge={s.aksent} tom={!paa} />}</Hopp>
+    <Pressable onPress={(e) => { if (!paa) feir(e); trykk?.(); }} disabled={!trykk} accessibilityRole="checkbox" accessibilityState={{ checked: paa }} accessibilityLabel={tekst} style={({ pressed }) => [f.rad, f.kryss, { backgroundColor: paa ? s.kort2 : s.kort, gap: 10 }, pressed && { opacity: 0.6 }]}>
+      <Hake paa={paa}>{merke ?? <Hjerte str={24} farge={s.aksent} tom={!paa} />}</Hake>
       <View style={{ flex: 1 }}><Tx str={str} vekt="600" svak={paa}>{tekst}</Tx>{under ? <Tx str={15} svak>{under}</Tx> : null}</View>
       {hoyre}
     </Pressable>
@@ -198,7 +199,9 @@ export function HjerteKryss({ tekst, under, paa, trykk, hoyre, str = 18, merke }
 /** Bare hele rader, i én eller flere spalter. Det som ikke får plass, tegnes ikke. Et trykk i flisa viser alt. */
 export function Rader({ rader, p, kol = 1, luft = 6, hele }: { rader: { id: string; rad: ReactNode }[]; p: FlisProps; kol?: number; luft?: number; /** Hele rader også når flisa er stor, i stedet for rulling */ hele?: boolean }) {
   const [flate, settFlate] = useState({ b: 0, h: 0 }), [h, settH] = useState<Record<string, number>>({}), rull = useRull();
-  if (p.stor && kol === 1 && !hele) return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: luft, flexGrow: 1 }} showsVerticalScrollIndicator={false}>{rader.map((r) => <View key={r.id} style={{ flexGrow: 1, maxHeight: rader.length < 8 ? 112 : undefined, justifyContent: 'center' }}>{r.rad}</View>)}</ScrollView>;
+  const ider = rader.map((r) => r.id), ny = useNye()(ider);
+  useMyktVed(ider.join());
+  if (p.stor && kol === 1 && !hele) return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: luft, flexGrow: 1 }} showsVerticalScrollIndicator={false}>{rader.map((r) => <View key={r.id} style={{ flexGrow: 1, maxHeight: rader.length < 8 ? 112 : undefined, justifyContent: 'center' }}><Ton ny={ny(r.id)}>{r.rad}</Ton></View>)}</ScrollView>;
   if (rull && !p.stor && kol === 1) return <Rulleliste rull gap={luft} rader={rader} />;
   const alle = rader.slice(0, 14 * kol), sb = (flate.b - 12 * (kol - 1)) / kol, klar = flate.h > 0 && alle.every((r) => h[r.id] !== undefined);
   const spalter: (typeof rader)[] = [], per = Math.ceil(alle.length / kol), hoyd = (sp: typeof rader) => sp.reduce((x, r) => x + (h[r.id] ?? 0), 0) + luft * (sp.length - 1);
@@ -218,7 +221,7 @@ export function Rader({ rader, p, kol = 1, luft = 6, hele }: { rader: { id: stri
       {flate.b ? <View style={{ position: 'absolute', opacity: 0, width: sb, left: 0, top: 0 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {alle.map((r) => <View key={r.id} onLayout={(e) => { const v = Math.ceil(e.nativeEvent.layout.height); settH((x) => (x[r.id] === v ? x : { ...x, [r.id]: v })); }}>{r.rad}</View>)}
       </View> : null}
-      {spalter.map((sp, n) => { const ekstra = Math.max(0, (flate.h - brukt(spalter[0].length > sp.length ? spalter[0] : sp) - luft * (Math.max(sp.length, spalter[0].length) - 1)) / Math.max(sp.length, spalter[0].length)); return <View key={n} style={{ width: sb, gap: luft }}>{sp.map((r) => <View key={r.id} style={{ minHeight: h[r.id] + Math.min(ekstra, 44), justifyContent: 'center' }}>{r.rad}</View>)}</View>; })}
+      {spalter.map((sp, n) => { const ekstra = Math.max(0, (flate.h - brukt(spalter[0].length > sp.length ? spalter[0] : sp) - luft * (Math.max(sp.length, spalter[0].length) - 1)) / Math.max(sp.length, spalter[0].length)); return <View key={n} style={{ width: sb, gap: luft }}>{sp.map((r) => <View key={r.id} style={{ minHeight: h[r.id] + Math.min(ekstra, 44), justifyContent: 'center' }}><Ton ny={ny(r.id)}>{r.rad}</Ton></View>)}</View>; })}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { feir, GlidUt, Hake } from '../kryss';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { type Punkt, useKilde } from './data';
@@ -19,20 +20,21 @@ function Huske(p: FlisProps) {
   const alle = ((k.data ?? []) as Husk[]).filter((r) => !r.ferdig);
   const borte = useBorte(alle.map((r) => r.id));
   const vis = tekstValg(p.valg.vis, 'alle');
-  const rader = alle.filter((r) => !borte.erBorte(r.id)).map((r, i) => ({ r, i })).sort((a, b) => (a.r.frist ?? '9').localeCompare(b.r.frist ?? '9') || a.i - b.i).map((x) => x.r)
+  const rader = alle.map((r, i) => ({ r, i })).sort((a, b) => (a.r.frist ?? '9').localeCompare(b.r.frist ?? '9') || a.i - b.i).map((x) => x.r)
     .filter((r) => p.stor || vis === 'alle' || (!!r.frist && dagerMellom(idag, r.frist) <= (vis === 'idag' ? 0 : 6)));
+  const vist = borte.vis(rader, 'vist');
   const mer = erMer(p, ['tradisjonell', 'livlig']);
   const rull = useRull(p.valg);
-  const kryss = async (r: Husk) => { borte.ta(r.id); const s = await gjor('huskeliste.kryss', { id: r.id }, 'Krysset av'); if (!s.ok) borte.tilbake(r.id); };
+  const kryss = async (r: Husk) => { if (!borte.ta(r.id)) return; const s = await gjor('huskeliste.kryss', { id: r.id }, 'Krysset av'); if (!s.ok) borte.tilbake(r.id); };
   const stil: Stil = skrevet(look) ?? (look === 'livlig' ? { slag: 'farge', farger: ['#244057', '#40708C'] } : { slag: 'system' });
-  const rad = (r: Husk, str = 22) => <Rad r={r} lav={mer && p.h === 1 && !p.stor} str={str} idag={idag} hvem={paa(p.valg.hvem)} trykk={() => kryss(r)} neon={look === 'neon'} />;
+  const rad = (r: Husk, str = 22) => <Rad ut={borte.erPaa(r.id)} r={r} lav={mer && p.h === 1 && !p.stor} str={str} idag={idag} hvem={paa(p.valg.hvem)} trykk={() => kryss(r)} neon={look === 'neon'} />;
   const tom = vis === 'alle' || p.stor ? 'Ingenting å huske.' : vis === 'idag' ? 'Ingenting å huske i dag.' : 'Ingenting å huske denne uka.';
   let inni: ReactNode;
   if (k.status !== 'klar') inni = <Vent kilde={k} navn="huskelista" koble="huskeliste" ikon="pin.fill" tekst="Det dere må huske, det som haster øverst" p={p} />;
-  else if (!rader.length) inni = <Tomt tekst={tom} />;
-  else if (p.stor) inni = <Stor rader={rader} idag={idag} rad={rad} h={p.hoyde - 60} />;
+  else if (!vist.length) inni = <Tomt tekst={tom} />;
+  else if (p.stor) inni = <Stor rader={vist} idag={idag} rad={rad} h={p.hoyde - 60} />;
   else {
-    inni = <Liste rader={iKolonner(rader, p.b > 1 && mer ? 2 : 1, (r) => rad(r))} rull={rull} />;
+    inni = <Liste rader={iKolonner(vist, p.b > 1 && mer ? 2 : 1, (r) => rad(r))} rull={rull} />;
   }
   return (
     <Ramme p={p} stil={stil} aksent={look === 'tradisjonell' ? '#8E8E93' : undefined} ikon="pin.fill" tittel={rader.length ? `Huskeliste · ${rader.length}` : 'Huskeliste'} under={bobla} luft={look === 'tavle' ? 20 : 16}
@@ -42,14 +44,14 @@ function Huske(p: FlisProps) {
   );
 }
 
-function Rad({ r, lav, str, idag, hvem, trykk, neon }: { r: Husk; lav: boolean; str: number; idag: string; hvem: boolean; trykk: () => void; neon: boolean }) {
+function Rad({ r, lav, str, idag, hvem, trykk, neon, ut }: { ut: boolean; r: Husk; lav: boolean; str: number; idag: string; hvem: boolean; trykk: () => void; neon: boolean }) {
   const b = useBlekk();
   const sen = !!r.frist && r.frist < idag;
   const under = [r.frist && r.frist !== idag ? fristTekst(r.frist, idag) : '', r.gjentas ?? ''].filter(Boolean).join(' · ');
   return (
-    <Pressable onPress={trykk} accessibilityRole="checkbox" accessibilityState={{ checked: false }} accessibilityLabel={`Kryss av ${r.tekst}`}
+    <GlidUt ut={ut}><Pressable onPress={(e) => { if (!ut) feir(e); trykk(); }} accessibilityRole="checkbox" accessibilityState={{ checked: ut }} accessibilityLabel={`Kryss av ${r.tekst}`}
       style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 2 }, pressed && { opacity: 0.5 }]}>
-      <Ikon navn="circle" str={str * 1.08} farge={neon ? NEON : b.svak} />
+      <Hake paa={ut}><Ikon navn={ut ? 'checkmark.circle.fill' : 'circle'} str={str * 1.08} farge={ut ? '#34C759' : neon ? NEON : b.svak} /></Hake>
       <View style={{ flex: 1 }}>
         <Tx str={str} v="500" stil={neon ? glod(NEON) : undefined}>{r.tekst}</Tx>
         {under && !lav ? <Tx str={15} v="500" svak={!sen} farge={sen ? (b.mork ? '#FFB340' : '#B25E00') : undefined}>{under}</Tx> : null}
@@ -57,7 +59,7 @@ function Rad({ r, lav, str, idag, hvem, trykk, neon }: { r: Husk; lav: boolean; 
       {/* Lav flis: datoen på samme linje, så to rader får plass */}
       {r.frist && r.frist !== idag && lav ? <Tx str={15} v="600" svak={!sen} farge={sen ? (b.mork ? '#FFB340' : '#B25E00') : undefined}>{fristTekst(r.frist, idag)}</Tx> : null}
       {hvem && r.av ? <Person navn={r.av} /> : null}
-    </Pressable>
+    </Pressable></GlidUt>
   );
 }
 

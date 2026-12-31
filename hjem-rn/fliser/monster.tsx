@@ -37,7 +37,7 @@ function Flis(p: FlisProps) {
   // Eldre enn 60 dager trengs ikke
   const gi = (slag: Slag) => l.gjor(SLAG[slag].gjort, (x) => ({ hendelser: [...x.hendelser.filter((h) => na - h.tid < 60 * 86400000), { id: nyId(), slag, tid: Date.now(), av: profil }] }));
   const naarTid = (t: number) => (isoDag(t) === idag ? klokka(t) : `${naar(isoDag(t), na)} ${klokka(t)}`);
-  const knapp = (s: Slag, sterk = false) => <Kn key={s} sterk={sterk} ikon={SLAG[s].ikon} tekst={SLAG[s].gjort} trykk={() => gi(s)} />;
+  const knapp = (s: Slag, sterk = false) => <Kn gjort key={s} sterk={sterk} ikon={SLAG[s].ikon} tekst={SLAG[s].gjort} trykk={() => gi(s)} />;
   const bilde = bilder.length && valgt(p, 'utseende', 'tegning') === 'bilde' ? stokk(bilder, idag)[0] : null;
   const kattb = (str: number) => <Hopp ved={mat?.id}>{bilde ? <Image source={bilde.adresse} style={{ width: str, height: str, borderRadius: str * 0.28 }} contentFit="cover" transition={300} accessibilityLabel="Bilde av Monster" /> : <Katt str={str} mett={mett} />}</Hopp>;
   const hode = mat ? `Mat ${naarTid(mat.tid)}` : 'Ikke ført ennå', av = mat ? `av ${mat.av}` : 'Trykk når Monster har fått mat';

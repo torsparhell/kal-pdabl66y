@@ -39,7 +39,7 @@ function Flis(p: FlisProps) {
   return (
     <Ramme p={p} farge="#3F5F2A" til="#6B7F36" ikon="hammer.fill" tittel="Plattingen" g={g}>
       {valgt(p, 'utseende', 'tegning') === 'plakat' && !p.stor ? (
-        <Plakat p={p} bilde={(b) => <Ring andel={andel} str={b} tykk={b * 0.1} farge="#D8A163"><Ikon navn="hammer.fill" str={b * 0.38} /></Ring>} over="Neste steg" stort={neste?.tekst ?? 'Ferdig!'} under={`${gjort} av ${steg.length} er gjort`} knapp={neste ? <Kn sterk ikon="checkmark" tekst="Gjort" navn={`${neste.tekst} er gjort`} trykk={() => kryss('steg', neste)} /> : undefined} />
+        <Plakat p={p} bilde={(b) => <Ring andel={andel} str={b} tykk={b * 0.1} farge="#D8A163"><Ikon navn="hammer.fill" str={b * 0.38} /></Ring>} over="Neste steg" stort={neste?.tekst ?? 'Ferdig!'} under={`${gjort} av ${steg.length} er gjort`} knapp={neste ? <Kn gjort sterk ikon="checkmark" tekst="Gjort" navn={`${neste.tekst} er gjort`} trykk={() => kryss('steg', neste)} /> : undefined} />
       ) : f === 'liten' ? (
         <Rad stil={{ flex: 1, gap: 12 }}>{tegn(150)}<View style={{ flex: 1 }}><Tx str={32} vekt="800">{prosent}</Tx><Tx str={16}>{status}</Tx></View></Rad>
       ) : f === 'bred' ? (

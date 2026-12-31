@@ -64,7 +64,7 @@ function Lykkehjul({ aapne, x, str, ved }: { aapne: Gjoremal[]; x: Kryss; str: n
       </Pressable>
       <View style={{ flex: ved ? 1 : undefined, alignSelf: 'stretch', gap: 8, justifyContent: 'center' }}>
         <Tx s={ved ? 21 : 20} w="700" style={{ textAlign: ved ? 'left' : 'center' }}>{g ? g.tekst : snurrer ? 'Hvem blir det?' : 'Snurr og få en oppgave'}</Tx>
-        <View style={{ flexDirection: 'row', gap: 8 }}>{g ? <Knapp tekst="Gjort" ikon="checkmark" sterk bred trykk={() => { void x.kryss(g); sett(null); }} /> : null}<Knapp tekst={g ? 'Igjen' : 'Snurr'} navn={g ? 'Snurr igjen' : 'Snurr hjulet'} ikon="arrow.triangle.2.circlepath" sterk={!g} bred trykk={snurr} /></View>
+        <View style={{ flexDirection: 'row', gap: 8 }}>{g ? <Knapp gjort tekst="Gjort" ikon="checkmark" sterk bred trykk={() => { void x.kryss(g); sett(null); }} /> : null}<Knapp tekst={g ? 'Igjen' : 'Snurr'} navn={g ? 'Snurr igjen' : 'Snurr hjulet'} ikon="arrow.triangle.2.circlepath" sterk={!g} bred trykk={snurr} /></View>
       </View>
     </View>
   );

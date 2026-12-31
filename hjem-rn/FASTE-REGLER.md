@@ -54,3 +54,6 @@ Tor: «Hvis jeg gjør noe uheldig så gjør det heller da mer synlig, lettere å
 - **Alle fliser på veggen kan hukes av.** Bare de som alltid var med, er på fra start. Post, penger og helse må han slå på selv, og Elisabeths egne fliser finnes ikke der. En flis uten egne kort vises hel, og bare når den har noe å vise.
 - **«Legg til» er delt etter appen flisa kommer fra** (`meny/mapper.ts`), med ett trykk for å legge til, som før. Ny flis: sjekk at den havner i riktig mappe.
 - **Med tastaturet oppe:** bare søkefeltet og treffene vises, «Angre» står over tastaturet, veggen beholder størrelsen og løftes så feltet synes (`meny/tastatur.ts`). Ny skjerm med tekstfelt: se den med tastaturet på iPaden liggende.
+
+# Avkryssing har alltid animasjon (Tor 31.12.2026)
+«Alle avkryssinger på Hjem, både på denne og alt annet, må ha satisfying animasjoner. Ikke bare la ting poppe inn og ut av listen eller hoppe nedover.» Alt nytt med avkryssing eller «Gjort» bruker `kryss.tsx`: `feir(e)` i trykket (eller `gjort` på knappen), `<Hake>` rundt symbolet, `useUt()` + `<GlidUt>` når raden skal bort, og `useMyktVed()` i lister.

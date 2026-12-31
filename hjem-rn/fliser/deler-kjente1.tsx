@@ -1,3 +1,4 @@
+import { feir, Ton, useMyktVed, useNye } from '../kryss';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -169,12 +170,12 @@ export function heleOrd(tekst: string, bredde: number, str: number, linjer = 1):
 
 // MARK: Trykk
 
-export function Knapp({ tekst, ikon, trykk, sterk, liten, navn, bred }: { tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; liten?: boolean; navn?: string; bred?: boolean }) {
+export function Knapp({ tekst, ikon, trykk, sterk, liten, navn, bred, gjort }: { tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; liten?: boolean; navn?: string; bred?: boolean; /** «Gjort»-knapp: feiringen */ gjort?: boolean }) {
   const t = useTema();
   const bak = sterk ? (t.mork && t.aksent === '#fff' ? '#fff' : t.aksent) : t.flate;
   const paa = sterk ? (bak === '#fff' ? '#14213A' : '#fff') : t.tekst;
   return (
-    <Pressable onPress={() => { Haptics.selectionAsync(); trykk(); }} accessibilityRole="button" accessibilityLabel={navn ?? tekst} hitSlop={liten ? 4 : 0}
+    <Pressable onPress={(e) => { if (gjort) feir(e); else Haptics.selectionAsync(); trykk(); }} accessibilityRole="button" accessibilityLabel={navn ?? tekst} hitSlop={liten ? 4 : 0}
       style={({ pressed }) => [st.knapp, { backgroundColor: bak }, liten && { minHeight: 38, paddingHorizontal: 12 }, !tekst && { width: 44, paddingHorizontal: 0 }, bred && { flex: 1 }, pressed && { opacity: 0.6 }]}>
       {ikon ? <Sym navn={ikon} str={liten ? 15 : 17} farge={paa} /> : null}
       {tekst ? <Tx s={liten ? 15 : 17} w="600" farge={paa} fast>{tekst}</Tx> : null}
@@ -237,12 +238,14 @@ export function Rader({ rader, spalter = 1, mellom = 8, luft = 16, midt, fyll, a
   const n = klar ? faar(plass) : 0;
   const vist = Math.min(rader.length, n * spalter), igjen = rader.length - vist;
   useEffect(() => { if (rull) antall?.(rader.length); else if (klar) antall?.(vist); }, [klar, vist, rull, rader.length]);
+  const ider = rader.map((r) => r.id), ny = useNye()(ider);
+  useMyktVed(ider.join());
   if (rull) return <Rulleliste rull gap={mellom} rader={linjer.map((l) => ({ id: l[0].id, n: l.length, rad: <View style={{ flexDirection: 'row', gap: luft }}>{l.map((r) => <View key={r.id} style={{ flex: 1 }}>{r.rad}</View>)}{Array.from({ length: spalter - l.length }, (_, k) => <View key={k} style={{ flex: 1 }} />)}</View> }))} />;
   return (
     <View style={{ flex: 1, overflow: 'hidden', justifyContent: midt ? 'center' : fyll && klar && !igjen ? 'space-around' : 'flex-start', gap: mellom }} onLayout={maal(settPlass)}>
       {linjer.map((l, i) => (
         <View key={l[0].id} style={[{ flexDirection: 'row', gap: luft }, i >= n && st.skjult]} pointerEvents={i < n ? 'box-none' : 'none'} accessibilityElementsHidden={i >= n} importantForAccessibility={i < n ? 'auto' : 'no-hide-descendants'}>
-          {l.map((r) => <View key={r.id} style={{ flex: 1, alignSelf: 'flex-start' }} onLayout={maal((h) => settHoyder((f) => (f[r.id] === h ? f : { ...f, [r.id]: h })))}>{r.rad}</View>)}
+          {l.map((r) => <View key={r.id} style={{ flex: 1, alignSelf: 'flex-start' }} onLayout={maal((h) => settHoyder((f) => (f[r.id] === h ? f : { ...f, [r.id]: h })))}><Ton ny={ny(r.id)} synlig={i < n}>{r.rad}</Ton></View>)}
           {Array.from({ length: spalter - l.length }, (_, k) => <View key={k} style={{ flex: 1 }} />)}
         </View>
       ))}
@@ -431,7 +434,7 @@ const st = StyleSheet.create({
   topp: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 20, paddingRight: 34 },
   knapp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minHeight: 44, borderRadius: 22, paddingHorizontal: 16 },
   oppe: { position: 'absolute', left: 0, right: 0, top: 0 },
-  skjult: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  skjult: { position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0 },
   merke: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   boble: { zIndex: 5, position: 'absolute', left: 8, right: 8, bottom: 8, minHeight: 52, borderRadius: 24, paddingLeft: 18, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(44,44,46,.97)' },
   angre: { minHeight: 44, minWidth: 72, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: 'rgba(255,255,255,.18)' },

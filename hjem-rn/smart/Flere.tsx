@@ -1,3 +1,4 @@
+import { feir, Hake } from '../kryss';
 import { createContext, type ReactNode, useContext } from 'react';
 import { Pressable, useColorScheme, View } from 'react-native';
 import { Knp, lys, Ramme, Tx, useToner } from '../egne/deler';
@@ -7,7 +8,7 @@ import { finnType } from '../meny/katalog';
 import { Samleramme } from '../meny/RNFlis';
 import { type Bit, type Maal, STREK } from './blanding';
 import { giver, type Kort, type Kortinnhold } from './kort';
-import { Aapner, Forstorret, Innhold, Kortflis, antallRader, Bytt, Husrader, radhoyde } from './Kortet';
+import { Aapner, Forstorret, Innhold, Kortflis, antallRader, Bytt, Husrader, radhoyde, useHuket } from './Kortet';
 import { hent } from '../meny/lager';
 import { Dagsmaal } from './Dagsmaal';
 import { finnesMotiv, Motiv } from './motiver/Motiv';
@@ -138,7 +139,7 @@ function Innmat({ v, d, b, h, forst, trykk }: { v: Kortinnhold; d: ReturnType<ty
   );
   return (
     <View style={{ flex: 1 }}>
-      {d.kryss ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Kryss navn={v.stort} trykk={() => trykk(v.handling!)} />{tekst}</View> : tekst ? <View style={{ flexDirection: 'row' }}>{tekst}</View> : null}
+      {d.kryss ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Kryss key={JSON.stringify(v.handling!.data)} navn={v.stort} trykk={() => trykk(v.handling!)} />{tekst}</View> : tekst ? <View style={{ flexDirection: 'row' }}>{tekst}</View> : null}
       {d.timer.length ? <View style={{ height: TIMER, flexDirection: 'row', alignItems: 'center' }}>{d.timer.map((x) => <View key={x.tekst} style={{ flex: 1, alignItems: 'center' }}><Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 15, lineHeight: 19, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{x.tekst}</Tx><Tx maxFontSizeMultiplier={1} style={{ fontSize: 20, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{x.tall}</Tx></View>)}</View> : null}
       {n ? <View style={{ paddingTop: 6 }}>{v.punkter!.slice(0, n).map((r, i) => (
         <Aapner key={i} lenke={r.lenke} navn={r.tekst} stil={{ height: RADH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -152,5 +153,6 @@ function Innmat({ v, d, b, h, forst, trykk }: { v: Kortinnhold; d: ReturnType<ty
 }
 /** Sirkelen fra Gjøreliste: ett trykk er gjort, med Angre i bobla */
 function Kryss({ navn, trykk }: { navn: string; trykk: () => void }) {
-  return <Pressable onPress={trykk} accessibilityRole="button" accessibilityLabel={`Kryss av ${navn}`} hitSlop={6} style={({ pressed }) => [{ width: KRYSS, height: KRYSS, marginLeft: -6, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Ikon navn="circle" str={30} farge={lys('#1F7A4D')} /></Pressable>;
+  const [paa, sett] = useHuket();
+  return <Pressable onPress={(e) => { if (paa) return; feir(e); sett(true); trykk(); }} accessibilityRole="button" accessibilityLabel={`Kryss av ${navn}`} hitSlop={6} style={({ pressed }) => [{ width: KRYSS, height: KRYSS, marginLeft: -6, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Hake paa={paa}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={30} farge={paa ? '#34C759' : lys('#1F7A4D')} /></Hake></Pressable>;
 }

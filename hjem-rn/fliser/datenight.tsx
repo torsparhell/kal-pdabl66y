@@ -66,7 +66,7 @@ function Flis(p: FlisProps) {
             {o.l.v.ideer.map((i) => <Rad key={i.id} stil={{ minHeight: 44 }}><View style={{ flex: 1 }}><Tx str={18}>{i.tekst}</Tx><Tx str={15} svak>{i.av ?? ''}</Tx></View><Kn ikon="xmark" navn={`Ta bort ${i.tekst}`} trykk={() => o.l.gjor(`«${i.tekst}» er tatt bort`, (x) => ({ ...x, ideer: uten(x.ideer, i.id) }))} /></Rad>)}
             {!o.l.v.ideer.length ? <Tx str={17} svak>Skriv det dere har lyst til. Det kommer først i forslagene.</Tx> : null}
             {rytme ? <Tx str={16} svak>{rytme}</Tx> : null}
-            <Kn ikon="checkmark" tekst="Vi hadde Date Night nå" trykk={() => o.l.gjor('Så fint!', (x) => ({ ...x, sist: isoDag(na) }))} />
+            <Kn gjort ikon="checkmark" tekst="Vi hadde Date Night nå" trykk={() => o.l.gjor('Så fint!', (x) => ({ ...x, sist: isoDag(na) }))} />
           </Kolonne>
         </Kolonner>
       ) : (

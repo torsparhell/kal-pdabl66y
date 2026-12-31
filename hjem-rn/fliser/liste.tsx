@@ -1,3 +1,4 @@
+import { feir, Hake } from '../kryss';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -87,8 +88,8 @@ function Punkt({ r, str, hvem, stor, neon, kryss, slett, bytt }: { r: Rad; str: 
   const b = useBlekk();
   return (
     <View style={st.rad}>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: r.ferdig }} accessibilityLabel={r.tekst} onPress={kryss} style={({ pressed }) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 3 }, pressed && { opacity: 0.6 }]}>
-        <Ikon navn={r.ferdig ? 'checkmark.circle.fill' : 'circle'} str={str * 1.22} farge={r.ferdig ? b.svak : neon ? b.aksent : b.blekk} />
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: r.ferdig }} accessibilityLabel={r.tekst} onPress={(e) => { if (!r.ferdig) feir(e); kryss(); }} style={({ pressed }) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 3 }, pressed && { opacity: 0.6 }]}>
+        <Hake paa={r.ferdig}><Ikon navn={r.ferdig ? 'checkmark.circle.fill' : 'circle'} str={str * 1.22} farge={r.ferdig ? b.svak : neon ? b.aksent : b.blekk} /></Hake>
         <Tx str={str} stil={[{ flex: 1 }, r.ferdig && { textDecorationLine: 'line-through' }, neon && !r.ferdig && glod(b.aksent)]} svak={r.ferdig}>{r.tekst}</Tx>
       </Pressable>
       {stor && hvem ? <Pressable onPress={bytt} accessibilityRole="button" accessibilityLabel={`Bytt hvem som gjør ${r.tekst}`} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>{r.hvem ? <Person navn={r.hvem} str={32} /> : <Ikon navn="person.crop.circle" str={28} farge={b.svak} />}</Pressable> : hvem && r.hvem ? <Person navn={r.hvem} /> : null}

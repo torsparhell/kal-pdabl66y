@@ -34,7 +34,7 @@ function Inni({ p, d, g, kan }: { p: FlisProps; d: VanerData; g: Gjor; kan: bool
   if (!d.vaner.length) return <Rolig p={p} bilde={<Pynteskalle str={p.h === 1 && !p.stor ? 80 : 130} />} hode="Ingen vaner i dag" under="Vanene lages i appen Vaner." />;
   const ring = (str: number) => <Ring str={str} tykk={str * 0.09} andel={av ? n / av : 0}><Tx str={str * 0.27} vekt="800">{`${n}/${av}`}</Tx><Tx str={Math.max(14, str * 0.1)} svak>{ferdig ? 'alt gjort' : 'i dag'}</Tx></Ring>;
   const rad = (v: Vane) => <VaneRad v={v} p={p} trykk={kan ? () => trykkVane(g, d, v) : undefined} />;
-  const brikke = (v: Vane) => { const x = gjort(v); return <Kn paa={x} av={!kan} ikon={IKON[v.ikon ?? ''] ?? 'heart.fill'} tekst={v.type === 'TELL' ? `${v.navn} ${Math.max(0, v.verdi)}${v.maal > 0 ? `/${v.maal}` : ''}` : v.navn} trykk={() => trykkVane(g, d, v)} stil={{ justifyContent: 'flex-start', flexGrow: 1 }} />; };
+  const brikke = (v: Vane) => { const x = gjort(v); return <Kn gjort={!x} paa={x} av={!kan} ikon={IKON[v.ikon ?? ''] ?? 'heart.fill'} tekst={v.type === 'TELL' ? `${v.navn} ${Math.max(0, v.verdi)}${v.maal > 0 ? `/${v.maal}` : ''}` : v.navn} trykk={() => trykkVane(g, d, v)} stil={{ justifyContent: 'flex-start', flexGrow: 1 }} />; };
   const liste = (kol: number) => <Rader p={p} kol={kol} rader={vis.map((v) => ({ id: v.id, rad: brikker ? brikke(v) : rad(v) }))} />;
   if (f === 'liten') return <Rad stil={{ flex: 1, gap: 14, alignItems: 'center' }}>{ring(106)}<View style={{ flex: 1, height: '100%' }}>{liste(1)}</View></Rad>;
   if (f === 'bred') return <Rad stil={{ flex: 1, gap: 18, alignItems: 'center' }}>{ring(110)}<View style={{ flex: 1, height: '100%' }}>{liste(2)}</View></Rad>;

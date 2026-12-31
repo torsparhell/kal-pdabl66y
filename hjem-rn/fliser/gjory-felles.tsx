@@ -1,3 +1,4 @@
+import { feir } from '../kryss';
 import { type ReactNode, useMemo, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, useColorScheme, View, type ViewStyle } from 'react-native';
 import Svg, { G, Line, Path, Rect } from 'react-native-svg';
@@ -117,7 +118,7 @@ export function OppgaveRad({ x, m, rom = true, hvem = true, stor, smal, tett }: 
 }
 export function GjortKnapp({ x, m, b, hoy }: { x: GjoryKjoer; m: MedStatus; b?: number; hoy?: boolean }) {
   return (
-    <Pressable onPress={() => x.gjort(m.o)} accessibilityRole="button" accessibilityLabel={`Gjort: ${m.o.navn}`} style={({ pressed }) => [{ width: b, minHeight: 48, justifyContent: 'center', paddingHorizontal: 9, paddingVertical: 6, backgroundColor: 'rgba(0,0,0,.2)' }, LITE_BLAD, pressed && { opacity: 0.55 }]}>
+    <Pressable onPress={(e) => { if (x.hvem) feir(e); x.gjort(m.o); }} accessibilityRole="button" accessibilityLabel={`Gjort: ${m.o.navn}`} style={({ pressed }) => [{ width: b, minHeight: 48, justifyContent: 'center', paddingHorizontal: 9, paddingVertical: 6, backgroundColor: 'rgba(0,0,0,.2)' }, LITE_BLAD, pressed && { opacity: 0.55 }]}>
       {m.s.t === 'nar_som_helst' || m.s.t === 'pause' || m.s.t === 'utenfor' || m.s.t === 'ferie' ? null : <Maler s={m.s} hoyde={hoy ? 20 : 15} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}><Ikon navn="checkmark.circle" str={16} farge="#fff" /><Tx str={14} vekt="600" farge="#fff">{statusTekst(m.s)}</Tx></View>
     </Pressable>

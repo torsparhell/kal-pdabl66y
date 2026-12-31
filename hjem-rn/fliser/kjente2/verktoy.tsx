@@ -1,3 +1,4 @@
+import { feir, Ton, useMyktVed, useNye, useUt } from '../../kryss';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -143,13 +144,13 @@ export const glod = (farge: string): TextStyle => ({ textShadowColor: farge, tex
 
 export const trykkLett = () => { Haptics.selectionAsync().catch(() => {}); };
 
-export function Kn({ tekst, ikon, trykk, sterk, valgt, farge, av, bred, navn, str = 17 }: { tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; valgt?: boolean; farge?: string; av?: boolean; bred?: boolean; navn?: string; str?: number }) {
+export function Kn({ tekst, ikon, trykk, sterk, valgt, farge, av, bred, navn, str = 17, gjort }: { gjort?: boolean; tekst?: string; ikon?: string; trykk: () => void; sterk?: boolean; valgt?: boolean; farge?: string; av?: boolean; bred?: boolean; navn?: string; str?: number }) {
   const b = useBlekk();
   const fylt = sterk || valgt;
   const bak = fylt ? farge ?? b.blekk : b.felt;
   const blekk = fylt ? (farge ? '#fff' : b.motsatt) : b.blekk;
   return (
-    <Pressable onPress={() => { trykkLett(); trykk(); }} disabled={av} accessibilityRole="button" accessibilityLabel={navn ?? tekst} accessibilityState={{ selected: !!valgt, disabled: !!av }}
+    <Pressable onPress={(e) => { if (gjort) feir(e); else trykkLett(); trykk(); }} disabled={av} accessibilityRole="button" accessibilityLabel={navn ?? tekst} accessibilityState={{ selected: !!valgt, disabled: !!av }}
       style={({ pressed }) => [st.knapp, !tekst && { width: 44, paddingHorizontal: 0 }, { backgroundColor: bak }, bred && { flex: 1 }, av && { opacity: 0.4 }, pressed && { opacity: 0.6, transform: [{ scale: 0.97 }] }]}>
       {ikon ? <Ikon navn={ikon} str={str} farge={blekk} /> : null}
       {tekst ? <Tx str={str} v="600" farge={blekk} midt stil={{ flexShrink: 1 }}>{tekst}</Tx> : null}
@@ -229,13 +230,15 @@ export function HeleRader({ rader, gap = 0, midt }: { rader: { id: string; rad: 
   const [plass, settPlass] = useState(0);
   const [hoyder, settHoyder] = useState<Record<string, number>>({});
   const alle = rader.map((r) => hoyder[r.id]);
+  const ider = rader.map((r) => r.id), ny = useNye()(ider);
+  useMyktVed(ider.join());
   let n = 0;
   if (plass > 0 && alle.every((h) => h !== undefined)) for (let sum = 0; n < alle.length && sum + alle[n] + (n ? gap : 0) <= plass + 1; n++) sum += alle[n] + (n ? gap : 0);
   return (
     <View style={{ flex: 1, overflow: 'hidden', justifyContent: midt ? 'center' : 'flex-start' }} onLayout={hoyden(settPlass)} pointerEvents="box-none">
       {rader.map((r, i) => (
         <View key={r.id} onLayout={hoyden((h) => settHoyder((f) => (f[r.id] === h ? f : { ...f, [r.id]: h })))}
-          style={i < n ? { marginTop: i ? gap : 0 } : st.skjult} pointerEvents={i < n ? 'box-none' : 'none'} accessibilityElementsHidden={i >= n}>{r.rad}</View>
+          style={i < n ? { marginTop: i ? gap : 0 } : st.skjult} pointerEvents={i < n ? 'box-none' : 'none'} accessibilityElementsHidden={i >= n}><Ton ny={ny(r.id)} synlig={i < n}>{r.rad}</Ton></View>
       ))}
     </View>
   );
@@ -318,14 +321,8 @@ const gjor = async (handling: string, data: Record<string, unknown>, tekst?: str
 /** `bobla` er tom: den tegnes av veggen */
 export const useAngre = () => ({ gjor, vis: visBoble, bobla: null });
 
-/** Det som er krysset av, forsvinner med en gang og kommer tilbake hvis det ikke gikk eller han angrer */
-export function useBorte(ider: string[]) {
-  const [borte, sett] = useState<string[]>([]);
-  const nokkel = ider.join('|');
-  // Kilden er oppdatert: glem dem som er ute av lista
-  useEffect(() => { sett((b) => { const n = b.filter((x) => ider.includes(x)); return n.length === b.length ? b : n; }); }, [nokkel]);
-  return { erBorte: (id: string) => borte.includes(id), ta: (id: string) => sett((b) => [...b, id]), tilbake: (id: string) => sett((b) => b.filter((x) => x !== id)) };
-}
+/** Det som er krysset av: haken spinner og raden glir ut (kryss.tsx), og det kommer tilbake hvis det ikke gikk eller han angrer */
+export const useBorte = (ider: string[]) => useUt(ider);
 
 // MARK: Kilden mangler
 
@@ -435,7 +432,7 @@ export function Person({ navn, str = 26 }: { navn: string; str?: number }) {
 export const st = StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   midt: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  skjult: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  skjult: { position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0 },
   knapp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 14, minHeight: 44, borderRadius: 22, borderCurve: 'continuous' },
   brikker: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

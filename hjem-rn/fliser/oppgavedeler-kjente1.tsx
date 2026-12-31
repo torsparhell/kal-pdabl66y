@@ -1,3 +1,4 @@
+import { feir, GlidUt, Hake, Ton, useUt } from '../kryss';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -27,18 +28,14 @@ export function usePoeng(alle: Gjoremal[], na: number): Poeng {
   return { idag: sum(egne), gjort: egne.length, hjemmePoeng: sum(hus), hjemmeGjort: hus.length, ...((k.data ?? {}) as Partial<Poeng>) };
 }
 
-/** Avkryssing: raden blir grønn, glir ut, og Angre står i boblen. Gikk det ikke, kommer raden tilbake. */
+/** Avkryssing: haken spinner, raden glir ut, og Angre står i boblen. Gikk det ikke, kommer raden tilbake. */
 export function useKryss() {
-  const angre = useAngre(), [nylig, settNylig] = useState<string[]>([]), [borte, settBorte] = useState<string[]>([]);
-  const ut = (id: string) => { settNylig((x) => x.filter((y) => y !== id)); settBorte((x) => x.filter((y) => y !== id)); };
+  const angre = useAngre(), ut = useUt();
   const kryss = async (g: Gjoremal) => {
-    if (nylig.includes(g.id)) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    settNylig((x) => [...x, g.id]);
-    const ferdig = setTimeout(() => settBorte((x) => [...x, g.id]), 650);
-    if (!(await angre.gjor('gjoremal.kryss', { id: g.id }, `${g.tekst} er gjort`, () => ut(g.id)))) { clearTimeout(ferdig); ut(g.id); }
+    if (!ut.ta(g.id)) return;
+    if (!(await angre.gjor('gjoremal.kryss', { id: g.id }, `${g.tekst} er gjort`, () => ut.tilbake(g.id)))) ut.tilbake(g.id);
   };
-  return { kryss, nylig, vis: angre.vis, gjor: angre.gjor, igjen: <X extends { id: string }>(a: X[]) => a.filter((x) => !borte.includes(x.id)) };
+  return { kryss, nylig: ut.paa, vis: angre.vis, gjor: angre.gjor, igjen: ut.vis };
 }
 export type Kryss = ReturnType<typeof useKryss>;
 
@@ -58,13 +55,13 @@ export function Oppgave({ g, x, str = 17, poeng = true, hus = true }: { g: Gjore
   const t = useTema(), rolig = useRolig(), a = useRef(new Animated.Value(0)).current, gjort = x.nylig.includes(g.id), gronn = t.mork ? GRONN_MORK : GRONN;
   useEffect(() => { const u = Animated.timing(a, { toValue: gjort ? 1 : 0, duration: rolig ? 0 : 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }); u.start(); return () => u.stop(); }, [gjort, rolig]);
   return (
-    <Pressable onPress={() => { void x.kryss(g); }} accessibilityRole="checkbox" accessibilityState={{ checked: gjort }} accessibilityLabel={`${g.tekst}${g.poeng ? `, ${g.poeng} poeng` : ''}`} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }, pressed && { opacity: 0.6 }]}>
+    <GlidUt ut={gjort}><Pressable onPress={(e) => { if (!gjort) feir(e); void x.kryss(g); }} accessibilityRole="checkbox" accessibilityState={{ checked: gjort }} accessibilityLabel={`${g.tekst}${g.poeng ? `, ${g.poeng} poeng` : ''}`} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }, pressed && { opacity: 0.6 }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { marginHorizontal: -8, borderRadius: 14, backgroundColor: 'rgba(52,199,89,.35)', opacity: a, transform: [{ scaleX: a.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }] }]} />
-      <Sym navn={gjort ? 'checkmark.circle.fill' : 'circle'} str={str + 7} farge={gjort ? '#34C759' : t.svak} />
+      <Hake paa={gjort}><Sym navn={gjort ? 'checkmark.circle.fill' : 'circle'} str={str + 7} farge={gjort ? '#34C759' : t.svak} /></Hake>
       <Tittel key={`${g.tekst}${g.rom ?? ''}`} tekst={g.tekst} rom={g.rom} str={str} />
       {g.husarbeid && hus ? <Sym navn="house" str={13} farge={t.svak} /> : null}
       {poeng && g.poeng ? <View style={{ borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: t.mork ? 'rgba(61,179,140,.2)' : 'rgba(31,107,84,.12)' }}><Tx s={14} w="700" fast farge={gronn} style={{ fontVariant: ['tabular-nums'] }}>{`+${g.poeng}`}</Tx></View> : null}
-    </Pressable>
+    </Pressable></GlidUt>
   );
 }
 
@@ -112,9 +109,9 @@ export function Hurtig({ grupper, x, hvit, hoyde = 60 }: { grupper: Gruppe[]; x:
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {/* Ingen sperre: et nytt trykk på et steg som er gjort, starter en ny runde (Tor 15.12.2026) */}
             {g.steg.map((q) => (
-              <Pressable key={q.id} onPress={() => { Haptics.selectionAsync(); void x.gjor('gjoremal.steg', { id: q.id }, `${q.navn} er gjort`); }} accessibilityRole="button" accessibilityLabel={`${q.navn}${q.gjort ? ', gjort' : ''}`}
+              <Pressable key={q.id} onPress={(e) => { feir(e); void x.gjor('gjoremal.steg', { id: q.id }, `${q.navn} er gjort`); }} accessibilityRole="button" accessibilityLabel={`${q.navn}${q.gjort ? ', gjort' : ''}`}
                 style={({ pressed }) => [{ minWidth: 72, flexGrow: 1, minHeight: 64, borderRadius: 12, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: q.gjort ? 'rgba(52,199,89,.2)' : hvit ? '#fff' : t.flate }, pressed && { opacity: 0.6 }]}>
-                <Sym navn={q.gjort ? 'checkmark.circle.fill' : q.merke ? 'minus.circle' : q.symbol} str={21} farge={q.gjort ? '#249A46' : farge} />
+                <Hake paa={!!q.gjort}><Sym navn={q.gjort ? 'checkmark.circle.fill' : q.merke ? 'minus.circle' : q.symbol} str={21} farge={q.gjort ? '#249A46' : farge} /></Hake>
                 <Tx s={13} w="600" fast farge={hvit ? '#14352B' : undefined}>{q.navn}</Tx>
                 {q.gjort || q.merke || q.poeng ? <Tx s={12} w="700" fast farge={q.gjort ? '#249A46' : hvit ? '#5B6B65' : t.svak}>{q.gjort ? 'gjort' : q.merke ?? `+${q.poeng}`}</Tx> : null}
               </Pressable>
@@ -157,16 +154,16 @@ export type Plakat = { tittel: string; symbol: string; oppgaver: { id: string; t
 /** Plakaten på fridager og i ferien: gjøremålene har fri, bare «Ring meg»-oppgavene synes. Gjelder Gjøreliste og Husarbeid. */
 export function usePlakat(): Plakat | null { return (useKilde('plakat').data as Plakat | null | undefined) ?? null; }
 export function Plakaten({ plakat, x, lav }: { plakat: Plakat; x: Kryss; lav: boolean }) {
-  const oppgaver = x.igjen(plakat.oppgaver);
+  const oppgaver = x.igjen(plakat.oppgaver, 'plakat');
   return (
     <LinearGradient colors={['#1B8468', '#0F6E57']} style={{ flex: 1 }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: lav ? 14 : 20, gap: lav ? 2 : 8 }}>
         <View style={{ flexDirection: lav ? 'row' : 'column', alignItems: 'center', gap: lav ? 10 : 6 }}><Sym navn={plakat.symbol} str={lav ? 28 : 46} farge="#fff" /><Tx s={lav ? 27 : 36} w="800" farge="#fff" style={{ textAlign: 'center' }}>{plakat.tittel}</Tx></View>
         <Tx s={16} farge="#fff">Gjøremålene har fri</Tx>
         {oppgaver.map((o) => (
-          <Pressable key={o.id} onPress={() => { void x.kryss({ id: o.id, tekst: o.tittel, husarbeid: false }); }} accessibilityRole="checkbox" accessibilityLabel={o.tittel} style={({ pressed }) => [{ alignSelf: 'stretch', minHeight: 44, borderRadius: 14, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,.18)' }, pressed && { opacity: 0.6 }]}>
-            <Sym navn={x.nylig.includes(o.id) ? 'checkmark.circle.fill' : 'circle'} str={23} farge="#fff" /><Tx s={18} w="600" farge="#fff" style={{ flex: 1 }}>{o.tittel}</Tx>
-          </Pressable>
+          <GlidUt key={o.id} ut={x.nylig.includes(o.id)} stil={{ alignSelf: 'stretch' }}><Pressable onPress={(e) => { if (!x.nylig.includes(o.id)) feir(e); void x.kryss({ id: o.id, tekst: o.tittel, husarbeid: false }); }} accessibilityRole="checkbox" accessibilityLabel={o.tittel} style={({ pressed }) => [{ alignSelf: 'stretch', minHeight: 44, borderRadius: 14, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,.18)' }, pressed && { opacity: 0.6 }]}>
+            <Hake paa={x.nylig.includes(o.id)}><Sym navn={x.nylig.includes(o.id) ? 'checkmark.circle.fill' : 'circle'} str={23} farge="#fff" /></Hake><Tx s={18} w="600" farge="#fff" style={{ flex: 1 }}>{o.tittel}</Tx>
+          </Pressable></GlidUt>
         ))}
         <Pressable onPress={() => { void x.gjor('gjoremal.plakatNed', {}, 'Plakaten er tatt ned'); }} accessibilityRole="button" accessibilityLabel="Ta ned plakaten" style={({ pressed }) => [{ minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: '#fff', paddingHorizontal: 18, justifyContent: 'center', marginTop: lav ? 4 : 8 }, pressed && { opacity: 0.6 }]}><Tx s={16} w="600" fast farge="#fff">Ta ned plakaten</Tx></Pressable>
       </ScrollView>
