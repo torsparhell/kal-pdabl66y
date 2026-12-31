@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.2.0",
+    "dato": "31.12.2026",
+    "punkter": [
+      "Legg inn inntekter og utgifter, og se hva som er igjen i måneden.",
+      "Sett en ramme per kategori, og følg med på hvor mye som er igjen av den.",
+      "Velg blant de samme temaene som i de andre appene, under Innstillinger."
+    ]
+  },
+  {
     "versjon": "0.1.0",
     "dato": "31.12.2026",
     "punkter": [

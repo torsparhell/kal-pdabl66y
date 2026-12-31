@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Laget av trening/ny-app/ikon.py av tegningen hun valgte. Endres ikke for hånd. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M12,2 L14.7,9.3 L22,12 L14.7,14.7 L12,22 L9.3,14.7 L2,12 L9.3,9.3 Z" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="66" android:viewportHeight="66">
+    <group android:translateX="-21" android:translateY="-21">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M23.5,45.1L23.6,43.1L24.2,41.2L25,39.4L26.1,37.9L27.4,36.5L29,35.4L30.7,34.6L32.6,34.1L34.6,33.9L68.9,33.9L70.9,34.1L72.8,34.6L74.5,35.4L76.1,36.5L77.4,37.9L78.5,39.4L79.4,41.2L79.9,43.1L80.1,45.1L80.1,47.5L81.5,48.4L82.7,49.6L83.7,51.1L84.3,52.9L84.5,54.7L84.3,56.6L83.7,58.4L82.7,59.9L81.5,61.1L80.1,62L80.1,62.9L79.9,65L79.4,66.8L78.5,68.6L77.4,70.1L76.1,71.5L74.5,72.6L72.8,73.4L70.9,73.9L68.9,74.1L34.6,74.1L32.6,73.9L30.7,73.4L29,72.6L27.4,71.5L26.1,70.1L25,68.6L24.2,66.8L23.6,65L23.5,62.9ZM29.4,60L29.8,61.5L30.9,62.5L32.4,62.9L33.9,62.5L35,61.5L35.4,60L35,58.5L33.9,57.4L32.4,57L30.9,57.4L29.8,58.5ZM34.6,51.8L35.1,53.7L36.5,55L38.4,55.5L40.2,55L41.6,53.7L42.1,51.8L41.6,49.9L40.2,48.6L38.4,48L36.5,48.6L35.1,49.9ZM39.9,59.2L41.2,61L42.5,62.3L43.8,63.2L45.1,63.6L46.5,63.6L47.8,63.2L49.1,62.3L50.4,61L51.8,59.2ZM49.5,51.8L50,53.7L51.4,55L53.3,55.5L55.1,55L56.5,53.7L57,51.8L56.5,49.9L55.1,48.6L53.3,48L51.4,48.6L50,49.9ZM68.2,54.7L68.7,56.6L70,58L71.9,58.5L73.8,58L75.1,56.6L75.6,54.7L75.1,52.9L73.8,51.5L71.9,51L70,51.5L68.7,52.9Z" />
+    </group>
 </vector>
