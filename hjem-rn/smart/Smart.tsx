@@ -80,8 +80,8 @@ function medRegler(l: Kort[], o: SmartOppsett, naa: number, vakter: any[], spill
 /** `bare`: «Smart» som utseende på én flis. Da er det bare kortene derfra. */
 export function SmartFlis({ p, bare }: { p: FlisProps; bare?: string }) {
   useLager();
-  // Festmodus på iPad-veggen til 1.1 kl. 15 (Tor 31.12.2026)
-  const enhet = useTilstand().enhet, fest = !bare && enhet === 'ipad' && festPaa(useNa(60000));
+  // Festmodus til 1.1 kl. 15 (Tor 31.12.2026). Veggen er den samme på iPad og iPhone Duo (fast regel 28.12), så ingen sjekk av enhet.
+  const naaFest = useNa(60000), fest = !bare && festPaa(naaFest);
   const o = lesOppsett(p.valg.smart), tor = profil() === 'Tor';
   const med = bare ? [bare] : kanVaereMed(o).filter((t) => erMed(p.valg, t, o) && (tor || (!giver(t)?.kunTor && !finnType(typen(t))?.kunTor)));
   // Kildene til kortene, og de reglene trenger. Uten Claude hentes ikke noe for fliser som ikke er med.
