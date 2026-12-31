@@ -16,7 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import no.sparhell.felles.AppInfo
+import no.sparhell.felles.FeilBanner
 import no.sparhell.felles.Fargetema
 import no.sparhell.felles.FellesTema
 import no.sparhell.felles.HvaErNyttArk
@@ -58,7 +60,7 @@ fun InnstillingerSkjerm(onTilbake: () -> Unit) {
             Gruppe {
                 Bryter("Samme tema i alle appene", "Bytter du her, følger de andre etter når de er oppdatert.", felles) { FellesTema.sett(ctx, it) }
                 Tema.entries.forEach { t ->
-                    ListItem(headlineContent = { Text(t.tekst) }, leadingContent = { RadioButton(selected = t == tema, onClick = { Fargetema.sett(ctx, t) }) },
+                    ListItem(headlineContent = { Text(t.tekst) }, supportingContent = { Text(t.beskrivelse) }, leadingContent = { RadioButton(selected = t == tema, onClick = { Fargetema.sett(ctx, t) }) },
                         modifier = Modifier.clickable { Fargetema.sett(ctx, t) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
                 }
                 Bryter("Pynt", "Flaggermus, skaller og hjerter.", pynt) { Fargetema.settPynt(ctx, it) }
@@ -76,9 +78,35 @@ fun InnstillingerSkjerm(onTilbake: () -> Unit) {
                     Text("Samme konto som de andre appene dine.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val loggUt = no.sparhell.felles.rememberLoggUt()
                     TextButton(onClick = loggUt) { Text("Logg ut") }
+                    SlettAltKnapp()
                 }
             }
         }
     }
     if (nytt) HvaErNyttArk(Oppdatering.alleNotater(ctx), visAldri = false) { nytt = false }
+}
+
+/** Kan ikke angres, fordi kontoens kopi slettes også. Derfor sier boksen hele handlingen. */
+@Composable
+private fun SlettAltKnapp() {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var spor by remember { mutableStateOf(false) }
+    var sletter by remember { mutableStateOf(false) }
+    TextButton(onClick = { spor = true }) { Text("Slett alle dataene mine") }
+    if (spor) AlertDialog(
+        onDismissRequest = { if (!sletter) spor = false },
+        text = { Text("Alle ønskene, listene og bildene slettes fra telefonen og kontoen. Det kan ikke angres. De andre appene berøres ikke.") },
+        confirmButton = {
+            TextButton(enabled = !sletter, onClick = {
+                sletter = true
+                scope.launch {
+                    val ok = Sky.slettAlt(ctx)
+                    sletter = false; spor = false
+                    if (!ok) FeilBanner.vis(ctx, "Kontoen", "slett", "Ønskene ble ikke slettet. Prøv igjen når du er på nett.", "SlettAlt")
+                }
+            }) { Text("Slett alle ønskene") }
+        },
+        dismissButton = { TextButton(enabled = !sletter, onClick = { spor = false }) { Text("Avbryt") } },
+    )
 }

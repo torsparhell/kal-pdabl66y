@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.2.0",
+    "dato": "31.12.2026",
+    "punkter": [
+      "Lag ønskelister med kategori, pris, lenke og bilde fra kamera, galleri eller nett.",
+      "Langtidspoengene fra Vaner og dagene på rad fra 75 Hard står øverst.",
+      "Gjør et ønske til en belønning: velg hvor mange poeng eller dager på rad det koster."
+    ]
+  },
+  {
     "versjon": "0.1.0",
     "dato": "31.12.2026",
     "punkter": [
