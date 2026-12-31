@@ -61,5 +61,19 @@ class Navn(unittest.TestCase):
         self.assertIn("Verified OK", subprocess.run(["openssl", "dgst", "-sha256", "-verify", d / "p", "-signature", d / "s", d / "t"], capture_output=True, text=True).stdout)
 
 
+class SettNavn(unittest.TestCase):
+    """Navnet hun valgte, skrives i skallet ved bestilling (sett_navn.py, 31.12.2026), og leses likt av play_navn.py."""
+    def test_navnet_i_skallet(self):
+        import lag, sett_navn
+        ut = pathlib.Path(tempfile.mkdtemp()); lag.lag("e5", ut, "no.sparhell.app08")
+        self.assertEqual(P.appnavn("e5", ut), "Ny app"); self.assertTrue(sett_navn.tom("e5", ut))
+        for n in ("Testapp Å", "Mor's & <far> \"x\"", "@hjem?", "a\\b", "x" * 30):
+            self.assertTrue(sett_navn.sett("e5", n, ut)); self.assertEqual(P.appnavn("e5", ut), n)
+        self.assertFalse(sett_navn.sett("e5", "x" * 30, ut))
+        for app, n in (("e5", ""), ("e5", "x" * 31), ("e5", "a\nb"), ("../e5", "a"), ("loft", "a")):
+            with self.assertRaises(ValueError): sett_navn.sett(app, n, ut)
+        self.assertEqual(P.appnavn("e5", ut), "x" * 30)
+
+
 if __name__ == "__main__":
     unittest.main()

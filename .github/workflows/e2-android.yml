@@ -197,7 +197,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          SKRUDD_PAA: ${{ inputs.send && 'ja' || 'nei' }}
+          SKRUDD_PAA: nei  # e2 er ikke et skall lenger: no.sparhell.app04 er Handle, som handle-android.yml sender. Herfra sendes aldri noe (31.12.2026).
         run: |
           # Bare repoet som bygger Elisabeths apper nå, sender til Google Play (22.12.2026, bryteren «bygg:repo»). Får vi ikke svar,
           # stopper bygget – ellers kunne to repoer sluppet hver sin versjon.

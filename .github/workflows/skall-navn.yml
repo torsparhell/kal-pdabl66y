@@ -1,0 +1,52 @@
+# Skallet Elisabeth får lenken til, skal hete det hun valgte, både i Google Play og på telefonen, ikke «Ny app» (Tor 31.12.2026).
+# Startes av bestillingen selv, rett etter at lenken er sendt (_felles/agent.ts). Gikk det ikke, starter vakta den igjen (_felles/skall.ts).
+# Navnet står i koden og er synlig der, som for alle appene. Ingenting annet om appen sendes hit.
+name: Skall → navnet hun valgte
+run-name: "Navn ${{ inputs.app }}: ${{ inputs.navn }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app: { description: "Nøkkelen, for eksempel e5", required: true }
+      navn: { description: "Navnet, 1–30 tegn", required: true }
+
+concurrency:
+  group: skall-navn-${{ inputs.app }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  navn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP: ${{ inputs.app }}
+      NAVN: ${{ inputs.navn }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skriv navnet i appen, og legg det på main
+        id: navn
+        run: |
+          git config user.name "Claude"; git config user.email "noreply@anthropic.com"
+          for i in 1 2 3 4; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            python3 trening/ny-app/sett_navn.py "$APP"
+            git diff --quiet && exit 0
+            git commit -qam "Elisabeths apper: $APP får navnet i skallet"
+            git push -q origin HEAD:main && exit 0
+            sleep 5
+          done
+          echo "::error::Fikk ikke lagt navnet på main."; exit 1
+      # Først navnet i Google Play: siden hun åpner fra lenken, viser det.
+      - name: Navnet i Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 trening/ny-app/play_navn.py "$APP"
+      # Er appen fortsatt tom, sendes den på nytt med navnet. Er innholdet laget, sender byggejobben den selv.
+      - name: Send det tomme skallet med navnet
+        if: steps.navn.outputs.tom == 'ja'
+        run: gh workflow run "$APP-android.yml" --ref main -f send=true

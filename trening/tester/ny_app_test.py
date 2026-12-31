@@ -49,6 +49,16 @@ class NyApp(unittest.TestCase):
         self.assertIn("-send", w["concurrency"]["group"]); self.assertTrue(w["run-name"].startswith("E7 Android → AAB${{"));  self.assertIn("packageName: no.sparhell.e7", t); self.assertIn("E7_KEYSTORE=", t)
         self.assertIn("elisabeth_bygg_repo", t)
 
+    def test_skallet_er_tomt_slik_vakta_krever(self):
+        """_felles/skall.ts godtar bare et skall med tomApp = true og riktig pakke i gradle og byggeoppsett, også etter --paa-nytt."""
+        ut = pathlib.Path(tempfile.mkdtemp()); app, wf = lag.lag("e8", ut, "no.sparhell.app08"); m = app / "app/src/main/java/no/sparhell/e8/MainActivity.kt"
+
+        def tomt():
+            return bool(re.search(r"\btomApp\s*=\s*true", m.read_text())), 'applicationId = "no.sparhell.app08"' in (app / "app/build.gradle.kts").read_text(), bool(re.search(r"packageName: no\.sparhell\.app08\s*$", wf.read_text(), re.M))
+        self.assertEqual(tomt(), (True, True, True))
+        m.write_text("// en app med innhold"); (app / "rest.kt").write_text("x"); self.assertFalse(tomt()[0])
+        lag.paa_nytt("e8", ut); self.assertEqual(tomt(), (True, True, True)); self.assertFalse((app / "rest.kt").exists()); self.assertEqual(sorted(p.name for p in ut.iterdir()), [".github", "e8-android"])
+
     def test_noklene_er_adskilt_fra_testene(self):
         gml = nokkel_test.WF, nokkel_test.APPER
         try:

@@ -281,6 +281,7 @@ FEILJAKT.md og følg dem, MED DISSE UNNTAKENE (de gjelder bare her):
 STEG 0 – HVA SOM VENTER (Supabase, mcp__Supabase_uten_masing__execute_sql):
   select app, sted, left(melding,300) melding, count(*) n, min(tid) forst, max(tid) sist from app_feil where behandlet is null and fra_eier group by 1,2,3 order by sist;
   select public.elisabeth_fast_status();
+  select public.elisabeth_vakt_apne();  (det vakta over Elisabeths apper ikke har løst selv. Bare databasen skriver dem)
 STEG 0B – ELISABETHS APPER: les select tekst from config where id='instruks-elisabeth'; og følg den (add_repo trengs ikke – gh virker).
   PushNotification der står for select public.planlagt_push('<tekst>', '<tittel>');
 
@@ -693,13 +694,16 @@ def feilmeldinger_trengs():
     except Exception as e:  # noqa: BLE001
         print(f"Ryddingen av forbigående feil feilet ({type(e).__name__}) – Claude tar dem")
     r = sql("select (select count(*) from app_feil where behandlet is null and fra_eier) feil, "
-            "(select count(*) from app_feil where behandlet is null and not fra_eier) anon, public.elisabeth_fast_status() e")[0]
+            "(select count(*) from app_feil where behandlet is null and not fra_eier) anon, public.elisabeth_fast_status() e, "
+            "(select count(*) from elisabeth_vakt_saker where lost is null) saker")[0]
     e = r["e"] if isinstance(r["e"], dict) else json.loads(r["e"] or "{}")
     grunner = []
     if r["feil"]:
         grunner.append(f"{r['feil']} feilmeldinger")
     if any((e.get(k) or 0) > 0 for k in ("vaner", "onsker", "trening")):
         grunner.append("Elisabeth har ønsker i kø")
+    if r.get("saker"):
+        grunner.append(f"{r['saker']} saker fra vakta")
     siden = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 86400))
     for wf in ("vaner-claude.yml", "trening-claude.yml", "vaner-android.yml", "hard75-android.yml", "loft-android.yml"):
         p = subprocess.run(["gh", "api", f"repos/torsparhell/kal-pdabl66y/actions/workflows/{wf}/runs?created=>={siden}&per_page=10",
