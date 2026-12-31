@@ -228,6 +228,21 @@ class Funksjonstester {
     }
 
     // ── Den tomme appen (23.12.2026): prøver fellesmodulen. Selve skallet er byttet ut med innholdet. ──
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun helhet_skjermbilder() {
+        fun bilde(n: String) { rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/helhet-$n.png") }
+        medKonto(); val i = idag()
+        start(); bilde("0-tom")
+        lag("Testplante A", 3, i.minusDays(5)); lag("Testplante B", 10, i.minusDays(2)); lag("Testplante C med et ganske langt navn som ikke skal kuttes", 2)
+        rule.waitForIdle(); bilde("1-forside")
+        rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, no.sparhell.felles.Tema.LYST) }; bilde("2-forside-lys")
+        trykkPaa("Ny plante"); bilde("3-ny-plante"); trykkPaa("Tilbake")
+        trykkPaa("Innstillinger"); bilde("4-innstillinger"); trykk("Klokkeslett"); bilde("5-klokkeslett"); trykkPaa("Tilbake"); trykkPaa("Tilbake")
+        trykk("Claude"); bilde("6-claude")
+    }
+
     private fun status(s: String?) { nettForTest = { m, sti, _ -> if (sti.startsWith("/rest/v1/rpc/elisabeth_app_status")) 200 to (if (s == null) "null" else """{"navn":"Testapp A","status":"$s"}""") else if (m == "GET") 200 to "[]" else 201 to "[{}]" } }
     private fun varsler(paa: Boolean) = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(paa)
     private fun visStart() { rule.setContent { ElisabethTema { no.sparhell.felles.Startskjerm() } }; rule.waitForIdle() }
