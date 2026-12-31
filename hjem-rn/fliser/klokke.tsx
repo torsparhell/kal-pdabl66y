@@ -6,6 +6,8 @@ import { useNa } from '../nyeFliser';
 import { Bakbilde, bryter, dagerMellom, ett, FELLESVALG, FYLL, farger, FLISFARGE, kl, langDato, merInnhold, midnatt, om, type Props, type Rad, Rader, Ramme, Sym, TIME, to, Tx, ukenr, useTema, v, VAKTFARGE, VAKTNAVN, varighet } from './deler-kjente1';
 import { type Hendelse, useKilde, type Vakt } from './data';
 import type { FlisType } from './typer';
+import { festPaa } from '../smart/fest';
+import { FestKlokke } from './festklokke';
 
 const STEDER: Record<string, { navn: string; sone: string }> = {
   london: { navn: 'London', sone: 'Europe/London' }, newyork: { navn: 'New York', sone: 'America/New_York' }, kanari: { navn: 'Kanariøyene', sone: 'Atlantic/Canary' },
@@ -187,6 +189,12 @@ function Kantring({ b, h, andel }: { b: number; h: number; andel: number }) {
   );
 }
 
+/** Til 1.1 kl. 15 har den lille klokka festantrekk (Tor 31.12.2026). Stor visning er som før. */
+function KlokkeEllerFest(p: Props) {
+  const na = useNa(15000);
+  return festPaa(na) && !p.stor ? <FestKlokke p={p} na={na} /> : <Klokke {...p} />;
+}
+
 const flis: FlisType = {
   type: 'klokke', navn: 'Klokke', ikon: 'clock.fill', farge: '#383D7A', under: 'Tall, viser, ord eller hele døgnet', kategori: 'Tid og vær', b: 1, h: 1, populær: 40, kilder: ['kalender', 'vakter'],
   valg: [
@@ -198,6 +206,6 @@ const flis: FlisType = {
     ett('sted2', 'Ett sted til i stor visning', 'ingen', [['ingen', 'Ingen'], ...Object.entries(STEDER).map(([k, s]) => [k, s.navn] as [string, string])]),
     ...FELLESVALG,
   ],
-  Flis: Klokke,
+  Flis: KlokkeEllerFest,
 };
 export default flis;
