@@ -171,6 +171,9 @@ extension HandleLager {
         r.timeoutInterval = 30
         r.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let sendt = onsker
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONEncoder().encode(["onsker": sendt])
         do {
             let (_, svar) = try await URLSession.shared.data(for: r)
             let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
@@ -180,6 +183,8 @@ extension HandleLager {
                 feil = HandleFeil(tjeneste: "Sortering", kode: "\(kode)", tekst: "Varen står på lista, men er ikke sortert.")
                 return
             }
+            onsker = onsker.filter { sendt[$0.key] == nil }
+            if !sendt.isEmpty { await hentButikker() }
             await last()
             guard sortering.modus == "straks" else { return }
             let ids = Set(nye.map(\.id))
@@ -264,7 +269,7 @@ struct HandleForslag: View {
     }
 
     private func tekst(_ naa: Date) -> String {
-        guard lager.sortering.modus == "forslag", let fra = HandleLager.dato(vare.forslag_tid) else { return butikk.navn }
+        guard !HandleOppsett.telefon, lager.sortering.modus == "forslag", let fra = HandleLager.dato(vare.forslag_tid) else { return butikk.navn }
         let igjen = Int((fra.addingTimeInterval(Double(lager.sortering.minutter) * 60).timeIntervalSince(naa) / 60).rounded(.up))
         return igjen > 0 ? "\(butikk.navn) · \(igjen) min" : butikk.navn
     }
@@ -293,6 +298,7 @@ struct HandleFlytt: View {
     private func valg(_ navn: String, _ id: String?) -> some View {
         Button {
             lager.velgButikk(vare, id)
+            lager.laer(vare.tekst, id)
             lukk()
         } label: {
             HStack {

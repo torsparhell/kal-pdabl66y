@@ -1,6 +1,9 @@
 import Felles
 import Foundation
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: - Handle: den delte dagligvarelista (Tor 21.12.2026, skisse 3A)
 //
@@ -40,6 +43,18 @@ enum HandleOppsett {
     nonisolated(unsafe) static var etterEndring: (@MainActor @Sendable () -> Void)?
     /// Bare Handle-appen: «Logg ut» i innstillingene. nil = raden vises ikke (Hjem og Gjøreliste har sin egen).
     nonisolated(unsafe) static var loggUt: (@MainActor @Sendable () -> Void)?
+    /// iPhone har sin egen visning av lista (skisse 31.12.2026). iPad og Mac har den som før.
+    @MainActor static var telefon: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
+    #if os(iOS)
+    /// Bare Handle-appen: arket som leser varer ut av en lang tekst som limes inn i varefeltet.
+    nonisolated(unsafe) static var lesArk: (@MainActor @Sendable (String, @escaping @MainActor ([String]) -> Void) -> AnyView)?
+    #endif
     /// Bare Handle på iPhone: bryteren «Ring meg ved butikken» (Tor 23.12.2026).
     nonisolated(unsafe) static var ringValg = false
     nonisolated(unsafe) static var ringEndret: (@MainActor @Sendable () async -> Void)?
@@ -232,15 +247,24 @@ final class HandleLager: ObservableObject {
 
     /// Legger en vare på lista. Står den der fra før, legges den ikke inn to ganger.
     @discardableResult
-    func leggTil(_ tekst: String) -> LagtTil {
+    func leggTil(_ tekst: String, butikk valgt: String? = nil, onske: String = "") -> LagtTil {
         let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return .tom }
         if varer.contains(where: { $0.tekst.lowercased() == t.lowercased() }) { return .fantes }
         let id = UUID().uuidString.lowercased()
         let naa = Self.iso()
-        let v = HandleVare(id: id, tekst: t, done: false, done_at: nil, laget_av: hvem, created_at: naa)
+        // Butikken: den han skrev, ellers den han sist dro varen til
+        let o = onske.trimmingCharacters(in: .whitespacesAndNewlines)
+        let treff = butikker.first { $0.navn.compare(o, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }?.id
+        let laert = o.isEmpty ? laertButikk(t).flatMap { i in butikker.first { $0.id == i }?.id } : nil
+        let hit = valgt ?? treff ?? laert
+        if hit == nil, !o.isEmpty { onsker[id] = o }   // Haiku tolker skrivefeil eller lager butikken
+        var v = HandleVare(id: id, tekst: t, done: false, done_at: nil, laget_av: hvem, created_at: naa)
+        v.butikk = hit
         withAnimation(.snappy) { varer.append(v) }
-        iKo(.settInn(Self.tabell, id, ["id": id, "liste": "handle", "tekst": t, "laget_av": hvem]))
+        var felter: [String: Any] = ["id": id, "liste": "handle", "tekst": t, "laget_av": hvem]
+        if let hit { felter["butikk"] = hit; felter["sortert_tid"] = naa }
+        iKo(.settInn(Self.tabell, id, felter))
         return .ny
     }
 
@@ -261,6 +285,42 @@ final class HandleLager: ObservableObject {
         iKo(.oppdater(Self.tabell, v.id, ["done": true, "done_at": naa, "updated_at": naa]))
         // Poengene for tom liste gis av databasen (triggeren hjem_liste_handle_poeng), likt uansett hvilken app han krysser av i.
         skjulAngreOmLitt()
+    }
+
+    /// Et forslag han har kjøpt: inn på lista og krysset av i ett.
+    func leggTilHandlet(_ tekst: String, butikk: String?) {
+        guard leggTil(tekst, butikk: butikk) == .ny, let v = varer.last else { return }
+        kryssAv(v)
+    }
+
+    /// Trykk på en avkrysset rad: samme vare tilbake på lista, i samme butikk.
+    func taTilbake(_ gammel: HandleVare) {
+        fullforAngre()
+        var v = gammel
+        v.done = false; v.done_at = nil
+        withAnimation(.snappy) {
+            handlet.removeAll { $0.id == v.id }
+            if !varer.contains(where: { $0.id == v.id }) { varer.append(v) }
+            varer.sort { $0.created_at < $1.created_at }
+        }
+        iKo(.oppdater(Self.tabell, v.id, ["done": false, "done_at": NSNull(), "updated_at": Self.iso()]))
+    }
+
+    /// Butikken han selv har flyttet en vare til.
+    func laertButikk(_ tekst: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: "handle.laert") as? [String: String])?[tekst.lowercased()]
+    }
+
+    func laer(_ tekst: String, _ butikk: String?) {
+        var alle = UserDefaults.standard.dictionary(forKey: "handle.laert") as? [String: String] ?? [:]
+        alle[tekst.lowercased()] = butikk
+        UserDefaults.standard.set(alle, forKey: "handle.laert")
+    }
+
+    /// Butikknavn han har skrevet som ikke traff nøyaktig: sendes med til sorteringen.
+    var onsker: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "handle.onsker") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "handle.onsker") }
     }
 
     /// Sletter en vare (skrevet feil). Slettingen sendes først når angre-boblen er borte.

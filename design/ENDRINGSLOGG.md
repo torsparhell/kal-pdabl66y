@@ -1698,3 +1698,6 @@ Tor: «Lag alle tre visualiseringene og la meg bytte mellom de» (skisse A søyl
 - Angre: revert commiten «Handle: pakker, forslag, middager».
 - 31.12.2026: Hjemme (veggen): ny flis «Tomt for noe?» med store knapper som legger faste varer på handlelista (Tor bestilte den uten skisse). Ingen eksisterende fliser er flyttet eller endret. Angre: revert commiten «Hjem: flisa Tomt for noe».
 - 31.12.2026: Handle iPhone: ny widget «Handlelista» (låst skjerm, StandBy, Smart-stabelen, hjemskjermen). Appen får en delt nøkkelringgruppe og en egen widget-del (`no.sparhell.handle.widgets`). Skjermene i appen er uendret. Angre: revert commiten «Handle: widget på låst skjerm».
+
+## 31.12.2026 – Handle iPhone: kompakt liste og ny «Ny vare» (Tors godkjente skisse)
+Butikkdeler med avkryssede og forslag inni, sveip for Senere/Aldri, dra mellom butikker, butikkfelt, send-tast, «Pleier å kjøpe» flyttet til «Ny vare». iPad og Mac uendret. Angre: forrige commit av felles/Handle.

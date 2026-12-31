@@ -21,6 +21,7 @@ struct HandleApp: App {
         HandleOppsett.loggInnArk = { AnyView(HandleInnlogging(iArk: true)) }
         #if os(iOS)
         HandleOppsett.smartRad = { lagtTil, lukk in AnyView(HandleSmartRad(lagtTil: lagtTil, lukkNyVare: lukk)) }
+        HandleOppsett.lesArk = { tekst, lagtTil in AnyView(HandleLesArk(inn: .tekst(tekst), lagtTil: lagtTil)) }
         #endif
     }
 

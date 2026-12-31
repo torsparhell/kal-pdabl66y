@@ -42,14 +42,23 @@ struct HandleListeView: View {
             }
             HandleStatusrader()
             #if os(iOS)
-            HandleMiddager { rett = $0 }
-            #endif
+            if HandleOppsett.telefon {
+                HandleTopp { rett = $0 }
+                if lager.telefonDeler.isEmpty {
+                    vareDel
+                } else {
+                    ForEach(lager.telefonDeler) { HandleTelefonDelView(del: $0) }
+                }
+            } else {
+                HandleMiddager { rett = $0 }
+                vareDel
+                HandleForeslaatt()
+                handletNaaDel
+            }
+            #else
             vareDel
-            #if os(iOS)
-            HandleForeslaatt()
-            handletNaaDel
             #endif
-            if !lager.pleier.isEmpty {
+            if !HandleOppsett.telefon, !lager.pleier.isEmpty {
                 Section("Pleier å kjøpe") {
                     HandlePleier()
                         .buttonStyle(.bordered)
@@ -59,6 +68,9 @@ struct HandleListeView: View {
         }
         .huskerHandleSted()   // åpner nøyaktig der han slapp (Tor 25.12.2026)
         .navigationTitle("Handle")
+        #if os(iOS)
+        .modifier(HandleEgenTittel())
+        #endif
         .refreshable { await lager.last(alt: true) }
         .sensoryFeedback(.success, trigger: lager.handlet.first?.id)
         .sensoryFeedback(.impact, trigger: lager.nye) { gammel, ny in !ny.subtracting(gammel).isEmpty }
@@ -185,6 +197,19 @@ struct HandleListeView: View {
         }
     }
 }
+
+#if os(iOS)
+/// På iPhone står navnet øverst i selve lista, ved siden av «Middager».
+private struct HandleEgenTittel: ViewModifier {
+    func body(content: Content) -> some View {
+        if HandleOppsett.telefon {
+            content.navigationBarTitleDisplayMode(.inline).toolbar(removing: .title).listSectionSpacing(10)
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 // MARK: - Rad
 
@@ -386,6 +411,11 @@ struct HandleNyVare: View {
     @State private var tekst = ""
     @State private var lagtTil: [String] = []
     @State private var fantes: String?
+    @State private var butikk = ""
+    #if os(iOS)
+    private struct Limt: Identifiable { let id = UUID(); var tekst: String }
+    @State private var limt: Limt?
+    #endif
     @FocusState private var fokus: Bool
 
     private var tom: Bool { tekst.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -395,17 +425,32 @@ struct HandleNyVare: View {
             List {
                 Section {
                     HStack(spacing: 10) {
-                        TextField("Vare", text: $tekst)
+                        TextField(HandleOppsett.telefon ? "Hva trenger dere?" : "Vare", text: $tekst)
                             .focused($fokus)
-                            .submitLabel(.done)
+                            .submitLabel(HandleOppsett.telefon ? .send : .done)
                             .onSubmit { leggTil(tekst) }
-                        Button { leggTil(tekst) } label: { KnappEtikett(tekst: "Legg til", symbol: "plus") }
+                        Button { leggTil(tekst) } label: {
+                            if HandleOppsett.telefon {
+                                Image(systemName: "arrow.up").accessibilityLabel("Legg til")
+                            } else {
+                                KnappEtikett(tekst: "Legg til", symbol: "plus")
+                            }
+                        }
                             .buttonStyle(.borderedProminent)
                             .handleKnappFarge()
                             .disabled(tom)
                     }
                     .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }   // hel skillelinje, ikke bare under knappen
                     #if os(iOS)
+                    if HandleOppsett.telefon, !lager.butikker.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Butikk").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            TextField("Claude bestemmer", text: $butikk)
+                                .textFieldStyle(.roundedBorder)
+                                .submitLabel(.send)
+                                .onSubmit { leggTil(tekst) }
+                        }
+                    }
                     if let smartRad = HandleOppsett.smartRad {
                         smartRad({ navn in withAnimation(.snappy) { lagtTil.append(contentsOf: navn) } }, { lukk() })
                     }
@@ -419,7 +464,13 @@ struct HandleNyVare: View {
                     }
                 }
                 let forslag = lager.forslag(tekst)
-                if !forslag.isEmpty {
+                if HandleOppsett.telefon, tom, !lager.pleierAaKjope(6).isEmpty {
+                    Section("Pleier å kjøpe") {
+                        HandlePleier(antall: 6)
+                            .buttonStyle(.bordered)
+                            .padding(.vertical, 2)
+                    }
+                } else if !forslag.isEmpty {
                     Section("Kjøpt før") {
                         ForEach(forslag) { k in
                             Button { leggTil(k.tekst) } label: {
@@ -450,13 +501,25 @@ struct HandleNyVare: View {
         #endif
         .sensoryFeedback(.success, trigger: lagtTil.count)
         .onAppear { fokus = true }
+        #if os(iOS)
+        // Limer han inn en melding eller oppskrift, leses varene ut av den (erstatter «Lim inn»-knappen på iPhone)
+        .onChange(of: tekst) { gammel, ny in
+            guard HandleOppsett.telefon, HandleOppsett.lesArk != nil, ny.count - gammel.count > 1,
+                  ny.count > 60 || ny.contains("\n"), HandleLenke(ny) == nil else { return }
+            limt = Limt(tekst: ny)
+            tekst = ""
+        }
+        .sheet(item: $limt) { l in
+            HandleOppsett.lesArk?(l.tekst) { navn in withAnimation(.snappy) { lagtTil.append(contentsOf: navn) } }
+        }
+        #endif
         // Det som står i feltet når arket lukkes, legges også til – ingenting han har skrevet går tapt.
-        .onDisappear { if !tom { lager.leggTil(tekst) } }
+        .onDisappear { if !tom { lager.leggTil(tekst, onske: butikk) } }
     }
 
     private func leggTil(_ t: String) {
         let navn = t.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch lager.leggTil(navn) {
+        switch lager.leggTil(navn, onske: butikk) {
         case .ny: withAnimation(.snappy) { lagtTil.append(navn); fantes = nil }
         case .fantes: withAnimation(.snappy) { fantes = navn }
         case .tom: break
@@ -554,6 +617,7 @@ struct HandleInnstillinger: View {
                 }
                 #if os(iOS)
                 HandleButikkValg()
+                if HandleOppsett.telefon { HandleStilValg() }
                 #endif
                 Section {
                     Picker("Hvem bruker denne enheten", selection: Binding(get: { lager.hvem }, set: { lager.hvem = $0 })) {

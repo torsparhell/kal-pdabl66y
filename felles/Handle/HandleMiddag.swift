@@ -4,6 +4,37 @@ import SwiftUI
 
 // MARK: - «Claude foreslår» og middagene (Tor 31.12.2026)
 
+struct HandleMiddagFliser: View {
+    let retter: [HandleRett]
+    let velg: (HandleRett) -> Void
+    @Environment(\.dynamicTypeSize) private var skrift
+
+    var body: some View { fliser(retter) }
+
+    private func fliser(_ retter: [HandleRett]) -> some View {
+        // Med den største skriften står de under hverandre, så navnene ikke deles
+        let oppsett = skrift.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return oppsett {
+            ForEach(retter) { r in
+                Button { velg(r) } label: {
+                    VStack(spacing: 2) {
+                        Text(r.emoji).font(.title2)
+                        Text(r.navn).font(.footnote.weight(.medium)).multilineTextAlignment(.center)
+                        if r.ny { Text("ny").font(.caption2.weight(.bold)).foregroundStyle(.tint) }
+                    }
+                    .foregroundStyle(Color.primary)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(r.ny ? "\(r.navn), ny" : r.navn)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// Varer han trolig snart trenger. Står ikke på lista før han trykker «Legg til».
 struct HandleForeslaatt: View {
     @ObservedObject private var ekstra = HandleEkstra.felles
@@ -75,7 +106,7 @@ struct HandleMiddager: View {
                     .accessibilityHint(apen ? "Skjuler forslagene" : "Viser forslagene")
                 }
                 if !iButikken || apen {
-                    fliser(retter)
+                    HandleMiddagFliser(retter: retter, velg: velg)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -87,28 +118,6 @@ struct HandleMiddager: View {
         }
     }
 
-    private func fliser(_ retter: [HandleRett]) -> some View {
-        // Med den største skriften står de under hverandre, så navnene ikke deles
-        let oppsett = skrift.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return oppsett {
-            ForEach(retter) { r in
-                Button { velg(r) } label: {
-                    VStack(spacing: 2) {
-                        Text(r.emoji).font(.title2)
-                        Text(r.navn).font(.footnote.weight(.medium)).multilineTextAlignment(.center)
-                        if r.ny { Text("ny").font(.caption2.weight(.bold)).foregroundStyle(.tint) }
-                    }
-                    .foregroundStyle(Color.primary)
-                    .padding(8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(r.ny ? "\(r.navn), ny" : r.navn)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
 }
 
 /// Oppskriften og det som må kjøpes.

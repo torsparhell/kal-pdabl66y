@@ -11,7 +11,7 @@ import VisionKit
 // Bare Handle-appen (HandleOppsett.smartRad): Hjem og Gjøreliste viser samme ark, men mangler kameratilgangen.
 // Ingenting starter før han trykker.
 
-private enum HandleInn {
+enum HandleInn {
     case tekst(String), url(String), bilde(UIImage)
 }
 
@@ -62,7 +62,10 @@ struct HandleSmartRad: View {
     }
 
     @ViewBuilder private var knapper: some View {
-        Button { limInn() } label: { etikett("Lim inn", "doc.on.clipboard") }
+        // iPhone: ingen «Lim inn» (Tor 31.12.2026) – han limer rett inn i varefeltet
+        if !HandleOppsett.telefon {
+            Button { limInn() } label: { etikett("Lim inn", "doc.on.clipboard") }
+        }
         Menu {
             Button { aapne(.les(nil)) } label: { Label("Ta bilde", systemImage: "camera") }
             Button { melding = nil; visBilder = true } label: { Label("Velg bilde", systemImage: "photo.on.rectangle") }
@@ -313,7 +316,7 @@ private struct HandleKamera: UIViewControllerRepresentable {
 
 // MARK: - «Lim inn» og «Bilde»: «Fant N varer»
 
-private struct HandleLesArk: View {
+struct HandleLesArk: View {
     let lagtTil: @MainActor ([String]) -> Void
     @State private var inn: HandleInn?
     @ObservedObject private var lager = HandleLager.felles

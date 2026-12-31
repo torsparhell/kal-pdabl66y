@@ -108,19 +108,27 @@ private final class HandleRullevaktView: UIView {
         if lager.utlogget, HandleOppsett.loggInnArk != nil { s += 1 }
         if lager.feil != nil { s += 1 }
         if lager.frakoblet != nil { s += 1 }
-        let deler = lager.seksjoner
+        // iPhone: navnet og middagsflisene er første del, og forslag og avkryssede ligger etter varene
+        if HandleOppsett.telefon { s += 1 }
+        let deler = vareDeler()
         guard !deler.isEmpty, s + deler.count <= l.numberOfSections,
-              deler.indices.allSatisfy({ l.numberOfItems(inSection: s + $0) == deler[$0].varer.count }) else { return nil }
+              deler.indices.allSatisfy({ l.numberOfItems(inSection: s + $0) >= deler[$0].count }) else { return nil }
         return s
+    }
+
+    /// Varene i hver del av lista, slik den tegnes.
+    private func vareDeler() -> [[HandleVare]] {
+        let lager = HandleLager.felles
+        return HandleOppsett.telefon ? lager.telefonDeler.map(\.varer) : lager.seksjoner.map(\.varer)
     }
 
     private func gaTilStedet() {
         guard let sted = skalTil, let l = liste, l.window != nil, l.bounds.height > 0, l.contentSize.height > 0 else { return }
         guard !l.isTracking, !l.isDecelerating else { skalTil = nil; return }
         var rad: IndexPath?
-        let deler = HandleLager.felles.seksjoner
-        if let vare = sted.vare, let d = deler.firstIndex(where: { $0.varer.contains { $0.id == vare } }),
-           let nr = deler[d].varer.firstIndex(where: { $0.id == vare }) {
+        let deler = vareDeler()
+        if let vare = sted.vare, let d = deler.firstIndex(where: { $0.contains { $0.id == vare } }),
+           let nr = deler[d].firstIndex(where: { $0.id == vare }) {
             guard let s = vareseksjon(l) else { return }
             rad = IndexPath(item: nr, section: s + d)
         }
@@ -155,8 +163,9 @@ private final class HandleRullevaktView: UIView {
         var sted = HandleRullested(y: y)
         let rader = l.indexPathsForVisibleItems.compactMap { ip in l.layoutAttributesForItem(at: ip).map { (ip, $0.frame) } }
         let hele = rader.filter { $0.1.minY >= topp }
-        if let (ip, r) = (hele.isEmpty ? rader : hele).min(by: { $0.1.minY < $1.1.minY }), let s = vareseksjon(l), HandleLager.felles.seksjoner.indices.contains(ip.section - s) {
-            sted.vare = HandleLager.felles.seksjoner[ip.section - s].varer[ip.item].id
+        if let (ip, r) = (hele.isEmpty ? rader : hele).min(by: { $0.1.minY < $1.1.minY }), let s = vareseksjon(l), vareDeler().indices.contains(ip.section - s),
+           vareDeler()[ip.section - s].indices.contains(ip.item) {
+            sted.vare = vareDeler()[ip.section - s][ip.item].id
             sted.inn = y - r.minY
         }
         HandleRullested.lagre(sted)
