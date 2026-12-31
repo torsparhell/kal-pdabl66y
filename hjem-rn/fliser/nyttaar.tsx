@@ -10,12 +10,12 @@ const rest = (metode: string, valg: Record<string, string>, kropp?: unknown): Pr
   be('rest', { metode, tabell: 'hjem_nyttaar', valg, ...(kropp === undefined ? {} : { kropp }) });
 
 export function useNyttaar(paa: boolean) {
-  const [rader, settRader] = useState<Rad[]>([]), [fest, settFest] = useState(false), venter = useRef(0);
+  const [rader, settRader] = useState<Rad[]>([]), [, settNaa] = useState(0), [fest, settFest] = useState(false), venter = useRef(0);
   const hent = useCallback(() => {
     if (venter.current) return;
     rest('GET', { select: 'id,rekke,tekst,done', order: 'rekke' }).then((l) => { if (!venter.current && Array.isArray(l)) settRader(l as Rad[]); }).catch(() => {});
   }, []);
-  useEffect(() => { if (!paa) return; hent(); const t = setInterval(hent, 4000); return () => clearInterval(t); }, [paa, hent]);
+  useEffect(() => { if (!paa) return; hent(); const t = setInterval(() => { hent(); settNaa(Date.now()); }, 4000); return () => clearInterval(t); }, [paa, hent]);
   const kryss = (r: Rad) => {
     const done = !r.done, ny = rader.map((x) => (x.id === r.id ? { ...x, done } : x));
     trykkLett(); settRader(ny); venter.current++;
@@ -23,7 +23,9 @@ export function useNyttaar(paa: boolean) {
     rest('PATCH', { id: 'eq.' + r.id }, { done, done_at: done ? new Date().toISOString() : null })
       .catch(() => settRader(rader)).finally(() => { venter.current--; });
   };
-  return { rader, kryss, fest, lukkFest: () => settFest(false), vis: paa && (fest || rader.some((r) => !r.done)) };
+  // Bildene kommer tilbake kl. 16 nyttårsaften (Tor 31.12.2026)
+  const forTidlig = Date.now() < new Date(2026, 11, 31, 16).getTime();
+  return { rader, kryss, fest, lukkFest: () => settFest(false), vis: paa && forTidlig && (fest || rader.some((r) => !r.done)) };
 }
 
 const FARGER = ['#FAC775', '#ED93B1', '#5DCAA5', '#85B7EB', '#F0997B'];

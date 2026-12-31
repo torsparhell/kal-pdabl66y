@@ -1,0 +1,4 @@
+-- Nyttårslista ↔ Tody (31.12.2026), midlertidig. Kjørt som migrasjonene hjem_nyttaar_til_tody og hjem_nyttaar_fra_tody:
+-- trigger hjem_nyttaar_til_tody (kryss på veggen → tasks «tody-nye-NN» → Tody-synken),
+-- rpc tody_nye_hent / tody_nye_lagre (Tody → veggen, med synk-token), tody_nye_puls + cron «tody-nye» hvert 10. min til kl. 16.
+-- Rydd i januar: select cron.unschedule('tody-nye') (gjør seg selv), drop function tody_nye_*, drop table hjem_nyttaar cascade.
