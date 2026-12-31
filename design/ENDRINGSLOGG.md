@@ -1682,3 +1682,5 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Hva: en vare med en adresse vises som navn + domene i lenkefargen, og et trykk åpner den. Sirkelen krysser av som før. Varen i databasen er uendret. Delt kode, så lista i Gjøreliste, Hjem og Hjem for Android får det samme.
 - Hvorfor: Tor: «istedenfor bare viser kort hva dette er og at linken funker».
 - Angre: revert commiten «Handle: lenker».
+
+- 31.12.2026 Hjemme: nyttårslista (hjem_nyttaar) står i den store bildeflisa til alt er krysset av, så kommer bildene tilbake. Midlertidig, fjernes etter nyttår (Tor).

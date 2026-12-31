@@ -4,6 +4,7 @@ import { Animated, FlatList, PanResponder, Pressable, StyleSheet, View } from 'r
 import { type Bilde, useKilde, utfor } from './data';
 import { ProvCtx } from '../telefon/prov';
 import { Kan } from './kan';
+import { Nyttaar, useNyttaar } from './nyttaar';
 import type { FlisProps, FlisType } from './typer';
 import { Utsnitt } from './kjente2/bilde';
 import { egner, hentet, type Ramme as Maal, samle, samlet, skalHente, uvist, velg } from './kjente2/bildevalg';
@@ -20,6 +21,12 @@ export function stokket(n: number, runde: number) {
   return r;
 }
 const arstid = (m: number) => (m < 3 || m === 12 ? 0 : m < 6 ? 1 : m < 9 ? 2 : 3);
+
+/** Nyttårslista tar plassen til den store bildeflisa til alt er gjort (Tor 31.12.2026) */
+function BilderEllerNyttaar(p: FlisProps) {
+  const n = useNyttaar(p.id !== 'prov' && p.b >= 2 && p.h >= 2);
+  return n.vis ? <Nyttaar n={n} bredde={p.bredde} /> : <Bilder {...p} />;
+}
 
 function Bilder(p: FlisProps) {
   const kilde = tekstValg(p.valg.kilde, 'ipad'), album = tekstValg(p.valg.album);
@@ -166,7 +173,7 @@ function Sveip({ bla, children }: { bla: (d: number) => void; children: React.Re
 
 export const bilder: FlisType = {
   type: 'bilder', navn: 'Bilder', ikon: 'photo.on.rectangle.angled', farge: '#A03BB0', under: 'Bildene deres, som ramme eller bunke', kategori: 'Musikk og bilder', b: 2, h: 2, populær: 95,
-  kilder: ['bilder'], Flis: Bilder,
+  kilder: ['bilder'], Flis: BilderEllerNyttaar,
   valg: [
     { id: 'utseende', navn: 'Utseende', slag: 'ett', standard: 'kant', mulige: [{ v: 'kant', navn: 'Helt ut til kanten' }, { v: 'polaroid', navn: 'Polaroid' }, { v: 'bunke', navn: 'Bunke' }, { v: 'collage', navn: 'Tre sammen' }] },
     { id: 'kilde', navn: 'Kilde', slag: 'ett', standard: 'ipad', mulige: [{ v: 'ipad', navn: 'Bilder på iPaden' }, { v: 'google', navn: 'Google Foto' }, { v: 'telefon', navn: 'Telefonen' }] },
