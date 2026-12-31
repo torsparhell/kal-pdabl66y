@@ -61,7 +61,7 @@ fun Kort(modifier: Modifier = Modifier, innhold: @Composable ColumnScope.() -> U
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) { Column(Modifier.fillMaxWidth(), content = innhold) }
 
 @Composable
-private fun Topp(skjerm: String, onInnstillinger: () -> Unit) = Column {
+fun Topp(skjerm: String, onInnstillinger: () -> Unit) = Column {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.app_navn), style = MaterialTheme.typography.headlineMedium)
@@ -99,7 +99,7 @@ private fun Overskrift(tekst: String, knapp: String, onKnapp: () -> Unit) =
     }
 
 @Composable
-private fun Skille() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = LocalPalett.current.linje)
+fun Skille() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = LocalPalett.current.linje)
 
 @Composable
 fun OversiktSkjerm(d: Data, maaned: YearMonth, onMaaned: (YearMonth) -> Unit, modifier: Modifier, onInnstillinger: () -> Unit, onArk: (Ark) -> Unit) {

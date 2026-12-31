@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.3.0",
+    "dato": "31.12.2026",
+    "punkter": [
+      "Ny fane «Kontoer»: legg til brukskonto, sparing og gjeld, endre navn, type og saldo, eller slett.",
+      "Ny fane «Rapport»: én total sum (brukskonto og sparing minus gjeld) og en oppdeling per type."
+    ]
+  },
+  {
     "versjon": "0.2.0",
     "dato": "31.12.2026",
     "punkter": [

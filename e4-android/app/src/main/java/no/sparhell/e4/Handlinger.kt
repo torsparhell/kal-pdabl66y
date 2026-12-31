@@ -62,4 +62,22 @@ object Handling {
         endreKategori(ctx, k.id) { it.copy(slettet = true) }
         visAngre("${k.navn} er fjernet. Beløpene er beholdt.") { endreKategori(ctx, k.id) { it.copy(slettet = false) } }
     }
+
+    // ---------- Kontoer ----------
+
+    /** Ny konto. Gir id-en. */
+    fun nyKonto(ctx: Context, navn: String, type: KontoType, saldo: Long = 0): String {
+        val id = nyId()
+        Lager.endre(ctx) { d -> d.copy(kontoer = d.kontoer + Konto(id, navn.trim(), type, saldo, (d.kontoer(type).maxOfOrNull { it.rekkefolge } ?: -1) + 1, stempel())) }
+        return id
+    }
+
+    fun endreKonto(ctx: Context, id: String, f: (Konto) -> Konto) = Lager.endre(ctx) { d ->
+        d.copy(kontoer = d.kontoer.map { if (it.id != id) it else { val n = f(it); if (n == it) it else n.copy(endret = stempel()) } })
+    }
+
+    fun slettKonto(ctx: Context, k: Konto) {
+        endreKonto(ctx, k.id) { it.copy(slettet = true) }
+        visAngre("${k.navn} er slettet") { endreKonto(ctx, k.id) { it.copy(slettet = false) } }
+    }
 }

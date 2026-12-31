@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -116,6 +120,8 @@ class MainActivity : ComponentActivity() {
 enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageVector) {
     OVERSIKT("Oversikt", Icons.Filled.PieChart, Icons.Outlined.PieChart),
     BELOP("Alle beløp", Icons.AutoMirrored.Filled.List, Icons.AutoMirrored.Outlined.List),
+    KONTOER("Kontoer", Icons.Filled.AccountBalance, Icons.Outlined.AccountBalance),
+    RAPPORT("Rapport", Icons.Filled.BarChart, Icons.Outlined.BarChart),
 }
 
 /** Skjermene: h = fanene, i = innstillinger, c = Claude-chatten. */
@@ -203,7 +209,9 @@ fun NyApp() {
                 containerColor = if (LocalPalett.current.tegning) Color.Transparent else MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbar) },
                 floatingActionButton = {
-                    ExtendedFloatingActionButton(onClick = { ark = Ark.NyPost }, icon = { Icon(Icons.Outlined.Add, "Nytt beløp") }, text = { Text("Nytt beløp") },
+                    if (fane == Fane.KONTOER) ExtendedFloatingActionButton(onClick = { ark = Ark.NyKonto(KontoType.BRUK) }, icon = { Icon(Icons.Outlined.Add, "Ny konto") }, text = { Text("Ny konto") },
+                        containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                    else if (fane != Fane.RAPPORT) ExtendedFloatingActionButton(onClick = { ark = Ark.NyPost }, icon = { Icon(Icons.Outlined.Add, "Nytt beløp") }, text = { Text("Nytt beløp") },
                         containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 },
                 bottomBar = {
@@ -220,6 +228,8 @@ fun NyApp() {
                     when (fane) {
                         Fane.OVERSIKT -> OversiktSkjerm(d, maaned, byttMaaned, m, onInnstillinger = { side = "i" }, onArk = { ark = it })
                         Fane.BELOP -> BelopSkjerm(d, maaned, byttMaaned, idag, m, onInnstillinger = { side = "i" }, onArk = { ark = it })
+                        Fane.KONTOER -> KontoSkjerm(d, m, onInnstillinger = { side = "i" }, onArk = { ark = it })
+                        Fane.RAPPORT -> RapportSkjerm(d, m, onInnstillinger = { side = "i" })
                     }
                 }
             }

@@ -39,16 +39,30 @@ data class Post(
     val endret: Long = 0, val slettet: Boolean = false,
 )
 
+enum class KontoType(val tekst: String) { BRUK("Brukskonto"), SPARING("Sparing"), GJELD("Gjeld") }
+
+/** En konto med saldo hun legger inn selv, hele øre. Gjeld legges inn som et positivt beløp og trekkes fra i rapporten. */
+data class Konto(
+    val id: String, val navn: String, val type: KontoType, val saldo: Long = 0, val rekkefolge: Int = 0,
+    val endret: Long = 0, val slettet: Boolean = false,
+)
+
 data class Data(
     val kategorier: List<Kategori> = emptyList(),
     val poster: List<Post> = emptyList(),
     /** Når hun sist slettet alt. Det som er eldre, skal ikke komme tilbake fra en annen telefon. */
     val slettetAlt: Long = 0,
+    val kontoer: List<Konto> = emptyList(),
 ) {
-    fun nyesteStempel(): Long = maxOf(kategorier.maxOfOrNull { it.endret } ?: 0L, poster.maxOfOrNull { it.endret } ?: 0L, slettetAlt)
+    fun nyesteStempel(): Long = maxOf(kategorier.maxOfOrNull { it.endret } ?: 0L, poster.maxOfOrNull { it.endret } ?: 0L, kontoer.maxOfOrNull { it.endret } ?: 0L, slettetAlt)
+    fun aktiveKontoer() = kontoer.filter { !it.slettet }.sortedWith(compareBy({ it.type.ordinal }, { it.rekkefolge }, { it.endret }))
+    fun kontoer(t: KontoType) = aktiveKontoer().filter { it.type == t }
+    fun kontoSum(t: KontoType) = kontoer(t).sumOf { it.saldo }
+    /** Brukskonto + sparing − gjeld. */
+    fun beholdning() = kontoSum(KontoType.BRUK) + kontoSum(KontoType.SPARING) - kontoSum(KontoType.GJELD)
     fun aktive(slag: Slag) = kategorier.filter { !it.slettet && it.slag == slag }.sortedWith(compareBy({ it.rekkefolge }, { it.endret }))
     fun kategori(id: String) = kategorier.firstOrNull { it.id == id && !it.slettet }
-    val tom get() = kategorier.none { !it.slettet } && poster.none { !it.slettet }
+    val tom get() = kategorier.none { !it.slettet } && poster.none { !it.slettet } && kontoer.none { !it.slettet }
 
     fun iMaaned(m: YearMonth) = poster.filter { !it.slettet && YearMonth.from(it.dato) == m }
         .sortedWith(compareByDescending<Post> { it.dato }.thenByDescending { it.endret })
@@ -100,6 +114,10 @@ object Json {
             JSONObject().put("id", k.id).put("navn", k.navn).put("slag", k.slag.name).put("ramme", k.ramme).put("rekkefolge", k.rekkefolge)
                 .put("endret", k.endret).put("slettet", k.slettet)
         }))
+        put("kontoer", JSONArray(d.kontoer.map { k ->
+            JSONObject().put("id", k.id).put("navn", k.navn).put("type", k.type.name).put("saldo", k.saldo).put("rekkefolge", k.rekkefolge)
+                .put("endret", k.endret).put("slettet", k.slettet)
+        }))
         put("poster", JSONArray(d.poster.map { p ->
             JSONObject().put("id", p.id).put("slag", p.slag.name).put("belop", p.belop).put("kategoriId", p.kategoriId).put("dato", p.dato.toString())
                 .put("notat", p.notat).put("endret", p.endret).put("slettet", p.slettet)
@@ -119,6 +137,9 @@ object Json {
                 p.optString("notat"), p.optLong("endret"), p.optBoolean("slettet"))
         },
         slettetAlt = o.optLong("slettetAlt"),
+        kontoer = liste(o.optJSONArray("kontoer")) { k ->
+            Konto(k.getString("id"), k.getString("navn"), KontoType.valueOf(k.getString("type")), k.optLong("saldo"), k.optInt("rekkefolge"), k.optLong("endret"), k.optBoolean("slettet"))
+        },
     )
 }
 
@@ -134,11 +155,12 @@ object Flett {
     }
 
     /** Uten det som er eldre enn «Slett alle dataene mine». */
-    private fun Data.etter(t: Long): Data = if (t <= 0) this else copy(kategorier = kategorier.filter { it.endret > t }, poster = poster.filter { it.endret > t })
+    private fun Data.etter(t: Long): Data = if (t <= 0) this else copy(kategorier = kategorier.filter { it.endret > t }, poster = poster.filter { it.endret > t }, kontoer = kontoer.filter { it.endret > t })
 
     fun flett(a0: Data, b0: Data): Data {
         val t = maxOf(a0.slettetAlt, b0.slettetAlt); val a = a0.etter(t); val b = b0.etter(t)
-        return Data(slaSammen(a.kategorier, b.kategorier, { it.id }, { it.endret }), slaSammen(a.poster, b.poster, { it.id }, { it.endret }), t)
+        return Data(slaSammen(a.kategorier, b.kategorier, { it.id }, { it.endret }), slaSammen(a.poster, b.poster, { it.id }, { it.endret }), t,
+            slaSammen(a.kontoer, b.kontoer, { it.id }, { it.endret }))
             .also { setSistStempel(it.nyesteStempel()) }
     }
 }

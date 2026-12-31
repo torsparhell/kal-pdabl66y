@@ -31,12 +31,14 @@ sealed interface Ark {
     data class EndrePost(val id: String) : Ark
     data class NyKategori(val slag: Slag, val navn: String = "") : Ark
     data class EndreKategori(val id: String) : Ark
+    data class NyKonto(val type: KontoType) : Ark
+    data class EndreKonto(val id: String) : Ark
 }
 
 /** Arket huskes ved rotering og når appen kommer tilbake. */
 val ArkLagring = listSaver<Ark?, String>(
-    save = { a -> when (a) { null -> listOf("-"); Ark.NyPost -> listOf("np"); is Ark.EndrePost -> listOf("p", a.id); is Ark.NyKategori -> listOf("nk", a.slag.name, a.navn); is Ark.EndreKategori -> listOf("k", a.id) } },
-    restore = { l -> when (l[0]) { "np" -> Ark.NyPost; "p" -> Ark.EndrePost(l[1]); "nk" -> Ark.NyKategori(Slag.valueOf(l[1]), l[2]); "k" -> Ark.EndreKategori(l[1]); else -> null } },
+    save = { a -> when (a) { null -> listOf("-"); Ark.NyPost -> listOf("np"); is Ark.EndrePost -> listOf("p", a.id); is Ark.NyKategori -> listOf("nk", a.slag.name, a.navn); is Ark.EndreKategori -> listOf("k", a.id); is Ark.NyKonto -> listOf("nko", a.type.name); is Ark.EndreKonto -> listOf("ko", a.id) } },
+    restore = { l -> when (l[0]) { "np" -> Ark.NyPost; "p" -> Ark.EndrePost(l[1]); "nk" -> Ark.NyKategori(Slag.valueOf(l[1]), l[2]); "k" -> Ark.EndreKategori(l[1]); "nko" -> Ark.NyKonto(KontoType.valueOf(l[1])); "ko" -> Ark.EndreKonto(l[1]); else -> null } },
 )
 
 @Composable
@@ -47,11 +49,13 @@ fun VisArk(ark: Ark?, d: Data, idag: LocalDate, onLukk: () -> Unit) {
         is Ark.EndrePost -> d.poster.firstOrNull { it.id == ark.id && !it.slettet }?.let { EndrePostArk(d, it, idag, onLukk) }
         is Ark.NyKategori -> NyKategoriArk(ark, onLukk)
         is Ark.EndreKategori -> d.kategori(ark.id)?.let { EndreKategoriArk(it, onLukk) }
+        is Ark.NyKonto -> NyKontoArk(ark, onLukk)
+        is Ark.EndreKonto -> d.kontoer.firstOrNull { it.id == ark.id && !it.slettet }?.let { EndreKontoArk(it, onLukk) }
     }
 }
 
 @Composable
-private fun Ramme(tittel: String, onLukk: () -> Unit, innhold: @Composable ColumnScope.() -> Unit) =
+fun Ramme(tittel: String, onLukk: () -> Unit, innhold: @Composable ColumnScope.() -> Unit) =
     ModalBottomSheet(onDismissRequest = onLukk, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tittel, style = MaterialTheme.typography.titleLarge)
@@ -60,7 +64,7 @@ private fun Ramme(tittel: String, onLukk: () -> Unit, innhold: @Composable Colum
     }
 
 @Composable
-private fun BelopFelt(verdi: String, etikett: String, merke: String, feil: Boolean, onEndre: (String) -> Unit) = OutlinedTextField(
+fun BelopFelt(verdi: String, etikett: String, merke: String, feil: Boolean, onEndre: (String) -> Unit) = OutlinedTextField(
     verdi, onEndre, label = { Text(etikett) }, suffix = { Text("kr") }, singleLine = true, isError = feil,
     supportingText = if (feil) ({ Text("Skriv et beløp, for eksempel 250 eller 99,50") }) else null,
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag(merke),
@@ -149,14 +153,14 @@ private fun EndrePostArk(d: Data, p: Post, idag: LocalDate, onLukk: () -> Unit) 
 }
 
 @Composable
-private fun SlettOgFerdig(slett: String, onSlett: () -> Unit, onFerdig: () -> Unit) = Row(Modifier.fillMaxWidth()) {
+fun SlettOgFerdig(slett: String, onSlett: () -> Unit, onFerdig: () -> Unit) = Row(Modifier.fillMaxWidth()) {
     TextButton(onClick = onSlett) { Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(slett) }
     Spacer(Modifier.weight(1f))
     Button(onClick = onFerdig) { Text("Ferdig") }
 }
 
 @Composable
-private fun NavnFelt(navn: String, onEndre: (String) -> Unit) = OutlinedTextField(navn, onEndre, label = { Text("Navn") }, singleLine = true,
+fun NavnFelt(navn: String, onEndre: (String) -> Unit) = OutlinedTextField(navn, onEndre, label = { Text("Navn") }, singleLine = true,
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth().testTag("navn"))
 
 @Composable

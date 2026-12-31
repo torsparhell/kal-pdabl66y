@@ -508,4 +508,48 @@ class Funksjonstester {
         rule.waitUntil(10_000) { no.sparhell.felles.Fargetema.valgt.value == annet }
         assertTrue(FellesTema.paa.value)
     }
+
+    // ── Kontoer og rapport. Bare oppdiktede tall. ──
+    @Test
+    fun kontoer_legges_til_endres_og_slettes_og_rapporten_regner_beholdning_minus_gjeld() {
+        start(); trykk("Kontoer")
+        assertTrue("Tomtilstand mangler", finnes("Ingen kontoer ennå"))
+        // Ny brukskonto
+        trykkB("Ny konto"); skriv("navn", "Testkonto A"); skriv("saldo", "1000"); trykk("Lagre kontoen")
+        // Ny sparing
+        trykk("Ny sparing"); skriv("navn", "Testsparing B"); skriv("saldo", "500"); trykk("Lagre kontoen")
+        // Ny gjeld
+        trykk("Ny gjeld"); skriv("navn", "Testgjeld C"); skriv("saldo", "300"); trykk("Lagre kontoen")
+        assertEquals(listOf(KontoType.BRUK, KontoType.SPARING, KontoType.GJELD), data().aktiveKontoer().map { it.type })
+        assertEquals(120_000L, data().beholdning())
+        assertTrue(finnes("Testkonto A") && finnes("Testsparing B") && finnes("Testgjeld C"))
+        // Rapport
+        trykk("Rapport")
+        assertTrue("Totalen mangler", finnes(kr(120_000)))
+        assertTrue("Oppdeling mangler", finnes(kr(100_000)) && finnes(kr(50_000)) && finnes("−" + kr(30_000)))
+        // Endre navn, type og saldo
+        trykk("Kontoer"); trykk("Testkonto A")
+        skriv("navn", "Nytt navn A"); trykk("Sparing"); skriv("saldo", "2000")
+        val k = data().aktiveKontoer().first { it.navn == "Nytt navn A" }
+        assertEquals(KontoType.SPARING, k.type); assertEquals(200_000L, k.saldo)
+        assertEquals(220_000L, data().beholdning())
+        // Slett, og angre
+        trykk("Slett kontoen")
+        assertTrue(data().aktiveKontoer().none { it.id == k.id })
+        assertEquals(20_000L, data().beholdning())
+        trykk("Angre")
+        assertEquals(220_000L, data().beholdning())
+    }
+
+    @Test
+    fun kontoene_lagres_pa_telefonen_og_i_kontoen_og_flettes() {
+        val a = Konto("k1", "Testkonto A", KontoType.BRUK, 10_000, 0, 5)
+        val d = Data(kontoer = listOf(a))
+        assertEquals(d, Json.fraJson(JSONObject(Json.tilJson(d).toString())))
+        Lager.erstatt(ctx, d); Lager.skrivNaa(ctx); Lager.nullstill()
+        assertEquals(d, Lager.last(ctx))
+        val b = a.copy(saldo = 20_000, endret = 9); val c = Konto("k2", "Testgjeld B", KontoType.GJELD, 5_000, 0, 6)
+        assertEquals(setOf(b, c), Flett.flett(d, Data(kontoer = listOf(b, c))).kontoer.toSet())
+        assertFalse(d.tom); assertEquals(15_000L, Flett.flett(d, Data(kontoer = listOf(b, c))).beholdning())
+    }
 }
