@@ -23,6 +23,7 @@ import no.sparhell.felles.HvaErNyttArk
 import no.sparhell.felles.Konto
 import no.sparhell.felles.Oppdatering
 import no.sparhell.felles.Tema
+import kotlinx.coroutines.launch
 
 @Composable
 private fun Overskrift(tekst: String) = Text(tekst, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -58,7 +59,7 @@ fun InnstillingerSkjerm(onTilbake: () -> Unit) {
             Gruppe {
                 Bryter("Samme tema i alle appene", "Bytter du her, følger de andre etter når de er oppdatert.", felles) { FellesTema.sett(ctx, it) }
                 Tema.entries.forEach { t ->
-                    ListItem(headlineContent = { Text(t.tekst) }, leadingContent = { RadioButton(selected = t == tema, onClick = { Fargetema.sett(ctx, t) }) },
+                    ListItem(headlineContent = { Text(t.tekst) }, supportingContent = { Text(t.beskrivelse) }, leadingContent = { RadioButton(selected = t == tema, onClick = { Fargetema.sett(ctx, t) }) },
                         modifier = Modifier.clickable { Fargetema.sett(ctx, t) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
                 }
                 Bryter("Pynt", "Flaggermus, skaller og hjerter.", pynt) { Fargetema.settPynt(ctx, it) }
@@ -73,12 +74,38 @@ fun InnstillingerSkjerm(onTilbake: () -> Unit) {
             Gruppe {
                 Column(Modifier.padding(16.dp)) {
                     Text("Innlogget som ${okt?.epost ?: ""}", style = MaterialTheme.typography.bodyLarge)
-                    Text("Samme konto som de andre appene dine.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Samme konto som de andre appene dine. Andre kan ikke lese det du legger inn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val loggUt = no.sparhell.felles.rememberLoggUt()
                     TextButton(onClick = loggUt) { Text("Logg ut") }
+                    SlettAltKnapp()
                 }
             }
         }
     }
     if (nytt) HvaErNyttArk(Oppdatering.alleNotater(ctx), visAldri = false) { nytt = false }
+}
+
+/** Boksen sier hele handlingen, for denne kan ikke angres: kopien i kontoen slettes også. */
+@Composable
+private fun SlettAltKnapp() {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var spor by remember { mutableStateOf(false) }
+    var sletter by remember { mutableStateOf(false) }
+    TextButton(onClick = { spor = true }) { Text("Slett alle dataene mine") }
+    if (spor) AlertDialog(
+        onDismissRequest = { if (!sletter) spor = false },
+        text = { Text("Alle beløp, kategorier og rammer i ${AppInfo.navn} slettes fra telefonen og kontoen. Det kan ikke angres. De andre appene dine berøres ikke.") },
+        confirmButton = {
+            TextButton(enabled = !sletter, onClick = {
+                sletter = true
+                scope.launch {
+                    val ok = Sky.slettAlt(ctx)
+                    sletter = false; spor = false
+                    if (!ok) no.sparhell.felles.FeilBanner.vis(ctx, "Kontoen", "slett", "Dataene ble ikke slettet. Prøv igjen når du er på nett.", "SlettAlt")
+                }
+            }) { Text("Slett alt i ${AppInfo.navn}") }
+        },
+        dismissButton = { TextButton(enabled = !sletter, onClick = { spor = false }) { Text("Avbryt") } },
+    )
 }
