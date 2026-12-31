@@ -69,6 +69,16 @@ select elisabeth_vakt_kjor(); select krev((select count(*) = 2 from kall) and sa
 select krev(saker() !~ 'databasen' and (select nokkel = 'e21' from elisabeth_apper), 'og neste runde ordner det');
 -- Ingen varsler til Tor, noe sted
 select krev((select count(*) = 0 from push_logg), 'ingen varsler til Tor'); select krev(not exists (select 1 from pg_proc where proname ~ '^elisabeth_' and pronamespace = 'public'::regnamespace and prosrc ~* 'planlagt_push|be claude'), 'ingen av funksjonene kan sende dem');
+-- Oppryddingen etter helhetstesten: skallet er tilbake, men ikke ledig før det er tømt, og bare prøveappens linjer i notatet er borte
+create schema if not exists net; create table if not exists net._http_response (id bigint, content text);
+insert into auth.users (id, email) values ('22222222-2222-4222-8222-222222222222', 'elisabeth-prove' || chr(64) || 'oppdiktet.invalid');
+insert into elisabeth_reserver (nokkel, nr, navn_i_play, pakke, lenke, klar, kode_paa_main, i_testing, testere, brukt, brukt_av) values ('e30', 30, 'Ny app', 'no.sparhell.app30', l(30), now(), now(), now(), now(), now(), 'bestilling');
+insert into elisabeth_apper (nokkel, nr, eier, navn) values ('e30', 30, '22222222-2222-4222-8222-222222222222', 'Testapp D');
+insert into ctx (id, tekst) values ('p-elisabeth-trening', E'Fast\n31.12.2026 e3: ekte\n31.12.2026 e30: prøve\nBYGGFEIL e30: prøve\nSiste'), ('annet', 'e30') on conflict (id) do update set tekst = excluded.tekst;
+select krev(elisabeth_prove_rydd() = '{"ryddet": true, "skall_som_ma_tommes": ["e30"]}', 'rydd: skallet går tilbake');
+select krev(klar is null and brukt is null and testere is not null and lenke is not null, 'rydd: men er ikke ledig før det er tømt') from elisabeth_reserver where nokkel = 'e30';
+select krev((select tekst from ctx where id = 'p-elisabeth-trening') = E'Fast\n31.12.2026 e3: ekte\nSiste' and (select tekst = 'e30' from ctx where id = 'annet'), 'rydd: bare prøveappens linjer er borte fra notatet');
+select krev(elisabeth_prove_id() is null and exists (select 1 from elisabeth_apper where nokkel = 'e21'), 'rydd: kontoen er borte, og de andre appene er urørt');
 -- Tilgang
 select krev(bool_and(not has_function_privilege(r, p.oid, 'execute')), 'stengt for appene og kjøringene') from pg_proc p, unnest(array['anon','authenticated','kjoring']) r
   where p.pronamespace = 'public'::regnamespace and (p.proname ~ '^elisabeth_(skall|prove)_' or p.proname in ('elisabeth_vakt_sak','elisabeth_vakt_stopp','elisabeth_vakt_kjor','elisabeth_ny_app','elisabeth_appliste','elisabeth_innhold_klart'));

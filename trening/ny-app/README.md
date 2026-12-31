@@ -64,7 +64,8 @@ Prøvekontoen har sin egen chat, sine egne apper og sin egen innlogging. Alt kj�
 1. `select elisabeth_prove_start();` og `select elisabeth_prove_innlogg();` (billetten varer en time, kjør den siste igjen når den er gått ut)
 2. `select elisabeth_prove_si('Jeg vil ha en ny app …');` går gjennom det ekte live-svaret. Les med `select elisabeth_prove_les();` etter et halvt minutt. Svar på navn og ikon på samme måte.
 3. Følg `elisabeth_prove_les()`: lenken skal ligge i chatten i det samme svaret, `apper[].lenke_sendt` før bygget er ferdig, `navn_i_play` lik navnet innen ti minutter, og til slutt `levert` og meldingen om at appen er klar.
-4. Rydd alltid: `select elisabeth_prove_rydd();`. Skallet må så tømmes: `python3 trening/ny-app/lag.py e5 --paa-nytt`, og push. Det blir ledig igjen når vakta har sett den tomme appen i Google Play.
+4. Rydd alltid: `select elisabeth_prove_rydd();`. Skallet må så tømmes: `python3 trening/ny-app/lag.py e5 --paa-nytt`, og push. Sett så navnet i Google Play tilbake
+   (det som står i `navn_i_play` i `elisabeth_reserver`): `gh workflow run skall-navn.yml -f app=e5 -f navn="<navnet>"`. Den sender også den tomme appen. Det blir ledig igjen når vakta har sett den tomme appen i Google Play.
 
 ### Prøvene
 `trening/tester/edge_test.ts` (lenken først, navnet, skall, vakta, ingen varsler), `trening/tester/db/kjor.sh` (lageret), `ny_app_test.py`, `play_navn_test.py`. De går av seg selv når noe her endres (`elisabeth-prover.yml`), og `edge-utlegg.yml` legger ikke ut noe når den første er rød.
