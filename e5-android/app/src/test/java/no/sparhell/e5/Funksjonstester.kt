@@ -214,6 +214,12 @@ class Funksjonstester {
     }
 
     @Test
+    fun appen_heter_testhage_under_ikonet_i_chatten_og_pa_forsiden() {
+        assertEquals("Testhage", ctx.getString(R.string.app_navn)); start()
+        assertEquals("Testhage", AppInfo.navn); rule.onNode(androidx.compose.ui.test.hasText("Testhage")).assertExists()
+    }
+
+    @Test
     fun plantene_leses_fra_lagret_json_ogsa_med_ukjent_innhold() {
         val d = Json.fraJson(org.json.JSONObject("""{"planter":[{"id":"a","navn":"Testplante A","dagerMellom":0,"sistVannet":"2027-01-01"},{"navn":"uten id"}]}"""))
         assertEquals(1, d.planter.size); assertEquals(1, d.planter.single().dagerMellom)
