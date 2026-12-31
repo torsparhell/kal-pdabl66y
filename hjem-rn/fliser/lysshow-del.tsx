@@ -16,9 +16,9 @@ import { erPaa, slikNa } from './kjente2/hjemmet/hus';
 // sekundet) og aldri fra mørkt til fullt. «Reduser bevegelse» gir et stille bilde som bare puster svakt.
 
 export type Lyd = { niva: number; band: number[]; slag?: boolean };
-export type ShowStil = 'soyler' | 'bolger' | 'partikler' | 'sirkel' | 'nordlys' | 'tog' | 'flyt';
+export type ShowStil = 'soyler' | 'bolger' | 'partikler' | 'sirkel' | 'ringer' | 'nordlys' | 'tog' | 'flyt';
 export type Vilt = 'rolig' | 'vanlig' | 'fest';
-export const STILER: { v: ShowStil; navn: string; ikon: string }[] = [{ v: 'nordlys', navn: 'Nordlys', ikon: 'sparkles' }, { v: 'soyler', navn: 'Søyler', ikon: 'waveform' }, { v: 'bolger', navn: 'Bølger', ikon: 'wind' }, { v: 'partikler', navn: 'Gnister', ikon: 'flame.fill' }, { v: 'sirkel', navn: 'Sirkel', ikon: 'record.circle' }, { v: 'tog', navn: 'Nattog', ikon: 'tram.fill' }, { v: 'flyt', navn: 'Fargeflyt', ikon: 'paintpalette.fill' }];
+export const STILER: { v: ShowStil; navn: string; ikon: string }[] = [{ v: 'nordlys', navn: 'Nordlys', ikon: 'sparkles' }, { v: 'soyler', navn: 'Søyler', ikon: 'waveform' }, { v: 'bolger', navn: 'Bølger', ikon: 'wind' }, { v: 'partikler', navn: 'Gnister', ikon: 'flame.fill' }, { v: 'sirkel', navn: 'Sirkel', ikon: 'record.circle' }, { v: 'ringer', navn: 'Ringer', ikon: 'target' }, { v: 'tog', navn: 'Nattog', ikon: 'tram.fill' }, { v: 'flyt', navn: 'Fargeflyt', ikon: 'paintpalette.fill' }];
 export const PALETTER: Record<string, string[]> = {
   nordlys: ['#3DF5A6', '#28C7E8', '#7A5CFF', '#D45CFF'], solnedgang: ['#FFD166', '#FF8C42', '#FF4F79', '#8A3FFC'], neon: ['#FF4FD8', '#8B5CFF', '#22D3EE', '#B8FF5C'], hav: ['#7DF9FF', '#2EA8FF', '#2563EB', '#5EEAD4'], baal: ['#FFE08A', '#FFB02E', '#FF7A1A', '#E8481F'], goth: ['#FFA8D9', '#C04FA0', '#7B3FA8', '#F5D0FF'],
 };
@@ -149,6 +149,19 @@ function Sirkel({ b, h, d, f, gaar, omslag, vilt }: Del & { omslag?: string }) {
   );
 }
 
+/** Pulsringer (skisse C): en stor i midten som går med bassen, en mindre på hver side */
+function Ringer({ b, h, d, f }: Del) {
+  const stor = Math.min(h * 0.82, b * 0.46), liten = stor * 0.66;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      {[{ x: b * 0.5, s: stor, band: 1, c: 0 }, { x: b * 0.17, s: liten, band: 9, c: 1 }, { x: b * 0.83, s: liten, band: 17, c: 2 }].map((g) => [0, 1, 2].map((i) => {
+        const str = g.s * (1 - i * 0.27), v = d.band[g.band + i * 2];
+        return <Animated.View key={`${g.c}-${i}`} style={{ position: 'absolute', left: g.x - str / 2, top: h / 2 - str / 2, width: str, height: str, borderRadius: str / 2, borderWidth: 2 + i * 2, borderColor: farge(f, (g.c + i * 0.4) / 3), opacity: mellom(v, 0.35, 1), transform: [{ scale: mellom(v, 0.72, 1.2) }, { scale: mellom(d.slag, 1, 1.1) }] }} />;
+      }))}
+    </View>
+  );
+}
+
 function Glo({ str, c, id }: { str: number; c: string; id: string }) {
   return <Svg width={str} height={str} viewBox="0 0 100 100"><Defs><RadialGradient id={'g' + id} cx="50" cy="50" r="50" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c} stopOpacity={0.95} /><Stop offset="0.45" stopColor={c} stopOpacity={0.42} /><Stop offset="1" stopColor={c} stopOpacity={0} /></RadialGradient></Defs><Circle cx={50} cy={50} r={50} fill={`url(#g${id})`} /></Svg>;
 }
@@ -272,7 +285,7 @@ export function Lysshow({ b, h, stil, farger, vilt, mikrofon, spiller, omslag, o
         <LinearGradient colors={['#0A0C22', '#150B2B']} style={StyleSheet.absoluteFill} />
         {/* Fargene fra omslaget kommer av seg selv når bildet ligger uskarpt bak */}
         {farger === 'omslag' && omslag && stil !== 'nordlys' && stil !== 'tog' ? <><Image source={{ uri: omslag }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={60} /><View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5,6,15,.66)' }]} /></> : null}
-        {stil === 'soyler' ? <Soyler {...o} /> : stil === 'bolger' ? <Bolger {...o} /> : stil === 'partikler' ? <Partikler {...o} /> : stil === 'sirkel' ? <Sirkel {...o} omslag={omslag} /> : stil === 'tog' ? <Tog {...o} /> : stil === 'flyt' ? <Flyt {...o} /> : <Nordlys {...o} />}
+        {stil === 'soyler' ? <Soyler {...o} /> : stil === 'bolger' ? <Bolger {...o} /> : stil === 'partikler' ? <Partikler {...o} /> : stil === 'sirkel' ? <Sirkel {...o} omslag={omslag} /> : stil === 'ringer' ? <Ringer {...o} /> : stil === 'tog' ? <Tog {...o} /> : stil === 'flyt' ? <Flyt {...o} /> : <Nordlys {...o} />}
       </Animated.View>
       {children}
     </View>

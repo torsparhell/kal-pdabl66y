@@ -52,6 +52,9 @@ export function Panel({ p, mikrofon }: { p: FlisProps; mikrofon: ReturnType<type
   );
 }
 
+/** De tre han byttet mellom i skissen (Tor 31.12.2026): knappen på flisa går til neste */
+const BYTT: ShowStil[] = ['soyler', 'bolger', 'ringer'];
+
 function LysshowFlis(p: FlisProps) {
   const laat = useKilde('musikk').data as Laat | undefined, spiller = !!laat?.spiller;
   // Starter av seg selv når musikken spiller. Han kan også starte det uten musikk, for eksempel til en film med eget anlegg.
@@ -59,6 +62,7 @@ function LysshowFlis(p: FlisProps) {
   const mik = useMikrofon(p), igang = startet || mik.valgt || (auto && spiller), v = showValg(p, laat);
   const visLaat = paa(p.valg.visLaat, true) && laat && spiller, lav = p.hoyde < 220;
   useEffect(() => { if (!p.stor) settPanel(false); }, [p.stor]);
+  const neste = BYTT[(BYTT.indexOf(v.stil) + 1) % BYTT.length];
   return (
     <Ramme p={{ ...p, visTittel: false }} stil={{ slag: 'naken' }} luft={0}>
       <Lysshow b={p.bredde} h={p.hoyde} {...v} mikrofon={mik.horer} spiller={igang} sluk={paa(p.valg.sluk, true)}>
@@ -74,6 +78,8 @@ function LysshowFlis(p: FlisProps) {
               {visLaat ? <View style={{ gap: 0 }} pointerEvents="none"><Tx str={passe(laat.navn, p.bredde - (p.stor ? 240 : 40), p.stor ? 44 : lav ? 24 : 30, 17)} v="800" stil={SKYGGE}>{laat.navn}</Tx><Tx str={p.stor ? 24 : 17} v="600" stil={SKYGGE}>{laat.artist}</Tx></View>
                 : !igang ? <View style={{ gap: 10, alignItems: 'flex-start' }} pointerEvents="box-none"><Tx str={lav ? 17 : 20} v="600">{auto ? 'Starter når musikken spiller' : 'Klar til fest'}</Tx><Kn tekst="Start nå" ikon="play.fill" sterk trykk={() => settStartet(true)} /></View> : null}
             </View>
+            <Kn ikon={STILER.find((s) => s.v === neste)!.ikon} navn={`Bytt til ${STILER.find((s) => s.v === neste)!.navn}`} trykk={() => p.settValg({ stil: neste })} />
+            <Kn ikon={mik.valgt ? 'mic.fill' : 'mic.slash.fill'} navn={mik.valgt ? 'Slutt å høre' : 'Hør på lyden'} valgt={mik.valgt} trykk={mik.bytt} />
             {startet && !spiller ? <Kn ikon="stop.fill" navn="Stopp lysshowet" trykk={() => settStartet(false)} /> : null}
             {p.stor ? <Kn ikon={panel ? 'xmark' : 'slider.horizontal.3'} navn={panel ? 'Skjul valgene' : 'Stil og farger'} trykk={() => settPanel(!panel)} /> : null}
           </View>
