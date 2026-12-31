@@ -27,7 +27,7 @@ async function kiFetch(funksjon: string, url: string, init: RequestInit): Promis
         { status: 429, headers: { "Content-Type": "application/json" } });
     }
   } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
-  return fetch(url, init);
+  return skyggeFetch(funksjon, url, init);
 }
 
 
@@ -218,4 +218,36 @@ function likNokkel(gitt: string, hemmelig: string): boolean {
   let ulik = a.length ^ b.length;
   for (let i = 0; i < b.length; i++) ulik |= (a[i] ?? 0) ^ b[i];
   return ulik === 0;
+}
+
+// Skygge (Tor 31.12.2026): hvert Claude-kall kopieres til Muse på PC-en (tabellen skygge.kall). Venter aldri og stopper aldri kallet.
+async function skyggeFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
+  const id = crypto.randomUUID(), t0 = Date.now();
+  const rpc = async (navn: string, p: unknown) => {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/${navn}`, { method: "POST", signal: AbortSignal.timeout(10000),
+      headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" }, body: JSON.stringify({ p }) });
+    await r.body?.cancel();
+  };
+  // deno-lint-ignore no-explicit-any
+  const bak = (j: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil?.(j);
+  let start: Promise<unknown> | undefined;
+  try {
+    if (url.endsWith("/v1/messages") && typeof init.body === "string") {
+      start = rpc("skygge_start", { id, funksjon, foresporsel: JSON.parse(init.body) }).catch(() => {});
+      bak(start);
+    }
+  } catch { /* skyggen skal aldri stoppe noe */ }
+  const svar = await fetch(url, init);
+  if (start) {
+    try {
+      const tekst = svar.clone().text(), forst = start;
+      bak((async () => {
+        const t = await tekst, ms = Date.now() - t0;
+        await forst;
+        await rpc("skygge_slutt", { id, status: svar.status, ms, svar: t });
+      })().catch(() => {}));
+    } catch { /* det samme */ }
+  }
+  return svar;
 }

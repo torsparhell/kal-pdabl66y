@@ -417,7 +417,7 @@ async function claude(body: Record<string, unknown>) {
       body: JSON.stringify({ p_funksjon: "budsjett-fordel" }), signal: AbortSignal.timeout(5000) });
     if (k.ok && (await k.json()) === false) throw new Feil("Claude: kvoten er brukt opp for nå. Prøv igjen om en time.", 429);
   } catch (e) { if (e instanceof Feil) throw e; }
-  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+  const r = await skyggeFetch("budsjett-fordel", "https://api.anthropic.com/v1/messages", { method: "POST",
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify(body), signal: AbortSignal.timeout(75000) });
   const j: any = await r.json().catch(() => null);
@@ -1468,3 +1468,35 @@ Deno.serve(async (req) => {
     return json({ feil: (e as Error).message }, st);
   }
 });
+
+// Skygge (Tor 31.12.2026): hvert Claude-kall kopieres til Muse på PC-en (tabellen skygge.kall). Venter aldri og stopper aldri kallet.
+async function skyggeFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
+  const id = crypto.randomUUID(), t0 = Date.now();
+  const rpc = async (navn: string, p: unknown) => {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/${navn}`, { method: "POST", signal: AbortSignal.timeout(10000),
+      headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" }, body: JSON.stringify({ p }) });
+    await r.body?.cancel();
+  };
+  // deno-lint-ignore no-explicit-any
+  const bak = (j: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil?.(j);
+  let start: Promise<unknown> | undefined;
+  try {
+    if (url.endsWith("/v1/messages") && typeof init.body === "string") {
+      start = rpc("skygge_start", { id, funksjon, foresporsel: JSON.parse(init.body) }).catch(() => {});
+      bak(start);
+    }
+  } catch { /* skyggen skal aldri stoppe noe */ }
+  const svar = await fetch(url, init);
+  if (start) {
+    try {
+      const tekst = svar.clone().text(), forst = start;
+      bak((async () => {
+        const t = await tekst, ms = Date.now() - t0;
+        await forst;
+        await rpc("skygge_slutt", { id, status: svar.status, ms, svar: t });
+      })().catch(() => {}));
+    } catch { /* det samme */ }
+  }
+  return svar;
+}
