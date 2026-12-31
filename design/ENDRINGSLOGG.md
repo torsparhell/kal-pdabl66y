@@ -1684,3 +1684,4 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 - Angre: revert commiten «Handle: lenker».
 
 - 31.12.2026 Hjemme: nyttårslista (hjem_nyttaar) står i den store bildeflisa til alt er krysset av, så kommer bildene tilbake. Midlertidig, fjernes etter nyttår (Tor).
+- 31.12.2026: Hjem iPhone: siden «Før midnatt» (nyttårslista, legge til og krysse av; nye går til Tody). Midlertidig.

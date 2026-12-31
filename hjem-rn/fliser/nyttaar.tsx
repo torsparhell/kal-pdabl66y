@@ -23,9 +23,11 @@ export function useNyttaar(paa: boolean) {
     rest('PATCH', { id: 'eq.' + r.id }, { done, done_at: done ? new Date().toISOString() : null })
       .catch(() => settRader(rader)).finally(() => { venter.current--; });
   };
+  /** Fra telefonen: ny oppgave i lista, som PC-en så legger inn i Tody */
+  const leggTil = (tekst: string) => rest('POST', {}, { tekst, tody_navn: tekst, til_tody: true }).then(() => hent());
   // Bildene kommer tilbake kl. 16 nyttårsaften (Tor 31.12.2026)
   const forTidlig = Date.now() < new Date(2026, 11, 31, 16).getTime();
-  return { rader, kryss, fest, lukkFest: () => settFest(false), vis: paa && forTidlig && (fest || rader.some((r) => !r.done)) };
+  return { rader, kryss, leggTil, fest, lukkFest: () => settFest(false), vis: paa && forTidlig && (fest || rader.some((r) => !r.done)) };
 }
 
 const FARGER = ['#FAC775', '#ED93B1', '#5DCAA5', '#85B7EB', '#F0997B'];

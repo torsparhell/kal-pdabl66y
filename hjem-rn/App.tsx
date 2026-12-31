@@ -1,4 +1,5 @@
 import { Telefon } from './telefon/Telefon';
+import { NyttaarTelefon } from './telefon/Nyttaar';
 import { TilgangTelefon } from './telefon/Tilgangsside';
 import * as Haptics from 'expo-haptics';
 import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -383,6 +384,7 @@ export default function App({ side, lag }: { side?: string; lag?: string }) {
   useEffect(() => koble(), []);
   const lukk = () => si({ type: 'lukkSide' });
   if (lag === 'bak') return null;
+  if (side === 'nyttaar') return <Vern><Kobling /><Oppe><NyttaarTelefon lukk={lukk} /></Oppe></Vern>;
   if (side === 'fliser' || side === 'tilgang') return <Vern><Kobling /><Oppe>{side === 'fliser' ? <Telefon lukk={lukk} /> : <TilgangTelefon lukk={lukk} />}</Oppe></Vern>;
   return <Veggside />;
 }
