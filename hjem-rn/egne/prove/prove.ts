@@ -92,6 +92,7 @@ if (process.env.SKRIV) fs.writeFileSync(process.env.EKSEMPLER, fil); else lik('e
   G.Deno = { env: { get: (n: string) => (n.endsWith('URL') ? 'https://test.invalid' : 'test') }, serve: (f: any) => { handterer = f; } };
   G.fetch = async (url: string, init: any) => {
     if (url.includes('ki_kvote')) { lik('kvoten spørres med navnet', JSON.parse(init.body), { p_funksjon: 'hjem-flis' }); return new Response(JSON.stringify(kvote)); }
+    if (url.includes('/rpc/skygge_')) return new Response('null');
     if (url.includes('ki_kall_logg')) { sendt.push({ logg: JSON.parse(init.body).p }); return new Response('null'); }
     sendt.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ model: 'claude-haiku-5-5', usage: { input_tokens: 9 }, content: [{ type: 'tool_use', id: 't1', name: 'fliser', input: { forslag: svarene.shift() } }] }), { headers: { 'content-type': 'application/json' } });
