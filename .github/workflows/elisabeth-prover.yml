@@ -1,0 +1,41 @@
+# Prøver bestillingen av nye apper til Elisabeth (31.12.2026): lageret av skall, lenken før bygget, navnet, vakta og ingen varsler. Alt er oppdiktet, uten nøkler.
+name: Elisabeths apper – prøver
+on:
+  push:
+    branches: [main, "elisabeth-prover/**"]
+    paths:
+      - "trening/**"
+      - "!trening/**/*.md"
+      - "supabase/functions/elisabeth-vakt/**"
+      - "supabase/migrasjoner/*elisabeth*"
+      - "supabase/sikkerhet/prover.sql"
+      - "vaner-android/supabase/**"
+      - "mat-android/**/*.kts"
+      - ".github/workflows/mat-android.yml"
+      - ".github/workflows/skall-navn.yml"
+      - ".github/workflows/elisabeth-prover.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: elisabeth-prover-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Edge-funksjonene (lenken først, navnet, skall, vakta)
+        run: |
+          npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2.9.10
+          "$RUNNER_TEMP/deno/node_modules/.bin/deno" test --allow-read --allow-write --allow-env --node-modules-dir=none --no-lock trening/tester/edge_test.ts
+      - name: Skallene og navnet
+        if: always()
+        run: |
+          pip install --quiet pyyaml
+          for p in ny_app play_navn nokkel; do python3 "trening/tester/${p}_test.py"; done
+      - name: Databasen (lageret)
+        if: always()
+        run: bash trening/tester/db/kjor.sh

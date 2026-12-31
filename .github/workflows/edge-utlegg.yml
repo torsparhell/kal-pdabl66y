@@ -59,6 +59,10 @@ jobs:
         run: |
           npm install --silent --prefix "$RUNNER_TEMP/deno" deno@2.9.10
           DENO="$RUNNER_TEMP/deno/node_modules/.bin/deno" tester/edge/kjor.sh
+      # Bestillingen til Elisabeth: skallet, lenken før bygget, navnet og vakta (31.12.2026). Rødt = ingenting legges ut.
+      - name: Kjør prøvene for Elisabeths apper (trening/tester)
+        if: github.event_name == 'push' || inputs.funksjoner != ''
+        run: '"$RUNNER_TEMP/deno/node_modules/.bin/deno" test --allow-read --allow-write --allow-env --node-modules-dir=none --no-lock trening/tester/edge_test.ts'
 
   edge:
     needs: tester   # røde tester = ingen utlegging

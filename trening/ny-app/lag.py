@@ -3,6 +3,8 @@
 
 Skal den ta over en tom app som alt ligger i Google Play (for eksempel en ledig venneapp): lag.py e2 no.sparhell.app04
 
+Tøm et skall etter helhetstesten, så det kan brukes igjen: lag.py e5 --paa-nytt (samme pakkenavn som før)
+
 Lager <nøkkel>-android/ og .github/workflows/<nøkkel>-android.yml. Ingen lister skal endres: chatten, byggejobben og databasen henter
 appene fra tabellen elisabeth_apper, og sjekkene kjenner igjen e<tall>-android. Gradle-filene og workflowen kommer fra Mat, så rettinger
 der følger med til neste app. Oppskriften på resten står i README.md ved siden av."""
@@ -27,7 +29,7 @@ def en(t, fra, til):
 def lag(a, ut, pakke=None):
     """Alt lages i en midlertidig mappe ved siden av, og flyttes på plass når det er helt ferdig. Et avbrudd etterlater aldri en halv app."""
     if not re.fullmatch(r"e[1-9][0-9]{0,2}", a):
-        sys.exit("Nøkkelen er e og et tall (select * from elisabeth_nye_apper_venter();)")
+        sys.exit("Nøkkelen er e og et tall (select * from elisabeth_skall_nytt();)")
     ferdig = ut / f"{a}-android", ut / f".github/workflows/{a}-android.yml"
     if any(p.exists() for p in ferdig):
         sys.exit(f"{a} finnes alt")
@@ -114,7 +116,25 @@ seg gjennom `NyApp()`. De er sperre i `.github/workflows/{a}-android.yml`: fjern
     return app, wf
 
 
+def paa_nytt(a, ut):
+    """Bytter appen tilbake til det tomme skallet. Pakkenavnet i Google Play beholdes. Den gamle fjernes først når den nye er laget."""
+    app, wf = ut / f"{a}-android", ut / f".github/workflows/{a}-android.yml"
+    m = re.findall(r'^\s*applicationId = "(no\.sparhell\.[a-z][a-z0-9]*)"', (app / "app/build.gradle.kts").read_text(encoding="utf-8"), re.M)
+    if len(m) != 1:
+        sys.exit("Fant ikke pakkenavnet")
+    with tempfile.TemporaryDirectory(prefix=f".gammel-{a}-", dir=ut) as tmp:
+        g = pathlib.Path(tmp); os.rename(app, g / "app"); os.rename(wf, g / "wf")
+        try:
+            return lag(a, ut, None if m[0] == f"no.sparhell.{a}" else m[0])
+        except BaseException:
+            shutil.rmtree(app, ignore_errors=True); wf.unlink(missing_ok=True); os.rename(g / "app", app); os.rename(g / "wf", wf); raise
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[2] == "--paa-nytt" and re.fullmatch(r"e[1-9][0-9]{0,2}", sys.argv[1]):
+        for p in paa_nytt(sys.argv[1], ROT):
+            print(p.relative_to(ROT))
+        sys.exit()
     if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and not re.fullmatch(r"no\.sparhell\.[a-z][a-z0-9]*", sys.argv[2])):
         sys.exit(__doc__)
     for p in lag(sys.argv[1], ROT, *sys.argv[2:]):

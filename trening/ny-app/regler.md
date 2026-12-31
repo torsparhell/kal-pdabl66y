@@ -1,5 +1,16 @@
 # Nye apper: tillegg til oppgave.md og kontroll.md (23.12.2026)
 
+**REGEL 1 – lenken først (Tor 31.12.2026):** lenken til skallet sendes i chatten hennes i samme øyeblikk som bestillingen, **før noe bygges**. Google bruker opptil en time
+på å slippe henne inn første gang, og det er hele grunnen til at skallene finnes. Det skjer i koden, aldri av en chat som husker det. Det gjelder også når et tomt venneapp-skall brukes.
+**REGEL 2 – hennes navn med en gang (Tor 31.12.2026):** skallet får navnet hun valgte i samme slengen, i Google Play og på telefonen, uten et menneske eller en chat. Aldri «Ny app» eller «Appen min»
+hos henne. Lenken venter ikke på navnet.
+**REGEL 3 – to varsler på telefonen (Tor 31.12.2026):** (1) når skallet er klart, med lenken i chatten: «Lenken til <navn> er klar». (2) når innholdet er ute og kan hentes, enten hun har åpnet skallet eller ikke,
+og enten innholdet kom fra byggejobben eller fra en chat. Aldri bare «Claude har svart». Teksten står i feltet `varsel` på meldingen (`SvarSjekk.kt`).
+**Sender en chat innholdet selv** (`<app>-android.yml` med «send»), sier den fra med ett kall: `select elisabeth_innhold_klart('e5');`. Vakta ser at Google har en utgave med innhold, og da først får hun meldingen,
+ønskene lukkes og appen er levert. Send henne aldri meldingen selv.
+De to første gjøres av bestillingen selv (`sendLenker` i `_felles/agent.ts`, `skall-navn.yml`). Byggejobben skal derfor aldri holde igjen lenken eller sende den på nytt.
+Prøvene «LENKEN FØRST …», «VARSEL NÅR INNHOLDET ER KLART …» og «navn: …» i `trening/tester/edge_test.ts` blir røde hvis dette brytes, og da legges ingenting ut.
+
 Leses bare når byggejobben sier det i prompten. Det gjør den når bestilling av nye apper er skrudd på, eller når hun alt har bestilt en (`start` svarer `nye_apper`).
 Ellers gjelder `oppgave.md` og `kontroll.md` alene.
 

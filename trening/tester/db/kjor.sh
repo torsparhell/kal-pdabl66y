@@ -61,7 +61,7 @@ p -d t -f "$dir/nye.sql" >/dev/null 2>"$dir/ut" && echo "ok  ikon: alle prøvene
 python3 - "$rot/supabase/sikkerhet/prover.sql" > "$dir/prover.sql" <<'P'
 import re, sys
 t = open(sys.argv[1]).read()
-print("""alter table auth.users add email text;
+print("""alter table auth.users add if not exists email text;
 create or replace function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub')::uuid $$;
 create or replace function public.is_owner() returns boolean language sql stable as $$ select auth.uid() = '99999999-9999-4999-8999-999999999999' $$;""")
 print(t[t.index("begin;"):t.index("-- ===== 1. Tabeller")] + t[t.index("-- ===== Nye apper og ikonvalget"):])
@@ -82,4 +82,10 @@ alt_for; reserve 2>/dev/null; p -d t -f "$her/prove-ikonvalg.sql" >/dev/null 2>"
 alt_for; reserve 2>/dev/null; [ "$(sikkerhet '|ok|')$(sikkerhet ÅPENT)" = 30 ] && echo "ok  reserve: de faste sikkerhetsprøvene er grønne" || { p -d t -At -f "$dir/prover.sql"; exit 1; }
 alt_for; reserve 2>/dev/null; p -d t -f "$angre_reserve" 2>/dev/null; fasit -d t > "$dir/etter"
 cmp -s "$dir/for" "$dir/etter" && echo "ok  reserve: angringen gir nøyaktig det som var" || { echo "FEIL: angringen"; diff "$dir/for" "$dir/etter" | head -20; exit 1; }
+
+# Lageret av tomme skall (31.12.2026), oppå alt det andre
+skall() { p -d t -c "alter table auth.users add if not exists email text; alter table app_feil add id bigint generated always as identity primary key, add tid timestamptz default now(), add plattform text, add sted text, add melding text, add behandlet timestamptz, add behandling text"; p -d t -1 -f "$mig/2026-12-31-elisabeth-skall-lager.sql"; p -d t -c "drop function elisabeth_nye_apper_varsle(text)"; }
+alt_for; reserve 2>/dev/null; skall 2>/dev/null; p -d t -f "$her/prove-skall.sql" 2>&1 >/dev/null | sed -E 's/^psql:[^ ]* (NOTICE:  )?//' | tee "$dir/ut"; if grep -q "FEIL\|ERROR" "$dir/ut"; then exit 1; fi
+alt_for; reserve 2>/dev/null; skall 2>/dev/null; p -d t -f "$her/prove-ikonvalg.sql" >/dev/null 2>"$dir/ut" && echo "ok  skall: alle prøvene for ikonvalget er grønne med det inne" || { grep FEIL "$dir/ut"; exit 1; }
+alt_for; reserve 2>/dev/null; skall 2>/dev/null; [ "$(sikkerhet '|ok|')$(sikkerhet ÅPENT)" = 30 ] && echo "ok  skall: de faste sikkerhetsprøvene er grønne" || { p -d t -At -f "$dir/prover.sql"; exit 1; }
 echo "GRØNT"

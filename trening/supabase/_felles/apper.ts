@@ -12,7 +12,7 @@
 // kan bestilles. Utvalget følger med som argument og ligger aldri globalt: to brukere kan bli besvart samtidig av samme funksjon.
 const FASTE = ["vaner", "loft", "hard75", "symptomer", "mat"];
 export type App = string;
-export type NyApp = { nokkel: string; navn: string; eier: string; fra_app: string | null; bestilt: string; klar: boolean; lenke: string | null; levert: string | null; apnet?: boolean };
+export type NyApp = { nokkel: string; navn: string; eier: string; fra_app: string | null; bestilt: string; klar: boolean; lenke: string | null; levert: string | null; apnet?: boolean; lenke_mangler?: boolean; navn_mangler?: boolean; innhold_sendt?: string | null; ny_flyt?: boolean };
 /** `reserve`: en tom app ligger klar i Google Play, så neste bestilling kan lastes ned med en gang. `apper`: alt hun har, også bestilte som ikke er opprettet ennå. `paa` og `lenke_fra`: bryteren for å bestille nye (vaner_oppsett «nye_apper»). */
 export type Utvalg = { apper: App[]; nye: NyApp[]; paa: boolean; lenke_fra: Record<string, string>; ikon_fra: Record<string, string>; reserve?: boolean };
 export const BARE_FASTE: Utvalg = { apper: FASTE, nye: [], paa: false, lenke_fra: {}, ikon_fra: {} };
@@ -306,16 +306,17 @@ export function loverBygging(svar: string, s: Byggestatus): boolean {
   return s.iKo === 0 || (s.kjent && !s.kjorer && !s.venter);
 }
 
-export async function dispatch(admin: Db, workflow: string, agent: string) {
+/** `inputs`: det jobben startes med. Navnet på et skall settes også når byggingen har pause, for det er ikke et bygg av noe hun ba om. */
+export async function dispatch(admin: Db, workflow: string, agent: string, inputs?: Record<string, string>) {
   // Nødbremsen er på: ønsket står i kø, og vakta starter det neste morgen.
-  if ((await bremsen(admin)).venter) { console.log("byggingen har pause", workflow); return; }
+  if (!inputs && (await bremsen(admin)).venter) { console.log("byggingen har pause", workflow); return; }
   const t = Deno.env.get("GITHUB_DISPATCH_TOKEN");
   if (!t) { console.error("GITHUB_DISPATCH_TOKEN mangler"); return; }
   try {
     const r = await fetch(`${await apiAdresse(admin)}/actions/workflows/${workflow}/dispatches`, {
       method: "POST",
       headers: { Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "User-Agent": agent, "X-GitHub-Api-Version": "2022-11-28" },
-      body: JSON.stringify({ ref: "main" }),
+      body: JSON.stringify({ ref: "main", ...(inputs ? { inputs } : {}) }),
       signal: AbortSignal.timeout(15_000),
     });
     if (!r.ok) console.error("GitHub dispatch", workflow, r.status, await r.text());
