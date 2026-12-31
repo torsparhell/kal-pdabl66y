@@ -17,6 +17,7 @@ import { erSpolt } from '../meny/tid';
 import { erTillatt, fliser, fliserUten, katalogFor, navnPaa, profil, valgFor } from '../meny/vegg';
 import { useNa } from '../nyeFliser';
 import { fordel, STREK } from './blanding';
+import { Fest, festPaa } from './fest';
 import { ENDER, Flere, maalFor, MotivCtx } from './Flere';
 import { Kortflis, LenkeCtx, paaVeggen } from './Kortet';
 import { alleGivere, erHelseflis, giver, type Kort, type Kortinnhold, type Lenke, samle, situasjonen } from './kort';
@@ -79,10 +80,13 @@ function medRegler(l: Kort[], o: SmartOppsett, naa: number, vakter: any[], spill
 /** `bare`: «Smart» som utseende på én flis. Da er det bare kortene derfra. */
 export function SmartFlis({ p, bare }: { p: FlisProps; bare?: string }) {
   useLager();
+  // Festmodus på iPad-veggen til 1.1 kl. 15 (Tor 31.12.2026)
+  const enhet = useTilstand().enhet, fest = !bare && enhet === 'ipad' && festPaa(useNa(60000));
   const o = lesOppsett(p.valg.smart), tor = profil() === 'Tor';
   const med = bare ? [bare] : kanVaereMed(o).filter((t) => erMed(p.valg, t, o) && (tor || (!giver(t)?.kunTor && !finnType(typen(t))?.kunTor)));
   // Kildene til kortene, og de reglene trenger. Uten Claude hentes ikke noe for fliser som ikke er med.
   const kilder = [...new Set(['vakter', ...med.flatMap((t) => giver(t)?.kilder ?? (faste(o).includes(t) ? [] : finnType(typen(t))?.kilder ?? [])), ...(bare ? [] : o.regler.filter((r) => med.includes(r.flis)).flatMap((r) => (r.naar === 'spiller' ? ['musikk'] : r.flis === 'handle' ? ['handleliste'] : r.flis === 'huske' ? ['huskeliste'] : r.flis === 'beskjed' ? ['beskjeder'] : [])))])].sort();
+  if (fest) return <Fest />;
   return <MedKilder key={kilder.join()} navn={kilder}>{(d) => <Motor p={p} bare={bare} med={med} o={{ regler: o.regler.filter((r) => med.includes(r.flis)), ellers: med.includes(o.ellers) ? o.ellers : '' }} d={d} />}</MedKilder>;
 }
 
