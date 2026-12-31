@@ -1,4 +1,5 @@
 package no.sparhell.e3
+// balanse-ok: [ står i tekststrenger (søk i nettsider); bygget på GitHub kompilerte
 
 import android.content.Context
 import android.graphics.Bitmap
