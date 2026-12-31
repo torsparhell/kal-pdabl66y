@@ -9,6 +9,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,9 +38,10 @@ import no.sparhell.felles.NyttPassordSkjerm
 import no.sparhell.felles.Oppdatering
 import no.sparhell.felles.Skjul
 import no.sparhell.felles.SkjulForSkjermbilde
+import no.sparhell.felles.Startskjerm
 import no.sparhell.felles.SvarSjekk
 import no.sparhell.felles.Tema
-import no.sparhell.felles.angreBoble
+import no.sparhell.felles.TomApp
 import no.sparhell.felles.apneClaude
 import no.sparhell.felles.taSkjermbilde
 
@@ -50,18 +53,11 @@ fun settOppAppInfo(ctx: Context) {
     AppInfo.varselIkon = R.drawable.ic_varsel
     AppInfo.hovedAktivitet = MainActivity::class.java
     // Temaet første gang appen åpnes: det som kler ikonet og innholdet. Har hun slått på «Samme tema i alle appene», vinner det (FellesTema).
-    AppInfo.standardTema = Tema.MORK_LIME
-    AppInfo.chatTom = "Skriv hva du savner, hva som er tungvint, eller hva du vil ha annerledes. Claude lager en ny versjon og svarer deg her. " +
-        "Claude ser hvilken skjerm du var på, men skjermbildet viser aldri plantene dine."
-    AppInfo.vedNyBruker = { Lager.nullstill() }
-    AppInfo.vedUtlogging = { c, id, behold ->
-        // Det siste hun endret, kan ligge bare i minnet i et øyeblikk: skriv det før minnet tømmes.
-        if (behold && id != null) Lager.skrivNaa(c, id)
-        Lager.nullstill()
-        if (!behold && id != null) { Sky.glem(c, id); Lager.slettFil(c, id) }
-    }
-    AppInfo.harUlagret = { c, id -> Sky.harUlagret(c, id) }
-    AppInfo.sendNaa = { c -> Sky.sendAlt(c) }
+    AppInfo.standardTema = Tema.CREEPY_CUTE
+    // Den tomme appen: «Appen din lages nå». Disse tre linjene og Startskjerm() tas bort i den første utgaven med innhold (trening/ny-app/regler.md).
+    AppInfo.tomApp = true
+    TomApp.last(ctx)
+    AppInfo.vedUtlogging = { c, _, _ -> TomApp.glem(c) }
     // Personvern: skjermbildet til Claude viser aldri det hun har lagt inn.
     Skjul.iDenneAppen = true
 }
@@ -76,11 +72,6 @@ class NyApplication : android.app.Application() {
 }
 
 class MainActivity : ComponentActivity() {
-    override fun onStop() {
-        super.onStop()
-        Lager.skrivNaa(applicationContext)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settOppAppInfo(applicationContext)
@@ -88,7 +79,6 @@ class MainActivity : ComponentActivity() {
         no.sparhell.felles.Nodstart.apner()
         enableEdgeToEdge()
         Konto.init(applicationContext)
-        if (!no.sparhell.felles.Nodstart.aktiv(applicationContext)) Lager.last(applicationContext)
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
         setContent {
             ElisabethTema {
@@ -106,9 +96,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Skjermene, som tekst så de huskes når telefonen snus: h = plantene, i = innstillinger, c = Claude, t = klokkeslett, p:<id> = en plante. */
-private val StabelLagring = androidx.compose.runtime.saveable.listSaver<List<String>, String>(save = { it }, restore = { it })
-
+/** Skjermene: h = hovedskjermen, i = innstillinger, c = Claude-chatten. */
 @Composable
 fun NyApp() {
     val ctx = LocalContext.current.applicationContext
@@ -116,79 +104,58 @@ fun NyApp() {
     val okt by Konto.innlogget.collectAsStateWithLifecycle()
     val maaBytte by Konto.maaByttePassord.collectAsStateWithLifecycle()
     val apneFraVarsel by apneClaude.collectAsStateWithLifecycle()
-    val data by Lager.data.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     val innlogget = okt ?: run { InnloggingSkjerm(); return }
     if (maaBytte) { NyttPassordSkjerm(); return }
 
-    // Varselet om vanning, svar fra Claude og nye versjoner: spørres om én gang.
-    val varselTillatelse = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
-        val prefs = ctx.getSharedPreferences("varsler", Context.MODE_PRIVATE)
-        if (android.os.Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("spurt", false) &&
-            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            prefs.edit().putBoolean("spurt", true).apply()
-            varselTillatelse.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
     LaunchedEffect(innlogget.id) {
-        Lager.last(ctx)
         FellesTema.synk(ctx) // også rett etter første innlogging, så det felles temaet er på plass med en gang
         Oppdatering.sjekkInstallert(ctx)
-        Oppdatering.sjekkPlay(ctx)
+        if (!AppInfo.tomApp) Oppdatering.sjekkPlay(ctx)
         Chat.hentMeldinger(ctx)
         SvarSjekk.planlegg(ctx)
-        if (VarselValg.paa(ctx)) VarselJobb.planlegg(ctx)
     }
-    var idag by remember { mutableStateOf(Klokke.idag()) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { idag = Klokke.idag() }
-    var hentNr by remember { mutableIntStateOf(0) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { hentNr++ }
-    LaunchedEffect(innlogget.id, hentNr) {
-        if (hentNr == 0) return@LaunchedEffect // ON_RESUME kommer rett etter første visning
-        Sky.scope.launch { Sky.hent(ctx) }
-        Chat.hentMeldinger(ctx)
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { Chat.hentMeldinger(ctx) } }
 
-    var stabel by rememberSaveable(stateSaver = StabelLagring) { mutableStateOf(listOf("h")) }
-    var fraSkjerm by rememberSaveable { mutableStateOf("Plantene") }
+    var side by rememberSaveable { mutableStateOf("h") }
+    var fraSkjerm by rememberSaveable { mutableStateOf("Hovedskjermen") }
     var chatBilde by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    val side = stabel.last()
-    fun apne(s: String) { if (stabel.last() != s) stabel = stabel + s }
-    fun tilbake() { if (stabel.size > 1) stabel = stabel.dropLast(1) }
-    BackHandler(enabled = stabel.size > 1) { chatBilde = null; tilbake() }
+    BackHandler(enabled = side != "h") { side = "h" }
 
     val apneChat: (String) -> Unit = { skjerm ->
         fraSkjerm = skjerm
-        if (aktivitet != null) taSkjermbilde(aktivitet) { bmp -> chatBilde = bmp; apne("c") }
-        else { chatBilde = null; apne("c") }
+        if (aktivitet != null) taSkjermbilde(aktivitet) { bmp -> chatBilde = bmp; side = "c" }
+        else { chatBilde = null; side = "c" }
     }
     LaunchedEffect(apneFraVarsel) {
-        if (apneFraVarsel) { apneClaude.value = false; chatBilde = null; fraSkjerm = "Varsel"; apne("c") }
+        if (apneFraVarsel) { apneClaude.value = false; chatBilde = null; fraSkjerm = "Varsel"; side = "c" }
     }
 
-    val snackbar = remember { SnackbarHostState() }
-    val boble by angreBoble.collectAsStateWithLifecycle()
-    LaunchedEffect(boble?.id) {
-        val b = boble ?: return@LaunchedEffect
-        snackbar.currentSnackbarData?.dismiss()
-        val r = snackbar.showSnackbar(b.tekst, actionLabel = if (b.angre != null) "Angre" else null, withDismissAction = true, duration = SnackbarDuration.Short)
-        if (r == SnackbarResult.ActionPerformed) b.angre?.invoke()
-        if (angreBoble.value?.id == b.id) angreBoble.value = null
-    }
-
-    val d = data ?: return
-    val minne = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     CompositionLocalProvider(LocalClaude provides apneChat) {
-        minne.SaveableStateProvider(side) {
-            when {
-                side == "c" -> ClaudeChatSkjerm(chatBilde, fraSkjerm, onTilbake = { chatBilde = null; tilbake() })
-                side == "i" -> InnstillingerSkjerm(::tilbake, onKlokke = { apne("t") })
-                side == "t" -> KlokkeSkjerm(::tilbake)
-                side.startsWith("p:") -> PlanteSkjerm(d, side.drop(2), ::tilbake)
-                else -> PlanteListe(d, idag, snackbar, onInnstillinger = { apne("i") }, onPlante = { apne("p:$it") })
-            }
+        when (side) {
+            "c" -> ClaudeChatSkjerm(chatBilde, fraSkjerm, onTilbake = { chatBilde = null; side = "h" })
+            "i" -> InnstillingerSkjerm { side = "h" }
+            else -> HovedSkjerm { side = "i" }
         }
+    }
+}
+
+/** Den tomme appen: viser hvor langt den er kommet. Byttes helt ut med innholdet hun ber om. */
+@Composable
+private fun HovedSkjerm(onInnstillinger: () -> Unit) {
+    val navn by TomApp.navn.collectAsStateWithLifecycle()
+    val farge = if (LocalPalett.current.tegning) Color.Transparent else MaterialTheme.colorScheme.background
+    Scaffold(containerColor = farge, topBar = {
+        TopAppBar(
+            title = { Text(navn ?: stringResource(R.string.app_navn)) },
+            actions = {
+                ClaudeKnapp("Hovedskjermen")
+                IconButton(onClick = onInnstillinger) { Icon(Icons.Outlined.Settings, "Innstillinger") }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        )
+    }) { innrykk ->
+        Box(Modifier.padding(innrykk).fillMaxSize()) { Startskjerm() }
     }
 }

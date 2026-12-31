@@ -1,14 +1,5 @@
 [
   {
-    "versjon": "0.2.0",
-    "dato": "31.12.2026",
-    "punkter": [
-      "Testhage holder styr på vanningen: legg inn planter med navn og hvor mange dager det skal gå mellom hver vanning.",
-      "Forsiden viser plantene med den som trenger vann først øverst, og en knapp «Vannet nå» på hver.",
-      "Velg selv klokkeslettet for varselet i Innstillinger. Det kommer de dagene noe trenger vann."
-    ]
-  },
-  {
     "versjon": "0.1.0",
     "dato": "31.12.2026",
     "punkter": [

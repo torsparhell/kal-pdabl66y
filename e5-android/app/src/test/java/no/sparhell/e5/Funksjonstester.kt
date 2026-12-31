@@ -3,11 +3,6 @@ package no.sparhell.e5
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.hasText
-import org.junit.Assert.assertNull
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -53,16 +48,12 @@ class Funksjonstester {
         FellesTema.glem(ctx)
         no.sparhell.felles.TomApp.glem(ctx); no.sparhell.felles.Chat.meldinger.value = emptyList()
         Konto.init(ctx)
-        Lager.nullstill(); Lager.slettFil(ctx, "test"); Sky.glem(ctx, "test"); no.sparhell.felles.angreBoble.value = null
-        ctx.getSharedPreferences("varsel", Context.MODE_PRIVATE).edit().clear().commit()
-        ctx.getSharedPreferences("varsler", Context.MODE_PRIVATE).edit().putBoolean("spurt", true).commit()
-        Klokke.naa = { java.time.Instant.parse("2027-01-20T09:00:00Z") }
         Oppdatering.nyVersjon.value = null; Oppdatering.nytt.value = emptyList()
         ctx.getSharedPreferences("oppdatering", Context.MODE_PRIVATE).edit().putString("sist_sett", Oppdatering.versjon(ctx)).commit()
         nettForTest = { metode, _, _ -> if (metode == "GET") 200 to "[]" else 201 to "[{}]" }
     }
 
-    @After fun ferdig() { nettForTest = null; Klokke.naa = { java.time.Instant.now() } }
+    @After fun ferdig() { nettForTest = null }
 
     private fun start() { rule.setContent { ElisabethTema { SkjulForSkjermbilde { NyApp() } } }; rule.waitForIdle() }
     private fun finnes(tekst: String) = rule.onAllNodesWithText(tekst, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -71,8 +62,7 @@ class Funksjonstester {
     fun appen_starter_og_innstillingene_apnes() {
         start()
         assertEquals("e5", AppInfo.nokkel)
-        assertTrue("Claude-knappen mangler", finnes("Claude")); assertTrue("Skallet er ikke borte", !AppInfo.tomApp && !finnes("Appen din lages nå"))
-        assertTrue("Tomtilstanden mangler", finnes("Ingen planter ennå"))
+        assertTrue("Claude-knappen mangler", finnes("Claude"))
         rule.onNodeWithContentDescription("Innstillinger").performClick()
         rule.waitForIdle()
         assertTrue("Kontoen vises ikke", finnes("test@eksempel.no"))
@@ -81,158 +71,30 @@ class Funksjonstester {
         assertTrue("Kom ikke tilbake", finnes("Claude"))
     }
 
-    // ── Testhage: vanning av planter. Alle navn og tall er oppdiktet. ──
-    private class Konto2(var e5: org.json.JSONObject? = null) {
-        private var nr = 0; private var tid = "t0"
-        @Synchronized fun svar(m: String, sti: String, body: String?): Pair<Int, String> {
-            if (sti.startsWith("/rest/v1/trening_data") && (m != "GET" || "app=eq.e5" in sti)) {
-                if (m == "GET") return 200 to (if (e5 == null) "[]" else org.json.JSONArray().put(org.json.JSONObject().put("data", e5).put("oppdatert", tid)).toString())
-                e5 = org.json.JSONObject(body!!).getJSONObject("data"); tid = "e${++nr}"; return 201 to "[{}]"
-            }
-            return if (m == "GET") 200 to "[]" else 201 to "[{}]"
-        }
-    }
-    private fun medKonto(e5: org.json.JSONObject? = null) = Konto2(e5).also { k -> nettForTest = k::svar }
-    private fun data() = Lager.last(ctx)
-    private fun plante(navn: String) = data().aktive.single { it.navn == navn }
-    private fun idag() = Klokke.idag()
-    private fun lag(navn: String, dager: Int, sist: java.time.LocalDate? = null) { val id = nyId(); Handling.lagre(ctx, id, navn, dager); if (sist != null) Lager.endre(ctx) { d -> d.copy(planter = d.planter.map { if (it.id == id) it.copy(sistVannet = sist, endret = stempel()) else it }) } }
-    private fun send() = kotlinx.coroutines.runBlocking { Sky.sendAlt(ctx) }
-    private fun trykk(tekst: String) {
-        val n = rule.onNode(androidx.compose.ui.test.hasText(tekst) and androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasSetTextAction().not())
-        runCatching { n.performScrollTo() }
-        n.performClick(); rule.waitForIdle()
-    }
-    private fun trykkPaa(beskrivelse: String) { rule.onNodeWithContentDescription(beskrivelse).performClick(); rule.waitForIdle() }
-    private fun skriv(navn: String, tekst: String) {
-        val f = rule.onNode(androidx.compose.ui.test.hasText(navn, substring = true) and androidx.compose.ui.test.hasSetTextAction())
-        f.performTextReplacement(tekst); rule.waitForIdle()
-    }
-    private fun rekkefolge(vararg navn: String): List<String> {
-        val y = navn.associateWith { n -> rule.onAllNodesWithText(n, useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y }
-        return navn.sortedBy { y[it] }
-    }
-
-    @Test
-    fun ny_plante_legges_inn_med_navn_og_dager_og_lagres_i_kontoen() {
-        val k = medKonto(); start()
-        trykkPaa("Ny plante"); skriv("Navn", "Testplante A"); skriv("Dager", "5"); trykk("Lagre")
-        assertTrue(finnes("Testplante A")); assertTrue(finnes("Hver 5. dag"))
-        val p = plante("Testplante A"); assertEquals(5, p.dagerMellom); assertNull(p.sistVannet)
-        assertTrue(send()); assertEquals("Testplante A", k.e5!!.getJSONArray("planter").getJSONObject(0).getString("navn"))
-    }
-
-    @Test
-    fun plante_uten_navn_eller_med_ugyldig_antall_dager_kan_ikke_lagres() {
-        medKonto(); start();
-        trykkPaa("Ny plante")
-        rule.onNode(androidx.compose.ui.test.hasText("Lagre") and androidx.compose.ui.test.hasClickAction()).assertIsNotEnabled()
-        skriv("Navn", "Testplante A"); skriv("Dager", "0")
-        rule.onNode(androidx.compose.ui.test.hasText("Lagre") and androidx.compose.ui.test.hasClickAction()).assertIsNotEnabled()
-        assertTrue(finnes("mellom 1 og 365")); assertTrue(data().aktive.isEmpty())
-    }
-
-    @Test
-    fun forsiden_viser_den_som_trenger_vann_forst_og_hver_plante_har_knappen_vannet_na() {
-        medKonto(); val i = idag()
-        lag("Testplante C", 7, i.minusDays(1)); lag("Testplante A", 3, i.minusDays(5)); lag("Testplante B", 10, i.minusDays(2)); lag("Testplante D", 2)
-        start()
-        // A er 2 dager over tiden, D er ikke vannet ennå (i dag), C er vannet for 1 dag siden (om 6 dager), B (om 8 dager)
-        assertEquals(listOf("Testplante A", "Testplante D", "Testplante C", "Testplante B"), rekkefolge("Testplante A", "Testplante B", "Testplante C", "Testplante D"))
-        assertEquals(4, rule.onAllNodesWithText("Vannet nå", useUnmergedTree = true).fetchSemanticsNodes().size)
-        assertTrue(finnes("Skulle vært vannet for 2 dager siden")); assertTrue(finnes("Ikke vannet ennå")); assertTrue(finnes("Vannes om 6 dager"))
-    }
-
-    @Test
-    fun vannet_na_setter_dagen_flytter_planten_nedover_og_kan_angres() {
-        val k = medKonto(); val i = idag()
-        lag("Testplante A", 3, i.minusDays(5)); lag("Testplante B", 2, i.minusDays(1))
-        start()
-        assertEquals(listOf("Testplante A", "Testplante B"), rekkefolge("Testplante A", "Testplante B"))
-        rule.onAllNodes(androidx.compose.ui.test.hasText("Vannet nå") and androidx.compose.ui.test.hasClickAction())[0].performClick(); rule.waitForIdle()
-        assertEquals(i, plante("Testplante A").sistVannet); assertTrue(finnes("Vannes om 3 dager"))
-        assertEquals(listOf("Testplante B", "Testplante A"), rekkefolge("Testplante A", "Testplante B"))
-        rule.waitUntil(10_000) { finnes("Testplante A er vannet") }
-        trykk("Angre"); assertEquals(i.minusDays(5), plante("Testplante A").sistVannet)
-        assertTrue(send()); assertEquals(2, k.e5!!.getJSONArray("planter").length())
-    }
-
-    @Test
-    fun plante_kan_endres_og_slettes_med_angre() {
-        medKonto(); lag("Testplante A", 3); start()
-        trykk("Testplante A"); skriv("Navn", "Testplante B"); skriv("Dager", "9"); trykk("Lagre")
-        assertEquals(9, plante("Testplante B").dagerMellom); assertTrue(finnes("Hver 9. dag"))
-        trykk("Testplante B"); trykk("Slett planten"); rule.waitUntil(10_000) { finnes("Testplante B er slettet") }
-        assertTrue(data().aktive.isEmpty()); assertTrue(finnes("Ingen planter ennå"))
-        trykk("Angre"); assertEquals(1, data().aktive.size)
-    }
-
-    @Test
-    fun varselet_kommer_bare_nar_noe_trenger_vann_og_klokkeslettet_velges_selv() {
-        medKonto(); val i = idag(); lag("Testplante A", 7, i); lag("Testplante B", 3, i.minusDays(4))
-        org.robolectric.Shadows.shadowOf(ctx as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        val nm = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java))
-        fun kjor() = kotlinx.coroutines.runBlocking { androidx.work.testing.TestListenableWorkerBuilder<VarselJobb>(ctx).build().doWork() }
-        kjor(); val v = nm.allNotifications.single()
-        assertEquals("En plante trenger vann", v.extras.getString("android.title")); assertEquals("Testplante B", v.extras.getString("android.text"))
-        ctx.getSystemService(android.app.NotificationManager::class.java).cancelAll(); Handling.vannet(ctx, plante("Testplante B").id, i); kjor(); assertTrue("Ingenting trenger vann", nm.allNotifications.isEmpty())
-        ctx.getSystemService(android.app.NotificationManager::class.java).cancelAll(); VarselValg.settPaa(ctx, false); Lager.endre(ctx) { d -> d.copy(planter = d.planter.map { it.copy(sistVannet = i.minusDays(30), endret = stempel()) }) }
-        kjor(); assertTrue("Varselet er slått av", nm.allNotifications.isEmpty())
-        // Klokkeslettet: første kl. 07:30 når klokka er 08:00 lokal tid er neste dag, ellers samme dag
-        val naa = java.time.ZonedDateTime.of(2027, 1, 20, 8, 0, 0, 0, java.time.ZoneId.of("Europe/Oslo"))
-        assertEquals(java.time.Duration.ofMinutes(60).toMillis() + 1000, VarselJobb.ventMs(naa, 9 * 60))
-        assertEquals(java.time.Duration.ofHours(23).plusMinutes(30).toMillis() + 1000, VarselJobb.ventMs(naa, 7 * 60 + 30))
-    }
-
-    @Test
-    fun klokkeslett_og_varsel_stilles_i_innstillingene() {
-        medKonto(); start(); trykkPaa("Innstillinger")
-        assertTrue(finnes("Varsel når noe trenger vann")); assertTrue(finnes("08:00"))
-        trykk("Klokkeslett"); assertTrue(finnes("Klokkeslett for varsel"))
-        trykk("Lagre klokkeslettet"); assertTrue(finnes("Varsel når noe trenger vann"))
-        assertEquals(8 * 60, VarselValg.minutt(ctx))
-        VarselValg.settMinutt(ctx, 19 * 60 + 15); assertEquals("19:15", VarselValg.tekst(VarselValg.minutt(ctx)))
-        trykk("Varsel når noe trenger vann"); assertTrue(!VarselValg.paa(ctx))
-        trykk("Varsel når noe trenger vann"); assertTrue(VarselValg.paa(ctx))
-    }
-
-    @Test
-    fun to_telefoner_slas_sammen_og_slett_alle_dataene_tommer_kontoen() {
-        val annen = Json.tilJson(Data(listOf(Plante("annen", "Testplante B", 4, null, 5, 5)))).put("framtid", "beholdes")
-        val k = medKonto(annen); lag("Testplante A", 3); assertTrue(send())
-        assertEquals("beholdes", k.e5!!.getString("framtid")); assertEquals(2, Json.fraJson(k.e5!!).aktive.size)
-        start(); trykkPaa("Innstillinger"); trykk("Slett alle dataene mine"); trykk("Slett alle plantene")
-        rule.waitUntil(10_000) { data().planter.isEmpty() }
-        assertEquals(0, k.e5!!.getJSONArray("planter").length()); assertTrue(k.e5!!.getLong("slettetAlt") > 0)
-    }
-
-    @Test
-    fun fellesmodulen_er_koblet_paa_i_den_ferdige_appen() {
-        assertTrue(!AppInfo.tomApp); assertTrue(no.sparhell.felles.Skjul.iDenneAppen)
-        assertEquals("trening-claude", AppInfo.claudeFunksjon); assertEquals(R.drawable.ic_varsel, AppInfo.varselIkon)
-        assertEquals("Testhage", ctx.getString(R.string.app_navn))
-    }
-
-    @Test
-    fun appen_heter_testhage_under_ikonet_i_chatten_og_pa_forsiden() {
-        assertEquals("Testhage", ctx.getString(R.string.app_navn)); start()
-        assertEquals("Testhage", AppInfo.navn); rule.onNode(androidx.compose.ui.test.hasText("Testhage")).assertExists()
-    }
-
-    @Test
-    fun plantene_leses_fra_lagret_json_ogsa_med_ukjent_innhold() {
-        val d = Json.fraJson(org.json.JSONObject("""{"planter":[{"id":"a","navn":"Testplante A","dagerMellom":0,"sistVannet":"2027-01-01"},{"navn":"uten id"}]}"""))
-        assertEquals(1, d.planter.size); assertEquals(1, d.planter.single().dagerMellom)
-        assertEquals("Trenger vann i dag", vannTekst(Plante("x", "A", 3, java.time.LocalDate.parse("2027-01-17")), java.time.LocalDate.parse("2027-01-20")))
-        assertEquals("Vannes i morgen", vannTekst(Plante("x", "A", 3, java.time.LocalDate.parse("2027-01-18")), java.time.LocalDate.parse("2027-01-20")))
-    }
-
-    // ── Den tomme appen (23.12.2026): prøver fellesmodulen. Selve skallet er byttet ut med innholdet. ──
+    // ── Den tomme appen (23.12.2026). «tom_app_i_skallet» tas bort når innholdet lages, resten prøver fellesmodulen og blir stående. ──
     private fun status(s: String?) { nettForTest = { m, sti, _ -> if (sti.startsWith("/rest/v1/rpc/elisabeth_app_status")) 200 to (if (s == null) "null" else """{"navn":"Testapp A","status":"$s"}""") else if (m == "GET") 200 to "[]" else 201 to "[{}]" } }
     private fun varsler(paa: Boolean) = org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(paa)
     private fun visStart() { rule.setContent { ElisabethTema { no.sparhell.felles.Startskjerm() } }; rule.waitForIdle() }
     private fun vent(t: String) { rule.waitUntil(10_000) { finnes(t) } }
     private fun tilstand(navn: String, t: String) = rule.onNode(androidx.compose.ui.test.hasText(navn) and androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, t)).assertExists()
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun tom_app_i_skallet() {
+        varsler(false); status("lages"); start(); vent("Appen din lages nå"); vent("Testapp A"); vent("Få varsel når den er klar")
+        tilstand("Bestilt", "Ferdig"); tilstand("Lages", "Pågår"); tilstand("Klar", "Ikke ennå")
+        val bilde = { navn: String -> rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/$navn.png") }
+        val sett = { s: String -> status(s); kotlinx.coroutines.runBlocking { no.sparhell.felles.TomApp.hent(ctx) }; vent(if (s == "klar") "Appen din er klar" else "Appen din lages nå") }
+        val eget = no.sparhell.felles.Fargetema.valgt.value
+        for ((navn, tema) in listOf("mork" to eget, "lys" to no.sparhell.felles.Tema.LYST)) {
+            rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, tema) }
+            for (s in listOf("bestilt", "lages", "kontroll", "sendes", "klar")) { sett(s); bilde("tom-app-$navn-$s") }
+        }
+        vent("Åpne Google Play")
+        rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, eget) }
+        assertEquals("Navnet i chatten og varslene er hennes", "Testapp A", AppInfo.navn)
+    }
 
     /** Med varslene på, og med dobbelt så stor skrift. */
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
@@ -242,7 +104,7 @@ class Funksjonstester {
         varsler(true); status("lages"); var skrift by androidx.compose.runtime.mutableStateOf(1f)
         rule.setContent {
             val d = androidx.compose.ui.platform.LocalDensity.current
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, skrift)) { ElisabethTema { no.sparhell.felles.Startskjerm() } }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, skrift)) { ElisabethTema { NyApp() } }
         }
         vent("Du får et varsel når den er klar."); rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-varsler-paa.png")
         rule.runOnUiThread { skrift = 2f }; rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/skjermbilder/tom-app-stor-skrift.png")

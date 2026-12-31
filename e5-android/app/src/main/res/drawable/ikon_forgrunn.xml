@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Laget av trening/ny-app/ikon.py av tegningen hun valgte. Endres ikke for hånd. -->
+<!-- Midlertidig ikon (en stjerne). Byttes med tegningen hun valgte (trening/ny-app/ikon.py). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#A3E635" android:pathData="M54,21.5C70.51,41.1 78.25,55.03 77.21,63.29C77.21,76.11 66.82,86.5 54,86.5C41.18,86.5 30.79,76.11 30.79,63.29C29.75,55.03 37.49,41.1 54,21.5Z" />
-    <path android:fillColor="#0F172A" android:pathData="M51.68,78.76L51.68,60.19C51.68,58.91 52.72,57.87 54,57.87L54,57.87C55.28,57.87 56.32,58.91 56.32,60.19L56.32,78.76C56.32,80.04 55.28,81.08 54,81.08L54,81.08C52.72,81.08 51.68,80.04 51.68,78.76Z" />
-    <path android:fillColor="#0F172A" android:pathData="M53.09,65.52C51.5,67.79 46.8,67.25 42.6,64.31C38.4,61.37 36.29,57.14 37.88,54.86C39.47,52.59 44.17,53.13 48.37,56.07C52.57,59.01 54.69,63.24 53.09,65.52Z" />
-    <path android:fillColor="#0F172A" android:pathData="M70.12,54.86C71.71,57.14 69.6,61.37 65.4,64.31C61.2,67.25 56.5,67.79 54.91,65.52C53.31,63.24 55.43,59.01 59.63,56.07C63.83,53.13 68.53,52.59 70.12,54.86Z" />
+    <path android:fillColor="#7C95E8" android:pathData="M54,28 L61,47 L80,54 L61,61 L54,80 L47,61 L28,54 L47,47 Z" />
 </vector>
