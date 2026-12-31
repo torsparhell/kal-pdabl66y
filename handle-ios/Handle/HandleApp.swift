@@ -6,10 +6,17 @@ import SwiftUI
 @main
 struct HandleApp: App {
     @StateObject private var lager = HandleLager.felles
+    @Environment(\.scenePhase) private var fase
 
     init() {
         HandleKonto.koble()
         HandleRing.koble()
+        HandleOppsett.etterEndring = { HandleWidgetSkriver.skriv() }
+        let loggUt = HandleOppsett.loggUt
+        HandleOppsett.loggUt = {
+            loggUt?()
+            HandleWidgetSkriver.skriv()
+        }
         HandleOppsett.knappFarge = Color(red: 0x23 / 255, green: 0x79 / 255, blue: 0x4A / 255)
         HandleOppsett.loggInnArk = { AnyView(HandleInnlogging(iArk: true)) }
         #if os(iOS)
@@ -19,14 +26,18 @@ struct HandleApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if lager.maaLoggeInnForst {
-                // Innloggingen vises i hovedvinduet med en gang den mangler (Tor 2.12.2026). Er lista hentet før,
-                // blir den stående med «Logg inn» øverst.
-                HandleInnlogging()
-            } else {
-                NavigationStack { HandleListeView() }
-                    .task { await HandleRing.oppdater() }
+            Group {
+                if lager.maaLoggeInnForst {
+                    // Innloggingen vises i hovedvinduet med en gang den mangler (Tor 2.12.2026). Er lista hentet før,
+                    // blir den stående med «Logg inn» øverst.
+                    HandleInnlogging()
+                } else {
+                    NavigationStack { HandleListeView() }
+                        .task { await HandleRing.oppdater() }
+                }
             }
+            // Widgeten får lista slik den står når appen tas fram eller legges bort
+            .onChange(of: fase, initial: true) { HandleWidgetSkriver.skriv() }
         }
     }
 }

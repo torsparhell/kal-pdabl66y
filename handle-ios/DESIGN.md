@@ -49,3 +49,9 @@ Tor: «Lag smart støtte for lenker i Handle-appene så den istedenfor bare vise
 - Raden: navnet på linje 1, domenet med «åpne»-symbol på linje 2, begge i systemets lenkefarge (Android: appens farge, understreket). Hele navnefeltet åpner adressen. Sirkelen og Slett er som før.
 - Samme korte navn i «Ny vare», angre-boblen, «Handlet», «Pleier å kjøpe», Gjørelistes rad og anropet «Ring meg».
 - Sidetittelen hentes av enheten (bare https, 8 sekunder, høyst 256 kB, huskes). Svarer ikke siden, brukes navnet i adressen. Aldri «…».
+
+## Widget: handlelista på låst skjerm (31.12.2026)
+- Widgeten «Handlelista»: låst skjerm (rektangel med varene, rund med antallet, linja over klokka), og liten, medium og stor (hjemskjermen, Smart-stabelen; den lille også i StandBy). Trykk åpner Handle. Ingen knapper i widgeten.
+- Aldri kuttede navn: så mange hele varer som får plass, så «og N til».
+- Data: appen skriver et bilde av lista i den delte nøkkelringen (`Delt/HandleWidgetBilde.swift`). Mens tilgangsnøkkelen gjelder (rundt en time etter at appen sist var i bruk), henter widgeten selv, omtrent hvert kvarter (iOS bestemmer). Etter det står lista fra sist, med klokkeslettet på medium og stor.
+- Apple Watch: en iPhone-widget vises ikke på klokka. Det krever en egen klokkeapp (ikke laget).

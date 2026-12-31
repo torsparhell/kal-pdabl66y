@@ -51,20 +51,23 @@ jobs:
                           "aud": "appstoreconnect-v1"}, nokkel, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
         h = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
         url = "https://api.appstoreconnect.apple.com/v1/bundleIds"
-        r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.handle", headers=h), timeout=30))
-        if any(d["attributes"]["identifier"] == "no.sparhell.handle" for d in r["data"]):
-            print("Bundle-ID-en finnes allerede")
-        else:
-            body = {"data": {"type": "bundleIds", "attributes": {"identifier": "no.sparhell.handle", "name": "Handle", "platform": "IOS"}}}
+        for ident, navn in [("no.sparhell.handle", "Handle"), ("no.sparhell.handle.widgets", "Handle Widgets")]:
+            r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=" + ident, headers=h), timeout=30))
+            if any(d["attributes"]["identifier"] == ident for d in r["data"]):
+                print("Finnes allerede:", ident)
+                continue
+            body = {"data": {"type": "bundleIds", "attributes": {"identifier": ident, "name": navn, "platform": "IOS"}}}
             try:
                 urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"), timeout=30)
-                print("Registrerte no.sparhell.handle")
+                print("Registrerte", ident)
             except urllib.error.HTTPError as e:
-                print("::warning::Kunne ikke registrere:", e.code, e.read().decode()[:500])
+                print("::warning::Kunne ikke registrere:", ident, e.code, e.read().decode()[:500])
         PY
       etter_arkiv: |
         # Ad hoc-signer arkivet før skysigneringen
         APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)
-        for x in "$APP"/PlugIns/*.appex; do [ -d "$x" ] && codesign --force --sign - --generate-entitlement-der "$x"; done
+        # Widgeten først (innerst først), med sin egen nøkkelringgruppe
+        test -d "$APP/PlugIns/HandleWidgets.appex" || { echo "::error::Widgeten mangler i arkivet"; exit 1; }
+        codesign --force --sign - --generate-entitlement-der --entitlements handle-ios/HandleWidgets.entitlements "$APP/PlugIns/HandleWidgets.appex"
         codesign --force --sign - --generate-entitlement-der --entitlements handle-ios/Handle.entitlements "$APP"
         codesign -dv "$APP" 2>&1 | grep -E "Identifier|Signature"
