@@ -1,3 +1,4 @@
+import { useStaa } from '../kryss';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { form, type Gjor, Hjerte, Kn, Kort, Pynteskalle, Rad, Rader, Ring, Rolig, Spalter, Tx, useStil, valgt } from './elisabeth-felles';
@@ -28,6 +29,7 @@ const Linjer = ({ l, n, gap, children }: { l: Del[]; n: number; gap: number; chi
 
 function Inni({ p, d, g, kan }: { p: FlisProps; d: DagenData; g: Gjor; kan: boolean }) {
   const f = form(p), s = useStil(), l = deler(d, g, kan), hjerter = valgt(p, 'utseende', 'ringer') === 'hjerter';
+  const vaner = useStaa(d.vaner?.vaner ?? [], (x) => gjort(x), (a) => [...a].sort((x, y) => Number(gjort(x)) - Number(gjort(y)))).vis;
   if (!l.length) return <Rolig p={p} bilde={<Pynteskalle str={p.h === 1 && !p.stor ? 80 : 130} />} hode="Ny dag" under="Det du logger i appene dine, samles her." />;
   const Merke = ({ x, str }: { x: Del; str: number }) => hjerter
     ? <View style={{ width: str, height: str, alignItems: 'center', justifyContent: 'center' }}><View style={{ position: 'absolute' }}><Hjerte str={str} farge={s.kort2} /></View><View style={{ position: 'absolute', bottom: str * 0.04, left: 0, right: 0, height: str * 0.92 * Math.min(1, x.andel), overflow: 'hidden', justifyContent: 'flex-end' }}><Hjerte str={str} farge={s.aksent} /></View><Tx str={str * 0.23} vekt="800" farge={x.andel > 0.5 ? s.paAksent : s.tekst} style={{ marginBottom: str * 0.12 }}>{x.tall}</Tx></View>
@@ -41,7 +43,7 @@ function Inni({ p, d, g, kan }: { p: FlisProps; d: DagenData; g: Gjor; kan: bool
   const v = d.vaner, andre = l.filter((x) => x.id !== 'vaner');
   return (
     <Spalter>
-      {v?.vaner.length ? <View style={{ flex: 1, gap: 12 }}>{rad(l[0], 92)}<Rader p={p} hele rader={[...v.vaner].sort((a, b) => Number(gjort(a)) - Number(gjort(b))).map((x) => ({ id: x.id, rad: <VaneRad v={x} p={p} trykk={kan ? () => trykkVane(g, v, x) : undefined} /> }))} /></View> : null}
+      {v?.vaner.length ? <View style={{ flex: 1, gap: 12 }}>{rad(l[0], 92)}<Rader p={p} hele rader={vaner.map((x) => ({ id: x.id, rad: <VaneRad v={x} p={p} trykk={kan ? () => trykkVane(g, v, x) : undefined} /> }))} /></View> : null}
       <View style={{ flex: 1.5 }}><Linjer l={andre} n={2} gap={14}>{(x) => <Kort key={x.id} stil={{ flex: 1, justifyContent: 'space-between' }}><Rad stil={{ gap: 14 }}><View style={{ flex: 1 }}><Tx str={26} vekt="800">{x.navn}</Tx><Tx str={18} svak>{x.under}</Tx></View></Rad><View style={{ alignItems: 'center' }}>{x.id === 'vann' ? <Flaske andel={x.andel} str={128} /> : <Merke x={x} str={124} />}</View>{x.knapp ? <Rad>{x.knapp}</Rad> : <View style={{ height: 1 }} />}</Kort>}</Linjer></View>
     </Spalter>
   );

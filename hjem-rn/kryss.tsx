@@ -5,24 +5,27 @@ import { useRolig } from './bevegelse';
 import { Ikon } from './felles';
 
 // Den ene animasjonen for alt som krysses av eller trykkes «Gjort» på (Tor 31.12.2026): haken spretter og spinner, et lysglimt
-// med ringer og partikler der fingeren er, raden glir ut, de andre glir mykt på plass og nye toner inn. Nye fliser med
-// avkryssing bruker det samme: feir(e) i trykket, <Hake> rundt symbolet, og useUt() når raden skal bort.
+// med ringer og partikler der fingeren er. Raden står stille i PAUSE mens det spiller, og glir så ned til de andre avkryssede
+// (eller ut nedover der de ikke vises). Nye toner inn. Nye fliser med avkryssing bruker det samme: feir(e) i trykket, <Hake>
+// rundt symbolet, og useStaa() (raden blir i lista), useUt() (kilden tar den bort) eller useSenere() (kallet venter).
 // Med «Reduser bevegelse» blir det bare haptikken.
 
 let rolig = false;
 AccessibilityInfo.isReduceMotionEnabled?.().then((r) => { rolig = r; });
 AccessibilityInfo.addEventListener?.('reduceMotionChanged', (r) => { rolig = r; });
 
-/** Så lenge en avkrysset rad står før den er borte */
-export const UT_TID = 800;
+/** Så lenge en avkrysset rad står helt stille: animasjonen ferdig og litt til */
+export const PAUSE = 1400;
+/** Så lenge det går før en rad som skal ut, er borte: pausen og glidningen ned */
+export const UT_TID = PAUSE + 450;
 
 /** Neste oppsett glir på plass i stedet for å hoppe. Kalles rett før endringen. */
 export function mykt() {
   if (rolig) return;
   LayoutAnimation.configureNext({
-    duration: 450,
+    duration: 600,
     create: { type: 'easeInEaseOut', property: 'opacity' },
-    update: { type: 'spring', springDamping: 0.75 },
+    update: { type: 'easeInEaseOut' },
     delete: { type: 'easeOut', property: 'opacity', duration: 180 },
   });
 }
@@ -124,16 +127,16 @@ export function Hake({ paa, children, stil }: { paa: boolean; children: ReactNod
 
 // MARK: Raden ut og inn
 
-/** Raden tar et lite byks og glir ut til høyre etter at haken har fått spinne */
+/** For rader som skal bort: står stille i pausen, og glir så ned og ut */
 export function GlidUt({ ut, children, stil }: { ut: boolean; children: ReactNode; stil?: StyleProp<ViewStyle> }) {
   const stille = useRolig(), a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!ut || stille) { a.setValue(0); return; }
-    const u = Animated.sequence([Animated.delay(UT_TID - 340), Animated.timing(a, { toValue: 1, duration: 320, easing: Easing.in(Easing.back(1.6)), useNativeDriver: true })]);
+    const u = Animated.sequence([Animated.delay(PAUSE), Animated.timing(a, { toValue: 1, duration: UT_TID - PAUSE, easing: Easing.inOut(Easing.quad), useNativeDriver: true })]);
     u.start();
     return () => u.stop();
   }, [ut, stille]);
-  return <Animated.View style={[stil, { opacity: a.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 1, 0], extrapolate: 'clamp' }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, 140] }) }] }]}>{children}</Animated.View>;
+  return <Animated.View style={[stil, { opacity: a.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.8, 0] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, 70] }) }] }]}>{children}</Animated.View>;
 }
 
 /** Toner inn: en ny rad (`ny` ved første tegning), eller en som får plass først nå (`synlig`) */
@@ -161,7 +164,8 @@ export function useNye() {
   };
 }
 
-/** Det som er krysset av: står igjen i UT_TID med haken (`paa`), og er så borte. `ider` er det kilden har nå, så det kommer
+/** Det som er krysset av: står igjen i pausen med haken (`paa`), glir ned (GlidUt) og er så borte. Så lenge noe står,
+ *  flytter ingen rad seg, heller ikke når det kommer nye data. `ider` er det kilden har nå, så det kommer
  *  tilbake hvis han angrer. Raden blir stående ut animasjonen selv om kilden alt har tatt den bort. */
 export function useUt(ider?: string[]) {
   const [paa, settPaa] = useState<string[]>([]), [borte, settBorte] = useState<string[]>([]);
@@ -190,12 +194,45 @@ export function useUt(ider?: string[]) {
   };
   /** Lista som skal tegnes. `liste` skiller to lister i samme flis. */
   const vis = <X extends { id: string }>(a: X[], liste = 'a'): X[] => {
-    const ut = a.filter((x) => !borte.includes(x.id));
-    ((forrige.current[liste] ?? []) as X[]).forEach((x, i) => { if (paa.includes(x.id) && !borte.includes(x.id) && !ut.some((y) => y.id === x.id)) ut.splice(Math.min(i, ut.length), 0, x); });
+    const foer = (forrige.current[liste] ?? []) as X[], na = new Map(a.map((x) => [x.id, x]));
+    const ut = (paa.length && foer.length ? foer.map((x) => na.get(x.id) ?? x) : a).filter((x) => !borte.includes(x.id));
     forrige.current[liste] = ut;
     return ut;
   };
   return { paa, ta, tilbake, vis, erPaa: (id: string) => paa.includes(id) };
+}
+
+/** Lister der avkryssede blir stående i lista: `ordne` gir rekkefølgen (avkryssede nederst). Den som nettopp ble krysset av
+ *  (her eller av den andre) holder hele lista stille i `tid`, og så glir den ned. `tid` er UT_TID når raden skal ut av lista. */
+export function useStaa<X extends { id: string }>(alle: X[], ferdig: (x: X) => boolean, ordne: (a: X[]) => X[], tid: number = PAUSE) {
+  const [, tegn] = useState(0);
+  const ur = useRef(new Map<string, ReturnType<typeof setTimeout>>()), var_ = useRef(new Map<string, boolean>()), forrige = useRef<X[]>([]);
+  useEffect(() => () => { ur.current.forEach(clearTimeout); }, []);
+  const vistFoer = new Set(forrige.current.map((x) => x.id));
+  for (const x of alle) {
+    const d = ferdig(x);
+    if (d && var_.current.get(x.id) === false && vistFoer.has(x.id)) ur.current.set(x.id, setTimeout(() => { ur.current.delete(x.id); mykt(); tegn((n) => n + 1); }, tid));
+    else if (!d && ur.current.has(x.id)) { clearTimeout(ur.current.get(x.id)); ur.current.delete(x.id); }
+    var_.current.set(x.id, d);
+  }
+  const na = new Map(alle.map((x) => [x.id, x]));
+  const vis = ur.current.size ? forrige.current.map((x) => na.get(x.id) ?? x) : ordne(alle);
+  forrige.current = vis;
+  return { vis, holdt: (id: string) => ur.current.has(id) };
+}
+
+/** Knapper der selve kallet venter til pausen er over, så ingenting flytter seg før det. Går også om flisa lukkes imens.
+ *  `etter`: så lenge raden holdes borte etterpå, der det tar litt før kilden svarer. */
+export function useSenere() {
+  const [venter, sett] = useState<string[]>([]), tatt = useRef(new Set<string>());
+  const ta = (id: string, gjor: () => void, tid: number = UT_TID, etter = 0) => {
+    if (tatt.current.has(id)) return false;
+    tatt.current.add(id); sett((a) => [...a, id]);
+    const slipp = () => { tatt.current.delete(id); mykt(); sett((a) => a.filter((x) => x !== id)); };
+    setTimeout(() => { mykt(); gjor(); if (etter) setTimeout(slipp, etter); else slipp(); }, tid);
+    return true;
+  };
+  return { ta, venter: (id: string) => venter.includes(id) };
 }
 
 const st = StyleSheet.create({

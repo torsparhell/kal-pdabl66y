@@ -1,4 +1,4 @@
-import { feir, Hake } from '../kryss';
+import { feir, Hake, PAUSE } from '../kryss';
 import { createContext, type ReactNode, useContext } from 'react';
 import { Pressable, useColorScheme, View } from 'react-native';
 import { Knp, lys, Ramme, Tx, useToner } from '../egne/deler';
@@ -154,5 +154,5 @@ function Innmat({ v, d, b, h, forst, trykk }: { v: Kortinnhold; d: ReturnType<ty
 /** Sirkelen fra Gjøreliste: ett trykk er gjort, med Angre i bobla */
 function Kryss({ navn, trykk }: { navn: string; trykk: () => void }) {
   const [paa, sett] = useHuket();
-  return <Pressable onPress={(e) => { if (paa) return; feir(e); sett(true); trykk(); }} accessibilityRole="button" accessibilityLabel={`Kryss av ${navn}`} hitSlop={6} style={({ pressed }) => [{ width: KRYSS, height: KRYSS, marginLeft: -6, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Hake paa={paa}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={30} farge={paa ? '#34C759' : lys('#1F7A4D')} /></Hake></Pressable>;
+  return <Pressable onPress={(e) => { if (paa) return; feir(e); sett(true); setTimeout(trykk, PAUSE); }} accessibilityRole="button" accessibilityLabel={`Kryss av ${navn}`} hitSlop={6} style={({ pressed }) => [{ width: KRYSS, height: KRYSS, marginLeft: -6, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Hake paa={paa}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={30} farge={paa ? '#34C759' : lys('#1F7A4D')} /></Hake></Pressable>;
 }

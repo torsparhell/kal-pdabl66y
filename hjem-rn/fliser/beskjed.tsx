@@ -1,4 +1,4 @@
-import { GlidUt } from '../kryss';
+import { GlidUt, PAUSE, useStaa, UT_TID } from '../kryss';
 import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, useColorScheme, View } from 'react-native';
 import { type Beskjed, useHar, useKilde } from './data';
@@ -25,7 +25,8 @@ function Beskjeder(p: FlisProps) {
   const forTidlig = new Date(na).getHours() < tallValg(p.valg.fraKl, 0);
   const passer = forTidlig ? [] : kilden.filter((b) => (hvem === 'alle' || b.fra === hvem) && (b.festet || forsvinn === 'aldri' || (forsvinn === 'lest' ? !b.sett : na - b.tid < 86400000)))
     .sort((a, b) => (mer ? Number(a.sett) - Number(b.sett) : 0) || Number(!!b.festet) - Number(!!a.festet) || b.tid - a.tid);
-  const beskjeder = borte.vis(passer);
+  const lest = useStaa(kilden, (b) => !!b.sett, () => passer, forsvinn === 'lest' ? UT_TID : PAUSE);
+  const beskjeder = borte.vis(lest.vis);
   const fjern = async (b: B) => { if (!borte.ta(b.id)) return; const s = await gjor('beskjed.fjern', { id: b.id }, 'Beskjeden er tatt bort'); if (!s.ok) borte.tilbake(b.id); };
   const hjerte = (b: B) => gjor('beskjed.hjerte', { id: b.id, paa: !b.hjerte }, b.hjerte ? 'Hjertet er tatt bort' : 'Hjerte sendt');
   const fest = (b: B) => gjor('beskjed.fest', { id: b.id, paa: !b.festet }, b.festet ? 'Lappen er løsnet' : 'Lappen er festet øverst');
@@ -38,7 +39,7 @@ function Beskjeder(p: FlisProps) {
   let inni: ReactNode;
   if (k.status !== 'klar') inni = <Vent kilde={k} navn="beskjedene" koble="beskjeder" ikon="message.fill" tekst="Lapper dere legger igjen til hverandre" p={p} />;
   else if (!beskjeder.length) inni = <Tomt tekst="Ingen beskjeder." ikon={lapp ? 'heart.fill' : undefined} />;
-  else if (p.stor) inni = <Vegg erPaa={borte.erPaa} alle={beskjeder} na={na} gjort={gjort} skjev={paa(p.valg.skjev, true)} lapper={look !== 'tradisjonell' && look !== 'livlig'} b={p.bredde - 32} h={p.hoyde - 84} />;
+  else if (p.stor) inni = <Vegg erPaa={(id: string) => borte.erPaa(id) || (forsvinn === 'lest' && lest.holdt(id))} alle={beskjeder} na={na} gjort={gjort} skjev={paa(p.valg.skjev, true)} lapper={look !== 'tradisjonell' && look !== 'livlig'} b={p.bredde - 32} h={p.hoyde - 84} />;
   else if (lapp) {
     const kol = p.b > 1 ? 2 : 1, rekker = Math.max(1, Math.floor(p.h / 2 + 0.5));
     const antall = look === 'lapp' ? 1 : kol * (p.h === 1 ? 1 : p.h === 2 ? (p.b > 1 ? 1 : 2) : rekker);

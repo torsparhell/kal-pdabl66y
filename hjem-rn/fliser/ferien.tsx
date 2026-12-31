@@ -1,3 +1,4 @@
+import { GlidUt, useStaa, UT_TID } from '../kryss';
 import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -26,6 +27,7 @@ function Flis(p: FlisProps) {
   const na = useNa(60000), g = useGjor(), f = form(p), { profil } = useSkjerm(), l = useLager<Lager>('ferien', { sted: '', fra: '', til: '', pakk: PAKK, plan: [], onsker: [] }, g), [fane, settFane] = useState<'pakk' | 'plan'>('pakk');
   const idag = isoDag(na), sted = l.v.sted, slutt = l.v.til || l.v.fra, tom = !l.v.fra || slutt < idag, fra = tom ? '' : l.v.fra, til = tom ? '' : slutt, n = fra ? dagerFra(na, fra) : 0, her = !tom && fra <= idag;
   const ferievaer = useKilde('vaer.ferie').data, stedene = useKilde('vaer').data, vaer = (ferievaer ?? (stedene as Vaersted[] | undefined)?.find((x) => !!sted && x.sted.toLowerCase() === sted.toLowerCase())) as Vaersted | undefined, vakter = useKilde('vakter').data;
+  const uferdige = useStaa(l.v.pakk, (x) => x.ferdig, (a) => a.filter((x) => !x.ferdig), UT_TID);
   const pakket = l.v.pakk.filter((x) => x.ferdig).length, slag = valgt(p, 'utseende', 'sjo');
   // Neste vinterferie (uke 8), påske og fellesferie: ett trykk, så teller flisa ned
   const aar = new Date(na).getFullYear();
@@ -70,10 +72,10 @@ function Flis(p: FlisProps) {
             </Kolonne>
           </Kolonner>
         ) : f === 'midt' && !tom ? (
-          <Delt venstre={<><Tx str={her ? 40 : 76} vekt="800">{hode}</Tx><Tx str={20}>{under}</Tx>{varmt ? <Tx str={18} svak>{varmt}</Tx> : null}</>} hoyre={<><Rad><Ring andel={pakket / Math.max(1, l.v.pakk.length)} str={40} tykk={6} farge="#FFE08A" /><Tx str={18} vekt="700">{`Pakket ${pakket} av ${l.v.pakk.length}`}</Tx></Rad><Rader p={p} rader={l.v.pakk.filter((x) => !x.ferdig).map((x) => ({ id: x.id, rad: kryss('pakk')(x) }))} /></>} />
+          <Delt venstre={<><Tx str={her ? 40 : 76} vekt="800">{hode}</Tx><Tx str={20}>{under}</Tx>{varmt ? <Tx str={18} svak>{varmt}</Tx> : null}</>} hoyre={<><Rad><Ring andel={pakket / Math.max(1, l.v.pakk.length)} str={40} tykk={6} farge="#FFE08A" /><Tx str={18} vekt="700">{`Pakket ${pakket} av ${l.v.pakk.length}`}</Tx></Rad><Rader p={p} rader={uferdige.vis.map((x) => ({ id: x.id, rad: <GlidUt ut={uferdige.holdt(x.id)}>{kryss('pakk')(x)}</GlidUt> }))} /></>} />
         ) : (
           <><Tx str={tom ? 26 : her ? 32 : 58} vekt="800">{hode}</Tx>{tom ? start : <Tx str={18}>{under}</Tx>}{varmt ? <Tx str={17} svak>{varmt}</Tx> : null}
-            {tom ? <View style={{ flex: 1 }} /> : <><Rad stil={{ marginTop: 4 }}><Ring andel={pakket / Math.max(1, l.v.pakk.length)} str={36} tykk={6} farge="#FFE08A" /><Tx str={17} vekt="700">{`Pakket ${pakket} av ${l.v.pakk.length}`}</Tx></Rad><Rader p={p} rader={l.v.pakk.filter((x) => !x.ferdig).map((x) => ({ id: x.id, rad: kryss('pakk')(x) }))} /></>}</>
+            {tom ? <View style={{ flex: 1 }} /> : <><Rad stil={{ marginTop: 4 }}><Ring andel={pakket / Math.max(1, l.v.pakk.length)} str={36} tykk={6} farge="#FFE08A" /><Tx str={17} vekt="700">{`Pakket ${pakket} av ${l.v.pakk.length}`}</Tx></Rad><Rader p={p} rader={uferdige.vis.map((x) => ({ id: x.id, rad: <GlidUt ut={uferdige.holdt(x.id)}>{kryss('pakk')(x)}</GlidUt> }))} /></>}</>
         )}
     </Ramme>
   );

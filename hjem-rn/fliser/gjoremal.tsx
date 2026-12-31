@@ -42,7 +42,7 @@ function Innhold({ p, na, alle, aapne, poeng, x, grupper }: { p: Props; na: numb
           {!visPoeng ? null : t.livlig ? <><Poengtopp tall={poeng.idag} tekst="poeng i dag" under={under} p={poeng} kjempe /><Statusbrikker p={poeng} /></> : <Hero p={poeng} stort />}
           <Hurtig grupper={grupper} x={x} hoyde={66} />
           <NyOppgave x={x} />
-          {gjort.length ? <><Tx s={18} w="700">Gjort i dag</Tx><Rader mellom={10} rader={gjort.map((g) => ({ id: g.id, rad: <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Sym navn="checkmark.circle.fill" str={22} farge="#34C759" /><Tx s={17} style={{ flex: 1 }}>{g.tekst}</Tx><Tx s={15} svak>{`${g.av ? g.av + ' ' : ''}${kl(g.gjort!)}`}</Tx></View> }))} /></> : null}
+          {gjort.length ? <><Tx s={18} w="700">Gjort i dag</Tx><Rader mellom={10} rader={gjort.filter((g) => !x.nylig.includes(g.id)).map((g) => ({ id: g.id, rad: <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Sym navn="checkmark.circle.fill" str={22} farge="#34C759" /><Tx s={17} style={{ flex: 1 }}>{g.tekst}</Tx><Tx s={15} svak>{`${g.av ? g.av + ' ' : ''}${kl(g.gjort!)}`}</Tx></View> }))} /></> : null}
         </View>
         <View style={{ flex: 1, gap: 12 }}>
           <Brikker mulige={TIDER} valgt={v(p, 'tid', '0')} velg={(tid) => p.settValg({ tid })} />

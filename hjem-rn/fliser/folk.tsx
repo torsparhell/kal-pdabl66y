@@ -1,3 +1,4 @@
+import { GlidUt, useSenere } from '../kryss';
 import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { useNa } from '../nyeFliser';
@@ -11,7 +12,7 @@ const HVA: [string, string, string][] = [['tur', 'figure.hiking', 'en tur'], ['k
 const FARGER = ['#FFC48A', '#C5F277', '#9CC9FF', '#FFB3D1', '#D4C1FF'];
 
 function Flis(p: FlisProps) {
-  const na = useNa(600000), g = useGjor(), f = form(p), vakter = useKilde('vakter').data, kalender = useKilde('kalender').data, l = useLager<{ folk: Person[] }>('folk', { folk: [] }, g), [valgtId, velg] = useState<string | null>(null), [hopp, settHopp] = useState(0);
+  const na = useNa(600000), g = useGjor(), f = form(p), vakter = useKilde('vakter').data, kalender = useKilde('kalender').data, l = useLager<{ folk: Person[] }>('folk', { folk: [] }, g), [valgtId, velg] = useState<string | null>(null), [hopp, settHopp] = useState(0), senere = useSenere();
   const idag = isoDag(na), siste = vakter?.length ? isoDag(Math.max(...vakter.map((v) => v.start))) : '';
   // Dager uten vakt og uten avtaler, så langt vaktene er kjent. Ellers helgene, som et forslag.
   const ledige = Array.from({ length: 28 }, (_, i) => pluss(idag, i + 2)).filter((d) => (siste ? d <= siste && !vakter!.some((v) => isoDag(v.start) === d || (isoDag(v.slutt) === d && v.slag === 'natt')) && !kalender?.some((h) => !h.heldag && isoDag(h.start) === d) : [0, 6].includes(new Date(`${d}T12:00`).getDay())));
@@ -39,7 +40,7 @@ function Flis(p: FlisProps) {
                 <Kort><Tx str={16} vekt="700" svak>{d ? `Utkast til ${dato(d)}` : 'Utkast'}</Tx><Tx str={23}>{utkast(aktiv, d)}</Tx></Kort>
                 <Knapper><Kn sterk ikon="square.and.arrow.up" tekst="Send selv" navn="Åpne utkastet i Del" trykk={() => { del(aktiv, d); }} />{ledige.length > 1 ? <Kn ikon="calendar" tekst="En annen dag" trykk={() => settHopp(hopp + 1)} /> : null}<Kn gjort ikon="checkmark" tekst="Vi traff hverandre" trykk={() => l.gjor('Så hyggelig!', (v) => ({ folk: bytt(v.folk, aktiv.id, (x) => ({ ...x, sist: idag })) }))} /></Knapper>
                 <Tx str={18} vekt="700" svak>Ting å ta opp</Tx>
-                {aktiv.ting.map((t, i) => <Rad key={t + i} stil={{ minHeight: 44 }}><Tx str={19} style={{ flex: 1 }}>{t}</Tx><Kn gjort ikon="checkmark" navn={`${t} er tatt opp`} trykk={() => l.gjor(`«${t}» er tatt opp`, (v) => ({ folk: bytt(v.folk, aktiv.id, (x) => ({ ...x, ting: x.ting.filter((_, n) => n !== i) })) }))} /></Rad>)}
+                {aktiv.ting.map((t, i) => <GlidUt key={t + i} ut={senere.venter(`${aktiv.id}|${t}`)}><Rad stil={{ minHeight: 44 }}><Tx str={19} style={{ flex: 1 }}>{t}</Tx><Kn gjort ikon="checkmark" navn={`${t} er tatt opp`} trykk={() => senere.ta(`${aktiv.id}|${t}`, () => l.gjor(`«${t}» er tatt opp`, (v) => ({ folk: bytt(v.folk, aktiv.id, (x) => ({ ...x, ting: x.ting.filter((_, n) => n !== i) })) })))} /></Rad></GlidUt>)}
                 <Felt key={aktiv.id} hint="Noe å snakke om" ferdig={(t) => endre((x) => ({ ...x, ting: [...x.ting, t] }))} />
               </Kolonne>
             ) : <Kolonne del={1.6}><Tx str={24}>Skriv et navn, så finner flisa en dag du har fri og lager en invitasjon du kan sende selv.</Tx></Kolonne>}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { delt, useNyttaar } from '../fliser/nyttaar';
+import { useDelt, useNyttaar } from '../fliser/nyttaar';
 import { Ikon } from '../felles';
 import { feir, Hake, Ton, useMyktVed, useNye } from '../kryss';
 import { Tk, useFarger } from '../meny/deler';
@@ -9,9 +9,9 @@ import { PLASS, Skall, useMaal } from './skall';
 // Nyttårslista på telefonen (Tor 31.12.2026): legge til og krysse av. Midlertidig, fjernes etter nyttår.
 export function NyttaarTelefon({ lukk }: { lukk: () => void }) {
   const n = useNyttaar(true), f = useFarger(), m = useMaal(), [tekst, settTekst] = useState(''), [feil, settFeil] = useState(false);
-  const { aapne, tatt } = delt(n);
-  const ider = [...aapne, ...tatt].map((r) => r.id), ny = useNye()(n.rader.map((r) => r.id));
-  useMyktVed(ider.join());
+  const { vises, holdt, skjult } = useDelt(n);
+  const ny = useNye()(n.rader.map((r) => r.id));
+  useMyktVed(vises.map((r) => r.id).join());
   const legg = () => {
     const t = tekst.trim();
     if (!t) { Keyboard.dismiss(); return; }
@@ -29,10 +29,10 @@ export function NyttaarTelefon({ lukk }: { lukk: () => void }) {
       </View>
       {feil ? <Tk s={15} style={{ paddingHorizontal: PLASS, paddingBottom: 6 }}>Ikke lagret. Prøv igjen.</Tk> : null}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: PLASS, paddingBottom: Math.max(24, m.bunn) }}>
-        {[...aapne, ...tatt].map((r) => (
-          <Ton key={r.id} ny={ny(r.id)}><Pressable onPress={(e) => { if (!r.done) feir(e); n.kryss(r); }} accessibilityRole="checkbox" accessibilityState={{ checked: r.done }} accessibilityLabel={r.tekst}
-            style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, opacity: r.done && !n.holdt.includes(r.id) ? 0.45 : 1 }}>
-            <Hake paa={r.done}><Ikon navn={r.done ? 'checkmark.circle.fill' : 'circle'} str={24} farge={n.holdt.includes(r.id) ? '#34C759' : r.done ? f.bla : f.tekst} /></Hake>
+        {vises.map((r) => (
+          <Ton key={r.id} ny={ny(r.id)} stil={skjult.has(r.id) && { opacity: 0 }}><Pressable disabled={skjult.has(r.id)} onPress={(e) => { if (!r.done) feir(e); n.kryss(r); }} accessibilityRole="checkbox" accessibilityState={{ checked: r.done }} accessibilityLabel={r.tekst}
+            style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, opacity: r.done && !holdt(r.id) ? 0.45 : 1 }}>
+            <Hake paa={r.done}><Ikon navn={r.done ? 'checkmark.circle.fill' : 'circle'} str={24} farge={holdt(r.id) ? '#34C759' : r.done ? f.bla : f.tekst} /></Hake>
             <Tk s={17} style={{ flex: 1, textDecorationLine: r.done ? 'line-through' : 'none' }}>{r.tekst}</Tk>
           </Pressable></Ton>))}
       </ScrollView>

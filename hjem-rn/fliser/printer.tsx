@@ -1,3 +1,4 @@
+import { GlidUt, useSenere } from '../kryss';
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -22,7 +23,7 @@ function Lag({ andel, str, farge }: { andel: number; str: number; farge: string 
 }
 
 function Flis(p: FlisProps) {
-  const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('printer'), u = k.data as Utskrift | undefined, l = useLager<{ ko: { id: string; tekst: string }[]; hentet?: string }>('printer', { ko: [] }, g);
+  const na = useNa(60000), g = useGjor(), f = form(p), k = useKilde('printer'), u = k.data as Utskrift | undefined, l = useLager<{ ko: { id: string; tekst: string }[]; hentet?: string }>('printer', { ko: [] }, g), senere = useSenere();
   const nokkel = u ? `${u.navn}${u.ferdig ? isoDag(u.ferdig) : ''}` : '', igang = u?.tilstand === 'skriver' || u?.tilstand === 'pause', venter = u?.tilstand === 'ferdig' && l.v.hentet !== nokkel, andel = igang ? (u.prosent ?? 0) / 100 : venter ? 1 : 0;
   const farge = u?.filament?.find((x) => x.iBruk)?.farge.slice(0, 7) ?? '#FFC36B', neste = l.v.ko[0];
   const hode = venter ? 'Ferdig, hentes' : igang ? (u.tilstand === 'pause' ? 'Satt på pause' : u.ferdig ? `Ferdig ${isoDag(u.ferdig) === isoDag(na) ? '' : `${naar(isoDag(u.ferdig), na)} `}${klokka(u.ferdig)}` : 'Skriver ut') : 'Ledig';
@@ -48,7 +49,7 @@ function Flis(p: FlisProps) {
               {u?.filament?.length ? <><Tx str={18} vekt="700" svak>Filament</Tx>{u.filament.map((x) => <Rad key={x.spor} stil={{ minHeight: 48, gap: 12 }}><View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: x.farge.slice(0, 7), borderWidth: x.iBruk ? 4 : 2, borderColor: '#fff' }} /><View style={{ flex: 1 }}><Tx str={19} vekt={x.iBruk ? '800' : '500'}>{x.navn}</Tx>{x.iBruk ? <Tx str={15} svak>I bruk</Tx> : null}</View>{x.igjen != null ? <Tx str={18} vekt="700">{`${Math.round(x.igjen)} %`}</Tx> : null}</Rad>)}</> : null}
               {u?.dyse != null || u?.plate != null ? <Kort><Tx str={18}>{[u.dyse != null ? `Dysa er ${Math.round(u.dyse)}°` : '', u.plate != null ? `plata ${Math.round(u.plate)}°` : ''].filter(Boolean).join(', ')}</Tx></Kort> : null}
               <Tx str={18} vekt="700" svak>I kø</Tx>
-              {l.v.ko.map((x, i) => <Rad key={x.id} stil={{ minHeight: 44 }}><Tx str={19} vekt={i ? '500' : '700'} style={{ flex: 1 }}>{x.tekst}</Tx><Kn gjort ikon="checkmark" navn={`${x.tekst} er skrevet ut`} trykk={() => l.gjor(`${x.tekst} er tatt av køen`, (v) => ({ ...v, ko: uten(v.ko, x.id) }))} /></Rad>)}{kofelt}
+              {l.v.ko.map((x, i) => <GlidUt key={x.id} ut={senere.venter(x.id)}><Rad stil={{ minHeight: 44 }}><Tx str={19} vekt={i ? '500' : '700'} style={{ flex: 1 }}>{x.tekst}</Tx><Kn gjort ikon="checkmark" navn={`${x.tekst} er skrevet ut`} trykk={() => senere.ta(x.id, () => l.gjor(`${x.tekst} er tatt av køen`, (v) => ({ ...v, ko: uten(v.ko, x.id) })))} /></Rad></GlidUt>)}{kofelt}
             </Kolonne>
           </Kolonner>
         ) : f === 'midt' ? (

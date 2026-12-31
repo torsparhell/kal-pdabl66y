@@ -1,3 +1,4 @@
+import { GlidUt, useStaa, UT_TID } from '../kryss';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useNa } from '../nyeFliser';
@@ -27,6 +28,7 @@ function Flis(p: FlisProps) {
   const poeng = (x: Gjoremal) => x.poeng ?? 1, sum = gjort.reduce((s, x) => s + poeng(x), 0), maal = tall(p, 'maal', 100), naadd = sum >= maal;
   const av = (hvem: string) => gjort.filter((x) => x.av === hvem).reduce((s, x) => s + poeng(x), 0), tor = av('Tor'), eli = av('Elisabeth');
   const bunke = stokk(alle.filter((x) => !x.gjort), isoDag(na)), tre = bunke.length ? Array.from({ length: Math.min(3, bunke.length) }, (_, i) => bunke[(runde * 3 + i) % bunke.length]) : [];
+  const valg = useStaa(alle, (x) => !!x.gjort, () => tre, UT_TID);
   const ta = (x: Gjoremal) => g.kjor(`${x.tekst}: ${poeng(x)} poeng til laget`, 'gjoremal.kryss', { id: x.id, av: profil });
   const visHvem = bryter(p, 'hvem', true) && tor + eli > 0;
   const hode = naadd ? 'Målet er nådd!' : sum ? `${maal - sum} poeng til målet` : 'Ny uke, blanke ark', trukket = l.v.trukket?.uke === forste ? l.v.trukket.tekst : null;
@@ -38,7 +40,7 @@ function Flis(p: FlisProps) {
     </View></Hopp>
   );
   const sammen = visHvem ? <Rad stil={{ gap: 14, flexWrap: 'wrap' }}>{([['Tor', tor], ['Elisabeth', eli]] as const).map(([n, v]) => <Rad key={n} stil={{ gap: 6 }}><View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: FARGER[n] }} /><Tx str={16} vekt="700">{`${n} ${v}`}</Tx></Rad>)}</Rad> : null;
-  const oppgave = (x: Gjoremal) => <Kryss key={x.id} tekst={x.tekst} under={p.stor || p.b > 1 ? [x.rom, x.minutter ? `${x.minutter} min` : ''].filter(Boolean).join(' · ') || undefined : undefined} paa={false} trykk={() => { ta(x); }} hoyre={<Tx str={17} vekt="800" style={{ color: '#FFE08A' }}>{`+${poeng(x)}`}</Tx>} str={p.stor ? 21 : 17} />;
+  const oppgave = (x: Gjoremal) => <GlidUt key={x.id} ut={valg.holdt(x.id)}><Kryss tekst={x.tekst} under={p.stor || p.b > 1 ? [x.rom, x.minutter ? `${x.minutter} min` : ''].filter(Boolean).join(' · ') || undefined : undefined} paa={valg.holdt(x.id)} trykk={() => { ta(x); }} hoyre={<Tx str={17} vekt="800" style={{ color: '#FFE08A' }}>{`+${poeng(x)}`}</Tx>} str={p.stor ? 21 : 17} /></GlidUt>;
   const andre = bunke.length > 3 ? <Kn ikon="arrow.triangle.2.circlepath" tekst="Vis tre andre" trykk={() => settRunde(runde + 1)} /> : null;
   if (!k.data) return <Ramme p={p} farge="#1E5B4F" til="#3B7F54" ikon="hands.clap.fill" tittel="Husarbeid sammen"><KobleTil p={p} ikon="hands.clap.fill" hva="Poengene deres mot et felles mål" hvordan={statusTekst(k, 'Husarbeidet kommer fra Gjøreliste.')} /></Ramme>;
   return (
@@ -48,18 +50,18 @@ function Flis(p: FlisProps) {
       ) : f === 'liten' ? (
         <Rad stil={{ flex: 1, gap: 14 }}>{ring(p.visTittel ? 100 : 118)}<View style={{ flex: 1, gap: 3 }}><Tx str={19} vekt="800">{hode}</Tx>{sammen ?? <Tx str={15} svak>{`Uke ${uke(forste)}`}</Tx>}</View></Rad>
       ) : f === 'bred' ? (
-        <Rad stil={{ flex: 1, gap: 16 }}>{ring(108)}<View style={{ flex: 0.8, gap: 4 }}><Tx str={21} vekt="800">{hode}</Tx>{sammen}</View><View style={{ flex: 1.2 }}>{tre.slice(0, 2).map(oppgave)}</View></Rad>
+        <Rad stil={{ flex: 1, gap: 16 }}>{ring(108)}<View style={{ flex: 0.8, gap: 4 }}><Tx str={21} vekt="800">{hode}</Tx>{sammen}</View><View style={{ flex: 1.2 }}>{valg.vis.slice(0, 2).map(oppgave)}</View></Rad>
       ) : f === 'stor' ? (
         <Kolonner>
           <Kolonne><View style={{ alignItems: 'center' }}>{ring(300)}</View><Tx str={30} vekt="800" midt>{hode}</Tx><View style={{ alignItems: 'center' }}>{sammen}</View>
             {naadd ? <Kort>{trukket ? <><Tx str={17} svak>Premien denne uka</Tx><Tx str={26} vekt="800">{trukket}</Tx></> : l.v.premier.length ? <Kn sterk ikon="gift.fill" tekst="Trekk premien" trykk={() => { const x = l.v.premier[Math.floor(Math.random() * l.v.premier.length)]; l.gjor(`Premien er ${x.tekst}`, (v) => ({ ...v, trukket: { uke: forste, tekst: x.tekst } })); }} /> : <Tx str={18}>Skriv noen premier, så kan dere trekke én.</Tx>}</Kort> : null}
           </Kolonne>
-          <Kolonne tittel="Tre å velge mellom">{tre.length ? tre.map(oppgave) : <Tx str={19}>Alt er gjort. Godt lagarbeid!</Tx>}{andre}
+          <Kolonne tittel="Tre å velge mellom">{valg.vis.length ? valg.vis.map(oppgave) : <Tx str={19}>Alt er gjort. Godt lagarbeid!</Tx>}{andre}
             <Tx str={18} vekt="700" svak>Premier</Tx>
             {l.v.premier.map((x) => <Rad key={x.id} stil={{ minHeight: 44 }}><Ikon navn="gift.fill" str={20} farge="#FFE08A" /><Tx str={18} style={{ flex: 1 }}>{x.tekst}</Tx><Kn ikon="xmark" navn={`Ta bort ${x.tekst}`} trykk={() => l.gjor(`${x.tekst} er tatt bort`, (v) => ({ ...v, premier: uten(v.premier, x.id) }))} /></Rad>)}
             <Felt hint="Noe dere har lyst på" ferdig={(t) => l.gjor(`${t} er en premie`, (v) => ({ ...v, premier: [...v.premier, { id: nyId(), tekst: t }] }))} />
           </Kolonne>
-          <Kolonne tittel="Gjort denne uka">{gjort.length ? gjort.map((x) => <Rad key={x.id} stil={{ minHeight: 44 }}><Ikon navn="checkmark.circle.fill" str={22} farge={FARGER[x.av ?? ''] ?? '#B9F5C8'} /><View style={{ flex: 1 }}><Tx str={18}>{x.tekst}</Tx><Tx str={15} svak>{[Stor(naar(isoDag(x.gjort!), na)), x.av].filter(Boolean).join(', ')}</Tx></View><Tx str={18} vekt="800" style={{ color: '#FFE08A' }}>{`+${poeng(x)}`}</Tx></Rad>) : <Tx str={18} svak>Det første dere gjør, står her.</Tx>}</Kolonne>
+          <Kolonne tittel="Gjort denne uka">{gjort.length ? gjort.filter((x) => !valg.holdt(x.id)).map((x) => <Rad key={x.id} stil={{ minHeight: 44 }}><Ikon navn="checkmark.circle.fill" str={22} farge={FARGER[x.av ?? ''] ?? '#B9F5C8'} /><View style={{ flex: 1 }}><Tx str={18}>{x.tekst}</Tx><Tx str={15} svak>{[Stor(naar(isoDag(x.gjort!), na)), x.av].filter(Boolean).join(', ')}</Tx></View><Tx str={18} vekt="800" style={{ color: '#FFE08A' }}>{`+${poeng(x)}`}</Tx></Rad>) : <Tx str={18} svak>Det første dere gjør, står her.</Tx>}</Kolonne>
         </Kolonner>
       ) : f === 'midt' ? (
         <Delt venstre={<View style={{ alignItems: 'center', gap: 8 }}>{ring(210)}<Tx str={24} vekt="800" midt>{hode}</Tx>{sammen}</View>} hoyre={<><Rader p={p} rader={tre.map((x) => ({ id: x.id, rad: oppgave(x) }))} />{andre ? <Rad>{andre}</Rad> : null}</>} />

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, View } from 'react-native';
 import { useRolig } from '../bevegelse';
-import { feir, Hake, mykt, useMyktVed, UT_TID } from '../kryss';
+import { feir, Hake, useStaa } from '../kryss';
 import { be } from '../bro';
 import { Konfetti } from '../konfetti';
 import { Ikon, trykkLett, Tx } from './kjente2/verktoy';
@@ -13,9 +13,6 @@ const rest = (metode: string, valg: Record<string, string>, kropp?: unknown): Pr
 
 export function useNyttaar(paa: boolean) {
   const [rader, settRader] = useState<Rad[]>([]), [, settNaa] = useState(0), [fest, settFest] = useState(false), venter = useRef(0);
-  // Nettopp krysset av: står der den sto til haken har spunnet, og glir så ned til de avkryssede
-  const [holdt, settHoldt] = useState<string[]>([]), ur = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  useEffect(() => () => { Object.values(ur.current).forEach(clearTimeout); }, []);
   const hent = useCallback(() => {
     if (venter.current) return;
     rest('GET', { select: 'id,rekke,tekst,done,done_at', order: 'rekke' }).then((l) => { if (!venter.current && Array.isArray(l)) settRader(l as Rad[]); }).catch(() => {});
@@ -23,11 +20,7 @@ export function useNyttaar(paa: boolean) {
   useEffect(() => { if (!paa) return; hent(); const t = setInterval(() => { hent(); settNaa(Date.now()); }, 4000); return () => clearInterval(t); }, [paa, hent]);
   const kryss = (r: Rad) => {
     const done = !r.done, ny = rader.map((x) => (x.id === r.id ? { ...x, done, done_at: done ? new Date().toISOString() : null } : x));
-    clearTimeout(ur.current[r.id]);
-    mykt();
-    if (done) ur.current[r.id] = setTimeout(() => { mykt(); settHoldt((a) => a.filter((x) => x !== r.id)); }, UT_TID);
-    else trykkLett();
-    settHoldt((a) => (done ? [...a.filter((x) => x !== r.id), r.id] : a.filter((x) => x !== r.id)));
+    if (!done) trykkLett();
     settRader(ny); venter.current++;
     if (ny.every((x) => x.done)) settFest(true);
     rest('PATCH', { id: 'eq.' + r.id }, { done, done_at: done ? new Date().toISOString() : null })
@@ -37,7 +30,7 @@ export function useNyttaar(paa: boolean) {
   const leggTil = (tekst: string) => rest('POST', {}, { tekst, tody_navn: tekst, til_tody: true }).then(() => hent());
   // Bildene kommer tilbake kl. 16 nyttårsaften (Tor 31.12.2026)
   const forTidlig = Date.now() < new Date(2026, 11, 31, 16).getTime();
-  return { rader, holdt, kryss, leggTil, fest, lukkFest: () => settFest(false), vis: paa && forTidlig && (fest || rader.some((r) => !r.done)) };
+  return { rader, kryss, leggTil, fest, lukkFest: () => settFest(false), vis: paa && forTidlig && (fest || rader.some((r) => !r.done)) };
 }
 
 const FARGER = ['#FAC775', '#ED93B1', '#5DCAA5', '#85B7EB', '#F0997B'];
@@ -94,36 +87,47 @@ function Ring({ gjort, antall }: { gjort: number; antall: number }) {
   );
 }
 
-/** Åpne (med dem som nettopp er krysset av, på plassen sin) og de siste avkryssede, aldri mer enn tre i alt */
-export function delt(n: ReturnType<typeof useNyttaar>) {
-  const aapne = n.rader.filter((r) => !r.done || n.holdt.includes(r.id)), paaVei = aapne.filter((r) => r.done).length;
-  const tatt = n.rader.filter((r) => r.done && !n.holdt.includes(r.id)).sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? '') || b.rekke - a.rekke).slice(0, Math.max(0, 3 - paaVei));
-  return { aapne, tatt };
+/** Åpne øverst og de siste avkryssede nederst, aldri mer enn tre. Den som nettopp er krysset av står stille i pausen; blir
+ *  det da fire avkryssede, tones den eldste bort der den står (`skjult`) uten at noe flytter seg. */
+export function useDelt(n: ReturnType<typeof useNyttaar>) {
+  const nyest = (a: Rad, b: Rad) => (b.done_at ?? '').localeCompare(a.done_at ?? '') || b.rekke - a.rekke;
+  const s = useStaa(n.rader, (r) => r.done, (a) => [...a.filter((r) => !r.done), ...a.filter((r) => r.done).sort(nyest).slice(0, 3)]);
+  const gamle = s.vis.filter((r) => r.done && !s.holdt(r.id)).sort(nyest), paaVei = s.vis.filter((r) => s.holdt(r.id)).length;
+  const skjult = new Set(gamle.slice(Math.max(0, 3 - paaVei)).map((r) => r.id));
+  return { vises: s.vis, holdt: s.holdt, skjult };
+}
+
+/** Raden glir synlig til den nye plassen sin, også over til den andre spalta */
+function Glidrad({ x, y, b, skjult, children }: { x: number; y: number; b: number; skjult: boolean; children: ReactNode }) {
+  const rolig = useRolig(), v = useRef(new Animated.ValueXY({ x, y })).current;
+  useEffect(() => {
+    if (rolig) { v.setValue({ x, y }); return; }
+    const u = Animated.timing(v, { toValue: { x, y }, duration: 600, easing: Easing.inOut(Easing.cubic), useNativeDriver: true });
+    u.start();
+    return () => u.stop();
+  }, [x, y, rolig]);
+  return <Animated.View pointerEvents={skjult ? 'none' : 'auto'} accessibilityElementsHidden={skjult} style={{ position: 'absolute', left: 0, top: 0, width: b, opacity: skjult ? 0 : 1, transform: v.getTranslateTransform() }}>{children}</Animated.View>;
 }
 
 export function Nyttaar({ n, bredde }: { n: ReturnType<typeof useNyttaar>; bredde: number }) {
   const gjort = n.rader.filter((r) => r.done).length, igjen = n.rader.length - gjort;
   // Aldri mer enn tre avkryssede (Tor 31.12.2026): de siste blir stående, så et feiltrykk kan angres
-  const { aapne, tatt } = delt(n);
-  const vises = [...aapne, ...tatt];
-  useMyktVed(vises.map((r) => r.id).join());
-  const halv = Math.ceil(vises.length / 2);
+  const { vises, holdt, skjult } = useDelt(n);
+  const halv = Math.ceil(vises.length / 2), spalte = (bredde - 32 - 16) / 2;
   return (
     <View style={{ flex: 1, backgroundColor: '#042C53', padding: 16 }}>
       {STEDER.slice(0, Math.min(6, gjort)).map(([x, y], i) => <Rakett key={i} x={x * bredde - 34} y={y} farge={FARGER[i % FARGER.length]} />)}
       <Tx str={30} v="700" farge="#FFFFFF">Før midnatt</Tx>
       <Tx str={17} farge="#B5D4F4" tall>{igjen} igjen · {gjort} av {n.rader.length} tatt</Tx>
-      <View style={{ flexShrink: 1, flexDirection: 'row', gap: 16, marginTop: 10 }}>
-        {[vises.slice(0, halv), vises.slice(halv)].map((kol, k) => (
-          <View key={k} style={{ flex: 1 }}>
-            {kol.map((r) => (
-              <Pressable key={r.id} onPress={(e) => { if (!r.done) feir(e); n.kryss(r); }} accessibilityRole="checkbox" accessibilityState={{ checked: r.done }} accessibilityLabel={r.tekst}
-                style={{ height: 52, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 0.5, borderColor: '#185FA5', opacity: r.done && !n.holdt.includes(r.id) ? 0.45 : 1 }}>
-                <Hake paa={r.done}><Ikon navn={r.done ? 'checkmark.circle.fill' : 'circle'} str={24} farge={n.holdt.includes(r.id) ? '#34C759' : '#FFFFFF'} /></Hake>
-                <Tx str={18} farge="#FFFFFF" stil={{ flex: 1, textDecorationLine: r.done ? 'line-through' : 'none' }}>{r.tekst}</Tx>
-              </Pressable>
-            ))}
-          </View>
+      <View style={{ height: halv * 52, flexShrink: 1, marginTop: 10 }}>
+        {vises.map((r, i) => (
+          <Glidrad key={r.id} x={i < halv ? 0 : spalte + 16} y={(i % halv) * 52} b={spalte} skjult={skjult.has(r.id)}>
+            <Pressable onPress={(e) => { if (!r.done) feir(e); n.kryss(r); }} accessibilityRole="checkbox" accessibilityState={{ checked: r.done }} accessibilityLabel={r.tekst}
+              style={{ height: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 0.5, borderColor: '#185FA5', opacity: r.done && !holdt(r.id) ? 0.45 : 1 }}>
+              <Hake paa={r.done}><Ikon navn={r.done ? 'checkmark.circle.fill' : 'circle'} str={24} farge={holdt(r.id) ? '#34C759' : '#FFFFFF'} /></Hake>
+              <Tx str={18} farge="#FFFFFF" stil={{ flex: 1, textDecorationLine: r.done ? 'line-through' : 'none' }}>{r.tekst}</Tx>
+            </Pressable>
+          </Glidrad>
         ))}
       </View>
       <Ring gjort={gjort} antall={n.rader.length} />

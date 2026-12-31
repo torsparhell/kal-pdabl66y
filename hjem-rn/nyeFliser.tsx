@@ -1,4 +1,4 @@
-import { feir, Hake, Ton, useMyktVed, useNye } from './kryss';
+import { feir, Hake, Ton, useMyktVed, useNye, useStaa } from './kryss';
 import * as Haptics from 'expo-haptics';
 import qrcode from 'qrcode-generator';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -104,7 +104,8 @@ function Liste({ id, i, stor, maksimer }: { id: string; i: Innhold; stor: boolea
     if (t) lagre([...(innhold(id)?.rader ?? []), { id: nyId(), tekst: t, ferdig: false }]);
   };
   const igjen = rader.filter((r) => !r.ferdig).length;
-  const punkter: { id: string; rad: ReactNode }[] = rader.map((r) => ({ id: r.id, rad: (
+  const ordnet = useStaa(rader, (r) => r.ferdig, (a) => [...a.filter((r) => !r.ferdig), ...a.filter((r) => r.ferdig)]).vis;
+  const punkter: { id: string; rad: ReactNode }[] = ordnet.map((r) => ({ id: r.id, rad: (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: r.ferdig }} accessibilityLabel={r.tekst}
       onPress={(e) => { if (r.ferdig) Haptics.selectionAsync(); else feir(e); lagre(rader.map((x) => (x.id === r.id ? { ...x, ferdig: !x.ferdig } : x))); }}
       style={({ pressed }) => [st.listerad, pressed && { opacity: 0.6 }]}>

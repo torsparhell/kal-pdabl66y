@@ -1,4 +1,4 @@
-import { feir, Hake } from '../kryss';
+import { feir, Hake, useStaa } from '../kryss';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -45,7 +45,8 @@ function Liste(p: FlisProps) {
   const rad = (r: Rad, str = 21) => <Punkt r={r} str={str} hvem={hvem} stor={p.stor} neon={look === 'neon'} kryss={() => kryss(r)} slett={() => slett(r)} bytt={() => bytt(r)} />;
   // Lav flis har ikke plass til både rader og felt: der åpner pluss feltet
   const kol = p.b > 1 && mer && rader.length > 1 ? 2 : 1, visFelt = !mer || p.stor || p.h > 1 || skriver || !rader.length;
-  const punkter = iKolonner(rader, kol, (r) => rad(r));
+  const ordnet = useStaa(rader, (r) => r.ferdig, (a) => [...a.filter((r) => !r.ferdig), ...a.filter((r) => r.ferdig)]).vis;
+  const punkter = iKolonner(ordnet, kol, (r) => rad(r));
   if (rader.length && !igjen && p.h > 1) punkter.push({ id: 'ferdig', n: 0, rad: <Tx str={20} v="700" stil={{ paddingTop: 6 }}>Alt er gjort!</Tx> });
   const hoy = p.h > 1 || p.stor;
   const maler = (
@@ -61,7 +62,7 @@ function Liste(p: FlisProps) {
       {!rader.length ? maler : p.stor ? (
         <View style={{ flex: 1, flexDirection: 'row', gap: 30 }}>
           <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <View style={{ flexDirection: 'row', gap: 26 }}>{Array.from({ length: storKol }, (_, i) => <View key={i} style={{ flex: 1 }}>{rader.slice(i * per, (i + 1) * per).map((r) => <View key={r.id} style={{ height: radH, justifyContent: 'center' }}>{rad(r, Math.min(40, radH * 0.5))}</View>)}</View>)}</View>
+            <View style={{ flexDirection: 'row', gap: 26 }}>{Array.from({ length: storKol }, (_, i) => <View key={i} style={{ flex: 1 }}>{ordnet.slice(i * per, (i + 1) * per).map((r) => <View key={r.id} style={{ height: radH, justifyContent: 'center' }}>{rad(r, Math.min(40, radH * 0.5))}</View>)}</View>)}</View>
           </ScrollView>
           <View style={{ width: 270, alignItems: 'center', justifyContent: 'center', gap: 18 }}>
             <Ferdigring andel={(rader.length - igjen) / rader.length} tekst={igjen ? String(igjen) : ''} />

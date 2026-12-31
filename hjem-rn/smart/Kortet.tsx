@@ -1,4 +1,4 @@
-import { feir, GlidUt, Hake, useMyktVed } from '../kryss';
+import { feir, GlidUt, Hake, useMyktVed, useSenere, UT_TID } from '../kryss';
 import { utsett } from '../fliser/utsatt';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
@@ -37,11 +37,11 @@ export function useHuket() {
   return [paa, sett] as const;
 }
 function Husrad({ o, b, trykk }: { o: Oppg[number]; b: number; trykk: (h: NonNullable<Kortinnhold['handling']>) => void }) {
-  const [paa, sett] = useHuket();
+  const [paa, sett] = useHuket(), senere = useSenere();
   return (
     <GlidUt ut={paa}>
       <View style={{ minHeight: radhoyde(o, b), flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Pressable onPress={(e) => { if (paa) return; feir(e); sett(true); trykk({ tekst: 'Gjort', ikon: 'checkmark', navn: 'gjoremal.kryss', data: { id: o.id } }); }} accessibilityRole="button" accessibilityLabel={`Kryss av ${o.tekst}`} hitSlop={4} style={({ pressed }) => [{ width: 40, height: 44, marginLeft: -5, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Hake paa={paa}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={28} farge={paa ? '#34C759' : lys('#1F7A4D')} /></Hake></Pressable>
+        <Pressable onPress={(e) => { if (paa) return; feir(e); sett(true); senere.ta(o.id, () => trykk({ tekst: 'Gjort', ikon: 'checkmark', navn: 'gjoremal.kryss', data: { id: o.id } }), UT_TID, 2500); }} accessibilityRole="button" accessibilityLabel={`Kryss av ${o.tekst}`} hitSlop={4} style={({ pressed }) => [{ width: 40, height: 44, marginLeft: -5, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.5 }]}><Hake paa={paa}><Ikon navn={paa ? 'checkmark.circle.fill' : 'circle'} str={28} farge={paa ? '#34C759' : lys('#1F7A4D')} /></Hake></Pressable>
         <Aapner lenke={o.lenke} navn={o.tekst} stil={{ flex: 1 }}>
           <Tx maxFontSizeMultiplier={1} style={{ fontSize: 19, lineHeight: 23, fontWeight: '700' }}>{o.tekst}</Tx>
           {o.bonus?.tekst ? <Tx maxFontSizeMultiplier={1} svak style={{ fontSize: 14, lineHeight: 19 }}>{o.bonus.tekst}</Tx> : null}
