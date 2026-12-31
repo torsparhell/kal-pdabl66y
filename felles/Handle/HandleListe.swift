@@ -16,6 +16,11 @@ struct HandleListeView: View {
     @State private var visHandlet = false
     @State private var visInnstillinger = false
     @State private var visLoggInn = false
+    @State private var flytt: HandleVare?
+    #if os(iOS)
+    @ObservedObject private var ekstra = HandleEkstra.felles
+    @State private var rett: HandleRett?
+    #endif
 
     var body: some View {
         List {
@@ -36,26 +41,14 @@ struct HandleListeView: View {
                 }
             }
             HandleStatusrader()
-            if lager.varer.isEmpty {
-                Section {
-                    if lager.lastet {
-                        ContentUnavailableView("Ingenting å handle", systemImage: "cart",
-                                               description: Text("Legg til varer med pluss, eller trykk på en vare du pleier å kjøpe."))
-                    } else {
-                        HStack(spacing: 10) { ProgressView(); Text("Henter lista").foregroundStyle(.secondary) }
-                    }
-                }
-            } else {
-                Section {
-                    ForEach(lager.varer) { v in
-                        HandleRad(vare: v)
-                            #if os(iOS)
-                            // Tettere rader (Tor 25.12.2026, 4A): lista la sin egen luft utenpå de 44 punktene, så raden ble 74 høy
-                            .listRowInsets(.vertical, 4)
-                            #endif
-                    }
-                }
-            }
+            #if os(iOS)
+            HandleMiddager { rett = $0 }
+            #endif
+            vareDel
+            #if os(iOS)
+            HandleForeslaatt()
+            handletNaaDel
+            #endif
             if !lager.pleier.isEmpty {
                 Section("Pleier å kjøpe") {
                     HandlePleier()
@@ -68,6 +61,7 @@ struct HandleListeView: View {
         .navigationTitle("Handle")
         .refreshable { await lager.last(alt: true) }
         .sensoryFeedback(.success, trigger: lager.handlet.first?.id)
+        .sensoryFeedback(.impact, trigger: lager.nye) { gammel, ny in !ny.subtracting(gammel).isEmpty }
         .toolbar {
             #if os(iOS)
             // «Ny vare» uthevet nederst i søylen, der tommelen hviler (designreglene punkt 2)
@@ -75,7 +69,7 @@ struct HandleListeView: View {
                 Spacer()
                 Button { visNy = true } label: { Label("Ny vare", systemImage: "plus") }   // sjekk-ok: knapp i søylen – systemet viser symbolet, tittelen er til VoiceOver (som «Ny beskjed» i Hjem)
                     .buttonStyle(.glassProminent)
-                    .handleKnappFarge()
+                    .tint(.green)   // «store fine grønne» legg til (Tor 31.12.2026)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { visInnstillinger = true } label: { Label("Innstillinger", systemImage: "gearshape") }
@@ -95,6 +89,10 @@ struct HandleListeView: View {
         .sheet(isPresented: $visHandlet) { HandleHandletView() }
         .sheet(isPresented: $visInnstillinger) { HandleInnstillinger() }
         .sheet(isPresented: $visLoggInn) { HandleOppsett.loggInnArk?() }
+        #if os(iOS)
+        .sheet(item: $flytt) { HandleFlytt(vare: $0) }
+        .sheet(item: $rett) { HandleRettArk(rett: $0) }
+        #endif
         .onChange(of: lager.utlogget) { _, ute in
             if !ute { visLoggInn = false }
         }
@@ -103,12 +101,87 @@ struct HandleListeView: View {
             guard fase == .active else { return }
             while !Task.isCancelled {
                 await lager.last()
+                #if os(iOS)
+                await ekstra.last()
+                Task { await ekstra.hentMiddag() }   // tar noen sekunder første gang om dagen; lista venter ikke
+                try? await Task.sleep(for: .seconds(15))   // det Elisabeth legger til mens han handler, skal synes fort
+                #else
                 try? await Task.sleep(for: .seconds(60))   // rolig henting i bakgrunnen, ikke venting på noe Tor har trykket
+                #endif
             }
         }
         .onChange(of: fase) { _, ny in
             guard ny != .active else { return }
+            #if os(iOS)
+            ekstra.fullforKryss()
+            #endif
             lager.fullforAngre()   // slettingen i angre-boblen legges i køen nå
+        }
+    }
+
+    @ViewBuilder private var vareDel: some View {
+        if lager.varer.isEmpty {
+            Section {
+                if lager.lastet {
+                    ContentUnavailableView("Ingenting å handle", systemImage: "cart",
+                                           description: Text("Legg til varer med pluss, eller trykk på en vare du pleier å kjøpe."))
+                } else {
+                    HStack(spacing: 10) { ProgressView(); Text("Henter lista").foregroundStyle(.secondary) }
+                }
+            }
+        } else {
+            // Én del per butikk (Tor 31.12.2026). Uten butikker (Mac) er det én del uten overskrift, som før.
+            ForEach(lager.seksjoner) { s in
+                if let navn = s.navn {
+                    Section(navn) { rader(s.varer) }
+                } else {
+                    Section { rader(s.varer) }
+                }
+            }
+        }
+    }
+
+    #if os(iOS)
+    @ViewBuilder private var handletNaaDel: some View {
+        if !naaHandlet.isEmpty {
+            Section("Handlet nå") {
+                ForEach(naaHandlet) { handletNaaRad($0) }
+            }
+        }
+    }
+
+    private func handletNaaRad(_ v: HandleVare) -> some View {
+        let navn = HandleLenke.kortnavn(v.tekst)
+        return Button { lager.leggPaaIgjen(v.tekst) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill").font(.title2).frame(minWidth: 32)
+                Text(navn).strikethrough()
+                Spacer()
+            }
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(.vertical, 4)
+        .accessibilityLabel("Legg \(navn) på lista igjen")
+    }
+    #endif
+
+    private var naaHandlet: [HandleVare] {
+        let paa = Set(lager.varer.map { $0.tekst.lowercased() })
+        var sett = Set<String>()
+        return lager.handletNaa.filter { !paa.contains($0.tekst.lowercased()) && sett.insert($0.tekst.lowercased()).inserted }
+    }
+
+    private func rader(_ varer: [HandleVare]) -> some View {
+        ForEach(varer) { v in
+            HandleRad(vare: v, flytt: { flytt = v })
+                #if os(iOS)
+                // Tettere rader (Tor 25.12.2026, 4A): lista la sin egen luft utenpå de 44 punktene, så raden ble 74 høy
+                .listRowInsets(.vertical, 4)
+                .listRowBackground(lager.nye.contains(v.id) ? Color.accentColor.opacity(0.16) : nil)
+                #endif
         }
     }
 }
@@ -117,22 +190,72 @@ struct HandleListeView: View {
 
 struct HandleRad: View {
     let vare: HandleVare
+    /// Åpner «Flytt til butikk». nil = valget vises ikke.
+    var flytt: (() -> Void)? = nil
     @ObservedObject private var lager = HandleLager.felles
     @Environment(\.dynamicTypeSize) private var skrift
+    #if os(iOS)
+    @ObservedObject private var ekstra = HandleEkstra.felles
+    @Environment(\.accessibilityReduceMotion) private var rolig
+    #endif
+
+    private func kryss() {
+        #if os(iOS)
+        ekstra.kryss(vare, rolig: rolig)
+        #else
+        lager.kryssAv(vare)
+        #endif
+    }
 
     /// Hvem som la den inn, bare når det er den andre
     private var lagtInnAv: String? {
         guard let av = vare.laget_av, !av.isEmpty, av != lager.hvem else { return nil }
-        return av
+        return lager.nye.contains(vare.id) ? "Nytt · \(av)" : av
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            linje
+            #if os(iOS)
+            if let flytt, vare.butikk == nil, let b = lager.butikk(vare.forslag_butikk) {
+                HandleForslag(vare: vare, butikk: b, annen: flytt)
+                    .padding(.leading, 44)
+                    .padding(.bottom, 4)
+            }
+            #endif
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button { kryss() } label: { Label("Handlet", systemImage: "checkmark") }.tint(.green)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) { lager.slett(vare) } label: { Label("Slett", systemImage: "trash") }
+        }
+        #if os(iOS)
+        .sensoryFeedback(.impact(weight: .medium), trigger: ekstra.krysses.contains(vare.id)) { _, ny in ny }
+        #endif
+        .contextMenu {
+            Button { kryss() } label: { Label("Handlet", systemImage: "checkmark") }
+            #if os(iOS)
+            if let flytt, !lager.butikker.isEmpty {
+                Button { flytt() } label: { Label("Flytt", systemImage: "arrow.right.square") }
+            }
+            #endif
+            Button(role: .destructive) { lager.slett(vare) } label: { Label("Slett", systemImage: "trash") }
+        }
+    }
+
+    private var linje: some View {
         HStack(spacing: 12) {
-            Button { lager.kryssAv(vare) } label: {
-                Image(systemName: "circle")
-                    .font(.title2)
-                    .foregroundStyle(.tertiary)
-                    .frame(minWidth: 32, minHeight: 44)
+            Button { kryss() } label: {
+                Group {
+                    #if os(iOS)
+                    HandleHake(paa: ekstra.krysses.contains(vare.id))
+                    #else
+                    Image(systemName: "circle").font(.title2).foregroundStyle(.tertiary)
+                    #endif
+                }
+                .frame(minWidth: 32, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Kryss av \(HandleLenke.kortnavn(vare.tekst))")
@@ -155,16 +278,6 @@ struct HandleRad: View {
                 .accessibilityLabel("Slett \(HandleLenke.kortnavn(vare.tekst))")
         }
         .frame(minHeight: 44)
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button { lager.kryssAv(vare) } label: { Label("Handlet", systemImage: "checkmark") }.tint(.green)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) { lager.slett(vare) } label: { Label("Slett", systemImage: "trash") }
-        }
-        .contextMenu {
-            Button { lager.kryssAv(vare) } label: { Label("Handlet", systemImage: "checkmark") }
-            Button(role: .destructive) { lager.slett(vare) } label: { Label("Slett", systemImage: "trash") }
-        }
     }
 }
 
@@ -249,7 +362,7 @@ struct HandleAngreboble: View {
     var body: some View {
         if let a = lager.angre {
             HStack(spacing: 12) {
-                Text(a.art == .handlet ? "«\(HandleLenke.kortnavn(a.vare.tekst))» er handlet" : "«\(HandleLenke.kortnavn(a.vare.tekst))» er slettet")
+                Text(a.tekst)
                     .font(.handleLes)
                     .fixedSize(horizontal: false, vertical: true)   // lange varenavn bryter i stedet for å kuttes
                     .padding(.vertical, 8)
@@ -292,6 +405,11 @@ struct HandleNyVare: View {
                             .disabled(tom)
                     }
                     .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }   // hel skillelinje, ikke bare under knappen
+                    #if os(iOS)
+                    if let smartRad = HandleOppsett.smartRad {
+                        smartRad({ navn in withAnimation(.snappy) { lagtTil.append(contentsOf: navn) } }, { lukk() })
+                    }
+                    #endif
                     if !lagtTil.isEmpty {
                         (Text("Lagt til: ").foregroundStyle(.secondary) + Text(HandleLager.varetekst(lagtTil)).fontWeight(.semibold))
                             .font(.handleLes)
@@ -434,6 +552,9 @@ struct HandleInnstillinger: View {
                         Text("Telefonen ringer og leser opp lista når du kommer til butikken.")
                     }
                 }
+                #if os(iOS)
+                HandleButikkValg()
+                #endif
                 Section {
                     Picker("Hvem bruker denne enheten", selection: Binding(get: { lager.hvem }, set: { lager.hvem = $0 })) {
                         Text("Tor").tag("Tor")
@@ -487,10 +608,23 @@ struct HandleInnstillinger: View {
 struct HandlePleier: View {
     var antall = 3
     @ObservedObject private var lager = HandleLager.felles
+    #if os(iOS)
+    @ObservedObject private var ekstra = HandleEkstra.felles
+    #endif
+
+    /// Det «Claude foreslår» viser, står ikke her også.
+    private var brikker: [HandleKjent] {
+        #if os(iOS)
+        let foreslaatt = Set(ekstra.kjopsforslag.map { $0.lowercased() })
+        return Array(lager.pleierAaKjope(antall + foreslaatt.count).filter { !foreslaatt.contains($0.id) }.prefix(antall))
+        #else
+        return lager.pleierAaKjope(antall)
+        #endif
+    }
 
     var body: some View {
         HandleFlyt {
-            ForEach(lager.pleierAaKjope(antall)) { k in
+            ForEach(brikker) { k in
                 Button { lager.leggTil(k.tekst) } label: { HandleBrikkeEtikett(tekst: HandleLenke.kortnavn(k.tekst)) }
                     .accessibilityLabel("Legg \(HandleLenke.kortnavn(k.tekst)) på lista")
             }

@@ -86,7 +86,7 @@ private struct FlisApp: Identifiable {
         FlisApp(navn: "Kalender", symbol: "calendar.circle", farge: .red, typer: [.prikkalender]),
         FlisApp(navn: "Jobb", symbol: "tram.fill", farge: .indigo, typer: [.jobb]),
         FlisApp(navn: "Brev", symbol: "envelope.fill", farge: .blue, typer: [.brev]),
-        FlisApp(navn: "Hjemmet", symbol: "house.fill", farge: .orange, typer: [.smarthus, .handle, .beskjed]),
+        FlisApp(navn: "Hjemmet", symbol: "house.fill", farge: .orange, typer: [.smarthus, .handle, .tomtfor, .beskjed]),
         FlisApp(navn: "Huskeliste", symbol: "pin.fill", farge: .teal, typer: [.huske]),
         FlisApp(navn: "Spotify", symbol: "music.note", farge: .pink, typer: [.spotify]),
         FlisApp(navn: "Vær", symbol: "cloud.sun.fill", farge: .cyan, typer: [.vaer]),

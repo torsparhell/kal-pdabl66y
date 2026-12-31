@@ -665,6 +665,7 @@ struct VeggView: View {
         case .spotify: SpotifyFlis(flis: f)
         case .huske: HuskeFlis()
         case .handle: HandleFlis()
+        case .tomtfor: TomtForFlis(flis: f)
         case .beskjed: BeskjedFlis()
         case .bilder: BilderInnhold(flis: f)
         case .jobb: JobbFlis(flis: f)

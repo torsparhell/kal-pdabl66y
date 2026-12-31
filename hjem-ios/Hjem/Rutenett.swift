@@ -3,7 +3,7 @@ import SwiftUI
 /// Veggen som rutenett, 3 kolonner × 4 rader (Tor godkjente skissen 27.12.2026). Seks faste størrelser.
 /// Hold på en flis: flytt (dra), endre størrelse, legg til og ta bort. Alt lagres med en gang.
 enum FlisType: String, Codable, CaseIterable, Identifiable {
-    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett, profil, husarbeid, smarthus, spotify, huske, smart
+    case klokke, vaer, gjoremal, kalender, prikkalender, brev, handle, beskjed, bilder, jobb, sparemal, formue, budsjett, profil, husarbeid, smarthus, spotify, huske, smart, tomtfor
     var id: String { rawValue }
     var navn: String {
         switch self {
@@ -26,6 +26,7 @@ enum FlisType: String, Codable, CaseIterable, Identifiable {
         case .spotify: "Spotify"
         case .huske: "Huskeliste"
         case .smart: "Smartflis"
+        case .tomtfor: "Tomt for noe?"
         }
     }
     /// Viser Tors egne ting. Elisabeths profil får dem ikke før hennes egen innhenting er satt opp (Tor 27.12.2026)
@@ -630,6 +631,7 @@ struct FlisInnstillinger: View {
                         .pickerStyle(.segmented)
                     }
                 case .budsjett: BudsjettValg(poster: felt(\.poster, VeggBudsjett.standard), visning: felt(\.visning, "igjen"))
+                case .tomtfor: TomtForValg(varer: felt(\.poster, TomtFor.standard))
                 default: EmptyView()
                 }
                 if type == .sparemal || type == .formue || type == .budsjett {

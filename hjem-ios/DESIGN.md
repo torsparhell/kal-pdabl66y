@@ -276,3 +276,9 @@ Nye avtaler lages fortsatt bare i hans egne. `RNBro.paaVeggen` avgjør. Trenger 
 
 ## Innlogging (29.12.2026)
 - **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`). Elisabeths innlogging på veggen spør aldri om kode.
+
+## Flisa «Tomt for noe?» (Tor 31.12.2026, uten skisse: «bare bygg det du tror er best»)
+- En egen flis ved siden av Handleliste-flisa, under «Legg til» (vanlig vegg: «Hjemmet»; React Native-veggen: lista over fliser appen tegner). Swift tegner den (`VeggTomtFor.swift`).
+- Store knapper for det som går tomt. Ett trykk legger varen på den felles handlelista og viser hake. Ett trykk til tar den bort, med Angre i boblen. Haken følger lista: den går bort når varen er krysset av.
+- Varene velges bak blyanten (legg til, fjern med Angre) og lagres i flisas `poster`. Standard: toalettpapir, håndsåpe, tannkrem, kaffe, melk, egg, oppvaskmiddel og tørkerull.
+- Bare hele rader. Får ikke alle plass, står «og N til».

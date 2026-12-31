@@ -15,7 +15,6 @@ enum HandleRing {
     /// Så lenge etter at han dro, er han på vei ut og skal ikke ringes.
     private static let paaVeiUt: TimeInterval = 20 * 60
 
-    private struct Butikk: Codable { var navn: String; var sok: String }
     /// Hjemstedet er det samme som Gjøreliste bruker (config «gjoreliste_hjem»).
     private struct Hjem: Codable { var lat: Double; var lon: Double; var radius: Double? }
     private struct ConfigRad: Decodable { let tekst: String }
@@ -55,14 +54,6 @@ enum HandleRing {
         if let t = await config(Ringtekster.configId) { Ringtekster.lagre(t) }
     }
 
-    private static func butikker() async -> [Butikk] {
-        if let tekst = await config("handle_butikker") {
-            UserDefaults.standard.set(Data(tekst.utf8), forKey: "handle.butikker")
-        }
-        return UserDefaults.standard.data(forKey: "handle.butikker")
-            .flatMap { try? JSONDecoder().decode([Butikk].self, from: $0) } ?? []
-    }
-
     private static func hjem() async -> Hjem? {
         if let tekst = await config("gjoreliste_hjem") {
             UserDefaults.standard.set(Data(tekst.utf8), forKey: "handle.hjem")
@@ -89,8 +80,10 @@ enum HandleRing {
         guard !HandleLager.felles.utlogget else { return }
         guard paa else { Stedsvakt.felles.pass(paa: []); return }
         await hentTekster()
-        let liste = await butikker()
-        guard !liste.isEmpty else { return }
+        // Butikkene og stedene ligger i Handles egne innstillinger (Tor 31.12.2026)
+        await HandleLager.felles.hentButikker()
+        let liste = HandleLager.felles.butikker.filter { $0.ring != "aldri" && !$0.steder.isEmpty }
+        guard !liste.isEmpty else { Stedsvakt.felles.pass(paa: []); return }
         await Ringer.felles.beOmLov()
         let lov = Stedsvakt.felles.beOmLov()
         if let tekst = Stedsvakt.varsel(lov, app: "Handle", straks: straks) {
@@ -103,20 +96,27 @@ enum HandleRing {
         await HandleKontakt.klargjor()
         var steder = await hjemringer()
         for b in liste {
-            if let k = await Stedsvakt.finn(b.sok, naer: nil) {
-                steder.append(Ringsted(id: forstavelse + b.navn, lat: k.latitude, lon: k.longitude, vedAnkomst: true))
+            for s in b.steder {
+                if let k = await Stedsvakt.finn(s.sok, naer: nil) {
+                    steder.append(Ringsted(id: forstavelse + b.id + "|" + s.navn, lat: k.latitude, lon: k.longitude, vedAnkomst: true))
+                }
             }
         }
         Stedsvakt.felles.pass(paa: steder)
     }
 
     /// Høyst én samtale hver fjerde time, og aldri om natta.
-    private static func ankommet(_ butikk: String) async {
+    private static func ankommet(_ sted: String) async {
+        let deler = sted.split(separator: "|", maxSplits: 1).map(String.init)
+        guard let b = HandleLager.felles.butikk(deler.first), b.ring != "aldri" else { return }
+        let butikk = deler.count > 1 ? "\(b.navn) \(deler[1])" : b.navn
         let time = Calendar.current.component(.hour, from: Date())
         let d = UserDefaults.standard
         // Butikken kan ligge så nær at iOS melder den før den har meldt at han dro: da står han ennå som hjemme
-        guard !d.bool(forKey: erHjemme),
-              Date().timeIntervalSince1970 - d.double(forKey: droNokkel) > paaVeiUt else { return }
+        if b.ring == "vei_hjem" {
+            guard !d.bool(forKey: erHjemme),
+                  Date().timeIntervalSince1970 - d.double(forKey: droNokkel) > paaVeiUt else { return }
+        }
         guard paa, (7..<22).contains(time),
               Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "handle.ringSist") > 4 * 3600 else { return }
         let bakgrunn = Bakgrunnstid()
@@ -126,7 +126,13 @@ enum HandleRing {
             await HandleLager.felles.last()
         }
         // En lenke leses opp med det korte navnet (Tor 30.12.2026)
-        let varer = HandleLager.felles.varer.map { HandleLenke.kortnavn($0.tekst) }
+        // Bare det som hører til her: ikke puter på Rema (Tor 31.12.2026). Usorterte varer tas med i dagligvarebutikker.
+        let lager = HandleLager.felles
+        let her = lager.varer.filter { v in
+            guard let hos = lager.butikk(v.butikk ?? v.forslag_butikk) else { return b.dagligvare }
+            return hos.id == b.id || (b.dagligvare && hos.dagligvare)
+        }
+        let varer = her.map { HandleLenke.kortnavn($0.tekst) }
         guard !varer.isEmpty else { return }
         // Navnet på anropsskjermen: «Handle: Melk», ikke bare varen eller butikken (Tor 23.12.2026)
         let forste = varer[0].prefix(1).uppercased() + varer[0].dropFirst()

@@ -16,6 +16,10 @@ struct HandleVare: Codable, Identifiable, Equatable {
     var done_at: String?
     var laget_av: String?
     var created_at: String
+    /// Butikken varen står under, og Haikus forslag som venter (Tor 31.12.2026)
+    var butikk: String? = nil
+    var forslag_butikk: String? = nil
+    var forslag_tid: String? = nil
 }
 
 /// En vare som er kjøpt før (fra databasefunksjonen handle_varer) – til «Pleier å kjøpe» og forslagene.
@@ -46,6 +50,12 @@ enum HandleOppsett {
     /// Bare Handle på iPhone: mørkere grønn bak hvit tekst på fylte knapper (den lyse grønne i mørk modus ga
     /// kontrast 1,9:1). Samme farge som de fylte knappene i Handle for Mac.
     nonisolated(unsafe) static var knappFarge: Color?
+    #if os(iOS)
+    /// Bare Handle-appen: de fem knappene under feltet i «Ny vare» (31.12.2026). Hjem og Gjøreliste mangler
+    /// tilgangen til kameraet, så de setter den aldri. Får «disse ble lagt til» og «lukk Ny vare».
+    nonisolated(unsafe) static var smartRad: (@MainActor @Sendable (@escaping @MainActor ([String]) -> Void,
+                                                                    @escaping @MainActor () -> Void) -> AnyView)?
+    #endif
 }
 
 /// Feilen i banneret øverst: hvilken tjeneste, feilkoden og hva som skjedde (designreglene 7b).
@@ -63,10 +73,16 @@ struct HandleFeil: Identifiable, Equatable {
 
 /// Det som står i angre-boblen nederst.
 struct HandleAngre: Identifiable, Equatable {
-    enum Art: Equatable { case handlet, slettet }
+    enum Art: Equatable { case handlet, slettet, flyttet }
     let id = UUID()
     var art: Art
     var vare: HandleVare
+    /// .flyttet: alle varene som ble sortert, og navnet på butikken når de gikk til samme
+    var flyttet: [HandleVare] = []
+    var butikk: String? = nil
+    /// .slettet: flere varer som ble fjernet samtidig med `vare` (kjøleskapet)
+    var flere: [HandleVare] = []
+    var alle: [HandleVare] { [vare] + flere }
 }
 
 private struct HandleBuffer: Codable {
@@ -75,6 +91,8 @@ private struct HandleBuffer: Codable {
     var handlet: [HandleVare] = []
     var ko: [VentendeOp] = []
     var oppdatert: Date?
+    var butikker: [HandleButikk]?
+    var sortering: HandleSortering?
 }
 
 private enum HandleNettFeil: Error {
@@ -107,6 +125,15 @@ final class HandleLager: ObservableObject {
     @Published var angre: HandleAngre?
     /// Innloggingen mangler eller er gått ut – appen viser «Logg inn» i hovedvinduet.
     @Published var utlogget = false
+    /// Butikkene og sorteringsvalgene. Tomt på Mac (og for Elisabeth): da er lista som før.
+    @Published var butikker: [HandleButikk] = []
+    @Published var sortering = HandleSortering()
+    var sorterer = false
+    /// Varer den andre har lagt til mens appen var oppe (Tor 31.12.2026)
+    @Published var nye = Set<String>()
+    var sett: Set<String>?
+    @Published var slettetButikk: HandleButikk?
+    var forsokt = Set<String>()
 
     /// Hvem som bruker denne enheten («Tor» eller «Elisabeth»). Hjem bruker samme nøkkel («hvem»).
     /// Leses hver gang, så et bytte i Hjems egne innstillinger gjelder her også.
@@ -130,6 +157,7 @@ final class HandleLager: ObservableObject {
     init() {
         if let d = try? Data(contentsOf: Self.fil), let b = try? JSONDecoder().decode(HandleBuffer.self, from: d) {
             varer = b.varer; kjente = b.kjente; handlet = b.handlet; ko = b.ko
+            butikker = b.butikker ?? []; sortering = b.sortering ?? HandleSortering()
             if oppdatert == nil, let o = b.oppdatert { oppdatert = o }
             lastet = oppdatert != nil
         } else if let d = try? Data(contentsOf: Self.fil), let reddet = Lagringsko.reddKo(fra: d, nokkel: "ko", app: "Handle") {
@@ -138,9 +166,15 @@ final class HandleLager: ObservableObject {
         }
     }
 
-    private func lagre() {
-        let b = HandleBuffer(varer: varer, kjente: kjente, handlet: handlet, ko: ko, oppdatert: nil)
+    func lagre() {
+        let b = HandleBuffer(varer: varer, kjente: kjente, handlet: handlet, ko: ko, oppdatert: nil, butikker: butikker, sortering: sortering)
         if let d = try? JSONEncoder().encode(b) { try? d.write(to: Self.fil, options: .atomic) }
+    }
+
+    /// Endrer en vare som står på lista (butikk og forslag).
+    func endreVare(_ id: String, _ endring: (inout HandleVare) -> Void) {
+        guard let i = varer.firstIndex(where: { $0.id == id }) else { return }
+        endring(&varer[i])
     }
 
     // MARK: Det skjermene viser
@@ -214,6 +248,7 @@ final class HandleLager: ObservableObject {
     func kryssAv(_ v: HandleVare) {
         guard let i = varer.firstIndex(where: { $0.id == v.id }) else { return }
         fullforAngre()
+        HandleRekkefolge.merk(v.tekst)
         navnPaaRad[v.id] = v.tekst
         var ferdig = varer[i]
         let naa = Self.iso()
@@ -243,22 +278,39 @@ final class HandleLager: ObservableObject {
         skjulAngreOmLitt()
     }
 
+    /// Fjerner flere varer på en gang («Fjern N fra lista»), med én angre-boble for alle.
+    func fjern(_ fjernes: [HandleVare]) {
+        let ids = Set(fjernes.map(\.id))
+        let treff = varer.filter { ids.contains($0.id) }
+        guard let forste = treff.first else { return }
+        fullforAngre()
+        for v in treff { navnPaaRad[v.id] = v.tekst }
+        endringsNr += 1
+        withAnimation(.snappy) {
+            varer.removeAll { ids.contains($0.id) }
+            angre = HandleAngre(art: .slettet, vare: forste, flere: Array(treff.dropFirst()))
+        }
+        lagre()
+        HandleOppsett.etterEndring?()
+        skjulAngreOmLitt()
+    }
+
     /// «Angre» i boblen: varen kommer tilbake på lista.
     func angreSiste() {
         guard let a = angre else { return }
+        if a.art == .flyttet { angreFlytting(a); return }
         var v = a.vare
         v.done = false; v.done_at = nil
         withAnimation(.snappy) {
             angre = nil
             handlet.removeAll { $0.id == v.id }
-            if !varer.contains(where: { $0.id == v.id }) {
-                varer.append(v)
-                varer.sort { $0.created_at < $1.created_at }
-            }
+            for r in [v] + a.flere where !varer.contains(where: { $0.id == r.id }) { varer.append(r) }
+            varer.sort { $0.created_at < $1.created_at }
         }
         switch a.art {
         case .handlet: iKo(.oppdater(Self.tabell, v.id, ["done": false, "done_at": NSNull(), "updated_at": Self.iso()]))
         case .slettet: endringsNr += 1; lagre(); HandleOppsett.etterEndring?()
+        case .flyttet: break
         }
     }
 
@@ -271,10 +323,10 @@ final class HandleLager: ObservableObject {
     func fullforAngre() {
         guard let a = angre else { return }
         withAnimation(.snappy) { angre = nil }
-        if a.art == .slettet { iKo(.slett(Self.tabell, a.vare.id)) }
+        if a.art == .slettet { for v in a.alle { iKo(.slett(Self.tabell, v.id)) } }
     }
 
-    private func skjulAngreOmLitt() {
+    func skjulAngreOmLitt() {
         guard let id = angre?.id else { return }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(6))   // angre-boblen står i seks sekunder, som i Mail
@@ -283,7 +335,7 @@ final class HandleLager: ObservableObject {
         }
     }
 
-    private func iKo(_ op: VentendeOp) {
+    func iKo(_ op: VentendeOp) {
         endringsNr += 1
         glemAvvist(op)
         Lagringsko.leggTil(op, i: &ko, sender: sender)
@@ -320,6 +372,9 @@ final class HandleLager: ObservableObject {
                 lagre()
                 // Køen er tom: appen rundt kan hente sine egne tall på nytt (Hjem: widgeten og flisene)
                 if ko.isEmpty { HandleOppsett.etterEndring?() }
+                #if os(iOS)
+                if ko.isEmpty, e.art == .settInn, e.tabell == Self.tabell { Task { await sorter() } }
+                #endif
             } catch HandleNettFeil.ikkeInnlogget {
                 utlogget = true; return
             } catch let u as URLError {
@@ -347,7 +402,7 @@ final class HandleLager: ObservableObject {
         let nr = endringsNr
         let medAlt = alt || sistAlt.map { Date().timeIntervalSince($0) > 600 } ?? true
         do {
-            let felt = "id,tekst,done,done_at,laget_av,created_at"
+            let felt = "id,tekst,done,done_at,laget_av,created_at,butikk,forslag_butikk,forslag_tid"
             async let aapne: [HandleVare] = hent(Self.tabell, [
                 URLQueryItem(name: "select", value: felt),
                 URLQueryItem(name: "liste", value: "eq.handle"),
@@ -379,7 +434,7 @@ final class HandleLager: ObservableObject {
             var endret = false
             if nr == endringsNr, ko.isEmpty {
                 var nye = a
-                if let ang = angre, ang.art == .slettet { nye.removeAll { $0.id == ang.vare.id } }
+                if let ang = angre, ang.art == .slettet { let borte = Set(ang.alle.map(\.id)); nye.removeAll { borte.contains($0.id) } }
                 if nye != varer { withAnimation(.snappy) { varer = nye }; endret = true }
                 if let f, f != handlet { handlet = f; endret = true }
                 if let k, k != kjente { kjente = k; endret = true }
@@ -388,6 +443,12 @@ final class HandleLager: ObservableObject {
             oppdatert = Date()
             if !lastet { lastet = true }
             if endret { lagre(); HandleOppsett.etterEndring?() }
+            #if os(iOS)
+            if medAlt { await hentButikker() }
+            merkNye()
+            brukForfalte()
+            await sorter()
+            #endif
         } catch HandleNettFeil.ikkeInnlogget {
             utlogget = true
         } catch is CancellationError {
@@ -402,7 +463,7 @@ final class HandleLager: ObservableObject {
     }
 
     /// Hvor mange endringer som ikke er sendt (en sletting i angre-boblen er med) – til valgboksen før utlogging.
-    var antallVenter: Int { ko.count + (angre?.art == .slettet ? 1 : 0) }
+    var antallVenter: Int { ko.count + (angre.map { $0.art == .slettet ? $0.alle.count : 0 } ?? 0) }
 
     /// Sender det som venter (også en sletting i angre-boblen) og sier om køen ble tom. Brukes før utlogging i Hjem og Gjøreliste.
     func sendForUtlogging() async -> Bool {
@@ -415,8 +476,11 @@ final class HandleLager: ObservableObject {
     /// Tømmer alt på enheten (når appen logger ut).
     func tomAlt() {
         endringsNr += 1   // en henting som er underveis, skal ikke fylle lista igjen etterpå
-        varer = []; kjente = []; handlet = []; ko = []; oppdatert = nil; sistAlt = nil; lastet = false; angre = nil; feil = nil
+        varer = []; kjente = []; handlet = []; ko = []; oppdatert = nil; butikker = []; sortering = HandleSortering(); slettetButikk = nil; forsokt = []; nye = []; sett = nil; sistAlt = nil; lastet = false; angre = nil; feil = nil
         try? FileManager.default.removeItem(at: Self.fil)
+        #if os(iOS)
+        HandleEkstra.felles.tom()
+        #endif
     }
 
     // MARK: Kontoer (Gjøreliste, 29.12.2026)
@@ -441,6 +505,7 @@ final class HandleLager: ObservableObject {
         endringsNr += 1
         if let b = try? JSONDecoder().decode(HandleBuffer.self, from: d) {
             varer = b.varer; kjente = b.kjente; handlet = b.handlet; ko = b.ko
+            butikker = b.butikker ?? []; sortering = b.sortering ?? HandleSortering()
         } else { ko = Lagringsko.reddKo(fra: d, nokkel: "ko", app: "Handle") ?? [] }
         lagre()
         try? FileManager.default.removeItem(at: side)
@@ -521,13 +586,13 @@ final class HandleLager: ObservableObject {
         return try JSONDecoder().decode([HandleKjent].self, from: d)
     }
 
-    private func hent<T: Decodable>(_ tabell: String, _ query: [URLQueryItem]) async throws -> T {
+    func hent<T: Decodable>(_ tabell: String, _ query: [URLQueryItem]) async throws -> T {
         let d = try await rest("GET", tabell, query: query, body: nil, prefer: nil)
         return try JSONDecoder().decode(T.self, from: d)
     }
 
     @discardableResult
-    private func rest(_ metode: String, _ sti: String, query: [URLQueryItem], body: Data?, prefer: String?) async throws -> Data {
+    func rest(_ metode: String, _ sti: String, query: [URLQueryItem], body: Data?, prefer: String?) async throws -> Data {
         guard let hentTilgang = HandleOppsett.tilgang, let nokkel = await hentTilgang() else { throw HandleNettFeil.ikkeInnlogget }
         var deler = URLComponents(url: Supabase.url.appendingPathComponent("rest/v1/" + sti), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { deler.queryItems = query }

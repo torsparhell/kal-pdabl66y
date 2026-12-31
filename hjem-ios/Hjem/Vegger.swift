@@ -230,7 +230,7 @@ extension FlisType {
         case .kalender: Color(red: 0.76, green: 0.25, blue: 0.05)
         case .prikkalender: Color(red: 0.83, green: 0.18, blue: 0.18)
         case .brev: VeggFarge.brev[1]
-        case .handle: VeggFarge.handle[1]
+        case .handle, .tomtfor: VeggFarge.handle[1]
         case .beskjed: VeggFarge.beskjed[1]
         case .bilder: Color(red: 0.63, green: 0.23, blue: 0.69)
         case .jobb: VeggFarge.jobb[1]

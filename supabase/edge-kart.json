@@ -3,6 +3,16 @@
  "prosjekt": "oqdjxiokzjepznvhbvkn",
  "uten_kilde_i_repoet": [],
  "funksjoner": [
+  {"slug":"handle-middag","mappe":"supabase/functions/handle-middag","verify_jwt":true,"delt":["supabase/functions/_hjemki"]},
+  {"slug":"handle-les","mappe":"supabase/functions/handle-les","verify_jwt":true,"delt":["supabase/functions/_hjemki"]},
+    {
+   "slug": "handle-sorter",
+   "mappe": "supabase/functions/handle-sorter",
+   "verify_jwt": true,
+   "delt": [
+    "supabase/functions/_hjemki"
+   ]
+  },
   {
    "slug": "brev-faktura",
    "mappe": "supabase/functions/brev-faktura",

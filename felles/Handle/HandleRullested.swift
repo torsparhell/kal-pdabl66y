@@ -100,14 +100,17 @@ private final class HandleRullevaktView: UIView {
         folger = liste?.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.rullet() } }
     }
 
-    /// Delen av lista der varene står: under radene om innlogging, feil og nett. nil når lista ikke er tegnet med varene ennå.
+    /// Første del av lista der varene står (én per butikk): under radene om innlogging, feil og nett. nil når lista ikke
+    /// er tegnet med varene ennå.
     private func vareseksjon(_ l: UICollectionView) -> Int? {
         let lager = HandleLager.felles
         var s = 0
         if lager.utlogget, HandleOppsett.loggInnArk != nil { s += 1 }
         if lager.feil != nil { s += 1 }
         if lager.frakoblet != nil { s += 1 }
-        guard !lager.varer.isEmpty, s < l.numberOfSections, l.numberOfItems(inSection: s) == lager.varer.count else { return nil }
+        let deler = lager.seksjoner
+        guard !deler.isEmpty, s + deler.count <= l.numberOfSections,
+              deler.indices.allSatisfy({ l.numberOfItems(inSection: s + $0) == deler[$0].varer.count }) else { return nil }
         return s
     }
 
@@ -115,9 +118,11 @@ private final class HandleRullevaktView: UIView {
         guard let sted = skalTil, let l = liste, l.window != nil, l.bounds.height > 0, l.contentSize.height > 0 else { return }
         guard !l.isTracking, !l.isDecelerating else { skalTil = nil; return }
         var rad: IndexPath?
-        if let vare = sted.vare, let nr = HandleLager.felles.varer.firstIndex(where: { $0.id == vare }) {
+        let deler = HandleLager.felles.seksjoner
+        if let vare = sted.vare, let d = deler.firstIndex(where: { $0.varer.contains { $0.id == vare } }),
+           let nr = deler[d].varer.firstIndex(where: { $0.id == vare }) {
             guard let s = vareseksjon(l) else { return }
-            rad = IndexPath(item: nr, section: s)
+            rad = IndexPath(item: nr, section: s + d)
         }
         UIView.performWithoutAnimation {
             // Radene får riktig høyde først når de er på skjermen, så stedet rettes til det står stille
@@ -150,8 +155,8 @@ private final class HandleRullevaktView: UIView {
         var sted = HandleRullested(y: y)
         let rader = l.indexPathsForVisibleItems.compactMap { ip in l.layoutAttributesForItem(at: ip).map { (ip, $0.frame) } }
         let hele = rader.filter { $0.1.minY >= topp }
-        if let (ip, r) = (hele.isEmpty ? rader : hele).min(by: { $0.1.minY < $1.1.minY }), ip.section == vareseksjon(l) {
-            sted.vare = HandleLager.felles.varer[ip.item].id
+        if let (ip, r) = (hele.isEmpty ? rader : hele).min(by: { $0.1.minY < $1.1.minY }), let s = vareseksjon(l), HandleLager.felles.seksjoner.indices.contains(ip.section - s) {
+            sted.vare = HandleLager.felles.seksjoner[ip.section - s].varer[ip.item].id
             sted.inn = y - r.minY
         }
         HandleRullested.lagre(sted)

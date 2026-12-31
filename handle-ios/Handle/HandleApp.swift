@@ -12,6 +12,9 @@ struct HandleApp: App {
         HandleRing.koble()
         HandleOppsett.knappFarge = Color(red: 0x23 / 255, green: 0x79 / 255, blue: 0x4A / 255)
         HandleOppsett.loggInnArk = { AnyView(HandleInnlogging(iArk: true)) }
+        #if os(iOS)
+        HandleOppsett.smartRad = { lagtTil, lukk in AnyView(HandleSmartRad(lagtTil: lagtTil, lukkNyVare: lukk)) }
+        #endif
     }
 
     var body: some Scene {

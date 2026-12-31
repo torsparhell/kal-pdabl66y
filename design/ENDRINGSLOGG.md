@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 31.12.2026 | Handle (iPhone, iPad) | «Ny vare»: fem knapper under feltet (Lim inn, Bilde, Strekkode, Pakker, Kjøleskap), lister for å legge til og fjerne, angre av flere varer | Tor godkjente skissen 31.12 | `git log --grep "fem knapper"` | Ikke bygget |
 | 30.12.2026 | Lokal KI iPhone/Mac | Bilder fra moss-image: «Bilde»-merket modell på Modeller, framdrift og bilde i samtalen med «Del», «Lagre», «Ny» | Tor: «Legg til moss-image til Lokal KI», skisse godkjent. Angres: `git revert` av «Lokal KI (ny1): bilder fra moss-image» | se git | Til utprøving |
 | 30.12.2026 | Gjøremål, Budsjett og Almanakk Windows | «Se etter ny versjon» står på knapperaden i toppen, ikke i Innstillinger eller på egen linje. Lys ramme, og fylt lys når en ny versjon er klar. | Tor: «skal ligge på forsiden, ikke gjemt inni settings», «blå på blå», «lå ikke sammen med de andre knappene» | se git | Til utprøving |
 | 30.12.2026 | Lokal KI iPhone/Mac | Ny knapp «Start på nytt» i Innstillinger | Tor: «jeg bør kunne restarte Lokal KI gjennom appen». Angres: `git revert` av «Lokal KI (ny1): start på nytt fra appen» | se git | Til utprøving |
@@ -1691,3 +1692,8 @@ Handle ringer ved butikken (bryter «Ring meg ved butikken» i Innstillinger). G
 
 ## 31.12.2026 – Hjemme: tre lydbilder å bytte mellom på Lysshow-flisa
 Tor: «Lag alle tre visualiseringene og la meg bytte mellom de» (skisse A søyler, B bølger, C pulsringer). Ny stil «Ringer», og to knapper på flisa: neste lydbilde (A, B, C) og mikrofon av/på. Ingen ny flis og ingen nytt bygg (over nett). Bare iPad-veggen; Android deler koden. Angre: revert commiten.
+## 31.12.2026 – Handle: pakker, «Claude foreslår», middager og avkryssing som i Hjemme (iPhone, iPad)
+- Hva: tre middagsfliser øverst, forslagsrader under butikkene, arket Pakker, animert hake før raden glir ned. Ligger i felles/Handle, så Hjem og Gjøreliste får det samme.
+- Hvorfor: Tor godkjente punktene.
+- Angre: revert commiten «Handle: pakker, forslag, middager».
+- 31.12.2026: Hjemme (veggen): ny flis «Tomt for noe?» med store knapper som legger faste varer på handlelista (Tor bestilte den uten skisse). Ingen eksisterende fliser er flyttet eller endret. Angre: revert commiten «Hjem: flisa Tomt for noe».
