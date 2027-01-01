@@ -153,12 +153,19 @@ struct HandleTopp: View {
 
 struct HandleTelefonDelView: View {
     let del: HandleTelefonDel
+    let flytt: (HandleVare) -> Void
     @ObservedObject private var lager = HandleLager.felles
 
     var body: some View {
         Section {
             ForEach(del.varer) { v in
                 HandleTelefonRad(vare: v)
+                    // Også til butikker som ikke vises fordi de er tomme
+                    .contextMenu {
+                        if !lager.butikker.isEmpty {
+                            Button { flytt(v) } label: { Label("Flytt", systemImage: "arrow.right.square") }
+                        }
+                    }
                     .draggable(v.id) { Text(HandleLenke.kortnavn(v.tekst)).padding(12) }
                     .listRowBackground(lager.nye.contains(v.id) ? Color.accentColor.opacity(0.16) : nil)
                     .listRowInsets(.vertical, 0)

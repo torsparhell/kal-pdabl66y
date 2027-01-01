@@ -416,13 +416,13 @@ final class HandleLager: ObservableObject {
             do {
                 switch e.art {
                 case .settInn:
-                    try await rest("POST", Self.tabell, query: [URLQueryItem(name: "on_conflict", value: "id")], body: e.felter,
+                    try await rest("POST", e.tabell, query: [URLQueryItem(name: "on_conflict", value: "id")], body: e.felter,
                                    prefer: "resolution=ignore-duplicates,return=minimal")
                 case .oppdater:
-                    try await rest("PATCH", Self.tabell, query: [URLQueryItem(name: "id", value: "eq.\(e.radId)")], body: e.felter,
+                    try await rest("PATCH", e.tabell, query: [URLQueryItem(name: "id", value: "eq.\(e.radId)")], body: e.felter,
                                    prefer: "return=minimal")
                 case .slett:
-                    try await rest("DELETE", Self.tabell, query: [URLQueryItem(name: "id", value: "eq.\(e.radId)")], body: nil,
+                    try await rest("DELETE", e.tabell, query: [URLQueryItem(name: "id", value: "eq.\(e.radId)")], body: nil,
                                    prefer: "return=minimal")
                 }
                 ko.removeAll { $0.id == e.id }
@@ -528,6 +528,9 @@ final class HandleLager: ObservableObject {
     /// Sender det som venter (også en sletting i angre-boblen) og sier om køen ble tom. Brukes før utlogging i Hjem og Gjøreliste.
     func sendForUtlogging() async -> Bool {
         fullforAngre()
+        #if os(iOS)
+        HandleEkstra.felles.fullforSvar()
+        #endif
         while sender { try? await Task.sleep(for: .milliseconds(100)) }
         await sendVentende()
         return ko.isEmpty

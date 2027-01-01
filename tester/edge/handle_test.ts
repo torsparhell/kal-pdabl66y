@@ -17,3 +17,6 @@ Deno.test("Handle: ukjent butikk forkastes, lenker deles aldri", () => {
   lik(deler("Skruer", [{ tekst: "Skruer", butikk: "biltema" }], g), [{ tekst: "Skruer", butikk: null }]);
   lik(deler("https://x.no/a-og-b", [r("a"), r("b")], g).length, 1);
 });
+Deno.test("Handle: en del uten tekst deler ikke og feiler ikke", () => {
+  lik(deler("melk og egg", [r("melk"), { butikk: "rema" } as unknown as { tekst: string; butikk: string }], g).length, 1);
+});

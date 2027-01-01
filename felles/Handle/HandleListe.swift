@@ -47,7 +47,7 @@ struct HandleListeView: View {
                 if lager.telefonDeler.isEmpty {
                     vareDel
                 } else {
-                    ForEach(lager.telefonDeler) { HandleTelefonDelView(del: $0) }
+                    ForEach(lager.telefonDeler) { HandleTelefonDelView(del: $0, flytt: { flytt = $0 }) }
                 }
             } else {
                 HandleMiddager { rett = $0 }
@@ -383,15 +383,26 @@ struct HandleStatusrader: View {
 
 struct HandleAngreboble: View {
     @ObservedObject private var lager = HandleLager.felles
+    #if os(iOS)
+    @ObservedObject private var ekstra = HandleEkstra.felles
+    #endif
+
+    private var innhold: (tekst: String, angre: () -> Void)? {
+        if let a = lager.angre { return (a.tekst, { lager.angreSiste() }) }
+        #if os(iOS)
+        if let s = ekstra.angreSvar { return (s.tekst, { ekstra.angreSisteSvar() }) }
+        #endif
+        return nil
+    }
 
     var body: some View {
-        if let a = lager.angre {
+        if let a = innhold {
             HStack(spacing: 12) {
                 Text(a.tekst)
                     .font(.handleLes)
                     .fixedSize(horizontal: false, vertical: true)   // lange varenavn bryter i stedet for å kuttes
                     .padding(.vertical, 8)
-                Button("Angre") { lager.angreSiste() }.font(.handleLes.bold()).fixedSize().frame(minHeight: 44)
+                Button("Angre", action: a.angre).font(.handleLes.bold()).fixedSize().frame(minHeight: 44)
             }
             .padding(.horizontal, 18)
             // Med én linje (44 høy) er dette den samme pillen som før; flere linjer havner ikke i runde ender

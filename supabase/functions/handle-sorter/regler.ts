@@ -8,7 +8,7 @@ export function deler(tekst: string, forslag: { tekst: string; butikk: string }[
   if (forslag.length < 2 || erLenke(tekst)) return hele;
   let rest = tekst.toLowerCase();
   for (const f of forslag) {
-    const d = f.tekst.trim().toLowerCase();
+    const d = String(f?.tekst ?? "").trim().toLowerCase();
     const i = d ? rest.indexOf(d) : -1;
     if (i < 0) return hele;
     rest = rest.slice(0, i) + " " + rest.slice(i + d.length);

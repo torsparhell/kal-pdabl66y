@@ -42,6 +42,13 @@ struct HandleRett: Codable, Identifiable, Equatable {
     var id: String { navn.lowercased() }
 }
 
+struct HandleAngreSvar {
+    var id = UUID()
+    var tekst: String
+    var tilbake: () -> Void
+    var send: () -> Void
+}
+
 private struct HandleMiddagDag: Codable { var dato: String; var forslag: [HandleRett] }
 private struct HandleMiddagValg: Codable { var id: String; var liker: Bool }
 private struct HandleKjopRad: Decodable { var tekst: String; var done_at: String? }
@@ -65,6 +72,8 @@ final class HandleEkstra: ObservableObject {
     @Published private var middag: HandleMiddagDag?
     /// Rettens navn (små bokstaver) → «Lik» (true) eller «Ikke for oss» (false)
     @Published private(set) var likt: [String: Bool] = [:]
+    /// «Aldri» og «Ikke for oss» som kan angres: sendes først når boblen er borte
+    @Published private(set) var angreSvar: HandleAngreSvar?
     /// Varer som er trykket av, mens animasjonen spiller
     @Published private(set) var krysses = Set<String>()
 
@@ -89,7 +98,7 @@ final class HandleEkstra: ObservableObject {
     /// Ved utlogging
     func tom() {
         venterKryss.values.forEach { $0.klokke.cancel() }
-        venterKryss = [:]; krysses = []
+        venterKryss = [:]; krysses = []; angreSvar = nil
         pakker = []; slettetPakke = nil; svar = []; historikk = []; middag = nil; likt = [:]
         sistHentet = nil; sistMiddag = nil
         UserDefaults.standard.removeObject(forKey: Self.nokkel)
@@ -123,6 +132,31 @@ final class HandleEkstra: ObservableObject {
     /// Når appen legges bort: det som er trykket av, lagres med en gang.
     func fullforKryss() {
         for id in Array(venterKryss.keys) { fullfor(id) }
+        fullforSvar()
+    }
+
+    // MARK: Angre «Aldri» og «Ikke for oss»
+
+    private func visAngre(_ ny: HandleAngreSvar) {
+        lager.fullforAngre()
+        withAnimation(.snappy) { angreSvar = ny }
+        let id = ny.id
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            if self?.angreSvar?.id == id { self?.fullforSvar() }
+        }
+    }
+
+    func angreSisteSvar() {
+        guard let s = angreSvar else { return }
+        withAnimation(.snappy) { angreSvar = nil; s.tilbake() }
+        lagre()
+    }
+
+    func fullforSvar() {
+        guard let s = angreSvar else { return }
+        withAnimation(.snappy) { angreSvar = nil }
+        s.send()
     }
 
     // MARK: Hente
@@ -145,8 +179,8 @@ final class HandleEkstra: ObservableObject {
                 URLQueryItem(name: "done", value: "eq.true"), URLQueryItem(name: "done_at", value: "gte.\(siden)"),
                 URLQueryItem(name: "order", value: "done_at.desc"), URLQueryItem(name: "limit", value: "1000")])
             if !venter("handle_pakke"), slettetPakke == nil { pakker = p }
-            if !venter("handle_forslag") { svar = s }
-            if !venter("handle_middag_valg") { likt = Dictionary(l.map { ($0.id, $0.liker) }) { a, _ in a } }
+            if !venter("handle_forslag"), angreSvar == nil { svar = s }
+            if !venter("handle_middag_valg"), angreSvar == nil { likt = Dictionary(l.map { ($0.id, $0.liker) }) { a, _ in a } }
             historikk = h.compactMap { Self.kjop($0.tekst, $0.done_at) }
             lagre()
         } catch {
@@ -205,12 +239,22 @@ final class HandleEkstra: ObservableObject {
     func avvis(_ tekst: String, aldri: Bool) {
         let id = tekst.trimmingCharacters(in: .whitespaces).lowercased()
         let til = aldri ? nil : HandleLager.iso(Date().addingTimeInterval(3 * 24 * 3600))
+        fullforSvar()
+        let forrige = svar.first { $0.id == id }
         withAnimation(.snappy) {
             svar.removeAll { $0.id == id }
             svar.append(HandleForslagSvar(id: id, aldri: aldri, utsatt_til: til))
         }
-        lagre()
-        skriv("handle_forslag", id, ["aldri": aldri, "utsatt_til": til ?? NSNull()])
+        let send = { [weak self] in
+            self?.skriv("handle_forslag", id, ["aldri": aldri, "utsatt_til": til ?? NSNull()])
+            return
+        }
+        guard aldri else { lagre(); send(); return }
+        // Lagres ikke på enheten før boblen er borte: lukkes appen før, sendes svaret av fullforKryss
+        visAngre(HandleAngreSvar(tekst: "\(tekst) foreslås ikke mer", tilbake: { [weak self] in
+            self?.svar.removeAll { $0.id == id }
+            if let forrige { self?.svar.append(forrige) }
+        }, send: { [weak self] in self?.lagre(); send() }))
     }
 
     // MARK: Middager
@@ -252,9 +296,17 @@ final class HandleEkstra: ObservableObject {
     }
 
     func velg(_ rett: HandleRett, liker: Bool) {
+        fullforSvar()
+        let forrige = likt[rett.id]
         withAnimation(.snappy) { likt[rett.id] = liker }
-        lagre()
-        skriv("handle_middag_valg", rett.id, ["navn": rett.navn, "liker": liker])
+        let send = { [weak self] in
+            self?.lagre()
+            self?.skriv("handle_middag_valg", rett.id, ["navn": rett.navn, "liker": liker])
+            return
+        }
+        guard !liker else { send(); return }
+        visAngre(HandleAngreSvar(tekst: "\(rett.navn) foreslås ikke mer",
+                                 tilbake: { [weak self] in self?.likt[rett.id] = forrige }, send: send))
     }
 
     /// I butikken: innenfor en av ringene «Ring meg» passer på, eller han har krysset av noe de siste 45 minuttene.

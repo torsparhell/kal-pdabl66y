@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
 
     const r = await spor({
       funksjon: "handle-sorter", nokkel: Deno.env.get("ANTHROPIC_API_KEY") ?? "",
-      valg: { modell: HAIKU, tving: true }, system: SYSTEM, verktoy: VERKTOY, maks: 1500, ms: 20000,
+      valg: { modell: HAIKU, tving: true }, system: SYSTEM, verktoy: VERKTOY, maks: 4000, ms: 20000,
       messages: [{ role: "user", content: JSON.stringify({ butikker, sortert_for: kjent, varer: varer.map((v) => ({ id: v.id, tekst: v.tekst, onsket_butikk: onske(v.id) || undefined })) }) }],
     });
     const ut = (r.inn as { varer?: { id: string; navn?: string; deler: { tekst: string; butikk: string; ny_butikk?: string }[] }[] })?.varer ?? [];
@@ -75,7 +75,9 @@ Deno.serve(async (req) => {
     let endret = 0;
     for (const v of varer) {
       const svaret = ut.find((u) => u.id === v.id);
-      const biter = deler(v.tekst, svaret?.deler ?? [], gyldig);
+      // Uten svar (kuttet eller hoppet over) merkes varen ikke som sortert, så den prøves igjen
+      if (!svaret?.deler?.length) continue;
+      const biter = deler(v.tekst, svaret.deler, gyldig);
       // Butikken han skrev, gjelder med en gang, uansett sorteringsvalg
       let valgt: string | null = null;
       if (onske(v.id)) {
@@ -103,7 +105,7 @@ Deno.serve(async (req) => {
       if (!tatt?.length) continue;
       endret++;
       if (biter.length > 1) {
-        const { error } = await db.from("hjem_liste").insert(biter.slice(1).map((b) => ({ liste: "handle", tekst: b.tekst, laget_av: v.laget_av, ...felt(b.butikk) })));
+        const { error } = await db.from("hjem_liste").insert(biter.slice(1).map((b) => ({ liste: "handle", tekst: b.tekst, laget_av: v.laget_av, ...felt(b.butikk), ...(valgt ? { butikk: valgt } : {}) })));
         // Får ikke de nye radene plass, settes den opprinnelige teksten tilbake, så ingen vare forsvinner
         if (error) await db.from("hjem_liste").update({ tekst: v.tekst }).eq("id", v.id);
       }

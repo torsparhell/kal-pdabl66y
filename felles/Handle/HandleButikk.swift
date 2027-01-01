@@ -416,7 +416,12 @@ struct HandleButikkSide: View {
         }
         .navigationTitle(butikk.navn)
         .navigationBarTitleDisplayMode(.inline)
-        // Alt lagres når han går tilbake eller lukker (autolagring)
+        // Autolagring: hver endring lagres med en gang, så ingenting tapes om appen lukkes mens han står her
+        .onChange(of: butikk) { _, ny in
+            var b = ny
+            if b.navn.trimmingCharacters(in: .whitespaces).isEmpty { b.navn = "Ny butikk" }
+            lager.lagreButikk(b)
+        }
         .onDisappear {
             leggTilSted()
             if butikk.navn.trimmingCharacters(in: .whitespaces).isEmpty { butikk.navn = "Ny butikk" }
