@@ -21,9 +21,8 @@ jobs:
               -archivePath "$RUNNER_TEMP/sym.xcarchive" -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/sym.log" 2>&1 || tail -30 "$RUNNER_TEMP/sym.log"
             F=$(find "$RUNNER_TEMP/sym.xcarchive/dSYMs" -type f -name Budsjett | head -1)
           fi
-          dwarfdump --uuid "$F"
-          echo "--- krasjsted"
-          xcrun atos -o "$F" -arch arm64 -i -offset 224748
-          echo "--- ytterst"
-          xcrun atos -o "$F" -arch arm64 -i -offset 145708
-          rm -rf "$RUNNER_TEMP/sym.xcarchive" "$RUNNER_TEMP/dd"
+          for a in 224748 224744 145708; do
+            echo "--- $a"
+            xcrun atos -o "$F" -arch arm64 -l 0x100000000 -i $(printf '0x%x' $((0x100000000+a)))
+          done
+          xcrun dwarfdump --arch=arm64 --lookup=$(printf '0x%x' $((0x100000000+224744))) "$F" | grep -E "DW_AT_name|DW_AT_decl_file|DW_AT_decl_line|DW_AT_call_file|DW_AT_call_line|Line info|DW_AT_linkage_name"
