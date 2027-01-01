@@ -1,7 +1,7 @@
 import Felles
 import SwiftUI
 
-/// Startsiden: modellen, tom flate og skrivefeltet (Tor 27.12.2026: ingen forslag til hva man kan gjøre)
+/// Startsiden: tom flate og skrivefeltet med velgeren over (Tor 27.12.2026: ingen forslag til hva man kan gjøre)
 struct StartSide: View {
     @Bindable var ramme: Ramme
     private var motor: Motor { ramme.motor }
@@ -25,12 +25,7 @@ struct StartSide: View {
             Text(hilsen).font(.system(.largeTitle, design: .serif, weight: .medium))
             VStack(spacing: 6) {
                 Skrivefelt(ramme: ramme, fokus: $fokus)
-                HStack {
-                    topp
-                    Spacer()
-                    if motor.tilstand?.kanVelge == true { modusvalg }
-                }
-                .padding(.horizontal, 20)
+                if motor.tilstand?.kanVelge == true { modusvalg.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 20) }
             }
             Spacer(minLength: 0)
             Spacer(minLength: 0)
@@ -59,7 +54,6 @@ struct StartSide: View {
     private var telefonStart: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                topp
                 Toppmeldinger(motor: motor)
                 if motor.kontakt == .ikkeKoblet { KobleTil(motor: motor) }
             }
@@ -74,13 +68,6 @@ struct StartSide: View {
         .navigationTitle("Lokal KI")
         .refreshable { motor.nyttForsok(); await motor.synk() }
         .dropDestination(for: URL.self) { u, _ in ramme.leggVed(u); return true }
-    }
-
-    /// Tittelen er systemets egen. Linja under viser modellen, og ingenting annet (Tor 27.12.2026).
-    @ViewBuilder private var topp: some View {
-        if motor.koblet {
-            Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor).frame(minHeight: 32).contentShape(Rectangle()) }.buttonStyle(.plain)
-        }
     }
 }
 

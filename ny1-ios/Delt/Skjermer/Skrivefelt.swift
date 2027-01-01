@@ -22,6 +22,7 @@ struct Skrivefelt: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Venterad(ramme: ramme)
+            if motor.koblet { Maalvelger(ramme: ramme) }
             if !motor.utkast.vedlegg.isEmpty { vedlegg }
             rad
         }
@@ -186,13 +187,102 @@ struct Skrivefelt: View {
     }
 }
 
+/// Hvor neste melding går, rett over skrivefeltet, og byttet i ett trykk (Tor 1.1.2027, skisse A)
+struct Maalvelger: View {
+    let ramme: Ramme
+    private var motor: Motor { ramme.motor }
+
+    var body: some View {
+        Menu {
+            Section("Visning (PC-en)") {
+                ForEach(motor.lastetTekst.filter { !$0.mac }) { valg($0) }
+                ForEach(bildemodeller) { m in
+                    Toggle(isOn: Binding(get: { motor.bildemodell?.id == m.id }, set: { _ in motor.velgModell(m.id, true) })) {
+                        Text(m.navn)
+                        Text("Lager bilder")
+                    }
+                }
+                ForEach(ulastet) { m in
+                    Button { motor.lastInnMaal(m.id) } label: {
+                        Text(m.navn)
+                        Text(forklaring(m))
+                    }
+                }
+            }
+            if !mac.isEmpty { Section("MacBooken") { ForEach(mac) { valg($0) } } }
+            Button("Alle modeller", systemImage: "square.stack.3d.up") { ramme.gaaTil(.modeller) }
+        } label: { merke }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+    }
+    private var mac: [LastetModell] { motor.lastetTekst.filter { $0.mac && (motor.ink == nil || $0.inkognito) } }
+    private var bildemodeller: [Modell] {
+        (motor.tilstand?.modeller ?? []).filter { $0.type == .bilde && $0.status == .nedlastet && (motor.ink == nil ? !$0.bareInkognito : $0.inkognito) }
+    }
+    /// Nedlastede som får plass, høyst fire. Resten ligger under «Alle modeller».
+    private var ulastet: [Modell] {
+        guard let t = motor.tilstand else { return [] }
+        let l = t.modeller.filter { $0.type == .tekst && $0.status == .nedlastet && t.lastet($0.id) == nil && (motor.harInkognito || !$0.bareInkognito) }
+            .filter { if case .nei = motor.plan($0) { false } else { true } }
+        return Array(l.prefix(4))
+    }
+    private func forklaring(_ m: Modell) -> String {
+        var s = "Lastes inn først"
+        if !m.bytt.isEmpty { s += ", tar ut \(motor.navn(m.bytt))" }
+        if m.bareInkognito { s += ", inkognito" }
+        return s
+    }
+    private func valg(_ l: LastetModell) -> some View {
+        Toggle(isOn: Binding(get: { motor.bildemodell == nil && motor.gaarTil?.id == l.id }, set: { _ in motor.velgMaal(l.id) })) {
+            Text(l.navn)
+            if motor.usensurert(l.id) { Text("Inkognito") }
+        }
+    }
+
+    private var inkognito: Bool { motor.ink != nil || motor.tilInkognito != nil }
+    private var tittel: String {
+        if let b = motor.bildemodell { return "Visning · \(b.navn)" }
+        guard let m = motor.gaarTil else { return "Velg modell" }
+        return "\(m.mac ? "MacBooken" : "Visning") · \(m.navn)"
+    }
+    private var under: String? {
+        var deler: [String] = inkognito ? ["Inkognito"] : []
+        if motor.bildemodell != nil { deler.append("Lager bilder") }
+        else if let m = motor.gaarTil {
+            switch m.status {
+            case .laster: deler.append(m.framdrift.flatMap { $0 >= 0.01 ? "Lastes inn, \(Int($0 * 100)) %" : nil } ?? "Lastes inn")
+            case .svarer: deler.append("Svarer")
+            case .trapper: deler.append("Tilpasses plassen")
+            case .lasterUt: deler.append("Lastes ut")
+            case .klar, .ukjent: break
+            }
+        } else if !inkognito { deler.append("Ingen modell er lastet") }
+        return deler.isEmpty ? nil : deler.joined(separator: " · ")
+    }
+    private var merke: some View {
+        HStack(spacing: 8) {
+            if inkognito { Image(systemName: "eyeglasses").foregroundStyle(.tint) }
+            else if motor.bildemodell != nil { Image(systemName: "photo").foregroundStyle(.tint) }
+            else if let m = motor.gaarTil, m.erKlar { Circle().fill(.tint).frame(width: 9, height: 9) }
+            else if let m = motor.gaarTil { Ring(framdrift: m.framdrift).frame(width: 16, height: 16) }
+            else { Circle().stroke(.secondary, lineWidth: 1.5).frame(width: 9, height: 9) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tittel).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                if let under { Text(under).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
+            Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tint)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 40)
+        .background(.background.secondary, in: Capsule())
+        .contentShape(Capsule())
+    }
+}
+
 /// Det som venter: på PC-en, på en modell eller på at lyd skal bli tekst
 struct Venterad: View {
     let ramme: Ramme
     private var motor: Motor { ramme.motor }
     var body: some View {
-        if let m = motor.tilInkognito, !motor.utkast.tomt { tilInkognito(m) }
-        else if motor.trengerModell { velgModell }
+        if motor.trengerModell { velgModell }
         else if motor.ink != nil {
             if motor.inkVenter { rad(ring: motor.mottaker, motor.koblet ? "Sendes når modellen er klar" : "Sendes når PC-en svarer") { Liten("Ikke send") { motor.ikkeSendLikevel() } } }
             else if motor.skriverUtLyd { HStack(spacing: 10) { Ring().frame(width: 20, height: 20); Text("Gjør lyden om til tekst").font(.subheadline) }.padding(.horizontal, 12) }
@@ -207,17 +297,6 @@ struct Venterad: View {
         } else if let l = motor.ventelyd.first {
             rad(ring: nil, motor.skriverUtLyd ? "Gjør lyden om til tekst" : "Lyden blir tekst når PC-en svarer") { Liten("Ta bort") { motor.fjernLyd(l.id) } }
         }
-    }
-    /// Sier hvor meldingen går, med veien ut til en vanlig modell (Tor 1.1.2027, skisse)
-    private func tilInkognito(_ m: LastetModell) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Label("Går til \(m.navn), i inkognito", systemImage: "eyeglasses").font(.footnote).foregroundStyle(.secondary)
-            if let v = motor.forslag(bilder: motor.utkast.vedlegg.contains { $0.type == .bilde }).first {
-                Button { motor.lastInnOgSend(v.id) } label: { Text("Last inn \(v.navn) i stedet").font(.footnote.weight(.semibold)).frame(minHeight: 36).contentShape(Rectangle()) }
-                    .buttonStyle(.borderless)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
     }
     private var velgModell: some View {
         VStack(alignment: .leading, spacing: 8) {

@@ -87,6 +87,8 @@ final class Motor {
     /// Teksten i inkognito venter på en modell
     var inkVenter = false
     var inkModell: String?
+    /// En usensurert han har valgt i velgeren over skrivefeltet: neste melding går til den, i inkognito
+    var inkValgt: String?
     /// Nettforespørsler han har svart på, så kortet ikke blir stående til PC-en har tatt dem bort
     var nettBesvart: Set<String> = []
     /// Bilder laget i inkognito. Bare her, aldri på disk.
@@ -371,7 +373,9 @@ final class Motor {
     func mottaker(ink: Bool) -> LastetModell? {
         // I inkognito kan alle velges, også modellen på MacBooken (Tor 1.1.2027). Av seg selv: usensurert, så PC-en, så Mac-en.
         let l = ink ? lastetTekst.filter { usensurert($0.id) } + lastetTekst.filter { !usensurert($0.id) && !$0.mac } + lastetTekst.filter { !usensurert($0.id) && $0.mac && $0.inkognito } : lastetTekst.filter { !usensurert($0.id) }
-        return l.first { $0.id == (ink ? inkModell : valg.skrivTil) } ?? l.first(where: \.erKlar) ?? l.first
+        // PC-en (Visning) foran MacBooken, også mens den laster (Tor 1.1.2027)
+        let pc = l.filter { !$0.mac }
+        return l.first { $0.id == (ink ? inkModell : valg.skrivTil) } ?? pc.first(where: \.erKlar) ?? pc.first ?? l.first(where: \.erKlar) ?? l.first
     }
     /// Bildemodellen når Tor har valgt den, også i inkognito (Tor 1.1.2027). PC-en laster den selv når han spør.
     var bildemodell: Modell? {
@@ -382,10 +386,29 @@ final class Motor {
     /// Haken på Modeller. Det han velger i inkognito (eller en usensurert) huskes bare i minnet.
     func erValgt(_ id: String) -> Bool { ink != nil ? (inkModell ?? valg.skrivTil) == id : valg.skrivTil == id || (inkModell == id && usensurert(id)) }
     func velgModell(_ id: String, _ paa: Bool) {
-        if ink == nil, !usensurert(id) { valg.skrivTil = paa ? id : nil; return }
+        if ink == nil, !usensurert(id) { valg.skrivTil = paa ? id : nil; valg.valgtSelv = valg.skrivTil; inkValgt = nil; return }
         inkModell = paa ? id : nil
         if !paa, valg.skrivTil == id { valg.skrivTil = nil }
     }
+    /// Dit neste melding går, slik velgeren over skrivefeltet viser det
+    var gaarTil: LastetModell? { tilInkognito ?? mottaker }
+    /// Valgt i velgeren over skrivefeltet
+    func velgMaal(_ id: String) {
+        guard ink == nil, usensurert(id) else { return velgModell(id, true) }
+        inkValgt = id; inkModell = id; valg.skrivTil = nil; valg.valgtSelv = nil
+    }
+    /// En som ikke er lastet, valgt i velgeren: den lastes inn først
+    func lastInnMaal(_ id: String) {
+        if ink == nil, usensurert(id) { inkValgt = id; valg.skrivTil = nil; valg.valgtSelv = nil }
+        lastInn(id)
+    }
+    /// Bare en usensurert på PC-en: da skal Automatisk ikke finne en annen maskin
+    private var kunUsensurert: Bool {
+        let pc = lastetTekst.filter { !$0.mac }
+        return !pc.isEmpty && pc.allSatisfy { usensurert($0.id) }
+    }
+    /// Det han selv valgte, står så lenge den er lastet
+    private var egetValg: Bool { valg.valgtSelv.map { $0 == valg.skrivTil && tilstand?.lastet($0) != nil } ?? false }
     /// Modellen ser selv, eller bildehjelperen kan lese bildet for den nå. Hjelperen brukes aldri i inkognito.
     func serBilder(_ id: String) -> Bool { serSelv(id) || (ink == nil && !usensurert(id) && tilstand?.bildehjelper?.klar == true) }
     /// Bildene skal være med i meldingen. PC-en husker det som er lest, også når Mac-en er borte.
@@ -403,7 +426,7 @@ final class Motor {
     /// Bare i automatisk modus: ber PC-en velge modell og maskin ut fra det som er ledig nå (Tor 29.12.2026).
     /// Aldri i inkognito, og aldri mens et svar skrives.
     func velg(tale: Bool = false, nySamtale: Bool) {
-        guard valg.automatisk, ink == nil, !gaarTilInk, bildemodell == nil, !svarerNoen, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
+        guard valg.automatisk, ink == nil, !gaarTilInk, !egetValg, !kunUsensurert, bildemodell == nil, !svarerNoen, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
         if !tale, let s = sistValgt, Date().timeIntervalSince(s) < 20, mottaker != nil { return }
         velger = true; sistValgt = Date()
         struct Behov: Encodable { var tale: Bool; var bilde = false }
@@ -432,7 +455,7 @@ final class Motor {
         var k: [String: JSONVerdi] = ["id": .tekst(id)]
         if let n = kontekst ?? valg.kontekst[id] { k["kontekst"] = .tall(Double(n)) }
         if !m.bytt.isEmpty { k["bytt"] = .liste(m.bytt.map(JSONVerdi.tekst)) }
-        if m.type == .tekst { if ink != nil || m.bareInkognito { inkModell = id } else { valg.skrivTil = id } }
+        if m.type == .tekst { if ink != nil || m.bareInkognito { inkModell = id } else { valg.skrivTil = id; valg.valgtSelv = id; inkValgt = nil } }
         if m.type == .bilde { velgModell(id, true) }
         gjor("last", k, .modeller)
     }

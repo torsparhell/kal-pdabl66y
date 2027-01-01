@@ -21,6 +21,8 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     /// Utkastet på startsiden hører til denne samtalen, som ikke finnes ennå
     var ny: String = UUID().uuidString.lowercased()
     var skrivTil: String?
+    /// Modellen han selv valgte sist. Automatisk bytter ikke bort fra den så lenge den er lastet.
+    var valgtSelv: String?
     var kontekst: [String: Int] = [:]
     var rull: [String: Rull] = [:]
     var ventende: Ventende?
@@ -60,15 +62,15 @@ struct Skjermvalg: Codable, Equatable, Sendable {
     }
 
     init() {}
-    enum N: String, CodingKey { case samtale, ny, skrivTil, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk = "velgSelv", ulest, modus, jobbSett, varsler, jobbGaar, varselValg, varselInk, varselInkValg }
+    enum N: String, CodingKey { case samtale, ny, skrivTil, valgtSelv, kontekst, rull, ventende, slettet, svarDag, svarAntall, startside, festet, automatisk = "velgSelv", ulest, modus, jobbSett, varsler, jobbGaar, varselValg, varselInk, varselInkValg }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
-        samtale = c.valgfri(.samtale); ny = c.verdi(.ny, ny); skrivTil = c.valgfri(.skrivTil); kontekst = c.verdi(.kontekst, [:]); rull = c.verdi(.rull, [:])
+        samtale = c.valgfri(.samtale); ny = c.verdi(.ny, ny); skrivTil = c.valgfri(.skrivTil); valgtSelv = c.valgfri(.valgtSelv); kontekst = c.verdi(.kontekst, [:]); rull = c.verdi(.rull, [:])
         ventende = c.valgfri(.ventende); slettet = c.verdi(.slettet, []); svarDag = c.verdi(.svarDag, ""); svarAntall = c.verdi(.svarAntall, 0); startside = c.verdi(.startside, 0); festet = c.verdi(.festet, []); automatisk = c.verdi(.automatisk, true); ulest = c.verdi(.ulest, []); modus = c.verdi(.modus, .automatisk); jobbSett = c.verdi(.jobbSett, [:]); varsler = c.verdi(.varsler, false); jobbGaar = c.verdi(.jobbGaar, []); varselValg = c.verdi(.varselValg, [:]); varselInk = c.verdi(.varselInk, true); varselInkValg = c.verdi(.varselInkValg, [:])
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: N.self)
-        try c.encodeIfPresent(samtale, forKey: .samtale); try c.encode(ny, forKey: .ny); try c.encodeIfPresent(skrivTil, forKey: .skrivTil)
+        try c.encodeIfPresent(samtale, forKey: .samtale); try c.encode(ny, forKey: .ny); try c.encodeIfPresent(skrivTil, forKey: .skrivTil); try c.encodeIfPresent(valgtSelv, forKey: .valgtSelv)
         try c.encode(kontekst, forKey: .kontekst); try c.encode(rull, forKey: .rull); try c.encodeIfPresent(ventende, forKey: .ventende)
         try c.encode(slettet, forKey: .slettet); try c.encode(svarDag, forKey: .svarDag); try c.encode(svarAntall, forKey: .svarAntall); try c.encode(startside, forKey: .startside); try c.encode(festet, forKey: .festet); try c.encode(automatisk, forKey: .automatisk); try c.encode(ulest, forKey: .ulest); try c.encode(modus, forKey: .modus); try c.encode(jobbSett, forKey: .jobbSett); try c.encode(varsler, forKey: .varsler); try c.encode(jobbGaar, forKey: .jobbGaar); try c.encode(varselValg, forKey: .varselValg); try c.encode(varselInk, forKey: .varselInk); try c.encode(varselInkValg, forKey: .varselInkValg)
     }

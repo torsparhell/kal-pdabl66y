@@ -187,7 +187,7 @@ struct SamtaleSide: View {
 
     // Hele ord, så systemet aldri kutter med prikker
     private var tittel: String { motor.ink != nil ? "Inkognito" : s.map { Samtale.lagTittel($0.tittel, maks: 24) } ?? "Samtale" }
-    private var undertittel: String { motor.bildemodell.map { "\($0.navn) lager bilder" } ?? motor.mottaker.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "" }
+    private var undertittel: String { motor.bildemodell.map { "\($0.navn) lager bilder" } ?? motor.gaarTil.map { m in m.fart.map { "\(m.navn), \(Norsk.tall($0)) ordbiter/sek" } ?? Modellstatus.tekst(m) } ?? "" }
 
     private var svarlengde: Int {
         guard let m = s?.meldinger.last else { return 0 }
@@ -255,7 +255,7 @@ private struct Samtaletittel: ViewModifier {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 overskrift
-                if let m = motor.mottaker { under(m.navn) }
+                if let m = motor.gaarTil { under(m.navn) }
             }
             Spacer(minLength: 0)
             if motor.mottaker != nil { Statusikoner(motor: motor, vis: vis) }

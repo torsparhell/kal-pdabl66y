@@ -5,7 +5,8 @@
 ## GJELDER NÅ
 - **Innlogging (29.12.2026, godkjent skisse):** «Bruk passkey» øverst, «Eller med passord og kode» under, så e-post og passord. Har kontoen tofaktor: «Skriv koden». Delene er felles (`felles/Sources/Felles/Innloggingsdeler.swift`).
 - **Farge:** grønn, `#0F6E56` (lys) og `#1D9E75` (mørk). Oransje for det som ikke virker. Aldri rødt.
-- **Start:** systemets store tittel «Lokal KI» (bare én), så én linje med modellen (ingen teller for svar i dag), ellers tom flate, og skrivefeltet nederst. Ingen forslag til hva man kan gjøre (Tor 27.12.2026).
+- **Hvor chatten går (Tor 1.1.2027, skisse A, iPhone og Mac):** en knapp rett over skrivefeltet, «Visning · [modell]» eller «MacBooken · [modell]», med «Inkognito» under når det gjelder. Se nederst.
+- **Start:** systemets store tittel «Lokal KI» (bare én), ellers tom flate, og skrivefeltet nederst med velgeren over (ingen teller for svar i dag). Ingen forslag til hva man kan gjøre (Tor 27.12.2026).
 - **Søylen på start:** søk, tidligere samtaler, modeller. Nederst uthevet: «Snakk sammen».
 - **Samtale:** svaret i full bredde, spørsmålet i grønn boble til høyre. Under svaret: én lav rad med symboler (Kopier, Les opp, Ny gren, Prøv en annen modell). Samme marg som resten av appen. Fast bakgrunn bak tittelen (`fastTopp`), på alle sidene som ruller. Privat samtale: «Privat, blir på PC-en» og eventuelt «Bare trygge sider» rett over skrivefeltet. Stopp øverst i søylen mens den svarer. To svar står side om side på den indre skjermen og på Mac.
 - **Snakk sammen (Tor 29.12.2026, skisse):** ligger i samtalen, ikke på en egen side. Lydbølgen står der skrivefeltet er, med tastaturknapp til venstre som går over til å skrive i samme samtale. Ordene hans vises mens han snakker (Apples diktering på enheten); NB-Whisper skriver dem ut nøyaktig når han tar en pause (høyst fire sekunders venting, ellers brukes enhetens tekst). Setningen som leses høyt, merkes. Søylen: slutt å snakke, ta bilde, velg bilde. Mangler modell, står det med en gang, og det han har sagt, venter. Usendt tale havner i skrivefeltet når han slutter.
@@ -71,9 +72,9 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 
 ## Rett til inkognito (1.1.2027, godkjent skisse, iPhone og Mac)
 - Bare en usensurert modell er klar eller lastes: send lager en ny inkognito og meldingen går dit. Kortet «Ingen modell er lastet» vises ikke da.
-- To linjer over skrivefeltet når det står noe der: «Går til [modell], i inkognito» (briller) og «Last inn [vanlig modell] i stedet» (laster og sender der).
-- Er en vanlig modell også lastet, går meldingen til den som før. Det som deles fra en annen app, går aldri til inkognito av seg selv.
-- Mac (Tor 1.1.2027): modellen på MacBooken regnes ikke som «vanlig modell lastet» her, med mindre han selv har valgt den. I sidefeltet ligger «Inkognito» øverst, over Festet og Nylige, og lista følger PC-en.
+- De to linjene over skrivefeltet er erstattet av velgeren (se «Hvor chatten går»).
+- Er en vanlig modell også lastet på PC-en, går meldingen til den som før. Det som deles fra en annen app, går aldri til inkognito av seg selv.
+- Modellen på MacBooken regnes ikke som «vanlig modell lastet» her, med mindre han selv har valgt den (iPhone og Mac). I sidefeltet ligger «Inkognito» øverst, over Festet og Nylige, og lista følger PC-en.
 
 ## Lang innlimt tekst (1.1.2027, iPhone og Mac)
 - Limes det inn 2000 tegn eller 30 linjer eller mer, blir det et vedlegg: «Innlimt tekst» med antall linjer. Teksten han alt har skrevet, blir stående.
@@ -101,3 +102,10 @@ Erstatter «aldri fjernpush» og «Aldri fra inkognito» (30.12).
 - Fjernvarsler går fra PC-en gjennom `lokalki-push` og Apple. Bare hendelsestypen (og en samtale-id) går den veien, aldri tittel, tekst, adresse eller filnavn.
 - Svar, bilde og svarfeil går bare til enheten som spurte. «PC-en våknet ikke» er lokalt.
 - Sunshine eller Parsec tilkoblet (`strom`) vises i den faste oransje linja, som Skrivevakt.
+
+## Hvor chatten går (Tor 1.1.2027, skisse A, iPhone og Mac)
+- Knapp rett over skrivefeltet, på start og i samtalen: «Visning · Muse usensurert», «Inkognito» under. Briller i inkognito, grønn prikk når den er klar, ring mens noe skjer.
+- Trykk: «Visning (PC-en)» med lastede, bildemodellen («Lager bilder»), inntil fire «Lastes inn først», «MacBooken», og «Alle modeller».
+- Visning først, også når bare den usensurerte kjører der (da inkognito). MacBooken bare når han velger den, eller Visning ikke kan svare.
+- Det han velger selv, bytter ikke Automatisk bort fra så lenge den er lastet.
+- Erstatter modellinja på startsiden og «Går til …»-linjene.

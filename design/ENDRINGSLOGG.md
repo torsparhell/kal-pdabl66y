@@ -1708,3 +1708,4 @@ Tor: «Lag alle tre visualiseringene og la meg bytte mellom de» (skisse A søyl
 
 ## 31.12.2026 – Handle iPhone: kompakt liste og ny «Ny vare» (Tors godkjente skisse)
 Butikkdeler med avkryssede og forslag inni, sveip for Senere/Aldri, dra mellom butikker, butikkfelt, send-tast, «Pleier å kjøpe» flyttet til «Ny vare». iPad og Mac uendret. Angre: forrige commit av felles/Handle.
+| 1.1.2027 | Lokal KI (ny1) iPhone og Mac: velger over skrivefeltet som viser hvor chatten går (Visning eller MacBooken, inkognito), Visning går foran MacBooken, erstatter modellinja på start og «Går til …»-linjene. Angres: git revert av commiten «Lokal KI (ny1): velger over skrivefeltet» | Tor, «lag A» |
