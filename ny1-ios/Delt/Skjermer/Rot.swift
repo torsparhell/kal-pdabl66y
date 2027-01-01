@@ -73,6 +73,7 @@ struct Rot: View {
         case .logg: LoggSide(motor: motor)
         case .varsler: VarslerSide(ramme: ramme)
         case .varslerInk: VarslerInkSide(ramme: ramme)
+        case .nettsteder: NettstederSide(ramme: ramme)
         }
     }
     @ToolbarContentBuilder private var startverktoy: some ToolbarContent {

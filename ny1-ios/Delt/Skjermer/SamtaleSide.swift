@@ -156,7 +156,7 @@ struct SamtaleSide: View {
         .overlay(alignment: .bottomTrailing) { if spmTilTopps ? mer && s?.meldinger.isEmpty == false : !vedBunn { ned } }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {
-                if let n = motor.nettforespoersel { NettKort(foresporsel: n) { ja in Task { await motor.svarNett(n, godkjent: ja) } }.id(n.id) }
+                if let n = motor.nettforespoersel { NettKort(foresporsel: n) { ja, omfang in Task { await motor.svarNett(n, godkjent: ja, omfang: omfang) } }.id(n.id) }
                 if let s, s.erPrivat { Privatmerke(nett: motor.tilstand?.harNett == true && !s.nettAv) }
                 if let k = ramme.snakk { Snakkefelt(ramme: ramme, snakk: k) } else {
                     RyddLinje(ramme: ramme)
@@ -330,7 +330,7 @@ private struct Radmarg: ViewModifier {
 /// En usensurert modell vil lese en nettside. Hele adressen vises før han svarer (Tor 1.1.2027, skisse).
 private struct NettKort: View {
     let foresporsel: Nettforespoersel
-    let svar: (Bool) -> Void
+    let svar: (Bool, String?) -> Void
     @State private var hoyde: CGFloat = 20
 
     var body: some View {
@@ -343,10 +343,21 @@ private struct NettKort: View {
             }
             .frame(height: min(hoyde, 120)).scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true)
             HStack(spacing: 10) {
-                Button { svar(true) } label: { Text("Les siden").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
-                Button { svar(false) } label: { Text("Ikke les").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                Button { svar(true, nil) } label: { Text("Les siden").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                Button { svar(false, nil) } label: { Text("Ikke les").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
             }
             .controlSize(.large)
+            if let d = foresporsel.domene {
+                Divider()
+                Text("Alt på \(Text(d).bold())").font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button { svar(true, "chat") } label: { KnappEtikett(tekst: "Denne chatten", symbol: "bubble.left", fyll: true) }
+                    Button { svar(true, "alltid") } label: { KnappEtikett(tekst: "Alltid", symbol: "infinity", fyll: true) }
+                }
+                .buttonStyle(.bordered).controlSize(.large)
+            } else if foresporsel.lang == true {
+                Text("Lang adresse, så den spør likevel").font(.footnote).foregroundStyle(.secondary)
+            }
         }
         .padding(12)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))

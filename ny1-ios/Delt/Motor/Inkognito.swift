@@ -75,14 +75,28 @@ extension Motor {
         guard let i = ink else { return nil }
         return tilstand?.nettforespoersler.first { $0.samtale == i.id && !nettBesvart.contains($0.id) }
     }
-    func svarNett(_ f: Nettforespoersel, godkjent: Bool) async {
+    /// omfang: «chat» eller «alltid» godkjenner hele domenet (Tor 1.1.2027, skisse)
+    func svarNett(_ f: Nettforespoersel, godkjent: Bool, omfang: String? = nil) async {
         guard let t = tjeneste else { return }
-        struct Kall: Encodable { var id: String; var godkjent: Bool }
+        struct Kall: Encodable { var id: String; var godkjent: Bool; var omfang: String? }
         nettBesvart.insert(f.id)
-        do { try await t.post("nett-svar", Kall(id: f.id, godkjent: godkjent)) }
+        do { try await t.post("nett-svar", Kall(id: f.id, godkjent: godkjent, omfang: omfang)) }
         catch {
             nettBesvart.remove(f.id)
-            vis(Motorfeil.av(error), .inkognito) { [weak self] in Task { await self?.svarNett(f, godkjent: godkjent) } }
+            vis(Motorfeil.av(error), .inkognito) { [weak self] in Task { await self?.svarNett(f, godkjent: godkjent, omfang: omfang) } }
+        }
+    }
+    /// Fjerner et domene fra «leses uten å spørre», eller legger det tilbake (Angre)
+    func endreNettsted(_ domene: String, fjern: Bool) {
+        guard let t = tjeneste else { return }
+        struct Kall: Encodable { var domene: String; var fjern: Bool }
+        var liste = tilstand?.nettsteder ?? []
+        liste.removeAll { $0 == domene }
+        if !fjern { liste.append(domene); liste.sort() }
+        tilstand?.nettsteder = liste
+        Task {
+            do { try await t.post("nettsteder", Kall(domene: domene, fjern: fjern)) }
+            catch { vis(Motorfeil.av(error), .innstillinger) { [weak self] in self?.endreNettsted(domene, fjern: fjern) } }
         }
     }
     func aapneInk(_ id: String) async -> Bool {

@@ -514,6 +514,9 @@ struct InnstillingerSide: View {
             }
             Section {
                 NavigationLink(value: Ramme.Side.varsler) { LabeledContent("Varsler", value: motor.valg.varsler ? "På" : "Av") }
+                if let n = motor.tilstand?.nettsteder {
+                    NavigationLink(value: Ramme.Side.nettsteder) { LabeledContent("Nettsteder", value: "\(n.count)") }
+                }
             }
             Section("Tilkobling") {
                 if let a = motor.adresse {
@@ -536,5 +539,37 @@ struct InnstillingerSide: View {
         .feilOverst(motor)
         .navigationTitle("Innstillinger").tittelInline()
         .sheet(isPresented: $loggInn) { LoggInnArk { konto = Konto.innlogging.innloggetSom } }
+    }
+}
+
+/// Innstillinger › Nettsteder (Tor 1.1.2027, skisse): domener en usensurert modell leser uten å spørre
+struct NettstederSide: View {
+    let ramme: Ramme
+    private var motor: Motor { ramme.motor }
+
+    var body: some View {
+        Form {
+            Section {
+                let liste = motor.tilstand?.nettsteder ?? []
+                if liste.isEmpty {
+                    Text("Ingen ennå. Velg «Alltid» når en modell vil lese en side.").foregroundStyle(.secondary)
+                }
+                ForEach(liste, id: \.self) { d in
+                    HStack {
+                        Text(d)
+                        Spacer()
+                        Symbolknapp("Fjern \(d)", "minus.circle") { fjern(d) }
+                    }
+                }
+            } header: { Text("Leses uten å spørre") } footer: { Text("Lange adresser spør likevel.") }
+        }
+        .formStyle(.grouped)
+        .fastTopp(gruppert: true)
+        .feilOverst(motor)
+        .navigationTitle("Nettsteder").tittelInline()
+    }
+    private func fjern(_ d: String) {
+        motor.endreNettsted(d, fjern: true)
+        ramme.boble = Boble(tekst: "\(d) er fjernet", angre: { [motor] in motor.endreNettsted(d, fjern: false) })
     }
 }

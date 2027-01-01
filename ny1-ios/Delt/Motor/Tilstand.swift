@@ -73,8 +73,10 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var inkStand: [Inkstand] = []
     /// Øker når en vanlig samtale endres på PC-en
     var samtalerStand: Int?
+    /// Domener som leses uten å spørre. nil: eldre tjeneste.
+    var nettsteder: [String]?
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber, nettforespoersler, strom, varsler, inkStand, samtalerStand }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber, nettforespoersler, strom, varsler, inkStand, samtalerStand, nettsteder }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -82,6 +84,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
         guard c.contains(.modeller) else { throw DecodingError.keyNotFound(N.modeller, .init(codingPath: [], debugDescription: "ikke Lokal KI")) }
         gpu = c.verdi(.gpu, Minne()); ram = c.verdi(.ram, Minne())
         kodejobber = c.liste(.kodejobber)
+        nettsteder = c.valgfri(.nettsteder)
         nettforespoersler = c.liste(.nettforespoersler)
         strom = c.valgfri(.strom); varsler = c.valgfri(.varsler)
         inkStand = c.liste(.inkStand); samtalerStand = c.valgfri(.samtalerStand)
@@ -108,6 +111,10 @@ struct Nettforespoersel: Decodable, Equatable, Sendable {
     var id: String
     var samtale: String
     var url: String
+    /// Domenet han kan godkjenne helt. Mangler for uvanlig lange adresser og hos en eldre tjeneste.
+    var domene: String?
+    /// Domenet er godkjent, men adressen er så lang at den spør likevel
+    var lang: Bool?
 
     /// Adressen delt så verten kan vises tydelig. Alt vises; usynlige styretegn vises som koder.
     var deler: (foran: String, vert: String, bak: String) {
