@@ -125,6 +125,7 @@ struct SamtaleSide: View {
         .overlay(alignment: .bottomTrailing) { if spmTilTopps ? mer : !vedBunn { ned } }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {
+                if let n = motor.nettforespoersel { NettKort(foresporsel: n) { ja in Task { await motor.svarNett(n, godkjent: ja) } }.id(n.id) }
                 if let s, s.erPrivat { Privatmerke(nett: motor.tilstand?.harNett == true && !s.nettAv) }
                 if let k = ramme.snakk { Snakkefelt(ramme: ramme, snakk: k) } else {
                     RyddLinje(ramme: ramme)
@@ -137,6 +138,14 @@ struct SamtaleSide: View {
         .fastTopp()
         .modifier(Samtaletittel(motor: motor, tittel: tittel, undertittel: undertittel) { visStatus = true })
         .toolbar { verktoy }
+        .task(id: motor.ink.map { motor.svarer($0.id) } == true) {
+            // PC-en kan be om lov til å lese en side midt i svaret
+            guard let i = motor.ink else { return }
+            while motor.svarer(i.id), !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                await motor.friskTilstand()
+            }
+        }
         .sheet(isPresented: $visStatus) { Statusark(motor: motor) }
         .sheet(isPresented: Binding(get: { viser != nil }, set: { if !$0 { viser = nil } })) { if let v = viser { VedleggArk(vedlegg: v) } }
         .dropDestination(for: URL.self) { u, _ in ramme.leggVed(u); return true }
@@ -276,6 +285,40 @@ private struct Radmarg: ViewModifier {
     }
 }
 
+/// En usensurert modell vil lese en nettside. Hele adressen vises før han svarer (Tor 1.1.2027, skisse).
+private struct NettKort: View {
+    let foresporsel: Nettforespoersel
+    let svar: (Bool) -> Void
+    @State private var hoyde: CGFloat = 20
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Modellen vil lese", systemImage: "globe").font(.subheadline.weight(.semibold))
+            ScrollView {
+                Text(adresse).font(.footnote.monospaced()).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoyde = $0 }
+            }
+            .frame(height: min(hoyde, 120)).scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true)
+            HStack(spacing: 10) {
+                Button { svar(true) } label: { Text("Les siden").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                Button { svar(false) } label: { Text("Ikke les").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 12).padding(.top, 8)
+    }
+    private var adresse: AttributedString {
+        let d = foresporsel.deler
+        var foran = AttributedString(d.foran), vert = AttributedString(d.vert), bak = AttributedString(d.bak)
+        foran.foregroundColor = .secondary; bak.foregroundColor = .secondary
+        vert.font = .footnote.monospaced().bold()
+        return foran + vert + bak
+    }
+}
+
 /// Samtalen har lest noe privat. Tjenesten setter merket, og det går aldri av.
 private struct Privatmerke: View {
     let nett: Bool
@@ -359,7 +402,11 @@ struct MeldingVisning: View {
     private var bruker: some View {
         VStack(alignment: .trailing, spacing: 6) {
             ForEach(melding.vedlegg.indices, id: \.self) { i in Button { vis(melding.vedlegg[i]) } label: { Vedleggsbrikke(vedlegg: melding.vedlegg[i]) }.buttonStyle(.plain) }
-            if !melding.tekst.isEmpty {
+            if Innliming.forLang(melding.tekst) {
+                // Samme brikke som vedlegg: en så lang tekst i en boble får Mac-en til å stå fast
+                Button { vis(Innliming.vedlegg(melding.tekst)) } label: { Vedleggsbrikke(vedlegg: Innliming.vedlegg(melding.tekst)) }.buttonStyle(.plain)
+                    .contextMenu { Button("Kopier", systemImage: "doc.on.doc") { Utklipp.kopier(melding.tekst, bareHer: ramme.motor.ink != nil) } }
+            } else if !melding.tekst.isEmpty {
                 Text(melding.tekst).textSelection(.enabled).padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .contextMenu { Button("Kopier", systemImage: "doc.on.doc") { Utklipp.kopier(melding.tekst, bareHer: ramme.motor.ink != nil) } }

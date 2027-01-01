@@ -190,6 +190,7 @@ final class LiksomTjeneste: URLProtocol, @unchecked Sendable {
         let id = k["id"] as? String ?? ""
         switch sti {
         case "tilstand": json(Self.tilstand())
+        case "nett-svar": json(Data("{}".utf8))
         case "hendelser":
             start(200, "text/event-stream")
             Self.las.withLock { if !stoppet { Self.strommer[ObjectIdentifier(self)] = self } }

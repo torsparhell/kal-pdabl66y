@@ -91,6 +91,10 @@ enum Innliming {
     }
     static func erLang(_ s: String) -> Bool { s.utf8.count >= 200 && (s.count >= 2000 || linjer(s) >= 30) }
     static func vedlegg(_ s: String) -> Vedlegg { Vedlegg(type: .tekst, navn: navn, tekst: s) }
+    /// For lang til å tegnes i skrivefeltet eller i en boble uten at appen står fast
+    static func forLang(_ s: String) -> Bool { s.utf8.count > 8000 }
+    /// Et lagret utkast med så lang tekst gjorde at appen ikke åpnet: teksten flyttes til et vedlegg
+    static func trygt(_ u: Utkast) -> Utkast { forLang(u.tekst) ? Utkast(vedlegg: u.vedlegg + [vedlegg(u.tekst)]) : u }
     /// Det som kom inn i ett jafs mellom to utgaver av feltet. nil når det er vanlig skriving.
     static func skill(_ gammel: String, _ ny: String) -> (rest: String, innlimt: String)? {
         guard ny.utf8.count - gammel.utf8.count >= 200 else { return nil }

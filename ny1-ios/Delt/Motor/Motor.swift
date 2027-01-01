@@ -85,6 +85,8 @@ final class Motor {
     /// Teksten i inkognito venter på en modell
     var inkVenter = false
     var inkModell: String?
+    /// Nettforespørsler han har svart på, så kortet ikke blir stående til PC-en har tatt dem bort
+    var nettBesvart: Set<String> = []
     /// Meldingen er på vei inn i en ny inkognito
     @ObservationIgnored var gaarTilInk = false
     var inkLagretAntall = 0
@@ -220,6 +222,12 @@ final class Motor {
             valg.jobbSett[j.id] = j.milepaler.count
             if j.samtale != valg.samtale, !valg.ulest.contains(j.samtale) { valg.ulest.append(j.samtale) }
         }
+    }
+
+    /// Henter tilstanden nå, i tillegg til det PC-en sender av seg selv
+    func friskTilstand() async {
+        guard koblet, let t = tjeneste, let ny = try? await t.tilstand(), koblet, !Task.isCancelled else { return }
+        motta(ny)
     }
 
     private func motta(_ ny: Tilstand) {

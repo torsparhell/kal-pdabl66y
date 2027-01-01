@@ -66,6 +66,21 @@ extension Motor {
         send()
         return true
     }
+    /// Forespørselen som gjelder den åpne inkognitosamtalen, eldste først
+    var nettforespoersel: Nettforespoersel? {
+        guard let i = ink else { return nil }
+        return tilstand?.nettforespoersler.first { $0.samtale == i.id && !nettBesvart.contains($0.id) }
+    }
+    func svarNett(_ f: Nettforespoersel, godkjent: Bool) async {
+        guard let t = tjeneste else { return }
+        struct Kall: Encodable { var id: String; var godkjent: Bool }
+        nettBesvart.insert(f.id)
+        do { try await t.post("nett-svar", Kall(id: f.id, godkjent: godkjent)) }
+        catch {
+            nettBesvart.remove(f.id)
+            vis(Motorfeil.av(error), .inkognito) { [weak self] in Task { await self?.svarNett(f, godkjent: godkjent) } }
+        }
+    }
     func aapneInk(_ id: String) async -> Bool {
         guard Self.erInk(id), let t = tjeneste else { return false }
         if svarer(id), let s = poster[id]?.samtale, let h = inkliste.first(where: { $0.id == id }) { return visInk(h, s) }

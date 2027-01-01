@@ -14,7 +14,7 @@
 - **Uten modell:** én modell foreslås med én knapp. Teksten venter og sendes av seg selv.
 - **Venting er en grønn ring** som fylles, aldri en grå spinner. Lite glimt og et kort dunk når svaret er klart.
 - **Modeller:** som PC-siden (Tor 26.12.2026 kl. 23.56): skjermkort og minne som to tynne stolper, så modellene med avhuking, én linje om hva den er god til, størrelse og «Får plass» / «Mangler 2,9». Resten bak trykk på navnet. Det som er huket av, er stripet i stolpene (oransje når det mangler plass). Nederst, bare når noe er huket av: hvordan det går, og én knapp med hele handlingen («Last inn 2 modeller, og ta ut Gemma 4 12B»). Tallene er tjenestens (`/api/proev`), aldri appens egne. Ledig er ledig (Tor 27.12.2026): ingen skjult reserve. Raden viser det modellen krever på skjermkortet; filstørrelsen står bak trykk på navnet og ved nedlasting. Panelet nederst har sidens farge, ingen glass. Eldre tjeneste uten dette: knappene per modell («Bytt med Gemma»). Tvangslukking av programmer finnes ikke her.
-- **Inkognito (Tor 27.12.2026):** usensurerte modeller ligger i egen gruppe nederst på Modeller og svarer bare i inkognito. Samtalen heter «Inkognito» og har en fast linje øverst: «Slettes kl. 04.15», «Lagre» (på PC-en) og «Slett nå». Ny og åpne inkognito, og «Lagret fra inkognito», ligger øverst på Samtaler. Uten «Del», «Ny gren» og «Snakk sammen». Har PC-en en eldre tjeneste uten inkognito, vises modellene ikke. Rett dit: se nederst.
+- **Inkognito (Tor 27.12.2026):** usensurerte modeller ligger i egen gruppe nederst på Modeller og svarer bare i inkognito. Samtalen heter «Inkognito» og har en fast linje øverst: «Slettes kl. 04.15», «Lagre» (på PC-en) og «Slett nå». Ny og åpne inkognito, og «Lagret fra inkognito», ligger øverst på Samtaler. Uten «Del», «Ny gren» og «Snakk sammen». Har PC-en en eldre tjeneste uten inkognito, vises modellene ikke. Rett dit og nettsider: se nederst.
 - **Klokkeslett:** alltid `Klokke` («22.49», «26. des. 22.49»). Systemets formater følger 12-timersvalget på enheten.
 - **Kontakt:** linja øverst sier hva som er galt: uten nett, Tailscale av eller PC-en svarer ikke. «Vekk PC-en» vises bare i det siste tilfellet.
 - **Innstillinger** bak tannhjulet på siden Modeller. «Start på nytt» starter tjenesten på PC-en, også over Tailscale (Tor 30.12.2026). Ingen bekreftelse: teksten under sier hva som skjer.
@@ -77,3 +77,8 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 ## Lang innlimt tekst (1.1.2027, iPhone og Mac)
 - Limes det inn 2000 tegn eller 30 linjer eller mer, blir det et vedlegg: «Innlimt tekst» med antall linjer. Teksten han alt har skrevet, blir stående.
 - På Mac fanger ⌘V dette før feltet får teksten, og tar også PDF og filer.
+
+## Usensurerte får lese godkjente adresser (Tor 1.1.2027, godkjent skisse)
+- Vil en usensurert modell lese en nettside, står det et kort rett over skrivefeltet i den inkognitosamtalen: globus og «Modellen vil lese», hele adressen i monospace (verten fet, resten grå, aldri kuttet; lange adresser brytes og kan rulles), «Les siden» og «Ikke les».
+- Ingenting leses uten «Les siden». Bare for samtalen som er åpen. Adressen lagres aldri på enheten og går aldri i feilloggen.
+- Mot PC-en: tilstand har `nettforespoersler: [{id, samtale, url}]`, svaret er `POST /api/nett-svar {id, godkjent}`.

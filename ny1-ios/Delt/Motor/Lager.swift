@@ -161,7 +161,7 @@ final class Lager: @unchecked Sendable {
         let f = fil("utkast", id)
         if u.tomt { ko.async { try? FileManager.default.removeItem(at: f) } } else { skriv(f) { try? JSONEncoder().encode(u.json) } }
     }
-    func utkast(_ id: String) -> Utkast { ko.sync { Samtale.gyldig(id) ? les(fil("utkast", id)).map(Utkast.init) ?? Utkast() : Utkast() } }
+    func utkast(_ id: String) -> Utkast { ko.sync { Samtale.gyldig(id) ? les(fil("utkast", id)).map { Innliming.trygt(Utkast($0)) } ?? Utkast() : Utkast() } }
 
     func lagre<T: Encodable & Sendable>(_ v: T, som navn: String) { skriv(mappe.appendingPathComponent(navn + ".json")) { try? JSONEncoder().encode(v) } }
     func les<T: Decodable>(_ navn: String, _ type: T.Type = T.self) -> T? {

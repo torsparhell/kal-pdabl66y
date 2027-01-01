@@ -63,8 +63,10 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var kanVelge = false
     /// En ny utgave ligger klar på PC-en og tas i bruk ved omstart
     var nyUtgave = false
+    /// Usensurerte modeller som ber om å få lese en nettside. Bare i minnet: adressen skal aldri til disk eller feillogg.
+    var nettforespoersler: [Nettforespoersel] = []
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber, nettforespoersler }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -72,6 +74,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
         guard c.contains(.modeller) else { throw DecodingError.keyNotFound(N.modeller, .init(codingPath: [], debugDescription: "ikke Lokal KI")) }
         gpu = c.verdi(.gpu, Minne()); ram = c.verdi(.ram, Minne())
         kodejobber = c.liste(.kodejobber)
+        nettforespoersler = c.liste(.nettforespoersler)
         lastet = c.liste(.lastet); modeller = c.liste(.modeller); ko = c.liste(.ko); logg = c.liste(.logg)
         feil = c.valgfri(.feil); innstillinger = c.verdi(.innstillinger, Innstillinger())
         kanFlere = c.contains(.flere); flere = c.valgfri(.flere)
@@ -85,6 +88,28 @@ struct Tilstand: Decodable, Equatable, Sendable {
     func modell(_ id: String) -> Modell? { modeller.first { $0.id == id } }
     func lastet(_ id: String) -> LastetModell? { lastet.first { $0.id == id } }
     func navn(_ id: String) -> String { modell(id)?.navn ?? lastet(id)?.navn ?? id }
+}
+
+struct Nettforespoersel: Decodable, Equatable, Sendable {
+    var id: String
+    var samtale: String
+    var url: String
+
+    /// Adressen delt så verten kan vises tydelig. Alt vises; usynlige styretegn vises som koder.
+    var deler: (foran: String, vert: String, bak: String) {
+        let ren = url.unicodeScalars.map { s -> String in
+            switch s.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .spaceSeparator: String(s).utf8.map { String(format: "%%%02X", $0) }.joined()
+            default: String(s)
+            }
+        }.joined()
+        guard let skjema = ren.range(of: "://") else { return ("", "", ren) }
+        let slutt = ren[skjema.upperBound...].firstIndex { "/?#\\".contains($0) } ?? ren.endIndex
+        var start = skjema.upperBound
+        if let krull = ren[start..<slutt].lastIndex(of: "@") { start = ren.index(after: krull) }
+        let port = ren[start..<slutt].lastIndex(of: ":") ?? slutt
+        return (String(ren[..<start]), String(ren[start..<port]), String(ren[port...]))
+    }
 }
 
 struct Bildehjelper: Decodable, Equatable, Sendable { var klar: Bool }

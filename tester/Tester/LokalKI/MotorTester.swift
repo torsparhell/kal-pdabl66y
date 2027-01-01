@@ -224,6 +224,17 @@ final class MotorTester: XCTestCase {
         XCTAssertEqual(d.innlimt, lang); XCTAssertEqual(d.rest, "Les dette:  takk")
         XCTAssertNil(Innliming.skill("hei", "hei på deg")); XCTAssertNil(Innliming.skill("", String(repeating: "a", count: 500)))
     }
+    func testLangtLagretUtkastBlirVedlegg() {
+        let lang = String(repeating: "ord ", count: 5000)
+        let u = Innliming.trygt(Utkast(tekst: lang))
+        XCTAssertTrue(u.tekst.isEmpty); XCTAssertEqual(u.vedlegg.count, 1)
+        XCTAssertEqual(Innliming.trygt(Utkast(tekst: "hei")).tekst, "hei")
+    }
+    func testNettadressenDelesUtenAaMisteTegn() {
+        let f = Nettforespoersel(id: "1", samtale: "ink-1", url: "https://bruker@eksempel.no:8443/a?b=c")
+        XCTAssertEqual(f.deler.vert, "eksempel.no"); XCTAssertEqual(f.deler.foran + f.deler.vert + f.deler.bak, f.url)
+        XCTAssertEqual(Nettforespoersel(id: "2", samtale: "ink-1", url: "https://a.no/\u{202E}x").deler.bak, "/%E2%80%AEx")
+    }
     func testSlettInkognitoKanAngres() async throws {
         LiksomTjeneste.nullstill(lastet: ["gemma-4-12b-usensurert"])
         let m = await koblet()
