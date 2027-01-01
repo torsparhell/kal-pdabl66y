@@ -13,6 +13,9 @@ struct Skrivefelt: View {
     @State private var kamera = false
     @State private var bilder: [PhotosPickerItem] = []
     @State private var viser: Vedlegg?
+    #if os(macOS)
+    @State private var limVakt: Any?
+    #endif
 
     init(ramme: Ramme, fokus: FocusState<Bool>.Binding) { self.ramme = ramme; motor = ramme.motor; _fokus = fokus }
 
@@ -26,6 +29,10 @@ struct Skrivefelt: View {
         .photosPicker(isPresented: $velgBilde, selection: $bilder, maxSelectionCount: 5, matching: .images)
         .onChange(of: bilder) { _, ny in hent(ny) }
         .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .text, .image, .audio, .json, .sourceCode, .commaSeparatedText], allowsMultipleSelection: true) { r in if case .success(let u) = r { ramme.leggVed(u) } }
+        #if os(macOS)
+        .onAppear { vaktLiming() }
+        .onDisappear { if let v = limVakt { NSEvent.removeMonitor(v) }; limVakt = nil }
+        #endif
         .sheet(isPresented: Binding(get: { viser != nil }, set: { if !$0 { viser = nil } })) { if let v = viser { VedleggArk(vedlegg: v) } }
         #if os(iOS)
         .fullScreenCover(isPresented: $kamera) { Kameraark { d in Task { await ramme.leggVed(d, "Bilde") } }.ignoresSafeArea() }
@@ -75,7 +82,7 @@ struct Skrivefelt: View {
             } label: { Image(systemName: "plus").font(.title3).frame(width: 40, height: 40).contentShape(Rectangle()) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Legg ved")
             if ramme.tale.tilstand == .tarOpp { opptak } else {
-                TextField("Skriv til modellen", text: $motor.utkast.tekst, axis: .vertical)
+                TextField("Skriv til modellen", text: tekst, axis: .vertical)
                     .textFieldStyle(.plain).lineLimit(1...6).focused($fokus).padding(.vertical, 9)
                     #if os(macOS)
                     .onSubmit { ramme.send() }
@@ -88,6 +95,39 @@ struct Skrivefelt: View {
         .onChange(of: motor.sendTale) { ramme.send() }
         .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.quaternary) }
     }
+    /// Det han selv legger inn i feltet. Et langt jafs flyttes til et vedlegg.
+    private var tekst: Binding<String> {
+        Binding(get: { motor.utkast.tekst }, set: { ny in
+            let gammel = motor.utkast.tekst, samtale = motor.utkastId
+            motor.utkast.tekst = ny
+            guard let d = Innliming.skill(gammel, ny) else { return }
+            // Etter denne runden, så feltet tar imot den korte teksten igjen
+            Task { @MainActor in
+                guard motor.utkastId == samtale, motor.utkast.tekst == ny else { return }
+                motor.utkast.tekst = d.rest
+                motor.utkast.vedlegg.append(Innliming.vedlegg(d.innlimt))
+            }
+        })
+    }
+    #if os(macOS)
+    /// ⌘V fanges før feltet får teksten, for det er der Mac-en fryser
+    private func vaktLiming() {
+        guard limVakt == nil else { return }
+        limVakt = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard fokus, e.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, e.charactersIgnoringModifiers?.lowercased() == "v" else { return e }
+            let tavle = NSPasteboard.general
+            if let u = tavle.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !u.isEmpty {
+                ramme.leggVed(u)
+            } else if let s = Utklipp.tekst {
+                guard Innliming.erLang(s) else { return e }
+                motor.utkast.vedlegg.append(Innliming.vedlegg(s))
+            } else if let d = tavle.data(forType: .pdf) {
+                Task { await ramme.leggVed(d, "Innlimt PDF") }
+            } else { return e }
+            return nil
+        }
+    }
+    #endif
     private var opptak: some View {
         HStack(spacing: 10) {
             Bolge(nivaa: ramme.tale.nivaa).frame(height: 28)
@@ -215,6 +255,7 @@ struct Vedleggsbrikke: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(vedlegg.navn).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                 if let s = vedlegg.sider { Text(s == 1 ? "1 side" : "\(s) sider").font(.caption).foregroundStyle(.secondary) }
+                else if vedlegg.navn == Innliming.navn { let n = Innliming.linjer(vedlegg.tekst); Text(n == 1 ? "1 linje" : "\(n) linjer").font(.caption).foregroundStyle(.secondary) }
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -226,11 +267,21 @@ struct Vedleggsbrikke: View {
 struct VedleggArk: View {
     let vedlegg: Vedlegg
     @Environment(\.dismiss) private var lukk
+    private var biter: [String] {
+        let l = vedlegg.tekst.split(separator: "\n", omittingEmptySubsequences: false)
+        return stride(from: 0, to: l.count, by: 40).map { l[$0..<min($0 + 40, l.count)].joined(separator: "\n") }
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
                 if let b = vedlegg.bildedata.flatMap(PlattformBilde.init(data:)) { Image(plattform: b).resizable().scaledToFit() }
-                else { Text(vedlegg.tekst).textSelection(.enabled).padding().frame(maxWidth: .infinity, alignment: .leading) }
+                else {
+                    // Bit for bit: én Text med tusenvis av linjer fryser
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(biter.enumerated()), id: \.offset) { _, b in Text(b).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
+                    .padding()
+                }
             }
             .navigationTitle(vedlegg.navn).tittelInline()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { lukk() } } }

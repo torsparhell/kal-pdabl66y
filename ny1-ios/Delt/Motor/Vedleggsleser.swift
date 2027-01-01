@@ -80,3 +80,26 @@ enum Vedleggsleser {
         return Vedlegg(type: .bilde, navn: navn, data: "data:image/jpeg;base64," + j.base64EncodedString())
     }
 }
+
+/// Lang innlimt tekst blir et tekstvedlegg (Tor 1.1.2027): skrivefeltet fryser med tusenvis av linjer
+enum Innliming {
+    static let navn = "Innlimt tekst"
+    static func linjer(_ s: String) -> Int {
+        var n = s.utf8.reduce(1) { $1 == 10 ? $0 + 1 : $0 }
+        if s.utf8.last == 10 { n -= 1 }
+        return n
+    }
+    static func erLang(_ s: String) -> Bool { s.utf8.count >= 200 && (s.count >= 2000 || linjer(s) >= 30) }
+    static func vedlegg(_ s: String) -> Vedlegg { Vedlegg(type: .tekst, navn: navn, tekst: s) }
+    /// Det som kom inn i ett jafs mellom to utgaver av feltet. nil når det er vanlig skriving.
+    static func skill(_ gammel: String, _ ny: String) -> (rest: String, innlimt: String)? {
+        guard ny.utf8.count - gammel.utf8.count >= 200 else { return nil }
+        let a = Array(gammel), b = Array(ny)
+        var foran = 0, bak = 0
+        while foran < a.count, foran < b.count, a[foran] == b[foran] { foran += 1 }
+        while bak < a.count - foran, bak < b.count - foran, a[a.count - 1 - bak] == b[b.count - 1 - bak] { bak += 1 }
+        let inn = String(b[foran..<(b.count - bak)])
+        guard erLang(inn) else { return nil }
+        return (String(b[..<foran]) + String(b[(b.count - bak)...]), inn)
+    }
+}

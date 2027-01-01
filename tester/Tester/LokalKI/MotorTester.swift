@@ -217,6 +217,13 @@ final class MotorTester: XCTestCase {
         m.aapne(nil); m.lagreAlt()
         XCTAssertTrue(m.utkast.tomt, "teksten flyttet til inkognito"); XCTAssertTrue(m.liste.isEmpty)
     }
+    func testLangInnlimingSkillesUt() throws {
+        let lang = (1...471).map { "linje \($0)" }.joined(separator: "\n")
+        XCTAssertEqual(Innliming.linjer(lang), 471)
+        let d = try XCTUnwrap(Innliming.skill("Les dette:  takk", "Les dette: " + lang + " takk"))
+        XCTAssertEqual(d.innlimt, lang); XCTAssertEqual(d.rest, "Les dette:  takk")
+        XCTAssertNil(Innliming.skill("hei", "hei på deg")); XCTAssertNil(Innliming.skill("", String(repeating: "a", count: 500)))
+    }
     func testSlettInkognitoKanAngres() async throws {
         LiksomTjeneste.nullstill(lastet: ["gemma-4-12b-usensurert"])
         let m = await koblet()
