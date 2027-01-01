@@ -27,9 +27,11 @@ fun KontoSkjerm(d: Data, modifier: Modifier, onInnstillinger: () -> Unit, onArk:
         }
         KontoType.entries.forEach { t ->
             val liste = d.kontoer(t)
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(t.tekst, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = { onArk(Ark.NyKonto(t)) }) { Text("Ny ${t.tekst.lowercase()}") }
+            Lesebakgrunn(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(t.tekst, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onArk(Ark.NyKonto(t)) }) { Text("Ny ${t.tekst.lowercase()}") }
+                }
             }
             if (liste.isNotEmpty()) Kort {
                 liste.forEachIndexed { i, k ->
@@ -55,7 +57,7 @@ fun RapportSkjerm(d: Data, modifier: Modifier, onInnstillinger: () -> Unit) {
                 Text(kr(d.beholdning()), style = MaterialTheme.typography.headlineMedium)
             }
         }
-        Text("Oppdeling", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        LesTekst("Oppdeling", Modifier.padding(top = 14.dp, bottom = 6.dp), MaterialTheme.typography.titleMedium)
         Kort {
             KontoType.entries.forEachIndexed { i, t ->
                 if (i > 0) Skille()

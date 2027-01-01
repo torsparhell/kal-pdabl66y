@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,30 +57,47 @@ fun rammeTekst(brukt: Long, ramme: Long): String = when {
     else -> "${kr(ramme - brukt)} igjen av ${kr(ramme)}"
 }
 
+/** Temaene med tegning (måne og skog) har bakgrunn som gjør tekst vanskelig å lese: da legges en halvgjennomsiktig boks bak. Andre temaer er uendret. */
 @Composable
-fun Kort(modifier: Modifier = Modifier, innhold: @Composable ColumnScope.() -> Unit) =
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) { Column(Modifier.fillMaxWidth(), content = innhold) }
+fun Lesebakgrunn(modifier: Modifier = Modifier, innhold: @Composable () -> Unit) {
+    if (LocalPalett.current.tegning) Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f), modifier = modifier.testTag("lesebakgrunn")) { innhold() }
+    else Box(modifier) { innhold() }
+}
+
+@Composable
+fun Kort(modifier: Modifier = Modifier, innhold: @Composable ColumnScope.() -> Unit) {
+    val tegning = LocalPalett.current.tegning
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (tegning) 0.84f else 1f), modifier = if (tegning) modifier.testTag("lesebakgrunn") else modifier) { Column(Modifier.fillMaxWidth(), content = innhold) }
+}
+
+/** Løs tekst på skjermen, med boks bak i temaene med tegning. */
+@Composable
+fun LesTekst(tekst: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge, color: Color = Color.Unspecified) =
+    Lesebakgrunn(modifier) { Text(tekst, style = style, color = color, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
 
 @Composable
 fun Topp(skjerm: String, onInnstillinger: () -> Unit) = Column {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.app_navn), style = MaterialTheme.typography.headlineMedium)
-            if (LocalPynt.current) FlaggermusFlokk(listOf(22, 15), Modifier.padding(start = 8.dp))
+    Lesebakgrunn(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.app_navn), style = MaterialTheme.typography.headlineMedium)
+                if (LocalPynt.current) FlaggermusFlokk(listOf(22, 15), Modifier.padding(start = 8.dp))
+            }
+            ClaudeKnapp(skjerm)
+            IconButton(onClick = onInnstillinger) { Icon(Icons.Outlined.Settings, "Innstillinger") }
         }
-        ClaudeKnapp(skjerm)
-        IconButton(onClick = onInnstillinger) { Icon(Icons.Outlined.Settings, "Innstillinger") }
     }
     NyttBoble()
 }
 
 @Composable
-private fun MaanedVelger(maaned: YearMonth, onBytt: (YearMonth) -> Unit) =
+private fun MaanedVelger(maaned: YearMonth, onBytt: (YearMonth) -> Unit) = Lesebakgrunn(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onBytt(maaned.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Forrige måned") }
         Text(maanedNavn(maaned), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
         IconButton(onClick = { onBytt(maaned.plusMonths(1)) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Neste måned") }
     }
+}
 
 /** Fyllingen stopper når rammen er brukt opp. Går hun over, skifter streken til den andre fargen i temaet; teksten sier resten. */
 @Composable
@@ -92,11 +110,12 @@ private fun Strek(brukt: Long, ramme: Long) {
 }
 
 @Composable
-private fun Overskrift(tekst: String, knapp: String, onKnapp: () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Overskrift(tekst: String, knapp: String, onKnapp: () -> Unit) = Lesebakgrunn(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(tekst, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         TextButton(onClick = onKnapp) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(knapp) }
     }
+}
 
 @Composable
 fun Skille() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = LocalPalett.current.linje)
@@ -154,7 +173,7 @@ private fun KategoriDel(d: Data, m: YearMonth, slag: Slag, onArk: (Ark) -> Unit)
     val liste = d.aktive(slag); val uten = d.utenKategori(m, slag)
     Overskrift(if (utgift) "Utgifter og rammer" else "Inntekter per kategori", if (utgift) "Ny utgiftskategori" else "Ny inntektskategori") { onArk(Ark.NyKategori(slag)) }
     if (liste.isEmpty()) {
-        Text(if (utgift) "Velg et forslag og sett en ramme, eller lag din egen." else "Velg et forslag, eller lag din egen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LesTekst(if (utgift) "Velg et forslag og sett en ramme, eller lag din egen." else "Velg et forslag, eller lag din egen.", Modifier.padding(bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             d.forslag(slag).forEach { f -> AssistChip(onClick = { onArk(Ark.NyKategori(slag, f.navn)) }, label = { Text(f.navn) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) }) }
         }
@@ -200,7 +219,7 @@ fun BelopSkjerm(d: Data, maaned: YearMonth, onMaaned: (YearMonth) -> Unit, idag:
             }
         }
         items(dager, key = { it.first.toString() }) { (dag, liste) ->
-            Text(dagNavn(dag, idag), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+            LesTekst(dagNavn(dag, idag), Modifier.padding(top = 14.dp, bottom = 6.dp), MaterialTheme.typography.labelLarge, MaterialTheme.colorScheme.onSurfaceVariant)
             Kort {
                 liste.forEachIndexed { i, p ->
                     if (i > 0) Skille()

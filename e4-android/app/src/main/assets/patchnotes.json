@@ -1,5 +1,12 @@
 [
   {
+    "versjon": "0.3.1",
+    "dato": "01.01.2027",
+    "punkter": [
+      "Teksten og tallene har nå en halvgjennomsiktig boks bak seg i temaene med skog og måne, så de er lette å lese."
+    ]
+  },
+  {
     "versjon": "0.3.0",
     "dato": "31.12.2026",
     "punkter": [

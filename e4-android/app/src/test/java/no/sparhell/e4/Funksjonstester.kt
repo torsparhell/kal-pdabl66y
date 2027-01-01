@@ -304,6 +304,21 @@ class Funksjonstester {
         for (t in listOf(Tema.CREEPY_CUTE, Tema.STJERNE)) { trykk(t.tekst); assertEquals(t, no.sparhell.felles.Fargetema.valgt.value) }
     }
 
+    private fun bokser() = rule.onAllNodes(hasTestTag("lesebakgrunn")).fetchSemanticsNodes().size
+
+    @Test
+    fun temaer_med_tegning_faar_halvgjennomsiktige_bokser_bak_teksten() {
+        Lager.erstatt(ctx, eksempel); start()
+        rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, Tema.CREEPY_CUTE) }; rule.waitForIdle()
+        // Toppen, månedvelgeren, overskriftene og kortene på Oversikt har boks bak seg.
+        assertTrue("Oversikt mangler bokser", bokser() >= 4)
+        trykk("Alle beløp"); assertTrue("Alle beløp mangler bokser", bokser() >= 3)
+        trykk("Kontoer"); assertTrue("Kontoer mangler bokser", bokser() >= 4)
+        trykk("Rapport"); assertTrue("Rapport mangler bokser", bokser() >= 3)
+        rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, Tema.LYST) }; rule.waitForIdle()
+        assertEquals("Temaer uten tegning skal være uendret", 0, bokser())
+    }
+
     @Test
     fun belopene_vises_aldri_i_skjermbildet_til_claude() {
         Lager.erstatt(ctx, eksempel); start(); assertTrue(no.sparhell.felles.Skjul.iDenneAppen)
