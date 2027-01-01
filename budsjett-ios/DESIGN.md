@@ -146,3 +146,6 @@ Skisse av Plan godkjent; Tor ville også ha linja på forsiden. Dra-ned skal ikk
 - Første gang vises reservekoden i et ark som bare lukkes med «Jeg har lagret den».
 - Innstillinger → Sikkerhet: «Adresse til PC-en», «Lås etter» (15 og 30 minutter, 1, 2 og 4 timer; 1 time fra start) og «Lås nå».
 - Appen går først over til PC-en når den svarer at tallene er flyttet og kontrollert. Ingen historikk skal tapes.
+- «Bruk reservekoden» (Tor 1.1.2027, «ja»): lenke under «Lås opp og hent» (låst side, Mac-sidemenyen og Innstillinger). Ark med ett kodefelt, «Lim inn», «Lås opp» og «Avbryt». Etterpå kobles passkeyen til på nytt.
+- Flyttingen: raden «Flytt tallene til PC-en» i Sikkerhet, bare når det er låst opp og reservekoden er lagret. Svaret står under: «Tallene er flyttet. Antall og summer stemmer.» eller «Stemmer ikke. Skyen brukes som før.» Skyen slettes ikke.
+- Reservekoden vises ved hver opplåsing til «Jeg har lagret den» er trykket.

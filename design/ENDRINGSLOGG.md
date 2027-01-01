@@ -1714,3 +1714,6 @@ Butikkdeler med avkryssede og forslag inni, sveip for Senere/Aldri, dra mellom b
 ## 1.1.2027 – Handle (iPhone)
 - Langt trykk på en vare: «Flytt» åpner arket med alle butikkene.
 - «Aldri» og «Ikke for oss» kan angres i boblen nederst.
+
+## 1.1.2027 – Budsjett (iPhone og Mac): reservekoden og flyttingen til PC-en
+- «Bruk reservekoden» under «Lås opp og hent», ark med kodefelt, «Lim inn», «Lås opp». Rad «Flytt tallene til PC-en» i Sikkerhet. (Tor, «ja»). Angre: revert commiten.

@@ -36,8 +36,11 @@ private struct PCStatus: Decodable {
 private struct PCOkt: Decodable {
     var okt: String?
     var laas_etter_min: Int
+    /// Reservekoden, så lenge PC-en ikke har fått vite at den er lagret
     var kode: String?
 }
+
+private struct PCFlytting: Decodable { var stemmer: Bool }
 
 @MainActor
 final class PCBudsjett: ObservableObject {
@@ -54,6 +57,11 @@ final class PCBudsjett: ObservableObject {
     /// Øker når Tor ber om å låse opp (knappen, dra for å hente); `PCLaas` viser arket
     @Published var onsket = 0
     @Published var reservekode: Reservekode?
+    @Published private(set) var kodeLagret = false
+    /// Øker etter opplåsing med reservekoden; `PCLaas` kobler til passkeyen på nytt
+    @Published private(set) var nyPasskeyOnsket = 0
+    /// Svaret på flyttingen: stemmer antall og summer?
+    @Published private(set) var flyttet: Bool?
     @Published private(set) var laasEtter = 60
     @Published private(set) var finnes: Bool?
     @Published private(set) var sistHentet = UserDefaults.standard.object(forKey: "pcSistHentet") as? Date
@@ -162,8 +170,14 @@ final class PCBudsjett: ObservableObject {
         if kode == 401, var o = oppsett { o.passkey = nil; lagre(o) }   // feil passkey valgt: la Tor velge på nytt
         guard kode == 200 else { throw APIError.http(kode, String(data: data, encoding: .utf8) ?? "") }
         let svar = try JSONDecoder().decode(PCOkt.self, from: data)
-        okt = svar.okt; apen = true; laasEtter = svar.laas_etter_min; spurtSelv = false
+        inne(svar)
         return svar
+    }
+
+    private func inne(_ svar: PCOkt) {
+        okt = svar.okt; apen = true; laasEtter = svar.laas_etter_min; spurtSelv = false
+        kodeLagret = svar.kode == nil
+        reservekode = svar.kode.map(Reservekode.init)
     }
 
     private func meld(_ e: Error, _ store: Store) {
@@ -205,18 +219,101 @@ final class PCBudsjett: ObservableObject {
     func borte() { if !jobber { spurtSelv = false } }
 
     func laasOpp(_ styrer: AuthorizationController, _ store: Store) async {
-        guard iBruk, !jobber else { return }
+        // Før flyttingen kan det også låses opp, for å lagre reservekoden og flytte tallene
+        guard iBruk || finnes == true, !jobber else { return }
         jobber = true
         defer { jobber = false }
         do {
             _ = try await apne("laas-opp", styrer)
             store.feil = nil
-            henter = true
-            defer { henter = false }
-            await store.sendKo()
-            await store.last()
-            await store.synk()
-            _ = try await status()
+            try await hentAlt(store)
+        } catch { meld(error, store) }
+    }
+
+    private func hentAlt(_ store: Store) async throws {
+        guard iBruk else { return }
+        henter = true
+        defer { henter = false }
+        await store.sendKo()
+        await store.last()
+        await store.synk()
+        _ = try await status()
+    }
+
+    // MARK: Reservekoden og flyttingen
+
+    /// Svarer med feilteksten arket skal vise, eller nil når det er låst opp
+    func laasOppMedKode(_ kode: String) async -> String? {
+        guard !jobber else { return "Vent litt og prøv igjen" }
+        jobber = true
+        defer { jobber = false }
+        do {
+            let kropp = try JSONSerialization.data(withJSONObject: ["kode": kode])
+            okt = nil
+            let (status, data) = try await send("laas-opp-kode", kropp: kropp, frist: 30)
+            if status == 401 { return "Koden stemmer ikke" }
+            guard status == 200 else { return "PC-en svarte med feil \(status)" }
+            inne(try JSONDecoder().decode(PCOkt.self, from: data))
+            nyPasskeyOnsket += 1
+            return nil
+        } catch {
+            return "Får ikke kontakt med PC-en"
+        }
+    }
+
+    func kobleNyPasskey(_ styrer: AuthorizationController, _ store: Store) async {
+        jobber = true
+        defer { jobber = false }
+        let forrige = oppsett?.passkey
+        do {
+            try await Task.sleep(for: .milliseconds(700))   // kodearket skal være nede først
+            if var o = oppsett { o.passkey = nil; lagre(o) }
+            let h = try await passkey(styrer)
+            let kropp = try JSONSerialization.data(withJSONObject: ["hemmelighet": h.base64EncodedString()])
+            let (kode, _) = try await send("ny-passkey", kropp: kropp, frist: 30)
+            guard kode == 200 else { throw APIError.http(kode, "") }
+        } catch {
+            if var o = oppsett { o.passkey = forrige; lagre(o) }
+            meld(error, store)
+        }
+        do { try await hentAlt(store) } catch { meld(error, store) }
+    }
+
+    func bekreftKode(_ store: Store) async {
+        do {
+            let (kode, _) = try await send("kode-lagret", kropp: Data("{}".utf8))
+            guard kode == 200 else { throw APIError.http(kode, "") }
+            kodeLagret = true
+        } catch { meld(error, store) }
+    }
+
+    /// Kopierer alt fra skyen til PC-en med Tors egen innlogging. Skyen slettes ikke.
+    func flytt(_ store: Store) async {
+        guard apen, kodeLagret, !iBruk, !jobber else { return }
+        jobber = true
+        defer { jobber = false }
+        flyttet = nil
+        await store.sendKo()
+        guard store.ko.isEmpty else {
+            store.settFeil("Endringer venter på å bli sendt. Prøv igjen når de er sendt", kode: "Flytting · kø")
+            return
+        }
+        let alt: Data
+        do {
+            alt = try await API.shared.kall("eksport")
+        } catch {
+            store.settFeil("Fikk ikke hentet tallene fra skyen", kode: "Flytting · sky", detaljer: norskFeil(error))
+            return
+        }
+        do {
+            let (kode, data) = try await send("flytt", kropp: alt, frist: 180)
+            guard kode == 200 else { throw APIError.http(kode, "") }
+            let svar = try JSONDecoder().decode(PCFlytting.self, from: data)
+            flyttet = svar.stemmer
+            if svar.stemmer {
+                _ = try await status()
+                await store.last()
+            }
         } catch { meld(error, store) }
     }
 
@@ -278,6 +375,7 @@ struct PCLaas: ViewModifier {
         content
             .task { await pc.framme(styrer, store) }
             .onChange(of: pc.onsket) { Task { await pc.laasOpp(styrer, store) } }
+            .onChange(of: pc.nyPasskeyOnsket) { Task { await pc.kobleNyPasskey(styrer, store) } }
             #if os(macOS)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 Task { await pc.framme(styrer, store) }
@@ -303,11 +401,70 @@ struct PCUndertittel: ViewModifier {
 
 struct LaasOppKnapp: View {
     @ObservedObject private var pc = PCBudsjett.shared
+    @State private var medKode = false
 
     var body: some View {
-        Button { pc.onsket += 1 } label: { KnappEtikett(tekst: "Lås opp og hent", symbol: "touchid") }
-            .buttonStyle(.borderedProminent)
-            .disabled(pc.jobber)
+        VStack(alignment: .leading, spacing: 8) {
+            Button { pc.onsket += 1 } label: { KnappEtikett(tekst: "Lås opp og hent", symbol: "touchid") }
+                .buttonStyle(.borderedProminent)
+                .disabled(pc.jobber)
+            Button("Bruk reservekoden") { medKode = true }
+                .buttonStyle(.borderless)
+                .font(.subheadline)
+        }
+        .sheet(isPresented: $medKode) { ReservekodeInnArk() }
+    }
+}
+
+/// Når passkeyen er borte: koden låser opp, og passkeyen kobles til på nytt etterpå
+struct ReservekodeInnArk: View {
+    @ObservedObject private var pc = PCBudsjett.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var kode = ""
+    @State private var feil: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Reservekode", text: $kode, axis: .vertical)
+                        .fontDesign(.monospaced)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.characters)
+                        #endif
+                    Button { lim() } label: { Label("Lim inn", systemImage: "doc.on.clipboard") }
+                } footer: {
+                    if let feil { Text(feil).foregroundStyle(.red) }
+                }
+                Section {
+                    Button { Task { feil = await pc.laasOppMedKode(kode); if feil == nil { dismiss() } } } label: {
+                        Label("Lås opp", systemImage: "lock.open")
+                    }
+                    .disabled(kode.isEmpty || pc.jobber)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Bruk reservekoden")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 380, height: 260)
+        #endif
+    }
+
+    private func lim() {
+        #if os(macOS)
+        let t = NSPasteboard.general.string(forType: .string)
+        #else
+        let t = UIPasteboard.general.string
+        #endif
+        if let t { kode = t.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 }
 
@@ -342,13 +499,21 @@ struct PCSikkerhetSeksjon: View {
                     ForEach(PCBudsjett.tider, id: \.self) { m in Text(navn(m)).tag(m) }
                 }
                 Button { Task { await pc.laasNa(store) } } label: { Label("Lås nå", systemImage: "lock") }
-            } else if pc.iBruk {
+                if pc.kodeLagret && !pc.iBruk {
+                    Button { Task { await pc.flytt(store) } } label: {
+                        Label(pc.jobber ? "Flytter tallene" : "Flytt tallene til PC-en", systemImage: "arrow.right.doc.on.clipboard")
+                    }
+                    .disabled(pc.jobber)
+                }
+            } else if pc.iBruk || pc.finnes == true {
                 LaasOppKnapp()
             }
         } header: {
             Text("Sikkerhet")
         } footer: {
             if ugyldig { Text("Adressen må slutte på ts.net").foregroundStyle(.orange) }
+            else if pc.flyttet == true { Text("Tallene er flyttet. Antall og summer stemmer.") }
+            else if pc.flyttet == false { Text("Stemmer ikke. Skyen brukes som før.").foregroundStyle(.orange) }
             else if !pc.adresse.isEmpty && pc.finnes == true && !pc.iBruk { Text("Tallene er ikke flyttet til PC-en ennå") }
         }
     }
@@ -365,10 +530,11 @@ struct PCSikkerhetSeksjon: View {
     }
 }
 
-/// Reservekoden vises bare den ene gangen nøkkelen lages
+/// Reservekoden vises til Tor har bekreftet at den er lagret
 struct ReservekodeArk: View {
     let kode: String
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: Store
     @State private var kopiert = false
 
     /// Fire og fire grupper på hver linje
@@ -381,7 +547,7 @@ struct ReservekodeArk: View {
         ScrollView {
             VStack(spacing: 14) {
                 Text("Ta vare på reservekoden").font(.headline)
-                Text("Den åpner budsjettet hvis passkeyen blir borte. Den vises bare nå.")
+                Text("Den åpner budsjettet hvis passkeyen blir borte. Den vises ikke igjen når du har lagret den.")
                     .multilineTextAlignment(.center)
                 Text(linjer)
                     .font(.title3).fontDesign(.monospaced)
@@ -394,7 +560,7 @@ struct ReservekodeArk: View {
                     KnappEtikett(tekst: kopiert ? "Kopiert" : "Kopier koden", symbol: "doc.on.doc", fyll: true)
                 }
                 .buttonStyle(.bordered)
-                Button { dismiss() } label: { KnappEtikett(tekst: "Jeg har lagret den", symbol: "checkmark", fyll: true) }
+                Button { Task { await PCBudsjett.shared.bekreftKode(store) }; dismiss() } label: { KnappEtikett(tekst: "Jeg har lagret den", symbol: "checkmark", fyll: true) }
                     .buttonStyle(.borderedProminent)
                 Text("Lim den inn som et notat i Apple Passord.").font(.footnote).foregroundStyle(.secondary)
             }

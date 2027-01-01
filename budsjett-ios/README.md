@@ -28,6 +28,8 @@ En egen app som virker som You Need A Budget (YNAB), men henter transaksjonene r
 ## Budsjettet på PC-en (1.1.2027, ikke tatt i bruk)
 `Budsjett/PCBudsjett.swift` (delt med Mac). Uten adresse i Innstillinger → Sikkerhet brukes skyen som før. Med adresse (en `ts.net`-maskin) lages nøkkelen på PC-en fra passkeyen (PRF), og reservekoden vises én gang. Budsjettkallene går til PC-en først når den svarer `klar`, altså etter at tallene er flyttet. Låst PC virker som uten nett.
 
+Flyttingen (Innstillinger → Sikkerhet → «Flytt tallene til PC-en»): appen henter alt i skjema `budsjett` med din innlogging (handlingen `eksport`) og sender det til PC-en, som sammenligner rad for rad og svarer bare stemmer eller stemmer ikke. Skyen slettes ikke. Passkeyen borte: «Bruk reservekoden». Bankhenting fra PC-en er ikke satt opp ennå.
+
 ## Bank
 Tor registrerer en app hos Enable Banking (produksjon, «Activate by linking accounts») med redirect-URL
 `https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/budsjett/callback`. Banker kobles fra appen (Kontoer → + → Koble til bank) med BankID. Samtykket må fornyes omtrent hvert halvår (Innstillinger → sveip på banken → Forny).

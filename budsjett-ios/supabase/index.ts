@@ -894,6 +894,37 @@ async function handling(navn: string, b: any, req: Request) {
   };
   switch (navn) {
     // Stempel appen spør om når Realtime sier at noe er endret (også rett i databasen): er det nytt, henter den på nytt (Tor 24.12.2026)
+    // Flyttingen til Tors PC (1.1.2027): alle radene som tekst, lest i samme øyeblikk. PC-en kjører den samme spørringen
+    // mot kopien og sammenligner rad for rad. Kommer det en ny tabell, stopper den her til den er ført opp.
+    case "eksport": {
+      return await sql.begin(async (tx: any) => {
+        await tx`set transaction isolation level repeatable read`;
+        await tx`set local timezone = 'UTC'`;
+        const finnes = await tx`select table_name::text t from information_schema.tables
+          where table_schema = 'budsjett' and table_type = 'BASE TABLE' and table_name <> 'hemmelig'`;
+        const rader = await tx`
+        select 'bankkoblinger' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.bankkoblinger t
+        union all select 'flytt_forslag' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.flytt_forslag t
+        union all select 'fordel_forslag' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.fordel_forslag t
+        union all select 'fordeling' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.fordeling t
+        union all select 'forslagsregler' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.forslagsregler t
+        union all select 'innstillinger' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.innstillinger t
+        union all select 'kategorier' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.kategorier t
+        union all select 'kategorigrupper' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.kategorigrupper t
+        union all select 'kontoer' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.kontoer t
+        union all select 'langtidsmal' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.langtidsmal t
+        union all select 'planlagte' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.planlagte t
+        union all select 'prognose' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.prognose t
+        union all select 'regler' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.regler t
+        union all select 'synklogg' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.synklogg t
+        union all select 'transaksjon_deler' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.transaksjon_deler t
+        union all select 'transaksjoner' tabell, coalesce(jsonb_agg(t::text order by t::text collate "C"), '[]') rader from budsjett.transaksjoner t`;
+        const sekvenser = await tx`select 'forslagsregler_id_seq' navn, last_value::text last_value, is_called from budsjett.forslagsregler_id_seq
+          union all select 'synklogg_id_seq', last_value::text, is_called from budsjett.synklogg_id_seq`;
+        if (finnes.map((r: any) => r.t).sort().join() !== rader.map((r: any) => r.tabell).sort().join()) throw new Feil("Eksporten mangler en tabell");
+        return { tabeller: Object.fromEntries(rader.map((r: any) => [r.tabell, r.rader])), sekvenser: [...sekvenser] };
+      });
+    }
     case "stempel": {
       const [r] = await sql`select concat_ws('|', count(*), max(endret), count(*) filter (where godkjent)) s from budsjett.transaksjoner`;
       return { s: r.s };
