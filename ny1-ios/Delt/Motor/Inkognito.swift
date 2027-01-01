@@ -46,15 +46,17 @@ extension Motor {
         } catch { vis(Motorfeil.av(error), .inkognito); return false }
     }
     /// Bare en usensurert modell er klar (eller på vei): da går meldingen dit, i en ny inkognito (Tor 1.1.2027).
-    /// Bare på iPhone. nil når en vanlig modell kan ta den, eller Tor har bedt om å få lastet en.
+    /// nil når en vanlig modell kan ta den, eller Tor har bedt om å få lastet en. På Mac (Tor 1.1.2027) går modellen på
+    /// MacBooken ikke foran den usensurerte på PC-en, med mindre han selv har valgt den.
     var tilInkognito: LastetModell? {
-        #if os(iOS)
-        guard ink == nil, koblet, harInkognito, bildemodell == nil, mottaker(ink: false) == nil, !svarer(utkastId) else { return nil }
+        guard ink == nil, koblet, harInkognito, bildemodell == nil, !svarer(utkastId) else { return nil }
+        #if os(macOS)
+        if let m = mottaker(ink: false), !m.mac || m.id == valg.skrivTil { return nil }
+        #else
+        if mottaker(ink: false) != nil { return nil }
+        #endif
         if let v = valg.ventende, v.samtale == utkastId, v.modell != nil { return nil }
         return lastetTekst.first { usensurert($0.id) && ($0.erKlar || $0.status == .laster || $0.status == .trapper) }
-        #else
-        return nil
-        #endif
     }
     /// Flytter det som står i skrivefeltet til en ny inkognito og sender det. Går det ikke, blir teksten stående.
     func sendIInkognito(_ modell: String) async -> Bool {

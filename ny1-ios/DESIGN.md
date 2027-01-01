@@ -69,10 +69,11 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 - **Etter omstart:** samtalen lagrer bare id-en (`bilde` på svaret). Bildet ligger i hurtiglageret på enheten og hentes ellers fra PC-en.
 
 
-## Rett til inkognito (1.1.2027, godkjent skisse, bare iPhone)
+## Rett til inkognito (1.1.2027, godkjent skisse, iPhone og Mac)
 - Bare en usensurert modell er klar eller lastes: send lager en ny inkognito og meldingen går dit. Kortet «Ingen modell er lastet» vises ikke da.
 - To linjer over skrivefeltet når det står noe der: «Går til [modell], i inkognito» (briller) og «Last inn [vanlig modell] i stedet» (laster og sender der).
 - Er en vanlig modell også lastet, går meldingen til den som før. Det som deles fra en annen app, går aldri til inkognito av seg selv.
+- Mac (Tor 1.1.2027): modellen på MacBooken regnes ikke som «vanlig modell lastet» her, med mindre han selv har valgt den. I sidefeltet ligger «Inkognito» øverst, over Festet og Nylige, og lista følger PC-en.
 
 ## Lang innlimt tekst (1.1.2027, iPhone og Mac)
 - Limes det inn 2000 tegn eller 30 linjer eller mer, blir det et vedlegg: «Innlimt tekst» med antall linjer. Teksten han alt har skrevet, blir stående.

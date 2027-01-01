@@ -27,10 +27,12 @@ struct SamtalerSide: View {
                     Button { ramme.gaaTil(.modeller) } label: { Modellstatus(motor: motor).contentShape(Rectangle()) }
                         .buttonStyle(.plain).listRowSeparator(.hidden)
                 }
+                // Mac: øverst, ellers havner den under alle samtalene i sidefeltet (Tor 1.1.2027)
+                if felt, motor.harInkognito { inkognito }
                 if !festede.isEmpty { Section("Festet") { ForEach(festede) { rad($0) } } }
                 let nylige = motor.liste.filter { !motor.valg.festet.contains($0.id) }
                 if !nylige.isEmpty { Section("Nylige") { ForEach(nylige) { rad($0) } } }
-                if motor.harInkognito { inkognito }
+                if !felt, motor.harInkognito { inkognito }
             } else {
                 ForEach(treff) { t in
                     Button { ramme.aapne(t.id); if let m = t.melding { motor.rullet(m, bunn: false) } } label: {
@@ -57,7 +59,7 @@ struct SamtalerSide: View {
             treff = await motor.sok(sok); soker = false
         }
         .refreshable { await motor.synk(); await motor.hentInkliste() }
-        .task(id: motor.koblet) { await motor.hentInkliste() }
+        .task(id: inknokkel) { await motor.hentInkliste() }
         .confirmationDialog("", isPresented: Binding(get: { sletter != nil }, set: { if !$0 { sletter = nil } }), titleVisibility: .hidden, presenting: sletter) { h in
             Button("Slett den lagrede samtalen for godt", role: .destructive) { motor.slettInkLagret(h.id) }
         }
@@ -77,6 +79,12 @@ struct SamtalerSide: View {
         .onChange(of: ramme.sokStraks) { _, paa in if paa { ramme.sokStraks = false; aktiv = true } }
         .onAppear { if ramme.sokStraks { ramme.sokStraks = false; aktiv = true } }
         .sheet(item: $nyttNavn) { h in NavneArk(navn: h.tittel) { motor.giNavn(h.id, $0) } }
+    }
+
+    /// Når inkognitolista hentes på nytt. Sidefeltet på Mac blir stående, så der må den følge med på PC-ens endringer.
+    private var inknokkel: String {
+        guard felt else { return "\(motor.koblet)" }
+        return "\(motor.koblet) \(motor.ink?.id ?? "") " + (motor.tilstand?.inkStand ?? []).map { "\($0.id):\($0.rev)" }.joined(separator: " ")
     }
 
     private func snarvei(_ t: String, _ s: String, _ g: @escaping () -> Void) -> some View {
