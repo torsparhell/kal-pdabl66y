@@ -5,12 +5,16 @@ struct Inkhode: Decodable, Equatable, Sendable, Identifiable {
     var id: String, tittel: String
     var slettes: Date?
     var lagret: Bool
-    enum N: String, CodingKey { case id, tittel, slettes, lagret }
+    /// Utgaven tjenesten har, og om den måtte flette inn det appen sendte
+    var rev: Int?
+    var flettet = false
+    enum N: String, CodingKey { case id, tittel, slettes, lagret, rev, flettet }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
         id = try c.decode(String.self, forKey: .id); tittel = c.verdi(.tittel, ""); slettes = c.valgfri(.slettes, String.self).flatMap(Tid.tolk)
         // true/false for de åpne, tidspunktet i lista over lagrede
         lagret = c.valgfri(.lagret, Bool.self) ?? (c.valgfri(.lagret, String.self) != nil)
+        rev = c.valgfri(.rev); flettet = c.verdi(.flettet, false)
     }
 }
 
@@ -99,6 +103,7 @@ extension Motor {
         lagreUtkast()   // det vanlige, før inkognito tar over skrivefeltet
         for i in poster.keys where Self.erInk(i) && !svarer(i) { poster[i] = nil }
         ink = h
+        inkrev[h.id] = h.rev
         inkLagretAntall = h.lagret ? s.meldinger.count : 0
         poster[h.id] = Lagret(samtale: s, grunnlag: nil, skitten: false)
         apen = s
@@ -189,17 +194,42 @@ extension Motor {
         let ny = Task { [weak self] in
             await forrige?.value
             do {
-                let h = try await t.skrivInkognito(s)
+                // Utgaven slik den er når turen kommer, med nummeret fra forrige svar
+                var u = self?.poster[id]?.samtale ?? s
+                if let r = self?.inkrev[id] { u.ekstra["rev"] = .tall(Double(r)) }
+                let h = try await t.skrivInkognito(u)
                 guard let self else { return }
+                self.inkUsendt.remove(id)
+                if !h.flettet { self.inkrev[id] = h.rev }
                 if self.ink?.id == id { self.ink = h; self.ventPaaSletting() }
                 else if !self.svarer(id) { self.poster[id] = nil }
             } catch {
                 let f = Motorfeil.av(error)
-                if f.kode == "INKOGNITO_BORTE" { self?.glemInk(id) } else { self?.vis(f, .inkognito) }
+                if f.kode == "INKOGNITO_BORTE" { self?.glemInk(id) } else { self?.inkUsendt.insert(id); self?.vis(f, .inkognito) }
             }
         }
         inkko = ny
         return ny
+    }
+    /// Samme samtale er åpen på PC-en eller en annen enhet (Tor 1.1.2027): hent den når PC-en sier at den er endret.
+    /// Skrivefeltet røres ikke, og siden flytter seg ikke.
+    func sjekkInkStand(_ stand: [Inkstand]) {
+        guard let i = ink, !svarer(i.id), !henterInk, let t = tjeneste, let x = stand.first(where: { $0.id == i.id }) else { return }
+        let merke = "\(i.id) \(x.rev) \(x.tegn) \(x.aktiv)"
+        guard merke != inkMerke else { return }
+        if inkUsendt.contains(i.id) { sendInk(i.id); return }
+        henterInk = true
+        Task { [weak self] in
+            defer { self?.henterInk = false }
+            await self?.inkko?.value
+            guard let (h, s) = try? await t.lesInkognito(i.id), let self, self.ink?.id == i.id, !self.svarer(i.id), !self.inkUsendt.contains(i.id) else { return }
+            self.inkMerke = merke
+            self.inkrev[i.id] = h.rev
+            self.ink = h
+            self.poster[i.id] = Lagret(samtale: s, grunnlag: nil, skitten: false)
+            if self.apen != s { self.fraKoen = i.id; self.apen = s }
+            self.ventPaaSletting()
+        }
     }
     /// Når tiden er ute, er den borte her også
     private func ventPaaSletting() {

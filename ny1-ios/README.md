@@ -22,3 +22,5 @@ Tors egen chat mot språkmodellene på Windows-PC-en hans. Ingenting går til en
 - `app_feil` får bare tjeneste og feilkode, aldri tekst fra samtaler, filer eller programnavn (`Motorfeil.logg`).
 - Samtalene har samme form som nettsiden på PC-en (`Samtale.swift`), og ukjente felt følger med tilbake.
 - Mac har ikke widget, låst skjerm eller deling. Der brukes dra og slipp og menylinja.
+
+**Samme samtale på flere enheter:** PC-en sier fra i tilstanden (`inkStand`, `samtalerStand`), og appen henter den åpne samtalen på nytt. Det appen sender, bærer `rev` (inkognito) eller `basis` (vanlig); en eldre utgave flettes inn på PC-en og sletter ingenting.

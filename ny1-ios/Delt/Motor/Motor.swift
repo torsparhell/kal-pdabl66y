@@ -98,6 +98,11 @@ final class Motor {
     var inkBorte = 0
     @ObservationIgnored var inkutkast: [String: Utkast] = [:]
     @ObservationIgnored var inkko: Task<Void, Never>?
+    /// Utgavenummeret hver inkognitosamtale bygger på, det som sist ble hentet, og det som ikke kom fram
+    @ObservationIgnored var inkrev: [String: Int] = [:]
+    @ObservationIgnored var inkMerke = ""
+    @ObservationIgnored var henterInk = false
+    @ObservationIgnored var inkUsendt: Set<String> = []
     @ObservationIgnored var inkslett: Task<Void, Never>?
     /// Sist slettet inkognito-samtale, i minnet her, til angre. Aldri i `Lager`.
     @ObservationIgnored var slettetInk: Task<Samtale?, Never>?
@@ -236,7 +241,9 @@ final class Motor {
 
     private func motta(_ ny: Tilstand) {
         let varBorte = !koblet
+        let samtalerEndret = !varBorte && tilstand?.samtalerStand != ny.samtalerStand
         if tilstand != ny { tilstand = ny }
+        if samtalerEndret { Task { await synk() } }
         // Huskes, så appen i bakgrunnen vet om PC-en selv varsler (da gir den ikke et lokalt varsel i tillegg)
         let pcVarsler = ny.varsler?.klar == true
         if UserDefaults.standard.bool(forKey: "pushKlar") != pcVarsler { UserDefaults.standard.set(pcVarsler, forKey: "pushKlar") }
@@ -253,6 +260,7 @@ final class Motor {
             // Han åpnet appen: finn den beste modellen for en ny samtale. En åpen samtale beholder sin hvis det går.
             velg(nySamtale: valg.samtale == nil)
         }
+        sjekkInkStand(ny.inkStand)
         sjekkUtvalg()
         sjekkVentende()
         sjekkLyd()

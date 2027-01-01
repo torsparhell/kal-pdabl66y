@@ -206,7 +206,8 @@ struct Variant: Equatable, Sendable {
         modell = m; navn = o.ut("navn")?.somTekst ?? m
         tekst = o.ut("tekst")?.somTekst ?? ""; tanker = o.ut("tanker")?.somTekst ?? ""
         let s = o.ut("status")?.somTekst.flatMap(Status.init) ?? .ferdig
-        status = s == .venter || s == .skriver ? .stoppet : s   // et svar som sto midt i da det ble lagret, er ikke i gang lenger
+        // et svar som sto midt i da det ble lagret, er ikke i gang lenger, med mindre PC-en sier at det skrives nå (`direkte`)
+        status = (s == .venter || s == .skriver) && o["direkte"]?.somBool != true ? .stoppet : s
         let f = o.ut("feil")?.somObjekt
         feilkode = f?["kode"]?.somTekst; feiltekst = f?["tekst"]?.somTekst
         fart = o.ut("fart")?.somTall; fullt = o.ut("fullt")?.somBool ?? false

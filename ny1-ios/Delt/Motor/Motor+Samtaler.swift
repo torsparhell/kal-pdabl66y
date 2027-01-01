@@ -69,7 +69,7 @@ extension Motor {
         if poster[s.id] != nil || valg.samtale == s.id { poster[s.id] = l }
         lokale[s.id] = Lokalt(hode: s.hode, grunnlag: s.endret, skitten: false)
         lager.lagre(l)
-        if valg.samtale == s.id { apen = s }
+        if valg.samtale == s.id { fraKoen = s.id; apen = s }   // hentet fra PC-en: siden skal ikke flytte seg
         nyListe()
     }
 
@@ -226,7 +226,10 @@ extension Motor {
                 return
             }
         }
-        try await t.lagre(p.samtale)
+        // `basis` sier hvilken utgave denne bygger på. Uten den fletter PC-en, så ingenting slettes (Tor 1.1.2027).
+        var u = p.samtale
+        u.ekstra["basis"] = .av(fjern?.endret)
+        try await t.lagre(u)
         guard var n = poster[id] else { return }
         n.grunnlag = p.samtale.endret
         n.skitten = n.samtale.endret != p.samtale.endret

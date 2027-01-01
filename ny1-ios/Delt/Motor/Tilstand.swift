@@ -69,8 +69,12 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var strom: Stromtilstand?
     /// PC-en kan sende varsler til appen. nil: eldre tjeneste.
     var varsler: Varselstatus?
+    /// Åpne inkognitosamtaler på PC-en, med utgavenummer. Ingen tekst. Tom hos en eldre tjeneste.
+    var inkStand: [Inkstand] = []
+    /// Øker når en vanlig samtale endres på PC-en
+    var samtalerStand: Int?
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber, nettforespoersler, strom, varsler }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber, nettforespoersler, strom, varsler, inkStand, samtalerStand }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -80,6 +84,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
         kodejobber = c.liste(.kodejobber)
         nettforespoersler = c.liste(.nettforespoersler)
         strom = c.valgfri(.strom); varsler = c.valgfri(.varsler)
+        inkStand = c.liste(.inkStand); samtalerStand = c.valgfri(.samtalerStand)
         lastet = c.liste(.lastet); modeller = c.liste(.modeller); ko = c.liste(.ko); logg = c.liste(.logg)
         feil = c.valgfri(.feil); innstillinger = c.verdi(.innstillinger, Innstillinger())
         kanFlere = c.contains(.flere); flere = c.valgfri(.flere)
@@ -95,6 +100,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
     func navn(_ id: String) -> String { modell(id)?.navn ?? lastet(id)?.navn ?? id }
 }
 
+struct Inkstand: Decodable, Equatable, Sendable { var id: String; var rev: Int; var tegn: Int; var aktiv: Bool }
 struct Stromtilstand: Decodable, Equatable, Sendable { var navn: String; var tilkoblet: Bool?; var siden: String? }
 struct Varselstatus: Decodable, Equatable, Sendable { var klar: Bool }
 
