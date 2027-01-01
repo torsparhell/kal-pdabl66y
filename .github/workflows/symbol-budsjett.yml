@@ -1,0 +1,29 @@
+# Midlertidig (1.1.2027): slår opp krasjstedet i Budsjett Mac 1.0.41. Grenen slettes etterpå.
+name: Symbolsøk Budsjett
+on:
+  push:
+    branches: [symbol-budsjett]
+jobs:
+  sok:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Finn symbolene
+        run: |
+          U=27726F8F-A57E-3154-8B31-D804124DC2DD
+          export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+          finn() { find "$@" -type f -path "*.dSYM/Contents/Resources/DWARF/Budsjett" 2>/dev/null | while read -r f; do dwarfdump --uuid "$f" | grep -q "$U" && echo "$f"; done | head -1; }
+          F=$(finn "$HOME/Library/Developer/Xcode" "$RUNNER_TEMP")
+          if [ -z "$F" ]; then
+            echo "Fant ikke symbolfila fra bygget, bygger samme kode på nytt"
+            xcodebuild archive -project budsjett-mac/BudsjettMac.xcodeproj -scheme BudsjettMac -destination 'generic/platform=macOS' \
+              -archivePath "$RUNNER_TEMP/sym.xcarchive" -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/sym.log" 2>&1 || tail -30 "$RUNNER_TEMP/sym.log"
+            F=$(find "$RUNNER_TEMP/sym.xcarchive/dSYMs" -type f -name Budsjett | head -1)
+          fi
+          dwarfdump --uuid "$F"
+          echo "--- krasjsted"
+          xcrun atos -o "$F" -arch arm64 -i -offset 224748
+          echo "--- ytterst"
+          xcrun atos -o "$F" -arch arm64 -i -offset 145708
+          rm -rf "$RUNNER_TEMP/sym.xcarchive" "$RUNNER_TEMP/dd"
