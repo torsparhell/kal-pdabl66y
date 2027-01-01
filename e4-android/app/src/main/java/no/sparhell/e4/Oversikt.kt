@@ -174,8 +174,10 @@ private fun KategoriDel(d: Data, m: YearMonth, slag: Slag, onArk: (Ark) -> Unit)
     Overskrift(if (utgift) "Utgifter og rammer" else "Inntekter per kategori", if (utgift) "Ny utgiftskategori" else "Ny inntektskategori") { onArk(Ark.NyKategori(slag)) }
     if (liste.isEmpty()) {
         LesTekst(if (utgift) "Velg et forslag og sett en ramme, eller lag din egen." else "Velg et forslag, eller lag din egen.", Modifier.padding(bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            d.forslag(slag).forEach { f -> AssistChip(onClick = { onArk(Ark.NyKategori(slag, f.navn)) }, label = { Text(f.navn) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) }) }
+        Lesebakgrunn(Modifier.fillMaxWidth()) {
+            FlowRow(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                d.forslag(slag).forEach { f -> AssistChip(onClick = { onArk(Ark.NyKategori(slag, f.navn)) }, label = { Text(f.navn) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) }) }
+            }
         }
     }
     if (liste.isNotEmpty() || uten > 0) Kort {
@@ -211,8 +213,10 @@ fun BelopSkjerm(d: Data, maaned: YearMonth, onMaaned: (YearMonth) -> Unit, idag:
         item(key = "topp") {
             Topp("Alle beløp", onInnstillinger)
             MaanedVelger(maaned, onMaaned)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(null to "Alle", Slag.INNTEKT to "Inntekter", Slag.UTGIFT to "Utgifter").forEach { (s, t) -> FilterChip(selected = bare == s, onClick = { bare = s }, label = { Text(t) }) }
+            Lesebakgrunn(Modifier.fillMaxWidth()) {
+                FlowRow(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(null to "Alle", Slag.INNTEKT to "Inntekter", Slag.UTGIFT to "Utgifter").forEach { (s, t) -> FilterChip(selected = bare == s, onClick = { bare = s }, label = { Text(t) }) }
+                }
             }
             if (dager.isEmpty()) Kort(Modifier.padding(top = 8.dp)) {
                 Text("Ingen beløp i ${maanedNavn(maaned).lowercase(Norsk)}.", Modifier.fillMaxWidth().padding(20.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)

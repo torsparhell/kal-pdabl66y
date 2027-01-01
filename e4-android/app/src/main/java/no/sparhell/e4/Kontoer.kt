@@ -71,8 +71,10 @@ fun RapportSkjerm(d: Data, modifier: Modifier, onInnstillinger: () -> Unit) {
 }
 
 @Composable
-private fun TypeValg(type: KontoType, onVelg: (KontoType) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    KontoType.entries.forEach { t -> FilterChip(selected = t == type, onClick = { onVelg(t) }, label = { Text(t.tekst) }) }
+private fun TypeValg(type: KontoType, onVelg: (KontoType) -> Unit) = Lesebakgrunn(Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KontoType.entries.forEach { t -> FilterChip(selected = t == type, onClick = { onVelg(t) }, label = { Text(t.tekst) }) }
+    }
 }
 
 @Composable

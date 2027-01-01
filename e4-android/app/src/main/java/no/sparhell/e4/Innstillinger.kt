@@ -26,8 +26,9 @@ import no.sparhell.felles.Tema
 import kotlinx.coroutines.launch
 
 @Composable
-private fun Overskrift(tekst: String) = Text(tekst, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+private fun Overskrift(tekst: String) = Box(Modifier.padding(top = 18.dp, bottom = 6.dp)) {
+    LesTekst(tekst, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
 
 @Composable
 private fun Gruppe(innhold: @Composable ColumnScope.() -> Unit) =
@@ -51,7 +52,7 @@ fun InnstillingerSkjerm(onTilbake: () -> Unit) {
     var nytt by remember { mutableStateOf(false) }
     var vis by remember { mutableStateOf(Oppdatering.visHvaErNytt(ctx)) }
     Scaffold(containerColor = Color.Transparent, topBar = {
-        TopAppBar(title = { Text("Innstillinger") }, navigationIcon = { IconButton(onClick = onTilbake) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") } },
+        TopAppBar(title = { LesTekst("Innstillinger", style = MaterialTheme.typography.titleLarge) }, navigationIcon = { IconButton(onClick = onTilbake) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
     }) { innrykk ->
         Column(Modifier.padding(innrykk).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 40.dp)) {

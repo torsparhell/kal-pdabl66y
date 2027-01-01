@@ -306,15 +306,25 @@ class Funksjonstester {
 
     private fun bokser() = rule.onAllNodes(hasTestTag("lesebakgrunn")).fetchSemanticsNodes().size
 
+    /** Teksten med denne ordlyden skal ligge inni en boks (en forelder med testTag «lesebakgrunn»). */
+    private fun iBoks(tekst: String) = rule.onAllNodes(hasText(tekst, substring = false) and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("lesebakgrunn"))).fetchSemanticsNodes().isNotEmpty()
+
     @Test
     fun temaer_med_tegning_faar_halvgjennomsiktige_bokser_bak_teksten() {
         Lager.erstatt(ctx, eksempel); start()
         rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, Tema.CREEPY_CUTE) }; rule.waitForIdle()
         // Toppen, månedvelgeren, overskriftene og kortene på Oversikt har boks bak seg.
         assertTrue("Oversikt mangler bokser", bokser() >= 4)
+        assertTrue("Tallene ligger uten boks", iBoks("Inntekter") || iBoks("Utgifter og rammer"))
         trykk("Alle beløp"); assertTrue("Alle beløp mangler bokser", bokser() >= 3)
+        for (t in listOf("Alle", "Inntekter", "Utgifter")) assertTrue("Filterknappen $t ligger uten boks", iBoks(t))
         trykk("Kontoer"); assertTrue("Kontoer mangler bokser", bokser() >= 4)
         trykk("Rapport"); assertTrue("Rapport mangler bokser", bokser() >= 3)
+        rule.runOnUiThread { no.sparhell.felles.Skjul.aktiv.value = true }; rule.waitForIdle()
+        assertTrue(finnes("Tallene dine er skjult"))
+        rule.runOnUiThread { no.sparhell.felles.Skjul.aktiv.value = false }; rule.waitForIdle()
+        trykkB("Innstillinger")
+        for (t in listOf("Innstillinger", "Tema", "Hva er nytt", "Konto")) assertTrue("$t i Innstillinger ligger uten boks", iBoks(t))
         rule.runOnUiThread { no.sparhell.felles.Fargetema.sett(ctx, Tema.LYST) }; rule.waitForIdle()
         assertEquals("Temaer uten tegning skal være uendret", 0, bokser())
     }
