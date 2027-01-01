@@ -14,7 +14,7 @@
 - **Uten modell:** én modell foreslås med én knapp. Teksten venter og sendes av seg selv.
 - **Venting er en grønn ring** som fylles, aldri en grå spinner. Lite glimt og et kort dunk når svaret er klart.
 - **Modeller:** som PC-siden (Tor 26.12.2026 kl. 23.56): skjermkort og minne som to tynne stolper, så modellene med avhuking, én linje om hva den er god til, størrelse og «Får plass» / «Mangler 2,9». Resten bak trykk på navnet. Det som er huket av, er stripet i stolpene (oransje når det mangler plass). Nederst, bare når noe er huket av: hvordan det går, og én knapp med hele handlingen («Last inn 2 modeller, og ta ut Gemma 4 12B»). Tallene er tjenestens (`/api/proev`), aldri appens egne. Ledig er ledig (Tor 27.12.2026): ingen skjult reserve. Raden viser det modellen krever på skjermkortet; filstørrelsen står bak trykk på navnet og ved nedlasting. Panelet nederst har sidens farge, ingen glass. Eldre tjeneste uten dette: knappene per modell («Bytt med Gemma»). Tvangslukking av programmer finnes ikke her.
-- **Inkognito (Tor 27.12.2026):** usensurerte modeller ligger i egen gruppe nederst på Modeller og svarer bare i inkognito. Samtalen heter «Inkognito» og har en fast linje øverst: «Slettes kl. 04.15», «Lagre» (på PC-en) og «Slett nå». Ny og åpne inkognito, og «Lagret fra inkognito», ligger øverst på Samtaler. Uten «Del», «Ny gren» og «Snakk sammen». Har PC-en en eldre tjeneste uten inkognito, vises modellene ikke.
+- **Inkognito (Tor 27.12.2026):** usensurerte modeller ligger i egen gruppe nederst på Modeller og svarer bare i inkognito. Samtalen heter «Inkognito» og har en fast linje øverst: «Slettes kl. 04.15», «Lagre» (på PC-en) og «Slett nå». Ny og åpne inkognito, og «Lagret fra inkognito», ligger øverst på Samtaler. Uten «Del», «Ny gren» og «Snakk sammen». Har PC-en en eldre tjeneste uten inkognito, vises modellene ikke. **iPhone (Tor 1.1.2027, skisse):** er bare en usensurert modell klar, går meldingen til en ny inkognito. Over skrivefeltet: «Går til [modell], i inkognito» og «Last inn [vanlig modell] i stedet».
 - **Klokkeslett:** alltid `Klokke` («22.49», «26. des. 22.49»). Systemets formater følger 12-timersvalget på enheten.
 - **Kontakt:** linja øverst sier hva som er galt: uten nett, Tailscale av eller PC-en svarer ikke. «Vekk PC-en» vises bare i det siste tilfellet.
 - **Innstillinger** bak tannhjulet på siden Modeller. «Start på nytt» starter tjenesten på PC-en, også over Tailscale (Tor 30.12.2026). Ingen bekreftelse: teksten under sier hva som skjer.
@@ -68,3 +68,8 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 - **I samtalen:** grønn ring med «Laster MOSS-Image» eller «Tegner» og prosent. Bildet står i svaret med «Del», «Lagre» og «Ny». «Ny» bestiller det samme en gang til, og det forrige blir stående. Ingen ny side.
 - **Etter omstart:** samtalen lagrer bare id-en (`bilde` på svaret). Bildet ligger i hurtiglageret på enheten og hentes ellers fra PC-en.
 
+
+## Rett til inkognito (1.1.2027, godkjent skisse, bare iPhone)
+- Bare en usensurert modell er klar eller lastes: send lager en ny inkognito og meldingen går dit. Kortet «Ingen modell er lastet» vises ikke da.
+- To linjer over skrivefeltet når det står noe der: «Går til [modell], i inkognito» (briller) og «Last inn [vanlig modell] i stedet» (laster og sender der).
+- Er en vanlig modell også lastet, går meldingen til den som før. Det som deles fra en annen app, går aldri til inkognito av seg selv.

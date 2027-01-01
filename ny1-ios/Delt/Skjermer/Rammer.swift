@@ -103,7 +103,7 @@ final class Ramme {
             for f in p.filer { if let v = try? Vedleggsleser.les(f.data, navn: f.navn) { u.vedlegg.append(v) } else { boble = Boble(tekst: "«\(f.navn)» lot seg ikke lese.") } }
             motor.nySamtale(p.filer.first?.navn ?? (p.tekst.isEmpty ? "Delt" : p.tekst), u)
             visSamtale()
-            if !p.instruks.isEmpty { send() }
+            if !p.instruks.isEmpty { send(egen: false) }
         }
     }
     /// Gjenoppstiller sist slettet inkognito-samtale og viser den
@@ -118,7 +118,12 @@ final class Ramme {
     func angreSlettInk() {
         Task { @MainActor in if await motor.angreSlettInk() { visSamtale() } }
     }
-    func send() {
+    /// `egen`: Tor sendte selv. Det som er delt fra en annen app, går aldri til inkognito av seg selv.
+    func send(egen: Bool = true) {
+        if egen, let m = motor.tilInkognito, !motor.utkast.tomt {
+            Task { if await motor.sendIInkognito(m.id) { boble = nil; visSamtale() } }
+            return
+        }
         let r = motor.send()
         if r == .sendt || r == .koet { boble = nil; visSamtale() }
     }

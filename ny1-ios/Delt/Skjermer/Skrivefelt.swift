@@ -147,7 +147,8 @@ struct Venterad: View {
     let ramme: Ramme
     private var motor: Motor { ramme.motor }
     var body: some View {
-        if motor.trengerModell { velgModell }
+        if let m = motor.tilInkognito, !motor.utkast.tomt { tilInkognito(m) }
+        else if motor.trengerModell { velgModell }
         else if motor.ink != nil {
             if motor.inkVenter { rad(ring: motor.mottaker, motor.koblet ? "Sendes når modellen er klar" : "Sendes når PC-en svarer") { Liten("Ikke send") { motor.ikkeSendLikevel() } } }
             else if motor.skriverUtLyd { HStack(spacing: 10) { Ring().frame(width: 20, height: 20); Text("Gjør lyden om til tekst").font(.subheadline) }.padding(.horizontal, 12) }
@@ -162,6 +163,17 @@ struct Venterad: View {
         } else if let l = motor.ventelyd.first {
             rad(ring: nil, motor.skriverUtLyd ? "Gjør lyden om til tekst" : "Lyden blir tekst når PC-en svarer") { Liten("Ta bort") { motor.fjernLyd(l.id) } }
         }
+    }
+    /// Sier hvor meldingen går, med veien ut til en vanlig modell (Tor 1.1.2027, skisse)
+    private func tilInkognito(_ m: LastetModell) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label("Går til \(m.navn), i inkognito", systemImage: "eyeglasses").font(.footnote).foregroundStyle(.secondary)
+            if let v = motor.forslag(bilder: motor.utkast.vedlegg.contains { $0.type == .bilde }).first {
+                Button { motor.lastInnOgSend(v.id) } label: { Text("Last inn \(v.navn) i stedet").font(.footnote.weight(.semibold)).frame(minHeight: 36).contentShape(Rectangle()) }
+                    .buttonStyle(.borderless)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
     }
     private var velgModell: some View {
         VStack(alignment: .leading, spacing: 8) {

@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 1.1.2027 | Lokal KI iPhone | Bare usensurert modell klar: send lager en ny inkognito. Over skrivefeltet hvor det går, og «Last inn … i stedet» | Tor godkjente skissen. Angres: `git revert` av «Lokal KI (ny1): rett til inkognito» | se git | Til utprøving |
 | 31.12.2026 | Handle (iPhone, iPad) | «Ny vare»: fem knapper under feltet (Lim inn, Bilde, Strekkode, Pakker, Kjøleskap), lister for å legge til og fjerne, angre av flere varer | Tor godkjente skissen 31.12 | `git log --grep "fem knapper"` | Ikke bygget |
 | 30.12.2026 | Lokal KI iPhone/Mac | Bilder fra moss-image: «Bilde»-merket modell på Modeller, framdrift og bilde i samtalen med «Del», «Lagre», «Ny» | Tor: «Legg til moss-image til Lokal KI», skisse godkjent. Angres: `git revert` av «Lokal KI (ny1): bilder fra moss-image» | se git | Til utprøving |
 | 30.12.2026 | Gjøremål, Budsjett og Almanakk Windows | «Se etter ny versjon» står på knapperaden i toppen, ikke i Innstillinger eller på egen linje. Lys ramme, og fylt lys når en ny versjon er klar. | Tor: «skal ligge på forsiden, ikke gjemt inni settings», «blå på blå», «lå ikke sammen med de andre knappene» | se git | Til utprøving |

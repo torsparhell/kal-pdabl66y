@@ -85,6 +85,8 @@ final class Motor {
     /// Teksten i inkognito venter på en modell
     var inkVenter = false
     var inkModell: String?
+    /// Meldingen er på vei inn i en ny inkognito
+    @ObservationIgnored var gaarTilInk = false
     var inkLagretAntall = 0
     /// Øker når samtalen som var framme, er slettet
     var inkBorte = 0
@@ -362,7 +364,7 @@ final class Motor {
     /// Bare i automatisk modus: ber PC-en velge modell og maskin ut fra det som er ledig nå (Tor 29.12.2026).
     /// Aldri i inkognito, og aldri mens et svar skrives.
     func velg(tale: Bool = false, nySamtale: Bool) {
-        guard valg.automatisk, ink == nil, bildemodell == nil, !svarerNoen, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
+        guard valg.automatisk, ink == nil, !gaarTilInk, bildemodell == nil, !svarerNoen, tilstand?.kanVelge == true, let t = tjeneste, !velger else { return }
         if !tale, let s = sistValgt, Date().timeIntervalSince(s) < 20, mottaker != nil { return }
         velger = true; sistValgt = Date()
         struct Behov: Encodable { var tale: Bool; var bilde = false }

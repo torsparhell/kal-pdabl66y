@@ -41,6 +41,31 @@ extension Motor {
             return fra == nil ? visInk(h, Samtale(id: h.id)) : await aapneInk(h.id)
         } catch { vis(Motorfeil.av(error), .inkognito); return false }
     }
+    /// Bare en usensurert modell er klar (eller på vei): da går meldingen dit, i en ny inkognito (Tor 1.1.2027).
+    /// Bare på iPhone. nil når en vanlig modell kan ta den, eller Tor har bedt om å få lastet en.
+    var tilInkognito: LastetModell? {
+        #if os(iOS)
+        guard ink == nil, koblet, harInkognito, bildemodell == nil, mottaker(ink: false) == nil, !svarer(utkastId) else { return nil }
+        if let v = valg.ventende, v.samtale == utkastId, v.modell != nil { return nil }
+        return lastetTekst.first { usensurert($0.id) && ($0.erKlar || $0.status == .laster || $0.status == .trapper) }
+        #else
+        return nil
+        #endif
+    }
+    /// Flytter det som står i skrivefeltet til en ny inkognito og sender det. Går det ikke, blir teksten stående.
+    func sendIInkognito(_ modell: String) async -> Bool {
+        guard !gaarTilInk, !utkast.tomt else { return false }
+        gaarTilInk = true
+        defer { gaarTilInk = false }
+        let u = utkast, fra = utkastId
+        guard await nyInk() else { return false }
+        settUtkast(Utkast(), i: fra)   // det skal ikke bli liggende på enheten
+        if valg.ventende?.samtale == fra { valg.ventende = nil }
+        inkModell = modell
+        utkast = u
+        send()
+        return true
+    }
     func aapneInk(_ id: String) async -> Bool {
         guard Self.erInk(id), let t = tjeneste else { return false }
         if svarer(id), let s = poster[id]?.samtale, let h = inkliste.first(where: { $0.id == id }) { return visInk(h, s) }

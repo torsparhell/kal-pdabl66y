@@ -208,6 +208,15 @@ final class MotorTester: XCTestCase {
         // PC-en er startet på nytt: borte her også
         LiksomTjeneste.slettInk(id); m.sjekkInk(); await vent("borte") { m.ink == nil && m.inkBorte == 1 }; XCTAssertNil(m.apen); XCTAssertEqual(m.utkast.tekst, "vanlig utkast")
     }
+    func testMeldingTilUsensurertLagerInkognito() async throws {
+        LiksomTjeneste.nullstill(lastet: ["gemma-4-12b-usensurert"])
+        let m = await koblet(); m.utkast.tekst = "HEMMELIGORD"
+        LiksomTjeneste.oppsett.svar = ["HEMMELIGSVAR"]
+        let gikk = await m.sendIInkognito("gemma-4-12b-usensurert"); XCTAssertTrue(gikk); XCTAssertNotNil(m.ink)
+        await vent("svar") { m.ferdige == 1 }; await m.inkko?.value
+        m.aapne(nil); m.lagreAlt()
+        XCTAssertTrue(m.utkast.tomt, "teksten flyttet til inkognito"); XCTAssertTrue(m.liste.isEmpty)
+    }
     func testSlettInkognitoKanAngres() async throws {
         LiksomTjeneste.nullstill(lastet: ["gemma-4-12b-usensurert"])
         let m = await koblet()
