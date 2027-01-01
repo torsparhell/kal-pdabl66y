@@ -20,11 +20,14 @@ struct SamtaleSide: View {
     @State private var mer = false
     /// Tallene bak pilknappen. Ikke @State: de endres for hvert bilde i rullingen
     @State private var kant = Kant()
-    private final class Kant { var innhold: CGFloat = 0; var felt: CGFloat = 0 }
+    private final class Kant { var innhold: CGFloat = 0; var felt: CGFloat = 0; var topp: CGFloat = 0 }
     #if os(iOS)
     private let spmTilTopps = true
+    /// Luft under siste tekst, så den ikke ligger klint mot skrivefeltet og kan rulles forbi (Tor 1.1.2027)
+    private let luft: CGFloat = 96
     #else
     private let spmTilTopps = false
+    private let luft: CGFloat = 0
     #endif
 
     private var s: Samtale? { motor.apen }
@@ -41,15 +44,15 @@ struct SamtaleSide: View {
                 if let s {
                     ForEach(s.meldinger.indices, id: \.self) { i in rad(s, i) }
                     ForEach(motor.kodejobber(s.id)) { Jobbkort(jobb: $0).modifier(Radmarg(bred: bredde > 560)) }
+                    if !motor.kodejobber(s.id).isEmpty { Color.clear.frame(height: 0).modifier(Tekstslutt(aktiv: true, meld: tekstSlutter)).padding(.bottom, luft) }
                 }
-                if let k = ramme.snakk, !k.vises.isEmpty { Sagt(tekst: k.vises).modifier(Radmarg(bred: bredde > 560)).id(s?.meldinger.count ?? 0) }
+                if let k = ramme.snakk, !k.vises.isEmpty { Sagt(tekst: k.vises).modifier(Radmarg(bred: bredde > 560)).modifier(Tekstslutt(aktiv: true, meld: tekstSlutter)).padding(.bottom, luft).id(s?.meldinger.count ?? 0) }
             }
             .scrollTargetLayout()
             .padding(.vertical, 8)
-            // Pilknappen: bunnen av innholdet mot toppen av feltet nederst, målt på skjermen. Regnet ut av rullingens høyder
-            // og marger sto pilen framme også helt nederst (Tor 1.1.2027).
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY.rounded() } action: { kant.innhold = $0; maalKant() }
         }
+        // Toppen av det synlige, under tittelen
+        .onGeometryChange(for: CGFloat.self) { max($0.frame(in: .global).minY, $0.safeAreaInsets.top).rounded() } action: { kant.topp = $0; maalKant() }
         .scrollPosition($pos, anchor: .top)
         .scrollDismissesKeyboard(.interactively)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bredde = $0 }
@@ -57,7 +60,7 @@ struct SamtaleSide: View {
             guard satt else { return }
             if ny == .interacting { vedBunn = false }
             else if ny == .idle, gammel == .interacting || gammel == .decelerating {
-                vedBunn = c.geometry.contentSize.height - c.geometry.visibleRect.maxY < 60
+                vedBunn = spmTilTopps ? !mer : c.geometry.contentSize.height - c.geometry.visibleRect.maxY < 60
                 if vedBunn { motor.rullet(max(0, (s?.meldinger.count ?? 1) - 1), bunn: true) }
             }
         }
@@ -67,14 +70,26 @@ struct SamtaleSide: View {
         // Innholdet eller skrivefeltet endret høyde: systemet holder bunnen (eller stedet han leser). Aldri rull selv når høyden
         // endres: rullingen endrer høyden igjen, og appen ble stående i ring til iOS stoppet den (krasj 27.12.2026).
         .defaultScrollAnchor(vedBunn && !spmTilTopps ? .bottom : .top, for: .sizeChanges)
+        #if os(macOS)
         // Tastaturet eller feltet nederst tok plass: hold siste linje synlig. Rulling endrer aldri disse tallene, så dette går ikke i ring.
         .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, ny in hoyde = ny; if vedBunn { tilBunnen() } }
+        #endif
     }
 
+    /// Alt måles på skjermen. Regnet ut av rullingens høyder og marger sto pilen framme også helt nederst, og plassen under
+    /// svaret ble for liten til at spørsmålet nådde toppen (Tor 1.1.2027). Rulling endrer verken felt eller topp, så dette går
+    /// ikke i ring.
     private func maalKant() {
-        let ny = kant.felt > 0 && kant.innhold - kant.felt > 60
-        if ny != mer { mer = ny }
+        guard kant.felt > 0 else { return }
+        let nyMer = kant.innhold - kant.felt > 12
+        if nyMer != mer { mer = nyMer }
+        #if os(iOS)
+        // Tastaturet eller feltet nederst tok plass: hold siste linje synlig
+        let ny = max(0, (kant.felt - kant.topp).rounded())
+        if ny != hoyde { hoyde = ny; if vedBunn { tilBunnen() } }
+        #endif
     }
+    private func tekstSlutter(_ y: CGFloat) { kant.innhold = y; maalKant() }
 
     /// Én melding. Køen står rett under den siste, innenfor plassen som er satt av til svaret, så den synes.
     private func rad(_ s: Samtale, _ i: Int) -> some View {
@@ -82,6 +97,9 @@ struct SamtaleSide: View {
             MeldingVisning(ramme: ramme, melding: s.meldinger[i], nr: i, siste: i == s.meldinger.count - 1, bred: bredde > 560) { viser = $0 }.modifier(Radmarg(bred: bredde > 560))
             if i == s.meldinger.count - 1 { KoListe(ramme: ramme, samtale: s.id) { viser = $0 }.modifier(Radmarg(bred: bredde > 560)) }
         }
+        // Pilen gjelder teksten, ikke lufta under. Kodejobbkort kommer etter radene og måles for seg.
+        .modifier(Tekstslutt(aktiv: i == s.meldinger.count - 1 && motor.kodejobber(s.id).isEmpty, meld: tekstSlutter))
+        .padding(.bottom, i == s.meldinger.count - 1 && motor.kodejobber(s.id).isEmpty ? luft : 0)
         .modifier(Toppplass(erSpm: i == sisteSpm, minst: plass(under: i), spmHoyde: $spmHoyde)).id(i)
     }
 
@@ -99,6 +117,9 @@ struct SamtaleSide: View {
         Task {
             try? await Task.sleep(for: .milliseconds(60))
             withAnimation { pos.scrollTo(id: spm, anchor: .top) }
+            // Tastaturet legges ned når han sender, og plassen endres underveis: legg spørsmålet øverst igjen når det er nede
+            try? await Task.sleep(for: .milliseconds(450))
+            if !vedBunn { withAnimation { pos.scrollTo(id: spm, anchor: .top) } }
         }
     }
 
@@ -132,7 +153,7 @@ struct SamtaleSide: View {
 
     var body: some View {
         fulgt
-        .overlay(alignment: .bottomTrailing) { if spmTilTopps ? mer : !vedBunn { ned } }
+        .overlay(alignment: .bottomTrailing) { if spmTilTopps ? mer && s?.meldinger.isEmpty == false : !vedBunn { ned } }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 0) {
                 if let n = motor.nettforespoersel { NettKort(foresporsel: n) { ja in Task { await motor.svarNett(n, godkjent: ja) } }.id(n.id) }
@@ -287,6 +308,15 @@ private struct Toppplass: ViewModifier {
     func body(content: Content) -> some View {
         content.frame(minHeight: minst, alignment: .top)
             .onGeometryChange(for: CGFloat.self) { erSpm ? $0.size.height.rounded() : -1 } action: { if $0 >= 0 { spmHoyde = $0 } }
+    }
+}
+
+/// Melder hvor på skjermen teksten slutter, bare for det som ligger sist
+private struct Tekstslutt: ViewModifier {
+    let aktiv: Bool
+    let meld: (CGFloat) -> Void
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { aktiv ? $0.frame(in: .global).maxY.rounded() : -.infinity } action: { if $0.isFinite { meld($0) } }
     }
 }
 
