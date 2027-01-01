@@ -35,8 +35,8 @@ struct Skrivefelt: View {
     private var vedlegg: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(motor.utkast.vedlegg.indices, id: \.self) { i in
-                    let v = motor.utkast.vedlegg[i]
+                // En kopi av lista: slår SwiftUI opp i den levende etter at den er tømt (sending), krasjer appen
+                ForEach(Array(motor.utkast.vedlegg.enumerated()), id: \.offset) { i, v in
                     HStack(spacing: 4) {
                         Button { viser = v } label: { Vedleggsbrikke(vedlegg: v) }.buttonStyle(.plain)
                         Button { fjern(i) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 30, height: 36) }.buttonStyle(.plain).accessibilityLabel("Ta bort \(v.navn)")
@@ -47,6 +47,7 @@ struct Skrivefelt: View {
         .scrollIndicators(.hidden)
     }
     private func fjern(_ i: Int) {
+        guard motor.utkast.vedlegg.indices.contains(i) else { return }
         let v = motor.utkast.vedlegg.remove(at: i)
         ramme.boble = Boble(tekst: "\(v.navn) er tatt bort", angre: { [motor] in motor.utkast.vedlegg.insert(v, at: min(i, motor.utkast.vedlegg.count)) })
     }
