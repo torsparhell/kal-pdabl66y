@@ -298,7 +298,7 @@ struct Modellrad: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
-                if hukes, modell.type == .bilde { bildevalg } else if hukes { avhuking } else { tegn.frame(width: 18, height: 18).padding(.trailing, 6) }
+                if hukes, modell.type == .bilde, motor.ink == nil || modell.inkognito { bildevalg } else if hukes, modell.type != .bilde { avhuking } else { tegn.frame(width: 18, height: 18).padding(.trailing, 6) }
                 Button(action: trykk) {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -420,7 +420,7 @@ struct Modellrad: View {
             .font(.subheadline)
             if let l = lastet, let v = motor.valg.kontekst[modell.id], v != l.kontekst { Liten("Bruk nå", "arrow.clockwise") { motor.lastInn(modell.id, kontekst: v) } }
         }
-        if modell.type == .bilde, modell.status == .nedlastet {
+        if modell.type == .bilde, modell.status == .nedlastet, motor.ink == nil || modell.inkognito {
             Toggle("Skriv til denne", isOn: Binding(get: { motor.erValgt(modell.id) }, set: { motor.velgModell(modell.id, $0) })).font(.subheadline)
         }
         if let l = lastet {

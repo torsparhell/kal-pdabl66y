@@ -56,7 +56,7 @@ extension Motor {
         let bilder: Bool
         if ink != nil { guard inkVenter else { return false }; bilder = utkast.vedlegg.contains { $0.type == .bilde } }
         else { guard let v = valg.ventende, v.samtale == utkastId, v.modell == nil else { return false }; bilder = venteutkast(v).vedlegg.contains { $0.type == .bilde } }
-        return !lastetTekst.contains { (ink != nil || !usensurert($0.id)) && ($0.erKlar || $0.status == .laster || $0.status == .trapper) && (!bilder || serBilder($0.id)) }
+        return !lastetTekst.contains { (ink != nil ? !$0.mac || $0.inkognito : !usensurert($0.id)) && ($0.erKlar || $0.status == .laster || $0.status == .trapper) && (!bilder || serBilder($0.id)) }
     }
     private func venteutkast(_ v: Skjermvalg.Ventende) -> Utkast { v.samtale == utkastId ? utkast : lager.utkast(v.samtale) }
 

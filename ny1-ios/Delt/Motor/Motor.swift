@@ -350,13 +350,13 @@ final class Motor {
     /// En usensurert modell er aldri mottaker utenfor inkognito. I inkognito går den foran de vanlige.
     func mottaker(ink: Bool) -> LastetModell? {
         // I inkognito kan alle velges, også modellen på MacBooken (Tor 1.1.2027). Av seg selv: usensurert, så PC-en, så Mac-en.
-        let l = ink ? lastetTekst.filter { usensurert($0.id) } + lastetTekst.filter { !usensurert($0.id) && !$0.mac } + lastetTekst.filter { !usensurert($0.id) && $0.mac } : lastetTekst.filter { !usensurert($0.id) }
+        let l = ink ? lastetTekst.filter { usensurert($0.id) } + lastetTekst.filter { !usensurert($0.id) && !$0.mac } + lastetTekst.filter { !usensurert($0.id) && $0.mac && $0.inkognito } : lastetTekst.filter { !usensurert($0.id) }
         return l.first { $0.id == (ink ? inkModell : valg.skrivTil) } ?? l.first(where: \.erKlar) ?? l.first
     }
     /// Bildemodellen når Tor har valgt den, også i inkognito (Tor 1.1.2027). PC-en laster den selv når han spør.
     var bildemodell: Modell? {
         guard let id = ink != nil ? inkModell ?? valg.skrivTil : valg.skrivTil, let m = tilstand?.modell(id), m.type == .bilde, m.status == .nedlastet,
-              ink != nil || !m.bareInkognito else { return nil }
+              ink != nil ? m.inkognito : !m.bareInkognito else { return nil }
         return m
     }
     /// Haken på Modeller. Det han velger i inkognito (eller en usensurert) huskes bare i minnet.

@@ -175,15 +175,16 @@ struct LastetModell: Decodable, Equatable, Sendable, Identifiable {
     var kanFaaMer: Double
     var lastetidSek: Double?
     var bilder: Bool
-    /// Kjører på MacBooken. Brukes aldri i inkognito.
+    /// Kjører på MacBooken. I inkognito bare når PC-en sier `inkognito`.
     var mac = false
+    var inkognito = false
     /// Kan ta imot en melding nå
     var erKlar: Bool { status == .klar || status == .svarer }
 
-    enum N: String, CodingKey { case id, navn, type, status, framdrift, gpuGb, ramGb, prosentPaaKort, trappetNed, holdLastet, kontekst, fart, kanFaaMer, lastetidSek, bilder, mac }
+    enum N: String, CodingKey { case id, navn, type, status, framdrift, gpuGb, ramGb, prosentPaaKort, trappetNed, holdLastet, kontekst, fart, kanFaaMer, lastetidSek, bilder, mac, inkognito }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
-        id = try c.decode(String.self, forKey: .id); navn = c.verdi(.navn, id); type = c.verdi(.type, .tekst); status = c.verdi(.status, .ukjent); mac = c.verdi(.mac, false)
+        id = try c.decode(String.self, forKey: .id); navn = c.verdi(.navn, id); type = c.verdi(.type, .tekst); status = c.verdi(.status, .ukjent); mac = c.verdi(.mac, false); inkognito = c.verdi(.inkognito, false)
         framdrift = c.valgfri(.framdrift); gpuGb = c.verdi(.gpuGb, 0); ramGb = c.verdi(.ramGb, 0); prosentPaaKort = c.verdi(.prosentPaaKort, 0)
         trappetNed = c.verdi(.trappetNed, false); holdLastet = c.verdi(.holdLastet, false); kontekst = c.valgfri(.kontekst); fart = c.valgfri(.fart)
         kanFaaMer = c.verdi(.kanFaaMer, 0); lastetidSek = c.valgfri(.lastetidSek); bilder = c.verdi(.bilder, false)
@@ -206,6 +207,8 @@ struct Modell: Decodable, Equatable, Sendable, Identifiable {
     var kort: String, anbefaling: String, plass: String
     /// Usensurerte modeller svarer bare i inkognito (Inkognito.swift)
     var bareInkognito: Bool
+    /// PC-en kan bruke den i inkognito. Mangler hos en eldre tjeneste.
+    var inkognito: Bool
     var gb: Double
     /// Kan lese bilder nå (støtten er lastet ned)
     var kanSeBilder: Bool
@@ -221,10 +224,11 @@ struct Modell: Decodable, Equatable, Sendable, Identifiable {
     var prosentPaaKort: Double
     var lastetidSek: Double?
 
-    enum N: String, CodingKey { case id, navn, type, kort, anbefaling, plass, gb, bilder, manglerBilder, kontekstvalg, status, nedlasting, delvisNedlastet, iPapirkurv, passer, bytt, byttOpptatt, mangler, prosentPaaKort, lastetidSek, kategori, bareInkognito }
+    enum N: String, CodingKey { case id, navn, type, kort, anbefaling, plass, gb, bilder, manglerBilder, kontekstvalg, status, nedlasting, delvisNedlastet, iPapirkurv, passer, bytt, byttOpptatt, mangler, prosentPaaKort, lastetidSek, kategori, bareInkognito, inkognito }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
         bareInkognito = c.verdi(.bareInkognito, false) || c.valgfri(.kategori, String.self) == "usensurert"
+        inkognito = c.verdi(.inkognito, false)
         id = try c.decode(String.self, forKey: .id); navn = c.verdi(.navn, id); type = c.verdi(.type, .tekst)
         kort = c.verdi(.kort, ""); anbefaling = c.verdi(.anbefaling, ""); plass = c.verdi(.plass, ""); gb = c.verdi(.gb, 0)
         kanSeBilder = c.verdi(.bilder, false) && !c.verdi(.manglerBilder, false)

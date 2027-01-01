@@ -226,7 +226,7 @@ final class MotorTester: XCTestCase {
     }
     func testBildemodellKanVelgesIInkognito() async throws {
         LiksomTjeneste.nullstill(lastet: ["gemma-4-12b"])
-        LiksomTjeneste.endreModell("qwen-liten", ["type": "bilde"])
+        LiksomTjeneste.endreModell("qwen-liten", ["type": "bilde", "inkognito": true])
         let m = await koblet()
         let ny = await m.nyInk(); XCTAssertTrue(ny)
         m.velgModell("qwen-liten", true)
