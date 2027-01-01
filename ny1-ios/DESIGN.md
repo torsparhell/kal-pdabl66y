@@ -79,6 +79,6 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 - På Mac fanger ⌘V dette før feltet får teksten, og tar også PDF og filer.
 
 ## Usensurerte får lese godkjente adresser (Tor 1.1.2027, godkjent skisse)
-- Vil en usensurert modell lese en nettside, står det et kort rett over skrivefeltet i den inkognitosamtalen: globus og «Modellen vil lese», hele adressen i monospace (verten fet, resten grå, aldri kuttet; lange adresser brytes og kan rulles), «Les siden» og «Ikke les».
+- Vil en usensurert modell lese en nettside, står det et kort rett over skrivefeltet i den inkognitosamtalen: globus og «Modellen vil lese», hele adressen i systemskrift (monospace er sperret i designreglene; verten fet, resten grå, aldri kuttet; lange adresser brytes og kan rulles), «Les siden» og «Ikke les».
 - Ingenting leses uten «Les siden». Bare for samtalen som er åpen. Adressen lagres aldri på enheten og går aldri i feilloggen.
 - Mot PC-en: tilstand har `nettforespoersler: [{id, samtale, url}]`, svaret er `POST /api/nett-svar {id, godkjent}`.

@@ -295,7 +295,7 @@ private struct NettKort: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Modellen vil lese", systemImage: "globe").font(.subheadline.weight(.semibold))
             ScrollView {
-                Text(adresse).font(.footnote.monospaced()).textSelection(.enabled)
+                Text(adresse).font(.footnote).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoyde = $0 }
             }
@@ -314,7 +314,7 @@ private struct NettKort: View {
         let d = foresporsel.deler
         var foran = AttributedString(d.foran), vert = AttributedString(d.vert), bak = AttributedString(d.bak)
         foran.foregroundColor = .secondary; bak.foregroundColor = .secondary
-        vert.font = .footnote.monospaced().bold()
+        vert.font = .footnote.bold()
         return foran + vert + bak
     }
 }
