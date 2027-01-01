@@ -120,7 +120,7 @@ struct MacBudsjett: View {
                     .width(min: 200, ideal: 300)
                     TableColumn("Fordelt") { r in
                         if let k = r.kategori {
-                            FordeltCelle(kategori: k)
+                            FordeltCelle(store: store, kategori: k)
                         } else {
                             Text(Fmt.kolonne(r.fordelt)).monospacedDigit().fontWeight(.semibold)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -230,7 +230,9 @@ struct Hurtigvalg: Identifiable {
 
 /// Fordelt-cellen: skriv et beløp og trykk ↩ (eller gå ut av feltet). «+500» og «-200» regnes fra det som står.
 struct FordeltCelle: View {
-    @EnvironmentObject var store: Store
+    // Gis inn, ikke @EnvironmentObject: tabellceller på Mac får ikke alltid med seg miljøet, og da krasjer appen
+    // (krasjrapport 1.1.2027, 1.0.41)
+    @ObservedObject var store: Store
     let kategori: BudsjettKategori
     @State private var tekst = ""
     /// Teksten slik den sto da feltet fikk fokus – er den uendret, lagres ingenting

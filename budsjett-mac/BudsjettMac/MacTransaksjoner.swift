@@ -63,7 +63,7 @@ struct MacTransaksjoner: View {
                 }
                 .width(min: 160, ideal: 260)
                 TableColumn("Kategori") { t in
-                    KategoriCelle(t: t) { id in settLokalt([t.id], id) }
+                    KategoriCelle(store: store, t: t) { id in settLokalt([t.id], id) }
                 }
                 .width(min: 140, ideal: 200)
                 TableColumn("Notat") { t in Text(t.notat ?? t.detalj ?? "").foregroundStyle(.secondary) }
@@ -277,7 +277,7 @@ struct MacTransaksjoner: View {
 
 /// Kategori-cellen i tabellen: viser kategorien (eller overføringen) og lar deg bytte med en meny.
 struct KategoriCelle: View {
-    @EnvironmentObject var store: Store
+    @ObservedObject var store: Store   // tabellcelle: gis inn, som i FordeltCelle
     let t: Transaksjon
     /// Kalles med den nye kategorien når den er lagret, så raden kan oppdateres på stedet
     let ferdig: (String) -> Void
