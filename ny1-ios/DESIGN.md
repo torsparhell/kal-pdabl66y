@@ -47,7 +47,7 @@
 - 29.12.2026: Bildehjelper på MacBooken (`bildehjelper` i tilstanden).
 
 ## Spørsmålet til toppen (Tor 30.12.2026, kl. 18.39)
-På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at siden følger med, som i Claude. Pilknappen vises når det er mer nedenfor. Mac er uendret.
+På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at siden følger med, som i Claude. Pilknappen vises når det er mer nedenfor (rettet 1.1.2027: sto framme også helt nederst). Mac er uendret.
 
 ## Kø, steg og «Rydd og fortsett» (30.12.2026)
 - **Kø (30.12.2026, skisse):** han kan skrive videre mens den svarer. Meldingen står under svaret med stiplet grønn ramme, «Venter», «Send nå» (stopper svaret og sender) og ✕. Sendes av seg selv når svaret er ferdig, uten at siden hopper. Stoppet han eller feilet svaret, blir den stående til han velger. Lagres på enheten (inkognito bare i minnet).

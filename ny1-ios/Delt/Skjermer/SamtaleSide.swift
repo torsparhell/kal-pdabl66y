@@ -18,6 +18,9 @@ struct SamtaleSide: View {
     @State private var spmHoyde: CGFloat = 0
     /// Er det tekst nedenfor kanten? Styrer pilknappen
     @State private var mer = false
+    /// Tallene bak pilknappen. Ikke @State: de endres for hvert bilde i rullingen
+    @State private var kant = Kant()
+    private final class Kant { var innhold: CGFloat = 0; var felt: CGFloat = 0 }
     #if os(iOS)
     private let spmTilTopps = true
     #else
@@ -43,6 +46,9 @@ struct SamtaleSide: View {
             }
             .scrollTargetLayout()
             .padding(.vertical, 8)
+            // Pilknappen: bunnen av innholdet mot toppen av feltet nederst, målt på skjermen. Regnet ut av rullingens høyder
+            // og marger sto pilen framme også helt nederst (Tor 1.1.2027).
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY.rounded() } action: { kant.innhold = $0; maalKant() }
         }
         .scrollPosition($pos, anchor: .top)
         .scrollDismissesKeyboard(.interactively)
@@ -63,7 +69,11 @@ struct SamtaleSide: View {
         .defaultScrollAnchor(vedBunn && !spmTilTopps ? .bottom : .top, for: .sizeChanges)
         // Tastaturet eller feltet nederst tok plass: hold siste linje synlig. Rulling endrer aldri disse tallene, så dette går ikke i ring.
         .onScrollGeometryChange(for: CGFloat.self) { ($0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom).rounded() } action: { _, ny in hoyde = ny; if vedBunn { tilBunnen() } }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height + $0.contentInsets.bottom - $0.contentOffset.y - $0.containerSize.height > 60 } action: { _, ny in mer = ny }
+    }
+
+    private func maalKant() {
+        let ny = kant.felt > 0 && kant.innhold - kant.felt > 60
+        if ny != mer { mer = ny }
     }
 
     /// Én melding. Køen står rett under den siste, innenfor plassen som er satt av til svaret, så den synes.
@@ -133,6 +143,7 @@ struct SamtaleSide: View {
                 }
             }
             .frame(maxWidth: 1100)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { kant.felt = $0; maalKant() }
         }
         .safeAreaBar(edge: .top) { if let i = motor.ink { Inklinje(ramme: ramme, ink: i) } }
         .fastTopp()
