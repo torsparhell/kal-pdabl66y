@@ -67,6 +67,9 @@ struct Skrivefelt: View {
                     if Utklipp.harBilde { Button("Lim inn bilde", systemImage: "clipboard") { if let d = Utklipp.bilde { Task { await ramme.leggVed(d, "Bilde") } } } }
                 }
                 Button("Velg fil", systemImage: "doc") { velgFil = true }
+                #if os(iOS)
+                if Utklipp.harPDF { Button("Lim inn PDF", systemImage: "doc.on.clipboard") { if let d = Utklipp.pdf { Task { await ramme.leggVed(d, "Innlimt PDF") } } } }
+                #endif
                 Button("Ta opp til PC-ens talemodell", systemImage: "waveform.badge.mic") { taOpp(tilPC: true) }
             } label: { Image(systemName: "plus").font(.title3).frame(width: 40, height: 40).contentShape(Rectangle()) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Legg ved")

@@ -3,6 +3,9 @@ import Felles
 import Foundation
 import ImageIO
 import PDFKit
+#if os(iOS)
+import Vision
+#endif
 import UniformTypeIdentifiers
 
 /// Gjør filer om til vedlegg på enheten. Ingenting sendes noe sted herfra.
@@ -34,13 +37,34 @@ enum Vedleggsleser {
     static func pdf(_ data: Data, navn: String) throws -> Vedlegg {
         guard let d = PDFDocument(data: data) else { throw Feil(tekst: "«\(navn)» lot seg ikke lese. Fila kan være skadet.") }
         guard !d.isLocked else { throw Feil(tekst: "«\(navn)» er låst med passord.") }
-        let sider = (0..<d.pageCount).compactMap { i -> String? in
-            let t = (d.page(at: i)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return t.isEmpty ? nil : "[Side \(i + 1)]\n\(t)"
+        func merket(_ antall: Int, _ les: (PDFPage) -> String) -> [String] {
+            (0..<antall).compactMap { i -> String? in
+                let t = (d.page(at: i).map(les) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return t.isEmpty ? nil : "[Side \(i + 1)]\n\(t)"
+            }
         }
+        var sider = merket(d.pageCount) { $0.string ?? "" }
+        #if os(iOS)
+        // Et skjermbilde lagret som PDF har bare bilde: les teksten på enheten
+        if sider.isEmpty { sider = merket(min(d.pageCount, 20), tekstIBildet) }
+        #endif
         guard !sider.isEmpty else { throw Feil(tekst: "«\(navn)» har ingen tekst å lese. Den er trolig skannet. Legg den ved som bilde.") }
         return Vedlegg(type: .pdf, navn: navn, tekst: sider.joined(separator: "\n\n"), sider: d.pageCount)
     }
+
+    #if os(iOS)
+    private static func tekstIBildet(_ side: PDFPage) -> String {
+        let r = side.bounds(for: .mediaBox)
+        guard r.width > 0, r.height > 0 else { return "" }
+        let s = min(3, 1500 / r.width, 12000 / r.height)
+        guard let bilde = side.thumbnail(of: CGSize(width: r.width * s, height: r.height * s), for: .mediaBox).cgImage else { return "" }
+        let sporsmaal = VNRecognizeTextRequest()
+        sporsmaal.recognitionLevel = .accurate
+        sporsmaal.automaticallyDetectsLanguage = true
+        guard (try? VNImageRequestHandler(cgImage: bilde).perform([sporsmaal])) != nil else { return "" }
+        return (sporsmaal.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+    #endif
 
     /// Alltid JPEG, for tjenesten tar ikke HEIC. Hvit bunn, så gjennomsiktige bilder ikke blir svarte.
     static func bilde(_ data: Data, navn: String) throws -> Vedlegg {

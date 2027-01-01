@@ -131,6 +131,11 @@ enum Utklipp {
         NSPasteboard.general.canReadObject(forClasses: [NSImage.self], options: nil)
         #endif
     }
+    #if os(iOS)
+    /// Bare typen sjekkes her, så menyen aldri spør om lov
+    static var harPDF: Bool { UIPasteboard.general.contains(pasteboardTypes: [UTType.pdf.identifier]) }
+    static var pdf: Data? { UIPasteboard.general.data(forPasteboardType: UTType.pdf.identifier) }
+    #endif
     static var bilde: Data? {
         #if os(iOS)
         UIPasteboard.general.image.flatMap { $0.jpegData(compressionQuality: 0.9) }
