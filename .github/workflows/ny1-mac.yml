@@ -47,9 +47,12 @@ jobs:
       scheme: Ny1Mac
       plattform: macOS
       sjekk_asc: no.sparhell.ny1 MAC_OS
+      registrer: |
+        python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install --quiet pyjwt cryptography
+        python3 .github/scripts/push-paa.py no.sparhell.ny1
       etter_arkiv: |
         # Legg rettighetene (sandkasse, nett, mikrofon, valgte filer) inn i arkivet
         APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)   # navnet står i App.xcconfig
         codesign --force --deep --sign - --options runtime \
           --entitlements ny1-mac/Ny1Mac/Ny1Mac.entitlements "$APP"
-        codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client"
+        codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client|aps-environment"

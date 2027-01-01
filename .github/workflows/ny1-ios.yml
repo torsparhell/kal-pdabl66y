@@ -44,6 +44,7 @@ jobs:
       sjekk_asc: no.sparhell.ny1 IOS
       registrer: |
         for b in no.sparhell.ny1 no.sparhell.ny1.widgets no.sparhell.ny1.del; do python3 .github/scripts/reserve.py registrer $b; done
+        python3 .github/scripts/push-paa.py no.sparhell.ny1
       etter_arkiv: |
         # Legg rettighetene (delt nøkkelring) inn i arkivet
         APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)
@@ -52,3 +53,4 @@ jobs:
         done
         codesign --force --sign - --generate-entitlement-der --entitlements ny1-ios/Ny1.entitlements "$APP"
         codesign -d --entitlements - "$APP" 2>&1 | grep -A3 keychain-access-groups
+        codesign -d --entitlements - "$APP" 2>&1 | grep -A2 aps-environment

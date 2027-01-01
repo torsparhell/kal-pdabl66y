@@ -1,11 +1,15 @@
 import Foundation
 
-/// Hva Motor sier fra om, så skallet kan gi et lokalt varsel. Aldri fra inkognito.
+/// Hva Motor sier fra om, så skallet kan gi et lokalt varsel når fjernvarselet ikke virker. Inkognito likt (Tor 1.1.2027).
 extension Motor {
     enum Ferdig: Equatable, Sendable {
         case svar(String)
         /// `stoppet`: jobben ga seg uten å bli ferdig
         case jobb(samtale: String, stoppet: Bool)
+        case bilde(String)
+        case feil(String)
+        /// PC-en våknet ikke. Bare appen vet det.
+        case vekking
     }
 
     /// Sier fra én gang når en kodejobb slutter å arbeide. Huskes på enheten, så det også virker når iOS har lukket appen imens.

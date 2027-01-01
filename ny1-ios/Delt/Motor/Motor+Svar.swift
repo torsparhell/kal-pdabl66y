@@ -181,7 +181,8 @@ extension Motor {
                          kontekst: lastet == nil ? valg.kontekst[modell] : nil, bytt: lastet == nil && !bytt.isEmpty ? bytt : nil,
                          samtale: id, torsTekst: s.meldinger.filter { $0.rolle == .bruker && !$0.tekst.isEmpty }.map(\.tekst), privat: s.erPrivat ? true : nil, nett: s.nettAv ? false : nil)
         if Self.erInk(id) { k.inkognito = id; k.samtale = nil; k.torsTekst = nil; k.privat = nil; k.nett = nil }
-        if tilstand?.kanFortsette == true, !Self.erInk(id) { k.svarId = UUID().uuidString.lowercased() }
+        // I inkognito bare med en PC som kan varsle: den holder svaret i minnet og legger det i samtalen (Tor 1.1.2027)
+        if tilstand?.kanFortsette == true, !Self.erInk(id) || tilstand?.varsler != nil { k.svarId = UUID().uuidString.lowercased() }
         kjorende[id] = Kjorende(svarId: k.svarId)
         stoppgrunner[id] = nil
         vedEndring?(self)
@@ -259,13 +260,13 @@ extension Motor {
         kjorende[id] = nil; stoppgrunner[id] = nil
         if Self.erInk(id) { if feil?.kode == "INKOGNITO_BORTE" { sjekkInk() } else { sendInk(id) } }
         if !avbrutt, !Self.erInk(id), id != valg.samtale, !valg.ulest.contains(id) { valg.ulest.append(id) }
-        if let feil { feil.logg(.chat); if feil.borte != nil { sjekkKontakt() } }
+        if let feil { feil.logg(.chat); if feil.borte != nil { sjekkKontakt() }; if !avbrutt { vedFerdig?(.feil(id)) } }
         else if !avbrutt {
             let d = Self.dag()
             if valg.svarDag != d { valg.svarDag = d; valg.svarAntall = 0 }
             valg.svarAntall += 1
             ferdige += 1
-            if !Self.erInk(id) { vedFerdig?(.svar(id)) }
+            vedFerdig?(post(id)?.samtale.meldinger.last?.varianter.last?.bilde != nil ? .bilde(id) : .svar(id))
         }
         vedEndring?(self)
         koEtterSvar(id, stoppet: avbrutt || feil != nil)

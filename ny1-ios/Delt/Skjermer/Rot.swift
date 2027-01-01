@@ -34,6 +34,7 @@ struct Rot: View {
     var body: some View {
         stabel
         .modifier(Boblelag(boble: $ramme.boble))
+        .modifier(Varselmelding(motor: motor))
         .modifier(Inkdeksel(paa: skjules))
         .preferredColorScheme(motor.valg.modus.colorScheme)
         .onChange(of: motor.inkBorte) { ramme.inkSlettet() }
@@ -70,6 +71,8 @@ struct Rot: View {
         case .modeller: ModellerSide(ramme: ramme)
         case .innstillinger: InnstillingerSide(ramme: ramme)
         case .logg: LoggSide(motor: motor)
+        case .varsler: VarslerSide(ramme: ramme)
+        case .varslerInk: VarslerInkSide(ramme: ramme)
         }
     }
     @ToolbarContentBuilder private var startverktoy: some ToolbarContent {

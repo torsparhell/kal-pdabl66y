@@ -5,6 +5,7 @@ import WidgetKit
 
 @main
 struct Ny1App: App {
+    @UIApplicationDelegateAdaptor(VarselDelegat.self) private var delegat
     @State private var ramme: Ramme
     @Environment(\.scenePhase) private var fase
 

@@ -161,6 +161,8 @@ struct Tjeneste: Sendable {
         #else
         r.setValue("iphone", forHTTPHeaderField: "X-LokalKI-App")
         #endif
+        // Push-adressen vår, så «Svar klart» går til enheten som spurte. Bare til egen PC.
+        if sti == "chat", let e = UserDefaults.standard.string(forKey: "pushEnhet") { r.setValue(e, forHTTPHeaderField: "X-LokalKI-Enhet") }
         if let kropp { r.httpBody = kropp; r.setValue(type, forHTTPHeaderField: "Content-Type") }
         return r
     }

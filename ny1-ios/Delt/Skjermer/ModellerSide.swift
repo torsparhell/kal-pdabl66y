@@ -512,7 +512,9 @@ struct InnstillingerSide: View {
                     Text("Mørk").tag(Skjermvalg.Modus.mork)
                 }
             }
-            Varselvalg(motor: motor)
+            Section {
+                NavigationLink(value: Ramme.Side.varsler) { LabeledContent("Varsler", value: motor.valg.varsler ? "På" : "Av") }
+            }
             Section("Tilkobling") {
                 if let a = motor.adresse {
                     LabeledContent("PC-en", value: a.host() ?? "")

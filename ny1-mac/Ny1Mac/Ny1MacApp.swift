@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct Ny1MacApp: App {
+    @NSApplicationDelegateAdaptor(VarselDelegat.self) private var delegat
     @State private var ramme: Ramme
 
     init() {

@@ -4,7 +4,7 @@ import SwiftUI
 /// Det skjermene deler: hvor vi er og boblen
 @MainActor @Observable
 final class Ramme {
-    enum Side: Hashable { case samtale, samtaler, modeller, innstillinger, logg }
+    enum Side: Hashable { case samtale, samtaler, modeller, innstillinger, logg, varsler, varslerInk }
     let motor: Motor
     let tale = Taleopptaker()
     let opplesing = Opplesing()

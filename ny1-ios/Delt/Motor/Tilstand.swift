@@ -65,8 +65,12 @@ struct Tilstand: Decodable, Equatable, Sendable {
     var nyUtgave = false
     /// Usensurerte modeller som ber om å få lese en nettside. Bare i minnet: adressen skal aldri til disk eller feillogg.
     var nettforespoersler: [Nettforespoersel] = []
+    /// Sunshine/Vibepollo og Parsec
+    var strom: Stromtilstand?
+    /// PC-en kan sende varsler til appen. nil: eldre tjeneste.
+    var varsler: Varselstatus?
 
-    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber, nettforespoersler }
+    enum N: String, CodingKey { case gpu, ram, lastet, modeller, ko, logg, feil, innstillinger, flere, nett, kanFortsette, bildehjelper, kanVelge, nyVersjon, kodejobber, nettforespoersler, strom, varsler }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: N.self)
@@ -75,6 +79,7 @@ struct Tilstand: Decodable, Equatable, Sendable {
         gpu = c.verdi(.gpu, Minne()); ram = c.verdi(.ram, Minne())
         kodejobber = c.liste(.kodejobber)
         nettforespoersler = c.liste(.nettforespoersler)
+        strom = c.valgfri(.strom); varsler = c.valgfri(.varsler)
         lastet = c.liste(.lastet); modeller = c.liste(.modeller); ko = c.liste(.ko); logg = c.liste(.logg)
         feil = c.valgfri(.feil); innstillinger = c.verdi(.innstillinger, Innstillinger())
         kanFlere = c.contains(.flere); flere = c.valgfri(.flere)
@@ -89,6 +94,9 @@ struct Tilstand: Decodable, Equatable, Sendable {
     func lastet(_ id: String) -> LastetModell? { lastet.first { $0.id == id } }
     func navn(_ id: String) -> String { modell(id)?.navn ?? lastet(id)?.navn ?? id }
 }
+
+struct Stromtilstand: Decodable, Equatable, Sendable { var navn: String; var tilkoblet: Bool?; var siden: String? }
+struct Varselstatus: Decodable, Equatable, Sendable { var klar: Bool }
 
 struct Nettforespoersel: Decodable, Equatable, Sendable {
     var id: String

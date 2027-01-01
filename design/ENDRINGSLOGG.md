@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 1.1.2027 | Lokal KI iPhone/Mac | «Varsler» er en egen side med én bryter per hendelse og egne valg for inkognito. Fjernvarsler når appen er lukket | Tor valgte skisse A («lag A»), også for inkognito. Angres: `git revert` av «Lokal KI (ny1): varsler på iPhone og Mac» | se git | Til utprøving |
 | 1.1.2027 | Lokal KI iPhone/Mac | Den oransje feil- og varsellinja står fast øverst på alle sider til han lukker den | Tor vil se varselet der han er. Angres: `git revert` av «Lokal KI (ny1): varsellinja på alle sider» | se git | Til utprøving |
 | 1.1.2027 | Lokal KI iPhone/Mac | Alle modeller kan velges i inkognito, også bildemodell og modellen på MacBooken. Bilder fra inkognito bare i minnet, uten «Del» og «Lagre» | Tor ba om det. Angres: `git revert` av «Lokal KI (ny1): alle modeller i inkognito» | se git | Til utprøving |
 | 1.1.2027 | Lokal KI iPhone/Mac | Kort i inkognito når en usensurert modell vil lese en nettside: hele adressen, «Les siden» / «Ikke les». Svært lang lagret tekst vises som tekstvedlegg | Tor godkjente skissen; Mac-appen åpnet ikke etter lang innliming. Angres: `git revert` av «Lokal KI (ny1): godkjenn nettadresse» | se git | Til utprøving |

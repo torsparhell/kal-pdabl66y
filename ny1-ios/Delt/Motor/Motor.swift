@@ -35,6 +35,8 @@ final class Motor {
     /// Appens egen feil. Skjermene viser `feil`, som også har den fra tjenesten.
     var lokalFeil: Visningsfeil?
     private(set) var vekking = Vekking.ingen
+    /// Tilkoblingen (Sunshine, Parsec) han har lukket varselet om
+    var stromLukket: String?
 
     // Samtaler
     var liste: [Samtalehode] = []
@@ -235,6 +237,9 @@ final class Motor {
     private func motta(_ ny: Tilstand) {
         let varBorte = !koblet
         if tilstand != ny { tilstand = ny }
+        // Huskes, så appen i bakgrunnen vet om PC-en selv varsler (da gir den ikke et lokalt varsel i tillegg)
+        let pcVarsler = ny.varsler?.klar == true
+        if UserDefaults.standard.bool(forKey: "pushKlar") != pcVarsler { UserDefaults.standard.set(pcVarsler, forKey: "pushKlar") }
         merkJobber(ny.kodejobber)
         folgJobber(ny.kodejobber)
         if varBorte {
@@ -288,13 +293,19 @@ final class Motor {
             try? await Task.sleep(for: .seconds(tider.vekk))
             guard let self, !Task.isCancelled, self.vekker else { return }
             self.vekking = .vaaknetIkke
+            self.vedFerdig?(.vekking)
         }
     }
 
     // MARK: Feil
 
     var feil: Visningsfeil? {
-        lokalFeil ?? tilstand?.feil.map { Visningsfeil(tjeneste: $0.tjeneste, kode: $0.kode, tekst: $0.tekst, kanProves: handling($0) != nil) }
+        lokalFeil ?? tilstand?.feil.map { Visningsfeil(tjeneste: $0.tjeneste, kode: $0.kode, tekst: $0.tekst, kanProves: handling($0) != nil) } ?? stromvarsel
+    }
+    /// Sunshine eller Parsec er tilkoblet: samme faste linje som Skrivevakt, til han lukker den
+    private var stromvarsel: Visningsfeil? {
+        guard let s = tilstand?.strom, s.tilkoblet == true, stromLukket != s.siden ?? s.navn else { return nil }
+        return Visningsfeil(tjeneste: s.navn, kode: "TILKOBLET", tekst: "\(s.navn) er koblet til PC-en.", kanProves: false)
     }
     func vis(_ f: Motorfeil, _ sted: Feilsted, igjen: (() -> Void)? = nil) {
         if f.borte != nil, !koblet, sted != .vekking { return }   // linja om kontakten sier det alt
@@ -312,6 +323,7 @@ final class Motor {
     }
     func lukkFeil() {
         if lokalFeil != nil { lokalFeil = nil; igjen = nil; return }
+        guard tilstand?.feil != nil else { stromLukket = tilstand?.strom.map { $0.siden ?? $0.navn }; return }
         tilstand?.feil = nil
         gjor("feil-lukk", [:], .modeller)
     }

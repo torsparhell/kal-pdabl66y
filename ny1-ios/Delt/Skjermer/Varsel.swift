@@ -1,3 +1,4 @@
+import Felles
 import SwiftUI
 import UserNotifications
 #if os(iOS)
@@ -7,7 +8,8 @@ import UIKit
 import AppKit
 #endif
 
-/// Lokale varsler (ingen fjernpush). Teksten er nøytral: ingenting fra samtalen står på låst skjerm.
+/// Varsler (Tor 1.1.2027): fra PC-en gjennom Apple, også når appen er lukket (lokalki-push). Virker ikke det, gir appen
+/// selv et lokalt varsel som før. Teksten er nøytral: ingenting fra samtalen står på låst skjerm.
 @MainActor
 enum Varsel {
     /// Har appen han foran seg nå? Da trengs ikke noe varsel.
@@ -19,29 +21,46 @@ enum Varsel {
         #endif
     }
 
-    /// Kobles én gang ved oppstart: varsel når noe blir ferdig, og trykk på varselet åpner samtalen
+    /// Kobles én gang ved oppstart: lokalt varsel når noe blir ferdig, og trykk på et varsel åpner samtalen
     static func koble(_ ramme: Ramme) {
         ramme.motor.vedFerdig = { [weak motor = ramme.motor] f in
-            guard let motor, motor.valg.varsler, !framme else { return }
-            send(f)
+            guard let motor, !framme else { return }
+            send(f, motor.valg)
         }
         Varseltrykk.delt.aapne = { [weak ramme] id in
-            guard let ramme, ramme.motor.post(id) != nil else { return }
-            ramme.aapne(id)
+            guard let ramme else { return }
+            if Motor.erInk(id) {
+                ramme.sluttSnakk()
+                Task { if ramme.motor.ink?.id != id { guard await ramme.motor.aapneInk(id) else { return } }; ramme.visSamtale() }
+            } else if ramme.motor.post(id) != nil { ramme.aapne(id) }
         }
         UNUserNotificationCenter.current().delegate = Varseltrykk.delt
     }
 
-    private static func send(_ f: Motor.Ferdig) {
-        let c = UNMutableNotificationContent()
-        let samtale: String, nokkel: String
+    private static func send(_ f: Motor.Ferdig, _ valg: Skjermvalg) {
+        let type: Varseltype, samtale: String?
         switch f {
-        case .svar(let id): c.title = "Svaret er klart"; samtale = id; nokkel = "svar-"
-        case .jobb(let id, let stoppet): c.title = stoppet ? "Kodejobben stoppet" : "Kodejobben er ferdig"; samtale = id; nokkel = "jobb-"
+        case .svar(let id): type = .svarKlart; samtale = id
+        case .bilde(let id): type = .bildeKlart; samtale = id
+        case .jobb(let id, let stoppet): type = stoppet ? .kodejobbTrenger : .kodejobbFerdig; samtale = id
+        case .feil(let id): type = .svarFeil; samtale = id
+        case .vekking: type = .vekking; samtale = nil
+        }
+        // Sender PC-en varsel til denne enheten, kommer det ikke et lokalt i tillegg. Vekkingen vet bare appen om.
+        if type != .vekking, VarselPush.virker { return }
+        guard valg.vil(type, ink: samtale.map(Motor.erInk) ?? false) else { return }
+        let c = UNMutableNotificationContent()
+        c.title = switch type {
+        case .svarKlart: "Svaret er klart"
+        case .bildeKlart: "Bildet er klart"
+        case .kodejobbFerdig: "Kodejobben er ferdig"
+        case .kodejobbTrenger: "Kodejobben trenger deg"
+        case .svarFeil: "Svaret eller lastingen feilet"
+        default: "PC-en våknet ikke"
         }
         c.sound = .default
-        c.userInfo = ["samtale": samtale]
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: nokkel + samtale, content: c, trigger: nil), withCompletionHandler: nil)
+        if let samtale { c.userInfo = ["samtale": samtale] }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: type.rawValue + (samtale ?? ""), content: c, trigger: nil), withCompletionHandler: nil)
     }
 
     /// Spør bare når han slår bryteren på
@@ -82,40 +101,104 @@ final class Varseltrykk: NSObject, UNUserNotificationCenterDelegate, @unchecked 
     }
 }
 
-/// Bryteren på Innstillinger
-struct Varselvalg: View {
-    let motor: Motor
-    @State private var avslaatt = false
-    @Environment(\.scenePhase) private var fase
-    @Environment(\.openURL) private var aapne
+/// Push-adressen til denne enheten, og valgene hans, meldt inn så PC-en vet hva den skal sende hit
+@MainActor @Observable
+final class VarselPush {
+    static let delt = VarselPush()
+    private(set) var innlogget = true
+    private(set) var feil: String?
+    @ObservationIgnored private var jobb: Task<Void, Never>?
+    @ObservationIgnored private var sagtFra = false
 
-    var body: some View {
-        Section {
-            Toggle("Varsler", isOn: Binding(get: { motor.valg.varsler && !avslaatt }, set: { sett($0) }))
-            if avslaatt {
-                Label("Varsler for Lokal KI er slått av i systemet", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Button("Åpne innstillingene", systemImage: "gearshape") { if let u = Varsel.systeminnstillinger { aapne(u) } }
-            }
-        } footer: {
+    /// Begge deler må virke: enheten er meldt inn, og PC-en kan sende
+    static var virker: Bool { UserDefaults.standard.string(forKey: "pushEnhet") != nil && UserDefaults.standard.bool(forKey: "pushKlar") }
+
+    /// Ved oppstart, når appen kommer fram, når han endrer et valg og etter innlogging
+    func oppdater(_ motor: Motor) {
+        if motor.valg.varsler {
             #if os(iOS)
-            Text("Sier fra når et svar eller en kodejobb er ferdig mens du er ute av appen.\nTar det mer enn et halvt minutt, kan varselet komme sent eller utebli.\nSveiper du bort appen, kommer det ingen.")
+            UIApplication.shared.registerForRemoteNotifications()
             #else
-            Text("Sier fra når et svar eller en kodejobb er ferdig mens du er i et annet program.\nAvslutter du Lokal KI, kommer det ingen.")
+            NSApplication.shared.registerForRemoteNotifications()
             #endif
         }
-        .task { await sjekk() }
-        .onChange(of: fase) { _, ny in if ny == .active { Task { await sjekk() } } }
+        meld(motor)
     }
-    private func sjekk() async {
-        let nei = await Varsel.avslaatt()
-        avslaatt = nei && (avslaatt || motor.valg.varsler)
+    func fikk(_ token: Data) {
+        UserDefaults.standard.set(token.map { String(format: "%02x", $0) }.joined(), forKey: "pushToken")
+        if let m = motor { meld(m) }
     }
-    private func sett(_ paa: Bool) {
-        guard paa else { motor.valg.varsler = false; return }
-        Task {
-            let ja = await Varsel.beOmTillatelse()
-            motor.valg.varsler = ja
-            avslaatt = !ja
+    func mislyktes(_ e: Error) {
+        UserDefaults.standard.removeObject(forKey: "pushEnhet")
+        feil = "Apple ga ikke appen en varseladresse."
+        Feillogg.logg("varsler", "Registrering for fjernvarsler feilet", feil: e)
+    }
+    @ObservationIgnored private weak var motor: Motor?
+
+    private func meld(_ motor: Motor) {
+        self.motor = motor
+        let forrige = jobb
+        jobb = Task {
+            await forrige?.value
+            guard let token = UserDefaults.standard.string(forKey: "pushToken") else { return }
+            let paa = motor.valg.varsler
+            guard let tilgang = await Konto.innlogging.tilgang() else {
+                innlogget = Konto.innlogging.innloggetSom != nil
+                if innlogget { feil = "Fikk ikke lagret varselvalgene. Sjekk nettet." }
+                UserDefaults.standard.removeObject(forKey: "pushEnhet")
+                if paa, !sagtFra, !innlogget {
+                    sagtFra = true
+                    motor.lokalFeil = Visningsfeil(tjeneste: "Varsler", kode: "LOGG_INN", tekst: "Logg inn under Innstillinger og Varsler for å få varsler når appen er lukket.", kanProves: false)
+                }
+                return
+            }
+            innlogget = true
+            struct Kall: Encodable { var p_token: String; var p_plattform: String; var p_typer: [String]; var p_ink_typer: [String] }
+            #if os(iOS)
+            let plattform = "iphone"
+            #else
+            let plattform = "mac"
+            #endif
+            var r = URLRequest(url: Supabase.url.appendingPathComponent("rest/v1/rpc/lokalki_push_enhet"), timeoutInterval: 30)
+            r.httpMethod = "POST"
+            r.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
+            r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONEncoder().encode(Kall(p_token: token, p_plattform: plattform, p_typer: motor.valg.valgte(ink: false), p_ink_typer: motor.valg.valgte(ink: true)))
+            do {
+                let (d, s) = try await URLSession.shared.data(for: r)
+                let kode = (s as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200..<300).contains(kode) else {
+                    feil = "Fikk ikke lagret varselvalgene (HTTP \(kode))."
+                    Feillogg.logg("varsler", "Fikk ikke meldt inn enheten: HTTP \(kode)", detaljer: ["svar": String(decoding: d.prefix(500), as: UTF8.self)])
+                    return
+                }
+                feil = nil
+                if paa { UserDefaults.standard.set(token, forKey: "pushEnhet") } else { UserDefaults.standard.removeObject(forKey: "pushEnhet") }
+            } catch { feil = "Fikk ikke lagret varselvalgene. Sjekk nettet." }
         }
+    }
+}
+
+#if os(iOS)
+final class VarselDelegat: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) { VarselPush.delt.fikk(deviceToken) }
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) { VarselPush.delt.mislyktes(error) }
+}
+#else
+final class VarselDelegat: NSObject, NSApplicationDelegate {
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) { VarselPush.delt.fikk(deviceToken) }
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) { VarselPush.delt.mislyktes(error) }
+}
+#endif
+
+/// Holder innmeldingen i takt med valgene
+struct Varselmelding: ViewModifier {
+    let motor: Motor
+    @Environment(\.scenePhase) private var fase
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: [motor.valg.valgte(ink: false), motor.valg.valgte(ink: true)], initial: true) { _, _ in VarselPush.delt.oppdater(motor) }
+            .onChange(of: fase) { _, ny in if ny == .active { VarselPush.delt.oppdater(motor) } }
     }
 }

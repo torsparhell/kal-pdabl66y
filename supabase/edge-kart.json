@@ -14,6 +14,7 @@
    ]
   },
   {"slug":"lokal-ki-hus","mappe":"supabase/functions/lokal-ki-hus","verify_jwt":false},
+  {"slug":"lokalki-push","mappe":"supabase/functions/lokalki-push","verify_jwt":false},
   {
    "slug": "brev-faktura",
    "mappe": "supabase/functions/brev-faktura",

@@ -40,7 +40,7 @@
 - **Flere samtaler (Tor 30.12.2026):** flere kan svare samtidig, ett svar om gangen i hver. Ring på raden i oversikten mens den svarer, **blå prikk** (Tor ba om blå) til den er lest. Trykk i skrivefeltet viser det siste i samtalen.
 - **Del (30.12.2026):** én knapp med «Som tekst» og «Som PDF». Filen heter det samtalen heter. Aldri i inkognito.
 - **Utseende (30.12.2026):** følg enheten, lys eller mørk, under Innstillinger.
-- **Varsler (30.12.2026, skisse):** bryter «Varsler» under Innstillinger, av til han slår den på. Nøytral tekst uten innhold. Se seksjonen nederst.
+- **Varsler (Tor 1.1.2027):** egen side med bryter per hendelse, egne for inkognito. Også når appen er lukket. Uten innhold. Se nederst.
 
 ## Historikk
 - 26.12.2026: Første versjon (0.1.0) etter skisse v2, med Tors tillegg om vekking.
@@ -57,7 +57,7 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 ## Bilder til alle modeller (flyttet ordrett fra «GJELDER NÅ» 30.12.2026)
 - **Bilder til alle modeller (Tor 27.12.2026, bygget 29.12.2026):** kan ikke modellen se bilder, leser Gemma på MacBooken bildet og gir teksten videre. Appen viser da kamera og bildevalg som vanlig, uten nye knapper. PC-en styrer (`tilstand.bildehjelper`). Er Mac-en opptatt, er det som før («kan ikke se bilder»). Aldri i inkognito.
 
-## Varsler (30.12.2026)
+## Varsler (30.12.2026, erstattet av «Varsler» 1.1.2027 nederst)
 - **Bryter «Varsler»** på Innstillinger (bak tannhjulet). Systemet spør om tillatelse bare når den slås på. Er varsler slått av i systemet: oransje linje og «Åpne innstillingene».
 - **Lokale varsler, aldri fjernpush:** «Svaret er klart», «Kodejobben er ferdig», «Kodejobben stoppet», bare når appen ikke er framme. Aldri fra inkognito. Trykk åpner samtalen.
 - **iPhone:** sikkert bare den korte stunden iOS gir etter at appen legges bort (rundt et halvt minutt). Etterpå vekker iOS appen når det selv vil (`BGAppRefreshTask`), uten noen garanti. Aldri etter at han har sveipet bort appen.
@@ -90,3 +90,12 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 
 ## Varsler fra PC-en synes overalt (Tor 1.1.2027, iPhone og Mac)
 - Den oransje linja (feil og varsler, også Skrivevakt og Sunshine) står fast øverst på hver side, over det som ruller, til han lukker den. Kontaktlinja er som før. På Mac bare i midten av vinduet.
+
+## Varsler (Tor 1.1.2027, skisse A, iPhone og Mac)
+Erstatter «aldri fjernpush» og «Aldri fra inkognito» (30.12).
+- Innstillinger: raden «Varsler» (På/Av) til en egen side. Øverst «Varsler på denne enheten», så gruppene Venter på deg, Ferdig, Vakter, Feil, Modeller og PC, med én bryter per hendelse. Valgene gjelder bare enheten. Av som standard: Nedlasting ferdig, Modell lastet og klar, Modell lastet ut eller byttet, Ny utgave klar. Resten på.
+- Nederst raden «Inkognito» til en side med samme oppsett og egne brytere for det som kan skje der (nettadresse, svar, bilde, feil). Standard som for vanlige. Inkognito varsler likt vanlige samtaler, og trykk åpner samtalen.
+- Er varsler slått av i systemet: oransje linje og «Åpne innstillingene».
+- Fjernvarsler går fra PC-en gjennom `lokalki-push` og Apple. Bare hendelsestypen (og en samtale-id) går den veien, aldri tittel, tekst, adresse eller filnavn.
+- Svar, bilde og svarfeil går bare til enheten som spurte. «PC-en våknet ikke» er lokalt.
+- Sunshine eller Parsec tilkoblet (`strom`) vises i den faste oransje linja, som Skrivevakt.
