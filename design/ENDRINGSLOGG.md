@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 1.1.2027 | Lokal KI iPhone/Mac | Alle modeller kan velges i inkognito, også bildemodell og modellen på MacBooken. Bilder fra inkognito bare i minnet, uten «Del» og «Lagre» | Tor ba om det. Angres: `git revert` av «Lokal KI (ny1): alle modeller i inkognito» | se git | Til utprøving |
 | 1.1.2027 | Lokal KI iPhone/Mac | Kort i inkognito når en usensurert modell vil lese en nettside: hele adressen, «Les siden» / «Ikke les». Svært lang lagret tekst vises som tekstvedlegg | Tor godkjente skissen; Mac-appen åpnet ikke etter lang innliming. Angres: `git revert` av «Lokal KI (ny1): godkjenn nettadresse» | se git | Til utprøving |
 | 1.1.2027 | Lokal KI iPhone | Bare usensurert modell klar: send lager en ny inkognito. Over skrivefeltet hvor det går, og «Last inn … i stedet» | Tor godkjente skissen. Angres: `git revert` av «Lokal KI (ny1): rett til inkognito» | se git | Til utprøving |
 | 31.12.2026 | Handle (iPhone, iPad) | «Ny vare»: fem knapper under feltet (Lim inn, Bilde, Strekkode, Pakker, Kjøleskap), lister for å legge til og fjerne, angre av flere varer | Tor godkjente skissen 31.12 | `git log --grep "fem knapper"` | Ikke bygget |

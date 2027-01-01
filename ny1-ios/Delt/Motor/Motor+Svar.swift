@@ -20,6 +20,7 @@ extension Motor {
         let bilder = utkast.vedlegg.contains { $0.type == .bilde }
         if let ink {
             guard koblet else { inkVenter = true; nyttForsok(); return .venterPaaKontakt }
+            if let b = bildemodell { sendNaa(ink.id, utkast, b.id); return .sendt }
             let m = mottaker.flatMap { !bilder || serBilder($0.id) ? $0 : nil }
             if let m, m.erKlar { sendNaa(ink.id, utkast, m.id); return .sendt }
             inkVenter = true   // bare i minnet
@@ -55,7 +56,7 @@ extension Motor {
         let bilder: Bool
         if ink != nil { guard inkVenter else { return false }; bilder = utkast.vedlegg.contains { $0.type == .bilde } }
         else { guard let v = valg.ventende, v.samtale == utkastId, v.modell == nil else { return false }; bilder = venteutkast(v).vedlegg.contains { $0.type == .bilde } }
-        return !lastetTekst.contains { (ink != nil ? !$0.mac : !usensurert($0.id)) && ($0.erKlar || $0.status == .laster || $0.status == .trapper) && (!bilder || serBilder($0.id)) }
+        return !lastetTekst.contains { (ink != nil || !usensurert($0.id)) && ($0.erKlar || $0.status == .laster || $0.status == .trapper) && (!bilder || serBilder($0.id)) }
     }
     private func venteutkast(_ v: Skjermvalg.Ventende) -> Utkast { v.samtale == utkastId ? utkast : lager.utkast(v.samtale) }
 
@@ -63,6 +64,7 @@ extension Motor {
         sjekkKo()
         if let ink, inkVenter, !svarer(ink.id) {
             if utkast.tomt { inkVenter = false }
+            else if let b = bildemodell { sendNaa(ink.id, utkast, b.id) }
             else if let m = mottaker, m.erKlar, !utkast.vedlegg.contains(where: { $0.type == .bilde }) || serBilder(m.id) { sendNaa(ink.id, utkast, m.id) }
         }
         guard let v = valg.ventende, !svarer(v.samtale) else { return }
@@ -70,7 +72,7 @@ extension Motor {
         guard alder < tider.ventendeMaks else { valg.ventende = nil; return }
         let u = venteutkast(v)
         guard !u.tomt else { valg.ventende = nil; return }
-        if v.modell == nil, let b = bildemodell { sendNaa(v.samtale, u, b.id) }
+        if v.modell == nil, ink == nil, let b = bildemodell { sendNaa(v.samtale, u, b.id) }
         else if let id = v.modell {
             guard let m = tilstand?.lastet(id) else {
                 // Innlastingen gikk ikke. La Tor velge på nytt.
@@ -134,7 +136,7 @@ extension Motor {
     func svarIgjen() {
         guard let a = apen, !svarer(a.id), let siste = a.meldinger.last, siste.rolle == .svar, let v = siste.varianter.last else { return }
         if siste.varianter.count > 1 { return prov(v.modell, paa: a.meldinger.count - 1) }
-        if koblet, ink == nil, tilstand?.modell(v.modell)?.type == .bilde {
+        if koblet, tilstand?.modell(v.modell)?.type == .bilde {
             endre(a.id) { $0.meldinger.removeLast() }
             return nyttSvar(a.id, v.modell)
         }
@@ -153,7 +155,7 @@ extension Motor {
 
     /// «Ny» under et bilde: samme bestilling en gang til. Det forrige bildet blir stående, og det han skriver nå røres ikke.
     func nyttBilde(_ melding: Int, modell: String) {
-        guard koblet, ink == nil, let a = apen, !svarer(a.id), melding > 0, a.meldinger.indices.contains(melding), a.meldinger[melding - 1].rolle == .bruker else { return }
+        guard koblet, let a = apen, !svarer(a.id), melding > 0, a.meldinger.indices.contains(melding), a.meldinger[melding - 1].rolle == .bruker else { return }
         sendNaa(a.id, Utkast(tekst: a.meldinger[melding - 1].tekst, vedlegg: []), modell, fraKo: true)
     }
 

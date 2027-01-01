@@ -64,7 +64,7 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 - **Mac:** virker så lenge Lokal KI kjører, ikke etter at den er avsluttet.
 
 ## Bilder fra bildemodellen (30.12.2026)
-- **Velge (skisse):** modellen av typen `bilde` står i lista på Modeller, merket «Bilde» med bildesymbol. Symbolet til venstre velger den, og da går neste melding dit. PC-en laster den selv. Aldri i inkognito, og aldri til «Snakk sammen», som fortsatt bruker en tekstmodell. Automatisk modus bytter ikke bort fra den.
+- **Velge (skisse):** modellen av typen `bilde` står i lista på Modeller, merket «Bilde» med bildesymbol. Symbolet til venstre velger den, og da går neste melding dit. PC-en laster den selv. Aldri til «Snakk sammen», som fortsatt bruker en tekstmodell. Automatisk modus bytter ikke bort fra den.
 - **I samtalen:** grønn ring med «Laster MOSS-Image» eller «Tegner» og prosent. Bildet står i svaret med «Del», «Lagre» og «Ny». «Ny» bestiller det samme en gang til, og det forrige blir stående. Ingen ny side.
 - **Etter omstart:** samtalen lagrer bare id-en (`bilde` på svaret). Bildet ligger i hurtiglageret på enheten og hentes ellers fra PC-en.
 
@@ -82,3 +82,7 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 - Vil en usensurert modell lese en nettside, står det et kort rett over skrivefeltet i den inkognitosamtalen: globus og «Modellen vil lese», hele adressen i systemskrift (monospace er sperret i designreglene; verten fet, resten grå, aldri kuttet; lange adresser brytes og kan rulles), «Les siden» og «Ikke les».
 - Ingenting leses uten «Les siden». Bare for samtalen som er åpen. Adressen lagres aldri på enheten og går aldri i feilloggen.
 - Mot PC-en: tilstand har `nettforespoersler: [{id, samtale, url}]`, svaret er `POST /api/nett-svar {id, godkjent}`.
+
+## Alle modeller i inkognito (Tor 1.1.2027, iPhone, Mac og PC)
+- Alle modeller kan velges i inkognito med de vanlige velgerne, også bildemodellen og modellen på MacBooken. «Aldri i inkognito» for bildemodellen gjelder ikke lenger.
+- Det som velges i inkognito, huskes bare i minnet. Bilder laget i inkognito vises fra minnet: aldri på disk, i hurtiglager, widget eller logg, og uten «Del» og «Lagre». «Ny» virker.

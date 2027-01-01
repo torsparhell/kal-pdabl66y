@@ -117,6 +117,7 @@ extension Motor {
     }
     private func glemInk(_ id: String) {
         inkutkast[id] = nil
+        inkbilder = [:]   // resten hentes fra PC-en igjen
         slettetInk = nil
         koSlettet[id] = ko.removeValue(forKey: id)
         inkliste.removeAll { $0.id == id }

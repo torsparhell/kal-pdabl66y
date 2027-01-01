@@ -451,7 +451,7 @@ struct SvarVisning: View {
             }
             if !variant.tekst.isEmpty { Markdown(tekst: variant.tekst, merk: leses).equatable() }
             if let b = variant.bilde {
-                Bildesvar(ramme: ramme, id: b, ny: motor.koblet && !motor.svarer(motor.apen?.id) && motor.ink == nil ? { motor.nyttBilde(nr, modell: variant.modell) } : nil)
+                Bildesvar(ramme: ramme, id: b, privat: motor.ink != nil, ny: motor.koblet && !motor.svarer(motor.apen?.id) ? { motor.nyttBilde(nr, modell: variant.modell) } : nil)
             }
             if variant.kuttet > 0 { Text("Starten er ikke med i dette svaret. " + (variant.kuttet == 1 ? "Den eldste meldingen fikk ikke plass." : "De \(variant.kuttet) eldste meldingene fikk ikke plass.")).font(.footnote).foregroundStyle(.orange) }
             if variant.fullt { Text("Svaret stoppet fordi modellen ikke husker mer. Velg lengre tekst under Modeller.").font(.footnote).foregroundStyle(.orange) }

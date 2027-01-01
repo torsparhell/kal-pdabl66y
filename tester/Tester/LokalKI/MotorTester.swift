@@ -224,6 +224,15 @@ final class MotorTester: XCTestCase {
         XCTAssertEqual(d.innlimt, lang); XCTAssertEqual(d.rest, "Les dette:  takk")
         XCTAssertNil(Innliming.skill("hei", "hei på deg")); XCTAssertNil(Innliming.skill("", String(repeating: "a", count: 500)))
     }
+    func testBildemodellKanVelgesIInkognito() async throws {
+        LiksomTjeneste.nullstill(lastet: ["gemma-4-12b"])
+        LiksomTjeneste.endreModell("qwen-liten", ["type": "bilde"])
+        let m = await koblet()
+        let ny = await m.nyInk(); XCTAssertTrue(ny)
+        m.velgModell("qwen-liten", true)
+        XCTAssertEqual(m.bildemodell?.id, "qwen-liten"); XCTAssertNil(m.valg.skrivTil, "valget i inkognito skal ikke lagres")
+        m.velgModell("qwen-liten", false); XCTAssertNil(m.bildemodell)
+    }
     func testLangtLagretUtkastBlirVedlegg() {
         let lang = String(repeating: "ord ", count: 5000)
         let u = Innliming.trygt(Utkast(tekst: lang))

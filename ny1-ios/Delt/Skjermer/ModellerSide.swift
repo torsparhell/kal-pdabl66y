@@ -335,8 +335,8 @@ struct Modellrad: View {
     }
     /// Bildemodellen lastes ikke inn med huk: den velges, og PC-en laster den når han ber om et bilde
     private var bildevalg: some View {
-        let valgt = motor.valg.skrivTil == modell.id
-        return Button { motor.valg.skrivTil = valgt ? nil : modell.id } label: {
+        let valgt = motor.erValgt(modell.id)
+        return Button { motor.velgModell(modell.id, !valgt) } label: {
             Group {
                 if lastet.map({ !$0.erKlar }) ?? false || modell.nedlasting != nil { tegn.frame(width: 22, height: 22) }
                 else { Image(systemName: valgt ? "checkmark.circle.fill" : "photo").font(.title2).foregroundStyle(valgt ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)) }
@@ -421,11 +421,11 @@ struct Modellrad: View {
             if let l = lastet, let v = motor.valg.kontekst[modell.id], v != l.kontekst { Liten("Bruk nå", "arrow.clockwise") { motor.lastInn(modell.id, kontekst: v) } }
         }
         if modell.type == .bilde, modell.status == .nedlastet {
-            Toggle("Skriv til denne", isOn: Binding(get: { motor.valg.skrivTil == modell.id }, set: { motor.valg.skrivTil = $0 ? modell.id : nil })).font(.subheadline)
+            Toggle("Skriv til denne", isOn: Binding(get: { motor.erValgt(modell.id) }, set: { motor.velgModell(modell.id, $0) })).font(.subheadline)
         }
         if let l = lastet {
             Toggle("Hold lastet", isOn: Binding(get: { l.holdLastet }, set: { motor.hold(l.id, $0) })).font(.subheadline)
-            if l.type == .tekst, !modell.bareInkognito { Toggle("Skriv til denne", isOn: Binding(get: { motor.mottaker?.id == l.id }, set: { motor.valg.skrivTil = $0 ? l.id : nil })).font(.subheadline) }
+            if l.type == .tekst, !modell.bareInkognito { Toggle("Skriv til denne", isOn: Binding(get: { motor.mottaker?.id == l.id }, set: { motor.velgModell(l.id, $0) })).font(.subheadline) }
         } else if modell.status == .nedlastet {
             Liten("Slett fra PC-en", "trash") {
                 motor.slettModell(modell.id)

@@ -9,6 +9,8 @@ import Photos
 struct Bildesvar: View {
     let ramme: Ramme
     let id: String
+    /// Laget i inkognito: bare i minnet, uten «Del» og «Lagre»
+    let privat: Bool
     /// nil når det ikke kan bestilles et nytt nå
     let ny: (() -> Void)?
     @State private var bilde: PlattformBilde?
@@ -18,10 +20,10 @@ struct Bildesvar: View {
     #endif
     /// Holder bildet klart når raden tegnes på nytt, så høyden ikke endrer seg mens han ruller
     private static let kort: NSCache<NSString, PlattformBilde> = { let c = NSCache<NSString, PlattformBilde>(); c.countLimit = 12; return c }()
-    init(ramme: Ramme, id: String, ny: (() -> Void)?) { self.ramme = ramme; self.id = id; self.ny = ny }
+    init(ramme: Ramme, id: String, privat: Bool, ny: (() -> Void)?) { self.ramme = ramme; self.id = id; self.privat = privat; self.ny = ny }
     private var motor: Motor { ramme.motor }
     private var fil: URL { motor.lager.bildefil(id) }
-    private var vises: PlattformBilde? { bilde ?? Self.kort.object(forKey: id as NSString) }
+    private var vises: PlattformBilde? { bilde ?? (privat ? motor.inkbilder[id].flatMap { PlattformBilde(data: $0) } : Self.kort.object(forKey: id as NSString)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -30,9 +32,11 @@ struct Bildesvar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityLabel("Bildet modellen laget")
                 HStack(spacing: 8) {
-                    ShareLink(item: fil) { KnappEtikett(tekst: "Del", symbol: "square.and.arrow.up", hoyde: 28).font(.subheadline) }
-                        .buttonStyle(.bordered).buttonBorderShape(.capsule)
-                    Liten("Lagre", "square.and.arrow.down", lagre)
+                    if !privat {
+                        ShareLink(item: fil) { KnappEtikett(tekst: "Del", symbol: "square.and.arrow.up", hoyde: 28).font(.subheadline) }
+                            .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        Liten("Lagre", "square.and.arrow.down", lagre)
+                    }
                     if let ny { Liten("Ny", "arrow.clockwise", ny) }
                 }
             } else {
@@ -56,6 +60,12 @@ struct Bildesvar: View {
     private func hent() async {
         if vises != nil { return }
         feilet = false
+        if privat {
+            guard motor.koblet, let t = motor.tjeneste, let d = try? await t.bilde(id), let b = PlattformBilde(data: d) else { feilet = motor.koblet && !Task.isCancelled; return }
+            motor.inkbilder[id] = d
+            bilde = b
+            return
+        }
         let f = fil
         var d = await Task.detached { try? Data(contentsOf: f) }.value
         if d == nil {
