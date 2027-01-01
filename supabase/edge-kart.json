@@ -8,7 +8,7 @@
     {
    "slug": "handle-sorter",
    "mappe": "supabase/functions/handle-sorter",
-   "verify_jwt": true,
+   "verify_jwt": false,
    "delt": [
     "supabase/functions/_hjemki"
    ]

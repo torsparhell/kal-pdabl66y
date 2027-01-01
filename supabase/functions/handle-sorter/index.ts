@@ -1,6 +1,7 @@
-// Edge-funksjonen «handle-sorter» (verify_jwt = true), Tor 31.12.2026.
+// Edge-funksjonen «handle-sorter» (verify_jwt = false, sjekker selv), Tor 31.12.2026.
 // Handle kaller den når det ligger usorterte varer på lista: Haiku foreslår butikk, og deler «melk og egg» i to varer.
-// Bare Tor (is_owner()). Nøkkelen ligger i hemmeligheten ANTHROPIC_API_KEY.
+// To veier inn: Tor innlogget (is_owner()), eller databasen når noen andre legger inn en vare (Tor 1.1.2027), med
+// nøkkelen handle_sorter_nokkel fra Vault (triggeren hjem_liste_handle_sorter). API-nøkkelen ligger i ANTHROPIC_API_KEY.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { Avvist, HAIKU, spor } from "../_hjemki/ki.ts";
 import { deler, erLenke } from "./regler.ts";
@@ -40,11 +41,12 @@ const VERKTOY = {
 
 Deno.serve(async (req) => {
   try {
-    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-      global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-    });
-    const { data: eier } = await db.rpc("is_owner");
-    if (eier !== true) return svar(403, { feil: "bare Tor" });
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const nokkel = (req.headers.get("x-handle-sorter") ?? "").trim();
+    const db = nokkel ? createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } })
+      : createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+    const { data: slippInn } = nokkel ? await db.rpc("handle_sorter_nokkel_ok", { p_nokkel: nokkel }) : await db.rpc("is_owner");
+    if (slippInn !== true) return svar(403, { feil: "bare Tor" });
 
     const { data: oppsett } = await db.from("handle_oppsett").select("*").eq("id", "tor").maybeSingle();
     if (!oppsett || oppsett.modus === "av") return svar(200, { endret: 0 });
