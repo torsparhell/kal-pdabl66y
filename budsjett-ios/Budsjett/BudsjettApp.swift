@@ -41,6 +41,7 @@ struct Hovedvisning: View {
             Tab("Plan", systemImage: "chart.line.uptrend.xyaxis") { PlanView().angreBoble() }
         }
         .task { await store.folgMed() }
+        .modifier(PCLaas())
         .task {
             await store.last()
             // Planlagte som har forfalt føres når appen åpnes (forslag 20.12.2026)

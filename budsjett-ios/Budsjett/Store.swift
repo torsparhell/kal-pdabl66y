@@ -433,6 +433,8 @@ final class Store: ObservableObject {
 
     func synk() async {
         guard !synker else { return }
+        // Låst PC: å hente er å be om å låse opp
+        if PCBudsjett.shared.iBruk && !PCBudsjett.shared.apen { PCBudsjett.shared.onsket += 1; return }
         synker = true
         defer { synker = false }
         do {

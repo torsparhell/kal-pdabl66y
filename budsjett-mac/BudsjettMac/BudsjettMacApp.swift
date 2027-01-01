@@ -128,6 +128,7 @@ enum Seksjon: Hashable {
 
 struct Hovedvindu: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var pc = PCBudsjett.shared
     @State private var valgt: Seksjon? = .budsjett
     @State private var nyTransaksjon = false
     @State private var visOm = false
@@ -160,7 +161,13 @@ struct Hovedvindu: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
                     bankvarsel
-                    if let f = store.frakoblet {
+                    if pc.iBruk {
+                        Text(pc.undertittel(synker: store.synker)).font(.caption).foregroundStyle(.secondary)
+                        if !store.ko.isEmpty {
+                            Text(store.ko.count == 1 ? "1 endring venter" : "\(store.ko.count) endringer venter").font(.caption)
+                        }
+                        if !pc.apen && !pc.henter { LaasOppKnapp() }
+                    } else if let f = store.frakoblet {
                         Label(f == .distantPast ? "Uten nett – endringer venter" : "Uten nett – tall fra \(f.formatted(date: .abbreviated, time: .shortened))",
                               systemImage: "wifi.slash")
                             .font(.caption).foregroundStyle(.orange)
@@ -186,6 +193,7 @@ struct Hovedvindu: View {
             }
         }
         .task { await store.folgMed() }
+        .modifier(PCLaas())
         .task {
             await store.last()
             await PlanlagteLager.shared.kjorForfalte(store)   // forslag 20.12.2026

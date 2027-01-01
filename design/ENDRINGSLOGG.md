@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 1.1.2027 | Budsjett iPhone/Mac | Innstillinger har «Sikkerhet» med adresse til PC-en, «Lås etter» og «Lås nå». Med PC-en i bruk: Touch ID kommer av seg selv, «Lås opp og hent», reservekode første gang. Uten adresse som før | Tor valgte skisse A («Og lag skisse A», «Ja begge er greie»). Angres: `git revert` av «Budsjett: lås opp budsjettet på PC-en» | se git | Venter på PC-en |
 | 1.1.2027 | Lokal KI Mac | Bare usensurert modell på PC-en: send starter inkognito selv. «Inkognito» øverst i sidefeltet, og lista oppdateres | Tor meldte det som feil. Angres: `git revert` av «Lokal KI (ny1) Mac: rett til inkognito» | se git | Til utprøving |
 | 1.1.2027 | Lokal KI iPhone/Mac | Kortet «Modellen vil lese» har «Denne chatten» og «Alltid» for hele domenet. Ny side Innstillinger › Nettsteder | Tor godkjente skissen. Angres: `git revert` av «Lokal KI (ny1): godkjenn hele domenet» | se git | Til utprøving |
 | 1.1.2027 | Lokal KI iPhone/Mac | «Varsler» er en egen side med én bryter per hendelse og egne valg for inkognito. Fjernvarsler når appen er lukket | Tor valgte skisse A («lag A»), også for inkognito. Angres: `git revert` av «Lokal KI (ny1): varsler på iPhone og Mac» | se git | Til utprøving |

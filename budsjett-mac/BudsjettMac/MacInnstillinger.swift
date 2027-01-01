@@ -310,6 +310,7 @@ private struct InnloggingFane: View {
     @State private var sporLoggUt = false
     var body: some View {
         Form {
+            PCSikkerhetSeksjon()
             if let e = API.shared.session?.email { LabeledContent("Logget inn som", value: e) }
             if !store.ko.isEmpty { LabeledContent("Endringer som venter på nett", value: "\(store.ko.count)") }
             if store.loggUtNarSendt {

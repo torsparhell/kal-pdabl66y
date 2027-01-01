@@ -154,6 +154,11 @@ final class API {
     }
 
     private func kallNett(_ handling: String, _ body: [String: Any]) async throws -> Data {
+        // Tallene er flyttet til PC-en (skisse A, Tor 1.1.2027)
+        if await PCBudsjett.shared.iBruk {
+            let kropp = try JSONSerialization.data(withJSONObject: body.merging(["handling": handling]) { _, ny in ny })
+            return try await PCBudsjett.shared.kall(kropp, langsom: API.langsomme.contains(handling))
+        }
         guard let s = session, s.sperre == nil else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
         for attempt in 0..<2 {

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct BudsjettView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var pc = PCBudsjett.shared
     @State var valgt: BudsjettKategori?
     @State var visOmMetoden = false
     @State var visInnboks = false
@@ -138,7 +139,19 @@ struct BudsjettView: View {
                     .id(store.manedIso)
                 } else {
                     List {
-                        if let t = store.frakoblet {
+                        if pc.iBruk {
+                            if !pc.apen && !pc.henter {
+                                Section {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        LaasOppKnapp()
+                                        if !store.ko.isEmpty {
+                                            Text(store.ko.count == 1 ? "1 endring venter" : "\(store.ko.count) endringer venter").font(.subheadline)
+                                        }
+                                    }
+                                    .listRowSeparator(.hidden)
+                                }
+                            }
+                        } else if let t = store.frakoblet {
                             // Uten nett: tallene er fra telefonen (30.11.2026). Korte linjer, ikke grå tekstvegg (gk-budsjett-31)
                             Section {
                                 Label {
@@ -218,6 +231,7 @@ struct BudsjettView: View {
             }
             .navigationTitle(Fmt.manedNavn(store.maned))
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(PCUndertittel())
             .toolbar { verktoy }
             // Måneden er tittelen; trykk på den for å bytte måned (Tor 30.11.2026)
             .toolbarTitleMenu {

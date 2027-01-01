@@ -25,6 +25,9 @@ En egen app som virker som You Need A Budget (YNAB), men henter transaksjonene r
 - Synk: pg_cron-jobben `budsjett-banksynk` kaller funksjonen kl. 05:50, 13:50 og 19:50 (norsk vintertid) med en nøkkel fra Vault (`budsjett_app_token`).
 - Beregningen ligger i databasen: `budsjett.oversikt(måned)`, `budsjett.beregn(måned)`, `budsjett.klar_til_fordeling(måned)`, `budsjett.pengealder()`, `budsjett.autokategoriser()`, `budsjett.foresla()`, `budsjett.skill_ut()`. Claude kan bruke dem direkte med SQL.
 
+## Budsjettet på PC-en (1.1.2027, ikke tatt i bruk)
+`Budsjett/PCBudsjett.swift` (delt med Mac). Uten adresse i Innstillinger → Sikkerhet brukes skyen som før. Med adresse (en `ts.net`-maskin) lages nøkkelen på PC-en fra passkeyen (PRF), og reservekoden vises én gang. Budsjettkallene går til PC-en først når den svarer `klar`, altså etter at tallene er flyttet. Låst PC virker som uten nett.
+
 ## Bank
 Tor registrerer en app hos Enable Banking (produksjon, «Activate by linking accounts») med redirect-URL
 `https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/budsjett/callback`. Banker kobles fra appen (Kontoer → + → Koble til bank) med BankID. Samtykket må fornyes omtrent hvert halvår (Innstillinger → sveip på banken → Forny).

@@ -1,0 +1,417 @@
+import SwiftUI
+import Felles
+import AuthenticationServices
+import CryptoKit
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+import UniformTypeIdentifiers
+#endif
+
+// MARK: - Budsjettet på PC-en (skisse A, Tor 1.1.2027)
+//
+// Uten adresse til PC-en virker appen som før. Med adresse settes nøkkelen opp på PC-en (reservekoden vises én gang).
+// Budsjettkallene går til PC-en først når den svarer «klar», altså etter at tallene er flyttet og kontrollert.
+// Nøkkelen kommer fra Tors passkey (PRF), sendes bare for å låse opp og lagres aldri.
+// Låst eller uten kontakt meldes som «ikke sendt», så lageret på enheten og køen virker som uten nett.
+
+private struct PCOppsett: Codable {
+    var adresse: String
+    var passkey: Data?
+    var iBruk = false
+}
+
+struct Reservekode: Identifiable {
+    let kode: String
+    var id: String { kode }
+}
+
+private struct PCStatus: Decodable {
+    var finnes: Bool
+    var klar: Bool
+    var sist_hentet: String?
+}
+
+private struct PCOkt: Decodable {
+    var okt: String?
+    var laas_etter_min: Int
+    var kode: String?
+}
+
+@MainActor
+final class PCBudsjett: ObservableObject {
+    static let shared = PCBudsjett()
+    static let tider = [15, 30, 60, 120, 240]
+    private static let ring = SynketNokkelring(tjeneste: "no.sparhell.budsjett.pc")
+    private static let salt = Data("budsjett-lokal/v1".utf8)
+
+    @Published private var oppsett: PCOppsett?
+    @Published private(set) var apen = false
+    /// Passkeyarket er oppe, eller PC-en spørres
+    @Published private(set) var jobber = false
+    @Published private(set) var henter = false
+    /// Øker når Tor ber om å låse opp (knappen, dra for å hente); `PCLaas` viser arket
+    @Published var onsket = 0
+    @Published var reservekode: Reservekode?
+    @Published private(set) var laasEtter = 60
+    @Published private(set) var finnes: Bool?
+    @Published private(set) var sistHentet = UserDefaults.standard.object(forKey: "pcSistHentet") as? Date
+    private var okt: String?
+    /// Arket kommer av seg selv bare én gang til appen har vært borte, eller til det er låst opp
+    private var spurtSelv = false
+    private let nett = URLSession(configuration: .ephemeral)
+
+    private init() { les() }
+
+    var adresse: String { oppsett?.adresse ?? "" }
+    var iBruk: Bool { oppsett?.iBruk ?? false }
+
+    /// Oppsettet følger med mellom enhetene gjennom iCloud-nøkkelringen
+    private func les() {
+        let ny = Self.ring.les("oppsett").flatMap { try? JSONDecoder().decode(PCOppsett.self, from: $0) }
+        if ny?.adresse != oppsett?.adresse { okt = nil; apen = false; finnes = nil }
+        oppsett = ny
+    }
+
+    private func lagre(_ ny: PCOppsett?) {
+        oppsett = ny
+        Self.ring.lagre(ny.flatMap { try? JSONEncoder().encode($0) }, "oppsett")
+    }
+
+    /// false når teksten ikke er en adresse til en av Tors egne maskiner. Tom tekst fjerner oppsettet.
+    func settAdresse(_ tekst: String) -> Bool {
+        var t = tekst.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while t.hasSuffix("/") { t.removeLast() }
+        if t.isEmpty {
+            if oppsett != nil { lagre(nil); okt = nil; apen = false; finnes = nil }
+            return true
+        }
+        if !t.contains("://") { t = "https://" + t }
+        guard Tailnett.godkjent(t) != nil else { return false }
+        guard t != oppsett?.adresse else { return true }
+        var ny = oppsett ?? PCOppsett(adresse: t)
+        ny.adresse = t
+        okt = nil; apen = false; finnes = nil
+        lagre(ny)
+        return true
+    }
+
+    // MARK: Nettet
+
+    private func send(_ sti: String, kropp: Data? = nil, frist: TimeInterval = 10) async throws -> (Int, Data) {
+        guard let url = Tailnett.godkjent(adresse) else { throw URLError(.cannotConnectToHost) }
+        var r = URLRequest(url: url.appendingPathComponent(sti))
+        r.timeoutInterval = frist
+        if let kropp {
+            r.httpMethod = "POST"
+            r.httpBody = kropp
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        if let okt { r.setValue("Bearer \(okt)", forHTTPHeaderField: "Authorization") }
+        let (data, svar) = try await nett.data(for: r, delegate: Tailnett.IngenVideresending())
+        return ((svar as? HTTPURLResponse)?.statusCode ?? 0, data)
+    }
+
+    /// Budsjettkallene når tallene ligger på PC-en. Samme svar som fra skyen.
+    func kall(_ kropp: Data, langsom: Bool) async throws -> Data {
+        guard okt != nil else { throw URLError(.cannotConnectToHost) }
+        let (kode, data) = try await send("budsjett", kropp: kropp, frist: langsom ? 90 : 20)
+        if kode == 401 { okt = nil; apen = false; throw URLError(.cannotConnectToHost) }
+        guard (200..<300).contains(kode) else { throw APIError.http(kode, String(data: data, encoding: .utf8) ?? "") }
+        return data
+    }
+
+    private func status() async throws -> PCStatus {
+        let (kode, data) = try await send("status")
+        guard kode == 200 else { throw APIError.http(kode, "") }
+        let s = try JSONDecoder().decode(PCStatus.self, from: data)
+        finnes = s.finnes
+        if let t = Fmt.datoFraTid(s.sist_hentet) {
+            sistHentet = t
+            UserDefaults.standard.set(t, forKey: "pcSistHentet")
+        }
+        // Først «klar» tar PC-en over. Går aldri av seg selv tilbake til skyen.
+        if s.klar, var o = oppsett, !o.iBruk { o.iBruk = true; lagre(o) }
+        return s
+    }
+
+    // MARK: Passkey
+
+    private func passkey(_ styrer: AuthorizationController) async throws -> Data {
+        var tilfeldig = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, tilfeldig.count, &tilfeldig)
+        let s = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: Supabase.passkeySted)
+            .createCredentialAssertionRequest(challenge: Data(tilfeldig))
+        s.userVerificationPreference = .required
+        // Samme passkey hver gang: en annen gir en annen nøkkel
+        if let id = oppsett?.passkey { s.allowedCredentials = [ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: id)] }
+        s.prf = .inputValues(ASAuthorizationPublicKeyCredentialPRFAssertionInput.InputValues(saltInput1: Self.salt))
+        guard case .passkeyAssertion(let a) = try await styrer.performRequest(s), let prf = a.prf else { throw Passkeyfeil() }
+        if var o = oppsett, o.passkey == nil { o.passkey = a.credentialID; lagre(o) }
+        return prf.first.withUnsafeBytes { Data($0) }
+    }
+
+    private struct Passkeyfeil: Error {}
+
+    private func apne(_ sti: String, _ styrer: AuthorizationController) async throws -> PCOkt? {
+        let hemmelighet = try await passkey(styrer)
+        let kropp = try JSONSerialization.data(withJSONObject: ["hemmelighet": hemmelighet.base64EncodedString()])
+        okt = nil
+        let (kode, data) = try await send(sti, kropp: kropp, frist: 30)
+        if kode == 401, var o = oppsett { o.passkey = nil; lagre(o) }   // feil passkey valgt: la Tor velge på nytt
+        guard kode == 200 else { throw APIError.http(kode, String(data: data, encoding: .utf8) ?? "") }
+        let svar = try JSONDecoder().decode(PCOkt.self, from: data)
+        okt = svar.okt; apen = true; laasEtter = svar.laas_etter_min; spurtSelv = false
+        return svar
+    }
+
+    private func meld(_ e: Error, _ store: Store) {
+        if e is CancellationError || (e as? ASAuthorizationError)?.code == .canceled { return }
+        if let u = e as? URLError {
+            if u.code == .cancelled { return }
+            store.settFeil("Får ikke kontakt med PC-en", kode: "Budsjett på PC-en · feil \(u.code.rawValue)")
+        } else if let a = e as? APIError, case .http(let kode, _) = a {
+            store.settFeil(kode == 401 ? "Passkeyen passer ikke til budsjettet på PC-en" : "PC-en svarte med en feil",
+                           kode: "Budsjett på PC-en · feil \(kode)")
+        } else {
+            store.settFeil("Passkeyen kunne ikke brukes", kode: "Passkey · feil \((e as NSError).code)", detaljer: String(describing: e))
+        }
+        store.provIgjen = { [weak self] in self?.onsket += 1 }
+    }
+
+    // MARK: Flyten
+
+    /// Appen kom fram: er PC-en i bruk og låst, kommer arket av seg selv
+    func framme(_ styrer: AuthorizationController, _ store: Store) async {
+        guard !jobber else { return }
+        les()
+        guard oppsett != nil, store.innlogget else { return }
+        do {
+            _ = try await status()
+        } catch {
+            if iBruk { meld(error, store) }
+            return
+        }
+        guard iBruk else { return }
+        if okt != nil, let (kode, _) = try? await send("sjekk", kropp: Data("{}".utf8)), kode == 200 { apen = true; return }
+        okt = nil; apen = false
+        guard !spurtSelv, !jobber else { return }
+        spurtSelv = true
+        await laasOpp(styrer, store)
+    }
+
+    /// Appen gikk i bakgrunnen: neste gang kommer arket av seg selv igjen
+    func borte() { if !jobber { spurtSelv = false } }
+
+    func laasOpp(_ styrer: AuthorizationController, _ store: Store) async {
+        guard iBruk, !jobber else { return }
+        jobber = true
+        defer { jobber = false }
+        do {
+            _ = try await apne("laas-opp", styrer)
+            store.feil = nil
+            henter = true
+            defer { henter = false }
+            await store.sendKo()
+            await store.last()
+            await store.synk()
+            _ = try await status()
+        } catch { meld(error, store) }
+    }
+
+    /// Første gang, etter at adressen er skrevet inn: nøkkelen lages på PC-en og reservekoden vises
+    func settOpp(_ styrer: AuthorizationController, _ store: Store) async {
+        guard oppsett != nil, !jobber else { return }
+        jobber = true
+        do {
+            let s = try await status()
+            if !s.finnes, let svar = try await apne("opprett", styrer) {
+                finnes = true
+                reservekode = svar.kode.map(Reservekode.init)
+            }
+            jobber = false
+            if iBruk, !apen { await laasOpp(styrer, store) }
+        } catch {
+            jobber = false
+            meld(error, store)
+        }
+    }
+
+    func settLaasetid(_ min: Int, _ store: Store) async {
+        do {
+            let kropp = try JSONSerialization.data(withJSONObject: ["min": min])
+            let (kode, _) = try await send("laasetid", kropp: kropp)
+            guard kode == 200 else { throw APIError.http(kode, "") }
+            laasEtter = min
+        } catch { meld(error, store) }
+    }
+
+    func laasNa(_ store: Store) async {
+        do {
+            let (kode, _) = try await send("laas", kropp: Data("{}".utf8))
+            guard kode == 200 || kode == 401 else { throw APIError.http(kode, "") }
+            okt = nil; apen = false; spurtSelv = true
+        } catch { meld(error, store) }
+    }
+
+    /// «Hentet i går 14:10», eller «Henter fra banken»
+    func undertittel(synker: Bool) -> String {
+        if henter || synker { return "Henter fra banken" }
+        guard let t = sistHentet else { return "Ikke hentet ennå" }
+        let dag: String
+        if Calendar.current.isDateInToday(t) { dag = "i dag" }
+        else if Calendar.current.isDateInYesterday(t) { dag = "i går" }
+        else { dag = t.formatted(.dateTime.day().month().locale(Locale(identifier: "nb_NO"))) }
+        return "Hentet \(dag) \(t.formatted(.dateTime.hour().minute().locale(Locale(identifier: "nb_NO"))))"
+    }
+}
+
+/// Legges på rotvisningen: viser passkeyarket når PC-en er i bruk
+struct PCLaas: ViewModifier {
+    @ObservedObject private var pc = PCBudsjett.shared
+    @EnvironmentObject var store: Store
+    @Environment(\.authorizationController) private var styrer
+    @Environment(\.scenePhase) private var fase
+
+    func body(content: Content) -> some View {
+        content
+            .task { await pc.framme(styrer, store) }
+            .onChange(of: pc.onsket) { Task { await pc.laasOpp(styrer, store) } }
+            #if os(macOS)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                Task { await pc.framme(styrer, store) }
+            }
+            #else
+            .onChange(of: fase) { _, ny in
+                if ny == .background { pc.borte() }
+                if ny == .active { Task { await pc.framme(styrer, store) } }
+            }
+            #endif
+    }
+}
+
+/// Undertittelen på budsjettsiden, bare når PC-en er i bruk
+struct PCUndertittel: ViewModifier {
+    @ObservedObject private var pc = PCBudsjett.shared
+    @EnvironmentObject var store: Store
+
+    func body(content: Content) -> some View {
+        if pc.iBruk { content.navigationSubtitle(pc.undertittel(synker: store.synker)) } else { content }
+    }
+}
+
+struct LaasOppKnapp: View {
+    @ObservedObject private var pc = PCBudsjett.shared
+
+    var body: some View {
+        Button { pc.onsket += 1 } label: { KnappEtikett(tekst: "Lås opp og hent", symbol: "touchid") }
+            .buttonStyle(.borderedProminent)
+            .disabled(pc.jobber)
+    }
+}
+
+/// Raden(e) i Innstillinger, felles for iPhone og Mac
+struct PCSikkerhetSeksjon: View {
+    @ObservedObject private var pc = PCBudsjett.shared
+    @EnvironmentObject var store: Store
+    @Environment(\.authorizationController) private var styrer
+    @State private var adresse = PCBudsjett.shared.adresse
+    @State private var ugyldig = false
+    @FocusState private var skriver: Bool
+
+    var body: some View {
+        Section {
+            TextField("Adresse til PC-en", text: $adresse)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                #endif
+                .focused($skriver)
+                .onSubmit { kobleTil() }
+                .onChange(of: skriver) { _, na in if !na { lagre() } }
+                .onDisappear { lagre() }
+                .sheet(item: $pc.reservekode) { r in ReservekodeArk(kode: r.kode) }
+            if !pc.adresse.isEmpty && pc.finnes != true && !pc.apen {
+                Button { kobleTil() } label: { Label("Koble til", systemImage: "link") }
+                    .disabled(pc.jobber)
+            }
+            if pc.apen {
+                Picker("Lås etter", selection: Binding(get: { pc.laasEtter }, set: { m in Task { await pc.settLaasetid(m, store) } })) {
+                    ForEach(PCBudsjett.tider, id: \.self) { m in Text(navn(m)).tag(m) }
+                }
+                Button { Task { await pc.laasNa(store) } } label: { Label("Lås nå", systemImage: "lock") }
+            } else if pc.iBruk {
+                LaasOppKnapp()
+            }
+        } header: {
+            Text("Sikkerhet")
+        } footer: {
+            if ugyldig { Text("Adressen må slutte på ts.net").foregroundStyle(.orange) }
+            else if !pc.adresse.isEmpty && pc.finnes == true && !pc.iBruk { Text("Tallene er ikke flyttet til PC-en ennå") }
+        }
+    }
+
+    private func navn(_ min: Int) -> String {
+        min < 60 ? "\(min) minutter" : (min == 60 ? "1 time" : "\(min / 60) timer")
+    }
+
+    private func lagre() { ugyldig = !pc.settAdresse(adresse) }
+
+    private func kobleTil() {
+        lagre()
+        if !ugyldig { Task { await pc.settOpp(styrer, store) } }
+    }
+}
+
+/// Reservekoden vises bare den ene gangen nøkkelen lages
+struct ReservekodeArk: View {
+    let kode: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var kopiert = false
+
+    /// Fire og fire grupper på hver linje
+    private var linjer: String {
+        let deler = kode.split(separator: "-")
+        return stride(from: 0, to: deler.count, by: 4).map { deler[$0..<min($0 + 4, deler.count)].joined(separator: "-") }.joined(separator: "\n")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Text("Ta vare på reservekoden").font(.headline)
+                Text("Den åpner budsjettet hvis passkeyen blir borte. Den vises bare nå.")
+                    .multilineTextAlignment(.center)
+                Text(linjer)
+                    .font(.title3).fontDesign(.monospaced)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+                    .fixedSize()
+                    .padding(12)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                Button { kopier(); kopiert = true } label: {
+                    KnappEtikett(tekst: kopiert ? "Kopiert" : "Kopier koden", symbol: "doc.on.doc", fyll: true)
+                }
+                .buttonStyle(.bordered)
+                Button { dismiss() } label: { KnappEtikett(tekst: "Jeg har lagret den", symbol: "checkmark", fyll: true) }
+                    .buttonStyle(.borderedProminent)
+                Text("Lim den inn som et notat i Apple Passord.").font(.footnote).foregroundStyle(.secondary)
+            }
+            .padding(20)
+        }
+        .frame(minWidth: 320, minHeight: 380)
+        .interactiveDismissDisabled()
+    }
+
+    private func kopier() {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(kode, forType: .string)
+        #else
+        // Bare på denne telefonen, og borte etter fem minutter
+        UIPasteboard.general.setItems([[UTType.plainText.identifier: kode]],
+                                      options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+        #endif
+    }
+}

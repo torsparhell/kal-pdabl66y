@@ -70,6 +70,8 @@ struct InnstillingerView: View {
                 Button { visOm = true } label: { Label("Slik virker budsjettet", systemImage: "questionmark.circle") }
             }
 
+            PCSikkerhetSeksjon()
+
             Section {
                 if let e = API.shared.session?.email { LabeledContent("Logget inn som", value: e) }
                 if store.loggUtNarSendt {
