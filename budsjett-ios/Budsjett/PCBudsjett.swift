@@ -38,6 +38,8 @@ private struct PCOkt: Decodable {
     var laas_etter_min: Int
     /// Reservekoden, så lenge PC-en ikke har fått vite at den er lagret
     var kode: String?
+    /// «slettet» eller «ligger»: banknøkkelen er lagt inn i hvelvet, og slik gikk det med fila
+    var banknokkel: String?
 }
 
 private struct PCFlytting: Decodable { var stemmer: Bool }
@@ -57,6 +59,7 @@ final class PCBudsjett: ObservableObject {
     /// Øker når Tor ber om å låse opp (knappen, dra for å hente); `PCLaas` viser arket
     @Published var onsket = 0
     @Published var reservekode: Reservekode?
+    @Published private(set) var banknokkel: String?
     @Published private(set) var kodeLagret = false
     /// Øker etter opplåsing med reservekoden; `PCLaas` kobler til passkeyen på nytt
     @Published private(set) var nyPasskeyOnsket = 0
@@ -126,8 +129,7 @@ final class PCBudsjett: ObservableObject {
     /// Skal kallet til PC-en? Er PC-en satt opp, går appen bare til skyen når PC-en selv har svart at den ikke har
     /// tallene ennå. Uten kontakt er appen frakoblet – den går aldri til skyen (Tor 1.1.2027).
     func viaPC() async throws -> Bool {
-        if iBruk { return true }
-        les()
+        les()   // adressen kan være fjernet eller endret på en annen enhet
         guard oppsett != nil else { return false }
         if iBruk { return true }
         if let i = ikkeKlar, i.adresse == adresse, Date().timeIntervalSince(i.tid) < 15 { return false }
@@ -196,6 +198,7 @@ final class PCBudsjett: ObservableObject {
         okt = svar.okt; apen = true; laasEtter = svar.laas_etter_min; spurtSelv = false
         kodeLagret = svar.kode == nil
         reservekode = svar.kode.map(Reservekode.init)
+        banknokkel = svar.banknokkel
     }
 
     private func meld(_ e: Error, _ store: Store) {
@@ -532,7 +535,9 @@ struct PCSikkerhetSeksjon: View {
             if ugyldig { Text("Adressen må slutte på ts.net").foregroundStyle(.orange) }
             else if pc.flyttet == true { Text("Tallene er flyttet. Antall og summer stemmer.") }
             else if pc.flyttet == false { Text("Stemmer ikke. Skyen brukes som før.").foregroundStyle(.orange) }
-            else if !pc.adresse.isEmpty && pc.finnes == true && !pc.iBruk { Text("Tallene er ikke flyttet til PC-en ennå") }
+            else if pc.apen && pc.banknokkel == "ligger" { Text("Banknøkkelen er lagt inn, men fila ligger igjen i Nedlastinger").foregroundStyle(.orange) }
+            else if !pc.adresse.isEmpty && pc.finnes == true && !pc.iBruk { Text(pc.apen && pc.banknokkel == "slettet" ? "Banknøkkelen er lagret kryptert og fila slettet. Tallene er ikke flyttet ennå." : "Tallene er ikke flyttet til PC-en ennå") }
+            else if pc.apen && pc.banknokkel == "slettet" { Text("Banknøkkelen er lagret kryptert og fila slettet") }
         }
     }
 

@@ -203,6 +203,44 @@ async function kobleTilPlanlagt(kontoId: string, nyeIder: string[]) {
   }
 }
 
+// ---------- vern ved ny app eller nytt samtykke (1.1.2027) ----------
+// Banken kan gi samme kjøp en ny referanse. Da skal det ikke inn en gang til oppå historikken. Like kjøp telles per dato,
+// beløp og banktekst: har banken to like og vi har ett, kommer det fortsatt ett nytt.
+const raaListe = (ra: any): any[] => {
+  if (typeof ra === "string") { try { return raaListe(JSON.parse(ra)); } catch { return []; } }
+  return Array.isArray(ra) ? ra.flatMap(raaListe) : ra && typeof ra === "object" ? [ra] : [];
+};
+function kjopsnokkel(r: { dato: unknown; belop: unknown; tekst?: string | null; ra?: unknown }) {
+  const t: any = raaListe(r.ra)[0];
+  const dag = String(t?.booking_date ?? t?.value_date ?? t?.transaction_date ?? r.dato).slice(0, 10);
+  const tekst = t ? [...(t.remittance_information ?? []), t.note, t.creditor?.name, t.debtor?.name].filter(Boolean).join(" ") : r.tekst ?? "";
+  const grov = `${dag}|${Number(r.belop).toFixed(2)}`;
+  return { grov, fin: `${grov}|${tekst.toLowerCase().replace(/[^0-9a-zæøå]/g, "")}` };
+}
+/** `har`: bankradene kontoen alt har. `rader`: det banken sendte nå. Svarer med de radene som skal inn. */
+function utenDobbeltforte(har: any[], rader: any[]) {
+  const kjent = new Map(har.map((h: any) => [h.eb_ref, h]));
+  const brukt = new Set<any>();
+  let ukjente: { r: any; n: ReturnType<typeof kjopsnokkel> }[] = [];
+  for (const r of rader) {
+    const n = kjopsnokkel(r), h = kjent.get(r.eb_ref);
+    if (h && kjopsnokkel(h).grov === n.grov) brukt.add(h);          // samme referanse, samme kjøp
+    // Referansen er gitt på nytt til et annet kjøp: uten eget navn ville det blitt borte i «on conflict»
+    else ukjente.push({ r: h ? { ...r, eb_ref: `${r.eb_ref}#${createHash("sha1").update(n.fin).digest("hex").slice(0, 12)}` } : r, n });
+  }
+  const ingenKjente = brukt.size === 0;                            // da er alle referansene byttet ut
+  const ledige = har.filter((h: any) => !brukt.has(h)).map((h: any) => ({ h, n: kjopsnokkel(h) }));
+  for (const felt of ingenKjente ? ["fin", "grov"] as const : ["fin"] as const) {
+    ukjente = ukjente.filter((u) => {
+      const i = ledige.findIndex((l) => l.n[felt] === u.n[felt]);
+      if (i < 0) return true;
+      ledige.splice(i, 1);
+      return false;
+    });
+  }
+  return ukjente.map((u) => u.r);
+}
+
 async function synkKobling(k: any, psu?: Record<string, string>, kategoriser = true) {
   const kontoer = await sql`select * from budsjett.kontoer where kobling_id = ${k.id} and eb_konto_uid is not null and not lukket and not manuell`;
   let nyeTotalt = 0;
@@ -259,8 +297,11 @@ async function synkKobling(k: any, psu?: Record<string, string>, kategoriser = t
       } while (cont && sider < 50);
 
       let nye = 0;
-      if (rader.length) {
-        const res = await sql`insert into budsjett.transaksjoner ${(sql as any)(rader, "konto_id", "dato", "belop", "motpart", "tekst", "kilde", "eb_ref", "ra")}
+      const inn = forste || !rader.length ? rader : utenDobbeltforte(await sql`
+        select eb_ref, dato::text dato, belop::float8 belop, tekst, ra from budsjett.transaksjoner
+        where konto_id = ${konto.id} and kilde = 'bank' and dato >= ${fra.toISOString().slice(0, 10)}::date - 5`, rader);
+      if (inn.length) {
+        const res = await sql`insert into budsjett.transaksjoner ${(sql as any)(inn, "konto_id", "dato", "belop", "motpart", "tekst", "kilde", "eb_ref", "ra")}
           on conflict (konto_id, eb_ref) do nothing returning id`;
         nye = res.length;
         if (nye) {
@@ -319,6 +360,15 @@ async function synkAlle(psu?: Record<string, string>) {
 
 // Legger kontoene fra en sesjon inn i budsjett.kontoer. Noen kortutstedere sender tom kontoliste
 // i svaret på /sessions – da hentes sesjonen og kontodetaljene på nytt.
+// Kontonummer i sammenlignbar form: norsk IBAN og de elleve sifrene er det samme, og maskerte kortnummer skrives likt
+const kontonummer = (x: unknown) => {
+  const s = String(x ?? "").replace(/[^0-9a-z*]/gi, "").toUpperCase().replace(/X/g, "*").replace(/^NO\d{2}(?=\d{11}$)/, "");
+  return s.length >= 8 ? s : "";
+};
+const kontonokler = (a: any): string[] => [a?.identification_hash ? `h:${a.identification_hash}` : "",
+  ...[a?.account_id?.iban, a?.account_id?.other?.identification, ...(a?.all_account_ids ?? []).map((i: any) => i?.identification)].map(kontonummer),
+].filter(Boolean);
+
 async function registrerKontoer(k: any, kontoer: any[], sessionId: string) {
   let liste: any[] = kontoer;
   if (!liste.length && sessionId) {
@@ -330,28 +380,40 @@ async function registrerKontoer(k: any, kontoer: any[], sessionId: string) {
       catch (_) { liste.push({ uid }); }
     }
   }
-  for (const a of liste) {
+  // Finn kontoene vi alt har før noe nytt lages. Ny app gir ny uid, og banken kan skrive nummeret i en annen form.
+  const finnes = await sql`select id, bank, navn, iban, lukket, eb_konto_uid, ra from budsjett.kontoer`;
+  const tatt = new Set<string>();
+  const treff = liste.filter((a: any) => a.uid).map((a: any) => {
+    const mine = kontonokler(a), navn = kontonavn(a, k.aspsp);
+    const ledig = finnes.filter((x: any) => !tatt.has(x.id));
+    const konto: any = ledig.find((x: any) => {
+      const deres = new Set([kontonummer(x.iban), ...raaListe(x.ra).flatMap(kontonokler)].filter(Boolean));
+      return mine.some((n) => deres.has(n));
+    }) ?? ledig.find((x: any) => x.eb_konto_uid === a.uid)
+      ?? (a.account_id?.iban || a.account_id?.other?.identification ? undefined : ledig.find((x: any) => x.bank === k.aspsp && x.navn === navn));
+    if (konto) tatt.add(konto.id);
+    return { a, konto, navn };
+  });
+  // Står det en konto igjen hos banken som ingen traff, kan en «ny» være den samme. Da lages den skjult: den hentes
+  // og telles ikke før Tor selv viser den, så historikken aldri dobles (og en skjult konto ikke dukker opp igjen).
+  const usikker = finnes.some((x: any) => x.bank === k.aspsp && !tatt.has(x.id) && (x.eb_konto_uid || x.iban));
+  for (const { a, konto, navn } of treff) {
     const uid = a.uid;
-    if (!uid) continue;
     const iban = a.account_id?.iban ?? a.account_id?.other?.identification ?? null;
-    const navn = kontonavn(a, k.aspsp);
     const type = /mastercard|kort|card|visa|norwegian|eurobonus/i.test(k.aspsp) && kontotype(a) === "brukskonto" ? "kredittkort" : kontotype(a);
-    const [fra] = iban
-      ? await sql`select id, lukket from budsjett.kontoer where iban = ${iban} limit 1`
-      : await sql`select id, lukket from budsjett.kontoer where eb_konto_uid = ${uid} or (bank = ${k.aspsp} and navn = ${navn}) limit 1`;
     let id: string;
-    if (fra) {
-      id = fra.id;
+    if (konto) {
+      id = konto.id;
       // En konto som finnes fra før, beholder «skjult» slik Tor har satt det. Før ble alle kontoer banken listet opp
       // synlige igjen ved «Forny» – og dermed hentet og talt med på nytt (feiljakt 2026-12-22-fe-budsjett-2).
       // «Skjult» er det eneste som holder en konto ute av bankhentingen, så det skal bare endres av Tor i appen.
       await sql`update budsjett.kontoer set eb_konto_uid = ${uid}, kobling_id = ${k.id}, ra = ${JSON.stringify(a)} where id = ${id}`;
     } else {
-      const [ny] = await sql`insert into budsjett.kontoer (navn, type, bank, kobling_id, eb_konto_uid, iban, pa_budsjett, ra)
-        values (${navn}, ${type}, ${k.aspsp}, ${k.id}, ${uid}, ${iban}, ${type !== "lan"}, ${JSON.stringify(a)}) returning id`;
+      const [ny] = await sql`insert into budsjett.kontoer (navn, type, bank, kobling_id, eb_konto_uid, iban, pa_budsjett, lukket, ra)
+        values (${navn}, ${type}, ${k.aspsp}, ${k.id}, ${uid}, ${iban}, ${type !== "lan"}, ${usikker}, ${JSON.stringify(a)}) returning id`;
       id = ny.id;
     }
-    if (type === "kredittkort" && !fra?.lukket) await sikreKortkategori(id, navn);
+    if (type === "kredittkort" && !(konto ? konto.lukket : usikker)) await sikreKortkategori(id, navn);
   }
   return liste.length;
 }
@@ -362,7 +424,8 @@ async function registrerKontoer(k: any, kontoer: any[], sessionId: string) {
 async function ryddErstattedeKoblinger(k: any) {
   const gamle = await sql`select id, eb_session_id from budsjett.bankkoblinger b
     where b.aspsp = ${k.aspsp} and b.id <> ${k.id} and b.status <> 'slettet'
-      and not exists (select 1 from budsjett.kontoer x where x.kobling_id = b.id)`;
+      and not exists (select 1 from budsjett.kontoer x where x.kobling_id = b.id and not x.lukket and not x.manuell)`;
+  // Skjulte og håndførte kontoer hentes ikke, så de holder ikke en gammel kobling i live (1.1.2027: ny app hos banken)
   for (const g of gamle) {
     if (g.eb_session_id) { try { await eb(`/sessions/${g.eb_session_id}`, { method: "DELETE" }); } catch (_) { /* ok */ } }
     await sql`update budsjett.bankkoblinger set status = 'slettet' where id = ${g.id}`;

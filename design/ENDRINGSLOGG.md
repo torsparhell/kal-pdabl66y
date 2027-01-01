@@ -1720,3 +1720,6 @@ Butikkdeler med avkryssede og forslag inni, sveip for Senere/Aldri, dra mellom b
 
 ## 1.1.2027 – Budsjett (iPhone og Mac): PC-en uten sky, forslag fra Lokal KI
 - Er PC-en satt opp, går appen ikke til skyen uten kontakt med den. Overskriften over et lokalt forslag er «Forslag fra Lokal KI». (Tor, «ja»). Angre: revert commiten.
+
+## 1.1.2027 – Budsjett (iPhone og Mac): banknøkkelen
+- Fottekst under Sikkerhet sier om nøkkelfila er lagret kryptert og slettet. (Tor). Angre: revert commiten.
