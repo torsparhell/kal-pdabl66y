@@ -11,7 +11,7 @@ struct ModellerSide: View {
 
     var body: some View {
         List {
-            if !motor.koblet || motor.feil != nil { Section { Toppmeldinger(motor: motor).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
+            if !motor.koblet { Section { Toppmeldinger(motor: motor).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
             if let t = motor.tilstand {
                 if t.kanVelge {
                     Section {
@@ -38,12 +38,22 @@ struct ModellerSide: View {
         .safeAreaBar(edge: .bottom) { if motor.kanVelgeFlere { Valglinje(motor: motor) } }
         .scrollEdgeEffectHidden(true, for: .bottom)
         .fastTopp(gruppert: true)
+        .feilOverst(motor, Self.egenSide)
         .animation(.snappy, value: motor.huk)
         .sensoryFeedback(.selection, trigger: motor.huk)
         .onAppear { motor.serModeller = true }
         .onDisappear { motor.serModeller = false }
         .navigationTitle("Modeller").tittelInline()
         .toolbar { ToolbarItem(placement: .soyleTopp) { Button("Innstillinger", systemImage: "gearshape") { ramme.gaaTil(.innstillinger) } } }
+    }
+
+    /// På Mac er dette feltet til høyre i vinduet, som alt viser den i midten
+    private static var egenSide: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
     }
 
     private func rad(_ m: Modell, _ t: Tilstand) -> some View {
@@ -460,7 +470,7 @@ struct LoggSide: View {
     let motor: Motor
     var body: some View {
         List(Array((motor.tilstand?.logg ?? []).reversed().enumerated()), id: \.offset) { _, l in Loggrad(l: l) }
-            .listeGruppert().refreshable { motor.nyttForsok() }.fastTopp(gruppert: true)
+            .listeGruppert().refreshable { motor.nyttForsok() }.fastTopp(gruppert: true).feilOverst(motor)
             .navigationTitle("Det som skjer").tittelInline()
     }
 }
@@ -521,6 +531,7 @@ struct InnstillingerSide: View {
         }
         .formStyle(.grouped)
         .fastTopp(gruppert: true)
+        .feilOverst(motor)
         .navigationTitle("Innstillinger").tittelInline()
         .sheet(isPresented: $loggInn) { LoggInnArk { konto = Konto.innlogging.innloggetSom } }
     }

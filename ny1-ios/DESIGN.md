@@ -87,3 +87,6 @@ På iPhone rulles et nytt spørsmål til toppen, og svaret skrives under uten at
 - Alle modeller kan velges i inkognito med de vanlige velgerne, også bildemodellen og modellen på MacBooken. «Aldri i inkognito» for bildemodellen gjelder ikke lenger.
 - Bildemodellen og modellen på MacBooken tas bare i inkognito når PC-en sier de kan (`inkognito: true`). Mac-en tas da av seg selv når ingen annen kan svare.
 - Det som velges i inkognito, huskes bare i minnet. Bilder laget i inkognito vises fra minnet: aldri på disk, i hurtiglager, widget eller logg, og uten «Del» og «Lagre». «Ny» virker.
+
+## Varsler fra PC-en synes overalt (Tor 1.1.2027, iPhone og Mac)
+- Den oransje linja (feil og varsler, også Skrivevakt og Sunshine) står fast øverst på hver side, over det som ruller, til han lukker den. Kontaktlinja er som før. På Mac bare i midten av vinduet.

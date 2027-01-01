@@ -136,6 +136,7 @@ struct SamtaleSide: View {
         }
         .safeAreaBar(edge: .top) { if let i = motor.ink { Inklinje(ramme: ramme, ink: i) } }
         .fastTopp()
+        .feilOverst(motor)
         .modifier(Samtaletittel(motor: motor, tittel: tittel, undertittel: undertittel) { visStatus = true })
         .toolbar { verktoy }
         .task(id: motor.ink.map { motor.svarer($0.id) } == true) {

@@ -208,16 +208,31 @@ struct FeilBanner: View {
             }
             .padding(12)
             .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 }
 
-/// Begge linjene øverst på en side
+/// Feil og varsler fra PC-en står fast øverst på hver side til han lukker dem, også når han har rullet (Tor 1.1.2027)
+private struct FeilOverst: ViewModifier {
+    let motor: Motor
+    let paa: Bool
+    func body(content: Content) -> some View {
+        content.safeAreaBar(edge: .top) {
+            if paa, motor.feil != nil {
+                FeilBanner(motor: motor).padding(.horizontal, 12).padding(.vertical, 6).frame(maxWidth: 760)
+            }
+        }
+        .animation(.snappy, value: motor.feil)
+    }
+}
+extension View { func feilOverst(_ motor: Motor, _ paa: Bool = true) -> some View { modifier(FeilOverst(motor: motor, paa: paa)) } }
+
+/// Linja om kontakten med PC-en, øverst i innholdet
 struct Toppmeldinger: View {
     let motor: Motor
     var body: some View {
-        VStack(spacing: 8) { KontaktLinje(motor: motor); FeilBanner(motor: motor) }
-            .animation(.snappy, value: motor.kontakt).animation(.snappy, value: motor.feil)
+        KontaktLinje(motor: motor).animation(.snappy, value: motor.kontakt)
     }
 }
 

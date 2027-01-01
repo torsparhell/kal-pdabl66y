@@ -37,6 +37,7 @@ struct StartSide: View {
         }
         .padding(16)
         .frame(maxWidth: 720).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .feilOverst(motor)
         .navigationTitle("Lokal KI")
         .dropDestination(for: URL.self) { u, _ in ramme.leggVed(u); return true }
     }
@@ -69,6 +70,7 @@ struct StartSide: View {
         .simultaneousGesture(TapGesture().onEnded { fokus = false })
         .safeAreaBar(edge: .bottom) { Skrivefelt(ramme: ramme, fokus: $fokus).frame(maxWidth: 744) }
         .fastTopp()
+        .feilOverst(motor)
         .navigationTitle("Lokal KI")
         .refreshable { motor.nyttForsok(); await motor.synk() }
         .dropDestination(for: URL.self) { u, _ in ramme.leggVed(u); return true }

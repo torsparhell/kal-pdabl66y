@@ -62,6 +62,7 @@ struct SamtalerSide: View {
             Button("Slett den lagrede samtalen for godt", role: .destructive) { motor.slettInkLagret(h.id) }
         }
         .fastTopp()
+        .feilOverst(motor, !felt)   // i sidefeltet på Mac står den alt i vinduet ved siden av
         .navigationTitle("Lokal KI")
         .toolbar {
             if !felt {
