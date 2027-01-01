@@ -149,3 +149,5 @@ Skisse av Plan godkjent; Tor ville også ha linja på forsiden. Dra-ned skal ikk
 - «Bruk reservekoden» (Tor 1.1.2027, «ja»): lenke under «Lås opp og hent» (låst side, Mac-sidemenyen og Innstillinger). Ark med ett kodefelt, «Lim inn», «Lås opp» og «Avbryt». Etterpå kobles passkeyen til på nytt.
 - Flyttingen: raden «Flytt tallene til PC-en» i Sikkerhet, bare når det er låst opp og reservekoden er lagret. Svaret står under: «Tallene er flyttet. Antall og summer stemmer.» eller «Stemmer ikke. Skyen brukes som før.» Skyen slettes ikke.
 - Reservekoden vises ved hver opplåsing til «Jeg har lagret den» er trykket.
+- (Tor «ja» 1.1.2027 21:47) Er PC-adressen satt, går iPhone og Mac aldri til skyen uten at PC-en selv har svart at den ikke har tallene. Uten kontakt er appen frakoblet (sist hentede tall, endringer i kø).
+- Fra PC-en gir Lokal KI forslagene: tryllestaven, flytteforslag og kategori for nye butikker («Forslag fra Lokal KI», må bekreftes). Nettsøk på butikknavn er ikke bygget.

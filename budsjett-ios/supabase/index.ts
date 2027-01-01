@@ -1265,7 +1265,7 @@ async function handling(navn: string, b: any, req: Request) {
       await sql`insert into budsjett.bankkoblinger (aspsp, land, state) values (${b.aspsp}, ${b.land ?? "NO"}, ${state})`;
       const r = await eb(`/auth`, {
         method: "POST",
-        body: JSON.stringify({ access: { valid_until: gyldig }, aspsp: { name: b.aspsp, country: b.land ?? "NO" }, state, redirect_url: CALLBACK, psu_type: "personal" }),
+        body: JSON.stringify({ access: { valid_until: gyldig }, aspsp: { name: b.aspsp, country: b.land ?? "NO" }, state, redirect_url: Deno.env.get("BUDSJETT_CALLBACK") ?? CALLBACK, psu_type: "personal" }),
       }, psu);
       return { url: r.url };
     }

@@ -1717,3 +1717,6 @@ Butikkdeler med avkryssede og forslag inni, sveip for Senere/Aldri, dra mellom b
 
 ## 1.1.2027 – Budsjett (iPhone og Mac): reservekoden og flyttingen til PC-en
 - «Bruk reservekoden» under «Lås opp og hent», ark med kodefelt, «Lim inn», «Lås opp». Rad «Flytt tallene til PC-en» i Sikkerhet. (Tor, «ja»). Angre: revert commiten.
+
+## 1.1.2027 – Budsjett (iPhone og Mac): PC-en uten sky, forslag fra Lokal KI
+- Er PC-en satt opp, går appen ikke til skyen uten kontakt med den. Overskriften over et lokalt forslag er «Forslag fra Lokal KI». (Tor, «ja»). Angre: revert commiten.

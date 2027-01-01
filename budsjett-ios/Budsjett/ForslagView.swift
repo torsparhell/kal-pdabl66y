@@ -273,7 +273,7 @@ struct ForslagKort: View {
                                 Spacer()
                             }
                         }
-                    } header: { Text("Claudes forslag") }
+                    } header: { Text(t.forslag?.kilde == "lokal" ? "Forslag fra Lokal KI" : "Claudes forslag") }
                 }
 
                 Section {

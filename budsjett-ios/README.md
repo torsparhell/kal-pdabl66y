@@ -28,7 +28,9 @@ En egen app som virker som You Need A Budget (YNAB), men henter transaksjonene r
 ## Budsjettet på PC-en (1.1.2027, ikke tatt i bruk)
 `Budsjett/PCBudsjett.swift` (delt med Mac). Uten adresse i Innstillinger → Sikkerhet brukes skyen som før. Med adresse (en `ts.net`-maskin) lages nøkkelen på PC-en fra passkeyen (PRF), og reservekoden vises én gang. Budsjettkallene går til PC-en først når den svarer `klar`, altså etter at tallene er flyttet. Låst PC virker som uten nett.
 
-Flyttingen (Innstillinger → Sikkerhet → «Flytt tallene til PC-en»): appen henter alt i skjema `budsjett` med din innlogging (handlingen `eksport`) og sender det til PC-en, som sammenligner rad for rad og svarer bare stemmer eller stemmer ikke. Skyen slettes ikke. Passkeyen borte: «Bruk reservekoden». Bankhenting fra PC-en er ikke satt opp ennå.
+Flyttingen (Innstillinger → Sikkerhet → «Flytt tallene til PC-en»): appen henter alt i skjema `budsjett` med din innlogging (handlingen `eksport`) og sender det til PC-en, som sammenligner rad for rad og svarer bare stemmer eller stemmer ikke. Skyen slettes ikke. Passkeyen borte: «Bruk reservekoden». Er adressen satt, går appen aldri til skyen uten at PC-en har svart at den ikke har tallene (`viaPC`).
+
+**Bankhenting fra PC-en:** Tor lager app hos Enable Banking på PC-en, med `https://<PC-adressen>/callback` som redirect URL, og lar nøkkelfila (`<app-id>.pem`) ligge i Nedlastinger. Programmet tar den inn i det krypterte hvelvet neste gang appen henter eller viser banker (opplåst), og fjerner fila. Bankene kobles så til på nytt. **Lokal KI:** regnekodens Claude-kall besvares i inkognito på PC-en og går aldri ut. Nye butikker får forslag etter henting (bare butikknavn og kategorinavn). Nettsøk finnes ikke ennå: det krever en egen funksjon i Lokal KI.
 
 ## Bank
 Tor registrerer en app hos Enable Banking (produksjon, «Activate by linking accounts») med redirect-URL

@@ -121,6 +121,24 @@ final class PCBudsjett: ObservableObject {
         return ((svar as? HTTPURLResponse)?.statusCode ?? 0, data)
     }
 
+    private var ikkeKlar: (tid: Date, adresse: String)?
+
+    /// Skal kallet til PC-en? Er PC-en satt opp, går appen bare til skyen når PC-en selv har svart at den ikke har
+    /// tallene ennå. Uten kontakt er appen frakoblet – den går aldri til skyen (Tor 1.1.2027).
+    func viaPC() async throws -> Bool {
+        if iBruk { return true }
+        les()
+        guard oppsett != nil else { return false }
+        if iBruk { return true }
+        if let i = ikkeKlar, i.adresse == adresse, Date().timeIntervalSince(i.tid) < 15 { return false }
+        let klar: Bool
+        do { klar = try await status().klar }
+        catch let e as URLError { throw e }
+        catch { throw URLError(.cannotConnectToHost) }
+        if !klar { ikkeKlar = (Date(), adresse) }
+        return klar
+    }
+
     /// Budsjettkallene når tallene ligger på PC-en. Samme svar som fra skyen.
     func kall(_ kropp: Data, langsom: Bool) async throws -> Data {
         guard okt != nil else { throw URLError(.cannotConnectToHost) }
