@@ -13,6 +13,7 @@
     "supabase/functions/_hjemki"
    ]
   },
+  {"slug":"lokal-ki-hus","mappe":"supabase/functions/lokal-ki-hus","verify_jwt":false},
   {
    "slug": "brev-faktura",
    "mappe": "supabase/functions/brev-faktura",
