@@ -47,7 +47,7 @@ private func hentPrognose(_ til: Date) async throws -> Prognose {
 
 /// Én framtidig måned som liste. `bunn` er det skjermen legger til nederst.
 struct PrognoseListe<Bunn: View>: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let maned: Date
     @ViewBuilder var bunn: () -> Bunn
     @State private var data: PrognoseManed?
@@ -393,7 +393,7 @@ struct PrognoseView: View {
 
 /// Ett år framover: hva som blir til overs hver måned, og hvor mye som er til rådighet – til ferie for eksempel
 struct FramoverView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var maneder: [PrognoseManed] = []
     @State private var feil = false
 
@@ -447,7 +447,7 @@ struct FramoverView: View {
 
 /// Det «Framover» regnet med for måneden, og hvorfor. Står på kategorisiden når måneden er kommet.
 struct AnslagForklaring: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let kategoriId: String
     var body: some View {
         if let a = store.oversikt?.anslag?.first(where: { $0.id == kategoriId }) {

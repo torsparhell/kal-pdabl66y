@@ -4,7 +4,7 @@ import Charts
 
 /// Plan og rapporter: grafer over tid (inntekt, utgifter, nettoformue), snitt, gjeld og langtidsmål.
 struct MacPlan: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var plan: Plan?
     @State private var data: Historikk?
     @State private var rapport: Rapport?
@@ -308,7 +308,7 @@ struct MacPlan: View {
 }
 
 struct MacMalRad: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let mal: Plan.Mal
 
     private var naa: Double {
@@ -341,7 +341,7 @@ struct MacMalRad: View {
 }
 
 struct MacLangtidsmal: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     let mal: Plan.Mal?
     @State private var navn = ""

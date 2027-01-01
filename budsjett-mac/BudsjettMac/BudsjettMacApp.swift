@@ -16,7 +16,7 @@ final class BudsjettAppDelegat: NSObject, NSApplicationDelegate {
 @main
 struct BudsjettMacApp: App {
     @NSApplicationDelegateAdaptor(BudsjettAppDelegat.self) private var delegat
-    @StateObject var store = Store()
+    @StateObject var store = Store.delt
 
     init() { Krasjrapport.start(app: "budsjett"); Feillogg.tilgang = { try? await API.shared.token() } }
 
@@ -127,7 +127,7 @@ enum Seksjon: Hashable {
 }
 
 struct Hovedvindu: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @ObservedObject private var pc = PCBudsjett.shared
     @State private var valgt: Seksjon? = .budsjett
     @State private var nyTransaksjon = false
@@ -295,7 +295,7 @@ struct Hovedvindu: View {
 // MARK: - Innlogging
 
 struct MacLogin: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State var email = UserDefaults.standard.string(forKey: "email") ?? ""
     @State var password = ""
     @State var busy = false

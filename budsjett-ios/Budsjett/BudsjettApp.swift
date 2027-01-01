@@ -33,7 +33,7 @@ struct BudsjettApp: App {
 }
 
 struct Hovedvisning: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     var body: some View {
         TabView {
             Tab("Budsjett", systemImage: "square.grid.2x2") { BudsjettView().angreBoble() }
@@ -51,7 +51,7 @@ struct Hovedvisning: View {
 }
 
 struct LoginView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State var email = UserDefaults.standard.string(forKey: "email") ?? ""
     @State var password = ""
     @State var busy = false

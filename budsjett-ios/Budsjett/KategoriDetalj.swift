@@ -2,7 +2,7 @@ import Felles
 import SwiftUI
 
 struct KategoriDetalj: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     let kategoriId: String
     @State var fordeltTekst = ""
@@ -135,7 +135,7 @@ struct KategoriDetalj: View {
 }
 
 struct FlyttPenger: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     let kategori: BudsjettKategori
     @State var retningInn = true
@@ -202,7 +202,7 @@ struct FlyttPenger: View {
 }
 
 struct MalEditor: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     let kategoriId: String
     @State var type = "ingen"

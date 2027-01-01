@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 
 struct PlanView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State var plan: Plan?
     @State var redigerMal: Plan.Mal?
     @State var nyttMal = false
@@ -148,7 +148,7 @@ struct SnittView: View {
 }
 
 struct MalRad: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let mal: Plan.Mal
 
     var naa: Double {
@@ -187,7 +187,7 @@ struct MalRad: View {
 }
 
 struct LangtidsmalEditor: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     let mal: Plan.Mal?
     @State var navn = ""
@@ -293,7 +293,7 @@ struct LangtidsmalEditor: View {
 
 /// Grafer over tid: inntekt (per person og annet), utgifter (valgfrie kategorier) og nettoformue.
 struct OverTidView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     typealias Visning = OverTidVisning
     @State var visning: Visning = .utgifter
     @State var data: Historikk?

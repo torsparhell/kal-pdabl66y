@@ -2,7 +2,7 @@ import Felles
 import SwiftUI
 
 struct InnstillingerView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     @State var fornyBank: String?
     @State var visOm = false
@@ -111,7 +111,7 @@ struct BankNavn: Identifiable { let navn: String; var id: String { navn } }
 
 /// Skjulte kontoer med «Vis igjen» per konto (designvalg punkt 21, Tor 12.12.2026).
 struct SkjulteKontoerView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
 
     var body: some View {
         List {
@@ -149,7 +149,7 @@ struct SkjulteKontoerView: View {
 }
 
 struct KategoriAdmin: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State var nyKategoriGruppe: GruppeInfo?
     @State var nyttNavn = ""
     @State var visNyGruppe = false
@@ -261,7 +261,7 @@ struct KategoriAdmin: View {
 }
 
 struct RegelView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State var regler: [Regel] = []
     @State private var lastet = false
     @State private var feil = false

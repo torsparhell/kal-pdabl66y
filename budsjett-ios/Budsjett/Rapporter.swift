@@ -13,7 +13,7 @@ struct PengealderHistorikk: Decodable {
 
 /// Inntekt og utgift per måned, med «til overs» under grafen
 struct InntektMotUtgiftView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var data: Historikk?
     @State private var feil = false
 
@@ -98,7 +98,7 @@ struct InntektMotUtgiftView: View {
 
 /// Alder på pengene over tid: høyere er bedre (YNAB-målet er 30 dager eller mer)
 struct PengealderView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var data: [PengealderHistorikk.Punkt]?
     @State private var feil = false
 

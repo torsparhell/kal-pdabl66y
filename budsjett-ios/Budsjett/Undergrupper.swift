@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Undergruppene i Diverse – her kan Tor skille ut det som er stort nok til å fortjene egen kategori.
 struct UndergrupperView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State var grupper: [Undergruppe] = []
     @State var skillUt: Undergruppe?
     @State var navn = ""

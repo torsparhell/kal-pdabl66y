@@ -4,7 +4,7 @@ import AppKit
 
 /// Meny for å sette kategori på én eller flere transaksjoner, gruppert som i budsjettet.
 struct KategoriMeny: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let tittel: String
     let velg: (String?) -> Void
 
@@ -28,7 +28,7 @@ struct KategoriMeny: View {
 // MARK: - Transaksjoner (alle eller én konto)
 
 struct MacTransaksjoner: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let kontoId: String?
     @State private var transaksjoner: [Transaksjon] = []
     @State private var valgte = Set<String>()
@@ -314,7 +314,7 @@ struct KategoriCelle: View {
 // MARK: - Til gjennomgang
 
 struct MacGjennomgang: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var liste: [Transaksjon] = []
     @State private var laster = true
     @State private var valgte = Set<String>()
@@ -568,7 +568,7 @@ private struct DelBelopFelt: View {
 }
 
 struct MacTransaksjonEditor: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     let eksisterende: Transaksjon?
     let kontoId: String?

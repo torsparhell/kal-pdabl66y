@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Lista over planlagte transaksjoner (Innstillinger → Planlagte)
 struct PlanlagteView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @ObservedObject private var lager = PlanlagteLager.shared
     @State private var redigerer: Planlagt?
 
@@ -64,7 +64,7 @@ struct PlanlagteView: View {
 
 /// Ny eller endret planlagt transaksjon. Eksisterende autolagres; ny lagres med «Legg til» (Avbryt forkaster).
 struct PlanlagtEditor: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @ObservedObject private var lager = PlanlagteLager.shared
     @Environment(\.dismiss) private var dismiss
     @State var planlagt: Planlagt

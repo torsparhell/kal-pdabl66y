@@ -3,7 +3,7 @@ import AuthenticationServices
 
 /// Innstillinger (⌘,): banker, kontoer, kategorier, regler og innlogging.
 struct MacInnstillinger: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     var body: some View {
         if store.innlogget {
             TabView {
@@ -22,7 +22,7 @@ struct MacInnstillinger: View {
 }
 
 private struct BankerFane: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var koble: BankNavn?
 
     struct BankNavn: Identifiable { var navn: String?; var id: String { navn ?? "ny" } }
@@ -69,7 +69,7 @@ private struct BankerFane: View {
 }
 
 private struct KontoerFane: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var nyKonto = false
     @State private var omdop: Konto?
     @State private var nyttNavn = ""
@@ -131,7 +131,7 @@ private struct KontoerFane: View {
 
 /// Skjulte kontoer med «Vis igjen» per konto (designvalg punkt 21, Tor 12.12.2026).
 struct MacSkjulteKontoer: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -162,7 +162,7 @@ struct MacSkjulteKontoer: View {
 }
 
 struct KategorierFane: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var nyIGruppe: GruppeInfo?
     @State private var nyGruppe = false
     @State private var omdop: KategoriInfo?
@@ -252,7 +252,7 @@ struct KategorierFane: View {
 }
 
 private struct ReglerFane: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var regler: [Regel] = []
     @State private var lastet = false
     @State private var valgte = Set<String>()
@@ -306,7 +306,7 @@ private struct ReglerFane: View {
 }
 
 private struct InnloggingFane: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var sporLoggUt = false
     var body: some View {
         Form {
@@ -334,7 +334,7 @@ private struct InnloggingFane: View {
 // MARK: - Koble til bank (BankID i nettleservindu)
 
 struct MacKobleBank: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     @Environment(\.webAuthenticationSession) private var webAuth
     let forhandsvalgt: String?
@@ -403,7 +403,7 @@ struct MacKobleBank: View {
 }
 
 struct MacNyKonto: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     @State private var navn = ""
     @State private var type = "brukskonto"

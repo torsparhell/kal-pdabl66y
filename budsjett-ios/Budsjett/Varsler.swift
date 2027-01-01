@@ -66,7 +66,7 @@ struct FeilBannerOverlay: ViewModifier {
 
 /// Banneret inni et ark. Ark ligger over rotvisningen, så feil som skjer i arket ble før vist bak det (gk-budsjett-04).
 struct ArkFeilBanner: ViewModifier {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     func body(content: Content) -> some View { content.modifier(FeilBannerOverlay(store: store)) }
 }
 
@@ -122,7 +122,7 @@ private struct UtenLinjeskift: ViewModifier {
 
 /// «Transaksjon slettet  Angre» nederst, som i Mail.
 struct AngreBoble: ViewModifier {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {

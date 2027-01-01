@@ -2,7 +2,7 @@ import SwiftUI
 import AuthenticationServices
 
 struct KontoerView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State var visKobleBank = false
     @State var visNyKonto = false
     @State var visInnstillinger = false
@@ -141,7 +141,7 @@ struct KontoRad: View {
 
 /// Transaksjonene på én konto, eller på alle kontoene når `konto` er nil (som MacTransaksjoner).
 struct KontoView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let konto: Konto?
     @State var transaksjoner: [Transaksjon] = []
     @State var sok = ""
@@ -367,7 +367,7 @@ struct TransaksjonRad: View {
 // MARK: - Bank
 
 struct KobleBankView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     @Environment(\.webAuthenticationSession) var webAuth
     @State var banker: [Bank] = []
@@ -450,7 +450,7 @@ struct KobleBankView: View {
 }
 
 struct NyKontoView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     @State var navn = ""
     @State var type = "brukskonto"

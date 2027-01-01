@@ -2,7 +2,7 @@ import SwiftUI
 
 
 struct BudsjettView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @ObservedObject private var pc = PCBudsjett.shared
     @State var valgt: BudsjettKategori?
     @State var visOmMetoden = false

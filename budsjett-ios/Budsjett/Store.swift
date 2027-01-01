@@ -10,8 +10,27 @@ import Security
 import WidgetKit
 import Network
 
+/// Slik henter visningene lageret (`@Lager var store: Store`). På iPhone er det vanlig `@EnvironmentObject`.
+/// På Mac leses det ene lageret direkte: 1.0.41 krasjet med Swifts feilstopp inne i SwiftUI mens en visning ble
+/// tegnet, mest trolig fordi en del av vinduet ikke fikk lageret med seg fra miljøet (krasjrapport 1.1.2027).
+/// Bruk aldri `@EnvironmentObject` direkte i kode Mac-appen deler.
+#if os(macOS)
+@MainActor @propertyWrapper
+struct Lager: DynamicProperty {
+    @ObservedObject private var store = Store.delt
+    init() {}
+    var wrappedValue: Store { store }
+    var projectedValue: ObservedObject<Store>.Wrapper { $store }
+}
+#else
+typealias Lager = EnvironmentObject<Store>
+#endif
+
 @MainActor
 final class Store: ObservableObject {
+    #if os(macOS)
+    static let delt = Store()
+    #endif
     @Published var innlogget = API.shared.isLoggedIn
     /// Måneden Tor så på sist huskes, så appen åpner der han var (Tor 13.12.2026, gk-budsjett-30)
     /// Sto han i måneden som var «nå», åpner appen i den nye måneden etter et månedsskifte – ellers ville januarlønna blitt

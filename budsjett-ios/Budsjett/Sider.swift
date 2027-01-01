@@ -28,7 +28,7 @@ private struct FlyttSvar: Decodable { var forslag: [String: String] }
 /// Delt knapp: trykk på beløpet fordeler med en gang, pila åpner de andre valgene.
 /// Bare på kategorien felles skylder penger (25.12.2026): fordel hele beløpet, eller en del av det, dit.
 struct BetalTilbake: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let kategori: BudsjettKategori
     @State private var del = ""
 
@@ -79,7 +79,7 @@ struct BetalTilbake: View {
 }
 
 struct FordelKnapp: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let kategori: BudsjettKategori
     var skrivBelop: (() -> Void)? = nil
     var flyttPenger: () -> Void
@@ -138,7 +138,7 @@ struct FordelKnapp: View {
 // MARK: - Posteringene i en kategori
 
 struct KategoriPosteringer<Topp: View>: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let kategori: BudsjettKategori
     var sok: String = ""
     @Binding var velger: Bool
@@ -344,7 +344,7 @@ struct KategoriPosteringer<Topp: View>: View {
 // MARK: - Inntekter
 
 struct InntekterView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let maned: Date
     @State private var data: Inntekter?
     @State private var feil = false
@@ -500,7 +500,7 @@ struct InntekterView: View {
 
 /// Linja om lønna under «Klar til fordeling»
 struct InntektStatus: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var data: Inntekter?
     var body: some View {
         HStack(spacing: 5) {

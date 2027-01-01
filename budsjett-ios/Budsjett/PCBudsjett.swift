@@ -388,7 +388,7 @@ final class PCBudsjett: ObservableObject {
 /// Legges på rotvisningen: viser passkeyarket når PC-en er i bruk
 struct PCLaas: ViewModifier {
     @ObservedObject private var pc = PCBudsjett.shared
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.authorizationController) private var styrer
     @Environment(\.scenePhase) private var fase
 
@@ -413,7 +413,7 @@ struct PCLaas: ViewModifier {
 /// Undertittelen på budsjettsiden, bare når PC-en er i bruk
 struct PCUndertittel: ViewModifier {
     @ObservedObject private var pc = PCBudsjett.shared
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
 
     func body(content: Content) -> some View {
         if pc.iBruk { content.navigationSubtitle(pc.undertittel(synker: store.synker)) } else { content }
@@ -492,7 +492,7 @@ struct ReservekodeInnArk: View {
 /// Raden(e) i Innstillinger, felles for iPhone og Mac
 struct PCSikkerhetSeksjon: View {
     @ObservedObject private var pc = PCBudsjett.shared
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.authorizationController) private var styrer
     @State private var adresse = PCBudsjett.shared.adresse
     @State private var ugyldig = false
@@ -557,7 +557,7 @@ struct PCSikkerhetSeksjon: View {
 struct ReservekodeArk: View {
     let kode: String
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var kopiert = false
 
     /// Fire og fire grupper på hver linje

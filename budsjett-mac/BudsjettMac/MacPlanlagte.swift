@@ -7,7 +7,7 @@ import AppKit
 /// skjemaet med beløp, mottaker, konto, kategori, dato, gjentakelse og notat (før kunne Mac bare legge til uten
 /// kategori og notat og ikke endre, gk-budsjett-34). Sletting med ⌫ eller «Slett valgte» gir angre-boble (gk-budsjett-26).
 struct PlanlagteFane: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @ObservedObject private var lager = PlanlagteLager.shared
     @State private var valgte = Set<String>()
     @State private var redigerer: Planlagt?
@@ -55,7 +55,7 @@ struct PlanlagteFane: View {
 /// Skjemaet for en planlagt transaksjon på Mac (samme felt som PlanlagtEditor på iPhone).
 /// Ny: Avbryt / Legg til. Eksisterende: autolagres når skjemaet lukkes eller appen legges bort.
 struct MacPlanlagtEditor: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @ObservedObject private var lager = PlanlagteLager.shared
     @Environment(\.dismiss) private var dismiss
     @State var planlagt: Planlagt

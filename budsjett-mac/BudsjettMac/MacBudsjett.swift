@@ -15,7 +15,7 @@ struct BudsjettRad: Identifiable, Hashable {
 /// Budsjettet som et regneark, som YNAB på datamaskinen: grupper som kan felles sammen,
 /// fordelt-kolonnen kan skrives rett i (også «+500»), og en inspektør til høyre for valgt kategori.
 struct MacBudsjett: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State private var valgt: String?
     @State private var visInspektor = true
     @AppStorage("macSammenslatte") private var sammenslattRa = "Kredittkortbetalinger"
@@ -282,7 +282,7 @@ struct FordeltCelle: View {
 /// Klar til fordeling som en rolig linje med farget prikk og beløp, lik iPhone – ikke helgrønt/helrødt felt
 /// (budsjett-ios/DESIGN.md, Tor 30.11.2026; gk-budsjett-24).
 struct KlarTilFordelingLinje: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     var body: some View {
         let hentet = store.oversikt != nil   // før de første tallene er hentet, vises ikke noe beløp
         let klar = store.oversikt?.klar_til_fordeling ?? 0
@@ -323,7 +323,7 @@ struct MacManedVelger: ToolbarContent {
 }
 
 struct SynkKnapp: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     var body: some View {
         Button { Task { await store.synk() } } label: {
             if store.synker { ProgressView().controlSize(.small) } else { Label("Hent fra banken", systemImage: "arrow.triangle.2.circlepath") }
@@ -336,7 +336,7 @@ struct SynkKnapp: View {
 // MARK: - Inspektør for én kategori
 
 struct MacKategoriInspektor: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let kategori: BudsjettKategori
     @State private var velger = false
     @State private var visMer = false
@@ -376,7 +376,7 @@ struct MacKategoriInspektor: View {
 }
 
 struct MacKategoriMer: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let kategori: BudsjettKategori
     @State private var flyttTekst = ""
     @State private var flyttInn = true

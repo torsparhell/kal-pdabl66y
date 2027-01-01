@@ -2,7 +2,7 @@ import Felles
 import SwiftUI
 
 struct TransaksjonEditor: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     let eksisterende: Transaksjon?
     let kontoId: String
@@ -231,7 +231,7 @@ enum KategoriValg: Hashable {
 }
 
 struct DelRad: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Binding var del: Del
     let ut: Bool
     @State var tekst = ""
@@ -266,7 +266,7 @@ struct DelRad: View {
 }
 
 struct KategoriVelger: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     @Binding var valg: KategoriValg
     let kontoId: String?

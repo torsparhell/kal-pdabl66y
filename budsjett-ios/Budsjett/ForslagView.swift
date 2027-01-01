@@ -3,7 +3,7 @@ import SwiftUI
 /// Til gjennomgang: transaksjoner som mangler kategori, og Claudes forslag gruppert etter undergruppe,
 /// så hele grupper kan godtas med ett trykk.
 struct InnboksView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @State var transaksjoner: [Transaksjon] = []
     @State var valgt: Transaksjon?
     /// En oppdelt transaksjon åpnes i skjemaet, der delene får kategori (kortet setter bare én på hele)
@@ -192,7 +192,7 @@ extension Transaksjon {
 
 /// Den antatte fordelingen til en faktura som ikke er gjennomgått ennå.
 struct VenterPaFakturaView: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     let t: Transaksjon
 
     var body: some View {
@@ -223,7 +223,7 @@ struct VenterPaFakturaView: View {
 
 /// Ett forslag: godta, velg et alternativ, skill ut som ny kategori eller skriv inn en egen.
 struct ForslagKort: View {
-    @EnvironmentObject var store: Store
+    @Lager var store: Store
     @Environment(\.dismiss) var dismiss
     let t: Transaksjon
     /// Kategorien som er valgt, og mottakeren når valget skal huskes. Innboksen lagrer og oppdaterer lista.
