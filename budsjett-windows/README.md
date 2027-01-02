@@ -17,10 +17,13 @@ Windows-utgaven av Budsjett (C#, WinUI 3). Den kan det samme som Mac-appen og se
 
 ## Bruk
 
-- **Innlogging:** samme e-post og passord som i Gjøreliste. Bankene er koblet på serveren og følger kontoen.
+- **Innlogging:** samme e-post og passord som i Gjøreliste.
+- **Tallene ligger på PC-en** (Visning), ikke i skyen. Første gang: skriv «Adresse til PC-en» (står i `status.txt` i budsjettmappa og på iPhone) og trykk «Koble til».
+- **Lås opp:** «Lås opp og hent», skann QR-koden fra Windows med iPhone og godkjenn. Bluetooth må være på begge steder. Én gang hver gang appen startes, og igjen etter «Lås etter» uten bruk. «Bruk reservekoden» virker alltid.
+- Krever Windows 11 23H2 eller nyere for QR-koden. Eldre: bruk reservekoden.
 - **X skjuler appen i systemkurven.** «Avslutt» ligger der.
 - **BankID** åpnes i nettleseren. Når du er ferdig der, kommer appen fram igjen. Skjer det ikke, åpner du den selv, og kontoene hentes.
-- **Uten nett**, eller når innloggingen er utløpt, vises de siste tallene. Endringer venter på PC-en og sendes når det går igjen, også om appen er lukket imens.
+- **Uten kontakt med PC-en** vises ingen gamle tall etter omstart: de lagres ikke på disken. Endringer som ikke er sendt, venter kryptert og sendes når appen er låst opp igjen. Er PC-en ikke satt opp ennå, virker appen mot skyen som før.
 - Filene på PC-en er kryptert for Windows-brukeren.
 
 ## Bygge og prøve

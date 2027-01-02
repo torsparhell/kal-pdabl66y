@@ -4,6 +4,7 @@ global using System.Linq;
 global using System.Threading;
 global using System.Threading.Tasks;
 global using Budsjett.Core;
+global using Budsjett.Core.Pc;
 global using Felles.App;
 global using Felles.Core;
 global using Microsoft.UI.Xaml;

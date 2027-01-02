@@ -8,7 +8,7 @@ namespace Budsjett.Win.Sider
         private static readonly (string Nokkel, string Navn)[] Faner =
         {
             ("banker", "Banker"), ("kontoer", "Kontoer"), ("skjulte", "Skjulte kontoer"), ("kategorier", "Kategorier"),
-            ("regler", "Regler"), ("planlagte", "Planlagte"), ("innlogging", "Innlogging"), ("stemme", "Stemme"),
+            ("regler", "Regler"), ("planlagte", "Planlagte"), ("innlogging", "Innlogging"), ("stemme", "Stemme"), ("sikkerhet", "Sikkerhet"),
         };
 
         private readonly BankerSide _banker;
@@ -82,6 +82,7 @@ namespace Budsjett.Win.Sider
                 case "planlagte": Planlagte(); break;
                 case "innlogging": Innlogging(); break;
                 case "stemme": Stemmen(); break;
+                case "sikkerhet": Sikkerhet(); break;
                 default: Banker(); break;
             }
         }
@@ -116,6 +117,60 @@ namespace Budsjett.Win.Sider
                         b.SistHentet == null ? null : Ui.Tekst(b.SistHentet, 13, Ui.Graa)),
                     Ui.Rad(8, forny, fjern).Med(p => p.VerticalAlignment = VerticalAlignment.Center)), 12));
             }
+        }
+
+        // ---- Sikkerhet ----
+
+        private void Sikkerhet()
+        {
+            Topp("Sikkerhet", "Budsjettet ligger på PC-en og låses opp med passkeyen på iPhone.");
+            if (H.Pc is not PcKlient pc)
+            {
+                Innhold.Children.Add(Ui.Avsnitt("Ikke med i prøvedata"));
+                return;
+            }
+            TextBox adresse = Ui.Felt("Adresse til PC-en", pc.Adresse, _ => { }, bredde: 380);
+            adresse.IsSpellCheckEnabled = false;
+            TextBlock feil = Ui.Tekst("Adressen må slutte på ts.net", 13, Ui.Farge(Fargetone.Oransje));
+            feil.Visibility = Visibility.Collapsed;
+            void Lagre()
+            {
+                // Tomt felt fjerner ikke adressen ved et uhell
+                if (adresse.Text.Trim().Length == 0 || adresse.Text.Trim() == pc.Adresse)
+                {
+                    feil.Visibility = Visibility.Collapsed;
+                    return;
+                }
+                feil.Visibility = pc.SettAdresse(adresse.Text) ? Visibility.Collapsed : Visibility.Visible;
+                L.Kjor(H.SporPcAsync);
+            }
+            adresse.LostFocus += (_, _) => Appvert.Vern("Adresse til PC-en", Lagre);
+            Ui.VedEnter(adresse, Lagre);
+            Innhold.Children.Add(Ui.Stabel(4, adresse, feil).Marg(Ui.Kant, 0, Ui.Kant, 12));
+            if (!pc.IBruk)
+            {
+                return;
+            }
+            (string hentet, bool gammel) = PcTekst.Hentet(pc.SistHentet, L.Naa);
+            Innhold.Children.Add(Ui.Tekst(hentet, 13, gammel ? Ui.Farge(Fargetone.Oransje) : Ui.Graa).Marg(Ui.Kant, 0, Ui.Kant, 12));
+            ComboBox etter = Ui.Rullevalg("Lås etter", new[] { ("15", "15 minutter"), ("30", "30 minutter"), ("60", "1 time"), ("120", "2 timer"), ("240", "4 timer") },
+                pc.LaasEtterMin.ToString(), v => L.Kjor(() => PcValget(() => pc.SettLaasetidAsync(int.Parse(v)))), overskrift: true, minst: 180);
+            etter.IsEnabled = pc.Apen;
+            Innhold.Children.Add(etter.Marg(Ui.Kant, 0, Ui.Kant, 12));
+            Innhold.Children.Add(Ui.Rad(8, Ui.Knapp("Lås nå", () => L.Kjor(() => PcValget(() => pc.LaasAsync())), "\uE72E", paa: pc.Apen)).Marg(Ui.Kant, 0, Ui.Kant, 20));
+        }
+
+        private async Task PcValget(Func<Task> gjor)
+        {
+            try
+            {
+                await gjor();
+            }
+            catch (PcFeil f)
+            {
+                Feilbanner.Vis("Budsjett på PC-en", f.Kode, f.Message, () => PcValget(gjor), f);
+            }
+            Oppfrisk();
         }
 
         // ---- Kontoer ----

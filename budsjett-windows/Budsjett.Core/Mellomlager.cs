@@ -44,11 +44,31 @@ public sealed class Mellomlager
     private readonly object _laas = new();
     private IReadOnlyList<Transaksjon>? _alle;
     private bool _alleLest;
+    private readonly Dictionary<string, (string Tekst, DateTimeOffset Tid)> _minne = new();
+    private bool _paaDisk = true;
 
     public Mellomlager(string mappe, IFilvern? vern = null)
     {
         _mappe = mappe;
         _vern = vern ?? new UtenVern();
+    }
+
+    /// <summary>
+    /// Av når tallene ligger på PC-programmet: ingenting av det som leses, skrives til disken, og det som lå der, slettes.
+    /// DPAPI stenger bare andre Windows-brukere ute, ikke andre programmer, så et lager på disk ville vist tall uten opplåsing.
+    /// </summary>
+    public bool PaaDisk
+    {
+        get { lock (_laas) return _paaDisk; }
+        set
+        {
+            lock (_laas)
+            {
+                if (_paaDisk == value) return;
+                _paaDisk = value;
+                SlettAlt();
+            }
+        }
     }
 
     internal static string Nokkel(string handling, JsonObject body)
@@ -71,9 +91,15 @@ public sealed class Mellomlager
         try
         {
             using var dok = JsonDocument.Parse(tekst);
-            return (dok.RootElement.Clone(), File.GetLastWriteTimeUtc(Path.Combine(_mappe, navn)));
+            return (dok.RootElement.Clone(), Tid(navn));
         }
         catch (JsonException) { return null; }
+    }
+
+    private DateTimeOffset Tid(string navn)
+    {
+        lock (_laas)
+            return !_paaDisk && _minne.TryGetValue(navn, out var m) ? m.Tid : File.GetLastWriteTimeUtc(Path.Combine(_mappe, navn));
     }
 
     /// <summary>Tømmer lageret ved utlogging.</summary>
@@ -83,6 +109,7 @@ public sealed class Mellomlager
         {
             _alle = null;
             _alleLest = true;
+            _minne.Clear();
             if (!Directory.Exists(_mappe)) return;
             foreach (var f in Directory.EnumerateFiles(_mappe))
             {
@@ -148,6 +175,7 @@ public sealed class Mellomlager
     {
         lock (_laas)
         {
+            if (!_paaDisk) return _minne.TryGetValue(navn, out var m) ? m.Tekst : null;
             try
             {
                 var fil = Path.Combine(_mappe, navn);
@@ -161,6 +189,7 @@ public sealed class Mellomlager
     {
         lock (_laas)
         {
+            if (!_paaDisk) { _minne[navn] = (tekst, DateTimeOffset.UtcNow); return; }
             // Går det ikke å lagre (full disk), virker appen som før med nett
             try { Atomisk.Skriv(Path.Combine(_mappe, navn), _vern.Lukk(tekst)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { }

@@ -32,6 +32,14 @@ det er nok, grått for null.
 
 **Ord:** aldri «…», ingen tekst kuttes. Teksten skal aldri antyde at appen flytter ekte penger.
 
+**Tallene på PC-en (2.1.2027, skisse B: skann med iPhone)**
+- Låst: blå topp med «Budsjett», «Budsjettet er låst», «Lås opp og hent» og «Bruk reservekoden». Ingen tall bak. QR-vinduet er Windows sitt eget og kommer når han trykker.
+- Samme passkey som på iPhone og Mac. Ingen Windows Hello og ingen PIN (Tor: «jeg liker ikke PIN»).
+- Første gang: «Adresse til PC-en» og «Koble til».
+- Innstillinger har «Sikkerhet»: adresse, «Hentet», «Lås etter», «Lås nå».
+- «Hentet i dag kl. 14:10» i toppen, oransje over 6 timer, aldri rødt.
+- Økta holdes bare i minnet, og tallene lagres ikke på disken.
+
 **Skjemaer:** «Avbryt» forkaster. Tilbake og Esc på et nytt skjema beholder det som kladd til neste gang. Endringer lagres når siden lukkes.
 
 **Stemme:** gjøres med en gang, med «Hørte «…» · Angre» i bobla nederst. Passer flere kategorier, vises de som knapper, og
@@ -50,3 +58,7 @@ grønn og utgift lilla. Én person eller kategori beholder fargen når en annen 
 Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fra Proton Authenticator», ett felt og «Tilbake», i det samme skjemaet. Sender av seg selv ved siste siffer. Feil kode: «Feil kode. Prøv igjen.» under feltet, og feltet tømmes. Tallene og endringene som venter røres ikke før koden er godtatt. Oppførselen er felles: `Kodefelt` i `windows-felles/Felles.App`. QR-koden settes opp i Gjøreliste på iPhone eller Mac.
 
 - 30.12.2026 (Tor): «Se etter ny versjon» står på knapperaden i toppen, sammen med de andre knappene, aldri i Innstillinger. Lys ramme og tekst; fylt lys med mørk tekst når en ny versjon er klar, så den aldri går i ett med toppen.
+
+## 2.1.2027: tallene på PC-en
+
+Tor valgte skisse B: «Nei jeg liker ikke PIN. Lag heler med scan av iphone.» Windows åpner budsjettet med passkeyen på iPhone gjennom Windows sitt QR-vindu (`webauthn.dll`, PRF). PC-programmet er uendret.

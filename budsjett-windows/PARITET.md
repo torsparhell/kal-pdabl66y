@@ -300,6 +300,12 @@ Med vilje ikke med: sletting, nullstilling, bankkobling og utlogging. En feilhø
 26. **«Banken er koblet til» sies bare når koblingen er aktiv.** Avbrytes den hos banken, sier siden fra, og han kan prøve igjen.
 27. **Det som blir sagt, lagres ikke på PC-en**, og feilloggen får verken beløp eller navn fra endringer som ikke ble lagret.
 
+### Budsjettet på PC-en (2.1.2027)
+
+- Passkeyen ligger på iPhone og brukes med QR-koden i Windows. Mac bruker Touch ID direkte, og det kommer av seg selv. Windows venter til han trykker «Lås opp og hent».
+- Windows har ikke «Flytt tallene til PC-en» og lager ikke ny passkey. Det gjøres på iPhone eller Mac.
+- Med PC-en i bruk spør ikke Windows skyen om noe er endret. Tallene hentes på nytt ved opplåsing, «Hent» og når vinduet kommer fram.
+
 ## 16. Kan ikke bli likt på Windows
 
 - **Innloggingsvinduet for BankID** blir standardnettleseren, ikke et vindu i appen.

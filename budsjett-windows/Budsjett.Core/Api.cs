@@ -60,6 +60,8 @@ public sealed partial class BudsjettFeil : Exception
     internal static BudsjettFeil Fra(Exception e, bool erInnlogget)
     {
         if (e is BudsjettFeil b) return b;
+        // PC-programmet er låst eller borte: ikke en utlogging, og endringene venter som uten nett
+        if (e is Pc.PcFeil p) return new(Feiltype.Nett, p.Message, p.Kode, null, p.IkkeSendt, e);
         // Innloggingen måtte fornyes, og det gikk ikke akkurat da: endringen gikk aldri ut. UtenNett sier ikke det
         if (erInnlogget && Kjede(e).OfType<SupabaseFeil>().FirstOrDefault(x => x.IkkeSendt && x.Status != 401) is { } venter)
             return new(Feiltype.Nett, venter.Message, "Innloggingen (Supabase) · " + (venter.Status is { } nr ? $"kode {nr}" : "ingen kontakt"), venter.Status, true, e);

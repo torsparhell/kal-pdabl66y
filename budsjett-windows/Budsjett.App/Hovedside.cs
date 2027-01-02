@@ -21,9 +21,10 @@ namespace Budsjett.Win
         private readonly Sidemeny _meny;
         private Innloggingsskjerm? _innlogging;
 
-        public Hovedside(Lager lager)
+        public Hovedside(Lager lager, Budsjett.Core.Pc.PcKlient? pc = null)
         {
             Lager = lager;
+            Pc = pc;
             _meny = new Sidemeny(lager);
             Children.Add(_plass);
 
@@ -54,6 +55,7 @@ namespace Budsjett.Win
             string side = lager.Innstillinger.Side ?? "budsjett";
             VisHovedside(side.StartsWith("konto:", StringComparison.Ordinal) && lager.Kontoer.All(k => "konto:" + k.Id != side) ? "budsjett" : side);
             VisInnlogging();
+            StartPc();
         }
 
         public Lager Lager { get; }
@@ -70,6 +72,7 @@ namespace Budsjett.Win
         {
             if (Lager.Innlogget)
             {
+                await SporPcAsync();
                 await _meny.LastAsync();
             }
         }
@@ -142,7 +145,8 @@ namespace Budsjett.Win
             Skjerm s = Oeverst;
             foreach (UIElement e in _plass.Children)
             {
-                e.Visibility = ReferenceEquals(e, s) || ReferenceEquals(e, _innlogging) ? Visibility.Visible : Visibility.Collapsed;
+                e.Visibility = ReferenceEquals(e, _innlogging) || ReferenceEquals(e, _laas) || (ReferenceEquals(e, s) && _laas == null)
+                    ? Visibility.Visible : Visibility.Collapsed;
             }
             foreach (Skjerm annen in _hovedsider.Values.Concat(_stabel))
             {
@@ -164,7 +168,7 @@ namespace Budsjett.Win
         /// <summary>Uten fokus i siden virker ikke Esc og de andre tastene.</summary>
         private void FokuserSiden(Skjerm s)
         {
-            if (XamlRoot == null || !ReferenceEquals(Oeverst, s) || _innlogging != null)
+            if (XamlRoot == null || !ReferenceEquals(Oeverst, s) || _innlogging != null || _laas != null)
             {
                 return;
             }
@@ -369,7 +373,7 @@ namespace Budsjett.Win
 
         // ---- Linjene i toppen: innlogging, uten nett og banktilgang ----
 
-        public string Linjestempel(bool rot) => $"{Lager.Innlogget}|{Lager.FrakobletTekst}|{(rot ? string.Join(",", _meny.Bankvarsler.Select(b => b.Tekst)) : "")}";
+        public string Linjestempel(bool rot) => $"{Lager.Innlogget}|{(rot && Pc?.IBruk == true ? HentetLinje().Tekst : "")}|{Lager.FrakobletTekst}|{(rot ? string.Join(",", _meny.Bankvarsler.Select(b => b.Tekst)) : "")}";
 
         public UIElement? Linjer(bool rot, UIElement? foran)
         {
@@ -383,6 +387,12 @@ namespace Budsjett.Win
             if (Lager.FrakobletTekst is string uten)
             {
                 p.Children.Add(Ui.Rad(8, new FontIcon { Glyph = "\uEB55", FontSize = 14, Foreground = Ui.Farge(Fargetone.Oransje) }, Ui.Tekst(uten, 13, Ui.Farge(Fargetone.Oransje))));
+            }
+            if (rot && Pc?.IBruk == true)
+            {
+                (string hentet, bool gammel) = HentetLinje();
+                _hentetSist = hentet;
+                p.Children.Add(Ui.Tekst(hentet, 13, gammel ? Ui.Farge(Fargetone.Oransje) : Ui.Topptekst));
             }
             if (rot)
             {
@@ -404,6 +414,7 @@ namespace Budsjett.Win
             if (vis && _innlogging == null)
             {
                 _innlogging = new Innloggingsskjerm(Lager, Lager.Oversikt == null ? null : LukkInnlogging);
+                Microsoft.UI.Xaml.Controls.Canvas.SetZIndex(_innlogging, 20);
                 _plass.Children.Add(_innlogging);
             }
             else if (!vis && !tvungen)
@@ -429,6 +440,16 @@ namespace Budsjett.Win
 
         private void Lager_Feil(Feilmelding f)
         {
+            // Låst er ikke en feil når låsen alt står over vinduet
+            if (Pc != null && f.Kode == "Budsjett på PC-en · låst")
+            {
+                VisLaas();
+                if (_laas != null)
+                {
+                    Lager.LukkFeil();
+                    return;
+                }
+            }
             Feilbanner.Skjul(Feilsted);
             Feilbanner.Vis(Feilsted, f.Kode, f.Melding, Lager.KanProveIgjen ? Lager.ProvIgjenAsync : null,
                 f.Detaljer == null ? null : new InvalidOperationException(f.Detaljer), loggtekst: f.Loggtekst);
@@ -446,6 +467,7 @@ namespace Budsjett.Win
                     break;
                 case nameof(Lager.Innlogget):
                     VisInnlogging();
+                    VisLaas();
                     if (!Lager.Innlogget && Lager.Oversikt == null)
                     {
                         Kladder.Clear();
@@ -528,7 +550,7 @@ namespace Budsjett.Win
                 a.Invoked += (_, e) =>
                 {
                     e.Handled = true;
-                    if (_innlogging == null)
+                    if (_innlogging == null && _laas == null)
                     {
                         Appvert.Vern("Hurtigtast", gjor);
                     }
@@ -562,7 +584,7 @@ namespace Budsjett.Win
 
         private void Tast_Ned(object sender, KeyRoutedEventArgs e)
         {
-            if (e.Handled || _innlogging != null)
+            if (e.Handled || _innlogging != null || _laas != null)
             {
                 return;
             }

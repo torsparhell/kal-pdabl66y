@@ -41,9 +41,15 @@ namespace Budsjett.Win
             Directory.CreateDirectory(mappe);
             var innstillinger = new Innstillingsfil<Innstillinger>(Path.Combine(mappe, "innstillinger.json"), Logg.Info);
             ISupabase supabase = Appvert.Supabase;
-            var lager = new Lager(supabase, mappe, innstillinger, new Dpapi(), Prove ? new Win.Prove.Proveklokke() : null);
+            // Tallene ligger på PC-en: budsjettkallene går dit, innloggingen og resten til Supabase som før
+            PcKlient? pc = Prove ? null : new PcKlient(new Innstillingsfil<PcValg>(Path.Combine(mappe, "pc.json"), Logg.Info));
+            var lager = new Lager(pc == null ? supabase : new PcSupabase(supabase, pc), mappe, innstillinger, new Dpapi(), Prove ? new Win.Prove.Proveklokke() : null);
+            if (pc != null)
+            {
+                PcSupabase.Koble(lager, pc);
+            }
             _lager = lager;
-            var side = new Hovedside(lager);
+            var side = new Hovedside(lager, pc);
             _side = side;
 
             Appvert.VinduetVises += (_, _) => lager.Kjor(FramkomstAsync);
@@ -83,6 +89,15 @@ namespace Budsjett.Win
             {
                 // Reserven når nettleseren ikke får åpne appen
                 await k.VinduFikkFokusAsync();
+            }
+            if (_side is { Pc: { IBruk: true } pc } side)
+            {
+                // Låst: ingenting å hente før Tor har skannet
+                await side.SporPcAsync();
+                if (!pc.Apen)
+                {
+                    return;
+                }
             }
             if (_lager is Lager l)
             {

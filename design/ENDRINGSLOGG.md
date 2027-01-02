@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 2.1.2027 | Budsjett Windows | Budsjettet hentes fra PC-en: låst-skjerm med «Lås opp og hent» (QR til iPhone) og «Bruk reservekoden», «Koble til PC-en», «Sikkerhet» i Innstillinger, «Hentet» i toppen | Tor valgte skisse B («Lag heler med scan av iphone»). Angres: `git revert` av «Budsjett Windows: tallene på PC-en» | se git | Ikke prøvd på Windows |
 | 1.1.2027 | Budsjett iPhone/Mac | Innstillinger har «Sikkerhet» med adresse til PC-en, «Lås etter» og «Lås nå». Med PC-en i bruk: Touch ID kommer av seg selv, «Lås opp og hent», reservekode første gang. Uten adresse som før | Tor valgte skisse A («Og lag skisse A», «Ja begge er greie»). Angres: `git revert` av «Budsjett: lås opp budsjettet på PC-en» | se git | Venter på PC-en |
 | 1.1.2027 | Lokal KI Mac | Bare usensurert modell på PC-en: send starter inkognito selv. «Inkognito» øverst i sidefeltet, og lista oppdateres | Tor meldte det som feil. Angres: `git revert` av «Lokal KI (ny1) Mac: rett til inkognito» | se git | Til utprøving |
 | 1.1.2027 | Lokal KI iPhone/Mac | Kortet «Modellen vil lese» har «Denne chatten» og «Alltid» for hele domenet. Ny side Innstillinger › Nettsteder | Tor godkjente skissen. Angres: `git revert` av «Lokal KI (ny1): godkjenn hele domenet» | se git | Til utprøving |
