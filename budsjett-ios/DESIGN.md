@@ -8,7 +8,7 @@
 Skrevet 20.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene.
 Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og faste regler (22.12.2026) og like utgaver (22.12.2026) og angrepila i «Framover» (25.12.2026) og rettinger etter skjermbilderunden (25.12.2026) og graf, stor skrift og navnelengde (25.12.2026)
 - **Innlogging (29.12.2026):** passkey, eller passord og kode. Se nederst.
-- **PC-en (1.1.2027):** uten adresse i Innstillinger som før. Se «Budsjettet på PC-en» nederst.
+- **PC-en (1.1.2027):** uten adresse i Innstillinger som før. «Slipp inn Windows» (2.1, bare iPhone). Se nederst.
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene står fast øverst når lista rulles (24.12.2026), med faste kolonnebredder (sju siffer og minus). Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
 - **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven fordeler hele måneden (mål og faktisk forbruk, forslag fra Claude), langt trykk gir de faste valgene; angreboble etterpå. (Smart fordeling 23.12.2026) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
@@ -151,3 +151,9 @@ Skisse av Plan godkjent; Tor ville også ha linja på forsiden. Dra-ned skal ikk
 - Reservekoden vises ved hver opplåsing til «Jeg har lagret den» er trykket.
 - (Tor «ja» 1.1.2027 21:47) Er PC-adressen satt, går iPhone og Mac aldri til skyen uten at PC-en selv har svart at den ikke har tallene. Uten kontakt er appen frakoblet (sist hentede tall, endringer i kø).
 - Fra PC-en gir Lokal KI forslagene: tryllestaven, flytteforslag og kategori for nye butikker («Forslag fra Lokal KI», må bekreftes). Nettsøk på butikknavn er ikke bygget.
+
+## Slipp inn Windows (Tor 2.1.2027, «9: Ja»; bare iPhone, ikke Mac)
+- Kortet kommer når appen åpnes, kommer i forgrunnen og rett etter opplåsing, og mens appen står åpen.
+- «Slipp inn Windows» ber alltid om Face ID på nytt. Avvis er en tekstlenke. Aldri rødt, ingen «…».
+- Koden skrives ikke inn noe sted, den er til å sammenligne med Windows-skjermen.
+- Forespørselen gjelder i to minutter. Er den utløpt, forsvinner kortet.

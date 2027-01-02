@@ -139,6 +139,7 @@ struct BudsjettView: View {
                     .id(store.manedIso)
                 } else {
                     List {
+                        PCParingKort()
                         if pc.iBruk {
                             if !pc.apen && !pc.henter {
                                 Section {

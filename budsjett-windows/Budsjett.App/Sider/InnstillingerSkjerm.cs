@@ -123,7 +123,7 @@ namespace Budsjett.Win.Sider
 
         private void Sikkerhet()
         {
-            Topp("Sikkerhet", "Budsjettet ligger på PC-en og låses opp med passkeyen på iPhone.");
+            Topp("Sikkerhet", "Budsjettet ligger på PC-en og låses opp ved å godkjenne på iPhone.");
             if (H.Pc is not PcKlient pc)
             {
                 Innhold.Children.Add(Ui.Avsnitt("Ikke med i prøvedata"));

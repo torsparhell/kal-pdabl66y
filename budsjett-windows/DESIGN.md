@@ -32,13 +32,14 @@ det er nok, grått for null.
 
 **Ord:** aldri «…», ingen tekst kuttes. Teksten skal aldri antyde at appen flytter ekte penger.
 
-**Tallene på PC-en (2.1.2027, skisse B: skann med iPhone)**
-- Låst: blå topp med «Budsjett», «Budsjettet er låst», «Lås opp og hent» og «Bruk reservekoden». Ingen tall bak. QR-vinduet er Windows sitt eget og kommer når han trykker.
-- Samme passkey som på iPhone og Mac. Ingen Windows Hello og ingen PIN (Tor: «jeg liker ikke PIN»).
+**Tallene på PC-en (2.1.2027, «Slipp inn Windows» fra iPhone)**
+- Låst: blå topp med «Budsjett», lås-ikon, «Venter på iPhone», stor tosifret kode, «Åpne Budsjett på iPhone» og «Bruk reservekoden». Ingen tall bak.
+- Koden kommer av seg selv når vinduet er framme. Utløpt (2 min), avvist eller låst mens appen er åpen: «Vis ny kode».
+- Godkjenningen huskes kryptert for Windows-brukeren til budsjettet låses på PC-en. Ingen Windows Hello, PIN eller QR.
 - Første gang: «Adresse til PC-en» og «Koble til».
 - Innstillinger har «Sikkerhet»: adresse, «Hentet», «Lås etter», «Lås nå».
 - «Hentet i dag kl. 14:10» i toppen, oransje over 6 timer, aldri rødt.
-- Økta holdes bare i minnet, og tallene lagres ikke på disken.
+- Ingen tall på disken.
 
 **Skjemaer:** «Avbryt» forkaster. Tilbake og Esc på et nytt skjema beholder det som kladd til neste gang. Endringer lagres når siden lukkes.
 
@@ -61,4 +62,6 @@ Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fr
 
 ## 2.1.2027: tallene på PC-en
 
-Tor valgte skisse B: «Nei jeg liker ikke PIN. Lag heler med scan av iphone.» Windows åpner budsjettet med passkeyen på iPhone gjennom Windows sitt QR-vindu (`webauthn.dll`, PRF). PC-programmet er uendret.
+Først prøvd: passkey med QR-kode (skisse B). Det går ikke på Visning (Windows 10, webauthn 2), så QR-koden er fjernet.
+Tor valgte deretter «Slipp inn Windows» fra iPhone («9: Ja»), og at godkjenningen huskes så lenge budsjettet er åpent
+(«La den løpe ut etter en time. Skissen er også bra»).

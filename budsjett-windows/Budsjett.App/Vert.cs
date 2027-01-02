@@ -42,7 +42,8 @@ namespace Budsjett.Win
             var innstillinger = new Innstillingsfil<Innstillinger>(Path.Combine(mappe, "innstillinger.json"), Logg.Info);
             ISupabase supabase = Appvert.Supabase;
             // Tallene ligger på PC-en: budsjettkallene går dit, innloggingen og resten til Supabase som før
-            PcKlient? pc = Prove ? null : new PcKlient(new Innstillingsfil<PcValg>(Path.Combine(mappe, "pc.json"), Logg.Info));
+            PcKlient? pc = Prove ? null : new PcKlient(new Innstillingsfil<PcValg>(Path.Combine(mappe, "pc.json"), Logg.Info),
+                vern: new Dpapi(), oktfil: Path.Combine(mappe, "pc.okt"));
             var lager = new Lager(pc == null ? supabase : new PcSupabase(supabase, pc), mappe, innstillinger, new Dpapi(), Prove ? new Win.Prove.Proveklokke() : null);
             if (pc != null)
             {

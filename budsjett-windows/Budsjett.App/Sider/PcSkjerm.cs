@@ -8,20 +8,22 @@ namespace Budsjett.Win.Sider
         private enum Del { Adresse, Laast, Kode }
 
         private readonly PcKlient _pc;
-        private readonly Func<Task> _laasOpp;
+        private readonly Action _nyKode;
+        private readonly Action _avbrytKode;
         private readonly Func<string, Task<string?>> _medKode;
         private readonly Func<string, Task<string?>> _kobleTil;
         private readonly StackPanel _plass = new StackPanel { Spacing = 16, Width = 380, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         private Del? _del;
         private bool _kode;
         private bool _endreAdresse;
-        private Button? _laasKnapp;
-        private bool _jobber;
+        private string? _vist;
+        private string _tittel = "Budsjettet er låst";
 
-        public Laasskjerm(PcKlient pc, Func<Task> laasOpp, Func<string, Task<string?>> medKode, Func<string, Task<string?>> kobleTil)
+        public Laasskjerm(PcKlient pc, Action nyKode, Action avbrytKode, Func<string, Task<string?>> medKode, Func<string, Task<string?>> kobleTil)
         {
             _pc = pc;
-            _laasOpp = laasOpp;
+            _nyKode = nyKode;
+            _avbrytKode = avbrytKode;
             _medKode = medKode;
             _kobleTil = kobleTil;
             Background = Ui.Bakgrunn;
@@ -41,7 +43,6 @@ namespace Budsjett.Win.Sider
                 return;
             }
             _del = del;
-            _laasKnapp = null;
             _plass.Children.Clear();
             switch (del)
             {
@@ -51,22 +52,41 @@ namespace Budsjett.Win.Sider
             }
         }
 
-        /// <summary>Står mens Windows viser QR-koden.</summary>
-        public void Venter(bool venter)
+        /// <summary>Han er på vei til reservekoden: ikke lag noen kode til iPhone imens.</summary>
+        public bool SkriverKode => _kode;
+
+        /// <summary>Koden Tor ser etter på iPhone.</summary>
+        public void VisKode(string kode)
         {
-            _jobber = venter;
-            if (_laasKnapp != null)
+            _vist = kode;
+            TegnLaast();
+        }
+
+        /// <summary>Ingen kode venter: si hvorfor, og tilby en ny.</summary>
+        public void UtenKode(string tittel)
+        {
+            _vist = null;
+            _tittel = tittel;
+            TegnLaast();
+        }
+
+        private void TegnLaast()
+        {
+            if (_del == Del.Laast)
             {
-                _laasKnapp.IsEnabled = !venter;
+                _plass.Children.Clear();
+                Laast();
             }
         }
 
         /// <summary>Får ikke kontakt: kanskje har PC-en fått et nytt navn.</summary>
         public void UtenKontakt()
         {
-            if (_del == Del.Laast && _plass.Children.Count < 5)
+            if (_del == Del.Laast && !_plass.Children.OfType<Button>().Any(k => (k.Tag as string) == "adresse"))
             {
-                _plass.Children.Add(Lenke("Endre adressen", () => _endreAdresse = true));
+                Button lenke = Lenke("Endre adressen", () => _endreAdresse = true);
+                lenke.Tag = "adresse";
+                _plass.Children.Add(lenke);
             }
         }
 
@@ -123,13 +143,31 @@ namespace Budsjett.Win.Sider
             _plass.Children.Add(Bred(Ui.Hovedknapp("Koble til", () => _ = Koble())));
         }
 
+        private static T Midt<T>(T e) where T : FrameworkElement
+        {
+            e.HorizontalAlignment = HorizontalAlignment.Center;
+            return e;
+        }
+
         private void Laast()
         {
-            _laasKnapp = Bred(Ui.Hovedknapp("Lås opp og hent", () => _ = _laasOpp(), "\uE785", paa: !_jobber));
-            _plass.Children.Add(Ui.Overskrift("Budsjettet er låst"));
-            _plass.Children.Add(Ui.Tekst("Windows viser en QR-kode. Skann den med kameraet på iPhone, og godkjenn med Face ID eller Touch ID.", 14, Ui.Graa));
-            _plass.Children.Add(_laasKnapp);
-            _plass.Children.Add(Lenke("Bruk reservekoden", () => _kode = true));
+            _plass.Children.Add(Midt(new FontIcon { Glyph = "\uE72E", FontSize = 40, Foreground = Ui.Graa }));
+            _plass.Children.Add(Midt(Ui.Overskrift(_vist == null ? _tittel : "Venter på iPhone")));
+            if (_vist is { } kode)
+            {
+                _plass.Children.Add(Midt(Ui.Tekst(kode, 72, fet: true)));
+                _plass.Children.Add(Midt(Ui.Tekst("Åpne Budsjett på iPhone", 14, Ui.Graa)));
+            }
+            else
+            {
+                _plass.Children.Add(Bred(Ui.Hovedknapp("Vis ny kode", _nyKode)));
+            }
+            _plass.Children.Add(Lenke("Bruk reservekoden", () =>
+            {
+                _kode = true;
+                _vist = null;
+                _avbrytKode();
+            }));
         }
 
         private void Reservekode()
@@ -167,15 +205,12 @@ namespace Budsjett.Win.Sider
             _plass.Children.Add(Ui.Knapp("Lim inn", () => _ = Lim(), "\uE77F"));
             _plass.Children.Add(feil);
             _plass.Children.Add(Bred(Ui.Hovedknapp("Lås opp", () => _ = Aapne())));
-            _plass.Children.Add(Lenke("Avbryt", () => _kode = false));
+            _plass.Children.Add(Lenke("Avbryt", () =>
+            {
+                _kode = false;
+                _nyKode();
+            }));
         }
 
-        /// <summary>Det åpnede budsjettet låses igjen: start på låst-siden, ikke i et gammelt kodefelt.</summary>
-        public void Nullstill()
-        {
-            _kode = false;
-            _endreAdresse = false;
-            _del = null;
-        }
     }
 }

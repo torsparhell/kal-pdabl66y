@@ -2,14 +2,15 @@ using Budsjett.Win.Sider;
 
 namespace Budsjett.Win
 {
-    /// <summary>Budsjettet på PC-en: låsen over vinduet, opplåsingen med iPhone og linja om når tallene er hentet.</summary>
+    /// <summary>Budsjettet på PC-en: låsen over vinduet, godkjenningen fra iPhone og linja om når tallene er hentet.</summary>
     internal sealed partial class Hovedside
     {
         private const string PcSted = "Budsjett på PC-en";
 
         private Laasskjerm? _laas;
         private bool _pcSvart;
-        private bool _laaserOpp;
+        private CancellationTokenSource? _paring;
+        private bool _avvist;
         private string _hentetSist = "";
 
         /// <summary>Null i prøvemodus.</summary>
@@ -50,7 +51,7 @@ namespace Budsjett.Win
             {
                 if (_laas == null)
                 {
-                    _laas = new Laasskjerm(Pc!, LaasOppAsync, LaasOppMedKodeAsync, KobleTilAsync);
+                    _laas = new Laasskjerm(Pc!, NyKode, AvbrytParing, LaasOppMedKodeAsync, KobleTilAsync);
                     Microsoft.UI.Xaml.Controls.Canvas.SetZIndex(_laas, 10);
                     _plass.Children.Add(_laas);
                     Boble.Skjul();
@@ -60,6 +61,8 @@ namespace Budsjett.Win
             }
             else if (_laas != null)
             {
+                AvbrytParing();
+                _avvist = false;
                 _plass.Children.Remove(_laas);
                 _laas = null;
                 Feilbanner.Skjul(PcSted);
@@ -85,6 +88,11 @@ namespace Budsjett.Win
                 Feilbanner.Skjul(PcSted);
                 VisLaas();
                 Oeverst.Oppfrisk();
+                // Koden kommer av seg selv bare når han har vinduet framme, ikke mens appen ligger i kurven
+                if (!_avvist && _laas?.SkriverKode == false && Appvert.Vindu?.AppWindow.IsVisible == true)
+                {
+                    _ = ParAsync();
+                }
             }
             catch (PcFeil f)
             {
@@ -95,41 +103,90 @@ namespace Budsjett.Win
 
         private void PcFeilet(PcFeil f, Func<Task> igjen) => Feilbanner.Vis(PcSted, f.Kode, f.Message, igjen, f);
 
-        /// <summary>Windows viser QR-koden, Tor skanner med iPhone, og så hentes tallene.</summary>
-        private async Task LaasOppAsync()
+        private void NyKode()
         {
-            if (Pc == null || _laaserOpp)
+            _avvist = false;
+            AvbrytParing();
+            _ = ParAsync();
+        }
+
+        private void AvbrytParing()
+        {
+            _paring?.Cancel();
+            _paring = null;
+        }
+
+        /// <summary>Viser koden og venter til iPhone svarer. Bare én om gangen.</summary>
+        private async Task ParAsync()
+        {
+            if (Pc == null || _paring != null || _laas == null || !Pc.IBruk || Pc.Apen)
             {
                 return;
             }
-            _laaserOpp = true;
-            _laas?.Venter(true);
-            Feilbanner.Skjul(PcSted);
+            var stopp = _paring = new CancellationTokenSource();
             try
             {
-                await Pc.LaasOppAsync(new PasskeyNokkel(() => Appvert.Vindushandtak, Pc));
-                await HentAltAsync();
+                Feilbanner.Skjul(PcSted);
+                Paring p = await Pc.StartParingAsync(Maskinnavn(), stopp.Token);
+                _laas?.VisKode(p.Kode);
+                while (true)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2), stopp.Token);
+                    Paringsvar svar;
+                    try
+                    {
+                        svar = await Pc.HentParingAsync(p, stopp.Token);
+                    }
+                    // Et kort brudd i nettet: prøv igjen så lenge koden gjelder
+                    catch (PcFeil) when (Lager.Naa < p.Utloper)
+                    {
+                        continue;
+                    }
+                    if (svar == Paringsvar.Godkjent)
+                    {
+                        await HentAltAsync();
+                        return;
+                    }
+                    if (svar == Paringsvar.Avvist)
+                    {
+                        _avvist = true;
+                        _laas?.UtenKode("Avvist på iPhone");
+                        return;
+                    }
+                    if (svar == Paringsvar.Utlopt)
+                    {
+                        _laas?.UtenKode("Koden er utløpt");
+                        return;
+                    }
+                }
             }
             catch (OperationCanceledException)
             {
             }
             catch (PcFeil f)
             {
-                PcFeilet(f, LaasOppAsync);
+                PcFeilet(f, ParAsync);
+                _laas?.UtenKode("Budsjettet er låst");
                 if (f.Kode.EndsWith("ingen kontakt", StringComparison.Ordinal))
                 {
                     _laas?.UtenKontakt();
                 }
             }
-            catch (Exception e)
-            {
-                Feilbanner.Vis(PcSted, e.GetType().Name + " · " + PasskeyNokkel.Utgave(0), "Passkeyen kunne ikke brukes. Bruk reservekoden.", LaasOppAsync, e);
-            }
             finally
             {
-                _laaserOpp = false;
-                _laas?.Venter(false);
+                if (ReferenceEquals(_paring, stopp))
+                {
+                    _paring = null;
+                }
+                stopp.Dispose();
             }
+        }
+
+        /// <summary>Navnet iPhone viser, for eksempel «Visning vil inn».</summary>
+        private static string Maskinnavn()
+        {
+            string n = Environment.MachineName;
+            return n.Length == 0 ? "Windows" : char.ToUpperInvariant(n[0]) + n[1..].ToLowerInvariant();
         }
 
         private async Task<string?> LaasOppMedKodeAsync(string kode)
@@ -168,7 +225,11 @@ namespace Budsjett.Win
                 PcFeilet(f, async () => await KobleTilAsync(adresse));
                 return f.Message;
             }
-            Appvert.PaaVinduet("Låsen", VisLaas);
+            Appvert.PaaVinduet("Låsen", () =>
+            {
+                VisLaas();
+                NyKode();
+            });
             return null;
         }
 

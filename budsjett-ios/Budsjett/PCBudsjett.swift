@@ -44,6 +44,17 @@ private struct PCOkt: Decodable {
 
 private struct PCFlytting: Decodable { var stemmer: Bool }
 
+#if os(iOS)
+/// Windows-appen ber om å slippe inn: navnet på PC-en og koden som står på skjermen der
+struct PCParing: Decodable, Equatable {
+    var id: String
+    var kode: String
+    var navn: String
+}
+
+private struct PCVenter: Decodable { var venter: PCParing? }
+#endif
+
 @MainActor
 final class PCBudsjett: ObservableObject {
     static let shared = PCBudsjett()
@@ -67,6 +78,9 @@ final class PCBudsjett: ObservableObject {
     @Published private(set) var flyttet: Bool?
     @Published private(set) var laasEtter = 60
     @Published private(set) var finnes: Bool?
+    #if os(iOS)
+    @Published private(set) var paring: PCParing?
+    #endif
     @Published private(set) var sistHentet = UserDefaults.standard.object(forKey: "pcSistHentet") as? Date
     private var okt: String?
     /// Arket kommer av seg selv bare én gang til appen har vært borte, eller til det er låst opp
@@ -229,7 +243,13 @@ final class PCBudsjett: ObservableObject {
             return
         }
         guard iBruk else { return }
-        if okt != nil, let (kode, _) = try? await send("sjekk", kropp: Data("{}".utf8)), kode == 200 { apen = true; return }
+        if okt != nil, let (kode, _) = try? await send("sjekk", kropp: Data("{}".utf8)), kode == 200 {
+            apen = true
+            #if os(iOS)
+            await sjekkParing()
+            #endif
+            return
+        }
         okt = nil; apen = false
         guard !spurtSelv, !jobber else { return }
         spurtSelv = true
@@ -247,6 +267,9 @@ final class PCBudsjett: ObservableObject {
         do {
             _ = try await apne("laas-opp", styrer)
             store.feil = nil
+            #if os(iOS)
+            await sjekkParing()   // kortet skal komme med en gang, før tallene er hentet
+            #endif
             try await hentAlt(store)
         } catch { meld(error, store) }
     }
@@ -385,6 +408,94 @@ final class PCBudsjett: ObservableObject {
     }
 }
 
+#if os(iOS)
+// MARK: Slipp inn Windows (Tor 2.1.2027, bare iPhone)
+
+extension PCBudsjett {
+    /// Venter Windows? Spørsmålet utsetter ikke låsingen på PC-en.
+    func sjekkParing() async {
+        guard iBruk else { return }
+        guard okt != nil else { if paring != nil { paring = nil }; return }
+        guard let (kode, data) = try? await send("paring/venter", kropp: Data("{}".utf8)) else { return }
+        if kode == 401 { okt = nil; apen = false; paring = nil; return }
+        let ny = kode == 200 ? (try? JSONDecoder().decode(PCVenter.self, from: data))?.venter : nil
+        if ny != paring { paring = ny }
+    }
+
+    /// Godkjenningen krever Face ID på nytt: en ny nøkkel fra passkeyen sendes sammen med økta
+    func slippInn(_ p: PCParing, _ styrer: AuthorizationController, _ store: Store) async {
+        guard !jobber else { return }
+        jobber = true
+        defer { jobber = false }
+        do {
+            let h = try await passkey(styrer)
+            let kropp = try JSONSerialization.data(withJSONObject: ["id": p.id, "hemmelighet": h.base64EncodedString()])
+            let (kode, data) = try await send("paring/godkjenn", kropp: kropp, frist: 30)
+            switch kode {
+            case 200:
+                inne(try JSONDecoder().decode(PCOkt.self, from: data))
+                paring = nil
+                store.feil = nil
+            case 400:
+                if var o = oppsett { o.passkey = nil; lagre(o) }   // feil passkey valgt: la Tor velge på nytt
+                throw APIError.http(401, "")
+            case 401:
+                okt = nil; apen = false; paring = nil
+                store.settFeil("Budsjettet har låst seg. Lås opp og prøv igjen", kode: "Slipp inn Windows · feil 401")
+                store.provIgjen = { [weak self] in self?.onsket += 1 }
+            case 410:
+                paring = nil
+                store.settFeil("Koden er utløpt. Be om en ny i Windows", kode: "Slipp inn Windows · feil 410")
+            default:
+                throw APIError.http(kode, "")
+            }
+        } catch {
+            meld(error, store)
+            // «Prøv igjen» skal godkjenne på nytt, ikke bare låse opp
+            if !(error is CancellationError) && (error as? ASAuthorizationError)?.code != .canceled {
+                store.provIgjen = { [weak self] in await self?.slippInn(p, styrer, store) }
+            }
+        }
+    }
+
+    func avvis(_ p: PCParing, _ store: Store) async {
+        do {
+            let kropp = try JSONSerialization.data(withJSONObject: ["id": p.id])
+            let (kode, _) = try await send("paring/avvis", kropp: kropp)
+            guard kode == 200 || kode == 401 else { throw APIError.http(kode, "") }
+            paring = nil
+        } catch { meld(error, store) }
+    }
+}
+
+/// Kortet øverst i Budsjett når Windows venter
+struct PCParingKort: View {
+    @ObservedObject private var pc = PCBudsjett.shared
+    @Lager var store: Store
+    @Environment(\.authorizationController) private var styrer
+
+    var body: some View {
+        if let p = pc.paring {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("\(p.navn) vil inn").font(.headline)
+                    Text("Kode på skjermen: \(p.kode)").font(.title3).monospacedDigit()
+                    Button { Task { await pc.slippInn(p, styrer, store) } } label: {
+                        KnappEtikett(tekst: "Slipp inn Windows", symbol: "desktopcomputer", fyll: true)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(pc.jobber)
+                    Button("Avvis") { Task { await pc.avvis(p, store) } }
+                        .buttonStyle(.borderless)
+                        .font(.subheadline)
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+}
+#endif
+
 /// Legges på rotvisningen: viser passkeyarket når PC-en er i bruk
 struct PCLaas: ViewModifier {
     @ObservedObject private var pc = PCBudsjett.shared
@@ -405,6 +516,13 @@ struct PCLaas: ViewModifier {
             .onChange(of: fase) { _, ny in
                 if ny == .background { pc.borte() }
                 if ny == .active { Task { await pc.framme(styrer, store) } }
+            }
+            // Står appen åpen, kommer kortet av seg selv når Windows spør
+            .task(id: fase) {
+                while fase == .active && !Task.isCancelled {
+                    await pc.sjekkParing()
+                    try? await Task.sleep(for: .seconds(3))
+                }
             }
             #endif
     }

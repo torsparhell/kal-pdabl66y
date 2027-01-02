@@ -26,7 +26,7 @@ En egen app som virker som You Need A Budget (YNAB), men henter transaksjonene r
 - Beregningen ligger i databasen: `budsjett.oversikt(måned)`, `budsjett.beregn(måned)`, `budsjett.klar_til_fordeling(måned)`, `budsjett.pengealder()`, `budsjett.autokategoriser()`, `budsjett.foresla()`, `budsjett.skill_ut()`. Claude kan bruke dem direkte med SQL.
 
 ## Budsjettet på PC-en (1.1.2027, ikke tatt i bruk)
-`Budsjett/PCBudsjett.swift` (delt med Mac). Uten adresse i Innstillinger → Sikkerhet brukes skyen som før. Med adresse (en `ts.net`-maskin) lages nøkkelen på PC-en fra passkeyen (PRF), og reservekoden vises én gang. Budsjettkallene går til PC-en først når den svarer `klar`, altså etter at tallene er flyttet. Låst PC virker som uten nett.
+`Budsjett/PCBudsjett.swift` (delt med Mac). Uten adresse i Innstillinger → Sikkerhet brukes skyen som før. Med adresse (en `ts.net`-maskin) lages nøkkelen på PC-en fra passkeyen (PRF), og reservekoden vises én gang. Budsjettkallene går til PC-en først når den svarer `klar`, altså etter at tallene er flyttet. Låst PC virker som uten nett. Venter Windows-appen, viser iPhone et kort øverst i Budsjett («Slipp inn Windows», ny Face ID, eller «Avvis»). Det krever PC-programmet med `/paring/`.
 
 Flyttingen (Innstillinger → Sikkerhet → «Flytt tallene til PC-en»): appen henter alt i skjema `budsjett` med din innlogging (handlingen `eksport`) og sender det til PC-en, som sammenligner rad for rad og svarer bare stemmer eller stemmer ikke. Skyen slettes ikke. Passkeyen borte: «Bruk reservekoden». Er adressen satt, går appen aldri til skyen uten at PC-en har svart at den ikke har tallene (`viaPC`).
 

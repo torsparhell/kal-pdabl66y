@@ -74,6 +74,9 @@ struct PrognoseListe<Bunn: View>: View {
 
     var body: some View {
         List {
+            #if os(iOS)
+            PCParingKort()
+            #endif
             if let d = data {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {

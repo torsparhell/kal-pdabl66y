@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Budsjett.Core.Pc;
@@ -12,7 +11,10 @@ namespace Budsjett.Core.Tests;
 public sealed class FalskPc : HttpMessageHandler
 {
     public const string Adresse = "https://maskin.nett-test.ts.net:9999";
-    public byte[] Passkey { get; } = RandomNumberGenerator.GetBytes(32);
+    /// <summary>Hva iPhone har gjort med forespørselen: null (ikke svart), «godkjent», «avvist» eller «utlopt».</summary>
+    public string? IPhone { get; set; }
+    public bool Gammel { get; set; }
+    private string? _billett;
     public bool Klar { get; set; } = true;
     public bool Borte { get; set; }
     public List<string> Stier { get; } = new();
@@ -28,14 +30,25 @@ public sealed class FalskPc : HttpMessageHandler
         if (Borte) throw new HttpRequestException(HttpRequestError.ConnectionError);
         var b = m.Content == null ? new JsonObject() : JsonNode.Parse(await m.Content.ReadAsStringAsync(avbryt))!.AsObject();
         static HttpResponseMessage Svar(int kode, string json) => new((HttpStatusCode)kode) { Content = new StringContent(json) };
-        bool Er(byte[]? n) => n != null && (string?)b["hemmelighet"] == Convert.ToBase64String(n);
         HttpResponseMessage Opp()
         {
             _okt = Guid.NewGuid().ToString("N");
             return Svar(200, new JsonObject { ["okt"] = _okt, ["laas_etter_min"] = 60 }.ToJsonString());
         }
         if (sti == "status") return Svar(200, new JsonObject { ["finnes"] = true, ["klar"] = Klar, ["apen"] = _okt != null }.ToJsonString());
-        if (sti == "laas-opp") return Er(Passkey) ? Opp() : Svar(401, "{}");
+        if (sti == "paring/start" && !Gammel)
+        {
+            (IPhone, _billett) = (null, Guid.NewGuid().ToString("N"));
+            return Svar(200, new JsonObject { ["id"] = "p1", ["kode"] = "42", ["billett"] = _billett, ["utloper_sek"] = 120 }.ToJsonString());
+        }
+        if (sti == "paring/hent")
+        {
+            if (_billett == null || (string?)b["billett"] != _billett || IPhone == "utlopt") return Svar(410, "{}");
+            if (IPhone == "avvist") return Svar(200, """{"avvist":true}""");
+            if (IPhone != "godkjent") return Svar(200, """{"venter":true}""");
+            _billett = null;
+            return Opp();
+        }
         if (sti == "laas-opp-kode") return (string?)b["kode"] == "TEST-KODE" ? Opp() : Svar(401, "{}");
         if (_okt == null || m.Headers.Authorization?.Parameter != _okt) return Svar(401, "{}");
         if (sti == "laas") { _okt = null; return Svar(200, "{}"); }
@@ -52,16 +65,24 @@ public sealed class FalskPc : HttpMessageHandler
 
 public class PcTester
 {
-    private sealed class Passkey(byte[] h) : IPcNokkel
+    private sealed class Vern : IFilvern
     {
-        public int Avvist { get; private set; }
-        public Task<byte[]> HentAsync(CancellationToken avbryt = default) => Task.FromResult(h.ToArray());
-        void IPcNokkel.Avvist() => Avvist++;
+        public string Lukk(string tekst) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(tekst).Reverse().ToArray());
+        public string Apne(string lukket) => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(lukket).Reverse().ToArray());
+    }
+
+    private static string Oktfil(Rigg r) => Path.Combine(r.Mappe, "pc.okt");
+
+    private static async Task SlippInn(PcKlient k, FalskPc pc)
+    {
+        var p = await k.StartParingAsync("Visning");
+        pc.IPhone = "godkjent";
+        Assert.Equal(Paringsvar.Godkjent, await k.HentParingAsync(p));
     }
 
     private static PcKlient Klient(Rigg r, FalskPc pc, bool adresse = true)
     {
-        var k = new PcKlient(new(Path.Combine(r.Mappe, "pc.json")), pc, r.Klokke);
+        var k = new PcKlient(new(Path.Combine(r.Mappe, "pc.json")), pc, r.Klokke, new Vern(), Oktfil(r));
         if (adresse) Assert.True(k.SettAdresse(FalskPc.Adresse));
         return k;
     }
@@ -128,27 +149,110 @@ public class PcTester
     }
 
     [Fact]
-    public async Task PasskeyenBrukerSammeDorSomIPhone()
+    public async Task InneNaarIPhoneGodkjenner()
     {
         using var r = new Rigg();
         var pc = new FalskPc();
         using var k = Klient(r, pc);
-        await k.LaasOppAsync(new Passkey(pc.Passkey));
+        var p = await k.StartParingAsync("Visning");
+        Assert.Equal("42", p.Kode);
+        Assert.Equal(Paringsvar.Venter, await k.HentParingAsync(p));
+        Assert.False(k.Apen);
+        pc.IPhone = "godkjent";
+        Assert.Equal(Paringsvar.Godkjent, await k.HentParingAsync(p));
         Assert.True(k.Apen);
         await k.KallAsync("kategorier", "{}");
         Assert.Equal("kategorier", (string?)pc.Budsjett.Single()["handling"]);
-        Assert.Contains("laas-opp", pc.Stier);
+        Assert.Equal(Paringsvar.Utlopt, await k.HentParingAsync(p));
+    }
+
+    [Theory]
+    [InlineData("avvist", Paringsvar.Avvist)]
+    [InlineData("utlopt", Paringsvar.Utlopt)]
+    public async Task AvvistOgUtloptGirIngenOkt(string iphone, Paringsvar svar)
+    {
+        using var r = new Rigg();
+        var pc = new FalskPc();
+        using var k = Klient(r, pc);
+        var p = await k.StartParingAsync("Visning");
+        pc.IPhone = iphone;
+        Assert.Equal(svar, await k.HentParingAsync(p));
+        Assert.False(k.Apen);
+        Assert.False(File.Exists(Oktfil(r)));
     }
 
     [Fact]
-    public async Task FeilPasskeyMeldesOgGlemmes()
+    public async Task EldrePcProgramSiesDetFraOm()
     {
         using var r = new Rigg();
-        using var k = Klient(r, new());
-        var feil = new Passkey(new byte[32]);
-        await Assert.ThrowsAsync<PcFeil>(() => k.LaasOppAsync(feil));
-        Assert.Equal(1, feil.Avvist);
+        using var k = Klient(r, new() { Gammel = true });
+        var f = await Assert.ThrowsAsync<PcFeil>(() => k.StartParingAsync("Visning"));
+        Assert.Contains("må oppdateres", f.Message);
+    }
+
+    [Fact]
+    public async Task ApneOgLukkeKreverIkkeNyGodkjenning()
+    {
+        using var r = new Rigg();
+        var pc = new FalskPc();
+        using (var forste = Klient(r, pc))
+        {
+            await forste.StatusAsync();
+            await SlippInn(forste, pc);
+        }
+        // Kryptert: verken økta eller adressen står lesbart
+        Assert.DoesNotContain("maskin", File.ReadAllText(Oktfil(r)));
+        r.Klokke.Frem(TimeSpan.FromMinutes(30));
+        using var igjen = Klient(r, pc);
+        Assert.True(igjen.Apen);
+        Assert.True(await igjen.SjekkAsync());
+        await igjen.KallAsync("kategorier", "{}");
+    }
+
+    [Fact]
+    public async Task EtterEnTimeUtenBrukMaaHanGodkjenneIgjen()
+    {
+        using var r = new Rigg();
+        var pc = new FalskPc();
+        using (var forste = Klient(r, pc))
+        {
+            await forste.StatusAsync();
+            await SlippInn(forste, pc);
+        }
+        r.Klokke.Frem(TimeSpan.FromMinutes(61));
+        using var igjen = Klient(r, pc);
+        Assert.False(igjen.Apen);
+        Assert.False(File.Exists(Oktfil(r)));
+    }
+
+    [Fact]
+    public async Task NaarPcenHarLaastSlettesOkta()
+    {
+        using var r = new Rigg();
+        var pc = new FalskPc();
+        using (var forste = Klient(r, pc))
+        {
+            await forste.StatusAsync();
+            await SlippInn(forste, pc);
+        }
+        pc.LaasSelv();
+        using var igjen = Klient(r, pc);
+        Assert.False(await igjen.SjekkAsync());
+        Assert.False(File.Exists(Oktfil(r)));
+    }
+
+    [Fact]
+    public async Task LaasNaaSletterOktaOgsaaUtenKontakt()
+    {
+        using var r = new Rigg();
+        var pc = new FalskPc();
+        using var k = Klient(r, pc);
+        await SlippInn(k, pc);
+        Assert.True(File.Exists(Oktfil(r)));
+        pc.Borte = true;
+        await Assert.ThrowsAsync<PcFeil>(() => k.LaasAsync());
         Assert.False(k.Apen);
+        Assert.False(File.Exists(Oktfil(r)));
     }
 
     [Fact]
@@ -170,7 +274,7 @@ public class PcTester
         var pc = new FalskPc();
         using var k = Klient(r, pc);
         await k.StatusAsync();
-        await k.LaasOppAsync(new Passkey(pc.Passkey));
+        await SlippInn(k, pc);
         var s = new PcSupabase(r.Nett, k);
         r.Klokke.Frem(TimeSpan.FromMinutes(59));
         Assert.False(k.LaasHvisUbrukt());
@@ -182,29 +286,6 @@ public class PcTester
         Assert.False(k.Apen);
         Assert.Equal(for_, pc.Stier.Count);
         Assert.Empty(r.Nett.Logg);
-    }
-
-    [Fact]
-    public void KlientdataHarSammeStedSomPasskeyen()
-    {
-        var d = JsonNode.Parse(PasskeyNokkel.Klientdata(new byte[] { 251, 255, 190 }))!;
-        Assert.Equal("webauthn.get", (string?)d["type"]);
-        Assert.Equal("https://torsparhell.github.io", (string?)d["origin"]);
-        Assert.Equal("-_--", (string?)d["challenge"]);
-    }
-
-    /// <summary>Tallene er regnet ut av webauthn.h for 64 biter. Flyttes et felt, leser Windows feil minne.</summary>
-    [Fact]
-    public void StrukturenePasserTilWindows()
-    {
-        static int F<T>(string felt) => (int)Marshal.OffsetOf<T>(felt);
-        Assert.Equal(32, Marshal.SizeOf<PasskeyNokkel.Saltpar>());
-        Assert.Equal(72, F<PasskeyNokkel.Hentevalg>("AvbrytId"));
-        Assert.Equal(80, F<PasskeyNokkel.Hentevalg>("Tillatt"));
-        Assert.Equal(104, F<PasskeyNokkel.Hentevalg>("Salt"));
-        Assert.Equal(152, F<PasskeyNokkel.Hentevalg>("Hint"));
-        Assert.Equal(32, F<PasskeyNokkel.Svaret>("Brukt"));
-        Assert.Equal(112, F<PasskeyNokkel.Svaret>("Hemmelighet"));
     }
 
     [Fact]
@@ -224,7 +305,7 @@ public class PcTester
         await k.StatusAsync();
         Assert.Equal(0, Directory.GetFiles(mappe).Length);
 
-        await k.LaasOppAsync(new Passkey(pc.Passkey));
+        await SlippInn(k, pc);
         await l.LastAsync();
         await Rigg.Ro(l);
         Assert.NotNull(l.Oversikt);
@@ -242,7 +323,7 @@ public class PcTester
         using var k = Klient(r, pc);
         var l = new Lager(new PcSupabase(r.Nett, k), r.Mappe, r.Innstillinger(), null, r.Klokke);
         PcSupabase.Koble(l, k);
-        await k.LaasOppAsync(new Passkey(pc.Passkey));
+        await SlippInn(k, pc);
         await l.LastAsync();
         await Rigg.Ro(l);
         pc.LaasSelv();
@@ -252,7 +333,7 @@ public class PcTester
         Assert.Equal("fordel", Assert.Single(l.Ko).Handling);
         Assert.Empty(r.Nett.Av("fordel"));
 
-        await k.LaasOppAsync(new Passkey(pc.Passkey));
+        await SlippInn(k, pc);
         await l.LastAsync();
         await Rigg.Ro(l);
         Assert.Empty(l.Ko);

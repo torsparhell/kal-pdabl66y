@@ -32,7 +32,7 @@ Tor 29.12.2026: appene skal ikke ha like funksjoner og design på tvers av platt
 ## Ulikt fra før (ikke gjennomgått på nytt)
 - Gjøreliste: unntakene i `gjoreliste-ios/DESIGN.md`; Windows: `gjoreliste-windows/PARITET.md`.
 - Almanakk og Budsjett for Windows: `almanakk-windows/PARITET.md`, `budsjett-windows/PARITET.md`.
-- Budsjett: «Budsjettet på PC-en» (lås opp med passkey, 1.1.2027) finnes på iPhone, Mac og Windows (2.1.2027). Windows: QR-kode til iPhone etter trykk (ingen Touch ID av seg selv), ingen «Flytt til PC-en».
+- Budsjett: «Budsjettet på PC-en» (lås opp med passkey, 1.1.2027) finnes på iPhone, Mac og Windows (2.1.2027). Windows slippes inn med kode fra iPhone («Slipp inn Windows», bare iPhone, ikke Mac) og har ingen «Flytt til PC-en».
 - Brev for Windows: ctx `brev-windows-paritet`.
 - Hjem: flisene på veggskjermen finnes ikke på nettsiden (`hjem-ios/DESIGN.md`).
 - Hjem: «Legg til» med ikoner, samlet Smartflis og Smartflis låst/åpen er bestilt bare for iPad og iPhone (Tor 29.12.2026). Koden ligger i `hjem-rn/`, som Android deler, så den kan følge med neste Android-utgave.
