@@ -9,6 +9,8 @@ uten nett. Bygg opplastingskøen eller en planlagt jobb starter, velges som alle
 leses, går de på GitHub som før (ingen har sjekket om Tor sitter i møte).
 Holder ikke anslaget, flytter mac-vakt.py kjøringen – høyst én gang. Et flyttet bygg kjennes igjen her og går dit det skal.
 Feiler lesingen av køen: Macen når den er ledig, ellers GitHub. Bygget stopper aldri av den grunn.
+BRYTEREN BARE_MACBOOK i maskinmodell.py (Tor 2.1.2027, prøveuke) går foran alt over: alltid Macen, flytt=nei, også i møter
+og med [ikke-mac]. Er Macen av, venter bygget i kø. Sett den til False for å få valget over tilbake.
 
 Miljø: RUNNER_TOKEN (Administration: read), ACTIONS_TOKEN (github.token), REPO, WORKFLOW, RUN_ID, og for prøvebygg APPER (JSON).
 Skriver til $GITHUB_OUTPUT: runs_on og mac (vanlige bygg), apper med runs_on per app (prøvebygg), flytt (ja = mac-vakt kan
@@ -25,6 +27,7 @@ MERKER = {"mac": ["self-hosted", "macOS", "ARM64"], "github": "xcode-27"}
 NAVN = {"mac": "MacBooken (torsmbp)", "github": "GitHub (xcode-27)"}
 BOT = "github-actions[bot]"
 FLYTTET = "flyttet av Mac-vakta, fordi det gikk for sent der den sto"
+BARE_MAC_GRUNN = "bare MacBooken (bryteren BARE_MACBOOK i maskinmodell.py, prøveuke fra 2.1.2027): er den av, venter bygget til den er tilbake"
 STILLE = "https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/mac-stille"
 
 
@@ -108,6 +111,8 @@ def tvunget(run, mote=i_mote):
 def velg(apper, slag):
     """{app: (sted, ferdig om, start om)}, grunn, kan flyttes."""
     alt = lambda s: {a: (s, 0.0, 0.0) for a in apper}
+    if M.BARE_MACBOOK:      # prøveuka fra 2.1.2027: aldri GitHub, aldri vakt. Er Macen av, venter bygget i kø til den er tilbake
+        return alt("mac"), BARE_MAC_GRUNN, False
     run = None
     try:
         run = M.hent("/actions/runs/" + os.environ["RUN_ID"])
@@ -148,7 +153,7 @@ def main():
     try:
         f, grunn, flytt = velg(apper, "prove" if prove else "full")
     except Exception as e:  # noqa: BLE001
-        f, grunn, flytt = {a: ("github", 0, 0) for a in apper}, f"maskinvalget feilet ({type(e).__name__}: {e})", False
+        f, grunn, flytt = {a: ("mac" if M.BARE_MACBOOK else "github", 0, 0) for a in apper}, f"maskinvalget feilet ({type(e).__name__}: {e})", False
     paa = {s: [a for a in apper if f[a][0] == s] for s in ("mac", "github")}
     hvor = " + ".join(NAVN[s] + (f" [{', '.join(paa[s])}]" if paa["mac"] and paa["github"] else "") for s in paa if paa[s])
     linje = f"Byggemaskin: {hvor} – {grunn}"
@@ -184,6 +189,12 @@ def selvtest():
             feil.append(navn)
     hvor = lambda f: {a: x[0] for a, x in f.items()}
     tom = [0.0] * 5
+    bryter, M.BARE_MACBOOK = M.BARE_MACBOOK, True
+    os.environ.pop("RUN_ID", None)      # med bryteren på spørres ingen: verken GitHub eller kalenderen
+    f, grunn, kan_flyttes = velg(["a-ios", "b-mac"], "prove")
+    sjekk("bryteren BARE_MACBOOK: alt på Macen", hvor(f), {"a-ios": "mac", "b-mac": "mac"})
+    sjekk("bryteren BARE_MACBOOK: vakta hoppes over (flytt=nei)", kan_flyttes, False)
+    M.BARE_MACBOOK = False      # resten av selvtesten prøver det vanlige valget, som bryteren kan snus tilbake til
     sjekk("Macen ledig: Macen", hvor(M.fordel([("a", 0.5, 2)], [0], tom, 0.5)), {"a": "mac"})
     sjekk("Macen av: GitHub", hvor(M.fordel([("a", 0.5, 2)], [], tom, 60)), {"a": "github"})
     sjekk("Macen opptatt i 2 min, GitHubs kø 40 min (22.12): Macen", hvor(M.fordel([("a", 0.5, 2)], [2], tom, 40)), {"a": "mac"})
@@ -239,6 +250,7 @@ def selvtest():
     sjekk("[ikke-mac] går foran alt", tvunget({"head_commit": {"message": "x [ikke-mac]"}, "event": "push"}, lambda: 1 / 0)[0], "github")
     os.environ.pop("ACTIONS_ID_TOKEN_REQUEST_URL", None)
     sjekk("uten GitHubs bevis (prøvebygg): kalenderen leses ikke", i_mote(), None)
+    M.BARE_MACBOOK = bryter
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
     return 1 if feil else 0
 

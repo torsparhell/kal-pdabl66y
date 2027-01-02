@@ -50,6 +50,7 @@ jobs:
       apper: ${{ steps.p.outputs.apper }}
       runs_on: ${{ steps.m.outputs.runs_on }}
       parallelt: ${{ steps.m.outputs.parallelt }}
+      vakt: ${{ steps.m.outputs.vakt }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,7 +76,8 @@ jobs:
 
   vakt:
     needs: plan
-    if: contains(needs.plan.outputs.runs_on, 'self-hosted')
+    # vakt = nei når bryteren BARE_MACBOOK står på (maskinmodell.py, prøveuke fra 2.1.2027): bildene venter på MacBooken
+    if: contains(needs.plan.outputs.runs_on, 'self-hosted') && needs.plan.outputs.vakt != 'nei'
     runs-on: ubuntu-latest
     timeout-minutes: 85
     permissions:

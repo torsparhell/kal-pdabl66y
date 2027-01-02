@@ -42,10 +42,11 @@ def maskin():
     import importlib
     v = importlib.import_module("velg-maskin")
     try:
-        run = v.M.hent("/actions/runs/" + os.environ["RUN_ID"])
-        if os.environ.get("TIL_GITHUB") == "true":
+        if v.M.BARE_MACBOOK:      # prøveuka fra 2.1.2027 (BYGG.md): aldri GitHub og ingen vakt, også når «github» er krysset av
+            sted, grunn = "mac", v.BARE_MAC_GRUNN
+        elif os.environ.get("TIL_GITHUB") == "true":
             sted, grunn = "github", "flyttet fordi Macen forsvant underveis"
-        elif "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
+        elif "[ikke-mac]" in ((v.M.hent("/actions/runs/" + os.environ["RUN_ID"]).get("head_commit") or {}).get("message") or ""):
             sted, grunn = "github", "[ikke-mac] i commit-meldingen"
         elif v.i_mote():
             sted, grunn = "github", "Tor sitter i møte (kalenderen)"
@@ -54,11 +55,12 @@ def maskin():
         else:
             sted, grunn = "github", "Macen er av eller uten nett"
     except Exception as e:  # noqa: BLE001
-        sted, grunn = "github", f"fikk ikke sjekket Macen ({type(e).__name__}: {e})"
+        sted, grunn = ("mac" if v.M.BARE_MACBOOK else "github"), f"fikk ikke sjekket Macen ({type(e).__name__}: {e})"
     print(f"Byggemaskin: {v.NAVN[sted]} – {grunn}")
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
         # Én simulator om gangen på Macen (16 GB), den bygger ofte noe annet også
-        f.write(f"runs_on={json.dumps(v.MERKER[sted])}\nparallelt={1 if sted == 'mac' else 3}\n")
+        f.write(f"runs_on={json.dumps(v.MERKER[sted])}\nparallelt={1 if sted == 'mac' else 3}\n"
+                f"vakt={'nei' if v.M.BARE_MACBOOK else 'ja'}\n")
 
 
 def vakt():

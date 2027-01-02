@@ -13,6 +13,11 @@ Feilene som ble rettet 22.12.2026 (ti prøvebygg sto i over en time hos GitHub m
 import datetime as dt, json, os, statistics, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+# BRYTEREN (Tor 2.1.2027, prøveuke til 9.1.2027, BYGG.md «Prøveuke: bare MacBooken»). True = alle Apple-bygg, prøvebygg og
+# skjermbilder går på MacBooken og VENTER i kø der når den er av. Ingenting går til GitHubs Mac-maskiner, heller ikke i møter
+# eller med [ikke-mac], og vaktene (mac-vakt, skjermbildenes vakt) hoppes over. Tilbake til slik det var: sett False.
+BARE_MACBOOK = True
+
 GITHUB_TAK = 5          # så mange Mac-jobber kjører GitHub samtidig for kontoen (målt 15.–22.12.2026)
 TIDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "byggetider.json")
 
