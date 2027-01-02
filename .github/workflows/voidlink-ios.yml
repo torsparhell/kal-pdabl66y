@@ -1,7 +1,9 @@
 # Bygger Moonbum, Tors utgave av VoidLink, og sender den til TestFlight.
 # Koden ligger i forken torsparhell/VoidLink-previously-moonlight-zwm (grenen tor). Her ligger bare
 # voidlink-ios/KILDE, som sier hvilken commit som bygges. Endres den på main, bygges appen.
-# Bygges BARE på GitHubs maskiner, aldri på MacBooken: koden kommer utenfra (BYGG.md, sikkerhet).
+# Bygger på MacBooken så lenge bryteren BARE_MACBOOK i .github/scripts/maskinmodell.py står på (Tor 2.1.2027: «Ja flytt moonbum
+# til MacBook også»), ellers på GitHubs maskiner (xcode-27) som før. Koden kommer utenfra; for ANNEN fremmed kode gjelder
+# fortsatt at den aldri skal kjøre på MacBooken (BYGG-MACBOOK.md, sikkerhet). Er MacBooken av, venter bygget i kø.
 # To jobber (gjennomgang 21.12.2026): «bygg» kjører den fremmede koden UTEN noen hemmeligheter og lager et usignert
 # arkiv. «last-opp» henter bare arkivet (ingen fork, ingen byggeskript, ingen Swift-plugins), og først der ligger
 # App Store-nøkkelen. Slik kan ikke kode fra forken eller undermodulene lese nøkkelen.
@@ -36,9 +38,32 @@ permissions:
   contents: read
 
 jobs:
+  # 0) MacBooken eller GitHub: leser bare bryteren. Ingen vakt og ingen flytting.
+  maskin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      runs_on: ${{ steps.m.outputs.runs_on }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - id: m
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_OUTPUT"
+          import json, sys
+          sys.path.insert(0, ".github/scripts")
+          import maskinmodell as M
+          print("runs_on=" + json.dumps(["self-hosted", "macOS", "ARM64"] if M.BARE_MACBOOK else "xcode-27"))
+          PY
+
   # 1) Fremmed kode: ingen hemmeligheter, ingen nøkkel, bare lesetilgang.
   bygg:
-    runs-on: xcode-27
+    needs: maskin
+    runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 50
     permissions:
       contents: read
@@ -161,15 +186,15 @@ jobs:
           path: ${{ runner.temp }}/archive.log
           if-no-files-found: ignore
 
-      - name: Rydd arkivet
+      - name: Rydd arkivet og den fremmede koden (blir ikke liggende på MacBooken)
         if: always()
-        run: rm -rf "$ARCHIVE" "$RUNNER_TEMP/Moonbum.xcarchive.tgz"
+        run: rm -rf "$ARCHIVE" "$RUNNER_TEMP/Moonbum.xcarchive.tgz" voidlink-src
 
   # 2) Nøkkelen: henter bare det ferdige arkivet. Forken og undermodulene sjekkes aldri ut her.
   last-opp:
-    needs: bygg
+    needs: [maskin, bygg]
     if: github.event_name == 'push' || inputs.last_opp
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(needs.maskin.outputs.runs_on) }}
     timeout-minutes: 30
     # actions: read – leser byggemerkene på utviklersertifikatene (rydd-sertifikater.py).
     permissions:
