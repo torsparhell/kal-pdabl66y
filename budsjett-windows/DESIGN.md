@@ -70,3 +70,6 @@ Tor valgte deretter «Slipp inn Windows» fra iPhone («9: Ja»), og at godkjenn
 
 ## Les inn faktura (Tor 2.1.2027)
 Knappen «Les inn faktura» øverst i Til gjennomgang når tallene ligger på PC-en. Et vindu med det samme innholdet som på iPhone.
+
+## Tryllestaven uten KI (Tor 2.1.2027)
+- «Dekk forbruk og fyll resten» er ren regning. KI bare bak den egne knappen «Spør Lokal KI» ved «Fordel automatisk», og bare når tallene ligger på PC-en.

@@ -190,6 +190,7 @@ Alle kalles med POST til `functions/v1/budsjett/<handling>`. Linjene er i `budsj
 | fordel_flere | 871 | **skriver** | ja |
 | flytt | 880 | **skriver**, legger til (kan ikke gjentas) | ja |
 | auto_fordel | 890 | **skriver** | ja |
+| fordel_ki | – | **skriver** | ja, aldri i kø |
 | fordel_smart | 1112 | **skriver** | ja, aldri i kø |
 | transaksjon_lagre | 937 | **skriver** (`ny_id`) | ja |
 | transaksjon_slett | 1021 | **skriver** | ja |

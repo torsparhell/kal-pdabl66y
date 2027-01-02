@@ -105,18 +105,28 @@ public sealed partial class Lager
     /// «Dekk mål og forbruk»: serveren fyller ut hele måneden. Legges ikke i køen: en fordeling som kommer av seg selv flere
     /// timer senere, ville overrasket. Angre legger de gamle beløpene tilbake.
     /// </summary>
-    public async Task FordelSmartAsync()
+    public Task FordelSmartAsync() => FordelAsync("fordel_smart", "er fordelt");
+
+    /// <summary>Den egne knappen «Spør Lokal KI» (2.1.2027): det eneste stedet KI foreslår fordelingen.</summary>
+    public Task FordelKiAsync() => FordelAsync("fordel_ki", "er fordelt av Lokal KI");
+
+    private bool _sporKi;
+    /// <summary>«Spør Lokal KI» pågår.</summary>
+    public bool SporKi { get => _sporKi; private set => Sett(ref _sporKi, value); }
+
+    private async Task FordelAsync(string handling, string ferdig)
     {
         if (Fordeler) return;
+        SporKi = handling == "fordel_ki";
         Fordeler = true;
         var maned = _maned;
         try
         {
             if (!await RiktigManedAsync()) return;
             var gamle = Oversikt!.Kategorier.ToList();
-            await SendNaAsync("fordel_smart", new JsonObject { ["maned"] = Dato.Iso(maned) });
+            await SendNaAsync(handling, new JsonObject { ["maned"] = Dato.Iso(maned) });
             await LastAsync();
-            TilbyAngre($"{Fmt.Maned(maned)} er fordelt", angre: () => LeggTilbakeAsync(maned, gamle));
+            TilbyAngre($"{Fmt.Maned(maned)} {ferdig}", angre: () => LeggTilbakeAsync(maned, gamle));
         }
         catch (Exception e)
         {
@@ -124,10 +134,10 @@ public sealed partial class Lager
             Vis(e, async () =>
             {
                 if (_maned != maned) await GaTilManed(maned);
-                await FordelSmartAsync();
+                await FordelAsync(handling, ferdig);
             });
         }
-        finally { Fordeler = false; }
+        finally { Fordeler = false; SporKi = false; }
     }
 
     private async Task LeggTilbakeAsync(DateOnly maned, IEnumerable<BudsjettKategori> gamle) =>

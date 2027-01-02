@@ -121,7 +121,7 @@ public sealed record Svar(JsonElement Data, DateTimeOffset? Frakoblet = null);
 public sealed class BudsjettApi
 {
     /// <summary>Handlinger som venter på banken eller Claude.</summary>
-    private static readonly HashSet<string> Langsomme = new() { "fordel_smart", "flytt_forslag", "faktura_les", "synk", "koble" };
+    private static readonly HashSet<string> Langsomme = new() { "fordel_smart", "fordel_ki", "flytt_forslag", "faktura_les", "synk", "koble" };
 
     private readonly ISupabase _supabase;
 

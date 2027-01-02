@@ -595,7 +595,7 @@ public sealed partial class Lager : Observerbar
     };
 
     /// <summary>Det som ikke skal sendes av seg selv senere: det ville gitt dobbel virkning, eller kommet overraskende.</summary>
-    private static bool SendesIkkeSenere(Endring e) => e.Handling is "fordel_smart" or "skill_ut" or "avstem" || KanIkkeGjentas(e.Handling, e.Body);
+    private static bool SendesIkkeSenere(Endring e) => e.Handling is "fordel_smart" or "fordel_ki" or "skill_ut" or "avstem" || KanIkkeGjentas(e.Handling, e.Body);
 
     // Endringer får et løpenummer når de gjøres. Køen holdes i den rekkefølgen, uansett hvilket svar som kommer først
     private long _nr;
@@ -814,7 +814,7 @@ public sealed partial class Lager : Observerbar
         {
             "fordel" => $"{Belop()} fordelt til {Kat(T("kategori_id"))} i {maned}",
             "flytt" => $"flyttingen av {Belop()} fra {Kat(T("fra_kategori_id"))} til {Kat(T("til_kategori_id"))} i {maned}",
-            "fordel_flere" or "auto_fordel" or "fordel_smart" => $"fordelingen for {maned}",
+            "fordel_flere" or "auto_fordel" or "fordel_smart" or "fordel_ki" => $"fordelingen for {maned}",
             "sett_kategori" => antall == 1 ? "kategorien på en transaksjon" : $"kategorien på {antall} transaksjoner",
             "godkjenn" => antall == 1 ? "godkjenningen av en transaksjon" : $"godkjenningen av {antall} transaksjoner",
             "transaksjon_lagre" => Rad("transaksjonen") + " på " + Belop(),

@@ -47,7 +47,7 @@ public sealed record Endring
             "fordel" => new[] { I(T("kategori_id")) },
             "fordel_flere" => Body["belop"] is JsonObject b ? b.Select(p => I(p.Key)).ToList() : Array.Empty<string>(),
             "flytt" => new[] { T("fra_kategori_id"), T("til_kategori_id") }.OfType<string>().Select(I).ToList(),
-            "auto_fordel" or "fordel_smart" => new[] { "m:" + (Maned ?? "") + Hele },
+            "auto_fordel" or "fordel_smart" or "fordel_ki" => new[] { "m:" + (Maned ?? "") + Hele },
             "prognose_sett" => new[] { "p:" + (Maned ?? "") + "|" + T("kategori_id") },
             _ => new[] { T("id"), T("ny_id") }.Concat(Ider).OfType<string>().Select(id => "r:" + id).ToList(),
         };

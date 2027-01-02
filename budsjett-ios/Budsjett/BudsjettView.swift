@@ -178,6 +178,13 @@ struct BudsjettView: View {
                             }
                                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 12))
                                 .listRowSeparator(.hidden)
+                            if !framtid || visVanlig {
+                                PCKIKnapp()
+                                    .buttonStyle(.bordered)
+                                    .font(.subheadline)
+                                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
+                                    .listRowSeparator(.hidden)
+                            }
                             NavigationLink { FramoverView() } label: { Label("Framover", systemImage: "calendar.badge.clock").font(.subheadline) }
                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
                                 .listRowSeparator(.hidden)

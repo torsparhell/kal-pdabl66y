@@ -462,7 +462,7 @@ async function callback(url: URL) {
 }
 
 // ---------- smart fordeling (23.12.2026) ----------
-// Tryllestaven: Claude lager et forslag til «fordelt» for ALLE kategoriene i måneden. Hva Claude skal gjøre, står i
+// «Spør Lokal KI» (egen knapp fra 2.1.2027): KI lager et forslag til «fordelt» for ALLE kategoriene i måneden. Hva Claude skal gjøre, står i
 // budsjett.innstillinger («fordel_modell»: ledetekst, modell, gulv) – det endres der, uten ny app. Kategoriene leses
 // fra databasen hver gang, så nye kategorier kommer med. Forslaget lagres i budsjett.fordel_forslag og gjenbrukes så
 // lenge grunnlaget er det samme (forbruk, mål, kategorier, ledetekst). Hva som alt er fordelt, inngår ikke.
@@ -548,23 +548,15 @@ async function fordelForslag(m: string) {
   return { ...g, oppsett, belop, nytt: true };
 }
 
-async function fordelSmart(m: string) {
-  const f = await fordelForslag(m);
-  // Tryllestaven tar aldri bort penger som alt er satt av (Tor 25.12.2026): bare økninger. Det som må dekkes (mål og
-  // forbruk) går først; resten av forslaget bare så langt det finnes penger til fordeling.
-  const rader = f.rader.map((k: any) => {
-    const mal = f.kategorier.find((x: any) => x.id === k.id)!.mal_behov;
-    const gulv = harGulv(f.oppsett, k.navn) ? Math.max(mal, k.spesial ? 0 : -(k.overfort + k.aktivitet)) : k.fordelt;
-    // Negativt fordelt = penger tatt ut igjen (f.eks. nedbetalt lån). De skal ikke legges tilbake.
-    const maa = k.fordelt < 0 ? k.fordelt : Math.max(k.fordelt, gulv);
-    return { k, maa, onske: k.fordelt < 0 ? maa : Math.max(maa, f.belop[k.id] ?? maa) };
-  });
-  let rest = f.pott - rader.reduce((s: number, r: any) => s + r.maa, 0);
+// Øker bare (Tor 25.12.2026), og ekstra ut over det som må dekkes deles bare av penger som finnes. Mangler det, får
+// alle like stor andel av ønsket sitt.
+async function brukFordeling(m: string, pott: number, rader: { k: any; maa: number; onske: number }[]) {
+  const rest = Math.max(0, pott - rader.reduce((s, r) => s + r.maa, 0));
+  const sum = rader.reduce((s, r) => s + r.onske - r.maa, 0);
+  const andel = sum > rest ? rest / sum : 1;
   const endringer: [string, number][] = [];
   for (const { k, maa, onske } of rader) {
-    const ekstra = Math.min(onske - maa, Math.max(0, rest));
-    rest -= ekstra;
-    const ny = Math.round((maa + ekstra) * 100) / 100;
+    const ny = Math.floor((maa + (onske - maa) * andel) * 100 + 0.001) / 100;
     if (ny - k.fordelt > 0.004) endringer.push([k.id, ny]);
   }
   await sql.begin(async (tx) => {
@@ -572,6 +564,36 @@ async function fordelSmart(m: string) {
       on conflict (kategori_id, maned) do update set belop = excluded.belop`;
   });
   return { ok: true, antall: endringer.length };
+}
+
+// Det som må dekkes: forbruk det ikke står penger til fra før, og målene. Negativt fordelt = penger tatt ut igjen
+// (f.eks. nedbetalt lån). De skal ikke legges tilbake.
+const maaHa = (k: any, mal: number, gulv: boolean) => k.fordelt < 0 ? k.fordelt
+  : Math.max(k.fordelt, gulv ? Math.max(mal, k.spesial ? 0 : -(k.overfort + k.aktivitet)) : k.fordelt);
+
+// Tryllestaven (Tor 2.1.2027): bare regning, ingen KI. Først forbruk og mål. Så fylles kategorier uten mål opp til det
+// de vanligvis bruker i måneden (snitt 12 md), der penger som står fra før, teller med.
+async function fordelSmart(m: string) {
+  const g = await fordelGrunnlag(m);
+  const [s] = await sql`select verdi from budsjett.innstillinger where id = 'fordel_modell'`;
+  const uten: string[] = (s?.verdi as any)?.uten_gulv ?? [];
+  const rader = g.rader.map((k: any) => {
+    const mal = g.kategorier.find((x: any) => x.id === k.id)!.mal_behov;
+    const maa = maaHa(k, mal, !uten.includes(k.navn));
+    const vanlig = k.spesial || k.mal_type || k.fordelt < 0 ? 0 : Number(k.snitt12 ?? 0) - Math.max(0, k.overfort);
+    return { k, maa, onske: Math.max(maa, Math.round(vanlig * 100) / 100) };
+  });
+  return brukFordeling(m, g.pott, rader);
+}
+
+// Den egne knappen «Spør Lokal KI»: samme gulv, men resten følger forslaget fra KI
+async function fordelKi(m: string) {
+  const f = await fordelForslag(m);
+  const rader = f.rader.map((k: any) => {
+    const maa = maaHa(k, f.kategorier.find((x: any) => x.id === k.id)!.mal_behov, harGulv(f.oppsett, k.navn));
+    return { k, maa, onske: k.fordelt < 0 ? maa : Math.max(maa, f.belop[k.id] ?? maa) };
+  });
+  return brukFordeling(m, f.pott, rader);
 }
 
 // ---------- kategorisiden og inntektssiden (23.12.2026) ----------
@@ -1333,6 +1355,7 @@ async function handling(navn: string, b: any, req: Request) {
       return { url: r.url };
     }
     case "fordel_smart": return await fordelSmart(forsteIMnd(b.maned));
+    case "fordel_ki": return await fordelKi(forsteIMnd(b.maned));
     case "fordel_belop": return await fordelBelop(forsteIMnd(b.maned), b.kategori_id);
     case "flytt_forslag": return await flyttForslag(forsteIMnd(b.maned), b.kategori_id);
     case "inntekter": return await inntekter(forsteIMnd(b.maned));
@@ -1344,8 +1367,6 @@ async function handling(navn: string, b: any, req: Request) {
       const denne = osloMnd();
       if (b.bare_forslag) { const f = await fordelForslag(denne); return { ok: true, nytt: f.nytt, antall: Object.keys(f.belop).length }; }
       const ut = await synkAlle(b.fra_app ? psu : undefined);
-      // Etter nattens og dagens bankhenting lages forslaget på forhånd, så knappen svarer med en gang
-      if (!b.fra_app) (globalThis as any).EdgeRuntime?.waitUntil?.(fordelForslag(denne).catch((e) => console.error("fordelForslag", e)));
       return ut;
     }
     case "oppdater_kontoer": {

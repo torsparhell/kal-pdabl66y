@@ -1730,3 +1730,6 @@ Butikkdeler med avkryssede og forslag inni, sveip for Senere/Aldri, dra mellom b
 
 ## 2.1.2027 – Budsjett (iPhone, Mac og Windows): Les inn faktura
 - Knapp i Til gjennomgang og arket «Kortfaktura». Teksten «Send lista i chatten» er byttet ut. (Tor, «bygg uten skisse»). Angre: revert commiten.
+
+## 2.1.2027 – Budsjett (iPhone, Mac og Windows): tryllestaven uten KI, «Spør Lokal KI»
+- Tryllestaven dekker forbruk og mål og fyller resten opp til snittet, uten KI. Egen knapp «Spør Lokal KI» på alle tre. (Tor). Angre: revert commiten.

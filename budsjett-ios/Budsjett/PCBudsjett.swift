@@ -747,6 +747,25 @@ struct PCFakturaSvar: Decodable {
 }
 
 /// Knappen som åpner arket. Vises bare når tallene ligger på PC-en.
+/// Egen knapp for KI (Tor 2.1.2027): det skal synes tydelig at det er Lokal KI som fordeler.
+struct PCKIKnapp: View {
+    @ObservedObject private var pc = PCBudsjett.shared
+    @Lager var store: Store
+
+    var body: some View {
+        if pc.iBruk {
+            Button { Task { await store.fordelKI() } } label: {
+                if store.spørKI {
+                    HStack(spacing: 8) { ProgressView(); Text("Lokal KI fordeler") }
+                } else {
+                    Label("Spør Lokal KI", systemImage: "sparkles").labelStyle(.titleAndIcon)
+                }
+            }
+            .disabled(store.fordeler)
+        }
+    }
+}
+
 struct PCFakturaKnapp: View {
     @ObservedObject private var pc = PCBudsjett.shared
     @Lager var store: Store

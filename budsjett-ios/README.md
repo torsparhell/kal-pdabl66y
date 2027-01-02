@@ -14,9 +14,9 @@ En egen app som virker som You Need A Budget (YNAB), men henter transaksjonene r
 - **Pengealder** (YNABs regel 4).
 
 ## Smart fordeling (23.12.2026)
-- Trykk på tryllestaven → `fordel_smart`. Claude (Sonnet) gir et beløp for hver kategori; lagres i `budsjett.fordel_forslag` og gjenbrukes til forbruk, mål, kategorier eller ledetekst endres.
-- **Endre hva knappen gjør:** `budsjett.innstillinger` → `fordel_modell` (`ledetekst`, `modell`, `gulv`). `gulv: true` sikrer at ingen kategori ender under null og at målene fylles, uansett hva Claude svarer. Sett den til false hvis modellen skal kunne fordele mindre enn det.
-- Lages etter hver planlagte bankhenting. Bare forslaget, uten henting: `select backup.nettkall_send('budsjett-synk','','{"bare_forslag":true}', 120000)`.
+- Tryllestaven (`fordel_smart`) regner uten KI (2.1.2027). Knappen «Spør Lokal KI» → `fordel_ki`: KI gir et beløp for hver kategori; lagres i `budsjett.fordel_forslag` og gjenbrukes til forbruk, mål, kategorier eller ledetekst endres.
+- **Endre hva KI-knappen gjør:** `budsjett.innstillinger` → `fordel_modell` (`ledetekst`, `modell`, `gulv`). `gulv: true` sikrer at ingen kategori ender under null og at målene fylles, uansett hva Claude svarer. Sett den til false hvis modellen skal kunne fordele mindre enn det.
+- Lages når knappen trykkes. Bare forslaget, uten henting: `select backup.nettkall_send('budsjett-synk','','{"bare_forslag":true}', 120000)`.
 
 ## Data og sikkerhet
 - Alt ligger i Supabase-prosjektet `gjoreliste`, i det **private skjemaet `budsjett`**. Det er ikke åpent for PostgREST eller anon-nøkkelen.

@@ -559,6 +559,7 @@ namespace Budsjett.Win.Prove
                     break;
                 case "auto_fordel":
                 case "fordel_smart":
+                case "fordel_ki":
                     foreach (Kat k in _kat.Where(k => k.Spesial == null && !k.Skjult))
                     {
                         string forrige = DateOnly.Parse(maned).AddMonths(-1).ToString("yyyy-MM-dd");

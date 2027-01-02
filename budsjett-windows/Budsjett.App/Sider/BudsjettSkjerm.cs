@@ -33,7 +33,7 @@ namespace Budsjett.Win.Sider
 
         // ---- Toppen ----
 
-        protected override string Toppstempel() => string.Join("|", H.Toppstempel, L.ManedNavn, L.Fordeler, _side.KlarBelop, _side.KlarTittel, _side.InntektStatus?.Tekst,
+        protected override string Toppstempel() => string.Join("|", H.Toppstempel, L.ManedNavn, L.Fordeler, L.SporKi, L.TallPaPc?.Invoke(), _side.KlarBelop, _side.KlarTittel, _side.InntektStatus?.Tekst,
             L.Oversikt?.Pengealder, _side.UtenKategoriTekst, _side.TilGode?.Tekst, _side.SkylderBuffer?.Tekst, _side.VisPrognose, _side.VanligBudsjett, L.ErFramtid, _side.InntektTekst, _side.HenterManeden, L.ManedFeilet);
 
         protected override IEnumerable<UIElement?> Knapper() => H.Toppknapper(gjennomgang: true);
@@ -51,9 +51,9 @@ namespace Budsjett.Win.Sider
                 Ui.Toppknapp(null, () => L.Kjor(() => L.ByttManed(1)), "\uE76C", hjelp: "Neste måned (Alt+høyre)", navn: "Neste måned"),
                 naa ? null : Ui.Toppknapp("Denne måneden", () => L.Kjor(L.GaTilDenneManed), hjelp: "Ctrl+T"));
 
-            Button fordel = Ui.Toppknapp(L.Fordeler ? "Fordeler" : "Fordel automatisk", null, "\uE945", pil: true, hjelp: "Øker beløpene for hele måneden. Tar aldri penger bort", paa: !L.Fordeler && L.TallForManeden);
+            Button fordel = Ui.Toppknapp(L.Fordeler && !L.SporKi ? "Fordeler" : "Fordel automatisk", null, "\uE945", pil: true, hjelp: "Øker beløpene for hele måneden. Tar aldri penger bort", paa: !L.Fordeler && L.TallForManeden);
             fordel.Flyout = Ui.Meny(
-                Ui.Punkt("Dekk mål og forbruk", () => L.Kjor(L.FordelSmartAsync), "\uE945"),
+                Ui.Punkt("Dekk forbruk og fyll resten", () => L.Kjor(L.FordelSmartAsync), "\uE945"),
                 Ui.Punkt("Fyll opp alle mål", () => L.Kjor(() => L.AutoFordelAsync(Autofordeling.Mal))),
                 Ui.Punkt("Som forrige måned", () => L.Kjor(() => L.AutoFordelAsync(Autofordeling.Forrige))),
                 Ui.Punkt("Det som ble brukt forrige måned", () => L.Kjor(() => L.AutoFordelAsync(Autofordeling.BruktForrige))),
@@ -64,7 +64,11 @@ namespace Budsjett.Win.Sider
                 L.ErFramtid ? Ui.Toppknapp(_side.VanligBudsjett ? "Vis anslaget" : "Vanlig budsjett", () => _side.VanligBudsjett = !_side.VanligBudsjett, "\uE8AB",
                     hjelp: "Bytt mellom anslaget og det vanlige budsjettet for måneden") : null,
                 Ui.Toppknapp("Framover", H.AapneFramover, "\uE787", hjelp: "Hva som blir til overs hver måned det neste året"),
-                _side.VisPrognose ? null : fordel);
+                _side.VisPrognose ? null : fordel,
+                // Egen knapp, så det synes at det er KI som fordeler (Tor 2.1.2027)
+                _side.VisPrognose || L.TallPaPc?.Invoke() != true ? null
+                    : Ui.Toppknapp(L.SporKi ? "Lokal KI fordeler" : "Spør Lokal KI", () => L.Kjor(L.FordelKiAsync), "\uE99A",
+                        hjelp: "Lokal KI foreslår fordelingen. Tar aldri penger bort", paa: !L.Fordeler && L.TallForManeden));
             yield return new Todelt(venstre, hoyre);
 
             if (_side.VisPrognose || _side.KlarBelop is not string belop)

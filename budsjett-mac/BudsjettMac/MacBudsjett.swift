@@ -183,7 +183,7 @@ struct MacBudsjett: View {
     private var budsjettVerktoy: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
-                Button("Dekk mål og forbruk") { Task { await store.fordelSmart() } }
+                Button("Dekk forbruk og fyll resten") { Task { await store.fordelSmart() } }
                 Button("Fyll opp alle mål") { Task { await store.autoFordel("mal") } }
                 Button("Som forrige måned") { Task { await store.autoFordel("forrige") } }
                 Button("Det som ble brukt forrige måned") { Task { await store.autoFordel("brukt_forrige") } }
@@ -195,6 +195,7 @@ struct MacBudsjett: View {
             }
             .disabled(store.fordeler)
             .help("Trykk for å fordele, hold inne for flere valg")
+            PCKIKnapp()
             SynkKnapp()
             Button { visInspektor.toggle() } label: { Label("Inspektør", systemImage: "sidebar.right") }
                 .help("Vis eller skjul detaljer om kategorien")

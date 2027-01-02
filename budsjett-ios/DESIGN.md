@@ -11,7 +11,7 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - **PC-en (1.1.2027):** uten adresse i Innstillinger som før. «Slipp inn Windows» (2.1, bare iPhone). Se nederst.
 - **Farge:** systemets blå, grønn for «Klar til fordeling».
 - **Budsjett-fanen:** regnearket med fire kolonner (flest kategorier på den lave skjermen); kolonnetitlene står fast øverst når lista rulles (24.12.2026), med faste kolonnebredder (sju siffer og minus). Måneden som tittel med meny (`toolbarTitleMenu`), ingen piler i egen linje. «Klar til fordeling» som grønn linje under tittelen, ikke helgrønt felt. (Vedtatt)
-- **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven fordeler hele måneden (mål og faktisk forbruk, forslag fra Claude), langt trykk gir de faste valgene; angreboble etterpå. (Smart fordeling 23.12.2026) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
+- **Søylen og fanene:** Fordel automatisk uthevet i søylen, innboksen med systemets `.badge()`. Trykk på tryllestaven: forbruk og mål, så opp til snittet; uten KI. KI bare bak «Spør Lokal KI». Langt trykk: faste valg; angreboble. (Smart fordeling 2.1.2027) Fanelinja Budsjett, Kontoer, Plan er systemets `TabView`. (Vedtatt)
 - **Kategorisiden:** posteringene er siden. Over lista bare tall og den delte Fordel-knappen (beløpet = ett trykk, pila = snitt, skriv beløp, flytt, nullstill). Forslag som brikke på raden; trykk på raden velger kategori. Mål og undergrupper bak «…». (Kategori- og inntektssiden 23.12.2026)
 - **Inntekter:** linja «Klar til fordeling» viser om lønna har kommet og åpner inntektssiden (banksaldoer, faste, ikke tatt med, andre). Pengealder står der. (Kategori- og inntektssiden 23.12.2026)
 - **Framtidige måneder:** forventede tall i grått (mål, sparemål, snitt), trykk på et tall for å endre, «Vanlig budsjett» slår på den ekte fordelingen. Trykk på raden ruller ned historikken under den: Inntekt = 20 siste lønninger, bare lønn (26.12.2026), kategori = forbruk per måned i snittperioden (24.12.2026), med måneden vi er i øverst som «hittil»; den teller i snittet når den trekker det opp (26.12.2026). «Framover» viser ett år med til overs og til rådighet. Anslagene tar aldri av pengene som kan fordeles nå. (Framtidige måneder 23.12.2026)
@@ -84,6 +84,13 @@ Bygget etter den faste regelen om at alle utgaver av en app skal ha de samme fun
 Trykk på tryllestaven fyller alle mål og dekker det faktiske forbruket i måneden. Forslaget lages av Claude på forhånd
 etter hver bankhenting. Modellen ligger i `budsjett.innstillinger` («fordel_modell») og endres uten ny app.
 De faste valgene ligger på langt trykk. Likt på iPhone og Mac.
+
+## Tryllestaven uten KI, egen KI-knapp (Tor 2.1.2027, erstatter det over)
+- Tryllestaven (`fordel_smart`) er ren regning: forbruk det ikke står penger til fra før, så målene, så kategorier uten mål
+  opp til snittet siste 12 md (penger som står fra før, teller med). Rekker ikke pengene til snittene, får alle like stor andel.
+  Øker bare.
+- KI ligger bare bak den egne knappen «Spør Lokal KI» (`fordel_ki`): iPhone rad under «Klar til fordeling», Mac i
+  verktøylinja, Windows ved «Fordel automatisk». Angreboblen sier «er fordelt av Lokal KI».
 
 ## Kategori- og inntektssiden (Tor 23.12.2026)
 Skisser vist i chatten og godkjent med «Bygg alt og push». Kategorisiden viser posteringene tett, med flytting til andre

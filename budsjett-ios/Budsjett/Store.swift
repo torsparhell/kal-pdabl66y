@@ -503,10 +503,21 @@ final class Store: ObservableObject {
         return true
     }
 
-    /// Tryllestaven (23.12.2026): serveren fyller ut hele måneden etter forslaget fra Claude. Legges ikke i køen uten
+    /// Tryllestaven: serveren fyller ut hele måneden ut fra forbruk, mål og snitt (uten KI fra 2.1.2027). Legges ikke i køen uten
     /// nett – en fordeling som kommer av seg selv timer senere, ville overrasket. Angre legger de gamle beløpene tilbake.
     @Published var fordeler = false
-    func fordelSmart() async {
+    func fordelSmart() async { await fordel("fordel_smart", "er fordelt") }
+
+    /// Den egne knappen «Spør Lokal KI» (2.1.2027): det eneste stedet KI foreslår fordelingen.
+    @Published var spørKI = false
+    func fordelKI() async {
+        guard !fordeler else { return }
+        spørKI = true
+        defer { spørKI = false }
+        await fordel("fordel_ki", "er fordelt av Lokal KI")
+    }
+
+    private func fordel(_ handling: String, _ ferdig: String) async {
         guard !fordeler, await riktigManed() else { return }
         fordeler = true
         defer { fordeler = false }
@@ -514,9 +525,9 @@ final class Store: ObservableObject {
         let navn = Fmt.manedNavn(self.maned)
         let for_ = alleKategorierIBudsjett.map { ($0.id, $0.fordelt) }
         do {
-            _ = try await API.shared.kall("fordel_smart", ["maned": maned])
+            _ = try await API.shared.kall(handling, ["maned": maned])
             await last()
-            tilbyAngre("\(navn) er fordelt", angre: { [weak self] in
+            tilbyAngre("\(navn) \(ferdig)", angre: { [weak self] in
                 guard let self else { return }
                 let belop = Dictionary(for_, uniquingKeysWith: { a, _ in a })
                 if await self.skriv("fordel_flere", ["maned": maned, "belop": belop]), self.ko.isEmpty { await self.last() }
