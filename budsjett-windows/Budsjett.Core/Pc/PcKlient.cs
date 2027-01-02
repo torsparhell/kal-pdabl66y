@@ -249,17 +249,52 @@ public sealed partial class PcKlient : IDisposable
         HuskOkt();
     }
 
+    /// <summary>Satt mens appen henter av seg selv fordi noe er endret et annet sted.</summary>
+    internal static readonly AsyncLocal<bool> Bakgrunn = new();
+
+    // De samme som PC-programmet regner som lesing
+    private static readonly HashSet<string> Lesing = new(StringComparer.Ordinal)
+    {
+        "oversikt", "kategorier", "transaksjoner", "skjulte_kontoer", "banker", "inntekter", "prognose", "prognose_historikk",
+        "historikk", "pengealder_historikk", "regler", "plan", "planlagte", "undergrupper",
+    };
+
+    /// <summary>
+    /// Er noe endret siden sist? Teller ikke som bruk, verken her eller på PC-en, og henter aldri fra banken. Tomt svar
+    /// når det er låst, uten kontakt eller PC-programmet er eldre enn dette.
+    /// </summary>
+    public async Task<string> StempelAsync(CancellationToken avbryt = default)
+    {
+        const string ingenting = "{}";
+        if (_okt == null) return ingenting;
+        try
+        {
+            var (kode, tekst) = await SendAsync(HttpMethod.Post, "stempel", "{}", Frist, avbryt).ConfigureAwait(false);
+            if (kode == 401) { Glem(); return ingenting; }
+            if (kode != 200) return ingenting;
+            if (DateTimeOffset.TryParse(Les(tekst).Tekst("sist_hentet"), System.Globalization.CultureInfo.InvariantCulture, out var t)) SistHentet = t;
+            return tekst;
+        }
+        catch (PcFeil) { return ingenting; }
+    }
+
     /// <summary>Et budsjettkall. Samme svar og samme feil som fra skyen.</summary>
     public async Task<string> KallAsync(string handling, string? json, CancellationToken avbryt = default)
     {
         if (_okt == null) throw Laast();
         var body = json == null ? new JsonObject() : JsonNode.Parse(json)!.AsObject();
         body["handling"] = handling;
+        // Det appen henter av seg selv, skal ikke holde budsjettet åpent
+        var stille = Bakgrunn.Value && Lesing.Contains(handling);
+        if (stille) body["stille"] = true;
         var (kode, tekst) = await SendAsync(HttpMethod.Post, "budsjett", body.ToJsonString(), null, avbryt).ConfigureAwait(false);
         if (kode == 401) { Glem(); throw Laast(); }
         if (kode == 403) throw Svarfeil(kode);
-        _sistBrukt = _klokke.Naa;
-        HuskOkt();
+        if (!stille)
+        {
+            _sistBrukt = _klokke.Naa;
+            HuskOkt();
+        }
         if (kode is < 200 or >= 300) throw new SupabaseFeil("PC-en svarte med en feil", kode, false, tekst);
         return tekst;
     }

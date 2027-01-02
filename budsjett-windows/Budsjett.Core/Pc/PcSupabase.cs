@@ -28,6 +28,7 @@ public sealed class PcSupabase : ISupabase
             lager.Innstillinger.Forhandshentet = null;
         }
         pc.TattIBruk += Av;
+        lager.TallPaPc = () => pc.IBruk;
         if (pc.IBruk) Av();
     }
 
@@ -52,9 +53,9 @@ public sealed class PcSupabase : ISupabase
     {
         if (sti.StartsWith(Rot, StringComparison.Ordinal) && await _pc.ViaPcAsync(avbryt).ConfigureAwait(false))
         {
-            // Spørsmålet «er noe endret?» går av seg selv mens vinduet vises. Til PC-en ville det holdt budsjettet åpent
-            // for alltid, så det svares her. Tallene hentes på nytt når vinduet kommer fram.
-            if (sti == Rot + "stempel") return """{"s":"pc"}""";
+            // Spørsmålet «er noe endret?» går av seg selv mens vinduet vises, så det har sin egen dør som ikke holder
+            // budsjettet åpent
+            if (sti == Rot + "stempel") return await _pc.StempelAsync(avbryt).ConfigureAwait(false);
             return await _pc.KallAsync(sti[Rot.Length..], json, avbryt).ConfigureAwait(false);
         }
         return await _sky.SendAsync(metode, sti, json, hoder, avbryt).ConfigureAwait(false);

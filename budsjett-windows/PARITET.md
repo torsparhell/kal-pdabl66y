@@ -304,7 +304,7 @@ Med vilje ikke med: sletting, nullstilling, bankkobling og utlogging. En feilhø
 
 - Windows slippes inn fra iPhone med en tosifret kode. Mac bruker passkeyen direkte med Touch ID, og har ikke «Slipp inn Windows».
 - Windows har ikke «Flytt tallene til PC-en» og lager ikke passkey. Det gjøres på iPhone eller Mac.
-- Med PC-en i bruk spør ikke Windows skyen om noe er endret. Tallene hentes på nytt ved godkjenning, «Hent» og når vinduet kommer fram.
+- Med PC-en i bruk spør Windows PC-programmet hvert halve minutt om noe er endret, mens vinduet vises. Det teller ikke som bruk (låsingen kommer som før) og henter aldri fra banken. Står han i et felt eller har et ulagret skjema, venter oppdateringen.
 
 ## 16. Kan ikke bli likt på Windows
 

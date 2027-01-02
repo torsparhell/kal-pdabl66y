@@ -22,6 +22,7 @@ public sealed class FalskPc : HttpMessageHandler
     private string? _okt;
 
     public void LaasSelv() => _okt = null;
+    public string Stempel { get; set; } = "1";
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage m, CancellationToken avbryt)
     {
@@ -52,6 +53,7 @@ public sealed class FalskPc : HttpMessageHandler
         if (sti == "laas-opp-kode") return (string?)b["kode"] == "TEST-KODE" ? Opp() : Svar(401, "{}");
         if (_okt == null || m.Headers.Authorization?.Parameter != _okt) return Svar(401, "{}");
         if (sti == "laas") { _okt = null; return Svar(200, "{}"); }
+        if (sti == "stempel") return Svar(200, new JsonObject { ["s"] = Stempel }.ToJsonString());
         if (sti != "budsjett") return Svar(200, new JsonObject { ["laas_etter_min"] = 60 }.ToJsonString());
         Budsjett.Add(b);
         return (string?)b["handling"] switch
@@ -280,12 +282,90 @@ public class PcTester
         Assert.False(k.LaasHvisUbrukt());
         var for_ = pc.Stier.Count;
         await s.SendAsync(HttpMethod.Post, "functions/v1/budsjett/stempel", "{}");
-        Assert.Equal(for_, pc.Stier.Count);
+        Assert.Equal("stempel", pc.Stier[^1]);
+        // Henting av seg selv er merket stille, og teller ikke som bruk
+        PcKlient.Bakgrunn.Value = true;
+        await k.KallAsync("oversikt", null);
+        PcKlient.Bakgrunn.Value = false;
+        Assert.True((bool)pc.Budsjett[^1]["stille"]!);
+        for_ = pc.Stier.Count;
         r.Klokke.Frem(TimeSpan.FromMinutes(2));
         Assert.True(k.LaasHvisUbrukt());
         Assert.False(k.Apen);
         Assert.Equal(for_, pc.Stier.Count);
         Assert.Empty(r.Nett.Logg);
+    }
+
+    [Fact]
+    public async Task StempelUtenSvarGirIngentingOgLaastPcViserLaasen()
+    {
+        using var r = new Rigg();
+        var pc = new FalskPc();
+        using var k = Klient(r, pc);
+        await k.StatusAsync();
+        await SlippInn(k, pc);
+        pc.Stempel = "a";
+        Assert.Contains("\"a\"", await k.StempelAsync());
+        pc.Borte = true;
+        Assert.Equal("{}", await k.StempelAsync());
+        Assert.True(k.Apen);
+        pc.Borte = false;
+        pc.LaasSelv();
+        Assert.Equal("{}", await k.StempelAsync());
+        Assert.False(k.Apen);
+    }
+
+    private sealed class Skysignal : ILivesignal
+    {
+        public bool Tilkoblet => true;
+        public bool Endret { get; set; }
+        public void KobleTil() { }
+        public void Steng() { }
+    }
+
+    [Fact]
+    public async Task EndringerFraAndreHentesMensVinduetStaarAapentMenIkkeMensHanSkriver()
+    {
+        using var r = new Rigg();
+        var pc = new FalskPc();
+        using var k = Klient(r, pc);
+        var l = new Lager(new PcSupabase(r.Nett, k), r.Mappe, r.Innstillinger(), null, r.Klokke);
+        PcSupabase.Koble(l, k);
+        await k.StatusAsync();
+        await SlippInn(k, pc);
+        await l.LastAsync();
+        await Rigg.Ro(l);
+        var skriver = false;
+        var endret = 0;
+        l.Opptatt = () => skriver;
+        l.TransaksjonerEndret += (_, _) => endret++;
+        int Spurt() => pc.Stier.Count(x => x == "stempel");
+        var for_ = pc.Budsjett.Count;
+        using var stopp = new CancellationTokenSource();
+        var jobb = l.FolgMedAsync(() => true, new Skysignal(), stopp.Token);
+        await Rigg.Til(() => Spurt() == 1);
+        await Rigg.Ro(l);
+        Assert.Equal(for_, pc.Budsjett.Count);
+
+        pc.Stempel = "2";
+        skriver = true;
+        r.Klokke.Frem(TimeSpan.FromSeconds(31));
+        await Rigg.Ro(l);
+        Assert.Equal(0, endret);
+        Assert.Equal(for_, pc.Budsjett.Count);
+
+        skriver = false;
+        r.Klokke.Frem(TimeSpan.FromSeconds(3));
+        await Rigg.Til(() => endret > 0);
+        await Rigg.Ro(l);
+        Assert.True(pc.Budsjett.Count > for_);
+        foreach (var b in pc.Budsjett.Skip(for_)) Assert.True((bool)b["stille"]!);
+        Assert.DoesNotContain(pc.Budsjett.Skip(for_), b => (string?)b["handling"] == "synk");
+        stopp.Cancel();
+        await jobb;
+        // Og det han gjør selv, er fortsatt bruk
+        await l.LastAsync();
+        Assert.Null(pc.Budsjett[^1]["stille"]);
     }
 
     [Fact]

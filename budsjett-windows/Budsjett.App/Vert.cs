@@ -52,6 +52,10 @@ namespace Budsjett.Win
             _lager = lager;
             var side = new Hovedside(lager, pc);
             _side = side;
+            // Endringer fra iPhone og Mac legges ikke inn mens han står i et felt eller har et skjema han ikke har lagret
+            lager.Opptatt = () => side.XamlRoot != null
+                && (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(side.XamlRoot) is Microsoft.UI.Xaml.Controls.TextBox or Microsoft.UI.Xaml.Controls.PasswordBox
+                    || side.Oeverst.HarKladd);
 
             Appvert.VinduetVises += (_, _) => lager.Kjor(FramkomstAsync);
             if (Prove)

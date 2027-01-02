@@ -1052,6 +1052,12 @@ public sealed partial class Lager : Observerbar
 
     // ---- Live ----
 
+    /// <summary>Tallene ligger på PC-en: da sier ikke skyens signal noe, og PC-en spørres jevnlig.</summary>
+    public Func<bool>? TallPaPc { get; set; }
+
+    /// <summary>Tor holder på å skrive noe. Da venter det som kommer utenfra til han er ferdig (bare med PC-en).</summary>
+    public Func<bool>? Opptatt { get; set; }
+
     /// <summary>
     /// Følger med på endringer gjort andre steder til <paramref name="avbryt"/>. Med live-forbindelse spørres serveren bare når
     /// noe er endret, og hvert 10. minutt for sikkerhets skyld; uten spørres den hvert 30. sekund. Bare mens vinduet er synlig.
@@ -1070,20 +1076,28 @@ public sealed partial class Lager : Observerbar
                 var naa = Naa;
                 // En endring som venter på at serveren skal bli frisk, prøves igjen av seg selv
                 if (Innlogget && _ko.Count > 0 && !Sender && naa - _sisteKoForsok >= TimeSpan.FromMinutes(1)) await LastAsync();
-                if (vises && Innlogget && _ko.Count == 0 && naa >= ventTil
-                    && SkalSporre(live?.Tilkoblet == true, live?.Endret == true, naa - sistSpurt, naa - _sistSkrevet))
+                var paPc = TallPaPc?.Invoke() == true;
+                bool Vent() => paPc && Opptatt?.Invoke() == true;
+                if (vises && Innlogget && _ko.Count == 0 && naa >= ventTil && !Vent()
+                    && SkalSporre(!paPc && live?.Tilkoblet == true, !paPc && live?.Endret == true, naa - sistSpurt, naa - _sistSkrevet))
                 {
                     sistSpurt = naa;
                     if (live != null) live.Endret = false;
                     try
                     {
                         var ny = (await Api.KallAsync("stempel", null, avbryt)).Data.Tekst("s");
-                        if (ny != null)
+                        // Begynte han å skrive mens svaret var på vei, tas endringen ved neste spørsmål
+                        if (ny != null && !(forrige != null && forrige != ny && Vent()))
                         {
                             if (forrige != null && forrige != ny)
                             {
-                                await LastAsync();
-                                MeldEndret();
+                                Pc.PcKlient.Bakgrunn.Value = true;
+                                try
+                                {
+                                    await LastAsync();
+                                    MeldEndret();
+                                }
+                                finally { Pc.PcKlient.Bakgrunn.Value = false; }
                             }
                             forrige = ny;
                         }
