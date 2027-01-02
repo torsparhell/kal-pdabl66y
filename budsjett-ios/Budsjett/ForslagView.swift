@@ -51,6 +51,10 @@ struct InnboksView: View {
                 ContentUnavailableView("Alt er gjennomgått", systemImage: "checkmark.circle",
                                        description: Text("Nye transaksjoner fra banken dukker opp her med et forslag til kategori."))
             }
+            // Kortfakturaen leses inn her (Tor 2.1.2027); vises bare når tallene ligger på PC-en
+            if PCBudsjett.shared.iBruk {
+                Section { PCFakturaKnapp() }
+            }
             if !mangler.isEmpty {
                 Section("Trenger kategori") {
                     ForEach(mangler) { t in rad(t) }
@@ -212,7 +216,7 @@ struct VenterPaFakturaView: View {
             } header: {
                 Text("\(t.tittel) · \(Fmt.kortDato(t.dato)) · \(Fmt.belop(t.belop, presis: true))").textCase(nil)
             } footer: {
-                Text("Antatt ut fra tidligere fakturaer.\n**Send lista i chatten når den kommer.**")
+                Text("Antatt ut fra tidligere fakturaer.\n**Les inn PDF-en under Til gjennomgang.**")
             }
         }
         .listStyle(.insetGrouped)

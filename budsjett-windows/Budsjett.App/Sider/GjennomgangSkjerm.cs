@@ -7,11 +7,32 @@ namespace Budsjett.Win.Sider
     internal sealed class GjennomgangSkjerm : Skjerm
     {
         private readonly Gjennomgang _side;
+        private int _gjetninger;
 
         public GjennomgangSkjerm(Hovedside h) : base(h)
         {
             _side = Koble(new Gjennomgang(h.Lager));
             Folg(h.Lager, nameof(Lager.AngreTilbud), nameof(Lager.Feil), nameof(Lager.FeilKode));
+            L.Kjor(HentGjetningerAsync);
+        }
+
+        /// <summary>Nye gjetninger fra kortfakturaen som venter på å bli bekreftet, vises på knappen.</summary>
+        private async System.Threading.Tasks.Task HentGjetningerAsync()
+        {
+            if (L.TallPaPc?.Invoke() != true)
+            {
+                return;
+            }
+            try
+            {
+                var svar = (await L.Api.KallAsync("faktura_status")).Data;
+                _gjetninger = svar.TryGetProperty("gjetninger", out var g) ? g.GetArrayLength() : 0;
+                Oppfrisk();
+            }
+            catch (BudsjettFeil)
+            {
+                // Låst eller uten kontakt: knappen står uten tall
+            }
         }
 
         public override string Navn => "Til gjennomgang";
@@ -84,6 +105,20 @@ namespace Budsjett.Win.Sider
 
         protected override void Tegn()
         {
+            // Kortfakturaen leses inn her (Tor 2.1.2027); vises bare når tallene ligger på PC-en
+            if (L.TallPaPc?.Invoke() == true)
+            {
+                Innhold.Children.Add(new Border
+                {
+                    Padding = new Thickness(Ui.Kant, 8, Ui.Kant, 4),
+                    Child = Ui.Knapp(_gjetninger == 0 ? "Les inn faktura" : $"Bekreft {_gjetninger} gjetninger", () => L.Kjor(() => Faktura.VisAsync(L, XamlRoot, async () =>
+                    {
+                        await L.LastAsync();
+                        await _side.LastAsync();
+                        await HentGjetningerAsync();
+                    })), "\uE8A5"),
+                });
+            }
             if (!_side.Lastet && _side.Grupper.Count == 0)
             {
                 Innhold.Children.Add(Ui.Venter(_side));

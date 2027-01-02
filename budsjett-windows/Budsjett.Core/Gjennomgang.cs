@@ -16,7 +16,7 @@ public sealed record Antattdel(string Kategori, string Prosent, string Belop);
 public sealed record Ventendefaktura(Transaksjon Transaksjon, string Tittel, IReadOnlyList<Antattdel> Deler)
 {
     public string Belop => Fmt.Belop(Transaksjon.Belop, true);
-    public const string Forklaring = "Antatt ut fra tidligere fakturaer. Send lista i chatten når den kommer.";
+    public const string Forklaring = "Antatt ut fra tidligere fakturaer. Les inn PDF-en med knappen øverst.";
 }
 
 /// <summary>«Til gjennomgang»: nye transaksjoner med forslag, og dem som mangler kategori.</summary>

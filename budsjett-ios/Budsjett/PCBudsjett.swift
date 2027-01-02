@@ -2,11 +2,11 @@ import SwiftUI
 import Felles
 import AuthenticationServices
 import CryptoKit
+import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #else
 import UIKit
-import UniformTypeIdentifiers
 #endif
 
 // MARK: - Budsjettet på PC-en (skisse A, Tor 1.1.2027)
@@ -720,5 +720,178 @@ struct ReservekodeArk: View {
         UIPasteboard.general.setItems([[UTType.plainText.identifier: kode]],
                                       options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
         #endif
+    }
+}
+
+// MARK: - Kortfakturaen (PDF) leses på PC-en (Tor 2.1.2027)
+//
+// PDF-en sendes bare til PC-en. Den fordeler selv, erstatter den antatte fordelingen og oppdaterer gjetningen for neste
+// regning. Arket sier hva som skjedde, og Tor bekrefter bare nye gjetninger.
+
+struct PCFakturaSvar: Decodable {
+    struct Del: Decodable { var kategori: String; var belop: Double }
+    struct Gjetning: Decodable { var butikk: String; var kategori_id: String; var belop: Double }
+    struct Venter: Decodable { var sum: Double? }
+    struct Neste: Decodable { var kategori: String; var prosent: Int }
+    var lest: Int?
+    var ikke_pdf: Bool?
+    var allerede: Bool?
+    var fort: Bool?
+    var sum: Double?
+    var betalt: Double?
+    var fordeling: [Del]?
+    var ki_svarte: Bool?
+    var gjetninger: [Gjetning]?
+    var venter_paa_betaling: [Venter]?
+    var neste: [Neste]?
+}
+
+/// Knappen som åpner arket. Vises bare når tallene ligger på PC-en.
+struct PCFakturaKnapp: View {
+    @ObservedObject private var pc = PCBudsjett.shared
+    @Lager var store: Store
+    @State private var vis = false
+    @State private var antall = 0
+
+    var body: some View {
+        if pc.iBruk {
+            Button { vis = true } label: {
+                Label(antall == 0 ? "Les inn faktura" : "Bekreft \(antall) gjetninger", systemImage: "doc.badge.plus")
+            }
+            .sheet(isPresented: $vis) { PCFakturaArk() }
+            .task(id: "\(pc.apen)-\(vis)-\(store.transaksjonerEndret)") {
+                guard pc.apen, let data = try? await API.shared.kall("faktura_status"),
+                      let svar = try? JSONDecoder().decode(PCFakturaSvar.self, from: data) else { return }
+                antall = svar.gjetninger?.count ?? 0
+            }
+        }
+    }
+}
+
+struct PCFakturaArk: View {
+    @Lager var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @State private var svar: PCFakturaSvar?
+    @State private var lest: PCFakturaSvar?
+    @State private var velger = false
+    @State private var jobber = false
+    @State private var feil: String?
+    @State private var valg: [String: String] = [:]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Button { velger = true } label: { Label(jobber ? "PC-en leser" : "Velg PDF", systemImage: "doc") }
+                        .disabled(jobber)
+                    if jobber { ProgressView() }
+                    if let feil { Text(feil).foregroundStyle(.orange) }
+                }
+                if let l = lest { resultat(l) }
+                gjetninger
+                if let v = svar?.venter_paa_betaling, !v.isEmpty {
+                    Section("Venter på betalingen") {
+                        ForEach(v.indices, id: \.self) { i in
+                            LabeledContent("Faktura", value: Fmt.belop(v[i].sum ?? 0, presis: true))
+                        }
+                        Text("Føres av seg selv når betalingen kommer fra banken.").font(.footnote)
+                    }
+                }
+                if let n = svar?.neste, !n.isEmpty {
+                    Section("Neste regning gjettes slik") {
+                        ForEach(n, id: \.kategori) { r in LabeledContent(r.kategori, value: "\(r.prosent) %") }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Kortfaktura")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+            .fileImporter(isPresented: $velger, allowedContentTypes: [.pdf]) { r in
+                if case .success(let url) = r { Task { await les(url) } }
+            }
+            .task { await kall("faktura_status") }
+        }
+        #if os(macOS)
+        .frame(width: 480, height: 560)
+        #endif
+    }
+
+    @ViewBuilder private func resultat(_ l: PCFakturaSvar) -> some View {
+        if l.ikke_pdf == true {
+            Section { Text("Fila kunne ikke leses som PDF.").foregroundStyle(.orange) }
+        } else if (l.lest ?? 0) == 0 {
+            Section { Text("**Fant ingen kjøp i PDF-en.** Ingenting er endret.").foregroundStyle(.orange) }
+        } else if l.allerede == true {
+            Section { Text("Denne fakturaen er lest inn før. Ingenting er endret.") }
+        } else {
+            Section(l.fort == true ? "Fordelt nå · \(l.lest ?? 0) kjøp" : "Lest · \(l.lest ?? 0) kjøp") {
+                ForEach(l.fordeling ?? [], id: \.kategori) { d in
+                    LabeledContent(d.kategori, value: Fmt.belop(d.belop, presis: true))
+                }
+                if l.fort == true {
+                    Label("Den gamle gjetningen er erstattet", systemImage: "checkmark.circle.fill")
+                    if let s = l.sum, let b = l.betalt, abs(s - b) >= 1 {
+                        Text("Fakturaen viser \(Fmt.belop(s, presis: true)), betalt er \(Fmt.belop(b, presis: true)). Forskjellen står på egen del.")
+                            .foregroundStyle(.orange)
+                    }
+                } else {
+                    Label("Ikke ført ennå. Fant ingen betaling som passer.", systemImage: "clock")
+                }
+                if l.ki_svarte == false { Text("Lokal KI svarte ikke. Ukjente butikker står på Diverse.").foregroundStyle(.orange) }
+            }
+        }
+    }
+
+    @ViewBuilder private var gjetninger: some View {
+        if let g = svar?.gjetninger, !g.isEmpty {
+            Section("Nye gjetninger å bekrefte") {
+                ForEach(g, id: \.butikk) { r in
+                    VStack(alignment: .leading, spacing: 6) {
+                        LabeledContent(r.butikk, value: Fmt.belop(r.belop, presis: true))
+                        HStack {
+                            Picker("Kategori", selection: Binding(get: { valg[r.butikk] ?? r.kategori_id }, set: { valg[r.butikk] = $0 })) {
+                                ForEach(store.kategorier.filter { !$0.skjult && $0.spesial == nil }) { k in Text(k.navn).tag(k.id) }
+                            }
+                            .labelsHidden()
+                            Spacer()
+                            Button("Stemmer") {
+                                Task { await kall("faktura_bekreft", ["butikk": r.butikk, "kategori_id": valg[r.butikk] ?? r.kategori_id]) }
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(jobber)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func les(_ url: URL) async {
+        let lov = url.startAccessingSecurityScopedResource()
+        defer { if lov { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), data.count < 12_000_000 else { feil = "Fila kunne ikke åpnes, eller den er for stor"; return }
+        lest = nil
+        await kall("faktura_les", ["pdf": data.base64EncodedString()])
+    }
+
+    private func kall(_ handling: String, _ body: [String: Any] = [:]) async {
+        jobber = true
+        defer { jobber = false }
+        do {
+            let s = try JSONDecoder().decode(PCFakturaSvar.self, from: await API.shared.kall(handling, body))
+            feil = nil
+            if handling == "faktura_les" { lest = s }
+            if s.gjetninger != nil { svar = s }
+            if handling == "faktura_les" && s.gjetninger == nil { await kall("faktura_status") }
+            if handling != "faktura_status" {
+                await store.last()
+                store.transaksjonerEndret += 1
+            }
+        } catch {
+            feil = norskFeil(error)
+        }
     }
 }

@@ -28,7 +28,7 @@ Dekker til og med: Nettoformue sier fra når en konto er skjult (13.12.2026) og 
 - **Over tid i Plan (25.12.2026):** utgiftene vises som én samlet linje; bryteren «Samlet | Fem største» viser de fem største og «Øvrige», med forklaringen under grafen. Likt på Mac.
 - **Stor skrift på forsiden (25.12.2026):** tallkolonnene står ved siden av navnet; tabellen vokser ikke over `xLarge`. Nye og omdøpte kategorier har høyst 24 tegn (`maksKategorinavn`).
 - **Dra for å hente (25.12.2026):** hjulet slipper med en gang; bankene hentes samtidig i bakgrunnen.
-- **Venter på faktura (25.12.2026):** Elisabeths kortregning føres midlertidig på antatte kategorier og godkjennes av seg selv. Eget rolig kort nederst i Til gjennomgang; trykk viser fordelingen. Mac har samme del i Til gjennomgang.
+- **Venter på faktura (25.12.2026):** Elisabeths kortregning føres midlertidig på antatte kategorier og godkjennes av seg selv. Eget rolig kort nederst i Til gjennomgang; trykk viser fordelingen. Mac har samme del i Til gjennomgang. «Les inn faktura»: nederst (2.1.2027).
 - **Hurtigfordeling (25.12.2026):** tryllestaven og hurtigvalgene for hele måneden øker bare, de tar aldri bort penger. «Nullstill» er unntaket.
 - **Oppdelt kjøp (25.12.2026):** under en kategori vises delen som hører dit, med «av 2 345» i grått under. En del uten kategori kan ikke lagres; finnes en slik, står kjøpet i «Trenger kategori» og åpnes i skjemaet.
 - **Lange navn (25.12.2026):** er navnet på en kategori eller konto for langt til tittelen, står «Kategori» eller «Konto» som tittel og hele navnet øverst på siden. Datoer som ikke er i år, har årstall.
@@ -157,3 +157,8 @@ Skisse av Plan godkjent; Tor ville også ha linja på forsiden. Dra-ned skal ikk
 - «Slipp inn Windows» ber alltid om Face ID på nytt. Avvis er en tekstlenke. Aldri rødt, ingen «…».
 - Koden skrives ikke inn noe sted, den er til å sammenligne med Windows-skjermen.
 - Forespørselen gjelder i to minutter. Er den utløpt, forsvinner kortet.
+
+## Les inn faktura (Tor 2.1.2027, «ikke vis skisse bare sett i gang og bygg»)
+- Knappen står øverst i Til gjennomgang (iPhone og Windows) og i verktøylinja (Mac). Med gjetninger som venter heter den «Bekreft N gjetninger» på iPhone og Mac.
+- Arket «Kortfaktura»: Velg PDF, hva som ble fordelt, at gammel gjetning er erstattet, nye gjetninger med kategorivalg og «Stemmer», betaling som ventes, og hvordan neste regning gjettes.
+- PDF-en går bare til PC-programmet. Lokal KI får bare butikknavnet, og bare når ingen kategori finnes fra før.

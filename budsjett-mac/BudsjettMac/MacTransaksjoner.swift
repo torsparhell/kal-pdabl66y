@@ -380,7 +380,7 @@ struct MacGjennomgang: View {
                                     Text(Fmt.belop(d.belop, presis: true)).monospacedDigit()
                                 }
                             }
-                            Text("Antatt ut fra tidligere fakturaer. **Send lista i chatten når den kommer.**")
+                            Text("Antatt ut fra tidligere fakturaer. **Les inn PDF-en med knappen øverst.**")
                                 .font(.caption).foregroundStyle(.secondary)
                         } label: {
                             HStack {
@@ -414,6 +414,7 @@ struct MacGjennomgang: View {
         .navigationSubtitle("\(liste.count) transaksjoner")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                PCFakturaKnapp()
                 Toggle(isOn: $husk) { Label("Husk valget", systemImage: "wand.and.rays") }
                     .help("På: kategorien du velger, blir en fast regel for samme mottaker, og nye kjøp der får den automatisk.\nAv: valget gjelder bare transaksjonen du endrer. Neste gang foreslår Budsjett kategorien du brukte sist.")
                 Button { Task { await godkjenn(Array(valgte)) } } label: { Label("Godta valgte", systemImage: "checkmark.circle") }

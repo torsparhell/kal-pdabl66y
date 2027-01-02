@@ -67,3 +67,6 @@ Etter riktig e-post og passord, når kontoen har kode-app: «Skriv koden», «Fr
 Først prøvd: passkey med QR-kode (skisse B). Det går ikke på Visning (Windows 10, webauthn 2), så QR-koden er fjernet.
 Tor valgte deretter «Slipp inn Windows» fra iPhone («9: Ja»), og at godkjenningen huskes så lenge budsjettet er åpent
 («La den løpe ut etter en time. Skissen er også bra»).
+
+## Les inn faktura (Tor 2.1.2027)
+Knappen «Les inn faktura» øverst i Til gjennomgang når tallene ligger på PC-en. Et vindu med det samme innholdet som på iPhone.

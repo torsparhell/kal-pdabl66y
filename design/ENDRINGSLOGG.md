@@ -1727,3 +1727,6 @@ Butikkdeler med avkryssede og forslag inni, sveip for Senere/Aldri, dra mellom b
 
 ## 1.1.2027 – Budsjett (iPhone og Mac): banknøkkelen
 - Fottekst under Sikkerhet sier om nøkkelfila er lagret kryptert og slettet. (Tor). Angre: revert commiten.
+
+## 2.1.2027 – Budsjett (iPhone, Mac og Windows): Les inn faktura
+- Knapp i Til gjennomgang og arket «Kortfaktura». Teksten «Send lista i chatten» er byttet ut. (Tor, «bygg uten skisse»). Angre: revert commiten.
