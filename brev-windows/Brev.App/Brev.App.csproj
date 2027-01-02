@@ -58,6 +58,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Brev.Core\Brev.Core.csproj" />
+    <!-- Samme innlegging ved oppstart som de andre Windows-appene, uten å dra inn resten av windows-felles -->
+    <Compile Include="..\..\windows-felles\Felles.App\Startoppdatering.cs" Link="Felles\Startoppdatering.cs" />
+    <Compile Include="..\..\windows-felles\Felles.Core\Startforsok.cs" Link="Felles\Startforsok.cs" />
   </ItemGroup>
 
   <ItemGroup>

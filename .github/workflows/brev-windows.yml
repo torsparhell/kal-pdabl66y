@@ -25,6 +25,8 @@ on:
     paths:
       - "brev-windows/**"
       - "windows-felles/Felles.Core/Tofaktor.cs"
+      - "windows-felles/Felles.Core/Startforsok.cs"
+      - "windows-felles/Felles.App/Startoppdatering.cs"
       - ".github/workflows/brev-windows.yml"
       - "!**/*.md"
   workflow_dispatch:

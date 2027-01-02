@@ -37,7 +37,7 @@ namespace Brev.Win.Services
     ///  – sier fra gjennom <see cref="Tilstand"/> når en ny versjon ligger klar,
     ///  – <see cref="StartPaaNyttOgOppgrader"/> legger den inn og starter Brev på nytt,
     ///  – lukkes Brev med en ferdig nedlastet versjon, legges den inn i det stille etter lukking,
-    ///  – og ellers legger Velopack den inn ved neste oppstart (se Program.cs).
+    ///  – og ellers legges den inn stille ved neste oppstart, før vinduet vises (Felles.App.Startoppdatering).
     /// Kjører Brev fra en byggemappe (ikke installert), gjør tjenesten ingenting. Feil logges, vises aldri.
     ///
     /// Hovedsiden kan byttes ut uten å røre denne fila: knappen (Views/OppdateringsKnapp) lytter bare på
@@ -128,6 +128,12 @@ namespace Brev.Win.Services
                 _velopack = velopack;
                 // Den grå «Se etter ny versjon» vises først når vi vet at Brev er installert
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ErInstallert)));
+                // Lastet ned forrige gang, men ikke lagt inn: klar med en gang, uten å vente på nettet
+                if (velopack.UpdatePendingRestart is VelopackAsset venter)
+                {
+                    _nedlastet = venter;
+                    SettTilstand(OppdateringsTilstand.KlarTilOmstart);
+                }
                 Logg.Info("Brev " + DenneVersjonen + " startet. Ser etter nye versjoner hvert " + (int)Mellomrom.TotalMinutes + ". minutt.");
             }
             catch (Exception feil)
@@ -288,7 +294,7 @@ namespace Brev.Win.Services
             }
             catch (Exception feil)
             {
-                // Da tar Velopack den ved neste oppstart i stedet.
+                // Da legges den inn ved neste oppstart i stedet.
                 Logg.Feil("Oppgradering ved lukking", feil);
             }
         }

@@ -17,7 +17,7 @@
 - **Tor 26.12.2026:** én rad per samtale; Arkiver, Slett og Flytt åpner ingen ny e-post; ingen lyd ved sending; svart skrift blir lys; lys og mørk modus; PDF i eget vindu, aldri i nettleseren. Se «Rettet» og «Bygget 26.12.2026» nederst.
 - **Lista flytter seg aldri av seg selv** (Tor 13.12.2026: «aldri aldri aldri bytt hvor på en side jeg ser når appen åpner»): henting og ny e-post holder e-posten øverst på plass, hver postkasse husker plassen sin. **Åpner alltid i Innboks** (Tor 22.12.2026), der den sto.
 - **X skjuler i kurven**; høyreklikk ikonet → «Avslutt Brev» (Tor 19.12).
-- **Oppdatering som i Chrome:** den blå knappen «Start på nytt for å oppgradere» nederst til venstre vises bare når en ny versjon er lastet ned. Ingen bokser, ingen spørsmål.
+- **Oppdatering som i Chrome:** den blå knappen «Start på nytt for å oppgradere» nederst til venstre vises bare når en ny versjon er lastet ned. Ingen bokser, ingen spørsmål. Ligger den nedlastet når Brev åpnes, legges den inn stille før vinduet vises (2.1.2027).
 - **Angre-boble** nederst etter Arkiver, Slett og Flytt (Ctrl+Z). Ingen bekreftelsesbokser.
 - **Innlogging** spørres midt i vinduet ved første oppstart. Har kontoen kode-app: «Skriv koden» i samme skjema (29.12.2026, nederst). Mangler en innlogging senere: fast linje nederst i venstre kolonne.
 - **Kontosynk** (Tor 16.12.2026): «Hent kontoene dine» ved første oppstart. Hele punktet ordrett: «Kontosynk – hele punktet» nederst.

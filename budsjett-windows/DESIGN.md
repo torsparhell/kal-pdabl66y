@@ -41,6 +41,8 @@ det er nok, grått for null.
 - «Hentet i dag kl. 14:10» i toppen, oransje over 6 timer, aldri rødt.
 - Ingen tall på disken.
 
+**Ny versjon (2.1.2027):** legges inn stille ved neste åpning, før vinduet vises. «Se etter ny versjon» står også i toppen på låst- og innloggingsskjermen.
+
 **Skjemaer:** «Avbryt» forkaster. Tilbake og Esc på et nytt skjema beholder det som kladd til neste gang. Endringer lagres når siden lukkes.
 
 **Stemme:** gjøres med en gang, med «Hørte «…» · Angre» i bobla nederst. Passer flere kategorier, vises de som knapper, og

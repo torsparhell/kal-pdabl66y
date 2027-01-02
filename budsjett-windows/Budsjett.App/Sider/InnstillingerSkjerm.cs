@@ -465,7 +465,7 @@ namespace Budsjett.Win.Sider
             Background = Ui.Bakgrunn;
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            Children.Add(new Border { Background = Ui.Toppfarge, Padding = new Thickness(Ui.Kant, 14, Ui.Kant, 18), Child = Ui.Overskrift("Budsjett", 32, Ui.Topptekst) });
+            Children.Add(Laasskjerm.Topp());
 
             _epost = Ui.Felt("E-post", lager.Innstillinger.Epost ?? "", _ => Vurder());
             _epost.InputScope = new Microsoft.UI.Xaml.Input.InputScope { Names = { new Microsoft.UI.Xaml.Input.InputScopeName(Microsoft.UI.Xaml.Input.InputScopeNameValue.EmailSmtpAddress) } };

@@ -28,7 +28,14 @@ namespace Brev.Win
         [STAThread]
         private static int Main(string[] args)
         {
-            StartVelopack();
+            bool altApen = StartVelopack();
+            // Lastet ned, men ikke lagt inn: legg den inn nå, før noe vises, og start på nytt
+            if (!altApen && Felles.App.Startoppdatering.LeggInn(UpdateService.Kilde,
+                    System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Brev", "oppdatering-provd.txt"),
+                    args, Logg.Info, Logg.Feil))
+            {
+                return 0;
+            }
 
             WinRT.ComWrappersSupport.InitializeComWrappers();
 
@@ -59,9 +66,10 @@ namespace Brev.Win
 
         /// <summary>
         /// Velopack må kjøre aller først. Den tar seg av installasjon og avinstallasjon. En ferdig nedlastet
-        /// oppdatering legges IKKE inn her (det ga et synlig vindu), men stille når Brev lukkes eller med knappen.
+        /// oppdatering legges ikke inn her av Velopack (det ga et synlig vindu), men stille av
+        /// <see cref="Felles.App.Startoppdatering"/>. Sann når Brev alt er åpen.
         /// </summary>
-        private static void StartVelopack()
+        private static bool StartVelopack()
         {
             // Er Brev alt åpen, skal en ny oppstart ikke legge inn oppdateringen (det ville lukket
             // vinduet som er åpent). Da venter oppdateringen til knappen brukes eller Brev lukkes.
@@ -81,9 +89,8 @@ namespace Brev.Win
 
             try
             {
-                // Aldri automatisk innlegging ved oppstart (Tor 16.12.2026): den viste Velopacks eget vindu med lyd og
-                // hvit fremdriftslinje. Ligger en versjon klar, legges den inn i det stille når Brev lukkes,
-                // eller med den blå knappen – begge uten vindu.
+                // Aldri Velopacks egen innlegging ved oppstart (Tor 16.12.2026): den viste et vindu med lyd og hvit
+                // fremdriftslinje. Alt som legges inn, legges inn stille.
                 VelopackApp.Build()
                     .SetAutoApplyOnStartup(false)
                     .Run();
@@ -104,6 +111,7 @@ namespace Brev.Win
                     // Ikke avgjørende.
                 }
             }
+            return altApen;
         }
 
         /// <summary>Sann når en annen utgave av Brev alt er åpen. Da er den hentet fram, og denne avslutter.</summary>

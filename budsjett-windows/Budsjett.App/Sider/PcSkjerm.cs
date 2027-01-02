@@ -29,9 +29,25 @@ namespace Budsjett.Win.Sider
             Background = Ui.Bakgrunn;
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            Children.Add(new Border { Background = Ui.Toppfarge, Padding = new Thickness(Ui.Kant, 14, Ui.Kant, 18), Child = Ui.Overskrift("Budsjett", 32, Ui.Topptekst) });
+            Children.Add(Topp());
             SetRow(_plass, 1);
             Children.Add(_plass);
+        }
+
+        /// <summary>
+        /// Toppen når vinduet er låst eller ikke logget inn: tittelen og oppdateringsknappen, så en ny versjon alltid kan
+        /// hentes og legges inn (Tor 2.1.2027).
+        /// </summary>
+        public static Border Topp()
+        {
+            var rad = new Grid { ColumnSpacing = 12 };
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rad.Children.Add(Ui.Overskrift("Budsjett", 32, Ui.Topptekst));
+            var knapp = new OppdateringsKnapp { VerticalAlignment = VerticalAlignment.Center };
+            SetColumn(knapp, 1);
+            rad.Children.Add(knapp);
+            return new Border { Background = Ui.Toppfarge, Padding = new Thickness(Ui.Kant, 14, Ui.Kant, 18), Child = rad };
         }
 
         /// <summary>Viser den delen som gjelder nå. Det Tor holder på å skrive, røres ikke.</summary>

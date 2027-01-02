@@ -31,7 +31,13 @@ namespace Felles.App
         public static int Kjor(AppOppsett oppsett, string[] args, Func<Application> lagApp)
         {
             AppOppsett.Felles = oppsett;
-            StartVelopack(args);
+            bool altApen = StartVelopack(args);
+            // Lastet ned, men ikke lagt inn: legg den inn nå, før noe vises, og start på nytt
+            if (!altApen && Startoppdatering.LeggInn(UpdateService.Kilde, Path.Combine(oppsett.Mapper.Lokalt, "oppdatering-provd.txt"),
+                    args, Logg.Info, Logg.Feil))
+            {
+                return 0;
+            }
 
             WinRT.ComWrappersSupport.InitializeComWrappers();
 
@@ -60,10 +66,10 @@ namespace Felles.App
         }
 
         /// <summary>
-        /// Velopack må kjøre aller først. Den tar seg av installasjon og avinstallasjon. En ferdig nedlastet
-        /// oppdatering legges IKKE inn her (det ga et synlig vindu), men stille når appen lukkes eller med knappen.
+        /// Velopack må kjøre aller først. Den tar seg av installasjon og avinstallasjon. Dens egen innlegging ved oppstart
+        /// er av (den viste et vindu); <see cref="Startoppdatering"/> gjør det stille. Sann når appen alt er åpen.
         /// </summary>
-        private static void StartVelopack(string[] args)
+        private static bool StartVelopack(string[] args)
         {
             // Er appen alt åpen, skal en ny oppstart ikke legge inn oppdateringen (det ville lukket
             // vinduet som er åpent). Da venter oppdateringen til knappen brukes eller appen lukkes.
@@ -83,9 +89,8 @@ namespace Felles.App
 
             try
             {
-                // Aldri automatisk innlegging ved oppstart (Tor 16.12.2026): den viste Velopacks eget vindu med lyd og
-                // hvit fremdriftslinje. Ligger en versjon klar, legges den inn i det stille når appen lukkes,
-                // eller med den blå knappen – begge uten vindu.
+                // Aldri Velopacks egen innlegging ved oppstart (Tor 16.12.2026): den viste et vindu med lyd og hvit
+                // fremdriftslinje. Alt som legges inn, legges inn stille.
                 VelopackApp.Build()
                     .SetArgs(args)
                     .SetAutoApplyOnStartup(false)
@@ -108,6 +113,7 @@ namespace Felles.App
                     // Ikke avgjørende.
                 }
             }
+            return altApen;
         }
 
         /// <summary>Sann når en annen utgave av appen alt er åpen. Da er den hentet fram, og denne avslutter.</summary>

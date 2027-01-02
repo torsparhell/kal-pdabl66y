@@ -17,6 +17,7 @@ Ingenting annet trengs på PC-en. Alt appen bruker, følger med.
 
 - Mens Brev er åpen, ser den etter en ny versjon rett etter oppstart og så hvert 30. minutt,
   og laster den ned i det stille. Du merker ingenting.
+- Er en versjon lastet ned, men ikke lagt inn (Brev ble stoppet, eller PC-en startet på nytt), legges den inn stille neste gang du åpner Brev, før vinduet vises. Samme versjon prøves bare én gang av seg selv.
 - Når den nye versjonen er lastet ned, kommer den blå knappen **Start på nytt for å oppgradere**
   nederst til venstre. Ett trykk, så starter Brev på nytt i ny versjon. Ingen spørsmål.
 - Trykker du ikke på knappen, legges den nye versjonen inn av seg selv når du avslutter Brev («Avslutt Brev» i systemkurven – X skjuler bare vinduet). Ligger Brev skjult i kurven, oppgraderer den seg selv og starter igjen i kurven.

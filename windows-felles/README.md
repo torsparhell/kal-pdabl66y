@@ -90,7 +90,9 @@ rad.Children.Add(stemme);
 
 ### 6. Oppdatering
 Ingen kode i appen. Den ser etter ny versjon 15 sekunder etter start og hvert 30. minutt, laster ned i det stille, og viser
-knappen. Ligger appen i kurven og `ErOpptatt` er usann, oppgraderer den seg selv. Kjørt fra en byggemappe gjør den ingenting.
+knappen. En nedlastet versjon som ikke er lagt inn, legges inn stille ved neste åpning før vinduet vises
+(`Startoppdatering.cs`, bare når appen ikke alt kjører, samme versjon prøves bare én gang). Brev kompilerer inn den samme
+fila. En skjerm som dekker toppen (innlogging, lås), skal ha `OppdateringsKnapp` selv. Ligger appen i kurven og `ErOpptatt` er usann, oppgraderer den seg selv. Kjørt fra en byggemappe gjør den ingenting.
 Workflowen: se `bygg-mal.md`.
 
 ### 7. Når appen åpnes av en lenke
