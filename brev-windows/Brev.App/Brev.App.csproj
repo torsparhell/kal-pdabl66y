@@ -38,7 +38,7 @@
     <StartupObject>Brev.Win.Program</StartupObject>
 
     <!-- Bygget setter versjonen: -p:Version=0.1.<byggnummer>. -->
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Brev</Product>
     <AssemblyTitle>Brev</AssemblyTitle>
