@@ -14,8 +14,8 @@ import datetime as dt, json, os, statistics, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # BRYTEREN (Tor 2.1.2027, prøveuke til 9.1.2027, BYGG.md «Prøveuke: bare MacBooken»). True = alle Apple-bygg, prøvebygg og
-# skjermbilder går på MacBooken og VENTER i kø der når den er av. Ingenting går til GitHubs Mac-maskiner, heller ikke i møter
-# eller med [ikke-mac], og vaktene (mac-vakt, skjermbildenes vakt) hoppes over. Tilbake til slik det var: sett False.
+# skjermbilder går på MacBooken og VENTER i kø der når den er av. Ingenting går til GitHubs Mac-maskiner, heller ikke med [ikke-mac]
+# (i møter bare når Tor velger det: send.py --mote github), og vaktene (mac-vakt, skjermbildenes vakt) hoppes over. Tilbake til slik det var: sett False.
 BARE_MACBOOK = True
 
 GITHUB_TAK = 5          # så mange Mac-jobber kjører GitHub samtidig for kontoen (målt 15.–22.12.2026)

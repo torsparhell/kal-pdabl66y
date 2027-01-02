@@ -35,7 +35,9 @@ jobs:
     permissions:
       contents: read
       actions: read   # leser køen
+      id-token: write   # GitHubs bevis til Edge-funksjonen mac-stille (sitter Tor i møte? BYGG-MACBOOK.md øverst, 2.1.2027)
     outputs:
+      mote: ${{ steps.v.outputs.mote }}
       apper: ${{ inputs.apper || steps.v.outputs.apper || '[]' }}
       antall: ${{ steps.p.outputs.antall || '1' }}
       edge: ${{ inputs.edge || steps.p.outputs.edge }}
@@ -66,6 +68,10 @@ jobs:
           WORKFLOW: provebygg.yml
           RUN_ID: ${{ github.run_id }}
         run: python3 .github/scripts/velg-maskin.py
+      # prove.py kjenner igjen navnet på dette steget og lar send.py stoppe før push (Tor 2.1.2027)
+      - name: "Møte: spør Tor"
+        if: steps.v.outputs.mote == 'spor'
+        run: echo "Tor sitter i møte. Ingenting kompileres før han har valgt (send.py --mote macbook | vent | github)."
 
   mac-vakt:
     # Holder ikke anslaget, flyttes appene som gjenstår, én gang (22.12.2026). Et bygg vakta har flyttet til Macen, har en
@@ -97,7 +103,7 @@ jobs:
 
   kompiler:
     needs: plan
-    if: needs.plan.outputs.antall != '0'
+    if: needs.plan.outputs.antall != '0' && needs.plan.outputs.mote != 'spor'
     runs-on: ${{ matrix.app.runs_on }}   # hver app dit den blir ferdig først
     # 45 min (22.12.2026): med mange prøvebygg samtidig ble jobber avbrutt etter 25 min uten at noe var galt
     timeout-minutes: 45

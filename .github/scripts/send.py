@@ -3,7 +3,9 @@
 
   Commit først, så (versjonsnummeret økes av skriptet for alt pushen bygger; --stor ved noe stort nytt):
   python3 .github/scripts/send.py <app> [<app> …] --bestilt "<det Tor skrev>" --punkter "bygget: …; halvveis: …; mangler: …"
-      [--skisse "<det Tor valgte>"] [--bare-kode] [--stor] [--ikke-push] [--uten-bygg]
+      [--skisse "<det Tor valgte>"] [--bare-kode] [--stor] [--ikke-push] [--uten-bygg] [--mote macbook|vent|github]
+
+--mote: Tors svar når skriptet stoppet fordi han sitter i møte (2.1.2027, BYGG-MACBOOK.md øverst). Bruk det aldri uten at han har svart.
 
 --uten-bygg: bare byggeoppsettet er endret (28.12.2026). Alle sjekkene og prøvebygget kjøres, men ingen ny utgave lages eller sendes ut.
 
@@ -49,14 +51,39 @@ def ok_versjoner(stor):
     git("add", *endret)
     # Maskinvalget leses fra siste commit i pushen, og det er denne
     logg = git("log", "--format=%B", "origin/main..HEAD").stdout
-    merke = "".join(f" {m}" for m in ("[ikke-mac]", "[bare-mac]") if m in logg)
+    merke = "".join(f" {m}" for m in ("[ikke-mac]", "[bare-mac]", *MOTE.values()) if m in logg)
     if git("commit", "-q", "-m", "Versjon: " + ", ".join(linjer) + merke).returncode != 0:
         stopp("fikk ikke committet nytt versjonsnummer.")
     print("✓ Nytt versjonsnummer: " + ", ".join(linjer))
 
 
+MOTE = {"macbook": "[mote-mac]", "github": "[mote-github]"}
+
+
+def motevalg(argv):
+    """Tar --mote <valg> ut av argv. Gir (valget eller None, resten)."""
+    if "--mote" not in argv:
+        return None, argv
+    i = argv.index("--mote")
+    valg = argv[i + 1] if i + 1 < len(argv) else ""
+    if valg not in (*MOTE, "vent"):
+        stopp("--mote må være macbook, vent eller github (det Tor svarte).")
+    return valg, argv[:i] + argv[i + 2:]
+
+
+def merk_mote(valg):
+    """Tors valg følger pushen som et merke i en tom commit: maskinvalget leser det fra siste commit (velg-maskin.py)."""
+    logg = git("log", "--format=%B", "origin/main..HEAD").stdout
+    for m in MOTE.values():
+        if m in logg and m != MOTE[valg]:
+            stopp(f"commitene har alt merket {m} fra et tidligere valg. Fjern den commiten (git rebase) og kjør igjen.")
+    if MOTE[valg] not in logg and git("commit", "-q", "--allow-empty", "-m", f"Møtevalg (Tor): bygg {'på MacBooken' if valg == 'macbook' else 'hos GitHub denne ene gangen'} {MOTE[valg]}").returncode != 0:
+        stopp("fikk ikke laget commiten med Tors møtevalg.")
+
+
 def main():
     argv = sys.argv[1:]
+    mote, argv = motevalg(argv)
     ikke_push = "--ikke-push" in argv
     stor = "--stor" in argv
     uten_bygg = "--uten-bygg" in argv
@@ -70,6 +97,11 @@ def main():
     if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
         stopp("det er endringer som ikke er committet.")
     hent_main()
+    if mote == "vent":
+        print("✓ Tor valgte å vente: INGENTING er pushet. Kjør send.py på nytt uten --mote når møtet er slutt (sett ÉN send_later til da).")
+        return
+    if mote:
+        merk_mote(mote)
     for a in apper:
         if (a.endswith("-ios") or a == "brev-mac" or a.endswith("-windows")) and kjor("design-sjekk.py", a, *argv):
             stopp(f"designsjekken for {a} er rød.")
@@ -78,6 +110,8 @@ def main():
     svar = kjor("prove.py")
     if svar == 1:
         stopp("prøvebygget er rødt.")
+    if svar == 3:
+        stopp("Tor sitter i møte. Spør ham (se over), og kjør send.py igjen med --mote macbook | vent | github.")
     if svar != 0:
         print("! Prøvebygget ga ikke noe svar. Pusher som før; det vanlige bygget kompilerer.")
     if ikke_push:

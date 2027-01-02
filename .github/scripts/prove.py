@@ -89,6 +89,17 @@ def uten_skip_ci(sha):
              "GIT_AUTHOR_DATE": ad, "GIT_COMMITTER_NAME": cn, "GIT_COMMITTER_EMAIL": ce, "GIT_COMMITTER_DATE": cd}).strip()
 
 
+MOTE = """⏸ TOR SITTER I MØTE NÅ – ingenting er kompilert, og ingenting skal pushes ennå (Tor 2.1.2027).
+→ Spør Tor: «Du sitter i møte. Skal jeg bygge på MacBooken nå (kan bråke), vente til møtet er slutt, eller bygge hos GitHub denne ene gangen?»
+→ Kjør så send.py på nytt med svaret hans: --mote macbook | --mote vent | --mote github"""
+
+
+def i_mote(jobber):
+    """Stoppet prøvebygget fordi Tor sitter i møte og ingen har spurt ham? (steget «Møte: spør Tor» i plan-jobben, provebygg.yml)"""
+    return any(s["name"].startswith("Møte: spør Tor") and s.get("conclusion") == "success"
+               for j in jobber if j["name"] == "plan" for s in j.get("steps") or [])
+
+
 def selvtest():
     """Uten nett: python3 .github/scripts/prove.py --selvtest"""
     import io
@@ -125,6 +136,9 @@ def selvtest():
     finally:
         urllib.request.urlopen, byggevakt._token = ekte, ekte_token
         _avvist.clear()
+    P = lambda k: [{"name": "plan", "steps": [{"name": "Velg Mac eller GitHub", "conclusion": "success"}, {"name": "Møte: spør Tor", "conclusion": k}]}]
+    sjekk("Tor i møte og ikke spurt: prøvebygget stopper og chatten spør", i_mote(P("success")), True)
+    sjekk("ikke møte (steget hoppet over): går som før", i_mote(P("skipped")), False)
     print("\nSelvtest: " + ("ALT OK" if not feil else f"{len(feil)} FEIL"))
     return 1 if feil else 0
 
@@ -173,6 +187,9 @@ def main():
               "  Eller push til main som før; det vanlige bygget kompilerer også.")
         sys.exit(2)
     jobber = api(f"/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
+    if i_mote(jobber):
+        print(MOTE)
+        sys.exit(3)
     # Berører endringen ingen Apple-app, hopper GitHub over kompileringen og viser jobben med malnavnet
     # («kompiler ${{ matrix.app.app }}», conclusion skipped). Det er ikke en feil (22.12.2026: prove.py meldte rødt og «ikke push»).
     komp = [j for j in jobber if j["name"].startswith("kompiler") and j.get("conclusion") != "skipped"]

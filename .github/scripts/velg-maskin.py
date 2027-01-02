@@ -9,8 +9,9 @@ uten nett. Bygg opplastingskøen eller en planlagt jobb starter, velges som alle
 leses, går de på GitHub som før (ingen har sjekket om Tor sitter i møte).
 Holder ikke anslaget, flytter mac-vakt.py kjøringen – høyst én gang. Et flyttet bygg kjennes igjen her og går dit det skal.
 Feiler lesingen av køen: Macen når den er ledig, ellers GitHub. Bygget stopper aldri av den grunn.
-BRYTEREN BARE_MACBOOK i maskinmodell.py (Tor 2.1.2027, prøveuke) går foran alt over: alltid Macen, flytt=nei, også i møter
-og med [ikke-mac]. Er Macen av, venter bygget i kø. Sett den til False for å få valget over tilbake.
+BRYTEREN BARE_MACBOOK i maskinmodell.py (Tor 2.1.2027, prøveuke) går foran alt over: alltid Macen, flytt=nei, også med
+[ikke-mac]. Er Macen av, venter bygget i kø. Møter: se bare_macbook() – prøvebygget stopper så send.py spør Tor, og bare
+hans valg ([mote-github]) gir GitHub. Sett bryteren til False for å få valget over tilbake.
 
 Miljø: RUNNER_TOKEN (Administration: read), ACTIONS_TOKEN (github.token), REPO, WORKFLOW, RUN_ID, og for prøvebygg APPER (JSON).
 Skriver til $GITHUB_OUTPUT: runs_on og mac (vanlige bygg), apper med runs_on per app (prøvebygg), flytt (ja = mac-vakt kan
@@ -28,6 +29,9 @@ NAVN = {"mac": "MacBooken (torsmbp)", "github": "GitHub (xcode-27)"}
 BOT = "github-actions[bot]"
 FLYTTET = "flyttet av Mac-vakta, fordi det gikk for sent der den sto"
 BARE_MAC_GRUNN = "bare MacBooken (bryteren BARE_MACBOOK i maskinmodell.py, prøveuke fra 2.1.2027): er den av, venter bygget til den er tilbake"
+# Møter i prøveuka (Tor 2.1.2027: «skal den ikke automatisk bygge på GitHub men spørre først»). send.py --mote setter merkene.
+MOTE_GITHUB, MOTE_MAC = "[mote-github]", "[mote-mac]"
+SPOR = "Tor sitter i møte, og ingen har spurt ham hvor det skal bygges (send.py sier hva chatten spør om)"
 STILLE = "https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/mac-stille"
 
 
@@ -47,6 +51,22 @@ def i_mote():
     except Exception as e:  # noqa: BLE001
         print(f"Fikk ikke lest kalenderen ({type(e).__name__}: {e})")
         return None
+
+
+def bare_macbook(prove, melding, mote=i_mote):
+    """Maskinen når bryteren BARE_MACBOOK står på: (sted, grunn). sted er "mac", "github" eller "spor".
+    GitHub bare når Tor sitter i møte OG har valgt det for denne ene pushen ([mote-github], satt av send.py --mote github).
+    Et prøvebygg mens han sitter i møte uten at noen har spurt ham: "spor" – ingenting kompileres, send.py stopper og ber
+    chatten spørre. Et vanlig bygg (noen pushet uten send.py) følger bryteren: MacBooken, eller kø der. [ikke-mac] virker ikke."""
+    if not prove and MOTE_GITHUB not in melding:
+        return "mac", BARE_MAC_GRUNN
+    if mote() is not True:      # ikke møte, eller kalenderen kan ikke leses
+        return "mac", BARE_MAC_GRUNN
+    if MOTE_GITHUB in melding:
+        return "github", "Tor sitter i møte og har valgt GitHub for denne ene pushen ([mote-github])"
+    if MOTE_MAC in melding:
+        return "mac", "Tor sitter i møte og har valgt MacBooken ([mote-mac])"
+    return "spor", SPOR
 
 
 def startet_av_bot(r):
@@ -111,8 +131,13 @@ def tvunget(run, mote=i_mote):
 def velg(apper, slag):
     """{app: (sted, ferdig om, start om)}, grunn, kan flyttes."""
     alt = lambda s: {a: (s, 0.0, 0.0) for a in apper}
-    if M.BARE_MACBOOK:      # prøveuka fra 2.1.2027: aldri GitHub, aldri vakt. Er Macen av, venter bygget i kø til den er tilbake
-        return alt("mac"), BARE_MAC_GRUNN, False
+    if M.BARE_MACBOOK:      # prøveuka fra 2.1.2027: aldri vakt. Er Macen av, venter bygget i kø til den er tilbake
+        try:
+            melding = (M.hent("/actions/runs/" + os.environ["RUN_ID"]).get("head_commit") or {}).get("message") or ""
+        except Exception:  # noqa: BLE001
+            melding = ""
+        sted, grunn = bare_macbook(slag == "prove", melding)
+        return alt(sted), grunn, False
     run = None
     try:
         run = M.hent("/actions/runs/" + os.environ["RUN_ID"])
@@ -154,9 +179,12 @@ def main():
         f, grunn, flytt = velg(apper, "prove" if prove else "full")
     except Exception as e:  # noqa: BLE001
         f, grunn, flytt = {a: ("mac" if M.BARE_MACBOOK else "github", 0, 0) for a in apper}, f"maskinvalget feilet ({type(e).__name__}: {e})", False
+    spor = any(x[0] == "spor" for x in f.values())      # møte og ingen har spurt Tor: prøvebygget kompilerer ingenting
+    if spor:
+        f = {a: ("mac", 0, 0) for a in apper}
     paa = {s: [a for a in apper if f[a][0] == s] for s in ("mac", "github")}
     hvor = " + ".join(NAVN[s] + (f" [{', '.join(paa[s])}]" if paa["mac"] and paa["github"] else "") for s in paa if paa[s])
-    linje = f"Byggemaskin: {hvor} – {grunn}"
+    linje = f"Byggemaskin: ingen ennå – {grunn}" if spor else f"Byggemaskin: {hvor} – {grunn}"
     print(linje)
     print(f"Mac-runnere: {M.sett_runnere}")
     for navn in M.nede:
@@ -166,7 +194,7 @@ def main():
                   f"starte den. Står dette også etterpå, må Tor i Terminal på MacBooken: {import_module('mac-tjeneste').hjelp(navn)}")
         except Exception as e:  # noqa: BLE001
             print(f"({navn} har stoppet; fikk ikke skrevet hjelpen: {e})")
-    ut = {"mac": "true" if paa["mac"] else "false", "flytt": "ja" if flytt else "nei",
+    ut = {"mac": "true" if paa["mac"] else "false", "flytt": "ja" if flytt else "nei", "mote": "spor" if spor else "",
           "anslag_mac": round(max([f[a][2] for a in paa["mac"]], default=0), 1),
           "anslag_github": round(max([f[a][2] for a in paa["github"]], default=0), 1)}
     if prove:
@@ -194,6 +222,16 @@ def selvtest():
     f, grunn, kan_flyttes = velg(["a-ios", "b-mac"], "prove")
     sjekk("bryteren BARE_MACBOOK: alt på Macen", hvor(f), {"a-ios": "mac", "b-mac": "mac"})
     sjekk("bryteren BARE_MACBOOK: vakta hoppes over (flytt=nei)", kan_flyttes, False)
+    galt = lambda: 1 / 0
+    sjekk("bryteren, vanlig bygg uten merke: kalenderen spørres ikke", bare_macbook(False, "x", galt)[0], "mac")
+    sjekk("bryteren, vanlig bygg i møte, pushet uten send.py: MacBooken (eller kø der)", bare_macbook(False, "x [ikke-mac]", galt)[0], "mac")
+    sjekk("bryteren, prøvebygg i møte, ingen har spurt Tor: stopp og spør", bare_macbook(True, "x", lambda: True)[0], "spor")
+    sjekk("bryteren, prøvebygg i møte med [ikke-mac]: stopp og spør (merket virker ikke)", bare_macbook(True, "x [ikke-mac]", lambda: True)[0], "spor")
+    sjekk("bryteren, prøvebygg utenfor møte: MacBooken", bare_macbook(True, "x", lambda: False)[0], "mac")
+    sjekk("bryteren, prøvebygg, kalenderen kan ikke leses: MacBooken", bare_macbook(True, "x", lambda: None)[0], "mac")
+    sjekk("bryteren, møte, Tor valgte GitHub: GitHub for denne pushen", [bare_macbook(p, "Versjon [mote-github]", lambda: True)[0] for p in (True, False)], ["github"] * 2)
+    sjekk("bryteren, [mote-github] uten møte: MacBooken", [bare_macbook(p, "x [mote-github]", lambda: False)[0] for p in (True, False)], ["mac"] * 2)
+    sjekk("bryteren, møte, Tor valgte MacBooken", bare_macbook(True, "x [mote-mac]", lambda: True)[0], "mac")
     M.BARE_MACBOOK = False      # resten av selvtesten prøver det vanlige valget, som bryteren kan snus tilbake til
     sjekk("Macen ledig: Macen", hvor(M.fordel([("a", 0.5, 2)], [0], tom, 0.5)), {"a": "mac"})
     sjekk("Macen av: GitHub", hvor(M.fordel([("a", 0.5, 2)], [], tom, 60)), {"a": "github"})

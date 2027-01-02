@@ -28,3 +28,15 @@ Deno.test("mac-stille: skjermbildene slipper inn fra main og grenene sine", asyn
   lik(bilder("refs/heads/skjermbilder/x", "provebygg.yml"), false, "annen workflow på grenen");
   lik(bilder("refs/heads/skjermbilder/x", "skjermbilder-ios.yml", "refs/heads/prove/x"), false, "workflowen fra en annen gren");
 });
+
+Deno.test("mac-stille: prøvebygget slipper inn fra grenene prove/… (møter i prøveuka, 2.1.2027)", async () => {
+  const { slipperInn } = await hent("supabase/functions/mac-stille/index.ts", []);
+  const prove = (ref: string, fil = "provebygg.yml", fra = ref) => slipperInn({ repository: REPO, ref, job_workflow_ref: `${REPO}/.github/workflows/${fil}@${fra}` });
+  lik(prove("refs/heads/prove/abc1234567"), true, "prøvegren");
+  lik(prove("refs/heads/main"), false, "prøvebygget fra main");
+  lik(prove("refs/heads/veggprove/hjem"), false, "annen gren");
+  lik(prove("refs/tags/prove/x"), false, "merke");
+  lik(prove("refs/heads/prove/x", "voidlink-ios.yml"), false, "annen workflow på prøvegrenen");
+  lik(prove("refs/heads/prove/x", "provebygg.yml", "refs/heads/main"), false, "workflowen fra en annen gren");
+  lik(slipperInn({ repository: "noen/andre", ref: "refs/heads/prove/x", job_workflow_ref: "noen/andre/.github/workflows/provebygg.yml@refs/heads/prove/x" }), false, "annet repo");
+});

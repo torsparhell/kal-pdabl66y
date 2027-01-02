@@ -553,7 +553,8 @@ def sjekk(bestilt, skisse, bare_kode=False, punkter=None, monster=None, krev_pun
         apper = " ".join(w[:-4] for w in wfs)
         opplasting_linje(wfs)
         print(f"""
- a) MØTE? Sjekk kalenderen og mote_moter for i dag FØR push. Sitter Tor i møte: [ikke-mac] i commit-meldingen.
+ a) MØTE? I prøveuka fra 2.1.2027 sjekker send.py selv: sitter Tor i møte, stopper den og sier hva du spør ham om
+    (svaret gis med --mote macbook | vent | github). [ikke-mac] virker ikke nå. Se øverst i BYGG-MACBOOK.md.
  b) git pull --rebase, push med send.py (den øker versjonen) – og AVSLUTT svaret.
  c) ALDRI vent på bygget: ingen sleep, ingen løkke, ingen gjentatte «gh run list» – heller ikke når bygget
     blir avbrutt (cancelled) av en annen chats push. Sett ÉN send_later om {lengst + ekstra} min som kjører:
