@@ -69,8 +69,8 @@ public class PcTester
 {
     private sealed class Vern : IFilvern
     {
-        public string Lukk(string tekst) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(tekst).Reverse().ToArray());
-        public string Apne(string lukket) => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(lukket).Reverse().ToArray());
+        public string Lukk(string tekst) => Convert.ToBase64String(Enumerable.Reverse(System.Text.Encoding.UTF8.GetBytes(tekst)).ToArray());
+        public string Apne(string lukket) => System.Text.Encoding.UTF8.GetString(Enumerable.Reverse(Convert.FromBase64String(lukket)).ToArray());
     }
 
     private static string Oktfil(Rigg r) => Path.Combine(r.Mappe, "pc.okt");
